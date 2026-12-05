@@ -1,6 +1,6 @@
 /* Chat cliente <-> professionista (Supabase: auth + Postgres + realtime) */
 (() => {
-const CFG = { url: '', key: '' }; // URL e chiave pubblica (publishable) del progetto Supabase
+const CFG = { url: 'https://cprxonxsgbtfdvszyais.supabase.co', key: 'sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ' }; // URL e chiave pubblica (publishable) del progetto Supabase
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const root = $('chat');
