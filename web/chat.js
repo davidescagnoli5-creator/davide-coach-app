@@ -11,6 +11,8 @@ if (q.get('coach')) { try { localStorage.setItem('coachCode', q.get('coach').toU
 const coachCode = () => { try { return localStorage.getItem('coachCode') || ''; } catch (e) { return ''; } };
 
 let sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
+if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; if (!location.hash) location.hash = '#messaggi'; }
+if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; if (!location.hash) location.hash = '#messaggi'; }
 
 const st = document.createElement('style');
 st.textContent = `
@@ -109,6 +111,7 @@ function authView() {
         if (coach) try { localStorage.setItem('coachCode', coach); } catch (e) {}
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: { role: upRole, name: $('chN').value.trim(), coach }, emailRedirectTo: location.origin + '/#messaggi' } });
         if (error) throw error;
+        if (!data.session) { const r2 = await sb.auth.signInWithPassword({ email, password }); if (!r2.error) return; }
         if (!data.session) { err.className = 'ch-ok'; err.textContent = 'Account creato. Ti ho mandato una mail: apri il link per confermarla, poi torna qui e accedi.'; mode = 'in'; }
       }
     } catch (x) { err.className = 'ch-err'; err.textContent = itErr(x.message || String(x)); }
