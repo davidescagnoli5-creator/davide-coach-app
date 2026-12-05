@@ -57,6 +57,13 @@ const MC=[['Kcal',1180,2450,''],['Proteine',96,180,'g'],['Carboidrati',120,270,'
 $('mac').innerHTML=MC.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">/ ${m[2]} ${m[3]}</span><div class="bar" style="margin-top:6px"><i style="width:${Math.round(m[1]/m[2]*100)}%"></i></div></div>`).join('');
 const ME=[['07:30','Colazione','Yogurt greco 0% 250 g, avena 60 g, mirtilli 100 g, 15 g noci','Alternativa: 3 uova + 2 fette pane integrale + frutto',520],['10:30','Spuntino','Whey 30 g, banana','Alternativa: 150 g fiocchi di latte + 2 gallette',260],['13:00','Pranzo','Riso basmati 90 g, petto di pollo 180 g, zucchine, olio 10 g','Alternativa: pasta 90 g + tonno 160 g',680],['17:30','Pre-allenamento','Pane 80 g, bresaola 70 g','',330],['20:30','Cena','Salmone 200 g, patate 300 g, insalata, olio 10 g','Alternativa: manzo magro 200 g',660]];
 S.m=S.m||{0:1,1:1};
+{const day={k:2450,p:180,c:270,f:72};let cur=+(S.rcM??2);
+ const mk=()=>{$('nMeal').innerHTML=ME.map((m,i)=>`<button type="button" class="chip" data-i="${i}" style="${i===cur?'background:#1572e8;color:#fff;border-color:#1572e8':''}">${m[1]} · ${m[4]} kcal</button>`).join('')};
+ const src=()=>{const m=ME[cur],r=m[4]/day.k;return `/ricettario/?embed=1&kcal=${m[4]}&p=${Math.round(day.p*r)}&c=${Math.round(day.c*r)}&f=${Math.round(day.f*r)}&lab=${encodeURIComponent(m[1])}`};
+ const show=n=>{$('nSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.n===n));$('nPiano').hidden=n!=='piano';$('nRic').hidden=n!=='ric';if(n==='ric'){mk();if(!$('rcF').getAttribute('src'))$('rcF').src=src()}};
+ $('nSeg').onclick=e=>{const b=e.target.closest('[data-n]');if(b)show(b.dataset.n)};
+ $('nMeal').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;cur=+b.dataset.i;S.rcM=cur;save();mk();$('rcF').src=src()};
+}
 function meals(){$('meals').innerHTML=ME.map((m,i)=>`<div class="row"><button class="chk ${S.m[i]?'on':''}" data-m="${i}" aria-label="Pasto fatto"></button><div style="width:56px;font-weight:700;white-space:nowrap">${m[0]}</div><div class="grow"><b>${m[1]}</b> <span class="src">${m[4]} kcal</span><div>${m[2]}</div>${m[3]?`<div class="src">${m[3]}</div>`:''}</div></div>`).join('')}
 meals();$('meals').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;S.m[b.dataset.m]=!S.m[b.dataset.m];save();meals()});
 

@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="it" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ricettario · Davide Coach</title>
+    <!-- Tailwind CSS -->
+    
+    <!-- Lucide Icons -->
+    <script src="lucide.min.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="tw.css">
+
+    <style>
+        /* Custom scrollbar & refined UI transitions */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white !important; }
+        }
+            body.embed header { position: static; }
+        body.embed .brand-block { display: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-emerald-600 selection:text-white">
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 sm:h-20 gap-3">
+                <!-- Brand Logo -->
+                <div class="brand-block flex items-center gap-3 cursor-pointer" onclick="switchTab('ricettario')">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+                        <i data-lucide="chef-hat" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-serif font-bold text-lg sm:text-xl text-slate-900 tracking-tight">Ricettario <span class="text-emerald-600 font-sans font-extrabold text-sm uppercase tracking-wider px-2 py-0.5 bg-emerald-50 rounded-full border border-emerald-200">Davide Coach</span></h1>
+                        </div>
+                        <p class="text-xs text-slate-500 hidden sm:block">Ricettario Interattivo Modulabile • Fit & Classico • Dolce & Salato</p>
+                    </div>
+                </div>
+
+                <!-- Main Navigation Tabs (Desktop) -->
+                <nav class="hidden md:flex items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80">
+                    <button onclick="switchTab('ricettario')" id="nav-ricettario" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-emerald-700 shadow-sm">
+                        <i data-lucide="book-open" class="w-4 h-4"></i>
+                        <span>Ricettario</span>
+                        <span id="badge-total-recipes" class="px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-800 font-bold">44</span>
+                    </button>
+                    <button onclick="switchTab('dispensa')" id="nav-dispensa" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="refrigerator" class="w-4 h-4"></i>
+                        <span>La Mia Dispensa</span>
+                        <span id="badge-pantry-count" class="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-bold">0</span>
+                    </button>
+                    <button onclick="switchTab('modulare')" id="nav-modulare" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span>Crea Piatto & AI</span>
+                    </button>
+                    <button onclick="switchTab('planner')" id="nav-planner" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                        <span>Menu & Spesa</span>
+                        <span id="badge-shopping-count" class="px-2 py-0.5 text-xs rounded-full bg-slate-200 text-slate-700 font-bold">0</span>
+                    </button>
+                </nav>
+
+                <!-- Quick Action Buttons -->
+                <div class="flex items-center gap-2">
+                    <button onclick="openNewRecipeModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all" title="Aggiungi una ricetta personale">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Nuova Ricetta</span>
+                    </button>
+                    <button onclick="toggleFavoritesFilter()" id="btn-header-fav" class="relative p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-all" title="Mostra solo i tuoi preferiti">
+                        <i data-lucide="heart" class="w-5 h-5"></i>
+                        <span id="badge-fav-count" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Bottom/Sub Navigation -->
+        <div class="flex md:hidden border-t border-slate-100 bg-slate-50/90 px-2 py-1.5 justify-around">
+            <button onclick="switchTab('ricettario')" id="mob-nav-ricettario" class="flex flex-col items-center py-1 px-3 rounded-xl text-emerald-700 font-semibold text-xs">
+                <i data-lucide="book-open" class="w-4 h-4 mb-0.5"></i>
+                <span>Ricette</span>
+            </button>
+            <button onclick="switchTab('dispensa')" id="mob-nav-dispensa" class="flex flex-col items-center py-1 px-3 rounded-xl text-slate-600 font-medium text-xs relative">
+                <i data-lucide="refrigerator" class="w-4 h-4 mb-0.5"></i>
+                <span>Dispensa</span>
+                <span id="mob-badge-pantry" class="absolute top-0.5 right-2 w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+            </button>
+            <button onclick="switchTab('modulare')" id="mob-nav-modulare" class="flex flex-col items-center py-1 px-3 rounded-xl text-slate-600 font-medium text-xs">
+                <i data-lucide="wand-2" class="w-4 h-4 mb-0.5"></i>
+                <span>Modulare</span>
+            </button>
+            <button onclick="switchTab('planner')" id="mob-nav-planner" class="flex flex-col items-center py-1 px-3 rounded-xl text-slate-600 font-medium text-xs">
+                <i data-lucide="calendar-check" class="w-4 h-4 mb-0.5"></i>
+                <span>Menu & Spesa</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ==========================================
+             TAB 1: RICETTARIO COMPLETO & FILTRI SMART
+             ========================================== -->
+        <section id="tab-ricettario" class="space-y-6 animate-fade-in">
+            
+            <!-- Interactive Pantry & Exact Macro Target Dashboard -->
+            <div class="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-xl relative overflow-hidden">
+                <div class="absolute -right-12 -bottom-12 opacity-10 pointer-events-none">
+                    <i data-lucide="utensils-crossed" class="w-64 h-64"></i>
+                </div>
+                <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div class="space-y-2 max-w-2xl">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            <span>Calcolatore Esatto Kcal, Macronutrienti & Dispensa</span>
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">Inserisci i tuoi Macro e gli Alimenti che hai a disposizione</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                            Segna qui sotto le <strong class="text-white">Calorie</strong>, le <strong class="text-emerald-300">Proteine</strong>, i <strong class="text-amber-300">Carboidrati</strong>, i <strong class="text-rose-300">Grassi</strong> e gli <strong class="text-sky-300">Alimenti disponibili</strong>: il ricettario genererà tutte le opzioni <strong class="text-pink-300">Dolci e Salate</strong>, <strong class="text-emerald-300">Fit e Classiche</strong> con le dosi già ricalcolate sui tuoi parametri.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button onclick="switchTab('dispensa')" class="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition-all">
+                            <i data-lucide="refrigerator" class="w-5 h-5"></i>
+                            <span>Dispensa Completa (<span id="banner-pantry-count">0</span>)</span>
+                        </button>
+                        <button onclick="togglePantryFilterMode()" id="btn-pantry-mode" class="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm transition-all">
+                            <i data-lucide="filter" class="w-4 h-4 text-emerald-400"></i>
+                            <span id="label-pantry-mode">Filtra per Dispensa: OFF</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- EXACT KCAL & MACROS INPUT PANEL -->
+                <div class="mt-5 pt-5 border-t border-white/15 bg-white/5 rounded-2xl p-4 sm:p-5 backdrop-blur-sm space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="toggle-macro-calculator" onchange="toggleMacroCalculator()" class="sr-only peer" checked>
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                            </label>
+                            <div>
+                                <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                                    <span>🎯 Adattamento Dosi su Target Kcal & Macronutrienti</span>
+                                    <span id="macro-calc-status-badge" class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-emerald-400 text-slate-950">ATTIVO</span>
+                                </h3>
+                                <p class="text-[11px] text-slate-300">Modifica i valori: ogni ricetta adatterà le grammature di proteine, carboidrati e grassi in modo coerente.</p>
+                            </div>
+                        </div>
+
+                        <!-- Quick Macro Presets for the Client -->
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[11px] text-slate-400 font-semibold mr-1">Preset rapidi:</span>
+                            <button onclick="setMacroPreset(350, 25, 42, 9)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-emerald-200 border border-white/10 transition-all">☕ Colazione (350 kcal)</button>
+                            <button onclick="setMacroPreset(500, 38, 55, 14)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-amber-200 border border-white/10 transition-all">🍽️ Pranzo/Cena (500 kcal)</button>
+                            <button onclick="setMacroPreset(650, 45, 72, 20)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-sky-200 border border-white/10 transition-all">💪 Pasto Ricco (650 kcal)</button>
+                            <button onclick="setMacroPreset(220, 18, 22, 7)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-pink-200 border border-white/10 transition-all">🥨 Spuntino (220 kcal)</button>
+                        </div>
+                    </div>
+
+                    <!-- 4 Input Boxes: Kcal, Proteine, Carboidrati, Grassi -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="bg-slate-900/80 border border-white/15 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">🔥 Calorie (Kcal)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-kcal" value="480" min="100" max="2000" step="10" oninput="onMacroInputChange('kcal')" class="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                <span class="text-xs font-bold text-slate-400">kcal</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-1">💪 Proteine (g)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-p" value="35" min="5" max="150" step="1" oninput="onMacroInputChange('macro')" class="w-full bg-white/10 border border-emerald-400/30 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                <span class="text-xs font-bold text-emerald-400/80">g</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 mt-1 block" id="label-p-kcal">140 kcal (4 kcal/g)</span>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1">🌾 Carboidrati (g)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-c" value="52" min="5" max="250" step="1" oninput="onMacroInputChange('macro')" class="w-full bg-white/10 border border-amber-400/30 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                                <span class="text-xs font-bold text-amber-400/80">g</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 mt-1 block" id="label-c-kcal">208 kcal (4 kcal/g)</span>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-rose-500/30 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-rose-300 mb-1">🥑 Grassi (g)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-f" value="15" min="2" max="120" step="1" oninput="onMacroInputChange('macro')" class="w-full bg-white/10 border border-rose-400/30 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400">
+                                <span class="text-xs font-bold text-rose-400/80">g</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 mt-1 block" id="label-f-kcal">135 kcal (9 kcal/g)</span>
+                        </div>
+                    </div>
+
+                    <!-- Coherence Sync Info Bar -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-slate-900/60 px-3.5 py-2.5 rounded-xl border border-white/10">
+                        <div class="flex items-center gap-2 text-slate-200">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                            <span id="macro-coherence-summary">Tutte le ricette qui sotto sono state ricalcolate per darti esattamente <strong>480 kcal</strong> (<strong>35g P</strong> • <strong>52g C</strong> • <strong>15g F</strong>).</span>
+                        </div>
+                        <button onclick="balanceMacrosFromKcal()" class="text-[11px] font-bold text-emerald-300 hover:text-white underline shrink-0">
+                            Ribilancia automaticamente P/C/F dalle Kcal
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Quick Ingredient Selector Pills + Quick Search Add inside Ricettario -->
+                <div class="mt-4 pt-4 border-t border-white/10 space-y-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i data-lucide="refrigerator" class="w-4 h-4 text-amber-400"></i>
+                            <span>Segna gli alimenti che hai a disposizione (clicca per attivare/disattivare):</span>
+                        </span>
+                        <div class="flex items-center gap-3">
+                            <button onclick="switchTab('dispensa')" class="text-xs text-emerald-300 hover:text-white font-semibold underline">+ Vedi tutti gli alimenti</button>
+                            <button onclick="clearPantry()" class="text-xs text-slate-400 hover:text-white underline">Azzera dispensa</button>
+                        </div>
+                    </div>
+                    <div id="quick-pantry-strip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAIN FILTER CONTROLS -->
+            <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-4">
+                
+                <!-- Top Row: Search + Macro-switches (Dolce/Salato & Fit/Classica) -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                    
+                    <!-- Search Input -->
+                    <div class="md:col-span-4 relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" oninput="applyFilters()" placeholder="Cerca ricetta, ingrediente (es. pollo, avena, ricotta)..." 
+                            class="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
+                        <button onclick="clearSearch()" id="btn-clear-search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Taste Switch: Tutti / Salato / Dolce -->
+                    <div class="md:col-span-4 flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+                        <button onclick="setFilter('taste', 'all')" data-taste="all" class="taste-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-900 shadow-sm">
+                            Tutti i Gusti
+                        </button>
+                        <button onclick="setFilter('taste', 'salato')" data-taste="salato" class="taste-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>🥘</span> Salate
+                        </button>
+                        <button onclick="setFilter('taste', 'dolce')" data-taste="dolce" class="taste-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>🍰</span> Dolci
+                        </button>
+                    </div>
+
+                    <!-- Style Switch: Tutti / Fit / Classica -->
+                    <div class="md:col-span-4 flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+                        <button onclick="setFilter('style', 'all')" data-style="all" class="style-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-900 shadow-sm">
+                            Fit & Classiche
+                        </button>
+                        <button onclick="setFilter('style', 'fit')" data-style="fit" class="style-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>💪</span> Linea Fit
+                        </button>
+                        <button onclick="setFilter('style', 'classica')" data-style="classica" class="style-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>🍝</span> Classiche
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Second Row: Meal Category Pills + Dietary Tags + Sort -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <!-- Meal Category Pills -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+                        <button onclick="setFilter('meal', 'all')" data-meal="all" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition-all shrink-0">
+                            Tutti i Pasti
+                        </button>
+                        <button onclick="setFilter('meal', 'colazione')" data-meal="colazione" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            ☕ Colazione
+                        </button>
+                        <button onclick="setFilter('meal', 'pranzo')" data-meal="pranzo" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🍝 Primi & Piatti Unici
+                        </button>
+                        <button onclick="setFilter('meal', 'secondo')" data-meal="secondo" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🍗 Secondi & Contorni
+                        </button>
+                        <button onclick="setFilter('meal', 'snack')" data-meal="snack" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🥨 Spuntini & veloci
+                        </button>
+                        <button onclick="setFilter('meal', 'dessert')" data-meal="dessert" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🍮 Dolci & Dessert
+                        </button>
+                    </div>
+
+                    <!-- Dietary & Time Filters -->
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <select id="filter-diet" onchange="applyFilters()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="all">Tutte le esigenze</option>
+                            <option value="high-protein">⚡ Alto Proteico (>20g)</option>
+                            <option value="low-carb">🥑 Low Carb (<25g carb)</option>
+                            <option value="vegetariano">🌱 Vegetariano</option>
+                            <option value="senza-glutine">🌾 Senza Glutine</option>
+                            <option value="senza-lattosio">🥛 Senza Lattosio</option>
+                            <option value="rapida">⏱️ Pronta in ≤ 15 min</option>
+                        </select>
+
+                        <select id="sort-select" onchange="applyFilters()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="match">Ordina: Compatibilità Dispensa & Macro</option>
+                            <option value="kcal-asc">Calorie Base: dalla più leggera</option>
+                            <option value="protein-desc">Proteine Base: dalla più ricca</option>
+                            <option value="time-asc">Tempo: dalla più veloce</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Filter Status Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-bold text-slate-700">Opzioni applicabili: <span id="results-count" class="text-emerald-600">0</span> ricette (Dolci & Salate, Fit & Classiche)</span>
+                    <span id="active-filters-summary" class="text-xs text-slate-500"></span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="resetAllFilters()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:underline">
+                        Mostra tutte le ricette
+                    </button>
+                </div>
+            </div>
+
+            <!-- RECIPE CARDS GRID -->
+            <div id="recipes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Populated dynamically by JavaScript -->
+            </div>
+
+        </section>
+
+
+        <!-- ==========================================
+             TAB 2: LA MIA DISPENSA (SVUOTA-FRIGO)
+             ========================================== -->
+        <section id="tab-dispensa" class="hidden space-y-6 animate-fade-in">
+            <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-600 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">Gestione Alimenti Clienti</span>
+                        <h2 class="text-2xl font-bold text-slate-900 mt-2">Cosa hai in Frigo e in Dispensa?</h2>
+                        <p class="text-sm text-slate-600 mt-1">
+                            Spunta gli ingredienti che hai a disposizione. Il ricettario ti mostrerà subito quali ricette puoi preparare <strong class="text-emerald-700">senza fare la spesa</strong> o con una semplice sostituzione!
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button onclick="loadPantryPreset('base')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all">
+                            🏠 Dispensa Base Casa
+                        </button>
+                        <button onclick="loadPantryPreset('fit')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all">
+                            💪 Dispensa Fit / Sportiva
+                        </button>
+                        <button onclick="loadPantryPreset('dolci')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200 transition-all">
+                            🍰 Kit Colazione & Dolci
+                        </button>
+                        <button onclick="clearPantry()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 transition-all">
+                            Svuota Tutto
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary Bar inside Pantry -->
+                <div class="my-5 p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-sm" id="pantry-tab-counter">0</div>
+                        <div>
+                            <h4 class="font-bold text-slate-900 text-sm sm:text-base">Alimenti selezionati nella tua dispensa</h4>
+                            <p class="text-xs text-slate-600" id="pantry-match-preview">Seleziona almeno 3-4 ingredienti per scoprire le ricette compatibili.</p>
+                        </div>
+                    </div>
+                    <button onclick="activatePantryAndViewRecipes()" class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+                        <span>Vedi Ricette Compatibili</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Categorized Ingredients Grid -->
+                <div id="pantry-categories-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </section>
+
+
+        <!-- ==========================================
+             TAB 3: COSTRUTTORE MODULARE & CHEF AI
+             ========================================== -->
+        <section id="tab-modulare" class="hidden space-y-6 animate-fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Left Column: Interactive Modular Matrix Builder -->
+                <div class="lg:col-span-7 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-6">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">Compositore Modulare Guidato</span>
+                        <h2 class="text-2xl font-bold text-slate-900 mt-2">Assembla la tua Ricetta Su Misura</h2>
+                        <p class="text-sm text-slate-600 mt-1">
+                            Scegli i mattoncini del tuo piatto (Dolce o Salato, Fit o Classico) in base a ciò che hai a disposizione: il sistema calcolerà grammature, procedimento e macronutrienti bilanciati.
+                        </p>
+                    </div>
+
+                    <!-- Step 1: Tipo e Stile -->
+                    <div class="space-y-3">
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Scegli Base e Obiettivo</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <button onclick="setModularOption('mode', 'salato-fit')" id="mod-mode-salato-fit" class="mod-mode-btn p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-bold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🥗</span>
+                                <span>Salato Fit</span>
+                            </button>
+                            <button onclick="setModularOption('mode', 'salato-classico')" id="mod-mode-salato-classico" class="mod-mode-btn p-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🍝</span>
+                                <span>Salato Classico</span>
+                            </button>
+                            <button onclick="setModularOption('mode', 'dolce-fit')" id="mod-mode-dolce-fit" class="mod-mode-btn p-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🥞</span>
+                                <span>Dolce Fit</span>
+                            </button>
+                            <button onclick="setModularOption('mode', 'dolce-classico')" id="mod-mode-dolce-classico" class="mod-mode-btn p-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🍰</span>
+                                <span>Dolce Classico</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Slots populated based on mode -->
+                    <div id="modular-slots-container" class="space-y-4">
+                        <!-- Populated by JS -->
+                    </div>
+
+                    <!-- Step 5: Metodo di Cottura & Target Kcal -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2">Metodo di Preparazione</label>
+                            <select id="mod-cooking-method" onchange="generateModularPreview()" class="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800">
+                                <option value="padella">🍳 In Padella Antiaderente (Veloce 10-12 min)</option>
+                                <option value="forno">🔥 Al Forno / Gratinato (Croccante 20 min)</option>
+                                <option value="airfryer">⚡ Friggitrice ad Aria (Zero grassi aggiunti 12 min)</option>
+                                <option value="freddo">❄️ Senza Cottura / Bowl Fresca (5 min)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2">Target Calorico del Piatto: <span id="mod-kcal-label" class="text-emerald-600 font-extrabold">450 kcal</span></label>
+                            <input type="range" id="mod-kcal-slider" min="200" max="900" step="25" value="450" oninput="generateModularPreview()" class="w-full accent-emerald-600 cursor-pointer mt-2">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
+                                <span>Snack (200 kcal)</span>
+                                <span>Light (450 kcal)</span>
+                                <span>Ricco (900 kcal)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Live Generated Modular Recipe + AI Chef Enhancement -->
+                <div class="lg:col-span-5 space-y-6">
+                    <div id="modular-result-card" class="bg-white rounded-3xl p-6 border-2 border-emerald-500/30 shadow-lg space-y-5">
+                        <!-- Dynamically rendered by generateModularPreview() -->
+                    </div>
+
+                    <!-- AI Chef Box for Infinite Custom Combinations -->
+                    <div class="bg-gradient-to-br from-slate-900 to-emerald-950 rounded-3xl p-6 text-white shadow-lg space-y-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+                                <i data-lucide="sparkles" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-base">Chef AI Su Misura (Opzionale)</h3>
+                                <p class="text-xs text-slate-300">Hai una richiesta super specifica? L'AI crea una nuova ricetta e la salva nel tuo ricettario.</p>
+                            </div>
+                        </div>
+                        <textarea id="ai-custom-prompt" rows="2" placeholder="Es: Ho 150g di albume, farina di cocco, 1 mela e cioccolato fondente, creami un dolce fit in friggitrice ad aria..." class="w-full p-3 rounded-2xl bg-white/10 border border-white/15 text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"></textarea>
+                        <button onclick="generateAIRecipe()" id="btn-ai-generate" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-md">
+                            <i data-lucide="wand-2" class="w-4 h-4"></i>
+                            <span>Genera & Aggiungi al Ricettario</span>
+                        </button>
+                        <div id="ai-status-msg" class="hidden text-xs text-emerald-300 text-center font-medium"></div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- ==========================================
+             TAB 4: PIANO SETTIMANALE & LISTA DELLA SPESA
+             ========================================== -->
+        <section id="tab-planner" class="hidden space-y-6 animate-fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Weekly Planner (7 Days) -->
+                <div class="lg:col-span-8 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900">Piano Settimanale del Cliente</h2>
+                            <p class="text-xs text-slate-500">Organizza le ricette scelte nei giorni della settimana o genera un menu automatico bilanciato.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="autoFillWeeklyPlan('fit')" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all">
+                                ⚡ Auto-Compila Settimana Fit
+                            </button>
+                            <button onclick="autoFillWeeklyPlan('misto')" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-all">
+                                🍝 Auto-Compila Misto
+                            </button>
+                            <button onclick="clearWeeklyPlan()" class="p-2 rounded-xl text-xs text-rose-600 hover:bg-rose-50 transition-all" title="Svuota settimana">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="weekly-planner-grid" class="space-y-3">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Smart Shopping List -->
+                <div class="lg:col-span-4 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between space-y-5">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <div>
+                                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                    <i data-lucide="shopping-basket" class="w-5 h-5 text-emerald-600"></i>
+                                    <span>Lista della Spesa</span>
+                                </h3>
+                                <p class="text-xs text-slate-500">Ingredienti da acquistare (esclusi quelli già in dispensa)</p>
+                            </div>
+                            <button onclick="window.print()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700" title="Stampa Lista e Piano">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Add custom item to shopping list -->
+                        <div class="flex gap-2">
+                            <input type="text" id="custom-shop-input" onkeydown="if(event.key==='Enter') addCustomShopItem()" placeholder="Aggiungi voce alla lista..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <button onclick="addCustomShopItem()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">+</button>
+                        </div>
+
+                        <div id="shopping-list-container" class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button onclick="copyShoppingList()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>Copia per WhatsApp</span>
+                        </button>
+                        <button onclick="clearShoppingList()" class="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition-all">
+                            Svuota
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==========================================
+         RECIPE DETAIL & MODULAR SCALING MODAL
+         ========================================== -->
+    <div id="recipe-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 animate-fade-in" id="recipe-modal-content">
+            <!-- Populated dynamically by openRecipeModal(id) -->
+        </div>
+    </div>
+
+    <!-- ==========================================
+         NEW CUSTOM RECIPE MODAL
+         ========================================== -->
+    <div id="new-recipe-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-fade-in">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-lg font-bold text-slate-900">Aggiungi Nuova Ricetta al Ricettario</h3>
+                <button onclick="closeNewRecipeModal()" class="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="sm:col-span-2">
+                    <label class="font-bold text-slate-700 block mb-1">Titolo della Ricetta *</label>
+                    <input id="new-rec-title" type="text" placeholder="Es: Pancake Proteico Cocco e Cioccolato" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Gusto</label>
+                    <select id="new-rec-taste" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <option value="salato">🥘 Salato</option>
+                        <option value="dolce">🍰 Dolce</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Linea</label>
+                    <select id="new-rec-style" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <option value="fit">💪 Linea Fit</option>
+                        <option value="classica">🍝 Linea Classica</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Categoria Pasto</label>
+                    <select id="new-rec-meal" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <option value="colazione">☕ Colazione</option>
+                        <option value="pranzo">🍝 Primo / Piatto Unico</option>
+                        <option value="secondo">🍗 Secondo Piatto</option>
+                        <option value="snack">🥨 Spuntino / Snack</option>
+                        <option value="dessert">🍮 Dessert</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Tempo (minuti) & Kcal per porzione</label>
+                    <div class="flex gap-2">
+                        <input id="new-rec-time" type="number" value="15" placeholder="Min" class="w-1/2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <input id="new-rec-kcal" type="number" value="380" placeholder="Kcal" class="w-1/2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                    </div>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="font-bold text-slate-700 block mb-1">Ingredienti (uno per riga, es: "Fiocchi d'avena: 50g") *</label>
+                    <textarea id="new-rec-ing" rows="3" placeholder="Fiocchi d'avena: 50g&#10;Yogurt greco: 150g&#10;Mirtilli: 60g" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"></textarea>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="font-bold text-slate-700 block mb-1">Procedimento (un passaggio per riga) *</label>
+                    <textarea id="new-rec-steps" rows="3" placeholder="Unisci gli ingredienti in una ciotola.&#10;Cuoci in padella antiaderente 3 minuti per lato." class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button onclick="closeNewRecipeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600">Annulla</button>
+                <button onclick="saveNewCustomRecipe()" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Salva Ricetta</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==========================================
+         APPLICATION LOGIC & COMPLETE DATABASE
+         ========================================== -->
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

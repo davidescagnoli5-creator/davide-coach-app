@@ -124,6 +124,7 @@ input[type=range]{width:100%;accent-color:var(--blu)}
 .comp{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--bg)}
 .comp textarea{resize:none;height:48px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.nseg{display:inline-flex;background:var(--ice,#e7f1fd);border-radius:12px;padding:4px;margin-bottom:14px}.nseg button{border:0;background:transparent;padding:9px 16px;border-radius:9px;font-weight:700;color:inherit;min-height:40px;cursor:pointer}.nseg button.on{background:#1572e8;color:#fff}
 .chip{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font-size:14px;min-height:40px}
 .dev{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.dev .grow{min-width:150px}
 .dev .ic{width:46px;height:46px;border-radius:12px;background:var(--blk);color:#fff;display:grid;place-content:center;font-weight:800;font-size:14px;flex:none}
@@ -190,10 +191,18 @@ table.cl td.n{text-align:right;white-space:nowrap}
 
 <section class="view" id="v-nutrizione">
   <span class="demo">Dati di esempio</span>
+  <div class="nseg" id="nSeg" role="tablist"><button type="button" data-n="piano" class="on">Piano di oggi</button><button type="button" data-n="ric">Ricettario</button></div>
+  <div id="nPiano">
   <h1>Piano alimentare, giorno di allenamento</h1>
   <p class="sub">2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.</p>
   <div class="c ice" style="margin-bottom:16px"><div class="mac" id="mac"></div></div>
   <div class="c" id="meals"></div>
+  </div>
+  <div id="nRic" hidden>
+  <p class="sub" style="margin:0 0 8px">Ricette con le dosi ricalcolate sul pasto che scegli qui sotto.</p>
+  <div id="nMeal" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+  <iframe id="rcF" title="Ricettario" style="width:100%;height:calc(100vh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#fff;display:block"></iframe>
+  </div>
 </section>
 
 <section class="view" id="v-integrazione">
