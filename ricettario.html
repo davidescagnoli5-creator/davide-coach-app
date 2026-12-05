@@ -1,0 +1,1506 @@
+```html
+<!DOCTYPE html>
+<html lang="it" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NutriChef Studio — Ricettario Modulare & Interattivo</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            200: '#bbf7d0',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        },
+                        warm: {
+                            50: '#fffbeb',
+                            100: '#fef3c7',
+                            500: '#f59e0b',
+                            600: '#d97706',
+                            700: '#b45309',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom scrollbar & refined UI transitions */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-emerald-500 selection:text-white">
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 sm:h-20 gap-3">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('ricettario')">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+                        <i data-lucide="chef-hat" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-serif font-bold text-lg sm:text-xl text-slate-900 tracking-tight">NutriChef <span class="text-emerald-600 font-sans font-extrabold text-sm uppercase tracking-wider px-2 py-0.5 bg-emerald-50 rounded-full border border-emerald-200">Studio</span></h1>
+                        </div>
+                        <p class="text-xs text-slate-500 hidden sm:block">Ricettario Interattivo Modulabile • Fit & Classico • Dolce & Salato</p>
+                    </div>
+                </div>
+
+                <!-- Main Navigation Tabs (Desktop) -->
+                <nav class="hidden md:flex items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80">
+                    <button onclick="switchTab('ricettario')" id="nav-ricettario" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-emerald-700 shadow-sm">
+                        <i data-lucide="book-open" class="w-4 h-4"></i>
+                        <span>Ricettario</span>
+                        <span id="badge-total-recipes" class="px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-800 font-bold">44</span>
+                    </button>
+                    <button onclick="switchTab('dispensa')" id="nav-dispensa" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="refrigerator" class="w-4 h-4"></i>
+                        <span>La Mia Dispensa</span>
+                        <span id="badge-pantry-count" class="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-bold">0</span>
+                    </button>
+                    <button onclick="switchTab('modulare')" id="nav-modulare" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span>Crea Piatto & AI</span>
+                    </button>
+                    <button onclick="switchTab('planner')" id="nav-planner" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                        <span>Menu & Spesa</span>
+                        <span id="badge-shopping-count" class="px-2 py-0.5 text-xs rounded-full bg-slate-200 text-slate-700 font-bold">0</span>
+                    </button>
+                </nav>
+
+                <!-- Quick Action Buttons -->
+                <div class="flex items-center gap-2">
+                    <button onclick="openNewRecipeModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all" title="Aggiungi una ricetta personale">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Nuova Ricetta</span>
+                    </button>
+                    <button onclick="toggleFavoritesFilter()" id="btn-header-fav" class="relative p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-all" title="Mostra solo i tuoi preferiti">
+                        <i data-lucide="heart" class="w-5 h-5"></i>
+                        <span id="badge-fav-count" class="hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Bottom/Sub Navigation -->
+        <div class="flex md:hidden border-t border-slate-100 bg-slate-50/90 px-2 py-1.5 justify-around">
+            <button onclick="switchTab('ricettario')" id="mob-nav-ricettario" class="flex flex-col items-center py-1 px-3 rounded-xl text-emerald-700 font-semibold text-xs">
+                <i data-lucide="book-open" class="w-4 h-4 mb-0.5"></i>
+                <span>Ricette</span>
+            </button>
+            <button onclick="switchTab('dispensa')" id="mob-nav-dispensa" class="flex flex-col items-center py-1 px-3 rounded-xl text-slate-600 font-medium text-xs relative">
+                <i data-lucide="refrigerator" class="w-4 h-4 mb-0.5"></i>
+                <span>Dispensa</span>
+                <span id="mob-badge-pantry" class="absolute top-0.5 right-2 w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+            </button>
+            <button onclick="switchTab('modulare')" id="mob-nav-modulare" class="flex flex-col items-center py-1 px-3 rounded-xl text-slate-600 font-medium text-xs">
+                <i data-lucide="wand-2" class="w-4 h-4 mb-0.5"></i>
+                <span>Modulare</span>
+            </button>
+            <button onclick="switchTab('planner')" id="mob-nav-planner" class="flex flex-col items-center py-1 px-3 rounded-xl text-slate-600 font-medium text-xs">
+                <i data-lucide="calendar-check" class="w-4 h-4 mb-0.5"></i>
+                <span>Menu & Spesa</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ==========================================
+             TAB 1: RICETTARIO COMPLETO & FILTRI SMART
+             ========================================== -->
+        <section id="tab-ricettario" class="space-y-6 animate-fade-in">
+            
+            <!-- Interactive Pantry & Exact Macro Target Dashboard -->
+            <div class="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-3xl p-5 sm:p-6 text-white shadow-xl relative overflow-hidden">
+                <div class="absolute -right-12 -bottom-12 opacity-10 pointer-events-none">
+                    <i data-lucide="utensils-crossed" class="w-64 h-64"></i>
+                </div>
+                <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div class="space-y-2 max-w-2xl">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            <span>Calcolatore Esatto Kcal, Macronutrienti & Dispensa</span>
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">Inserisci i tuoi Macro e gli Alimenti che hai a disposizione</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                            Segna qui sotto le <strong class="text-white">Calorie</strong>, le <strong class="text-emerald-300">Proteine</strong>, i <strong class="text-amber-300">Carboidrati</strong>, i <strong class="text-rose-300">Grassi</strong> e gli <strong class="text-sky-300">Alimenti disponibili</strong>: il ricettario genererà tutte le opzioni <strong class="text-pink-300">Dolci e Salate</strong>, <strong class="text-emerald-300">Fit e Classiche</strong> con le dosi già ricalcolate sui tuoi parametri.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button onclick="switchTab('dispensa')" class="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition-all">
+                            <i data-lucide="refrigerator" class="w-5 h-5"></i>
+                            <span>Dispensa Completa (<span id="banner-pantry-count">0</span>)</span>
+                        </button>
+                        <button onclick="togglePantryFilterMode()" id="btn-pantry-mode" class="flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm transition-all">
+                            <i data-lucide="filter" class="w-4 h-4 text-emerald-400"></i>
+                            <span id="label-pantry-mode">Filtra per Dispensa: OFF</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- EXACT KCAL & MACROS INPUT PANEL -->
+                <div class="mt-5 pt-5 border-t border-white/15 bg-white/5 rounded-2xl p-4 sm:p-5 backdrop-blur-sm space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="toggle-macro-calculator" onchange="toggleMacroCalculator()" class="sr-only peer" checked>
+                                <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                            </label>
+                            <div>
+                                <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                                    <span>🎯 Adattamento Dosi su Target Kcal & Macronutrienti</span>
+                                    <span id="macro-calc-status-badge" class="px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-emerald-400 text-slate-950">ATTIVO</span>
+                                </h3>
+                                <p class="text-[11px] text-slate-300">Modifica i valori: ogni ricetta adatterà le grammature di proteine, carboidrati e grassi in modo coerente.</p>
+                            </div>
+                        </div>
+
+                        <!-- Quick Macro Presets for the Client -->
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[11px] text-slate-400 font-semibold mr-1">Preset rapidi:</span>
+                            <button onclick="setMacroPreset(350, 25, 42, 9)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-emerald-200 border border-white/10 transition-all">☕ Colazione (350 kcal)</button>
+                            <button onclick="setMacroPreset(500, 38, 55, 14)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-amber-200 border border-white/10 transition-all">🍽️ Pranzo/Cena (500 kcal)</button>
+                            <button onclick="setMacroPreset(650, 45, 72, 20)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-sky-200 border border-white/10 transition-all">💪 Pasto Ricco (650 kcal)</button>
+                            <button onclick="setMacroPreset(220, 18, 22, 7)" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-pink-200 border border-white/10 transition-all">🥨 Spuntino (220 kcal)</button>
+                        </div>
+                    </div>
+
+                    <!-- 4 Input Boxes: Kcal, Proteine, Carboidrati, Grassi -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="bg-slate-900/80 border border-white/15 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1">🔥 Calorie (Kcal)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-kcal" value="480" min="100" max="2000" step="10" oninput="onMacroInputChange('kcal')" class="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                <span class="text-xs font-bold text-slate-400">kcal</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-1">💪 Proteine (g)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-p" value="35" min="5" max="150" step="1" oninput="onMacroInputChange('macro')" class="w-full bg-white/10 border border-emerald-400/30 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                <span class="text-xs font-bold text-emerald-400/80">g</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 mt-1 block" id="label-p-kcal">140 kcal (4 kcal/g)</span>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-amber-500/30 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1">🌾 Carboidrati (g)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-c" value="52" min="5" max="250" step="1" oninput="onMacroInputChange('macro')" class="w-full bg-white/10 border border-amber-400/30 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                                <span class="text-xs font-bold text-amber-400/80">g</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 mt-1 block" id="label-c-kcal">208 kcal (4 kcal/g)</span>
+                        </div>
+
+                        <div class="bg-slate-900/80 border border-rose-500/30 rounded-2xl p-3">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-rose-300 mb-1">🥑 Grassi (g)</label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="input-target-f" value="15" min="2" max="120" step="1" oninput="onMacroInputChange('macro')" class="w-full bg-white/10 border border-rose-400/30 rounded-xl px-3 py-2 text-base sm:text-lg font-extrabold text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-400">
+                                <span class="text-xs font-bold text-rose-400/80">g</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 mt-1 block" id="label-f-kcal">135 kcal (9 kcal/g)</span>
+                        </div>
+                    </div>
+
+                    <!-- Coherence Sync Info Bar -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-slate-900/60 px-3.5 py-2.5 rounded-xl border border-white/10">
+                        <div class="flex items-center gap-2 text-slate-200">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                            <span id="macro-coherence-summary">Tutte le ricette qui sotto sono state ricalcolate per darti esattamente <strong>480 kcal</strong> (<strong>35g P</strong> • <strong>52g C</strong> • <strong>15g F</strong>).</span>
+                        </div>
+                        <button onclick="balanceMacrosFromKcal()" class="text-[11px] font-bold text-emerald-300 hover:text-white underline shrink-0">
+                            Ribilancia automaticamente P/C/F dalle Kcal
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Quick Ingredient Selector Pills + Quick Search Add inside Ricettario -->
+                <div class="mt-4 pt-4 border-t border-white/10 space-y-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                            <i data-lucide="refrigerator" class="w-4 h-4 text-amber-400"></i>
+                            <span>Segna gli alimenti che hai a disposizione (clicca per attivare/disattivare):</span>
+                        </span>
+                        <div class="flex items-center gap-3">
+                            <button onclick="switchTab('dispensa')" class="text-xs text-emerald-300 hover:text-white font-semibold underline">+ Vedi tutti i 60 alimenti</button>
+                            <button onclick="clearPantry()" class="text-xs text-slate-400 hover:text-white underline">Azzera dispensa</button>
+                        </div>
+                    </div>
+                    <div id="quick-pantry-strip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAIN FILTER CONTROLS -->
+            <div class="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-4">
+                
+                <!-- Top Row: Search + Macro-switches (Dolce/Salato & Fit/Classica) -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                    
+                    <!-- Search Input -->
+                    <div class="md:col-span-4 relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" oninput="applyFilters()" placeholder="Cerca ricetta, ingrediente (es. pollo, avena, ricotta)..." 
+                            class="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all">
+                        <button onclick="clearSearch()" id="btn-clear-search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Taste Switch: Tutti / Salato / Dolce -->
+                    <div class="md:col-span-4 flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+                        <button onclick="setFilter('taste', 'all')" data-taste="all" class="taste-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-900 shadow-sm">
+                            Tutti i Gusti
+                        </button>
+                        <button onclick="setFilter('taste', 'salato')" data-taste="salato" class="taste-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>🥘</span> Salate
+                        </button>
+                        <button onclick="setFilter('taste', 'dolce')" data-taste="dolce" class="taste-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>🍰</span> Dolci
+                        </button>
+                    </div>
+
+                    <!-- Style Switch: Tutti / Fit / Classica -->
+                    <div class="md:col-span-4 flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+                        <button onclick="setFilter('style', 'all')" data-style="all" class="style-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-slate-900 shadow-sm">
+                            Fit & Classiche
+                        </button>
+                        <button onclick="setFilter('style', 'fit')" data-style="fit" class="style-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>💪</span> Linea Fit
+                        </button>
+                        <button onclick="setFilter('style', 'classica')" data-style="classica" class="style-btn flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                            <span>🍝</span> Classiche
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Second Row: Meal Category Pills + Dietary Tags + Sort -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <!-- Meal Category Pills -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+                        <button onclick="setFilter('meal', 'all')" data-meal="all" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition-all shrink-0">
+                            Tutti i Pasti
+                        </button>
+                        <button onclick="setFilter('meal', 'colazione')" data-meal="colazione" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            ☕ Colazione
+                        </button>
+                        <button onclick="setFilter('meal', 'pranzo')" data-meal="pranzo" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🍝 Primi & Piatti Unici
+                        </button>
+                        <button onclick="setFilter('meal', 'secondo')" data-meal="secondo" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🍗 Secondi & Contorni
+                        </button>
+                        <button onclick="setFilter('meal', 'snack')" data-meal="snack" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🥨 Spuntini & veloci
+                        </button>
+                        <button onclick="setFilter('meal', 'dessert')" data-meal="dessert" class="meal-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all shrink-0">
+                            🍮 Dolci & Dessert
+                        </button>
+                    </div>
+
+                    <!-- Dietary & Time Filters -->
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <select id="filter-diet" onchange="applyFilters()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="all">Tutte le esigenze</option>
+                            <option value="high-protein">⚡ Alto Proteico (>20g)</option>
+                            <option value="low-carb">🥑 Low Carb (<25g carb)</option>
+                            <option value="vegetariano">🌱 Vegetariano</option>
+                            <option value="senza-glutine">🌾 Senza Glutine</option>
+                            <option value="senza-lattosio">🥛 Senza Lattosio</option>
+                            <option value="rapida">⏱️ Pronta in ≤ 15 min</option>
+                        </select>
+
+                        <select id="sort-select" onchange="applyFilters()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="match">Ordina: Compatibilità Dispensa & Macro</option>
+                            <option value="kcal-asc">Calorie Base: dalla più leggera</option>
+                            <option value="protein-desc">Proteine Base: dalla più ricca</option>
+                            <option value="time-asc">Tempo: dalla più veloce</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Filter Status Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-bold text-slate-700">Opzioni applicabili: <span id="results-count" class="text-emerald-600">0</span> ricette (Dolci & Salate, Fit & Classiche)</span>
+                    <span id="active-filters-summary" class="text-xs text-slate-500"></span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="resetAllFilters()" class="text-xs font-semibold text-emerald-600 hover:text-emerald-800 hover:underline">
+                        Mostra tutte le ricette
+                    </button>
+                </div>
+            </div>
+
+            <!-- RECIPE CARDS GRID -->
+            <div id="recipes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Populated dynamically by JavaScript -->
+            </div>
+
+        </section>
+
+
+        <!-- ==========================================
+             TAB 2: LA MIA DISPENSA (SVUOTA-FRIGO)
+             ========================================== -->
+        <section id="tab-dispensa" class="hidden space-y-6 animate-fade-in">
+            <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-600 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">Gestione Alimenti Clienti</span>
+                        <h2 class="text-2xl font-bold text-slate-900 mt-2">Cosa hai in Frigo e in Dispensa?</h2>
+                        <p class="text-sm text-slate-600 mt-1">
+                            Spunta gli ingredienti che hai a disposizione. Il ricettario ti mostrerà subito quali ricette puoi preparare <strong class="text-emerald-700">senza fare la spesa</strong> o con una semplice sostituzione!
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button onclick="loadPantryPreset('base')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all">
+                            🏠 Dispensa Base Casa
+                        </button>
+                        <button onclick="loadPantryPreset('fit')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all">
+                            💪 Dispensa Fit / Sportiva
+                        </button>
+                        <button onclick="loadPantryPreset('dolci')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200 transition-all">
+                            🍰 Kit Colazione & Dolci
+                        </button>
+                        <button onclick="clearPantry()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 transition-all">
+                            Svuota Tutto
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary Bar inside Pantry -->
+                <div class="my-5 p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-sm" id="pantry-tab-counter">0</div>
+                        <div>
+                            <h4 class="font-bold text-slate-900 text-sm sm:text-base">Alimenti selezionati nella tua dispensa</h4>
+                            <p class="text-xs text-slate-600" id="pantry-match-preview">Seleziona almeno 3-4 ingredienti per scoprire le ricette compatibili.</p>
+                        </div>
+                    </div>
+                    <button onclick="activatePantryAndViewRecipes()" class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+                        <span>Vedi Ricette Compatibili</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Categorized Ingredients Grid -->
+                <div id="pantry-categories-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </section>
+
+
+        <!-- ==========================================
+             TAB 3: COSTRUTTORE MODULARE & CHEF AI
+             ========================================== -->
+        <section id="tab-modulare" class="hidden space-y-6 animate-fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Left Column: Interactive Modular Matrix Builder -->
+                <div class="lg:col-span-7 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-6">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">Compositore Modulare Guidato</span>
+                        <h2 class="text-2xl font-bold text-slate-900 mt-2">Assembla la tua Ricetta Su Misura</h2>
+                        <p class="text-sm text-slate-600 mt-1">
+                            Scegli i mattoncini del tuo piatto (Dolce o Salato, Fit o Classico) in base a ciò che hai a disposizione: il sistema calcolerà grammature, procedimento e macronutrienti bilanciati.
+                        </p>
+                    </div>
+
+                    <!-- Step 1: Tipo e Stile -->
+                    <div class="space-y-3">
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Scegli Base e Obiettivo</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <button onclick="setModularOption('mode', 'salato-fit')" id="mod-mode-salato-fit" class="mod-mode-btn p-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-bold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🥗</span>
+                                <span>Salato Fit</span>
+                            </button>
+                            <button onclick="setModularOption('mode', 'salato-classico')" id="mod-mode-salato-classico" class="mod-mode-btn p-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🍝</span>
+                                <span>Salato Classico</span>
+                            </button>
+                            <button onclick="setModularOption('mode', 'dolce-fit')" id="mod-mode-dolce-fit" class="mod-mode-btn p-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🥞</span>
+                                <span>Dolce Fit</span>
+                            </button>
+                            <button onclick="setModularOption('mode', 'dolce-classico')" id="mod-mode-dolce-classico" class="mod-mode-btn p-3 rounded-2xl border border-slate-200 bg-slate-50 text-slate-700 font-semibold text-xs flex flex-col items-center gap-1 transition-all">
+                                <span class="text-xl">🍰</span>
+                                <span>Dolce Classico</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Slots populated based on mode -->
+                    <div id="modular-slots-container" class="space-y-4">
+                        <!-- Populated by JS -->
+                    </div>
+
+                    <!-- Step 5: Metodo di Cottura & Target Kcal -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2">Metodo di Preparazione</label>
+                            <select id="mod-cooking-method" onchange="generateModularPreview()" class="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-800">
+                                <option value="padella">🍳 In Padella Antiaderente (Veloce 10-12 min)</option>
+                                <option value="forno">🔥 Al Forno / Gratinato (Croccante 20 min)</option>
+                                <option value="airfryer">⚡ Friggitrice ad Aria (Zero grassi aggiunti 12 min)</option>
+                                <option value="freddo">❄️ Senza Cottura / Bowl Fresca (5 min)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-2">Target Calorico del Piatto: <span id="mod-kcal-label" class="text-emerald-600 font-extrabold">450 kcal</span></label>
+                            <input type="range" id="mod-kcal-slider" min="200" max="900" step="25" value="450" oninput="generateModularPreview()" class="w-full accent-emerald-600 cursor-pointer mt-2">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
+                                <span>Snack (200 kcal)</span>
+                                <span>Light (450 kcal)</span>
+                                <span>Ricco (900 kcal)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Live Generated Modular Recipe + AI Chef Enhancement -->
+                <div class="lg:col-span-5 space-y-6">
+                    <div id="modular-result-card" class="bg-white rounded-3xl p-6 border-2 border-emerald-500/30 shadow-lg space-y-5">
+                        <!-- Dynamically rendered by generateModularPreview() -->
+                    </div>
+
+                    <!-- AI Chef Box for Infinite Custom Combinations -->
+                    <div class="bg-gradient-to-br from-slate-900 to-emerald-950 rounded-3xl p-6 text-white shadow-lg space-y-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+                                <i data-lucide="sparkles" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-base">Chef AI Su Misura (Opzionale)</h3>
+                                <p class="text-xs text-slate-300">Hai una richiesta super specifica? L'AI crea una nuova ricetta e la salva nel tuo ricettario.</p>
+                            </div>
+                        </div>
+                        <textarea id="ai-custom-prompt" rows="2" placeholder="Es: Ho 150g di albume, farina di cocco, 1 mela e cioccolato fondente, creami un dolce fit in friggitrice ad aria..." class="w-full p-3 rounded-2xl bg-white/10 border border-white/15 text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400"></textarea>
+                        <button onclick="generateAIRecipe()" id="btn-ai-generate" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-all flex items-center justify-center gap-2 shadow-md">
+                            <i data-lucide="wand-2" class="w-4 h-4"></i>
+                            <span>Genera & Aggiungi al Ricettario</span>
+                        </button>
+                        <div id="ai-status-msg" class="hidden text-xs text-emerald-300 text-center font-medium"></div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- ==========================================
+             TAB 4: PIANO SETTIMANALE & LISTA DELLA SPESA
+             ========================================== -->
+        <section id="tab-planner" class="hidden space-y-6 animate-fade-in">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Weekly Planner (7 Days) -->
+                <div class="lg:col-span-8 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900">Piano Settimanale del Cliente</h2>
+                            <p class="text-xs text-slate-500">Organizza le ricette scelte nei giorni della settimana o genera un menu automatico bilanciato.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="autoFillWeeklyPlan('fit')" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all">
+                                ⚡ Auto-Compila Settimana Fit
+                            </button>
+                            <button onclick="autoFillWeeklyPlan('misto')" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-all">
+                                🍝 Auto-Compila Misto
+                            </button>
+                            <button onclick="clearWeeklyPlan()" class="p-2 rounded-xl text-xs text-rose-600 hover:bg-rose-50 transition-all" title="Svuota settimana">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="weekly-planner-grid" class="space-y-3">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Smart Shopping List -->
+                <div class="lg:col-span-4 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between space-y-5">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <div>
+                                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                    <i data-lucide="shopping-basket" class="w-5 h-5 text-emerald-600"></i>
+                                    <span>Lista della Spesa</span>
+                                </h3>
+                                <p class="text-xs text-slate-500">Ingredienti da acquistare (esclusi quelli già in dispensa)</p>
+                            </div>
+                            <button onclick="window.print()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700" title="Stampa Lista e Piano">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Add custom item to shopping list -->
+                        <div class="flex gap-2">
+                            <input type="text" id="custom-shop-input" onkeydown="if(event.key==='Enter') addCustomShopItem()" placeholder="Aggiungi voce alla lista..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <button onclick="addCustomShopItem()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">+</button>
+                        </div>
+
+                        <div id="shopping-list-container" class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <button onclick="copyShoppingList()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>Copia per WhatsApp</span>
+                        </button>
+                        <button onclick="clearShoppingList()" class="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition-all">
+                            Svuota
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==========================================
+         RECIPE DETAIL & MODULAR SCALING MODAL
+         ========================================== -->
+    <div id="recipe-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 animate-fade-in" id="recipe-modal-content">
+            <!-- Populated dynamically by openRecipeModal(id) -->
+        </div>
+    </div>
+
+    <!-- ==========================================
+         NEW CUSTOM RECIPE MODAL
+         ========================================== -->
+    <div id="new-recipe-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-fade-in">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-lg font-bold text-slate-900">Aggiungi Nuova Ricetta al Ricettario</h3>
+                <button onclick="closeNewRecipeModal()" class="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="sm:col-span-2">
+                    <label class="font-bold text-slate-700 block mb-1">Titolo della Ricetta *</label>
+                    <input id="new-rec-title" type="text" placeholder="Es: Pancake Proteico Cocco e Cioccolato" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Gusto</label>
+                    <select id="new-rec-taste" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <option value="salato">🥘 Salato</option>
+                        <option value="dolce">🍰 Dolce</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Linea</label>
+                    <select id="new-rec-style" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <option value="fit">💪 Linea Fit</option>
+                        <option value="classica">🍝 Linea Classica</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Categoria Pasto</label>
+                    <select id="new-rec-meal" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <option value="colazione">☕ Colazione</option>
+                        <option value="pranzo">🍝 Primo / Piatto Unico</option>
+                        <option value="secondo">🍗 Secondo Piatto</option>
+                        <option value="snack">🥨 Spuntino / Snack</option>
+                        <option value="dessert">🍮 Dessert</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="font-bold text-slate-700 block mb-1">Tempo (minuti) & Kcal per porzione</label>
+                    <div class="flex gap-2">
+                        <input id="new-rec-time" type="number" value="15" placeholder="Min" class="w-1/2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                        <input id="new-rec-kcal" type="number" value="380" placeholder="Kcal" class="w-1/2 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                    </div>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="font-bold text-slate-700 block mb-1">Ingredienti (uno per riga, es: "Fiocchi d'avena: 50g") *</label>
+                    <textarea id="new-rec-ing" rows="3" placeholder="Fiocchi d'avena: 50g&#10;Yogurt greco: 150g&#10;Mirtilli: 60g" class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"></textarea>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="font-bold text-slate-700 block mb-1">Procedimento (un passaggio per riga) *</label>
+                    <textarea id="new-rec-steps" rows="3" placeholder="Unisci gli ingredienti in una ciotola.&#10;Cuoci in padella antiaderente 3 minuti per lato." class="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50"></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button onclick="closeNewRecipeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600">Annulla</button>
+                <button onclick="saveNewCustomRecipe()" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Salva Ricetta</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==========================================
+         APPLICATION LOGIC & COMPLETE DATABASE
+         ========================================== -->
+    <script>
+        // -----------------------------------------------------------
+        // 1. DATABASE DISPENSA CATEGORIZZATO (PER IL CLIENTE)
+        // -----------------------------------------------------------
+        const PANTRY_CATEGORIES = [
+            {
+                id: 'proteine',
+                title: '🍗 Proteine (Carne, Pesce, Uova, Legumi)',
+                items: [
+                    { id: 'uova', name: 'Uova / Albumi', icon: '🥚', common: true },
+                    { id: 'pollo', name: 'Petto di Pollo', icon: '🍗', common: true },
+                    { id: 'tacchino', name: 'Tacchino / Macinato magro', icon: '🦃', common: false },
+                    { id: 'salmone', name: 'Salmone (fresco o affumicato)', icon: '🍣', common: true },
+                    { id: 'tonno', name: 'Tonno al naturale / sott\'olio', icon: '🐟', common: true },
+                    { id: 'merluzzo', name: 'Merluzzo / Filetto di pesce bianco', icon: '🐟', common: false },
+                    { id: 'gamberi', name: 'Gamberi / Mazzancolle', icon: '🦐', common: false },
+                    { id: 'manzo', name: 'Manzo / Macinato scelto', icon: '🥩', common: false },
+                    { id: 'guanciale', name: 'Guanciale / Pancetta / Prosciutto', icon: '🥓', common: false },
+                    { id: 'ceci', name: 'Ceci / Farina di ceci', icon: '🫘', common: true },
+                    { id: 'lenticchie', name: 'Lenticchie / Fagioli', icon: '🫘', common: false }
+                ]
+            },
+            {
+                id: 'latticini',
+                title: '🥛 Latticini, Formaggi & Alternative',
+                items: [
+                    { id: 'yogurt greco', name: 'Yogurt Greco (0% o 2%)', icon: '🥣', common: true },
+                    { id: 'ricotta', name: 'Ricotta (vaccina o light)', icon: '🧀', common: true },
+                    { id: 'latte', name: 'Latte (vaccino o bevanda vegetale)', icon: '🥛', common: true },
+                    { id: 'parmigiano', name: 'Parmigiano / Grana / Pecorino', icon: '🧀', common: true },
+                    { id: 'mozzarella', name: 'Mozzarella (classica o light)', icon: '🧀', common: true },
+                    { id: 'feta', name: 'Feta Greca / Fiocchi di latte', icon: '🧀', common: false },
+                    { id: 'mascarpone', name: 'Mascarpone / Panna', icon: '🍮', common: false },
+                    { id: 'formaggio spalmabile', name: 'Formaggio spalmabile (Philadelphia)', icon: '🧀', common: false },
+                    { id: 'burro', name: 'Burro', icon: '🧈', common: false }
+                ]
+            },
+            {
+                id: 'carboidrati',
+                title: '🌾 Carboidrati, Cereali & Farine',
+                items: [
+                    { id: 'avena', name: 'Fiocchi d\'Avena / Farina d\'Avena', icon: '🌾', common: true },
+                    { id: 'pasta', name: 'Pasta (classica, integrale o legumi)', icon: '🍝', common: true },
+                    { id: 'riso', name: 'Riso (Basmati, Carnaroli, Venere)', icon: '🍚', common: true },
+                    { id: 'patate', name: 'Patate / Patate dolci', icon: '🥔', common: true },
+                    { id: 'pane', name: 'Pane / Pan carré / Fette biscottate', icon: '🍞', common: true },
+                    { id: 'farina', name: 'Farina (00, integrale o tipo 1)', icon: '🥡', common: true },
+                    { id: 'farro', name: 'Farro / Quinoa / Couscous', icon: '🌾', common: false },
+                    { id: 'piadina', name: 'Piadina / Wrap / Tortilla', icon: '🌮', common: false },
+                    { id: 'biscotti', name: 'Savoiardi / Biscotti secchi', icon: '🍪', common: false }
+                ]
+            },
+            {
+                id: 'verdure',
+                title: '🥦 Verdure & Ortaggi Freschi',
+                items: [
+                    { id: 'zucchine', name: 'Zucchine', icon: '🥒', common: true },
+                    { id: 'pomodori', name: 'Pomodori / Passata di pomodoro', icon: '🍅', common: true },
+                    { id: 'spinaci', name: 'Spinaci / Erbette', icon: '🥬', common: true },
+                    { id: 'melanzane', name: 'Melanzane', icon: '🍆', common: false },
+                    { id: 'zucca', name: 'Zucca', icon: '🎃', common: false },
+                    { id: 'funghi', name: 'Funghi (Porcini o Champignon)', icon: '🍄', common: false },
+                    { id: 'avocado', name: 'Avocado', icon: '🥑', common: true },
+                    { id: 'broccoli', name: 'Broccoli / Cavolfiore', icon: '🥦', common: false },
+                    { id: 'rucola', name: 'Rucola / Insalata mista', icon: '🥗', common: false },
+                    { id: 'peperoni', name: 'Peperoni / Carote / Cipolla', icon: '🥕', common: false }
+                ]
+            },
+            {
+                id: 'frutta',
+                title: '🍓 Frutta Fresca & Frutta Secca',
+                items: [
+                    { id: 'banana', name: 'Banane', icon: '🍌', common: true },
+                    { id: 'mele', name: 'Mele / Pere', icon: '🍎', common: true },
+                    { id: 'frutti di bosco', name: 'Frutti di bosco / Fragole', icon: '🍓', common: true },
+                    { id: 'limone', name: 'Limoni / Arance', icon: '🍋', common: false },
+                    { id: 'burro d\'arachidi', name: 'Burro d\'Arachidi / Crema 100%', icon: '🥜', common: true },
+                    { id: 'mandorle', name: 'Mandorle / Noci / Nocciole', icon: '🌰', common: true },
+                    { id: 'pistacchi', name: 'Pistacchi / Granella di pistacchio', icon: '🟢', common: false },
+                    { id: 'cocco', name: 'Cocco rapè / Farina di cocco', icon: '🥥', common: false }
+                ]
+            },
+            {
+                id: 'dispensa',
+                title: '🍫 Dispensa, Dolci & Condimenti',
+                items: [
+                    { id: 'cioccolato fondente', name: 'Cioccolato Fondente / Gocce', icon: '🍫', common: true },
+                    { id: 'cacao', name: 'Cacao Amaro in polvere', icon: '🍫', common: true },
+                    { id: 'miele', name: 'Miele / Sciroppo d\'acero / Eritritolo', icon: '🍯', common: true },
+                    { id: 'zucchero', name: 'Zucchero (bianco o di canna)', icon: '🍬', common: false },
+                    { id: 'caffe', name: 'Caffè Espresso', icon: '☕', common: true },
+                    { id: 'marmellata', name: 'Marmellata / Confettura', icon: '🍓', common: false },
+                    { id: 'proteine in polvere', name: 'Proteine in polvere (Whey/Vegan)', icon: '💪', common: false },
+                    { id: 'olio evo', name: 'Olio Extravergine d\'Oliva', icon: '🫒', common: true }
+                ]
+            }
+        ];
+
+        // -----------------------------------------------------------
+        // 2. RICETTARIO COMPLETO (RICETTE DETTAGLIATE: FIT & CLASSICHE, DOLCI & SALATE)
+        // Ogni ricetta include anche 'swapNote' per trasformarla al volo da Fit a Classica e viceversa!
+        // -----------------------------------------------------------
+        const INITIAL_RECIPES = [
+            // ================= DOLCI FIT (COLAZIONE, SNACK, DESSERT) =================
+            {
+                id: 'df-1',
+                title: 'Pancake Proteici Soffici Banana e Avena',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'colazione',
+                time: 10,
+                servings: 1,
+                kcal: 365,
+                macros: { p: 26, c: 48, f: 7 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🥞',
+                gradient: 'from-amber-500 to-orange-600',
+                keyIngredients: ['avena', 'banana', 'uova', 'yogurt greco'],
+                ingredients: [
+                    { name: 'Fiocchi d\'avena (o farina d\'avena)', qty: 50, unit: 'g', key: 'avena' },
+                    { name: 'Albume d\'uovo (o 1 uovo intero + 50g albume)', qty: 120, unit: 'g', key: 'uova' },
+                    { name: 'Banana matura schiacciata', qty: 80, unit: 'g', key: 'banana' },
+                    { name: 'Yogurt greco 0%', qty: 50, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Cannella e 1 pizzico di bicarbonato/lievito', qty: 3, unit: 'g', key: 'dispensa' }
+                ],
+                steps: [
+                    'Schiaccia la banana matura con una forchetta o frullala insieme all\'albume, lo yogurt greco e la farina/fiocchi d\'avena fino a ottenere una pastella liscia.',
+                    'Scalda una padella antiaderente a fuoco medio-basso e versa 2-3 cucchiaiate di impasto formando i pancake.',
+                    'Cuoci per circa 2 minuti finché compaiono le bollicine in superficie, poi gira e cuoci 1 altro minuto.',
+                    'Servi caldi con frutti di bosco, un cucchiaino di burro d\'arachidi o un filo di miele.'
+                ],
+                swapNote: 'Versione Classica: sostituisci l\'albume con 1 uovo intero, usa farina 00, 100ml di latte intero e 15g di burro fuso (+120 kcal).',
+                airfryerNote: 'Puoi cuocere l\'impasto anche in uno stampino da forno in Friggitrice ad Aria a 175°C per 11 minuti (effetto Baked Pancake).'
+            },
+            {
+                id: 'df-2',
+                title: 'Tiramisù Fit Cremoso allo Yogurt Greco',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'dessert',
+                time: 10,
+                servings: 1,
+                kcal: 310,
+                macros: { p: 24, c: 38, f: 6 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '☕',
+                gradient: 'from-stone-600 to-amber-800',
+                keyIngredients: ['yogurt greco', 'ricotta', 'caffe', 'cacao', 'pane'],
+                ingredients: [
+                    { name: 'Yogurt greco 0% (o 2%)', qty: 150, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Ricotta vaccina light', qty: 60, unit: 'g', key: 'ricotta' },
+                    { name: 'Fette biscottate integrali (o Pavesini/Savoiardi)', qty: 35, unit: 'g', key: 'pane' },
+                    { name: 'Caffè espresso amaro freddo', qty: 60, unit: 'ml', key: 'caffe' },
+                    { name: 'Miele o Eritritolo', qty: 10, unit: 'g', key: 'miele' },
+                    { name: 'Cacao amaro in polvere', qty: 6, unit: 'g', key: 'cacao' }
+                ],
+                steps: [
+                    'Lavora a crema lo yogurt greco con la ricotta e il dolcificante scelto (miele o eritritolo) fino a eliminare ogni grumo.',
+                    'Inzuppa rapidamente le fette biscottate (o i biscotti) nel caffè espresso freddo.',
+                    'Alterna in una coppa o bicchiere uno strato di base inzuppata e uno strato abbondante di crema.',
+                    'Spolvera con cacao amaro setacciato e lascia riposare in frigo almeno 30 minuti prima di gustare.'
+                ],
+                swapNote: 'Versione Classica: sostituisci yogurt greco e ricotta con 120g di Mascarpone montato con 1 tuorlo e 25g di zucchero (+240 kcal).'
+            },
+            {
+                id: 'df-3',
+                title: 'Porridge Overnight Cacao, Banana e Burro d\'Arachidi',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'colazione',
+                time: 5,
+                servings: 1,
+                kcal: 390,
+                macros: { p: 21, c: 46, f: 13 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🥣',
+                gradient: 'from-amber-700 to-yellow-600',
+                keyIngredients: ['avena', 'latte', 'yogurt greco', 'cacao', 'burro d\'arachidi'],
+                ingredients: [
+                    { name: 'Fiocchi d\'avena piccoli', qty: 45, unit: 'g', key: 'avena' },
+                    { name: 'Latte (o bevanda di soia/mandorla)', qty: 100, unit: 'ml', key: 'latte' },
+                    { name: 'Yogurt greco 0%', qty: 100, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Cacao amaro in polvere', qty: 8, unit: 'g', key: 'cacao' },
+                    { name: 'Burro d\'arachidi 100%', qty: 15, unit: 'g', key: 'burro d\'arachidi' }
+                ],
+                steps: [
+                    'In un vasetto o tazza unisci i fiocchi d\'avena, il cacao amaro e il latte mescolando bene.',
+                    'Puoi cuocerlo 2 minuti al microonde/pentolino per averlo caldo subito, oppure lasciarlo in frigo tutta la notte.',
+                    'Aggiungi sopra lo strato cremoso di yogurt greco e completa con il burro d\'arachidi a filo.'
+                ],
+                swapNote: 'Versione Ricca: aggiungi 15g di gocce di cioccolato fondente e 1 cucchiaino di sciroppo d\'acero.'
+            },
+            {
+                id: 'df-4',
+                title: 'Mug Cake Proteica al Cioccolato dal Cuore Caldo',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'snack',
+                time: 5,
+                servings: 1,
+                kcal: 330,
+                macros: { p: 22, c: 34, f: 11 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🍫',
+                gradient: 'from-rose-700 to-amber-900',
+                keyIngredients: ['avena', 'cacao', 'uova', 'latte', 'cioccolato fondente'],
+                ingredients: [
+                    { name: 'Farina d\'avena (o farina 00)', qty: 40, unit: 'g', key: 'avena' },
+                    { name: 'Cacao amaro in polvere', qty: 10, unit: 'g', key: 'cacao' },
+                    { name: 'Albume d\'uovo (o 1 uovo intero)', qty: 80, unit: 'g', key: 'uova' },
+                    { name: 'Latte o bevanda vegetale', qty: 50, unit: 'ml', key: 'latte' },
+                    { name: 'Cioccolato fondente 85% (per il cuore)', qty: 15, unit: 'g', key: 'cioccolato fondente' },
+                    { name: 'Miele o dolcificante + 1/2 cucchiaino lievito', qty: 10, unit: 'g', key: 'miele' }
+                ],
+                steps: [
+                    'Mescola direttamente in una tazza capiente la farina d\'avena, il cacao, il dolcificante, il lievito, l\'albume e il latte.',
+                    'Affonda al centro dell\'impasto i 2 quadretti di cioccolato fondente.',
+                    'Cuoci in microonde alla massima potenza (750-800W) per 90-110 secondi, oppure in Friggitrice ad Aria a 180°C per 9 minuti.'
+                ],
+                swapNote: 'Versione Classica: usa 25g di burro fuso e 25g di zucchero per un tortino da ristorante.'
+            },
+            {
+                id: 'df-5',
+                title: 'Cheesecake Fit in Bicchiere ai Frutti di Bosco',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'dessert',
+                time: 10,
+                servings: 1,
+                kcal: 295,
+                macros: { p: 20, c: 33, f: 8 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🍓',
+                gradient: 'from-pink-500 to-rose-600',
+                keyIngredients: ['yogurt greco', 'formaggio spalmabile', 'frutti di bosco', 'avena'],
+                ingredients: [
+                    { name: 'Yogurt greco 0%', qty: 130, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Formaggio spalmabile light (o Ricotta)', qty: 50, unit: 'g', key: 'formaggio spalmabile' },
+                    { name: 'Biscotti secchi integrali o Avena tostata', qty: 30, unit: 'g', key: 'avena' },
+                    { name: 'Frutti di bosco freschi o caldi', qty: 80, unit: 'g', key: 'frutti di bosco' },
+                    { name: 'Miele', qty: 10, unit: 'g', key: 'miele' }
+                ],
+                steps: [
+                    'Sbriciola i biscotti o tosta i fiocchi d\'avena sul fondo di un bicchiere.',
+                    'Amalgama lo yogurt greco con il formaggio spalmabile e metà del miele, poi versalo sulla base.',
+                    'Scalda i frutti di bosco in un pentolino per 2 minuti con un cucchiaio d\'acqua per creare una coulis naturale e versala in superficie.'
+                ],
+                swapNote: 'Versione Classica: aggiungi 15g di burro fuso nella base di biscotti e usa panna fresca montata nella crema.'
+            },
+            {
+                id: 'df-6',
+                title: 'Crepes Proteiche Sottili con Ricotta, Mela e Cannella',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'colazione',
+                time: 12,
+                servings: 1,
+                kcal: 350,
+                macros: { p: 25, c: 42, f: 8 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🍏',
+                gradient: 'from-emerald-500 to-teal-600',
+                keyIngredients: ['uova', 'farina', 'ricotta', 'mele'],
+                ingredients: [
+                    { name: 'Albume d\'uovo (o 2 uova intere)', qty: 140, unit: 'g', key: 'uova' },
+                    { name: 'Farina d\'avena o integrale', qty: 40, unit: 'g', key: 'farina' },
+                    { name: 'Ricotta vaccina', qty: 70, unit: 'g', key: 'ricotta' },
+                    { name: 'Mela tagliata a dadini', qty: 120, unit: 'g', key: 'mele' },
+                    { name: 'Cannella e 1 cucchiaino di miele', qty: 8, unit: 'g', key: 'miele' }
+                ],
+                steps: [
+                    'Sbatti con una frusta gli albumi e la farina (aggiungendo 2 cucchiai d\'acqua o latte se serve) per ottenere una pastella fluida.',
+                    'Cuoci 2 crepes sottili in padella antiaderente ben calda (1 minuto per lato).',
+                    'Appassici i dadini di mela in padella o al microonde per 2 minuti con cannella, poi farcisci le crepes con ricotta e mele calde.'
+                ],
+                swapNote: 'Versione Classica: farcisci con crema spalmabile alle nocciole o marmellata.'
+            },
+            {
+                id: 'df-7',
+                title: 'Banana Bread Fit Soffice Senza Burro né Zucchero',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'colazione',
+                time: 35,
+                servings: 6,
+                kcal: 220,
+                macros: { p: 9, c: 32, f: 6 },
+                tags: ['vegetariano'],
+                emoji: '🍌',
+                gradient: 'from-amber-600 to-orange-700',
+                keyIngredients: ['banana', 'avena', 'uova', 'yogurt greco', 'cioccolato fondente'],
+                ingredients: [
+                    { name: 'Banane ben mature', qty: 260, unit: 'g', key: 'banana' },
+                    { name: 'Farina d\'avena o integrale', qty: 180, unit: 'g', key: 'avena' },
+                    { name: 'Uova intere', qty: 2, unit: 'pz', key: 'uova' },
+                    { name: 'Yogurt greco 0%', qty: 120, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Gocce di cioccolato fondente + Noci', qty: 50, unit: 'g', key: 'cioccolato fondente' },
+                    { name: 'Lievito per dolci (1 bustina) + Cannella', qty: 16, unit: 'g', key: 'dispensa' }
+                ],
+                steps: [
+                    'Schiaccia le banane mature a crema e uniscile alle uova e allo yogurt greco.',
+                    'Incorpora la farina, la cannella, il lievito e infine le gocce di cioccolato fondente.',
+                    'Versa in uno stampo da plumcake foderato con carta forno e cuoci a 180°C per 30-35 minuti (perfetto per 6 colazioni della settimana!).'
+                ],
+                swapNote: 'Versione Classica: aggiungi 80g di burro morbido e 80g di zucchero di canna.'
+            },
+            {
+                id: 'df-8',
+                title: 'Mousse Fit Cioccolato e Avocado (3 Ingredienti)',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'dessert',
+                time: 5,
+                servings: 1,
+                kcal: 275,
+                macros: { p: 14, c: 22, f: 15 },
+                tags: ['low-carb', 'vegetariano', 'senza-glutine', 'rapida'],
+                emoji: '🥑',
+                gradient: 'from-emerald-700 to-stone-800',
+                keyIngredients: ['avocado', 'cacao', 'yogurt greco', 'miele'],
+                ingredients: [
+                    { name: 'Polpa di avocado maturo', qty: 70, unit: 'g', key: 'avocado' },
+                    { name: 'Yogurt greco (o latte di cocco)', qty: 100, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Cacao amaro in polvere', qty: 15, unit: 'g', key: 'cacao' },
+                    { name: 'Miele o sciroppo d\'acero', qty: 15, unit: 'g', key: 'miele' }
+                ],
+                steps: [
+                    'Inserisci nel mixer l\'avocado maturo, lo yogurt greco, il cacao amaro e il miele.',
+                    'Frulla per 60 secondi fino a ottenere una mousse vellutata e densissima (il sapore dell\'avocado scompare del tutto!).',
+                    'Servi in coppetta con granella di pistacchi o mandorle.'
+                ],
+                swapNote: 'Versione Senza Lattosio: usa yogurt di soia o 60ml di latte di cocco in lattina.'
+            },
+            {
+                id: 'df-9',
+                title: 'Biscotti Fit Morbidi Mela, Avena e Mandorle',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'snack',
+                time: 18,
+                servings: 2,
+                kcal: 245,
+                macros: { p: 8, c: 34, f: 8 },
+                tags: ['vegetariano', 'senza-lattosio'],
+                emoji: '🍪',
+                gradient: 'from-orange-500 to-amber-600',
+                keyIngredients: ['mele', 'avena', 'mandorle', 'uova'],
+                ingredients: [
+                    { name: 'Fiocchi d\'avena', qty: 90, unit: 'g', key: 'avena' },
+                    { name: 'Mela grattugiata', qty: 130, unit: 'g', key: 'mele' },
+                    { name: 'Uovo intero', qty: 1, unit: 'pz', key: 'uova' },
+                    { name: 'Mandorle tritate', qty: 25, unit: 'g', key: 'mandorle' },
+                    { name: 'Miele e cannella', qty: 15, unit: 'g', key: 'miele' }
+                ],
+                steps: [
+                    'Grattugia la mela con una grattugia a fori larghi e uniscila in ciotola a fiocchi d\'avena, uovo, mandorle, miele e cannella.',
+                    'Forma 6-8 dischetti su una teglia con carta forno.',
+                    'Cuoci in forno a 180°C per 15 minuti (o in Friggitrice ad Aria a 175°C per 10 minuti).'
+                ],
+                swapNote: 'Aggiungi uvetta o gocce di cioccolato fondente per renderli ancora più golosi.'
+            },
+            {
+                id: 'df-10',
+                title: 'Tartufini Energetici Cocco, Ricotta e Cacao (Senza Cottura)',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'snack',
+                time: 8,
+                servings: 1,
+                kcal: 260,
+                macros: { p: 13, c: 16, f: 16 },
+                tags: ['low-carb', 'vegetariano', 'senza-glutine', 'rapida'],
+                emoji: '🥥',
+                gradient: 'from-cyan-600 to-blue-700',
+                keyIngredients: ['ricotta', 'cocco', 'cacao', 'miele'],
+                ingredients: [
+                    { name: 'Ricotta vaccina ben scolata', qty: 100, unit: 'g', key: 'ricotta' },
+                    { name: 'Cocco rapè (farina di cocco disidratato)', qty: 30, unit: 'g', key: 'cocco' },
+                    { name: 'Cacao amaro (o cioccolato fuso)', qty: 10, unit: 'g', key: 'cacao' },
+                    { name: 'Miele o eritritolo', qty: 10, unit: 'g', key: 'miele' }
+                ],
+                steps: [
+                    'Lavora con una forchetta la ricotta insieme al cocco rapè e al dolcificante fino a ottenere un composto modellabile.',
+                    'Forma 5-6 palline con le mani e rotolale nel cacao amaro o nel cocco.',
+                    'Riponi in frigo per 15 minuti: ottime come spuntino spezza-fame o dessert post-cena.'
+                ],
+                swapNote: 'Versione Classica: inserisci una nocciola intera al centro di ogni tartufino.'
+            },
+            {
+                id: 'df-11',
+                title: 'French Toast Proteico Dorato ai Frutti Rossi',
+                taste: 'dolce',
+                style: 'fit',
+                meal: 'colazione',
+                time: 10,
+                servings: 1,
+                kcal: 340,
+                macros: { p: 24, c: 42, f: 7 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🍞',
+                gradient: 'from-rose-500 to-amber-600',
+                keyIngredients: ['pane', 'uova', 'latte', 'yogurt greco', 'frutti di bosco'],
+                ingredients: [
+                    { name: 'Pane integrale in cassetta (2-3 fette)', qty: 70, unit: 'g', key: 'pane' },
+                    { name: 'Albume d\'uovo (o 1 uovo + albume)', qty: 120, unit: 'g', key: 'uova' },
+                    { name: 'Latte e cannella', qty: 30, unit: 'ml', key: 'latte' },
+                    { name: 'Yogurt greco 0% (per guarnire)', qty: 60, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Frutti di bosco caldi', qty: 70, unit: 'g', key: 'frutti di bosco' }
+                ],
+                steps: [
+                    'Sbatti in un piatto fondo l\'albume con il latte e una generosa spolverata di cannella.',
+                    'Imbevi le fette di pane su entrambi i lati e rosolale in padella antiaderente ben calda finché sono dorate.',
+                    'Impiatta con un ciuffo di yogurt greco e i frutti di bosco.'
+                ],
+                swapNote: 'Versione Classica: rosola il pane in 15g di burro e completa con sciroppo d\'acero.'
+            },
+
+            // ================= DOLCI CLASSICHE (TRADIZIONE & COMFORT) =================
+            {
+                id: 'dc-1',
+                title: 'Tiramisù Classico Tradizionale al Mascarpone',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'dessert',
+                time: 20,
+                servings: 4,
+                kcal: 490,
+                macros: { p: 10, c: 44, f: 30 },
+                tags: ['vegetariano'],
+                emoji: '🍰',
+                gradient: 'from-amber-800 to-stone-900',
+                keyIngredients: ['mascarpone', 'uova', 'biscotti', 'caffe', 'cacao', 'zucchero'],
+                ingredients: [
+                    { name: 'Mascarpone fresco', qty: 250, unit: 'g', key: 'mascarpone' },
+                    { name: 'Savoiardi', qty: 150, unit: 'g', key: 'biscotti' },
+                    { name: 'Uova freschissime', qty: 3, unit: 'pz', key: 'uova' },
+                    { name: 'Zucchero semolato', qty: 60, unit: 'g', key: 'zucchero' },
+                    { name: 'Caffè della moka freddo', qty: 200, unit: 'ml', key: 'caffe' },
+                    { name: 'Cacao amaro per spolverare', qty: 15, unit: 'g', key: 'cacao' }
+                ],
+                steps: [
+                    'Separa i tuorli dagli albumi e monta i tuorli con lo zucchero fino a ottenere una spuma chiara e gonfia.',
+                    'Incorpora il mascarpone ai tuorli con movimenti delicati, poi aggiungi gli albumi montati a neve.',
+                    'Inzuppa velocemente i savoiardi nel caffè e componi due strati alternati di biscotti e crema al mascarpone.',
+                    'Completa con cacao amaro prima di servire.'
+                ],
+                swapNote: 'Versione Fit: sostituisci il mascarpone con 200g di yogurt greco + 50g di ricotta per dimezzare le calorie!'
+            },
+            {
+                id: 'dc-2',
+                title: 'Tortino al Cioccolato dal Cuore Morbido Fondente',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'dessert',
+                time: 18,
+                servings: 2,
+                kcal: 440,
+                macros: { p: 8, c: 38, f: 28 },
+                tags: ['vegetariano'],
+                emoji: '🌋',
+                gradient: 'from-stone-800 to-neutral-950',
+                keyIngredients: ['cioccolato fondente', 'burro', 'uova', 'zucchero', 'farina'],
+                ingredients: [
+                    { name: 'Cioccolato fondente di qualità', qty: 100, unit: 'g', key: 'cioccolato fondente' },
+                    { name: 'Burro', qty: 60, unit: 'g', key: 'burro' },
+                    { name: 'Uova intere', qty: 2, unit: 'pz', key: 'uova' },
+                    { name: 'Zucchero', qty: 45, unit: 'g', key: 'zucchero' },
+                    { name: 'Farina 00', qty: 25, unit: 'g', key: 'farina' }
+                ],
+                steps: [
+                    'Fondi a bagnomaria o in microonde il cioccolato fondente insieme al burro.',
+                    'Monta le uova con lo zucchero, unisci il cioccolato fuso tiepido e infine la farina setacciata.',
+                    'Versa in 2 pirottini imburrati e infarinati e cuoci in forno statico già caldo a 200°C per 11-12 minuti esatti.'
+                ],
+                swapNote: 'Versione Fit: vedi la Mug Cake Proteica al Cioccolato senza burro (330 kcal).'
+            },
+            {
+                id: 'dc-3',
+                title: 'Crostata Classica di Pasta Frolla alla Confettura',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'colazione',
+                time: 40,
+                servings: 6,
+                kcal: 385,
+                macros: { p: 6, c: 56, f: 15 },
+                tags: ['vegetariano'],
+                emoji: '🥧',
+                gradient: 'from-amber-500 to-rose-600',
+                keyIngredients: ['farina', 'burro', 'uova', 'zucchero', 'marmellata'],
+                ingredients: [
+                    { name: 'Farina 00', qty: 250, unit: 'g', key: 'farina' },
+                    { name: 'Burro freddo a tocchetti', qty: 110, unit: 'g', key: 'burro' },
+                    { name: 'Zucchero', qty: 90, unit: 'g', key: 'zucchero' },
+                    { name: 'Uova (1 intero + 1 tuorlo)', qty: 2, unit: 'pz', key: 'uova' },
+                    { name: 'Confettura di frutta a scelta + scorza di limone', qty: 220, unit: 'g', key: 'marmellata' }
+                ],
+                steps: [
+                    'Sabbiare rapidamente la farina con il burro freddo, poi unire zucchero, uova e scorza di limone grattugiata formando un panetto liscio.',
+                    'Stendi 2/3 della frolla nello stampo, bucherella il fondo e distribuisci la confettura.',
+                    'Decora con le classiche losanghe di pasta frolla e cuoci a 180°C per 30-35 minuti.'
+                ],
+                swapNote: 'Versione Fit: prepara una Frolla all\'Olio e Yogurt Greco usando confettura 100% frutta senza zuccheri aggiunti (-110 kcal a fetta).'
+            },
+            {
+                id: 'dc-4',
+                title: 'Torta Soffice di Mele della Tradizione',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'colazione',
+                time: 45,
+                servings: 6,
+                kcal: 340,
+                macros: { p: 6, c: 52, f: 12 },
+                tags: ['vegetariano'],
+                emoji: '🍎',
+                gradient: 'from-yellow-500 to-amber-600',
+                keyIngredients: ['mele', 'farina', 'uova', 'burro', 'latte', 'zucchero'],
+                ingredients: [
+                    { name: 'Mele Golden a fettine sottili', qty: 450, unit: 'g', key: 'mele' },
+                    { name: 'Farina 00', qty: 200, unit: 'g', key: 'farina' },
+                    { name: 'Uova intere', qty: 2, unit: 'pz', key: 'uova' },
+                    { name: 'Zucchero', qty: 110, unit: 'g', key: 'zucchero' },
+                    { name: 'Burro fuso + Latte (80ml)', qty: 60, unit: 'g', key: 'burro' },
+                    { name: 'Lievito per dolci + scorza di limone', qty: 16, unit: 'g', key: 'limone' }
+                ],
+                steps: [
+                    'Monta le uova con lo zucchero fino a renderle spumose, poi aggiungi burro fuso tiepido, latte e scorza di limone.',
+                    'Incorpora la farina setacciata con il lievito e metà delle mele a fettine.',
+                    'Versa in tortiera, disponi le restanti mele a raggiera in superficie e cuoci a 180°C per 35-40 minuti.'
+                ],
+                swapNote: 'Versione Fit: sostituisci il burro con 120g di yogurt greco e riduci lo zucchero a 50g di eritritolo o miele.'
+            },
+            {
+                id: 'dc-5',
+                title: 'Crepes Dolci Classiche Farcite con Nocciole e Cacao',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'dessert',
+                time: 15,
+                servings: 2,
+                kcal: 410,
+                macros: { p: 10, c: 50, f: 19 },
+                tags: ['vegetariano', 'rapida'],
+                emoji: '🥞',
+                gradient: 'from-amber-600 to-stone-700',
+                keyIngredients: ['farina', 'latte', 'uova', 'burro', 'mandorle'],
+                ingredients: [
+                    { name: 'Farina 00', qty: 80, unit: 'g', key: 'farina' },
+                    { name: 'Latte intero', qty: 160, unit: 'ml', key: 'latte' },
+                    { name: 'Uovo intero', qty: 1, unit: 'pz', key: 'uova' },
+                    { name: 'Burro fuso', qty: 15, unit: 'g', key: 'burro' },
+                    { name: 'Crema spalmabile alle nocciole e granella', qty: 45, unit: 'g', key: 'mandorle' }
+                ],
+                steps: [
+                    'Sbatti l\'uovo con la farina e aggiungi a filo il latte e il burro fuso evitando grumi.',
+                    'Cuoci un mestolo di pastella alla volta su una crepiera calda per 1 minuto per lato.',
+                    'Farcisci ancora calde con la crema alle nocciole e piega a ventaglio.'
+                ],
+                swapNote: 'Versione Fit: usa crema 100% nocciole tostate + cacao amaro e yogurt greco.'
+            },
+            {
+                id: 'dc-6',
+                title: 'Panna Cotta Vellutata ai Frutti di Bosco',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'dessert',
+                time: 15,
+                servings: 2,
+                kcal: 360,
+                macros: { p: 5, c: 28, f: 25 },
+                tags: ['vegetariano', 'senza-glutine', 'rapida'],
+                emoji: '🍮',
+                gradient: 'from-rose-400 to-pink-600',
+                keyIngredients: ['mascarpone', 'latte', 'zucchero', 'frutti di bosco'],
+                ingredients: [
+                    { name: 'Panna fresca liquida', qty: 200, unit: 'ml', key: 'mascarpone' },
+                    { name: 'Latte intero', qty: 60, unit: 'ml', key: 'latte' },
+                    { name: 'Zucchero', qty: 35, unit: 'g', key: 'zucchero' },
+                    { name: 'Frutti di bosco per la salsa', qty: 100, unit: 'g', key: 'frutti di bosco' },
+                    { name: 'Gelatina in fogli (4g) + vaniglia', qty: 4, unit: 'g', key: 'dispensa' }
+                ],
+                steps: [
+                    'Scalda panna, latte, zucchero e vaniglia senza raggiungere il bollore, poi sciogli dentro la gelatina precedentemente ammollata in acqua fredda.',
+                    'Versa negli stampini e fai rassodare in frigorifero per almeno 3 ore.',
+                    'Servi con salsa tiepida di frutti di bosco.'
+                ],
+                swapNote: 'Versione Fit: sostituisci metà della panna con yogurt greco 2% per una Panna Cotta Yogurt-Fit proteica.'
+            },
+            {
+                id: 'dc-7',
+                title: 'Ciambellone Soffice Bicolore da Credenza (con Ricotta)',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'colazione',
+                time: 40,
+                servings: 8,
+                kcal: 315,
+                macros: { p: 8, c: 44, f: 12 },
+                tags: ['vegetariano'],
+                emoji: '🍩',
+                gradient: 'from-amber-500 to-stone-700',
+                keyIngredients: ['farina', 'ricotta', 'uova', 'zucchero', 'cacao'],
+                ingredients: [
+                    { name: 'Farina 00', qty: 250, unit: 'g', key: 'farina' },
+                    { name: 'Ricotta vaccina morbida', qty: 250, unit: 'g', key: 'ricotta' },
+                    { name: 'Uova intere', qty: 3, unit: 'pz', key: 'uova' },
+                    { name: 'Zucchero', qty: 140, unit: 'g', key: 'zucchero' },
+                    { name: 'Cacao amaro + 1 bustina di lievito', qty: 25, unit: 'g', key: 'cacao' }
+                ],
+                steps: [
+                    'Monta le uova con lo zucchero e incorpora la ricotta (che sostituisce il burro rendendo l\'impasto morbidissimo per giorni!).',
+                    'Aggiungi farina e lievito setacciati, versa 2/3 dell\'impasto nello stampo a ciambella.',
+                    'Aggiungi il cacao al restante 1/3 di impasto, versalo sopra creando l\'effetto marmorizzato e inforna a 180°C per 35 minuti.'
+                ],
+                swapNote: 'Già più leggero dei classici ciambelloni al burro grazie alla ricotta nell\'impasto!'
+            },
+            {
+                id: 'dc-8',
+                title: 'Biscotti Gocciole Fatti in Casa Croccanti',
+                taste: 'dolce',
+                style: 'classica',
+                meal: 'colazione',
+                time: 25,
+                servings: 6,
+                kcal: 330,
+                macros: { p: 6, c: 45, f: 14 },
+                tags: ['vegetariano'],
+                emoji: '🍪',
+                gradient: 'from-yellow-600 to-amber-800',
+                keyIngredients: ['farina', 'burro', 'uova', 'zucchero', 'cioccolato fondente'],
+                ingredients: [
+                    { name: 'Farina 00', qty: 240, unit: 'g', key: 'farina' },
+                    { name: 'Burro morbido', qty: 80, unit: 'g', key: 'burro' },
+                    { name: 'Zucchero', qty: 75, unit: 'g', key: 'zucchero' },
+                    { name: 'Uovo intero', qty: 1, unit: 'pz', key: 'uova' },
+                    { name: 'Gocce di cioccolato fondente', qty: 70, unit: 'g', key: 'cioccolato fondente' }
+                ],
+                steps: [
+                    'Impasta velocemente farina, burro, zucchero, uovo e un pizzico di lievito, poi unisci le gocce di cioccolato.',
+                    'Stendi l\'impasto a 7mm di spessore e ritaglia la classica forma a goccia.',
+                    'Inforna a 180°C per 13-15 minuti finché i bordi sono dorati.'
+                ],
+                swapNote: 'Versione Fit: sostituisci il burro con 50ml di olio di semi o cocco e usa farina integrale.'
+            },
+
+            // ================= SALATE FIT (PRIMI, SECONDI, PIATTI UNICI, SNACK) =================
+            {
+                id: 'sf-1',
+                title: 'Poke Bowl Fit di Salmone, Riso Basmati e Avocado',
+                taste: 'salato',
+                style: 'fit',
+                meal: 'pranzo',
+                time: 15,
+                servings: 1,
+                kcal: 485,
+                macros: { p: 32, c: 52, f: 16 },
+                tags: ['high-protein', 'senza-glutine', 'senza-lattosio', 'rapida'],
+                emoji: '🍣',
+                gradient: 'from-emerald-600 to-teal-700',
+                keyIngredients: ['salmone', 'riso', 'avocado', 'zucchine'],
+                ingredients: [
+                    { name: 'Salmone fresco a cubetti (o affumicato)', qty: 130, unit: 'g', key: 'salmone' },
+                    { name: 'Riso Basmati', qty: 70, unit: 'g', key: 'riso' },
+                    { name: 'Avocado a fettine', qty: 50, unit: 'g', key: 'avocado' },
+                    { name: 'Zucchine julienne o cetriolo', qty: 100, unit: 'g', key: 'zucchine' },
+                    { name: 'Salsa di soia a ridotto contenuto di sale + sesamo', qty: 10, unit: 'ml', key: 'dispensa' }
+                ],
+                steps: [
+                    'Cuoci il riso basmati per assorbimento (10 minuti) e lascialo intiepidire con qualche goccia di succo di limone.',
+                    'Scotta i cubetti di salmone in padella antiaderente per 3 minuti (oppure usalo affumicato/abbattuto).',
+                    'Componi la bowl con la base di riso, il salmone, l\'avocado e le zucchine croccanti.'
+                ],
+                swapNote: 'Versione Low-Carb: sostituisci metà del riso con riso di cavolfiore saltato in padella (-110 kcal).'
+            },
+            {
+                id: 'sf-2',
+                title: 'Straccetti di Pollo Cremosi allo Yogurt Greco, Zucchine e Curry',
+                taste: 'salato',
+                style: 'fit',
+                meal: 'secondo',
+                time: 15,
+                servings: 1,
+                kcal: 360,
+                macros: { p: 44, c: 12, f: 14 },
+                tags: ['high-protein', 'low-carb', 'senza-glutine', 'rapida'],
+                emoji: '🍗',
+                gradient: 'from-amber-500 to-emerald-600',
+                keyIngredients: ['pollo', 'yogurt greco', 'zucchine', 'olio evo'],
+                ingredients: [
+                    { name: 'Petto di pollo a bocconcini', qty: 160, unit: 'g', key: 'pollo' },
+                    { name: 'Zucchine tagliate a rondelle sottili', qty: 180, unit: 'g', key: 'zucchine' },
+                    { name: 'Yogurt greco 2%', qty: 70, unit: 'g', key: 'yogurt greco' },
+                    { name: 'Olio extravergine d\'oliva', qty: 10, unit: 'g', key: 'olio evo' },
+                    { name: 'Curry dolce, curcuma e pepe nero', qty: 3, unit: 'g', key: 'dispensa' }
+                ],
+                steps: [
+                    'Rosola in padella le zucchine con l\'olio extravergine per 4-5 minuti, poi aggiungi i bocconcini di pollo.',
+                    'Stempera lo yogurt greco in una tazzina con il curry e 2 cucchiai di acqua tiepida.',
+                    'A fine cottura, spegni la fiamma e unisci la crema di yogurt al curry mantecando per ottenere una salsa avvolgente senza panna!'
+                ],
+                swapNote: 'Versione Piatto Unico: servi accompagnato da 60g di riso basmati o 1 piadina integrale.'
+            },
+            {
+                id: 'sf-3',
+                title: 'Filetto di Merluzzo in Crosta Croccante di Pistacchi e Limone',
+                taste: 'salato',
+                style: 'fit',
+                meal: 'secondo',
+                time: 18,
+                servings: 1,
+                kcal: 340,
+                macros: { p: 36, c: 10, f: 16 },
+                tags: ['high-protein', 'low-carb', 'senza-lattosio'],
+                emoji: '🐟',
+                gradient: 'from-teal-600 to-emerald-700',
+                keyIngredients: ['merluzzo', 'pistacchi', 'pane', 'limone', 'olio evo'],
+                ingredients: [
+                    { name: 'Filetto di merluzzo (o orata/branzino)', qty: 200, unit: 'g', key: 'merluzzo' },
+                    { name: 'Granella di pistacchi non salati', qty: 20, unit: 'g', key: 'pistacchi' },
+                    { name: 'Pangrattato integrale', qty: 15, unit: 'g', key: 'pane' },
+                    { name: 'Succo e scorza di limone', qty: 10, unit: 'g', key: 'limone' },
+                    { name: 'Olio extravergine d\'oliva', qty: 8, unit: 'g', key: 'olio evo' }
+                ],
+                steps: [
+                    'Mescola il pangrattato con la granella di pistacchi, la scorza di limone e un filo d\'olio.',
+                    'Spennella il filetto di merluzzo con succo di limone e premi sopra la panatura aromatica.',
+                    'Cuoci in forno a 190°C per 15 minuti oppure in Friggitrice ad Aria a 185°C per 11 minuti.'
+                ],
+                swapNote: 'Se non hai i pistacchi, puoi usare mandorle tritate o noci con erbe aromatiche.'
+            },
+            {
+                id: 'sf-4',
+                title: 'Pasta Integrale (o di Lenticchie) con Crema di Ricotta, Zucchine e Limone',
+                taste: 'salato',
+                style: 'fit',
+                meal: 'pranzo',
+                time: 14,
+                servings: 1,
+                kcal: 430,
+                macros: { p: 21, c: 58, f: 12 },
+                tags: ['high-protein', 'vegetariano', 'rapida'],
+                emoji: '🍝',
+                gradient: 'from-lime-600 to-emerald-600',
+                keyIngredients: ['pasta', 'ricotta', 'zucchine', 'parmigiano', 'limone'],
+                ingredients: [
+                    { name: 'Pasta integrale (o pasta di lenticchie/ceci)', qty: 80, unit: 'g', key: 'pasta' },
+                    { name: 'Ricotta vaccina', qty: 80, unit: 'g', key: 'ricotta' },
+                    { name: 'Zucchine medie', qty: 180, unit: 'g', key: 'zucchine' },
+                    { name: 'Parmigiano Reggiano grattugiato', qty: 15, unit: 'g', key: 'parmigiano' },
+                    { name: 'Scorza di limone e pepe nero', qty: 3, unit: 'g', key: 'limone' }
+                ],
+                steps: [
+                    'Salta le zucchine tagliate a mezze lune in padella con un goccio d\'acqua e un filo d\'olio finché diventano tenere.',
+                    'Lavora la ricotta con il parmigiano, la scorza di limone e un mestolino di acqua di cottura della pasta.',
+                    'Scola la pasta al dente nelle zucchine e manteca a fuoco spento con la crema di ricotta.'
+                ],
+                swapNote: 'Aggiungi 80g di gamberi o salmone affumicato per alzare ulteriormente la quota proteica.'
+            },
+            {
+                id: 'sf-5',
+                title: 'Burger Fit di Tacchino e Zucchine con Cuore Filante',
+                taste: 'salato',
+                style: 'fit',
+                meal: 'secondo',
+                time: 15,
+                servings: 1,
+                kcal: 375,
+                macros: { p: 42, c: 8, f: 18 },
+                tags: ['high-protein', 'low-carb', 'senza-glutine', 'rapida'],
+                emoji: '🍔',
+                gradient: 'from-orange-600 to-red-600',
+                keyIngredients: ['tacchino', 'zucchine', 'mozzarella', 'uova'],
+                ingredients: [
+                    { name: 'Macinato magro di tacchino o pollo', qty: 160, unit: 'g', key: 'tacchino' },
+                    { name: 'Zucchina grattugiata e strizzata', qty: 100, unit: 'g', key: 'zucchine' },
+                    { name: 'Mozzarella light a dadini (per il cuore)', qty: 40, unit: 'g', key: 'mozzarella' },
+                    { name: 'Erbe aromatiche, sale e pepe', qty: 3, unit: 'g', key: 'dispensa' }
+                ],
+                steps: [
+                    'Impasta il macinato di tacchino con la zucchina grattugiata (che mantiene il burger morbidissimo anche senza grassi!).',
+                    'Forma un burger racchiudendo al centro i dadini di mozzarella.',
+                    'Cuoci in padella antiaderente con coperchio per 5 minuti per lato, o in Friggitrice ad Aria a 190°C per 10 minuti.'
+                ],
+                swapNote: 'Versione Classica: servi dentro un bun tostato con patate al forno.'
+            },
+            {
+                id: 'sf-6',
+                title: 'Omelette Proteica Soffice con Spinaci, Feta e Pomodorini',
+                taste: 'salato',
+                style: 'fit',
+                meal: 'secondo',
+                time: 10,
+                servings: 1,
+                kcal: 325,
+                macros: { p: 28, c: 8, f: 19 },
+                tags: ['high-protein', 'low-carb', 'vegetariano', 'senza-glutine', 'rapida'],
+                emoji: '🍳',
+                gradient: 
