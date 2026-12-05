@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "Davide Coach",
+    "slug": "davide-coach",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.davidecoach.app",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "Davide Coach legge sonno, passi, frequenza cardiaca, HRV, peso e composizione corporea per aggiornare il tuo piano.",
+        "NSHealthUpdateUsageDescription": "Davide Coach non scrive dati in Salute."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1572E8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.davidecoach.app",
+      "permissions": [
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_HEART_RATE_VARIABILITY",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_BODY_FAT",
+        "android.permission.health.READ_BODY_WATER_MASS",
+        "android.permission.health.READ_HEALTH_DATA_HISTORY"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "davidecoach",
+    "plugins": [
+      "react-native-health-connect",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Davide Coach legge sonno, passi, frequenza cardiaca, HRV, peso e composizione corporea per aggiornare il tuo piano.",
+          "NSHealthUpdateUsageDescription": false,
+          "background": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "minSdkVersion": 26
+          }
+        }
+      ]
+    ]
+  }
+}

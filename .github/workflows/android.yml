@@ -1,0 +1,45 @@
+name: App Android (APK)
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx expo prebuild -p android --no-install
+        env:
+          CI: 1
+      - name: Build APK
+        run: cd android && ./gradlew assembleRelease --no-daemon
+      - name: Rinomina
+        run: cp android/app/build/outputs/apk/release/app-release.apk ../DavideCoach.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DavideCoach-apk
+          path: DavideCoach.apk
+      - name: Pubblica nella release "android"
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "App Android" --notes "Ultima build dell'app Davide Coach per Android."
+          gh release upload android DavideCoach.apk --clobber

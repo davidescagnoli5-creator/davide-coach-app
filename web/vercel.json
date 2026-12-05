@@ -1,0 +1,1 @@
+{ "regions": ["fra1"], "rewrites": [ { "source": "/cb/:p", "destination": "/api/wear?a=callback&p=:p" } ] }

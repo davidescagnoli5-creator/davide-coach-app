@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Davide Coach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: strumento di lavoro quotidiano per cliente e coach, preciso e calmo
+   IDEA: un cruscotto di laboratorio, vetro e ghiaccio, dove ogni numero ha la sua fonte
+   PICTURE: l'anello di recupero del giorno, grande, con i dati dei wearable intorno
+   COLOUR+TYPE: bianco, blu cristallo #1572E8 dominante, ghiaccio #E7F1FD, nero #0B0D12 per titoli e accenti; Plus Jakarta Sans
+   LAYOUT: sidebar a sinistra su desktop, barra in basso su telefono, una vista per sezione */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0d12);--ice:light-dark(#e7f1fd,#111a28);--ice2:light-dark(#f4f8fe,#0f141d);
+--ink:light-dark(#0b0d12,#eef3fa);--mut:light-dark(#566173,#9aa7ba);--line:light-dark(#d6e3f5,#1f2b3d);
+--blu:light-dark(#1572e8,#4a9bff);--blu2:light-dark(#0b4fb0,#8cc0ff);--cry:light-dark(#5fb4ff,#5fb4ff);
+--blk:light-dark(#0b0d12,#000000);--ok:light-dark(#0f8a5f,#4fd39b);--warn:light-dark(#b45309,#f5b04a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cry);outline-offset:2px}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+nav.side{background:var(--blk);color:#fff;padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;padding:4px 10px 18px}
+.brand i{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#9fd4ff,#1572e8 60%,#0b4fb0);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+nav.side a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:#c9d6e8;text-decoration:none;font-weight:600;min-height:44px}
+nav.side a svg{width:20px;height:20px;flex:none}
+nav.side a.on{background:#1572e8;color:#fff}
+nav.side a:hover:not(.on){background:#161c27}
+.side .sep{margin:14px 12px 6px;font-size:13px;color:#7f8ea6}
+.side .who{margin-top:auto;padding:12px;border-top:1px solid #232b38;font-size:14px;color:#9fb0c8}
+main{padding:clamp(18px,3vw,40px);padding-bottom:110px;max-width:1240px;width:100%}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:20px;margin:0 0 12px}
+.sub{color:var(--mut);margin:0 0 24px}
+.demo{display:inline-block;font-size:13px;color:var(--blu2);background:var(--ice);border-radius:6px;padding:2px 8px;margin-bottom:14px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.c{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px}
+.c.ice{background:var(--ice);border-color:transparent}
+.s4{grid-column:span 4}.s5{grid-column:span 5}.s6{grid-column:span 6}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:span 12}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;background:linear-gradient(160deg,var(--ice) 0%,var(--ice2) 100%);border-radius:22px;padding:clamp(18px,3vw,32px);margin-bottom:16px}
+.ring{position:relative;aspect-ratio:1;max-width:190px;width:100%;margin:auto}
+.ring svg{width:100%;height:100%}
+.ring .val{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring .val b{font-size:clamp(36px,5vw,48px);line-height:1;color:var(--ink)}
+.ring .val span{color:var(--mut);font-size:14px}
+.stage{position:relative;border-radius:18px;overflow:hidden;background:radial-gradient(ellipse 70% 60% at 50% 38%,#16407a 0%,#071122 55%,#020409 100%);color:#fff;touch-action:pan-y;cursor:grab}
+.cvb{position:relative;height:clamp(380px,52vw,520px)}.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sttop{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.stbot{display:flex;flex-direction:column;gap:8px;padding:4px 16px 16px;background:linear-gradient(transparent,rgba(0,0,0,.35))}
+.demo.dk{background:rgba(255,255,255,.12);color:#cfe6ff;margin:0}
+.seg{display:flex;align-self:flex-start;background:rgba(0,0,0,.45);border:1px solid rgba(159,212,255,.35);border-radius:10px;padding:3px}
+.seg button{border:0;background:transparent;color:#cfe6ff;padding:8px 14px;border-radius:8px;font-weight:700;min-height:38px}
+.seg button.on{background:#1572e8;color:#fff}
+.stbot label{font-size:14px;color:#cfe6ff}.stbot input[type=range]{accent-color:#5fb4ff}
+.stph{display:flex;gap:10px;align-items:center}.stph img{width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid #5fb4ff}
+.btn.lt{color:#cfe6ff;border-color:#5fb4ff;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center}
+.stn{font-size:13px;color:#a9c3e2;margin:0}
+.gbox{position:absolute;inset:0;background:#06101f;touch-action:pan-y;cursor:grab;user-select:none}.gbox img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+#vm button{white-space:nowrap;padding:8px 11px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--blk);color:#fff;padding:12px 16px;border-radius:12px;z-index:50;max-width:min(92vw,520px);font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.dev .act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}.dev .act .btn{text-decoration:none;display:inline-flex;align-items:center}
+table.dt{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}table.dt th,table.dt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}table.dt .n{text-align:right;font-variant-numeric:tabular-nums}table.dt th{color:var(--mut);font-weight:600;font-size:13px}
+.lnk{background:none;border:0;color:var(--blu);text-decoration:underline;padding:0;font:inherit;cursor:pointer}
+details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mform{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:10px}.mform label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}.mform .wide{grid-column:1/-1}.mform textarea{height:auto}
+.gt{display:grid;gap:4px 2px;min-width:640px;position:relative;align-items:stretch;margin-top:8px}
+.gw{font-size:12px;color:var(--mut);white-space:nowrap}.gf{font-size:13px;font-weight:700;align-self:center;padding-right:8px}
+.gb{border:0;border-radius:8px;font-size:12px;font-weight:700;padding:8px 6px;min-height:36px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;margin:0 1px;opacity:.92}
+.gb.on{outline:3px solid var(--ink);outline-offset:1px;opacity:1}
+.gnow{border-left:2px dashed #e5484d;pointer-events:none;justify-self:start}
+.ptabs{display:flex;gap:8px;margin-top:12px;padding-bottom:4px}
+.pt{flex:none;text-align:left;border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;cursor:pointer;color:var(--ink);min-width:180px}
+.pt small{color:var(--mut);font-size:12px}.pt span{font-size:12px;color:var(--mut)}.pt.on{border-color:var(--blu);background:var(--ice)}
+.mfr h3{margin:0 0 6px;font-size:18px}.mfr details{border-top:1px solid var(--line)}.mfr summary{font-weight:700;color:var(--blu2)}
+.mtx{padding:0 0 12px;white-space:pre-wrap}.mtx[contenteditable=true]{background:var(--ice2);outline:1.5px dashed var(--blu);border-radius:8px;padding:8px;margin-bottom:10px}
+.fbm{background:var(--ice2);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:15px}.fbm small{display:block;color:var(--mut);font-size:12px}
+.fbf{display:flex;gap:8px;margin:8px 0 12px}.fbf textarea{height:auto;flex:1}
+.scroll{overflow-x:auto}
+.gbar{display:flex;gap:8px;flex-wrap:wrap}.gbar .btn{text-decoration:none;font-size:14px;min-height:40px}
+.gth{display:flex;gap:6px;overflow-x:auto}.gth button{flex:none;width:44px;height:56px;border-radius:8px;border:1.5px solid rgba(159,212,255,.35);background:#0b1628 center/cover no-repeat;padding:0;color:#7f9cc0;font-size:11px}.gth button.on{border-color:#5fb4ff;box-shadow:0 0 0 2px #1572e8}
+#m3d{display:flex;flex-direction:column;gap:8px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{background:var(--bg);border-radius:14px;padding:14px;border:1px solid var(--line)}
+.kpi small{display:block;color:var(--mut);font-size:13px}
+.kpi b{font-size:24px;white-space:nowrap}
+.kpi em{font-style:normal;font-size:13px;white-space:nowrap}
+.up{color:var(--ok)}.dn{color:var(--warn)}
+.src{font-size:13px;color:var(--mut)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1}
+.tag{font-size:13px;padding:3px 9px;border-radius:99px;background:var(--ice);color:var(--blu2);white-space:nowrap;font-weight:600}
+.tag.blk{background:var(--blk);color:#fff}
+.btn{border:0;background:var(--blu);color:#fff;border-radius:12px;padding:11px 18px;font-weight:700;min-height:44px}
+.btn.ghost{background:transparent;color:var(--blu);border:1.5px solid var(--blu)}
+.btn.dark{background:var(--blk)}
+input[type=number],input[type=text],select,textarea{border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg);font-size:16px;min-height:44px;width:100%}
+input[type=range]{width:100%;accent-color:var(--blu)}
+.chk{width:26px;height:26px;border-radius:8px;border:2px solid var(--blu);display:grid;place-content:center;background:transparent;flex:none;padding:0}
+.chk.on{background:var(--blu)}
+.chk.on::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg) translate(1px,-1px)}
+.bar{height:10px;background:var(--ice);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blu);border-radius:99px}
+.mac{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mac b{font-size:20px;white-space:nowrap}
+.sets{width:100%;border-collapse:collapse;font-size:15px}
+.sets th{text-align:left;color:var(--mut);font-weight:600;font-size:13px;padding:6px 4px}
+.sets td{padding:5px 4px;border-top:1px solid var(--line)}
+.sets input{min-height:40px;padding:6px 8px;text-align:right}
+.ex{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.ex h3{margin:0;font-size:17px}
+.fig{position:relative;min-height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.chat{display:flex;flex-direction:column;height:min(640px,calc(100vh - 220px));border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.msgs{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:10px;background:var(--ice2)}
+.m{max-width:78%;padding:11px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.u{align-self:flex-end;background:var(--blu);color:#fff;border-bottom-right-radius:4px}
+.m.a{align-self:flex-start;background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:4px}
+.m.a .who{display:block;font-size:12px;color:var(--blu2);font-weight:700;margin-bottom:2px}
+.comp{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--bg)}
+.comp textarea{resize:none;height:48px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font-size:14px;min-height:40px}
+.dev{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.dev .grow{min-width:150px}
+.dev .ic{width:46px;height:46px;border-radius:12px;background:var(--blk);color:#fff;display:grid;place-content:center;font-weight:800;font-size:14px;flex:none}
+.note{font-size:14px;color:var(--mut);margin:6px 0 0}
+table.cl{width:100%;border-collapse:collapse}
+table.cl th{text-align:left;font-size:13px;color:var(--mut);padding:8px 6px;font-weight:600}
+table.cl td{padding:10px 6px;border-top:1px solid var(--line);font-size:15px}
+table.cl td.n{text-align:right;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.tabs{display:none}
+.view{display:none}.view.on{display:block;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){.view.on{animation:none}}
+@media(max-width:900px){.app{grid-template-columns:1fr}nav.side{display:none}
+ .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:9;overflow-x:auto}
+ .tabs a{flex:1 0 64px;color:#aab8cc;text-decoration:none;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
+ .tabs a svg{width:21px;height:21px}.tabs a.on{color:#fff;background:#1572e8}
+ .s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
+@media(max-width:600px){.hero{grid-template-columns:1fr}.mac{grid-template-columns:repeat(2,minmax(0,1fr))}.m{max-width:90%}
+ table.cl .hide{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="side" id="side"></nav>
+<main>
+
+<section class="view" id="v-oggi">
+  <span class="demo" id="oDemo">Prototipo: dati di esempio. Collega Oura, Whoop o una bilancia in Dispositivi</span>
+  <h1 id="oH">Buongiorno Marco, oggi recupero buono</h1>
+  <p class="sub">Sabato 5 dicembre. Il piano di oggi è Spinta A + 2.450 kcal.</p>
+  <div class="hero">
+    <div class="stage" id="stage">
+      <div class="cvb" id="cvb"><canvas id="av" aria-label="Avatar 3D ruotabile del corpo"></canvas><div class="gbox" id="gbox" hidden><img id="gimg" alt="Avatar generato con Gemini"></div>
+      <div class="sttop"><span class="demo dk" id="avTag">Mockup: avatar stilizzato</span><span class="demo dk" id="gAng" hidden></span></div></div>
+      <div class="stbot"><div class="gbar"><label class="btn lt" for="gin">Carica immagini Gemini</label><input type="file" id="gin" accept="image/*" multiple hidden><label class="btn lt" for="gl">Carica modello 3D (.glb)</label><input type="file" id="gl" accept=".glb,model/gltf-binary" hidden><a class="btn lt" href="https://huggingface.co/spaces/trellis-community/TRELLIS" target="_blank" rel="noopener">Crea 3D da 1 foto</a><a class="btn lt" href="https://avatar-studio-six-gamma.vercel.app" target="_blank" rel="noopener">Prompt per Gemini</a></div>
+        <div class="seg" id="vm" role="group" aria-label="Tipo di avatar"><button type="button" data-v="glb">Modello 3D</button><button type="button" data-v="g">Foto Gemini</button><button type="button" data-v="m">Manichino</button></div>
+        <div class="gth" id="gth"></div>
+        <div id="m3d"><div class="seg" role="group" aria-label="Abbigliamento"><button type="button" data-cl="0" class="on">Intimo</button><button type="button" data-cl="1">Vestiti</button></div><label for="wk" id="wkL">Settimana 12</label><input type="range" id="wk" min="0" max="11" value="11">
+        <div class="stph"><label class="btn ghost lt" for="ph">Carica la tua foto</label><input type="file" id="ph" accept="image/*" hidden><img id="phI" alt="" hidden></div>
+        </div><p id="phN" class="stn">Trascina per ruotare. Le proporzioni seguono peso e massa grassa della bilancia.</p></div>
+    </div>
+    <div>
+      <div class="ring" id="ring"></div>
+      <div class="kpis" id="kpis" style="margin-top:14px"></div>
+      <p class="src" id="oSrc" style="margin-top:10px">Fonti di esempio: Oura (sonno, HRV), Whoop (strain), Apple Watch (passi), bilancia Withings (peso).</p>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="c s7"><h2>Da fare oggi</h2><div id="todo"></div></div>
+    <div class="c ice s5"><h2>Nota del coach</h2>
+      <p style="margin:0 0 10px">HRV sopra la tua media da 4 giorni: oggi spingi sulla panca, prova 82,5 kg per 3 serie da 6. Se la terza serie scende sotto RPE 9, settimana prossima si sale.</p>
+      <a class="btn" href="#coach" style="display:inline-block;text-decoration:none">Chiedi al coach AI</a></div>
+  </div>
+</section>
+
+<section class="view" id="v-allenamento">
+  <span class="demo">Dati di esempio</span>
+  <h1>Spinta A, settimana 3 di 6</h1>
+  <p class="sub">Blocco forza-ipertrofia. Registra i carichi: il programma si aggiorna sui tuoi numeri.</p>
+  <div id="exs"></div>
+  <button class="btn" id="saveW">Chiudi allenamento</button> <span id="wMsg" class="note"></span>
+</section>
+
+<section class="view" id="v-nutrizione">
+  <span class="demo">Dati di esempio</span>
+  <h1>Piano alimentare, giorno di allenamento</h1>
+  <p class="sub">2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.</p>
+  <div class="c ice" style="margin-bottom:16px"><div class="mac" id="mac"></div></div>
+  <div class="c" id="meals"></div>
+</section>
+
+<section class="view" id="v-integrazione">
+  <span class="demo">Dati di esempio</span>
+  <h1>Protocollo integrazione</h1>
+  <p class="sub">Solo ciò che ha evidenza e senso per il tuo obiettivo. Dosi e orari decisi dal coach.</p>
+  <div class="grid">
+    <div class="c s7" id="supps"></div>
+    <div class="c ice s5"><h2>Aderenza 30 giorni</h2><div id="adh"></div>
+      <p class="note">La creatina funziona per saturazione: conta la costanza giornaliera, non l'orario.</p></div>
+  </div>
+</section>
+
+<section class="view" id="v-progressi">
+  <span class="demo" id="pDemo">Dati di esempio</span>
+  <h1>Peso giù di 3,4 kg, massa magra stabile</h1>
+  <p class="sub" id="pSub">12 settimane di misurazioni dalla bilancia impedenziometrica, ogni lunedì a digiuno.</p>
+  <div class="grid">
+    <div class="c s8"><h2>Peso e massa grassa</h2><div class="fig"><svg id="chart"></svg></div>
+      <p class="note"><span class="dot" style="background:var(--blu)"></span>Peso (kg) <span class="dot" style="background:var(--ink);margin-left:12px"></span>Massa grassa (%)</p></div>
+    <div class="c s4"><h2>Nuova misurazione</h2>
+      <label>Peso (kg)<input type="number" id="inW" step="0.1" value="80.2"></label>
+      <label style="display:block;margin-top:10px">Massa grassa (%)<input type="number" id="inF" step="0.1" value="15.8"></label>
+      <button class="btn" id="addM" style="margin-top:12px;width:100%">Aggiungi</button>
+      <p class="note">Con una bilancia collegata arriva da sola.</p></div>
+    <div class="c s12"><h2>Composizione corporea</h2><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))" id="comp"></div></div>
+  </div>
+</section>
+
+<section class="view" id="v-checkin">
+  <span class="demo">Prototipo</span>
+  <h1>Check-in settimanale</h1>
+  <p class="sub">Due minuti. Il coach lo legge insieme ai dati dei dispositivi.</p>
+  <form class="c" id="ckf" style="max-width:640px">
+    <div id="ckq"></div>
+    <label style="display:block;margin-top:14px">Cosa è andato storto o cosa vuoi cambiare?<textarea id="ckt" rows="3" style="height:auto"></textarea></label>
+    <button class="btn" style="margin-top:14px">Invia check-in</button> <span id="ckMsg" class="note"></span>
+  </form>
+</section>
+
+<section class="view" id="v-coach">
+  <h1>Coach AI</h1>
+  <p class="sub">Risponde con il metodo di Davide e conosce i tuoi dati di oggi. Le decisioni sul piano le conferma il coach.</p>
+  <div class="chips" id="chips"></div>
+  <div class="chat"><div class="msgs" id="msgs"></div>
+    <form class="comp" id="cf"><textarea id="ci" placeholder="Scrivi una domanda…" aria-label="Domanda"></textarea><button class="btn">Invia</button></form></div>
+  <p class="note" id="aiNote"></p>
+</section>
+
+<section class="view" id="v-mappa">
+  <h1>Mappa strategica</h1>
+  <p class="sub">Il percorso diviso in fasi, su quattro fronti: allenamento, alimentazione, integrazione, stile di vita. Prima i dati, poi la mappa: le fasi lontane sono una previsione e si confermano con i numeri di quella prima.</p>
+  <details class="c" id="mWrap"><summary><b>Esigenze e obiettivi</b> <span class="note">da qui parte la mappa</span></summary><div class="mform" id="mForm"></div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="mGen" type="button">Genera la mappa</button></div></details>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center"><button class="btn ghost" id="mEdit" type="button">Modifica testi (coach)</button><span class="note">Il cliente vede la mappa, il coach scrive e corregge ogni sezione.</span></div>
+  <div id="mOut"></div>
+</section>
+
+<section class="view" id="v-dispositivi">
+  <span class="demo" id="dDemo">Controllo i collegamenti…</span>
+  <h1>Dispositivi collegati</h1>
+  <p class="sub">Wearable e bilance scrivono nel tuo profilo: Oggi, Progressi e avatar si aggiornano da soli.</p>
+  <div class="grid" id="devs"></div>
+</section>
+
+<section class="view" id="v-clienti">
+  <span class="demo">Vista coach, dati di esempio</span>
+  <h1>3 clienti da guardare oggi</h1>
+  <p class="sub">Ordinati per segnale: check-in mancati, recupero basso, aderenza in calo.</p>
+  <div class="c" style="overflow-x:auto"><table class="cl" id="cl"></table></div>
+</section>
+
+</main>
+</div>
+<nav class="tabs" id="tabs"></nav>
+<div id="toast" role="status" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
