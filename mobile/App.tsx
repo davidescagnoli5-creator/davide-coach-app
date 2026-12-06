@@ -49,6 +49,9 @@ export default function App() {
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
+        mediaCapturePermissionGrantType="grant"
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
         allowsBackForwardNavigationGestures
         setSupportMultipleWindows={false}
         onShouldStartLoadWithRequest={(req: { url: string }) => {

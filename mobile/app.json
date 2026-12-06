@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.davidecoach.app",
       "infoPlist": {
         "NSHealthShareUsageDescription": "Davide Coach legge sonno, passi, frequenza cardiaca, HRV, peso e composizione corporea per aggiornare il tuo piano.",
-        "NSHealthUpdateUsageDescription": "Davide Coach non scrive dati in Salute."
+        "NSHealthUpdateUsageDescription": "Davide Coach non scrive dati in Salute.",
+        "NSMicrophoneUsageDescription": "Davide Coach usa il microfono per i messaggi vocali in chat."
       }
     },
     "android": {
@@ -31,7 +32,9 @@
         "android.permission.health.READ_WEIGHT",
         "android.permission.health.READ_BODY_FAT",
         "android.permission.health.READ_BODY_WATER_MASS",
-        "android.permission.health.READ_HEALTH_DATA_HISTORY"
+        "android.permission.health.READ_HEALTH_DATA_HISTORY",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
