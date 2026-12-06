@@ -76,8 +76,8 @@
   window.openTheme = open;
   // pulsante "Aspetto" nel menu account (mobile) e nella barra laterale
   const add = () => {
-    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-th]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.th = 1; b.textContent = 'Aspetto: tema e colori'; b.onclick = open; const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); });
-    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-th]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.th = 1; b.title = 'Aspetto: tema e colori'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨'; b.onclick = open; a.insertBefore(b, a.querySelector('button,a.lk')); });
+    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = 'Aspetto: tema e colori'; b.onclick = open; const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); });
+    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema e colori'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨'; b.onclick = open; a.insertBefore(b, a.querySelector('button,a.lk')); });
   };
   const boot = () => { add(); new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) boot(); else addEventListener('DOMContentLoaded', boot);

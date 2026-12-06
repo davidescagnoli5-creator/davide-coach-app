@@ -281,6 +281,7 @@ function mapInit(){if(!S.map)S.mapI=mapInputs();mapForm();$('mWrap').open=!S.map
 $('mGen').onclick=()=>{const I=mapRead();if(!(I.w>30&&I.f>2&&I.h>100)){toast('Controlla peso, massa grassa e altezza.');return}S.mapI=I;const ed=S.map&&S.map.goal===I.goal?S.map.ed:{};S.map=Object.assign(mapGen(I),{goal:I.goal,ed:ed||{},fb:(S.map||{}).fb||{}});mSel=null;save();$('mWrap').open=false;mapDraw();$('mOut').scrollIntoView({behavior:'smooth',block:'start'})};
 $('mEdit').onclick=()=>{mEdit=!mEdit;$('mEdit').textContent=mEdit?'Fine modifiche':'Modifica testi (coach)';$('mEdit').classList.toggle('dark',mEdit);mapDraw()};
 $('mOut').addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b){mSel=+b.dataset.ph;mapDraw()}});
+window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,sel:()=>mSel,open:i=>{mSel=i;mapDraw()}};
 $('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save()});
 $('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();mapDraw();
  const d=$('mOut').querySelector(`[data-fb="${f.dataset.fb}"]`);if(d)d.closest('details').open=true});
