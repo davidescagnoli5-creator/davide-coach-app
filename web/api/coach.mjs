@@ -3,6 +3,7 @@
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
 import { tokenOf, userOf, body } from './_sb.mjs';
+import { gemini, hasGemini } from './_gemini.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
@@ -21,6 +22,14 @@ export default async function handler(req, res) {
     system = `${VOICE}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 3000)}`;
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
+  }
+  if (hasGemini()) {
+    try {
+      const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
+      while (h.length && h[0].role === 'model') h.shift();
+      const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], maxTokens: 1200 });
+      return res.json({ text: r.text, model: r.model });
+    } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   let last = null;
   for (const model of MODELS) {

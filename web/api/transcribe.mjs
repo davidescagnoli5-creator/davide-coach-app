@@ -1,6 +1,7 @@
 // Trascrive un vocale della chat (Gemini via Vercel AI Gateway) e salva il testo nel messaggio.
 import { generateText } from 'ai';
 import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
+import { gemini, hasGemini } from './_gemini.mjs';
 
 const MODELS = ['google/gemini-2.5-flash', 'google/gemini-3-flash', 'google/gemini-2.0-flash'];
 
@@ -31,8 +32,13 @@ export default async function handler(req, res) {
   res.json({ text });
 }
 
+const ASK = 'Trascrivi parola per parola questo messaggio vocale (di solito in italiano). Rispondi solo con il testo trascritto, con punteggiatura normale, senza commenti. Se non si sente niente rispondi esattamente: [audio non comprensibile]';
 async function run(buf, mediaType) {
   let text = '', last = null;
+  if (hasGemini()) {
+    try { const r = await gemini({ parts: [{ text: ASK }, { inline_data: { mime_type: mediaType, data: Buffer.from(buf).toString('base64') } }], maxTokens: 2048 }); return { text: r.text }; }
+    catch (e) { return { error: 'trascrizione non riuscita: ' + String(e.message || e).slice(0, 160) }; }
+  }
   for (const model of MODELS) {
     try {
       const r = await generateText({
