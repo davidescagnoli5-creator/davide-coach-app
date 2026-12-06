@@ -76,8 +76,8 @@
     if (!data) return;
     const P = data.plan, k = PROG.weekIdx(P.start, P.nweeks || 1);
     const dm = view.querySelector('.demo'); if (dm) dm.hidden = true;
-    box.innerHTML = `<h2>Il tuo protocollo${P.nweeks > 1 ? ` <span style="font-size:13px;background:#e7f1fd;color:#1572e8;border-radius:8px;padding:2px 8px">Settimana ${k + 1} di ${P.nweeks}</span>` : ''}</h2>
-      ${(P.items || []).map(i => { const w = (i.weeks && i.weeks[k]) || i; const nx = i.weeks && i.weeks[k + 1] && i.weeks[k + 1].dose !== w.dose ? i.weeks[k + 1] : null; return `<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>${esc(i.name)}</b> · ${esc(w.dose)}<br><span class="note">${esc(w.timing || i.timing || '')}</span>${i.why ? `<br><small>${esc(i.why)}</small>` : ''}${nx ? `<br><small style="color:#1572e8">Dalla prossima settimana: ${esc(nx.dose)}</small>` : ''}</div>`; }).join('')}
+    box.innerHTML = `<h2>Il tuo protocollo${P.nweeks > 1 ? ` <span style="font-size:13px;background:var(--ice);color:var(--blu);border-radius:8px;padding:2px 8px">Settimana ${k + 1} di ${P.nweeks}</span>` : ''}</h2>
+      ${(P.items || []).map(i => { const w = (i.weeks && i.weeks[k]) || i; const nx = i.weeks && i.weeks[k + 1] && i.weeks[k + 1].dose !== w.dose ? i.weeks[k + 1] : null; return `<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>${esc(i.name)}</b> · ${esc(w.dose)}<br><span class="note">${esc(w.timing || i.timing || '')}</span>${i.why ? `<br><small>${esc(i.why)}</small>` : ''}${nx ? `<br><small style="color:var(--blu)">Dalla prossima settimana: ${esc(nx.dose)}</small>` : ''}</div>`; }).join('')}
       ${P.note ? `<p class="note">${esc(P.note)}</p>` : ''}`;
   }
   addEventListener('dc-auth', () => { client().catch(() => {}); });

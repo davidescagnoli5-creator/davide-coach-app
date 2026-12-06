@@ -146,6 +146,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 @media(max-width:600px){.hero{grid-template-columns:1fr}.mac{grid-template-columns:repeat(2,minmax(0,1fr))}.m{max-width:90%}
  table.cl .hide{display:none}}
 </style>
+<script src="/theme.js"></script>
 </head>
 <body>
 <div class="app">
@@ -275,6 +276,18 @@ table.cl td.n{text-align:right;white-space:nowrap}
   <div id="chat"></div>
 </section>
 
+<section class="view" id="v-bacheca">
+  <h1>Bacheca</h1>
+  <p class="sub">Aggiornamenti del coach: briefing mensili, novità, comunicazioni.</p>
+  <div id="xBoard"></div>
+</section>
+
+<section class="view" id="v-anamnesi">
+  <h1 id="xAnamH">Questionari</h1>
+  <p class="sub" id="xAnamS">Anamnesi e check che ti manda il coach.</p>
+  <div id="xAnam"></div>
+</section>
+
 <section class="view" id="v-clienti">
   <span class="demo">Vista coach, dati di esempio</span>
   <h1>3 clienti da guardare oggi</h1>
@@ -300,5 +313,6 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <script src="/supp.js"></script>
 <script src="/coachvoice.js"></script>
 <script src="/coachgen.js"></script>
+<script src="/extra.js"></script>
 </body>
 </html>

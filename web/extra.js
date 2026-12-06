@@ -1,0 +1,383 @@
+/* Profilo (foto, dati, avatar 3D), Anamnesi e questionari, Bacheca. Richiede supabase/profile_forms_board.sql (step 6). */
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ini = n => (String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('') || '?').toUpperCase();
+  const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const dc = () => window.DC || {};
+  const isPro = () => (dc().prof || {}).role === 'pro';
+  const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.-]+/g, '_').slice(-80);
+  const uid = () => Math.random().toString(36).slice(2, 8);
+  const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(t._x); t._x = setTimeout(() => t.hidden = true, 3500); } };
+  const q = async p => { const r = await p; if (r.error) throw r.error; return r.data; };
+  const signedCache = {};
+  async function signed(bucket, path) {
+    if (!path) return ''; const k = bucket + ':' + path; const c = signedCache[k]; if (c && c.t > Date.now()) return c.u;
+    const { data } = await dc().sb.storage.from(bucket).createSignedUrl(path, 3600); const u = data && data.signedUrl || '';
+    if (u) signedCache[k] = { u, t: Date.now() + 50 * 60e3 }; return u;
+  }
+  const avBucket = p => p && p.role === 'pro' ? 'media' : 'files';
+  function overlay(html, cls) {
+    const o = document.createElement('div'); o.className = 'xo'; o.innerHTML = `<div class="xb ${cls || ''}">${html}</div>`;
+    document.body.appendChild(o); o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) o.remove(); }); return o;
+  }
+  function badge(k, n) {
+    document.querySelectorAll(`[data-k="${k}"]`).forEach(a => { let b = a.querySelector('.x-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge x-nb'; a.appendChild(b); } b.textContent = n; });
+  }
+  const st = document.createElement('style');
+  st.textContent = `.xo{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px}
+.xb{background:var(--bg);color:var(--ink);border-radius:20px;max-width:720px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.xb h2{margin:0 0 6px}.xb h3{margin:18px 0 8px;font-size:16px}.xb label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+.xb input,.xb select,.xb textarea{width:100%;box-sizing:border-box}.xg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.xft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px;position:sticky;bottom:-20px;background:var(--bg);padding:10px 0}
+.xph{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.xph .pic{width:96px;height:96px;border-radius:50%;background:var(--blu) center/cover;color:#fff;display:grid;place-items:center;font-size:32px;font-weight:800;flex:none}
+.x3d{background:var(--ice);border-radius:14px;padding:12px;margin-top:12px}.x3d .st{font-size:13px;font-weight:600;color:#5b6b82;margin-top:6px}.x3d .st.err{color:#c62828}.x3d .st.ok{color:#1b7f3a}
+.xl{display:grid;gap:8px}.xi{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer}
+.xi .grow{flex:1;min-width:0}.xi small{display:block;color:#5b6b82;font-size:13px}.xi .ic{width:40px;height:40px;border-radius:50%;background:var(--blu) center/cover;color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+.xtag{font-size:12px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--ice);color:var(--blu);white-space:nowrap}.xtag.ok{background:#e6f4ea;color:#1b7f3a}.xtag.new{background:var(--blu);color:#fff}
+.xseg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}.xseg button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:40px}.xseg button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.xq{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.xq .qt{font-weight:700}.xq .req{color:#c62828}
+.xopt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.xopt button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:40px}.xopt button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.xqe{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;display:grid;grid-template-columns:1fr 150px;gap:6px;align-items:center}.xqe .full{grid-column:1/-1}.xqe .row{display:flex;gap:6px;align-items:center;grid-column:1/-1;flex-wrap:wrap}
+.xans{white-space:pre-wrap;background:var(--ice2);border-radius:10px;padding:8px 10px;margin-top:6px}
+.xpost{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--bg);margin-bottom:12px}.xpost.unread{border-color:var(--blu);box-shadow:0 0 0 2px rgba(21,114,232,.15)}
+.xpost h3{margin:0 0 4px;font-size:17px}.xpost .meta{font-size:12px;color:#5b6b82;margin-bottom:8px}.xpost .bd{white-space:pre-wrap;line-height:1.5}
+.xmed{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px}.xmed img,.xmed video{width:100%;border-radius:10px;display:block;background:#0b0d12;max-height:260px;object-fit:cover}
+.xfile{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:none;color:inherit;font:inherit;cursor:pointer}
+.xkv{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:4px 12px;font-size:14px}.xkv dt{color:#5b6b82}.xkv dd{margin:0;font-weight:600}
+@media(max-width:600px){.xg{grid-template-columns:1fr}.xqe{grid-template-columns:1fr}.xb{padding:16px}}`;
+  document.head.appendChild(st);
+
+  /* ===================== PROFILO ===================== */
+  const FIELDS = [
+    ['Anagrafica', [['nascita', 'Data di nascita', 'date'], ['sesso', 'Sesso', ['', 'Donna', 'Uomo', 'Altro']], ['telefono', 'Telefono', 'tel'], ['citta', 'Città', 'text'], ['lavoro', 'Professione', 'text'], ['tipo_lavoro', 'Il lavoro è', ['', 'Sedentario', 'In piedi', 'Fisico']]]],
+    ['Corpo', [['altezza', 'Altezza (cm)', 'number'], ['peso', 'Peso (kg)', 'number'], ['grasso', 'Massa grassa (%)', 'number'], ['vita', 'Circonferenza vita (cm)', 'number']]],
+    ['Obiettivi', [['obiettivo', 'Obiettivo principale', ['', 'Dimagrimento', 'Ricomposizione corporea', 'Aumento massa muscolare', 'Prestazione sportiva', 'Salute e benessere']], ['obiettivo_dett', 'In dettaglio', 'long'], ['scadenza', 'Entro quando', 'date']]],
+    ['Allenamento', [['livello', 'Esperienza', ['', 'Principiante', 'Intermedio', 'Avanzato']], ['giorni', 'Allenamenti a settimana', 'number'], ['dove', 'Dove ti alleni', ['', 'Palestra', 'Casa', 'All\'aperto', 'Misto']], ['sport', 'Sport praticati', 'text']]],
+    ['Salute', [['infortuni', 'Infortuni o dolori', 'long'], ['patologie', 'Patologie', 'long'], ['farmaci', 'Farmaci', 'long'], ['allergie', 'Allergie e intolleranze', 'long']]],
+    ['Alimentazione e stile di vita', [['pasti', 'Pasti al giorno', 'number'], ['esclusi', 'Alimenti che non mangi', 'long'], ['sonno', 'Ore di sonno', 'number'], ['passi', 'Passi medi al giorno', 'number'], ['stress', 'Stress (1-5)', ['', '1', '2', '3', '4', '5']]]]
+  ];
+  const fieldInput = (k, lab, t, v) => Array.isArray(t)
+    ? `<label>${lab}<select data-pf="${k}">${t.map(o => `<option ${o === (v || '') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`
+    : t === 'long' ? `<label>${lab}<textarea data-pf="${k}" rows="2">${esc(v)}</textarea></label>`
+      : `<label>${lab}<input data-pf="${k}" type="${t}" ${t === 'number' ? 'inputmode="decimal" step="any"' : ''} value="${esc(v)}"></label>`;
+  function infoHtml(info) { // riepilogo dati per il coach
+    const rows = []; FIELDS.forEach(([, fs]) => fs.forEach(([k, lab]) => { if (info && info[k] !== undefined && String(info[k]).trim()) rows.push(`<dt>${esc(lab)}</dt><dd>${esc(k === 'nascita' || k === 'scadenza' ? fmtD(info[k]) + (k === 'nascita' ? ` (${Math.floor((Date.now() - new Date(info[k])) / 31557600000)} anni)` : '') : info[k])}</dd>`); }));
+    return rows.length ? `<dl class="xkv">${rows.join('')}</dl>` : '<p class="note">Il cliente non ha ancora compilato i suoi dati.</p>';
+  }
+  async function resizeImg(file, max = 640) {
+    const u = URL.createObjectURL(file); const im = new Image(); await new Promise((ok, ko) => { im.onload = ok; im.onerror = ko; im.src = u; });
+    const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = im.naturalWidth * s | 0; c.height = im.naturalHeight * s | 0;
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); return await new Promise(ok => c.toBlob(ok, 'image/jpeg', .88));
+  }
+  function storePath(name) { const { me, prof } = dc(); return prof.role === 'pro' ? `${me.id}/${Date.now()}-${name}` : prof.pro_id ? `${me.id}/${prof.pro_id}/${Date.now()}-${name}` : null; }
+
+  async function paintAv() {
+    const { prof } = dc(); if (!prof || !prof.avatar_path) return;
+    const u = await signed(avBucket(prof), prof.avatar_path); if (!u) return;
+    document.querySelectorAll('.accM,.acc .av,.accS .av').forEach(x => { x.style.background = `var(--blu) url("${u}") center/cover`; x.style.color = 'transparent'; });
+  }
+  new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.classList.contains('accS') || n.classList.contains('acc') || n.classList.contains('accM'))))) { paintAv(); addProfileBtn(); } })
+    .observe(document.body, { childList: true, subtree: true });
+  function addProfileBtn() {
+    const { me } = dc(); if (!me) return;
+    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-prof]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.dataset.prof = 1; b.textContent = 'Il mio profilo'; b.onclick = () => { bx.parentNode.remove(); openProfile(); }; const out = bx.querySelector('[data-a="out"]'); out ? out.before(b) : bx.appendChild(b); });
+    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-prof]')) return; const av = a.querySelector('.av'); if (!av) return; av.dataset.prof = 1; av.style.cursor = 'pointer'; av.title = 'Il mio profilo'; av.onclick = openProfile; const t = a.querySelector('.t'); if (t) { t.style.cursor = 'pointer'; t.onclick = openProfile; } });
+  }
+
+  // Avatar 3D gratuito: la foto va allo Space pubblico TRELLIS su Hugging Face, direttamente dal telefono (GPU gratuita a quota limitata).
+  const SPACE = 'trellis-community/TRELLIS';
+  async function gen3D(file, say) {
+    say('Mi collego al generatore 3D gratuito…');
+    const G = await import('https://cdn.jsdelivr.net/npm/@gradio/client@1/+esm');
+    const app = await G.Client.connect(SPACE);
+    const api = await app.view_api(); const eps = api.named_endpoints || {};
+    const pn = p => String(p.parameter_name || p.label || '');
+    const args = (ep, img) => (eps[ep] && eps[ep].parameters || []).map(p => /multi/i.test(pn(p)) ? [] : /image/i.test(pn(p)) ? img : p.parameter_has_default ? p.parameter_default : null);
+    let img = G.handle_file(file);
+    if (eps['/preprocess_image']) { say('Ritaglio la figura dallo sfondo…'); const r = await app.predict('/preprocess_image', args('/preprocess_image', img)); if (r.data && r.data[0]) img = r.data[0]; }
+    if (!eps['/image_to_3d'] || !eps['/extract_glb']) throw new Error('il generatore ha cambiato interfaccia');
+    say('Creo il modello 3D: di solito 1-3 minuti, tieni aperta l\'app…');
+    await app.predict('/image_to_3d', args('/image_to_3d', img));
+    say('Preparo il file 3D…');
+    const r = await app.predict('/extract_glb', args('/extract_glb'));
+    const f = (r.data || []).find(x => x && /\.glb/i.test(String(x.url || x.path || x.orig_name || ''))) || (r.data || [])[0];
+    if (!f || !f.url) throw new Error('nessun file 3D ricevuto');
+    return await (await fetch(f.url)).arrayBuffer();
+  }
+  async function saveGLB(buf) {
+    const { sb, me, prof } = dc(); window.loadAvatarGLB && window.loadAvatarGLB(buf);
+    const p = storePath('avatar.glb'); if (!p) return 'Salvato su questo dispositivo (collegati a un coach per averlo su tutti i dispositivi).';
+    const up = await sb.storage.from(avBucket(prof)).upload(p, new Blob([buf], { type: 'model/gltf-binary' }), { contentType: 'model/gltf-binary' });
+    if (up.error) throw up.error;
+    await q(sb.from('profiles').update({ glb_path: p }).eq('id', me.id)); prof.glb_path = p; localStorage.setItem('glbPath', p); return '';
+  }
+
+  async function openProfile(e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const { sb, me, prof } = dc(); if (!me || !prof) return;
+    const info = Object.assign({}, prof.info || {});
+    const o = overlay(`<h2>Il mio profilo</h2>
+      <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">La vede il tuo coach.</p></div></div>
+      <label>Nome e cognome<input id="xNm" value="${esc(prof.name)}"></label>
+      <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Da una foto a figura intera (in piedi, braccia leggermente aperte, sfondo semplice) creo il tuo modello 3D ruotabile. Lo trovi in Oggi.</p>
+        <div class="xopt" style="margin:0"><label class="btn" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Oggi</a>' : ''}</div>
+        <div class="st" id="x3s"></div></div>
+      ${FIELDS.map(([h, fs]) => `<h3>${h}</h3><div class="xg">${fs.map(([k, lab, t]) => fieldInput(k, lab, t, info[k])).join('')}</div>`).join('')}
+      <div class="xft"><button type="button" class="chip" data-close>Chiudi</button><button type="button" class="btn" id="xSv">Salva</button></div>`);
+    if (prof.avatar_path) signed(avBucket(prof), prof.avatar_path).then(u => { if (u) { const p = o.querySelector('#xPic'); p.style.backgroundImage = `url("${u}")`; p.textContent = ''; } });
+    const s3 = (t, c) => { const x = o.querySelector('#x3s'); x.textContent = t; x.className = 'st ' + (c || ''); };
+    o.querySelector('#xPf').onchange = async ev => {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      try {
+        const blob = await resizeImg(f, 640); const p = storePath('profilo.jpg');
+        if (!p) throw new Error('collegati prima al tuo coach da Messaggi');
+        const up = await sb.storage.from(avBucket(prof)).upload(p, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+        await q(sb.from('profiles').update({ avatar_path: p }).eq('id', me.id)); prof.avatar_path = p;
+        const u = await signed(avBucket(prof), p); const pic = o.querySelector('#xPic'); pic.style.backgroundImage = `url("${u}")`; pic.textContent = ''; paintAv(); toast('Foto aggiornata');
+      } catch (x) { toast('Foto non salvata: ' + (x.message || x)); }
+    };
+    o.querySelector('#xGen').onchange = async ev => {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      try { const img = await resizeImg(f, 1024); const buf = await gen3D(new File([img], 'figura.jpg', { type: 'image/jpeg' }), t => s3(t)); const w = await saveGLB(buf); s3('Avatar 3D pronto. ' + (w || 'Lo trovi in Oggi, ruotabile con il dito.'), 'ok'); }
+      catch (x) { s3(`Generazione non riuscita (${x.message || x}). Il servizio gratuito a volte è pieno o ha finito la quota del giorno: riprova più tardi, oppure crealo a mano su huggingface.co/spaces/${SPACE} e carica qui il file .glb.`, 'err'); }
+    };
+    o.querySelector('#xGlb').onchange = async ev => {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      try { s3('Carico il modello…'); const w = await saveGLB(await f.arrayBuffer()); s3('Avatar 3D salvato. ' + (w || 'Lo trovi in Oggi.'), 'ok'); } catch (x) { s3('Non salvato: ' + (x.message || x), 'err'); }
+    };
+    o.querySelector('#xSv').onclick = async () => {
+      o.querySelectorAll('[data-pf]').forEach(x => { const v = x.value.trim(); if (v) info[x.dataset.pf] = x.type === 'number' ? +v.replace(',', '.') : v; else delete info[x.dataset.pf]; });
+      const name = o.querySelector('#xNm').value.trim() || prof.name;
+      try { await q(sb.from('profiles').update({ name, info }).eq('id', me.id)); prof.name = name; prof.info = info; toast('Profilo salvato'); o.remove(); dispatchEvent(new CustomEvent('dc-auth')); }
+      catch (x) { toast('Non salvato: ' + (x.message || x) + (/info|column/.test(x.message || '') ? ' (manca l\'aggiornamento del database step 6)' : '')); }
+    };
+  }
+  window.openProfile = openProfile;
+  async function syncGLB() { // l'avatar salvato nel profilo arriva anche sugli altri dispositivi
+    const { prof } = dc(); if (!prof || !prof.glb_path || localStorage.getItem('glbPath') === prof.glb_path || !window.loadAvatarGLB) return;
+    try { const u = await signed(avBucket(prof), prof.glb_path); const buf = await (await fetch(u)).arrayBuffer(); window.loadAvatarGLB(buf); localStorage.setItem('glbPath', prof.glb_path); } catch (e) {}
+  }
+
+  /* ===================== ANAMNESI E QUESTIONARI ===================== */
+  const TYPES = { text: 'Testo breve', long: 'Testo lungo', number: 'Numero', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', yesno: 'Sì / No', date: 'Data' };
+  const Qx = (t, qq, opts, req) => ({ id: uid(), t, q: qq, opts: opts || [], req: !!req });
+  const PRESETS = {
+    anamnesi: { title: 'Anamnesi iniziale', kind: 'anamnesi', intro: 'Rispondi con calma: servono a costruire il tuo percorso. Le risposte le vede solo il tuo coach.', questions: () => [
+      Qx('choice', 'Obiettivo principale', ['Dimagrimento', 'Ricomposizione corporea', 'Aumento massa muscolare', 'Prestazione sportiva', 'Salute e benessere'], 1), Qx('long', 'Perché proprio adesso?'),
+      Qx('choice', 'Esperienza in palestra', ['Nessuna', 'Meno di 1 anno', '1-3 anni', 'Oltre 3 anni'], 1), Qx('number', 'Quanti giorni a settimana puoi allenarti?', [], 1), Qx('number', 'Quanti minuti per seduta?'),
+      Qx('multi', 'Dove ti alleni?', ['Palestra', 'Casa', 'All\'aperto']), Qx('long', 'Infortuni o dolori, attuali o passati'), Qx('long', 'Patologie diagnosticate'), Qx('long', 'Farmaci che assumi'),
+      Qx('long', 'Allergie o intolleranze alimentari'), Qx('number', 'Quanti pasti fai al giorno?'), Qx('long', 'Cosa mangi in una giornata tipo?'), Qx('long', 'Alimenti che non mangi o non ti piacciono'),
+      Qx('choice', 'Alcol', ['Mai', 'Occasionalmente', 'Ogni settimana', 'Ogni giorno']), Qx('number', 'Ore di sonno per notte'), Qx('scale', 'Livello di stress'), Qx('choice', 'Il tuo lavoro è', ['Sedentario', 'In piedi', 'Fisico']),
+      Qx('number', 'Passi medi al giorno'), Qx('long', 'Integratori che usi'), Qx('long', 'Diete provate: cosa ha funzionato e cosa no?'), Qx('choice', 'Ciclo mestruale regolare?', ['Sì', 'No', 'Non applicabile']),
+      Qx('yesno', 'Acconsenti al trattamento dei tuoi dati sulla salute per seguire il percorso?', [], 1)] },
+    check: { title: 'Check mensile', kind: 'check', intro: 'Com\'è andato il mese? Bastano 3 minuti.', questions: () => [
+      Qx('number', 'Peso medio dell\'ultima settimana (kg)'), Qx('scale', 'Aderenza al piano alimentare', [], 1), Qx('scale', 'Aderenza agli allenamenti', [], 1), Qx('scale', 'Energia durante il giorno'), Qx('scale', 'Qualità del sonno'),
+      Qx('scale', 'Fame'), Qx('scale', 'Digestione'), Qx('long', 'Cosa è andato bene?'), Qx('long', 'Cosa ti ha messo in difficoltà?'), Qx('long', 'Domande per il coach')] }
+  };
+  let A = { forms: [], asg: [], clients: [], groups: [], members: [], tab: 'clienti' };
+  const view = () => $('xAnam');
+  async function loadA() {
+    const { sb, me } = dc();
+    if (isPro()) {
+      const [f, a, c, g, m] = await Promise.all([sb.from('forms').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }),
+        sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id), sb.from('group_members').select('*')]);
+      A.err = (f.error || a.error) ? (f.error || a.error).message : ''; A.forms = f.data || []; A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
+    } else {
+      const a = await sb.from('form_assign').select('*').eq('client_id', me.id).order('created_at', { ascending: false });
+      A.err = a.error ? a.error.message : ''; A.asg = a.data || [];
+    }
+    badgeA();
+  }
+  const badgeA = () => badge('anamnesi', isPro() ? A.asg.filter(x => x.status === 'done' && !x.seen_at).length : A.asg.filter(x => x.status !== 'done').length);
+  const stTag = a => a.status === 'done' ? `<span class="xtag ${isPro() && !a.seen_at ? 'new' : 'ok'}">${isPro() && !a.seen_at ? 'Nuove risposte' : 'Completato'}</span>` : a.status === 'draft' ? '<span class="xtag">Iniziato</span>' : '<span class="xtag">Da compilare</span>';
+  const clN = id => (A.clients.find(c => c.id === id) || {}).name || 'Cliente';
+  const needDb = () => A.err ? `<p class="note" style="color:#c62828">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
+  async function drawA() {
+    const v = view(); if (!v) return; const { me } = dc();
+    if (!me) { v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
+    if (isPro()) {
+      $('xAnamH').textContent = 'Anamnesi e questionari'; $('xAnamS').textContent = 'Crea anamnesi, check e questionari, assegnali ai clienti o ai gruppi e leggi le risposte. Qui trovi anche il profilo di ogni cliente.';
+      v.innerHTML = `${needDb()}<div class="xseg"><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti</button><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari</button></div><div id="xAB"></div>`;
+      const b = $('xAB');
+      if (A.tab === 'clienti') b.innerHTML = `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
+        return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
+      else b.innerHTML = `<div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button></div>
+        <div class="xl">${A.forms.map(f => `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${A.asg.filter(a => a.form_id === f.id).length} volte</small></span><button type="button" class="chip" data-ed="${f.id}">Modifica</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`).join('') || '<p class="note">Nessun questionario: parti dall\'anamnesi base e adattala.</p>'}</div>`;
+      v.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
+      v.onclick = e => { const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.tab) { A.tab = t.dataset.tab; return drawA(); }
+        if (t.dataset.xcl) return clientSheet(t.dataset.xcl);
+        if (t.dataset.new != null) return formEditor(t.dataset.new ? Object.assign({}, PRESETS[t.dataset.new], { questions: PRESETS[t.dataset.new].questions() }) : { title: '', kind: 'questionario', intro: '', questions: [Qx('text', '')] });
+        if (t.dataset.ed) return formEditor(A.forms.find(f => f.id === +t.dataset.ed));
+        if (t.dataset.as) return assignDlg(A.forms.find(f => f.id === +t.dataset.as)); };
+    } else {
+      $('xAnamH').textContent = 'Questionari'; $('xAnamS').textContent = 'Anamnesi e check che ti manda il coach. Puoi salvare a metà e finire dopo.';
+      const todo = A.asg.filter(a => a.status !== 'done'), done = A.asg.filter(a => a.status === 'done');
+      v.innerHTML = `${needDb()}${todo.length ? `<h2 style="font-size:18px">Da compilare</h2><div class="xl">${todo.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">📝</span><span class="grow"><b>${esc(a.title)}</b><small>Ricevuto ${fmtD(a.created_at)}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''} · ${(a.questions || []).length} domande</small></span>${stTag(a)}</button>`).join('')}</div>` : '<p class="note">Nessun questionario da compilare.</p>'}
+        ${done.length ? `<h2 style="font-size:18px;margin-top:22px">Completati</h2><div class="xl">${done.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">✓</span><span class="grow"><b>${esc(a.title)}</b><small>Inviato ${fmtD(a.done_at)}</small></span>${stTag(a)}</button>`).join('')}</div>` : ''}`;
+      v.onclick = e => { const t = e.target.closest('[data-fa]'); if (t) fillForm(A.asg.find(a => a.id === +t.dataset.fa)); };
+    }
+  }
+  function formEditor(f) {
+    const F = JSON.parse(JSON.stringify(f || {})); F.questions = F.questions || [];
+    const o = overlay(`<h2>${F.id ? 'Modifica questionario' : 'Nuovo questionario'}</h2><div id="xFe"></div>`, '');
+    const draw = () => {
+      o.querySelector('#xFe').innerHTML = `<div class="xg"><label>Titolo<input id="fT" value="${esc(F.title)}" placeholder="es. Anamnesi iniziale"></label><label>Tipo<select id="fK">${['anamnesi', 'questionario', 'check'].map(k => `<option value="${k}" ${F.kind === k ? 'selected' : ''}>${{ anamnesi: 'Anamnesi', questionario: 'Questionario', check: 'Check periodico' }[k]}</option>`).join('')}</select></label></div>
+        <label>Introduzione per il cliente<textarea id="fI" rows="2">${esc(F.intro)}</textarea></label><h3>Domande</h3>
+        ${F.questions.map((x, i) => `<div class="xqe"><input data-qq="${i}" value="${esc(x.q)}" placeholder="Domanda ${i + 1}"><select data-qt="${i}">${Object.keys(TYPES).map(t => `<option value="${t}" ${x.t === t ? 'selected' : ''}>${TYPES[t]}</option>`).join('')}</select>
+          ${x.t === 'choice' || x.t === 'multi' ? `<input class="full" data-qo="${i}" value="${esc((x.opts || []).join(', '))}" placeholder="Opzioni separate da virgola">` : ''}
+          <div class="row"><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-qr="${i}" ${x.req ? 'checked' : ''} style="width:auto"> Obbligatoria</label><span style="flex:1"></span><button type="button" class="chip" data-mv="${i}|-1" ${i ? '' : 'disabled'}>↑</button><button type="button" class="chip" data-mv="${i}|1" ${i < F.questions.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="chip" data-del="${i}">Elimina</button></div></div>`).join('')}
+        <button type="button" class="chip" id="fAdd">+ Domanda</button>
+        <div class="xft">${F.id ? '<button type="button" class="chip" id="fRm" style="color:#c62828">Elimina questionario</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-close>Annulla</button><button type="button" class="btn" id="fSv">Salva</button></div>`;
+    };
+    const sync = () => { const g = s => o.querySelector(s); F.title = g('#fT').value; F.kind = g('#fK').value; F.intro = g('#fI').value;
+      o.querySelectorAll('[data-qq]').forEach(x => F.questions[+x.dataset.qq].q = x.value); o.querySelectorAll('[data-qo]').forEach(x => F.questions[+x.dataset.qo].opts = x.value.split(',').map(s => s.trim()).filter(Boolean)); o.querySelectorAll('[data-qr]').forEach(x => F.questions[+x.dataset.qr].req = x.checked); };
+    draw();
+    o.addEventListener('change', e => { if (e.target.dataset.qt != null) { sync(); F.questions[+e.target.dataset.qt].t = e.target.value; draw(); } });
+    o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t || t.dataset.close != null) return;
+      if (t.id === 'fAdd') { sync(); F.questions.push(Qx('text', '')); draw(); return; }
+      if (t.dataset.del != null) { sync(); F.questions.splice(+t.dataset.del, 1); draw(); return; }
+      if (t.dataset.mv) { sync(); const [i, d] = t.dataset.mv.split('|').map(Number); const x = F.questions.splice(i, 1)[0]; F.questions.splice(i + d, 0, x); draw(); return; }
+      if (t.id === 'fRm') { if (!confirm('Eliminare il questionario? Quelli già assegnati restano ai clienti.')) return; await dc().sb.from('forms').delete().eq('id', F.id); o.remove(); await loadA(); return drawA(); }
+      if (t.id === 'fSv') { sync(); F.questions = F.questions.filter(x => x.q.trim()); if (!F.title.trim() || !F.questions.length) { toast('Serve un titolo e almeno una domanda'); return; }
+        const row = { title: F.title.trim(), kind: F.kind, intro: F.intro, questions: F.questions, updated_at: new Date().toISOString() };
+        try { const { sb, me } = dc(); if (F.id) await q(sb.from('forms').update(row).eq('id', F.id)); else await q(sb.from('forms').insert({ ...row, pro_id: me.id })); o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast('Questionario salvato'); }
+        catch (x) { toast('Non salvato: ' + (x.message || x)); } } });
+  }
+  function groupClients(gid) { const ids = new Set([gid, ...A.groups.filter(g => g.parent_id === gid).map(g => g.id)]); return A.members.filter(m => ids.has(m.group_id)).map(m => m.client_id); }
+  function assignDlg(f, only) {
+    const o = overlay(`<h2>Assegna «${esc(f.title)}»</h2><p class="note">Il cliente lo trova in Questionari e riceve un messaggio in chat.</p>
+      ${A.groups.length ? `<h3>Gruppi</h3><div class="xopt">${A.groups.map(g => `<button type="button" data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : ''}
+      <h3>Clienti</h3><div class="xopt" id="xCs">${A.clients.map(c => `<button type="button" data-c="${c.id}" class="${only === c.id ? 'on' : ''}">${esc(c.name || 'Senza nome')}</button>`).join('')}</div>
+      <label>Da compilare entro (facoltativo)<input type="date" id="xDue"></label>
+      <div class="xft"><button type="button" class="chip" data-close>Annulla</button><button type="button" class="btn" id="xGo">Assegna</button></div>`);
+    o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.g) { t.classList.toggle('on'); const on = t.classList.contains('on'); groupClients(+t.dataset.g).forEach(id => { const b = o.querySelector(`[data-c="${id}"]`); if (b) b.classList.toggle('on', on); }); }
+      if (t.dataset.c) t.classList.toggle('on');
+      if (t.id === 'xGo') { const ids = [...o.querySelectorAll('[data-c].on')].map(b => b.dataset.c); if (!ids.length) { toast('Scegli almeno un cliente'); return; }
+        t.disabled = true; const { sb, me } = dc(); const due = o.querySelector('#xDue').value || null;
+        try { await q(sb.from('form_assign').insert(ids.map(cid => ({ form_id: f.id, pro_id: me.id, client_id: cid, title: f.title, kind: f.kind, intro: f.intro, questions: f.questions, due_date: due }))));
+          await sb.from('messages').insert(ids.map(cid => ({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho inviato «${f.title}». Lo trovi nella sezione Questionari${due ? ', da compilare entro il ' + fmtD(due) : ''}.` })));
+          o.remove(); await loadA(); drawA(); toast(ids.length > 1 ? `Assegnato a ${ids.length} clienti` : 'Assegnato'); }
+        catch (x) { t.disabled = false; toast('Non assegnato: ' + (x.message || x)); } } });
+  }
+  const ansTxt = (x, v) => v == null || v === '' || (Array.isArray(v) && !v.length) ? '<span class="note">nessuna risposta</span>' : esc(Array.isArray(v) ? v.join(', ') : x.t === 'scale' ? v + '/5' : x.t === 'date' ? fmtD(v) : v);
+  async function clientSheet(cid) {
+    const c = A.clients.find(x => x.id === cid) || {}; const mine = A.asg.filter(a => a.client_id === cid);
+    const o = overlay(`<div class="xph"><div class="pic" id="xCp">${esc(ini(c.name))}</div><div><h2>${esc(c.name || 'Cliente')}</h2>${c.glb_path ? '<span class="xtag ok">Avatar 3D creato</span>' : ''}</div></div>
+      <h3>Dati personali</h3>${infoHtml(c.info)}
+      <h3>Anamnesi e questionari</h3><div class="xl">${mine.map(a => `<button type="button" class="xi" data-ans="${a.id}"><span class="grow"><b>${esc(a.title)}</b><small>Inviato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}</small></span>${stTag(a)}</button>`).join('') || '<p class="note">Nessun questionario assegnato.</p>'}</div>
+      <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${A.forms.length ? `<select id="xPick" style="width:auto;max-width:220px">${A.forms.map(f => `<option value="${f.id}">${esc(f.title)}</option>`).join('')}</select><button type="button" class="btn" id="xAsg">Assegna</button>` : ''}</div>`);
+    if (c.avatar_path) signed('files', c.avatar_path).then(u => { if (u) { const p = o.querySelector('#xCp'); p.style.backgroundImage = `url("${u}")`; p.textContent = ''; } });
+    o.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.ans) { o.remove(); answers(A.asg.find(a => a.id === +t.dataset.ans)); }
+      if (t.id === 'xAsg') { o.remove(); assignDlg(A.forms.find(f => f.id === +o.querySelector('#xPick').value), cid); } });
+  }
+  async function answers(a) {
+    const o = overlay(`<h2>${esc(a.title)}</h2><p class="note">${esc(clN(a.client_id))} · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
+      ${(a.questions || []).map((x, i) => `<div class="xq"><div class="qt">${i + 1}. ${esc(x.q)}</div><div class="xans">${ansTxt(x, (a.answers || {})[x.id])}</div></div>`).join('')}
+      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:#c62828">Ritira</button><span style="flex:1"></span>' : ''}<button type="button" class="btn" data-close>Chiudi</button></div>`);
+    const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { await dc().sb.from('form_assign').delete().eq('id', a.id); o.remove(); await loadA(); drawA(); };
+    if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
+  }
+  function fillForm(a) {
+    const ro = a.status === 'done'; const ans = Object.assign({}, a.answers || {});
+    const o = overlay(`<h2>${esc(a.title)}</h2>${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
+      <div class="xft"><button type="button" class="chip" data-close>${ro ? 'Chiudi' : 'Chiudi'}</button>${ro ? '' : '<button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
+    const inp = (x) => { const v = ans[x.id];
+      if (ro) return `<div class="xans">${ansTxt(x, v)}</div>`;
+      if (x.t === 'long') return `<textarea data-xa="${x.id}" rows="3">${esc(v)}</textarea>`;
+      if (x.t === 'choice' || x.t === 'yesno' || x.t === 'scale') { const op = x.t === 'yesno' ? ['Sì', 'No'] : x.t === 'scale' ? ['1', '2', '3', '4', '5'] : x.opts; return `<div class="xopt">${op.map(p => `<button type="button" data-one="${x.id}" data-v="${esc(p)}" class="${String(v) === p ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>${x.t === 'scale' ? '<small class="note">1 = per niente · 5 = moltissimo</small>' : ''}`; }
+      if (x.t === 'multi') return `<div class="xopt">${x.opts.map(p => `<button type="button" data-many="${x.id}" data-v="${esc(p)}" class="${(v || []).includes(p) ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>`;
+      return `<input data-xa="${x.id}" type="${x.t === 'number' ? 'text' : x.t === 'date' ? 'date' : 'text'}" ${x.t === 'number' ? 'inputmode="decimal"' : ''} value="${esc(v)}">`; };
+    o.querySelector('#xFF').innerHTML = (a.questions || []).map((x, i) => `<div class="xq" data-qid="${x.id}"><div class="qt">${i + 1}. ${esc(x.q)}${x.req && !ro ? ' <span class="req">*</span>' : ''}</div>${inp(x)}</div>`).join('');
+    o.addEventListener('input', e => { const x = e.target; if (x.dataset.xa) ans[x.dataset.xa] = x.value; });
+    const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: ans, status }).eq('id', a.id)); };
+    o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.one) { ans[t.dataset.one] = t.dataset.v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); return; }
+      if (t.dataset.many) { const l = ans[t.dataset.many] = ans[t.dataset.many] || []; const i = l.indexOf(t.dataset.v); i < 0 ? l.push(t.dataset.v) : l.splice(i, 1); t.classList.toggle('on'); return; }
+      if (t.id === 'xDr') { try { await save('draft'); a.answers = ans; a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
+      if (t.id === 'xSend') { const miss = (a.questions || []).filter(x => x.req && (ans[x.id] == null || String(ans[x.id]).trim() === '' || (Array.isArray(ans[x.id]) && !ans[x.id].length)));
+        if (miss.length) { const el = o.querySelector(`[data-qid="${miss[0].id}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Rispondi alle domande con *'); return; }
+        t.disabled = true; try { await save('done'); a.answers = ans; a.status = 'done'; a.done_at = new Date().toISOString(); o.remove(); badgeA(); drawA(); toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
+  }
+
+  /* ===================== BACHECA ===================== */
+  let P = { posts: [], groups: [] };
+  const seenKey = () => 'boardSeen:' + ((dc().me || {}).id || '');
+  async function loadB() {
+    const { sb, me, prof } = dc(); const owner = isPro() ? me.id : prof.pro_id;
+    if (!owner) { P.posts = []; return; }
+    const r = await sb.from('posts').select('*').eq('pro_id', owner).order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100);
+    P.err = r.error ? r.error.message : ''; P.posts = r.data || [];
+    if (isPro()) { const g = await sb.from('client_groups').select('id,name,parent_id').eq('pro_id', me.id); P.groups = g.data || []; }
+    badgeB();
+  }
+  const badgeB = () => { if (isPro()) return badge('bacheca', 0); const s = localStorage.getItem(seenKey()) || ''; badge('bacheca', P.posts.filter(p => p.created_at > s).length); };
+  const fileView = f => /^image\//.test(f.type || '') ? `<img data-pm="${esc(f.path)}" alt="${esc(f.name)}">` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-pm="${esc(f.path)}"></video>` : `<button type="button" class="xfile" data-po="${esc(f.path)}">📎 ${esc(f.name)}</button>`;
+  function hyd(el) {
+    el.querySelectorAll('[data-pm]').forEach(async x => { const u = await signed('media', x.dataset.pm); if (u) x.src = u; if (x.tagName === 'IMG') x.onclick = () => window.open(u, '_blank'); });
+    el.querySelectorAll('[data-po]').forEach(x => x.onclick = async () => { const u = await signed('media', x.dataset.po); if (u) window.open(u, '_blank'); });
+  }
+  function drawB() {
+    const v = $('xBoard'); if (!v) return; const { me, prof } = dc();
+    if (!me) { v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere la bacheca.</p>'; return; }
+    if (!isPro() && !prof.pro_id) { v.innerHTML = '<p class="sub">Collegati al tuo coach per vedere i suoi aggiornamenti.</p>'; return; }
+    const seen = localStorage.getItem(seenKey()) || '';
+    const gName = ids => !ids || !ids.length ? 'Tutti i clienti' : ids.map(id => (P.groups.find(g => g.id === id) || {}).name || 'gruppo').join(', ');
+    v.innerHTML = `${P.err ? `<p class="note" style="color:#c62828">Bacheca non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(P.err)}</p>` : ''}
+      ${isPro() ? `<div class="xpost"><h3>Nuovo aggiornamento</h3><input id="bT" placeholder="Titolo, es. Briefing di dicembre" style="margin-top:8px"><textarea id="bB" rows="5" placeholder="Scrivi il messaggio per i tuoi clienti" style="margin-top:8px"></textarea>
+        <div class="xopt"><label class="chip" style="cursor:pointer;margin:0">📎 Allegati<input type="file" id="bF" multiple hidden></label><span class="note" id="bFn"></span></div>
+        <label style="font-size:13px;font-weight:700;margin:10px 0 4px;display:block">Chi lo vede</label><div class="xopt" id="bG"><button type="button" data-all class="on">Tutti i clienti</button>${P.groups.map(g => `<button type="button" data-bg="${g.id}">${esc(g.name)}</button>`).join('')}</div>
+        <div class="xopt" style="justify-content:space-between;align-items:center"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="bP" style="width:auto"> In evidenza</label><button type="button" class="btn" id="bGo">Pubblica</button></div></div>` : ''}
+      ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(p.body)}</div>
+        ${(p.files || []).length ? `<div class="xmed">${p.files.map(fileView).join('')}</div>` : ''}
+        ${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:#c62828">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
+    hyd(v);
+    let files = [];
+    if (isPro()) {
+      $('bF').onchange = e => { files = [...e.target.files]; $('bFn').textContent = files.map(f => f.name).join(', '); };
+      $('bG').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.all != null) { $('bG').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); } else { b.classList.toggle('on'); $('bG').querySelector('[data-all]').classList.toggle('on', !$('bG').querySelector('[data-bg].on')); } };
+      $('bGo').onclick = async () => {
+        const title = $('bT').value.trim(), body = $('bB').value.trim(); if (!title) { toast('Serve un titolo'); return; }
+        const b = $('bGo'); b.disabled = true; b.textContent = 'Pubblico…'; const { sb, me } = dc();
+        try {
+          const up = [];
+          for (const f of files) { if (f.size > 50 * 1024 * 1024) throw new Error(f.name + ' supera 50 MB'); const p = `${me.id}/bacheca/${Date.now()}-${safe(f.name)}`; const r = await sb.storage.from('media').upload(p, f, { contentType: f.type || 'application/octet-stream' }); if (r.error) throw r.error; up.push({ path: p, name: f.name, type: f.type }); }
+          const groups = [...$('bG').querySelectorAll('[data-bg].on')].map(x => +x.dataset.bg);
+          await q(sb.from('posts').insert({ pro_id: me.id, title, body, files: up, groups: groups.length ? groups : null, pinned: $('bP').checked }));
+          await loadB(); drawB(); toast('Pubblicato in bacheca');
+        } catch (x) { b.disabled = false; b.textContent = 'Pubblica'; toast('Non pubblicato: ' + (x.message || x)); }
+      };
+      v.querySelectorAll('[data-pin]').forEach(b => b.onclick = async () => { const p = P.posts.find(x => x.id === +b.dataset.pin); await dc().sb.from('posts').update({ pinned: !p.pinned }).eq('id', p.id); await loadB(); drawB(); });
+      v.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!confirm('Eliminare questo aggiornamento?')) return; await dc().sb.from('posts').delete().eq('id', +b.dataset.rm); await loadB(); drawB(); });
+    }
+  }
+  function markSeen() { if (!isPro() && P.posts[0]) { const m = P.posts.reduce((a, p) => p.created_at > a ? p.created_at : a, ''); setTimeout(() => { localStorage.setItem(seenKey(), m); badgeB(); }, 4000); } }
+
+  /* ===================== AVVIO ===================== */
+  let chan = null, cur = null;
+  function route() {
+    const k = location.hash.slice(1);
+    if (k === 'anamnesi' && dc().me) loadA().then(drawA); else if (k === 'anamnesi') drawA();
+    if (k === 'bacheca' && dc().me) loadB().then(() => { drawB(); markSeen(); }); else if (k === 'bacheca') drawB();
+  }
+  addEventListener('hashchange', route);
+  async function start() {
+    const { sb, me, prof } = dc(); if (!me || !prof) { drawA(); drawB(); return; }
+    if (cur === me.id) return; cur = me.id;
+    paintAv(); addProfileBtn(); syncGLB();
+    await Promise.all([loadA(), loadB()]); route();
+    if (chan) sb.removeChannel(chan);
+    chan = sb.channel('x-' + me.id);
+    if (isPro()) chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'form_assign', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { const i = A.asg.findIndex(a => a.id === n.id); if (i >= 0) { const was = A.asg[i].status; A.asg[i] = n; if (n.status === 'done' && was !== 'done') toast(`${clN(n.client_id)} ha compilato «${n.title}»`); } badgeA(); if (location.hash === '#anamnesi') drawA(); });
+    else {
+      chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'form_assign', filter: `client_id=eq.${me.id}` }, ({ new: n }) => { A.asg.unshift(n); badgeA(); toast(`Nuovo questionario dal coach: «${n.title}»`); if (location.hash === '#anamnesi') drawA(); });
+      if (prof.pro_id) chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts', filter: `pro_id=eq.${prof.pro_id}` }, async () => { await loadB(); toast('Nuovo aggiornamento in bacheca'); if (location.hash === '#bacheca') drawB(); });
+    }
+    chan.subscribe();
+  }
+  addEventListener('dc-auth', () => { cur = null; start(); });
+  if (window.DC) start(); else { drawA(); drawB(); }
+})();

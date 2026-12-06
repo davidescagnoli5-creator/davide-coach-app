@@ -4,14 +4,14 @@
   const form = $('cf'), ta = $('ci'), msgs = $('msgs');
   if (!form || !ta || !msgs) return;
   const st = document.createElement('style');
-  st.textContent = `.cv-mic{width:48px;min-width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:#1572e8;display:grid;place-items:center;cursor:pointer}
+  st.textContent = `.cv-mic{width:48px;min-width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);color:var(--blu);display:grid;place-items:center;cursor:pointer}
 .cv-mic svg{width:22px;height:22px}.cv-mic.rec{background:#c62828;border-color:#c62828;color:#fff;animation:cvP 1.2s infinite}
 @keyframes cvP{50%{box-shadow:0 0 0 8px rgba(198,40,40,.15)}}
 .cv-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 0}
-.cv-bar button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
-.cv-bar button.on{background:#e7f1fd;border-color:#1572e8;color:#0b0d12}
+.cv-bar button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
+.cv-bar button.on{background:var(--ice);border-color:var(--blu);color:#0b0d12}
 .cv-st{font-size:14px;color:#5b6b82;font-weight:600}.cv-st.err{color:#c62828}
-.m.a .cv-say{display:block;margin-top:6px;border:0;background:none;color:#1572e8;font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0}`;
+.m.a .cv-say{display:block;margin-top:6px;border:0;background:none;color:var(--blu);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0}`;
   document.head.appendChild(st);
 
   const tts = 'speechSynthesis' in window;

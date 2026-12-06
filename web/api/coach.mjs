@@ -22,6 +22,14 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const user = await userOf(tokenOf(req));
   const b = await body(req);
+  if (b.mode === 'palette') { // palette colori dell'app da una descrizione
+    const p = String(b.prompt || '').slice(0, 200);
+    try {
+      const r = await gemini({ json: true, maxTokens: 300, parts: [{ text: `Crea una palette per un'app di salute e allenamento ispirata a: "${p}". Rispondi solo con JSON {"name":"nome breve in italiano","blu":"#rrggbb colore principale per pulsanti, leggibile con testo bianco sopra","blk":"#rrggbb accento molto scuro (quasi nero) intonato","ice":"#rrggbb sfondo tenue molto chiaro intonato al principale","bg":"#rrggbb sfondo pagina quasi bianco"}` }] });
+      const j = JSON.parse(String(r.text).replace(/^```json|```$/g, '').trim());
+      return res.json(j);
+    } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
+  }
   let system, messages;
   if (b.mode === 'reply') {
     if (!user) return res.status(401).json({ error: 'accesso richiesto' });

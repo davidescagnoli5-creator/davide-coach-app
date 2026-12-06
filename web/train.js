@@ -15,17 +15,17 @@ const st = document.createElement('style');
 st.textContent = `
 #tr .tr-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 #tr .tr-tabs button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer;color:inherit;min-height:40px}
-#tr .tr-tabs button.on{background:#1572e8;color:#fff;border-color:#1572e8}
+#tr .tr-tabs button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
 #tr .tr-b{background:#e53935;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px}
 #tr .tr-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 #tr .tr-top .grow{flex:1}
 #tr .tr-list{display:grid;gap:10px}
 #tr .tr-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
-#tr .tr-it:hover{border-color:#1572e8}
+#tr .tr-it:hover{border-color:var(--blu)}
 #tr .tr-it .grow{flex:1;min-width:0}
 #tr .tr-it small{display:block;color:var(--mut);font-size:13px}
 #tr .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
-#tr .tr-new{border-left:4px solid #1572e8}
+#tr .tr-new{border-left:4px solid var(--blu)}
 #tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg)}
 #tr .tr-ex h3{margin:0 0 2px;font-size:18px}
 #tr .tr-pres{color:var(--mut);font-size:14px;margin-bottom:8px}
@@ -44,11 +44,11 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 #tr .tr-th{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 #tr .tr-msg{padding:7px 10px;border-radius:12px;margin:4px 0;max-width:85%;font-size:14px;white-space:pre-wrap}
-#tr .tr-msg.me{background:#1572e8;color:#fff;margin-left:auto}
+#tr .tr-msg.me{background:var(--blu);color:#fff;margin-left:auto}
 #tr .tr-msg.ot{background:var(--ice)}
 #tr .tr-msg small{display:block;font-size:11px;opacity:.7}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
-#tr .tr-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:#1572e8;color:#fff;border-color:#1572e8}
+#tr .tr-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:var(--blu);color:#fff;border-color:var(--blu)}
 .tr-med{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
 .tr-med .trm{position:relative;border-radius:10px;overflow:hidden;background:#0b0d12;aspect-ratio:1}
 .tr-med .trm img,.tr-med .trm video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
@@ -59,7 +59,7 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-feel button{font-size:24px;border:0;background:none;cursor:pointer;opacity:.35;padding:2px}
 #tr .tr-feel button.on{opacity:1}
 .tr-ov{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px}
-.tr-bx{background:var(--bg,#fff);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.tr-bx{background:var(--bg);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .tr-bx h2{margin:0 0 10px}
 .tr-bx label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
 .tr-bx .tr-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -70,7 +70,7 @@ body.tr-fsx .tabs{display:none!important}
 .tr-bx .tr-it2 .full{grid-column:1/-1}
 .tr-bx .tr-alt{display:flex;flex-wrap:wrap;gap:6px}
 .tr-bx .tr-alt button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 10px;cursor:pointer;font-size:13px;color:inherit}
-.tr-bx .tr-alt button.on{background:#1572e8;color:#fff;border-color:#1572e8}
+.tr-bx .tr-alt button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
 .tr-bx .tr-pr{background:var(--ice);border-radius:12px;padding:10px;font-size:14px;white-space:pre-wrap}
 .tr-bx .tr-ft{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 .tr-x{border:0;background:transparent;color:#c62828;font-size:20px;cursor:pointer}
@@ -84,7 +84,7 @@ body.tr-fsx .tabs{display:none!important}
 .tr-wk th.de{color:#b26a00}
 .tr-wk input{min-height:32px!important;padding:4px 6px!important;font-size:12px!important;width:112px}
 .tr-wk td.de input{background:#fff7e8}
-#tr .tr-wkb{display:inline-block;background:#e7f1fd;color:#1572e8;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:6px}
+#tr .tr-wkb{display:inline-block;background:var(--ice);color:var(--blu);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:6px}
 @media(max-width:640px){.tr-bx .tr-it2{grid-template-columns:repeat(3,1fr)}.tr-bx .tr-2{grid-template-columns:1fr}}
 `;
 document.head.appendChild(st);
@@ -241,7 +241,7 @@ function exEditor(e) {
     <div class="tr-2"><div><label>Muscolo</label><input type="text" id="eM" value="${esc(E.muscle)}" placeholder="es. Petto"></div><div><label>Attrezzo</label><input type="text" id="eQ" value="${esc(E.equipment)}" placeholder="es. Manubri"></div></div>
     <label>Video: link (YouTube, Vimeo, Drive…)</label><input type="text" id="eV" value="${esc(E.video_url)}" placeholder="https://youtube.com/…">
     <label>oppure carica un video (max 50 MB)</label><input type="file" id="eF" accept="video/*">${E.video_path ? '<p class="note">Video caricato presente. Caricane uno nuovo per sostituirlo.</p>' : ''}
-    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:#1572e8">Non hai l'attrezzo per girarlo? Generalo con l'AI (gratis con Gemini)</summary>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--blu)">Non hai l'attrezzo per girarlo? Generalo con l'AI (gratis con Gemini)</summary>
       <p class="note">Con Google AI Pro hai la generazione video (Veo) inclusa nell'app Gemini. Copia il testo, incollalo in Gemini scegliendo "Video", scarica il risultato e caricalo qui sopra.</p>
       <div class="tr-pr" id="eP"></div><div class="tr-row"><button type="button" class="chip" id="eCp">Copia testo</button><a class="chip" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a></div></details>
     <label>Note tecniche per il cliente</label><textarea id="eT" rows="3" placeholder="Scapole addotte, piedi a terra, gomiti a 45°…">${esc(E.notes)}</textarea>
