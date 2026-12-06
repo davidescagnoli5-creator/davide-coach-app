@@ -1,0 +1,62 @@
+/* Area account: chi è collegato, ruolo, Esci. Barra laterale (desktop) + bottone in alto a destra (mobile). */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ini = n => (String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('') || '?').toUpperCase();
+  const st = document.createElement('style');
+  st.textContent = `.acc{margin-top:auto;padding:12px;border-top:1px solid #232b38;display:flex;align-items:center;gap:10px;color:#dfe8f5}
+.acc .av{width:36px;height:36px;min-width:36px;border-radius:50%;background:#1572e8;color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.acc .t{flex:1;min-width:0;line-height:1.25}.acc .t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acc .t small{font-size:12px;color:#9fb0c8}
+.acc button,.acc a.lk{background:none;border:1px solid #33405a;color:#dfe8f5;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;min-height:36px}
+.acc button:hover,.acc a.lk:hover{border-color:#1572e8}
+.accM{display:none}
+@media(max-width:900px){.accM{display:grid;position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:20;width:42px;height:42px;border-radius:50%;border:2px solid #fff;background:#1572e8;color:#fff;font-weight:700;place-items:center;box-shadow:0 4px 14px rgba(11,13,18,.25);cursor:pointer;font-size:15px}
+.accM.out{background:#0b0d12}}
+.accS{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.accS .bx{background:#fff;width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.accS .row{display:flex;gap:12px;align-items:center}.accS .av{width:48px;height:48px;border-radius:50%;background:#1572e8;color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+.accS .btn{width:100%}.accS .ghost{background:#e7f1fd;color:#0b0d12}.accS .danger{background:#fff;color:#c62828;border:1.5px solid #f2c4c4}
+.accS p{margin:0;color:#5b6b82;font-size:14px}`;
+  document.head.appendChild(st);
+  let state = { me: null, prof: null };
+  const roleTxt = r => r === 'pro' ? 'Professionista' : 'Cliente';
+  async function out() {
+    const dc = window.DC; if (!dc || !dc.sb) return;
+    if (!confirm('Uscire da questo account? Al prossimo accesso potrai entrare con un altro account, cliente o professionista.')) return;
+    closeSheet();
+    try { await dc.sb.auth.signOut(); } catch (e) {}
+    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|myPlan|coachCode)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    location.hash = '#messaggi';
+  }
+  function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi'; location.href = u.toString(); }
+  function closeSheet() { document.querySelectorAll('.accS').forEach(x => x.remove()); }
+  function sheet() {
+    closeSheet();
+    const { me, prof } = state; const o = document.createElement('div'); o.className = 'accS';
+    o.innerHTML = `<div class="bx" role="dialog" aria-label="Account">${me && prof ? `<div class="row"><span class="av">${esc(ini(prof.name))}</span><div><b>${esc(prof.name || 'Senza nome')}</b><p>${roleTxt(prof.role)} · ${esc(me.email || '')}</p></div></div>
+      <p>Resti collegato su questo dispositivo finché non esci.</p>
+      <button type="button" class="btn danger" data-a="out">Esci e cambia account</button>` : `<b>Non sei collegato</b><p>Entra con il tuo account. Il ruolo (cliente o professionista) dipende dall'account.</p>
+      <button type="button" class="btn" data-a="in">Accedi</button><button type="button" class="btn ghost" data-a="upc">Registrati come cliente</button><button type="button" class="btn ghost" data-a="upp">Registrati come professionista</button>`}
+      <button type="button" class="btn ghost" data-a="x">Chiudi</button></div>`;
+    o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; ({ out, in: () => login(''), upc: () => login('cliente'), upp: () => login('pro'), x: closeSheet })[a.dataset.a](); };
+    document.body.appendChild(o);
+  }
+  function paint() {
+    const { me, prof } = state;
+    const side = document.getElementById('side');
+    if (side) {
+      side.querySelectorAll('.who,.acc').forEach(x => x.remove());
+      const d = document.createElement('div'); d.className = 'acc';
+      d.innerHTML = me && prof ? `<span class="av">${esc(ini(prof.name))}</span><span class="t"><b>${esc(prof.name || 'Senza nome')}</b><small>${roleTxt(prof.role)}</small></span><button type="button" data-a="out" title="Esci e cambia account">Esci</button>`
+        : `<span class="t"><b>Non collegato</b><small>Vista dimostrativa</small></span><a class="lk" href="#messaggi" data-a="in">Accedi</a>`;
+      d.onclick = e => { const a = e.target.closest('[data-a]'); if (a && a.dataset.a === 'out') out(); };
+      side.appendChild(d);
+    }
+    let m = document.querySelector('.accM');
+    if (!m) { m = document.createElement('button'); m.type = 'button'; m.className = 'accM'; m.onclick = sheet; document.body.appendChild(m); }
+    m.classList.toggle('out', !(me && prof));
+    m.textContent = me && prof ? ini(prof.name) : '?';
+    m.setAttribute('aria-label', me && prof ? 'Account di ' + (prof.name || '') : 'Accedi');
+  }
+  addEventListener('dc-auth', () => { const dc = window.DC || {}; state = { me: dc.me, prof: dc.prof }; paint(); });
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', paint); else paint();
+})();
