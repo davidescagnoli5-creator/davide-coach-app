@@ -4,7 +4,7 @@ export const hasGemini = () => !!KEY();
 export const keyInfo = () => { const k = KEY(); return { length: k.length, prefix: k.startsWith('AIza') ? 'AIza' : k.startsWith('AQ.') ? 'AQ.' : 'altro', spaces: /\s/.test(k) }; };
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.0-flash'];
-let found = null;
+let found = null, good = null; // good: ultimo modello che ha risposto, provato per primo
 
 async function models() {
   if (found) return found;
@@ -33,18 +33,24 @@ export async function gemini({ system, parts, history = [], json = false, maxTok
   const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   let last = '';
-  for (const m of await models()) {
+  const list = await models(); const order = good && list.includes(good) ? [good, ...list.filter(x => x !== good)] : list;
+  const t0 = Date.now();
+  for (const m of order) {
+    if (Date.now() - t0 > (maxTokens > 4000 ? 100000 : 50000)) break;
+    // i modelli 2.5 "pensano" consumando i token della risposta: niente ragionamento, risposta più veloce
+    const b = /2\.5/.test(m) ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: 0 } } } : body;
+    const sig = () => AbortSignal.timeout(maxTokens > 4000 ? 90000 : 25000);
     try {
-      let r = await fetch(`${BASE}/models/${m}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY() }, body: JSON.stringify(body) });
+      let r = await fetch(`${BASE}/models/${m}:generateContent`, { method: 'POST', signal: sig(), headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY() }, body: JSON.stringify(b) });
       let j = await r.json().catch(() => ({}));
       if (r.status === 400 || r.status === 401 || r.status === 403) { // alcune chiavi nuove (AQ.) passano solo come parametro
-        const r2 = await fetch(`${BASE}/models/${m}:generateContent?key=${encodeURIComponent(KEY())}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const r2 = await fetch(`${BASE}/models/${m}:generateContent?key=${encodeURIComponent(KEY())}`, { method: 'POST', signal: sig(), headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
         const j2 = await r2.json().catch(() => ({})); if (r2.ok) { r = r2; j = j2; } else if (/API key/i.test(JSON.stringify(j)) && !/API key/i.test(JSON.stringify(j2))) { r = r2; j = j2; }
       }
       if (!r.ok) { last = `${m}: ${(j.error && j.error.message) || r.status}`; continue; }
       const text = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('').trim();
-      if (text) return { text, model: m };
-      last = `${m}: risposta vuota`;
+      if (text) { good = m; return { text, model: m }; }
+      last = `${m}: risposta vuota (${((j.candidates || [])[0] || {}).finishReason || '?'})`;
     } catch (e) { last = `${m}: ${e.message || e}`; }
   }
   throw new Error(last.slice(0, 200) || 'Gemini non disponibile');
