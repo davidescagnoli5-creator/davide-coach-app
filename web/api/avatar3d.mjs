@@ -50,7 +50,8 @@ export default async function handler(req, res) {
   }
   if (req.method === 'GET') { // diagnosi senza usare GPU: quali Space rispondono, hardware, funzioni esposte
     const out = {};
-    for (const sp of SPACES) {
+    const list = req.query && req.query.s ? String(req.query.s).split(',').slice(0, 6) : SPACES;
+    for (const sp of list) {
       try {
         const rt = await fetch(`https://huggingface.co/api/spaces/${sp}/runtime`).then(r => r.json()).catch(() => ({}));
         const app = await connect(sp); const api = await app.view_api();
