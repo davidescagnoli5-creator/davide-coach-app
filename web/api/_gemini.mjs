@@ -1,6 +1,7 @@
 // Gemini API diretta (piano gratuito di Google AI Studio, senza carta). Chiave in env GEMINI_API_KEY.
-const KEY = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '';
+const KEY = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
 export const hasGemini = () => !!KEY();
+export const keyInfo = () => { const k = KEY(); return { length: k.length, standardPrefix: k.startsWith('AIza'), spaces: /\s/.test(k) }; };
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.0-flash'];
 let found = null;
