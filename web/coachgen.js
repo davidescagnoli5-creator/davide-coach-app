@@ -15,7 +15,9 @@
 .cg-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cg-act .btn{min-height:40px;padding:8px 14px;font-size:14px}
 .cg-warn{background:#fff4e5;border:1px solid #f5d29a;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
 .cg-new{font-size:11px;background:#e7f1fd;color:#1572e8;border-radius:6px;padding:1px 6px;margin-left:4px;font-weight:700}
-.cg-ok{color:#1b7f3a;font-weight:700;font-size:13px;margin-top:6px}`;
+.cg-ok{color:#1b7f3a;font-weight:700;font-size:13px;margin-top:6px}
+.cg-dock{padding:10px 14px;border-top:1px solid var(--line);background:#fff;display:flex;flex-direction:column;gap:6px}.cg-dock[hidden]{display:none}
+.cg-dock .btn{width:100%;min-height:48px;font-size:15px}.cg-dst{font-size:13px;font-weight:600;color:#5b6b82}.cg-dst:empty{display:none}.cg-dst.ok{color:#1b7f3a}.cg-dst.err{color:#c62828}`;
   document.head.appendChild(st);
 
   let on = false, CL = [], EX = [], cur = '', kind = 'auto', busy = false;
@@ -48,7 +50,7 @@
     } catch (x) { CL = []; EX = []; }
     if (!CL.find(c => c.id === cur)) cur = CL[0] ? CL[0].id : '';
     drawBar();
-    msgs.innerHTML = '';
+    msgs.innerHTML = ''; if ($('cgDock')) $('cgDock').hidden = true;
     bubble('a', '', CL.length ? `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}` : 'Non hai ancora clienti collegati: invia il link invito da Messaggi.');
     ta.placeholder = 'es. piano per dimagrire, 1.900 kcal, niente lattosio';
   }
@@ -62,7 +64,7 @@
     $('cgS').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ta.value = b.textContent; form.requestSubmit(); } };
   }
   function leave() {
-    on = false; const bar = $('cgBar'); if (bar) bar.remove();
+    on = false; const bar = $('cgBar'); if (bar) bar.remove(); const dk = $('cgDock'); if (dk) dk.remove();
     view.querySelector('h1').textContent = orig.h1; view.querySelector('.sub').textContent = orig.sub; $('chips').hidden = false;
   }
 
@@ -109,31 +111,42 @@
   const pName = id => { const p = id && window.PROG ? PROG.byId(id) : null; return p ? p.name : ''; };
   function result(j, cid) {
     const name = esc(clName(cid));
-    let html = '';
+    let html = '', act = '';
     if (j.type === 'meal' && j.meal) {
       const P = j.meal;
-      html = `<div class="cg-card">${P.nweeks > 1 ? `<div>Programma di ${P.nweeks} settimane${P.prog ? ' · progressione: ' + esc(pName(P.prog)) : ''}. Settimana 1:</div>` : ''}<div class="cg-tot">${P.kcal} kcal · ${P.p} g proteine · ${P.c} g carboidrati · ${P.f} g grassi</div><table><tr><th>Pasto</th><th>Ora</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.meals.map(m => `<tr><td><b>${esc(m.n)}</b>${m.note ? `<br><small>${esc(m.note)}</small>` : ''}</td><td>${esc(m.t)}</td><td>${m.kcal}</td><td>${m.p}</td><td>${m.c}</td><td>${m.f}</td></tr>`).join('')}</table>
-        <div class="cg-act"><button type="button" class="btn" data-save="meal">Salva come piano alimentare di ${name}</button></div></div>`;
+      html = `<div class="cg-card">${P.nweeks > 1 ? `<div>Programma di ${P.nweeks} settimane${P.prog ? ' · progressione: ' + esc(pName(P.prog)) : ''}. Settimana 1:</div>` : ''}<div class="cg-tot">${P.kcal} kcal · ${P.p} g proteine · ${P.c} g carboidrati · ${P.f} g grassi</div><table><tr><th>Pasto</th><th>Ora</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.meals.map(m => `<tr><td><b>${esc(m.n)}</b>${m.note ? `<br><small>${esc(m.note)}</small>` : ''}</td><td>${esc(m.t)}</td><td>${m.kcal}</td><td>${m.p}</td><td>${m.c}</td><td>${m.f}</td></tr>`).join('')}</table></div>`;
+      act = `<button type="button" class="btn" data-save="meal">Salva come piano alimentare di ${name}</button>`;
     } else if (j.type === 'workout' && j.workouts) {
-      html = `<div class="cg-card">${j.workouts.map(w => `<h4>${esc(w.name)}${w.weeks > 1 ? ` · ${w.weeks} settimane` : ''}</h4>${w.note ? `<small>${esc(w.note)}</small>` : ''}<table><tr><th>Esercizio</th><th>Serie × rip.</th><th>Rec.</th><th>Kg</th><th>RPE</th></tr>${w.items.map(i => `<tr><td>${esc(i.ex ? exName(i.ex) : i.new.name)}${i.ex ? '' : '<span class="cg-new">nuovo</span>'}${i.prog ? `<br><small>📈 ${esc(pName(i.prog))}</small>` : ''}${i.note ? `<br><small>${esc(i.note)}</small>` : ''}</td><td>${i.sets} × ${esc(i.reps)}</td><td>${i.rest ? i.rest + ' s' : ''}</td><td>${i.load === '' ? '' : i.load}</td><td>${i.rpe === '' ? '' : i.rpe}</td></tr>`).join('')}</table>`).join('')}
-        <div class="cg-act"><button type="button" class="btn" data-save="workout">Assegna ${j.workouts.length > 1 ? 'le ' + j.workouts.length + ' schede' : 'la scheda'} a ${name}</button></div></div>`;
+      html = `<div class="cg-card">${j.workouts.map(w => `<h4>${esc(w.name)}${w.weeks > 1 ? ` · ${w.weeks} settimane` : ''}</h4>${w.note ? `<small>${esc(w.note)}</small>` : ''}<table><tr><th>Esercizio</th><th>Serie × rip.</th><th>Rec.</th><th>Kg</th><th>RPE</th></tr>${w.items.map(i => `<tr><td>${esc(i.ex ? exName(i.ex) : i.new.name)}${i.ex ? '' : '<span class="cg-new">nuovo</span>'}${i.prog ? `<br><small>📈 ${esc(pName(i.prog))}</small>` : ''}${i.note ? `<br><small>${esc(i.note)}</small>` : ''}</td><td>${i.sets} × ${esc(i.reps)}</td><td>${i.rest ? i.rest + ' s' : ''}</td><td>${i.load === '' ? '' : i.load}</td><td>${i.rpe === '' ? '' : i.rpe}</td></tr>`).join('')}</table>`).join('')}</div>`;
+      act = `<button type="button" class="btn" data-save="workout">Assegna ${j.workouts.length > 1 ? 'le ' + j.workouts.length + ' schede' : 'la scheda'} a ${name}</button>`;
     } else if (j.type === 'supp' && j.supp) {
-      html = `<div class="cg-card">${j.supp.nweeks > 1 ? `<div>${j.supp.nweeks} settimane</div>` : ''}<table><tr><th>Integratore</th><th>Dose</th><th>Quando</th></tr>${j.supp.items.map(s => `<tr><td><b>${esc(s.name)}</b>${s.why ? `<br><small>${esc(s.why)}</small>` : ''}${s.prog ? `<br><small>📈 ${esc(pName(s.prog))}</small>` : ''}</td><td>${esc(s.dose)}</td><td>${esc(s.timing)}</td></tr>`).join('')}</table>${j.supp.note ? `<p>${esc(j.supp.note)}</p>` : ''}
-        <div class="cg-act"><button type="button" class="btn" data-save="supp">Salva come protocollo di ${name}</button></div></div>`;
+      html = `<div class="cg-card">${j.supp.nweeks > 1 ? `<div>${j.supp.nweeks} settimane</div>` : ''}<table><tr><th>Integratore</th><th>Dose</th><th>Quando</th></tr>${j.supp.items.map(s => `<tr><td><b>${esc(s.name)}</b>${s.why ? `<br><small>${esc(s.why)}</small>` : ''}${s.prog ? `<br><small>📈 ${esc(pName(s.prog))}</small>` : ''}</td><td>${esc(s.dose)}</td><td>${esc(s.timing)}</td></tr>`).join('')}</table>${j.supp.note ? `<p>${esc(j.supp.note)}</p>` : ''}</div>`;
+      act = `<button type="button" class="btn" data-save="supp">Salva come protocollo di ${name}</button>`;
     }
     if (j.attenzione) html += `<div class="cg-warn">${esc(j.attenzione)}</div>`;
-    const d = bubble('a', html, j.type === 'text' ? j.text : (j.summary || 'Ecco la proposta.') + (j.type !== 'text' ? ' Per cambiare qualcosa scrivimelo qui sotto.' : ''));
-    d.addEventListener('click', async e => {
-      const b = e.target.closest('[data-save]'); if (!b) return;
-      b.disabled = true; const t = b.textContent; b.textContent = 'Salvo…';
-      try { await save(b.dataset.save, j, cid); b.insertAdjacentHTML('afterend', `<div class="cg-ok">Fatto. ${b.dataset.save === 'meal' ? 'Il cliente lo vede in Nutrizione e lo collega al ricettario.' : b.dataset.save === 'workout' ? 'Le trovi in Allenamento › Schede, dove puoi ritoccarle.' : 'Il cliente lo vede in Integrazione; lo ritocchi da Messaggi › Integrazione.'}</div>`); b.textContent = 'Salvato'; }
-      catch (x) { b.disabled = false; b.textContent = t; alert('Non salvato: ' + (x.message || x)); }
-    });
+    bubble('a', html, j.type === 'text' ? j.text : (j.summary || 'Ecco la proposta.') + (j.type !== 'text' ? ' Per cambiare qualcosa scrivimelo qui sotto.' : ''));
+    dock(act, j, cid);
+  }
+  // barra fissa fuori dallo scorrimento della chat: il tasto per salvare/assegnare resta sempre visibile
+  function dock(act, j, cid) {
+    let k = $('cgDock');
+    if (!k) { k = document.createElement('div'); k.id = 'cgDock'; k.className = 'cg-dock'; form.before(k); }
+    k.hidden = !act; k.innerHTML = act ? act + '<div class="cg-dst" id="cgDst"></div>' : '';
+    const b = k.querySelector('[data-save]'); if (!b) return;
+    b.onclick = async () => {
+      const st = $('cgDst'); b.disabled = true; const t = b.textContent; b.textContent = 'Salvo…'; st.className = 'cg-dst'; st.textContent = '';
+      try {
+        const warn = await save(b.dataset.save, j, cid);
+        b.textContent = 'Salvato ✓';
+        st.className = 'cg-dst ok'; st.textContent = (b.dataset.save === 'meal' ? 'Il cliente lo vede in Nutrizione.' : b.dataset.save === 'workout' ? 'Le trovi in Allenamento › Schede, dove puoi ritoccarle.' : 'Il cliente lo vede in Integrazione.') + (warn ? ' ' + warn : '');
+      } catch (x) { b.disabled = false; b.textContent = t; st.className = 'cg-dst err'; st.textContent = 'Non salvato: ' + (x.message || x); }
+    };
   }
 
   async function save(type, j, cid) {
     const { sb, me } = dc();
     const chk = r => { if (r.error) throw r.error; return r.data; };
+    let warn = '';
     if (type === 'meal') {
       const plan = { ...j.meal };
       if (plan.nweeks > 1 && window.PROG) { plan.start = PROG.nextMonday(); plan.weeks = PROG.applyMeal(plan, plan.prog ? (PROG.byId(plan.prog) || {}).rule : {}, plan.nweeks); } else { delete plan.nweeks; delete plan.prog; }
@@ -153,7 +166,13 @@
           if (w.weeks > 1 && window.PROG) it.weeks = PROG.applyEx(it, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, w.weeks);
           items.push(it);
         }
-        chk(await sb.from('workouts').insert({ pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: w.weeks > 1 && window.PROG ? PROG.nextMonday() : null }));
+        const row = { pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: w.weeks > 1 && window.PROG ? PROG.nextMonday() : null };
+        let r = await sb.from('workouts').insert(row);
+        if (r.error && /start_date|weeks/.test(r.error.message || '')) { // database senza l'aggiornamento step5: salvo la scheda senza le settimane
+          delete row.weeks; delete row.start_date; r = await sb.from('workouts').insert(row);
+          if (!r.error) warn = 'Le settimane del programma non sono state salvate: manca l\'aggiornamento del database (file supabase-step5.sql).';
+        }
+        chk(r);
       }
       chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato ${j.workouts.length > 1 ? j.workouts.length + ' nuove schede' : 'una nuova scheda'}: ${j.workouts.map(w => w.name).join(', ')}. Le trovi in Allenamento.` }));
     } else if (type === 'supp') {
@@ -163,8 +182,10 @@
       if (r.error) { // tabella non ancora creata: il protocollo arriva comunque in chat
         const txt = 'Protocollo di integrazione:\n' + P.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (P.note ? '\n' + P.note : '');
         chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: txt.slice(0, 3900) }));
+        warn = 'Inviato in chat: la sezione Integrazione del cliente si attiva con l\'aggiornamento del database (file supabase-step5.sql).';
       } else chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name).join(', ')}. Lo trovi nella sezione Integrazione.` }));
     }
+    return warn;
   }
 
   // la domanda (scritta o dettata) va al generatore quando è collegato un professionista
