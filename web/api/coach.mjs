@@ -9,6 +9,11 @@ const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'a
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
 
 export default async function handler(req, res) {
+  if (req.method === 'GET' && /[?&]ping=1/.test(req.url || '')) { // verifica del collegamento AI, senza dati
+    if (!hasGemini()) return res.json({ ok: false, provider: 'gateway', error: 'GEMINI_API_KEY assente' });
+    try { const r = await gemini({ parts: [{ text: 'Rispondi solo: ok' }], maxTokens: 20 }); return res.json({ ok: true, provider: 'gemini', model: r.model }); }
+    catch (e) { return res.json({ ok: false, provider: 'gemini', error: String(e.message || e).slice(0, 200) }); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const user = await userOf(tokenOf(req));
   const b = await body(req);
