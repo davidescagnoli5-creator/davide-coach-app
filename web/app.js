@@ -451,6 +451,7 @@ $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preven
  $('vm').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){mode=b.dataset.v;render()}});
  const loadGLB=async(buf,save)=>{try{await AV.load(buf.slice(0));glb=buf;mode='glb';if(save){const d=await idb;if(d)try{d.transaction('g','readwrite').objectStore('g').put(buf,'glb')}catch(e){}}}catch(e){$('phN').textContent='Non riesco a leggere questo file 3D. Serve un .glb (export GLB da TRELLIS, Hunyuan3D, Tripo o Meshy).'}render()};
  window.loadAvatarGLB=buf=>loadGLB(buf,true);
+ window.setAvatarPhoto=url=>{G[0]=url;gi=0;mode='g';saveG();render()};
  $('gl').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('phN').textContent='Carico il modello 3D…';loadGLB(await f.arrayBuffer(),true)};
  let dx=null;const gb=$('gbox');
  gb.addEventListener('pointerdown',e=>{dx=e.clientX;gb.setPointerCapture(e.pointerId)});

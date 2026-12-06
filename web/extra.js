@@ -116,6 +116,41 @@
     return g.arrayBuffer();
   }
   const errTxt = e => String((e && (e.message || e.error || e.title)) || e || '');
+  // Passo 1: dalla foto qualsiasi (mezzo busto, camice, braccia incrociate) una figura intera in piedi come l'esempio Gemini.
+  const NORM_SPACES = ['multimodalart/Qwen-Image-Edit-Fast', 'linoyts/Qwen-Image-Edit-2511-Fast', 'black-forest-labs/FLUX.1-Kontext-Dev'];
+  const NORM_PROMPT = 'Full body photo of this same person, keep the exact face, skin tone, hair and body proportions. Standing upright, facing the camera, head to bare feet fully visible, arms relaxed slightly away from the body, legs slightly apart. Wearing a tight fitted royal blue sleeveless athletic tank top and black athletic shorts, barefoot. Plain light grey studio background, soft even lighting, sharp focus, photorealistic, no props, no text.';
+  async function hfNorm(space, blob, G) {
+    const app = await G.Client.connect(space);
+    const eps = (await app.view_api()).named_endpoints || {}; const ks = Object.keys(eps);
+    const name = ks.find(k => k === '/infer') || ks.find(k => /infer|edit|generate/.test(k)); if (!name) throw new Error('interfaccia cambiata');
+    const img = G.handle_file(blob);
+    const args = (eps[name].parameters || []).map(p => {
+      const c = String(p.component || '').toLowerCase(), n = String(p.parameter_name || p.label || '').toLowerCase();
+      if (c === 'image') return img; if (c === 'gallery') return [{ image: img, caption: null }];
+      if (n === 'prompt') return NORM_PROMPT; if (n === 'seed') return Math.floor(Math.random() * 100000);
+      if (n === 'randomize_seed') return false; if (n === 'rewrite_prompt') return false;
+      if (n === 'width') return 768; if (n === 'height') return 1152;
+      return p.parameter_has_default ? p.parameter_default : null;
+    });
+    const r = await app.predict(name, args);
+    const all = (r.data || []).flat(2).map(x => x && x.image ? x.image : x).filter(x => x && typeof x === 'object' && (x.url || x.path));
+    const f = all[0]; if (!f || !f.url) throw new Error('nessuna immagine ricevuta');
+    const g = await fetch(f.url); if (!g.ok) throw new Error('download non riuscito (' + g.status + ')');
+    return g.blob();
+  }
+  const toData = b => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = ko; fr.readAsDataURL(b); });
+  async function normalize(blob, G, say) {
+    const key = 'avNorm:' + blob.size; const c = sessionStorage.getItem(key);
+    if (c) return (await fetch(c)).blob();
+    const errs = [];
+    for (const sp of NORM_SPACES) {
+      try { say && say(); const out = await hfNorm(sp, blob, G); const d = await toData(out);
+        try { sessionStorage.setItem(key, d); } catch (e) {}
+        window.setAvatarPhoto && window.setAvatarPhoto(d); return out; }
+      catch (e) { errs.push(sp.split('/')[1] + ': ' + errTxt(e).slice(0, 100)); console.warn('avatar foto', sp, e); }
+    }
+    const err = new Error(errs.some(x => /quota|GPU|exceeded/i.test(x)) ? 'quota' : errs.join(' · ')); err.list = errs; throw err;
+  }
   async function gen3D(blob, say) {
     const { sb, me, prof } = dc(); const p = storePath('avatar.glb');
     if (!p) throw new Error('collegati prima al tuo coach da Messaggi');
@@ -124,6 +159,7 @@
     const errs = [];
     try {
       let G = null; try { G = await import('/gradio.js'); } catch (e) { errs.push('libreria: ' + errTxt(e)); }
+      if (G) { fase = 'Preparo la foto a figura intera, in piedi'; try { blob = await normalize(blob, G); fase = 'Foto pronta, creo il modello 3D'; } catch (e) { errs.push('foto: ' + errTxt(e)); fase = 'Uso la foto originale per il 3D'; } }
       if (G) for (const sp of SPACES) {
         try { const buf = await hfMake(sp, blob, G); fase = 'Salvo il modello'; const m = await saveGLB(buf); if (m) throw new Error(m); return; }
         catch (e) { errs.push(sp.split('/')[0] + ': ' + errTxt(e).slice(0, 120)); console.warn('avatar', sp, e); fase = 'Provo un altro generatore'; }
@@ -154,7 +190,7 @@
     const o = overlay(`<h2>Il mio profilo</h2>
       <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">La vede il tuo coach.</p></div></div>
       <label>Nome e cognome<input id="xNm" value="${esc(prof.name)}"></label>
-      <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Da una foto a figura intera (in piedi, braccia leggermente aperte, sfondo semplice) creo il tuo modello 3D ruotabile. Lo trovi in Oggi.</p>
+      <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Oggi.</p>
         <div class="xopt" style="margin:0"><label class="btn" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Oggi</a>' : ''}</div>
         <div class="st" id="x3s"></div></div>
       ${FIELDS.map(([h, fs]) => `<h3>${h}</h3><div class="xg">${fs.map(([k, lab, t]) => fieldInput(k, lab, t, info[k])).join('')}</div>`).join('')}

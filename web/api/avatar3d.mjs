@@ -48,6 +48,25 @@ export default async function handler(req, res) {
     const out = await Promise.all(l.map(async x => { const rt = await fetch(`https://huggingface.co/api/spaces/${x.id}/runtime`).then(r => r.json()).catch(() => ({})); return [x.id, x.likes, rt.stage, rt.hardware && (rt.hardware.current || rt.hardware.requested)]; }));
     return res.json(out.filter(x => x[2] === 'RUNNING'));
   }
+  if (req.method === 'GET' && req.query && req.query.normtest) { // prova del passo "foto in piedi" con un'immagine grigia di prova (nessun dato personale)
+    const { deflateSync } = await import('node:zlib');
+    const W = 256, raw = Buffer.alloc((W * 3 + 1) * W, 180); for (let y = 0; y < W; y++) raw[y * (W * 3 + 1)] = 0;
+    const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc = b => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(W, 4); ih[8] = 8; ih[9] = 2;
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+    const sp = String(req.query.normtest); const t0 = Date.now();
+    try {
+      const app = await connect(sp); const eps = (await app.view_api()).named_endpoints || {}; const name = Object.keys(eps).find(k => k === '/infer');
+      const img = handle_file(new Blob([png], { type: 'image/png' }));
+      const args = (eps[name].parameters || []).map(p => { const c = String(p.component || '').toLowerCase(), n = String(p.parameter_name || '').toLowerCase();
+        if (c === 'image') return img; if (c === 'gallery') return [{ image: img, caption: null }]; if (n === 'prompt') return 'a red apple on a grey background';
+        if (n === 'randomize_seed' || n === 'rewrite_prompt') return false; if (n === 'seed') return 1; if (n === 'num_inference_steps') return 4; return p.parameter_has_default ? p.parameter_default : null; });
+      const r = await app.predict(name, args);
+      return res.json({ ok: true, s: Math.round((Date.now() - t0) / 1000), data: JSON.stringify(r.data).slice(0, 600) });
+    } catch (e) { return res.json({ ok: false, error: why(e), raw: String(e && (e.message || e)).slice(0, 300) }); }
+  }
   if (req.method === 'GET') { // diagnosi senza usare GPU: quali Space rispondono, hardware, funzioni esposte
     const out = {};
     const list = req.query && req.query.s ? String(req.query.s).split(',').slice(0, 6) : SPACES;
