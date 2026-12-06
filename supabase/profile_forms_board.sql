@@ -17,6 +17,8 @@ begin
 end $$;
 drop trigger if exists keep_role on public.profiles;
 create trigger keep_role before update on public.profiles for each row execute function public.keep_role();
+-- L'utente modifica solo queste colonne della propria riga (RLS: id = auth.uid()); role, pro_id e code restano bloccati
+grant update (avatar_path, glb_path, info, prefs) on public.profiles to authenticated;
 
 -- QUESTIONARI (modelli del coach) e ASSEGNAZIONI (una copia per cliente, con le risposte)
 create table if not exists public.forms (
