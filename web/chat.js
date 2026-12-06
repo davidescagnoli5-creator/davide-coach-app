@@ -511,9 +511,13 @@ async function planEditor() {
       <h2>Piano alimentare di ${esc(peer.name || 'cliente')}</h2>
       <p class="note">${data ? 'Ultimo aggiornamento ' + new Date(data.updated_at).toLocaleString('it-IT') + '. ' : ''}Il cliente lo collega al ricettario con un tasto: ogni ricetta si adatta ai macro del pasto.</p>
       <div class="pl-g"><label>Proteine (g)<input data-k="p" value="${P.p}" inputmode="numeric"></label><label>Carboidrati (g)<input data-k="c" value="${P.c}" inputmode="numeric"></label><label>Grassi (g)<input data-k="f" value="${P.f}" inputmode="numeric"></label><label>Kcal giornata<input value="${P.kcal}" disabled></label></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>Pasti</b><span style="display:flex;gap:8px"><button type="button" class="chip" data-a="split">Ripartisci macro sui pasti</button><button type="button" class="chip" data-a="add">+ Pasto</button></span></div>
+      <div class="pl-opt" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px"><b>Cosa riceve il cliente</b>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="chip" data-a="mode" data-m="meals" style="${P.mode !== 'macros' ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">Piano con i pasti</button><button type="button" class="chip" data-a="mode" data-m="macros" style="${P.mode === 'macros' ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">Solo i macro del giorno</button></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" data-o="show_kcal" ${P.show_kcal !== false ? 'checked' : ''} style="width:auto"> Il cliente vede le calorie</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px"><input type="checkbox" data-o="show_macros" ${P.show_macros !== false ? 'checked' : ''} style="width:auto"> Il cliente vede i grammi di proteine, carboidrati e grassi</label></div>
+      ${P.mode === 'macros' ? '<p class="note">Il cliente vede solo i totali del giorno e compone i pasti da solo: nel Diario registra cosa mangia e tu lo vedi.</p>' : `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>Pasti</b><span style="display:flex;gap:8px"><button type="button" class="chip" data-a="split">Ripartisci macro sui pasti</button><button type="button" class="chip" data-a="add">+ Pasto</button></span></div>
       ${P.meals.map((m, i) => `<div class="pl-m"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n)}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}"></label><label>Kcal<input data-i="${i}" data-f="kcal" value="${m.kcal || 0}" inputmode="numeric"></label><label>P<input data-i="${i}" data-f="p" value="${m.p || 0}" inputmode="numeric"></label><label>C<input data-i="${i}" data-f="c" value="${m.c || 0}" inputmode="numeric"></label><label>F<input data-i="${i}" data-f="f" value="${m.f || 0}" inputmode="numeric"></label><button type="button" class="pl-x" data-a="del" data-i="${i}" aria-label="Togli pasto">×</button><textarea data-i="${i}" data-f="note" placeholder="Alimenti o indicazioni (facoltativo), es. yogurt greco 250 g, avena 60 g, frutti di bosco">${esc(m.note || '')}</textarea></div>`).join('')}
-      <div class="pl-sum ${off ? 'bad' : ''}">Somma pasti: ${S.k} kcal · ${S.p} P · ${S.c} C · ${S.f} F ${off ? '(diversa dal totale della giornata: usa "Ripartisci macro sui pasti" o correggi a mano)' : '(torna con la giornata)'}</div>
+      <div class="pl-sum ${off ? 'bad' : ''}">Somma pasti: ${S.k} kcal · ${S.p} P · ${S.c} C · ${S.f} F ${off ? '(diversa dal totale della giornata: usa "Ripartisci macro sui pasti" o correggi a mano)' : '(torna con la giornata)'}</div>`}
       ${wkHtml()}
       <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="plN" checked> Avvisa il cliente in chat</label>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn" data-a="save">Salva piano</button></div></div>`;
@@ -522,6 +526,7 @@ async function planEditor() {
   ov.addEventListener('change', async e => { const t = e.target;
     if (t.dataset.w) { if (t.dataset.w === 'n') { P.nweeks = Math.max(1, Math.min(52, num(t.value) || 1)); recalc(true); } else if (t.dataset.w === 'start') P.start = t.value; else { if (t.value === 'new') { const d = await PROG.editor('meal', null); P.prog = d && d.id ? d.id : ''; } else P.prog = t.value; recalc(); } return draw(); }
     if (t.dataset.wc) { const [k, m] = t.dataset.wc.split(':'); const x = P.weeks[+k]; x[m] = num(t.value); x.kcal = x.p * 4 + x.c * 4 + x.f * 9; x.man = true; return draw(); }
+    if (t.dataset.o) { P[t.dataset.o] = t.checked; return; }
     if (t.dataset.k) { P[t.dataset.k] = num(t.value); recalc(true); draw(); } else if (t.dataset.f) { const m = P.meals[+t.dataset.i]; m[t.dataset.f] = ['n', 't', 'note'].includes(t.dataset.f) ? t.value : num(t.value); if (t.dataset.f !== 'note' && t.dataset.f !== 'n' && t.dataset.f !== 't') draw(); } });
   ov.addEventListener('click', async e => {
     if (e.target === ov) return ov.remove();
@@ -529,6 +534,7 @@ async function planEditor() {
     const a = b.dataset.a;
     if (a === 'close') return ov.remove();
     if (a === 'split') { plSplit(P); return draw(); }
+    if (a === 'mode') { if (b.dataset.m === 'macros') P.mode = 'macros'; else delete P.mode; return draw(); }
     if (a === 'wp' || a === 'wm' || a === 'wn') { P.nweeks = Math.max(1, Math.min(52, a === 'wn' ? +b.dataset.n : P.nweeks + (a === 'wp' ? 1 : -1))); recalc(true); return draw(); }
     if (a === 'wr') { recalc(); return draw(); }
     if (a === 'add') { P.meals.push({ n: 'Pasto', t: '', kcal: 0, p: 0, c: 0, f: 0, note: '' }); return draw(); }

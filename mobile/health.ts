@@ -157,7 +157,11 @@ async function androidRead(): Promise<Day[]> {
   R.SkinTemperature.forEach((r: any) => { const ds = (r.deltas || []).map((x: any) => x.delta?.inCelsius).filter((v: any) => v != null); if (ds.length) skin[dayOf(r.endTime)] = ds.reduce((a: number, b: number) => a + b, 0) / ds.length; });
   const nut = (k: string, unit = 'inGrams') => sumMax(R.Nutrition.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: (r[k] && r[k][unit]) || 0 })));
   const dayVal = (f: Record<string, { avg: number; min: number; max: number }>, k: 'avg' | 'min' | 'max') => Object.fromEntries(Object.entries(f).map(([d, v]) => [d, v[k]]));
+  // giorni con dati arrivati dall'app Oura: il sito li tiene fuori dall'AI (termini Oura)
+  const fromOura: Record<string, number> = {};
+  Object.values(R).forEach((L: any[]) => (L || []).forEach((r: any) => { if (/ouraring/i.test(src(r))) { const t = r.startTime || r.time || r.endTime; if (t) fromOura[dayOf(t)] = 1; } }));
   return merge({
+    fromOura,
     steps: sumMax(R.Steps.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.count }))),
     distKm: sumMax(R.Distance.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: (r.distance?.inMeters || 0) / 1000 }))),
     activeKcal: sumMax(R.ActiveCaloriesBurned.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 }))),

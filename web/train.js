@@ -423,7 +423,9 @@ function drawClient() {
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico</h2><div class="tr-list">${LOGS.slice(0, 15).map(l => `<div class="tr-it" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(l.name)}</b><small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span></div>`).join('')}</div>` : ''}`;
   box.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); drawSession(); scrollTo(0, 0); } };
 }
-const wkOf = w => PROG.weekIdx(w.start_date, w.weeks || 1);
+const wkOf = w => PROG.wkSel('ex' + w.id, w.start_date, w.weeks || 1);
+addEventListener('dc-week', e => { if (openW && e.detail.key === 'ex' + openW.id && !box.hidden) drawSession(); });
+box.setAttribute('data-wkarea', '');
 function effW(w) { // la scheda con i valori della settimana in corso
   if (!w || !(w.weeks > 1)) return w;
   const k = wkOf(w);
@@ -436,7 +438,7 @@ function drawSession() {
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
   const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
-  box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}${w.weeks > 1 ? `<span class="tr-wkb">Settimana ${w._wk + 1} di ${w.weeks}</span>` : ""}</h1>${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
+  box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${it.rpe ? ' · RPE ' + it.rpe : ''}${it.load !== '' && it.load != null ? ' · ' + it.load + ' kg' : ''}</div>

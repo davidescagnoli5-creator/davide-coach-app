@@ -197,7 +197,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 
 <section class="view" id="v-nutrizione">
   <span class="demo" id="nDemo">Dati di esempio</span>
-  <div class="nseg" id="nSeg" role="tablist"><button type="button" data-n="piano" class="on">Piano di oggi</button><button type="button" data-n="ric">Ricettario</button></div>
+  <div class="nseg" id="nSeg" role="tablist"><button type="button" data-n="piano" class="on">Piano di oggi</button><button type="button" data-n="ric">Ricettario</button><button type="button" data-n="dia">Diario</button></div>
   <div id="nPiano">
   <h1 id="nTit">Piano alimentare, giorno di allenamento</h1>
   <p class="sub" id="nSub">2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.</p>
@@ -210,6 +210,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
   <div id="nMeal" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
   <iframe id="rcF" title="Ricettario" style="width:100%;height:calc(100vh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#fff;display:block"></iframe>
   </div>
+  <div id="nDia" hidden></div>
 </section>
 
 <section class="view" id="v-integrazione">
@@ -236,6 +237,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
       <button class="btn" id="addM" style="margin-top:12px;width:100%">Aggiungi</button>
       <p class="note">Con una bilancia collegata arriva da sola.</p></div>
     <div class="c s12"><h2>Composizione corporea</h2><div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))" id="comp"></div></div>
+    <div class="c s12" id="stBox"></div>
   </div>
 </section>
 
@@ -329,5 +331,8 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <script src="/mapviews.js"></script>
 <script src="/mapsync.js"></script>
 <script src="/community.js"></script>
+<script src="/diary.js"></script>
+<script src="/stats.js"></script>
+<script src="/morning.js"></script>
 </body>
 </html>

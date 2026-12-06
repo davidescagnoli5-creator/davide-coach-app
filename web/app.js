@@ -66,7 +66,7 @@ const ME=[['07:30','Colazione','Yogurt greco 0% 250 g, avena 60 g, mirtilli 100 
 S.m=S.m||{0:1,1:1};
 {const DEMO={kcal:2450,p:180,c:270,f:72,meals:ME.map(m=>({n:m[1],t:m[0],kcal:m[4],note:m[2]}))};
  const fill=P=>{const tot=P.meals.reduce((a,m)=>a+(+m.kcal||0),0)||1;return P.meals.map(m=>({...m,p:m.p??Math.round(P.p*m.kcal/tot),c:m.c??Math.round(P.c*m.kcal/tot),f:m.f??Math.round(P.f*m.kcal/tot)}))};
- const eff=P=>{if(!P||!(P.nweeks>1)||!Array.isArray(P.weeks)||!window.PROG)return P;const k=PROG.weekIdx(P.start,P.nweeks),w=P.weeks[k];if(!w)return P;return{...P,p:w.p,c:w.c,f:w.f,kcal:w.kcal,meals:PROG.mealsForWeek(P,w),_wk:k,_brk:w.brk}};
+ const eff=P=>{if(!P||!(P.nweeks>1)||!Array.isArray(P.weeks)||!window.PROG)return P;const k=PROG.wkSel('meal',P.start,P.nweeks),w=P.weeks[k];if(!w)return P;return{...P,p:w.p,c:w.c,f:w.f,kcal:w.kcal,meals:PROG.mealsForWeek(P,w),_wk:k,_brk:w.brk}};
  let cur=+(S.rcM??2);const plan=()=>S.myPlan?eff(S.myPlan):DEMO;const ML=()=>fill(plan());
  const mk=()=>{const L=ML();if(cur>=L.length)cur=0;const P=plan();
   $('nConn').innerHTML=S.myPlan?`<div class="c ice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin-bottom:10px"><b>Collegato al tuo piano alimentare</b><span class="src">${P.kcal} kcal · ${P.p} P · ${P.c} C · ${P.f} F${S.myPlanAt?' · aggiornato '+new Date(S.myPlanAt).toLocaleDateString('it-IT'):''}</span><span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="chip" id="nUpd">Aggiorna</button><button type="button" class="chip" id="nOff">Scollega</button></span></div>`
@@ -83,16 +83,21 @@ S.m=S.m||{0:1,1:1};
   if(!data){toast('Il tuo coach non ha ancora caricato il piano alimentare. Appena lo fa, ricevi un messaggio in chat.');return}
   S.myPlan=data.plan;S.myPlanAt=data.updated_at;delete S.wantPlan;save();cur=0;mk();$('rcF').src=src();planView();toast('Piano collegato: le ricette ora seguono i tuoi pasti')}
  function planView(){const P=S.myPlan?eff(S.myPlan):null;$('nDemo').hidden=!!P;
-  if(!P){$('mac').innerHTML=MC.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">/ ${m[2]} ${m[3]}</span><div class="bar" style="margin-top:6px"><i style="width:${Math.round(m[1]/m[2]*100)}%"></i></div></div>`).join('');$('nTit').textContent='Piano alimentare, giorno di allenamento';$('nSub').textContent='2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.';meals();return}
-  const L=fill(P);$('nTit').textContent='Il tuo piano alimentare';$('nSub').textContent=`${P.nweeks>1?`Settimana ${P._wk+1} di ${P.nweeks}${P._brk?' (pausa: calorie piene)':''}. `:''}${P.kcal} kcal al giorno: ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. Spunta i pasti fatti.`;
-  $('mac').innerHTML=[['Kcal',P.kcal,''],['Proteine',P.p,'g'],['Carboidrati',P.c,'g'],['Grassi',P.f,'g']].map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">${m[2]} al giorno</span></div>`).join('');
-  $('meals').innerHTML=L.map((m,i)=>`<div class="row"><button class="chk ${S.m[i]?'on':''}" data-m="${i}" aria-label="Pasto fatto"></button><div style="width:56px;font-weight:700;white-space:nowrap">${esc(m.t||'')}</div><div class="grow"><b>${esc(m.n)}</b> <span class="src">${m.kcal} kcal · ${m.p} P · ${m.c} C · ${m.f} F</span>${m.note?`<div>${esc(m.note)}</div>`:''}<div><button type="button" class="chip" data-rc="${i}" style="margin-top:6px">Ricette per questo pasto</button></div></div></div>`).join('')}
- const show=n=>{$('nSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.n===n));$('nPiano').hidden=n!=='piano';$('nRic').hidden=n!=='ric';if(n==='ric'){mk();if(!$('rcF').getAttribute('src'))$('rcF').src=src()}};
+  if(!P){$('mac').parentNode.hidden=false;$('mac').innerHTML=MC.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">/ ${m[2]} ${m[3]}</span><div class="bar" style="margin-top:6px"><i style="width:${Math.round(m[1]/m[2]*100)}%"></i></div></div>`).join('');$('nTit').textContent='Piano alimentare, giorno di allenamento';$('nSub').textContent='2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.';meals();return}
+  const L=fill(P),sk=P.show_kcal!==false,sm=P.show_macros!==false,mo=P.mode==='macros';$('nTit').textContent=mo?'I tuoi macro del giorno':'Il tuo piano alimentare';
+  const wk=P._brk?'Settimana di pausa: calorie piene. ':'';if(!$('nWk')){$('nTit').insertAdjacentHTML('afterend','<div id="nWk"></div>');$('nPiano').setAttribute('data-wkarea','')}$('nWk').innerHTML=window.PROG&&P.nweeks>1?PROG.wkBar('meal',P.start,P.nweeks):'';
+  $('nSub').textContent=wk+(sk||sm?[sk?`${P.kcal} kcal al giorno`:'',sm?`${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi`:''].filter(Boolean).join(': ')+'. ':'')+(mo?'Componi i pasti come preferisci e registrali nel Diario.':'Spunta i pasti fatti.');
+  const mc=[sk&&['Kcal',P.kcal,''],sm&&['Proteine',P.p,'g'],sm&&['Carboidrati',P.c,'g'],sm&&['Grassi',P.f,'g']].filter(Boolean);
+  $('mac').parentNode.hidden=!mc.length;$('mac').innerHTML=mc.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">${m[2]} al giorno</span></div>`).join('');
+  const nums=m=>[sk?`${m.kcal} kcal`:'',sm?`${m.p} P · ${m.c} C · ${m.f} F`:''].filter(Boolean).join(' · ');
+  $('meals').innerHTML=mo?`<p style="margin:0">Il coach ti ha dato i totali del giorno, senza pasti fissi. <button type="button" class="chip" id="nGoDia">Apri il Diario</button></p>`:L.map((m,i)=>`<div class="row"><button class="chk ${S.m[i]?'on':''}" data-m="${i}" aria-label="Pasto fatto"></button><div style="width:56px;font-weight:700;white-space:nowrap">${esc(m.t||'')}</div><div class="grow"><b>${esc(m.n)}</b> <span class="src">${nums(m)}</span>${m.note?`<div>${esc(m.note)}</div>`:''}<div><button type="button" class="chip" data-rc="${i}" style="margin-top:6px">Ricette per questo pasto</button></div></div></div>`).join('');
+  if($('nGoDia'))$('nGoDia').onclick=()=>show('dia')}
+ const show=n=>{$('nSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.n===n));$('nPiano').hidden=n!=='piano';$('nRic').hidden=n!=='ric';if($('nDia'))$('nDia').hidden=n!=='dia';if(n==='dia')dispatchEvent(new Event('dc-diary'));if(n==='ric'){mk();if(!$('rcF').getAttribute('src'))$('rcF').src=src()}};
  $('nSeg').onclick=e=>{const b=e.target.closest('[data-n]');if(b)show(b.dataset.n)};
  $('nMeal').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;cur=+b.dataset.i;S.rcM=cur;save();mk();$('rcF').src=src()};
  $('meals').addEventListener('click',e=>{const b=e.target.closest('[data-rc]');if(!b)return;cur=+b.dataset.rc;S.rcM=cur;save();show('ric');mk();$('rcF').src=src()});
  addEventListener('dc-auth',()=>{const D=window.DC;if(S.wantPlan&&D&&D.me&&D.prof&&D.prof.role==='client'){connect()}else if(S.myPlan&&D&&D.me&&D.prof&&D.prof.role==='client'){D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',D.me.id).maybeSingle().then(({data})=>{if(data&&data.updated_at!==S.myPlanAt){S.myPlan=data.plan;S.myPlanAt=data.updated_at;save();mk();planView()}})}});
- window.__planView=planView;setTimeout(planView,0);
+ window.__planView=planView;addEventListener('dc-week',e=>{if(e.detail.key==='meal'){planView();mk()}});window.NUTRI={plan:()=>S.myPlan?eff(S.myPlan):null,meals:()=>S.myPlan?fill(eff(S.myPlan)):[],eff,fill,show:n=>show(n)};setTimeout(planView,0);
 }
 function meals(){$('meals').innerHTML=ME.map((m,i)=>`<div class="row"><button class="chk ${S.m[i]?'on':''}" data-m="${i}" aria-label="Pasto fatto"></button><div style="width:56px;font-weight:700;white-space:nowrap">${m[0]}</div><div class="grow"><b>${m[1]}</b> <span class="src">${m[4]} kcal</span><div>${m[2]}</div>${m[3]?`<div class="src">${m[3]}</div>`:''}</div></div>`).join('')}
 meals();$('meals').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;S.m[b.dataset.m]=!S.m[b.dataset.m];save();(window.__planView||meals)()});
@@ -189,6 +194,7 @@ function parseCSV(t){const L=t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.
  return L.slice(1).map(sp).map(c=>{const day=dt(c[iD]);let w=num(c[iW]);if(!day||!w)return null;if(lb)w=w*.4536;const o={day,weight:Math.round(w*10)/10};
   const f=num(c[iF]);if(iF>=0&&f>2&&f<70)o.fat=f;const mu=num(c[iM]);if(iM>=0&&mu)o.muscle=lb?Math.round(mu*4.536)/10:mu;const a=num(c[iA]);if(iA>=0&&a)o.water=a;const v=num(c[iV]);if(iV>=0&&v!=null)o.visceral=v;return o}).filter(Boolean)}
 function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,6000)}
+window.HDAYS=()=>{const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
 /* applica i dati reali a Oggi, Progressi e avatar */
 function applyLive(){const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
  const days=Object.values(W).sort((a,b)=>a.day<b.day?-1:1),last=k=>{for(let i=days.length-1;i>=0;i--)if(days[i][k]!=null)return days[i];return null};
@@ -453,6 +459,7 @@ $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preven
  $('vm').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){mode=b.dataset.v;render()}});
  const loadGLB=async(buf,save)=>{try{await AV.load(buf.slice(0));glb=buf;mode='glb';if(save){const d=await idb;if(d)try{d.transaction('g','readwrite').objectStore('g').put(buf,'glb')}catch(e){}}}catch(e){$('phN').textContent='Non riesco a leggere questo file 3D. Serve un .glb (export GLB da TRELLIS, Hunyuan3D, Tripo o Meshy).'}render()};
  window.loadAvatarGLB=buf=>loadGLB(buf,true);
+ window.viewGLB=buf=>loadGLB(buf,false);window.viewOwnGLB=async()=>{const d=await idb;if(!d)return false;const b=await new Promise(ok=>{try{const r=d.transaction('g').objectStore('g').get('glb');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch(e){ok(null)}});if(b){await loadGLB(b,false);return true}mode='g';render();return false};
  window.setAvatarPhoto=url=>{G[0]=url;gi=0;mode='g';saveG();render()};
  $('gl').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('phN').textContent='Carico il modello 3D…';loadGLB(await f.arrayBuffer(),true)};
  let dx=null;const gb=$('gbox');

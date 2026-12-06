@@ -1,0 +1,216 @@
+/* Diario alimentare (Nutrizione → Diario): pasto come da piano, in parte, oppure alimenti diversi.
+   Ricerca per nome (elenco base + Open Food Facts via /api/food), scanner barcode (BarcodeDetector o zxing.js), inserimento manuale.
+   Salva in food_diary (Supabase) per il cliente; senza account resta nel telefono. Il coach vede il diario dei suoi clienti. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dc = () => window.DC || {};
+  const isPro = () => ((dc().prof || {}).role === 'pro');
+  const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(t._d); t._d = setTimeout(() => t.hidden = true, 3500); } };
+  const R = n => Math.round(+n || 0), R1 = n => Math.round((+n || 0) * 10) / 10;
+  const iso = d => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
+  const host = $('nDia'); if (!host) return;
+
+  // valori medi indicativi per 100 g (crudo dove non indicato)
+  const BASE = [['Petto di pollo', 110, 23, 0, 1.5], ['Tacchino, fesa', 107, 24, 0, 1.2], ['Manzo magro', 130, 21, 0, 5], ['Bresaola', 150, 32, 0, 2.6], ['Prosciutto crudo', 270, 26, 0, 18.5], ['Prosciutto cotto', 215, 20, 1, 14],
+    ['Salmone', 185, 20, 0, 12], ['Merluzzo', 80, 17, 0, 0.7], ['Tonno al naturale (sgocciolato)', 110, 25, 0, 1], ['Uova intere', 140, 12.5, 0.5, 10], ['Albume', 50, 11, 0.7, 0.2], ['Tofu', 120, 13, 1, 7],
+    ['Yogurt greco 0%', 57, 10, 4, 0], ['Latte parz. scremato', 46, 3.3, 5, 1.6], ['Fiocchi di latte', 100, 12, 3.5, 4.5], ['Ricotta', 146, 9, 3.5, 11], ['Mozzarella', 250, 18, 1, 19.5], ['Parmigiano', 390, 33, 0, 28],
+    ['Riso basmati (crudo)', 350, 8, 78, 1], ['Pasta di semola (cruda)', 355, 12.5, 72, 1.5], ['Pasta integrale (cruda)', 340, 13, 66, 2.5], ['Pane integrale', 245, 9, 45, 3], ['Fiocchi d\'avena', 370, 13, 60, 7], ['Gallette di riso', 380, 8, 82, 3],
+    ['Couscous (crudo)', 360, 12.5, 72, 1], ['Quinoa (cruda)', 370, 14, 64, 6], ['Patate', 80, 2, 17, 0.1], ['Patate dolci', 86, 1.6, 20, 0.1], ['Corn flakes', 375, 7, 84, 1], ['Biscotti secchi', 420, 7, 75, 10], ['Cracker integrali', 420, 11, 66, 12],
+    ['Ceci lessati', 120, 7, 17, 2.5], ['Fagioli lessati', 105, 7, 16, 0.5], ['Lenticchie secche', 325, 23, 51, 1], ['Hummus', 240, 7, 14, 17],
+    ['Banana', 90, 1.1, 20, 0.3], ['Mela', 52, 0.3, 12, 0.2], ['Arancia', 45, 0.9, 9, 0.2], ['Kiwi', 61, 1.1, 12, 0.5], ['Fragole', 32, 0.7, 6, 0.3], ['Mirtilli', 57, 0.7, 12, 0.3], ['Avocado', 160, 2, 2, 15],
+    ['Zucchine', 17, 1.2, 2, 0.3], ['Broccoli', 34, 2.8, 4, 0.4], ['Spinaci', 23, 2.9, 1.1, 0.4], ['Pomodori', 18, 0.9, 3.5, 0.2], ['Insalata', 15, 1.4, 2, 0.2],
+    ['Olio extravergine d\'oliva', 899, 0, 0, 99.9], ['Burro di arachidi', 590, 25, 15, 50], ['Mandorle', 600, 21, 6, 54], ['Noci', 680, 15, 7, 65], ['Cioccolato fondente 85%', 600, 10, 20, 46], ['Miele', 304, 0.3, 82, 0],
+    ['Proteine whey', 380, 78, 6, 6], ['Pizza margherita', 270, 11, 33, 10]].map(x => ({ name: x[0], kcal: x[1], p: x[2], c: x[3], f: x[4], base: 1 }));
+  const DEFM = ['Colazione', 'Spuntino', 'Pranzo', 'Merenda', 'Cena'].map(n => ({ n }));
+
+  const st = document.createElement('style');
+  st.textContent = `#nDia .dyH{display:flex;align-items:center;gap:8px;margin:4px 0 12px;flex-wrap:wrap}#nDia .dyH b{font-size:18px;min-width:170px;text-align:center}
+#nDia .dyH button,#nDia .dyA button,.dyO .seg button,.dyO .pc button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 12px;font-weight:700;cursor:pointer;min-height:38px}
+#nDia .dyA button.ok{background:var(--blu);color:#fff;border-color:var(--blu)}
+#nDia .dyT{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#nDia .dyT small{color:var(--mut);font-size:12px}#nDia .dyT b{font-size:18px}
+#nDia .dyT .bar{height:8px;border-radius:99px;background:var(--ice);overflow:hidden;margin-top:5px}#nDia .dyT .bar i{display:block;height:100%;background:var(--blu)}#nDia .dyT .bar i.ov{background:#e53935}
+#nDia .dyM{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--bg)}
+#nDia .dyM h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px}#nDia .dyM h3 span{color:var(--mut);font-weight:600;font-size:13px}
+#nDia .dyP{color:var(--mut);font-size:13px;margin:4px 0 8px}#nDia .dyA{display:flex;gap:6px;flex-wrap:wrap}
+#nDia .dyE{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-size:14px}#nDia .dyE .g{flex:1;min-width:0}#nDia .dyE small{color:var(--mut);display:block}
+#nDia .dyE button{border:0;background:none;color:var(--mut);cursor:pointer;font-size:18px}
+#nDia .dyX{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}#nDia .dyX input{flex:1;min-width:160px}
+.dyO{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:75;display:flex;align-items:flex-end;justify-content:center}
+.dyO .bx{background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:16px 16px 24px}
+@media(min-width:700px){.dyO{align-items:center}.dyO .bx{border-radius:20px}}
+.dyO .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.dyO h2{margin:0;font-size:19px}.dyO .x{border:0;background:var(--ice);border-radius:99px;width:36px;height:36px;font-size:18px;cursor:pointer;color:inherit}
+.dyO .seg{display:flex;gap:6px;margin:10px 0}.dyO .seg button.on,.dyO .pc button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.dyO input{width:100%;box-sizing:border-box}.dyO .it{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:8px 10px;margin-top:6px;cursor:pointer}
+.dyO .it img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}.dyO .it small{display:block;color:var(--mut)}
+.dyO video{width:100%;max-height:52vh;border-radius:14px;background:#000;object-fit:cover}.dyO .vw{position:relative}.dyO .vw i{position:absolute;left:12%;right:12%;top:45%;height:2px;background:#e53935;box-shadow:0 0 8px #e53935}
+.dyO .gr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.dyO .gr div{background:var(--ice);border-radius:12px;padding:8px;text-align:center}.dyO .gr small{display:block;color:var(--mut);font-size:11px}
+.dyO label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}.dyO .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}`;
+  document.head.appendChild(st);
+
+  let day = iso(new Date()), rows = [], useDb = false, err = '', who = null, clients = [], proPlan = null, me = null;
+  const lsKey = d => 'diary:' + d;
+  const plan = () => isPro() ? proPlan : (window.NUTRI && window.NUTRI.plan());
+  const mealsOf = P => { if (!P || P.mode === 'macros' || !Array.isArray(P.meals) || !P.meals.length) return DEFM; return window.NUTRI ? window.NUTRI.fill(P) : P.meals; };
+  const showK = P => isPro() || !P || P.show_kcal !== false, showM = P => isPro() || !P || P.show_macros !== false;
+
+  async function load() {
+    const d = dc(); me = d.me; err = '';
+    const uid = isPro() ? who : (me && d.prof && d.prof.role === 'client' ? me.id : null);
+    useDb = !!(uid && d.sb);
+    if (!useDb) { try { rows = JSON.parse(localStorage.getItem(lsKey(day)) || '[]'); } catch (e) { rows = []; } return; }
+    const r = await d.sb.from('food_diary').select('*').eq('client_id', uid).eq('day', day).order('created_at');
+    if (r.error) { err = r.error.message; useDb = isPro() ? true : false; rows = isPro() ? [] : JSON.parse(localStorage.getItem(lsKey(day)) || '[]'); return; }
+    rows = r.data || [];
+  }
+  async function add(e) {
+    const row = Object.assign({ day, kind: 'food', grams: null, kcal: 0, p: 0, c: 0, f: 0, note: '', data: {} }, e);
+    ['kcal', 'p', 'c', 'f'].forEach(k => row[k] = R1(row[k]));
+    if (useDb && !isPro()) {
+      const d = dc(); row.client_id = d.me.id; row.pro_id = d.prof.pro_id || null;
+      const r = await d.sb.from('food_diary').insert(row).select('*').single(); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
+      rows.push(r.data);
+    } else { row.id = Date.now() + Math.random(); row.created_at = new Date().toISOString(); rows.push(row); localStorage.setItem(lsKey(day), JSON.stringify(rows)); }
+    if (window.DCPOINTS && useDb) window.DCPOINTS.award('diary', day, 10);
+    draw(); return true;
+  }
+  async function del(id) {
+    if (useDb) { const r = await dc().sb.from('food_diary').delete().eq('id', id); if (r.error) return toast(r.error.message); }
+    rows = rows.filter(x => String(x.id) !== String(id)); if (!useDb) localStorage.setItem(lsKey(day), JSON.stringify(rows)); draw();
+  }
+
+  function draw() {
+    const P = plan(), M = mealsOf(P), ro = isPro();
+    const tot = rows.reduce((a, r) => { a.kcal += +r.kcal; a.p += +r.p; a.c += +r.c; a.f += +r.f; return a; }, { kcal: 0, p: 0, c: 0, f: 0 });
+    const T = P ? { kcal: P.kcal, p: P.p, c: P.c, f: P.f } : null;
+    const cell = (l, k, u) => { const v = R(tot[k]), t = T && +T[k]; const pc = t ? Math.min(100, v / t * 100) : 0;
+      return `<div><small>${l}</small><br><b>${v}${u}</b>${t ? ` <small>/ ${R(t)}${u}</small><div class="bar"><i class="${v > t * 1.05 ? 'ov' : ''}" style="width:${pc}%"></i></div>` : ''}</div>`; };
+    const cells = [showK(P) ? cell('Kcal', 'kcal', '') : '', ...(showM(P) ? [cell('Proteine', 'p', ' g'), cell('Carboidrati', 'c', ' g'), cell('Grassi', 'f', ' g')] : [])].filter(Boolean);
+    const dl = new Date(day + 'T12:00'), today = iso(new Date());
+    const lab = day === today ? 'Oggi' : day === iso(Date.now() - 864e5) ? 'Ieri' : dl.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    const mealRows = n => rows.filter(r => (r.meal || '') === n);
+    const extra = rows.filter(r => !M.some(m => m.n === r.meal));
+    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : 'Alimento'}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
+    host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
+      <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= today ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}</div>
+      ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
+      ${err && ro ? `<p class="note" style="color:#c62828">Diario non ancora attivo: manca l'aggiornamento del database (supabase-step9.sql).</p>` : ''}
+      ${!useDb && !ro ? '<p class="note">Senza account il diario resta su questo telefono. Entra da Messaggi per condividerlo con il coach.</p>' : ''}
+      ${ro && !who ? '<p class="sub">Scegli un cliente per vedere cosa ha mangiato.</p>' : `
+      <div class="c ice">${cells.length ? `<div class="dyT" style="grid-template-columns:repeat(${cells.length},1fr)">${cells.join('')}</div>` : `<b>${rows.length} ${rows.length === 1 ? 'voce registrata' : 'voci registrate'}</b>`}
+        ${P && P.mode === 'macros' && !ro ? '<p class="note" style="margin:8px 0 0">Il coach ti ha dato i macro del giorno: componi i pasti come preferisci.</p>' : ''}</div>
+      ${M.map((m, i) => { const L = mealRows(m.n), hasPlan = P && P.mode !== 'macros' && m.kcal;
+        return `<div class="dyM" data-mi="${i}"><h3>${esc(m.n)}<span>${m.t ? esc(m.t) : ''}</span></h3>
+          ${hasPlan ? `<div class="dyP">${m.note ? esc(m.note) : 'Pasto del piano'}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
+          ${L.map(entry).join('')}
+          ${ro ? (L.length ? '' : '<div class="dyP">Niente registrato</div>') : `<div class="dyA">${hasPlan ? `<button type="button" class="ok" data-pl="${i}">✓ Come da piano</button><button type="button" data-pa="${i}">½ In parte</button>` : ''}<button type="button" data-fo="${i}">+ Alimento</button><button type="button" data-sc="${i}">▦ Scansiona</button></div><div class="dyX" data-x="${i}" hidden></div>`}</div>`; }).join('')}
+      ${extra.length ? `<div class="dyM"><h3>Altro</h3>${extra.map(entry).join('')}</div>` : ''}`}`;
+  }
+
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const P = plan(), M = mealsOf(P);
+    if (b.dataset.dd != null) { const n = +b.dataset.dd; day = n === 0 ? iso(new Date()) : iso(new Date(day + 'T12:00').getTime() + n * 864e5); refresh(); return; }
+    if (b.dataset.del) return del(b.dataset.del);
+    if (b.dataset.pl != null) { const m = M[+b.dataset.pl]; add({ meal: m.n, kind: 'plan', name: 'Come da piano', kcal: m.kcal, p: m.p, c: m.c, f: m.f, note: '' }); return; }
+    if (b.dataset.pa != null) { const i = +b.dataset.pa, x = host.querySelector(`[data-x="${i}"]`); x.hidden = !x.hidden;
+      x.innerHTML = `<span class="note">Quanto ne hai mangiato?</span>${[25, 50, 75].map(v => `<button type="button" data-pp="${v}" data-pi="${i}">${v}%</button>`).join('')}<input placeholder="Cosa hai cambiato (facoltativo)" data-pn="${i}">`; return; }
+    if (b.dataset.pp) { const i = +b.dataset.pi, m = M[i], k = +b.dataset.pp / 100, note = (host.querySelector(`[data-pn="${i}"]`) || {}).value || '';
+      add({ meal: m.n, kind: 'partial', name: `In parte (${b.dataset.pp}%)`, kcal: m.kcal * k, p: m.p * k, c: m.c * k, f: m.f * k, note }); return; }
+    if (b.dataset.fo != null) return picker(M[+b.dataset.fo].n, 'cerca');
+    if (b.dataset.sc != null) return picker(M[+b.dataset.sc].n, 'scan');
+  });
+  host.addEventListener('change', e => { if (e.target.id === 'dyWho') { who = e.target.value || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); } });
+
+  /* ---------- scelta alimento ---------- */
+  let stopScan = null;
+  function picker(meal, tab) {
+    const o = document.createElement('div'); o.className = 'dyO'; document.body.appendChild(o);
+    const close = () => { if (stopScan) stopScan(); o.remove(); };
+    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) close(); });
+    const frame = (inner) => { o.innerHTML = `<div class="bx"><div class="hd"><h2>${esc(meal)}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
+      <div class="seg"><button type="button" data-t="cerca" class="${tab === 'cerca' ? 'on' : ''}">Cerca</button><button type="button" data-t="scan" class="${tab === 'scan' ? 'on' : ''}">Scansiona</button><button type="button" data-t="man" class="${tab === 'man' ? 'on' : ''}">A mano</button></div><div id="dyIn">${inner}</div></div>`;
+      o.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (stopScan) stopScan(); tab = b.dataset.t; show(); }); };
+    const show = () => {
+      if (tab === 'cerca') {
+        frame(`<input id="dyQ" placeholder="Es. yogurt greco, riso, Barilla…" autocomplete="off"><div id="dyR"></div><p class="note" id="dyRn"></p>`);
+        const q = o.querySelector('#dyQ'); q.focus(); let t = null, seq = 0;
+        const list = (L, more) => { o.querySelector('#dyR').innerHTML = L.map((x, i) => `<button type="button" class="it" data-k="${i}">${x.img ? `<img src="${esc(x.img)}" alt="">` : ''}<span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.base ? ' · valori medi' : ''}</small></span></button>`).join(''); o.querySelector('#dyRn').textContent = more || '';
+          o.querySelectorAll('[data-k]').forEach(b => b.onclick = () => grams(meal, L[+b.dataset.k], o, show)); };
+        const run = async () => { const s = q.value.trim().toLowerCase(), my = ++seq;
+          const loc = BASE.filter(x => !s || x.name.toLowerCase().includes(s)).slice(0, s ? 12 : 20);
+          list(loc, s.length >= 3 ? 'Cerco anche tra i prodotti confezionati…' : 'Scrivi almeno 3 lettere per cercare anche i prodotti confezionati.');
+          if (s.length < 3) return;
+          try { const r = await fetch('/api/food?q=' + encodeURIComponent(s)).then(r => r.json()); if (my !== seq) return;
+            list(loc.concat(r.items || []), r.ok ? ((r.items || []).length ? 'Prodotti da Open Food Facts.' : 'Nessun prodotto confezionato trovato.') : 'Ricerca prodotti non disponibile ora.'); }
+          catch (e) { if (my === seq) o.querySelector('#dyRn').textContent = 'Ricerca prodotti non disponibile: controlla la connessione.'; } };
+        q.oninput = () => { clearTimeout(t); t = setTimeout(run, 350); }; run();
+      } else if (tab === 'scan') {
+        frame(`<div class="vw"><video id="dyV" playsinline muted></video><i></i></div><p class="note" id="dyS">Inquadra il codice a barre della confezione.</p>
+          <label>Oppure scrivi il codice</label><div style="display:flex;gap:6px"><input id="dyC" inputmode="numeric" placeholder="8001234567890"><button type="button" class="btn" id="dyCg">Cerca</button></div>`);
+        const byCode = async code => { o.querySelector('#dyS').textContent = 'Cerco ' + code + '…';
+          try { const r = await fetch('/api/food?code=' + code).then(r => r.json());
+            if (!r.ok || !r.item || r.item.kcal == null) { o.querySelector('#dyS').textContent = `Prodotto ${code} non trovato o senza valori nutrizionali. Cercalo per nome o inseriscilo a mano.`; return; }
+            grams(meal, Object.assign(r.item, { barcode: code }), o, show); } catch (e) { o.querySelector('#dyS').textContent = 'Connessione assente: riprova.'; } };
+        o.querySelector('#dyCg').onclick = () => { const c = o.querySelector('#dyC').value.replace(/\D/g, ''); if (c.length >= 8) { if (stopScan) stopScan(); byCode(c); } };
+        scan(o.querySelector('#dyV'), code => { if (stopScan) stopScan(); if (navigator.vibrate) navigator.vibrate(60); byCode(code); }, m => { const s = o.querySelector('#dyS'); if (s) s.textContent = m; });
+      } else {
+        frame(`<label>Nome</label><input id="dyMn" placeholder="Es. piadina del bar"><div class="row2"><div><label>Grammi (facoltativo)</label><input id="dyMg" type="number" inputmode="decimal"></div><div><label>Kcal</label><input id="dyMk" type="number" inputmode="decimal"></div></div>
+          <div class="row2"><div><label>Proteine g</label><input id="dyMp" type="number" inputmode="decimal"></div><div><label>Carboidrati g</label><input id="dyMc" type="number" inputmode="decimal"></div></div><label>Grassi g</label><input id="dyMf" type="number" inputmode="decimal">
+          <p class="note">Valori del totale mangiato. Se non li sai, basta il nome: il coach vede comunque cosa hai mangiato.</p><button type="button" class="btn" id="dyMs" style="margin-top:6px">Aggiungi</button>`);
+        o.querySelector('#dyMs').onclick = async () => { const v = id => +(o.querySelector(id).value || 0), n = o.querySelector('#dyMn').value.trim(); if (!n) return o.querySelector('#dyMn').focus();
+          if (await add({ meal, kind: 'food', name: n, grams: v('#dyMg') || null, kcal: v('#dyMk'), p: v('#dyMp'), c: v('#dyMc'), f: v('#dyMf') })) { close(); toast('Aggiunto'); } };
+      }
+    };
+    show();
+  }
+  function grams(meal, x, o, back) {
+    if (stopScan) stopScan();
+    const g0 = x.serving && x.serving > 0 ? x.serving : 100;
+    o.querySelector('.bx').innerHTML = `<div class="hd"><h2>${esc(x.name)}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>${x.brand ? `<p class="note" style="margin:2px 0">${esc(x.brand)}</p>` : ''}
+      <label>Quanti grammi?</label><input id="dyG" type="number" inputmode="decimal" value="${R(g0)}"><div class="seg pc">${[50, 100, 150, 200].map(v => `<button type="button" data-g="${v}">${v} g</button>`).join('')}${x.serving ? `<button type="button" data-g="${x.serving}">1 porzione</button>` : ''}</div>
+      <div class="gr" id="dyGr"></div><div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn ghost" id="dyB">Indietro</button><button type="button" class="btn" id="dyOk" style="flex:1">Aggiungi a ${esc(meal)}</button></div>`;
+    const gi = o.querySelector('#dyG'), calc = () => { const k = (+gi.value || 0) / 100; return { kcal: x.kcal * k, p: (x.p || 0) * k, c: (x.c || 0) * k, f: (x.f || 0) * k }; };
+    const paint = () => { const v = calc(); o.querySelector('#dyGr').innerHTML = [['Kcal', R(v.kcal)], ['Prot.', R1(v.p)], ['Carb.', R1(v.c)], ['Grassi', R1(v.f)]].map(a => `<div><small>${a[0]}</small><b>${a[1]}</b></div>`).join(''); };
+    gi.oninput = paint; paint();
+    o.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { gi.value = R(b.dataset.g); paint(); });
+    o.querySelector('#dyB').onclick = back;
+    o.querySelector('#dyOk').onclick = async () => { const g = +gi.value; if (!(g > 0)) return gi.focus();
+      if (await add(Object.assign({ meal, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data: { per100: { kcal: x.kcal, p: x.p, c: x.c, f: x.f } } }, calc()))) { o.remove(); toast('Aggiunto a ' + meal); } };
+  }
+
+  // scanner: BarcodeDetector (Android/Chrome) o zxing (iPhone e altri)
+  async function scan(video, onCode, say) {
+    let stream = null, raf = 0, alive = true, zx = null;
+    stopScan = () => { alive = false; cancelAnimationFrame(raf); try { zx && zx.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); stopScan = null; };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('La fotocamera non è disponibile qui: scrivi il codice sotto.'); return; }
+    try {
+      if ('BarcodeDetector' in window) {
+        const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); if (!alive) return stopScan && stopScan();
+        video.srcObject = stream; await video.play();
+        const tick = async () => { if (!alive) return; try { const c = await det.detect(video); if (c[0] && c[0].rawValue) return onCode(c[0].rawValue.replace(/\D/g, '')); } catch (e) {} raf = requestAnimationFrame(tick); };
+        tick(); return;
+      }
+      if (!window.ZXB) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = '/zxing.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+      const r = new window.ZXB.BrowserMultiFormatReader();
+      zx = await r.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res && alive) onCode(String(res.getText()).replace(/\D/g, '')); });
+    } catch (e) { say(/Permission|NotAllowed/i.test(String(e && (e.name || e.message))) ? 'Serve il permesso della fotocamera: attivalo nelle impostazioni dell\'app, oppure scrivi il codice sotto.' : 'Fotocamera non disponibile: scrivi il codice sotto.'); }
+  }
+
+  /* ---------- coach ---------- */
+  async function loadProPlan() {
+    proPlan = null; if (!isPro() || !who) return;
+    const r = await dc().sb.from('meal_plans').select('plan').eq('client_id', who).maybeSingle();
+    const P = r.data && r.data.plan; proPlan = P && window.NUTRI ? window.NUTRI.eff(P) : P;
+  }
+  async function refresh() { await load(); draw(); }
+  let cur = null;
+  const onAuth = async () => {
+    const d = dc(); if (!d.me) { cur = null; return; } if (cur === d.me.id) return; cur = d.me.id;
+    if (isPro()) { const c = await d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name'); clients = c.data || []; const w = localStorage.getItem('dyWho'); who = clients.some(c => c.id === w) ? w : null; await loadProPlan(); }
+    if (!host.hidden) refresh();
+  };
+  addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
+  addEventListener('dc-diary', refresh);
+  window.DIARY = { day: () => day, rows: () => rows };
+})();

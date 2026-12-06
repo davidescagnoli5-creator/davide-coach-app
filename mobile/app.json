@@ -12,7 +12,8 @@
       "infoPlist": {
         "NSHealthShareUsageDescription": "Davide Coach legge sonno e fasi del sonno, attività, allenamenti, frequenza cardiaca, HRV, ossigeno, respirazione, temperatura, peso e composizione corporea per aggiornare il tuo piano.",
         "NSHealthUpdateUsageDescription": "Davide Coach non scrive dati in Salute.",
-        "NSMicrophoneUsageDescription": "Davide Coach usa il microfono per i messaggi vocali in chat."
+        "NSMicrophoneUsageDescription": "Davide Coach usa il microfono per i messaggi vocali in chat.",
+        "NSCameraUsageDescription": "Davide Coach usa la fotocamera per leggere il codice a barre degli alimenti."
       }
     },
     "android": {
@@ -54,6 +55,7 @@
         "android.permission.health.READ_NUTRITION",
         "android.permission.health.READ_HEALTH_DATA_HISTORY",
         "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },

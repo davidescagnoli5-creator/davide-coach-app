@@ -90,6 +90,28 @@
     const d = Math.floor((Date.now() - new Date(start + 'T00:00:00').getTime()) / 86400000);
     return Math.max(0, Math.min(Math.max(1, W | 0) - 1, Math.floor(d / 7)));
   }
+  /* ---- settimana scelta da chi guarda (frecce o swipe), altrimenti quella in corso ---- */
+  const SEL = {};
+  const wkSel = (key, start, W) => { const n = Math.max(1, W | 0), v = SEL[key]; return v != null && v < n ? v : weekIdx(start, n); };
+  function wkBar(key, start, W) {
+    const n = Math.max(1, W | 0); if (n < 2) return ''; const k = wkSel(key, start, n), now = weekIdx(start, n);
+    const d0 = start ? new Date(new Date(start + 'T12:00').getTime() + k * 7 * 864e5) : null, d1 = d0 ? new Date(d0.getTime() + 6 * 864e5) : null;
+    const f = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+    return `<div class="wkbar" data-wkswipe="${key}" data-wkn="${n}" data-wks="${start || ''}"><button type="button" data-wkb="${key}" data-d="-1" ${k <= 0 ? 'disabled' : ''} aria-label="Settimana prima">‹</button>
+      <span><b>Settimana ${k + 1} di ${n}</b>${d0 ? `<small>${f(d0)} – ${f(d1)}${k === now ? ' · in corso' : k < now ? ' · passata' : ' · prossima'}</small>` : ''}</span>
+      <button type="button" data-wkb="${key}" data-d="1" ${k >= n - 1 ? 'disabled' : ''} aria-label="Settimana dopo">›</button>${k !== now ? `<button type="button" data-wkb="${key}" data-d="0" class="now">Oggi</button>` : ''}</div>`;
+  }
+  const wkGo = (key, d, n, start) => { const k = wkSel(key, start, n); SEL[key] = d === 0 ? weekIdx(start, n) : Math.max(0, Math.min(n - 1, k + d)); dispatchEvent(new CustomEvent('dc-week', { detail: { key, k: SEL[key] } })); };
+  document.addEventListener('click', e => { const b = e.target.closest('[data-wkb]'); if (!b) return; const bar = b.closest('.wkbar'); wkGo(b.dataset.wkb, +b.dataset.d, +bar.dataset.wkn, bar.dataset.wks); });
+  let tx = null, ty = 0, tEl = null;
+  document.addEventListener('touchstart', e => { const el = e.target.closest('[data-wkarea]'); if (!el) return; const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tEl = el; }, { passive: true });
+  document.addEventListener('touchend', e => { if (tx == null || !tEl) return; const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty; const el = tEl; tx = null; tEl = null;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * .7 || e.target.closest('input,textarea,select,.tl,iframe,video')) return;
+    const bar = el.querySelector('.wkbar'); if (bar) wkGo(bar.dataset.wkswipe, dx < 0 ? 1 : -1, +bar.dataset.wkn, bar.dataset.wks); }, { passive: true });
+  const wst = document.createElement('style');
+  wst.textContent = `.wkbar{display:flex;align-items:center;gap:8px;margin:8px 0 12px;flex-wrap:wrap}.wkbar span{display:flex;flex-direction:column;min-width:150px;text-align:center}.wkbar b{font-size:15px}.wkbar small{color:var(--mut);font-size:12px}
+.wkbar button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;min-width:40px;min-height:38px;font-weight:800;cursor:pointer;font-size:16px}.wkbar button:disabled{opacity:.35}.wkbar button.now{font-size:13px;padding:0 12px}`;
+  document.head.appendChild(wst);
   const today = () => new Date().toISOString().slice(0, 10);
   const nextMonday = () => { const d = new Date(); const k = (8 - d.getDay()) % 7; d.setDate(d.getDate() + k); return d.toISOString().slice(0, 10); };
   function describe(kind, r) {
@@ -155,5 +177,5 @@
     });
   }
 
-  window.PROG = { KINDS, PRESETS, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
+  window.PROG = { KINDS, PRESETS, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
 })();

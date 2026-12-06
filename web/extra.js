@@ -249,9 +249,11 @@
     const o = overlay(`<h2>La mia AI</h2><p class="note">Qui insegni all'AI chi sei e come lavori. La usano il Coach AI dei tuoi clienti, le bozze di risposta in chat e l'Assistente del coach. I clienti non vedono questa pagina.</p>
       <label>Nome dell'assistente<input data-ai="nome" value="${esc(ai.nome)}" placeholder="es. Coach AI di ${esc(prof.name || '')}"></label>
       ${AIF.map(([k, l, h, r]) => `<label>${l}${h ? `<small class="note" style="display:block;font-weight:400">${h}</small>` : ''}<textarea data-ai="${k}" rows="${r}">${esc(ai[k])}</textarea></label>`).join('')}
+      <h3>Per i clienti</h3><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-aib="morning" ${ai.morning !== false ? 'checked' : ''} style="width:auto"> Messaggio del mattino: ogni giorno l'AI scrive a ogni cliente sui suoi dati</label>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-aib="show_avatar" ${ai.show_avatar !== false ? 'checked' : ''} style="width:auto"> I clienti vedono il mio avatar (foto e 3D)</label>
       <h3>Prova</h3><div class="xopt" style="margin:0"><input id="aiQ" placeholder="Scrivi una domanda come se fossi un cliente" style="flex:1"><button type="button" class="chip" id="aiT">Prova</button></div><div class="xans" id="aiA" hidden></div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button><button type="button" class="btn" id="aiS">Salva</button></div>`);
-    const read = () => { const a = {}; o.querySelectorAll('[data-ai]').forEach(x => { if (x.value.trim()) a[x.dataset.ai] = x.value.trim(); }); return a; };
+    const read = () => { const a = {}; o.querySelectorAll('[data-ai]').forEach(x => { if (x.value.trim()) a[x.dataset.ai] = x.value.trim(); }); o.querySelectorAll('[data-aib]').forEach(x => { a[x.dataset.aib] = x.checked; }); return a; };
     o.querySelector('#aiT').onclick = async () => {
       const qq = o.querySelector('#aiQ').value.trim(); if (!qq) return; const A2 = o.querySelector('#aiA'); A2.hidden = false; A2.textContent = 'Sto pensando…';
       try { const { data } = await sb.auth.getSession(); const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'chat', aiPreview: read(), messages: [{ role: 'user', content: qq }] }) });

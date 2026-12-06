@@ -74,12 +74,14 @@
     if (!me || !prof || prof.role !== 'client') { box.innerHTML = orig; const dm = view.querySelector('.demo'); if (dm) dm.hidden = false; return; }
     const { data } = await sb.from('supp_plans').select('plan,updated_at').eq('client_id', me.id).maybeSingle();
     if (!data) return;
-    const P = data.plan, k = PROG.weekIdx(P.start, P.nweeks || 1);
+    const P = data.plan, k = PROG.wkSel('supp', P.start, P.nweeks || 1);
     const dm = view.querySelector('.demo'); if (dm) dm.hidden = true;
-    box.innerHTML = `<h2>Il tuo protocollo${P.nweeks > 1 ? ` <span style="font-size:13px;background:var(--ice);color:var(--blu);border-radius:8px;padding:2px 8px">Settimana ${k + 1} di ${P.nweeks}</span>` : ''}</h2>
+    box.innerHTML = `<h2>Il tuo protocollo</h2>${P.nweeks > 1 ? PROG.wkBar('supp', P.start, P.nweeks) : ''}
       ${(P.items || []).map(i => { const w = (i.weeks && i.weeks[k]) || i; const nx = i.weeks && i.weeks[k + 1] && i.weeks[k + 1].dose !== w.dose ? i.weeks[k + 1] : null; return `<div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>${esc(i.name)}</b> · ${esc(w.dose)}<br><span class="note">${esc(w.timing || i.timing || '')}</span>${i.why ? `<br><small>${esc(i.why)}</small>` : ''}${nx ? `<br><small style="color:var(--blu)">Dalla prossima settimana: ${esc(nx.dose)}</small>` : ''}</div>`; }).join('')}
       ${P.note ? `<p class="note">${esc(P.note)}</p>` : ''}`;
   }
   addEventListener('dc-auth', () => { client().catch(() => {}); });
+  addEventListener('dc-week', e => { if (e.detail.key === 'supp') client().catch(() => {}); });
+  if (box) box.setAttribute('data-wkarea', '');
   if (window.DC) client().catch(() => {});
 })();
