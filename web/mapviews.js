@@ -10,6 +10,66 @@
   const FRC = { all: ['#0b4fb0', '#1572e8'], ali: ['#1572e8', '#5fb4ff'], int: ['#1d2636', '#56657e'], vita: ['#3d8fd6', '#9fd0ff'] };
   const FRS = { all: 'Allenamento', ali: 'Alimentazione', int: 'Integrazione', vita: 'Stile di vita' };
   let view = localStorage.getItem('mapView') || 'tl', sig = '', three = null;
+  /* ---------------- Temi della mappa (preset + creati con l'AI) ---------------- */
+  const MAPTH = {
+    ice: { n: 'Ghiaccio', sky: ['#6fa8f0', '#eef6ff'], fog: '#dfeefc', g1: '#eef5fc', g2: '#c3d8ef', road: '#fbfdff', done: '#1572e8', now: '#5fb4ff', fut: '#9fb0c8', gate: '#e4f0fd', metal: .55, glow: '#5fb4ff', sign: '#0b0d12', signT: '#9fd4ff', ink: '#0b0d12', paper: '#f3f8fe', deco: 'crystal', part: 'snow', sun: '#ffffff', night: false },
+    future: { n: 'Futuristico', sky: ['#04040c', '#1c1046'], fog: '#120a2c', g1: '#0b0a1c', g2: '#221a52', road: '#141032', done: '#00e5ff', now: '#ff2bd6', fut: '#4a4278', gate: '#1c1846', metal: .9, glow: '#00e5ff', sign: '#07061a', signT: '#00e5ff', ink: '#e8e6ff', paper: '#0d0b22', deco: 'pylon', part: 'spark', sun: '#a9a0ff', night: true },
+    medieval: { n: 'Medievale', sky: ['#e99b52', '#fde6bd'], fog: '#f1d6a6', g1: '#8a9a52', g2: '#5f6f37', road: '#c9a46a', done: '#8b3a1e', now: '#e0a82e', fut: '#b9a582', gate: '#7a6a58', metal: .05, glow: '#ffbf47', sign: '#3b2a1a', signT: '#f3d9a4', ink: '#3b2a1a', paper: '#f1e3c2', deco: 'pine', part: 'leaves', sun: '#ffe2b0', night: false },
+    nature: { n: 'Natura', sky: ['#3f97e0', '#dff1ff'], fog: '#d6ecf7', g1: '#7cc576', g2: '#3f8f4d', road: '#e2d3b2', done: '#2e7d32', now: '#ffb300', fut: '#a8a58c', gate: '#8d6e63', metal: .1, glow: '#ffd54f', sign: '#1f3322', signT: '#c8f2b5', ink: '#1f3322', paper: '#eef7e6', deco: 'tree', part: 'fireflies', sun: '#fff4d6', night: false }
+  };
+  const DECOS = ['crystal', 'pylon', 'pine', 'tree'], PARTS = ['snow', 'spark', 'leaves', 'fireflies'];
+  const hx = v => /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : null;
+  function loadTheme() {
+    let t = null; try { t = JSON.parse(localStorage.getItem('mapTheme') || 'null'); } catch (e) {}
+    const p = window.DC && window.DC.prof && window.DC.prof.prefs && window.DC.prof.prefs.mapTheme; if (p) t = p;
+    if (!t) return Object.assign({ key: 'ice' }, MAPTH.ice);
+    if (t.key && MAPTH[t.key] && !t.custom) return Object.assign({ key: t.key }, MAPTH[t.key]);
+    return Object.assign({ key: 'ai' }, MAPTH.ice, t);
+  }
+  let MT = loadTheme();
+  // nel tema Ghiaccio i colori seguono la palette personale dell'utente
+  const tc = c => (MT.key === 'ice' ? rc(c) : c);
+  function saveTheme(t) {
+    MT = t; const keep = t.key === 'ai' ? Object.assign({ custom: 1 }, t) : { key: t.key };
+    localStorage.setItem('mapTheme', JSON.stringify(keep));
+    const dc = window.DC; if (dc && dc.sb && dc.me && dc.prof) { dc.prof.prefs = Object.assign({}, dc.prof.prefs || {}, { mapTheme: keep }); dc.sb.from('profiles').update({ prefs: dc.prof.prefs }).eq('id', dc.me.id).then(() => {}, () => {}); }
+    sig = ''; render();
+  }
+  addEventListener('dc-auth', () => { const n = loadTheme(); if (JSON.stringify(n) !== JSON.stringify(MT)) { MT = n; sig = ''; render(); } });
+  function themePicker() {
+    document.querySelectorAll('.mvTp').forEach(x => x.remove());
+    const o = document.createElement('div'); o.className = 'mvTp';
+    o.innerHTML = `<div class="mvTpB" role="dialog" aria-label="Tema della mappa"><b>Tema della mappa</b>
+      <div class="mvTpL">${Object.entries(MAPTH).map(([k, t]) => `<button type="button" data-k="${k}" class="${MT.key === k ? 'on' : ''}"><i style="background:linear-gradient(135deg,${t.sky[0]},${t.g2} 60%,${t.done})"></i>${t.n}</button>`).join('')}${MT.key === 'ai' ? `<button type="button" class="on"><i style="background:linear-gradient(135deg,${MT.sky[0]},${MT.g2} 60%,${MT.done})"></i>${esc(MT.n || 'Creato con l\'AI')}</button>` : ''}</div>
+      <label class="mvTpA">Crealo con l'AI<span><input id="mvTpP" maxlength="160" placeholder="es. vulcano al tramonto, foresta incantata, spazio"><button type="button" id="mvTpG">Genera</button></span></label>
+      <div class="mvTpM" id="mvTpM"></div><div style="text-align:right"><button type="button" data-x>Chiudi</button></div></div>`;
+    document.body.appendChild(o);
+    o.addEventListener('click', async e => {
+      if (e.target === o || e.target.closest('[data-x]')) return o.remove();
+      const b = e.target.closest('[data-k]'); if (b) { saveTheme(Object.assign({ key: b.dataset.k }, MAPTH[b.dataset.k])); return o.remove(); }
+      if (e.target.id === 'mvTpG') {
+        const p = o.querySelector('#mvTpP').value.trim(), m = o.querySelector('#mvTpM'); if (!p) { m.textContent = 'Descrivi lo stile che vuoi.'; return; }
+        e.target.disabled = true; m.textContent = 'Creo il tema…';
+        try {
+          const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'maptheme', prompt: p }) });
+          const j = await r.json().catch(() => ({})); if (!r.ok || !hx(j.done)) throw new Error(j.error || 'risposta non valida');
+          const t = Object.assign({}, MAPTH.ice, { key: 'ai', n: String(j.name || p).slice(0, 40) });
+          ['fog', 'g1', 'g2', 'road', 'done', 'now', 'fut', 'gate', 'glow', 'sign', 'signT', 'ink', 'paper', 'sun'].forEach(k => { if (hx(j[k])) t[k] = hx(j[k]); });
+          if (Array.isArray(j.sky) && hx(j.sky[0]) && hx(j.sky[1])) t.sky = [hx(j.sky[0]), hx(j.sky[1])];
+          if (DECOS.includes(j.deco)) t.deco = j.deco; if (PARTS.includes(j.part)) t.part = j.part; t.night = !!j.night; t.metal = Math.max(0, Math.min(1, +j.metal || .3));
+          saveTheme(t); o.remove();
+        } catch (x) { m.textContent = 'Non riuscito: ' + (x.message || x); e.target.disabled = false; }
+      }
+    });
+  }
+  // Plancia: i colori di base diventano quelli del tema
+  function boardColors(svg) {
+    if (MT.key === 'ice') return RC(svg);
+    const mix = (a, b, k) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16); const f = s => Math.round(((A >> s) & 255) * (1 - k) + ((B >> s) & 255) * k); return '#' + [16, 8, 0].map(s => f(s).toString(16).padStart(2, '0')).join(''); };
+    const map = { '#f3f8fe': MT.paper, '#dbe7f5': mix(MT.paper, MT.ink, .1), '#d7e6f7': mix(MT.paper, MT.g2, .35), '#cfe3fb': mix(MT.paper, MT.done, .25), '#9fcbff': mix(MT.paper, MT.now, .55), '#f6f9fd': mix(MT.paper, '#ffffff', .4),
+      '#1572e8': MT.done, '#0b4fb0': mix(MT.done, '#000000', .3), '#9fb0c8': MT.fut, '#0b0d12': MT.sign, '#9fd4ff': MT.signT, '#c9d6e8': mix(MT.signT, MT.sign, .3), '#1d2636': MT.ink, '#5b6b82': mix(MT.ink, MT.paper, .35), '#ffffff': mix('#ffffff', MT.paper, .15), '#fff': mix('#ffffff', MT.paper, .15) };
+    return svg.replace(/#[0-9a-f]{6}\b|#fff\b/gi, c => map[c.toLowerCase()] || c);
+  }
 
   const st = document.createElement('style');
   st.textContent = `
@@ -29,13 +89,20 @@
 .mvB svg{display:block;min-width:960px;width:100%;height:auto}
 .mvB .rg{cursor:pointer}.mvB .rg:hover .bl{filter:brightness(1.04)}
 .mvB text{font-family:"Plus Jakarta Sans",system-ui,sans-serif}
+.mvThB{margin:16px 0 0 8px;vertical-align:top}
+.mvTp{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:center;justify-content:center;padding:14px}
+.mvTpB{background:var(--bg);color:var(--ink);border-radius:18px;padding:18px;max-width:460px;width:100%;display:grid;gap:12px}
+.mvTpL{display:flex;flex-wrap:wrap;gap:8px}.mvTpL button,.mvTpB [data-x],#mvTpG{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:8px 12px;font-weight:700;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.mvTpL button.on{border-color:var(--blu);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu) 25%,transparent)}.mvTpL i{width:18px;height:18px;border-radius:50%;display:inline-block}
+.mvTpA{display:grid;gap:6px;font-weight:700;font-size:14px}.mvTpA span{display:flex;gap:8px}.mvTpA input{flex:1;min-width:0}.mvTpM{font-size:13px;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){.mvB .pw{animation:none!important}}`;
   document.head.appendChild(st);
 
   const sw = document.createElement('div'); sw.className = 'nseg mvSw'; sw.setAttribute('role', 'tablist'); sw.setAttribute('aria-label', 'Vista della mappa');
   sw.innerHTML = [['tl', '▤ Timeline'], ['3d', '⛰ Percorso 3D'], ['bd', '🗺 Plancia']].map(([k, t]) => `<button type="button" role="tab" data-v="${k}">${t}</button>`).join('');
   const box = document.createElement('div'); box.className = 'mvBox'; box.hidden = true;
-  out.before(sw); out.before(box);
+  const thb = document.createElement('button'); thb.type = 'button'; thb.className = 'chip mvThB'; thb.textContent = '🎨 Tema mappa'; thb.onclick = themePicker;
+  out.before(sw); sw.after(thb); out.before(box);
   sw.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; localStorage.setItem('mapView', view); sig = ''; render(); };
 
   function data() {
@@ -51,10 +118,10 @@
 
   function render() {
     const D = data();
-    sw.hidden = !D; sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
+    sw.hidden = !D; thb.hidden = !D || view === 'tl'; sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
     out.classList.toggle('mv-x', !!D && view !== 'tl');
     if (!D || view === 'tl') { stop3(); box.hidden = true; box.innerHTML = ''; sig = ''; return; }
-    const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab])]);
+    const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify(MT) + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab])]);
     if (s === sig) return; sig = s; box.hidden = false;
     if (view === '3d') walk(D); else { stop3(); board(D); }
   }
@@ -105,7 +172,7 @@
       <g transform="translate(34 ${H - 44})" font-size="11.5" fill="#1d2636"><circle r="6" cx="6" fill="#1572e8"/><text x="18" y="4">Settimana fatta</text><circle r="6" cx="128" fill="#fff" stroke="#9fb0c8" stroke-width="2"/><text x="140" y="4">Da fare</text><rect x="210" y="-7" width="13" height="13" rx="2" fill="#fff" stroke="#0b4fb0" stroke-width="2" transform="rotate(45 216 0)"/><text x="232" y="4">Check-in</text><path d="M306 6 L306 -8 L310 -8 L310 -5 L314 -5 L314 -8 L318 -8 L318 6 Z" fill="#fff" stroke="#0b0d12" stroke-width="1.5"/><text x="326" y="4">Verifica: si decide la fase dopo</text></g>
     </svg></div><div class="mvTip">Tocca un territorio per aprire la fase con obiettivi, struttura e consigli. Su telefono scorri la plancia di lato.</div>`;
     meas.remove();
-    if (window.TH && window.TH.key() !== '#1572e8#0b0d12') box.innerHTML = RC(box.innerHTML);
+    if (MT.key !== 'ice' || (window.TH && window.TH.key() !== '#1572e8#0b0d12')) box.innerHTML = boardColors(box.innerHTML);
     box.querySelectorAll('.rg').forEach(g => { g.onclick = () => openPh(+g.dataset.ph); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPh(+g.dataset.ph); } }; });
     const sc = box.querySelector('.mvB'); if (sc && started) sc.scrollLeft = Math.max(0, me.x / W * sc.scrollWidth - sc.clientWidth / 2);
   }
@@ -114,9 +181,9 @@
   function stop3() { if (!three) return; cancelAnimationFrame(three.raf); three.off(); try { three.R.dispose(); } catch (e) {} three = null; }
   function label(T, lines, opt = {}) {
     const w = opt.w || 512, h = opt.h || 256, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-    g.fillStyle = rc(opt.bg || '#0b0d12'); const r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.fill();
-    if (opt.bar) { g.fillStyle = rc(opt.bar); g.fillRect(0, 0, 18, h); }
-    let y = 0; lines.forEach(([t, size, col, bold]) => { g.font = `${bold ? 800 : 500} ${size}px "Plus Jakarta Sans",system-ui,sans-serif`; g.fillStyle = rc(col || '#fff'); y += size * 1.25;
+    g.fillStyle = tc(opt.bg || '#0b0d12'); const r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.fill();
+    if (opt.bar) { g.fillStyle = tc(opt.bar); g.fillRect(0, 0, 18, h); }
+    let y = 0; lines.forEach(([t, size, col, bold]) => { g.font = `${bold ? 800 : 500} ${size}px "Plus Jakarta Sans",system-ui,sans-serif`; g.fillStyle = tc(col || '#fff'); y += size * 1.25;
       const words = String(t).split(' '); let line = ''; const out = [];
       words.forEach(wd => { const t2 = line ? line + ' ' + wd : wd; if (g.measureText(t2).width > w - 70 && line) { out.push(line); line = wd; } else line = t2; }); out.push(line);
       out.slice(0, 3).forEach((l, k) => { if (k) y += size * 1.2; g.fillText(l, 40, y + 18); }); });
@@ -132,65 +199,118 @@
     const wrap = box.querySelector('.mv3'), cv = wrap.querySelector('canvas'), rng = box.querySelector('input[type=range]');
     let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<p class="note" style="padding:16px">Vista 3D non disponibile (WebGL spento).</p>'; return; }
     R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-    const sc = new T.Scene(), sky = new T.Color(rc('#dcebfb')); sc.background = sky; sc.fog = new T.Fog(sky, 18, 95);
-    const cam = new T.PerspectiveCamera(62, 1, .1, 400);
-    sc.add(new T.HemisphereLight(0xffffff, rcN(0xb9cde6), .95)); const sun = new T.DirectionalLight(0xffffff, .6); sun.position.set(20, 40, 10); sc.add(sun);
+    R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = MT.night ? 1.15 : 1.0;
+    R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+    const C = c => new T.Color(tc(c)), sc = new T.Scene();
+    sc.fog = new T.FogExp2(C(MT.fog), MT.night ? .016 : .011); sc.background = C(MT.fog);
+    const cam = new T.PerspectiveCamera(60, 1, .1, 700);
+    // cielo sfumato
+    { const g = new T.SphereGeometry(500, 32, 16), m = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
+        uniforms: { a: { value: C(MT.sky[0]) }, b: { value: C(MT.sky[1]) } },
+        vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: 'uniform vec3 a; uniform vec3 b; varying vec3 vP; void main(){ float h = clamp(vP.y*1.6+.15,0.,1.); gl_FragColor = vec4(mix(b,a,pow(h,.8)),1.); }' });
+      const s = new T.Mesh(g, m); s.userData.sky = 1; sc.add(s); }
+    sc.add(new T.HemisphereLight(C(MT.sky[1]), C(MT.g2), MT.night ? .55 : .75));
+    const sun = new T.DirectionalLight(C(MT.sun), MT.night ? .5 : 1.05); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 120 }); sun.shadow.bias = -.0008; sc.add(sun, sun.target);
     const N = D.N, STEP = 7, pts = [];
     for (let w = -2; w <= N + 3; w++) pts.push(new T.Vector3(Math.sin(w * .55) * 7 + Math.sin(w * .21) * 5, Math.sin(w * .3) * .6, -w * STEP));
-    const curve = new T.CatmullRomCurve3(pts);
-    const U = w => (w + 2) / (N + 5); // settimana → posizione sulla curva
+    const curve = new T.CatmullRomCurve3(pts, false, 'centripetal');
+    const U = w => (w + 2) / (N + 5);
     const P = w => curve.getPointAt(Math.max(0, Math.min(1, U(w))));
     const side = (w, d) => { const u = Math.max(0, Math.min(1, U(w))), t = curve.getTangentAt(u); return P(w).add(new T.Vector3(-t.z, 0, t.x).normalize().multiplyScalar(d)); };
-    // terreno
-    const gr = new T.Mesh(new T.PlaneGeometry(600, 600), new T.MeshLambertMaterial({ color: rcN(0xd3e4f6) })); gr.rotation.x = -Math.PI / 2; gr.position.set(0, -.6, -N * STEP / 2); sc.add(gr);
-    // strada: nastro con colori fatto/da fare
-    const SEG = (N + 5) * 12, pos = [], col = [], idx = [], cDone = new T.Color(rc('#1572e8')), cFut = new T.Color(rc('#8a9bb4')), cNow = new T.Color(rc('#5fb4ff'));
+    // terreno morbido: colline lontano dalla strada, pianura vicino
+    const samp = []; for (let i = 0; i <= (N + 5) * 6; i++) samp.push(curve.getPointAt(i / ((N + 5) * 6)));
+    const near = (x, z) => { let b = 1e9, y = 0; for (const q of samp) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < b) { b = d; y = q.y; } } return [Math.sqrt(b), y]; };
+    const hill = (x, z) => Math.sin(x * .045) * Math.cos(z * .038) * 5 + Math.sin(x * .11 + z * .07) * 1.6 + Math.cos(z * .17 - x * .05) * .9;
+    const zLen = N * STEP + 140, GW = 190, gx = 70, gz = Math.round(zLen / 4);
+    const tg = new T.PlaneGeometry(GW, zLen, gx, gz); tg.rotateX(-Math.PI / 2); tg.translate(0, 0, -N * STEP / 2);
+    const tp = tg.attributes.position, tcol = [], c1 = C(MT.g1), c2 = C(MT.g2), tmpc = new T.Color();
+    const groundY = (x, z) => { const [d, ry] = near(x, z), k = Math.min(1, Math.max(0, (d - 4) / 14)); return (ry - .62) * (1 - k) + (hill(x, z) * (.35 + .65 * Math.min(1, d / 60)) - .62) * k; };
+    for (let i = 0; i < tp.count; i++) { const x = tp.getX(i), z = tp.getZ(i), y = groundY(x, z); tp.setY(i, y); tmpc.copy(c1).lerp(c2, Math.max(0, Math.min(1, (y + 1.5) / 7))); tcol.push(tmpc.r, tmpc.g, tmpc.b); }
+    tg.setAttribute('color', new T.Float32BufferAttribute(tcol, 3)); tg.computeVertexNormals();
+    const ground = new T.Mesh(tg, new T.MeshStandardMaterial({ vertexColors: true, roughness: MT.deco === 'crystal' ? .55 : .95, metalness: MT.deco === 'pylon' ? .3 : 0 })); ground.receiveShadow = true; sc.add(ground);
+    if (MT.deco === 'pylon') { const gh = new T.GridHelper(GW, 60, C(MT.done), C(MT.fut)); gh.position.set(0, -.55, -N * STEP / 2); gh.scale.z = zLen / GW; gh.material.transparent = true; gh.material.opacity = .25; sc.add(gh); }
+    // strada: nastro morbido con bordi luminosi nel tratto già fatto
+    const SEG = (N + 5) * 16, pos = [], col = [], idx = [], cDone = C(MT.done), cFut = C(MT.fut), cNow = C(MT.now), cRoad = C(MT.road);
     for (let i = 0; i <= SEG; i++) { const u = i / SEG, p = curve.getPointAt(u), t = curve.getTangentAt(u), n = new T.Vector3(-t.z, 0, t.x).normalize(), w = u * (N + 5) - 2;
-      [1.7, -1.7].forEach(s => { pos.push(p.x + n.x * s, p.y - .45, p.z + n.z * s); const c = w <= D.now ? cDone : (w < D.now + 1 ? cNow : cFut); col.push(c.r, c.g, c.b); });
-      if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+      const st = w <= D.now ? cDone : (w < D.now + 1 ? cNow : cFut);
+      [1.9, 1.55, -1.55, -1.9].forEach((s, j) => { pos.push(p.x + n.x * s, p.y - .45 + (j === 0 || j === 3 ? .03 : 0), p.z + n.z * s); const c = j === 0 || j === 3 ? st : tmpc.copy(cRoad).lerp(st, .18); col.push(c.r, c.g, c.b); });
+      if (i < SEG) { const a = i * 4; for (let j = 0; j < 3; j++) idx.push(a + j, a + j + 1, a + j + 4, a + j + 1, a + j + 5, a + j + 4); } }
     const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); rg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-    sc.add(new T.Mesh(rg, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
-    // tacche delle settimane
-    const tick = new T.MeshBasicMaterial({ color: 0xffffff });
-    for (let w = 0; w <= N; w++) { const m = new T.Mesh(new T.BoxGeometry(3.4, .05, .25), tick); const p = P(w); m.position.set(p.x, p.y - .42, p.z); m.lookAt(P(w + .2).x, p.y - .42, P(w + .2).z); sc.add(m); }
+    const road = new T.Mesh(rg, new T.MeshStandardMaterial({ vertexColors: true, roughness: .6, metalness: .05, side: T.DoubleSide })); road.receiveShadow = true; sc.add(road);
+    if (D.now > -2) { const u1 = Math.max(.002, Math.min(1, U(Math.min(D.now, N + 3)))), sub = []; for (let k = 0; k <= 80; k++) sub.push(curve.getPointAt(u1 * k / 80));
+      const glowM = new T.MeshBasicMaterial({ color: C(MT.glow), transparent: true, opacity: .85 });
+      [1.95, -1.95].forEach(d => { const off = sub.map((p, k) => { const t = curve.getTangentAt(u1 * k / 80), n = new T.Vector3(-t.z, 0, t.x).normalize(); return p.clone().add(n.multiplyScalar(d)).add(new T.Vector3(0, -.38, 0)); });
+        if (off.length > 2) sc.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(off), 160, .06, 6, false), glowM)); }); }
     const clickable = [];
-    const sign = (tx, wpx, hpx, at, rotY) => { const m = new T.Mesh(new T.PlaneGeometry(wpx, hpx), new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide })); m.position.copy(at); if (rotY != null) m.rotation.y = rotY; sc.add(m); return m; };
+    const sign = (tx, wpx, hpx, at, rotY) => { const m = new T.Mesh(new T.PlaneGeometry(wpx, hpx), new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide, fog: true })); m.position.copy(at); if (rotY != null) m.rotation.y = rotY; sc.add(m); return m; };
     const face = (from, w) => { const a = P(w - 2); return Math.atan2(a.x - from.x, a.z - from.z); };
-    // porte delle fasi
+    const LB = { bg: MT.sign };
+    // porte delle fasi: archi morbidi
     D.M.phases.forEach((p, i) => {
-      const s = D.stat(p), c = s === 'done' ? rcN(0x1572e8) : s === 'now' ? rcN(0x0b4fb0) : rcN(0x9fb0c8), mat = new T.MeshLambertMaterial({ color: c });
-      const L = side(p.w0, -3), Rr = side(p.w0, 3);
-      [L, Rr].forEach(q => { const col = new T.Mesh(new T.CylinderGeometry(.28, .34, 6, 12), mat); col.position.set(q.x, q.y + 2.5, q.z); sc.add(col); });
-      const mid = P(p.w0), beam = new T.Mesh(new T.BoxGeometry(6.8, .5, .5), mat); beam.position.set(mid.x, mid.y + 5.6, mid.z); beam.lookAt(Rr.x, mid.y + 5.6, Rr.z); beam.rotateY(Math.PI / 2); sc.add(beam);
-      const tx = label(T, [[`FASE ${p.n} · ${s === 'done' ? 'COMPLETATA' : s === 'now' ? 'IN CORSO' : 'PREVISIONE'}`, 26, '#9fd4ff', 1], [p.name, 44, '#fff', 1], [`${D.dOf(p.w0)} → ${D.dOf(p.w1)} · ${p.w1 - p.w0} settimane`, 26, '#c9d6e8']]);
-      const sg = sign(tx, 5.6, 2.8, new T.Vector3(mid.x, mid.y + 7.6, mid.z), face(mid, p.w0)); sg.userData.ph = i; clickable.push(sg);
-      // cartelli dei quattro fronti lungo la fase
+      const s = D.stat(p), c = s === 'done' ? MT.done : s === 'now' ? MT.now : MT.gate;
+      const mat = new T.MeshStandardMaterial({ color: C(c), metalness: MT.metal, roughness: MT.metal > .5 ? .25 : .8, emissive: C(s === 'fut' ? '#000000' : c), emissiveIntensity: s === 'now' ? .45 : s === 'done' ? .12 : 0 });
+      const mid = P(p.w0), t = curve.getTangentAt(Math.max(0, Math.min(1, U(p.w0))));
+      const g = new T.Group(); g.position.set(mid.x, mid.y - .5, mid.z); g.rotation.y = Math.atan2(t.x, t.z);
+      const arch = new T.Mesh(new T.TorusGeometry(3.3, .28, 20, 64, Math.PI), mat); arch.position.y = 3; arch.castShadow = true; g.add(arch);
+      [-3.3, 3.3].forEach(x => { const col = new T.Mesh(new T.CylinderGeometry(.34, .44, 3, 24), mat); col.position.set(x, 1.5, 0); col.castShadow = true; g.add(col);
+        const base = new T.Mesh(new T.CylinderGeometry(.6, .7, .3, 24), mat); base.position.set(x, .15, 0); g.add(base); });
+      if (s !== 'fut') { const lt = new T.PointLight(C(MT.glow), s === 'now' ? 1.4 : .6, 14, 2); lt.position.y = 5.5; g.add(lt); }
+      sc.add(g);
+      const tx = label(T, [[`FASE ${p.n} · ${s === 'done' ? 'COMPLETATA' : s === 'now' ? 'IN CORSO' : 'PREVISIONE'}`, 26, MT.signT, 1], [p.name, 44, '#fff', 1], [`${D.dOf(p.w0)} → ${D.dOf(p.w1)} · ${p.w1 - p.w0} settimane`, 26, '#d8dee8']], LB);
+      const sg = sign(tx, 5.6, 2.8, new T.Vector3(mid.x, mid.y + 8.2, mid.z), face(mid, p.w0)); sg.userData.ph = i; clickable.push(sg);
       ['all', 'ali', 'int', 'vita'].forEach((k, j) => {
         const w = p.w0 + (p.w1 - p.w0) * (j + 1) / 5, q = side(w, j % 2 ? -5 : 5);
-        const post = new T.Mesh(new T.CylinderGeometry(.08, .08, 2.2, 8), new T.MeshLambertMaterial({ color: rcN(0x0b0d12) })); post.position.set(q.x, q.y + .6, q.z); sc.add(post);
+        const post = new T.Mesh(new T.CylinderGeometry(.07, .09, 2.4, 12), new T.MeshStandardMaterial({ color: C(MT.sign), roughness: .5 })); post.position.set(q.x, q.y + .5, q.z); post.castShadow = true; sc.add(post);
         const ob = String((p.fr && p.fr[k] && p.fr[k].ob) || '');
-        const t2 = label(T, [[FRS[k].toUpperCase(), 26, '#fff', 1], [p.lab[k] || '', 40, '#fff', 1], [ob.length > 90 ? ob.slice(0, 88) + '…' : ob, 22, '#e7f1fd']], { bg: FRC[k][0], bar: FRC[k][1] });
+        const t2 = label(T, [[FRS[k].toUpperCase(), 26, '#fff', 1], [p.lab[k] || '', 40, '#fff', 1], [ob.length > 90 ? ob.slice(0, 88) + '…' : ob, 22, '#eef2f7']], MT.key === 'ice' ? { bg: FRC[k][0], bar: FRC[k][1] } : { bg: MT.sign, bar: [MT.done, MT.now, MT.fut, MT.glow][j] });
         const m = sign(t2, 3.4, 1.7, new T.Vector3(q.x, q.y + 2.3, q.z), face(q, w)); m.userData.ph = i; clickable.push(m);
       });
     });
-    // tappe: check-in e verifiche
-    D.tp.forEach(t => { const ok = t.w <= D.now, q = side(t.w, t.k === 'big' ? -2.6 : 2.4);
-      const m = t.k === 'big' ? new T.Mesh(new T.OctahedronGeometry(.7), new T.MeshLambertMaterial({ color: ok ? rcN(0x1572e8) : 0xffffff, emissive: ok ? rcN(0x0b4fb0) : 0x000000, emissiveIntensity: .35 })) : new T.Mesh(new T.CylinderGeometry(.35, .35, 1.2, 16), new T.MeshLambertMaterial({ color: ok ? rcN(0x1572e8) : 0xffffff }));
-      m.position.set(q.x, q.y + (t.k === 'big' ? 1.4 : .2), q.z); m.userData.spin = t.k === 'big'; sc.add(m);
-      if (t.k === 'big') { const tx = label(T, [[t.l, 34, '#fff', 1], [D.dOf(t.w), 26, '#9fd4ff']], { w: 512, h: 160 }); sign(tx, 2.8, .9, new T.Vector3(q.x, q.y + 2.7, q.z), face(q, t.w)); } });
-    // sei qui
-    if (D.now >= 0 && D.now <= N) { const q = P(D.now); const ring = new T.Mesh(new T.TorusGeometry(1.4, .12, 10, 40), new T.MeshBasicMaterial({ color: rcN(0x5fb4ff) })); ring.rotation.x = Math.PI / 2; ring.position.set(q.x, q.y - .3, q.z); ring.userData.pulse = 1; sc.add(ring);
-      const qs = side(D.now, 2.6); sign(label(T, [['SEI QUI', 40, '#fff', 1], ['Settimana ' + (Math.floor(D.now) + 1) + ' di ' + N, 26, '#9fd4ff']], { w: 512, h: 150 }), 2.2, .64, new T.Vector3(qs.x, qs.y + 1.2, qs.z), face(qs, D.now)); }
-    // obiettivo finale
-    { const q = P(N + .6), m = new T.MeshLambertMaterial({ color: rcN(0x0b0d12) });
-      const base = new T.Mesh(new T.CylinderGeometry(1.6, 2, 1, 6), m); base.position.set(q.x, q.y, q.z); sc.add(base);
-      const pole = new T.Mesh(new T.CylinderGeometry(.1, .1, 7, 8), m); pole.position.set(q.x, q.y + 4, q.z); sc.add(pole);
-      const fl = new T.Mesh(new T.PlaneGeometry(2.6, 1.5), new T.MeshLambertMaterial({ color: rcN(0x1572e8), side: T.DoubleSide })); fl.position.set(q.x + 1.35, q.y + 6.6, q.z); fl.userData.flag = 1; sc.add(fl);
-      sign(label(T, [['OBIETTIVO', 28, '#9fd4ff', 1], [D.goal, 46, '#fff', 1], [D.dOf(N), 26, '#c9d6e8']]), 5, 2.5, new T.Vector3(q.x, q.y + 9.4, q.z), face(q, N)); }
-    // paesaggio: alberi stilizzati e cristalli ai lati
-    const tm = new T.MeshLambertMaterial({ color: rcN(0xa9c9ec) }), tm2 = new T.MeshLambertMaterial({ color: rcN(0x7fb2e8) });
-    for (let k = 0; k < (N + 5) * 5; k++) { const w = k / 5 - 2, d = (k % 2 ? 1 : -1) * (8 + (k * 7.31) % 14), q = side(w, d), h = 2 + (k * 3.7) % 4;
-      const c = new T.Mesh(new T.ConeGeometry(.9 + (k % 3) * .3, h, 6), k % 3 ? tm : tm2); c.position.set(q.x, q.y + h / 2 - .5, q.z); sc.add(c); }
+    // tappe: check-in (lanterne) e verifiche (cristalli che ruotano)
+    D.tp.forEach(t => { const ok = t.w <= D.now, q = side(t.w, t.k === 'big' ? -4.2 : 2.8);
+      if (t.k === 'big') { const m = new T.Mesh(new T.IcosahedronGeometry(.7, 1), new T.MeshStandardMaterial({ color: C(ok ? MT.done : '#ffffff'), emissive: C(ok ? MT.glow : MT.fut), emissiveIntensity: ok ? .7 : .15, metalness: .2, roughness: .15, flatShading: true }));
+        m.position.set(q.x, q.y + 1.5, q.z); m.userData.spin = 1; m.castShadow = true; sc.add(m);
+        const ped = new T.Mesh(new T.CylinderGeometry(.35, .55, .9, 24), new T.MeshStandardMaterial({ color: C(MT.gate), roughness: .7 })); ped.position.set(q.x, q.y - .05, q.z); sc.add(ped);
+        sign(label(T, [[t.l, 34, '#fff', 1], [D.dOf(t.w), 26, MT.signT]], Object.assign({ w: 512, h: 160 }, LB)), 2.8, .9, new T.Vector3(q.x, q.y + 2.9, q.z), face(q, t.w)); }
+      else { const post = new T.Mesh(new T.CylinderGeometry(.06, .06, 1.3, 10), new T.MeshStandardMaterial({ color: C(MT.sign) })); post.position.set(q.x, q.y + .1, q.z); sc.add(post);
+        const lamp = new T.Mesh(new T.SphereGeometry(.22, 20, 14), new T.MeshStandardMaterial({ color: C(ok ? MT.glow : '#ffffff'), emissive: C(ok ? MT.glow : '#000000'), emissiveIntensity: ok ? 1.2 : 0 })); lamp.position.set(q.x, q.y + .85, q.z); sc.add(lamp); } });
+    // sei qui: anello pulsante, fascio di luce
+    if (D.now >= 0 && D.now <= N) { const q = P(D.now);
+      const ring = new T.Mesh(new T.TorusGeometry(1.4, .09, 16, 64), new T.MeshBasicMaterial({ color: C(MT.now) })); ring.rotation.x = Math.PI / 2; ring.position.set(q.x, q.y - .35, q.z); ring.userData.pulse = 1; sc.add(ring);
+      const beam = new T.Mesh(new T.CylinderGeometry(.35, .6, 14, 32, 1, true), new T.MeshBasicMaterial({ color: C(MT.now), transparent: true, opacity: .07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); beam.position.set(q.x, q.y + 6.6, q.z); beam.userData.beam = 1; sc.add(beam);
+      const pl = new T.PointLight(C(MT.now), 1.6, 12, 2); pl.position.set(q.x, q.y + 1.5, q.z); sc.add(pl);
+      const qs = side(D.now, 2.7); sign(label(T, [['SEI QUI', 40, '#fff', 1], ['Settimana ' + (Math.floor(D.now) + 1) + ' di ' + N, 26, MT.signT]], Object.assign({ w: 512, h: 150 }, LB)), 2.2, .64, new T.Vector3(qs.x, qs.y + 1.2, qs.z), face(qs, D.now)); }
+    // obiettivo: torre con corona luminosa
+    { const q = P(N + .6), m = new T.MeshStandardMaterial({ color: C(MT.sign), metalness: MT.metal, roughness: .4 });
+      const base = new T.Mesh(new T.CylinderGeometry(1.5, 2.1, 1.2, 40), m); base.position.set(q.x, q.y, q.z); base.castShadow = true; sc.add(base);
+      const tower = new T.Mesh(new T.CylinderGeometry(.45, .9, 6, 40), m); tower.position.set(q.x, q.y + 3.5, q.z); tower.castShadow = true; sc.add(tower);
+      const crown = new T.Mesh(new T.TorusGeometry(1, .14, 16, 48), new T.MeshStandardMaterial({ color: C('#ffd166'), emissive: C('#ffb300'), emissiveIntensity: .6, metalness: .8, roughness: .2 })); crown.position.set(q.x, q.y + 7.1, q.z); crown.rotation.x = Math.PI / 2; crown.userData.spin = 1; sc.add(crown);
+      const gl = new T.PointLight(C('#ffd166'), 2, 20, 2); gl.position.set(q.x, q.y + 7.5, q.z); sc.add(gl);
+      const fl = new T.Mesh(new T.PlaneGeometry(2.6, 1.5, 12, 1), new T.MeshStandardMaterial({ color: C(MT.done), side: T.DoubleSide, roughness: .7 })); fl.position.set(q.x + 1.35, q.y + 5.6, q.z); fl.userData.flag = 1; sc.add(fl);
+      sign(label(T, [['OBIETTIVO', 28, MT.signT, 1], [D.goal, 46, '#fff', 1], [D.dOf(N), 26, '#d8dee8']], LB), 5, 2.5, new T.Vector3(q.x, q.y + 10.2, q.z), face(q, N)); }
+    // paesaggio a istanze (alberi, cristalli, pini, piloni) a seconda del tema
+    { const n = (N + 5) * 7, dm = new T.Object3D(), parts = [];
+      const add = (geo, mat, cast) => { const im = new T.InstancedMesh(geo, mat, n); im.castShadow = !!cast; parts.push(im); sc.add(im); return im; };
+      let A, B;
+      if (MT.deco === 'crystal') { A = add(new T.OctahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: C(MT.g2), metalness: .1, roughness: .08, transparent: true, opacity: .88, flatShading: true }), 1); B = add(new T.OctahedronGeometry(.6, 0), new T.MeshStandardMaterial({ color: C(MT.glow), emissive: C(MT.glow), emissiveIntensity: .25, roughness: .1, flatShading: true }), 1); }
+      else if (MT.deco === 'pylon') { A = add(new T.CylinderGeometry(.08, .12, 1, 10), new T.MeshStandardMaterial({ color: C(MT.gate), metalness: .9, roughness: .3 }), 1); B = add(new T.SphereGeometry(.25, 16, 12), new T.MeshBasicMaterial({ color: C(MT.glow) })); }
+      else if (MT.deco === 'pine') { A = add(new T.ConeGeometry(1, 1, 20), new T.MeshStandardMaterial({ color: C(MT.g2), roughness: .9 }), 1); B = add(new T.DodecahedronGeometry(.7, 1), new T.MeshStandardMaterial({ color: C('#8c8478'), roughness: 1 }), 1); }
+      else { A = add(new T.IcosahedronGeometry(1, 2), new T.MeshStandardMaterial({ color: C(MT.g2), roughness: .85 }), 1); B = add(new T.CylinderGeometry(.12, .18, 1, 10), new T.MeshStandardMaterial({ color: C('#6d4c41'), roughness: .9 }), 1); }
+      for (let k = 0; k < n; k++) { const w = k / 7 - 2, d = (k % 2 ? 1 : -1) * (9.5 + (k * 7.31) % 26), q = side(w + ((k * 1.37) % 1), d), y = groundY(q.x, q.z), h = 1.5 + (k * 3.7) % 3.5, r = (k * 2.1) % 6.28;
+        if (MT.deco === 'crystal') { dm.position.set(q.x, y + h * .5, q.z); dm.scale.set(.6 + (k % 3) * .2, h, .6 + (k % 2) * .2); dm.rotation.set(0, r, ((k % 5) - 2) * .06); dm.updateMatrix(); A.setMatrixAt(k, dm.matrix); dm.position.set(q.x + 1, y + .35, q.z + .6); dm.scale.setScalar(.7); dm.updateMatrix(); B.setMatrixAt(k, dm.matrix); }
+        else if (MT.deco === 'pylon') { dm.position.set(q.x, y + h, q.z); dm.scale.set(1, h * 2, 1); dm.rotation.set(0, 0, 0); dm.updateMatrix(); A.setMatrixAt(k, dm.matrix); dm.position.set(q.x, y + h * 2 + .2, q.z); dm.scale.setScalar(1); dm.updateMatrix(); B.setMatrixAt(k, dm.matrix); }
+        else if (MT.deco === 'pine') { dm.position.set(q.x, y + h * .9, q.z); dm.scale.set(.9 + (k % 3) * .2, h * 1.8, .9 + (k % 3) * .2); dm.rotation.set(0, r, 0); dm.updateMatrix(); A.setMatrixAt(k, dm.matrix); dm.position.set(q.x + 2.2, y, q.z - 1); dm.scale.set(1, .55, 1.2); dm.updateMatrix(); B.setMatrixAt(k, dm.matrix); }
+        else { dm.position.set(q.x, y + h + .6, q.z); dm.scale.set(1.2 + (k % 3) * .3, 1.1 + (k % 2) * .4, 1.2 + (k % 3) * .3); dm.rotation.set(0, r, 0); dm.updateMatrix(); A.setMatrixAt(k, dm.matrix); dm.position.set(q.x, y + (h + .6) / 2, q.z); dm.scale.set(1, h + .6, 1); dm.rotation.set(0, 0, 0); dm.updateMatrix(); B.setMatrixAt(k, dm.matrix); } }
+      parts.forEach(p => { p.instanceMatrix.needsUpdate = true; }); }
+    // particelle: neve, scintille, foglie o lucciole
+    const PN = 700, pg = new T.BufferGeometry(), pp = new Float32Array(PN * 3);
+    for (let i = 0; i < PN; i++) { pp[i * 3] = (Math.random() - .5) * 60; pp[i * 3 + 1] = Math.random() * 18; pp[i * 3 + 2] = (Math.random() - .5) * 60; }
+    pg.setAttribute('position', new T.BufferAttribute(pp, 3));
+    const pc = { snow: '#ffffff', spark: MT.glow, leaves: '#d9822b', fireflies: '#fff59d' }[MT.part] || '#ffffff';
+    const parts = new T.Points(pg, new T.PointsMaterial({ color: C(pc), size: MT.part === 'leaves' ? .16 : .09, transparent: true, opacity: .85, depthWrite: false, blending: MT.part === 'snow' || MT.part === 'leaves' ? T.NormalBlending : T.AdditiveBlending }));
+    parts.userData.parts = 1; sc.add(parts);
     // movimento
     let tW = Math.max(-1.5, Math.min(N, D.now >= 0 ? D.now - 1.6 : -1.5)), cW = tW - 1;
     const clamp = w => Math.max(-1.5, Math.min(N + .2, w));
@@ -226,7 +346,9 @@
       const dt = Math.min(.05, (t - last) / 1000 || .016); last = t;
       cW += (tW - cW) * Math.min(1, dt * 4);
       const p = P(cW), a = P(cW + 1.4); cam.position.set(p.x, p.y + 1.7 + Math.sin(cW * 6) * .04, p.z); cam.lookAt(a.x, a.y + 1.4, a.z);
-      sc.traverse(o => { if (o.userData.spin) o.rotation.y += dt * 1.2; if (o.userData.pulse) { const s = 1 + Math.sin(t / 300) * .12; o.scale.set(s, s, s); } if (o.userData.flag) o.rotation.y = Math.sin(t / 500) * .25; });
+      sun.position.set(p.x + 18, p.y + 34, p.z + 12); sun.target.position.set(p.x, p.y, p.z - 10);
+      parts.position.set(p.x, 0, p.z - 14); { const a2 = parts.geometry.attributes.position; for (let i = 0; i < a2.count; i++) { let y = a2.getY(i) - dt * (MT.part === 'snow' ? .9 : MT.part === 'leaves' ? .6 : -.25); if (y < -.5) y = 18; if (y > 18) y = -.4; a2.setY(i, y); if (MT.part === 'fireflies' || MT.part === 'spark') a2.setX(i, a2.getX(i) + Math.sin(t / 700 + i) * dt * .4); } a2.needsUpdate = true; }
+      sc.traverse(o => { if (o.userData.beam) { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); o.material.opacity = .07 * Math.min(1, Math.max(0, (d - 18) / 25)); o.visible = d > 18; } if (o.userData.spin) o.rotation.y += dt * 1.2; if (o.userData.pulse) { const s = 1 + Math.sin(t / 300) * .12; o.scale.set(s, s, s); } if (o.userData.flag) { o.rotation.y = Math.sin(t / 500) * .25; const fp = o.geometry.attributes.position; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 2 + t / 250) * .12 * (fp.getX(i) + 1.3)); fp.needsUpdate = true; } });
       R.render(sc, cam); const k = Math.round(cW * 4); if (k !== lastHud) { lastHud = k; hud(); } };
     three = { R, raf: requestAnimationFrame(loop), off: () => { ro.disconnect(); removeEventListener('mousemove', onMm); removeEventListener('mouseup', onMu); removeEventListener('keydown', onKey); sc.traverse(o => { o.geometry && o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } };
     hud();

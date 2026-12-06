@@ -5,6 +5,7 @@ document.head.insertAdjacentHTML('beforeend','<style>'+".tlhd{display:flex;justi
 {
 const I={
 bacheca:'<path d="M4 4h16v13H4zM8 21h8M12 17v4M7 8h10M7 12h6" fill="none" stroke="currentColor" stroke-width="2"/>',
+community:'<circle cx="7" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 19c.8-3 2.8-5 5-5s4.2 2 5 5c.8-3 2.8-5 5-5s4.2 2 5 5" fill="none" stroke="currentColor" stroke-width="2"/>',
 anamnesi:'<path d="M8 3h8v3H8zM6 5H5v16h14V5h-1M8 11h8M8 15h5" fill="none" stroke="currentColor" stroke-width="2"/>',
 oggi:'<path d="M3 12l9-8 9 8M5 10v10h14V10" fill="none" stroke="currentColor" stroke-width="2"/>',
 mappa:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
@@ -17,7 +18,7 @@ messaggi:'<path d="M3 6h18v11H8l-5 4zM7 10h10M7 13h6" fill="none" stroke="curren
 coach:'<path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2"/>',
 dispositivi:'<rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l2 2" stroke="currentColor" stroke-width="2" fill="none"/>',
 clienti:'<circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-4 4-6 7-6s6 2 7 6M16 4a3.5 3.5 0 010 7M18 14c2 1 3.5 3 4 6" fill="none" stroke="currentColor" stroke-width="2"/>'};
-const N={oggi:'Oggi',messaggi:'Messaggi',bacheca:'Bacheca',anamnesi:'Questionari',mappa:'Mappa strategica',allenamento:'Allenamento',nutrizione:'Nutrizione',integrazione:'Integrazione',progressi:'Progressi',checkin:'Check-in',coach:'Coach AI',dispositivi:'Dispositivi',clienti:'Clienti'};
+const N={oggi:'Oggi',messaggi:'Messaggi',bacheca:'Bacheca',community:'Community',anamnesi:'Questionari',mappa:'Mappa strategica',allenamento:'Allenamento',nutrizione:'Nutrizione',integrazione:'Integrazione',progressi:'Progressi',checkin:'Check-in',coach:'Coach AI',dispositivi:'Dispositivi',clienti:'Clienti'};
 const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 const keys=Object.keys(N);
 const S=(()=>{try{return JSON.parse(localStorage.getItem('appsalute')||'{}')}catch(e){return{}}})();
@@ -27,7 +28,7 @@ const $=id=>document.getElementById(id);
 const DEF=null;
 
 $('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a><div class="who">Marco R. · piano Ricomposizione</div>`;
-$('tabs').innerHTML=['oggi','messaggi','bacheca','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
+$('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
 
 function route(){const k=keys.includes(location.hash.slice(1))?location.hash.slice(1):'oggi';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));
@@ -289,14 +290,15 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
   <details><summary>Feedback e comunicazione${(fb[mSel+'.'+f[0]]||[]).length?` (${fb[mSel+'.'+f[0]].length})`:''}</summary><p class="note">Domande, dubbi, curiosità, richieste di modifica: tutto quello che riguarda questa fase.</p>
   ${(fb[mSel+'.'+f[0]]||[]).map(m=>`<div class="fbm"><small>${esc(new Date(m.t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>${esc(m.x)}</div>`).join('')}
   <form class="fbf" data-fb="${mSel}.${f[0]}"><textarea rows="2" aria-label="Messaggio per ${f[1]}" placeholder="Scrivi al coach…"></textarea><button class="btn">Invia</button></form></details></div>`).join('')}</div>`;
- const sc=$('mOut').querySelector('.tl');if(sc){if(tlX!=null)sc.scrollLeft=tlX;else{const lb=parseFloat(getComputedStyle(sc).getPropertyValue('--lb'))||120;sc.scrollLeft=Math.max(0,(sc.scrollWidth-lb)*curP.w0/N-(sc.clientWidth-lb)*.22)}sc.onscroll=()=>{tlX=sc.scrollLeft}}}
+ const sc=$('mOut').querySelector('.tl');if(sc){if(tlX!=null)sc.scrollLeft=tlX;else{const lb=parseFloat(getComputedStyle(sc).getPropertyValue('--lb'))||120;sc.scrollLeft=Math.max(0,(sc.scrollWidth-lb)*curP.w0/N-(sc.clientWidth-lb)*.22)}sc.onscroll=()=>{tlX=sc.scrollLeft}}
+ dispatchEvent(new CustomEvent('dc-mapdraw',{detail:{sel:mSel}}))}
 function mapInit(){if(!S.map)S.mapI=mapInputs();mapForm();$('mWrap').open=!S.map;mapDraw()}
-$('mGen').onclick=()=>{const I=mapRead();if(!(I.w>30&&I.f>2&&I.h>100)){toast('Controlla peso, massa grassa e altezza.');return}S.mapI=I;const ed=S.map&&S.map.goal===I.goal?S.map.ed:{};S.map=Object.assign(mapGen(I),{goal:I.goal,ed:ed||{},fb:(S.map||{}).fb||{}});mSel=null;save();$('mWrap').open=false;mapDraw();$('mOut').scrollIntoView({behavior:'smooth',block:'start'})};
+$('mGen').onclick=()=>{const I=mapRead();if(!(I.w>30&&I.f>2&&I.h>100)){toast('Controlla peso, massa grassa e altezza.');return}S.mapI=I;const ed=S.map&&S.map.goal===I.goal?S.map.ed:{};S.map=Object.assign(mapGen(I),{goal:I.goal,ed:ed||{},fb:(S.map||{}).fb||{}});mSel=null;save();dispatchEvent(new Event('dc-map'));$('mWrap').open=false;mapDraw();$('mOut').scrollIntoView({behavior:'smooth',block:'start'})};
 $('mEdit').onclick=()=>{mEdit=!mEdit;$('mEdit').textContent=mEdit?'Fine modifiche':'Modifica testi (coach)';$('mEdit').classList.toggle('dark',mEdit);mapDraw()};
 $('mOut').addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b){mSel=+b.dataset.ph;mapDraw()}});
-window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,sel:()=>mSel,open:i=>{mSel=i;mapDraw()}};
-$('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save()});
-$('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();mapDraw();
+window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
+$('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save();dispatchEvent(new Event('dc-map'))});
+$('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();dispatchEvent(new Event('dc-map'));mapDraw();
  const d=$('mOut').querySelector(`[data-fb="${f.dataset.fb}"]`);if(d)d.closest('details').open=true});
 mapInit();
 

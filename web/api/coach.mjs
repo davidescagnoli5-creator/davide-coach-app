@@ -31,6 +31,14 @@ export default async function handler(req, res) {
       return res.json(j);
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
   }
+  if (b.mode === 'maptheme') { // tema grafico della mappa strategica da una descrizione
+    const p = String(b.prompt || '').slice(0, 200);
+    try {
+      const r = await gemini({ json: true, maxTokens: 500, parts: [{ text: `Crea un tema grafico per una mappa 3D di un percorso di allenamento (strada che attraversa un paesaggio con archi per le fasi) ispirato a: "${p}". Rispondi solo con JSON con colori #rrggbb: {"name":"nome breve in italiano","sky":["colore alto del cielo","colore orizzonte"],"fog":"nebbia, simile all'orizzonte","g1":"terreno chiaro","g2":"terreno scuro / vegetazione","road":"strada","done":"tratto completato, ben visibile","now":"punto attuale, molto acceso","fut":"tratto futuro, tenue","gate":"archi e strutture","glow":"luci e bagliori","sign":"fondo dei cartelli, scuro","signT":"testo evidenziato sui cartelli, chiaro","ink":"testo su carta","paper":"sfondo della mappa vista dall'alto","sun":"luce del sole","deco":"uno tra crystal, pylon, pine, tree","part":"uno tra snow, spark, leaves, fireflies","night":true o false,"metal":numero 0-1 quanto le strutture sono metalliche}` }] });
+      const j = JSON.parse(String(r.text).replace(/^```json|```$/g, '').trim());
+      return res.json(j);
+    } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
+  }
   let system, messages;
   // voce del coach: il suo profilo AI se l'ha compilato, altrimenti lo stile di base
   const C = await coachAi(tokenOf(req), user);
