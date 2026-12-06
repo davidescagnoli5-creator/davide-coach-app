@@ -117,7 +117,7 @@
   }
   const errTxt = e => String((e && (e.message || e.error || e.title)) || e || '');
   // Passo 1: dalla foto qualsiasi (mezzo busto, camice, braccia incrociate) una figura intera in piedi come l'esempio Gemini.
-  const NORM_SPACES = ['multimodalart/Qwen-Image-Edit-Fast', 'linoyts/Qwen-Image-Edit-2511-Fast', 'black-forest-labs/FLUX.1-Kontext-Dev'];
+  const NORM_SPACES = ['black-forest-labs/FLUX.1-Kontext-Dev', 'multimodalart/Qwen-Image-Edit-Fast', 'linoyts/Qwen-Image-Edit-2511-Fast'];
   const NORM_PROMPT = 'Full body photo of this same person, keep the exact face, skin tone, hair and body proportions. Standing upright, facing the camera, head to bare feet fully visible, arms relaxed slightly away from the body, legs slightly apart. Wearing a tight fitted royal blue sleeveless athletic tank top and black athletic shorts, barefoot. Plain light grey studio background, soft even lighting, sharp focus, photorealistic, no props, no text.';
   async function hfNorm(space, blob, G) {
     const app = await G.Client.connect(space);
