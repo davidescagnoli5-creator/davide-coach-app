@@ -96,6 +96,7 @@
       const c = String(p.component || '').toLowerCase(), n = String(p.parameter_name || p.label || '').toLowerCase();
       if (c === 'image') return img; if (c === 'gallery') return []; if (c === 'state') return false;
       if (n === 'seed') return Math.floor(Math.random() * 100000);
+      if (n === 'mesh_simplify') return 0.85; if (n === 'texture_size') return 2048;
       return p.parameter_has_default ? p.parameter_default : null;
     });
   }
@@ -159,7 +160,10 @@
     const errs = [];
     try {
       let G = null; try { G = await import('/gradio.js'); } catch (e) { errs.push('libreria: ' + errTxt(e)); }
-      if (G) { fase = 'Preparo la foto a figura intera, in piedi'; try { blob = await normalize(blob, G); fase = 'Foto pronta, creo il modello 3D'; } catch (e) { errs.push('foto: ' + errTxt(e)); fase = 'Uso la foto originale per il 3D'; } }
+      if (!G) throw new Error('il generatore non si è caricato: controlla la connessione e riprova');
+      fase = 'Preparo la foto a figura intera, in piedi (canotta blu, pantaloncini neri)';
+      try { blob = await normalize(blob, G); fase = 'Foto a figura intera pronta, creo il modello 3D'; }
+      catch (e) { throw new Error(/quota|GPU|exceeded/i.test(errTxt(e) + (e.list || []).join(' ')) ? 'la GPU gratuita di oggi è finita per questa connessione: riprova domani, oppure da un\'altra rete (es. Wi-Fi invece dei dati)' : 'non sono riuscito a creare la foto a figura intera (' + errTxt(e).slice(0, 160) + '). Non creo il 3D dalla foto originale perché verrebbe a mezzo busto'); }
       if (G) for (const sp of SPACES) {
         try { const buf = await hfMake(sp, blob, G); fase = 'Salvo il modello'; const m = await saveGLB(buf); if (m) throw new Error(m); return; }
         catch (e) { errs.push(sp.split('/')[0] + ': ' + errTxt(e).slice(0, 120)); console.warn('avatar', sp, e); fase = 'Provo un altro generatore'; }
@@ -224,6 +228,11 @@
     };
   }
   window.openProfile = openProfile;
+  { const f1 = document.getElementById('g1f'); if (f1) f1.onchange = async ev => {
+    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; const n = document.getElementById('phN'); const say = t => { if (n) n.textContent = t; };
+    try { const img = await resizeImg(f, 1024); await gen3D(img, say); say('Avatar 3D pronto. Trascina per ruotarlo.'); }
+    catch (x) { say('Generazione non riuscita: ' + (x.message || x)); }
+  }; }
   async function syncGLB() { // l'avatar salvato nel profilo arriva anche sugli altri dispositivi
     const { prof } = dc(); if (!prof || !prof.glb_path || localStorage.getItem('glbPath') === prof.glb_path || !window.loadAvatarGLB) return;
     try { const u = await signed(avBucket(prof), prof.glb_path); const buf = await (await fetch(u)).arrayBuffer(); window.loadAvatarGLB(buf); localStorage.setItem('glbPath', prof.glb_path); } catch (e) {}

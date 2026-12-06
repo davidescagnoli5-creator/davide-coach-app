@@ -16,6 +16,7 @@ function args(ep, img) {
     if (c === 'gallery') return [];
     if (c === 'state') return false; // is_multiimage
     if (n === 'seed') return Math.floor(Math.random() * 100000);
+    if (n === 'mesh_simplify') return 0.85; if (n === 'texture_size') return 2048;
     return p.parameter_has_default ? p.parameter_default : null;
   });
 }
@@ -63,8 +64,14 @@ export default async function handler(req, res) {
       const args = (eps[name].parameters || []).map(p => { const c = String(p.component || '').toLowerCase(), n = String(p.parameter_name || '').toLowerCase();
         if (c === 'image') return img; if (c === 'gallery') return [{ image: img, caption: null }]; if (n === 'prompt') return 'a red apple on a grey background';
         if (n === 'randomize_seed' || n === 'rewrite_prompt') return false; if (n === 'seed') return 1; if (n === 'num_inference_steps') return 4; return p.parameter_has_default ? p.parameter_default : null; });
+      if (req.query.person) args[1] = 'Turn the grey image into a photorealistic full body studio photo of an athletic adult man standing upright facing the camera, head to bare feet visible, arms relaxed slightly away from the body, tight royal blue sleeveless tank top, black athletic shorts, barefoot, plain light grey background.';
       const r = await app.predict(name, args);
-      return res.json({ ok: true, s: Math.round((Date.now() - t0) / 1000), data: JSON.stringify(r.data).slice(0, 600) });
+      const out = { ok: true, s: Math.round((Date.now() - t0) / 1000), data: JSON.stringify(r.data).slice(0, 400) };
+      if (req.query.person) {
+        const f = (r.data || []).find(x => x && x.url); const im = Buffer.from(await (await fetch(f.url)).arrayBuffer()); out.img = im.toString('base64');
+        if (req.query.glb) { const t1 = Date.now(); try { const g = await make(new Blob([im], { type: 'image/webp' }), () => {}, SPACES[0]); out.glb = g.length; out.glbS = Math.round((Date.now() - t1) / 1000); } catch (e) { out.glbErr = why(e); } }
+      }
+      return res.json(out);
     } catch (e) { return res.json({ ok: false, error: why(e), raw: String(e && (e.message || e)).slice(0, 300) }); }
   }
   if (req.method === 'GET') { // diagnosi senza usare GPU: quali Space rispondono, hardware, funzioni esposte

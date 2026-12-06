@@ -10,7 +10,7 @@ const q = new URLSearchParams(location.search);
 if (q.get('coach')) { try { localStorage.setItem('coachCode', q.get('coach').toUpperCase()); } catch (e) {} if (!location.hash) location.hash = '#messaggi'; }
 const coachCode = () => { try { return localStorage.getItem('coachCode') || ''; } catch (e) { return ''; } };
 
-let sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
+let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
 if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; if (!location.hash) location.hash = '#messaggi'; }
 if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; if (!location.hash) location.hash = '#messaggi'; }
 
@@ -39,7 +39,16 @@ st.textContent = `
 .ch-av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
 .ch-list .nm{font-weight:700}.ch-list .lm{font-size:13px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
 .ch-badge{margin-left:auto;background:var(--blu);color:#fff;border-radius:99px;font-size:12px;font-weight:800;padding:2px 8px}
-.ch-th{display:flex;flex-direction:column;min-width:0}
+.ch-th{display:flex;flex-direction:column;min-width:0;min-height:0}
+.ch-wrap{grid-template-rows:minmax(0,1fr)}.ch-ms{min-height:0}.ch-list{min-height:0}
+.ch-mic#chMic{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#chS.hold textarea,#chS.hold #chClip,#chS.hold #chSend{display:none}#chS:not(.hold) .ch-hold{display:none}
+.ch-hold{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;min-height:46px;overflow:hidden}
+.ch-hold i{width:12px;height:12px;border-radius:50%;background:#e53935;animation:chp 1s infinite;flex:none}.ch-hold .hint{font-weight:500;font-size:13px;color:var(--mut);white-space:nowrap}
+#chS.hold #chMic{background:#e53935;border-color:#e53935;color:#fff;transform:scale(1.25)}
+.ch-lock{position:absolute;right:14px;bottom:70px;background:var(--bg);border:1.5px solid var(--line);border-radius:22px;padding:8px 10px;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.15);display:none}
+#chS.hold~.ch-lock{display:block}.ch-th{position:relative}
+.ch-va{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}.ch-va.on{border-color:var(--blu);color:var(--blu)}
 .ch-hd{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;font-weight:700}
 .ch-back{display:none;border:0;background:transparent;font-size:22px;cursor:pointer;color:inherit;padding:0 6px}
 .ch-ms{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(var(--ice2),var(--bg))}
@@ -88,7 +97,7 @@ st.textContent = `
 .pl-sum.bad{background:#fdecea;color:#8a1c1c}
 @media(max-width:640px){.pl-g{grid-template-columns:1fr 1fr}.pl-m{grid-template-columns:1fr 1fr 1fr}.pl-m .pl-x{grid-column:3}}
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
-@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px)}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
+@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - env(safe-area-inset-bottom));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
 `;
 document.head.appendChild(st);
 
@@ -247,8 +256,8 @@ function render(soft) {
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
       <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chPlan" style="margin-left:auto" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         <div class="ch-ms" id="chMs">${msgsHtml()}</div>
-        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form>
-        <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
+        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
+        <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli un cliente a sinistra.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
   root.innerHTML = `<div class="ch-top"><div><b>${esc(prof.name || me.email)}</b> <span class="note">· ${prof.role === 'pro' ? 'professionista' : 'cliente'}</span></div>
@@ -257,7 +266,8 @@ function render(soft) {
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
   if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; msgs = []; render(); await loadMsgs(); render(); };
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
-  if ($('chMs')) { $('chMs').scrollTop = 1e9; $('chMs').onclick = msClick; hydrateFiles(); }
+  if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) scrollBy(0, r.top - 8); }); }
+  if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
   if ($('chAi')) $('chAi').onclick = aiDraft;
   if ($('chPlan')) $('chPlan').onclick = planEditor;
   if ($('chSupp')) $('chSupp').onclick = () => window.suppEditor && window.suppEditor(cur, (peers.find(p => p.id === cur) || {}).name);
@@ -276,7 +286,9 @@ function render(soft) {
       const pe = peers.find(p => p.id === cur); if (pe) pe.last = data;
       render(true); t.focus();
     };
-    if ($('chMic')) $('chMic').onclick = startRec;
+    if ($('chMic')) micWire($('chMic'));
+    if ($('chVa')) { paintVa(); $('chVa').onclick = () => { setVa(!vnAuto()); paintVa(); }; }
+    if (rec) recUI();
     $('chClip').onclick = () => $('chF').click();
     $('chF').onchange = () => { const f = $('chF').files[0]; $('chF').value = ''; if (f) sendFile(f); };
     $('chRx').onclick = () => stopRec(false);
@@ -289,6 +301,7 @@ const AU = {};
 const fmt = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const canRec = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 let rec = null;
+addEventListener('hashchange', () => { if (location.hash !== '#messaggi') seenTh = null; });
 const IC = { play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>' };
 const SPEEDS = [1, 1.5, 2, 3];
 let SPEED = +(localStorage.getItem('chSpeed') || 1) || 1;
@@ -378,24 +391,75 @@ async function aiDraft() {
   } catch (e) { alertBox('bozza AI non riuscita: ' + e.message); }
   if ($('chAi')) { $('chAi').disabled = false; $('chAi').textContent = lab; }
 }
+// Vocale come WhatsApp: tieni premuto e parla, rilascia per inviare; scorri a sinistra per annullare;
+// scorri in su per bloccare e continuare a mani libere (poi Invia o Annulla). Invio automatico dopo una pausa: scelta dell'utente.
+const vnAuto = () => { const p = prof && prof.prefs && prof.prefs.vn_auto; return p != null ? !!p : localStorage.getItem('vnAuto') === '1'; };
+function setVa(v) { localStorage.setItem('vnAuto', v ? '1' : '0'); if (prof && sb && me) { prof.prefs = Object.assign({}, prof.prefs || {}, { vn_auto: v }); sb.from('profiles').update({ prefs: prof.prefs }).eq('id', me.id).then(() => {}, () => {}); } }
+function paintVa() { const b = $('chVa'); if (!b) return; const v = vnAuto(); b.classList.toggle('on', v); b.textContent = 'Invio dopo una pausa: ' + (v ? 'sì' : 'no'); b.title = v ? 'Il vocale parte da solo dopo 3 secondi di silenzio' : 'Il vocale parte solo quando premi Invia'; }
+let hold = null;
+function recUI() { // ridisegna lo stato di registrazione dopo un render
+  if (!rec || !$('chS')) return;
+  if (rec.locked) { $('chS').hidden = true; $('chS').classList.remove('hold'); $('chR').hidden = false; paintVa(); }
+  else { $('chS').hidden = false; $('chR').hidden = true; $('chS').classList.add('hold'); }
+}
+function micWire(b) {
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('pointerdown', e => {
+    if (rec || hold || (e.button != null && e.button > 0)) return; e.preventDefault();
+    try { b.setPointerCapture(e.pointerId); } catch (x) {}
+    hold = { x: e.clientX, y: e.clientY, id: e.pointerId, up: false };
+    $('chS').classList.add('hold'); $('chHt').textContent = '0:00';
+    startRec().then(ok => { if (!ok) { hold = null; $('chS') && $('chS').classList.remove('hold'); return; } if (hold && hold.up) endHold(hold.cancel ? false : true); });
+  });
+}
+addEventListener('pointermove', e => {
+    if (!hold || e.pointerId !== hold.id) return;
+    const dy = hold.y - e.clientY, dx = hold.x - e.clientX;
+    if (dy > 60 && rec) { hold = null; lockRec(); return; }
+    if (dx > 110) { hold.cancel = true; if (rec) endHold(false); else hold.up = true; }
+});
+const holdUp = e => { if (!hold || e.pointerId !== hold.id) return; if (!rec) { hold.up = true; return; } endHold(!hold.cancel); };
+addEventListener('pointerup', holdUp); addEventListener('pointercancel', e => { if (hold && e.pointerId === hold.id) { hold.cancel = true; holdUp(e); } });
+function endHold(send) {
+  hold = null; if ($('chS')) $('chS').classList.remove('hold');
+  if (!rec) return;
+  const dur = (Date.now() - rec.t0) / 1000;
+  if (send && dur < 0.8) { stopRec(false); alertTip('Tieni premuto il microfono mentre parli, poi rilascia per inviare. Scorri in su per registrare senza tenere premuto.'); return; }
+  stopRec(send);
+}
+function lockRec() { if (!rec) return; rec.locked = true; rec.voiced = false; rec.quiet = 0; recUI(); }
+function alertTip(t) { const n = $('chRn'); const el = document.createElement('div'); el.className = 'note'; el.style.cssText = 'padding:6px 14px;font-size:13px'; el.textContent = t; const f = $('chS'); if (f) { f.after(el); setTimeout(() => el.remove(), 4500); } }
+function vad(stream) { // misura il volume per l'invio automatico dopo una pausa
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); const src = ac.createMediaStreamSource(stream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    return { ac, level() { an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) { const d = (v - 128) / 128; s += d * d; } return Math.sqrt(s / buf.length); } };
+  } catch (e) { return null; }
+}
 async function startRec() {
-  if (rec) return;
+  if (rec) return false;
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { alertBox('serve il permesso del microfono. Attivalo nelle impostazioni del browser o del telefono.'); return; }
+  catch (e) { alertBox('serve il permesso del microfono. Attivalo nelle impostazioni del browser o del telefono.'); return false; }
   const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
   const mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
   const chunks = []; const t0 = Date.now();
-  rec = { mr, stream, chunks, t0, send: false, timer: setInterval(() => { const s = (Date.now() - t0) / 1000; $('chRt') && ($('chRt').textContent = fmt(s)); if (s >= 300) stopRec(true); }, 250) };
+  const v = vad(stream);
+  rec = { mr, stream, chunks, t0, v, send: false, locked: false, voiced: false, quiet: 0, timer: setInterval(() => {
+    const s = (Date.now() - t0) / 1000; const tx = fmt(s); $('chRt') && ($('chRt').textContent = tx); $('chHt') && ($('chHt').textContent = tx); if (s >= 300) stopRec(true);
+    if (rec && rec.locked && rec.v && vnAuto()) { const l = rec.v.level(); if (l > 0.035) { rec.voiced = true; rec.quiet = 0; } else if (rec.voiced) { rec.quiet += 250; if (rec.quiet >= 3000) stopRec(true); } }
+  }, 250) };
   mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   mr.onstop = () => finishRec();
   mr.start(250);
-  $('chS').hidden = true; $('chR').hidden = false; $('chRt').textContent = '0:00';
+  $('chRt') && ($('chRt').textContent = '0:00');
+  if (!hold) lockRec(); else recUI();
+  return true;
 }
-function stopRec(send) { if (!rec) return; rec.send = send; clearInterval(rec.timer); try { rec.mr.stop(); } catch (e) { finishRec(); } rec.stream.getTracks().forEach(t => t.stop()); }
+function stopRec(send) { if (!rec) return; rec.send = send; clearInterval(rec.timer); try { rec.v && rec.v.ac.close(); } catch (e) {} try { rec.mr.stop(); } catch (e) { finishRec(); } rec.stream.getTracks().forEach(t => t.stop()); }
 async function finishRec() {
   const r = rec; rec = null; if (!r) return;
-  if ($('chS')) { $('chS').hidden = false; $('chR').hidden = true; }
+  if ($('chS')) { $('chS').hidden = false; $('chR').hidden = true; $('chS').classList.remove('hold'); }
   const dur = (Date.now() - r.t0) / 1000;
   if (!r.send || dur < 0.8 || !r.chunks.length) return;
   const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
