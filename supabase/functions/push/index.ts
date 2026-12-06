@@ -141,6 +141,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id;
     if (!t || id == null) return J({ ok: false, error: 'evento vuoto' }, 400);
+    if (!['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points'].includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     const { data: row } = await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
     const key = `${t}:${id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}`;
