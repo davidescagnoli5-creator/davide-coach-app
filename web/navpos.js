@@ -11,27 +11,27 @@
   st.textContent = `
 .tabs,nav.side{transition:transform .25s ease}
 .nvH{position:fixed;z-index:12;display:none;align-items:center;justify-content:center;background:var(--blk);color:#fff;border:0;box-shadow:0 4px 18px rgba(0,0,0,.28);cursor:pointer;touch-action:none}
-.nvH::before{content:'';background:#9fb0c8;border-radius:3px}
+.nvH::before{content:'';background:color-mix(in srgb,var(--blk) 38%,white);border-radius:3px}
 body.nv-h .nvH{display:flex}
 body.nv-h.nv-b .nvH{left:50%;bottom:0;transform:translateX(-50%);width:84px;height:26px;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 body.nv-h.nv-b .nvH::before{width:36px;height:4px}
 body.nv-h.nv-l .nvH{left:0;top:50%;transform:translateY(-50%);width:26px;height:84px;border-radius:0 14px 14px 0}
 body.nv-h.nv-r .nvH{right:0;top:50%;transform:translateY(-50%);width:26px;height:84px;border-radius:14px 0 0 14px}
 body.nv-h.nv-l .nvH::before,body.nv-h.nv-r .nvH::before{width:4px;height:36px}
-.tabs .nvCfg{color:#aab8cc}
+.tabs .nvCfg{color:color-mix(in srgb,var(--blk) 34%,white)}
 nav.side .nvCfg{margin-top:6px}
 .nvP{position:fixed;z-index:70;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:14px;width:min(300px,92vw);left:50%;top:50%;transform:translate(-50%,-50%)}
 .nvP b{display:block;margin-bottom:8px}.nvP .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .nvP button{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 6px;min-height:44px;font-weight:700;cursor:pointer}
 .nvP button.on{border-color:var(--blu);background:var(--ice)}
-.nvP .w{width:100%}.nvP p{margin:0 0 10px;font-size:13px;color:#5b6b82}
+.nvP .w{width:100%}.nvP p{margin:0 0 10px;font-size:13px;color:var(--mut)}
 .nvBk{position:fixed;inset:0;z-index:69;background:rgba(11,13,18,.35)}
 @media(min-width:901px){
  body.nv-r .app{grid-template-columns:minmax(0,1fr) 240px} body.nv-r nav.side{order:2}
  body.nv-b .app,body.nv-h .app{grid-template-columns:minmax(0,1fr)} body.nv-b nav.side,body.nv-h nav.side{display:none}
  body.nv-b .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px;z-index:9;overflow-x:auto;justify-content:center}
- body.nv-b .tabs a{flex:0 0 84px;color:#aab8cc;text-decoration:none;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
- body.nv-b .tabs a svg{width:21px;height:21px} body.nv-b .tabs a.on{color:#fff;background:#1572e8}
+ body.nv-b .tabs a{flex:0 0 84px;color:color-mix(in srgb,var(--blk) 34%,white);text-decoration:none;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
+ body.nv-b .tabs a svg{width:21px;height:21px} body.nv-b .tabs a.on{color:#fff;background:var(--blu)}
  body.nv-h.nv-b .tabs{transform:translateY(110%)}
 }
 @media(max-width:900px){

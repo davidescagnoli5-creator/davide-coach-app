@@ -24,7 +24,7 @@ st.textContent = `
 .ch-role{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .ch-role button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 10px;text-align:left;cursor:pointer;color:inherit}
 .ch-role button b{display:block;font-size:15px}.ch-role button span{font-size:13px;opacity:.7}
-.ch-role button.on{border-color:var(--blu);box-shadow:0 0 0 3px rgba(21,114,232,.15)}
+.ch-role button.on{border-color:var(--blu);box-shadow:0 0 0 3px color-mix(in srgb,var(--blu) 15%,transparent)}
 .ch-f label{display:block;margin:0 0 10px;font-weight:600;font-size:14px}
 .ch-f input{width:100%;margin-top:4px}
 .ch-err{color:#c62828;font-size:14px;min-height:20px;margin:6px 0}
@@ -42,7 +42,7 @@ st.textContent = `
 .ch-th{display:flex;flex-direction:column;min-width:0}
 .ch-hd{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;font-weight:700}
 .ch-back{display:none;border:0;background:transparent;font-size:22px;cursor:pointer;color:inherit;padding:0 6px}
-.ch-ms{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(#f6f9fe,#fff)}
+.ch-ms{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(var(--ice2),var(--bg))}
 .ch-m{max-width:78%;padding:9px 12px;border-radius:16px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word;font-size:15px}
 .ch-m small{display:block;font-size:11px;opacity:.65;margin-top:3px;text-align:right}
 .ch-m.in{align-self:flex-start;background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:4px}
@@ -63,7 +63,7 @@ st.textContent = `
 .ch-pl{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;background:var(--blu);color:#fff}
 .ch-m.out .ch-pl{background:var(--bg);color:var(--blu)}
 .ch-pl svg{width:16px;height:16px}
-.ch-bar{flex:1;height:6px;border-radius:3px;background:rgba(21,114,232,.18);position:relative;cursor:pointer;min-width:90px}
+.ch-bar{flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--blu) 18%,transparent);position:relative;cursor:pointer;min-width:90px}
 .ch-m.out .ch-bar{background:rgba(255,255,255,.35)}
 .ch-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--blu);width:0}
 .ch-m.out .ch-bar i{background:var(--bg)}

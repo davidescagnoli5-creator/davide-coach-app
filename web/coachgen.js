@@ -10,14 +10,14 @@
 .cg-seg{display:flex;gap:6px;flex-wrap:wrap}.cg-seg button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
 .cg-seg button.on{background:var(--blu);border-color:var(--blu);color:#fff}
 .cg-card{margin-top:10px;background:var(--ice2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;color:var(--ink)}
-.cg-card table{width:100%;border-collapse:collapse;font-size:13px}.cg-card th,.cg-card td{text-align:left;padding:5px 6px;border-bottom:1px solid #e3ebf6;vertical-align:top}
+.cg-card table{width:100%;border-collapse:collapse;font-size:13px}.cg-card th,.cg-card td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .cg-card h4{margin:10px 0 6px;font-size:15px}.cg-tot{font-weight:700;margin-bottom:6px}
 .cg-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cg-act .btn{min-height:40px;padding:8px 14px;font-size:14px}
 .cg-warn{background:#fff4e5;border:1px solid #f5d29a;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
 .cg-new{font-size:11px;background:var(--ice);color:var(--blu);border-radius:6px;padding:1px 6px;margin-left:4px;font-weight:700}
 .cg-ok{color:#1b7f3a;font-weight:700;font-size:13px;margin-top:6px}
 .cg-dock{padding:10px 14px;border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;gap:6px}.cg-dock[hidden]{display:none}
-.cg-dock .btn{width:100%;min-height:48px;font-size:15px}.cg-dst{font-size:13px;font-weight:600;color:#5b6b82}.cg-dst:empty{display:none}.cg-dst.ok{color:#1b7f3a}.cg-dst.err{color:#c62828}`;
+.cg-dock .btn{width:100%;min-height:48px;font-size:15px}.cg-dst{font-size:13px;font-weight:600;color:var(--mut)}.cg-dst:empty{display:none}.cg-dst.ok{color:#1b7f3a}.cg-dst.err{color:#c62828}`;
   document.head.appendChild(st);
 
   let on = false, CL = [], EX = [], cur = '', kind = 'auto', busy = false;

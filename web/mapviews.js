@@ -5,6 +5,8 @@
 (function () {
   const out = document.getElementById('mOut'); if (!out) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const rcN = n => parseInt((window.TH ? window.TH.rc('#' + n.toString(16).padStart(6, '0')) : '#' + n.toString(16).padStart(6, '0')).slice(1), 16);
+  const rc = c => (window.TH ? window.TH.rc(c) : c), RC = s => (window.TH ? window.TH.recolor(s) : s);
   const FRC = { all: ['#0b4fb0', '#1572e8'], ali: ['#1572e8', '#5fb4ff'], int: ['#1d2636', '#56657e'], vita: ['#3d8fd6', '#9fd0ff'] };
   const FRS = { all: 'Allenamento', ali: 'Alimentazione', int: 'Integrazione', vita: 'Stile di vita' };
   let view = localStorage.getItem('mapView') || 'tl', sig = '', three = null;
@@ -22,8 +24,8 @@
 .mvCtl{display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--bg);border-top:1px solid var(--line);flex-wrap:wrap}
 .mvCtl input{flex:1 1 160px;accent-color:var(--blu)}
 .mvCtl button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:40px;font-weight:700;cursor:pointer}
-.mvTip{font-size:12px;color:#5b6b82;padding:0 12px 10px;background:var(--bg)}
-.mvB{overflow:auto;-webkit-overflow-scrolling:touch;background:#eef4fb}
+.mvTip{font-size:12px;color:var(--mut);padding:0 12px 10px;background:var(--bg)}
+.mvB{overflow:auto;-webkit-overflow-scrolling:touch;background:var(--ice2)}
 .mvB svg{display:block;min-width:960px;width:100%;height:auto}
 .mvB .rg{cursor:pointer}.mvB .rg:hover .bl{filter:brightness(1.04)}
 .mvB text{font-family:"Plus Jakarta Sans",system-ui,sans-serif}
@@ -52,10 +54,11 @@
     sw.hidden = !D; sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
     out.classList.toggle('mv-x', !!D && view !== 'tl');
     if (!D || view === 'tl') { stop3(); box.hidden = true; box.innerHTML = ''; sig = ''; return; }
-    const s = view + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab])]);
+    const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab])]);
     if (s === sig) return; sig = s; box.hidden = false;
     if (view === '3d') walk(D); else { stop3(); board(D); }
   }
+  addEventListener('dc-theme', () => { if (sig) render(); });
   new MutationObserver(() => render()).observe(out, { childList: true });
   addEventListener('hashchange', () => { if (location.hash !== '#mappa') stop3(); else if (view === '3d' && !three) { sig = ''; render(); } });
 
@@ -102,6 +105,7 @@
       <g transform="translate(34 ${H - 44})" font-size="11.5" fill="#1d2636"><circle r="6" cx="6" fill="#1572e8"/><text x="18" y="4">Settimana fatta</text><circle r="6" cx="128" fill="#fff" stroke="#9fb0c8" stroke-width="2"/><text x="140" y="4">Da fare</text><rect x="210" y="-7" width="13" height="13" rx="2" fill="#fff" stroke="#0b4fb0" stroke-width="2" transform="rotate(45 216 0)"/><text x="232" y="4">Check-in</text><path d="M306 6 L306 -8 L310 -8 L310 -5 L314 -5 L314 -8 L318 -8 L318 6 Z" fill="#fff" stroke="#0b0d12" stroke-width="1.5"/><text x="326" y="4">Verifica: si decide la fase dopo</text></g>
     </svg></div><div class="mvTip">Tocca un territorio per aprire la fase con obiettivi, struttura e consigli. Su telefono scorri la plancia di lato.</div>`;
     meas.remove();
+    if (window.TH && window.TH.key() !== '#1572e8#0b0d12') box.innerHTML = RC(box.innerHTML);
     box.querySelectorAll('.rg').forEach(g => { g.onclick = () => openPh(+g.dataset.ph); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPh(+g.dataset.ph); } }; });
     const sc = box.querySelector('.mvB'); if (sc && started) sc.scrollLeft = Math.max(0, me.x / W * sc.scrollWidth - sc.clientWidth / 2);
   }
@@ -110,9 +114,9 @@
   function stop3() { if (!three) return; cancelAnimationFrame(three.raf); three.off(); try { three.R.dispose(); } catch (e) {} three = null; }
   function label(T, lines, opt = {}) {
     const w = opt.w || 512, h = opt.h || 256, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-    g.fillStyle = opt.bg || '#0b0d12'; const r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.fill();
-    if (opt.bar) { g.fillStyle = opt.bar; g.fillRect(0, 0, 18, h); }
-    let y = 0; lines.forEach(([t, size, col, bold]) => { g.font = `${bold ? 800 : 500} ${size}px "Plus Jakarta Sans",system-ui,sans-serif`; g.fillStyle = col || '#fff'; y += size * 1.25;
+    g.fillStyle = rc(opt.bg || '#0b0d12'); const r = 28; g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.fill();
+    if (opt.bar) { g.fillStyle = rc(opt.bar); g.fillRect(0, 0, 18, h); }
+    let y = 0; lines.forEach(([t, size, col, bold]) => { g.font = `${bold ? 800 : 500} ${size}px "Plus Jakarta Sans",system-ui,sans-serif`; g.fillStyle = rc(col || '#fff'); y += size * 1.25;
       const words = String(t).split(' '); let line = ''; const out = [];
       words.forEach(wd => { const t2 = line ? line + ' ' + wd : wd; if (g.measureText(t2).width > w - 70 && line) { out.push(line); line = wd; } else line = t2; }); out.push(line);
       out.slice(0, 3).forEach((l, k) => { if (k) y += size * 1.2; g.fillText(l, 40, y + 18); }); });
@@ -128,9 +132,9 @@
     const wrap = box.querySelector('.mv3'), cv = wrap.querySelector('canvas'), rng = box.querySelector('input[type=range]');
     let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<p class="note" style="padding:16px">Vista 3D non disponibile (WebGL spento).</p>'; return; }
     R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-    const sc = new T.Scene(), sky = new T.Color('#dcebfb'); sc.background = sky; sc.fog = new T.Fog(sky, 18, 95);
+    const sc = new T.Scene(), sky = new T.Color(rc('#dcebfb')); sc.background = sky; sc.fog = new T.Fog(sky, 18, 95);
     const cam = new T.PerspectiveCamera(62, 1, .1, 400);
-    sc.add(new T.HemisphereLight(0xffffff, 0xb9cde6, .95)); const sun = new T.DirectionalLight(0xffffff, .6); sun.position.set(20, 40, 10); sc.add(sun);
+    sc.add(new T.HemisphereLight(0xffffff, rcN(0xb9cde6), .95)); const sun = new T.DirectionalLight(0xffffff, .6); sun.position.set(20, 40, 10); sc.add(sun);
     const N = D.N, STEP = 7, pts = [];
     for (let w = -2; w <= N + 3; w++) pts.push(new T.Vector3(Math.sin(w * .55) * 7 + Math.sin(w * .21) * 5, Math.sin(w * .3) * .6, -w * STEP));
     const curve = new T.CatmullRomCurve3(pts);
@@ -138,9 +142,9 @@
     const P = w => curve.getPointAt(Math.max(0, Math.min(1, U(w))));
     const side = (w, d) => { const u = Math.max(0, Math.min(1, U(w))), t = curve.getTangentAt(u); return P(w).add(new T.Vector3(-t.z, 0, t.x).normalize().multiplyScalar(d)); };
     // terreno
-    const gr = new T.Mesh(new T.PlaneGeometry(600, 600), new T.MeshLambertMaterial({ color: 0xd3e4f6 })); gr.rotation.x = -Math.PI / 2; gr.position.set(0, -.6, -N * STEP / 2); sc.add(gr);
+    const gr = new T.Mesh(new T.PlaneGeometry(600, 600), new T.MeshLambertMaterial({ color: rcN(0xd3e4f6) })); gr.rotation.x = -Math.PI / 2; gr.position.set(0, -.6, -N * STEP / 2); sc.add(gr);
     // strada: nastro con colori fatto/da fare
-    const SEG = (N + 5) * 12, pos = [], col = [], idx = [], cDone = new T.Color('#1572e8'), cFut = new T.Color('#8a9bb4'), cNow = new T.Color('#5fb4ff');
+    const SEG = (N + 5) * 12, pos = [], col = [], idx = [], cDone = new T.Color(rc('#1572e8')), cFut = new T.Color(rc('#8a9bb4')), cNow = new T.Color(rc('#5fb4ff'));
     for (let i = 0; i <= SEG; i++) { const u = i / SEG, p = curve.getPointAt(u), t = curve.getTangentAt(u), n = new T.Vector3(-t.z, 0, t.x).normalize(), w = u * (N + 5) - 2;
       [1.7, -1.7].forEach(s => { pos.push(p.x + n.x * s, p.y - .45, p.z + n.z * s); const c = w <= D.now ? cDone : (w < D.now + 1 ? cNow : cFut); col.push(c.r, c.g, c.b); });
       if (i < SEG) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
@@ -154,7 +158,7 @@
     const face = (from, w) => { const a = P(w - 2); return Math.atan2(a.x - from.x, a.z - from.z); };
     // porte delle fasi
     D.M.phases.forEach((p, i) => {
-      const s = D.stat(p), c = s === 'done' ? 0x1572e8 : s === 'now' ? 0x0b4fb0 : 0x9fb0c8, mat = new T.MeshLambertMaterial({ color: c });
+      const s = D.stat(p), c = s === 'done' ? rcN(0x1572e8) : s === 'now' ? rcN(0x0b4fb0) : rcN(0x9fb0c8), mat = new T.MeshLambertMaterial({ color: c });
       const L = side(p.w0, -3), Rr = side(p.w0, 3);
       [L, Rr].forEach(q => { const col = new T.Mesh(new T.CylinderGeometry(.28, .34, 6, 12), mat); col.position.set(q.x, q.y + 2.5, q.z); sc.add(col); });
       const mid = P(p.w0), beam = new T.Mesh(new T.BoxGeometry(6.8, .5, .5), mat); beam.position.set(mid.x, mid.y + 5.6, mid.z); beam.lookAt(Rr.x, mid.y + 5.6, Rr.z); beam.rotateY(Math.PI / 2); sc.add(beam);
@@ -163,7 +167,7 @@
       // cartelli dei quattro fronti lungo la fase
       ['all', 'ali', 'int', 'vita'].forEach((k, j) => {
         const w = p.w0 + (p.w1 - p.w0) * (j + 1) / 5, q = side(w, j % 2 ? -5 : 5);
-        const post = new T.Mesh(new T.CylinderGeometry(.08, .08, 2.2, 8), new T.MeshLambertMaterial({ color: 0x0b0d12 })); post.position.set(q.x, q.y + .6, q.z); sc.add(post);
+        const post = new T.Mesh(new T.CylinderGeometry(.08, .08, 2.2, 8), new T.MeshLambertMaterial({ color: rcN(0x0b0d12) })); post.position.set(q.x, q.y + .6, q.z); sc.add(post);
         const ob = String((p.fr && p.fr[k] && p.fr[k].ob) || '');
         const t2 = label(T, [[FRS[k].toUpperCase(), 26, '#fff', 1], [p.lab[k] || '', 40, '#fff', 1], [ob.length > 90 ? ob.slice(0, 88) + '…' : ob, 22, '#e7f1fd']], { bg: FRC[k][0], bar: FRC[k][1] });
         const m = sign(t2, 3.4, 1.7, new T.Vector3(q.x, q.y + 2.3, q.z), face(q, w)); m.userData.ph = i; clickable.push(m);
@@ -171,20 +175,20 @@
     });
     // tappe: check-in e verifiche
     D.tp.forEach(t => { const ok = t.w <= D.now, q = side(t.w, t.k === 'big' ? -2.6 : 2.4);
-      const m = t.k === 'big' ? new T.Mesh(new T.OctahedronGeometry(.7), new T.MeshLambertMaterial({ color: ok ? 0x1572e8 : 0xffffff, emissive: ok ? 0x0b4fb0 : 0x000000, emissiveIntensity: .35 })) : new T.Mesh(new T.CylinderGeometry(.35, .35, 1.2, 16), new T.MeshLambertMaterial({ color: ok ? 0x1572e8 : 0xffffff }));
+      const m = t.k === 'big' ? new T.Mesh(new T.OctahedronGeometry(.7), new T.MeshLambertMaterial({ color: ok ? rcN(0x1572e8) : 0xffffff, emissive: ok ? rcN(0x0b4fb0) : 0x000000, emissiveIntensity: .35 })) : new T.Mesh(new T.CylinderGeometry(.35, .35, 1.2, 16), new T.MeshLambertMaterial({ color: ok ? rcN(0x1572e8) : 0xffffff }));
       m.position.set(q.x, q.y + (t.k === 'big' ? 1.4 : .2), q.z); m.userData.spin = t.k === 'big'; sc.add(m);
       if (t.k === 'big') { const tx = label(T, [[t.l, 34, '#fff', 1], [D.dOf(t.w), 26, '#9fd4ff']], { w: 512, h: 160 }); sign(tx, 2.8, .9, new T.Vector3(q.x, q.y + 2.7, q.z), face(q, t.w)); } });
     // sei qui
-    if (D.now >= 0 && D.now <= N) { const q = P(D.now); const ring = new T.Mesh(new T.TorusGeometry(1.4, .12, 10, 40), new T.MeshBasicMaterial({ color: 0x5fb4ff })); ring.rotation.x = Math.PI / 2; ring.position.set(q.x, q.y - .3, q.z); ring.userData.pulse = 1; sc.add(ring);
+    if (D.now >= 0 && D.now <= N) { const q = P(D.now); const ring = new T.Mesh(new T.TorusGeometry(1.4, .12, 10, 40), new T.MeshBasicMaterial({ color: rcN(0x5fb4ff) })); ring.rotation.x = Math.PI / 2; ring.position.set(q.x, q.y - .3, q.z); ring.userData.pulse = 1; sc.add(ring);
       const qs = side(D.now, 2.6); sign(label(T, [['SEI QUI', 40, '#fff', 1], ['Settimana ' + (Math.floor(D.now) + 1) + ' di ' + N, 26, '#9fd4ff']], { w: 512, h: 150 }), 2.2, .64, new T.Vector3(qs.x, qs.y + 1.2, qs.z), face(qs, D.now)); }
     // obiettivo finale
-    { const q = P(N + .6), m = new T.MeshLambertMaterial({ color: 0x0b0d12 });
+    { const q = P(N + .6), m = new T.MeshLambertMaterial({ color: rcN(0x0b0d12) });
       const base = new T.Mesh(new T.CylinderGeometry(1.6, 2, 1, 6), m); base.position.set(q.x, q.y, q.z); sc.add(base);
       const pole = new T.Mesh(new T.CylinderGeometry(.1, .1, 7, 8), m); pole.position.set(q.x, q.y + 4, q.z); sc.add(pole);
-      const fl = new T.Mesh(new T.PlaneGeometry(2.6, 1.5), new T.MeshLambertMaterial({ color: 0x1572e8, side: T.DoubleSide })); fl.position.set(q.x + 1.35, q.y + 6.6, q.z); fl.userData.flag = 1; sc.add(fl);
+      const fl = new T.Mesh(new T.PlaneGeometry(2.6, 1.5), new T.MeshLambertMaterial({ color: rcN(0x1572e8), side: T.DoubleSide })); fl.position.set(q.x + 1.35, q.y + 6.6, q.z); fl.userData.flag = 1; sc.add(fl);
       sign(label(T, [['OBIETTIVO', 28, '#9fd4ff', 1], [D.goal, 46, '#fff', 1], [D.dOf(N), 26, '#c9d6e8']]), 5, 2.5, new T.Vector3(q.x, q.y + 9.4, q.z), face(q, N)); }
     // paesaggio: alberi stilizzati e cristalli ai lati
-    const tm = new T.MeshLambertMaterial({ color: 0xa9c9ec }), tm2 = new T.MeshLambertMaterial({ color: 0x7fb2e8 });
+    const tm = new T.MeshLambertMaterial({ color: rcN(0xa9c9ec) }), tm2 = new T.MeshLambertMaterial({ color: rcN(0x7fb2e8) });
     for (let k = 0; k < (N + 5) * 5; k++) { const w = k / 5 - 2, d = (k % 2 ? 1 : -1) * (8 + (k * 7.31) % 14), q = side(w, d), h = 2 + (k * 3.7) % 4;
       const c = new T.Mesh(new T.ConeGeometry(.9 + (k % 3) * .3, h, 6), k % 3 ? tm : tm2); c.position.set(q.x, q.y + h / 2 - .5, q.z); sc.add(c); }
     // movimento

@@ -5,7 +5,24 @@
     ['Corallo', { blu: '#e8553f', blk: '#1a0f0d', ice: '#fdece8', bg: '#ffffff' }], ['Oro', { blu: '#c28a12', blk: '#14110a', ice: '#fbf3df', bg: '#fffdf8' }], ['Grafite', { blu: '#3d4a5c', blk: '#0e1014', ice: '#eceff3', bg: '#ffffff' }]];
   const hex = v => /^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toLowerCase() : null;
   const load = () => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('dcTheme') || '{}')); } catch (e) { return Object.assign({}, DEF); } };
-  let T = load();
+  let T = load(), CUR = { B: DEF.blu, K: DEF.blk, same: true };
+  // Ricolora un colore pensato per la palette originale (blu cristallo) verso la palette scelta: grafici, mappa, 3D.
+  const toHsl = h => { const n = parseInt(h.slice(1), 16), r = (n >> 16) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let H = 0, S = 0; if (d) { S = d / (1 - Math.abs(2 * l - 1)); H = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; H = (H * 60 + 360) % 360; } return [H, S, l]; };
+  const toHex = (H, S, l) => { H = (H % 360 + 360) % 360; S = Math.max(0, Math.min(1, S)); l = Math.max(0, Math.min(1, l)); const c = (1 - Math.abs(2 * l - 1)) * S, x = c * (1 - Math.abs((H / 60) % 2 - 1)), m = l - c / 2;
+    const [r, g, b] = H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x]; return '#' + [r, g, b].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join(''); };
+  const memo = {};
+  function rc(col) {
+    const h = hex(col); if (!h || CUR.same) return col;
+    const key = CUR.B + CUR.K + h; if (memo[key]) return memo[key];
+    if (h === DEF.blk) return memo[key] = CUR.K;
+    const [H, S, L] = toHsl(h), [h0, s0, l0] = toHsl(DEF.blu), [h1, s1, l1] = toHsl(CUR.B), [hk, sk] = toHsl(CUR.K);
+    let out = h;
+    if (S > 0.12 && H > 185 && H < 245) { const w = 1 - Math.abs(2 * L - 1); out = toHex(H + (h1 - h0), s0 ? S * (s1 / s0) : S, L + (l1 - l0) * w); }
+    else if (L < 0.3 && H > 185 && H < 245) out = toHex(hk + (H - 218), sk, L); // grigi-blu scuri → accento scuro
+    return memo[key] = out;
+  }
+  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K };
   const tag = document.createElement('style'); tag.id = 'dcThemeVars'; document.head.appendChild(tag);
   function apply(t) {
     const B = hex(t.blu) || DEF.blu, K = hex(t.blk) || DEF.blk, I = hex(t.ice) || DEF.ice, W = hex(t.bg) || DEF.bg;
@@ -18,6 +35,7 @@
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
 --blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`;
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = K;
+    CUR = { B, K, same }; try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
   }
   apply(T);
   function save(t, remote) {

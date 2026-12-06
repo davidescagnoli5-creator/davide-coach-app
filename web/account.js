@@ -3,19 +3,19 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ini = n => (String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('') || '?').toUpperCase();
   const st = document.createElement('style');
-  st.textContent = `.acc{margin-top:auto;padding:12px;border-top:1px solid #232b38;display:flex;align-items:center;gap:10px;color:#dfe8f5}
+  st.textContent = `.acc{margin-top:auto;padding:12px;border-top:1px solid color-mix(in srgb,var(--blk) 80%,white);display:flex;align-items:center;gap:10px;color:color-mix(in srgb,var(--blk) 12%,white)}
 .acc .av{width:36px;height:36px;min-width:36px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
-.acc .t{flex:1;min-width:0;line-height:1.25}.acc .t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acc .t small{font-size:12px;color:#9fb0c8}
-.acc button,.acc a.lk{background:none;border:1px solid #33405a;color:#dfe8f5;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;min-height:36px}
+.acc .t{flex:1;min-width:0;line-height:1.25}.acc .t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acc .t small{font-size:12px;color:color-mix(in srgb,var(--blk) 38%,white)}
+.acc button,.acc a.lk{background:none;border:1px solid color-mix(in srgb,var(--blk) 70%,white);color:color-mix(in srgb,var(--blk) 12%,white);border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;min-height:36px}
 .acc button:hover,.acc a.lk:hover{border-color:var(--blu)}
 .accM{display:none}
 @media(max-width:900px){.accM{display:grid;position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:20;width:42px;height:42px;border-radius:50%;border:2px solid #fff;background:var(--blu);color:#fff;font-weight:700;place-items:center;box-shadow:0 4px 14px rgba(11,13,18,.25);cursor:pointer;font-size:15px}
-.accM.out{background:#0b0d12}}
+.accM.out{background:var(--blk)}}
 .accS{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .accS .bx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px}
 .accS .row{display:flex;gap:12px;align-items:center}.accS .av{width:48px;height:48px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
 .accS .btn{width:100%}.accS .ghost{background:var(--ice);color:var(--ink)}.accS .danger{background:var(--bg);color:#c62828;border:1.5px solid #f2c4c4}
-.accS p{margin:0;color:#5b6b82;font-size:14px}`;
+.accS p{margin:0;color:var(--mut);font-size:14px}`;
   document.head.appendChild(st);
   let state = { me: null, prof: null };
   const roleTxt = r => r === 'pro' ? 'Professionista' : 'Cliente';

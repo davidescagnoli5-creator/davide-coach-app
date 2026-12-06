@@ -50,7 +50,7 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
 #tr .tr-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:var(--blu);color:#fff;border-color:var(--blu)}
 .tr-med{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
-.tr-med .trm{position:relative;border-radius:10px;overflow:hidden;background:#0b0d12;aspect-ratio:1}
+.tr-med .trm{position:relative;border-radius:10px;overflow:hidden;background:var(--blk);aspect-ratio:1}
 .tr-med .trm img,.tr-med .trm video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
 .tr-med .trm .rm{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;cursor:pointer}
 .tr-med .trm .ld{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;background:rgba(11,13,18,.7)}
