@@ -1,7 +1,7 @@
 // Gemini API diretta (piano gratuito di Google AI Studio, senza carta). Chiave in env GEMINI_API_KEY.
 const KEY = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
 export const hasGemini = () => !!KEY();
-export const keyInfo = () => { const k = KEY(); return { length: k.length, standardPrefix: k.startsWith('AIza'), spaces: /\s/.test(k) }; };
+export const keyInfo = () => { const k = KEY(); return { length: k.length, prefix: k.startsWith('AIza') ? 'AIza' : k.startsWith('AQ.') ? 'AQ.' : 'altro', spaces: /\s/.test(k) }; };
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.0-flash'];
 let found = null;
@@ -10,7 +10,8 @@ async function models() {
   if (found) return found;
   const extra = [];
   try {
-    const r = await fetch(`${BASE}/models?pageSize=200`, { headers: { 'x-goog-api-key': KEY() } });
+    let r = await fetch(`${BASE}/models?pageSize=200`, { headers: { 'x-goog-api-key': KEY() } });
+    if (!r.ok) r = await fetch(`${BASE}/models?pageSize=200&key=${encodeURIComponent(KEY())}`);
     if (r.ok) {
       const j = await r.json();
       for (const m of j.models || []) {
@@ -34,8 +35,12 @@ export async function gemini({ system, parts, history = [], json = false, maxTok
   let last = '';
   for (const m of await models()) {
     try {
-      const r = await fetch(`${BASE}/models/${m}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY() }, body: JSON.stringify(body) });
-      const j = await r.json().catch(() => ({}));
+      let r = await fetch(`${BASE}/models/${m}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY() }, body: JSON.stringify(body) });
+      let j = await r.json().catch(() => ({}));
+      if (r.status === 400 || r.status === 401 || r.status === 403) { // alcune chiavi nuove (AQ.) passano solo come parametro
+        const r2 = await fetch(`${BASE}/models/${m}:generateContent?key=${encodeURIComponent(KEY())}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const j2 = await r2.json().catch(() => ({})); if (r2.ok) { r = r2; j = j2; } else if (/API key/i.test(JSON.stringify(j)) && !/API key/i.test(JSON.stringify(j2))) { r = r2; j = j2; }
+      }
       if (!r.ok) { last = `${m}: ${(j.error && j.error.message) || r.status}`; continue; }
       const text = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('').trim();
       if (text) return { text, model: m };
