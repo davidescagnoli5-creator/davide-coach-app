@@ -43,6 +43,11 @@ export async function make(imgBlob, log = () => {}, space = SPACES[0]) {
 const why = e => { const m = String((e && (e.message || e.error || e.title)) || e || ''); return /quota|exceeded|GPU/i.test(m) ? 'quota GPU gratuita esaurita per oggi: riprova domani' : m.slice(0, 220) || 'errore sconosciuto'; };
 
 export default async function handler(req, res) {
+  if (req.method === 'GET' && req.query && req.query.find) { // cerca Space 3D gratuiti attivi (nessun uso di GPU)
+    const l = await fetch(`https://huggingface.co/api/spaces?search=${encodeURIComponent(req.query.find)}&sort=likes&direction=-1&limit=40`).then(r => r.json()).catch(() => []);
+    const out = await Promise.all(l.map(async x => { const rt = await fetch(`https://huggingface.co/api/spaces/${x.id}/runtime`).then(r => r.json()).catch(() => ({})); return [x.id, x.likes, rt.stage, rt.hardware && (rt.hardware.current || rt.hardware.requested)]; }));
+    return res.json(out.filter(x => x[2] === 'RUNNING'));
+  }
   if (req.method === 'GET') { // diagnosi senza usare GPU: quali Space rispondono, hardware, funzioni esposte
     const out = {};
     for (const sp of SPACES) {
