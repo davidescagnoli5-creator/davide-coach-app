@@ -2,8 +2,8 @@
   "expo": {
     "name": "Davide Coach",
     "slug": "davide-coach",
-    "version": "1.0.2",
-    "orientation": "portrait",
+    "version": "1.0.3",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
