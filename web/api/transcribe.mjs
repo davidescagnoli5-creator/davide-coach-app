@@ -11,10 +11,12 @@ export default async function handler(req, res) {
   const b = await body(req);
   if (b.audio) { // vocale diretto (Coach AI): non si salva nulla, si restituisce solo il testo
     if (!(await userOf(token))) return res.status(401).json({ error: 'accesso richiesto' });
-    if (String(b.audio).length > 3500000) return res.status(413).json({ error: 'vocale troppo lungo (massimo circa 2 minuti)' });
-    const mt = /mp4|m4a|aac/.test(b.mime || '') ? 'audio/mp4' : /ogg/.test(b.mime || '') ? 'audio/ogg' : 'audio/webm';
+    if (String(b.audio).length > 4300000) return res.status(413).json({ error: 'vocale troppo lungo' });
+    const mt = /wav/.test(b.mime || '') ? 'audio/wav' : /mp4|m4a|aac/.test(b.mime || '') ? 'audio/mp4' : /ogg/.test(b.mime || '') ? 'audio/ogg' : /mpeg|mp3/.test(b.mime || '') ? 'audio/mp3' : 'audio/webm';
     const r = await run(Buffer.from(String(b.audio), 'base64'), mt);
-    return r.text ? res.json({ text: r.text }) : res.status(502).json({ error: r.error });
+    if (!r.text) return res.status(502).json({ error: r.error });
+    if (b.id) await fetch(`${SB}/rest/v1/messages?id=eq.${encodeURIComponent(b.id)}`, { method: 'PATCH', headers: { ...hdr(token), 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify({ transcript: r.text }) }).catch(() => {});
+    return res.json({ text: r.text });
   }
   const { id } = b;
   const q = await fetch(`${SB}/rest/v1/messages?id=eq.${encodeURIComponent(id)}&select=id,kind,audio_path,transcript`, { headers: hdr(token) });

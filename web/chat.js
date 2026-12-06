@@ -336,11 +336,16 @@ async function transcribe(m) {
   TXW[m.id] = true; render(true);
   try {
     const { data } = await sb.auth.getSession();
-    const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ id: m.id }) });
+    let payload = { id: m.id };
+    try { // il vocale si converte qui in WAV, che Gemini legge sempre
+      const blob = await (await fetch(await urlFor(m.audio_path))).blob();
+      const wv = await window.toWav(blob, 180, 8000); payload = { id: m.id, audio: wv.b64, mime: wv.mime };
+    } catch (x) {}
+    const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify(payload) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
     m.transcript = j.text;
-  } catch (e) { alertBox('trascrizione non riuscita: ' + e.message); }
+  } catch (e) { const t = $('toast'); if (t) { t.textContent = 'Trascrizione non riuscita: ' + e.message; t.hidden = false; setTimeout(() => t.hidden = true, 5000); } }
   TXW[m.id] = false; render(true); return m.transcript;
 }
 async function delMsg(id) {

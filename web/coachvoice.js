@@ -10,7 +10,7 @@
 .cv-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 0}
 .cv-bar button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
 .cv-bar button.on{background:#e7f1fd;border-color:#1572e8;color:#0b0d12}
-.cv-st{font-size:13px;color:#5b6b82}
+.cv-st{font-size:14px;color:#5b6b82;font-weight:600}.cv-st.err{color:#c62828}
 .m.a .cv-say{display:block;margin-top:6px;border:0;background:none;color:#1572e8;font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0}`;
   document.head.appendChild(st);
 
@@ -27,7 +27,7 @@
   const bar = document.createElement('div'); bar.className = 'cv-bar';
   bar.innerHTML = `${tts ? `<button type="button" id="cvSp">🔊 Leggi le risposte ad alta voce</button>` : ''}<span class="cv-st" id="cvSt"></span>`;
   form.parentNode.insertAdjacentElement('afterend', bar);
-  const status = t => { $('cvSt').textContent = t || ''; };
+  const status = (t, err) => { const e = $('cvSt'); e.textContent = t || ''; e.classList.toggle('err', !!err); };
   const paintSp = () => { const b = $('cvSp'); if (b) { b.classList.toggle('on', speakOn); b.textContent = speakOn ? '🔊 Risposte lette ad alta voce: sì' : '🔈 Leggi le risposte ad alta voce'; } };
   if ($('cvSp')) $('cvSp').onclick = () => { speakOn = !speakOn; localStorage.setItem('cvSpeak', speakOn ? '1' : '0'); if (!speakOn) speechSynthesis.cancel(); paintSp(); };
   paintSp();
@@ -80,24 +80,26 @@
     mr.ondataavailable = e => e.data.size && rec && rec.chunks.push(e.data);
     mr.onstop = finish;
     mr.start(250); mic.classList.add('rec'); status('Ti ascolto… tocca di nuovo il microfono per inviare.');
-    rec.timer = setInterval(() => { const s = Math.round((Date.now() - rec.t0) / 1000); status(`Ti ascolto… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} (tocca il microfono per inviare)`); if (s >= 120) stopRecord(); }, 500);
+    rec.timer = setInterval(() => { const s = Math.round((Date.now() - rec.t0) / 1000); status(`Ti ascolto… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} (tocca il microfono per inviare)`); if (s >= 90) stopRecord(); }, 500);
   }
   function stopRecord() { if (!rec) return; clearInterval(rec.timer); mic.classList.remove('rec'); try { rec.mr.stop(); } catch (e) {} rec.stream.getTracks().forEach(t => t.stop()); }
   async function finish() {
     const r = rec; rec = null; if (!r || !r.chunks.length || Date.now() - r.t0 < 700) { status(''); return; }
     const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
     const blob = new Blob(r.chunks, { type: mime });
-    status('Trascrivo…'); mic.disabled = true;
+    const ph = ta.placeholder; status('Trascrivo…'); ta.placeholder = 'Trascrivo il vocale…'; mic.disabled = true;
     try {
-      const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+      let b64, sendMime = mime;
+      try { const wv = await window.toWav(blob, 90); b64 = wv.b64; sendMime = wv.mime; }
+      catch (x) { b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); }); }
       const { data } = await window.DC.sb.auth.getSession();
-      const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ audio: b64, mime }) });
+      const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ audio: b64, mime: sendMime }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.text) throw new Error(j.error || 'trascrizione non riuscita');
-      if (/^\[audio non comprensibile\]$/.test(j.text)) { status('Non ho capito, riprova.'); return; }
+      if (/audio non comprensibile/i.test(j.text)) { status('Non ho sentito bene, riprova parlando più vicino al telefono.', true); return; }
       send(j.text);
-    } catch (e) { status('Vocale non trascritto: ' + (e.message || e)); }
-    finally { mic.disabled = false; }
+    } catch (e) { status('Vocale non trascritto: ' + (e.message || e), true); }
+    finally { mic.disabled = false; ta.placeholder = ph; }
   }
   function startDictation() {
     sr = new SR(); sr.lang = 'it-IT'; sr.interimResults = true; sr.continuous = false;
