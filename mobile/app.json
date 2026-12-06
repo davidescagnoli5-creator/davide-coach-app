@@ -2,7 +2,7 @@
   "expo": {
     "name": "Davide Coach",
     "slug": "davide-coach",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.davidecoach.app",
       "infoPlist": {
-        "NSHealthShareUsageDescription": "Davide Coach legge sonno, passi, frequenza cardiaca, HRV, peso e composizione corporea per aggiornare il tuo piano.",
+        "NSHealthShareUsageDescription": "Davide Coach legge sonno e fasi del sonno, attività, allenamenti, frequenza cardiaca, HRV, ossigeno, respirazione, temperatura, peso e composizione corporea per aggiornare il tuo piano.",
         "NSHealthUpdateUsageDescription": "Davide Coach non scrive dati in Salute.",
         "NSMicrophoneUsageDescription": "Davide Coach usa il microfono per i messaggi vocali in chat."
       }
@@ -32,6 +32,26 @@
         "android.permission.health.READ_WEIGHT",
         "android.permission.health.READ_BODY_FAT",
         "android.permission.health.READ_BODY_WATER_MASS",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_TOTAL_CALORIES_BURNED",
+        "android.permission.health.READ_FLOORS_CLIMBED",
+        "android.permission.health.READ_ELEVATION_GAINED",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_OXYGEN_SATURATION",
+        "android.permission.health.READ_RESPIRATORY_RATE",
+        "android.permission.health.READ_BODY_TEMPERATURE",
+        "android.permission.health.READ_SKIN_TEMPERATURE",
+        "android.permission.health.READ_VO2_MAX",
+        "android.permission.health.READ_LEAN_BODY_MASS",
+        "android.permission.health.READ_BONE_MASS",
+        "android.permission.health.READ_HEIGHT",
+        "android.permission.health.READ_BASAL_METABOLIC_RATE",
+        "android.permission.health.READ_BLOOD_PRESSURE",
+        "android.permission.health.READ_BLOOD_GLUCOSE",
+        "android.permission.health.READ_HYDRATION",
+        "android.permission.health.READ_NUTRITION",
         "android.permission.health.READ_HEALTH_DATA_HISTORY",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
@@ -48,13 +68,16 @@
         {
           "microphonePermission": "Davide Coach usa il microfono per i messaggi vocali e la dettatura.",
           "speechRecognitionPermission": "Davide Coach trasforma in testo quello che detti.",
-          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.as"]
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+          ]
         }
       ],
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Davide Coach legge sonno, passi, frequenza cardiaca, HRV, peso e composizione corporea per aggiornare il tuo piano.",
+          "NSHealthShareUsageDescription": "Davide Coach legge sonno e fasi del sonno, attività, allenamenti, frequenza cardiaca, HRV, ossigeno, respirazione, temperatura, peso e composizione corporea per aggiornare il tuo piano.",
           "NSHealthUpdateUsageDescription": false,
           "background": false
         }

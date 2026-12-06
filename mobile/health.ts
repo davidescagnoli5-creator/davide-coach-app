@@ -4,14 +4,39 @@
 import { Platform } from 'react-native';
 
 export type Day = {
-  day: string; steps?: number; sleepMin?: number; rhr?: number; hrv?: number;
-  weight?: number; fat?: number; water?: number;
+  day: string;
+  // sonno (giorno = data del risveglio, come fa Oura)
+  sleepMin?: number; inBedMin?: number; awakeMin?: number; lightMin?: number; deepMin?: number; remMin?: number;
+  sleepEff?: number; bedStart?: string; bedEnd?: string; sleepHrLow?: number; sleepHrAvg?: number;
+  // attività
+  steps?: number; distKm?: number; activeKcal?: number; totalKcal?: number; floors?: number; elevM?: number;
+  exMin?: number; exKcal?: number; workouts?: string;
+  // cuore e parametri vitali
+  rhr?: number; hrv?: number; hrAvg?: number; hrMin?: number; hrMax?: number;
+  spo2?: number; resp?: number; bodyTemp?: number; skinTemp?: number; vo2max?: number;
+  bpSys?: number; bpDia?: number; glucose?: number;
+  // corpo
+  weight?: number; fat?: number; water?: number; lean?: number; bone?: number; height?: number; bmr?: number;
+  // alimentazione e idratazione registrate in altre app
+  hydrL?: number; kcalIn?: number; protIn?: number; carbIn?: number; fatIn?: number;
 };
 
 const DAYS = 60;
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayOf = (t: string | Date) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+const hm = (t: string | Date) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const mins = (a: string | Date, b: string | Date) => (new Date(b).getTime() - new Date(a).getTime()) / 6e4;
+type Bag = Record<string, Record<string, any>>; // giorno → campo → valore
+const put = (B: Bag, day: string, k: string, v: any) => { if (v == null || v === '' || v === 0 || (typeof v === 'number' && !isFinite(v))) return; (B[day] = B[day] || {})[k] = v; };
+// media, minimo, massimo per giorno
+function stats(rows: { day: string; v: number }[]) {
+  const m: Record<string, number[]> = {};
+  rows.forEach(r => { if (isFinite(r.v)) (m[r.day] = m[r.day] || []).push(r.v); });
+  const out: Record<string, { avg: number; min: number; max: number }> = {};
+  Object.keys(m).forEach(d => { const a = m[d]; out[d] = { avg: a.reduce((x, y) => x + y, 0) / a.length, min: Math.min(...a), max: Math.max(...a) }; });
+  return out;
+}
 
 // Somme per giorno e per sorgente: si tiene la sorgente con il valore più alto,
 // così telefono + anello non contano due volte gli stessi passi.
@@ -36,20 +61,49 @@ function last(rows: { t: string; v: number }[]) {
   Object.keys(out).forEach(d => { o[d] = out[d].v; });
   return o;
 }
-function merge(parts: Record<keyof Omit<Day, 'day'>, Record<string, number>>): Day[] {
-  const days: Record<string, Day> = {};
-  (Object.keys(parts) as (keyof Omit<Day, 'day'>)[]).forEach(k => {
-    Object.entries(parts[k] || {}).forEach(([d, v]) => {
-      if (v == null || isNaN(v)) return;
-      const o = (days[d] = days[d] || { day: d });
-      o[k] = k === 'steps' || k === 'sleepMin' || k === 'rhr' || k === 'hrv' ? Math.round(v) : round(v);
-    });
+const INT = new Set(['steps', 'sleepMin', 'inBedMin', 'awakeMin', 'lightMin', 'deepMin', 'remMin', 'sleepEff', 'sleepHrLow', 'sleepHrAvg', 'activeKcal', 'totalKcal', 'floors', 'elevM', 'exMin', 'exKcal', 'rhr', 'hrv', 'hrAvg', 'hrMin', 'hrMax', 'bpSys', 'bpDia', 'bmr', 'kcalIn', 'protIn', 'carbIn', 'fatIn']);
+function merge(parts: Record<string, Record<string, any>>, B: Bag = {}): Day[] {
+  Object.keys(parts).forEach(k => Object.entries(parts[k] || {}).forEach(([d, v]) => put(B, d, k, v)));
+  return Object.keys(B).sort().map(d => {
+    const o: any = { day: d };
+    Object.entries(B[d]).forEach(([k, v]) => { o[k] = typeof v === 'number' ? (INT.has(k) ? Math.round(v) : round(v, k === 'distKm' || k === 'skinTemp' ? 2 : 1)) : v; });
+    return o as Day;
   });
-  return Object.values(days).sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+
+// Sonno: per ogni notte tempo a letto, sonno effettivo (senza veglia), fasi, orari. Il giorno è quello del risveglio.
+type SleepSeg = { start: string; end: string; stage: number };
+function sleepDays(sessions: { start: string; end: string; src: string; stages: SleepSeg[] }[], hr: { t: string; v: number }[], awake: number[], light: number[], deep: number[], rem: number[], out: number[]) {
+  const B: Bag = {};
+  const bySrc: Record<string, Record<string, typeof sessions>> = {};
+  sessions.forEach(s => { const d = dayOf(s.end); ((bySrc[d] = bySrc[d] || {})[s.src] = bySrc[d][s.src] || []).push(s); });
+  Object.entries(bySrc).forEach(([d, srcs]) => {
+    // la sorgente con più tempo a letto (evita doppioni anello + telefono)
+    const best = Object.values(srcs).sort((a, b) => b.reduce((x, s) => x + mins(s.start, s.end), 0) - a.reduce((x, s) => x + mins(s.start, s.end), 0))[0];
+    let bed = 0, aw = 0, li = 0, de = 0, re = 0, slept = 0, st = '', en = '';
+    best.forEach(s => {
+      bed += mins(s.start, s.end);
+      if (!st || s.start < st) st = s.start; if (!en || s.end > en) en = s.end;
+      if (s.stages.length) s.stages.forEach(g => { const m = mins(g.start, g.end);
+        if (awake.includes(g.stage) || out.includes(g.stage)) aw += m; else { slept += m; if (light.includes(g.stage)) li += m; else if (deep.includes(g.stage)) de += m; else if (rem.includes(g.stage)) re += m; } });
+      else slept += mins(s.start, s.end);
+    });
+    put(B, d, 'inBedMin', bed); put(B, d, 'sleepMin', slept);
+    if (aw) put(B, d, 'awakeMin', aw); if (li) put(B, d, 'lightMin', li); if (de) put(B, d, 'deepMin', de); if (re) put(B, d, 'remMin', re);
+    if (bed) put(B, d, 'sleepEff', slept / bed * 100);
+    put(B, d, 'bedStart', hm(st)); put(B, d, 'bedEnd', hm(en));
+    const hs = hr.filter(h => h.t >= st && h.t <= en).map(h => h.v);
+    if (hs.length) { put(B, d, 'sleepHrLow', Math.min(...hs)); put(B, d, 'sleepHrAvg', hs.reduce((x, y) => x + y, 0) / hs.length); }
+  });
+  return B;
 }
 
 /* ---------- Android: Health Connect ---------- */
-const HC_TYPES = ['Steps', 'SleepSession', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Weight', 'BodyFat', 'BodyWaterMass'] as const;
+const HC_TYPES = ['Steps', 'SleepSession', 'RestingHeartRate', 'HeartRateVariabilityRmssd', 'Weight', 'BodyFat', 'BodyWaterMass',
+  'HeartRate', 'Distance', 'ActiveCaloriesBurned', 'TotalCaloriesBurned', 'FloorsClimbed', 'ElevationGained', 'ExerciseSession',
+  'OxygenSaturation', 'RespiratoryRate', 'BodyTemperature', 'SkinTemperature', 'Vo2Max', 'LeanBodyMass', 'BoneMass', 'Height',
+  'BasalMetabolicRate', 'BloodPressure', 'BloodGlucose', 'Hydration', 'Nutrition'] as const;
+const EX: Record<number, string> = { 0: 'Allenamento', 2: 'Badminton', 5: 'Basket', 8: 'Bici', 9: 'Cyclette', 10: 'Bootcamp', 11: 'Boxe', 13: 'Calistenia', 16: 'Ballo', 25: 'Ellittica', 26: 'Corso fitness', 32: 'Golf', 33: 'Respirazione guidata', 34: 'Ginnastica', 36: 'HIIT', 37: 'Escursione', 39: 'Pattinaggio su ghiaccio', 41: 'Salto della corda', 44: 'Arti marziali', 46: 'Pagaia', 48: 'Pilates', 50: 'Racquetball', 51: 'Arrampicata', 53: 'Canottaggio', 54: 'Vogatore', 55: 'Rugby', 56: 'Corsa', 57: 'Tapis roulant', 58: 'Vela', 59: 'Sub', 60: 'Pattinaggio', 61: 'Sci', 62: 'Snowboard', 64: 'Calcio', 66: 'Squash', 68: 'Scale', 69: 'Stepper', 70: 'Forza', 71: 'Stretching', 72: 'Surf', 73: 'Nuoto in acque libere', 74: 'Nuoto in piscina', 75: 'Ping pong', 76: 'Tennis', 78: 'Pallavolo', 79: 'Camminata', 80: 'Pallanuoto', 81: 'Pesi', 83: 'Yoga' };
 
 async function hc() { return await import('react-native-health-connect'); }
 
@@ -70,7 +124,11 @@ async function androidConnect(): Promise<string> {
   }
   await H.initialize();
   const perms = HC_TYPES.map(t => ({ accessType: 'read', recordType: t }));
-  await H.requestPermission([...perms, { accessType: 'read', recordType: 'ReadHealthDataHistory' }]).catch(() => H.requestPermission(perms));
+  const base = perms.filter(p => p.recordType !== 'SkinTemperature');
+  // alcune versioni di Health Connect non conoscono la temperatura cutanea: riprovo senza
+  await H.requestPermission([...perms, { accessType: 'read', recordType: 'ReadHealthDataHistory' }])
+    .catch(() => H.requestPermission([...base, { accessType: 'read', recordType: 'ReadHealthDataHistory' }]))
+    .catch(() => H.requestPermission(base));
   return '';
 }
 
@@ -82,17 +140,55 @@ async function androidRead(): Promise<Day[]> {
   const end = new Date(), start = new Date(Date.now() - DAYS * 864e5);
   const s = start.toISOString(), e = end.toISOString();
   const get = async (t: string) => (ok.has(t) ? hcReadAll(H, t, s, e).catch(() => []) : []);
-  const [steps, sleep, rhr, hrv, weight, fat, water] = await Promise.all(HC_TYPES.map(get));
+  const R: Record<string, any[]> = {};
+  const all = await Promise.all(HC_TYPES.map(get));
+  HC_TYPES.forEach((t, i) => { R[t] = all[i]; });
   const src = (r: any) => r.metadata?.dataOrigin || 'x';
+  const hr: { t: string; v: number }[] = [];
+  R.HeartRate.forEach((r: any) => (r.samples || []).forEach((x: any) => hr.push({ t: x.time, v: x.beatsPerMinute })));
+  const hrS = stats(hr.map(h => ({ day: dayOf(h.t), v: h.v })));
+  const B = sleepDays(R.SleepSession.map((r: any) => ({ start: r.startTime, end: r.endTime, src: src(r),
+    stages: (r.stages || []).map((g: any) => ({ start: g.startTime, end: g.endTime, stage: g.stage })) })), hr, [1, 7], [4], [5], [6], [3]);
+  // allenamenti
+  const ex: Record<string, { min: number; names: string[] }> = {};
+  R.ExerciseSession.forEach((r: any) => { const d = dayOf(r.startTime), o = (ex[d] = ex[d] || { min: 0, names: [] }); const m = mins(r.startTime, r.endTime); o.min += m; o.names.push(`${r.title || EX[r.exerciseType] || 'Allenamento'} ${Math.round(m)}′`); });
+  const exKcal = sumMax(R.ActiveCaloriesBurned.filter((r: any) => R.ExerciseSession.some((x: any) => r.startTime >= x.startTime && r.endTime <= x.endTime)).map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 })));
+  const skin: Record<string, number> = {};
+  R.SkinTemperature.forEach((r: any) => { const ds = (r.deltas || []).map((x: any) => x.delta?.inCelsius).filter((v: any) => v != null); if (ds.length) skin[dayOf(r.endTime)] = ds.reduce((a: number, b: number) => a + b, 0) / ds.length; });
+  const nut = (k: string, unit = 'inGrams') => sumMax(R.Nutrition.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: (r[k] && r[k][unit]) || 0 })));
+  const dayVal = (f: Record<string, { avg: number; min: number; max: number }>, k: 'avg' | 'min' | 'max') => Object.fromEntries(Object.entries(f).map(([d, v]) => [d, v[k]]));
   return merge({
-    steps: sumMax(steps.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.count }))),
-    sleepMin: sumMax(sleep.map((r: any) => ({ day: dayOf(r.endTime), src: src(r), v: (new Date(r.endTime).getTime() - new Date(r.startTime).getTime()) / 6e4 }))),
-    rhr: avg(rhr.map((r: any) => ({ day: dayOf(r.time), v: r.beatsPerMinute }))),
-    hrv: avg(hrv.map((r: any) => ({ day: dayOf(r.time), v: r.heartRateVariabilityMillis }))),
-    weight: last(weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
-    fat: last(fat.map((r: any) => ({ t: r.time, v: r.percentage }))),
-    water: last(water.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
-  } as any);
+    steps: sumMax(R.Steps.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.count }))),
+    distKm: sumMax(R.Distance.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: (r.distance?.inMeters || 0) / 1000 }))),
+    activeKcal: sumMax(R.ActiveCaloriesBurned.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 }))),
+    totalKcal: sumMax(R.TotalCaloriesBurned.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 }))),
+    floors: sumMax(R.FloorsClimbed.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.floors }))),
+    elevM: sumMax(R.ElevationGained.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.elevation?.inMeters || 0 }))),
+    exMin: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.min])),
+    workouts: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.names.join(', ')])),
+    exKcal,
+    rhr: avg(R.RestingHeartRate.map((r: any) => ({ day: dayOf(r.time), v: r.beatsPerMinute }))),
+    hrv: avg(R.HeartRateVariabilityRmssd.map((r: any) => ({ day: dayOf(r.time), v: r.heartRateVariabilityMillis }))),
+    hrAvg: dayVal(hrS, 'avg'), hrMin: dayVal(hrS, 'min'), hrMax: dayVal(hrS, 'max'),
+    spo2: avg(R.OxygenSaturation.map((r: any) => ({ day: dayOf(r.time), v: r.percentage }))),
+    resp: avg(R.RespiratoryRate.map((r: any) => ({ day: dayOf(r.time), v: r.rate }))),
+    bodyTemp: avg(R.BodyTemperature.map((r: any) => ({ day: dayOf(r.time), v: r.temperature?.inCelsius }))),
+    skinTemp: skin,
+    vo2max: last(R.Vo2Max.map((r: any) => ({ t: r.time, v: r.vo2MillilitersPerMinuteKilogram }))),
+    bpSys: avg(R.BloodPressure.map((r: any) => ({ day: dayOf(r.time), v: r.systolic?.inMillimetersOfMercury }))),
+    bpDia: avg(R.BloodPressure.map((r: any) => ({ day: dayOf(r.time), v: r.diastolic?.inMillimetersOfMercury }))),
+    glucose: avg(R.BloodGlucose.map((r: any) => ({ day: dayOf(r.time), v: r.level?.inMilligramsPerDeciliter }))),
+    weight: last(R.Weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
+    fat: last(R.BodyFat.map((r: any) => ({ t: r.time, v: r.percentage }))),
+    water: last(R.BodyWaterMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
+    lean: last(R.LeanBodyMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
+    bone: last(R.BoneMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
+    height: last(R.Height.map((r: any) => ({ t: r.time, v: r.height.inMeters * 100 }))),
+    bmr: last(R.BasalMetabolicRate.map((r: any) => ({ t: r.time, v: r.basalMetabolicRate?.inKilocaloriesPerDay }))),
+    hydrL: sumMax(R.Hydration.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.volume?.inLiters || 0 }))),
+    kcalIn: sumMax(R.Nutrition.map((r: any) => ({ day: dayOf(r.startTime), src: src(r), v: r.energy?.inKilocalories || 0 }))),
+    protIn: nut('protein'), carbIn: nut('totalCarbohydrate'), fatIn: nut('totalFat'),
+  }, B);
 }
 
 /* ---------- iOS: Apple Salute ---------- */
@@ -100,9 +196,30 @@ const HK = {
   steps: 'HKQuantityTypeIdentifierStepCount',
   rhr: 'HKQuantityTypeIdentifierRestingHeartRate',
   hrv: 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
+  hr: 'HKQuantityTypeIdentifierHeartRate',
   weight: 'HKQuantityTypeIdentifierBodyMass',
   fat: 'HKQuantityTypeIdentifierBodyFatPercentage',
+  lean: 'HKQuantityTypeIdentifierLeanBodyMass',
+  height: 'HKQuantityTypeIdentifierHeight',
+  dist: 'HKQuantityTypeIdentifierDistanceWalkingRunning',
+  active: 'HKQuantityTypeIdentifierActiveEnergyBurned',
+  basal: 'HKQuantityTypeIdentifierBasalEnergyBurned',
+  floors: 'HKQuantityTypeIdentifierFlightsClimbed',
+  spo2: 'HKQuantityTypeIdentifierOxygenSaturation',
+  resp: 'HKQuantityTypeIdentifierRespiratoryRate',
+  temp: 'HKQuantityTypeIdentifierBodyTemperature',
+  wrist: 'HKQuantityTypeIdentifierAppleSleepingWristTemperature',
+  vo2: 'HKQuantityTypeIdentifierVO2Max',
+  sys: 'HKQuantityTypeIdentifierBloodPressureSystolic',
+  dia: 'HKQuantityTypeIdentifierBloodPressureDiastolic',
+  glu: 'HKQuantityTypeIdentifierBloodGlucose',
+  water: 'HKQuantityTypeIdentifierDietaryWater',
+  kcalIn: 'HKQuantityTypeIdentifierDietaryEnergyConsumed',
+  prot: 'HKQuantityTypeIdentifierDietaryProtein',
+  carb: 'HKQuantityTypeIdentifierDietaryCarbohydrates',
+  fatIn: 'HKQuantityTypeIdentifierDietaryFatTotal',
   sleep: 'HKCategoryTypeIdentifierSleepAnalysis',
+  workout: 'HKWorkoutTypeIdentifier',
 } as const;
 
 async function hk() { return await import('@kingstinct/react-native-healthkit'); }
@@ -118,23 +235,46 @@ async function iosRead(): Promise<Day[]> {
   const K: any = await hk();
   const filter = { date: { startDate: new Date(Date.now() - DAYS * 864e5), endDate: new Date() } };
   const q = (id: string, unit: string) => K.queryQuantitySamples(id, { filter, limit: 0, unit }).catch(() => []);
-  const [steps, rhr, hrv, weight, fat, sleep] = await Promise.all([
-    q(HK.steps, 'count'), q(HK.rhr, 'count/min'), q(HK.hrv, 'ms'), q(HK.weight, 'kg'), q(HK.fat, '%'),
+  const [steps, rhr, hrv, hrq, weight, fat, lean, height, dist, active, basal, floors, spo2, resp, temp, wrist, vo2, sys, dia, glu, water, kcalIn, prot, carb, fatIn, sleep, wk] = await Promise.all([
+    q(HK.steps, 'count'), q(HK.rhr, 'count/min'), q(HK.hrv, 'ms'), q(HK.hr, 'count/min'), q(HK.weight, 'kg'), q(HK.fat, '%'), q(HK.lean, 'kg'), q(HK.height, 'cm'),
+    q(HK.dist, 'km'), q(HK.active, 'kcal'), q(HK.basal, 'kcal'), q(HK.floors, 'count'), q(HK.spo2, '%'), q(HK.resp, 'count/min'), q(HK.temp, 'degC'), q(HK.wrist, 'degC'),
+    q(HK.vo2, 'ml/(kg*min)'), q(HK.sys, 'mmHg'), q(HK.dia, 'mmHg'), q(HK.glu, 'mg/dL'), q(HK.water, 'L'), q(HK.kcalIn, 'kcal'), q(HK.prot, 'g'), q(HK.carb, 'g'), q(HK.fatIn, 'g'),
     K.queryCategorySamples(HK.sleep, { filter, limit: 0 }).catch(() => []),
+    (K.queryWorkoutSamples ? K.queryWorkoutSamples({ filter, limit: 0 }) : Promise.resolve([])).catch(() => []),
   ]);
   const src = (r: any) => r.sourceRevision?.source?.bundleIdentifier || 'x';
   const iso = (d: any) => new Date(d).toISOString();
-  // Sonno: valori 1 (asleep), 3 core, 4 deep, 5 REM. 0 = in letto, 2 = sveglio: esclusi.
-  const asleep = (sleep as any[]).filter(r => [1, 3, 4, 5].includes(Number(r.value)));
+  const pct = (v: number) => v * (v <= 1 ? 100 : 1);
+  const sumQ = (rows: any[], f = (v: number) => v) => sumMax(rows.map(r => ({ day: dayOf(r.startDate), src: src(r), v: f(r.quantity) })));
+  const avgQ = (rows: any[], f = (v: number) => v) => avg(rows.map(r => ({ day: dayOf(r.startDate), v: f(r.quantity) })));
+  const lastQ = (rows: any[], f = (v: number) => v) => last(rows.map(r => ({ t: iso(r.startDate), v: f(r.quantity) })));
+  // Sonno: 0 = a letto, 1 = sonno, 2 = sveglio, 3 = core (leggero), 4 = profondo, 5 = REM. Una "notte" per giorno di risveglio e sorgente.
+  const nights: Record<string, { start: string; end: string; src: string; stages: SleepSeg[] }> = {};
+  (sleep as any[]).forEach(r => { const k = dayOf(r.endDate) + '|' + src(r), s0 = iso(r.startDate), e0 = iso(r.endDate);
+    const n = (nights[k] = nights[k] || { start: s0, end: e0, src: src(r), stages: [] });
+    if (s0 < n.start) n.start = s0; if (e0 > n.end) n.end = e0;
+    if (Number(r.value) !== 0) n.stages.push({ start: s0, end: e0, stage: Number(r.value) }); });
+  const hr = (hrq as any[]).map(r => ({ t: iso(r.startDate), v: r.quantity }));
+  const hrS = stats(hr.map(h => ({ day: dayOf(h.t), v: h.v })));
+  const B = sleepDays(Object.values(nights), hr, [2], [3], [4], [5], []);
+  const ex: Record<string, { min: number; kcal: number; names: string[] }> = {};
+  (wk as any[]).forEach(w => { const d = dayOf(w.startDate), o = (ex[d] = ex[d] || { min: 0, kcal: 0, names: [] }), m = mins(w.startDate, w.endDate); o.min += m; o.kcal += w.totalEnergyBurned?.quantity || 0; o.names.push(`Allenamento ${Math.round(m)}′`); });
+  const tot: Record<string, number> = {}; const A = sumQ(active), Bs = sumQ(basal);
+  Object.keys({ ...A, ...Bs }).forEach(d => { tot[d] = (A[d] || 0) + (Bs[d] || 0); });
+  // temperatura del polso: come Oura, variazione rispetto alla media personale
+  const W = avgQ(wrist), wv = Object.values(W), wm = wv.length ? wv.reduce((a, b) => a + b, 0) / wv.length : 0;
+  const wristDelta = Object.fromEntries(Object.entries(W).map(([d, v]) => [d, v - wm]));
+  const dayVal = (k: 'avg' | 'min' | 'max') => Object.fromEntries(Object.entries(hrS).map(([d, v]) => [d, v[k]]));
   return merge({
-    steps: sumMax((steps as any[]).map(r => ({ day: dayOf(r.startDate), src: src(r), v: r.quantity }))),
-    sleepMin: sumMax(asleep.map(r => ({ day: dayOf(r.endDate), src: src(r), v: (new Date(r.endDate).getTime() - new Date(r.startDate).getTime()) / 6e4 }))),
-    rhr: avg((rhr as any[]).map(r => ({ day: dayOf(r.startDate), v: r.quantity }))),
-    hrv: avg((hrv as any[]).map(r => ({ day: dayOf(r.startDate), v: r.quantity }))),
-    weight: last((weight as any[]).map(r => ({ t: iso(r.startDate), v: r.quantity }))),
-    fat: last((fat as any[]).map(r => ({ t: iso(r.startDate), v: r.quantity * (r.quantity <= 1 ? 100 : 1) }))),
-    water: {},
-  } as any);
+    steps: sumQ(steps), distKm: sumQ(dist), activeKcal: A, totalKcal: tot, floors: sumQ(floors),
+    exMin: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.min])), exKcal: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.kcal])),
+    workouts: Object.fromEntries(Object.entries(ex).map(([d, o]) => [d, o.names.join(', ')])),
+    rhr: avgQ(rhr), hrv: avgQ(hrv), hrAvg: dayVal('avg'), hrMin: dayVal('min'), hrMax: dayVal('max'),
+    spo2: avgQ(spo2, pct), resp: avgQ(resp), bodyTemp: avgQ(temp), skinTemp: wristDelta, vo2max: lastQ(vo2),
+    bpSys: avgQ(sys), bpDia: avgQ(dia), glucose: avgQ(glu),
+    weight: lastQ(weight), fat: lastQ(fat, pct), lean: lastQ(lean), height: lastQ(height),
+    hydrL: sumQ(water), kcalIn: sumQ(kcalIn), protIn: sumQ(prot), carbIn: sumQ(carb), fatIn: sumQ(fatIn),
+  }, B);
 }
 
 export const source = Platform.OS === 'ios' ? 'Apple Salute' : 'Health Connect';
