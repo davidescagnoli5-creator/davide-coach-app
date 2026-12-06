@@ -25,12 +25,22 @@
   mic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>';
   form.insertBefore(mic, form.querySelector('button.btn'));
   const bar = document.createElement('div'); bar.className = 'cv-bar';
-  bar.innerHTML = `${tts ? `<button type="button" id="cvSp">🔊 Leggi le risposte ad alta voce</button>` : ''}<span class="cv-st" id="cvSt"></span>`;
+  bar.innerHTML = `<button type="button" id="cvAu"></button>${tts ? `<button type="button" id="cvSp">🔊 Leggi le risposte ad alta voce</button>` : ''}<span class="cv-st" id="cvSt"></span>`;
   form.parentNode.insertAdjacentElement('afterend', bar);
   const status = (t, err) => { const e = $('cvSt'); e.textContent = t || ''; e.classList.toggle('err', !!err); };
   const paintSp = () => { const b = $('cvSp'); if (b) { b.classList.toggle('on', speakOn); b.textContent = speakOn ? '🔊 Risposte lette ad alta voce: sì' : '🔈 Leggi le risposte ad alta voce'; } };
   if ($('cvSp')) $('cvSp').onclick = () => { speakOn = !speakOn; localStorage.setItem('cvSpeak', speakOn ? '1' : '0'); if (!speakOn) speechSynthesis.cancel(); paintSp(); };
   paintSp();
+  // Invio automatico dopo una pausa: scelta di ogni utente (localStorage + profiles.prefs.voice_auto). Predefinito: sì.
+  let autoSend = localStorage.getItem('cvAuto') !== '0';
+  const paintAu = () => { const b = $('cvAu'); b.classList.toggle('on', autoSend); b.textContent = autoSend ? '⏱ Invio automatico dopo una pausa: sì' : '✋ Invio solo con il tasto Invia'; b.title = autoSend ? 'Dopo qualche secondo di silenzio il messaggio parte da solo' : 'Il microfono ascolta finché lo tocchi di nuovo; poi puoi correggere il testo e premere Invia'; };
+  const setAuto = (v, remote) => {
+    autoSend = !!v; localStorage.setItem('cvAuto', autoSend ? '1' : '0'); paintAu();
+    const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { voice_auto: autoSend }); dc.prof.prefs = prefs; dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id).then(() => {}, () => {}); }
+  };
+  $('cvAu').onclick = () => setAuto(!autoSend, true);
+  addEventListener('dc-auth', () => { const p = window.DC && window.DC.prof; if (p && p.prefs && typeof p.prefs.voice_auto === 'boolean' && p.prefs.voice_auto !== autoSend) setAuto(p.prefs.voice_auto, false); });
+  paintAu();
 
   /* ---- sintesi vocale ---- */
   function voice() { const vs = speechSynthesis.getVoices(); return vs.find(v => /^it/i.test(v.lang) && /google|natural|neural|premium|enhanced/i.test(v.name)) || vs.find(v => /^it/i.test(v.lang)); }
@@ -97,7 +107,7 @@
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.text) throw new Error(j.error || 'trascrizione non riuscita');
       if (/audio non comprensibile/i.test(j.text)) { status('Non ho sentito bene, riprova parlando più vicino al telefono.', true); return; }
-      send(j.text);
+      if (autoSend) send(j.text); else { ta.value = (ta.value.trim() + ' ' + j.text).trim(); ta.dispatchEvent(new Event('input')); status('Testo pronto: correggilo se serve e premi Invia.'); ta.focus(); }
     } catch (e) { status('Vocale non trascritto: ' + (e.message || e), true); }
     finally { mic.disabled = false; ta.placeholder = ph; }
   }
@@ -107,18 +117,25 @@
   const post = m => window.ReactNativeWebView.postMessage(JSON.stringify(m));
   function paint() { if (!live) return; ta.value = (live.base + ' ' + live.done + ' ' + live.part).replace(/\s+/g, ' ').trim(); ta.scrollTop = ta.scrollHeight; ta.dispatchEvent(new Event('input')); }
   function arm() { // si ferma da solo dopo una pausa: 2,5 s se hai già parlato, 10 s se non hai detto niente
-    clearTimeout(live.idle); const said = (live.done + live.part).trim();
+    clearTimeout(live.idle); if (!autoSend) return; const said = (live.done + live.part).trim();
     live.idle = setTimeout(() => stopLive(), said ? 2500 : 10000);
   }
   function startLive() {
-    live = { base: ta.value.trim(), done: '', part: '', mode: nativeStt() ? 'native' : 'web', stopping: false };
-    mic.classList.add('rec'); status('Ti ascolto… parla pure, il testo compare qui sopra. Tocca il microfono per inviare.');
+    live = { base: ta.value.trim(), done: '', part: '', mode: nativeStt() ? 'native' : 'web', stopping: false, t0: Date.now() };
+    mic.classList.add('rec'); status(autoSend ? 'Ti ascolto… parla pure, il testo compare qui sopra. Tocca il microfono per inviare.' : 'Ti ascolto… tocca il microfono per fermare e correggere, oppure Invia per mandare subito.');
     if (live.mode === 'native') { post({ t: 'stt-start', lang: 'it-IT' }); arm(); return; }
     sr = new SR(); sr.lang = 'it-IT'; sr.interimResults = true; sr.continuous = true; sr.maxAlternatives = 1;
     sr.onresult = e => { if (!live) return; let d = '', p = ''; for (const r of e.results) { if (r.isFinal) d += r[0].transcript + ' '; else p += r[0].transcript; } live.done = d; live.part = p; paint(); arm(); };
     sr.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; live && (live.err = e.error === 'not-allowed' ? 'Microfono non consentito: controlla i permessi.' : 'Dettatura interrotta (' + e.error + ').'); };
-    sr.onend = endLive;
+    sr.onend = () => { if (live && !live.stopping && !autoSend && !live.err && Date.now() - live.t0 < 600000) return restart(); endLive(); };
     try { sr.start(); arm(); } catch (e) { endLive(); }
+  }
+  // senza invio automatico il riconoscimento del telefono si chiude da solo dopo un silenzio: riparto tenendo il testo
+  function restart() {
+    if (Date.now() - (live.rs || 0) < 800) return; live.rs = Date.now();
+    live.base = ta.value.trim(); live.done = ''; live.part = '';
+    if (live.mode === 'native') { post({ t: 'stt-start', lang: 'it-IT' }); return; }
+    try { sr.start(); } catch (e) { endLive(); }
   }
   function stopLive() {
     if (!live || live.stopping) return; live.stopping = true; clearTimeout(live.idle);
@@ -127,15 +144,21 @@
   function endLive() {
     if (!live) return; const l = live; live = null; sr = null; clearTimeout(l.idle); clearTimeout(l.fb); mic.classList.remove('rec');
     const said = (l.done + ' ' + l.part).trim(); const t = ta.value.trim();
+    if (said && t && !autoSend) { status('Testo pronto: correggilo se serve e premi Invia.'); ta.focus(); return; }
     if (said && t) send(t); else status(l.err || (said ? '' : 'Non ho sentito niente, riprova.'), !!l.err);
   }
   // eventi dal riconoscimento vocale del telefono (app Android)
   window.__nativeStt = m => {
     if (!live || live.mode !== 'native' || !m) return;
     if (m.ev === 'result') { if (m.final) { live.done += ' ' + m.text; live.part = ''; } else live.part = m.text; paint(); if (!live.stopping) arm(); }
-    else if (m.ev === 'error') { if (m.error !== 'no-speech' && m.error !== 'speech-timeout' && m.error !== 'aborted') live.err = m.error === 'not-allowed' ? 'Microfono non consentito: controlla i permessi dell\'app.' : 'Dettatura non riuscita (' + (m.message || m.error) + ').'; endLive(); }
-    else if (m.ev === 'end') endLive();
+    else if (m.ev === 'error') { if ((m.error === 'no-speech' || m.error === 'speech-timeout') && !live.stopping && !autoSend && Date.now() - live.t0 < 600000) return restart(); if (m.error !== 'no-speech' && m.error !== 'speech-timeout' && m.error !== 'aborted') live.err = m.error === 'not-allowed' ? 'Microfono non consentito: controlla i permessi dell\'app.' : 'Dettatura non riuscita (' + (m.message || m.error) + ').'; endLive(); }
+    else if (m.ev === 'end') { if (!live.stopping && !autoSend && !live.err && Date.now() - live.t0 < 600000) restart(); else endLive(); }
   };
+  // Invia mentre il microfono ascolta: chiudo la dettatura senza toccare il testo e il messaggio parte subito
+  form.addEventListener('submit', () => {
+    if (!live) return; const l = live; live = null; clearTimeout(l.idle); clearTimeout(l.fb); mic.classList.remove('rec'); status('');
+    if (l.mode === 'native') post({ t: 'stt-stop' }); else if (sr) { const r = sr; sr = null; r.onend = null; r.onresult = null; try { r.abort(); } catch (e) {} }
+  }, true);
   mic.onclick = () => {
     if (tts) speechSynthesis.cancel();
     if (live) return stopLive();

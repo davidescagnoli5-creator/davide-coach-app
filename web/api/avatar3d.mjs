@@ -4,7 +4,7 @@
 import { Client, handle_file } from '@gradio/client';
 import { SB, KEY, tokenOf, userOf, body } from './_sb.mjs';
 
-const SPACES = (process.env.AVATAR_SPACES || 'trellis-community/TRELLIS,microsoft/TRELLIS.2,frogleo/Image-to-3D,cpuai/TRELLIS-2').split(',').map(x => x.trim()).filter(Boolean);
+const SPACES = (process.env.AVATAR_SPACES || 'trellis-community/TRELLIS,microsoft/TRELLIS.2,frogleo/Image-to-3D').split(',').map(x => x.trim()).filter(Boolean);
 const HF = () => String(process.env.HF_TOKEN || '').trim() || undefined;
 
 async function connect(space = SPACES[0]) { return Client.connect(space, HF() ? { hf_token: HF() } : {}); }
@@ -24,7 +24,7 @@ export async function make(imgBlob, log = () => {}, space = SPACES[0]) {
   const app = await connect(space);
   const api = await app.view_api(); const eps = api.named_endpoints || {};
   const ks = Object.keys(eps);
-  const name = ks.find(k => /generate_and_extract_glb/.test(k)) || ks.find(k => /glb/.test(k)) || ks.find(k => /generate/.test(k));
+  const name = ks.find(k => /generate_and_extract_glb/.test(k)) || ks.find(k => /glb/.test(k)) || ks.find(k => /generate|gen_shape/.test(k));
   if (!name) throw new Error('il generatore ha cambiato interfaccia (' + Object.keys(eps).join(', ') + ')');
   if (eps['/start_session']) { try { await app.predict('/start_session', []); } catch (e) {} }
   let img = handle_file(imgBlob);

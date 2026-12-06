@@ -89,7 +89,7 @@
 
   // Avatar 3D gratuito. 1) Dal telefono/browser dell'utente verso gli Space pubblici su Hugging Face: ognuno usa la
   // quota GPU gratuita del proprio collegamento. 2) Se dal browser non va, ripiego sul server (api/avatar3d), che prova gli stessi Space.
-  const SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'frogleo/Image-to-3D', 'cpuai/TRELLIS-2'];
+  const SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'frogleo/Image-to-3D'];
   const SPACE = SPACES[0];
   function hfArgs(ep, img) {
     return (ep.parameters || []).map(p => {
@@ -102,7 +102,7 @@
   async function hfMake(space, blob, G) {
     const app = await G.Client.connect(space);
     const eps = (await app.view_api()).named_endpoints || {}; const ks = Object.keys(eps);
-    const name = ks.find(k => /generate_and_extract_glb/.test(k)) || ks.find(k => /glb/.test(k)) || ks.find(k => /generate/.test(k));
+    const name = ks.find(k => /generate_and_extract_glb/.test(k)) || ks.find(k => /glb/.test(k)) || ks.find(k => /generate|gen_shape/.test(k));
     if (!name) throw new Error('interfaccia cambiata');
     if (eps['/start_session']) { try { await app.predict('/start_session', []); } catch (e) {} }
     let img = G.handle_file(blob);
