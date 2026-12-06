@@ -4,7 +4,7 @@
 import { Client, handle_file } from '@gradio/client';
 import { SB, KEY, tokenOf, userOf, body } from './_sb.mjs';
 
-const SPACES = (process.env.AVATAR_SPACES || 'trellis-community/TRELLIS,JeffreyXiang/TRELLIS,stabilityai/TripoSR').split(',').map(x => x.trim()).filter(Boolean);
+const SPACES = (process.env.AVATAR_SPACES || 'trellis-community/TRELLIS,microsoft/TRELLIS.2,frogleo/Image-to-3D,cpuai/TRELLIS-2').split(',').map(x => x.trim()).filter(Boolean);
 const HF = () => String(process.env.HF_TOKEN || '').trim() || undefined;
 
 async function connect(space = SPACES[0]) { return Client.connect(space, HF() ? { hf_token: HF() } : {}); }

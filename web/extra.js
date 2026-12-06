@@ -89,7 +89,7 @@
 
   // Avatar 3D gratuito. 1) Dal telefono/browser dell'utente verso gli Space pubblici su Hugging Face: ognuno usa la
   // quota GPU gratuita del proprio collegamento. 2) Se dal browser non va, ripiego sul server (api/avatar3d), che prova gli stessi Space.
-  const SPACES = ['trellis-community/TRELLIS', 'JeffreyXiang/TRELLIS', 'stabilityai/TripoSR'];
+  const SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'frogleo/Image-to-3D', 'cpuai/TRELLIS-2'];
   const SPACE = SPACES[0];
   function hfArgs(ep, img) {
     return (ep.parameters || []).map(p => {
