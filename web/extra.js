@@ -85,25 +85,22 @@
     document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-prof]')) return; const av = a.querySelector('.av'); if (!av) return; av.dataset.prof = 1; av.style.cursor = 'pointer'; av.title = 'Il mio profilo'; av.onclick = openProfile; const t = a.querySelector('.t'); if (t) { t.style.cursor = 'pointer'; t.onclick = openProfile; } });
   }
 
-  // Avatar 3D gratuito: la foto va allo Space pubblico TRELLIS su Hugging Face, direttamente dal telefono (GPU gratuita a quota limitata).
+  // Avatar 3D gratuito: il server (api/avatar3d) manda la foto allo Space pubblico TRELLIS su Hugging Face e salva il .glb nel profilo.
   const SPACE = 'trellis-community/TRELLIS';
-  async function gen3D(file, say) {
-    say('Mi collego al generatore 3D gratuito…');
-    const G = await import('https://cdn.jsdelivr.net/npm/@gradio/client@1/+esm');
-    const app = await G.Client.connect(SPACE);
-    const api = await app.view_api(); const eps = api.named_endpoints || {};
-    const pn = p => String(p.parameter_name || p.label || '');
-    const args = (ep, img) => (eps[ep] && eps[ep].parameters || []).map(p => /multi/i.test(pn(p)) ? [] : /image/i.test(pn(p)) ? img : p.parameter_has_default ? p.parameter_default : null);
-    let img = G.handle_file(file);
-    if (eps['/preprocess_image']) { say('Ritaglio la figura dallo sfondo…'); const r = await app.predict('/preprocess_image', args('/preprocess_image', img)); if (r.data && r.data[0]) img = r.data[0]; }
-    if (!eps['/image_to_3d'] || !eps['/extract_glb']) throw new Error('il generatore ha cambiato interfaccia');
-    say('Creo il modello 3D: di solito 1-3 minuti, tieni aperta l\'app…');
-    await app.predict('/image_to_3d', args('/image_to_3d', img));
-    say('Preparo il file 3D…');
-    const r = await app.predict('/extract_glb', args('/extract_glb'));
-    const f = (r.data || []).find(x => x && /\.glb/i.test(String(x.url || x.path || x.orig_name || ''))) || (r.data || [])[0];
-    if (!f || !f.url) throw new Error('nessun file 3D ricevuto');
-    return await (await fetch(f.url)).arrayBuffer();
+  async function gen3D(blob, say) {
+    const { sb, me, prof } = dc(); const p = storePath('avatar.glb');
+    if (!p) throw new Error('collegati prima al tuo coach da Messaggi');
+    const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+    const { data } = await sb.auth.getSession();
+    say('Creo il modello 3D con la GPU gratuita: di solito 1-3 minuti, tieni aperta l\'app…');
+    const t0 = Date.now(); const tick = setInterval(() => say(`Creo il modello 3D… ${Math.round((Date.now() - t0) / 1000)} s (di solito 1-3 minuti, tieni aperta l'app)`), 1000);
+    try {
+      const r = await fetch('/api/avatar3d', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ image: b64, path: p, bucket: avBucket(prof) }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok || !j.path) throw new Error(j.error || (r.status === 504 ? 'il generatore ci ha messo troppo, riprova' : 'errore ' + r.status));
+      await q(sb.from('profiles').update({ glb_path: j.path }).eq('id', me.id)); prof.glb_path = j.path;
+      const u = await signed(avBucket(prof), j.path); const buf = await (await fetch(u)).arrayBuffer();
+      window.loadAvatarGLB && window.loadAvatarGLB(buf); localStorage.setItem('glbPath', j.path);
+    } finally { clearInterval(tick); }
   }
   async function saveGLB(buf) {
     const { sb, me, prof } = dc(); window.loadAvatarGLB && window.loadAvatarGLB(buf);
@@ -139,8 +136,8 @@
     };
     o.querySelector('#xGen').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-      try { const img = await resizeImg(f, 1024); const buf = await gen3D(new File([img], 'figura.jpg', { type: 'image/jpeg' }), t => s3(t)); const w = await saveGLB(buf); s3('Avatar 3D pronto. ' + (w || 'Lo trovi in Oggi, ruotabile con il dito.'), 'ok'); }
-      catch (x) { s3(`Generazione non riuscita (${x.message || x}). Il servizio gratuito a volte è pieno o ha finito la quota del giorno: riprova più tardi, oppure crealo a mano su huggingface.co/spaces/${SPACE} e carica qui il file .glb.`, 'err'); }
+      try { const img = await resizeImg(f, 1024); await gen3D(img, t => s3(t)); s3('Avatar 3D pronto: lo trovi in Oggi, ruotabile con il dito.', 'ok'); }
+      catch (x) { s3(`Generazione non riuscita: ${x.message || x}. In alternativa crealo a mano su huggingface.co/spaces/${SPACE} e carica qui il file .glb.`, 'err'); }
     };
     o.querySelector('#xGlb').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
