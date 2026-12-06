@@ -60,7 +60,8 @@ const ME=[['07:30','Colazione','Yogurt greco 0% 250 g, avena 60 g, mirtilli 100 
 S.m=S.m||{0:1,1:1};
 {const DEMO={kcal:2450,p:180,c:270,f:72,meals:ME.map(m=>({n:m[1],t:m[0],kcal:m[4],note:m[2]}))};
  const fill=P=>{const tot=P.meals.reduce((a,m)=>a+(+m.kcal||0),0)||1;return P.meals.map(m=>({...m,p:m.p??Math.round(P.p*m.kcal/tot),c:m.c??Math.round(P.c*m.kcal/tot),f:m.f??Math.round(P.f*m.kcal/tot)}))};
- let cur=+(S.rcM??2);const plan=()=>S.myPlan||DEMO;const ML=()=>fill(plan());
+ const eff=P=>{if(!P||!(P.nweeks>1)||!Array.isArray(P.weeks)||!window.PROG)return P;const k=PROG.weekIdx(P.start,P.nweeks),w=P.weeks[k];if(!w)return P;return{...P,p:w.p,c:w.c,f:w.f,kcal:w.kcal,meals:PROG.mealsForWeek(P,w),_wk:k,_brk:w.brk}};
+ let cur=+(S.rcM??2);const plan=()=>S.myPlan?eff(S.myPlan):DEMO;const ML=()=>fill(plan());
  const mk=()=>{const L=ML();if(cur>=L.length)cur=0;const P=plan();
   $('nConn').innerHTML=S.myPlan?`<div class="c ice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin-bottom:10px"><b>Collegato al tuo piano alimentare</b><span class="src">${P.kcal} kcal · ${P.p} P · ${P.c} C · ${P.f} F${S.myPlanAt?' · aggiornato '+new Date(S.myPlanAt).toLocaleDateString('it-IT'):''}</span><span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="chip" id="nUpd">Aggiorna</button><button type="button" class="chip" id="nOff">Scollega</button></span></div>`
    :`<div class="c" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin-bottom:10px"><button type="button" class="btn" id="nCon">Connetti al tuo Piano Alimentare</button><span class="src" style="flex:1;min-width:200px">Le kcal e i macro di ogni pasto del piano che ti ha preparato il coach diventano il target del ricettario: tutte le ricette si adattano da sole.</span></div>`;
@@ -75,9 +76,9 @@ S.m=S.m||{0:1,1:1};
   if(error){toast('Collegamento non riuscito: '+error.message);return}
   if(!data){toast('Il tuo coach non ha ancora caricato il piano alimentare. Appena lo fa, ricevi un messaggio in chat.');return}
   S.myPlan=data.plan;S.myPlanAt=data.updated_at;delete S.wantPlan;save();cur=0;mk();$('rcF').src=src();planView();toast('Piano collegato: le ricette ora seguono i tuoi pasti')}
- function planView(){const P=S.myPlan;$('nDemo').hidden=!!P;
+ function planView(){const P=S.myPlan?eff(S.myPlan):null;$('nDemo').hidden=!!P;
   if(!P){$('mac').innerHTML=MC.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">/ ${m[2]} ${m[3]}</span><div class="bar" style="margin-top:6px"><i style="width:${Math.round(m[1]/m[2]*100)}%"></i></div></div>`).join('');$('nTit').textContent='Piano alimentare, giorno di allenamento';$('nSub').textContent='2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.';meals();return}
-  const L=fill(P);$('nTit').textContent='Il tuo piano alimentare';$('nSub').textContent=`${P.kcal} kcal al giorno: ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. Spunta i pasti fatti.`;
+  const L=fill(P);$('nTit').textContent='Il tuo piano alimentare';$('nSub').textContent=`${P.nweeks>1?`Settimana ${P._wk+1} di ${P.nweeks}${P._brk?' (pausa: calorie piene)':''}. `:''}${P.kcal} kcal al giorno: ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. Spunta i pasti fatti.`;
   $('mac').innerHTML=[['Kcal',P.kcal,''],['Proteine',P.p,'g'],['Carboidrati',P.c,'g'],['Grassi',P.f,'g']].map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">${m[2]} al giorno</span></div>`).join('');
   $('meals').innerHTML=L.map((m,i)=>`<div class="row"><button class="chk ${S.m[i]?'on':''}" data-m="${i}" aria-label="Pasto fatto"></button><div style="width:56px;font-weight:700;white-space:nowrap">${esc(m.t||'')}</div><div class="grow"><b>${esc(m.n)}</b> <span class="src">${m.kcal} kcal · ${m.p} P · ${m.c} C · ${m.f} F</span>${m.note?`<div>${esc(m.note)}</div>`:''}<div><button type="button" class="chip" data-rc="${i}" style="margin-top:6px">Ricette per questo pasto</button></div></div></div>`).join('')}
  const show=n=>{$('nSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.n===n));$('nPiano').hidden=n!=='piano';$('nRic').hidden=n!=='ric';if(n==='ric'){mk();if(!$('rcF').getAttribute('src'))$('rcF').src=src()}};

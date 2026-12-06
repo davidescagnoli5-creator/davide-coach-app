@@ -68,6 +68,17 @@ body.tr-fsx .tabs{display:none!important}
 .tr-bx .tr-pr{background:var(--ice);border-radius:12px;padding:10px;font-size:14px;white-space:pre-wrap}
 .tr-bx .tr-ft{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 .tr-x{border:0;background:transparent;color:#c62828;font-size:20px;cursor:pointer}
+.tr-bx .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:end}
+.tr-bx .tr-row label{margin:0}
+.tr-bx label>input,.tr-bx label>select{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+.tr-wk input{display:inline-block!important}
+.tr-wk{overflow:auto;margin:8px 0;border:1px solid var(--line);border-radius:12px}
+.tr-wk table{border-collapse:collapse;font-size:12px;min-width:100%}
+.tr-wk th,.tr-wk td{padding:4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.tr-wk th.de{color:#b26a00}
+.tr-wk input{min-height:32px!important;padding:4px 6px!important;font-size:12px!important;width:112px}
+.tr-wk td.de input{background:#fff7e8}
+#tr .tr-wkb{display:inline-block;background:#e7f1fd;color:#1572e8;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:6px}
 @media(max-width:640px){.tr-bx .tr-it2{grid-template-columns:repeat(3,1fr)}.tr-bx .tr-2{grid-template-columns:1fr}}
 `;
 document.head.appendChild(st);
@@ -108,6 +119,7 @@ async function loadPro() {
     q(sb.from('workout_logs').select('*').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(100)),
     q(sb.from('exercise_notes').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(200))
   ]);
+  try { await PROG.load(true); } catch (x) {}
   if (!selClient && CL[0]) selClient = CL[0].id;
   if (selClient && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at'));
   else WK = [];
@@ -119,9 +131,9 @@ function draw() {
   const n = unseen();
   document.querySelectorAll('[data-k="allenamento"]').forEach(a => { let b = a.querySelector('.tr-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge tr-nb'; a.appendChild(b); } b.textContent = n; });
   box.innerHTML = `<h1>Allenamento</h1><p class="sub">Area coach: esercizi, schede dei clienti, allenamenti completati.</p>
-  <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['groups', 'Gruppi']].map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
+  <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['prog', 'Progressioni'], ['groups', 'Gruppi']].map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
   box.querySelector('.tr-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
-  ({ done: drawDone, plans: drawPlans, ex: drawEx, groups: drawGroups })[tab]();
+  ({ done: drawDone, plans: drawPlans, ex: drawEx, prog: drawProg, groups: drawGroups })[tab]();
 }
 
 /* ---- completati + domande ---- */
@@ -251,6 +263,18 @@ function exEditor(e) {
 /* ---- gruppi e sottogruppi ---- */
 const kids = pid => GR.filter(g => (g.parent_id || null) === (pid || null));
 const membersDeep = gid => { const ids = new Set(GM.filter(m => m.group_id === gid).map(m => m.client_id)); kids(gid).forEach(k => membersDeep(k.id).forEach(i => ids.add(i))); return [...ids]; };
+function drawProg() {
+  const L = PROG.list();
+  $('trBody').innerHTML = `<p class="note" style="margin-top:0">Le progressioni salvate qui le scegli quando crei una scheda, un piano alimentare o un protocollo di integrazione: le settimane si calcolano da sole e poi le ritocchi.</p>` + Object.keys(PROG.KINDS).map(k => `<h2 style="font-size:18px;margin:18px 0 8px">${PROG.KINDS[k]}</h2>
+    <div class="tr-list">${L.filter(p => p.kind === k).map(p => `<button type="button" class="tr-it" data-pg="${p.id}"><span class="tr-ic">📈</span><span class="grow"><b>${esc(p.name)}</b><small>${esc(PROG.describe(k, p.rule))}</small></span></button>`).join('') || '<p class="note">Nessuna progressione salvata.</p>'}</div>
+    <div class="tr-row"><button type="button" class="btn" data-pn="${k}">+ Nuova</button><select data-pp="${k}" style="max-width:340px;min-height:44px"><option value="">Parti da un modello…</option>${PROG.PRESETS[k].map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}</select></div>`).join('');
+  $('trBody').onclick = async e => {
+    const b = e.target.closest('[data-pg],[data-pn]'); if (!b) return;
+    if (b.dataset.pg) { const p = PROG.byId(b.dataset.pg); if (p) { await PROG.editor(p.kind, p); drawProg(); } return; }
+    await PROG.editor(b.dataset.pn, null); drawProg();
+  };
+  $('trBody').onchange = async e => { const s = e.target.closest('[data-pp]'); if (!s || s.value === '') return; const k = s.dataset.pp, ps = PROG.PRESETS[k][+s.value]; s.value = ''; await PROG.editor(k, { kind: k, name: ps.name, rule: JSON.parse(JSON.stringify(ps.rule)) }); drawProg(); };
+}
 function drawGroups() {
   const tree = pid => kids(pid).map(g => `<div style="margin:6px 0"><button type="button" class="tr-it" data-g="${g.id}"><span class="tr-ic">👥</span><span class="grow"><b>${esc(g.name)}</b><small>${membersDeep(g.id).length} clienti${kids(g.id).length ? ' · ' + kids(g.id).length + ' sottogruppi' : ''}</small></span></button>${kids(g.id).length ? `<div class="tr-tree">${tree(g.id)}</div>` : ''}</div>`).join('');
   $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Organizza i clienti in gruppi e sottogruppi (es. "Ricomposizione" → "Principianti"). Una scheda assegnata a un gruppo arriva a tutti i suoi clienti, sottogruppi compresi.</span><button type="button" class="btn" id="trGN">+ Nuovo gruppo</button></div>${tree(null) || '<p class="note">Nessun gruppo.</p>'}`;
@@ -289,31 +313,48 @@ function drawPlans() {
   const isG = selClient.startsWith('g:');
   $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
-  `<div class="tr-list">${WK.filter(w => !w.archived).map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">📋</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · ${(w.items || []).map(i => (exById(i.ex) || {}).name).filter(Boolean).slice(0, 3).map(esc).join(', ')}${(w.items || []).length > 3 ? '…' : ''}</small></span></button>`).join('') || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
+  `<div class="tr-list">${WK.filter(w => !w.archived).map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">📋</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${w.weeks > 1 ? ' · ' + w.weeks + ' settimane' : ''} · ${(w.items || []).map(i => (exById(i.ex) || {}).name).filter(Boolean).slice(0, 3).map(esc).join(', ')}${(w.items || []).length > 3 ? '…' : ''}</small></span></button>`).join('') || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
   $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
   $('trBody').onclick = e => { const b = e.target.closest('[data-w]'); if (b) wEditor(WK.find(w => w.id === +b.dataset.w)); };
 }
 function wEditor(w) {
   if (!EX.length) { toast('Prima crea o importa qualche esercizio'); tab = 'ex'; return draw(); }
-  const W = w ? JSON.parse(JSON.stringify(w)) : { name: '', note: '', items: [] };
+  const W = w ? JSON.parse(JSON.stringify(w)) : { name: '', note: '', items: [], weeks: 1, start_date: PROG.nextMonday() };
+  W.weeks = Math.max(1, +W.weeks || 1);
+  const progOpts = sel => `<option value="">Doppia (sale quando chiude le ripetizioni)</option>${PROG.list().filter(p => p.kind === 'exercise').map(p => `<option value="${p.id}" ${+sel === +p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option>`;
+  const calc = (i, keep) => { const rule = i.prog ? (PROG.byId(i.prog) || {}).rule : null; const fresh = PROG.applyEx(i, rule || {}, W.weeks); if (keep && Array.isArray(i.weeks)) { i.weeks = fresh.map((x, k) => i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x); } else i.weeks = fresh; };
+  const fmtC = x => `${x.sets}x${x.reps}${x.load !== '' && x.load != null ? ' @' + x.load : ''}${x.rpe !== '' && x.rpe != null ? ' R' + x.rpe : ''}`;
+  const parseC = v => { const m = String(v).match(/(\d+)\s*[x×]\s*([\d\-–]+)(?:\s*@\s*([\d.,]+))?(?:\s*R(?:PE)?\s*([\d.,]+))?/i); return m ? { sets: +m[1], reps: m[2], load: m[3] ? +m[3].replace(',', '.') : '', rpe: m[4] ? +m[4].replace(',', '.') : '' } : null; };
+  const grid = () => W.weeks < 2 || !W.items.length ? '' : `<label>Settimane <span class="note" style="font-weight:400">(serie x ripetizioni @kg R rpe: scrivi in una casella per cambiarla a mano)</span></label><div class="tr-wk"><table><tr><th>Esercizio</th>${[...Array(W.weeks).keys()].map(k => { const de = W.items.some(i => i.weeks && i.weeks[k] && i.weeks[k].deload); return `<th class="${de ? 'de' : ''}">Sett. ${k + 1}${de ? ' · scarico' : ''}</th>`; }).join('')}</tr>${W.items.map((i, r) => `<tr><td>${esc((exById(i.ex) || {}).name || '?')}</td>${(i.weeks || []).map((x, k) => `<td class="${x.deload ? 'de' : ''}"><input data-c="${r}:${k}" value="${esc(fmtC(x))}"></td>`).join('')}</tr>`).join('')}</table></div>`;
   const target = selClient;
   const o = overlay('');
   const bx = o.querySelector('.tr-bx');
   const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; return `<div class="tr-it2"><div class="w"><span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
     <label>Serie<input data-k="${k}" data-f="sets" value="${esc(i.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-k="${k}" data-f="reps" value="${esc(i.reps)}" placeholder="8-10"></label><label>Recupero (s)<input data-k="${k}" data-f="rest" value="${esc(i.rest)}" inputmode="numeric"></label><label>Carico (kg)<input data-k="${k}" data-f="load" value="${esc(i.load)}" inputmode="decimal"></label><label>RPE<input data-k="${k}" data-f="rpe" value="${esc(i.rpe)}" inputmode="decimal"></label><label>Progressione (+kg)<input data-k="${k}" data-f="step" value="${esc(i.step)}" inputmode="decimal" title="Quando tutte le serie arrivano al massimo delle ripetizioni, la volta dopo il carico sale di questo valore"></label>
-    <label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label></div>`; }).join('');
+    <label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label><label class="full">Progressione nelle settimane<select data-pk="${k}">${progOpts(i.prog)}</select></label></div>`; }).join('');
   const drawW = () => {
     bx.innerHTML = `<h2>${w ? 'Modifica scheda' : 'Nuova scheda'}${target.startsWith('g:') ? ' per il gruppo ' + esc((GR.find(g => 'g:' + g.id === target) || {}).name) : ' per ' + esc(clName(target))}</h2>
     <label>Nome</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
     <label>Nota generale</label><input type="text" id="wT" value="${esc(W.note)}" placeholder="es. riscaldamento 10 minuti di cyclette">
+    <div class="tr-row"><label style="flex:0 1 150px">Durata (settimane)<input id="wW" value="${W.weeks}" inputmode="numeric"></label><label style="flex:0 1 180px">Inizio<input type="date" id="wD0" value="${esc(W.start_date || '')}"></label><button type="button" class="chip" id="wWm">− settimana</button><button type="button" class="chip" id="wWp">+ settimana</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-wn="${n}">${n}</button>`).join('')}</div>
     <label>Esercizi</label>${it() || '<p class="note">Aggiungi il primo esercizio.</p>'}
+    ${grid()}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutte le settimane dalla progressione</button></div>' : ''}
     <div class="tr-row"><select id="wA" style="max-width:360px"><option value="">+ Aggiungi esercizio…</option>${EX.map(e => `<option value="${e.id}">${esc(e.name)}${e.muscle ? ' · ' + esc(e.muscle) : ''}</option>`).join('')}</select></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
     <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button><button type="button" class="chip" id="wC">Copia a un altro cliente</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
-    bx.querySelector('#wA').onchange = e => { const id = +e.target.value; if (!id) return; sync(); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '' }); drawW(); };
+    bx.querySelectorAll('[data-pk]').forEach(x => x.onchange = async () => { sync(); const i = W.items[+x.dataset.pk]; if (x.value === 'new') { const d = await PROG.editor('exercise', null); i.prog = d && d.id ? d.id : ''; } else i.prog = x.value; calc(i); drawW(); });
+    bx.querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.c.split(':').map(Number); const v = parseC(x.value); if (!v) { toast('Formato: 4x8-10 @80 R8'); return drawW(); } W.items[r].weeks[k] = { ...W.items[r].weeks[k], ...v, man: true }; });
+    const setW = nw => { sync(); nw = Math.max(1, Math.min(52, nw | 0)); W.weeks = nw; W.items.forEach(i => calc(i, true)); drawW(); };
+    bx.querySelector('#wW').onchange = e => setW(+e.target.value);
+    bx.querySelector('#wWp').onclick = () => setW(W.weeks + 1);
+    bx.querySelector('#wWm').onclick = () => setW(W.weeks - 1);
+    bx.querySelectorAll('[data-wn]').forEach(b => b.onclick = () => setW(+b.dataset.wn));
+    if (bx.querySelector('#wRc')) bx.querySelector('#wRc').onclick = () => { sync(); W.items.forEach(i => calc(i)); drawW(); };
+    bx.querySelector('#wA').onchange = e => { const id = +e.target.value; if (!id) return; sync(); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '' }); calc(W.items[W.items.length - 1]); drawW(); };
   };
-  const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; bx.querySelectorAll('[data-f]').forEach(x => { W.items[+x.dataset.k][x.dataset.f] = x.value; }); };
+  const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); };
+  W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
   drawW();
   o.addEventListener('click', async e => {
     const t = e.target;
@@ -322,12 +363,13 @@ function wEditor(w) {
     if (t.dataset.up) { sync(); const k = +t.dataset.up; if (k) [W.items[k - 1], W.items[k]] = [W.items[k], W.items[k - 1]]; return drawW(); }
     if (t.dataset.dn) { sync(); const k = +t.dataset.dn; if (k < W.items.length - 1) [W.items[k + 1], W.items[k]] = [W.items[k], W.items[k + 1]]; return drawW(); }
     if (t.id === 'wD') { if (!confirm('Eliminare la scheda?')) return; await q(sb.from('workouts').delete().eq('id', w.id)); WK = WK.filter(x => x.id !== w.id); o.remove(); drawPlans(); return; }
-    if (t.id === 'wC') { sync(); const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.filter(c => c.id !== target).map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); await q(sb.from('workouts').insert({ pro_id: me.id, client_id: c.id, name: W.name, note: W.note, items: clean(W.items) })); toast('Scheda copiata a ' + c.name); return; }
+    if (t.id === 'wC') { sync(); const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.filter(c => c.id !== target).map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); await q(sb.from('workouts').insert({ pro_id: me.id, client_id: c.id, name: W.name, note: W.note, items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null })); toast('Scheda copiata a ' + c.name); return; }
     if (t.id === 'wS') {
       sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
       t.disabled = true;
       try {
-        const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), updated_at: new Date().toISOString() };
+        W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
+        const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
         if (target.startsWith('g:')) {
           const ids = membersDeep(+target.slice(2)); if (!ids.length) throw new Error('il gruppo non ha clienti');
           await q(sb.from('workouts').insert(ids.map(client_id => ({ ...row, client_id }))));
@@ -339,7 +381,7 @@ function wEditor(w) {
     }
   });
 }
-const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(12, parseInt(i.sets) || 3)), reps: String(i.reps || '').trim() || '10', rest: parseInt(i.rest) || 0, load: i.load === '' ? '' : +String(i.load).replace(',', '.') || '', rpe: i.rpe === '' ? '' : +String(i.rpe).replace(',', '.') || '', step: +String(i.step).replace(',', '.') || 0, note: String(i.note || '').trim() }));
+const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(12, parseInt(i.sets) || 3)), reps: String(i.reps || '').trim() || '10', rest: parseInt(i.rest) || 0, load: i.load === '' ? '' : +String(i.load).replace(',', '.') || '', rpe: i.rpe === '' ? '' : +String(i.rpe).replace(',', '.') || '', step: +String(i.step).replace(',', '.') || 0, note: String(i.note || '').trim(), prog: i.prog ? +i.prog : null, weeks: Array.isArray(i.weeks) ? i.weeks.map(x => ({ sets: +x.sets || 1, reps: String(x.reps || ''), load: x.load === '' || x.load == null ? '' : +x.load, rpe: x.rpe === '' || x.rpe == null ? '' : +x.rpe, rest: x.rest === '' || x.rest == null ? '' : +x.rest, deload: !!x.deload, man: !!x.man })) : null }));
 
 /* ===================== CLIENTE ===================== */
 async function loadClient() {
@@ -350,9 +392,10 @@ async function loadClient() {
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
 }
-const draftKey = id => 'trDraft:' + me.id + ':' + id;
+const draftKey = id => { const w = WK.find(x => x.id === id); return 'trDraft:' + me.id + ':' + id + (w && w.weeks > 1 ? ':w' + wkOf(w) : ''); };
 const range = r => { const m = String(r).match(/(\d+)\s*[-–]\s*(\d+)/); if (m) return [+m[1], +m[2]]; const n = parseInt(r) || 0; return [n, n]; };
 function suggest(w, item) { // progressione doppia: tutte le serie al massimo delle ripetizioni → carico + step
+  if (item._prog) return { load: item.load, why: item._deload ? 'Settimana di scarico: carico più leggero, lascia margine.' : '' };
   const last = LOGS.find(l => l.workout_id === w.id && (l.data || []).some(x => +x.ex === +item.ex && !x.swapped));
   if (!last) return { load: item.load, why: '' };
   const x = last.data.find(x => +x.ex === +item.ex && !x.swapped); const sets = (x.sets || []).filter(s => s.done);
@@ -365,17 +408,23 @@ function drawClient() {
   if (openW) return drawSession();
   if (!prof.pro_id) { box.innerHTML = '<h1>Allenamento</h1><p class="sub">Collegati al tuo coach dalla sezione Messaggi per ricevere le schede.</p>'; return; }
   box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub">Le schede preparate dal tuo coach. Apri quella di oggi e registra serie e carichi: il coach lo vede appena chiudi.</p>
-  <div class="tr-list">${WK.map(w => { const last = LOGS.find(l => l.workout_id === w.id); return `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">🏋️</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${last ? ' · ultima volta ' + fmtD(last.done_at) : ' · mai fatta'}</small></span>${localStorage.getItem(draftKey(w.id)) ? '<span class="tag">in corso</span>' : ''}</button>`; }).join('') || '<p class="note">Il tuo coach non ti ha ancora assegnato schede.</p>'}</div>
+  <div class="tr-list">${WK.map(w => { const last = LOGS.find(l => l.workout_id === w.id); return `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">🏋️</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${w.weeks > 1 ? ` · settimana ${wkOf(w) + 1} di ${w.weeks}` : ''}${last ? ' · ultima volta ' + fmtD(last.done_at) : ' · mai fatta'}</small></span>${localStorage.getItem(draftKey(w.id)) ? '<span class="tag">in corso</span>' : ''}</button>`; }).join('') || '<p class="note">Il tuo coach non ti ha ancora assegnato schede.</p>'}</div>
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico</h2><div class="tr-list">${LOGS.slice(0, 15).map(l => `<div class="tr-it" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(l.name)}</b><small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span></div>`).join('')}</div>` : ''}`;
   box.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); drawSession(); scrollTo(0, 0); } };
 }
+const wkOf = w => PROG.weekIdx(w.start_date, w.weeks || 1);
+function effW(w) { // la scheda con i valori della settimana in corso
+  if (!w || !(w.weeks > 1)) return w;
+  const k = wkOf(w);
+  return { ...w, _wk: k, items: (w.items || []).map(i => { const x = i.weeks && i.weeks[k]; return x ? { ...i, sets: x.sets, reps: x.reps, load: x.load, rpe: x.rpe, rest: x.rest !== '' && x.rest != null ? x.rest : i.rest, _prog: !!i.prog, _deload: x.deload } : i; }) };
+}
 function drawSession() {
-  const w = openW;
+  const w = effW(openW);
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
   const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
-  box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
+  box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}${w.weeks > 1 ? `<span class="tr-wkb">Settimana ${w._wk + 1} di ${w.weeks}</span>` : ""}</h1>${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${it.rpe ? ' · RPE ' + it.rpe : ''}${it.load !== '' && it.load != null ? ' · ' + it.load + ' kg' : ''}</div>
@@ -403,7 +452,7 @@ function drawSession() {
       t.disabled = true;
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
-        const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
+        const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
         LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; toast('Allenamento completato: il coach lo vede adesso'); drawClient();
       } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
     }

@@ -245,7 +245,7 @@ function render(soft) {
     const solo = prof.role === 'client';
     body = `<div class="ch-wrap ${cur ? 'th' : ''} ${solo ? 'solo' : ''}" id="chW" style="${solo ? 'grid-template-columns:1fr' : ''}">
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
-      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chPlan" style="margin-left:auto" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
+      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chPlan" style="margin-left:auto" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         <div class="ch-ms" id="chMs">${msgsHtml()}</div>
         <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
@@ -260,6 +260,7 @@ function render(soft) {
   if ($('chMs')) { $('chMs').scrollTop = 1e9; $('chMs').onclick = msClick; hydrateFiles(); }
   if ($('chAi')) $('chAi').onclick = aiDraft;
   if ($('chPlan')) $('chPlan').onclick = planEditor;
+  if ($('chSupp')) $('chSupp').onclick = () => window.suppEditor && window.suppEditor(cur, (peers.find(p => p.id === cur) || {}).name);
   if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
   if ($('chS')) {
     const t = $('chT');
@@ -423,6 +424,14 @@ async function planEditor() {
   if (error) { alertBox(/meal_plans/.test(error.message) ? 'la tabella dei piani non è ancora attiva sul database.' : error.message); return; }
   let P = data ? JSON.parse(JSON.stringify(data.plan)) : PL_DEF();
   if (!data) plSplit(P);
+  if (window.PROG) { try { await PROG.load(); } catch (x) {} }
+  P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
+  const recalc = keep => { if (!window.PROG) return; const rule = P.prog ? (PROG.byId(P.prog) || {}).rule : {}; const fr = PROG.applyMeal(P, rule || {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
+  if (!Array.isArray(P.weeks) || P.weeks.length !== P.nweeks) recalc(true);
+  const wkHtml = () => !window.PROG ? '' : `<div style="border-top:1px solid var(--line);margin:12px 0;padding-top:12px"><b>Programma a settimane</b>
+      <div class="pl-g" style="margin-top:8px"><label>Durata (settimane)<input data-w="n" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" data-w="start" value="${esc(P.start || '')}"></label><label style="grid-column:span 2">Progressione<select data-w="prog"><option value="">Nessuna: stesse calorie ogni settimana</option>${PROG.list().filter(x => x.kind === 'meal').map(x => `<option value="${x.id}" ${+P.prog === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option></select></label></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button type="button" class="chip" data-a="wm">− settimana</button><button type="button" class="chip" data-a="wp">+ settimana</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-a="wn" data-n="${n}">${n} settimane</button>`).join('')}${P.nweeks > 1 ? '<button type="button" class="chip" data-a="wr">Ricalcola</button>' : ''}</div>
+      ${P.nweeks > 1 ? `<div style="overflow:auto"><table class="pl-wk" style="border-collapse:collapse;font-size:13px;width:100%"><tr><th style="text-align:left">Sett.</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.weeks.map((x, k) => `<tr style="${x.brk ? 'background:#fff7e8' : ''}"><td>${k + 1}${x.brk ? ' · pausa' : ''}</td><td>${x.kcal}</td>${['p', 'c', 'f'].map(m => `<td><input data-wc="${k}:${m}" value="${x[m]}" inputmode="numeric" style="width:70px;min-height:34px;padding:4px 6px"></td>`).join('')}</tr>`).join('')}</table></div><p class="note">I pasti di ogni settimana si adattano in proporzione. Il cliente vede in automatico la settimana in corso.</p>` : ''}</div>`;
   const ov = document.createElement('div'); ov.className = 'pl-ov'; document.body.appendChild(ov);
   const num = v => Math.max(0, Math.round(+v || 0));
   const draw = () => {
@@ -436,28 +445,35 @@ async function planEditor() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>Pasti</b><span style="display:flex;gap:8px"><button type="button" class="chip" data-a="split">Ripartisci macro sui pasti</button><button type="button" class="chip" data-a="add">+ Pasto</button></span></div>
       ${P.meals.map((m, i) => `<div class="pl-m"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n)}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}"></label><label>Kcal<input data-i="${i}" data-f="kcal" value="${m.kcal || 0}" inputmode="numeric"></label><label>P<input data-i="${i}" data-f="p" value="${m.p || 0}" inputmode="numeric"></label><label>C<input data-i="${i}" data-f="c" value="${m.c || 0}" inputmode="numeric"></label><label>F<input data-i="${i}" data-f="f" value="${m.f || 0}" inputmode="numeric"></label><button type="button" class="pl-x" data-a="del" data-i="${i}" aria-label="Togli pasto">×</button><textarea data-i="${i}" data-f="note" placeholder="Alimenti o indicazioni (facoltativo), es. yogurt greco 250 g, avena 60 g, frutti di bosco">${esc(m.note || '')}</textarea></div>`).join('')}
       <div class="pl-sum ${off ? 'bad' : ''}">Somma pasti: ${S.k} kcal · ${S.p} P · ${S.c} C · ${S.f} F ${off ? '(diversa dal totale della giornata: usa "Ripartisci macro sui pasti" o correggi a mano)' : '(torna con la giornata)'}</div>
+      ${wkHtml()}
       <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="plN" checked> Avvisa il cliente in chat</label>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn" data-a="save">Salva piano</button></div></div>`;
   };
   draw();
-  ov.addEventListener('change', e => { const t = e.target; if (t.dataset.k) { P[t.dataset.k] = num(t.value); draw(); } else if (t.dataset.f) { const m = P.meals[+t.dataset.i]; m[t.dataset.f] = ['n', 't', 'note'].includes(t.dataset.f) ? t.value : num(t.value); if (t.dataset.f !== 'note' && t.dataset.f !== 'n' && t.dataset.f !== 't') draw(); } });
+  ov.addEventListener('change', async e => { const t = e.target;
+    if (t.dataset.w) { if (t.dataset.w === 'n') { P.nweeks = Math.max(1, Math.min(52, num(t.value) || 1)); recalc(true); } else if (t.dataset.w === 'start') P.start = t.value; else { if (t.value === 'new') { const d = await PROG.editor('meal', null); P.prog = d && d.id ? d.id : ''; } else P.prog = t.value; recalc(); } return draw(); }
+    if (t.dataset.wc) { const [k, m] = t.dataset.wc.split(':'); const x = P.weeks[+k]; x[m] = num(t.value); x.kcal = x.p * 4 + x.c * 4 + x.f * 9; x.man = true; return draw(); }
+    if (t.dataset.k) { P[t.dataset.k] = num(t.value); recalc(true); draw(); } else if (t.dataset.f) { const m = P.meals[+t.dataset.i]; m[t.dataset.f] = ['n', 't', 'note'].includes(t.dataset.f) ? t.value : num(t.value); if (t.dataset.f !== 'note' && t.dataset.f !== 'n' && t.dataset.f !== 't') draw(); } });
   ov.addEventListener('click', async e => {
     if (e.target === ov) return ov.remove();
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a;
     if (a === 'close') return ov.remove();
     if (a === 'split') { plSplit(P); return draw(); }
+    if (a === 'wp' || a === 'wm' || a === 'wn') { P.nweeks = Math.max(1, Math.min(52, a === 'wn' ? +b.dataset.n : P.nweeks + (a === 'wp' ? 1 : -1))); recalc(true); return draw(); }
+    if (a === 'wr') { recalc(); return draw(); }
     if (a === 'add') { P.meals.push({ n: 'Pasto', t: '', kcal: 0, p: 0, c: 0, f: 0, note: '' }); return draw(); }
     if (a === 'del') { P.meals.splice(+b.dataset.i, 1); return draw(); }
     if (a === 'save') {
       ov.querySelectorAll('[data-f]').forEach(t => { const m = P.meals[+t.dataset.i]; if (m) m[t.dataset.f] = ['n', 't', 'note'].includes(t.dataset.f) ? t.value.trim() : num(t.value); });
       P.meals.forEach(m => { if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; });
       P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
+      if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
       b.disabled = true;
       const { error: er } = await sb.from('meal_plans').upsert({ client_id: cur, pro_id: me.id, plan: P, updated_at: new Date().toISOString() });
       if (er) { b.disabled = false; alertBox(er.message); return; }
       if ($('plN') && $('plN').checked) {
-        const body = `Ho aggiornato il tuo piano alimentare: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. In Nutrizione → Ricettario premi "Connetti al tuo Piano Alimentare" e le ricette si adattano a ogni pasto.`;
+        const body = `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. In Nutrizione → Ricettario premi "Connetti al tuo Piano Alimentare" e le ricette si adattano a ogni pasto.`;
         const { data: d2 } = await sb.from('messages').insert({ ...pair(), sender: me.id, body }).select().single();
         if (d2 && !msgs.find(x => x.id === d2.id)) { msgs.push(d2); const pe = peers.find(x => x.id === cur); if (pe) pe.last = d2; render(true); }
       }

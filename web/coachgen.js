@@ -96,7 +96,7 @@
       const client = await clientData(cur);
       const prev = kind !== 'auto' ? M.prev[kind] : (M.prev.last || null);
       const { data } = await sb.auth.getSession();
-      const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind, request: req, client, library: EX, prev, history: M.hist }) });
+      const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind, request: req, client, library: EX, prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
       M.hist.push(req);
@@ -106,26 +106,27 @@
     busy = false;
   }
 
+  const pName = id => { const p = id && window.PROG ? PROG.byId(id) : null; return p ? p.name : ''; };
   function result(j, cid) {
     const name = esc(clName(cid));
     let html = '';
     if (j.type === 'meal' && j.meal) {
       const P = j.meal;
-      html = `<div class="cg-card"><div class="cg-tot">${P.kcal} kcal · ${P.p} g proteine · ${P.c} g carboidrati · ${P.f} g grassi</div><table><tr><th>Pasto</th><th>Ora</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.meals.map(m => `<tr><td><b>${esc(m.n)}</b>${m.note ? `<br><small>${esc(m.note)}</small>` : ''}</td><td>${esc(m.t)}</td><td>${m.kcal}</td><td>${m.p}</td><td>${m.c}</td><td>${m.f}</td></tr>`).join('')}</table>
+      html = `<div class="cg-card">${P.nweeks > 1 ? `<div>Programma di ${P.nweeks} settimane${P.prog ? ' · progressione: ' + esc(pName(P.prog)) : ''}. Settimana 1:</div>` : ''}<div class="cg-tot">${P.kcal} kcal · ${P.p} g proteine · ${P.c} g carboidrati · ${P.f} g grassi</div><table><tr><th>Pasto</th><th>Ora</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.meals.map(m => `<tr><td><b>${esc(m.n)}</b>${m.note ? `<br><small>${esc(m.note)}</small>` : ''}</td><td>${esc(m.t)}</td><td>${m.kcal}</td><td>${m.p}</td><td>${m.c}</td><td>${m.f}</td></tr>`).join('')}</table>
         <div class="cg-act"><button type="button" class="btn" data-save="meal">Salva come piano alimentare di ${name}</button></div></div>`;
     } else if (j.type === 'workout' && j.workouts) {
-      html = `<div class="cg-card">${j.workouts.map(w => `<h4>${esc(w.name)}</h4>${w.note ? `<small>${esc(w.note)}</small>` : ''}<table><tr><th>Esercizio</th><th>Serie × rip.</th><th>Rec.</th><th>Kg</th><th>RPE</th></tr>${w.items.map(i => `<tr><td>${esc(i.ex ? exName(i.ex) : i.new.name)}${i.ex ? '' : '<span class="cg-new">nuovo</span>'}${i.note ? `<br><small>${esc(i.note)}</small>` : ''}</td><td>${i.sets} × ${esc(i.reps)}</td><td>${i.rest ? i.rest + ' s' : ''}</td><td>${i.load === '' ? '' : i.load}</td><td>${i.rpe === '' ? '' : i.rpe}</td></tr>`).join('')}</table>`).join('')}
+      html = `<div class="cg-card">${j.workouts.map(w => `<h4>${esc(w.name)}${w.weeks > 1 ? ` · ${w.weeks} settimane` : ''}</h4>${w.note ? `<small>${esc(w.note)}</small>` : ''}<table><tr><th>Esercizio</th><th>Serie × rip.</th><th>Rec.</th><th>Kg</th><th>RPE</th></tr>${w.items.map(i => `<tr><td>${esc(i.ex ? exName(i.ex) : i.new.name)}${i.ex ? '' : '<span class="cg-new">nuovo</span>'}${i.prog ? `<br><small>📈 ${esc(pName(i.prog))}</small>` : ''}${i.note ? `<br><small>${esc(i.note)}</small>` : ''}</td><td>${i.sets} × ${esc(i.reps)}</td><td>${i.rest ? i.rest + ' s' : ''}</td><td>${i.load === '' ? '' : i.load}</td><td>${i.rpe === '' ? '' : i.rpe}</td></tr>`).join('')}</table>`).join('')}
         <div class="cg-act"><button type="button" class="btn" data-save="workout">Assegna ${j.workouts.length > 1 ? 'le ' + j.workouts.length + ' schede' : 'la scheda'} a ${name}</button></div></div>`;
     } else if (j.type === 'supp' && j.supp) {
-      html = `<div class="cg-card"><table><tr><th>Integratore</th><th>Dose</th><th>Quando</th></tr>${j.supp.items.map(s => `<tr><td><b>${esc(s.name)}</b>${s.why ? `<br><small>${esc(s.why)}</small>` : ''}</td><td>${esc(s.dose)}</td><td>${esc(s.timing)}</td></tr>`).join('')}</table>${j.supp.note ? `<p>${esc(j.supp.note)}</p>` : ''}
-        <div class="cg-act"><button type="button" class="btn" data-save="supp">Invia il protocollo a ${name} in chat</button></div></div>`;
+      html = `<div class="cg-card">${j.supp.nweeks > 1 ? `<div>${j.supp.nweeks} settimane</div>` : ''}<table><tr><th>Integratore</th><th>Dose</th><th>Quando</th></tr>${j.supp.items.map(s => `<tr><td><b>${esc(s.name)}</b>${s.why ? `<br><small>${esc(s.why)}</small>` : ''}${s.prog ? `<br><small>📈 ${esc(pName(s.prog))}</small>` : ''}</td><td>${esc(s.dose)}</td><td>${esc(s.timing)}</td></tr>`).join('')}</table>${j.supp.note ? `<p>${esc(j.supp.note)}</p>` : ''}
+        <div class="cg-act"><button type="button" class="btn" data-save="supp">Salva come protocollo di ${name}</button></div></div>`;
     }
     if (j.attenzione) html += `<div class="cg-warn">${esc(j.attenzione)}</div>`;
     const d = bubble('a', html, j.type === 'text' ? j.text : (j.summary || 'Ecco la proposta.') + (j.type !== 'text' ? ' Per cambiare qualcosa scrivimelo qui sotto.' : ''));
     d.addEventListener('click', async e => {
       const b = e.target.closest('[data-save]'); if (!b) return;
       b.disabled = true; const t = b.textContent; b.textContent = 'Salvo…';
-      try { await save(b.dataset.save, j, cid); b.insertAdjacentHTML('afterend', `<div class="cg-ok">Fatto. ${b.dataset.save === 'meal' ? 'Il cliente lo vede in Nutrizione e lo collega al ricettario.' : b.dataset.save === 'workout' ? 'Le trovi in Allenamento › Schede, dove puoi ritoccarle.' : 'Messaggio inviato.'}</div>`); b.textContent = 'Salvato'; }
+      try { await save(b.dataset.save, j, cid); b.insertAdjacentHTML('afterend', `<div class="cg-ok">Fatto. ${b.dataset.save === 'meal' ? 'Il cliente lo vede in Nutrizione e lo collega al ricettario.' : b.dataset.save === 'workout' ? 'Le trovi in Allenamento › Schede, dove puoi ritoccarle.' : 'Il cliente lo vede in Integrazione; lo ritocchi da Messaggi › Integrazione.'}</div>`); b.textContent = 'Salvato'; }
       catch (x) { b.disabled = false; b.textContent = t; alert('Non salvato: ' + (x.message || x)); }
     });
   }
@@ -134,7 +135,9 @@
     const { sb, me } = dc();
     const chk = r => { if (r.error) throw r.error; return r.data; };
     if (type === 'meal') {
-      chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: j.meal, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
+      const plan = { ...j.meal };
+      if (plan.nweeks > 1 && window.PROG) { plan.start = PROG.nextMonday(); plan.weeks = PROG.applyMeal(plan, plan.prog ? (PROG.byId(plan.prog) || {}).rule : {}, plan.nweeks); } else { delete plan.nweeks; delete plan.prog; }
+      chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
       chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
     } else if (type === 'workout') {
       for (const w of j.workouts) {
@@ -146,14 +149,21 @@
             if (found) ex = found.id;
             else { const d = chk(await sb.from('exercises').insert({ pro_id: me.id, name: i.new.name, muscle: i.new.muscle, equipment: i.new.equipment }).select().single()); EX.push(d); ex = d.id; }
           }
-          items.push({ ex: +ex, sets: i.sets, reps: i.reps, rest: i.rest, load: i.load, rpe: i.rpe, step: i.step, note: i.note });
+          const it = { ex: +ex, sets: i.sets, reps: i.reps, rest: i.rest, load: i.load, rpe: i.rpe, step: i.step, note: i.note, prog: i.prog || null };
+          if (w.weeks > 1 && window.PROG) it.weeks = PROG.applyEx(it, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, w.weeks);
+          items.push(it);
         }
-        chk(await sb.from('workouts').insert({ pro_id: me.id, client_id: cid, name: w.name, note: w.note, items }));
+        chk(await sb.from('workouts').insert({ pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: w.weeks > 1 && window.PROG ? PROG.nextMonday() : null }));
       }
       chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato ${j.workouts.length > 1 ? j.workouts.length + ' nuove schede' : 'una nuova scheda'}: ${j.workouts.map(w => w.name).join(', ')}. Le trovi in Allenamento.` }));
     } else if (type === 'supp') {
-      const txt = 'Protocollo di integrazione:\n' + j.supp.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (j.supp.note ? '\n' + j.supp.note : '');
-      chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: txt.slice(0, 3900) }));
+      const P = JSON.parse(JSON.stringify(j.supp)); P.start = window.PROG ? PROG.nextMonday() : null;
+      if (window.PROG) P.items.forEach(i => { i.weeks = PROG.applySupp(i, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, P.nweeks || 1); });
+      const r = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+      if (r.error) { // tabella non ancora creata: il protocollo arriva comunque in chat
+        const txt = 'Protocollo di integrazione:\n' + P.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (P.note ? '\n' + P.note : '');
+        chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: txt.slice(0, 3900) }));
+      } else chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name).join(', ')}. Lo trovi nella sezione Integrazione.` }));
     }
   }
 
