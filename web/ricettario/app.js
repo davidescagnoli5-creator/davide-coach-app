@@ -35,31 +35,98 @@ function toast(msg, kind) {
 }
 
 /* ---------- MACRO: adattamento dosi ---------- */
-const GROUP = {
-  p: ['uova', 'pollo', 'tacchino', 'salmone', 'tonno', 'merluzzo', 'gamberi', 'manzo', 'yogurt greco', 'ricotta', 'feta', 'mozzarella', 'proteine in polvere'],
-  c: ['avena', 'pasta', 'riso', 'patate', 'pane', 'farina', 'farro', 'piadina', 'biscotti', 'banana', 'mele', 'frutti di bosco', 'miele', 'zucchero', 'marmellata', 'latte', 'ceci', 'lenticchie'],
-  f: ['olio evo', 'burro', "burro d'arachidi", 'mandorle', 'pistacchi', 'cocco', 'avocado', 'cioccolato fondente', 'mascarpone', 'guanciale', 'parmigiano', 'formaggio spalmabile']
+/* Valori per 100 g (p, c, f). ml trattati come g, 1 pz uovo = 55 g. */
+const NUT = {
+  uova: [12.5, 0.7, 10], pollo: [23, 0, 1.5], tacchino: [22, 0, 2], salmone: [20, 0, 13], tonno: [25, 0, 1], merluzzo: [17, 0, 0.7],
+  gamberi: [18, 0, 1], manzo: [21, 0, 8], guanciale: [15, 0, 50], ceci: [8, 20, 2.5], lenticchie: [9, 20, 0.5],
+  'yogurt greco': [10, 4, 0], ricotta: [11, 3.5, 10], latte: [3.3, 4.9, 1.6], parmigiano: [33, 0, 28], mozzarella: [19, 1, 17],
+  feta: [14, 1, 21], mascarpone: [5, 4, 44], 'formaggio spalmabile': [7, 4, 18], burro: [0.8, 0, 83],
+  avena: [13, 60, 7], pasta: [13, 72, 1.5], riso: [7, 78, 0.6], patate: [2, 17, 0.1], pane: [9, 45, 3], farina: [10, 73, 1],
+  farro: [15, 67, 2.5], piadina: [8, 50, 12], biscotti: [7, 70, 18],
+  zucchine: [1.3, 1.4, 0.1], pomodori: [1, 3.5, 0.2], spinaci: [3, 1, 0.4], melanzane: [1.1, 2.6, 0.4], zucca: [1.1, 3.5, 0.1],
+  funghi: [3, 1, 0.3], avocado: [2, 2, 15], broccoli: [3, 3, 0.4], rucola: [2.6, 2, 0.3], peperoni: [1, 4, 0.3],
+  banana: [1.1, 20, 0.3], mele: [0.3, 12, 0.1], 'frutti di bosco': [1, 8, 0.3], limone: [0.5, 2, 0],
+  "burro d'arachidi": [25, 15, 50], mandorle: [21, 5, 52], pistacchi: [20, 17, 46], cocco: [6, 7, 62], 'cioccolato fondente': [7, 35, 42],
+  cacao: [20, 12, 13], miele: [0.4, 80, 0], zucchero: [0, 100, 0], caffe: [0, 0, 0], marmellata: [0.5, 55, 0],
+  'proteine in polvere': [78, 6, 5], 'olio evo': [0, 0, 100], dispensa: [0, 0, 0]
 };
-const groupOf = k => GROUP.p.includes(k) ? 'p' : GROUP.c.includes(k) ? 'c' : GROUP.f.includes(k) ? 'f' : 'x';
-// Modello semplice: ogni macro viene per circa il 75% dal suo gruppo di ingredienti e per il resto dagli altri.
-function scaleFor(r) {
-  if (!ST.calc) return { s: { p: 1, c: 1, f: 1, x: 1 }, est: { kcal: r.kcal, ...r.macros }, exact: true };
-  const T = ST.target, M = r.macros;
-  const has = { p: false, c: false, f: false };
-  r.ingredients.forEach(i => { const g = groupOf(i.key); if (g !== 'x') has[g] = true; });
-  const t = { p: T.p / Math.max(M.p, 1), c: T.c / Math.max(M.c, 1), f: T.f / Math.max(M.f, 1) };
-  // inversa di [[.75,.125,.125],[.125,.75,.125],[.125,.125,.75]]
-  const a = 1.4, b = -0.2;
-  let s = { p: a * t.p + b * (t.c + t.f), c: a * t.c + b * (t.p + t.f), f: a * t.f + b * (t.p + t.c) };
-  ['p', 'c', 'f'].forEach(g => { if (!has[g]) s[g] = 1; s[g] = Math.min(3, Math.max(0.3, s[g])); });
-  const mix = (g, o1, o2) => 0.75 * s[g] + 0.125 * (s[o1] + s[o2]);
-  const est = { p: Math.round(M.p * mix('p', 'c', 'f')), c: Math.round(M.c * mix('c', 'p', 'f')), f: Math.round(M.f * mix('f', 'p', 'c')) };
-  est.kcal = Math.round(est.p * 4 + est.c * 4 + est.f * 9);
-  s.x = Math.min(1.5, Math.max(0.7, Math.sqrt(T.kcal / r.kcal)));
-  return { s, est, exact: false };
+const EGG_G = 55;
+const nutOf = i => {
+  const n = i.name.toLowerCase();
+  if (i.key === 'uova' && /albume|albumi/.test(n) && !/intero|intere|tuorl/.test(n)) return [11, 0.7, 0.2];
+  if (i.key === 'uova' && /tuorl/.test(n) && !/intero|intere/.test(n)) return [16, 0.5, 27];
+  if (/panna/.test(n)) return [2.3, 3.4, 35];
+  return NUT[i.key] || [0, 0, 0];
+};
+const gramsOf = i => i.unit === 'pz' ? i.qty * EGG_G : i.qty;
+// Ruolo nutrizionale prevalente: proteico se le proteine danno almeno il 30% delle kcal, altrimenti il macro che pesa di più; sotto 40 kcal/100 g è "base".
+const ROLE = { parmigiano: 'f', mozzarella: 'f', feta: 'f', guanciale: 'f', mascarpone: 'f', 'formaggio spalmabile': 'f', uova: 'p', ricotta: 'p', salmone: 'p', cacao: 'base', ceci: 'p', lenticchie: 'p' };
+function roleOf(i) {
+  const [p, c, f] = nutOf(i), k = p * 4 + c * 4 + f * 9;
+  if (i.key === 'uova' && /tuorl/i.test(i.name) && !/intero|intere/i.test(i.name)) return 'f';
+  if (/panna/i.test(i.name)) return 'f';
+  if (ROLE[i.key]) return ROLE[i.key];
+  if (k < 40) return 'base';
+  if (p * 4 >= 0.3 * k) return 'p';
+  return c * 4 >= f * 9 ? 'c' : 'f';
+}
+const CL = [0.35, 2.8];
+const clamp = (v, a = CL[0], b = CL[1]) => Math.min(b, Math.max(a, v));
+const sumMac = list => list.reduce((a, i) => { const [p, c, f] = nutOf(i), g = gramsOf(i) / 100; a.p += p * g; a.c += c * g; a.f += f * g; return a; }, { p: 0, c: 0, f: 0 });
+
+// Integrazione coerente: alimenti per coprire ciò che la ricetta non riesce a dare restando realistica.
+const INT = {
+  p: { dolce: [['yogurt greco', 'Yogurt greco 0%'], ['proteine in polvere', 'Proteine whey'], ['ricotta', 'Ricotta']], salato: [['uova', 'Albume d\'uovo'], ['yogurt greco', 'Yogurt greco 0%'], ['tonno', 'Tonno al naturale'], ['pollo', 'Petto di pollo']] },
+  c: { dolce: [['avena', 'Fiocchi d\'avena'], ['banana', 'Banana'], ['pane', 'Pane integrale'], ['miele', 'Miele']], salato: [['pane', 'Pane integrale'], ['patate', 'Patate'], ['riso', 'Riso (peso crudo)'], ['avena', 'Fiocchi d\'avena']] },
+  f: { dolce: [['mandorle', 'Mandorle'], ["burro d'arachidi", 'Burro d\'arachidi'], ['cioccolato fondente', 'Cioccolato fondente']], salato: [['olio evo', 'Olio EVO'], ['mandorle', 'Mandorle'], ['avocado', 'Avocado']] }
+};
+const pickInt = (m, taste) => { const L = INT[m][taste === 'dolce' ? 'dolce' : 'salato']; return L.find(x => inPantry(x[0])) || L[0]; };
+const r5 = q => Math.max(5, Math.round(q / 5) * 5);
+
+// Motore di ricalcolo per ruolo: un fattore per ruolo (p, c, f, base) con limite 0,35x-2,8x, affinato in più passaggi,
+// poi integrazione coerente per i macro che mancano. Tutto su 1 porzione.
+function scaleFor(r, target) {
+  const sv = r.servings || 1;
+  const base = r.ingredients.map(i => ({ ...i, qty: i.qty / sv, role: roleOf(i) }));
+  const M = r.macros, K = r.kcal;
+  const orig = sumMac(base);
+  const T = target || ST.target;
+  if (!ST.calc && !target) return { ings: base, est: { kcal: K, ...M }, add: [], s: { p: 1, c: 1, f: 1, base: 1 }, sv };
+  const has = { p: base.some(i => i.role === 'p'), c: base.some(i => i.role === 'c'), f: base.some(i => i.role === 'f') };
+  const s = { p: has.p ? clamp(T.p / Math.max(M.p, 1)) : 1, c: has.c ? clamp(T.c / Math.max(M.c, 1)) : 1, f: has.f ? clamp(T.f / Math.max(M.f, 1)) : 1, base: clamp(T.kcal / Math.max(K, 1), 0.6, 1.6) };
+  // stima calibrata: i macro dichiarati della ricetta corretti con il rapporto calcolato sugli ingredienti
+  const estOf = list => { const a = sumMac(list); const e = {}; ['p', 'c', 'f'].forEach(m => { e[m] = orig[m] >= 1 ? M[m] * a[m] / orig[m] : M[m] + (a[m] - orig[m]); }); return e; };
+  const apply = () => base.map(i => ({ ...i, qty: i.qty * s[i.role] }));
+  for (let it = 0; it < 8; it++) {
+    const e = estOf(apply());
+    ['p', 'c', 'f'].forEach(m => { if (has[m] && e[m] > 0.5) s[m] = clamp(s[m] * Math.pow(T[m] / e[m], 0.7)); });
+  }
+  const ings = apply();
+  const est = estOf(ings);
+  const add = [];
+  const tol = { p: 4, c: 6, f: 3 };
+  ['p', 'c', 'f'].forEach(m => {
+    const gap = T[m] - est[m];
+    if (gap <= tol[m]) return;
+    const [key, name] = pickInt(m, r.taste);
+    const n = key === 'uova' ? [11, 0.7, 0.2] : NUT[key];
+    const idx = { p: 0, c: 1, f: 2 }[m];
+    const g = r5(gap / n[idx] * 100);
+    add.push({ key, name, qty: g, unit: 'g', role: m, why: { p: 'proteine', c: 'carboidrati', f: 'grassi' }[m] });
+    est.p += n[0] * g / 100; est.c += n[1] * g / 100; est.f += n[2] * g / 100;
+  });
+  const E = { p: Math.round(est.p), c: Math.round(est.c), f: Math.round(est.f) };
+  E.kcal = Math.round(E.p * 4 + E.c * 4 + E.f * 9);
+  return { ings, est: E, add, s, sv };
+}
+// Grammature leggibili; le uova in pezzi diventano grammi + numero indicativo di uova.
+function qtyLabel(i) {
+  if (i.unit === 'pz') { const g = i.qty * EGG_G, n = i.qty; const nn = Math.round(n * 2) / 2; return `${Math.round(g / 5) * 5} g <span class="text-slate-400 font-normal">(≈${String(nn).replace('.', ',')} ${nn <= 1 ? 'uovo' : 'uova'})</span>`; }
+  const q = i.qty >= 20 ? Math.round(i.qty / 5) * 5 : i.qty >= 3 ? Math.round(i.qty) : Math.round(i.qty * 10) / 10;
+  return `${String(q).replace('.', ',')} ${esc(i.unit)}`;
 }
 const roundQ = q => q >= 20 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q));
-const scaledIngredients = (r, sc) => r.ingredients.map(i => ({ ...i, qty: roundQ(i.qty * sc.s[groupOf(i.key)]) }));
+const scaledIngredients = (r, sc) => sc.ings.map(i => ({ ...i, qty: i.unit === 'pz' ? Math.round(i.qty * 2) / 2 : roundQ(i.qty) })).concat(sc.add.map(a => ({ ...a, name: a.name + ' (integrazione)' })));
 
 function renderMacroLabels() {
   const T = ST.target;
@@ -185,6 +252,7 @@ function renderRecipes() {
 function card(r) {
   const sc = scaleFor(r), m = matchInfo(r), isFav = ST.favs.includes(r.id), E = sc.est;
   const pantryLine = ST.pantry.length ? (m.miss.length === 0 ? '<span class="text-emerald-700 font-bold">Hai tutto in dispensa</span>' : `<span class="text-amber-700">Manca: ${esc(m.miss.map(itemName).join(', '))}</span>`) : '';
+  const dosi = ST.calc ? sc.ings.filter(i => i.role !== 'base').sort((a, b) => gramsOf(b) - gramsOf(a)).slice(0, 3).map(i => `${esc(i.name.split(/[(,]/)[0].trim())} <b>${qtyLabel(i).replace(/<span[^>]*>.*<\/span>/, '').trim()}</b>`).join(' · ') : '';
   return `<article class="bg-white rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col">
     <button onclick="openRecipeModal('${r.id}')" class="text-left">
       <div class="h-28 bg-gradient-to-br ${r.gradient || 'from-emerald-500 to-emerald-800'} relative flex items-center justify-center text-5xl">${r.emoji || '🍽️'}
@@ -193,59 +261,98 @@ function card(r) {
       <div class="p-4 space-y-2"><p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">${MEAL[r.meal] || ''}${r.custom ? ' · Tua ricetta' : ''}</p>
         <h3 class="font-bold text-slate-900 leading-snug">${esc(r.title)}</h3>
         <div class="grid grid-cols-4 gap-1.5 text-center text-[11px]"><div class="bg-slate-50 rounded-xl py-1.5"><b class="block text-sm text-slate-900">${E.kcal}</b>kcal</div><div class="bg-emerald-50 rounded-xl py-1.5"><b class="block text-sm text-emerald-700">${E.p}g</b>P</div><div class="bg-amber-50 rounded-xl py-1.5"><b class="block text-sm text-amber-700">${E.c}g</b>C</div><div class="bg-rose-50 rounded-xl py-1.5"><b class="block text-sm text-rose-700">${E.f}g</b>F</div></div>
-        ${ST.calc ? `<p class="text-[10px] text-slate-400">Stima con dosi adattate. Originale: ${r.kcal} kcal · ${r.macros.p}P ${r.macros.c}C ${r.macros.f}F</p>` : ''}
+        ${dosi ? `<p class="text-[11px] text-slate-600 leading-snug">${dosi}</p>` : ''}
+        ${sc.add.length ? `<p class="text-[11px] leading-snug px-2 py-1.5 rounded-lg bg-sky-50 text-sky-800"><b>+ Integrazione:</b> ${sc.add.map(a => `${esc(a.name)} ${a.qty} g`).join(', ')}</p>` : ''}
+        ${ST.calc ? `<p class="text-[10px] text-slate-400">1 porzione adattata al tuo target. Originale: ${r.kcal} kcal · ${r.macros.p}P ${r.macros.c}C ${r.macros.f}F</p>` : ''}
         <p class="text-xs">${pantryLine}</p></div></button>
     <div class="mt-auto px-4 pb-4 flex items-center gap-2">
       <button onclick="openRecipeModal('${r.id}')" class="flex-1 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Apri ricetta</button>
       <button onclick="toggleFav('${r.id}')" class="p-2 rounded-xl border ${isFav ? 'bg-rose-50 border-rose-200 text-rose-600' : 'border-slate-200 text-slate-500'}" aria-label="Preferito"><i data-lucide="heart" class="w-4 h-4"></i></button>
     </div></article>`;
 }
-window.toggleFav = function (id) { ST.favs = ST.favs.includes(id) ? ST.favs.filter(x => x !== id) : ST.favs.concat(id); save(); renderRecipes(); if (!$('recipe-modal').classList.contains('hidden')) openRecipeModal(id); };
+window.toggleFav = function (id) { ST.favs = ST.favs.includes(id) ? ST.favs.filter(x => x !== id) : ST.favs.concat(id); save(); renderRecipes(); if (!$('recipe-modal').classList.contains('hidden')) openRecipeModal(id, true); };
 
 /* ---------- SCHEDA RICETTA ---------- */
 const DAYS = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
 const SLOTS = [['colazione', 'Colazione'], ['pranzo', 'Pranzo'], ['spuntino', 'Spuntino'], ['cena', 'Cena']];
 const slotFor = r => r.meal === 'colazione' ? 'colazione' : r.meal === 'snack' || r.meal === 'dessert' ? 'spuntino' : 'pranzo';
-window.openRecipeModal = function (id) {
+const MD = { id: null, mode: 'macro', n: 1, t: null };
+window.openRecipeModal = function (id, keep) {
   const r = byId(id); if (!r) return;
-  const sc = scaleFor(r), ings = scaledIngredients(r, sc), E = sc.est, isFav = ST.favs.includes(r.id);
+  if (!keep || MD.id !== id) { MD.id = id; MD.mode = ST.calc ? 'macro' : 'porzioni'; MD.n = 1; MD.t = { ...ST.target }; }
+  const isFav = ST.favs.includes(r.id);
+  let sc, E, ings, adds = [];
+  if (MD.mode === 'macro') {
+    const T = { ...MD.t, kcal: Math.round(MD.t.p * 4 + MD.t.c * 4 + MD.t.f * 9) };
+    sc = scaleFor(r, T); E = sc.est; ings = sc.ings; adds = sc.add;
+  } else {
+    const k = MD.n / (r.servings || 1);
+    ings = r.ingredients.map(i => ({ ...i, qty: i.qty * k })); const f = MD.n;
+    E = { kcal: Math.round(r.kcal * f), p: Math.round(r.macros.p * f), c: Math.round(r.macros.c * f), f: Math.round(r.macros.f * f) };
+  }
+  const dot = i => i.key === 'dispensa' ? '<span class="w-2.5 h-2.5 rounded-full bg-slate-200 shrink-0"></span>' : inPantry(i.key) ? '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" title="In dispensa"></span>' : '<span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" title="Da comprare"></span>';
   $('recipe-modal-content').innerHTML = `
   <div class="bg-gradient-to-br ${r.gradient || 'from-emerald-500 to-emerald-800'} p-6 text-white relative">
-    <button onclick="closeRecipeModal()" class="absolute top-4 right-4 p-2 rounded-xl bg-black/30" aria-label="Chiudi"><i data-lucide="x" class="w-5 h-5"></i></button>
+    <button onclick="closeRecipeModal()" class="absolute top-4 right-4 p-2 rounded-xl bg-black/30 no-print" aria-label="Chiudi"><i data-lucide="x" class="w-5 h-5"></i></button>
     <div class="text-5xl mb-2">${r.emoji || '🍽️'}</div>
     <p class="text-xs font-bold uppercase tracking-wide opacity-90">${MEAL[r.meal] || ''} · ${r.style === 'fit' ? 'Linea Fit' : 'Classica'} · ${r.time} min</p>
     <h2 class="text-2xl font-bold leading-tight mt-1 pr-10">${esc(r.title)}</h2>
     <div class="flex flex-wrap gap-1.5 mt-3">${(r.tags || []).map(t => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20">${TAG[t] || esc(t)}</span>`).join('')}</div>
   </div>
   <div class="p-6 space-y-6">
+    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 no-print">
+      <div class="flex gap-1 p-1 bg-white rounded-xl border border-slate-200 w-fit text-xs font-bold">
+        <button onclick="mdMode('macro')" class="px-3 py-2 rounded-lg ${MD.mode === 'macro' ? 'bg-emerald-600 text-white' : 'text-slate-600'}">Modula per macro</button>
+        <button onclick="mdMode('porzioni')" class="px-3 py-2 rounded-lg ${MD.mode === 'porzioni' ? 'bg-emerald-600 text-white' : 'text-slate-600'}">Per porzioni</button></div>
+      ${MD.mode === 'macro' ? `<div class="grid grid-cols-3 gap-2">
+        <label class="text-[11px] font-semibold text-slate-600">Proteine (g)<input id="md-p" type="number" min="0" value="${MD.t.p}" class="mt-1 w-full p-2 rounded-xl border border-slate-200 text-sm font-bold"></label>
+        <label class="text-[11px] font-semibold text-slate-600">Carboidrati (g)<input id="md-c" type="number" min="0" value="${MD.t.c}" class="mt-1 w-full p-2 rounded-xl border border-slate-200 text-sm font-bold"></label>
+        <label class="text-[11px] font-semibold text-slate-600">Grassi (g)<input id="md-f" type="number" min="0" value="${MD.t.f}" class="mt-1 w-full p-2 rounded-xl border border-slate-200 text-sm font-bold"></label></div>
+        <button onclick="mdRecalc()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold">Ricalcola grammi</button>`
+      : `<div class="flex items-center gap-3"><span class="text-sm font-semibold text-slate-700">Porzioni</span>
+        <button onclick="mdServ(-1)" class="w-10 h-10 rounded-xl border border-slate-200 bg-white text-lg font-bold" aria-label="Meno">−</button>
+        <b class="text-lg w-8 text-center">${MD.n}</b>
+        <button onclick="mdServ(1)" class="w-10 h-10 rounded-xl border border-slate-200 bg-white text-lg font-bold" aria-label="Più">+</button>
+        <span class="text-xs text-slate-500">dosi originali${r.servings > 1 ? ` (ricetta da ${r.servings})` : ''}</span></div>`}
+    </div>
     <div class="grid grid-cols-4 gap-2 text-center text-xs"><div class="bg-slate-50 rounded-2xl py-3"><b class="block text-lg">${E.kcal}</b>kcal</div><div class="bg-emerald-50 rounded-2xl py-3"><b class="block text-lg text-emerald-700">${E.p}g</b>proteine</div><div class="bg-amber-50 rounded-2xl py-3"><b class="block text-lg text-amber-700">${E.c}g</b>carboidrati</div><div class="bg-rose-50 rounded-2xl py-3"><b class="block text-lg text-rose-700">${E.f}g</b>grassi</div></div>
-    ${ST.calc ? `<p class="text-xs text-slate-500 -mt-3">Dosi adattate al tuo target di ${ST.target.kcal} kcal (stima). Ricetta originale: ${r.kcal} kcal, ${r.macros.p}g P, ${r.macros.c}g C, ${r.macros.f}g F.</p>` : ''}
-    <div><h3 class="font-bold text-slate-900 mb-2">Ingredienti</h3><ul class="divide-y divide-slate-100">${ings.map(i => `<li class="flex items-center justify-between gap-3 py-2 text-sm"><span class="flex items-center gap-2">${i.key !== 'dispensa' ? (inPantry(i.key) ? '<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>' : '<i data-lucide="circle" class="w-4 h-4 text-slate-300 shrink-0"></i>') : '<span class="w-4"></span>'}${esc(i.name)}</span><b class="whitespace-nowrap">${i.qty} ${esc(i.unit)}</b></li>`).join('')}</ul></div>
+    ${MD.mode === 'macro' ? `<p class="text-xs text-slate-500 -mt-3">1 porzione. Ricetta originale: ${r.kcal} kcal, ${r.macros.p}g P, ${r.macros.c}g C, ${r.macros.f}g F. Le dosi cambiano per ruolo (proteine, carboidrati, grassi) entro limiti realistici.</p>` : ''}
+    <div><h3 class="font-bold text-slate-900 mb-2">Ingredienti</h3><ul class="divide-y divide-slate-100">${ings.map(i => `<li class="flex items-center justify-between gap-3 py-2 text-sm"><span class="flex items-center gap-2.5">${dot(i)}${esc(i.name)}</span><b class="whitespace-nowrap">${qtyLabel(i)}</b></li>`).join('')}</ul>
+      <p class="text-[11px] text-slate-500 mt-2 flex gap-3"><span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>in dispensa</span><span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>da comprare</span></p></div>
+    ${adds.length ? `<div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sm"><b class="block text-sky-900 mb-1">Integrazione coerente</b><p class="text-sky-900/80 mb-2">La ricetta da sola non arriva al tuo target senza dosi irrealistiche. Aggiungi accanto al piatto:</p><ul class="space-y-1">${adds.map(a => `<li class="flex justify-between gap-2"><span class="flex items-center gap-2">${dot(a)}${esc(a.name)} <span class="text-sky-700/70 text-xs">per i ${a.why}</span></span><b>${a.qty} g</b></li>`).join('')}</ul></div>` : ''}
     <div><h3 class="font-bold text-slate-900 mb-2">Procedimento</h3><ol class="space-y-2">${r.steps.map((s, n) => `<li class="flex gap-3 text-sm"><span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">${n + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></div>
-    ${r.swapNote ? `<div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm"><b class="block text-amber-800 mb-1">Cambia versione</b>${esc(r.swapNote)}</div>` : ''}
-    ${r.airfryerNote ? `<div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sm"><b class="block text-sky-800 mb-1">Friggitrice ad aria</b>${esc(r.airfryerNote)}</div>` : ''}
-    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-      <b class="text-sm text-slate-900">Aggiungi al menu della settimana</b>
+    ${r.swapNote ? `<div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm"><b class="block text-amber-800 mb-1">Consiglio di sostituzione (Fit ⇄ Classica)</b>${esc(r.swapNote)}</div>` : ''}
+    ${r.airfryerNote ? `<div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-sm"><b class="block text-sky-800 mb-1">Opzione friggitrice ad aria</b>${esc(r.airfryerNote)}</div>` : ''}
+    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 no-print">
+      <b class="text-sm text-slate-900">Aggiungi al piano settimanale</b>
       <div class="flex flex-wrap gap-2"><select id="m-day" class="flex-1 min-w-[120px] p-2.5 rounded-xl border border-slate-200 bg-white text-sm">${DAYS.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select>
       <select id="m-slot" class="flex-1 min-w-[120px] p-2.5 rounded-xl border border-slate-200 bg-white text-sm">${SLOTS.map(s => `<option value="${s[0]}" ${s[0] === slotFor(r) ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>
       <button onclick="addToPlan('${r.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">Aggiungi</button></div>
     </div>
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2 no-print">
       <button onclick="toggleFav('${r.id}')" class="px-4 py-2.5 rounded-xl border text-sm font-bold ${isFav ? 'bg-rose-50 border-rose-200 text-rose-600' : 'border-slate-200 text-slate-700'}">${isFav ? 'Nei preferiti' : 'Aggiungi ai preferiti'}</button>
-      <button onclick="missingToShop('${r.id}')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">Ingredienti mancanti in lista spesa</button>
+      <button onclick="missingToShop('${r.id}')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">Aggiungi mancanti alla lista spesa</button>
+      <button onclick="printRecipe()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">Stampa ricetta</button>
       ${r.custom ? `<button onclick="deleteCustom('${r.id}')" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-sm font-bold">Elimina ricetta</button>` : ''}
     </div>
   </div>`;
+  MD.view = { ings, adds };
   $('recipe-modal').classList.remove('hidden'); icons();
 };
+window.mdMode = m => { MD.mode = m; openRecipeModal(MD.id, true); };
+window.mdServ = d => { MD.n = Math.max(1, Math.min(20, MD.n + d)); openRecipeModal(MD.id, true); };
+window.mdRecalc = () => { const v = id => Math.max(0, parseFloat($(id).value) || 0); MD.t = { p: v('md-p'), c: v('md-c'), f: v('md-f') }; openRecipeModal(MD.id, true); toast('Grammi ricalcolati'); };
+window.printRecipe = () => { document.body.classList.add('print-recipe'); window.print(); setTimeout(() => document.body.classList.remove('print-recipe'), 500); };
 window.closeRecipeModal = () => $('recipe-modal').classList.add('hidden');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeRecipeModal(); window.closeNewRecipeModal && closeNewRecipeModal(); } });
 $('recipe-modal').addEventListener('click', e => { if (e.target.id === 'recipe-modal') closeRecipeModal(); });
 window.addToPlan = function (id) {
   const d = $('m-day').value, s = $('m-slot').value; ST.plan[d] = ST.plan[d] || {}; ST.plan[d][s] = id; save(); renderPlanner(); renderShopping();
   toast(`Aggiunta: ${DAYS[d]}, ${SLOTS.find(x => x[0] === s)[1].toLowerCase()}`);
 };
 window.missingToShop = function (id) {
-  const r = byId(id), sc = scaleFor(r), add = scaledIngredients(r, sc).filter(i => i.key !== 'dispensa' && !inPantry(i.key));
+  const r = byId(id), sc = scaleFor(r), src = (MD.id === id && MD.view) ? MD.view.ings.concat(MD.view.adds) : scaledIngredients(r, sc);
+  const add = src.filter(i => i.key !== 'dispensa' && !inPantry(i.key)).map(i => ({ ...i, qty: i.unit === 'pz' ? Math.round(i.qty * 2) / 2 : roundQ(i.qty) }));
   if (!add.length) { toast('Hai già tutto in dispensa'); return; }
   add.forEach(i => ST.shop.extra.push({ id: 'x' + Date.now() + Math.random().toString(36).slice(2, 6), name: i.name, qty: i.qty, unit: i.unit }));
   save(); renderShopping(); toast(`${add.length} ingredienti aggiunti alla lista`);
@@ -407,9 +514,9 @@ function shoppingItems() {
   const agg = {};
   Object.values(ST.plan).forEach(day => Object.values(day).forEach(id => {
     const r = byId(id); if (!r) return; const sc = scaleFor(r);
-    scaledIngredients(r, sc).forEach(i => { if (i.key === 'dispensa' || inPantry(i.key)) return; const k = i.name.toLowerCase() + '|' + i.unit; (agg[k] = agg[k] || { id: 'p:' + k, name: i.name, qty: 0, unit: i.unit }).qty += i.qty; });
+    scaledIngredients(r, sc).forEach(i => { if (i.key === 'dispensa' || inPantry(i.key)) return; const g = i.unit === 'pz' ? i.qty * EGG_G : i.qty, u = i.unit === 'ml' ? 'ml' : 'g'; const k = i.key + '|' + u; (agg[k] = agg[k] || { id: 'p:' + k, name: itemName(i.key), qty: 0, unit: u }).qty += g; });
   }));
-  return Object.values(agg).sort((a, b) => a.name.localeCompare(b.name)).concat(ST.shop.extra);
+  Object.values(agg).forEach(a => { a.qty = roundQ(a.qty); }); return Object.values(agg).sort((a, b) => a.name.localeCompare(b.name)).concat(ST.shop.extra);
 }
 function renderShopping() {
   const L = shoppingItems(), open = L.filter(i => !ST.shop.checked[i.id]).length;

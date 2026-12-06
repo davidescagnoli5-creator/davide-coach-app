@@ -216,6 +216,7 @@
                     'Affonda al centro dell\'impasto i 2 quadretti di cioccolato fondente.',
                     'Cuoci in microonde alla massima potenza (750-800W) per 90-110 secondi, oppure in Friggitrice ad Aria a 180°C per 9 minuti.'
                 ],
+                airfryerNote: 'Nella tazza adatta (ceramica bassa) cuoci a 160°C per 6-7 minuti: il centro resta morbido.',
                 swapNote: 'Versione Classica: usa 25g di burro fuso e 25g di zucchero per un tortino da ristorante.'
             },
             {
@@ -301,6 +302,7 @@
                     'Incorpora la farina, la cannella, il lievito e infine le gocce di cioccolato fondente.',
                     'Versa in uno stampo da plumcake foderato con carta forno e cuoci a 180°C per 30-35 minuti (perfetto per 6 colazioni della settimana!).'
                 ],
+                airfryerNote: 'In stampo da plumcake piccolo a 150°C per 30-35 minuti, coperto con carta forno negli ultimi 10.',
                 swapNote: 'Versione Classica: aggiungi 80g di burro morbido e 80g di zucchero di canna.'
             },
             {
@@ -356,6 +358,7 @@
                     'Forma 6-8 dischetti su una teglia con carta forno.',
                     'Cuoci in forno a 180°C per 15 minuti (o in Friggitrice ad Aria a 175°C per 10 minuti).'
                 ],
+                airfryerNote: 'Disponi i biscotti su carta forno forata e cuoci a 160°C per 8-9 minuti.',
                 swapNote: 'Aggiungi uvetta o gocce di cioccolato fondente per renderli ancora più golosi.'
             },
             {
@@ -411,6 +414,7 @@
                     'Imbevi le fette di pane su entrambi i lati e rosolale in padella antiaderente ben calda finché sono dorate.',
                     'Impiatta con un ciuffo di yogurt greco e i frutti di bosco.'
                 ],
+                airfryerNote: 'Passa le fette nell\'uovo e cuocile a 180°C per 6 minuti, girandole a metà.',
                 swapNote: 'Versione Classica: rosola il pane in 15g di burro e completa con sciroppo d\'acero.'
             },
 
@@ -471,6 +475,7 @@
                     'Monta le uova con lo zucchero, unisci il cioccolato fuso tiepido e infine la farina setacciata.',
                     'Versa in 2 pirottini imburrati e infarinati e cuoci in forno statico già caldo a 200°C per 11-12 minuti esatti.'
                 ],
+                airfryerNote: 'Pirottini in alluminio a 180°C per 8 minuti: fuori cotto, cuore fondente.',
                 swapNote: 'Versione Fit: vedi la Mug Cake Proteica al Cioccolato senza burro (330 kcal).'
             },
             {
@@ -726,6 +731,7 @@
                     'Spennella il filetto di merluzzo con succo di limone e premi sopra la panatura aromatica.',
                     'Cuoci in forno a 190°C per 15 minuti oppure in Friggitrice ad Aria a 185°C per 11 minuti.'
                 ],
+                airfryerNote: 'Merluzzo in crosta a 190°C per 10-12 minuti, nessun olio aggiunto oltre a quello della panatura.',
                 swapNote: 'Se non hai i pistacchi, puoi usare mandorle tritate o noci con erbe aromatiche.'
             },
             {
@@ -781,6 +787,7 @@
                     'Forma un burger racchiudendo al centro i dadini di mozzarella.',
                     'Cuoci in padella antiaderente con coperchio per 5 minuti per lato, o in Friggitrice ad Aria a 190°C per 10 minuti.'
                 ],
+                airfryerNote: 'Burger a 190°C per 10 minuti, girandoli a metà; il formaggio va dentro all\'ultimo minuto.',
                 swapNote: 'Versione Classica: servi dentro un bun tostato con patate al forno.'
             },
             // ================= SALATI FIT (completati da Claude: il file originale si interrompeva qui) =================
@@ -861,6 +868,7 @@
                     'Cuoci in forno ventilato a 200°C per 18 minuti girandole a metà, oppure in friggitrice ad aria a 190°C per 12 minuti.',
                     'Servi con yogurt greco, limone ed erba cipollina (senza yogurt la ricetta resta senza lattosio).'
                 ],
+                airfryerNote: 'Polpette spennellate con 1 cucchiaino d\'olio, 190°C per 12 minuti, scuotendo il cestello a metà.',
                 swapNote: 'Versione Classica: friggi le polpette in olio di semi e servile con maionese (+230 kcal).'
             },
             {
@@ -879,6 +887,7 @@
                     'Aggiungi il salmone sulla stessa teglia con fettine di limone e aneto.',
                     'Cuoci altri 12 minuti finché il salmone si sfalda facilmente.'
                 ],
+                airfryerNote: 'Salmone e patate dolci a cubetti a 190°C per 15 minuti, broccoli negli ultimi 6.',
                 swapNote: 'Versione Classica: patate classiche al rosmarino con 15g di olio e salsa olandese (+210 kcal).'
             },
             {
@@ -1053,6 +1062,7 @@
                     'Friggi nel burro chiarificato 4 minuti per lato a fuoco medio.',
                     'Scola su carta, sala e servi con insalata e limone.'
                 ],
+                airfryerNote: 'Cotoletta spruzzata d\'olio a 200°C per 10-12 minuti: risparmi circa 120 kcal rispetto alla frittura.',
                 swapNote: 'Versione Fit: fesa di tacchino, panatura con fiocchi d\'avena e cottura in friggitrice ad aria a 200°C per 10 minuti (-300 kcal).'
             },
             {
@@ -1146,6 +1156,7 @@
                     'Cuoci l\'hamburger su piastra rovente 3-4 minuti per lato, aggiungi il cheddar nell\'ultimo minuto.',
                     'Tosta il bun e componi con insalata, pomodoro e cipolla.'
                 ],
+                airfryerNote: 'Patatine a bastoncino con 5 g d\'olio, 200°C per 18-20 minuti, scuotendo due volte.',
                 swapNote: 'Versione Fit: burger di manzo magro 5%, pane integrale, cheddar light e patate in friggitrice senza olio (-330 kcal).'
             },
             {
