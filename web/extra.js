@@ -87,27 +87,62 @@
     if (isPro()) document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-myai]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.myai = 1; b.title = 'La mia AI'; b.setAttribute('aria-label', 'La mia AI'); b.textContent = '🤖'; b.onclick = openAI; a.insertBefore(b, a.querySelector('button,a.lk')); });
   }
 
-  // Avatar 3D gratuito: il server (api/avatar3d) manda la foto allo Space pubblico TRELLIS su Hugging Face e salva il .glb nel profilo.
-  const SPACE = 'trellis-community/TRELLIS';
+  // Avatar 3D gratuito. 1) Dal telefono/browser dell'utente verso gli Space pubblici su Hugging Face: ognuno usa la
+  // quota GPU gratuita del proprio collegamento. 2) Se dal browser non va, ripiego sul server (api/avatar3d), che prova gli stessi Space.
+  const SPACES = ['trellis-community/TRELLIS', 'JeffreyXiang/TRELLIS', 'stabilityai/TripoSR'];
+  const SPACE = SPACES[0];
+  function hfArgs(ep, img) {
+    return (ep.parameters || []).map(p => {
+      const c = String(p.component || '').toLowerCase(), n = String(p.parameter_name || p.label || '').toLowerCase();
+      if (c === 'image') return img; if (c === 'gallery') return []; if (c === 'state') return false;
+      if (n === 'seed') return Math.floor(Math.random() * 100000);
+      return p.parameter_has_default ? p.parameter_default : null;
+    });
+  }
+  async function hfMake(space, blob, G) {
+    const app = await G.Client.connect(space);
+    const eps = (await app.view_api()).named_endpoints || {}; const ks = Object.keys(eps);
+    const name = ks.find(k => /generate_and_extract_glb/.test(k)) || ks.find(k => /glb/.test(k)) || ks.find(k => /generate/.test(k));
+    if (!name) throw new Error('interfaccia cambiata');
+    if (eps['/start_session']) { try { await app.predict('/start_session', []); } catch (e) {} }
+    let img = G.handle_file(blob);
+    const pre = ks.find(k => /preprocess/.test(k));
+    if (pre) { const r = await app.predict(pre, hfArgs(eps[pre], img)); if (r.data && r.data[0]) img = r.data[0]; }
+    const r = await app.predict(name, hfArgs(eps[name], img));
+    const files = (r.data || []).flat().filter(x => x && typeof x === 'object');
+    const f = files.find(x => /\.glb($|\?)/i.test(String(x.url || x.path || x.orig_name || '')));
+    if (!f || !f.url) throw new Error('nessun file 3D ricevuto');
+    const g = await fetch(f.url); if (!g.ok) throw new Error('download non riuscito (' + g.status + ')');
+    return g.arrayBuffer();
+  }
+  const errTxt = e => String((e && (e.message || e.error || e.title)) || e || '');
   async function gen3D(blob, say) {
     const { sb, me, prof } = dc(); const p = storePath('avatar.glb');
     if (!p) throw new Error('collegati prima al tuo coach da Messaggi');
-    const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
-    const { data } = await sb.auth.getSession();
-    say('Creo il modello 3D con la GPU gratuita: di solito 1-3 minuti, tieni aperta l\'app…');
-    const t0 = Date.now(); const tick = setInterval(() => say(`Creo il modello 3D… ${Math.round((Date.now() - t0) / 1000)} s (di solito 1-3 minuti, tieni aperta l'app)`), 1000);
+    const t0 = Date.now(); let fase = 'Creo il modello 3D con la GPU gratuita';
+    const tick = setInterval(() => say(`${fase}… ${Math.round((Date.now() - t0) / 1000)} s (di solito 1-3 minuti, tieni aperta l'app)`), 1000);
+    const errs = [];
     try {
+      let G = null; try { G = await import('/gradio.js'); } catch (e) { errs.push('libreria: ' + errTxt(e)); }
+      if (G) for (const sp of SPACES) {
+        try { const buf = await hfMake(sp, blob, G); fase = 'Salvo il modello'; const m = await saveGLB(buf); if (m) throw new Error(m); return; }
+        catch (e) { errs.push(sp.split('/')[0] + ': ' + errTxt(e).slice(0, 120)); console.warn('avatar', sp, e); fase = 'Provo un altro generatore'; }
+      }
+      fase = 'Provo dal server';
+      const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+      const { data } = await sb.auth.getSession();
       const r = await fetch('/api/avatar3d', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ image: b64, path: p, bucket: avBucket(prof) }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok || !j.path) throw new Error(j.error || (r.status === 504 ? 'il generatore ci ha messo troppo, riprova' : 'errore ' + r.status));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.path) { errs.push('server: ' + (j.error || (r.status === 504 ? 'tempo scaduto' : 'errore ' + r.status))); throw new Error(errs.some(x => /quota|GPU|exceeded/i.test(x)) ? 'i generatori gratuiti sono al limite in questo momento, riprova tra un po\'' : errs.join(' · ')); }
       await q(sb.from('profiles').update({ glb_path: j.path }).eq('id', me.id)); prof.glb_path = j.path;
       const u = await signed(avBucket(prof), j.path); const buf = await (await fetch(u)).arrayBuffer();
       window.loadAvatarGLB && window.loadAvatarGLB(buf); localStorage.setItem('glbPath', j.path);
-    } finally { clearInterval(tick); }
+    } finally { clearInterval(tick); if (errs.length) console.warn('avatar3d tentativi:', errs); }
   }
   async function saveGLB(buf) {
     const { sb, me, prof } = dc(); window.loadAvatarGLB && window.loadAvatarGLB(buf);
     const p = storePath('avatar.glb'); if (!p) return 'Salvato su questo dispositivo (collegati a un coach per averlo su tutti i dispositivi).';
-    const up = await sb.storage.from(avBucket(prof)).upload(p, new Blob([buf], { type: 'model/gltf-binary' }), { contentType: 'model/gltf-binary' });
+    const up = await sb.storage.from(avBucket(prof)).upload(p, new Blob([buf], { type: 'model/gltf-binary' }), { contentType: 'model/gltf-binary', upsert: true });
     if (up.error) throw up.error;
     await q(sb.from('profiles').update({ glb_path: p }).eq('id', me.id)); prof.glb_path = p; localStorage.setItem('glbPath', p); return '';
   }
