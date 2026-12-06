@@ -6,7 +6,7 @@ function norm(p) {
   let kcal = num(n['energy-kcal_100g']); if (kcal == null && n.energy_100g != null) kcal = num(n.energy_100g / 4.184);
   return {
     code: p.code || p._id || '', name: (p.product_name_it || p.product_name || p.generic_name_it || p.generic_name || '').trim(),
-    brand: String(p.brands || '').split(',')[0].trim(), kcal, p: num(n.proteins_100g), c: num(n.carbohydrates_100g), f: num(n.fat_100g),
+    brand: String(p.brands || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim(), kcal, p: num(n.proteins_100g), c: num(n.carbohydrates_100g), f: num(n.fat_100g),
     fiber: num(n.fiber_100g), sugar: num(n.sugars_100g), salt: num(n.salt_100g),
     serving: num(p.serving_quantity), img: p.image_front_small_url || p.image_small_url || ''
   };
