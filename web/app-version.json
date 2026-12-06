@@ -1,1 +1,1 @@
-{ "android": 4, "apk": "https://github.com/davidescagnoli5-creator/davide-coach-app/releases/download/android/DavideCoach.apk", "note": "Dettatura dal vivo nel Coach AI: il testo compare mentre parli." }
+{"android": 5, "apk": "https://github.com/davidescagnoli5-creator/davide-coach-app/releases/download/android/DavideCoach.apk", "note": "Dati salute completi: fasi del sonno, sonno effettivo e tempo a letto, FC, HRV, SpO2, temperatura, allenamenti. Dopo l'aggiornamento tocca Collega in Dispositivi per dare i nuovi permessi."}
