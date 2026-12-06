@@ -190,15 +190,16 @@ table.cl td.n{text-align:right;white-space:nowrap}
 </section>
 
 <section class="view" id="v-nutrizione">
-  <span class="demo">Dati di esempio</span>
+  <span class="demo" id="nDemo">Dati di esempio</span>
   <div class="nseg" id="nSeg" role="tablist"><button type="button" data-n="piano" class="on">Piano di oggi</button><button type="button" data-n="ric">Ricettario</button></div>
   <div id="nPiano">
-  <h1>Piano alimentare, giorno di allenamento</h1>
-  <p class="sub">2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.</p>
+  <h1 id="nTit">Piano alimentare, giorno di allenamento</h1>
+  <p class="sub" id="nSub">2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.</p>
   <div class="c ice" style="margin-bottom:16px"><div class="mac" id="mac"></div></div>
   <div class="c" id="meals"></div>
   </div>
   <div id="nRic" hidden>
+  <div id="nConn"></div>
   <p class="sub" style="margin:0 0 8px">Ricette con le dosi ricalcolate sul pasto che scegli qui sotto.</p>
   <div id="nMeal" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
   <iframe id="rcF" title="Ricettario" style="width:100%;height:calc(100vh - 230px);min-height:520px;border:1px solid var(--line);border-radius:16px;background:#fff;display:block"></iframe>

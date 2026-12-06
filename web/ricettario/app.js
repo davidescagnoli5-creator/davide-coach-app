@@ -558,8 +558,10 @@ if (EMBED) {
   if (k) {
     const p = +Q.get('p'), c = +Q.get('c'), f = +Q.get('f'), lab = Q.get('lab') || 'Dal tuo piano';
     const box = document.querySelector('[onclick^="setMacroPreset(350"]').parentElement;
-    box.insertAdjacentHTML('afterbegin', `<button onclick="setMacroPreset(${k}, ${p}, ${c}, ${f})" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-500 text-slate-950 border border-emerald-300 transition-all">🎯 ${esc(lab)} (${k} kcal)</button>`);
-    if (!ST.targetSet) { ST.target = { kcal: k, p, c, f }; ST.targetSet = 1; save(); }
+    let plan = []; try { plan = JSON.parse(Q.get('plan') || '[]'); } catch (e) {}
+    if (!Array.isArray(plan) || !plan.length) plan = [{ n: lab, kcal: k, p, c, f }];
+    box.insertAdjacentHTML('afterbegin', plan.map(m => `<button onclick="setMacroPreset(${+m.kcal}, ${+m.p}, ${+m.c}, ${+m.f})" class="px-2.5 py-1 rounded-xl text-[11px] font-bold ${+m.kcal === k && m.n === lab ? 'bg-emerald-500 text-white border-emerald-400' : 'bg-emerald-950/40 text-emerald-100 border-emerald-400/40'} border transition-all">🎯 ${esc(m.n)} (${+m.kcal} kcal)</button>`).join(''));
+    ST.target = { kcal: k, p, c, f }; ST.calc = true; save();
   }
 }
 

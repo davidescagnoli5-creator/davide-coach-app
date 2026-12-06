@@ -71,6 +71,19 @@ st.textContent = `
 .ch-del{border:0;background:transparent;color:inherit;opacity:.55;cursor:pointer;font-size:11px;padding:0 0 0 6px;text-decoration:underline}
 .ch-del:hover{opacity:1}
 .ch-ai{border:1.5px solid #1572e8;color:#1572e8;background:#fff;border-radius:99px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-left:auto}
+.ch-hd{flex-wrap:wrap}
+.pl-ov{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px}
+.pl-bx{background:var(--bg,#fff);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.pl-bx h2{margin:0 0 4px}
+.pl-g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.pl-g label,.pl-m label{font-size:12px;font-weight:700;display:block}
+.pl-g input,.pl-m input,.pl-m textarea{width:100%;margin-top:3px;padding:8px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:14px}
+.pl-m{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:1.4fr .8fr repeat(4,.8fr) 32px;gap:6px;align-items:end}
+.pl-m textarea{grid-column:1/-1;min-height:38px;resize:vertical}
+.pl-x{border:0;background:transparent;font-size:20px;cursor:pointer;color:#c62828;padding-bottom:6px}
+.pl-sum{font-size:13px;padding:8px 10px;border-radius:10px;background:var(--ice);margin:6px 0 12px}
+.pl-sum.bad{background:#fdecea;color:#8a1c1c}
+@media(max-width:640px){.pl-g{grid-template-columns:1fr 1fr}.pl-m{grid-template-columns:1fr 1fr 1fr}.pl-m .pl-x{grid-column:3}}
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
 @media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px)}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
 `;
@@ -94,11 +107,12 @@ async function init() {
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
-  if (!me) return authView();
+  if (!me) { window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); return authView(); }
   let p = null;
   for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', me.id).maybeSingle(); p = r.data; if (!p) await new Promise(r => setTimeout(r, 600)); }
   if (!p) { root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
   prof = p;
+  window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth'));
   if (prof.role === 'client' && !prof.pro_id && coachCode()) { try { await sb.rpc('join_coach', { code_in: coachCode() }); const r = await sb.from('profiles').select('*').eq('id', me.id).single(); prof = r.data; } catch (e) {} }
   await loadPeers();
   subscribe();
@@ -228,7 +242,7 @@ function render(soft) {
     const solo = prof.role === 'client';
     body = `<div class="ch-wrap ${cur ? 'th' : ''} ${solo ? 'solo' : ''}" id="chW" style="${solo ? 'grid-template-columns:1fr' : ''}">
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
-      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
+      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chPlan" style="margin-left:auto" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         <div class="ch-ms" id="chMs">${msgsHtml()}</div>
         <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button class="btn" id="chSend">Invia</button></form>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
@@ -242,6 +256,7 @@ function render(soft) {
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
   if ($('chMs')) { $('chMs').scrollTop = 1e9; $('chMs').onclick = msClick; }
   if ($('chAi')) $('chAi').onclick = aiDraft;
+  if ($('chPlan')) $('chPlan').onclick = planEditor;
   if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
   if ($('chS')) {
     const t = $('chT');
@@ -387,6 +402,64 @@ async function finishRec() {
   render(true);
   transcribe(data);
 }
+
+/* ---- piano alimentare (lato professionista) ---- */
+const PL_DEF = () => ({ kcal: 2200, p: 160, c: 240, f: 65, meals: [
+  { n: 'Colazione', t: '07:30', kcal: 480, note: '' }, { n: 'Spuntino', t: '10:30', kcal: 220, note: '' },
+  { n: 'Pranzo', t: '13:00', kcal: 650, note: '' }, { n: 'Spuntino', t: '17:00', kcal: 250, note: '' }, { n: 'Cena', t: '20:30', kcal: 600, note: '' }] });
+function plSplit(P) { // macro dei pasti in proporzione alle kcal del pasto sul totale
+  const tot = P.meals.reduce((a, m) => a + (+m.kcal || 0), 0) || 1;
+  P.meals.forEach(m => { const r = (+m.kcal || 0) / tot; m.p = Math.round(P.p * r); m.c = Math.round(P.c * r); m.f = Math.round(P.f * r); });
+}
+async function planEditor() {
+  const peer = peers.find(p => p.id === cur); if (!peer) return;
+  const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cur).maybeSingle();
+  if (error) { alertBox(/meal_plans/.test(error.message) ? 'la tabella dei piani non è ancora attiva sul database.' : error.message); return; }
+  let P = data ? JSON.parse(JSON.stringify(data.plan)) : PL_DEF();
+  if (!data) plSplit(P);
+  const ov = document.createElement('div'); ov.className = 'pl-ov'; document.body.appendChild(ov);
+  const num = v => Math.max(0, Math.round(+v || 0));
+  const draw = () => {
+    P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
+    const S = P.meals.reduce((a, m) => ({ k: a.k + (+m.kcal || 0), p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { k: 0, p: 0, c: 0, f: 0 });
+    const off = Math.abs(S.k - P.kcal) > 40 || Math.abs(S.p - P.p) > 5 || Math.abs(S.c - P.c) > 8 || Math.abs(S.f - P.f) > 4;
+    ov.innerHTML = `<div class="pl-bx" role="dialog" aria-label="Piano alimentare">
+      <h2>Piano alimentare di ${esc(peer.name || 'cliente')}</h2>
+      <p class="note">${data ? 'Ultimo aggiornamento ' + new Date(data.updated_at).toLocaleString('it-IT') + '. ' : ''}Il cliente lo collega al ricettario con un tasto: ogni ricetta si adatta ai macro del pasto.</p>
+      <div class="pl-g"><label>Proteine (g)<input data-k="p" value="${P.p}" inputmode="numeric"></label><label>Carboidrati (g)<input data-k="c" value="${P.c}" inputmode="numeric"></label><label>Grassi (g)<input data-k="f" value="${P.f}" inputmode="numeric"></label><label>Kcal giornata<input value="${P.kcal}" disabled></label></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>Pasti</b><span style="display:flex;gap:8px"><button type="button" class="chip" data-a="split">Ripartisci macro sui pasti</button><button type="button" class="chip" data-a="add">+ Pasto</button></span></div>
+      ${P.meals.map((m, i) => `<div class="pl-m"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n)}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}"></label><label>Kcal<input data-i="${i}" data-f="kcal" value="${m.kcal || 0}" inputmode="numeric"></label><label>P<input data-i="${i}" data-f="p" value="${m.p || 0}" inputmode="numeric"></label><label>C<input data-i="${i}" data-f="c" value="${m.c || 0}" inputmode="numeric"></label><label>F<input data-i="${i}" data-f="f" value="${m.f || 0}" inputmode="numeric"></label><button type="button" class="pl-x" data-a="del" data-i="${i}" aria-label="Togli pasto">×</button><textarea data-i="${i}" data-f="note" placeholder="Alimenti o indicazioni (facoltativo), es. yogurt greco 250 g, avena 60 g, frutti di bosco">${esc(m.note || '')}</textarea></div>`).join('')}
+      <div class="pl-sum ${off ? 'bad' : ''}">Somma pasti: ${S.k} kcal · ${S.p} P · ${S.c} C · ${S.f} F ${off ? '(diversa dal totale della giornata: usa "Ripartisci macro sui pasti" o correggi a mano)' : '(torna con la giornata)'}</div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px"><input type="checkbox" id="plN" checked> Avvisa il cliente in chat</label>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn" data-a="save">Salva piano</button></div></div>`;
+  };
+  draw();
+  ov.addEventListener('change', e => { const t = e.target; if (t.dataset.k) { P[t.dataset.k] = num(t.value); draw(); } else if (t.dataset.f) { const m = P.meals[+t.dataset.i]; m[t.dataset.f] = ['n', 't', 'note'].includes(t.dataset.f) ? t.value : num(t.value); if (t.dataset.f !== 'note' && t.dataset.f !== 'n' && t.dataset.f !== 't') draw(); } });
+  ov.addEventListener('click', async e => {
+    if (e.target === ov) return ov.remove();
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'close') return ov.remove();
+    if (a === 'split') { plSplit(P); return draw(); }
+    if (a === 'add') { P.meals.push({ n: 'Pasto', t: '', kcal: 0, p: 0, c: 0, f: 0, note: '' }); return draw(); }
+    if (a === 'del') { P.meals.splice(+b.dataset.i, 1); return draw(); }
+    if (a === 'save') {
+      ov.querySelectorAll('[data-f]').forEach(t => { const m = P.meals[+t.dataset.i]; if (m) m[t.dataset.f] = ['n', 't', 'note'].includes(t.dataset.f) ? t.value.trim() : num(t.value); });
+      P.meals.forEach(m => { if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; });
+      P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
+      b.disabled = true;
+      const { error: er } = await sb.from('meal_plans').upsert({ client_id: cur, pro_id: me.id, plan: P, updated_at: new Date().toISOString() });
+      if (er) { b.disabled = false; alertBox(er.message); return; }
+      if ($('plN') && $('plN').checked) {
+        const body = `Ho aggiornato il tuo piano alimentare: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. In Nutrizione → Ricettario premi "Connetti al tuo Piano Alimentare" e le ricette si adattano a ogni pasto.`;
+        const { data: d2 } = await sb.from('messages').insert({ ...pair(), sender: me.id, body }).select().single();
+        if (d2 && !msgs.find(x => x.id === d2.id)) { msgs.push(d2); const pe = peers.find(x => x.id === cur); if (pe) pe.last = d2; render(true); }
+      }
+      ov.remove(); toastOk('Piano salvato');
+    }
+  });
+}
+function toastOk(m) { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
 
 function listHtml() {
   return peers.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}"><span class="ch-av">${esc(ini(p.name))}</span><span style="min-width:0"><span class="nm">${esc(p.name || 'Senza nome')}</span><br><span class="lm">${p.last ? esc((p.last.sender === me.id ? 'Tu: ' : '') + (p.last.kind === 'audio' ? '🎤 Messaggio vocale' : p.last.body)) : 'Nuovo cliente'}</span></span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</button>`).join('') || '<div class="ch-empty">Nessun cliente ancora.</div>';
