@@ -140,12 +140,12 @@
   }
   const toData = b => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = ko; fr.readAsDataURL(b); });
   async function normalize(blob, G, say) {
-    const key = 'avNorm:' + blob.size; const c = sessionStorage.getItem(key);
+    const key = 'avNorm:' + blob.size; const c = localStorage.getItem(key);
     if (c) return (await fetch(c)).blob();
     const errs = [];
     for (const sp of NORM_SPACES) {
       try { say && say(); const out = await hfNorm(sp, blob, G); const d = await toData(out);
-        try { sessionStorage.setItem(key, d); } catch (e) {}
+        try { Object.keys(localStorage).filter(k => k.startsWith('avNorm:')).forEach(k => localStorage.removeItem(k)); localStorage.setItem(key, d); } catch (e) {}
         window.setAvatarPhoto && window.setAvatarPhoto(d); return out; }
       catch (e) { errs.push(sp.split('/')[1] + ': ' + errTxt(e).slice(0, 100)); console.warn('avatar foto', sp, e); }
     }
