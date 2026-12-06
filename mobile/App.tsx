@@ -5,13 +5,19 @@ import { Platform, StyleSheet, Linking, AppState, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
+
+// Notifiche push (FCM) solo se la build contiene la configurazione Firebase.
+const FCM = !!(Constants.expoConfig?.extra as any)?.fcm && Platform.OS === 'android';
+Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }) });
 
 // I tipi di react-native-webview 14 non combaciano ancora con React 19.3: solo tipi, il runtime va.
 const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 6;
+const NATIVE_BUILD = 7;
 
 export default function App() {
   const web = useRef<WebView>(null);
@@ -45,6 +51,30 @@ export default function App() {
     } catch (e: any) { stt({ ev: 'error', error: 'start', message: String(e?.message || e) }); }
   }, [stt]);
 
+  // Push: il token FCM va alla pagina, che lo salva in push_subs; un tocco sulla notifica apre la sezione giusta.
+  const pushMsg = useCallback((msg: object) => {
+    web.current?.injectJavaScript(`window.__nativePush&&window.__nativePush(${JSON.stringify(msg)});true;`);
+  }, []);
+  const pushOn = useCallback(async () => {
+    try {
+      await Notifications.setNotificationChannelAsync('default', { name: 'Avvisi', importance: Notifications.AndroidImportance.HIGH, showBadge: true });
+      const p = await Notifications.requestPermissionsAsync();
+      if (!p.granted) { pushMsg({ error: 'bloccate' }); return; }
+      const t = await Notifications.getDevicePushTokenAsync();
+      pushMsg({ token: String(t.data), kind: 'fcm' });
+    } catch (e: any) { pushMsg({ error: String(e?.message || e) }); }
+  }, [pushMsg]);
+  const goUrl = useCallback((url?: string) => {
+    if (!url) return; const h = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+    if (h) web.current?.injectJavaScript(`location.hash=${JSON.stringify(h)};true;`);
+  }, []);
+  useEffect(() => {
+    if (!FCM) return;
+    const sub = Notifications.addNotificationResponseReceivedListener(r => goUrl((r.notification.request.content.data as any)?.url));
+    Notifications.getLastNotificationResponseAsync().then(r => { if (r) setTimeout(() => goUrl((r.notification.request.content.data as any)?.url), 2500); }).catch(() => {});
+    return () => sub.remove();
+  }, [goUrl]);
+
   const onMessage = useCallback((e: WebViewMessageEvent) => {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m?.t === 'health-connect') sync(true);
@@ -52,7 +82,10 @@ export default function App() {
     if (m?.t === 'stt-start') sttStart(m.lang);
     if (m?.t === 'stt-stop') { try { ExpoSpeechRecognitionModule.stop(); } catch {} }
     if (m?.t === 'stt-abort') { try { ExpoSpeechRecognitionModule.abort(); } catch {} }
-  }, [sync, sttStart]);
+    if (m?.t === 'push-on' && FCM) pushOn();
+    if (m?.t === 'push-off' && FCM) { Notifications.setBadgeCountAsync(0).catch(() => {}); }
+    if (m?.t === 'badge' && FCM) { Notifications.setBadgeCountAsync(Number(m.n) || 0).catch(() => {}); if (!m.n) Notifications.dismissAllNotificationsAsync().catch(() => {}); }
+  }, [sync, sttStart, pushOn]);
 
   // Quando l'app torna in primo piano la pagina chiede un nuovo sync.
   useEffect(() => {
@@ -67,7 +100,7 @@ export default function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled

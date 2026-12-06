@@ -46,7 +46,10 @@
     if (r.error) { err = r.error.message; posts = []; return; } err = ''; posts = r.data || [];
     const ids = posts.map(p => p.id);
     if (ids.length) { const [c, x] = await Promise.all([sb.from('com_comments').select('*').in('post_id', ids).order('created_at'), sb.from('com_reactions').select('*').in('post_id', ids)]); coms = c.data || []; reacts = x.data || []; } else { coms = []; reacts = []; }
-    if (isPro() && !groups.length) { const g = await sb.from('client_groups').select('id,name,parent_id').eq('pro_id', me.id).order('name'); groups = g.data || []; }
+    if (!groups.length) {
+      if (isPro()) { const g = await sb.from('client_groups').select('id,name,parent_id').eq('pro_id', me.id).order('name'); groups = g.data || []; }
+      else { try { const g = await sb.rpc('my_groups'); groups = Array.isArray(g.data) ? g.data : []; } catch (e) { groups = []; } }
+    }
     badge();
   }
   const gName = id => id == null ? 'Tutti' : ((groups.find(g => g.id === id) || {}).name || 'Gruppo');
@@ -64,10 +67,10 @@
     box.innerHTML = `${err ? `<p class="note" style="color:#c62828">Community non ancora attiva: manca l'aggiornamento del database (supabase-step8.sql). ${esc(err)}</p>` : ''}
       <div class="cmC"><textarea id="cmTxt" rows="3" placeholder="${isPro() ? 'Scrivi ai tuoi clienti: sfida della settimana, consiglio, domanda…' : 'Racconta un progresso, fai una domanda, condividi una ricetta…'}"></textarea>
         <div class="cmT"><label class="chip" style="cursor:pointer;margin:0">📷 Foto o video<input type="file" id="cmF" accept="image/*,video/*" hidden></label><span class="note" id="cmFn">${esc(files.map(f => f.name).join(', '))}</span></div>
-        ${isPro() && groups.length ? `<div class="cmT"><span class="note">Chi lo vede:</span><button type="button" data-g="" class="${grp == null ? 'on' : ''}">Tutti</button>${groups.map(g => `<button type="button" data-g="${g.id}" class="${grp === g.id ? 'on' : ''}">${g.parent_id ? '↳ ' : ''}${esc(g.name)}</button>`).join('')}</div>` : ''}
+        ${groups.length ? `<div class="cmT"><span class="note">Chi lo vede:</span><button type="button" data-g="" class="${grp == null ? 'on' : ''}">${isPro() ? 'Tutti' : 'Tutta la community'}</button>${groups.map(g => `<button type="button" data-g="${g.id}" class="${grp === g.id ? 'on' : ''}">${g.parent_id ? '↳ ' : ''}${esc(g.name)}</button>`).join('')}</div>` : ''}
         <div class="cmT" style="justify-content:space-between">${isPro() ? '<span></span>' : '<button type="button" id="cmOff" style="font-weight:600">Esci dalla community</button>'}<button class="btn" id="cmGo" type="button">Pubblica</button></div></div>
       ${posts.map(p => { const K = coms.filter(c => c.post_id === p.id), isNew = p.author !== me.id && p.created_at > seen;
-        return `<article class="cmC ${isNew ? 'new' : ''}" data-p="${p.id}"><div class="cmH"><span class="av">${esc(ini(p.author_name))}</span><div style="flex:1"><b>${esc(p.author_name || 'Utente')}${p.author === p.pro_id ? ' · coach' : ''}</b><small>${fmt(p.created_at)}${isPro() ? ' · ' + esc(gName(p.group_id)) : ''}</small></div>
+        return `<article class="cmC ${isNew ? 'new' : ''}" data-p="${p.id}"><div class="cmH"><span class="av">${esc(ini(p.author_name))}</span><div style="flex:1"><b>${esc(p.author_name || 'Utente')}${p.author === p.pro_id ? ' · coach' : ''}</b><small>${fmt(p.created_at)}${isPro() || p.group_id != null ? ' · ' + esc(gName(p.group_id)) : ''}</small></div>
           ${p.author === me.id || isPro() ? '<button type="button" data-rm title="Elimina" style="border:0;background:none;cursor:pointer;color:var(--mut);font-size:18px">🗑</button>' : ''}</div>
           ${p.body ? `<div class="cmB">${esc(p.body)}</div>` : ''}
           ${p.media_path ? `<div class="cmM">${/^video\//.test(p.media_type || '') ? `<video controls playsinline preload="metadata" data-m="${esc(p.media_path)}"></video>` : `<img alt="" data-m="${esc(p.media_path)}">`}</div>` : ''}
@@ -105,7 +108,7 @@
       if (files[0]) { const f = files[0]; if (f.size > 50 * 1024 * 1024) throw new Error('il file supera 50 MB');
         media_path = `${owner()}/${me.id}/${Date.now()}-${safe(f.name)}`; media_type = f.type || 'application/octet-stream';
         const u = await sb.storage.from('community').upload(media_path, f, { contentType: media_type }); if (u.error) throw u.error; }
-      const r = await sb.from('com_posts').insert({ pro_id: owner(), author: me.id, author_name: prof.name || '', group_id: isPro() ? grp : null, body, media_path, media_type }).select('*').single();
+      const r = await sb.from('com_posts').insert({ pro_id: owner(), author: me.id, author_name: prof.name || '', group_id: grp, body, media_path, media_type }).select('*').single();
       if (r.error) throw r.error;
       posts.unshift(r.data); files = []; draw(); toast('Pubblicato');
       if (window.DCPOINTS && !isPro()) window.DCPOINTS.award('community', 'p' + r.data.id, 5);

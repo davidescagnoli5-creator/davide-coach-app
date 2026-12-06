@@ -25,6 +25,10 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
+      - name: Configurazione Firebase (se collegata dall'app)
+        run: |
+          curl -fsS "https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/push?gs=1" -o google-services.json || rm -f google-services.json
+          [ -s google-services.json ] && echo "Firebase: si" || { rm -f google-services.json; echo "Firebase: no"; }
       - run: npx expo prebuild -p android --no-install
         env:
           CI: 1
