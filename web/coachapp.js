@@ -1,0 +1,347 @@
+/* App da professionista: menu diverso per cliente e coach, Dashboard gestionale, Clienti (scheda di ogni cliente),
+   Piani (alimentari e integrazione per cliente), Abbonamento (prova gratuita del coach, pacchetti e abbonamenti dei clienti).
+   Tabelle: profiles, messages, form_assign, workouts, workout_logs, meal_plans, supp_plans, map_notes, food_diary,
+   pro_subs, sub_offers, client_subs (supabase/subscriptions.sql). */
+(() => {
+  const $ = id => document.getElementById(id);
+  const dc = () => window.DC || {};
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const isPro = () => ((dc().prof || {}).role) === 'pro';
+  const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 3200); } };
+  const DAY = 864e5;
+  const ago = d => { if (!d) return '–'; const t = new Date(d), n = Math.floor((Date.now() - t) / DAY); return n <= 0 ? 'oggi' : n === 1 ? 'ieri' : n < 30 ? n + ' giorni fa' : t.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); };
+  const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  const eur = v => v == null || v === '' ? 'prezzo da definire' : Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+  const ini = n => String(n || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+  const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.caK{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0 18px}
+.caK button{all:unset;cursor:pointer;background:var(--ice);border-radius:14px;padding:12px 14px;display:grid;gap:2px}
+.caK button:focus-visible{outline:3px solid var(--cry)}.caK b{font-size:26px;line-height:1.1}.caK small{color:var(--mut);font-size:13px}
+.caK button.hot{background:var(--blu);color:#fff}.caK button.hot small{color:#fff;opacity:.85}
+.caL{display:grid;gap:8px;margin:8px 0 18px}.caI{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer}
+.caI .av,.caH .av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.caI .g{flex:1}.caI small{display:block;color:var(--mut);font-size:13px}.caI .go{color:var(--blu);font-weight:600;font-size:14px;white-space:nowrap}
+.caT{width:100%;border-collapse:collapse;font-size:14px}.caT th{text-align:left;color:var(--mut);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.caT td{padding:9px 8px;border-bottom:1px solid var(--line)}.caT tr[data-c]{cursor:pointer}.caT tr[data-c]:hover td{background:var(--ice)}
+.caOk{color:var(--ok);font-weight:700}.caNo{color:var(--mut)}.caW{color:var(--warn);font-weight:600}
+.caBan{background:var(--ice);border-radius:14px;padding:12px 14px;margin:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.caBan span{flex:1 1 220px}
+.caSeg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}.caSeg button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer}
+.caSeg button.on{background:var(--blu);border-color:var(--blu);color:#fff}
+.caH{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.caH .av{width:52px;height:52px;font-size:19px}.caH h1{margin:0}
+.caA{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.caA .btn{font-size:14px;padding:8px 14px}
+.caG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.caG .c h3{margin:0 0 6px;font-size:16px}
+.caP{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0}
+.caP .c{display:grid;gap:6px;align-content:start}.caP .pr{font-size:22px;font-weight:800}.caP .ft{white-space:pre-line;color:var(--mut);font-size:14px}
+.caF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}.caF label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+.caF textarea{grid-column:1/-1}
+.caBack{border:0;background:none;color:var(--blu);font-weight:600;cursor:pointer;padding:0;margin-bottom:8px}
+.caSrch{max-width:320px;margin:6px 0 10px}
+.acc{flex-wrap:wrap}.acc .t{flex:1 1 120px}
+@media(max-width:700px){.caT .hide{display:none}}
+</style>`);
+
+  /* ---------------- menu per ruolo ---------------- */
+  const CLIENT = ['oggi', 'messaggi', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento'];
+  const PRO = ['dashboard', 'clienti', 'messaggi', 'piani', 'allenamento', 'anamnesi', 'mappa', 'community', 'bacheca', 'coach', 'abbonamento'];
+  const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
+  const PRO_ONLY = ['dashboard', 'clienti', 'piani'];
+  const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'dispositivi'];
+  function setLabel(a, txt) {
+    const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+    if (!a.dataset.lab && t) a.dataset.lab = t.textContent;
+    if (t) t.textContent = txt || a.dataset.lab;
+  }
+  function paintNav() {
+    const pro = isPro(), list = pro ? PRO : CLIENT;
+    document.body.dataset.role = pro ? 'pro' : 'client';
+    [$('side'), $('tabs')].forEach(nav => {
+      if (!nav) return;
+      nav.querySelectorAll('.sep,.who').forEach(x => x.remove());
+      const anchor = nav.querySelector('.acc');
+      nav.querySelectorAll('a[data-k]').forEach(a => { a.hidden = !list.includes(a.dataset.k); setLabel(a, pro ? LAB_PRO[a.dataset.k] : null); });
+      list.forEach(k => { const a = nav.querySelector(`a[data-k="${k}"]`); if (a) anchor ? nav.insertBefore(a, anchor) : nav.appendChild(a); });
+    });
+    guard();
+  }
+  function guard() {
+    const k = location.hash.slice(1); const { me } = dc();
+    if (!me) return; // prima dell'accesso non si sposta nulla
+    if (isPro() && (!k || CLIENT_ONLY.includes(k))) location.replace('#dashboard');
+    else if (!isPro() && PRO_ONLY.includes(k)) location.replace('#oggi');
+  }
+  addEventListener('hashchange', () => { guard(); show(); });
+
+  /* ---------------- dati del coach ---------------- */
+  let D = null, loading = null;
+  async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
+  async function load(force) {
+    if (D && !force) return D; if (loading) return loading;
+    const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
+    loading = (async () => {
+      const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
+        q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name')),
+        q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
+        q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false })),
+        q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
+        q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks').eq('pro_id', me.id)),
+        q(sb.from('meal_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
+        q(sb.from('supp_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
+        q(sb.from('map_notes').select('id,client_id,kind,status,seen_by_pro,created_at').eq('pro_id', me.id).eq('status', 'open')),
+        q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
+        q(sb.from('pro_subs').select('*').eq('pro_id', me.id).maybeSingle()),
+        q(sb.from('client_subs').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false })),
+        q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
+      ]);
+      D = { cl: cl || [], msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
+      loading = null; return D;
+    })();
+    return loading;
+  }
+  const by = (arr, k = 'client_id') => arr.reduce((m, x) => ((m[x[k]] = m[x[k]] || []).push(x), m), {});
+  function info(c) {
+    const me = dc().me; const M = by(D.msg)[c.id] || [];
+    return {
+      unread: M.filter(m => m.sender !== me.id && !m.read_at).length, lastMsg: M[0] && M[0].created_at,
+      logs: (by(D.logs)[c.id] || []), forms: by(D.forms)[c.id] || [],
+      wk: (by(D.wk)[c.id] || []).filter(w => !w.archived), meal: D.meals.find(m => m.client_id === c.id), supp: D.supps.find(m => m.client_id === c.id),
+      notes: by(D.notes)[c.id] || [], diaryDays: new Set((by(D.diary)[c.id] || []).map(r => r.day)).size,
+      sub: D.csubs.find(s => s.client_id === c.id && s.status !== 'ended')
+    };
+  }
+  function trialTxt() {
+    const s = D && D.sub; if (!s) return null;
+    if (s.status === 'active') return { ok: true, t: 'Abbonamento attivo' + (s.current_end ? ' fino al ' + fmtD(s.current_end) : '') };
+    const left = Math.ceil((new Date(s.trial_end) - Date.now()) / DAY);
+    return left > 0 ? { ok: left > 5, t: `Prova gratuita: ${left === 1 ? 'manca 1 giorno' : 'mancano ' + left + ' giorni'} (fino al ${fmtD(s.trial_end)})` } : { ok: false, t: 'Prova gratuita terminata' };
+  }
+
+  /* ---------------- Dashboard ---------------- */
+  async function drawDash() {
+    const box = $('caDash'); const { prof } = dc();
+    box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
+    const C = D.cl.map(c => ({ c, i: info(c) }));
+    const unread = C.reduce((a, x) => a + x.i.unread, 0);
+    const formsNew = D.forms.filter(f => f.status === 'done' && !f.seen_at);
+    const logsNew = D.logs.filter(l => !l.seen_at);
+    const props = D.notes.filter(n => n.kind === 'proposal');
+    const noMeal = C.filter(x => !x.i.meal), noWk = C.filter(x => !x.i.wk.length);
+    const pend = D.csubs.filter(s => s.status === 'pending');
+    const week = D.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length;
+    const tr = trialTxt(); const h = new Date().getHours();
+    const todo = [
+      ...C.filter(x => x.i.unread).map(x => ({ t: `Rispondi a ${x.c.name || 'cliente'}`, s: `${x.i.unread} ${x.i.unread === 1 ? 'messaggio' : 'messaggi'} da leggere`, a: `chat:${x.c.id}`, av: x.c.name })),
+      ...formsNew.map(f => ({ t: `Leggi «${f.title}»`, s: `${nm(f.client_id)} · compilato ${ago(f.done_at || f.created_at)}`, a: 'go:anamnesi', av: nm(f.client_id) })),
+      ...logsNew.slice(0, 8).map(l => ({ t: `${nm(l.client_id)} ha completato ${l.name || 'un allenamento'}`, s: ago(l.done_at) + (l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''), a: `log:${l.client_id}:${l.id}`, av: nm(l.client_id) })),
+      ...props.map(n => ({ t: `Proposta sulla mappa di ${nm(n.client_id)}`, s: 'da approvare o no · ' + ago(n.created_at), a: `map:${n.client_id}`, av: nm(n.client_id) })),
+      ...pend.map(s => ({ t: `${nm(s.client_id)} chiede il pacchetto «${s.name}»`, s: 'richiesta di abbonamento · ' + ago(s.created_at), a: 'go:abbonamento', av: nm(s.client_id) })),
+      ...noMeal.slice(0, 5).map(x => ({ t: `Crea il piano alimentare di ${x.c.name || 'cliente'}`, s: 'nessun piano assegnato', a: `meal:${x.c.id}`, av: x.c.name })),
+      ...noWk.slice(0, 5).map(x => ({ t: `Crea la scheda di ${x.c.name || 'cliente'}`, s: 'nessuna scheda di allenamento', a: `wk:${x.c.id}`, av: x.c.name }))
+    ];
+    box.innerHTML = `<h1>${h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}${prof.name ? ', ' + esc(prof.name.split(' ')[0]) : ''}</h1>
+      <p class="sub">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'} · ${week} allenamenti completati negli ultimi 7 giorni</p>
+      ${tr && !tr.ok ? `<div class="caBan"><span>${esc(tr.t)}.</span><a class="btn" href="#abbonamento">Vedi abbonamento</a></div>` : ''}
+      <div class="caK">
+        ${kpi('Messaggi da leggere', unread, 'go:messaggi')}
+        ${kpi('Questionari compilati', formsNew.length, 'go:anamnesi')}
+        ${kpi('Allenamenti da vedere', logsNew.length, 'go:allenamento')}
+        ${kpi('Proposte sulla mappa', props.length, 'go:mappa')}
+        ${kpi('Senza piano alimentare', noMeal.length, 'go:piani')}
+        ${kpi('Senza scheda', noWk.length, 'go:allenamento')}
+      </div>
+      <h2 style="font-size:18px">Da fare</h2>
+      ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}
+      <h2 style="font-size:18px">Clienti</h2>
+      ${clientTable(C)}`;
+  }
+  const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';
+  const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : ''}"><b>${n}</b><small>${l}</small></button>`;
+  const item = (av, t, s, a, go = 'Apri') => `<button type="button" class="caI" data-a="${a}"><span class="av">${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`;
+  function clientTable(C) {
+    if (!C.length) return `<p class="note">Nessun cliente ancora. ${invite()}</p>`;
+    return `<div class="c" style="overflow-x:auto;padding:6px 8px"><table class="caT"><tr><th>Cliente</th><th>Ultimo allenamento</th><th class="hide">Diario 7 gg</th><th class="hide">Ultimo messaggio</th><th>Piano</th><th>Scheda</th><th class="hide">Abbonamento</th></tr>
+      ${C.map(({ c, i }) => `<tr data-c="${c.id}"><td><b>${esc(c.name || 'Senza nome')}</b>${i.unread ? ` <span class="caW">· ${i.unread} nuovi</span>` : ''}</td><td>${ago(i.logs[0] && i.logs[0].done_at)}</td><td class="hide">${i.diaryDays}/7</td><td class="hide">${ago(i.lastMsg)}</td>
+        <td>${i.meal ? '<span class="caOk">✓</span>' : '<span class="caNo">–</span>'}</td><td>${i.wk.length ? '<span class="caOk">✓</span>' : '<span class="caNo">–</span>'}</td><td class="hide">${i.sub ? esc(i.sub.status === 'active' ? i.sub.name || 'Attivo' : i.sub.status === 'pending' ? 'Richiesta' : 'In pausa') : '<span class="caNo">–</span>'}</td></tr>`).join('')}</table></div>`;
+  }
+  function invite() {
+    const { prof } = dc(); if (!prof || !prof.code) return '';
+    return `Invia ai clienti il tuo link: <code>${esc(location.origin + '/?coach=' + prof.code)}</code> <button type="button" class="chip" data-a="copy">Copia link</button>`;
+  }
+
+  /* ---------------- Clienti ---------------- */
+  let selC = null, cTab = 'sum', srch = '';
+  const homes = {};
+  function borrow(id, into) { // sposta diario/statistiche dentro la scheda cliente
+    const n = $(id); if (!n) return; if (!homes[id]) homes[id] = { p: n.parentNode, next: n.nextSibling };
+    into.appendChild(n); n.hidden = false;
+  }
+  function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id); if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
+  async function drawClients() {
+    const box = $('caCl'); box.innerHTML = '<p class="note">Carico…</p>'; await load(!selC);
+    if (selC && !D.cl.find(c => c.id === selC)) selC = null;
+    if (!selC) {
+      const C = D.cl.filter(c => !srch || (c.name || '').toLowerCase().includes(srch.toLowerCase())).map(c => ({ c, i: info(c) }));
+      box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
+        <p class="note">${invite()}</p>${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
+        <div class="caL">${C.map(({ c, i }) => item(c.name, c.name || 'Senza nome', [i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+      const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
+      return;
+    }
+    const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
+    box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
+      <div class="caH"><span class="av">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}</p></div></div>
+      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button></div>
+      <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche']].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      <div id="caCB"></div>`;
+    const b = $('caCB');
+    if (cTab === 'sum') {
+      b.innerHTML = `<div class="caG">
+        <div class="c"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : '<p class="note">Nessun piano.</p>'}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
+        <div class="c"><h3>Allenamento</h3>${i.wk.length ? `<p>${i.wk.map(w => esc(w.name)).join(', ')}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
+        <div class="c"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
+        <div class="c"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
+        <div class="c"><h3>Diario e mappa</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.notes.length ? i.notes.length + ' commenti o proposte aperti sulla mappa.' : 'Nessuna proposta aperta sulla mappa.'}</p><button class="btn ghost" data-a="map:${c.id}">Apri mappa</button></div>
+      </div>`;
+    } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); }
+    else { borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
+  }
+
+  /* ---------------- Piani ---------------- */
+  let pTab = 'meal';
+  async function drawPiani() {
+    const box = $('caPiani'); box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
+    const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
+    box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
+      <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button></div>
+      ${!rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
+        if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
+        const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} integratori${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
+      }).join('')}</div>`}`;
+  }
+
+  /* ---------------- Abbonamento ---------------- */
+  const PERIODS = ['mese', 'trimestre', 'semestre', 'anno', 'una tantum'];
+  const ST = { pending: 'Richiesta', active: 'Attivo', paused: 'In pausa', ended: 'Terminato' };
+  let editOffer = null;
+  async function drawSub() {
+    const box = $('caSub'); const { sb, me, prof } = dc();
+    if (!me) { box.innerHTML = '<h1>Abbonamento</h1><p class="sub">Entra con il tuo account per vedere il tuo abbonamento.</p>'; return; }
+    box.innerHTML = '<p class="note">Carico…</p>';
+    if (isPro()) {
+      await load(true); const tr = trialTxt();
+      const off = D.offers, cs = D.csubs;
+      box.innerHTML = `<h1>Abbonamento</h1>
+        <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo piano Davide Coach</h2>
+          ${D.sub ? `<p><b>${esc(tr.t)}</b></p><p class="note">Durante la prova hai tutte le funzioni. Piani e prezzi a pagamento sono in definizione: quando saranno pronti li attivi da qui, senza perdere dati.</p>`
+          : `<p class="note">${D.subsOk ? 'Prova gratuita in attivazione.' : 'La sezione abbonamenti si attiva con il prossimo aggiornamento del database.'}</p>`}
+          <div class="caP">${[['Prova', 'Gratis 30 giorni', 'Tutte le funzioni\nClienti illimitati'], ['Coach', 'Prezzo da definire', 'Tutte le funzioni\nAssistente AI\nNotifiche e app'], ['Studio', 'Prezzo da definire', 'Più professionisti\nGestione team']].map(p => `<div class="c"><b>${p[0]}</b><span class="pr">${p[1]}</span><span class="ft">${p[2]}</span>${p[0] === 'Prova' ? '<span class="tag">Attuale</span>' : '<button class="btn ghost" disabled>Pagamento in arrivo</button>'}</div>`).join('')}</div></div>
+        <h2 style="font-size:18px">Pacchetti per i tuoi clienti</h2><p class="note">I clienti li vedono nella loro sezione Abbonamento e possono chiederli. Il pagamento oggi lo gestisci tu (bonifico, contanti, POS); qui segni chi è attivo.</p>
+        ${!D.subsOk ? '<p class="note">Si attivano con il prossimo aggiornamento del database.</p>' : `<div class="caP">${off.map(o => `<div class="c"><b>${esc(o.name)}${o.active ? '' : ' (nascosto)'}</b><span class="pr">${eur(o.price)}<small style="font-size:13px;font-weight:600;color:var(--mut)"> / ${esc(o.period)}</small></span><span class="ft">${esc(o.features)}</span><button class="btn ghost" data-a="offer:${o.id}">Modifica</button></div>`).join('')}
+          <div class="c"><b>Nuovo pacchetto</b><span class="ft">Es. Percorso base: piano alimentare, scheda, check mensile.</span><button class="btn" data-a="offer:new">+ Aggiungi</button></div></div>
+          ${editOffer ? offerForm(editOffer === 'new' ? { name: '', price: '', period: 'mese', features: '', active: true } : off.find(o => o.id === editOffer)) : ''}
+          <h2 style="font-size:18px">Abbonamenti dei clienti</h2>
+          ${D.cl.length ? `<div class="c" style="overflow-x:auto;padding:6px 8px"><table class="caT"><tr><th>Cliente</th><th>Pacchetto</th><th>Stato</th><th class="hide">Dal</th><th class="hide">Al</th></tr>${D.cl.map(c => { const s = cs.find(x => x.client_id === c.id && x.status !== 'ended') || cs.find(x => x.client_id === c.id); return `<tr data-a="csub:${c.id}" style="cursor:pointer"><td><b>${esc(c.name || 'Senza nome')}</b></td><td>${s ? esc(s.name) + (s.price != null ? ' · ' + eur(s.price) : '') : '<span class="caNo">–</span>'}</td><td>${s ? `<span class="${s.status === 'pending' ? 'caW' : s.status === 'active' ? 'caOk' : 'caNo'}">${ST[s.status]}</span>` : '<span class="caNo">Nessuno</span>'}</td><td class="hide">${s && s.start_date ? fmtD(s.start_date) : '–'}</td><td class="hide">${s && s.end_date ? fmtD(s.end_date) : '–'}</td></tr>`; }).join('')}</table></div>` : '<p class="note">Nessun cliente ancora.</p>'}`}`;
+      return;
+    }
+    // cliente
+    const [mine, offers] = await Promise.all([q(sb.from('client_subs').select('*').eq('client_id', me.id).order('updated_at', { ascending: false })), q(sb.from('sub_offers').select('*').eq('active', true).order('pos').order('created_at'))]);
+    const cur = (mine || []).find(s => s.status !== 'ended');
+    box.innerHTML = `<h1>Abbonamento</h1>
+      ${!prof.pro_id ? '<p class="sub">Collegati al tuo coach per vedere i suoi pacchetti.</p>' : mine === null ? '<p class="sub">La sezione abbonamenti si attiva a breve.</p>' : `
+      <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo abbonamento</h2>
+        ${cur ? `<p><b>${esc(cur.name)}</b> · <span class="${cur.status === 'active' ? 'caOk' : 'caW'}">${ST[cur.status]}</span>${cur.price != null ? ' · ' + eur(cur.price) + ' / ' + esc(cur.period) : ''}</p><p class="note">${cur.start_date ? 'Dal ' + fmtD(cur.start_date) : ''}${cur.end_date ? ' al ' + fmtD(cur.end_date) : ''}${cur.status === 'pending' ? 'Il coach ha ricevuto la tua richiesta e ti risponde in chat.' : ''}${cur.note ? ' · ' + esc(cur.note) : ''}</p>` : '<p class="note">Nessun abbonamento attivo. Scegli un pacchetto qui sotto o scrivi al coach.</p>'}</div>
+      <h2 style="font-size:18px">Pacchetti del tuo coach</h2>
+      ${(offers || []).length ? `<div class="caP">${offers.map(o => `<div class="c"><b>${esc(o.name)}</b><span class="pr">${eur(o.price)}<small style="font-size:13px;font-weight:600;color:var(--mut)"> / ${esc(o.period)}</small></span><span class="ft">${esc(o.features)}</span>${cur && cur.offer_id === o.id ? '<span class="tag">Il tuo</span>' : `<button class="btn ghost" data-a="ask:${o.id}" ${cur && cur.status === 'pending' ? 'disabled' : ''}>Lo voglio</button>`}</div>`).join('')}</div>` : '<p class="note">Il coach non ha ancora pubblicato pacchetti.</p>'}`}`;
+    box._offers = offers || [];
+  }
+  function offerForm(o) {
+    return `<div class="c" id="caOF" style="margin:10px 0 18px"><b>${o.id ? 'Modifica pacchetto' : 'Nuovo pacchetto'}</b>
+      <div class="caF"><label>Nome<input data-f="name" value="${esc(o.name)}" maxlength="80"></label><label>Prezzo (€)<input data-f="price" value="${o.price == null ? '' : esc(o.price)}" inputmode="decimal" placeholder="da definire"></label>
+      <label>Durata<select data-f="period">${PERIODS.map(p => `<option ${o.period === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label><label style="align-self:end;flex-direction:row;display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="active" ${o.active ? 'checked' : ''}> Visibile ai clienti</label>
+      <label style="grid-column:1/-1">Cosa include (una voce per riga)<textarea data-f="features" rows="4">${esc(o.features)}</textarea></label></div>
+      <div class="caA"><button class="btn" data-a="osave:${o.id || 'new'}">Salva</button><button class="btn ghost" data-a="ocancel">Annulla</button>${o.id ? `<button class="btn ghost" data-a="odel:${o.id}" style="color:#c62828">Elimina</button>` : ''}</div></div>`;
+  }
+  function csubForm(cid) {
+    const c = D.cl.find(x => x.id === cid); if (!c) return;
+    const s = D.csubs.find(x => x.client_id === cid && x.status !== 'ended') || { client_id: cid, name: '', price: null, period: 'mese', status: 'active', start_date: iso(new Date()), end_date: '', note: '' };
+    const o = document.createElement('div'); o.className = 'pshO';
+    o.innerHTML = `<div class="bx" role="dialog" aria-label="Abbonamento"><b>Abbonamento di ${esc(c.name || 'cliente')}</b>
+      ${D.offers.length ? `<label class="note">Pacchetto<select data-f="offer"><option value="">Personalizzato</option>${D.offers.map(x => `<option value="${x.id}" ${s.offer_id === x.id ? 'selected' : ''}>${esc(x.name)} · ${eur(x.price)}</option>`).join('')}</select></label>` : ''}
+      <div class="caF"><label>Nome<input data-f="name" value="${esc(s.name)}"></label><label>Prezzo (€)<input data-f="price" value="${s.price == null ? '' : esc(s.price)}" inputmode="decimal"></label>
+      <label>Durata<select data-f="period">${PERIODS.map(p => `<option ${s.period === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
+      <label>Stato<select data-f="status">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>Dal<input type="date" data-f="start_date" value="${esc(s.start_date || '')}"></label><label>Al<input type="date" data-f="end_date" value="${esc(s.end_date || '')}"></label>
+      <label style="grid-column:1/-1">Nota (es. pagato con bonifico)<input data-f="note" value="${esc(s.note || '')}"></label></div>
+      <p class="note" id="caSE"></p><button class="btn" data-x="save">Salva</button><button class="btn ghost" data-x="close">Chiudi</button></div>`;
+    document.body.appendChild(o);
+    const f = k => o.querySelector(`[data-f="${k}"]`);
+    if (f('offer')) f('offer').onchange = () => { const x = D.offers.find(y => y.id === +f('offer').value); if (x) { f('name').value = x.name; f('price').value = x.price == null ? '' : x.price; f('period').value = x.period; } };
+    o.onclick = async e => {
+      if (e.target === o || (e.target.dataset && e.target.dataset.x === 'close')) return o.remove();
+      if (!e.target.dataset || e.target.dataset.x !== 'save') return;
+      const { sb, me } = dc(); const pr = f('price').value.trim().replace(',', '.');
+      const row = { client_id: cid, pro_id: me.id, offer_id: f('offer') && f('offer').value ? +f('offer').value : null, name: f('name').value.trim() || 'Abbonamento', price: pr === '' ? null : +pr, period: f('period').value, status: f('status').value, start_date: f('start_date').value || null, end_date: f('end_date').value || null, note: f('note').value.trim(), updated_at: new Date().toISOString() };
+      if (pr !== '' && !isFinite(row.price)) { o.querySelector('#caSE').textContent = 'Prezzo non valido'; return; }
+      const r = s.id ? await sb.from('client_subs').update(row).eq('id', s.id) : await sb.from('client_subs').insert(row);
+      if (r.error) { o.querySelector('#caSE').textContent = 'Non salvato: ' + r.error.message; return; }
+      o.remove(); toast('Abbonamento salvato'); show(true);
+    };
+  }
+
+  /* ---------------- azioni ---------------- */
+  document.addEventListener('click', async e => {
+    const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
+    const seg = e.target.closest('.caSeg [data-t]');
+    if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
+    const tr = e.target.closest('tr[data-c]'); if (tr) { selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const [a, x, y] = b.dataset.a.split(':'); const name = id => nm(id);
+    if (a === 'go') location.hash = '#' + x;
+    else if (a === 'cl') { selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
+    else if (a === 'back') { selC = null; giveBack(); show(); }
+    else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
+    else if (a === 'meal') window.mealEditor && window.mealEditor(x, name(x));
+    else if (a === 'supp') window.suppEditor && window.suppEditor(x, name(x));
+    else if (a === 'wk') window.trainOpen ? window.trainOpen(x) : (location.hash = '#allenamento');
+    else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
+    else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
+    else if (a === 'csub') csubForm(x);
+    else if (a === 'copy') { const { prof } = dc(); try { await navigator.clipboard.writeText(location.origin + '/?coach=' + prof.code); toast('Link copiato'); } catch (er) { toast('Copia non riuscita'); } }
+    else if (a === 'offer') { editOffer = x === 'new' ? 'new' : +x; drawSub().then(() => { const f = $('caOF'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+    else if (a === 'ocancel') { editOffer = null; drawSub(); }
+    else if (a === 'osave' || a === 'odel') {
+      const { sb, me } = dc(); const F = $('caOF'); const g = k => F.querySelector(`[data-f="${k}"]`);
+      let r;
+      if (a === 'odel') { if (!confirm('Eliminare il pacchetto? Gli abbonamenti già assegnati restano.')) return; r = await sb.from('sub_offers').delete().eq('id', +x); }
+      else {
+        const pr = g('price').value.trim().replace(',', '.');
+        const row = { pro_id: me.id, name: g('name').value.trim(), price: pr === '' ? null : +pr, period: g('period').value, features: g('features').value.trim(), active: g('active').checked };
+        if (!row.name) return toast('Scrivi il nome del pacchetto'); if (pr !== '' && !isFinite(row.price)) return toast('Prezzo non valido');
+        r = x === 'new' ? await sb.from('sub_offers').insert(row) : await sb.from('sub_offers').update(row).eq('id', +x);
+      }
+      if (r.error) return toast('Non salvato: ' + r.error.message);
+      editOffer = null; toast(a === 'odel' ? 'Pacchetto eliminato' : 'Pacchetto salvato'); drawSub();
+    }
+    else if (a === 'ask') {
+      const { sb, me, prof } = dc(); const o = (host._offers || []).find(z => z.id === +x); if (!o) return;
+      const r = await sb.from('client_subs').insert({ client_id: me.id, pro_id: prof.pro_id, offer_id: o.id, name: o.name, price: o.price, period: o.period, status: 'pending' });
+      if (r.error) return toast('Richiesta non inviata: ' + r.error.message);
+      await sb.from('messages').insert({ client_id: me.id, pro_id: prof.pro_id, sender: me.id, body: `Vorrei attivare il pacchetto «${o.name}» (${eur(o.price)} / ${o.period}).` });
+      toast('Richiesta inviata al coach'); drawSub();
+    }
+  });
+
+  function show(force) {
+    const k = location.hash.slice(1);
+    if (k !== 'clienti') giveBack();
+    if (!dc().me) { if (k === 'abbonamento') drawSub(); return; }
+    if (force) D = null;
+    if (isPro()) { if (k === 'dashboard') drawDash(); else if (k === 'clienti') drawClients(); else if (k === 'piani') drawPiani(); else if (k === 'abbonamento') drawSub(); }
+    else if (k === 'abbonamento') drawSub();
+  }
+  addEventListener('dc-plan', () => { D = null; show(); });
+  addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
+  paintNav(); if (window.DC) show();
+  window.COACHAPP = { reload: () => show(true) };
+})();

@@ -69,6 +69,7 @@
   box.addEventListener('change', e => { if (e.target.id === 'stWho') { who = e.target.value || null; draw(); } });
   const onAuth = async () => { const d = dc(); if (d.me && isPro()) { const c = await d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name'); clients = c.data || []; } if (location.hash === '#progressi') draw(); };
   addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
+  addEventListener('dc-stats', e => { if (e.detail && 'who' in e.detail) who = e.detail.who || null; draw(); }); // scheda cliente del coach
   addEventListener('hashchange', () => { if (location.hash === '#progressi') draw(); });
   addEventListener('pr', () => { if (location.hash === '#progressi') draw(); });
   if (location.hash === '#progressi') draw();

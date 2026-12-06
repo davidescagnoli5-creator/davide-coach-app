@@ -130,6 +130,14 @@ async function loadPro() {
   if (selClient && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at'));
   else WK = [];
 }
+// apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
+window.trainOpen = async (clientId, logId) => {
+  if (!prof || prof.role !== 'pro') return;
+  if (location.hash !== '#allenamento') location.hash = '#allenamento';
+  if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('*').eq('client_id', clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
+  if (logId) tab = 'done';
+  draw(); if (logId) logDetail(logId);
+};
 const unseen = () => LOGS.filter(l => !l.seen_at).length + NOTES.filter(n => n.sender !== me.id && !n.read_at).length;
 
 function draw() {

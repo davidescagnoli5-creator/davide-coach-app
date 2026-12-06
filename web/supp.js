@@ -58,7 +58,7 @@
         const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
         if (o.querySelector('#spM').checked) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name).join(', ')}. Lo trovi nella sezione Integrazione.` });
-        o.remove(); toast('Protocollo salvato');
+        o.remove(); toast('Protocollo salvato'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid } }));
       }
     });
   }

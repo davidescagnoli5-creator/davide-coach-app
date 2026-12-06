@@ -212,5 +212,6 @@
   };
   addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
   addEventListener('dc-diary', refresh);
+  addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
   window.DIARY = { day: () => day, rows: () => rows };
 })();

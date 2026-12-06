@@ -137,7 +137,7 @@ function authView() {
   root.innerHTML = `<div class="c ch-auth">
     <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Accedi</button><button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Registrati</button></div>
     <form class="ch-f" id="chF" autocomplete="on">
-    ${mode === 'up' ? `<div class="ch-role"><button type="button" data-r="client" class="${upRole === 'client' ? 'on' : ''}"><b>Sono un cliente</b><span>Seguo un percorso con un coach</span></button><button type="button" data-r="pro" class="${upRole === 'pro' ? 'on' : ''}"><b>Sono un professionista</b><span>Coach, nutrizionista, trainer</span></button></div>
+    ${mode === 'up' ? `<div class="ch-role"><button type="button" data-r="client" class="${upRole === 'client' ? 'on' : ''}"><b>Sono un cliente</b><span>Seguo un percorso con un coach</span></button><button type="button" data-r="pro" class="${upRole === 'pro' ? 'on' : ''}"><b>Sono un professionista</b><span>Coach, nutrizionista, trainer · 30 giorni gratis</span></button></div>
     <label>Nome e cognome<input id="chN" required autocomplete="name"></label>` : ''}
     <label>Email<input id="chE" type="email" required autocomplete="email"></label>
     <label>Password<input id="chP" type="password" required minlength="6" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}"></label>
@@ -269,7 +269,7 @@ function render(soft) {
   if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) scrollBy(0, r.top - 8); }); }
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
   if ($('chAi')) $('chAi').onclick = aiDraft;
-  if ($('chPlan')) $('chPlan').onclick = planEditor;
+  if ($('chPlan')) $('chPlan').onclick = () => planEditor();
   if ($('chSupp')) $('chSupp').onclick = () => window.suppEditor && window.suppEditor(cur, (peers.find(p => p.id === cur) || {}).name);
   if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
   if ($('chS')) {
@@ -487,9 +487,12 @@ function plSplit(P) { // macro dei pasti in proporzione alle kcal del pasto sul 
   const tot = P.meals.reduce((a, m) => a + (+m.kcal || 0), 0) || 1;
   P.meals.forEach(m => { const r = (+m.kcal || 0) / tot; m.p = Math.round(P.p * r); m.c = Math.round(P.c * r); m.f = Math.round(P.f * r); });
 }
-async function planEditor() {
-  const peer = peers.find(p => p.id === cur); if (!peer) return;
-  const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cur).maybeSingle();
+window.mealEditor = (id, name) => planEditor(id, name);
+// apre la conversazione con un cliente da altre sezioni del coach
+window.chatOpen = async id => { if (location.hash !== '#messaggi') location.hash = '#messaggi'; if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
+async function planEditor(cid, cname) {
+  cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
+  const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
   if (error) { alertBox(/meal_plans/.test(error.message) ? 'la tabella dei piani non è ancora attiva sul database.' : error.message); return; }
   let P = data ? JSON.parse(JSON.stringify(data.plan)) : PL_DEF();
   if (!data) plSplit(P);
@@ -545,14 +548,14 @@ async function planEditor() {
       P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
       if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
       b.disabled = true;
-      const { error: er } = await sb.from('meal_plans').upsert({ client_id: cur, pro_id: me.id, plan: P, updated_at: new Date().toISOString() });
+      const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() });
       if (er) { b.disabled = false; alertBox(er.message); return; }
       if ($('plN') && $('plN').checked) {
         const body = `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. In Nutrizione → Ricettario premi "Connetti al tuo Piano Alimentare" e le ricette si adattano a ogni pasto.`;
-        const { data: d2 } = await sb.from('messages').insert({ ...pair(), sender: me.id, body }).select().single();
-        if (d2 && !msgs.find(x => x.id === d2.id)) { msgs.push(d2); const pe = peers.find(x => x.id === cur); if (pe) pe.last = d2; render(true); }
+        const { data: d2 } = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }).select().single();
+        if (d2 && cid === cur && !msgs.find(x => x.id === d2.id)) { msgs.push(d2); const pe = peers.find(x => x.id === cur); if (pe) pe.last = d2; render(true); }
       }
-      ov.remove(); toastOk('Piano salvato');
+      ov.remove(); toastOk('Piano salvato'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid } }));
     }
   });
 }

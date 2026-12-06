@@ -92,6 +92,7 @@
 
   // il coach sceglie di chi è la mappa
   const OWN = 'mapOwn', WHO = 'mapWho';
+  window.mapOpen = id => { if (location.hash !== '#mappa') location.hash = '#mappa'; if (id !== who) pick(id); }; // dalla scheda cliente del coach
   async function pick(id) {
     if (!isPro()) return;
     const was = who;
