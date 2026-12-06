@@ -1,0 +1,119 @@
+/* Vocali nel Coach AI: microfono → testo → domanda; risposte lette ad alta voce (sintesi vocale del dispositivo, gratis). */
+(function () {
+  const $ = id => document.getElementById(id);
+  const form = $('cf'), ta = $('ci'), msgs = $('msgs');
+  if (!form || !ta || !msgs) return;
+  const st = document.createElement('style');
+  st.textContent = `.cv-mic{width:48px;min-width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:#1572e8;display:grid;place-items:center;cursor:pointer}
+.cv-mic svg{width:22px;height:22px}.cv-mic.rec{background:#c62828;border-color:#c62828;color:#fff;animation:cvP 1.2s infinite}
+@keyframes cvP{50%{box-shadow:0 0 0 8px rgba(198,40,40,.15)}}
+.cv-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 0}
+.cv-bar button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
+.cv-bar button.on{background:#e7f1fd;border-color:#1572e8;color:#0b0d12}
+.cv-st{font-size:13px;color:#5b6b82}
+.m.a .cv-say{display:block;margin-top:6px;border:0;background:none;color:#1572e8;font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0}`;
+  document.head.appendChild(st);
+
+  const tts = 'speechSynthesis' in window;
+  let speakOn = localStorage.getItem('cvSpeak') === '1';
+  let wantSpeak = false;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+
+  const mic = document.createElement('button');
+  mic.type = 'button'; mic.className = 'cv-mic'; mic.title = 'Parla con il Coach AI'; mic.setAttribute('aria-label', 'Fai una domanda a voce');
+  mic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>';
+  form.insertBefore(mic, form.querySelector('button.btn'));
+  const bar = document.createElement('div'); bar.className = 'cv-bar';
+  bar.innerHTML = `${tts ? `<button type="button" id="cvSp">🔊 Leggi le risposte ad alta voce</button>` : ''}<span class="cv-st" id="cvSt"></span>`;
+  form.parentNode.insertAdjacentElement('afterend', bar);
+  const status = t => { $('cvSt').textContent = t || ''; };
+  const paintSp = () => { const b = $('cvSp'); if (b) { b.classList.toggle('on', speakOn); b.textContent = speakOn ? '🔊 Risposte lette ad alta voce: sì' : '🔈 Leggi le risposte ad alta voce'; } };
+  if ($('cvSp')) $('cvSp').onclick = () => { speakOn = !speakOn; localStorage.setItem('cvSpeak', speakOn ? '1' : '0'); if (!speakOn) speechSynthesis.cancel(); paintSp(); };
+  paintSp();
+
+  /* ---- sintesi vocale ---- */
+  function voice() { const vs = speechSynthesis.getVoices(); return vs.find(v => /^it/i.test(v.lang) && /google|natural|neural|premium|enhanced/i.test(v.name)) || vs.find(v => /^it/i.test(v.lang)); }
+  function speak(text) {
+    if (!tts || !text) return; speechSynthesis.cancel();
+    const clean = text.replace(/[*#_`>]/g, '').replace(/\s+/g, ' ').trim();
+    // frasi brevi: alcuni browser interrompono le letture lunghe
+    const parts = clean.match(/[^.!?]+[.!?]*/g) || [clean];
+    const v = voice();
+    parts.forEach(p => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = 'it-IT'; if (v) u.voice = v; u.rate = 1.03; speechSynthesis.speak(u); });
+  }
+  if (tts) speechSynthesis.onvoiceschanged = () => {};
+
+  /* ---- risposte: bottone "Ascolta" e lettura automatica ---- */
+  let tmr = null;
+  const decorate = () => {
+    msgs.querySelectorAll('.m.a').forEach(m => {
+      const s = m.querySelector('span:not(.who)'); if (!s || !tts) return;
+      const txt = s.textContent.trim(); if (!txt || /^Sto pensando/.test(txt)) return;
+      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.onclick = () => speak(s.textContent); m.appendChild(b); }
+    });
+  };
+  new MutationObserver(() => {
+    clearTimeout(tmr);
+    tmr = setTimeout(() => {
+      decorate();
+      const last = [...msgs.querySelectorAll('.m.a')].pop(); if (!last) return;
+      const s = last.querySelector('span:not(.who)'); const txt = s ? s.textContent.trim() : '';
+      if (!txt || /^Sto pensando/.test(txt) || last.dataset.cvDone) return;
+      last.dataset.cvDone = 1;
+      if ((speakOn || wantSpeak) && tts) speak(txt);
+      wantSpeak = false;
+    }, 700);
+  }).observe(msgs, { childList: true, subtree: true, characterData: true });
+  msgs.querySelectorAll('.m.a').forEach(m => { m.dataset.cvDone = 1; }); decorate();
+
+  /* ---- domanda a voce ---- */
+  const send = text => { ta.value = text; wantSpeak = true; status(''); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); };
+  const logged = () => !!(window.DC && window.DC.me && window.DC.sb);
+  let rec = null, sr = null;
+
+  async function startRecord() {
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { status('Microfono non disponibile: controlla i permessi.'); return; }
+    const mt = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const mr = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined);
+    rec = { mr, stream, chunks: [], t0: Date.now() };
+    mr.ondataavailable = e => e.data.size && rec && rec.chunks.push(e.data);
+    mr.onstop = finish;
+    mr.start(250); mic.classList.add('rec'); status('Ti ascolto… tocca di nuovo il microfono per inviare.');
+    rec.timer = setInterval(() => { const s = Math.round((Date.now() - rec.t0) / 1000); status(`Ti ascolto… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} (tocca il microfono per inviare)`); if (s >= 120) stopRecord(); }, 500);
+  }
+  function stopRecord() { if (!rec) return; clearInterval(rec.timer); mic.classList.remove('rec'); try { rec.mr.stop(); } catch (e) {} rec.stream.getTracks().forEach(t => t.stop()); }
+  async function finish() {
+    const r = rec; rec = null; if (!r || !r.chunks.length || Date.now() - r.t0 < 700) { status(''); return; }
+    const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
+    const blob = new Blob(r.chunks, { type: mime });
+    status('Trascrivo…'); mic.disabled = true;
+    try {
+      const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+      const { data } = await window.DC.sb.auth.getSession();
+      const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ audio: b64, mime }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.text) throw new Error(j.error || 'trascrizione non riuscita');
+      if (/^\[audio non comprensibile\]$/.test(j.text)) { status('Non ho capito, riprova.'); return; }
+      send(j.text);
+    } catch (e) { status('Vocale non trascritto: ' + (e.message || e)); }
+    finally { mic.disabled = false; }
+  }
+  function startDictation() {
+    sr = new SR(); sr.lang = 'it-IT'; sr.interimResults = true; sr.continuous = false;
+    let fin = '';
+    sr.onresult = e => { let t = ''; for (const r of e.results) { t += r[0].transcript; } ta.value = t; if (e.results[e.results.length - 1].isFinal) fin = t; };
+    sr.onerror = e => { status(e.error === 'not-allowed' ? 'Microfono non consentito.' : 'Non ho sentito, riprova.'); };
+    sr.onend = () => { mic.classList.remove('rec'); const t = (fin || ta.value).trim(); sr = null; if (t) send(t); else status(''); };
+    mic.classList.add('rec'); status('Ti ascolto…'); sr.start();
+  }
+  mic.onclick = () => {
+    if (tts) speechSynthesis.cancel();
+    if (rec) return stopRecord();
+    if (sr) { sr.stop(); return; }
+    if (logged() && canRec) return startRecord();
+    if (SR) return startDictation();
+    if (canRec) { status('Per i vocali accedi al tuo account (sezione Messaggi).'); return; }
+    status('Questo dispositivo non permette di registrare audio.');
+  };
+})();

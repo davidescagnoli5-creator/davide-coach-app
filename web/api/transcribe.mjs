@@ -1,13 +1,21 @@
 // Trascrive un vocale della chat (Gemini via Vercel AI Gateway) e salva il testo nel messaggio.
 import { generateText } from 'ai';
-import { SB, hdr, tokenOf, body } from './_sb.mjs';
+import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
 
 const MODELS = ['google/gemini-2.5-flash', 'google/gemini-3-flash', 'google/gemini-2.0-flash'];
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const token = tokenOf(req); if (!token) return res.status(401).json({ error: 'accesso richiesto' });
-  const { id } = await body(req);
+  const b = await body(req);
+  if (b.audio) { // vocale diretto (Coach AI): non si salva nulla, si restituisce solo il testo
+    if (!(await userOf(token))) return res.status(401).json({ error: 'accesso richiesto' });
+    if (String(b.audio).length > 3500000) return res.status(413).json({ error: 'vocale troppo lungo (massimo circa 2 minuti)' });
+    const mt = /mp4|m4a|aac/.test(b.mime || '') ? 'audio/mp4' : /ogg/.test(b.mime || '') ? 'audio/ogg' : 'audio/webm';
+    const r = await run(Buffer.from(String(b.audio), 'base64'), mt);
+    return r.text ? res.json({ text: r.text }) : res.status(502).json({ error: r.error });
+  }
+  const { id } = b;
   const q = await fetch(`${SB}/rest/v1/messages?id=eq.${encodeURIComponent(id)}&select=id,kind,audio_path,transcript`, { headers: hdr(token) });
   const [m] = q.ok ? await q.json() : [];
   if (!m || m.kind !== 'audio') return res.status(404).json({ error: 'vocale non trovato' });
@@ -17,6 +25,13 @@ export default async function handler(req, res) {
   const buf = new Uint8Array(await a.arrayBuffer());
   const ext = m.audio_path.split('.').pop();
   const mediaType = ext === 'm4a' ? 'audio/mp4' : ext === 'ogg' ? 'audio/ogg' : 'audio/webm';
+  const r = await run(buf, mediaType); const text = r.text;
+  if (!text) return res.status(502).json({ error: r.error });
+  await fetch(`${SB}/rest/v1/messages?id=eq.${m.id}`, { method: 'PATCH', headers: { ...hdr(token), 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify({ transcript: text }) });
+  res.json({ text });
+}
+
+async function run(buf, mediaType) {
   let text = '', last = null;
   for (const model of MODELS) {
     try {
@@ -30,7 +45,5 @@ export default async function handler(req, res) {
       text = (r.text || '').trim(); if (text) break;
     } catch (e) { last = e; }
   }
-  if (!text) return res.status(502).json({ error: 'servizio di trascrizione non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });
-  await fetch(`${SB}/rest/v1/messages?id=eq.${m.id}`, { method: 'PATCH', headers: { ...hdr(token), 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify({ transcript: text }) });
-  res.json({ text });
+  return text ? { text } : { error: 'servizio di trascrizione non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') };
 }
