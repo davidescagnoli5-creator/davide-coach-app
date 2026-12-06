@@ -52,6 +52,9 @@ st.textContent = `
 .ch-in textarea{flex:1;resize:none;border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;min-height:44px;max-height:140px}
 .ch-mic{width:46px;min-width:46px;height:46px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;display:grid;place-items:center;color:#1572e8}
 .ch-mic svg{width:22px;height:22px}
+.ch-fimg{display:block;max-width:220px;max-height:260px;border-radius:10px;margin-bottom:4px;cursor:zoom-in}
+.ch-file{display:inline-flex;gap:8px;align-items:center;color:inherit;font-weight:600;text-decoration:underline;word-break:break-all}
+.ch-cap{margin-top:4px}
 .ch-rec{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums}
 .ch-rec i{width:12px;height:12px;border-radius:50%;background:#e53935;animation:chp 1s infinite}
 @keyframes chp{50%{opacity:.3}}
@@ -158,7 +161,7 @@ async function loadPeers() {
   if (prof.role === 'pro') {
     const { data } = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at');
     peers = data || [];
-    const { data: m } = await sb.from('messages').select('client_id,sender,body,kind,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500);
+    const { data: m } = await sb.from('messages').select('client_id,sender,body,kind,file_name,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500);
     peers.forEach(p => { const mm = (m || []).filter(x => x.client_id === p.id); p.last = mm[0]; p.unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; });
     peers.sort((a, b) => ((b.last && b.last.created_at) || b.created_at).localeCompare((a.last && a.last.created_at) || a.created_at));
   } else if (prof.pro_id) {
@@ -218,7 +221,7 @@ function msgsHtml() {
   let last = '', h = '';
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; }
     const out = m.sender === me.id;
-    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (OPEN[m.id] ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : esc(m.body);
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (OPEN[m.id] ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
     h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${out && m.read_at ? ' · letto' : ''}${out ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}</small></div>`; });
   return h;
 }
@@ -229,7 +232,7 @@ function render(soft) {
   const peer = peers.find(p => p.id === cur);
   if (soft && $('chMs') && (prof.role === 'pro' ? $('chL') : true)) {
     const ms = $('chMs'), atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 80;
-    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep;
+    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep; hydrateFiles();
     if ($('chL')) $('chL').innerHTML = listHtml();
     return;
   }
@@ -244,7 +247,7 @@ function render(soft) {
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
       <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chPlan" style="margin-left:auto" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         <div class="ch-ms" id="chMs">${msgsHtml()}</div>
-        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button class="btn" id="chSend">Invia</button></form>
+        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli un cliente a sinistra.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
@@ -254,7 +257,7 @@ function render(soft) {
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
   if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; msgs = []; render(); await loadMsgs(); render(); };
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
-  if ($('chMs')) { $('chMs').scrollTop = 1e9; $('chMs').onclick = msClick; }
+  if ($('chMs')) { $('chMs').scrollTop = 1e9; $('chMs').onclick = msClick; hydrateFiles(); }
   if ($('chAi')) $('chAi').onclick = aiDraft;
   if ($('chPlan')) $('chPlan').onclick = planEditor;
   if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
@@ -273,6 +276,8 @@ function render(soft) {
       render(true); t.focus();
     };
     if ($('chMic')) $('chMic').onclick = startRec;
+    $('chClip').onclick = () => $('chF').click();
+    $('chF').onchange = () => { const f = $('chF').files[0]; $('chF').value = ''; if (f) sendFile(f); };
     $('chRx').onclick = () => stopRec(false);
     $('chRs').onclick = () => stopRec(true);
   }
@@ -339,10 +344,11 @@ async function transcribe(m) {
 }
 async function delMsg(id) {
   const m = msgById(id); if (!m || m.sender !== me.id) return;
-  if (!confirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : 'Eliminare questo messaggio?')) return;
+  if (!confirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : m.kind === 'file' ? 'Eliminare questo allegato?' : 'Eliminare questo messaggio?')) return;
   const { error } = await sb.from('messages').delete().eq('id', m.id);
   if (error) { alertBox(error.message); return; }
   if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([m.audio_path]).catch(() => {});
+  if (m.kind === 'file' && m.file_path) sb.storage.from('files').remove([m.file_path]).catch(() => {});
   if (PLAY.id === m.id) { PLAY.a.pause(); PLAY.id = null; }
   dropMsg(m.id);
 }
@@ -357,7 +363,7 @@ async function aiDraft() {
     const last = msgs.slice(-30);
     for (const m of last) if (m.kind === 'audio' && !m.transcript) await transcribe(m);
     const peer = peers.find(p => p.id === cur) || {};
-    const conv = last.map(m => ({ from: m.sender === me.id ? 'coach' : 'cliente', text: m.kind === 'audio' ? `[vocale] ${m.transcript || '(non trascritto)'}` : m.body, at: m.created_at }));
+    const conv = last.map(m => ({ from: m.sender === me.id ? 'coach' : 'cliente', text: m.kind === 'audio' ? `[vocale] ${m.transcript || '(non trascritto)'}` : m.kind === 'file' ? `[allegato: ${m.file_name || 'file'}] ${m.body || ''}` : m.body, at: m.created_at }));
     const { data } = await sb.auth.getSession();
     const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'reply', client: peer.name || '', coach: prof.name || '', conv }) });
     const j = await r.json().catch(() => ({}));
@@ -462,10 +468,45 @@ async function planEditor() {
 function toastOk(m) { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
 
 function listHtml() {
-  return peers.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}"><span class="ch-av">${esc(ini(p.name))}</span><span style="min-width:0"><span class="nm">${esc(p.name || 'Senza nome')}</span><br><span class="lm">${p.last ? esc((p.last.sender === me.id ? 'Tu: ' : '') + (p.last.kind === 'audio' ? '🎤 Messaggio vocale' : p.last.body)) : 'Nuovo cliente'}</span></span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</button>`).join('') || '<div class="ch-empty">Nessun cliente ancora.</div>';
+  return peers.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}"><span class="ch-av">${esc(ini(p.name))}</span><span style="min-width:0"><span class="nm">${esc(p.name || 'Senza nome')}</span><br><span class="lm">${p.last ? esc((p.last.sender === me.id ? 'Tu: ' : '') + (p.last.kind === 'audio' ? '🎤 Messaggio vocale' : p.last.kind === 'file' ? '📎 ' + (p.last.file_name || 'Allegato') : p.last.body)) : 'Nuovo cliente'}</span></span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</button>`).join('') || '<div class="ch-empty">Nessun cliente ancora.</div>';
 }
 
 function alertBox(m) { const t = $('toast'); if (t) { t.textContent = 'Messaggio non inviato: ' + m; t.hidden = false; setTimeout(() => t.hidden = true, 4000); } }
 
 init();
+/* ---- allegati ---- */
+const FU = {};
+function fileHtml(m) {
+  const img = /^image\//.test(m.file_type || ''), vid = /^video\//.test(m.file_type || '');
+  const media = img ? `<img class="ch-fimg" data-fp="${esc(m.file_path)}" alt="${esc(m.file_name || 'immagine')}">` : vid ? `<video class="ch-fimg" data-fp="${esc(m.file_path)}" controls playsinline preload="metadata"></video>` : `<a class="ch-file" data-fp="${esc(m.file_path)}" target="_blank" rel="noopener">📎 ${esc(m.file_name || 'Allegato')}</a>`;
+  return media + (m.body ? `<div class="ch-cap">${esc(m.body)}</div>` : '');
+}
+async function fileUrl(path) {
+  if (FU[path]) return FU[path];
+  const { data, error } = await sb.storage.from('files').createSignedUrl(path, 60 * 60 * 6);
+  if (error) throw error; return (FU[path] = data.signedUrl);
+}
+function hydrateFiles() {
+  root.querySelectorAll('[data-fp]').forEach(async el => {
+    if (el.dataset.ok) return; el.dataset.ok = 1;
+    try { const u = await fileUrl(el.dataset.fp); if (el.tagName === 'A') el.href = u; else { el.src = u; if (el.tagName === 'IMG') el.onclick = () => window.open(u, '_blank'); } } catch (e) { el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Allegato non disponibile' })); }
+  });
+}
+async function sendFile(f) {
+  if (f.size > 25 * 1024 * 1024) { alertBox('File troppo grande: massimo 25 MB.'); return; }
+  const p = pair(), safe = f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
+  const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${safe}`;
+  const cap = $('chT') ? $('chT').value.trim() : '';
+  $('chClip').disabled = true;
+  const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+  if (up.error) { $('chClip') && ($('chClip').disabled = false); alertBox(up.error.message); return; }
+  FU[path] = URL.createObjectURL(f);
+  const { data, error } = await sb.from('messages').insert({ ...p, sender: me.id, kind: 'file', file_path: path, file_name: f.name, file_type: f.type || '', body: cap }).select().single();
+  $('chClip') && ($('chClip').disabled = false);
+  if (error) { alertBox(error.message); return; }
+  if (cap) { $('chT').value = ''; }
+  if (!msgs.find(x => x.id === data.id)) msgs.push(data);
+  const pe = peers.find(x => x.id === cur); if (pe) pe.last = data;
+  render(true);
+}
 })();

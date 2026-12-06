@@ -1,0 +1,426 @@
+/* Allenamento stile Coach Plus: libreria esercizi, schede, progressioni, allenamenti completati, note per esercizio, allegati, gruppi. */
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const host = $('v-allenamento'); if (!host) return;
+
+/* la demo resta per chi non ha fatto l'accesso */
+const demo = document.createElement('div'); demo.id = 'trDemo';
+while (host.firstChild) demo.appendChild(host.firstChild);
+host.appendChild(demo);
+const box = document.createElement('div'); box.id = 'tr'; box.hidden = true; host.appendChild(box);
+demo.insertAdjacentHTML('afterbegin', '<div class="c ice" style="margin-bottom:14px;padding:12px 14px">Questa è una scheda di esempio. <a href="#messaggi">Entra con il tuo account</a> per vedere le schede del tuo coach o, se sei un professionista, per crearle.</div>');
+
+const st = document.createElement('style');
+st.textContent = `
+#tr .tr-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+#tr .tr-tabs button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer;color:inherit;min-height:40px}
+#tr .tr-tabs button.on{background:#1572e8;color:#fff;border-color:#1572e8}
+#tr .tr-b{background:#e53935;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px}
+#tr .tr-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+#tr .tr-top .grow{flex:1}
+#tr .tr-list{display:grid;gap:10px}
+#tr .tr-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
+#tr .tr-it:hover{border-color:#1572e8}
+#tr .tr-it .grow{flex:1;min-width:0}
+#tr .tr-it small{display:block;color:var(--mut);font-size:13px}
+#tr .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
+#tr .tr-new{border-left:4px solid #1572e8}
+#tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg)}
+#tr .tr-ex h3{margin:0 0 2px;font-size:18px}
+#tr .tr-pres{color:var(--mut);font-size:14px;margin-bottom:8px}
+#tr .tr-sug{display:inline-block;background:#e8f5e9;color:#1b5e20;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:700;margin:4px 0 8px}
+#tr .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
+#tr .tr-vid iframe,#tr .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
+#tr table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}
+#tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
+#tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
+#tr .tr-note{background:var(--ice);border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0;white-space:pre-wrap}
+#tr .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#tr .tr-th{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+#tr .tr-msg{padding:7px 10px;border-radius:12px;margin:4px 0;max-width:85%;font-size:14px;white-space:pre-wrap}
+#tr .tr-msg.me{background:#1572e8;color:#fff;margin-left:auto}
+#tr .tr-msg.ot{background:var(--ice)}
+#tr .tr-msg small{display:block;font-size:11px;opacity:.7}
+#tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
+#tr img.tr-img{max-width:220px;max-height:220px;border-radius:10px;display:block;margin-top:4px;cursor:pointer}
+#tr .tr-tree{padding-left:18px;border-left:2px solid var(--line);margin-left:8px}
+#tr .tr-feel button{font-size:24px;border:0;background:none;cursor:pointer;opacity:.35;padding:2px}
+#tr .tr-feel button.on{opacity:1}
+.tr-ov{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px}
+.tr-bx{background:var(--bg,#fff);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.tr-bx h2{margin:0 0 10px}
+.tr-bx label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+.tr-bx .tr-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tr-bx .tr-it2{border:1px solid var(--line);border-radius:14px;padding:10px;margin:8px 0;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-items:end}
+.tr-bx .tr-it2 .w{grid-column:1/-1;display:flex;gap:6px;align-items:center;font-weight:700}
+.tr-bx .tr-it2 label{margin:0;font-size:11px}
+.tr-bx .tr-it2 input{min-height:38px;padding:6px 8px;font-size:15px}
+.tr-bx .tr-it2 .full{grid-column:1/-1}
+.tr-bx .tr-alt{display:flex;flex-wrap:wrap;gap:6px}
+.tr-bx .tr-alt button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 10px;cursor:pointer;font-size:13px;color:inherit}
+.tr-bx .tr-alt button.on{background:#1572e8;color:#fff;border-color:#1572e8}
+.tr-bx .tr-pr{background:var(--ice);border-radius:12px;padding:10px;font-size:14px;white-space:pre-wrap}
+.tr-bx .tr-ft{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.tr-x{border:0;background:transparent;color:#c62828;font-size:20px;cursor:pointer}
+@media(max-width:640px){.tr-bx .tr-it2{grid-template-columns:repeat(3,1fr)}.tr-bx .tr-2{grid-template-columns:1fr}}
+`;
+document.head.appendChild(st);
+
+let D = null, me = null, prof = null, sb = null;
+let tab = 'done', EX = [], CL = [], GR = [], GM = [], WK = [], LOGS = [], NOTES = [], selClient = '', openW = null, chan = null;
+const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4000); } };
+const fmtD = d => new Date(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const exById = id => EX.find(e => +e.id === +id);
+const clName = id => (CL.find(c => c.id === id) || {}).name || 'Cliente';
+const URLS = {};
+async function signed(bucket, path) { const k = bucket + ':' + path; if (URLS[k]) return URLS[k]; const { data } = await sb.storage.from(bucket).createSignedUrl(path, 60 * 60 * 6); return (URLS[k] = data && data.signedUrl); }
+const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
+const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
+function overlay(html) { const o = document.createElement('div'); o.className = 'tr-ov'; o.innerHTML = `<div class="tr-bx">${html}</div>`; document.body.appendChild(o); o.addEventListener('click', e => { if (e.target === o) o.remove(); }); return o; }
+
+addEventListener('dc-auth', () => { D = window.DC; sb = D && D.sb; me = D && D.me; prof = D && D.prof; start(); });
+
+async function start() {
+  if (chan && sb) { sb.removeChannel(chan); chan = null; }
+  if (!me || !prof) { box.hidden = true; demo.hidden = false; return; }
+  demo.hidden = true; box.hidden = false;
+  box.innerHTML = '<p class="note">Carico…</p>';
+  try { if (prof.role === 'pro') await loadPro(); else await loadClient(); }
+  catch (e) { box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>La sezione allenamento non è ancora attiva sul database (${esc(e.message || e)}). Va eseguito lo SQL "step4".</p></div>`; return; }
+  subscribe();
+  draw();
+}
+async function q(p) { const r = await p; if (r.error) throw r.error; return r.data; }
+
+/* ===================== PROFESSIONISTA ===================== */
+async function loadPro() {
+  [EX, CL, GR, GM, LOGS, NOTES] = await Promise.all([
+    q(sb.from('exercises').select('*').eq('pro_id', me.id).order('name')),
+    q(sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name')),
+    q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
+    q(sb.from('group_members').select('*')),
+    q(sb.from('workout_logs').select('*').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(100)),
+    q(sb.from('exercise_notes').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(200))
+  ]);
+  if (!selClient && CL[0]) selClient = CL[0].id;
+  if (selClient && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at'));
+  else WK = [];
+}
+const unseen = () => LOGS.filter(l => !l.seen_at).length + NOTES.filter(n => n.sender !== me.id && !n.read_at).length;
+
+function draw() {
+  if (prof.role !== 'pro') return drawClient();
+  const n = unseen();
+  document.querySelectorAll('[data-k="allenamento"]').forEach(a => { let b = a.querySelector('.tr-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge tr-nb'; a.appendChild(b); } b.textContent = n; });
+  box.innerHTML = `<h1>Allenamento</h1><p class="sub">Area coach: esercizi, schede dei clienti, allenamenti completati.</p>
+  <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['groups', 'Gruppi']].map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
+  box.querySelector('.tr-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
+  ({ done: drawDone, plans: drawPlans, ex: drawEx, groups: drawGroups })[tab]();
+}
+
+/* ---- completati + domande ---- */
+function drawDone() {
+  const qs = NOTES.filter(x => x.sender !== me.id);
+  const byEx = {}; qs.forEach(x => { const k = x.client_id + ':' + x.exercise_id; (byEx[k] = byEx[k] || []).push(x); });
+  const notif = ('Notification' in window) && Notification.permission !== 'granted' ? `<button type="button" class="btn ghost" id="trNot">Attiva notifiche sul dispositivo</button>` : '';
+  $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale.</span>${notif}</div>
+  <h2 style="font-size:18px">Allenamenti completati</h2>
+  <div class="tr-list">${LOGS.map(l => `<button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button>`).join('') || '<p class="note">Ancora nessun allenamento completato.</p>'}</div>
+  <h2 style="font-size:18px;margin-top:22px">Note e domande sugli esercizi</h2>
+  <div class="tr-list">${Object.values(byEx).map(L => { const x = L[0], ex = exById(x.exercise_id) || { name: 'Esercizio' }, nw = L.filter(n => !n.read_at).length; return `<button type="button" class="tr-it ${nw ? 'tr-new' : ''}" data-th="${x.client_id}|${x.exercise_id}"><span class="tr-ic">💬</span><span class="grow"><b>${esc(clName(x.client_id))}</b> · ${esc(ex.name)}<small>${esc((x.body || x.file_name || '').slice(0, 80))} · ${fmtD(x.created_at)}</small></span>${nw ? `<span class="tag">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessuna domanda dai clienti.</p>'}</div>`;
+  if ($('trNot')) $('trNot').onclick = async () => { await Notification.requestPermission(); draw(); };
+  $('trBody').onclick = e => { const b = e.target.closest('[data-log],[data-th]'); if (!b) return; if (b.dataset.log) logDetail(+b.dataset.log); else { const [c, x] = b.dataset.th.split('|'); thread(c, +x); } };
+}
+async function logDetail(id) {
+  const l = LOGS.find(x => x.id === id); if (!l) return;
+  const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
+    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
+    <div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
+  o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { o.remove(); const [c, x] = b.dataset.th.split('|'); thread(c, +x); } });
+  if (!l.seen_at) { l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); }
+}
+
+/* ---- note per esercizio (thread cliente-coach) con allegati ---- */
+async function thread(clientId, exId) {
+  const ex = exById(exId) || { name: 'Esercizio' };
+  const proId = prof.role === 'pro' ? me.id : prof.pro_id, cId = prof.role === 'pro' ? clientId : me.id;
+  const o = overlay(`<h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
+    <div class="tr-row"><textarea id="trTx" rows="2" placeholder="Scrivi una nota"></textarea></div>
+    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label><span id="trFn" class="note"></span><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
+  let file = null;
+  const load = async () => {
+    const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
+    o.querySelector('#trTh').innerHTML = L.map(n => `<div class="tr-msg ${n.sender === me.id ? 'me' : 'ot'}">${esc(n.body)}${n.file_path ? fileHtml(n.file_path, n.file_name, n.file_type) : ''}<small>${fmtD(n.created_at)}</small></div>`).join('') || '<p class="note">Nessuna nota ancora.</p>';
+    hydrate(o);
+    const unread = L.filter(n => n.sender !== me.id && !n.read_at).map(n => n.id);
+    if (unread.length) { const now = new Date().toISOString(); await sb.from('exercise_notes').update({ read_at: now }).in('id', unread); NOTES.forEach(n => { if (unread.includes(n.id)) n.read_at = now; }); if (prof.role === 'pro') draw(); }
+  };
+  await load();
+  o.querySelector('#trFi').onchange = e => { file = e.target.files[0] || null; o.querySelector('#trFn').textContent = file ? file.name : ''; };
+  o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); });
+  o.querySelector('#trSe').onclick = async () => {
+    const body = o.querySelector('#trTx').value.trim(); if (!body && !file) return;
+    const b = o.querySelector('#trSe'); b.disabled = true;
+    try {
+      let fp = null;
+      if (file) fp = await upFile(cId, proId, file);
+      await q(sb.from('exercise_notes').insert({ client_id: cId, pro_id: proId, exercise_id: exId, sender: me.id, body, file_path: fp, file_name: file && file.name, file_type: file && file.type, workout_id: openW && openW.id || null }));
+      o.querySelector('#trTx').value = ''; file = null; o.querySelector('#trFn').textContent = ''; await load();
+    } catch (x) { toast('Non inviato: ' + (x.message || x)); }
+    b.disabled = false;
+  };
+}
+async function upFile(cId, proId, file) {
+  if (file.size > 50 * 1024 * 1024) throw new Error('file oltre 50 MB');
+  const path = `${cId}/${proId}/${Date.now()}-${safe(file.name)}`;
+  const { error } = await sb.storage.from('files').upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (error) throw error; return path;
+}
+function fileHtml(path, name, type) {
+  if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
+  if (/^video\//.test(type || '')) return `<video class="tr-img" controls preload="metadata" data-vid="files:${esc(path)}"></video>`;
+  return `<button type="button" class="tr-file" data-open="files:${esc(path)}">📎 ${esc(name || 'allegato')}</button>`;
+}
+function hydrate(el) {
+  el.querySelectorAll('[data-img],[data-vid]').forEach(async x => { const [b, ...p] = (x.dataset.img || x.dataset.vid).split(':'); const u = await signed(b, p.join(':')); if (u) x.src = u; });
+  el.querySelectorAll('[data-open]').forEach(x => x.onclick = async () => { const [b, ...p] = x.dataset.open.split(':'); const u = await signed(b, p.join(':')); if (u) window.open(u, '_blank'); });
+  el.querySelectorAll('img[data-img]').forEach(x => x.onclick = () => x.src && window.open(x.src, '_blank'));
+}
+
+/* ---- libreria esercizi ---- */
+const BASE = [['Panca piana bilanciere', 'Petto', 'Bilanciere'], ['Spinte manubri panca inclinata', 'Petto', 'Manubri'], ['Croci ai cavi', 'Petto', 'Cavi'], ['Piegamenti a terra', 'Petto', 'Corpo libero'],
+  ['Squat bilanciere', 'Gambe', 'Bilanciere'], ['Leg press', 'Gambe', 'Macchina'], ['Affondi con manubri', 'Gambe', 'Manubri'], ['Stacco rumeno', 'Femorali', 'Bilanciere'], ['Leg curl', 'Femorali', 'Macchina'], ['Hip thrust', 'Glutei', 'Bilanciere'], ['Calf in piedi', 'Polpacci', 'Macchina'],
+  ['Trazioni alla sbarra', 'Dorso', 'Corpo libero'], ['Lat machine', 'Dorso', 'Cavi'], ['Rematore bilanciere', 'Dorso', 'Bilanciere'], ['Pulley basso', 'Dorso', 'Cavi'], ['Rematore manubrio', 'Dorso', 'Manubri'],
+  ['Lento avanti manubri', 'Spalle', 'Manubri'], ['Alzate laterali', 'Spalle', 'Manubri'], ['Face pull', 'Spalle', 'Cavi'], ['Curl bilanciere', 'Bicipiti', 'Bilanciere'], ['Curl martello', 'Bicipiti', 'Manubri'],
+  ['Push down ai cavi', 'Tricipiti', 'Cavi'], ['French press', 'Tricipiti', 'Bilanciere EZ'], ['Plank', 'Core', 'Corpo libero'], ['Crunch ai cavi', 'Core', 'Cavi']];
+let exQ = '';
+function drawEx() {
+  const L = EX.filter(e => !exQ || (e.name + ' ' + e.muscle + ' ' + e.equipment).toLowerCase().includes(exQ.toLowerCase()));
+  $('trBody').innerHTML = `<div class="tr-top"><input type="text" id="trQ" class="grow" placeholder="Cerca esercizio, muscolo, attrezzo" value="${esc(exQ)}" style="max-width:360px"><button type="button" class="btn" id="trNew">+ Nuovo esercizio</button>${EX.length < 5 ? '<button type="button" class="btn ghost" id="trBase">Importa 25 esercizi base</button>' : ''}</div>
+  <div class="tr-list">${L.map(e => `<button type="button" class="tr-it" data-ex="${e.id}"><span class="tr-ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc([e.muscle, e.equipment].filter(Boolean).join(' · '))}${(e.alts || []).length ? ' · ' + e.alts.length + ' alternative' : ''}</small></span></button>`).join('') || '<p class="note">Nessun esercizio. Creane uno o importa la base.</p>'}</div>`;
+  $('trQ').oninput = e => { exQ = e.target.value; const pos = e.target.selectionStart; drawEx(); $('trQ').focus(); $('trQ').setSelectionRange(pos, pos); };
+  $('trNew').onclick = () => exEditor(null);
+  if ($('trBase')) $('trBase').onclick = async () => { const rows = BASE.filter(b => !EX.some(e => e.name === b[0])).map(b => ({ pro_id: me.id, name: b[0], muscle: b[1], equipment: b[2] })); const d = await q(sb.from('exercises').insert(rows).select()); EX = EX.concat(d).sort((a, b) => a.name.localeCompare(b.name)); toast(d.length + ' esercizi aggiunti'); drawEx(); };
+  $('trBody').onclick = e => { const b = e.target.closest('[data-ex]'); if (b) exEditor(exById(b.dataset.ex)); };
+}
+const aiPrompt = e => `Video realistico in formato 16:9, 8 secondi, palestra luminosa con sfondo neutro. Un atleta in abbigliamento sportivo nero esegue l'esercizio "${e.name}"${e.muscle ? ' (muscolo principale: ' + e.muscle + ')' : ''}${e.equipment ? ' con ' + e.equipment : ''}, tecnica perfetta da manuale, ritmo controllato (2 secondi in discesa, 2 in salita), 2 ripetizioni complete. Inquadratura a figura intera, vista laterale di tre quarti, camera fissa. Nessun testo a schermo, nessuna musica.`;
+function exEditor(e) {
+  const E = e ? { ...e, alts: [...(e.alts || [])] } : { name: '', muscle: '', equipment: '', video_url: '', video_path: '', notes: '', alts: [] };
+  let vfile = null;
+  const o = overlay(`<h2>${e ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2>
+    <label>Nome</label><input type="text" id="eN" value="${esc(E.name)}">
+    <div class="tr-2"><div><label>Muscolo</label><input type="text" id="eM" value="${esc(E.muscle)}" placeholder="es. Petto"></div><div><label>Attrezzo</label><input type="text" id="eQ" value="${esc(E.equipment)}" placeholder="es. Manubri"></div></div>
+    <label>Video: link (YouTube, Vimeo, Drive…)</label><input type="text" id="eV" value="${esc(E.video_url)}" placeholder="https://youtube.com/…">
+    <label>oppure carica un video (max 50 MB)</label><input type="file" id="eF" accept="video/*">${E.video_path ? '<p class="note">Video caricato presente. Caricane uno nuovo per sostituirlo.</p>' : ''}
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:#1572e8">Non hai l'attrezzo per girarlo? Generalo con l'AI (gratis con Gemini)</summary>
+      <p class="note">Con Google AI Pro hai la generazione video (Veo) inclusa nell'app Gemini. Copia il testo, incollalo in Gemini scegliendo "Video", scarica il risultato e caricalo qui sopra.</p>
+      <div class="tr-pr" id="eP"></div><div class="tr-row"><button type="button" class="chip" id="eCp">Copia testo</button><a class="chip" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a></div></details>
+    <label>Note tecniche per il cliente</label><textarea id="eT" rows="3" placeholder="Scapole addotte, piedi a terra, gomiti a 45°…">${esc(E.notes)}</textarea>
+    <label>Esercizi alternativi (il cliente può scambiarlo se la macchina è occupata o se manca l'attrezzo)</label><div class="tr-alt" id="eA"></div>
+    <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:#c62828">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
+  const drawA = () => { o.querySelector('#eA').innerHTML = EX.filter(x => !e || x.id !== e.id).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Crea altri esercizi per collegarli come alternative.</span>'; };
+  const drawP = () => { o.querySelector('#eP').textContent = aiPrompt({ name: o.querySelector('#eN').value || 'esercizio', muscle: o.querySelector('#eM').value, equipment: o.querySelector('#eQ').value }); };
+  drawA(); drawP();
+  ['#eN', '#eM', '#eQ'].forEach(s => o.querySelector(s).oninput = drawP);
+  o.querySelector('#eCp').onclick = async () => { try { await navigator.clipboard.writeText(o.querySelector('#eP').textContent); toast('Testo copiato'); } catch (x) {} };
+  o.querySelector('#eF').onchange = ev => { vfile = ev.target.files[0] || null; };
+  o.addEventListener('click', async ev => {
+    if (ev.target.closest('[data-x]')) return o.remove();
+    const a = ev.target.closest('[data-a]'); if (a) { const id = +a.dataset.a; E.alts = E.alts.includes(id) ? E.alts.filter(x => x !== id) : E.alts.concat(id); return drawA(); }
+    if (ev.target.id === 'eDel') { if (!confirm('Eliminare l\'esercizio? Sparisce anche dalle schede.')) return; await q(sb.from('exercises').delete().eq('id', e.id)); if (e.video_path) sb.storage.from('media').remove([e.video_path]); EX = EX.filter(x => x.id !== e.id); o.remove(); drawEx(); return; }
+    if (ev.target.id === 'eS') {
+      const row = { pro_id: me.id, name: o.querySelector('#eN').value.trim(), muscle: o.querySelector('#eM').value.trim(), equipment: o.querySelector('#eQ').value.trim(), video_url: o.querySelector('#eV').value.trim(), notes: o.querySelector('#eT').value.trim(), alts: E.alts, video_path: E.video_path || '' };
+      if (!row.name) return toast('Serve il nome');
+      ev.target.disabled = true; ev.target.textContent = vfile ? 'Carico il video…' : 'Salvo…';
+      try {
+        if (vfile) { if (vfile.size > 50 * 1024 * 1024) throw new Error('video oltre 50 MB'); const p = `${me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
+        const d = e ? await q(sb.from('exercises').update(row).eq('id', e.id).select().single()) : await q(sb.from('exercises').insert(row).select().single());
+        EX = EX.filter(x => x.id !== d.id).concat(d).sort((a, b) => a.name.localeCompare(b.name));
+        o.remove(); toast('Esercizio salvato'); drawEx();
+      } catch (x) { ev.target.disabled = false; ev.target.textContent = 'Salva'; toast('Non salvato: ' + (x.message || x)); }
+    }
+  });
+}
+
+/* ---- gruppi e sottogruppi ---- */
+const kids = pid => GR.filter(g => (g.parent_id || null) === (pid || null));
+const membersDeep = gid => { const ids = new Set(GM.filter(m => m.group_id === gid).map(m => m.client_id)); kids(gid).forEach(k => membersDeep(k.id).forEach(i => ids.add(i))); return [...ids]; };
+function drawGroups() {
+  const tree = pid => kids(pid).map(g => `<div style="margin:6px 0"><button type="button" class="tr-it" data-g="${g.id}"><span class="tr-ic">👥</span><span class="grow"><b>${esc(g.name)}</b><small>${membersDeep(g.id).length} clienti${kids(g.id).length ? ' · ' + kids(g.id).length + ' sottogruppi' : ''}</small></span></button>${kids(g.id).length ? `<div class="tr-tree">${tree(g.id)}</div>` : ''}</div>`).join('');
+  $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Organizza i clienti in gruppi e sottogruppi (es. "Ricomposizione" → "Principianti"). Una scheda assegnata a un gruppo arriva a tutti i suoi clienti, sottogruppi compresi.</span><button type="button" class="btn" id="trGN">+ Nuovo gruppo</button></div>${tree(null) || '<p class="note">Nessun gruppo.</p>'}`;
+  $('trGN').onclick = () => grEditor(null);
+  $('trBody').onclick = e => { const b = e.target.closest('[data-g]'); if (b) grEditor(GR.find(g => g.id === +b.dataset.g)); };
+}
+function grEditor(g) {
+  const mem = new Set(g ? GM.filter(m => m.group_id === g.id).map(m => m.client_id) : []);
+  const desc = id => { const s = [id]; kids(id).forEach(k => s.push(...desc(k.id))); return s; };
+  const ban = g ? desc(g.id) : [];
+  const o = overlay(`<h2>${g ? 'Gruppo' : 'Nuovo gruppo'}</h2><label>Nome</label><input type="text" id="gN" value="${esc(g ? g.name : '')}">
+    <label>Dentro al gruppo (per farlo diventare sottogruppo)</label><select id="gP"><option value="">Nessuno: gruppo principale</option>${GR.filter(x => !ban.includes(x.id)).map(x => `<option value="${x.id}" ${g && g.parent_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    <label>Clienti</label><div class="tr-alt" id="gM">${CL.map(c => `<button type="button" data-c="${c.id}" class="${mem.has(c.id) ? 'on' : ''}">${esc(c.name || 'Senza nome')}</button>`).join('') || '<span class="note">Nessun cliente ancora.</span>'}</div>
+    <div class="tr-ft">${g ? '<button type="button" class="chip" id="gD" style="color:#c62828">Elimina gruppo</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="gS">Salva</button></div>`);
+  o.addEventListener('click', async e => {
+    if (e.target.closest('[data-x]')) return o.remove();
+    const c = e.target.closest('[data-c]'); if (c) { mem.has(c.dataset.c) ? mem.delete(c.dataset.c) : mem.add(c.dataset.c); c.classList.toggle('on'); return; }
+    if (e.target.id === 'gD') { if (!confirm('Eliminare il gruppo e i suoi sottogruppi? I clienti restano.')) return; await q(sb.from('client_groups').delete().eq('id', g.id)); await loadPro(); o.remove(); draw(); return; }
+    if (e.target.id === 'gS') {
+      const name = o.querySelector('#gN').value.trim(); if (!name) return toast('Serve il nome');
+      const parent_id = +o.querySelector('#gP').value || null;
+      try {
+        const d = g ? await q(sb.from('client_groups').update({ name, parent_id }).eq('id', g.id).select().single()) : await q(sb.from('client_groups').insert({ pro_id: me.id, name, parent_id }).select().single());
+        await q(sb.from('group_members').delete().eq('group_id', d.id));
+        if (mem.size) await q(sb.from('group_members').insert([...mem].map(client_id => ({ group_id: d.id, client_id }))));
+        await loadPro(); o.remove(); toast('Gruppo salvato'); draw();
+      } catch (x) { toast('Non salvato: ' + (x.message || x)); }
+    }
+  });
+}
+
+/* ---- schede ---- */
+const gPath = g => { const n = [g.name]; let p = g.parent_id, k = 0; while (p && k++ < 9) { const x = GR.find(y => y.id === p); if (!x) break; n.unshift(x.name); p = x.parent_id; } return n.join(' › '); };
+function drawPlans() {
+  const opt = `<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
+  const isG = selClient.startsWith('g:');
+  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
+  ${!CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
+  `<div class="tr-list">${WK.filter(w => !w.archived).map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">📋</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · ${(w.items || []).map(i => (exById(i.ex) || {}).name).filter(Boolean).slice(0, 3).map(esc).join(', ')}${(w.items || []).length > 3 ? '…' : ''}</small></span></button>`).join('') || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
+  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
+  $('trWN').onclick = () => wEditor(null);
+  $('trBody').onclick = e => { const b = e.target.closest('[data-w]'); if (b) wEditor(WK.find(w => w.id === +b.dataset.w)); };
+}
+function wEditor(w) {
+  if (!EX.length) { toast('Prima crea o importa qualche esercizio'); tab = 'ex'; return draw(); }
+  const W = w ? JSON.parse(JSON.stringify(w)) : { name: '', note: '', items: [] };
+  const target = selClient;
+  const o = overlay('');
+  const bx = o.querySelector('.tr-bx');
+  const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; return `<div class="tr-it2"><div class="w"><span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
+    <label>Serie<input data-k="${k}" data-f="sets" value="${esc(i.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-k="${k}" data-f="reps" value="${esc(i.reps)}" placeholder="8-10"></label><label>Recupero (s)<input data-k="${k}" data-f="rest" value="${esc(i.rest)}" inputmode="numeric"></label><label>Carico (kg)<input data-k="${k}" data-f="load" value="${esc(i.load)}" inputmode="decimal"></label><label>RPE<input data-k="${k}" data-f="rpe" value="${esc(i.rpe)}" inputmode="decimal"></label><label>Progressione (+kg)<input data-k="${k}" data-f="step" value="${esc(i.step)}" inputmode="decimal" title="Quando tutte le serie arrivano al massimo delle ripetizioni, la volta dopo il carico sale di questo valore"></label>
+    <label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label></div>`; }).join('');
+  const drawW = () => {
+    bx.innerHTML = `<h2>${w ? 'Modifica scheda' : 'Nuova scheda'}${target.startsWith('g:') ? ' per il gruppo ' + esc((GR.find(g => 'g:' + g.id === target) || {}).name) : ' per ' + esc(clName(target))}</h2>
+    <label>Nome</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
+    <label>Nota generale</label><input type="text" id="wT" value="${esc(W.note)}" placeholder="es. riscaldamento 10 minuti di cyclette">
+    <label>Esercizi</label>${it() || '<p class="note">Aggiungi il primo esercizio.</p>'}
+    <div class="tr-row"><select id="wA" style="max-width:360px"><option value="">+ Aggiungi esercizio…</option>${EX.map(e => `<option value="${e.id}">${esc(e.name)}${e.muscle ? ' · ' + esc(e.muscle) : ''}</option>`).join('')}</select></div>
+    <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
+    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button><button type="button" class="chip" id="wC">Copia a un altro cliente</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
+    bx.querySelector('#wA').onchange = e => { const id = +e.target.value; if (!id) return; sync(); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '' }); drawW(); };
+  };
+  const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; bx.querySelectorAll('[data-f]').forEach(x => { W.items[+x.dataset.k][x.dataset.f] = x.value; }); };
+  drawW();
+  o.addEventListener('click', async e => {
+    const t = e.target;
+    if (t.closest('[data-x]')) return o.remove();
+    if (t.dataset.rm) { sync(); W.items.splice(+t.dataset.rm, 1); return drawW(); }
+    if (t.dataset.up) { sync(); const k = +t.dataset.up; if (k) [W.items[k - 1], W.items[k]] = [W.items[k], W.items[k - 1]]; return drawW(); }
+    if (t.dataset.dn) { sync(); const k = +t.dataset.dn; if (k < W.items.length - 1) [W.items[k + 1], W.items[k]] = [W.items[k], W.items[k + 1]]; return drawW(); }
+    if (t.id === 'wD') { if (!confirm('Eliminare la scheda?')) return; await q(sb.from('workouts').delete().eq('id', w.id)); WK = WK.filter(x => x.id !== w.id); o.remove(); drawPlans(); return; }
+    if (t.id === 'wC') { sync(); const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.filter(c => c.id !== target).map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); await q(sb.from('workouts').insert({ pro_id: me.id, client_id: c.id, name: W.name, note: W.note, items: clean(W.items) })); toast('Scheda copiata a ' + c.name); return; }
+    if (t.id === 'wS') {
+      sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
+      t.disabled = true;
+      try {
+        const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), updated_at: new Date().toISOString() };
+        if (target.startsWith('g:')) {
+          const ids = membersDeep(+target.slice(2)); if (!ids.length) throw new Error('il gruppo non ha clienti');
+          await q(sb.from('workouts').insert(ids.map(client_id => ({ ...row, client_id }))));
+          toast(`Scheda assegnata a ${ids.length} clienti`);
+        } else if (w) { const d = await q(sb.from('workouts').update(row).eq('id', w.id).select().single()); WK = WK.map(x => x.id === d.id ? d : x); toast('Scheda aggiornata'); }
+        else { const d = await q(sb.from('workouts').insert({ ...row, client_id: target, pos: WK.length }).select().single()); WK.push(d); toast('Scheda assegnata a ' + clName(target)); }
+        o.remove(); drawPlans();
+      } catch (x) { t.disabled = false; toast('Non salvata: ' + (x.message || x)); }
+    }
+  });
+}
+const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(12, parseInt(i.sets) || 3)), reps: String(i.reps || '').trim() || '10', rest: parseInt(i.rest) || 0, load: i.load === '' ? '' : +String(i.load).replace(',', '.') || '', rpe: i.rpe === '' ? '' : +String(i.rpe).replace(',', '.') || '', step: +String(i.step).replace(',', '.') || 0, note: String(i.note || '').trim() }));
+
+/* ===================== CLIENTE ===================== */
+async function loadClient() {
+  if (!prof.pro_id) { WK = []; EX = []; LOGS = []; return; }
+  [WK, EX, LOGS] = await Promise.all([
+    q(sb.from('workouts').select('*').eq('client_id', me.id).eq('archived', false).order('pos').order('created_at')),
+    q(sb.from('exercises').select('*').eq('pro_id', prof.pro_id)),
+    q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
+  ]);
+}
+const draftKey = id => 'trDraft:' + me.id + ':' + id;
+const range = r => { const m = String(r).match(/(\d+)\s*[-–]\s*(\d+)/); if (m) return [+m[1], +m[2]]; const n = parseInt(r) || 0; return [n, n]; };
+function suggest(w, item) { // progressione doppia: tutte le serie al massimo delle ripetizioni → carico + step
+  const last = LOGS.find(l => l.workout_id === w.id && (l.data || []).some(x => +x.ex === +item.ex && !x.swapped));
+  if (!last) return { load: item.load, why: '' };
+  const x = last.data.find(x => +x.ex === +item.ex && !x.swapped); const sets = (x.sets || []).filter(s => s.done);
+  const lastLoad = Math.max(0, ...sets.map(s => +s.load || 0)) || +item.load || 0;
+  const top = range(item.reps)[1];
+  if (sets.length >= item.sets && sets.every(s => (+s.reps || 0) >= top) && item.step) return { load: Math.round((lastLoad + +item.step) * 10) / 10, why: `Ultima volta ${lastLoad} kg con tutte le serie a ${top}: si sale a ${Math.round((lastLoad + +item.step) * 10) / 10} kg.` };
+  return { load: lastLoad || item.load, why: lastLoad ? `Ultima volta ${lastLoad} kg: resta su questo carico finché chiudi tutte le serie a ${top} ripetizioni.` : '' };
+}
+function drawClient() {
+  if (openW) return drawSession();
+  if (!prof.pro_id) { box.innerHTML = '<h1>Allenamento</h1><p class="sub">Collegati al tuo coach dalla sezione Messaggi per ricevere le schede.</p>'; return; }
+  box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub">Le schede preparate dal tuo coach. Apri quella di oggi e registra serie e carichi: il coach lo vede appena chiudi.</p>
+  <div class="tr-list">${WK.map(w => { const last = LOGS.find(l => l.workout_id === w.id); return `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">🏋️</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${last ? ' · ultima volta ' + fmtD(last.done_at) : ' · mai fatta'}</small></span>${localStorage.getItem(draftKey(w.id)) ? '<span class="tag">in corso</span>' : ''}</button>`; }).join('') || '<p class="note">Il tuo coach non ti ha ancora assegnato schede.</p>'}</div>
+  ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico</h2><div class="tr-list">${LOGS.slice(0, 15).map(l => `<div class="tr-it" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(l.name)}</b><small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span></div>`).join('')}</div>` : ''}`;
+  box.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); drawSession(); scrollTo(0, 0); } };
+}
+function drawSession() {
+  const w = openW;
+  let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
+  if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
+  const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
+  const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
+  box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
+  ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
+    return `<div class="tr-ex"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
+      <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${it.rpe ? ' · RPE ' + it.rpe : ''}${it.load !== '' && it.load != null ? ' · ' + it.load + ' kg' : ''}</div>
+      ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}
+      ${video(ex)}${ex.notes ? `<div class="tr-note">${esc(ex.notes)}</div>` : ''}${it.note ? `<div class="tr-note"><b>Coach:</b> ${esc(it.note)}</div>` : ''}
+      <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
+      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
+      <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px"></div>`; }).join('')}
+  <div class="c"><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
+    <textarea id="trSN" rows="2" placeholder="Nota sull'allenamento (facoltativa)">${esc(S.note)}</textarea>
+    <div class="tr-row"><button type="button" class="btn" id="trEnd">Completa allenamento</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
+  hydrate(box);
+  box.onclick = async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'trBack') { openW = null; return drawClient(); }
+    if (t.dataset.done != null) { const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); return drawSession(); }
+    if (t.dataset.add != null) { const s = S.items[+t.dataset.add]; const l = s.sets[s.sets.length - 1] || {}; s.sets.push({ load: l.load ?? '', reps: '', done: false }); saveS(); return drawSession(); }
+    if (t.dataset.th) { const ex = +t.dataset.th; if (!NOTES.length) NOTES = await q(sb.from('exercise_notes').select('id,exercise_id').eq('client_id', me.id)); return thread(me.id, ex); }
+    if (t.dataset.feel) { S.feeling = +t.dataset.feel; saveS(); return drawSession(); }
+    if (t.id === 'trRst') { if (!confirm('Cancellare i dati inseriti per questa scheda?')) return; localStorage.removeItem(draftKey(w.id)); return drawSession(); }
+    if (t.id === 'trEnd') {
+      S.note = $('trSN').value; saveS();
+      const done = S.items.reduce((a, x) => a + x.sets.filter(s => s.done).length, 0);
+      if (!done && !confirm('Non hai spuntato nessuna serie. Chiudere lo stesso?')) return;
+      t.disabled = true;
+      try {
+        const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
+        const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
+        LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; toast('Allenamento completato: il coach lo vede adesso'); drawClient();
+      } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
+    }
+  };
+  box.oninput = e => { const x = e.target; if (!x.dataset.f) return; const s = S.items[+x.dataset.i]; if (x.dataset.f === 'note') s.note = x.value; else s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); };
+  box.onchange = e => { const x = e.target; if (x.dataset.swap == null || !x.value) return; const k = +x.dataset.swap, it = w.items[k], s = S.items[k]; s.ex = +x.value; s.swapped = +x.value !== +it.ex; saveS(); drawSession(); };
+  if (!S.items.every(Boolean)) saveS();
+}
+
+/* ===================== TEMPO REALE ===================== */
+function subscribe() {
+  if (prof.role !== 'pro') {
+    chan = sb.channel('tr-c-' + me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `client_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender !== me.id) { NOTES.push(n); toast('Il coach ha risposto su un esercizio'); } }).subscribe();
+    return;
+  }
+  chan = sb.channel('tr-p-' + me.id)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { LOGS.unshift(l); notify(`${clName(l.client_id)} ha completato ${l.name}`); draw(); })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender === me.id) return; NOTES.unshift(n); notify(`${clName(n.client_id)} ha scritto su ${(exById(n.exercise_id) || {}).name || 'un esercizio'}`); draw(); })
+    .subscribe();
+}
+function notify(m) {
+  toast(m);
+  try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Davide Coach', { body: m }); } catch (e) {}
+}
+})();
