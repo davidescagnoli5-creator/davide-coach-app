@@ -281,11 +281,12 @@ $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){
 const FB='In questo prototipo la risposta dal vivo non è disponibile. Nella versione reale qui risponde il modello addestrato sul metodo di Davide, con i tuoi dati di oggi.';
 let busy=false;
 async function ask(){const q=$('ci').value.trim();if(!q||busy)return;busy=true;$('ci').value='';add('user',q);hist.push({role:'user',content:q});const out=add('assistant','Sto pensando…');
- try{if(!sample)sample=await window.claude?.use?.('sample');if(!sample)throw{code:'none'};
+ try{if(!sample)sample=await window.claude?.use?.('sample').catch(()=>null);
+  if(!sample){const r=await fetch('/api/coach',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'chat',context:SYS,messages:hist})});const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:'api',msg:j.error};out.textContent=j.text;hist.push({role:'assistant',content:j.text});busy=false;msgs.scrollTop=msgs.scrollHeight;return}
   const m=[{role:'user',content:SYS+'\n\nPrima domanda del cliente:\n'+hist[0].content},...hist.slice(1)];
   const r=await sample(m,{cache:false,onText:({text})=>{out.textContent=text;msgs.scrollTop=msgs.scrollHeight}});
   out.textContent=r.text;hist.push({role:'assistant',content:r.text})}
- catch(e){out.textContent=e&&e.code==='rate_limited'?'Troppe domande in poco tempo, riprova tra un minuto.':FB;hist.pop();$('aiNote').textContent=e&&e.code&&e.code!=='none'?'Risposta AI non disponibile ('+e.code+').':''}
+ catch(e){out.textContent=e&&e.code==='rate_limited'?'Troppe domande in poco tempo, riprova tra un minuto.':FB;hist.pop();$('aiNote').textContent=e&&e.code&&e.code!=='none'?'Risposta AI non disponibile ('+(e.msg||e.code)+').':''}
  busy=false}
 $('cf').addEventListener('submit',e=>{e.preventDefault();ask()});
 $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask()}});

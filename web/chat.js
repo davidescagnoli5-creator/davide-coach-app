@@ -55,8 +55,22 @@ st.textContent = `
 .ch-rec{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums}
 .ch-rec i{width:12px;height:12px;border-radius:50%;background:#e53935;animation:chp 1s infinite}
 @keyframes chp{50%{opacity:.3}}
-.ch-m audio{display:block;width:240px;max-width:100%;height:40px;margin-top:2px}
-.ch-m.au{padding:6px 8px}
+.ch-m.au{padding:8px 10px;min-width:240px}
+.ch-au{display:flex;align-items:center;gap:8px}
+.ch-pl{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;background:#1572e8;color:#fff}
+.ch-m.out .ch-pl{background:#fff;color:#1572e8}
+.ch-pl svg{width:16px;height:16px}
+.ch-bar{flex:1;height:6px;border-radius:3px;background:rgba(21,114,232,.18);position:relative;cursor:pointer;min-width:90px}
+.ch-m.out .ch-bar{background:rgba(255,255,255,.35)}
+.ch-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#1572e8;width:0}
+.ch-m.out .ch-bar i{background:#fff}
+.ch-t{font-size:12px;font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+.ch-sp{border:1px solid currentColor;background:transparent;color:inherit;border-radius:99px;font-size:11px;font-weight:800;padding:2px 7px;cursor:pointer;opacity:.85;min-width:38px}
+.ch-tx{font-size:13px;margin-top:6px;opacity:.9;font-style:italic;white-space:pre-wrap}
+.ch-tb{border:0;background:transparent;color:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:4px 0 0;opacity:.8}
+.ch-del{border:0;background:transparent;color:inherit;opacity:.55;cursor:pointer;font-size:11px;padding:0 0 0 6px;text-decoration:underline}
+.ch-del:hover{opacity:1}
+.ch-ai{border:1.5px solid #1572e8;color:#1572e8;background:#fff;border-radius:99px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-left:auto}
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
 @media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px)}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
 `;
@@ -168,6 +182,11 @@ function subscribe() {
     if (other === cur && !msgs.find(x => x.id === m.id)) { msgs.push(m); if (visible()) markRead(); }
     if (prof.role === 'pro') peers.sort((a, b) => ((b.last && b.last.created_at) || '').localeCompare((a.last && a.last.created_at) || ''));
     render(true);
+  }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, ({ new: m }) => {
+    const x = msgById(m.id); if (!x) return;
+    const changed = x.transcript !== m.transcript || x.read_at !== m.read_at; Object.assign(x, m); if (changed) render(true);
+  }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old: o }) => {
+    if (o && o.id && msgById(o.id)) dropMsg(o.id);
   }).subscribe();
 }
 
@@ -184,7 +203,9 @@ function msgsHtml() {
   if (!msgs.length) return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`;
   let last = '', h = '';
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; }
-    const out = m.sender === me.id; h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${m.kind === 'audio' ? `<audio controls preload="metadata" data-a="${esc(m.audio_path)}"${AU[m.audio_path] ? ` src="${esc(AU[m.audio_path])}"` : ''}></audio>` : esc(m.body)}<small>${m.kind === 'audio' && m.duration ? fmt(m.duration) + ' · ' : ''}${tm(m.created_at)}${out && m.read_at ? ' · letto' : ''}</small></div>`; });
+    const out = m.sender === me.id;
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (OPEN[m.id] ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : esc(m.body);
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${out && m.read_at ? ' · letto' : ''}${out ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}</small></div>`; });
   return h;
 }
 
@@ -193,9 +214,8 @@ function render(soft) {
   badge();
   const peer = peers.find(p => p.id === cur);
   if (soft && $('chMs') && (prof.role === 'pro' ? $('chL') : true)) {
-    const playing = [...$('chMs').querySelectorAll('audio')].find(a => !a.paused);
-    if (playing) { playing.addEventListener('ended', () => render(true), { once: true }); if ($('chL')) $('chL').innerHTML = listHtml(); return; }
-    $('chMs').innerHTML = msgsHtml(); $('chMs').scrollTop = 1e9; loadAudio();
+    const ms = $('chMs'), atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 80;
+    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep;
     if ($('chL')) $('chL').innerHTML = listHtml();
     return;
   }
@@ -208,7 +228,7 @@ function render(soft) {
     const solo = prof.role === 'client';
     body = `<div class="ch-wrap ${cur ? 'th' : ''} ${solo ? 'solo' : ''}" id="chW" style="${solo ? 'grid-template-columns:1fr' : ''}">
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
-      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : ''}</div>
+      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         <div class="ch-ms" id="chMs">${msgsHtml()}</div>
         <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button class="btn" id="chSend">Invia</button></form>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500">Sto registrando…</span></div><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
@@ -220,7 +240,8 @@ function render(soft) {
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
   if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; msgs = []; render(); await loadMsgs(); render(); };
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
-  if ($('chMs')) { $('chMs').scrollTop = 1e9; loadAudio(); }
+  if ($('chMs')) { $('chMs').scrollTop = 1e9; $('chMs').onclick = msClick; }
+  if ($('chAi')) $('chAi').onclick = aiDraft;
   if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
   if ($('chS')) {
     const t = $('chT');
@@ -247,12 +268,88 @@ const AU = {};
 const fmt = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const canRec = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 let rec = null;
-async function loadAudio() {
-  const els = [...root.querySelectorAll('audio[data-a]')].filter(a => !a.getAttribute('src'));
-  const need = [...new Set(els.map(a => a.dataset.a).filter(p => !AU[p]))];
-  if (need.length) { const { data } = await sb.storage.from('voice').createSignedUrls(need, 60 * 60 * 6); (data || []).forEach(d => { if (d.signedUrl) AU[d.path] = d.signedUrl; }); }
-  els.forEach(a => { if (!AU[a.dataset.a]) return; a.src = AU[a.dataset.a];
-    a.addEventListener('loadedmetadata', () => { if (a.duration === Infinity) { const f = () => { a.removeEventListener('timeupdate', f); a.currentTime = 0; }; a.addEventListener('timeupdate', f); a.currentTime = 1e7; } }, { once: true }); });
+const IC = { play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>' };
+const SPEEDS = [1, 1.5, 2, 3];
+let SPEED = +(localStorage.getItem('chSpeed') || 1) || 1;
+const PLAY = { id: null, on: false, pos: 0, a: new Audio() };
+const OPEN = {}, TXW = {};
+PLAY.a.preload = 'auto';
+const msgById = id => msgs.find(m => String(m.id) === String(id));
+function paintPlayer() {
+  const m = msgById(PLAY.id); if (!m) return;
+  const box = root.querySelector(`.ch-au[data-id="${m.id}"]`); if (!box) return;
+  box.querySelector('.ch-pl').innerHTML = PLAY.on ? IC.pause : IC.play;
+  box.querySelector('.ch-bar i').style.width = Math.min(100, PLAY.pos / (m.duration || 1) * 100) + '%';
+  box.querySelector('.ch-t').textContent = fmt(PLAY.on || PLAY.pos ? Math.max(0, (m.duration || 0) - PLAY.pos) : m.duration);
+}
+PLAY.a.addEventListener('timeupdate', () => { PLAY.pos = PLAY.a.currentTime; paintPlayer(); });
+PLAY.a.addEventListener('ended', () => { PLAY.on = false; PLAY.pos = 0; paintPlayer(); });
+PLAY.a.addEventListener('pause', () => { PLAY.on = false; paintPlayer(); });
+PLAY.a.addEventListener('play', () => { PLAY.on = true; paintPlayer(); });
+async function urlFor(path) {
+  if (AU[path]) return AU[path];
+  const { data, error } = await sb.storage.from('voice').createSignedUrl(path, 60 * 60 * 6);
+  if (error) throw error; return (AU[path] = data.signedUrl);
+}
+async function playMsg(id, at) {
+  const m = msgById(id); if (!m) return;
+  if (PLAY.id !== m.id) {
+    const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0;
+    if (old) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
+    try { PLAY.a.src = await urlFor(m.audio_path); } catch (e) { alertBox('vocale non disponibile.'); return; }
+  } else if (at == null && PLAY.on) { PLAY.a.pause(); return; }
+  PLAY.a.playbackRate = SPEED; PLAY.a.defaultPlaybackRate = SPEED;
+  if (at != null) { const t = at * (m.duration || 0); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }
+  try { await PLAY.a.play(); } catch (e) {}
+}
+async function msClick(e) {
+  const b = e.target.closest('[data-play],[data-seek],[data-speed],[data-tx],[data-del]'); if (!b) return;
+  if (b.dataset.play) return playMsg(b.dataset.play);
+  if (b.dataset.seek) { const r = b.getBoundingClientRect(); return playMsg(b.dataset.seek, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); }
+  if (b.dataset.speed) { SPEED = SPEEDS[(SPEEDS.indexOf(SPEED) + 1) % SPEEDS.length]; try { localStorage.setItem('chSpeed', SPEED); } catch (x) {} PLAY.a.playbackRate = SPEED; root.querySelectorAll('.ch-sp').forEach(x => x.textContent = SPEED + 'x'); return; }
+  if (b.dataset.tx) { const m = msgById(b.dataset.tx); if (!m) return; if (m.transcript) { OPEN[m.id] = !OPEN[m.id]; return render(true); } OPEN[m.id] = true; await transcribe(m); return; }
+  if (b.dataset.del) return delMsg(b.dataset.del);
+}
+async function transcribe(m) {
+  if (TXW[m.id] || m.transcript) return m.transcript;
+  TXW[m.id] = true; render(true);
+  try {
+    const { data } = await sb.auth.getSession();
+    const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ id: m.id }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+    m.transcript = j.text;
+  } catch (e) { alertBox('trascrizione non riuscita: ' + e.message); }
+  TXW[m.id] = false; render(true); return m.transcript;
+}
+async function delMsg(id) {
+  const m = msgById(id); if (!m || m.sender !== me.id) return;
+  if (!confirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : 'Eliminare questo messaggio?')) return;
+  const { error } = await sb.from('messages').delete().eq('id', m.id);
+  if (error) { alertBox(error.message); return; }
+  if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([m.audio_path]).catch(() => {});
+  if (PLAY.id === m.id) { PLAY.a.pause(); PLAY.id = null; }
+  dropMsg(m.id);
+}
+function dropMsg(id) {
+  msgs = msgs.filter(x => String(x.id) !== String(id));
+  peers.forEach(p => { if (p.last && String(p.last.id) === String(id)) p.last = p.id === cur ? msgs[msgs.length - 1] : null; });
+  render(true);
+}
+async function aiDraft() {
+  const b = $('chAi'); if (!b || b.disabled) return; b.disabled = true; const lab = b.textContent; b.textContent = 'L\'AI ascolta…';
+  try {
+    const last = msgs.slice(-30);
+    for (const m of last) if (m.kind === 'audio' && !m.transcript) await transcribe(m);
+    const peer = peers.find(p => p.id === cur) || {};
+    const conv = last.map(m => ({ from: m.sender === me.id ? 'coach' : 'cliente', text: m.kind === 'audio' ? `[vocale] ${m.transcript || '(non trascritto)'}` : m.body, at: m.created_at }));
+    const { data } = await sb.auth.getSession();
+    const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'reply', client: peer.name || '', coach: prof.name || '', conv }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+    const t = $('chT'); if (t) { t.value = j.text; t.dispatchEvent(new Event('input')); t.focus(); }
+  } catch (e) { alertBox('bozza AI non riuscita: ' + e.message); }
+  if ($('chAi')) { $('chAi').disabled = false; $('chAi').textContent = lab; }
 }
 async function startRec() {
   if (rec) return;
@@ -288,6 +385,7 @@ async function finishRec() {
   if (!msgs.find(x => x.id === data.id)) msgs.push(data);
   const pe = peers.find(x => x.id === cur); if (pe) pe.last = data;
   render(true);
+  transcribe(data);
 }
 
 function listHtml() {
