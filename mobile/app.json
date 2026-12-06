@@ -2,7 +2,7 @@
   "expo": {
     "name": "Davide Coach",
     "slug": "davide-coach",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -43,6 +43,14 @@
     "scheme": "davidecoach",
     "plugins": [
       "react-native-health-connect",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Davide Coach usa il microfono per i messaggi vocali e la dettatura.",
+          "speechRecognitionPermission": "Davide Coach trasforma in testo quello che detti.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.as"]
+        }
+      ],
       [
         "@kingstinct/react-native-healthkit",
         {

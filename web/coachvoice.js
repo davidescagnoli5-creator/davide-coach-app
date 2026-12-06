@@ -101,20 +101,47 @@
     } catch (e) { status('Vocale non trascritto: ' + (e.message || e), true); }
     finally { mic.disabled = false; ta.placeholder = ph; }
   }
-  function startDictation() {
-    sr = new SR(); sr.lang = 'it-IT'; sr.interimResults = true; sr.continuous = false;
-    let fin = '';
-    sr.onresult = e => { let t = ''; for (const r of e.results) { t += r[0].transcript; } ta.value = t; if (e.results[e.results.length - 1].isFinal) fin = t; };
-    sr.onerror = e => { status(e.error === 'not-allowed' ? 'Microfono non consentito.' : 'Non ho sentito, riprova.'); };
-    sr.onend = () => { mic.classList.remove('rec'); const t = (fin || ta.value).trim(); sr = null; if (t) send(t); else status(''); };
-    mic.classList.add('rec'); status('Ti ascolto…'); sr.start();
+  /* ---- dettatura dal vivo: il testo compare mentre parli ---- */
+  const nativeStt = () => !!(window.__NATIVE_APP && window.__NATIVE_APP.stt && window.ReactNativeWebView);
+  let live = null;
+  const post = m => window.ReactNativeWebView.postMessage(JSON.stringify(m));
+  function paint() { if (!live) return; ta.value = (live.base + ' ' + live.done + ' ' + live.part).replace(/\s+/g, ' ').trim(); ta.scrollTop = ta.scrollHeight; ta.dispatchEvent(new Event('input')); }
+  function arm() { // si ferma da solo dopo una pausa: 2,5 s se hai già parlato, 10 s se non hai detto niente
+    clearTimeout(live.idle); const said = (live.done + live.part).trim();
+    live.idle = setTimeout(() => stopLive(), said ? 2500 : 10000);
   }
+  function startLive() {
+    live = { base: ta.value.trim(), done: '', part: '', mode: nativeStt() ? 'native' : 'web', stopping: false };
+    mic.classList.add('rec'); status('Ti ascolto… parla pure, il testo compare qui sopra. Tocca il microfono per inviare.');
+    if (live.mode === 'native') { post({ t: 'stt-start', lang: 'it-IT' }); arm(); return; }
+    sr = new SR(); sr.lang = 'it-IT'; sr.interimResults = true; sr.continuous = true; sr.maxAlternatives = 1;
+    sr.onresult = e => { if (!live) return; let d = '', p = ''; for (const r of e.results) { if (r.isFinal) d += r[0].transcript + ' '; else p += r[0].transcript; } live.done = d; live.part = p; paint(); arm(); };
+    sr.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; live && (live.err = e.error === 'not-allowed' ? 'Microfono non consentito: controlla i permessi.' : 'Dettatura interrotta (' + e.error + ').'); };
+    sr.onend = endLive;
+    try { sr.start(); arm(); } catch (e) { endLive(); }
+  }
+  function stopLive() {
+    if (!live || live.stopping) return; live.stopping = true; clearTimeout(live.idle);
+    if (live.mode === 'native') { post({ t: 'stt-stop' }); live.fb = setTimeout(endLive, 2500); } else if (sr) { try { sr.stop(); } catch (e) { endLive(); } }
+  }
+  function endLive() {
+    if (!live) return; const l = live; live = null; sr = null; clearTimeout(l.idle); clearTimeout(l.fb); mic.classList.remove('rec');
+    const said = (l.done + ' ' + l.part).trim(); const t = ta.value.trim();
+    if (said && t) send(t); else status(l.err || (said ? '' : 'Non ho sentito niente, riprova.'), !!l.err);
+  }
+  // eventi dal riconoscimento vocale del telefono (app Android)
+  window.__nativeStt = m => {
+    if (!live || live.mode !== 'native' || !m) return;
+    if (m.ev === 'result') { if (m.final) { live.done += ' ' + m.text; live.part = ''; } else live.part = m.text; paint(); if (!live.stopping) arm(); }
+    else if (m.ev === 'error') { if (m.error !== 'no-speech' && m.error !== 'speech-timeout' && m.error !== 'aborted') live.err = m.error === 'not-allowed' ? 'Microfono non consentito: controlla i permessi dell\'app.' : 'Dettatura non riuscita (' + (m.message || m.error) + ').'; endLive(); }
+    else if (m.ev === 'end') endLive();
+  };
   mic.onclick = () => {
     if (tts) speechSynthesis.cancel();
+    if (live) return stopLive();
     if (rec) return stopRecord();
-    if (sr) { sr.stop(); return; }
-    if (logged() && canRec) return startRecord();
-    if (SR) return startDictation();
+    if (nativeStt() || SR) return startLive();
+    if (logged() && canRec) return startRecord(); // ripiego: registra e trascrive con Gemini
     if (canRec) { status('Per i vocali accedi al tuo account (sezione Messaggi).'); return; }
     status('Questo dispositivo non permette di registrare audio.');
   };
