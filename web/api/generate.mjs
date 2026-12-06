@@ -3,6 +3,7 @@
 // Nessun dato da Oura/wearable viene mandato qui.
 import { generateText } from 'ai';
 import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
+import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
@@ -44,7 +45,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const token = tokenOf(req); const user = await userOf(token);
   if (!user) return res.status(401).json({ error: 'accesso richiesto' });
-  const pr = await fetch(`${SB}/rest/v1/profiles?id=eq.${user.id}&select=role,name`, { headers: hdr(token) });
+  const pr = await fetch(`${SB}/rest/v1/profiles?id=eq.${user.id}&select=role,name,ai`, { headers: hdr(token) });
   const [me] = pr.ok ? await pr.json() : [];
   if (!me || me.role !== 'pro') return res.status(403).json({ error: 'funzione riservata al professionista' });
   const b = await body(req);
@@ -54,7 +55,7 @@ export default async function handler(req, res) {
   const client = JSON.stringify(b.client || {}).slice(0, 24000);
   const prev = b.prev ? JSON.stringify(b.prev).slice(0, 12000) : '';
   const hist = (Array.isArray(b.history) ? b.history : []).slice(-8).map(h => `- ${String(h).slice(0, 800)}`).join('\n');
-  const system = `${METHOD}\nSei l'assistente di ${me.name || 'Davide'} e prepari bozze che lui rivede prima di darle al cliente. Scrivi in italiano.\n${SCHEMA}`;
+  const system = `${aiText(me.ai, me.name) ? aiText(me.ai, me.name) + '\n\nRegole tecniche per le bozze:\n' : ''}${METHOD}\nSei l'assistente di ${me.name || 'Davide'} e prepari bozze che lui rivede prima di darle al cliente. Scrivi in italiano.\n${SCHEMA}`;
   const prompt = `Cosa preparare: ${kind}.\n\nDati del cliente (dall'app):\n${client}\n\nLibreria esercizi del coach (id, nome, muscolo, attrezzo):\n${lib.map(e => `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}`).join('\n') || '(vuota)'}\n\n${prev ? 'Proposta precedente da modificare:\n' + prev + '\n\n' : ''}${hist ? 'Richieste precedenti del coach:\n' + hist + '\n\n' : ''}Progressioni salvate dal coach (id | tipo | nome | regola):
 ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(nessuna)'}\n\nRichiesta del coach ora:\n${String(b.request || '').slice(0, 4000)}`;
   if (hasGemini()) {

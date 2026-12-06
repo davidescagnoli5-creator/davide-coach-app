@@ -4,6 +4,7 @@
 import { generateText } from 'ai';
 import { tokenOf, userOf, body } from './_sb.mjs';
 import { gemini, hasGemini, keyInfo } from './_gemini.mjs';
+import { aiText, coachAi } from './_ai.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
@@ -31,13 +32,17 @@ export default async function handler(req, res) {
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
   }
   let system, messages;
+  // voce del coach: il suo profilo AI se l'ha compilato, altrimenti lo stile di base
+  const C = await coachAi(tokenOf(req), user);
+  let voice = (C && aiText(C.ai, C.name)) || VOICE;
+  if (b.aiPreview && C && C.role === 'pro') voice = aiText(b.aiPreview, C.name) || voice; // prova dall'editor "La mia AI"
   if (b.mode === 'reply') {
     if (!user) return res.status(401).json({ error: 'accesso richiesto' });
     const conv = (Array.isArray(b.conv) ? b.conv : []).slice(-30).map(m => `${m.from === 'coach' ? 'COACH' : 'CLIENTE'}: ${String(m.text || '').slice(0, 2000)}`).join('\n');
-    system = `${VOICE}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente ${b.client || ''} (i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
+    system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente ${b.client || ''} (i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
     messages = [{ role: 'user', content: `Chat:\n${conv || '(vuota)'}\n\nScrivi la risposta del coach.` }];
   } else {
-    system = `${VOICE}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 3000)}`;
+    system = `${voice}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 3000)}`;
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }

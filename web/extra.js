@@ -82,7 +82,9 @@
   function addProfileBtn() {
     const { me } = dc(); if (!me) return;
     document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-prof]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.dataset.prof = 1; b.textContent = 'Il mio profilo'; b.onclick = () => { bx.parentNode.remove(); openProfile(); }; const out = bx.querySelector('[data-a="out"]'); out ? out.before(b) : bx.appendChild(b); });
+    if (isPro()) document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-myai]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.myai = 1; b.textContent = 'La mia AI'; b.onclick = openAI; const p = bx.querySelector('[data-prof]'); p ? p.after(b) : bx.appendChild(b); });
     document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-prof]')) return; const av = a.querySelector('.av'); if (!av) return; av.dataset.prof = 1; av.style.cursor = 'pointer'; av.title = 'Il mio profilo'; av.onclick = openProfile; const t = a.querySelector('.t'); if (t) { t.style.cursor = 'pointer'; t.onclick = openProfile; } });
+    if (isPro()) document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-myai]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.myai = 1; b.title = 'La mia AI'; b.setAttribute('aria-label', 'La mia AI'); b.textContent = '🤖'; b.onclick = openAI; a.insertBefore(b, a.querySelector('button,a.lk')); });
   }
 
   // Avatar 3D gratuito: il server (api/avatar3d) manda la foto allo Space pubblico TRELLIS su Hugging Face e salva il .glb nel profilo.
@@ -155,6 +157,29 @@
     const { prof } = dc(); if (!prof || !prof.glb_path || localStorage.getItem('glbPath') === prof.glb_path || !window.loadAvatarGLB) return;
     try { const u = await signed(avBucket(prof), prof.glb_path); const buf = await (await fetch(u)).arrayBuffer(); window.loadAvatarGLB(buf); localStorage.setItem('glbPath', prof.glb_path); } catch (e) {}
   }
+
+
+  /* ===================== LA MIA AI (solo coach) ===================== */
+  const AIF = [['chi', 'Chi sei', 'Formazione, ruolo, storia, perché fai questo lavoro.', 4], ['metodo', 'Il tuo metodo', 'Fasi, principi, come imposti alimentazione, allenamento e integrazione.', 6], ['tono', 'Tono di voce', 'Come parli ai clienti: registro, parole, ritmo.', 4],
+    ['target', 'I tuoi clienti', 'Chi segui, problemi ricorrenti, convinzioni da smontare.', 4], ['sempre', 'Cosa fare sempre', '', 4], ['mai', 'Cosa non fare mai', 'Parole e approcci da evitare.', 4], ['limiti', 'Limiti e sicurezza', 'Quando mandare dal medico, cosa non toccare.', 3], ['esempi', 'Esempi di risposta (facoltativo)', 'Una domanda tipica di un cliente e come risponderesti tu.', 4]];
+  async function openAI() {
+    document.querySelectorAll('.accS').forEach(x => x.remove());
+    const { sb, me, prof } = dc(); if (!me || !isPro()) return;
+    let ai = {}; try { const r = await sb.from('profiles').select('ai').eq('id', me.id).single(); ai = (r.data && r.data.ai) || {}; } catch (e) {}
+    const o = overlay(`<h2>La mia AI</h2><p class="note">Qui insegni all'AI chi sei e come lavori. La usano il Coach AI dei tuoi clienti, le bozze di risposta in chat e l'Assistente del coach. I clienti non vedono questa pagina.</p>
+      <label>Nome dell'assistente<input data-ai="nome" value="${esc(ai.nome)}" placeholder="es. Coach AI di ${esc(prof.name || '')}"></label>
+      ${AIF.map(([k, l, h, r]) => `<label>${l}${h ? `<small class="note" style="display:block;font-weight:400">${h}</small>` : ''}<textarea data-ai="${k}" rows="${r}">${esc(ai[k])}</textarea></label>`).join('')}
+      <h3>Prova</h3><div class="xopt" style="margin:0"><input id="aiQ" placeholder="Scrivi una domanda come se fossi un cliente" style="flex:1"><button type="button" class="chip" id="aiT">Prova</button></div><div class="xans" id="aiA" hidden></div>
+      <div class="xft"><button type="button" class="chip" data-close>Chiudi</button><button type="button" class="btn" id="aiS">Salva</button></div>`);
+    const read = () => { const a = {}; o.querySelectorAll('[data-ai]').forEach(x => { if (x.value.trim()) a[x.dataset.ai] = x.value.trim(); }); return a; };
+    o.querySelector('#aiT').onclick = async () => {
+      const qq = o.querySelector('#aiQ').value.trim(); if (!qq) return; const A2 = o.querySelector('#aiA'); A2.hidden = false; A2.textContent = 'Sto pensando…';
+      try { const { data } = await sb.auth.getSession(); const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'chat', aiPreview: read(), messages: [{ role: 'user', content: qq }] }) });
+        const j = await r.json().catch(() => ({})); A2.textContent = j.text || ('Non riuscito: ' + (j.error || r.status)); } catch (x) { A2.textContent = 'Non riuscito: ' + (x.message || x); }
+    };
+    o.querySelector('#aiS').onclick = async () => { try { await q(sb.from('profiles').update({ ai: read() }).eq('id', me.id)); toast('La tua AI è aggiornata'); o.remove(); } catch (x) { toast('Non salvato: ' + (x.message || x) + (/ai|column/.test(x.message || '') ? ' (manca l\'aggiornamento del database step 7)' : '')); } };
+  }
+  window.openAI = openAI;
 
   /* ===================== ANAMNESI E QUESTIONARI ===================== */
   const TYPES = { text: 'Testo breve', long: 'Testo lungo', number: 'Numero', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', yesno: 'Sì / No', date: 'Data' };
