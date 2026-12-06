@@ -48,6 +48,12 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-msg.ot{background:var(--ice)}
 #tr .tr-msg small{display:block;font-size:11px;opacity:.7}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
+#tr .tr-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:#1572e8;color:#fff;border-color:#1572e8}
+.tr-med{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
+.tr-med .trm{position:relative;border-radius:10px;overflow:hidden;background:#0b0d12;aspect-ratio:1}
+.tr-med .trm img,.tr-med .trm video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.tr-med .trm .rm{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;cursor:pointer}
+.tr-med .trm .ld{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;background:rgba(11,13,18,.7)}
 #tr img.tr-img{max-width:220px;max-height:220px;border-radius:10px;display:block;margin-top:4px;cursor:pointer}
 #tr .tr-tree{padding-left:18px;border-left:2px solid var(--line);margin-left:8px}
 #tr .tr-feel button{font-size:24px;border:0;background:none;cursor:pointer;opacity:.35;padding:2px}
@@ -152,8 +158,9 @@ function drawDone() {
 async function logDetail(id) {
   const l = LOGS.find(x => x.id === id); if (!l) return;
   const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
-    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
+    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
     <div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
+  hydrate(o);
   o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { o.remove(); const [c, x] = b.dataset.th.split('|'); thread(c, +x); } });
   if (!l.seen_at) { l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); }
 }
@@ -198,6 +205,10 @@ function fileHtml(path, name, type) {
   if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
   if (/^video\//.test(type || '')) return `<video class="tr-img" controls preload="metadata" data-vid="files:${esc(path)}"></video>`;
   return `<button type="button" class="tr-file" data-open="files:${esc(path)}">📎 ${esc(name || 'allegato')}</button>`;
+}
+function medHtml(files, rm) { // anteprime di foto/video dell'esecuzione
+  if (!files || !files.length) return '';
+  return `<div class="tr-med">${files.map((f, n) => `<div class="trm">${f.up ? `<div class="ld">Carico…</div>` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-vid="files:${esc(f.path)}"></video>` : /^image\//.test(f.type || '') ? `<img data-img="files:${esc(f.path)}" alt="${esc(f.name)}">` : `<button type="button" class="tr-file" data-open="files:${esc(f.path)}" style="color:#fff;padding:8px">📎 ${esc(f.name)}</button>`}${rm != null && !f.up ? `<button type="button" class="rm" data-rmf="${rm}|${n}" aria-label="Rimuovi">×</button>` : ''}</div>`).join('')}</div>`;
 }
 function hydrate(el) {
   el.querySelectorAll('[data-img],[data-vid]').forEach(async x => { const [b, ...p] = (x.dataset.img || x.dataset.vid).split(':'); const u = await signed(b, p.join(':')); if (u) x.src = u; });
@@ -421,6 +432,7 @@ function effW(w) { // la scheda con i valori della settimana in corso
 function drawSession() {
   const w = effW(openW);
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
+  if (S) S.items.forEach(i => { if (i && i.files) i.files = i.files.filter(f => f.path); });
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
   const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
@@ -431,7 +443,8 @@ function drawSession() {
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}
       ${video(ex)}${ex.notes ? `<div class="tr-note">${esc(ex.notes)}</div>` : ''}${it.note ? `<div class="tr-note"><b>Coach:</b> ${esc(it.note)}</div>` : ''}
       <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
-      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
+      <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
+      ${medHtml(s.files, k)}
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px"></div>`; }).join('')}
   <div class="c"><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
     <textarea id="trSN" rows="2" placeholder="Nota sull'allenamento (facoltativa)">${esc(S.note)}</textarea>
@@ -443,6 +456,8 @@ function drawSession() {
     if (t.dataset.done != null) { const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); return drawSession(); }
     if (t.dataset.add != null) { const s = S.items[+t.dataset.add]; const l = s.sets[s.sets.length - 1] || {}; s.sets.push({ load: l.load ?? '', reps: '', done: false }); saveS(); return drawSession(); }
     if (t.dataset.th) { const ex = +t.dataset.th; if (!NOTES.length) NOTES = await q(sb.from('exercise_notes').select('id,exercise_id').eq('client_id', me.id)); return thread(me.id, ex); }
+    if (t.dataset.rmf) { const [i, n] = t.dataset.rmf.split('|').map(Number); const f = S.items[i].files.splice(n, 1)[0]; saveS(); drawSession();
+      if (f && f.note) sb.from('exercise_notes').delete().eq('id', f.note).then(() => {}, () => {}); if (f && f.path) sb.storage.from('files').remove([f.path]).then(() => {}, () => {}); return; }
     if (t.dataset.feel) { S.feeling = +t.dataset.feel; saveS(); return drawSession(); }
     if (t.id === 'trRst') { if (!confirm('Cancellare i dati inseriti per questa scheda?')) return; localStorage.removeItem(draftKey(w.id)); return drawSession(); }
     if (t.id === 'trEnd') {
@@ -451,13 +466,30 @@ function drawSession() {
       if (!done && !confirm('Non hai spuntato nessuna serie. Chiudere lo stesso?')) return;
       t.disabled = true;
       try {
-        const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
+        const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
         const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
         LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; toast('Allenamento completato: il coach lo vede adesso'); drawClient();
       } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
     }
   };
   box.oninput = e => { const x = e.target; if (!x.dataset.f) return; const s = S.items[+x.dataset.i]; if (x.dataset.f === 'note') s.note = x.value; else s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); };
+  if (!box._upB) { box._upB = 1; box.addEventListener('change', e => box._upH && box._upH(e)); }
+  box._upH = async e => {
+    const x = e.target; if (x.dataset.upf == null || !x.files.length) return;
+    const k = +x.dataset.upf, s = S.items[k], list = [...x.files]; x.value = '';
+    s.files = s.files || [];
+    const ph = list.map(f => ({ name: f.name, type: f.type, up: true })); s.files.push(...ph); drawSession();
+    for (let n = 0; n < list.length; n++) {
+      const f = list[n], it = ph[n];
+      try {
+        it.path = await upFile(me.id, prof.pro_id, f); delete it.up;
+        const nr = await sb.from('exercise_notes').insert({ client_id: me.id, pro_id: prof.pro_id, exercise_id: s.ex, sender: me.id, body: `Esecuzione · ${w.name}${w.weeks > 1 ? ' sett. ' + (w._wk + 1) : ''}`, file_path: it.path, file_name: f.name, file_type: f.type, workout_id: w.id }).select('id').single();
+        if (nr.data) { it.note = nr.data.id; NOTES.push({ id: nr.data.id, exercise_id: s.ex, sender: me.id }); }
+      } catch (err) { s.files.splice(s.files.indexOf(it), 1); toast('Non caricato ' + f.name + ': ' + (err.message || err)); }
+      saveS(); if (openW && openW.id === w.id) drawSession();
+    }
+    if (list.length) toast(list.length > 1 ? 'Caricati: il coach li vede subito' : 'Caricato: il coach lo vede subito');
+  };
   box.onchange = e => { const x = e.target; if (x.dataset.swap == null || !x.value) return; const k = +x.dataset.swap, it = w.items[k], s = S.items[k]; s.ex = +x.value; s.swapped = +x.value !== +it.ex; saveS(); drawSession(); };
   if (!S.items.every(Boolean)) saveS();
 }
