@@ -32,6 +32,11 @@ st.textContent = `
 #tr .tr-sug{display:inline-block;background:#e8f5e9;color:#1b5e20;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:700;margin:4px 0 8px}
 #tr .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
 #tr .tr-vid iframe,#tr .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
+#tr .tr-fs{position:absolute;top:8px;right:8px;z-index:3;width:44px;height:44px;border-radius:10px;border:0;background:rgba(11,13,18,.6);color:#fff;font-size:22px;cursor:pointer;display:grid;place-items:center}
+.tr-vid.fsx{position:fixed!important;inset:0!important;max-width:none!important;width:100vw!important;height:100vh!important;aspect-ratio:auto!important;border-radius:0!important;margin:0!important;z-index:2000!important}
+.tr-vid.fsx video{object-fit:contain}
+body.tr-fsx{overflow:hidden}
+body.tr-fsx .tabs{display:none!important}
 #tr table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}
 #tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
 #tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
@@ -369,7 +374,7 @@ function drawSession() {
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
-  const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
+  const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
   box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
@@ -424,3 +429,23 @@ function notify(m) {
   try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Davide Coach', { body: m }); } catch (e) {}
 }
 })();
+
+/* schermo intero dei video esercizio: vero fullscreen se il dispositivo lo consente, altrimenti video a tutta pagina */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-fs]'); if (!b) return;
+  const box = b.closest('.tr-vid'); if (!box) return;
+  const exitFake = () => { box.classList.remove('fsx'); document.body.classList.remove('tr-fsx'); b.textContent = '⛶'; b.setAttribute('aria-label', 'Schermo intero'); };
+  if (box.classList.contains('fsx')) return exitFake();
+  if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (x) {} return; }
+  const v = box.querySelector('video');
+  try {
+    if (!document.fullscreenEnabled) throw 0;
+    await box.requestFullscreen();
+    try { await screen.orientation.lock('landscape'); } catch (x) {}
+    return;
+  } catch (x) {}
+  try { if (v && v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); return; } } catch (x) {}
+  box.classList.add('fsx'); document.body.classList.add('tr-fsx'); b.textContent = '✕'; b.setAttribute('aria-label', 'Chiudi schermo intero');
+});
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation.unlock(); } catch (x) {} } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.tr-vid.fsx [data-fs]').forEach(b => b.click()); });

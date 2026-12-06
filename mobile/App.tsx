@@ -51,6 +51,7 @@ export default function App() {
         domStorageEnabled
         mediaCapturePermissionGrantType="grant"
         allowsInlineMediaPlayback
+        allowsFullscreenVideo
         mediaPlaybackRequiresUserAction={false}
         allowsBackForwardNavigationGestures
         setSupportMultipleWindows={false}
