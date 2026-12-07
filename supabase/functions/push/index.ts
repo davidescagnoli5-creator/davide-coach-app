@@ -62,6 +62,12 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       return { to: [C.admin_id], title: `${K[r.kind] || 'Segnalazione'} da ${u?.name || 'un utente'}${r.role === 'pro' ? ' (coach)' : ''}`, body: cut(r.title + (r.body ? ': ' + r.body : '')), url: '/#idee', tag: 'fb-' + r.id }; }
     return { to: [r.user_id], title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: cut(r.reply || r.title), url: '/#idee', tag: 'fb-' + r.id };
   }
+  if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
+    const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
+    const fromAdmin = r.sender === C.admin_id, to = fromAdmin ? f.user_id : C.admin_id; if (!to || to === r.sender) return null;
+    const u = fromAdmin ? null : await prof(r.sender);
+    return { to: [to], title: fromAdmin ? `Davide ti ha risposto: ${cut(f.title, 60)}` : `${u?.name || 'Un utente'} su: ${cut(f.title, 60)}`, body: cut(r.body || ((r.files || []).length ? 'Ha inviato un allegato' : '')), url: '/#idee', tag: 'fb-' + f.id };
+  }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], title: `Il coach ti ha dato +${r.pts} punti`, body: cut(String(r.ref || '').split('|')[1] || ''), url: '/#mappa', tag: 'pt-' + r.id };
   return null;
 }
@@ -147,7 +153,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id;
     if (!t || id == null) return J({ ok: false, error: 'evento vuoto' }, 400);
-    if (!['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback'].includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
+    if (!['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs'].includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     const { data: row } = await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
     const key = `${t}:${id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}`;
