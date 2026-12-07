@@ -7,6 +7,7 @@ import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { shareFile, shareText, readEvents, pushEvents } from './native';
 
 // Notifiche push (FCM) solo se la build contiene la configurazione Firebase.
 const FCM = !!(Constants.expoConfig?.extra as any)?.fcm && Platform.OS === 'android';
@@ -17,7 +18,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 8;
+const NATIVE_BUILD = 9;
 
 export default function App() {
   const web = useRef<WebView>(null);
@@ -75,8 +76,22 @@ export default function App() {
     return () => sub.remove();
   }, [goUrl]);
 
+  // Ponte generico: risposta alla pagina con l'id della richiesta.
+  const reply = useCallback((id: any, res: object) => {
+    web.current?.injectJavaScript(`window.__nativeReply&&window.__nativeReply(${JSON.stringify({ id, ...res })});true;`);
+  }, []);
+  const bridge = useCallback(async (m: any) => {
+    try {
+      if (m.t === 'share-file') { await shareFile(m.data, m.name, m.mime, m.text); return reply(m.id, { ok: true }); }
+      if (m.t === 'share-text') { await shareText(m.text, m.url); return reply(m.id, { ok: true }); }
+      if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60)) });
+      if (m.t === 'cal-push') return reply(m.id, { ok: true, ...(await pushEvents(m.events || [])) });
+    } catch (err: any) { reply(m.id, { ok: false, error: String(err?.message || err) }); }
+  }, [reply]);
+
   const onMessage = useCallback((e: WebViewMessageEvent) => {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
+    if (m?.id && /^(share-|cal-)/.test(m?.t || '')) { bridge(m); return; }
     if (m?.t === 'health-connect') sync(true);
     if (m?.t === 'health-sync') sync(false);
     if (m?.t === 'stt-start') sttStart(m.lang);
@@ -85,7 +100,7 @@ export default function App() {
     if (m?.t === 'push-on' && FCM) pushOn();
     if (m?.t === 'push-off' && FCM) { Notifications.setBadgeCountAsync(0).catch(() => {}); }
     if (m?.t === 'badge' && FCM) { Notifications.setBadgeCountAsync(Number(m.n) || 0).catch(() => {}); if (!m.n) Notifications.dismissAllNotificationsAsync().catch(() => {}); }
-  }, [sync, sttStart, pushOn]);
+  }, [sync, sttStart, pushOn, bridge]);
 
   // Tasto indietro di Android: torna indietro dentro l'app (finestre, schede, sezioni). Non chiude mai l'app.
   useEffect(() => {
@@ -110,7 +125,7 @@ export default function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM, share: true, cal: true })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled

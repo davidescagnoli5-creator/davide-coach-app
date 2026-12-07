@@ -11,6 +11,11 @@ st.textContent = `#hmBox{margin:4px 0 18px}#hmBox h2{font-size:18px;margin:0 0 1
 .hm-t:hover{border-color:var(--blu)}.hm-t .i{font-size:22px;line-height:1}.hm-t b{font-size:15px;margin-top:4px}.hm-t small{color:var(--mut);font-size:13px;line-height:1.3}
 .hm-t.hot{border:2px solid var(--blu);background:var(--ice)}.hm-t .n{position:absolute;top:10px;right:10px;background:var(--blu);color:#fff;border-radius:99px;min-width:24px;height:24px;display:grid;place-items:center;font-size:13px;font-weight:800;padding:0 7px}
 .hm-new{display:flex;gap:12px;align-items:center;border-radius:16px;padding:14px 16px;background:var(--blu);color:#fff;margin-bottom:12px;cursor:pointer;text-decoration:none}
+.hero.hmIn #hmBox{grid-column:1/-1;order:3;margin:6px 0 0}.hero.hmIn #stage{order:1}.hero.hmIn>[data-lay="oggiK"]{order:2}
+@media(max-width:600px){.hero.hmIn #hmBox{order:2}.hero.hmIn>[data-lay="oggiK"]{order:3}.hero.hmIn .cvb{height:min(52vh,420px)}.hero.hmIn .hm-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stbot.hmFold{display:none}.stbot.hmFold.hmOpen{display:flex}
+.hmAvB{position:absolute;right:12px;bottom:12px;z-index:5;border:0;border-radius:99px;padding:9px 14px;font-weight:800;background:rgba(255,255,255,.92);color:#0b0d12;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.stbot.hmOpen~.hmAvB{position:static;margin:0 16px 16px;align-self:flex-start}
 .hm-new b{display:block;font-size:16px}.hm-new small{opacity:.9;font-size:13px}.hm-new .i{font-size:28px}`;
 document.head.appendChild(st);
 const dc = () => window.DC || {};
@@ -48,7 +53,29 @@ async function draw() {
     box.innerHTML = `${newPosts.length ? `<a class="hm-new" href="#bacheca"><span class="i">📣</span><span><b>Novità dal tuo coach: ${esc(newPosts[0].title)}</b><small>${newPosts.length > 1 ? newPosts.length + ' aggiornamenti nuovi in bacheca' : 'Tocca per leggerlo in bacheca'}</small></span></a>` : ''}
       <h2>La tua situazione</h2><div class="hm-g">${T.map(x => `<a class="hm-t ${x.hot ? 'hot' : ''}" href="#${x.k}"><span class="i">${x.i}</span><b>${x.t}</b><small>${esc(x.s)}</small>${x.n ? `<span class="n">${x.n}</span>` : ''}</a>`).join('')}</div>`;
     box.hidden = false;
+    head(prof, W, last, P);
   } finally { busy = false; }
+}
+/* intestazione vera (nome e data di oggi) e immagine del cliente in alto, prima del riepilogo */
+const saluto = () => { const h = new Date().getHours(); return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; };
+function head(prof, W, last, P) {
+  const nm = String(prof.name || '').trim().split(/\s+/)[0] || '';
+  const h1 = document.getElementById('oH'), sub = view.querySelector('p.sub');
+  const rec = (h1.textContent.match(/recupero [a-zà ]+/i) || [])[0];
+  const t = `${saluto()}${nm ? ' ' + nm : ''}${rec && !document.getElementById('oDemo')?.offsetParent ? ', oggi ' + rec.toLowerCase() : ''}`;
+  if (h1.textContent !== t) h1.textContent = t;
+  const d = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const next = W[0] ? W[0].name : ''; const kc = P && P.kcal ? Math.round(P.kcal).toLocaleString('it-IT') + ' kcal' : '';
+  const st = d.charAt(0).toUpperCase() + d.slice(1) + '.' + (next || kc ? ` Oggi: ${[next, kc].filter(Boolean).join(' + ')}.` : '');
+  if (sub && sub.textContent !== st) sub.textContent = st;
+  // immagine del corpo in alto, riepilogo subito sotto (su telefono), strumenti dell'avatar dietro un tasto
+  const hero = view.querySelector('.hero'), stage = document.getElementById('stage');
+  if (hero && stage && box.parentNode !== hero) { hero.insertBefore(box, stage.nextSibling); hero.classList.add('hmIn'); }
+  const bot = stage && stage.querySelector('.stbot');
+  if (bot && !document.getElementById('hmAv')) {
+    bot.classList.add('hmFold'); const b = document.createElement('button'); b.type = 'button'; b.id = 'hmAv'; b.className = 'hmAvB'; b.textContent = '✎ La tua immagine';
+    b.onclick = () => { const o = bot.classList.toggle('hmOpen'); b.textContent = o ? '× Chiudi' : '✎ La tua immagine'; }; stage.appendChild(b);
+  }
 }
 window.HOMEDRAW = draw;
 addEventListener('dc-auth', draw);

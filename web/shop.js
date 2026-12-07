@@ -73,7 +73,7 @@
   function save() {
     try { localStorage.setItem(key(), JSON.stringify(D)); } catch (e) {}
     const { sb, me } = dc(); if (!sb || !me) return; clearTimeout(saving);
-    saving = setTimeout(() => sb.from('shop_lists').upsert({ user_id: me.id, data: D, updated_at: new Date().toISOString() }).then(r => { if (r.error) toast('Lista non salvata: ' + r.error.message); }), 500);
+    saving = setTimeout(() => sb.from('shop_lists').upsert({ user_id: me.id, data: D, updated_at: new Date().toISOString() }).then(r => { if (r.error) toast('Lista non salvata: ' + r.error.message); else { clearTimeout(save._c); save._c = setTimeout(() => dispatchEvent(new Event('dc-shop')), 20000); } }), 500);
     window.dispatchEvent(new Event('dc-shop'));
   }
   function regen(say) {
@@ -172,7 +172,7 @@
     if (a === 'reset') { if (!confirm('Svuotare la lista?')) return; D.items = []; save(); if (D.link && PLAN) regen(true); return draw(); }
     if (a === 'print') return print();
     if (a === 'share') { const text = 'Lista della spesa\n\n' + asText(); if (!asText()) return toast('Non c\'è niente da prendere');
-      try { if (navigator.share) await navigator.share({ title: 'Lista della spesa', text }); else { await navigator.clipboard.writeText(text); toast('Lista copiata: incollala dove vuoi'); } } catch (er) {} }
+      try { if (window.NATIVE) await NATIVE.shareText({ title: 'Lista della spesa', text }); else if (navigator.share) await navigator.share({ title: 'Lista della spesa', text }); else { await navigator.clipboard.writeText(text); toast('Lista copiata: incollala dove vuoi'); } } catch (er) { toast('Non condiviso: ' + (er.message || er)); } }
   });
   host.addEventListener('keydown', e => { if (e.target.id === 'shAdd' && e.key === 'Enter') { e.preventDefault(); addFromText(e.target.value); e.target.value = ''; setTimeout(() => $('shAdd') && $('shAdd').focus(), 0); } });
   host.addEventListener('change', e => { const f = e.target.dataset.shF; if (!f) return; const val = e.target.value;
