@@ -92,13 +92,16 @@
     if (D && !force) return D; if (loading) return loading;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
     loading = (async () => {
+      // Solo i campi del riepilogo: i piani interi (giornate, opzioni, varianti) pesano MB e li apre l'editor.
+      const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
+      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, meals: new Array(n).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name')),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false })),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
         q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks').eq('pro_id', me.id)),
-        q(sb.from('meal_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
+        q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r => r && r.map(mpRow)),
         q(sb.from('supp_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
         q(sb.from('map_notes').select('id,client_id,kind,status,seen_by_pro,created_at').eq('pro_id', me.id).eq('status', 'open')),
         q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
