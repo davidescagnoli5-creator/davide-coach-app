@@ -1,0 +1,58 @@
+/* Home del cliente: "La tua situazione" in un colpo d'occhio, in cima a Oggi. Ogni riquadro porta alla sezione completa. */
+(() => {
+const view = document.getElementById('v-oggi'); if (!view) return;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const box = document.createElement('div'); box.id = 'hmBox'; box.setAttribute('data-sec', 'panoramica'); box.setAttribute('data-sec-l', 'La tua situazione'); box.hidden = true;
+const sub = view.querySelector('p.sub'); (sub || view.querySelector('h1') || view.firstChild).after(box);
+const st = document.createElement('style');
+st.textContent = `#hmBox{margin:4px 0 18px}#hmBox h2{font-size:18px;margin:0 0 10px}
+.hm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.hm-t{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--bg);color:inherit;text-decoration:none;min-height:92px;cursor:pointer;position:relative}
+.hm-t:hover{border-color:var(--blu)}.hm-t .i{font-size:22px;line-height:1}.hm-t b{font-size:15px;margin-top:4px}.hm-t small{color:var(--mut);font-size:13px;line-height:1.3}
+.hm-t.hot{border:2px solid var(--blu);background:var(--ice)}.hm-t .n{position:absolute;top:10px;right:10px;background:var(--blu);color:#fff;border-radius:99px;min-width:24px;height:24px;display:grid;place-items:center;font-size:13px;font-weight:800;padding:0 7px}
+.hm-new{display:flex;gap:12px;align-items:center;border-radius:16px;padding:14px 16px;background:var(--blu);color:#fff;margin-bottom:12px;cursor:pointer;text-decoration:none}
+.hm-new b{display:block;font-size:16px}.hm-new small{opacity:.9;font-size:13px}.hm-new .i{font-size:28px}`;
+document.head.appendChild(st);
+const dc = () => window.DC || {};
+const fmt = d => new Date(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+const n0 = r => (r && r.data) || [];
+let busy = false;
+async function draw() {
+  const { sb, me, prof } = dc();
+  if (!sb || !me || !prof || prof.role === 'pro' || !prof.pro_id) { box.hidden = true; return; }
+  if (busy) return; busy = true;
+  try {
+    const safe = p => p.then(r => r, () => ({ data: null }));
+    const [msg, wk, lg, mp, sp, fa, po] = await Promise.all([
+      safe(sb.from('messages').select('id,read_at,sender').eq('client_id', me.id).neq('sender', me.id).is('read_at', null).limit(99)),
+      safe(sb.from('workouts').select('id,name,items').eq('client_id', me.id).eq('archived', false).order('pos')),
+      safe(sb.from('workout_logs').select('name,done_at').eq('client_id', me.id).order('done_at', { ascending: false }).limit(1)),
+      safe(sb.from('meal_plans').select('plan').eq('client_id', me.id).maybeSingle()),
+      safe(sb.from('supp_plans').select('plan').eq('client_id', me.id).maybeSingle()),
+      safe(sb.from('form_assign').select('id,title,status').eq('client_id', me.id).neq('status', 'done')),
+      safe(sb.from('posts').select('id,title,created_at').eq('pro_id', prof.pro_id).order('created_at', { ascending: false }).limit(20))
+    ]);
+    const seen = localStorage.getItem('boardSeen:' + me.id) || '';
+    const newPosts = n0(po).filter(p => p.created_at > seen);
+    const W = n0(wk), last = n0(lg)[0], P = mp.data && mp.data.plan, S = sp.data && sp.data.plan, F = n0(fa), M = n0(msg);
+    const draft = W.find(w => Object.keys(localStorage).some(k => k.startsWith('trDraft:' + me.id + ':' + w.id)));
+    const T = [];
+    T.push({ k: 'allenamento', i: '🏋️', t: 'Allenamento', s: draft ? `In corso: ${draft.name}` : W.length ? `${W.length} ${W.length === 1 ? 'scheda' : 'schede'}${last ? ' · ultimo ' + fmt(last.done_at) : ''}` : 'Nessuna scheda ancora', hot: !!draft });
+    T.push({ k: 'nutrizione', i: '🍽️', t: 'Alimentazione', s: P ? [P.kcal ? Math.round(P.kcal) + ' kcal' : '', P.p ? `P ${Math.round(P.p)} · C ${Math.round(P.c || 0)} · G ${Math.round(P.f || 0)}` : '', (P.meals || []).length ? P.meals.length + ' pasti' : ''].filter(Boolean).join(' · ') : 'Piano non ancora assegnato' });
+    T.push({ k: 'integrazione', i: '💊', t: 'Integrazione', s: S && (S.items || []).length ? S.items.slice(0, 3).map(x => x.name).join(', ') + (S.items.length > 3 ? '…' : '') : 'Nessun protocollo' });
+    T.push({ k: 'messaggi', i: '💬', t: 'Messaggi', s: M.length ? `${M.length} da leggere` : 'Tutto letto', n: M.length, hot: M.length > 0 });
+    T.push({ k: 'bacheca', i: '📣', t: 'Bacheca', s: newPosts.length ? newPosts[0].title : n0(po)[0] ? 'Ultimo: ' + n0(po)[0].title : 'Nessun aggiornamento', n: newPosts.length, hot: newPosts.length > 0 });
+    T.push({ k: 'anamnesi', i: '📝', t: 'Questionari', s: F.length ? F.map(x => x.title).slice(0, 2).join(', ') : 'Niente da compilare', n: F.length, hot: F.length > 0 });
+    T.push({ k: 'progressi', i: '📈', t: 'Progressi', s: 'Peso, sonno, allenamento e diario' });
+    T.push({ k: 'mappa', i: '🗺️', t: 'Mappa', s: 'Il tuo percorso e la fase attuale' });
+    box.innerHTML = `${newPosts.length ? `<a class="hm-new" href="#bacheca"><span class="i">📣</span><span><b>Novità dal tuo coach: ${esc(newPosts[0].title)}</b><small>${newPosts.length > 1 ? newPosts.length + ' aggiornamenti nuovi in bacheca' : 'Tocca per leggerlo in bacheca'}</small></span></a>` : ''}
+      <h2>La tua situazione</h2><div class="hm-g">${T.map(x => `<a class="hm-t ${x.hot ? 'hot' : ''}" href="#${x.k}"><span class="i">${x.i}</span><b>${x.t}</b><small>${esc(x.s)}</small>${x.n ? `<span class="n">${x.n}</span>` : ''}</a>`).join('')}</div>`;
+    box.hidden = false;
+  } finally { busy = false; }
+}
+window.HOMEDRAW = draw;
+addEventListener('dc-auth', draw);
+addEventListener('hashchange', () => { if (location.hash === '#oggi' || location.hash === '') draw(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (location.hash === '#oggi' || location.hash === '')) draw(); });
+if (window.DC) draw();
+})();

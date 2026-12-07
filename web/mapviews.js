@@ -125,6 +125,7 @@
     if (s === sig) return; sig = s; box.hidden = false;
     if (view === '3d') walk(D); else { stop3(); board(D); }
   }
+  window.MAPVIEW = { cam: () => three && three.cam, view: () => view };
   addEventListener('dc-theme', () => { if (sig) render(); });
   new MutationObserver(() => render()).observe(out, { childList: true });
   addEventListener('hashchange', () => { if (location.hash !== '#mappa') stop3(); else if (view === '3d' && !three) { sig = ''; render(); } });
@@ -319,7 +320,7 @@
     const onWheel = e => { e.preventDefault(); setT(tW + e.deltaY * .006); };
     let ty = null, tx0 = null, moved = 0;
     const onTs = e => { ty = e.touches[0].clientY; tx0 = e.touches[0].clientX; moved = 0; };
-    const onTm = e => { if (ty == null) return; e.preventDefault(); const y = e.touches[0].clientY, d = ty - y; ty = y; moved += Math.abs(d); setT(tW + d * .025); };
+    const onTm = e => { if (ty == null || e.touches.length > 1) return; e.preventDefault(); const y = e.touches[0].clientY, d = ty - y; ty = y; moved += Math.abs(d); setT(tW + d * .025); };
     const onTe = () => { ty = null; };
     let md = null; const onMd = e => { md = { y: e.clientY, x: e.clientX, m: 0 }; cv.style.cursor = 'grabbing'; };
     const onMm = e => { if (!md) return; const d = md.y - e.clientY; md.m += Math.abs(d); md.y = e.clientY; setT(tW + d * .02); };
@@ -350,7 +351,7 @@
       parts.position.set(p.x, 0, p.z - 14); { const a2 = parts.geometry.attributes.position; for (let i = 0; i < a2.count; i++) { let y = a2.getY(i) - dt * (MT.part === 'snow' ? .9 : MT.part === 'leaves' ? .6 : -.25); if (y < -.5) y = 18; if (y > 18) y = -.4; a2.setY(i, y); if (MT.part === 'fireflies' || MT.part === 'spark') a2.setX(i, a2.getX(i) + Math.sin(t / 700 + i) * dt * .4); } a2.needsUpdate = true; }
       sc.traverse(o => { if (o.userData.beam) { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); o.material.opacity = .07 * Math.min(1, Math.max(0, (d - 18) / 25)); o.visible = d > 18; } if (o.userData.spin) o.rotation.y += dt * 1.2; if (o.userData.pulse) { const s = 1 + Math.sin(t / 300) * .12; o.scale.set(s, s, s); } if (o.userData.flag) { o.rotation.y = Math.sin(t / 500) * .25; const fp = o.geometry.attributes.position; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 2 + t / 250) * .12 * (fp.getX(i) + 1.3)); fp.needsUpdate = true; } });
       R.render(sc, cam); const k = Math.round(cW * 4); if (k !== lastHud) { lastHud = k; hud(); } };
-    three = { R, raf: requestAnimationFrame(loop), off: () => { ro.disconnect(); removeEventListener('mousemove', onMm); removeEventListener('mouseup', onMu); removeEventListener('keydown', onKey); sc.traverse(o => { o.geometry && o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } };
+    three = { R, cam, raf: requestAnimationFrame(loop), off: () => { ro.disconnect(); removeEventListener('mousemove', onMm); removeEventListener('mouseup', onMu); removeEventListener('keydown', onKey); sc.traverse(o => { o.geometry && o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); } };
     hud();
   }
   render();
