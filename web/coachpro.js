@@ -101,7 +101,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
-    ['Strumenti', ['coach', 'abbonamento', 'idee']]
+    ['Strumenti', ['coach', 'abbonamento', 'collaboratori', 'idee']]
   ];
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trova il tuo coach</title>
+<meta name="description" content="Coach di allenamento e nutrizione, in presenza nella tua città oppure online. Apri la vetrina e chiedi informazioni.">
+<meta name="theme-color" content="#1572e8">
+<link rel="icon" href="/icon-192.png">
+<style>
+:root{--c:#1572e8;--ink:#0b0d12;--mut:#5b6472;--line:#e3e8ef;--ice:#e7f1fd;--bg:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:17px/1.55 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(135deg,var(--c),#0b0d12);color:#fff;padding:56px 0 40px}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.08;margin:0 0 10px;letter-spacing:-.02em}
+header p{margin:0;max-width:620px;font-size:19px;opacity:.92}
+form{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+form>*{flex:1 1 200px}
+input,select,button{font:inherit;border-radius:14px;min-height:52px;padding:12px 14px;border:0}
+button{background:#fff;color:var(--ink);font-weight:800;cursor:pointer;flex:0 0 auto;padding:12px 26px}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #8cc0ff;outline-offset:2px}
+main{padding:32px 0 60px}
+.st{color:var(--mut);margin:0 0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.card{display:grid;gap:8px;align-content:start;border:1px solid var(--line);border-radius:20px;padding:18px;text-decoration:none;color:inherit;background:#fff;transition:transform .15s}
+.card:hover{transform:translateY(-2px)}
+.card.ft{border:2px solid var(--c);box-shadow:0 8px 24px rgba(21,114,232,.14)}
+.card img{width:72px;height:72px;border-radius:18px;object-fit:cover;background:var(--ice)}
+.card b{font-size:19px}.card small{color:var(--mut);font-size:14.5px}
+.badge{justify-self:start;background:var(--c);color:#fff;border-radius:999px;font-size:12.5px;font-weight:800;padding:3px 11px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}.tags span{background:var(--ice);color:var(--c);border-radius:999px;font-size:13px;font-weight:700;padding:3px 10px}
+footer{color:var(--mut);font-size:14px;text-align:center;padding:0 0 40px}
+@media (prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Trova il tuo coach</h1>
+  <p>Allenamento e nutrizione, in presenza nella tua città oppure online. Apri la vetrina, leggi come lavora e chiedi informazioni.</p>
+  <form id="f" role="search">
+    <input id="city" placeholder="Città, oppure online" aria-label="Città" autocomplete="address-level2">
+    <select id="spec" aria-label="Cosa cerchi"><option value="">Allenamento e nutrizione</option><option value="training">Allenamento</option><option value="nutrition">Nutrizione</option></select>
+    <button>Cerca</button>
+  </form>
+</div></header>
+<main class="wrap"><p class="st" id="st">Carico i coach…</p><div class="grid" id="list"></div></main>
+<footer>I coach con il bollino Consigliato hanno scelto di comparire in evidenza.</footer>
+<script>
+{
+  const SB = 'https://cprxonxsgbtfdvszyais.supabase.co', KEY = 'sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const MOD = { training: 'Allenamento', nutrition: 'Nutrizione' };
+  const $ = id => document.getElementById(id);
+  const q = new URLSearchParams(location.search); $('city').value = q.get('citta') || ''; $('spec').value = q.get('cerco') || '';
+  async function go() {
+    $('st').textContent = 'Carico i coach…';
+    try {
+      const r = await fetch(`${SB}/rest/v1/rpc/coach_directory`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_city: $('city').value.trim() || null, p_spec: $('spec').value || null }) });
+      if (!r.ok) throw new Error(r.status);
+      const L = await r.json();
+      $('st').textContent = L.length ? (L.length === 1 ? '1 coach' : L.length + ' coach') : 'Nessun coach con questi filtri. Prova senza città o con "online".';
+      $('list').innerHTML = L.map(c => `<a class="card${c.featured ? ' ft' : ''}" href="/c/${encodeURIComponent(c.slug)}">${c.featured ? '<span class="badge">Consigliato</span>' : ''}
+        ${c.photo && /^(https:|data:image\/)/.test(c.photo) ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : ''}
+        <b>${esc(c.title || c.name || 'Coach')}</b>${c.tagline ? `<small>${esc(c.tagline)}</small>` : ''}
+        <small>${[c.city, c.online ? 'anche online' : ''].filter(Boolean).map(esc).join(' · ')}</small>
+        ${c.stars ? `<small>★ ${esc(c.stars.avg)} · ${esc(c.stars.n)} recensioni</small>` : ''}
+        <div class="tags">${(c.specs || []).map(s => `<span>${esc(MOD[s] || s)}</span>`).join('')}</div></a>`).join('');
+    } catch (e) { $('st').textContent = 'Non riesco a caricare l\'elenco. Riprova tra poco.'; }
+  }
+  $('f').addEventListener('submit', e => { e.preventDefault(); const u = new URL(location.href); u.searchParams.set('citta', $('city').value.trim()); u.searchParams.set('cerco', $('spec').value); history.replaceState(null, '', u); go(); });
+  go();
+}
+</script>
+</body>
+</html>
