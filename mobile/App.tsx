@@ -7,7 +7,7 @@ import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { shareFile, shareText, readEvents, pushEvents, saveEvent, deleteEvent } from './native';
+import { shareFile, shareText, readEvents, pushEvents, saveEvent, deleteEvent, eventColors } from './native';
 
 // Notifiche push (FCM) solo se la build contiene la configurazione Firebase.
 const FCM = !!(Constants.expoConfig?.extra as any)?.fcm && Platform.OS === 'android';
@@ -18,7 +18,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 10;
+const NATIVE_BUILD = 11;
 
 export default function App() {
   const web = useRef<WebView>(null);
@@ -87,6 +87,7 @@ export default function App() {
       if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60, m.back || 7)) });
       if (m.t === 'cal-push') return reply(m.id, { ok: true, ...(await pushEvents(m.events || [])) });
       if (m.t === 'cal-save') return reply(m.id, { ok: true, ...(await saveEvent(m.ev || {})) });
+      if (m.t === 'cal-colors') return reply(m.id, { ok: true, ...(await eventColors(m.calId)) });
       if (m.t === 'cal-del') return reply(m.id, { ok: true, ...(await deleteEvent(m.evId, m.inst)) });
     } catch (err: any) { reply(m.id, { ok: false, error: String(err?.message || err) }); }
   }, [reply]);
@@ -127,7 +128,7 @@ export default function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM, share: true, cal: true, calEdit: true })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM, share: true, cal: true, calEdit: true, calColor: true })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
