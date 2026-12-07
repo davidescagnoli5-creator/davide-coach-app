@@ -339,7 +339,7 @@ async function pick(ctx) {
 const fs = '<button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button>';
 function one(u, name) {
   const y = ytId(u); if (y) return `<div class="tr-vid">${fs}<iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(name)}"></iframe></div>`;
-  const d = drId(u); if (d) return `<div class="tr-vid">${fs}<video controls playsinline preload="metadata" data-drv="${d}" src="https://drive.usercontent.google.com/download?id=${d}&export=download"></video></div>`;
+  const d = drId(u); if (d) return `<div class="tr-vid">${fs}<iframe src="https://drive.google.com/file/d/${d}/preview" allow="autoplay; encrypted-media; fullscreen" allowfullscreen loading="lazy" title="${esc(name)}"></iframe></div>`;
   return u ? `<p><a href="${esc(u)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>` : '';
 }
 function media(e) {
@@ -352,9 +352,6 @@ function media(e) {
   (e.links || []).forEach(l => h += linkCard(l));
   return h;
 }
-
-// se Drive non manda il file al lettore video, si ripiega sul lettore di Drive incorporato
-document.addEventListener('error', ev => { const v = ev.target; if (!v || v.tagName !== 'VIDEO' || !v.dataset.drv || v.dataset.fb) return; v.dataset.fb = 1; const f = document.createElement('iframe'); f.src = `https://drive.google.com/file/d/${v.dataset.drv}/preview`; f.allow = 'autoplay; encrypted-media'; f.allowFullscreen = true; v.replaceWith(f); }, true);
 
 window.EXLIB = { mount, pick, media, linkCard, loadCats, preview };
 })();
