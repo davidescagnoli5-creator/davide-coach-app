@@ -98,7 +98,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* ---------------- barra laterale a gruppi ---------------- */
   const GROUPS = [
     ['Oggi', ['dashboard', 'segnali', 'agenda']],
-    ['Clienti', ['clienti', 'messaggi', 'anamnesi', 'mappa']],
+    ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni']],
     ['Strumenti', ['coach', 'abbonamento', 'idee']]
@@ -360,10 +360,17 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Pasti fuori casa', 'Al ristorante: una fonte di proteine (carne, pesce, uova, legumi), una porzione di verdure, carboidrati a scelta in base al piano. Condimenti a parte quando puoi.'],
     ['Sonno e recupero', 'Orari regolari, ultima caffeina entro le 15, schermi spenti 30 minuti prima di dormire. Il recupero conta quanto l\'allenamento.']
   ];
-  let mTab = 'plan', mEdit = null;
-  const TK = { plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni' };
+  let mTab = 'wk', mEdit = null;
+  const TK = { wk: 'Allenamento', plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni' };
   async function drawModelli(box) {
     await load(); const { sb, me } = dc();
+    if (mTab === 'wk') {
+      box.innerHTML = `<h1>Modelli</h1><p class="sub">La tua libreria: crei una volta, assegni quando serve.</p>
+        <div class="caSeg">${Object.entries(TK).map(([k, v]) => `<button type="button" data-mt="${k}" class="${mTab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+        <p class="note">Programmi a settimane e singoli workout. Assegna crea le schede nel profilo dei clienti scelti, da lunedì prossimo; poi le ritocchi per ciascuno.</p><div id="wtplBox"></div>`;
+      if (window.WTPL) return WTPL.draw($('wtplBox'), { pickClients, sendMsg });
+      return;
+    }
     const T = await q(sb.from('nutrition_templates').select('*').eq('pro_id', me.id).order('folder').order('name'));
     if (T === null) { box.innerHTML = '<h1>Modelli</h1>' + dbMissing; return; }
     const list = T.filter(t => mTab === 'day' ? (t.kind === 'day' || t.kind === 'meal') : t.kind === mTab);
