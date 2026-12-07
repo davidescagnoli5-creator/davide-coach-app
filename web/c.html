@@ -40,6 +40,7 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
 .bar{position:sticky;bottom:0;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 20px calc(10px + env(safe-area-inset-bottom));display:none;z-index:5}
 .bar .b{width:100%}
 @media(max-width:700px){.hero .in{grid-template-columns:1fr;gap:18px;padding-top:120px}.hero .ph{width:110px;height:110px;border-radius:26px}.bar{display:block}section{padding:36px 0}}
+.st5{color:#f5a524;letter-spacing:2px}.vrH{margin:-6px 0 14px}.rev .rp{font-size:14px;opacity:.75;margin-top:6px}
 </style>
 </head>
 <body>
@@ -56,14 +57,14 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
     const ig = L.ig ? (safeUrl(L.ig) || 'https://instagram.com/' + L.ig.replace(/^@/, '')) : '', wa = L.wa ? 'https://wa.me/' + L.wa.replace(/[^\d]/g, '') : '', tt = L.tt ? (safeUrl(L.tt) || 'https://tiktok.com/@' + L.tt.replace(/^@/, '')) : '';
     return [[ig, 'Instagram'], [wa, 'WhatsApp'], [L.email ? 'mailto:' + L.email : '', 'Email'], [safeUrl(L.site || ''), 'Sito'], [safeUrl(L.yt || ''), 'YouTube'], [tt, 'TikTok']].filter(x => x[0]);
   }
-  rpc('showcase_get', { p_slug: slug }).then(V => {
+  Promise.all([rpc('showcase_get', { p_slug: slug }), rpc('showcase_reviews', { p_slug: slug }).catch(() => [])]).then(([V, VR]) => {
     if (!V) { app.innerHTML = '<div class="st"><div><h1>Pagina non trovata</h1><p>Il link potrebbe essere sbagliato o la vetrina non è più pubblicata.</p></div></div>'; return; }
     const D = V.data || {}, name = V.name || '', color = /^#[0-9a-f]{6}$/i.test(D.color || '') ? D.color : '#0b5cff';
     document.documentElement.style.setProperty('--c', color); document.querySelector('meta[name=theme-color]').content = color;
     document.title = (D.title || name || 'Coach') + (D.tagline ? ' · ' + D.tagline : '');
     const md = document.querySelector('meta[name=description]'); if (D.tagline || D.bio) md.content = (D.tagline || D.bio).slice(0, 160);
     const join = V.code ? `/?coach=${encodeURIComponent(V.code)}&ruolo=cliente` : '';
-    const L = links(D.links || {}), lead = D.leads !== false, svc = (D.services || []).filter(s => s.n), res = (D.results || []).filter(r => r.img || r.t), rev = (D.reviews || []).filter(r => r.t);
+    const L = links(D.links || {}), lead = D.leads !== false, svc = (D.services || []).filter(s => s.n), res = (D.results || []).filter(r => r.img || r.t), rev = (D.reviews || []).filter(r => r.t), vr = Array.isArray(VR) ? VR : [], avg = vr.length ? vr.reduce((a, r) => a + (+r.stars || 0), 0) / vr.length : 0, stars = n => '★★★★★'.slice(0, Math.round(n)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n));
     const primary = lead ? '#contatti' : join || (L[0] || [''])[0] || '#';
     app.innerHTML = `<header class="hero">${D.cover ? `<div class="cv" style="background-image:url('${esc(safeUrl(D.cover))}')"></div>` : ''}<div class="wrap in">
         ${D.photo ? `<img class="ph" src="${esc(safeUrl(D.photo))}" alt="${esc(name)}">` : ''}<div><h1>${esc(D.title || name)}</h1>${D.tagline ? `<p>${esc(D.tagline)}</p>` : ''}
@@ -73,6 +74,7 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
       ${D.method ? `<section><h2>Come lavoriamo</h2><div class="txt">${esc(D.method)}</div></section>` : ''}
       ${svc.length ? `<section><h2>Percorsi</h2><div class="grid">${svc.map(s => `<div class="card"><h3>${esc(s.n)}</h3>${s.price ? `<div class="pr">${esc(s.price)}</div>` : ''}${s.d ? `<p>${esc(s.d)}</p>` : ''}<a class="b p" href="${esc(primary)}" style="margin-top:auto">Voglio questo</a></div>`).join('')}</div></section>` : ''}
       ${res.length ? `<section><h2>Risultati</h2><div class="grid">${res.map(r => `<div class="res">${r.img ? `<img src="${esc(safeUrl(r.img))}" alt="" loading="lazy">` : ''}${r.t ? `<p>${esc(r.t)}</p>` : ''}</div>`).join('')}</div></section>` : ''}
+      ${vr.length ? `<section><h2>Recensioni verificate</h2><p class="vrH"><span class="st5">${stars(avg)}</span> <b>${avg.toFixed(1).replace('.', ',')}</b> su 5 · ${vr.length} ${vr.length === 1 ? 'recensione' : 'recensioni'} di clienti che seguono davvero il percorso nell'app</p><div class="grid">${vr.map(r => `<div class="rev"><span class="st5">${stars(r.stars)}</span>${r.t ? `<p>“${esc(r.t)}”</p>` : ''}<b>${esc(r.n || '')}</b>${r.reply ? `<p class="rp">Risposta: ${esc(r.reply)}</p>` : ''}</div>`).join('')}</div></section>` : ''}
       ${rev.length ? `<section><h2>Cosa dicono</h2><div class="grid">${rev.map(r => `<div class="rev"><p>“${esc(r.t)}”</p><b>${esc(r.n || '')}</b></div>`).join('')}</div></section>` : ''}
       ${lead || L.length ? `<section id="contatti"><h2>Contatti</h2>${lead ? `<form id="lf"><input name="n" placeholder="Nome e cognome" required minlength="2" maxlength="80" autocomplete="name"><input name="c" placeholder="Email o telefono" required minlength="5" maxlength="120" autocomplete="email"><textarea name="m" placeholder="Obiettivo, domande, quando ti trovo…" maxlength="1000"></textarea><button class="b p" type="submit">Richiedi informazioni</button><small style="color:var(--mut)">I dati vanno solo a ${esc(name || 'il coach')} per ricontattarti.</small></form>` : ''}
         ${L.length ? `<div class="soc" style="margin-top:20px">${L.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join('')}</div>` : ''}</section>` : ''}
