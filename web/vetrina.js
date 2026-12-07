@@ -92,7 +92,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-vetrina'));
     document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === 'vetrina'));
     const box = $('vtBox'); if (!dc().me) return; if (!isPro()) { box.innerHTML = '<h1>Vetrina</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
-    box.innerHTML = '<p class="note">Carico…</p>'; try { await load(); draw(); } catch (e) { box.innerHTML = `<h1>Vetrina</h1><p class="sub">La sezione si attiva a breve (${esc(e.message || e)}).</p>`; }
+    if (!box.dataset.ok) box.innerHTML = '<p class="note">Carico…</p>'; else try { draw(); } catch (e) {} try { await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; } catch (e) { box.innerHTML = `<h1>Vetrina</h1><p class="sub">La sezione si attiva a breve (${esc(e.message || e)}).</p>`; }
   }
   const box = $('vtBox');
   box.addEventListener('input', e => { const t = e.target; if (!S) return;

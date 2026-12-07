@@ -109,7 +109,7 @@
   seg.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const on = b.dataset.n === 'spesa'; host.hidden = !on;
     const dm = $('nDemo'); if (dm) { if (on) { dm.dataset.shp = dm.hidden ? '1' : ''; dm.hidden = true; } else if (dm.dataset.shp !== undefined) { dm.hidden = dm.dataset.shp === '1'; delete dm.dataset.shp; } }
     if (on) { ['nPiano', 'nRic', 'nDia'].forEach(id => { if ($(id)) $(id).hidden = true; }); seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); open(); } });
-  async function open() { host.innerHTML = '<p class="note">Carico la lista…</p>'; await load(); mounted = true; draw(); }
+  async function open() { if (mounted) draw(); else host.innerHTML = '<p class="note">Carico la lista…</p>'; await load(); mounted = true; if (!(window.SWR && window.SWR.busy(host))) draw(); }
 
   function tripLine() {
     const t = nextTrips(D.trip, 1)[0]; if (!t) return 'Nessun giorno scelto: la lista copre ' + coverDays(D) + ' giorni.';

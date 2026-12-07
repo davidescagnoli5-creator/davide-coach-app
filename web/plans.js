@@ -159,9 +159,10 @@
     for (let k = 0; k < need.length; k += 200) { const r = await sb.from('exercises').select('id,name,video_url,videos,links,muscle,equipment').in('id', need.slice(k, k + 200)); (r.data || []).forEach(e => EXC[e.id] = e); }
     return EXC;
   }
+  const PCACHE = {};
   async function panel(el, cid) {
     const { sb, me } = dc(); if (!sb || !me || !el || !cid) return;
-    el.innerHTML = '<p class="note">Carico piani e storico…</p>';
+    el.innerHTML = PCACHE[cid] || '<p class="note">Carico piani e storico…</p>'; // ultima versione vista: subito, poi si aggiorna
     const [m, s, w, h, pr] = await Promise.all([
       sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle(),
       sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle(),
@@ -197,6 +198,7 @@
         ${histBox(suppH, x => card('supp-h:' + x.id, '🗂️', x.plan.name || 'Protocollo del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + suppSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>`;
     const byH = id => (H || []).find(x => x.id === +id);
     const refresh = () => panel(el, cid);
+    PCACHE[cid] = el.innerHTML;
     el.onclick = async e => {
       const b = e.target.closest('[data-pa]'); if (!b) return;
       const [a, id] = b.dataset.pa.split(':');
