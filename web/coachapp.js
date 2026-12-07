@@ -397,5 +397,5 @@
   addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();

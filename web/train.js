@@ -520,8 +520,12 @@ function drawSession() {
       t.disabled = true;
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
-        const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
-        LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; exK = null; sessionStorage.removeItem('trOpen'); toast('Allenamento completato: il coach lo vede adesso'); drawClient(); if (window.SHARE) window.SHARE.offer(d, LOGS);
+        // chiusura immediata: l'allenamento compare subito, il salvataggio va in sottofondo; se fallisce la bozza torna com'era
+        const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }, wid = w.id, draft = localStorage.getItem(draftKey(wid));
+        const tmp = { ...row, id: 'tmp' + Date.now(), done_at: new Date().toISOString() };
+        LOGS.unshift(tmp); localStorage.removeItem(draftKey(wid)); openW = null; exK = null; sessionStorage.removeItem('trOpen'); toast('Allenamento completato: il coach lo vede adesso'); drawClient();
+        q(sb.from('workout_logs').insert(row).select().single()).then(d => { const k = LOGS.indexOf(tmp); if (k >= 0) LOGS[k] = d; drawClient(); if (window.SHARE) window.SHARE.offer(d, LOGS); })
+          .catch(x => { const k = LOGS.indexOf(tmp); if (k >= 0) LOGS.splice(k, 1); if (draft) localStorage.setItem(draftKey(wid), draft); drawClient(); toast('Allenamento non salvato (' + (x.message || x) + '): riapri la scheda, i dati sono ancora lì'); });
       } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
     }
   };
