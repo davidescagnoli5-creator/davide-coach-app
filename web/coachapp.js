@@ -45,10 +45,11 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'messaggi', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento'];
-  const PRO = ['dashboard', 'clienti', 'messaggi', 'piani', 'allenamento', 'anamnesi', 'mappa', 'community', 'bacheca', 'coach', 'abbonamento'];
+  const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento'];
+  const PRO = ['dashboard', 'segnali', 'agenda', 'clienti', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'coach', 'abbonamento'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
-  const PRO_ONLY = ['dashboard', 'clienti', 'piani'];
+  const LAB_CLI = { agenda: 'Appuntamenti' };
+  const PRO_ONLY = ['dashboard', 'clienti', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni'];
   const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'dispositivi'];
   function setLabel(a, txt) {
     const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
@@ -70,10 +71,11 @@
       if (!nav) return;
       nav.querySelectorAll('.sep,.who').forEach(x => x.remove());
       const anchor = nav.querySelector('.acc');
-      nav.querySelectorAll('a[data-k]').forEach(a => { a.hidden = !list.includes(a.dataset.k); setLabel(a, pro ? LAB_PRO[a.dataset.k] : null); });
+      nav.querySelectorAll('a[data-k]').forEach(a => { a.hidden = !list.includes(a.dataset.k); setLabel(a, pro ? LAB_PRO[a.dataset.k] : LAB_CLI[a.dataset.k]); });
       list.forEach(k => { const a = nav.querySelector(`a[data-k="${k}"]`); if (a) anchor ? nav.insertBefore(a, anchor) : nav.appendChild(a); });
     });
     guard();
+    if (window.COACHPRO) window.COACHPRO.nav();
   }
   function guard() {
     const k = location.hash.slice(1); const { me } = dc();
@@ -152,6 +154,7 @@
     box.innerHTML = `<h1>${h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}${prof.name ? ', ' + esc(prof.name.split(' ')[0]) : ''}</h1>
       <p class="sub">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'} · ${week} allenamenti completati negli ultimi 7 giorni</p>
       <div id="caFb"></div>
+      <div id="cpDashX" data-sec="cp" data-sec-l="Segnali, agenda e foto"></div>
       ${tr && !tr.ok ? `<div class="caBan"><span>${esc(tr.t)}.</span><a class="btn" href="#abbonamento">Vedi abbonamento</a></div>` : ''}
       <div class="caK" data-sec="kpi" data-sec-l="Contatori">
         ${kpi('Messaggi da leggere', unread, 'go:messaggi')}
@@ -166,6 +169,7 @@
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
       ${clientTable(C)}</div>`;
     fbBanner();
+    if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
   }
   function fbBanner() { // finché Firebase non è collegato, il coach lo vede in cima alla dashboard
     const el = $('caFb'); if (!el || !window.DCPUSH) return;
@@ -189,7 +193,7 @@
   }
 
   /* ---------------- Clienti ---------------- */
-  let selC = null, cTab = 'sum', srch = '';
+  let selC = null, cTab = 'sum', srch = '', cF = 'all';
   const homes = {};
   function borrow(id, into) { // sposta diario/statistiche dentro la scheda cliente
     const n = $(id); if (!n) return; if (!homes[id]) homes[id] = { p: n.parentNode, next: n.nextSibling };
@@ -200,10 +204,14 @@
     const box = $('caCl'); box.innerHTML = '<p class="note">Carico…</p>'; await load(!selC);
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
     if (!selC) {
-      const C = D.cl.filter(c => !srch || (c.name || '').toLowerCase().includes(srch.toLowerCase())).map(c => ({ c, i: info(c) }));
+      const CP = window.COACHPRO; if (CP) await CP.load();
+      const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
+      const types = CP ? CP.types() : [];
+      const C = D.cl.filter(c => !srch || (c.name || '').toLowerCase().includes(srch.toLowerCase())).filter(c => { const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
       box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
         <p class="note">${invite()}</p>${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
-        <div class="caL">${C.map(({ c, i }) => item(c.name, c.name || 'Senza nome', [i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+        ${CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
+        <div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CP && CP.openTasks(c.id) ? CP.openTasks(c.id) + ' azioni da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
       return;
     }
@@ -211,7 +219,7 @@
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
       <div class="caH"><span class="av">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}</p></div></div>
       <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button></div>
-      <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche']].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div id="caCB"></div>`;
     const b = $('caCB');
     if (cTab === 'sum') {
@@ -223,7 +231,8 @@
         <div class="c" data-sec="dm" data-sec-l="Diario e mappa"><h3>Diario e mappa</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.notes.length ? i.notes.length + ' commenti o proposte aperti sulla mappa.' : 'Nessuna proposta aperta sulla mappa.'}</p><button class="btn ghost" data-a="map:${c.id}">Apri mappa</button></div>
       </div>`;
     } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); }
-    else { borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
+    else if (cTab === 'st') { borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
+    else if (window.COACHPRO) { b.innerHTML = '<p class="note">Carico…</p>'; window.COACHPRO.clientTab(cTab, c.id, b); }
   }
 
   /* ---------------- Piani ---------------- */
@@ -271,13 +280,14 @@
       <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo abbonamento</h2>
         ${cur ? `<p><b>${esc(cur.name)}</b> · <span class="${cur.status === 'active' ? 'caOk' : 'caW'}">${ST[cur.status]}</span>${cur.price != null ? ' · ' + eur(cur.price) + ' / ' + esc(cur.period) : ''}</p><p class="note">${cur.start_date ? 'Dal ' + fmtD(cur.start_date) : ''}${cur.end_date ? ' al ' + fmtD(cur.end_date) : ''}${cur.status === 'pending' ? 'Il coach ha ricevuto la tua richiesta e ti risponde in chat.' : ''}${cur.note ? ' · ' + esc(cur.note) : ''}</p>` : '<p class="note">Nessun abbonamento attivo. Scegli un pacchetto qui sotto o scrivi al coach.</p>'}</div>
       <h2 style="font-size:18px">Pacchetti del tuo coach</h2>
-      ${(offers || []).length ? `<div class="caP">${offers.map(o => `<div class="c"><b>${esc(o.name)}</b><span class="pr">${eur(o.price)}<small style="font-size:13px;font-weight:600;color:var(--mut)"> / ${esc(o.period)}</small></span><span class="ft">${esc(o.features)}</span>${cur && cur.offer_id === o.id ? '<span class="tag">Il tuo</span>' : `<button class="btn ghost" data-a="ask:${o.id}" ${cur && cur.status === 'pending' ? 'disabled' : ''}>Lo voglio</button>`}</div>`).join('')}</div>` : '<p class="note">Il coach non ha ancora pubblicato pacchetti.</p>'}`}`;
+      ${(offers || []).length ? `<div class="caP">${offers.map(o => `<div class="c"><b>${esc(o.name)}</b><span class="pr">${eur(o.price)}<small style="font-size:13px;font-weight:600;color:var(--mut)"> / ${esc(o.period)}</small></span><span class="ft">${esc(o.features)}</span>${cur && cur.offer_id === o.id ? '<span class="tag">Il tuo</span>' : `<button class="btn ghost" data-a="ask:${o.id}" ${cur && cur.status === 'pending' ? 'disabled' : ''}>Lo voglio</button>`}${o.pay_url && /^https:\/\//.test(o.pay_url) ? `<a class="btn" href="${esc(o.pay_url)}" target="_blank" rel="noopener">Paga online</a>` : ''}</div>`).join('')}</div>` : '<p class="note">Il coach non ha ancora pubblicato pacchetti.</p>'}`}`;
     box._offers = offers || [];
   }
   function offerForm(o) {
     return `<div class="c" id="caOF" style="margin:10px 0 18px"><b>${o.id ? 'Modifica pacchetto' : 'Nuovo pacchetto'}</b>
       <div class="caF"><label>Nome<input data-f="name" value="${esc(o.name)}" maxlength="80"></label><label>Prezzo (€)<input data-f="price" value="${o.price == null ? '' : esc(o.price)}" inputmode="decimal" placeholder="da definire"></label>
       <label>Durata<select data-f="period">${PERIODS.map(p => `<option ${o.period === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label><label style="align-self:end;flex-direction:row;display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="active" ${o.active ? 'checked' : ''}> Visibile ai clienti</label>
+      <label style="grid-column:1/-1">Link di pagamento online (facoltativo: Stripe Payment Link, PayPal.me, Satispay)<input data-f="pay_url" value="${esc(o.pay_url || '')}" placeholder="https://buy.stripe.com/…" inputmode="url"></label>
       <label style="grid-column:1/-1">Cosa include (una voce per riga)<textarea data-f="features" rows="4">${esc(o.features)}</textarea></label></div>
       <div class="caA"><button class="btn" data-a="osave:${o.id || 'new'}">Salva</button><button class="btn ghost" data-a="ocancel">Annulla</button>${o.id ? `<button class="btn ghost" data-a="odel:${o.id}" style="color:#c62828">Elimina</button>` : ''}</div></div>`;
   }
@@ -313,6 +323,7 @@
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
     const seg = e.target.closest('.caSeg [data-t]');
     if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
+    const cf = e.target.closest('[data-cf] [data-cf]'); if (cf) { cF = cf.dataset.cf; return show(); }
     const tr = e.target.closest('tr[data-c]'); if (tr) { selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const [a, x, y] = b.dataset.a.split(':'); const name = id => nm(id);
@@ -337,7 +348,8 @@
       if (a === 'odel') { if (!confirm('Eliminare il pacchetto? Gli abbonamenti già assegnati restano.')) return; r = await sb.from('sub_offers').delete().eq('id', +x); }
       else {
         const pr = g('price').value.trim().replace(',', '.');
-        const row = { pro_id: me.id, name: g('name').value.trim(), price: pr === '' ? null : +pr, period: g('period').value, features: g('features').value.trim(), active: g('active').checked };
+        const pu = g('pay_url') ? g('pay_url').value.trim() : ''; if (pu && !/^https:\/\/\S+$/.test(pu)) return toast('Il link di pagamento deve iniziare con https://');
+        const row = { pro_id: me.id, ...(g('pay_url') && (pu || D.offers.some(z => 'pay_url' in z)) ? { pay_url: pu } : {}), name: g('name').value.trim(), price: pr === '' ? null : +pr, period: g('period').value, features: g('features').value.trim(), active: g('active').checked };
         if (!row.name) return toast('Scrivi il nome del pacchetto'); if (pr !== '' && !isFinite(row.price)) return toast('Prezzo non valido');
         r = x === 'new' ? await sb.from('sub_offers').insert(row) : await sb.from('sub_offers').update(row).eq('id', +x);
       }
@@ -364,5 +376,5 @@
   addEventListener('dc-plan', () => { D = null; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true) };
+  window.COACHAPP = { reload: () => show(true), paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();
