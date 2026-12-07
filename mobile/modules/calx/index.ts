@@ -7,5 +7,6 @@ type Calx = {
   calendars(): Promise<CalxCalendar[]>;
   colors(accountName: string, accountType: string): Promise<{ key: string; color: string }[]>;
   setColor(eventId: string, key: string, color: number): Promise<number>;
+  sync(): Promise<number>;
 };
 export default requireOptionalNativeModule<Calx>('Calx');

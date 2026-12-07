@@ -153,7 +153,7 @@
       <label class="ck"><input type="checkbox" name="ad" ${e && e.allDay ? 'checked' : ''}> Tutto il giorno</label>
       <div class="r2"><label>Inizio<input type="date" name="d" value="${ymd(s)}" required></label><label class="tm">Ora<input type="time" name="h" value="${hm(s)}"></label></div>
       <div class="r2"><label>Fine<input type="date" name="d2" value="${ymd(e && e.allDay ? addD(en, -1) : en)}" required></label><label class="tm">Ora<input type="time" name="h2" value="${hm(en)}"></label></div>
-      ${W.length ? `<label>Calendario<select name="cal" ${e ? 'disabled' : ''}>${W.map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>● ${esc(c.title)}${c.acc && c.acc !== c.title ? ' · ' + esc(c.acc) : ''}${c.accType && !c.google ? ' (solo su questo telefono)' : ''}</option>`).join('')}</select></label>` : ''}
+      ${W.length ? `<label>Calendario<select name="cal" ${e && e.rec ? 'disabled' : ''}>${W.map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>● ${esc(c.title)}${c.acc && c.acc !== c.title ? ' · ' + esc(c.acc) : ''}${c.accType && !c.google ? ' (solo su questo telefono)' : ''}</option>`).join('')}</select></label>` : ''}
  ${window.NATIVE && NATIVE.has('calColor') ? '<div><b style="font-size:13px;color:var(--mut)">Colore</b><div class="cvPal" id="cvPal"><small class="note">…</small></div></div>' : ''}
       <label>Luogo<input name="loc" value="${esc(e ? e.loc : '')}"></label>
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
@@ -182,13 +182,17 @@
       const x = { title: f.t.value.trim(), s: st.toISOString(), e: et.toISOString(), allDay: ad, loc: f.loc.value, notes: f.n.value };
       if (ad) { x.s = ymd(st) + 'T00:00:00.000Z'; x.e = ymd(et) + 'T00:00:00.000Z'; } // Android vuole i giorni interi a mezzanotte UTC
       if (o.querySelector('#cvPal')) { x.colorKey = pick; const p = pal.find(q => q.key === pick); if (p) x.color = col(p.color); }
-      if (e) { x.id = e.id; if (e.rec) x.inst = e.s.toISOString(); } else { if (f.cal) x.calId = f.cal.value; if (f.al && f.al.value) x.alarm = +f.al.value; }
+      if (e) { x.id = e.id; if (e.rec) x.inst = e.s.toISOString(); else if (f.cal && f.cal.value !== e.calId) x.calId = f.cal.value; } else { if (f.cal) x.calId = f.cal.value; if (f.al && f.al.value) x.alarm = +f.al.value; }
       const b = f.querySelector('[type=submit]'); b.disabled = true;
-      try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? 'Evento aggiornato' : ((S.cals.find(c => c.id === x.calId) || {}).google === false ? 'Evento aggiunto in un calendario solo del telefono: per vederlo su Google scegli il calendario Google' : 'Evento aggiunto: lo trovi anche in Google Calendar')); after(); }
+      try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? (r.moved ? 'Evento spostato nel calendario scelto' : 'Evento aggiornato') : ((S.cals.find(c => c.id === x.calId) || {}).google === false ? 'Evento aggiunto in un calendario solo del telefono: per vederlo su Google scegli il calendario Google' : 'Evento aggiunto: lo trovi anche in Google Calendar')); after(); }
       catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); }
     };
   }
-  function after() { S.at = 0; render(true); if (window.CALSYNC && CALSYNC.reload) CALSYNC.reload(); }
+  function after() { S.at = 0; render(true); if (window.CALSYNC && CALSYNC.reload) CALSYNC.reload(); [6000, 20000].forEach(t => setTimeout(() => { if (S.host && S.host.isConnected) render(true); }, t)); }
+  // allineamento con Google: chiede la sincronizzazione all'apertura (max una volta al minuto) e rilegge il calendario ogni 30 secondi mentre è a schermo
+  let syncAt = 0;
+  function gsync() { if (!(window.NATIVE && NATIVE.has('calSync')) || Date.now() - syncAt < 60e3) return; syncAt = Date.now(); NATIVE.call('cal-sync', {}).then(() => [5000, 15000].forEach(t => setTimeout(() => { if (S.host && S.host.isConnected && !document.hidden) render(true); }, t))).catch(() => {}); }
+  setInterval(() => { if (S.host && S.host.isConnected && !document.hidden && !document.querySelector('.cvO') && window.CALSYNC && CALSYNC.native && CALSYNC.native()) render(true); }, 30000);
 
   document.addEventListener('click', e => {
     const w = e.target.closest('.cvW'); if (!w || !S.host || !S.host.contains(w)) return;
@@ -200,8 +204,8 @@
     const cl = e.target.closest('[data-col]'); if (cl && editable()) { const r = cl.getBoundingClientRect(), m = Math.floor((e.clientY - r.top) / HH * 2) * 30; const at = new Date(cl.dataset.col + 'T00:00:00'); at.setMinutes(m); editor(null, at); }
   });
   document.addEventListener('change', e => { const c = e.target.closest('.cvW [data-cal]'); if (!c) return; c.checked ? S.hide.delete(c.dataset.cal) : S.hide.add(c.dataset.cal); localStorage.setItem('cvHide', JSON.stringify([...S.hide])); draw(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.host && S.host.isConnected) { S.at = 0; render(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.host && S.host.isConnected) { S.at = 0; render(true); gsync(); } });
   addEventListener('dc-auth', () => { S.ev = []; S.cals = []; S.at = 0; });
 
-  window.CALVIEW = { mount: el => { S.host = el; draw(); render(); }, reload: () => { S.at = 0; return render(true); }, _S: S };
+  window.CALVIEW = { mount: el => { S.host = el; draw(); render(); gsync(); }, reload: () => { S.at = 0; return render(true); }, _S: S };
 })();
