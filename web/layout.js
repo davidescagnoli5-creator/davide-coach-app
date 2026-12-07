@@ -49,6 +49,7 @@
   const st = document.createElement('style');
   st.textContent = `.layH{display:none!important}
 .layBtn{display:block;margin:0 0 8px auto;width:max-content;position:relative;z-index:4;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;min-height:34px}
+@media(max-width:900px){.layBtn{margin-right:52px}}
 .layO{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:85;display:flex;align-items:flex-end;justify-content:center}
 .layO .bx{background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:520px;max-height:88vh;overflow:auto;padding:16px 16px 24px}
 @media(min-width:700px){.layO{align-items:center}.layO .bx{border-radius:20px}}
