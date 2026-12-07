@@ -141,6 +141,7 @@
     ];
     box.innerHTML = `<h1>${h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}${prof.name ? ', ' + esc(prof.name.split(' ')[0]) : ''}</h1>
       <p class="sub">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'} · ${week} allenamenti completati negli ultimi 7 giorni</p>
+      <div id="caFb"></div>
       ${tr && !tr.ok ? `<div class="caBan"><span>${esc(tr.t)}.</span><a class="btn" href="#abbonamento">Vedi abbonamento</a></div>` : ''}
       <div class="caK">
         ${kpi('Messaggi da leggere', unread, 'go:messaggi')}
@@ -154,6 +155,14 @@
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}
       <h2 style="font-size:18px">Clienti</h2>
       ${clientTable(C)}`;
+    fbBanner();
+  }
+  function fbBanner() { // finché Firebase non è collegato, il coach lo vede in cima alla dashboard
+    const el = $('caFb'); if (!el || !window.DCPUSH) return;
+    fetch(window.DCPUSH.fnUrl).then(r => r.json()).then(d => {
+      if (d.fcm && d.gs) return;
+      el.innerHTML = `<div class="caBan"><span><b>Notifiche nell'app Android:</b> carica i due file di Firebase (google-services.json e la chiave dell'account di servizio).</span><button type="button" class="btn" data-a="fb">Carica i file di Firebase</button></div>`;
+    }).catch(() => {});
   }
   const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';
   const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : ''}"><b>${n}</b><small>${l}</small></button>`;
@@ -307,6 +316,7 @@
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
     else if (a === 'csub') csubForm(x);
+    else if (a === 'fb') window.DCPUSH && window.DCPUSH.firebase();
     else if (a === 'copy') { const { prof } = dc(); try { await navigator.clipboard.writeText(location.origin + '/?coach=' + prof.code); toast('Link copiato'); } catch (er) { toast('Copia non riuscita'); } }
     else if (a === 'offer') { editOffer = x === 'new' ? 'new' : +x; drawSub().then(() => { const f = $('caOF'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
     else if (a === 'ocancel') { editOffer = null; drawSub(); }

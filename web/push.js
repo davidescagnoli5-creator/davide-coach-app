@@ -205,5 +205,5 @@
     });
     if (!native() && (wantOn() || ('Notification' in window && Notification.permission === 'granted'))) swReg();
   }
-  window.DCPUSH = { open: openPanel, status, enable, disable, test, clearBadge };
+  window.DCPUSH = { open: openPanel, firebase: () => { fbOpen = true; return openPanel(); }, fnUrl: FN, status, enable, disable, test, clearBadge };
 })();
