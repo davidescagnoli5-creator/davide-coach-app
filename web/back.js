@@ -29,6 +29,8 @@
   addEventListener('hashchange', () => { if (!popping) depth++; popping = false; });
   let popping = false;
   window.__nativeBack = () => {
+    const fe = document.fullscreenElement || document.webkitFullscreenElement; // video a schermo intero: esce e resta nel punto della pagina
+    if (fe) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} return true; }
     const o = topOverlay(); if (o) return closeOverlay(o);
     if (innerBack()) return true;
     if (depth > 0) { depth--; popping = true; history.back(); return true; }

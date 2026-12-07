@@ -37,6 +37,13 @@ st.textContent = `
 .tr-vid.fsx video{object-fit:contain}
 body.tr-fsx{overflow:hidden}
 body.tr-fsx .tabs{display:none!important}
+#tr .tr-fbt{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--blu);font:inherit;font-size:14px;font-weight:700;padding:6px 0;cursor:pointer;min-height:36px}
+#tr .tr-pm{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#tr .tr-pm .chip{min-height:32px;padding:4px 10px;font-size:13px}
+#tr .tr-pm .chip.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+#tr .tr-pl,.tr-bx .tr-pl{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;background:#000;cursor:pointer;display:block}
+.tr-pl img{width:100%;height:100%;object-fit:contain;display:block}
+.tr-pl span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:68px;border-radius:50%;background:rgba(11,13,18,.72);color:#fff;font-size:28px;display:grid;place-items:center;padding-left:5px}
 #tr table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}
 #tr table.tr-sets td,#tr table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
 #tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
@@ -307,8 +314,8 @@ function wEditor(w) {
   const o = overlay('');
   const bx = o.querySelector('.tr-bx');
   const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; return `<div class="tr-it2"><div class="w"><span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
-    <label>Serie<input data-k="${k}" data-f="sets" value="${esc(i.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-k="${k}" data-f="reps" value="${esc(i.reps)}" placeholder="8-10"></label><label>Recupero (s)<input data-k="${k}" data-f="rest" value="${esc(i.rest)}" inputmode="numeric"></label><label>Carico (kg)<input data-k="${k}" data-f="load" value="${esc(i.load)}" inputmode="decimal"></label><label>RPE<input data-k="${k}" data-f="rpe" value="${esc(i.rpe)}" inputmode="decimal"></label><label>Progressione (+kg)<input data-k="${k}" data-f="step" value="${esc(i.step)}" inputmode="decimal" title="Quando tutte le serie arrivano al massimo delle ripetizioni, la volta dopo il carico sale di questo valore"></label>
-    <label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label><label class="full">Progressione nelle settimane<select data-pk="${k}">${progOpts(i.prog)}</select></label></div>`; }).join('');
+    <label>Serie<input data-k="${k}" data-f="sets" value="${esc(i.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-k="${k}" data-f="reps" value="${esc(i.reps)}" placeholder="8-10"></label><label>Recupero (s)<input data-k="${k}" data-f="rest" value="${esc(i.rest)}" inputmode="numeric"></label>${pmOf(i).map(pk => { const p = PM.find(x => x.k === pk); return `<label>${p.l}<input data-k="${k}" data-f="${pk}" value="${esc(i[pk] ?? '')}"${p.im ? ` inputmode="${p.im}"` : ''}${p.ph ? ` placeholder="${p.ph}"` : ''}></label>`; }).join('')}<label>Progressione (+kg)<input data-k="${k}" data-f="step" value="${esc(i.step)}" inputmode="decimal" title="Quando tutte le serie arrivano al massimo delle ripetizioni, la volta dopo il carico sale di questo valore"></label>
+    <div class="full tr-pm"><span class="note">Parametri:</span>${PM.map(p => `<button type="button" class="chip ${pmOf(i).includes(p.k) ? 'on' : ''}" data-pmt="${k}|${p.k}">${p.l.replace(/ \(.*\)/, '')}</button>`).join('')}</div><label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label><label class="full">Progressione nelle settimane<select data-pk="${k}">${progOpts(i.prog)}</select></label></div>`; }).join('');
   const drawW = () => {
     bx.innerHTML = `<h2>${w ? 'Modifica scheda' : 'Nuova scheda'}${target.startsWith('g:') ? ' per il gruppo ' + esc((GR.find(g => 'g:' + g.id === target) || {}).name) : ' per ' + esc(clName(target))}</h2>
     <label>Nome</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
@@ -327,7 +334,7 @@ function wEditor(w) {
     bx.querySelector('#wWm').onclick = () => setW(W.weeks - 1);
     bx.querySelectorAll('[data-wn]').forEach(b => b.onclick = () => setW(+b.dataset.wn));
     if (bx.querySelector('#wRc')) bx.querySelector('#wRc').onclick = () => { sync(); W.items.forEach(i => calc(i)); drawW(); };
-    bx.querySelector('#wA').onclick = () => { sync(); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '' }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
+    bx.querySelector('#wA').onclick = () => { sync(); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
   };
   const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); };
   W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
@@ -335,6 +342,7 @@ function wEditor(w) {
   o.addEventListener('click', async e => {
     const t = e.target;
     if (t.closest('[data-x]')) return o.remove();
+    if (t.dataset.pmt) { sync(); const [k, pk] = t.dataset.pmt.split('|'); const i = W.items[+k]; const L = pmOf(i); i.pm = L.includes(pk) ? L.filter(x => x !== pk) : PMK.filter(x => x === pk || L.includes(x)); localStorage.setItem('trPm', JSON.stringify(i.pm)); return drawW(); }
     if (t.dataset.rm) { sync(); W.items.splice(+t.dataset.rm, 1); return drawW(); }
     if (t.dataset.up) { sync(); const k = +t.dataset.up; if (k) [W.items[k - 1], W.items[k]] = [W.items[k], W.items[k - 1]]; return drawW(); }
     if (t.dataset.dn) { sync(); const k = +t.dataset.dn; if (k < W.items.length - 1) [W.items[k + 1], W.items[k]] = [W.items[k], W.items[k + 1]]; return drawW(); }
@@ -357,7 +365,7 @@ function wEditor(w) {
     }
   });
 }
-const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(12, parseInt(i.sets) || 3)), reps: String(i.reps || '').trim() || '10', rest: parseInt(i.rest) || 0, load: i.load === '' ? '' : +String(i.load).replace(',', '.') || '', rpe: i.rpe === '' ? '' : +String(i.rpe).replace(',', '.') || '', step: +String(i.step).replace(',', '.') || 0, note: String(i.note || '').trim(), prog: i.prog ? +i.prog : null, weeks: Array.isArray(i.weeks) ? i.weeks.map(x => ({ sets: +x.sets || 1, reps: String(x.reps || ''), load: x.load === '' || x.load == null ? '' : +x.load, rpe: x.rpe === '' || x.rpe == null ? '' : +x.rpe, rest: x.rest === '' || x.rest == null ? '' : +x.rest, deload: !!x.deload, man: !!x.man })) : null }));
+const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(12, parseInt(i.sets) || 3)), reps: String(i.reps || '').trim() || '10', rest: parseInt(i.rest) || 0, load: i.load === '' ? '' : +String(i.load).replace(',', '.') || '', rpe: i.rpe === '' ? '' : +String(i.rpe).replace(',', '.') || '', step: +String(i.step).replace(',', '.') || 0, note: String(i.note || '').trim(), prog: i.prog ? +i.prog : null, pm: pmOf(i), ...Object.fromEntries(['pct', 'rir', 'tut', 'time', 'dist', 'hr', 'vel'].map(k => [k, String(i[k] ?? '').trim()])), weeks: Array.isArray(i.weeks) ? i.weeks.map(x => ({ sets: +x.sets || 1, reps: String(x.reps || ''), load: x.load === '' || x.load == null ? '' : +x.load, rpe: x.rpe === '' || x.rpe == null ? '' : +x.rpe, rest: x.rest === '' || x.rest == null ? '' : +x.rest, deload: !!x.deload, man: !!x.man })) : null }));
 
 /* ===================== CLIENTE ===================== */
 async function loadClient() {
@@ -371,7 +379,23 @@ async function loadClient() {
   const ids = new Set(); WK.forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
   if (ids.size) { EX = await q(sb.from('exercises').select('*').in('id', [...ids])); const alt = new Set(); EX.forEach(e => (e.alts || []).forEach(a => !ids.has(+a) && alt.add(+a))); if (alt.size) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', [...alt]))); }
 }
+const foldGet = () => { try { return JSON.parse(localStorage.getItem('trFold') || '[]'); } catch (e) { return []; } };
 const draftKey = id => { const w = WK.find(x => x.id === id); return 'trDraft:' + me.id + ':' + id + (w && w.weeks > 1 ? ':w' + wkOf(w) : ''); };
+const PM = [
+  { k: 'load', l: 'Carico (kg)', im: 'decimal', t: v => v + ' kg' },
+  { k: 'pct', l: '% 1RM', im: 'decimal', t: v => v + '% 1RM' },
+  { k: 'rpe', l: 'RPE', im: 'decimal', t: v => 'RPE ' + v },
+  { k: 'rir', l: 'RIR', im: 'decimal', t: v => 'RIR ' + v },
+  { k: 'tut', l: 'TUT / tempo', ph: 'es. 3-1-1-0', t: v => 'TUT ' + v },
+  { k: 'time', l: 'Durata (s)', im: 'numeric', t: v => v + ' s' },
+  { k: 'dist', l: 'Distanza (m)', im: 'decimal', t: v => v + ' m' },
+  { k: 'hr', l: 'FC / zona', ph: 'es. Z2 o 130-140', t: v => 'FC ' + v },
+  { k: 'vel', l: 'Velocità (m/s)', im: 'decimal', t: v => v + ' m/s' }
+];
+const PMK = PM.map(p => p.k);
+const pmOf = i => Array.isArray(i.pm) ? i.pm.filter(k => PMK.includes(k)) : ['load', 'rpe'].concat(PMK.filter(k => k !== 'load' && k !== 'rpe' && i[k] !== '' && i[k] != null));
+const pmDef = () => { try { const v = JSON.parse(localStorage.getItem('trPm') || 'null'); if (Array.isArray(v)) return v; } catch (e) {} return ['load', 'rpe']; };
+const pmTxt = i => pmOf(i).map(k => { const v = i[k]; return v === '' || v == null ? '' : PM.find(p => p.k === k).t(v); }).filter(Boolean).join(' · ');
 const range = r => { const m = String(r).match(/(\d+)\s*[-–]\s*(\d+)/); if (m) return [+m[1], +m[2]]; const n = parseInt(r) || 0; return [n, n]; };
 function suggest(w, item) { // progressione doppia: tutte le serie al massimo delle ripetizioni → carico + step
   if (item._prog) return { load: item.load, why: item._deload ? 'Settimana di scarico: carico più leggero, lascia margine.' : '' };
@@ -385,11 +409,12 @@ function suggest(w, item) { // progressione doppia: tutte le serie al massimo de
 }
 function drawClient() {
   if (openW) return drawSession();
+  if (!drawClient._r) { drawClient._r = 1; try { const so = JSON.parse(sessionStorage.getItem('trOpen') || 'null'); const w = so && WK.find(x => x.id === so.w); if (w) { openW = w; drawSession(); setTimeout(() => scrollTo(0, so.y || 0), 80); return; } } catch (e) {} }
   if (!prof.pro_id) { box.innerHTML = '<h1>Allenamento</h1><p class="sub">Collegati al tuo coach dalla sezione Messaggi per ricevere le schede.</p>'; return; }
   box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub">Le schede preparate dal tuo coach. Apri quella di oggi e registra serie e carichi: il coach lo vede appena chiudi.</p>
   <div class="tr-list">${WK.map(w => { const last = LOGS.find(l => l.workout_id === w.id); return `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">🏋️</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${w.weeks > 1 ? ` · settimana ${wkOf(w) + 1} di ${w.weeks}` : ''}${last ? ' · ultima volta ' + fmtD(last.done_at) : ' · mai fatta'}</small></span>${localStorage.getItem(draftKey(w.id)) ? '<span class="tag">in corso</span>' : ''}</button>`; }).join('') || '<p class="note">Il tuo coach non ti ha ancora assegnato schede.</p>'}</div>
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico</h2><div class="tr-list">${LOGS.slice(0, 15).map(l => `<div class="tr-it" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(l.name)}</b><small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span></div>`).join('')}</div>` : ''}`;
-  box.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); drawSession(); scrollTo(0, 0); } };
+  box.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
 }
 const wkOf = w => PROG.wkSel('ex' + w.id, w.start_date, w.weeks || 1);
 addEventListener('dc-week', e => { if (openW && e.detail.key === 'ex' + openW.id && !box.hidden) drawSession(); });
@@ -409,9 +434,9 @@ function drawSession() {
   box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
-      <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${it.rpe ? ' · RPE ' + it.rpe : ''}${it.load !== '' && it.load != null ? ' · ' + it.load + ' kg' : ''}</div>
+      <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${pmTxt(it) ? ' · ' + esc(pmTxt(it)) : ''}</div>
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}
-      ${video(ex)}${ex.notes ? `<div class="tr-note">${esc(ex.notes)}</div>` : ''}${it.note ? `<div class="tr-note"><b>Coach:</b> ${esc(it.note)}</div>` : ''}
+      ${(() => { const v = video(ex) + (ex.notes ? `<div class="tr-note">${esc(ex.notes)}</div>` : ''); if (!v) return ''; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}${it.note ? `<div class="tr-note"><b>Coach:</b> ${esc(it.note)}</div>` : ''}
       <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
       ${medHtml(s.files, k)}
@@ -422,8 +447,9 @@ function drawSession() {
   hydrate(box);
   box.onclick = async e => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.id === 'trBack') { openW = null; return drawClient(); }
-    if (t.dataset.done != null) { const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); return drawSession(); }
+    if (t.id === 'trBack') { openW = null; sessionStorage.removeItem('trOpen'); drawClient(); return scrollTo(0, 0); }
+    if (t.dataset.fold) { const id = +t.dataset.fold, L = foldGet(), f = !L.includes(id); localStorage.setItem('trFold', JSON.stringify(f ? L.concat(id) : L.filter(x => x !== id))); box.querySelectorAll(`[data-fold="${id}"]`).forEach(b => { b.textContent = f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'; b.setAttribute('aria-expanded', String(!f)); b.nextElementSibling.hidden = f; }); return; }
+    if (t.dataset.done != null) { const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); t.classList.toggle('on', x.done); const ri = box.querySelector(`input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="reps"]`); if (ri) ri.value = x.reps; return; }
     if (t.dataset.add != null) { const s = S.items[+t.dataset.add]; const l = s.sets[s.sets.length - 1] || {}; s.sets.push({ load: l.load ?? '', reps: '', done: false }); saveS(); return drawSession(); }
     if (t.dataset.th) { const ex = +t.dataset.th; if (!NOTES.length) NOTES = await q(sb.from('exercise_notes').select('id,exercise_id').eq('client_id', me.id)); return thread(me.id, ex); }
     if (t.dataset.rmf) { const [i, n] = t.dataset.rmf.split('|').map(Number); const f = S.items[i].files.splice(n, 1)[0]; saveS(); drawSession();
@@ -438,7 +464,7 @@ function drawSession() {
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
         const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
-        LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; toast('Allenamento completato: il coach lo vede adesso'); drawClient();
+        LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; sessionStorage.removeItem('trOpen'); toast('Allenamento completato: il coach lo vede adesso'); drawClient();
       } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
     }
   };
@@ -485,7 +511,8 @@ function notify(m) {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-fs]'); if (!b) return;
   const box = b.closest('.tr-vid'); if (!box) return;
-  const exitFake = () => { box.classList.remove('fsx'); document.body.classList.remove('tr-fsx'); b.textContent = '⛶'; b.setAttribute('aria-label', 'Schermo intero'); };
+  const exitFake = () => { box.classList.remove('fsx'); document.body.classList.remove('tr-fsx'); b.textContent = '⛶'; b.setAttribute('aria-label', 'Schermo intero'); fsBack(); };
+  if (!box.classList.contains('fsx') && !document.fullscreenElement) { fsY = scrollY; const pl = box.querySelector('[data-play]'); if (pl) pl.click(); }
   if (box.classList.contains('fsx')) return exitFake();
   if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (x) {} return; }
   const v = box.querySelector('video');
@@ -498,5 +525,10 @@ document.addEventListener('click', async e => {
   try { if (v && v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); return; } } catch (x) {}
   box.classList.add('fsx'); document.body.classList.add('tr-fsx'); b.textContent = '✕'; b.setAttribute('aria-label', 'Chiudi schermo intero');
 });
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation.unlock(); } catch (x) {} } });
+let fsY = null;
+function fsBack() { if (fsY == null) return; const y = fsY; fsY = null; [0, 60, 250, 600].forEach(t => setTimeout(() => scrollTo(0, y), t)); }
+document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) { if (fsY == null) fsY = scrollY; return; } try { screen.orientation.unlock(); } catch (x) {} fsBack(); });
+document.addEventListener('webkitfullscreenchange', () => { if (!document.webkitFullscreenElement) fsBack(); else if (fsY == null) fsY = scrollY; });
+/* posizione nella scheda aperta: resta anche se l'app si ricarica (es. dopo aver scelto un file) */
+let trSc = 0; addEventListener('scroll', () => { clearTimeout(trSc); trSc = setTimeout(() => { if (document.fullscreenElement || document.body.classList.contains('tr-fsx')) return; const box = document.getElementById('tr'); if (!box || box.hidden || !box.querySelector('#trBack')) return; try { const so = JSON.parse(sessionStorage.getItem('trOpen') || 'null'); if (so) { so.y = scrollY; sessionStorage.setItem('trOpen', JSON.stringify(so)); } } catch (e) {} }, 150); }, { passive: true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.tr-vid.fsx [data-fs]').forEach(b => b.click()); });

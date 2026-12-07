@@ -337,9 +337,16 @@ async function pick(ctx) {
 
 /* ---------- vista cliente: video (YouTube, Drive, caricato) e link ---------- */
 const fs = '<button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button>';
+/* anteprima leggera: immagine del video + play; il lettore (iframe) si carica solo al tocco */
+const poster = (src, img, name) => `<div class="tr-vid">${fs}<button type="button" class="tr-pl" data-play="${esc(src)}" aria-label="Guarda il video ${esc(name)}"><img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"><span>▶</span></button></div>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-play]'); if (!b) return;
+  const f = document.createElement('iframe'); f.src = b.dataset.play; f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.title = b.getAttribute('aria-label') || 'Video';
+  b.replaceWith(f);
+});
 function one(u, name) {
-  const y = ytId(u); if (y) return `<div class="tr-vid">${fs}<iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(name)}"></iframe></div>`;
-  const d = drId(u); if (d) return `<div class="tr-vid">${fs}<iframe src="https://drive.google.com/file/d/${d}/preview" allow="autoplay; encrypted-media; fullscreen" allowfullscreen loading="lazy" title="${esc(name)}"></iframe></div>`;
+  const y = ytId(u); if (y) return poster(`https://www.youtube-nocookie.com/embed/${y}?autoplay=1&playsinline=1`, `https://i.ytimg.com/vi/${y}/hqdefault.jpg`, name);
+  const d = drId(u); if (d) return poster(`https://drive.google.com/file/d/${d}/preview`, `https://drive.google.com/thumbnail?id=${d}&sz=w1000`, name);
   return u ? `<p><a href="${esc(u)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>` : '';
 }
 function media(e) {
