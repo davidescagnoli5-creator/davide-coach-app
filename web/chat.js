@@ -13,6 +13,7 @@ const coachCode = () => { try { return localStorage.getItem('coachCode') || ''; 
 let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
 if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; if (!location.hash) location.hash = '#messaggi'; }
 if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; if (!location.hash) location.hash = '#messaggi'; }
+const firstTok = (q.get('primo') || '').trim(); let firstEmail = null;
 if (q.has('primo')) { mode = 'first'; if (!location.hash) location.hash = '#messaggi'; }
 
 const st = document.createElement('style');
@@ -137,8 +138,8 @@ function authView() {
   const cc = coachCode();
   root.innerHTML = `<div class="c ch-auth">
     <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Accedi</button><button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Registrati</button><button type="button" data-m="first" class="${mode === 'first' ? 'on' : ''}">Primo accesso</button></div>
-    ${mode === 'first' ? '<p class="note" style="margin:8px 0 0">Il tuo coach ti ha già iscritto: scrivi l\'email che usavi con lui (la stessa di Coach Plus) e scegli la password che userai da ora in poi.</p>' : ''}
-    <form class="ch-f" id="chF" autocomplete="on">
+    ${mode === 'first' ? (firstTok && firstEmail ? '<p class="note" style="margin:8px 0 0">Il tuo coach ti ha già iscritto. Scegli la password che userai da ora in poi.</p>' : firstTok && firstEmail === '' ? '<p class="note" style="margin:8px 0 0">Questo link non è più valido: forse la password è già stata scelta (usa Accedi) oppure il coach ha creato un link nuovo. Se non riesci a entrare scrivi al tuo coach.</p>' : '<p class="note" style="margin:8px 0 0">Se il tuo coach ti ha già iscritto, apri il link personale che ti ha mandato: lì scegli la password. Senza quel link il primo accesso non si può fare, per proteggere il tuo account.</p>') : ''}
+    ${mode === 'first' && !(firstTok && firstEmail) ? '' : `<form class="ch-f" id="chF" autocomplete="on">
     ${mode === 'up' ? `<div class="ch-role"><button type="button" data-r="client" class="${upRole === 'client' ? 'on' : ''}"><b>Sono un cliente</b><span>Seguo un percorso con un coach</span></button><button type="button" data-r="pro" class="${upRole === 'pro' ? 'on' : ''}"><b>Sono un professionista</b><span>Coach, nutrizionista, trainer · 30 giorni gratis</span></button></div>
     <label>Nome e cognome<input id="chN" required autocomplete="name"></label>` : ''}
     <label>Email<input id="chE" type="email" required autocomplete="email"></label>
@@ -147,24 +148,26 @@ function authView() {
     ${mode === 'up' && upRole === 'client' ? `<label>Codice del tuo coach<input id="chC" value="${esc(cc)}" placeholder="es. 4F9A2C" style="text-transform:uppercase"></label>` : ''}
     <div class="ch-err" id="chErr" role="alert"></div>
     <button class="btn" style="width:100%" id="chGo">${mode === 'up' ? 'Crea account' : mode === 'first' ? 'Attiva e entra' : 'Entra'}</button>
-    </form></div>`;
+    </form>`}</div>`;
+  if (mode === 'first' && firstTok && firstEmail === null) { sb.rpc('first_access_info', { p_token: firstTok }).then(r => { firstEmail = (r && r.data) || ''; if (mode === 'first') authView(); }); }
+  if ($('chE') && mode === 'first' && firstEmail) { $('chE').value = firstEmail; $('chE').readOnly = true; }
   root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; authView(); });
   root.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { upRole = b.dataset.r; authView(); });
+  if (!$('chF')) return;
   $('chF').onsubmit = async e => {
     e.preventDefault(); const err = $('chErr'); err.textContent = ''; $('chGo').disabled = true;
     const email = $('chE').value.trim(), password = $('chP').value;
     try {
-      const pre = async () => { try { const r = await sb.rpc('first_access_status', { email }); return r.data === true; } catch (e) { return false; } };
       if (mode === 'first') {
         if (password !== $('chP2').value) throw new Error('Le due password non coincidono');
-        const r = await sb.rpc('first_access_set', { email, pwd: password }); if (r.error) throw r.error;
-        if (r.data !== true) throw new Error('Questa email non risulta da attivare, oppure la password è già stata scelta: usa Accedi. Se non ricordi la password scrivi al tuo coach.');
-        const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error;
+        const r = await sb.rpc('first_access_claim', { p_token: firstTok, p_pwd: password }); if (r.error) throw r.error;
+        if (!r.data) throw new Error('Questo link non è più valido: usa Accedi. Se non ricordi la password scrivi al tuo coach.');
+        try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+        const { error } = await sb.auth.signInWithPassword({ email: r.data, password }); if (error) throw error;
       } else if (mode === 'in') {
         const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) { if (await pre()) { mode = 'first'; authView(); $('chE').value = email; const e2 = $('chErr'); e2.className = 'ch-ok'; e2.textContent = 'Il tuo coach ti ha già iscritto: è il tuo primo accesso, scegli la password.'; return; } throw error; }
+        if (error) { const x = new Error(error.message); x.hint = true; throw x; }
       } else {
-        if (await pre()) { mode = 'first'; authView(); $('chE').value = email; const e2 = $('chErr'); e2.className = 'ch-ok'; e2.textContent = 'Sei già iscritto dal tuo coach: scegli solo la password per entrare.'; return; }
         const coach = upRole === 'client' ? ($('chC').value || '').trim().toUpperCase() : '';
         if (coach) try { localStorage.setItem('coachCode', coach); } catch (e) {}
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: { role: upRole, name: $('chN').value.trim(), coach }, emailRedirectTo: location.origin + '/#messaggi' } });
@@ -172,7 +175,7 @@ function authView() {
         if (!data.session) { const r2 = await sb.auth.signInWithPassword({ email, password }); if (!r2.error) return; }
         if (!data.session) { err.className = 'ch-ok'; err.textContent = 'Account creato. Ti ho mandato una mail: apri il link per confermarla, poi torna qui e accedi.'; mode = 'in'; }
       }
-    } catch (x) { err.className = 'ch-err'; err.textContent = itErr(x.message || String(x)); }
+    } catch (x) { err.className = 'ch-err'; err.textContent = itErr(x.message || String(x)) + (x.hint ? ' Se il tuo coach ti ha appena iscritto, apri prima il link personale che ti ha mandato per scegliere la password.' : ''); }
     $('chGo') && ($('chGo').disabled = false);
   };
 }
