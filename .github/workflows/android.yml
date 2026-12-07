@@ -41,6 +41,7 @@ jobs:
           name: DavideCoach-apk
           path: DavideCoach.apk
       - name: Pubblica nella release "android"
+        if: github.ref == 'refs/heads/main'
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
