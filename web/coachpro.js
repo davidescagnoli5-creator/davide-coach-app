@@ -99,8 +99,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const GROUPS = [
     ['Oggi', ['dashboard', 'segnali', 'agenda']],
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
-    ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
-    ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
+    ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'adattivi', 'modelli']],
+    ['Comunicazione', ['community', 'bacheca', 'automazioni', 'lezioni', 'vetrina']],
     ['Strumenti', ['coach', 'abbonamento', 'idee']]
   ];
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}

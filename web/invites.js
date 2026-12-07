@@ -28,7 +28,7 @@
   }
   function draw() {
     const box = document.getElementById('faBox'); if (!box || !rows) return;
-    if (!rows.length) { box.remove(); return; }
+    if (!rows.length) { failed = true; box.remove(); return; }
     const n = rows.length, ready = rows.filter(r => links[r.client_id]).length;
     const html = `<div class="faH"><span><b>Primo accesso: ${n} ${n === 1 ? 'cliente deve' : 'clienti devono'} ancora entrare</b><br><small class="note">Ognuno riceve un link personale: lo apre, sceglie la password ed entra. Senza link nessuno può attivare l'account al posto suo.</small></span>
       <span class="faB">${ready < n ? `<button type="button" class="btn" data-fa="all" ${busy ? 'disabled' : ''}>${busy ? 'Preparo…' : ready ? 'Crea i link mancanti' : 'Crea i link'}</button>` : ''}${ready ? `<button type="button" class="btn ghost" data-fa="copyall">Copia tutti</button>` : ''}<button type="button" class="btn ghost" data-fa="tog">${open ? 'Nascondi' : 'Mostra elenco'}</button></span></div>
@@ -44,7 +44,7 @@
     const box = document.createElement('div'); box.id = 'faBox';
     const sub = host.querySelector('p.sub'); (sub || h).insertAdjacentElement('afterend', box);
     if (!rows) await loadRows();
-    if (!rows.length) { box.remove(); return; }
+    if (!rows.length) { failed = true; box.remove(); return; } // senza clienti in attesa non rimonta più: prima entrava in un ciclo infinito e la pagina del coach si bloccava
     draw();
   }
   document.addEventListener('click', async e => {

@@ -78,6 +78,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
           <button type="button" class="chip" data-a="add:results">+ Risultato</button></div>
         <div class="vtC"><h2>Recensioni</h2>${D.reviews.map((s, i) => `<div class="vtIt"><button type="button" class="x" data-a="rm:reviews:${i}" aria-label="Togli">×</button><input data-l="reviews:${i}:n" value="${esc(s.n)}" placeholder="Nome"><textarea data-l="reviews:${i}:t" placeholder="Cosa dice" style="min-height:60px">${esc(s.t)}</textarea></div>`).join('')}
           <button type="button" class="chip" data-a="add:reviews">+ Recensione</button></div>
+        <div class="vtC" id="rvCoach"></div>
         <div class="vtC"><h2>Contatti</h2>${LINKS.map(([k, l]) => `<label>${l}<input data-k="${k}" value="${esc(D.links[k] || '')}"></label>`).join('')}
           <label>Testo del pulsante principale<input data-d="cta" value="${esc(D.cta)}"></label>
           <label class="vtSw" style="font-weight:600;color:inherit"><input type="checkbox" data-d="leads" ${D.leads !== false ? 'checked' : ''}> Modulo "Richiedi informazioni" (le richieste arrivano qui sotto)</label></div>
@@ -114,6 +115,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     if (a === 'seen') { const r = await sb.from('showcase_leads').update({ seen: true }).eq('id', +x); if (r.error) return toast(r.error.message); LEADS.find(l => l.id === +x).seen = true; return draw(); }
     if (a === 'dl') { if (!confirm('Eliminare questa richiesta?')) return; const r = await sb.from('showcase_leads').delete().eq('id', +x); if (r.error) return toast(r.error.message); LEADS = LEADS.filter(l => l.id !== +x); return draw(); } });
   addEventListener('beforeunload', () => { if (dirty) save(true); });
-  addEventListener('hashchange', show); addEventListener('dc-auth', () => { const a = document.querySelectorAll('a[data-k="vetrina"]'); a.forEach(x => x.hidden = !isPro()); show(); });
+  addEventListener('hashchange', show); const onAuth = () => { const a = document.querySelectorAll('a[data-k="vetrina"]'); a.forEach(x => x.hidden = !isPro()); show(); };
+  addEventListener('dc-auth', onAuth); if (window.DC) setTimeout(onAuth, 0); // l'accesso può finire prima che questo file sia caricato
   window.VETRINA = { show };
 })();
