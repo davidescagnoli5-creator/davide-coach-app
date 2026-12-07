@@ -451,7 +451,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (A === null) { box.innerHTML = '<h1>Automazioni</h1>' + dbMissing; return; }
     const ga = k => A.find(a => a.kind === k) || { kind: k, active: false, days: AUTO[k][2] || 7, message: AUTO[k][3] };
     const dest = r => r.client_id ? nm(r.client_id) : 'gruppo ' + ((D.groups.find(g => g.id === r.group_id) || {}).name || '');
-    box.innerHTML = `<h1>Automazioni</h1><p class="sub">Messaggi che partono da soli, a nome tuo, ogni mattina alle 7. Ogni cliente riceve lo stesso messaggio una volta sola per evento. {nome} diventa il nome del cliente.</p>
+    box.innerHTML = `<h1>Automazioni</h1><div id="flBox"></div><h2 style="font-size:18px">Automazioni pronte</h2><p class="sub">Messaggi che partono da soli, a nome tuo, ogni mattina alle 7. Ogni cliente riceve lo stesso messaggio una volta sola per evento. {nome} diventa il nome del cliente.</p>
       <div class="cpL">${Object.keys(AUTO).map(k => { const a = ga(k); return `<div class="cpBox" data-auto="${k}"><div class="cpRow" style="margin:0"><b style="flex:1">${AUTO[k][0]}</b><label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="active" ${a.active ? 'checked' : ''}> Attiva</label></div>
         <p class="note" style="margin:2px 0 6px">${AUTO[k][1]}</p><div class="cpF">${AUTO[k][2] ? `<label>Giorni (N)<input type="number" min="1" max="90" data-f="days" value="${a.days}"></label>` : ''}<label class="w">Messaggio<textarea rows="2" data-f="message">${esc(a.message)}</textarea></label></div>
         <button class="btn ghost" data-a="auto-save:${k}">Salva</button></div>`; }).join('')}</div>
@@ -462,6 +462,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <label>Frequenza<select data-f="every">${FREQ.map(x => `<option value="${x[0]}" ${x[0] === 7 ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label><label>Primo invio<input type="date" data-f="next" value="${iso(new Date(Date.now() + DAY))}"></label></div>
         <button class="btn" data-a="rec-add">Aggiungi</button></div>` : '<p class="note">Crea prima un questionario nella sezione Questionari.</p>'}
       <h2 style="font-size:18px">Ultimi invii automatici</h2><div class="cpL">${(R || []).map(r => `<div class="cpI"><div class="g"><b>${esc(nm(r.client_id))}</b><small>${esc((AUTO[r.kind] || [r.kind])[0])} · ${fmtDT(r.created_at)}</small></div></div>`).join('') || '<p class="note">Ancora nessuno.</p>'}</div>`;
+    if (window.FLOWS) window.FLOWS.draw($('flBox'));
   }
 
   /* ---------------- agenda e prenotazioni ---------------- */
@@ -715,7 +716,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* ---------------- ganci per coachapp.js ---------------- */
   window.COACHPRO = {
     nav: groupNav, dash, clientTab, tabs: PTABS, load: () => load(true),
-    meta: id => meta(id), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
+    meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });
