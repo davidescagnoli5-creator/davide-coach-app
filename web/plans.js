@@ -37,6 +37,7 @@
 .plDyB{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--ice)}
 .pvD,.pvO{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvO button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvO button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
 .pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.plPg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);background:var(--ice2);border-radius:16px;padding:10px 12px;margin:8px 0}.plPg .g{flex:1 1 200px;min-width:0}.plPg small{display:block;color:var(--mut)}
 .plNt{white-space:pre-wrap;font-size:13px;color:var(--mut);margin-top:6px}
 .plSec{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:12px}.plSec h3{margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .plC{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:10px 12px;margin-top:6px;cursor:pointer;font:inherit}
@@ -180,6 +181,7 @@
     const card = (a, ic, title, sub, tag, cls) => `<button type="button" class="plC ${cls || ''}" data-pa="${esc(a)}"><span class="ic">${ic}</span><span class="g"><b>${esc(title)}</b>${tag || ''}<small>${esc(sub)}</small></span><span class="ar">›</span></button>`;
     const histBox = (L, render) => L.length ? `<details class="plHi"><summary>Storico: ${L.length} ${L.length === 1 ? 'versione precedente' : 'versioni precedenti'}</summary>${L.map(render).join('')}</details>` : '';
     el.innerHTML = `${H ? '' : '<p class="note">Lo storico delle versioni si attiva con l\'aggiornamento del database (step 21). Intanto vedi i piani attuali.</p>'}
+      ${window.COMBO ? `<div class="plPg"><span class="g">🔗 <b>Progressione integrata</b><small>alimentazione, integrazione e allenamento insieme, settimana per settimana</small></span><button type="button" class="btn" data-pa="combo" style="min-height:38px;padding:6px 14px">Applica</button></div>` : ''}
       <div class="plSec"><h3><span>🍽️ Piano alimentare</span><button type="button" class="chip" data-pa="meal-edit">${meal ? 'Modifica' : '+ Crea piano'}</button></h3>
         ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · aggiornato ' + fmtD(meal.updated_at), '<span class="plTag">Attuale</span>', 'now') : '<p class="note">Nessun piano alimentare.</p>'}
         ${histBox(mealH, x => card('meal-h:' + x.id, '🗂️', x.plan.name || 'Piano del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + mealSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>
@@ -198,6 +200,7 @@
     el.onclick = async e => {
       const b = e.target.closest('[data-pa]'); if (!b) return;
       const [a, id] = b.dataset.pa.split(':');
+      if (a === 'combo') return window.COMBO && COMBO.apply(null, cid);
       if (a === 'meal-edit') return window.mealEditor(cid, name);
       if (a === 'supp-edit') return window.suppEditor(cid, name);
       if (a === 'wk-new') return window.wkEdit ? window.wkEdit(cid, null) : window.trainOpen && window.trainOpen(cid);
@@ -275,6 +278,7 @@
       const sc = bx.scrollTop;
       bx.innerHTML = `<div class="plHd"><div><h2>${tpl ? 'Modello di piano alimentare' : 'Piano alimentare di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft ? (draft._note != null ? draft._note : 'Stai partendo da una versione dello storico. ') : ''}Aggiungi gli alimenti a ogni pasto: totali e macro si aggiornano subito.</p></div><button class="plX" data-a="close" aria-label="Chiudi">×</button></div>
         <label class="plLb">Nome del ${tpl ? 'modello' : 'piano (facoltativo)'}<input data-k="name" value="${esc(P.name || '')}" placeholder="Es. Fase 1 · ricomposizione"></label>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="plFo" value="${esc(tpl.folder || '')}" placeholder="Es. Dimagrimento"></label>` : ''}
+        ${window.PROG ? `<div class="plPg"><span class="g">📈 <b>Progressione</b> <small>${P.prog && PROG.byId(P.prog) ? esc(PROG.byId(P.prog).name) + ' · ' + P.nweeks + ' settimane' : 'nessuna: stesse calorie ogni settimana'}</small></span><button type="button" class="btn" data-a="pgIns" style="min-height:38px;padding:6px 14px">${P.prog ? 'Cambia' : 'Inserisci progressione'}</button>${P.prog ? '<button type="button" class="chip" data-a="pgOff">Togli</button>' : ''}</div>` : ''}
         ${P.mode === 'macros' ? '' : P.days ? `<div class="plDyB"><b style="font-size:13px">Giornate del piano</b> <span class="note">il cliente sceglie la giornata (se si chiamano come i giorni della settimana la trova già pronta)</span><div class="plDy">${P.days.map((d, k) => `<button type="button" data-a="day" data-k="${k}" class="${k === dIx ? 'on' : ''}">${esc(d.n || 'Giornata ' + (k + 1))}</button>`).join('')}<button type="button" data-a="dadd">+ Giornata</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-dn="1" value="${esc(P.days[dIx].n || '')}" placeholder="Nome della giornata" style="max-width:240px;min-height:34px"><button type="button" class="chip" data-a="ddel">Togli questa giornata</button></div></div>` : '<div style="margin:6px 0"><button type="button" class="chip" data-a="dadd">+ Giornata diversa (es. riposo)</button></div>'}
         <div class="plTot"><div class="plG"><label>Obiettivo proteine (g)<input data-k="p" value="${P.p}" inputmode="numeric"></label><label>Carboidrati (g)<input data-k="c" value="${P.c}" inputmode="numeric"></label><label>Grassi (g)<input data-k="f" value="${P.f}" inputmode="numeric"></label><label>Kcal obiettivo<input value="${P.p * 4 + P.c * 4 + P.f * 9}" disabled></label></div>
 </div>
@@ -345,6 +349,11 @@
       if (a === 'split') { plSplit(P); return draw(); }
       if (a === 'goal') { const S = sumMeals(); P.p = R(S.p); P.c = R(S.c); P.f = R(S.f); recalc(true); return draw(); }
       if (a === 'mode') { if (b.dataset.m === 'macros') P.mode = 'macros'; else delete P.mode; return draw(); }
+      if (a === 'pgIns' || a === 'pgOff') { if (dIx) { syncDay(); loadDay(0); }
+        if (a === 'pgOff') { delete P.prog; recalc(); draw(); return toast('Progressione tolta: stesse calorie ogni settimana'); }
+        const d = await PROG.pick('meal', 'Inserisci una progressione nel piano'); if (!d) return; P.prog = d.id; if (P.nweeks < 2) P.nweeks = 8; recalc(); draw();
+        const dt = bx.querySelector('details.plHi'); if (dt) { dt.open = true; dt.scrollIntoView({ block: 'nearest' }); }
+        return toast(`${d.name}: ${P.nweeks} settimane calcolate. Ritocca durata e valori qui sotto`); }
       if (a === 'wn') { P.nweeks = Math.max(1, Math.min(52, +b.dataset.n)); recalc(true); return draw(); }
       if (a === 'wr') { recalc(); return draw(); }
       if (a === 'add') { P.meals.push({ n: 'Pasto', t: '', kcal: 0, p: 0, c: 0, f: 0, note: '' }); return draw(); }
@@ -484,7 +493,7 @@
             ${window.PROG ? `<label class="full">Progressione nelle settimane<select data-pk="${k}">${opts(i.prog)}</select></label>` : ''}</div>
           <div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="plX" data-rm="${k}" aria-label="Togli">×</button>${k > 0 ? `<button type="button" class="plX" data-up="${k}" aria-label="Su">↑</button>` : ''}</div></div>`).join('') || '<p class="note">Nessun integratore ancora.</p>'}
         <datalist id="spBl">${BRANDS.map(b => `<option value="${esc(b[0])}">`).join('')}</datalist>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn" data-a="add">+ Integratore</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn" data-a="add">+ Integratore</button>${window.PROG && P.items.length ? '<button type="button" class="chip" data-a="pgIns">📈 Inserisci progressione</button>' : ''}</div>
         <label style="display:block;font-size:12px;color:var(--mut);margin-top:10px">Nota generale<textarea class="plMt" id="spNo" placeholder="Es. codice sconto, indicazioni generali">${esc(P.note || '')}</textarea></label>
         <details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Durata e settimane${P.nweeks > 1 ? ': ' + P.nweeks : ''}</summary>
           <div class="plG"><label>Durata (settimane)<input id="spW" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" id="spS" value="${esc(P.start || '')}"></label></div>
@@ -521,6 +530,11 @@
       if (b.dataset.ad) { sync(); const [k, j] = b.dataset.ad.split(':').map(Number); P.items[k].alts.splice(j, 1); if (!P.items[k].alts.length) delete P.items[k].alts; return draw(); }
       const a = b.dataset.a;
       if (a === 'x') { if (confirm('Chiudere senza salvare?')) o.remove(); return; }
+      if (a === 'pgIns') { sync(); const d = await PROG.pick('supp', 'Inserisci una progressione nel protocollo'); if (!d) return;
+        const w = P.items.length === 1 ? { id: 0 } : await pickTpl('A quale integratore?', [{ id: 'all', name: 'Tutti gli integratori', folder: '' }, ...P.items.map((x, k) => ({ id: k, name: x.name || 'Integratore ' + (k + 1), folder: '' }))], x => x.id === 'all' ? 'stessa progressione per ognuno' : (P.items[x.id].dose || '')); if (!w) return;
+        const ks = w.id === 'all' ? P.items.map((x, k) => k) : [+w.id]; const mx = Math.max(0, ...((d.rule || {}).steps || []).map(x => +x.w || 0));
+        ks.forEach(k => { P.items[k].prog = d.id; P.items[k].weeks = null; }); if (P.nweeks < Math.max(2, mx)) P.nweeks = Math.max(4, mx); suppRecalc(P); draw();
+        const dt = bx.querySelector('details.plHi'); if (dt) dt.open = true; return toast(`${d.name} inserita: ${P.nweeks} settimane, dosi calcolate settimana per settimana`); }
       if (a === 'add') { sync(); return suppPick(x => add(x)); }
       if (a === 'save') {
         sync(); P.items = P.items.filter(i => i.name); if (!P.items.length) return toast('Aggiungi almeno un integratore');

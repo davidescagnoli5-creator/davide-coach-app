@@ -209,5 +209,27 @@
     });
   }
 
-  window.PROG = { KINDS, PRESETS, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
+  /* ---- scelta rapida di una progressione (salvate + modelli pronti): restituisce la progressione salvata o null ---- */
+  function pick(kind, title) {
+    return new Promise(async done => {
+      try { await load(); } catch (x) {}
+      const L = (LIB || []).filter(p => p.kind === kind), PR = PRESETS[kind] || [];
+      const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
+      const it = (k, n, d, tag) => `<button type="button" class="tr-it" data-pq="${k}" data-s="${esc((n + ' ' + d).toLowerCase())}"><span class="tr-ic">📈</span><span class="grow"><b>${esc(n)}</b><small>${esc(d)}</small></span>${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
+      o.innerHTML = `<div class="tr-bx"><h2>${esc(title || 'Inserisci una progressione')}</h2><input id="pkQ" placeholder="Cerca, es. reverse" style="margin-bottom:8px">
+        <div class="tr-list" id="pkL">${L.map(p => it('s' + p.id, p.name, describe(kind, p.rule))).join('')}${PR.filter(x => !L.some(p => p.name === x.name)).map((x, i) => it('p' + PR.indexOf(x), x.name, describe(kind, x.rule), 'pronta')).join('')}</div>
+        <div class="tr-ft"><button type="button" class="chip" data-new>+ Crea una progressione nuova</button><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button></div></div>`;
+      o.querySelector('#pkQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); o.querySelectorAll('[data-pq]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; }); };
+      o.addEventListener('click', async e => {
+        if (e.target === o || e.target.closest('[data-x]')) { o.remove(); return done(null); }
+        if (e.target.closest('[data-new]')) { o.remove(); const d = await editor(kind, null); return done(d && d.id ? d : null); }
+        const b = e.target.closest('[data-pq]'); if (!b) return; const k = b.dataset.pq;
+        if (k[0] === 's') { o.remove(); return done(byId(k.slice(1))); }
+        const ps = PR[+k.slice(1)]; b.disabled = true;
+        try { const d = await save({ kind, name: ps.name, rule: JSON.parse(JSON.stringify(ps.rule)) }); o.remove(); done(d); } catch (x) { b.disabled = false; alert('Non salvata: ' + (x.message || x)); }
+      });
+    });
+  }
+
+  window.PROG = { KINDS, PRESETS, pick, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
 })();
