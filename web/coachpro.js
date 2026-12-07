@@ -94,7 +94,7 @@ nav.side a.cpHide,.tabs a.cpHide{display:none!important}
     ['Clienti', ['clienti', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni']],
-    ['Strumenti', ['coach', 'abbonamento']]
+    ['Strumenti', ['coach', 'abbonamento', 'idee']]
   ];
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   let sigCount = 0;
