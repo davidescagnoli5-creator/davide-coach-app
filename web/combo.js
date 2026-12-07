@@ -22,7 +22,7 @@
     r = r || {}; const m = r.meal || {}, s = r.supp || {}, w = r.wk || {}; T = T || TPL || {};
     return [`${r.weeks || 8} settimane`,
       `alimentazione: ${pN('meal', m.prog) || 'stesse calorie'}${m.tpl ? ' su «' + tName(T.plan, m.tpl) + '»' : ''}`,
-      `integrazione: ${s.tpl ? '«' + tName(T.supp, s.tpl) + '»' : 'protocollo attuale'}${pN('supp', s.prog) ? ', ' + pN('supp', s.prog) : ''}${Object.keys(s.items || {}).length ? ', ' + Object.keys(s.items).length + ' con progressione propria' : ''}`,
+      `integrazione: ${s.tpl ? '«' + tName(T.supp, s.tpl) + '»' : 'protocollo attuale'}${pN('supp', s.prog) ? ', ' + pN('supp', s.prog) : ''}${Object.keys(s.items || {}).length ? ', ' + Object.keys(s.items).length + ' con progressione propria' : ''}${(s.add || []).length ? ', + ' + s.add.map(x => x.name).join(', ') : ''}`,
       `allenamento: ${w.tpl ? '«' + tName(T.wk, w.tpl) + '»' : 'schede attuali'}${pN('exercise', w.prog) ? ', ' + pN('exercise', w.prog) : ''}`].join(' · ');
   }
 
@@ -35,16 +35,20 @@
       const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
       const progSel = (kind, path, val, none) => { const L = P().list().filter(x => x.kind === kind), PR = (P().PRESETS[kind] || []).filter(x => !L.some(y => y.name === x.name));
         return `<select data-c="${path}"><option value="">${esc(none)}</option>${L.length ? `<optgroup label="Le tue progressioni">${L.map(x => `<option value="${x.id}" ${+val === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}${PR.length ? `<optgroup label="Pronte da usare">${PR.map(x => `<option value="pre:${(P().PRESETS[kind] || []).indexOf(x)}" ${val === 'pre:' + (P().PRESETS[kind] || []).indexOf(x) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`; };
+      const mk = (kind, path) => `<button type="button" class="chip cbMk" data-mk="${kind}|${path}">+ Crea da zero</button>`;
+      const addH = () => (R.supp.add || []).map((x, k) => `<div class="cbI"><div class="tr-row"><label style="flex:2 1 160px">Integratore<input type="text" data-ai="${k}:name" value="${esc(x.name)}" placeholder="es. Vitamina D3"></label><label style="flex:1 1 90px">Dose<input type="text" data-ai="${k}:dose" value="${esc(x.dose || '')}" placeholder="2000 UI"></label><label style="flex:1 1 140px">Quando<input type="text" data-ai="${k}:timing" value="${esc(x.timing || '')}" placeholder="a colazione"></label><button type="button" class="tr-x" data-ard="${k}" aria-label="Togli">×</button></div>
+          ${(x.steps || []).map((st, j) => `<div class="tr-row cbSt"><label style="flex:0 1 110px">Dalla settimana<input type="text" data-as="${k}:${j}:w" value="${esc(st.w)}" inputmode="numeric"></label><label style="flex:1 1 100px">Dose<input type="text" data-as="${k}:${j}:dose" value="${esc(st.dose || '')}"></label><button type="button" class="tr-x" data-asr="${k}:${j}" aria-label="Togli">×</button></div>`).join('')}<button type="button" class="lnk" data-asa="${k}">+ Cambio di dose in una settimana</button></div>`).join('');
       const tplSel = (L, path, val, none) => `<select data-c="${path}"><option value="">${esc(none)}</option>${L.map(t => `<option value="${t.id}" ${+val === +t.id ? 'selected' : ''}>${esc(t.name)}${t.folder ? ' · ' + esc(t.folder) : ''}</option>`).join('')}</select>`;
       const draw = () => {
         const st = R.supp.tpl ? (T.supp.find(t => +t.id === +R.supp.tpl) || {}).data : null;
         o.innerHTML = `<div class="tr-bx cbEd"><h2>${p ? 'Modifica' : 'Nuova'} progressione integrata</h2>
           <p class="note" style="margin-top:0">Alimentazione, integrazione e allenamento partono insieme e cambiano settimana per settimana. Quando la applichi a un cliente scrive il suo piano, il protocollo e le schede: poi li ritocchi per lui.</p>
           <div class="tr-row"><label style="flex:2 1 220px">Nome<input type="text" data-c="name" value="${esc(C.name)}" placeholder="es. Reverse diet + base energia + forza 8 settimane"></label><label style="flex:1 1 120px">Settimane<input type="text" data-c="weeks" value="${esc(R.weeks)}" inputmode="numeric"></label></div>
-          <div class="cbS"><h3>🍽️ Alimentazione</h3><div class="tr-row"><label style="flex:1 1 240px">Progressione${progSel('meal', 'meal.prog', R.meal.prog, 'Nessuna: stesse calorie ogni settimana')}</label><label style="flex:1 1 240px">Piano di partenza${tplSel(T.plan, 'meal.tpl', R.meal.tpl, 'Il piano attuale del cliente')}</label></div></div>
-          <div class="cbS"><h3>💊 Integrazione</h3><div class="tr-row"><label style="flex:1 1 240px">Protocollo${tplSel(T.supp, 'supp.tpl', R.supp.tpl, 'Il protocollo attuale del cliente')}</label><label style="flex:1 1 240px">Progressione per tutti gli integratori${progSel('supp', 'supp.prog', R.supp.prog, 'Nessuna: dosi del protocollo')}</label></div>
+          <div class="cbS"><h3>🍽️ Alimentazione</h3><div class="tr-row"><label style="flex:1 1 240px">Progressione${progSel('meal', 'meal.prog', R.meal.prog, 'Nessuna: stesse calorie ogni settimana')}${mk('meal', 'meal.prog')}</label><label style="flex:1 1 240px">Piano di partenza${tplSel(T.plan, 'meal.tpl', R.meal.tpl, 'Il piano attuale del cliente')}</label></div></div>
+          <div class="cbS"><h3>💊 Integrazione</h3><div class="tr-row"><label style="flex:1 1 240px">Protocollo${tplSel(T.supp, 'supp.tpl', R.supp.tpl, 'Il protocollo attuale del cliente')}</label><label style="flex:1 1 240px">Progressione per tutti gli integratori${progSel('supp', 'supp.prog', R.supp.prog, 'Nessuna: dosi del protocollo')}${mk('supp', 'supp.prog')}</label></div>
+            <p class="note" style="margin:10px 0 2px"><b>Integratori aggiunti qui</b> · si sommano al protocollo (o lo diventano se il cliente non ne ha)</p>${addH()}<div class="tr-row"><button type="button" class="chip" data-aadd>+ Scrivi un integratore</button>${window.PLANS && PLANS.suppPick ? '<button type="button" class="chip" data-acat>+ Dal catalogo</button>' : ''}</div>
             ${st && (st.items || []).length ? `<p class="note" style="margin:6px 0 2px">Progressione per singolo integratore (vuoto = come sopra)</p>${st.items.map(i => `<div class="tr-row"><label style="flex:1 1 100%">${esc(i.name)}${i.dose ? ' · ' + esc(i.dose) : ''}${progSel('supp', 'it:' + key(i.name), R.supp.items[key(i.name)], 'Come sopra')}</label></div>`).join('')}` : ''}</div>
-          <div class="cbS"><h3>🏋️ Allenamento</h3><div class="tr-row"><label style="flex:1 1 240px">Programma${tplSel(T.wk, 'wk.tpl', R.wk.tpl, 'Le schede attuali del cliente')}</label><label style="flex:1 1 240px">Progressione degli esercizi${progSel('exercise', 'wk.prog', R.wk.prog, 'Quella di ogni esercizio')}</label></div></div>
+          <div class="cbS"><h3>🏋️ Allenamento</h3><div class="tr-row"><label style="flex:1 1 240px">Programma${tplSel(T.wk, 'wk.tpl', R.wk.tpl, 'Le schede attuali del cliente')}</label><label style="flex:1 1 240px">Progressione degli esercizi${progSel('exercise', 'wk.prog', R.wk.prog, 'Quella di ogni esercizio')}${mk('exercise', 'wk.prog')}</label></div></div>
           <label>Nota (solo per te)<input type="text" data-c="note" value="${esc(R.note || '')}" placeholder="es. per chi esce da un dimagrimento lungo"></label>
           <p class="note" id="cbD">${esc(describe(R, T))}</p>
           <div class="tr-ft">${p ? '<button type="button" class="chip" id="cbDel" style="color:#c62828">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="cbS">Salva</button></div></div>`;
@@ -53,11 +57,20 @@
         if (path.startsWith('it:')) { const k = path.slice(3); if (v) R.supp.items[k] = v; else delete R.supp.items[k]; return; }
         const [a, b] = path.split('.'); if (v) R[a][b] = /^\d+$/.test(v) ? +v : v; else delete R[a][b]; };
       draw();
+      o.addEventListener('input', e => { const t = e.target;
+        if (t.dataset.ai) { const [k, f] = t.dataset.ai.split(':'); R.supp.add[+k][f] = t.value; return; }
+        if (t.dataset.as) { const [k, j, f] = t.dataset.as.split(':'); R.supp.add[+k].steps[+j][f] = f === 'w' ? (parseInt(t.value) || 1) : t.value; return; } });
       o.addEventListener('input', e => { const x = e.target.closest('[data-c]'); if (!x || x.tagName === 'SELECT') return; set(x.dataset.c, x.value.trim()); o.querySelector('#cbD').textContent = describe(R, T); });
       o.addEventListener('change', e => { const x = e.target.closest('select[data-c]'); if (!x) return; set(x.dataset.c, x.value); if (x.dataset.c === 'supp.tpl') { R.supp.items = {}; draw(); } else o.querySelector('#cbD').textContent = describe(R, T); });
       o.addEventListener('click', async e => {
         const t = e.target;
         if (t === o || t.closest('[data-x]')) { o.remove(); return done(null); }
+        if (t.dataset.mk) { const [kind, path] = t.dataset.mk.split('|'); const d = await P().editor(kind, null); if (d && d.id) { set(path, String(d.id)); } return draw(); }
+        if (t.dataset.aadd !== undefined) { (R.supp.add = R.supp.add || []).push({ name: '', dose: '', timing: '', steps: [] }); return draw(); }
+        if (t.dataset.acat !== undefined) return PLANS.suppPick(x => { (R.supp.add = R.supp.add || []).push({ name: x.name, brand: x.brand || '', img: x.img || '', link: x.link || '', dose: x.dose || '', timing: x.timing || '', steps: [] }); draw(); });
+        if (t.dataset.ard) { R.supp.add.splice(+t.dataset.ard, 1); if (!R.supp.add.length) delete R.supp.add; return draw(); }
+        if (t.dataset.asa) { const x = R.supp.add[+t.dataset.asa]; x.steps = x.steps || []; x.steps.push({ w: (x.steps.length ? +x.steps[x.steps.length - 1].w + 1 : 2), dose: x.dose || '' }); return draw(); }
+        if (t.dataset.asr) { const [k, j] = t.dataset.asr.split(':').map(Number); R.supp.add[k].steps.splice(j, 1); return draw(); }
         if (t.id === 'cbDel') { if (!confirm('Eliminare la progressione integrata? I piani già applicati ai clienti restano.')) return; try { await P().del(p.id); o.remove(); done({ deleted: true }); } catch (x) { alert(x.message || x); } return; }
         if (t.id !== 'cbS') return;
         if (!C.name.trim()) return alert('Dai un nome alla progressione integrata');
@@ -67,6 +80,7 @@
           const fix = async (kind, v) => { if (typeof v !== 'string' || !v.startsWith('pre:')) return v; const ps = P().PRESETS[kind][+v.slice(4)]; const d = await P().save({ kind, name: ps.name, rule: clone(ps.rule) }); return d.id; };
           if (R.meal.prog) R.meal.prog = await fix('meal', R.meal.prog); if (R.supp.prog) R.supp.prog = await fix('supp', R.supp.prog); if (R.wk.prog) R.wk.prog = await fix('exercise', R.wk.prog);
           for (const k of Object.keys(R.supp.items)) R.supp.items[k] = await fix('supp', R.supp.items[k]);
+          if (R.supp.add) { R.supp.add = R.supp.add.filter(x => String(x.name || '').trim()); if (!R.supp.add.length) delete R.supp.add; }
           const d = await P().save({ id: C.id, kind: 'combo', name: C.name.trim(), rule: R }); o.remove(); done(d);
         } catch (x) { t.disabled = false; alert(/check constraint|kind_check/i.test(x.message || '') ? 'Per salvare le progressioni integrate serve un piccolo aggiornamento del database (step 27). Chiedilo a Claude.' : 'Non salvata: ' + (x.message || x)); }
       });
@@ -87,10 +101,13 @@
       // integrazione
       let sp = R.supp && R.supp.tpl ? (() => { const t = T.supp.find(x => +x.id === +R.supp.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
       if (!sp) { const r = await sb.from('supp_plans').select('plan').eq('client_id', cid).maybeSingle(); sp = r.data && r.data.plan ? clone(r.data.plan) : null; }
+      const ad = ((R.supp || {}).add || []).map(x => { const i = clone(x); if (!(i.steps || []).length) delete i.steps; return i; });
+      if (ad.length) { sp = sp || { items: [], note: '' }; sp.items = (sp.items || []).filter(i => !ad.some(a => key(a.name) === key(i.name))).concat(ad); }
       if (sp && (sp.items || []).length) { const its = (R.supp || {}).items || {};
-        sp.items.forEach(i => { const pr = its[key(i.name)] || (R.supp || {}).prog || i.prog; if (pr) i.prog = pr; });
-        const mx = Math.max(W, ...sp.items.map(i => Math.max(0, ...((rule(i.prog).steps) || []).map(s => +s.w || 0))));
-        sp.nweeks = mx; sp.start = start; sp.items.forEach(i => { i.weeks = P().applySupp(i, rule(i.prog), mx); });
+        sp.items.forEach(i => { const pr = its[key(i.name)] || (i.steps ? null : (R.supp || {}).prog) || i.prog; if (pr) i.prog = pr; });
+        const rOf = i => i.steps ? { steps: [{ w: 1, dose: i.dose, timing: i.timing }].concat(i.steps.map(x => ({ w: +x.w || 1, dose: x.dose, timing: x.timing || i.timing }))) } : rule(i.prog);
+        const mx = Math.max(W, ...sp.items.map(i => Math.max(0, ...((rOf(i).steps) || []).map(s => +s.w || 0))));
+        sp.nweeks = mx; sp.start = start; sp.items.forEach(i => { i.weeks = P().applySupp(i, rOf(i), mx); if (i.steps) { i.weeks.forEach(w => { w.man = true; }); delete i.steps; } });
         const r = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: sp, updated_at: now }, { onConflict: 'client_id' }); if (r.error) throw r.error; done.push('integrazione'); }
       // allenamento
       const wp = (R.wk || {}).prog, items = L => (L || []).map(i => { const it = clone(i); if (wp) it.prog = wp; it.weeks = P().applyEx(it, rule(it.prog), W); return it; });
@@ -149,6 +166,6 @@
     else { await editor(b.dataset.cbe ? P().byId(b.dataset.cbe) : null); redraw && redraw(); }
     return true;
   }
-  const st = document.createElement('style'); st.textContent = '.cbS{border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:12px 0;background:var(--ice2)}.cbS h3{margin:0 0 6px;font-size:16px}.cbEd .tr-row{display:flex;gap:10px;flex-wrap:wrap}.cbEd label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}'; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = '.cbS{border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:12px 0;background:var(--ice2)}.cbS h3{margin:0 0 6px;font-size:16px}.cbEd .tr-row{display:flex;gap:10px;flex-wrap:wrap}.cbEd label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.cbMk{align-self:flex-start;margin-top:6px;font-size:13px;min-height:34px}.cbI{border:1px solid var(--line);border-radius:16px;padding:8px 10px;margin:6px 0;background:var(--bg)}.cbI .tr-row{align-items:flex-end}.cbSt{padding-left:14px}'; document.head.appendChild(st);
   window.COMBO = { editor, apply, applyTo, describe, list, section, onClick, tpls };
 })();
