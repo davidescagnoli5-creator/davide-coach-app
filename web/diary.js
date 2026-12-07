@@ -55,7 +55,7 @@
   }
   // icona per gli alimenti senza foto (valori medi, creati a mano)
   const ICO = [[/pollo|tacchino|manzo|bresaola|prosciutto|carne|hamburger/, '🍗'], [/salmone|merluzzo|tonno|pesce|gamber/, '🐟'], [/uov|albume/, '🥚'], [/yogurt|latte|ricotta|mozzarella|parmigiano|formagg|fiocchi di latte/, '🧀'],
-    [/riso|pasta|couscous|quinoa/, '🍚'], [/pane|cracker|gallette|biscott|corn flakes|avena/, '🍞'], [/patat/, '🥔'], [/ceci|fagioli|lenticchie|hummus|tofu|soia/, '🫘'], [/banana|mela|arancia|kiwi|fragole|mirtilli|frutta/, '🍎'],
+    [/riso|pasta|couscous|quinoa/, '🍚'], [/pane|cracker|gallette|biscott|corn ?flakes|avena|cereal/, '🍞'], [/patat/, '🥔'], [/ceci|fagioli|lenticchie|hummus|tofu|soia/, '🫘'], [/banana|mela|arancia|kiwi|fragole|mirtilli|frutta/, '🍎'],
     [/avocado|zucchine|broccoli|spinaci|pomodor|insalata|verdur/, '🥦'], [/olio|burro/, '🫒'], [/mandorle|noci|arachidi/, '🥜'], [/cioccolato|miele/, '🍫'], [/whey|proteine/, '🥤'], [/pizza/, '🍕']];
   const ico = x => { const n = String(x.name || '').toLowerCase(); const h = ICO.find(i => i[0].test(n)); return h ? h[1] : x.kind === 'recipe' ? '🍲' : '🍽️'; };
   const pic = (x, cls) => x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" class="${cls || ''}" onerror="this.outerHTML='<span class=dyIc>${ico(x)}</span>'">` : `<span class="dyIc ${cls || ''}">${ico(x)}</span>`;
