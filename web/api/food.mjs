@@ -45,8 +45,8 @@ export default async function handler(req, res) {
         try { items = await sal(); fail = null; } catch (e) { fail = e; if (k === 0) await new Promise(r => setTimeout(r, 500)); }
       }
       if (!items.length) { // motore classico
-        try { const j = await get(`https://it.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(words)}&search_simple=1&action=process&json=1&page_size=40${bt ? `&tagtype_0=brands&tag_contains_0=contains&tag_0=${encodeURIComponent(bt)}` : ''}&fields=${FIELDS}`);
-          items = (j.products || []).map(norm); fail = null; } catch (e) { fail = fail || e; }
+        try { const j = await get(`https://it.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent([words, brand].filter(Boolean).join(' '))}&search_simple=1&action=process&json=1&page_size=60&fields=${FIELDS}`);
+          items = (j.products || []).map(norm); fail = null; } catch (e) { /* se il motore nuovo ha risposto (anche vuoto) non è un errore */ }
       }
       if (!items.length && fail) throw fail;
       if (bt) items = items.filter(x => bkey(x.brand).includes(bkey(brand)) || bkey(x.name).includes(bkey(brand)));
