@@ -66,8 +66,25 @@
 
   /* ---- alimentazione ---- */
   const kc = m => Math.round((+m.p || 0) * 4 + (+m.c || 0) * 4 + (+m.f || 0) * 9);
+  // progressione pasto per pasto: rule.per_meal [{n, kcal (a settimana), every, c, p (% della variazione), foods}], rule.ov {"settimana|pasto": kcal in più rispetto alla base}
+  const mKey = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  function pmDelta(rule, w, k) { // kcal in più per ogni pasto alla settimana w (1-based) con k settimane di progressione già fatte
+    return (rule.per_meal || []).map(x => { const o = (rule.ov || {})[w + '|' + mKey(x.n)]; const ev = Math.max(1, +x.every || 1);
+      const d = o != null && o !== '' ? +o : (+x.kcal || 0) * Math.floor(k / ev); const pc = Math.max(0, Math.min(100, x.p == null || x.p === '' ? 0 : +x.p)), cc = Math.max(0, Math.min(100 - pc, x.c == null || x.c === '' ? 70 : +x.c));
+      return { n: x.n, d: Math.round(d), dp: Math.round(d * pc / 100 / 4), dc: Math.round(d * cc / 100 / 4), df: Math.round(d * (100 - pc - cc) / 100 / 9), foods: x.foods || '' }; });
+  }
   function applyMeal(base, rule, W) {
     rule = rule || {}; W = Math.max(1, W | 0);
+    if (rule.mode === 'meals' && (rule.per_meal || []).length) {
+      const be = +rule.break_every || 0, out = []; let k = 0;
+      for (let w = 0; w < W; w++) { const brk = be > 1 && (w + 1) % be === 0; let pm = brk ? [] : pmDelta(rule, w + 1, k); if (!brk) k++;
+        let tot = pm.reduce((a, x) => a + x.d, 0); const K0 = kc(base);
+        if (rule.max_kcal && K0 + tot > +rule.max_kcal && tot > 0) { const r = Math.max(0, (+rule.max_kcal - K0) / tot); pm = pm.map(x => ({ ...x, d: Math.round(x.d * r), dp: Math.round(x.dp * r), dc: Math.round(x.dc * r), df: Math.round(x.df * r) })); }
+        if (rule.min_kcal && K0 + tot < +rule.min_kcal && tot < 0) { const r = Math.max(0, (K0 - +rule.min_kcal) / -tot); pm = pm.map(x => ({ ...x, d: Math.round(x.d * r), dp: Math.round(x.dp * r), dc: Math.round(x.dc * r), df: Math.round(x.df * r) })); }
+        const p = Math.max(0, Math.round((+base.p || 0) + pm.reduce((a, x) => a + x.dp, 0))), c = Math.max(0, Math.round((+base.c || 0) + pm.reduce((a, x) => a + x.dc, 0))), f = Math.max(0, Math.round((+base.f || 0) + pm.reduce((a, x) => a + x.df, 0)));
+        out.push({ p, c, f, kcal: p * 4 + c * 4 + f * 9, brk, pm: pm.filter(x => x.d) }); }
+      return out;
+    }
     const K0 = kc(base), be = +rule.break_every || 0, out = [];
     let k = 0;
     for (let w = 0; w < W; w++) {
@@ -89,8 +106,25 @@
     return out;
   }
   // pasti della settimana: stessi pasti del piano base, macro scalati sul totale della settimana
+  // grammi in più sugli alimenti indicati (arrotondati a 5 g o mezzo pezzo); il resto del pasto non cambia
+  function addOnFoods(m, add, foods) {
+    const F = Array.isArray(m.foods) ? m.foods : []; if (!F.length || !add) return null; const want = String(foods || '').split(/[,;]/).map(mKey).filter(Boolean);
+    const per = x => x.u && x.u !== 'g' && x.u !== 'ml' ? (+x.kcal_u || 0) : (+x.kcal || 0) / 100;
+    let T = F.map((x, j) => ({ x, j })).filter(o => per(o.x) > 0 && (!want.length || want.some(w => mKey(o.x.name || o.x.n).includes(w)))); if (!T.length) return null;
+    const NF = F.map(x => ({ ...x })), share = add / T.length; let done = 0;
+    T.forEach(({ x, j }) => { const y = NF[j], u = x.u && x.u !== 'g' && x.u !== 'ml'; if (u) { const q = Math.max(0, Math.round(((+x.q || 0) + share / per(x)) * 2) / 2); done += (q - (+x.q || 0)) * per(x); y.q = q; } else { const g = Math.max(0, Math.round(((+x.g || 0) + share / per(x)) / 5) * 5); done += (g - (+x.g || 0)) * per(x); y.g = g; } });
+    const fk = NF.reduce((a, x) => a + (x.u && x.u !== 'g' && x.u !== 'ml' ? (+x.q || 0) * (+x.kcal_u || 0) : (+x.g || 0) * (+x.kcal || 0) / 100), 0);
+    return { foods: NF, fk: Math.round(fk), names: T.map(o => o.x.name || o.x.n) };
+  }
   function mealsForWeek(plan, wk) {
     if (!wk) return plan.meals;
+    if (Array.isArray(wk.pm)) { // progressione pasto per pasto
+      const M = plan.meals || [];
+      return M.map(m => { const d = wk.pm.find(x => { const a = mKey(x.n), b = mKey(m.n || m.name); return a && b && (a === b || b.startsWith(a) || a.startsWith(b)); }); if (!d || !d.d) return m;
+        const p = Math.max(0, Math.round((+m.p || 0) + d.dp)), c = Math.max(0, Math.round((+m.c || 0) + d.dc)), f = Math.max(0, Math.round((+m.f || 0) + d.df)), kcal = p * 4 + c * 4 + f * 9;
+        const on = addOnFoods(m, kcal - (+m.kcal || kc(m)), d.foods), hint = `Questa settimana ${d.d > 0 ? '+' : ''}${d.d} kcal${on ? ' su ' + on.names.join(', ') : d.foods ? ' (' + d.foods + ')' : ''}`;
+        return on ? { ...m, p, c, f, kcal: on.fk || kcal, foods: on.foods, fk: on.fk, note: [m.note, hint].filter(Boolean).join(' · ') } : { ...m, p, c, f, kcal, note: [m.note, hint].filter(Boolean).join(' · ') }; });
+    }
     if (wk.only) { // variazione solo sui pasti indicati, gli altri restano uguali
       const key = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
       const want = String(wk.only).split(/[,;]/).map(key).filter(Boolean);
@@ -138,6 +172,11 @@
   document.addEventListener('touchend', e => { if (tx == null || !tEl) return; const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty; const el = tEl; tx = null; tEl = null;
     if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * .7 || e.target.closest('input,textarea,select,.tl,iframe,video')) return;
     const bar = el.querySelector('.wkbar'); if (bar) wkGo(bar.dataset.wkswipe, dx < 0 ? 1 : -1, +bar.dataset.wkn, bar.dataset.wks); }, { passive: true });
+  const pst = document.createElement('style');
+  pst.textContent = `.pgMe{border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:8px 0;background:var(--bg)}.pgMe b small{color:var(--mut);font-weight:400;margin-left:6px}.pgMe .tr-row{display:flex;gap:8px;flex-wrap:wrap}.pgMe label{flex:1 1 90px;display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
+.pgQ{background:var(--ice2);border-radius:16px;padding:10px 12px;margin:8px 0}.pgCk{display:flex;gap:10px;flex-wrap:wrap;flex:3 1 220px}.pgCk label{display:flex;gap:4px;align-items:center;font-size:14px}.pgCk input{width:auto;min-height:0}
+.pgM{display:flex;align-items:center;gap:10px;background:var(--ice2);border-radius:14px;padding:8px 12px;margin:6px 0}.pgM .g{flex:1;min-width:0}.pgM small{display:block;color:var(--mut);font-size:12px}.pgM label{display:flex;flex-direction:column;font-size:11px;color:var(--mut)}.pgM input{width:84px;min-height:36px;text-align:right}.pgM input.man{border-color:var(--blu);color:var(--blu2);font-weight:700}`;
+  document.head.appendChild(pst);
   const wst = document.createElement('style');
   wst.textContent = `.wkbar{display:flex;align-items:center;gap:8px;margin:8px 0 12px;flex-wrap:wrap}.wkbar span{display:flex;flex-direction:column;min-width:150px;text-align:center}.wkbar b{font-size:15px}.wkbar small{color:var(--mut);font-size:12px}
 .wkbar button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;min-width:40px;min-height:38px;font-weight:800;cursor:pointer;font-size:16px}.wkbar button:disabled{opacity:.35}.wkbar button.now{font-size:13px;padding:0 12px}`;
@@ -148,6 +187,7 @@
     r = r || {};
     if (kind === 'exercise' && Array.isArray(r.table) && r.table.length) return r.table.map(t => `sett. ${t.w}: ${t.sets}×${t.reps}${t.note ? ' (' + t.note + ')' : ''}`).join(' → ');
     if (kind === 'exercise') return [r.load_step ? `carico ${r.load_step > 0 ? '+' : ''}${r.load_step}${r.load_unit === '%' ? '%' : ' kg'}/sett.` : '', r.reps_wave ? `ripetizioni ${r.reps_wave}` : '', r.sets_add ? `+${r.sets_add} serie ogni ${r.sets_every} sett.${r.sets_max ? ' (max ' + r.sets_max + ')' : ''}` : '', r.rpe_from ? `RPE ${r.rpe_from}→${r.rpe_to || r.rpe_from}` : '', r.deload_every ? `scarico ogni ${r.deload_every}` : ''].filter(Boolean).join(' · ');
+    if (kind === 'meal' && r.mode === 'meals') { const L = (r.per_meal || []).filter(x => +x.kcal); return L.length ? `pasto per pasto: ${L.map(x => `${x.n} ${+x.kcal > 0 ? '+' : ''}${x.kcal} kcal${+x.every > 1 ? ' ogni ' + x.every + ' sett.' : ''}${x.foods ? ' (' + x.foods + ')' : ''}`).join(', ')} · totale ${L.reduce((a, x) => a + (+x.kcal || 0) / Math.max(1, +x.every || 1), 0) > 0 ? '+' : ''}${Math.round(L.reduce((a, x) => a + (+x.kcal || 0) / Math.max(1, +x.every || 1), 0))} kcal/sett.${Object.keys(r.ov || {}).length ? ' · ' + Object.keys(r.ov).length + ' ritocchi a mano' : ''}${r.max_kcal ? ' · max ' + r.max_kcal : ''}${r.break_every ? ' · pausa ogni ' + r.break_every : ''}` : 'pasto per pasto: scegli gli incrementi'; }
     if (kind === 'meal') return [r.kcal_step ? `${r.kcal_step > 0 ? '+' : ''}${r.kcal_step}${r.unit === '%' ? '%' : ' kcal'}/sett.` : '', `variazione ${r.split_c ?? 70}% carboidrati`, r.min_kcal ? `min ${r.min_kcal}` : '', r.max_kcal ? `max ${r.max_kcal}` : '', r.break_every ? `pausa ogni ${r.break_every}` : '', r.meals ? `solo ${r.meals}` : '', r.foods ? `su ${r.foods}` : ''].filter(Boolean).join(' · ');
     return ((r.steps || []).map(s => `sett. ${s.w}: ${s.dose}`).join(' → '));
   }
@@ -173,16 +213,38 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function editor(kind, p) {
     return new Promise(done => {
-      const P = p ? JSON.parse(JSON.stringify(p)) : { kind, name: '', rule: kind === 'supp' ? { steps: [{ w: 1, dose: '', timing: '' }] } : kind === 'meal' ? { kcal_step: -100, unit: 'kcal', split_c: 70 } : { load_step: 2.5, load_unit: 'kg' } };
+      const P = p ? JSON.parse(JSON.stringify(p)) : { kind, name: '', rule: kind === 'supp' ? { steps: [{ w: 1, dose: '', timing: '' }] } : kind === 'meal' ? { mode: 'meals', per_meal: [], preview: 8 } : { load_step: 2.5, load_unit: 'kg' } };
       const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
       const f = (k, label, ph, w) => `<label style="flex:1 1 ${w || 140}px">${label}<input data-r="${k}" value="${esc(P.rule[k] ?? '')}" placeholder="${esc(ph || '')}"></label>`;
       const sel = (k, label, opts) => `<label style="flex:1 1 140px">${label}<select data-r="${k}">${opts.map(([v, t]) => `<option value="${v}" ${String(P.rule[k] ?? opts[0][0]) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+      /* --- alimentazione pasto per pasto, su un piano d'esempio --- */
+      const SAMPLE = [['Colazione', 400, 25, 50, 12], ['Spuntino', 200, 12, 20, 7], ['Pranzo', 650, 40, 80, 18], ['Merenda', 200, 12, 20, 7], ['Cena', 600, 40, 60, 20]].map(([n, kcal, p, c, f]) => ({ n, kcal, p, c, f }));
+      let pv = 0, TPL = null; const R0 = P.rule;
+      const sample = () => R0.sample && R0.sample.length ? R0.sample : SAMPLE;
+      const ensure = () => { const S = sample(); R0.per_meal = R0.per_meal || []; S.forEach(m => { if (!R0.per_meal.find(x => mKey(x.n) === mKey(m.n))) R0.per_meal.push({ n: m.n, kcal: 0, every: 1, c: 70, p: 0, foods: '' }); }); };
+      const modeBar = () => `<div class="lkM" role="group" aria-label="Tipo di progressione"><button type="button" data-pmode="day" class="${R0.mode !== 'meals' ? 'on' : ''}">Su tutta la giornata</button><button type="button" data-pmode="meals" class="${R0.mode === 'meals' ? 'on' : ''}">Pasto per pasto</button></div>`;
+      const prev = () => { const S = sample(), W = Math.max(2, +R0.preview || 8), base = { p: S.reduce((a, m) => a + (+m.p || 0), 0), c: S.reduce((a, m) => a + (+m.c || 0), 0), f: S.reduce((a, m) => a + (+m.f || 0), 0) };
+        const wk = applyMeal(base, R0, W); if (pv >= W) pv = W - 1; const x = wk[pv], M = mealsForWeek({ ...base, meals: S }, x);
+        return `<div class="plWk"><button type="button" data-pv="-1" ${pv ? '' : 'disabled'} aria-label="Settimana prima">‹</button><div class="g"><b>Settimana ${pv + 1} di ${W}${x.brk ? ' · pausa' : ''}</b><small>${kc(base)} → ${x.kcal} kcal al giorno</small></div><button type="button" data-pv="1" ${pv < W - 1 ? '' : 'disabled'} aria-label="Settimana dopo">›</button></div>
+          ${S.map((m, i) => { const d = (x.pm || []).find(y => mKey(y.n) === mKey(m.n)), key = (pv + 1) + '|' + mKey(m.n), ov = (R0.ov || {})[key];
+            return `<div class="pgM"><span class="g"><b>${esc(m.n)}</b><small>${kc(m) || m.kcal} → ${M[i].kcal || kc(M[i])} kcal${d && d.d ? ` · +${d.dc} g C, +${d.dp} g P, +${d.df} g G` : ''}</small></span><label>kcal in più<input data-ov="${esc(key)}" value="${ov != null ? esc(ov) : d ? d.d : 0}" inputmode="numeric" class="${ov != null ? 'man' : ''}"></label></div>`; }).join('')}
+          <p class="note" style="margin:4px 0 0">Puoi scrivere a mano le kcal in più di una settimana: valgono solo per quella (in blu). ${Object.keys(R0.ov || {}).length ? '<button type="button" class="lnk" data-ovclr>Togli i ritocchi a mano</button>' : ''}</p>`; };
+      const mealB = () => { ensure(); const S = sample();
+        return `<div class="tr-row"><label style="flex:2 1 220px">Piano d'esempio<select data-tpl><option value="">Pasti standard (5 pasti)</option>${(TPL || []).map(t => `<option value="${t.id}" ${+R0.sample_id === +t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><label style="flex:1 1 110px">Settimane da vedere<input data-r="preview" value="${esc(R0.preview || 8)}" inputmode="numeric"></label></div>
+          <div class="pgQ"><b>Incremento veloce</b><div class="tr-row" style="align-items:flex-end"><label style="flex:1 1 120px">Kcal a settimana in tutto<input id="pgQk" placeholder="es. 150" inputmode="numeric"></label><span class="pgCk">${S.map((m, i) => `<label><input type="checkbox" data-qm="${i}" ${(R0.per_meal.find(x => mKey(x.n) === mKey(m.n)) || {}).kcal ? 'checked' : ''}> ${esc(m.n)}</label>`).join('')}</span><button type="button" class="btn" data-qgo style="min-height:40px;padding:6px 14px">Dividi sui pasti scelti</button></div></div>
+          ${S.map(m => { const x = R0.per_meal.find(y => mKey(y.n) === mKey(m.n)), i = R0.per_meal.indexOf(x); return `<div class="pgMe"><b>${esc(m.n)} <small>${kc(m) || m.kcal} kcal</small></b><div class="tr-row"><label>+kcal a settimana<input data-pm="${i}:kcal" value="${esc(x.kcal)}" inputmode="numeric"></label><label>ogni N sett.<input data-pm="${i}:every" value="${esc(x.every || 1)}" inputmode="numeric"></label><label>% carbo<input data-pm="${i}:c" value="${esc(x.c ?? 70)}" inputmode="numeric"></label><label>% proteine<input data-pm="${i}:p" value="${esc(x.p ?? 0)}" inputmode="numeric"></label><label style="flex:2 1 160px">Su quali alimenti<input data-pm="${i}:foods" value="${esc(x.foods || '')}" placeholder="es. avena, riso"></label></div></div>`; }).join('')}
+          <div class="tr-row">${f('max_kcal', 'Kcal massime', 'es. 3000')}${f('min_kcal', 'Kcal minime', 'es. 1500')}${f('break_every', 'Settimana di pausa ogni N', 'es. 6')}</div>
+          <h3 style="font-size:16px;margin:12px 0 6px">Anteprima sul piano d'esempio</h3><div id="pgPv">${prev()}</div>
+          <p class="note">Sul piano del cliente i pasti si riconoscono dal nome. Se indichi gli alimenti, i grammi in più vanno su quelli (arrotondati a 5 g o mezzo pezzo); il resto del pasto non cambia.</p>`; };
+      const loadTpl = async () => { if (TPL || kind !== 'meal') return; const dc = window.DC; if (!dc || !dc.sb || !dc.me) return; const r = await dc.sb.from('nutrition_templates').select('id,name').eq('pro_id', dc.me.id).eq('kind', 'plan').order('name'); TPL = r.data || []; if (R0.mode === 'meals') draw(); };
+      loadTpl().catch(() => {});
       const draw = () => {
         const body = kind === 'exercise' ? `<div class="tr-row">${f('load_step', 'Carico in più a settimana', 'es. 2.5')}${sel('load_unit', 'Unità', [['kg', 'kg'], ['%', '%']])}${f('reps_wave', 'Ripetizioni a onda (facoltativo)', 'es. 12,10,8')}</div>
             <div class="tr-row">${f('sets_add', 'Serie in più', 'es. 1')}${f('sets_every', 'ogni N settimane', 'es. 2')}${f('sets_max', 'Massimo serie', 'es. 5')}</div>
             <div class="tr-row">${f('rpe_from', 'RPE iniziale', 'es. 7')}${f('rpe_to', 'RPE finale', 'es. 9')}</div>
             <div class="tr-row">${f('deload_every', 'Scarico ogni N settimane (0 = mai)', 'es. 4')}${f('deload_load', 'Carico in scarico %', '-10')}${f('deload_sets', 'Serie in scarico', '-1')}</div>`
-          : kind === 'meal' ? `<div class="tr-row">${f('kcal_step', 'Variazione a settimana', 'es. -100')}${sel('unit', 'Unità', [['kcal', 'kcal'], ['%', '% delle kcal iniziali']])}${f('split_c', '% della variazione sui carboidrati (il resto sui grassi)', '70', 220)}</div>
+          : kind === 'meal' && P.rule.mode === 'meals' ? modeBar() + mealB()
+          : kind === 'meal' ? modeBar() + `<div class="tr-row">${f('kcal_step', 'Variazione a settimana', 'es. -100')}${sel('unit', 'Unità', [['kcal', 'kcal'], ['%', '% delle kcal iniziali']])}${f('split_c', '% della variazione sui carboidrati (il resto sui grassi)', '70', 220)}</div>
             <div class="tr-row">${f('min_kcal', 'Kcal minime', 'es. 1500')}${f('max_kcal', 'Kcal massime', 'es. 3500')}${f('break_every', 'Settimana di pausa (kcal iniziali) ogni N', 'es. 6', 220)}</div>
             <div class="tr-row">${f('meals', 'Solo in questi pasti (vuoto = tutti)', 'es. Colazione, Pranzo', 220)}${f('foods', 'Su quali alimenti', 'es. riso, avena, pane', 220)}</div><p class="note">Le proteine restano quelle del piano. Se indichi i pasti, la variazione va solo lì e il cliente vede nel pasto quanti grammi aggiungere e su quali alimenti.</p>`
           : `<p class="note">Da quale settimana cambia dose e momento. Prima della prima riga vale la dose del piano.</p>${(P.rule.steps || []).map((x, i) => `<div class="tr-row"><label style="flex:0 1 110px">Dalla settimana<input data-s="${i}" data-k="w" value="${esc(x.w)}" inputmode="numeric"></label><label style="flex:1 1 120px">Dose<input data-s="${i}" data-k="dose" value="${esc(x.dose)}"></label><label style="flex:2 1 180px">Quando<input data-s="${i}" data-k="timing" value="${esc(x.timing)}"></label><button type="button" class="tr-x" data-rm="${i}" aria-label="Togli">×</button></div>`).join('')}<div class="tr-row"><button type="button" class="chip" data-add>+ Passaggio</button></div>`;
@@ -195,12 +257,23 @@
         P.name = o.querySelector('#pgN').value.trim();
         o.querySelectorAll('[data-r]').forEach(x => { const v = x.value.trim(); if (v === '') delete P.rule[x.dataset.r]; else P.rule[x.dataset.r] = ['load_unit', 'unit', 'reps_wave', 'meals', 'foods'].includes(x.dataset.r) ? v : (n(v) ?? v); });
         o.querySelectorAll('[data-s]').forEach(x => { const st = P.rule.steps[+x.dataset.s]; st[x.dataset.k] = x.dataset.k === 'w' ? (parseInt(x.value) || 1) : x.value; });
+        o.querySelectorAll('[data-pm]').forEach(x => { const [i, k] = x.dataset.pm.split(':'), m = P.rule.per_meal[+i]; if (m) m[k] = k === 'foods' ? x.value.trim() : (n(x.value) ?? (k === 'kcal' ? 0 : '')); });
       };
       draw();
-      o.addEventListener('input', () => { sync(); o.querySelector('#pgD').textContent = describe(kind, P.rule); });
+      o.addEventListener('input', e => { const ov = e.target.dataset && e.target.dataset.ov; if (ov) { const v = e.target.value.trim(); P.rule.ov = P.rule.ov || {}; if (v === '') delete P.rule.ov[ov]; else P.rule.ov[ov] = n(v) ?? 0; } else if (e.target.id === 'pgQk' || e.target.dataset.qm != null) return;
+        sync(); o.querySelector('#pgD').textContent = describe(kind, P.rule); if (!ov && o.querySelector('#pgPv')) o.querySelector('#pgPv').innerHTML = prev(); });
+      o.addEventListener('change', async e => { const t = e.target; if (t.dataset.ov != null && o.querySelector('#pgPv')) { o.querySelector('#pgPv').innerHTML = prev(); return; }
+        if (t.matches('[data-tpl]')) { sync(); const id = t.value; if (!id) { delete P.rule.sample; delete P.rule.sample_id; delete P.rule.sample_name; return draw(); }
+          const r = await window.DC.sb.from('nutrition_templates').select('name,data').eq('id', id).single(); const d = (r.data || {}).data || {}, L = (d.days && d.days[0] ? d.days[0].meals : d.meals) || [];
+          P.rule.sample = L.map(m => ({ n: m.n || m.name || 'Pasto', kcal: Math.round(+m.kcal || 0), p: Math.round(+m.p || 0), c: Math.round(+m.c || 0), f: Math.round(+m.f || 0) })); P.rule.sample_id = +id; P.rule.sample_name = (r.data || {}).name || ''; return draw(); } });
       o.addEventListener('click', async e => {
         const t = e.target;
         if (t.closest('[data-x]') || t === o) { o.remove(); return done(null); }
+        if (t.dataset.pmode) { sync(); if (t.dataset.pmode === 'meals') { P.rule.mode = 'meals'; delete P.rule.kcal_step; delete P.rule.meals; delete P.rule.foods; } else { delete P.rule.mode; delete P.rule.per_meal; delete P.rule.ov; if (P.rule.kcal_step == null) P.rule.kcal_step = 100; } return draw(); }
+        if (t.dataset.pv) { pv = Math.max(0, pv + +t.dataset.pv); o.querySelector('#pgPv').innerHTML = prev(); return; }
+        if (t.dataset.ovclr !== undefined) { delete P.rule.ov; o.querySelector('#pgPv').innerHTML = prev(); o.querySelector('#pgD').textContent = describe(kind, P.rule); return; }
+        if (t.dataset.qgo !== undefined) { sync(); const tot = n(o.querySelector('#pgQk').value); const on = [...o.querySelectorAll('[data-qm]:checked')].map(x => +x.dataset.qm); if (!tot || !on.length) return alert('Scrivi le kcal in tutto e spunta almeno un pasto');
+          const S = sample(), each = Math.round(tot / on.length / 5) * 5; P.rule.per_meal.forEach(x => { const i = S.findIndex(m => mKey(m.n) === mKey(x.n)); x.kcal = on.includes(i) ? each : 0; }); delete P.rule.ov; return draw(); }
         if (t.dataset.add !== undefined) { sync(); P.rule.steps.push({ w: (P.rule.steps.length ? +P.rule.steps[P.rule.steps.length - 1].w + 1 : 1), dose: '', timing: '' }); return draw(); }
         if (t.dataset.rm) { sync(); P.rule.steps.splice(+t.dataset.rm, 1); return draw(); }
         if (t.id === 'pgDel') { if (!confirm('Eliminare la progressione? Le schede già create non cambiano.')) return; try { await del(p.id); o.remove(); done({ deleted: true }); } catch (x) { alert(x.message || x); } return; }
