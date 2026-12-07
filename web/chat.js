@@ -511,6 +511,7 @@ window.mealEditor = (id, name) => planEditor(id, name);
 window.chatOpen = async id => { if (location.hash !== '#messaggi') location.hash = '#messaggi'; if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
+  if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)
   const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
   if (error) { alertBox(/meal_plans/.test(error.message) ? 'la tabella dei piani non è ancora attiva sul database.' : error.message); return; }
   let P = data ? JSON.parse(JSON.stringify(data.plan)) : PL_DEF();
