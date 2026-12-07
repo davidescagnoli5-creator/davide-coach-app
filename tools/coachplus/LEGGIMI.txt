@@ -1,0 +1,4 @@
+Strumenti per l'import da Coach Plus (eseguiti a mano nel browser del coach).
+- cp_dump.js: nella scheda di coachplus.app, salva i dati in IndexedDB 'cpdump' e riprende da dove si era fermato.
+- app_import.js: nella scheda dell'app col login del coach admin, window.CPX.run({dry:true}) poi window.CPX.run(); legge IndexedDB 'cpx' dell'app.
+Nessun dato dei clienti in questi file.
