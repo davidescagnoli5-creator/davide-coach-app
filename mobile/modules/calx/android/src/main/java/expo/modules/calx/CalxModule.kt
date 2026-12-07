@@ -1,6 +1,9 @@
 package expo.modules.calx
 
+import android.accounts.Account
+import android.content.ContentResolver
 import android.content.ContentUris
+import android.os.Bundle
 import android.content.ContentValues
 import android.provider.CalendarContract
 import expo.modules.kotlin.modules.Module
@@ -71,6 +74,25 @@ class CalxModule : Module() {
         arrayOf(accountName, accountType, CalendarContract.Colors.TYPE_EVENT.toString()), null
       )?.use { c -> while (c.moveToNext()) out.add(mapOf("key" to (c.getString(0) ?: ""), "color" to hex(c.getInt(1)))) }
       out
+    }
+
+    // chiede ad Android di sincronizzare subito i calendari Google (invio delle modifiche e ricezione di quelle fatte su Google)
+    AsyncFunction("sync") {
+      val accs = HashSet<Pair<String, String>>()
+      cr.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE), null, null, null)?.use { c ->
+        while (c.moveToNext()) { val n = c.getString(0); val t = c.getString(1); if (n != null && t != null && t != CalendarContract.ACCOUNT_TYPE_LOCAL) accs.add(Pair(n, t)) }
+      }
+      var n = 0
+      for ((name, type) in accs) {
+        try {
+          val b = Bundle()
+          b.putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+          b.putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+          ContentResolver.requestSync(Account(name, type), CalendarContract.AUTHORITY, b)
+          n++
+        } catch (e: Exception) {}
+      }
+      n
     }
 
     // colore del singolo evento: chiave della palette Google (si sincronizza) oppure "" per tornare al colore del calendario

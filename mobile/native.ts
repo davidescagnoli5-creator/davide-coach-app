@@ -66,6 +66,7 @@ export async function readEvents(ask: boolean, days = 60, back = 7) {
 }
 // evento personale creato o modificato dall'app: va nel calendario scelto, Google lo sincronizza da solo
 type Save = { id?: string; calId?: string; title: string; s: string; e: string; allDay?: boolean; loc?: string; notes?: string; inst?: string; alarm?: number; colorKey?: string; color?: string };
+export async function syncNow() { try { return { n: Calx ? await Calx.sync() : 0 }; } catch { return { n: 0 }; } }
 async function applyColor(id: string, x: Save) {
   if (!Calx || x.colorKey == null) return;
   try { await Calx.setColor(id, x.colorKey, x.colorKey ? (parseInt(String(x.color || '#000000').slice(1), 16) | 0xff000000) : 0); } catch {}
@@ -80,17 +81,26 @@ export async function saveEvent(x: Save) {
   if (!(await perm(true))) return { denied: true };
   const d: any = { title: x.title || 'Evento', startDate: new Date(x.s), endDate: new Date(x.e), allDay: !!x.allDay, location: x.loc || '', notes: x.notes || '', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome' };
   if (x.alarm != null) d.alarms = [{ relativeOffset: -x.alarm }];
-  if (x.id) { await Cal.updateEventAsync(x.id, d, x.inst ? { instanceStartDate: new Date(x.inst), futureEvents: false } as any : undefined); if (!x.inst) await applyColor(x.id, x); return { evId: x.id }; }
+  if (x.id) {
+    if (x.calId && !x.inst) { // spostamento in un altro calendario (es. da "My calendar" a Google): Android non lo permette, si ricrea e si cancella il vecchio
+      const old = await Cal.getEventAsync(x.id).catch(() => null);
+      if (old && String(old.calendarId) !== String(x.calId)) {
+        const nid = await Cal.createEventAsync(x.calId, { ...d, recurrenceRule: old.recurrenceRule || null, alarms: x.alarm != null ? d.alarms : old.alarms });
+        await applyColor(nid, x); await Cal.deleteEventAsync(x.id); syncNow(); return { evId: nid, moved: true };
+      }
+    }
+    await Cal.updateEventAsync(x.id, d, x.inst ? { instanceStartDate: new Date(x.inst), futureEvents: false } as any : undefined); if (!x.inst) await applyColor(x.id, x); syncNow(); return { evId: x.id };
+  }
   let cid = x.calId;
   if (!cid && Platform.OS === 'android' && Calx) cid = (await calxCals()).find(c => c.w)?.id;
   if (!cid) { const all = await Cal.getCalendarsAsync(Cal.EntityTypes.EVENT); const w = all.filter(c => c.allowsModifications && c.title !== NAME); cid = (w.find(c => (c.source as any)?.type === 'com.google') || w.find(c => (c as any).isPrimary) || w[0])?.id; }
   if (!cid) cid = await ourCalendar();
-  const id = await Cal.createEventAsync(cid, d); await applyColor(id, x);
+  const id = await Cal.createEventAsync(cid, d); await applyColor(id, x); syncNow();
   return { evId: id };
 }
 export async function deleteEvent(id: string, inst?: string) {
   if (!(await perm(true))) return { denied: true };
-  await Cal.deleteEventAsync(id, inst ? { instanceStartDate: new Date(inst), futureEvents: false } as any : undefined); return { ok: true };
+  await Cal.deleteEventAsync(id, inst ? { instanceStartDate: new Date(inst), futureEvents: false } as any : undefined); syncNow(); return { ok: true };
 }
 type Ev = { title: string; start: string; end: string; notes?: string; loc?: string; alarm?: number; weekly?: number[]; daily?: boolean; allDay?: boolean };
 const FREQ_DAYS = [Cal.DayOfTheWeek.Sunday, Cal.DayOfTheWeek.Monday, Cal.DayOfTheWeek.Tuesday, Cal.DayOfTheWeek.Wednesday, Cal.DayOfTheWeek.Thursday, Cal.DayOfTheWeek.Friday, Cal.DayOfTheWeek.Saturday];
