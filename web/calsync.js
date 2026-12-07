@@ -138,8 +138,8 @@
             <li><b>iPhone / iCloud</b>: app Calendario → (i) accanto al calendario → attiva "Calendario pubblico" → Condividi link → copia.</li>
             <li><b>Outlook</b>: Impostazioni → Calendario → Calendari condivisi → Pubblica un calendario → copia il link ICS.</li></ol></details></div>
       </div>${nat() ? '</details>' : ''}
-      ${isPro() ? '' : '<div class="cc" style="border:0;padding:0"><h3>Prossimi 7 giorni</h3><div id="csWk"><p class="note">Carico…</p></div></div>'}`;
-    if ($('csWk')) try { $('csWk').innerHTML = await weekHtml(); } catch (e) { $('csWk').innerHTML = ''; }
+      <div id="cvHost"></div>`;
+    if (window.CALVIEW) CALVIEW.mount($('cvHost'));
     markSlots();
   }
   async function markSlots() { // orari di prenotazione che si sovrappongono a un impegno personale
@@ -183,5 +183,5 @@
   addEventListener('dc-shop', () => natTick(true)); addEventListener('dc-appt', () => natTick(true));
   addEventListener('dc-auth', () => { setTimeout(() => natTick(true), 4000); FEED = null; EV = null; if (location.hash === '#agenda') { watch(); setTimeout(redraw, 300); } else if (dc().me) events(); });
   addEventListener('dc-cal', () => { const s = $('csSt'); if (s && (natOn() || FEED && FEED.import_url)) s.innerHTML = EVerr ? '⚠ ' + esc(EVerr) : `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${(EV || []).length} impegni nei prossimi 60 giorni`; markSlots(); });
-  window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow, natPush, sync: () => natTick(true) };
+  window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow, natPush, sync: () => natTick(true), native: () => natOn(), reload: () => events(true) };
 })();

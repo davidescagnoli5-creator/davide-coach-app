@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native';
 import * as FS from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Cal from 'expo-calendar/legacy';
+// colori dei calendari: expo non espone il colore del singolo evento, si usa quello del calendario (come Google)
 
 /* ---------- condivisione ---------- */
 export async function shareFile(data: string, name: string, mime: string, text?: string) {
@@ -34,15 +35,34 @@ async function ourCalendar(): Promise<string> {
 }
 async function ourIds(): Promise<string[]> { try { return JSON.parse(await FS.readAsStringAsync(MAP)); } catch { return []; } }
 // impegni personali: tutti i calendari del telefono tranne quello dell'app
-export async function readEvents(ask: boolean, days = 60) {
+export async function readEvents(ask: boolean, days = 60, back = 7) {
   if (!(await perm(ask))) return { denied: true, events: [] as any[] };
   const all = await Cal.getCalendarsAsync(Cal.EntityTypes.EVENT);
   const ids = all.filter(c => c.title !== NAME && (c as any).isVisible !== false).map(c => c.id);
-  const from = new Date(Date.now() - 7 * 864e5), to = new Date(Date.now() + days * 864e5);
+  const from = new Date(Date.now() - back * 864e5), to = new Date(Date.now() + days * 864e5);
   const mine = new Set(await ourIds()); // gli eventi scritti dall'app non sono impegni personali
   const ev = (ids.length ? await Cal.getEventsAsync(ids, from, to) : []).filter(e => !mine.has(e.id) && !mine.has((e as any).originalId || ''));
-  const cals = Object.fromEntries(all.map(c => [c.id, c.title]));
-  return { events: ev.filter(e => (e as any).status !== 'canceled').slice(0, 1500).map(e => ({ s: new Date(e.startDate as any).toISOString(), e: new Date(e.endDate as any).toISOString(), t: e.title || '(senza titolo)', loc: e.location || '', allDay: !!e.allDay, free: (e as any).availability === 'free', cal: cals[e.calendarId] || '' })), calendars: all.length };
+  const byId = Object.fromEntries(all.map(c => [c.id, c]));
+  return {
+    events: ev.filter(e => (e as any).status !== 'canceled').slice(0, 2500).map(e => ({ id: e.id, calId: e.calendarId, s: new Date(e.startDate as any).toISOString(), e: new Date(e.endDate as any).toISOString(), t: e.title || '(senza titolo)', loc: e.location || '', notes: e.notes || '', allDay: !!e.allDay, free: (e as any).availability === 'free', cal: byId[e.calendarId]?.title || '', color: byId[e.calendarId]?.color || '', rec: !!e.recurrenceRule })),
+    calendars: all.filter(c => c.title !== NAME && (c as any).isVisible !== false).map(c => ({ id: c.id, title: c.title, color: c.color, w: !!c.allowsModifications, acc: (c.source as any)?.name || '', primary: !!(c as any).isPrimary })),
+  };
+}
+// evento personale creato o modificato dall'app: va nel calendario scelto, Google lo sincronizza da solo
+type Save = { id?: string; calId?: string; title: string; s: string; e: string; allDay?: boolean; loc?: string; notes?: string; inst?: string; alarm?: number };
+export async function saveEvent(x: Save) {
+  if (!(await perm(true))) return { denied: true };
+  const d: any = { title: x.title || 'Evento', startDate: new Date(x.s), endDate: new Date(x.e), allDay: !!x.allDay, location: x.loc || '', notes: x.notes || '', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Rome' };
+  if (x.alarm != null) d.alarms = [{ relativeOffset: -x.alarm }];
+  if (x.id) { await Cal.updateEventAsync(x.id, d, x.inst ? { instanceStartDate: new Date(x.inst), futureEvents: false } as any : undefined); return { evId: x.id }; }
+  let cid = x.calId;
+  if (!cid) { const all = await Cal.getCalendarsAsync(Cal.EntityTypes.EVENT); const w = all.filter(c => c.allowsModifications && c.title !== NAME); cid = (w.find(c => (c as any).isPrimary) || w.find(c => (c.source as any)?.type === 'com.google') || w[0])?.id; }
+  if (!cid) cid = await ourCalendar();
+  return { evId: await Cal.createEventAsync(cid, d) };
+}
+export async function deleteEvent(id: string, inst?: string) {
+  if (!(await perm(true))) return { denied: true };
+  await Cal.deleteEventAsync(id, inst ? { instanceStartDate: new Date(inst), futureEvents: false } as any : undefined); return { ok: true };
 }
 type Ev = { title: string; start: string; end: string; notes?: string; loc?: string; alarm?: number; weekly?: number[]; daily?: boolean; allDay?: boolean };
 const FREQ_DAYS = [Cal.DayOfTheWeek.Sunday, Cal.DayOfTheWeek.Monday, Cal.DayOfTheWeek.Tuesday, Cal.DayOfTheWeek.Wednesday, Cal.DayOfTheWeek.Thursday, Cal.DayOfTheWeek.Friday, Cal.DayOfTheWeek.Saturday];
