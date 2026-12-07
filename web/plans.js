@@ -85,9 +85,12 @@
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
     o.addEventListener('click', e => { if (e.target.closest('[data-plx]') || (e.target === o && (!guard || confirm('Chiudere senza salvare?')))) o.remove(); }); return o;
   }
-  const foodsOf = m => Array.isArray(m && m.foods) ? m.foods : [];
+  // alimenti di un pasto; quelli importati da Coach Plus hanno solo { n, g } senza valori nutrizionali
+  const foodsOf = m => { if (!m || !Array.isArray(m.foods)) return []; m.foods.forEach(x => { if (!x.name && x.n) x.name = x.n; }); return m.foods; };
+  const hasVal = x => x && x.kcal != null && x.kcal !== '' && isFinite(+x.kcal);
+  const allVal = m => { const F = foodsOf(m); return F.length > 0 && F.every(hasVal); };
   const fTot = L => L.reduce((a, x) => { const k = (+x.g || 0) / 100; a.kcal += (+x.kcal || 0) * k; a.p += (+x.p || 0) * k; a.c += (+x.c || 0) * k; a.f += (+x.f || 0) * k; return a; }, { kcal: 0, p: 0, c: 0, f: 0 });
-  const fLine = x => { const k = (+x.g || 0) / 100; return `${R(x.kcal * k)} kcal · ${R1(x.p * k)} P · ${R1(x.c * k)} C · ${R1(x.f * k)} G`; };
+  const fLine = x => { if (!hasVal(x)) return 'valori da completare: tocca ⇄ e scegli il prodotto'; const k = (+x.g || 0) / 100; return `${R(x.kcal * k)} kcal · ${R1(x.p * k)} P · ${R1(x.c * k)} C · ${R1(x.f * k)} G`; };
 
   /* ---------- viste in sola lettura ---------- */
   function mealHtml(P) {
@@ -96,7 +99,7 @@
     if (P.mode === 'macros') return head + '<p class="note">Il cliente vede solo i totali del giorno e compone i pasti nel Diario.</p>';
     const meals = (P.meals || []).map(m => { const F = foodsOf(m);
       return `<div class="plM"><h4><span>${esc(m.t ? m.t + ' · ' : '')}${esc(m.n || 'Pasto')}</span><small>${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small></h4>
-        ${F.map(x => `<div class="plF">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${R(x.g)} g · ${fLine(x)}</small></div></div>`).join('')}
+        ${F.map(x => `<div class="plF">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${R(x.g)} g${hasVal(x) ? ' · ' + fLine(x) : ''}</small></div></div>`).join('')}
         ${m.note ? `<div class="plNt">${esc(m.note)}</div>` : ''}</div>`; }).join('');
     const wk = P.nweeks > 1 && Array.isArray(P.weeks) ? `<h3>Settimane</h3><div style="overflow:auto"><table class="plTb"><tr><th>Sett.</th><th>Kcal</th><th>P</th><th>C</th><th>G</th></tr>${P.weeks.map((w, k) => `<tr><td>${k + 1}${w.brk ? ' · pausa' : ''}</td><td>${R(w.kcal)}</td><td>${R(w.p)}</td><td>${R(w.c)}</td><td>${R(w.f)}</td></tr>`).join('')}</table></div>` : '';
     return head + (meals || '<p class="note">Nessun pasto.</p>') + wk;
@@ -195,12 +198,12 @@
   /* ---------- editor piano alimentare ---------- */
   const PL_DEF = () => ({ p: 160, c: 220, f: 70, meals: [{ n: 'Colazione', t: '07:30', kcal: 480, note: '' }, { n: 'Spuntino', t: '10:30', kcal: 220, note: '' }, { n: 'Pranzo', t: '13:00', kcal: 650, note: '' }, { n: 'Spuntino', t: '17:00', kcal: 250, note: '' }, { n: 'Cena', t: '20:30', kcal: 600, note: '' }] });
   function plSplit(P) { // i pasti senza alimenti si dividono i macro che restano, in proporzione alle kcal
-    const fixed = P.meals.filter(m => foodsOf(m).length), free = P.meals.filter(m => !foodsOf(m).length);
+    const fixed = P.meals.filter(allVal), free = P.meals.filter(m => !allVal(m));
     const used = fixed.reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 });
     const tot = free.reduce((a, m) => a + (+m.kcal || 0), 0) || free.length || 1;
     free.forEach(m => { const r = (+m.kcal || 1) / tot; m.p = Math.max(0, R((P.p - used.p) * r)); m.c = Math.max(0, R((P.c - used.c) * r)); m.f = Math.max(0, R((P.f - used.f) * r)); m.kcal = m.p * 4 + m.c * 4 + m.f * 9; });
   }
-  function mealFromFoods(m) { const F = foodsOf(m); if (!F.length) return; const t = fTot(F); m.kcal = R(t.kcal); m.p = R(t.p); m.c = R(t.c); m.f = R(t.f); m.fk = m.kcal; }
+  function mealFromFoods(m) { if (!allVal(m)) return; const F = foodsOf(m); const t = fTot(F); m.kcal = R(t.kcal); m.p = R(t.p); m.c = R(t.c); m.f = R(t.f); m.fk = m.kcal; }
   async function mealEditor(cid, cname, draft) {
     const { sb, me } = dc(); if (!sb || !me || !cid) return;
     const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
@@ -235,10 +238,10 @@
         ${P.mode === 'macros' ? '<p class="note">Il cliente vede solo i totali del giorno e compone i pasti da solo nel Diario: tu vedi cosa registra.</p>' : `
         ${P.meals.map((m, i) => { const F = foodsOf(m); return `<div class="plM">
           <div class="plMe"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n || '')}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}" placeholder="13:00"></label>
-            ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${F.length ? 'disabled title="Calcolato dagli alimenti"' : ''}></label>`).join('')}
+            ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${allVal(m) ? 'disabled title="Calcolato dagli alimenti"' : ''}></label>`).join('')}
             <button type="button" class="plX" data-a="del" data-i="${i}" aria-label="Togli pasto" title="Togli pasto">×</button></div>
           <div style="margin-top:6px">${foodsHtml(m, i)}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button>${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${F.length ? '' : '<span class="note" style="align-self:center">Senza alimenti: macro a mano o con "Ripartisci".</span>'}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button>${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${allVal(m) ? '' : `<span class="note" style="align-self:center">${F.length ? 'Alcuni alimenti non hanno i valori: macro del pasto a mano finché non li completi.' : 'Senza alimenti: macro a mano o con "Ripartisci".'}</span>`}</div>
           <textarea class="plMt" data-i="${i}" data-f="note" placeholder="Indicazioni o alternative (facoltativo), es. puoi sostituire il riso con 280 g di patate">${esc(m.note || '')}</textarea></div>`; }).join('')}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="chip" data-a="add">+ Pasto</button><button type="button" class="chip" data-a="split">Ripartisci i macro sui pasti senza alimenti</button><button type="button" class="chip" data-a="goal">Usa la somma dei pasti come obiettivo</button></div>`}
         <label style="display:block;font-size:12px;color:var(--mut);margin-top:10px">Nota generale per il cliente<textarea class="plMt" data-k="note" placeholder="Es. bevi almeno 2 litri d'acqua">${esc(P.note || '')}</textarea></label>
