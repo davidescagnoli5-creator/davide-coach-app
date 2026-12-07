@@ -28,6 +28,22 @@
 
   let FEED = null, EV = null, EVat = 0, EVerr = '', EVname = '', loading = null;
   const evKey = () => 'csEv:' + ((dc().me || {}).id || '');
+  /* app Android (build 9+): calendario del telefono letto e scritto direttamente, senza link */
+  const nat = () => !!(window.NATIVE && NATIVE.has('cal'));
+  const natKey = () => 'csNat:' + ((dc().me || {}).id || '');
+  const natOn = () => nat() && localStorage.getItem(natKey()) === '1';
+  let pushing = null;
+  async function natPush(force) { // eventi dell'app → calendario "App salute" del telefono, solo se cambiati
+    if (!natOn() || pushing) return pushing; const { me } = dc(); if (!me) return;
+    pushing = (async () => {
+      try { const f = await feedRow(); const r = await fetch(`/api/ical?t=${f.token}&f=native`); if (!r.ok) return; const L = (await r.json()).events || [];
+        const h = JSON.stringify(L).length + ':' + [...JSON.stringify(L)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7), k = 'csPush:' + me.id;
+        if (!force && localStorage.getItem(k) === h) return;
+        const res = await NATIVE.call('cal-push', { events: L }); if (res.denied) { EVerr = 'Permesso calendario negato: attivalo dalle impostazioni del telefono'; return; }
+        localStorage.setItem(k, h); localStorage.setItem(k + ':at', String(Date.now()));
+      } catch (e) {} finally { pushing = null; }
+    })(); return pushing;
+  }
   async function feedRow() {
     const { sb, me } = dc(); if (!sb || !me) return null; if (FEED && FEED.user_id === me.id) return FEED;
     let r = await sb.from('cal_feeds').select('*').eq('user_id', me.id).maybeSingle();
@@ -40,7 +56,9 @@
     if (!force && !EV) { try { const c = JSON.parse(localStorage.getItem(evKey()) || 'null'); if (c && Date.now() - c.at < 30 * 6e4) { EV = c.ev; EVat = c.at; EVname = c.name || ''; return EV; } } catch (e) {} }
     if (loading) return loading;
     loading = (async () => {
-      try { const f = await feedRow(); if (!f || !f.import_url) { EV = []; EVerr = ''; return EV; }
+      try {
+        if (natOn()) { const r = await NATIVE.call('cal-read', { ask: false, days: 60 }); EVerr = r.denied ? 'Permesso calendario negato: attivalo dalle impostazioni del telefono' : ''; EVname = 'calendario del telefono'; EV = r.events || []; EVat = Date.now(); try { localStorage.setItem(evKey(), JSON.stringify({ at: EVat, ev: EV, name: EVname })); } catch (e) {} return EV; }
+        const f = await feedRow(); if (!f || !f.import_url) { EV = []; EVerr = ''; return EV; }
         const s = (await sb.auth.getSession()).data.session; const r = await fetch('/api/ical?a=imp', { headers: { authorization: 'Bearer ' + (s ? s.access_token : '') } });
         const j = await r.json(); EVerr = j.error || ''; EVname = j.name || ''; EV = (j.events || []); EVat = Date.now();
         try { localStorage.setItem(evKey(), JSON.stringify({ at: EVat, ev: EV, name: EVname })); } catch (e) {}
@@ -63,7 +81,7 @@
     for (let k = 0; k < 2; k++) for (let t = new Date(k ? d0 : want); t < end; t = new Date(+t + 15 * 6e4)) if (t >= d0 && ok(t)) return hm(t);
     return null;
   }
-  const linked = () => !!(FEED && FEED.import_url);
+  const linked = () => natOn() || !!(FEED && FEED.import_url);
 
   /* ---------- interfaccia in Appuntamenti ---------- */
   const feedUrl = f => `${location.origin}/api/ical?t=${f.token}`;
@@ -80,26 +98,35 @@
     let box = $('csBox'); if (!box) { box = document.createElement('div'); box.id = 'csBox'; host.appendChild(box); }
     let f; try { f = await feedRow(); } catch (e) { box.innerHTML = `<p class="note">Calendario non disponibile: ${esc(e.message || e)}</p>`; return; }
     const url = feedUrl(f), web = url.replace(/^https?:/, 'webcal:'), o = f.opts || {};
-    box.innerHTML = `<h2>Il tuo calendario</h2>
-      <div class="cg">
-        <div class="cc"><h3>L'app nel tuo calendario</h3><small>${isPro() ? 'Gli appuntamenti con i clienti' : 'Appuntamenti con il coach, giorni della spesa e allenamenti fatti'} compaiono nel calendario che usi già, con i promemoria. Si aggiorna da solo.</small>
-          <div class="bt"><a class="p" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(web)}" target="_blank" rel="noopener">Google Calendar</a><a href="${esc(web)}">iPhone, iPad, Mac</a><a href="https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(url)}&name=${encodeURIComponent('App salute')}" target="_blank" rel="noopener">Outlook</a><button type="button" data-cs="copy">Copia link</button></div>
-          ${isPro() ? '' : `<div><b style="font-size:14px">Cosa mettere nel calendario</b>
+    const opts = isPro() ? '' : `<div><b style="font-size:14px">Cosa mettere nel calendario</b>
             <label class="o"><input type="checkbox" data-co="shop" ${o.shop !== false ? 'checked' : ''}> Giorni della spesa</label>
             <label class="o"><input type="checkbox" data-co="meals" ${o.meals ? 'checked' : ''}> Orari dei pasti del piano</label>
             <label class="o"><input type="checkbox" data-co="supps" ${o.supps ? 'checked' : ''}> Orari degli integratori</label>
-            <label class="o"><input type="checkbox" data-co="workouts" ${o.workouts !== false ? 'checked' : ''}> Allenamenti fatti</label></div>`}
+            <label class="o"><input type="checkbox" data-co="workouts" ${o.workouts !== false ? 'checked' : ''}> Allenamenti fatti</label></div>`;
+    const on = natOn(), pAt = +localStorage.getItem('csPush:' + me.id + ':at') || 0;
+    const natCard = nat() ? `<div class="cc" style="border-color:var(--blu)"><h3>Calendario del telefono</h3>${on
+      ? `<small id="csSt">${EVerr ? '⚠ ' + esc(EVerr) : `Collegato · ${(EV || []).length} impegni letti nei prossimi 60 giorni`}${pAt ? ' · aggiornato ' + new Date(pAt).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</small>
+         <small>${isPro() ? 'Gli appuntamenti con i clienti' : 'Appuntamenti, spesa e quello che scegli qui sotto'} sono nel calendario del telefono (il tuo Google Calendar, se l'account è sul telefono), con i promemoria. I tuoi impegni compaiono qui sotto${isPro() ? '' : ' e l\'app li usa per proporti l\'orario della spesa'}.</small>${opts}
+         <div class="bt"><button type="button" data-cs="nsync">Aggiorna ora</button><button type="button" data-cs="noff">Scollega</button></div>`
+      : `<small>Un tocco e basta: l'app legge i tuoi impegni e mette ${isPro() ? 'gli appuntamenti' : 'appuntamenti, spesa, pasti e integratori'} nel calendario del telefono, con i promemoria. Il telefono ti chiede solo il permesso.</small>
+         <div class="bt"><button type="button" data-cs="non" style="background:var(--blu);color:#fff;border-color:var(--blu)">Collega il calendario del telefono</button></div>`}</div>` : '';
+    const oldApp = !nat() && window.NATIVE && NATIVE.inApp() ? '<p class="note">Aggiorna l\'app all\'ultima versione: il calendario del telefono si collega con un tocco, senza link.</p>' : '';
+    box.innerHTML = `<h2>Il tuo calendario</h2>${oldApp}${natCard}${nat() ? '<details><summary>Altri modi: link per Google, Apple e Outlook</summary>' : ''}
+      <div class="cg">
+        <div class="cc"><h3>L'app nel tuo calendario</h3><small>${isPro() ? 'Gli appuntamenti con i clienti' : 'Appuntamenti con il coach, giorni della spesa e allenamenti fatti'} compaiono nel calendario che usi già, con i promemoria. Si aggiorna da solo.</small>
+          <div class="bt"><a class="p" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(web)}" target="_blank" rel="noopener">Google Calendar</a><a href="${esc(web)}">iPhone, iPad, Mac</a><a href="https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(url)}&name=${encodeURIComponent('App salute')}" target="_blank" rel="noopener">Outlook</a><button type="button" data-cs="copy">Copia link</button></div>
+          ${on ? '' : opts}
           <small>Il link è personale: chi lo ha vede ${isPro() ? 'i tuoi appuntamenti' : 'questi dati'}. Non condividerlo. Se pensi che sia finito in mani sbagliate, rigeneralo: quello vecchio smette di funzionare.</small>
           <div class="bt"><button type="button" data-cs="regen">Rigenera link</button></div></div>
         <div class="cc"><h3>Il tuo calendario nell'app</h3><small>Incolla l'indirizzo iCal privato del tuo calendario: vedi qui i tuoi impegni${isPro() ? '' : ', l\'app ti propone l\'orario libero per la spesa e ti segnala gli orari di prenotazione che si sovrappongono'}.</small>
           <input type="url" id="csUrl" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value="${esc(f.import_url || '')}" autocomplete="off">
           <div class="bt"><button type="button" data-cs="save" style="background:var(--blu);color:#fff;border-color:var(--blu)">${f.import_url ? 'Aggiorna' : 'Collega'}</button>${f.import_url ? '<button type="button" data-cs="sync">Ricarica impegni</button><button type="button" data-cs="off">Scollega</button>' : ''}</div>
-          <small id="csSt">${f.import_url ? (EVerr ? '⚠ ' + esc(EVerr) : EV ? `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${EV.length} impegni nei prossimi 60 giorni` : 'Leggo il calendario…') : ''}</small>
+          <small${on ? '' : ' id="csSt"'}>${f.import_url ? (EVerr ? '⚠ ' + esc(EVerr) : EV ? `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${EV.length} impegni nei prossimi 60 giorni` : 'Leggo il calendario…') : ''}</small>
           <details><summary>Dove trovo l'indirizzo iCal?</summary><ol>
             <li><b>Google Calendar</b> (da computer): Impostazioni → clicca il tuo calendario a sinistra → "Indirizzo segreto in formato iCal" → copia.</li>
             <li><b>iPhone / iCloud</b>: app Calendario → (i) accanto al calendario → attiva "Calendario pubblico" → Condividi link → copia.</li>
             <li><b>Outlook</b>: Impostazioni → Calendario → Calendari condivisi → Pubblica un calendario → copia il link ICS.</li></ol></details></div>
-      </div>
+      </div>${nat() ? '</details>' : ''}
       <div class="cc" style="border:0;padding:0"><h3>Prossimi 7 giorni</h3><div id="csWk"><p class="note">Carico…</p></div></div>`;
     try { $('csWk').innerHTML = await weekHtml(); } catch (e) { $('csWk').innerHTML = ''; }
     markSlots();
@@ -111,6 +138,14 @@
   }
   document.addEventListener('click', async e => {
     const b = e.target.closest('#csBox [data-cs]'); if (!b) return; const a = b.dataset.cs, { sb, me } = dc(); const f = FEED;
+    if (a === 'non') { b.disabled = true; b.textContent = 'Attendo il permesso…';
+      try { const r = await NATIVE.call('cal-read', { ask: true, days: 60 }); if (r.denied) { toast('Serve il permesso al calendario: riprova e tocca Consenti'); return redraw(); }
+        localStorage.setItem(natKey(), '1'); EV = null; localStorage.removeItem(evKey()); await events(true); await natPush(true);
+        toast(`Calendario collegato: ${(EV || []).length} impegni letti, appuntamenti e spesa nel tuo calendario`); } catch (er) { toast('Non collegato: ' + er.message); }
+      return redraw(); }
+    if (a === 'nsync') { b.disabled = true; await events(true); await natPush(true); toast('Calendario aggiornato'); return redraw(); }
+    if (a === 'noff') { if (!confirm('Tolgo dal telefono gli eventi dell\'app e smetto di leggere i tuoi impegni?')) return; try { await NATIVE.call('cal-push', { events: [] }); } catch (er) {}
+      localStorage.removeItem(natKey()); localStorage.removeItem('csPush:' + me.id); EV = null; localStorage.removeItem(evKey()); toast('Calendario del telefono scollegato'); return redraw(); }
     if (a === 'copy') { try { await navigator.clipboard.writeText(feedUrl(f)); toast('Link copiato'); } catch (er) { prompt('Copia il link', feedUrl(f)); } return; }
     if (a === 'regen') { if (!confirm('Il link vecchio smette di funzionare: dovrai aggiungere di nuovo il calendario. Procedo?')) return;
       const tok = [...crypto.getRandomValues(new Uint8Array(18))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -123,14 +158,18 @@
   });
   document.addEventListener('change', async e => { const c = e.target.closest('#csBox [data-co]'); if (!c) return; const { sb, me } = dc();
     const opts = Object.assign({}, FEED.opts || {}, { [c.dataset.co]: c.checked }); const r = await sb.from('cal_feeds').update({ opts }).eq('user_id', me.id).select().single();
-    if (r.error) return toast('Non salvato: ' + r.error.message); FEED = r.data; toast('Fatto: il calendario si aggiorna entro un\'ora'); });
+    if (r.error) return toast('Non salvato: ' + r.error.message); FEED = r.data; if (natOn()) { await natPush(true); toast('Fatto: calendario del telefono aggiornato'); } else toast('Fatto: il calendario si aggiorna entro un\'ora'); });
   const host = () => $('cp-agenda');
   function redraw() { const h = host(); if (h && location.hash === '#agenda' && dc().me) draw(h); }
   // la sezione Appuntamenti viene ridisegnata da coachpro.js: rimetto il riquadro in fondo quando sparisce
   let mo = null;
-  function watch() { const h = host(); if (!h || mo) return; mo = new MutationObserver(() => { if (location.hash !== '#agenda' || !dc().me) return; if (!$('csBox') && h.querySelector('h1')) draw(h); else markSlots(); }); mo.observe(h, { childList: true }); }
+  function watch() { const h = host(); if (!h || mo) return; mo = new MutationObserver(() => { if (location.hash !== '#agenda' || !dc().me) return; if (!$('csBox') && h.querySelector('h1')) draw(h); else markSlots(); clearTimeout(watch._p); watch._p = setTimeout(() => natTick(true), 3000); }); mo.observe(h, { childList: true }); }
   addEventListener('hashchange', () => { if (location.hash === '#agenda') { watch(); setTimeout(redraw, 80); } });
-  addEventListener('dc-auth', () => { FEED = null; EV = null; if (location.hash === '#agenda') { watch(); setTimeout(redraw, 300); } else if (dc().me) events(); });
-  addEventListener('dc-cal', () => { const s = $('csSt'); if (s && FEED && FEED.import_url) s.innerHTML = EVerr ? '⚠ ' + esc(EVerr) : `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${(EV || []).length} impegni nei prossimi 60 giorni`; markSlots(); });
-  window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow };
+  // app: rimette in pari il calendario del telefono all'avvio, quando torni nell'app e dopo una prenotazione
+  let lastP = 0; const natTick = force => { if (!natOn() || !dc().me) return; if (!force && Date.now() - lastP < 5 * 6e4) return; lastP = Date.now(); natPush(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { EV = null; natTick(); } });
+  addEventListener('dc-shop', () => natTick(true)); addEventListener('dc-appt', () => natTick(true));
+  addEventListener('dc-auth', () => { setTimeout(() => natTick(true), 4000); FEED = null; EV = null; if (location.hash === '#agenda') { watch(); setTimeout(redraw, 300); } else if (dc().me) events(); });
+  addEventListener('dc-cal', () => { const s = $('csSt'); if (s && (natOn() || FEED && FEED.import_url)) s.innerHTML = EVerr ? '⚠ ' + esc(EVerr) : `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${(EV || []).length} impegni nei prossimi 60 giorni`; markSlots(); });
+  window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow, natPush, sync: () => natTick(true) };
 })();

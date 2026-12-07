@@ -91,6 +91,12 @@
             "minSdkVersion": 26
           }
         }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Davide Coach legge i tuoi impegni e aggiunge appuntamenti e spesa al calendario."
+        }
       ]
     ]
   }

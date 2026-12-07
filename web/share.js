@@ -87,13 +87,13 @@
   function open(l, logs) {
     const O = { sty: 'cristallo', load: true, coach: true, me: false, img: null };
     const o = document.createElement('div'); o.className = 'shrO'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Condividi allenamento');
-    o.innerHTML = `<div class="shrB"><img alt="Anteprima della storia"><div class="c"><div><h2>Condividi l'allenamento</h2><p class="note" style="margin:0">Su telefono tocca Condividi e scegli Instagram → Storia (o WhatsApp, Facebook). Da computer scarichi l'immagine.</p></div>
+    o.innerHTML = `<div class="shrB"><img alt="Anteprima della storia"><div class="c"><div><h2>Condividi l'allenamento</h2><p class="note" style="margin:0">Tocca Condividi e scegli Instagram → Storia, WhatsApp, Facebook o salva nella galleria. Da computer scarichi l'immagine.</p></div>
       <div><b style="font-size:14px">Stile</b><div class="shrS">${[['cristallo', 'Cristallo'], ['notte', 'Notte'], ['bianco', 'Bianco'], ['foto', 'La mia foto']].map(([k, t]) => `<button type="button" data-st="${k}" class="${k === O.sty ? 'on' : ''}">${t}</button>`).join('')}</div>
         <input type="file" accept="image/*" id="shrImg" hidden></div>
       <label class="o"><input type="checkbox" data-op="load" checked> Mostra carichi e kg sollevati</label>
       <label class="o"><input type="checkbox" data-op="coach" checked> Mostra il mio coach e il suo link</label>
       <label class="o"><input type="checkbox" data-op="me"> Mostra il mio nome</label>
-      <div class="shrF"><button type="button" class="btn" data-a="share">Condividi</button><button type="button" class="btn ghost" data-a="dl">Scarica immagine</button><button type="button" class="chip" data-a="x">Chiudi</button></div></div></div>`;
+      <div class="shrF"><button type="button" class="btn" data-a="share">Condividi</button>${window.NATIVE && NATIVE.inApp() ? '' : '<button type="button" class="btn ghost" data-a="dl">Scarica immagine</button>'}<button type="button" class="chip" data-a="x">Chiudi</button></div></div></div>`;
     document.body.appendChild(o);
     let cv = null; const img = o.querySelector('img');
     const paint = async () => { cv = await render(l, logs, O); img.src = cv.toDataURL('image/jpeg', .9); };
@@ -106,7 +106,9 @@
       const st = e.target.closest('[data-st]'); if (st) { if (st.dataset.st === 'foto' && !O.img) return o.querySelector('#shrImg').click(); O.sty = st.dataset.st; o.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b === st)); return paint(); }
       const a = (e.target.closest('[data-a]') || {}).dataset?.a; if (!a) return;
       if (a === 'x') return o.remove();
-      if (!cv) return; const b = await blob(); const file = new File([b], fname, { type: 'image/jpeg' });
+      if (!cv) return;
+      if (window.NATIVE && NATIVE.inApp()) { const r = await NATIVE.shareImage(cv.toDataURL('image/jpeg', .92), fname, 'Condividi l\'allenamento').catch(er => { toast('Non condiviso: ' + er.message); return 'err'; }); if (r === 'native') { award(); toast('Scegli Instagram, WhatsApp o dove vuoi: +10 punti'); } return; }
+      const b = await blob(); const file = new File([b], fname, { type: 'image/jpeg' });
       if (a === 'share' && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Allenamento completato' }); award(); toast('Condiviso: +10 punti'); } catch (er) {} return; }
       const u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = fname; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
       award(); toast(a === 'share' ? 'Questo dispositivo non condivide direttamente: ho scaricato l\'immagine, caricala nella storia' : 'Immagine scaricata: +10 punti');

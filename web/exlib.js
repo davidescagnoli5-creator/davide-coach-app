@@ -361,5 +361,12 @@ function media(e) {
   return h;
 }
 
-window.EXLIB = { mount, pick, media, linkCard, loadCats, preview };
+/* immagine di copertina per i riquadri: prima anteprima video disponibile */
+function thumb(e) {
+  if (!e) return '';
+  for (const u of [e.video_url, ...(e.videos || [])]) { if (!u) continue; const y = ytId(u); if (y) return `https://i.ytimg.com/vi/${y}/mqdefault.jpg`; const d = drId(u); if (d) return `https://drive.google.com/thumbnail?id=${d}&sz=w400`; }
+  const l = (e.links || []).find(l => l && l.image); return l ? l.image : '';
+}
+
+window.EXLIB = { mount, pick, media, linkCard, loadCats, preview, thumb };
 })();

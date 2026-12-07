@@ -108,7 +108,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
   box.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || !S) return; const [a, x, y] = b.dataset.a.split(':'); const { sb } = dc();
     if (a === 'save') { if (await save()) draw(); return; }
     if (a === 'copy') { try { await navigator.clipboard.writeText(pubUrl()); toast('Link copiato'); } catch (er) { prompt('Copia il link', pubUrl()); } return; }
-    if (a === 'share') { try { if (navigator.share) await navigator.share({ title: S.data.title || 'La mia vetrina', url: pubUrl() }); else { await navigator.clipboard.writeText(pubUrl()); toast('Link copiato'); } } catch (er) {} return; }
+    if (a === 'share') { try { if (window.NATIVE) await NATIVE.shareText({ title: S.data.title || 'La mia vetrina', url: pubUrl() }); else if (navigator.share) await navigator.share({ title: S.data.title || 'La mia vetrina', url: pubUrl() }); else { await navigator.clipboard.writeText(pubUrl()); toast('Link copiato'); } } catch (er) {} return; }
     if (a === 'add') { S.data[x].push(x === 'services' ? { n: '', price: '', d: '' } : x === 'results' ? { img: '', t: '' } : { n: '', t: '' }); draw(); return later(); }
     if (a === 'rm') { S.data[x].splice(+y, 1); draw(); return later(); }
     if (a === 'seen') { const r = await sb.from('showcase_leads').update({ seen: true }).eq('id', +x); if (r.error) return toast(r.error.message); LEADS.find(l => l.id === +x).seen = true; return draw(); }

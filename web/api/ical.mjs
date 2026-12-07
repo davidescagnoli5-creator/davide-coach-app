@@ -102,6 +102,23 @@ function parseIcs(text, from, to) {
 function okUrl(u) { try { const x = new URL(u.replace(/^webcals?:\/\//i, 'https://')); if (x.protocol !== 'https:') return null; const h = x.hostname;
   if (/^(localhost|.*\.local|.*\.internal)$/i.test(h) || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':') || h.startsWith('[')) return null; return x.toString(); } catch (e) { return null; } }
 
+/* stessi eventi del feed, nel formato del calendario del telefono (app Android: expo-calendar) */
+function toNative(text) {
+  const un = v => v.replace(/\\n/g, '\n').replace(/\\([,;\\])/g, '$1');
+  const out = []; let cur = null, inA = false;
+  for (const l of unfold(text).split('\n')) {
+    if (l === 'BEGIN:VEVENT') { cur = {}; continue; } if (!cur) continue;
+    if (l === 'BEGIN:VALARM') { inA = true; continue; } if (l === 'END:VALARM') { inA = false; continue; }
+    if (l === 'END:VEVENT') { if (cur.s) out.push({ title: cur.t || 'Evento', start: new Date(cur.s.ms).toISOString(), end: new Date((cur.e || cur.s).ms).toISOString(), notes: cur.d || '', loc: cur.loc || '', alarm: cur.al, weekly: cur.wk, daily: cur.dl || undefined, allDay: !!cur.s.allDay }); cur = null; continue; }
+    const p = prop(l); if (!p) continue;
+    if (inA) { const m = p.name === 'TRIGGER' && p.val.match(/^-PT(\d+)M$/); if (m) cur.al = +m[1]; continue; }
+    if (p.name === 'DTSTART') cur.s = parseDT(p); else if (p.name === 'DTEND') cur.e = parseDT(p);
+    else if (p.name === 'SUMMARY') cur.t = un(p.val); else if (p.name === 'DESCRIPTION') cur.d = un(p.val); else if (p.name === 'LOCATION') cur.loc = un(p.val);
+    else if (p.name === 'RRULE') { const r = Object.fromEntries(p.val.split(';').map(x => x.split('='))); if (r.FREQ === 'DAILY') cur.dl = true; else if (r.FREQ === 'WEEKLY' && r.BYDAY) cur.wk = r.BYDAY.split(',').map(d => BYDAY.indexOf(d)).filter(i => i >= 0); }
+  }
+  return out;
+}
+
 export default async function handler(req, res) {
   const q = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams);
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'app-salute-davide.vercel.app';
@@ -125,8 +142,9 @@ export default async function handler(req, res) {
     if (!/^[a-f0-9]{20,80}$/.test(t)) return res.status(404).send('Calendario non trovato');
     const r = await fetch(`${SB}/rest/v1/rpc/cal_feed`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_token: t }) });
     const F = r.ok ? await r.json() : null; if (!F) return res.status(404).send('Calendario non trovato o link rigenerato');
+    if (q.f === 'native') { res.setHeader('cache-control', 'private, no-store'); return res.status(200).json({ events: toNative(feed(F, host)) }); }
     res.setHeader('content-type', 'text/calendar; charset=utf-8'); res.setHeader('cache-control', 'public, max-age=900'); res.setHeader('content-disposition', 'inline; filename="app-salute.ics"');
     return res.status(200).send(feed(F, host));
   } catch (e) { return res.status(500).json({ error: String(e.message || e) }); }
 }
-export { parseIcs, feed };
+export { parseIcs, feed, toNative };
