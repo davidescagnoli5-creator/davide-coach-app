@@ -103,6 +103,24 @@
   const allVal = m => { const F = foodsOf(m); return F.length > 0 && F.every(hasVal); };
   const fTot = L => L.reduce((a, x) => { const v = fVal(x); a.kcal += v.kcal; a.p += v.p; a.c += v.c; a.f += v.f; return a; }, { kcal: 0, p: 0, c: 0, f: 0 });
   const fLine = x => { if (!hasVal(x)) return 'valori da completare: tocca ⇄ e scegli il prodotto'; const v = fVal(x); return `${R(v.kcal)} kcal · ${R1(v.p)} P · ${R1(v.c)} C · ${R1(v.f)} G`; };
+  // varianti equivalenti: stessa quantità di kcal (o del nutriente scelto dal coach), grammi arrotondati a 0 o 5, pezzi a mezzo
+  const REFS = [['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi'], ['fiber', 'fibre'], ['ca', 'calcio'], ['fe', 'ferro'], ['mg', 'magnesio'], ['k', 'potassio'], ['zn', 'zinco'], ['vitc', 'vitamina C'], ['vitd', 'vitamina D'], ['b12', 'vitamina B12'], ['omega3', 'omega 3']];
+  const MAC = ['kcal', 'p', 'c', 'f'];
+  const per1 = (x, ref) => { if (MAC.includes(ref)) return isU(x) ? +x[ref + '_u'] : +x[ref]; const v = (x.micro || {})[ref] != null ? x.micro[ref] : x[ref]; return v == null || v === '' ? NaN : +v; };
+  const refVal = (x, ref) => { if (MAC.includes(ref)) return hasVal(x) ? fVal(x)[ref] : NaN; const pv = per1(x, ref); return isFinite(pv) ? (isU(x) ? pv * (+x.q || 0) : pv * (+x.g || 0) / 100) : NaN; };
+  const r5 = g => Math.max(5, Math.round(g / 5) * 5), rQ = q => Math.max(.5, Math.round(q * 2) / 2);
+  function eqAlt(base, y, ref) {
+    const v = refVal(base, ref), pv = per1(y, ref);
+    if (!(v > 0) || !(pv > 0)) return ref !== 'kcal' ? eqAlt(base, y, 'kcal') : false;
+    if (isU(y)) y.q = rQ(v / pv); else y.g = r5(v / pv * 100); return true;
+  }
+  function scaleOpt(o, m, ref) { // l'opzione del pasto si adegua all'opzione A sul riferimento scelto
+    const sum = L => L.reduce((a, x) => a + (refVal(x, ref) || 0), 0), A = foodsOf(m), B = foodsOf(o);
+    const okR = A.length && B.length && A.every(x => isFinite(refVal(x, ref))) && B.every(x => isFinite(refVal(x, ref)));
+    if (!okR) return ref !== 'kcal' ? scaleOpt(o, m, 'kcal') : false;
+    const ta = sum(A), tb = sum(B); if (!(ta > 0) || !(tb > 0)) return false; const f = ta / tb;
+    B.forEach(x => { if (isU(x)) x.q = rQ((+x.q || 0) * f); else x.g = r5((+x.g || 0) * f); }); optTot(o); return true;
+  }
   const optTot = o => { if (!allVal(o)) return o; const t = fTot(foodsOf(o)); o.kcal = R(t.kcal); o.p = R(t.p); o.c = R(t.c); o.f = R(t.f); o.fk = o.kcal; return o; };
 
   /* ---------- viste in sola lettura ---------- */
@@ -234,6 +252,8 @@
     const syncDay = () => { if (!P.days) return; const d = P.days[dIx]; d.meals = P.meals; d.p = P.p; d.c = P.c; d.f = P.f; d.kcal = P.p * 4 + P.c * 4 + P.f * 9; };
     const loadDay = k => { dIx = k; const d = P.days[k]; P.meals = d.meals; P.p = +d.p || 0; P.c = +d.c || 0; P.f = +d.f || 0; act = {}; };
     const cur = i => { const m = P.meals[i], k = act[i] || 0; return k && m.opts && m.opts[k - 1] ? m.opts[k - 1] : m; };
+    const ref = () => P.altRef || 'kcal', refName = () => (REFS.find(r => r[0] === ref()) || REFS[0])[1];
+    const reAll = () => (P.days ? P.days.map(d => d.meals) : [P.meals]).forEach(L => (L || []).forEach(m => { const each = o => foodsOf(o).forEach(x => (x.alts || []).forEach(y => eqAlt(x, y, ref()))); each(m); (m.opts || []).forEach(op => { each(op); scaleOpt(op, m, ref()); }); }));
     const LET = k => 'ABCDEFGH'[k] || String(k + 1), unit = x => isU(x) ? esc(x.u) : /^ml$/i.test(x.u || '') ? 'ml' : 'g';
     if (window.PROG) { try { await PROG.load(); } catch (x) {} }
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
@@ -261,12 +281,13 @@
           ${P.mode === 'macros' ? '' : `<div class="plStk"><p class="note" style="margin:0 0 4px">Somma dei pasti rispetto all'obiettivo</p><div id="plBar">${totBar()}</div></div>`}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="chip" data-a="mode" data-m="meals" style="${P.mode !== 'macros' ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">Piano con i pasti</button><button type="button" class="chip" data-a="mode" data-m="macros" style="${P.mode === 'macros' ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">Solo i macro del giorno</button>
           <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-o="show_kcal" ${P.show_kcal !== false ? 'checked' : ''} style="width:auto;min-height:0"> vede le kcal</label><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-o="show_macros" ${P.show_macros !== false ? 'checked' : ''} style="width:auto;min-height:0"> vede i grammi dei macro</label></div>
+        ${P.mode === 'macros' ? '' : `<label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;margin:4px 0 6px">Varianti e opzioni equivalenti per<select data-ref style="width:auto;min-height:34px">${REFS.map(r => `<option value="${r[0]}" ${ref() === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select><span class="note">quantità arrotondate a 0 o 5 g, si ricalcolano quando cambi l'alimento principale</span></label>`}
         ${P.mode === 'macros' ? '<p class="note">Il cliente vede solo i totali del giorno e compone i pasti da solo nel Diario: tu vedi cosa registra.</p>' : `
         ${P.meals.map((m, i) => { const F = foodsOf(m); return `<div class="plM">
           <div class="plMe"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n || '')}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}" placeholder="13:00"></label>
             ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${allVal(m) ? 'disabled title="Calcolato dagli alimenti"' : ''}></label>`).join('')}
             <button type="button" class="plX" data-a="del" data-i="${i}" aria-label="Togli pasto" title="Togli pasto">×</button></div>
-          ${(m.opts || []).length ? `<div class="plOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-a="opt" data-i="${i}" data-k="${k}" class="${(act[i] || 0) === k ? 'on' : ''}">Opzione ${LET(k)}${k && o.n ? ' · ' + esc(o.n) : ''}</button>`).join('')}<button type="button" data-a="oadd" data-i="${i}">+ Opzione</button></div>${act[i] ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><input data-on="${i}" value="${esc(cur(i).n || '')}" placeholder="Nome dell'opzione, es. Colazione salata" style="max-width:260px;min-height:34px"><small class="note" data-ot="${i}">${allVal(cur(i)) ? `${R(cur(i).kcal)} kcal · P ${R(cur(i).p)} · C ${R(cur(i).c)} · G ${R(cur(i).f)} (opzione A: ${R(m.kcal)} kcal)` : ''}</small><button type="button" class="chip" data-a="odel" data-i="${i}">Togli opzione</button></div>` : ''}` : ''}
+          ${(m.opts || []).length ? `<div class="plOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-a="opt" data-i="${i}" data-k="${k}" class="${(act[i] || 0) === k ? 'on' : ''}">Opzione ${LET(k)}${k && o.n ? ' · ' + esc(o.n) : ''}</button>`).join('')}<button type="button" data-a="oadd" data-i="${i}">+ Opzione</button></div>${act[i] ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><input data-on="${i}" value="${esc(cur(i).n || '')}" placeholder="Nome dell'opzione, es. Colazione salata" style="max-width:260px;min-height:34px"><small class="note" data-ot="${i}">${allVal(cur(i)) ? `${R(cur(i).kcal)} kcal · P ${R(cur(i).p)} · C ${R(cur(i).c)} · G ${R(cur(i).f)} (opzione A: ${R(m.kcal)} kcal)` : ''}</small><button type="button" class="chip" data-a="ofit" data-i="${i}">Adegua all'opzione A</button><button type="button" class="chip" data-a="odel" data-i="${i}">Togli opzione</button></div>` : ''}` : ''}
           <div style="margin-top:6px">${foodsHtml(cur(i), i)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button>${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${(m.opts || []).length ? '' : `<button type="button" class="chip" data-a="oadd" data-i="${i}">+ Opzione alternativa del pasto</button>`}${allVal(m) ? '' : `<span class="note" style="align-self:center">${F.length ? 'Alcuni alimenti non hanno i valori: macro del pasto a mano finché non li completi.' : 'Senza alimenti: macro a mano o con "Ripartisci".'}</span>`}</div>
           <textarea class="plMt" data-i="${i}" data-f="note" placeholder="Indicazioni (facoltativo), es. verdura libera">${esc(cur(i).note || '')}</textarea></div>`; }).join('')}
@@ -284,6 +305,8 @@
       if (t.dataset.ag) { const [i, j, k] = t.dataset.ag.split(':').map(Number), y = foodsOf(cur(i))[j].alts[k], v = +String(t.value).replace(',', '.') || 0; if (isU(y)) y.q = v; else y.g = v; const l = bx.querySelector(`[data-al="${i}:${j}:${k}"]`); if (l && hasVal(y)) l.textContent = fLine(y); return; }
       if (t.dataset.fg) { const [i, j] = t.dataset.fg.split(':').map(Number), m = P.meals[i], o = cur(i), x = foodsOf(o)[j], v = +String(t.value).replace(',', '.') || 0; if (isU(x)) x.q = v; else x.g = v; mealFromFoods(m);
         const l = bx.querySelector(`[data-fl="${i}:${j}"]`); if (l) l.textContent = fLine(x);
+        (x.alts || []).forEach((y, k) => { eqAlt(x, y, ref()); const n = bx.querySelector(`[data-ag="${i}:${j}:${k}"]`); if (n) n.value = isU(y) ? y.q : R(y.g); const yl = bx.querySelector(`[data-al="${i}:${j}:${k}"]`); if (yl && hasVal(y)) yl.textContent = fLine(y); });
+        if (o === m) (m.opts || []).forEach(op => scaleOpt(op, m, ref()));
         if (o !== m) { optTot(o); const ot = bx.querySelector(`[data-ot="${i}"]`); if (ot && allVal(o)) ot.textContent = `${R(o.kcal)} kcal · P ${R(o.p)} · C ${R(o.c)} · G ${R(o.f)} (opzione A: ${R(m.kcal)} kcal)`; return; }
         ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); if (n) n.value = R(m[q]); }); return paintTot(); }
       if (t.dataset.f === 'note' && t.dataset.i != null) { cur(+t.dataset.i).note = t.value; return; }
@@ -292,6 +315,7 @@
       if (t.dataset.k) { P[t.dataset.k] = num(t.value); const kc = t.closest('.plG').querySelector('[disabled]'); if (kc) kc.value = P.p * 4 + P.c * 4 + P.f * 9; paintTot(); }
     });
     bx.addEventListener('change', async e => { const t = e.target;
+      if (t.dataset.ref != null && t.matches('select')) { if (t.value === 'kcal') delete P.altRef; else P.altRef = t.value; reAll(); draw(); return toast('Varianti e opzioni ricalcolate per ' + refName()); }
       if (t.dataset.k && !['name', 'note'].includes(t.dataset.k)) { recalc(true); return draw(); }
       if (t.dataset.o) { P[t.dataset.o] = t.checked; return; }
       if (t.dataset.w) { if (t.dataset.w === 'n') { P.nweeks = Math.max(1, Math.min(52, num(t.value) || 1)); recalc(true); } else if (t.dataset.w === 'start') P.start = t.value; else { if (t.value === 'new') { const d = await PROG.editor('meal', null); P.prog = d && d.id ? d.id : ''; } else P.prog = t.value; recalc(); } return draw(); }
@@ -299,19 +323,21 @@
     });
     const pickFood = (i, j, alt) => { if (!window.FOODS || !FOODS.pick) return toast('Ricerca alimenti non disponibile');
       const m = P.meals[i], o = cur(i); FOODS.pick(alt ? 'Variante di ' + (foodsOf(o)[j] || {}).name : m.n || 'Pasto', x => { const it = { name: x.name, brand: x.brand || '', img: x.img || '', code: x.code || x.barcode || null, g: R(x.g) || 100, kcal: R1(x.kcal), p: R1(x.p), c: R1(x.c), f: R1(x.f) };
-        if (x.id && x.kind) it.cf = x.id; o.foods = foodsOf(o);
-        if (alt) { const base = o.foods[j], eq = hasVal(base) && +it.kcal > 0; if (eq) it.g = Math.max(5, Math.round(fVal(base).kcal / it.kcal * 100 / 5) * 5); (base.alts = base.alts || []).push(it); draw(); return toast(`Variante: ${it.name} ${it.g} g${eq ? ', stesse kcal di ' + base.name : ''}`); }
-        if (j != null) { const old = o.foods[j]; if (old && old.alts) it.alts = old.alts; o.foods[j] = it; } else o.foods.push(it); mealFromFoods(m); if (o !== m) optTot(o); draw(); toast((j != null ? 'Sostituito con ' : 'Aggiunto: ') + x.name); }); };
+        if (x.micro && Object.keys(x.micro).length) it.micro = x.micro; if (x.id && x.kind) it.cf = x.id; o.foods = foodsOf(o);
+        if (alt) { const base = o.foods[j], eq = eqAlt(base, it, ref()); (base.alts = base.alts || []).push(it); draw(); return toast(`Variante: ${it.name} ${qty(it)}${eq ? ', equivalente per ' + refName() + ' a ' + base.name : ''}`); }
+        if (j != null) { const old = o.foods[j]; if (old && old.alts) { it.alts = old.alts; it.alts.forEach(y => eqAlt(it, y, ref())); } o.foods[j] = it; } else o.foods.push(it); mealFromFoods(m);
+        if (o !== m) { optTot(o); if (scaleOpt(o, m, ref())) toast('Opzione adeguata all\'opzione A per ' + refName()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); draw(); toast((j != null ? 'Sostituito con ' : 'Aggiunto: ') + x.name); }); };
     bx.addEventListener('click', async e => {
       const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, i = +b.dataset.i;
       if (a === 'close') { if (confirm('Chiudere senza salvare?')) o.remove(); return; }
       if (a === 'fadd') return pickFood(i);
       if (a === 'fsw') return pickFood(i, +b.dataset.j);
-      if (a === 'fdel') { const o = cur(i); o.foods.splice(+b.dataset.j, 1); if (!o.foods.length && o === P.meals[i]) delete o.foods; mealFromFoods(P.meals[i]); if (o !== P.meals[i]) optTot(o); return draw(); }
+      if (a === 'fdel') { const o = cur(i), m = P.meals[i]; o.foods.splice(+b.dataset.j, 1); if (!o.foods.length && o === m) delete o.foods; mealFromFoods(m); if (o !== m) { optTot(o); scaleOpt(o, m, ref()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); return draw(); }
       if (a === 'falt') return pickFood(i, +b.dataset.j, true);
       if (a === 'adel') { const x = foodsOf(cur(i))[+b.dataset.j]; x.alts.splice(+b.dataset.k, 1); if (!x.alts.length) delete x.alts; return draw(); }
       if (a === 'opt') { act[i] = +b.dataset.k; return draw(); }
       if (a === 'oadd') { const m = P.meals[i]; m.opts = m.opts || []; m.opts.push(optTot({ n: '', foods: clone(foodsOf(m)), note: '' })); act[i] = m.opts.length; draw(); return toast('Opzione ' + LET(act[i]) + ': parte dagli alimenti dell\'opzione A, cambiali come vuoi'); }
+      if (a === 'ofit') { const ok = scaleOpt(cur(i), P.meals[i], ref()); draw(); return toast(ok ? 'Quantità adeguate all\'opzione A per ' + refName() : 'Servono i valori di tutti gli alimenti per adeguare l\'opzione'); }
       if (a === 'odel') { const m = P.meals[i]; if (!confirm('Togliere questa opzione del pasto?')) return; m.opts.splice((act[i] || 1) - 1, 1); if (!m.opts.length) delete m.opts; act[i] = 0; return draw(); }
       if (a === 'day') { syncDay(); loadDay(+b.dataset.k); return draw(); }
       if (a === 'dadd') { if (!P.days) { P.days = [{ n: 'Allenamento', meals: P.meals, p: P.p, c: P.c, f: P.f }]; dIx = 0; } syncDay(); const c = clone(P.days[dIx]); c.n = P.days.length === 1 ? 'Riposo' : 'Giornata ' + (P.days.length + 1); P.days.push(c); loadDay(P.days.length - 1); draw(); return toast('Giornata aggiunta: parte da una copia, cambia nome, macro e pasti'); }
@@ -451,6 +477,8 @@
             <label class="full">Quando<input data-k="${k}" data-f="timing" value="${esc(i.timing || '')}" placeholder="ogni giorno, con un pasto"></label><label class="full">Perché (lo legge il cliente)<input data-k="${k}" data-f="why" value="${esc(i.why || '')}"></label>
             <label class="full">Link del prodotto<input data-k="${k}" data-f="link" value="${esc(i.link || '')}" placeholder="https://…"></label>
             <div class="full lk">${i.link ? `<a class="chip" href="${esc(i.link)}" target="_blank" rel="noopener">Apri il prodotto</a>` : `<a class="chip" href="${esc(findUrl(i.name, i.brand))}" target="_blank" rel="noopener">Trova il link${i.brand ? ' su ' + esc(i.brand) : ''}</a><span class="note">poi incollalo qui sopra</span>`}<button type="button" class="chip" data-sw="${k}">Cambia prodotto</button></div>
+            <label class="full">Foto del prodotto <span class="note">(link dell'immagine dal sito: tasto destro sulla foto → copia indirizzo immagine)</span><input data-k="${k}" data-f="img" value="${esc(i.img || '')}" placeholder="https://…jpg" inputmode="url"></label>
+            <div class="full"><label class="chip" style="cursor:pointer;display:inline-flex">📷 Carica una foto<input type="file" accept="image/*" data-upi="${k}" hidden></label></div>
             <label class="full">Variante (gusto, formato…)<input data-k="${k}" data-f="variant" value="${esc(i.variant || '')}" placeholder="Es. cioccolato, 1 kg"></label>
             <div class="full">${(i.alts || []).map((y, j) => `<div class="plA" style="padding-left:0">${img(y.img, '💊')}<span class="g">oppure <b>${esc(y.name)}</b>${y.brand ? ' · ' + esc(y.brand) : ''}${y.dose ? ' · ' + esc(y.dose) : ''}${y.link ? ` · <a href="${esc(y.link)}" target="_blank" rel="noopener">link</a>` : ''}</span><button type="button" data-ad="${k}:${j}" aria-label="Togli alternativa">×</button></div>`).join('')}<button type="button" class="plAb" style="padding-left:0" data-al="${k}">+ Prodotto alternativo (il cliente può scegliere)</button></div>
             ${window.PROG ? `<label class="full">Progressione nelle settimane<select data-pk="${k}">${opts(i.prog)}</select></label>` : ''}</div>
@@ -477,7 +505,11 @@
       if (t.dataset.pk) { sync(); const i = P.items[+t.dataset.pk]; if (t.value === 'new') { const d = await PROG.editor('supp', null); i.prog = d && d.id ? d.id : ''; } else i.prog = t.value; i.weeks = null; suppRecalc(P); return draw(); }
       if (t.dataset.c) { const [r, k] = t.dataset.c.split(':').map(Number); P.items[r].weeks[k] = Object.assign({}, P.items[r].weeks[k], { dose: t.value, man: true }); return; }
       if (t.dataset.f === 'link') { sync(); const i = P.items[+t.dataset.k]; if (/^https?:\/\//.test(i.link)) { if (!i.brand) { const h = BRANDS.find(b => i.link.includes(b[1].split('/')[0])); if (h) i.brand = h[0]; } i.img = ''; imgQ.delete(i.link); fillImg(i, draw); } return draw(); }
-      if (t.dataset.f === 'brand' || t.dataset.f === 'name') { sync(); return draw(); }
+      if (t.dataset.f === 'brand' || t.dataset.f === 'name' || t.dataset.f === 'img') { sync(); return draw(); }
+      if (t.dataset.upi != null && t.files && t.files[0]) { sync(); const it = P.items[+t.dataset.upi], fl = t.files[0]; if (fl.size > 8e6) return toast('Foto troppo grande (max 8 MB)');
+        const { sb, me } = dc(), ext = (fl.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg', path = `${me.id}/supp/${Date.now()}.${ext}`;
+        toast('Carico la foto…'); const up = await sb.storage.from('showcase').upload(path, fl, { contentType: fl.type || 'image/jpeg', upsert: false });
+        if (up.error) return toast('Foto non caricata: ' + up.error.message); it.img = sb.storage.from('showcase').getPublicUrl(path).data.publicUrl; draw(); return toast('Foto caricata'); }
       if (t.id === 'spW' || t.id === 'spS') { sync(); draw(); }
     });
     bx.addEventListener('click', async e => {
