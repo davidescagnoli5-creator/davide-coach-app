@@ -45,8 +45,8 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento'];
-  const PRO = ['dashboard', 'segnali', 'agenda', 'clienti', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'coach', 'abbonamento'];
+  const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'idee'];
+  const PRO = ['dashboard', 'segnali', 'agenda', 'clienti', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'coach', 'abbonamento', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti' };
   const PRO_ONLY = ['dashboard', 'clienti', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni'];

@@ -56,6 +56,12 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'form_assign') return { to: [r.client_id], title: 'Nuovo questionario dal coach', body: cut(r.title), url: '/#anamnesi', tag: 'form-' + r.id };
   if (t === 'workout_logs') { const c = await prof(r.client_id); return { to: [r.pro_id], title: `${c?.name || 'Un cliente'} ha completato un allenamento`, body: cut(r.name || ''), url: '/#allenamento', tag: 'wl-' + r.id }; }
   if (t === 'workouts') return { to: [r.client_id], title: 'Nuova scheda di allenamento', body: cut(r.name), url: '/#allenamento', tag: 'wk-' + r.id };
+  if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
+    const K: any = { idea: 'Proposta', feature: 'Nuova funzione', bug: 'Errore' }, ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', done: 'fatta', rejected: 'non prevista' };
+    if (op === 'INSERT') { const C = await cfg(); if (!C.admin_id || C.admin_id === r.user_id) return null; const u = await prof(r.user_id);
+      return { to: [C.admin_id], title: `${K[r.kind] || 'Segnalazione'} da ${u?.name || 'un utente'}${r.role === 'pro' ? ' (coach)' : ''}`, body: cut(r.title + (r.body ? ': ' + r.body : '')), url: '/#idee', tag: 'fb-' + r.id }; }
+    return { to: [r.user_id], title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: cut(r.reply || r.title), url: '/#idee', tag: 'fb-' + r.id };
+  }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], title: `Il coach ti ha dato +${r.pts} punti`, body: cut(String(r.ref || '').split('|')[1] || ''), url: '/#mappa', tag: 'pt-' + r.id };
   return null;
 }
@@ -141,7 +147,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id;
     if (!t || id == null) return J({ ok: false, error: 'evento vuoto' }, 400);
-    if (!['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points'].includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
+    if (!['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback'].includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     const { data: row } = await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
     const key = `${t}:${id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}`;

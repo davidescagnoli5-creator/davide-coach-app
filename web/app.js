@@ -6,6 +6,7 @@ document.head.insertAdjacentHTML('beforeend','<style>'+".tlhd{display:flex;justi
 const I={
 dashboard:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
 piani:'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+idee:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
 abbonamento:'<rect x="3" y="6" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M7 15h4" fill="none" stroke="currentColor" stroke-width="2"/>',
 bacheca:'<path d="M4 4h16v13H4zM8 21h8M12 17v4M7 8h10M7 12h6" fill="none" stroke="currentColor" stroke-width="2"/>',
 community:'<circle cx="7" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 19c.8-3 2.8-5 5-5s4.2 2 5 5c.8-3 2.8-5 5-5s4.2 2 5 5" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -21,7 +22,7 @@ messaggi:'<path d="M3 6h18v11H8l-5 4zM7 10h10M7 13h6" fill="none" stroke="curren
 coach:'<path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2"/>',
 dispositivi:'<rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l2 2" stroke="currentColor" stroke-width="2" fill="none"/>',
 clienti:'<circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-4 4-6 7-6s6 2 7 6M16 4a3.5 3.5 0 010 7M18 14c2 1 3.5 3 4 6" fill="none" stroke="currentColor" stroke-width="2"/>'};
-const N={oggi:'Oggi',messaggi:'Messaggi',bacheca:'Bacheca',community:'Community',anamnesi:'Questionari',mappa:'Mappa strategica',allenamento:'Allenamento',nutrizione:'Nutrizione',integrazione:'Integrazione',progressi:'Progressi',checkin:'Check-in',coach:'Coach AI',dispositivi:'Dispositivi',clienti:'Clienti',dashboard:'Dashboard',piani:'Piani',abbonamento:'Abbonamento'};
+const N={oggi:'Oggi',messaggi:'Messaggi',bacheca:'Bacheca',community:'Community',anamnesi:'Questionari',mappa:'Mappa strategica',allenamento:'Allenamento',nutrizione:'Nutrizione',integrazione:'Integrazione',progressi:'Progressi',checkin:'Check-in',coach:'Coach AI',dispositivi:'Dispositivi',clienti:'Clienti',dashboard:'Dashboard',piani:'Piani',abbonamento:'Abbonamento',idee:'Idee e segnalazioni'};
 const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 const keys=Object.keys(N);
 const S=(()=>{try{return JSON.parse(localStorage.getItem('appsalute')||'{}')}catch(e){return{}}})();
@@ -31,7 +32,7 @@ const $=id=>document.getElementById(id);
 const DEF=null;
 
 $('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a><div class="who">Marco R. · piano Ricomposizione</div>`;
-$('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
+$('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
 
 function route(){const k=keys.includes(location.hash.slice(1))?location.hash.slice(1):'oggi';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));
