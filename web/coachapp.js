@@ -87,9 +87,6 @@
 
   /* ---------------- dati del coach ---------------- */
   let D = null, loading = null, noBg = false, mustFetch = false;
-  // dei piani alimentari qui servono solo i totali: si scaricano quelli (pochi KB) invece dei piani interi (MB)
-  const MEAL_SEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,' + Array.from({ length: 14 }, (_, i) => `m${i}:plan->meals->${i}->n`).join(',');
-  const mealSum = r => { let n = 0; while (n < 14 && r['m' + n] != null) n++; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, meals: { length: n } } }; };
   /* Disegno immediato: se ci sono dati (in memoria o salvati dall'ultima visita) la sezione si vede subito
      e i dati nuovi arrivano in sottofondo; si ridisegna solo se qualcosa è cambiato. "Carico…" solo al primissimo avvio. */
   async function prime(box, again, fresh = true) {
@@ -105,13 +102,16 @@
     if (D && !force) return D; if (loading) return loading;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
     loading = (async () => {
+      // Solo i campi del riepilogo: i piani interi (giornate, opzioni, varianti) pesano MB e li apre l'editor.
+      const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
+      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, meals: new Array(n).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name')),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false })),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
         q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks').eq('pro_id', me.id)),
-        q(sb.from('meal_plans').select(MEAL_SEL).eq('pro_id', me.id)),
+        q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r => r && r.map(mpRow)),
         q(sb.from('supp_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
         q(sb.from('map_notes').select('id,client_id,kind,status,seen_by_pro,created_at').eq('pro_id', me.id).eq('status', 'open')),
         q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
@@ -120,7 +120,7 @@
         q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
       ]);
       if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
-      D = { cl: cl || [], msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: (meals || []).map(mealSum), supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
+      D = { cl: cl || [], msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
       loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;
