@@ -1,13 +1,18 @@
 // Alimenti da Open Food Facts (gratis, dati aperti): ?code=<barcode> oppure ?q=<nome>. Valori per 100 g.
 const UA = 'DavideCoachApp/1.0 (app salute; contatto via sito)';
 const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? Math.round(n * 10) / 10 : null; };
+// micronutrienti per 100 g, nelle unità usate dall'app (g, mg, µg)
+const MICRO = [['fiber', 'fiber_100g', 1], ['sugar', 'sugars_100g', 1], ['satfat', 'saturated-fat_100g', 1], ['salt', 'salt_100g', 1], ['sodium', 'sodium_100g', 1000],
+  ['chol', 'cholesterol_100g', 1000], ['ca', 'calcium_100g', 1000], ['fe', 'iron_100g', 1000], ['k', 'potassium_100g', 1000], ['mg', 'magnesium_100g', 1000], ['zn', 'zinc_100g', 1000],
+  ['vitc', 'vitamin-c_100g', 1000], ['vitd', 'vitamin-d_100g', 1e6], ['b12', 'vitamin-b12_100g', 1e6], ['vita', 'vitamin-a_100g', 1e6], ['omega3', 'omega-3-fat_100g', 1]];
+function micro(n) { const o = {}; MICRO.forEach(([k, f, m]) => { const v = parseFloat(n[f]); if (Number.isFinite(v)) o[k] = Math.round(v * m * 100) / 100; }); return o; }
 function norm(p) {
   const n = p.nutriments || {};
   let kcal = num(n['energy-kcal_100g']); if (kcal == null && n.energy_100g != null) kcal = num(n.energy_100g / 4.184);
   return {
     code: p.code || p._id || '', name: (p.product_name_it || p.product_name || p.generic_name_it || p.generic_name || '').trim(),
     brand: String(p.brands || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim(), kcal, p: num(n.proteins_100g), c: num(n.carbohydrates_100g), f: num(n.fat_100g),
-    fiber: num(n.fiber_100g), sugar: num(n.sugars_100g), salt: num(n.salt_100g),
+    fiber: num(n.fiber_100g), sugar: num(n.sugars_100g), salt: num(n.salt_100g), micro: micro(n),
     serving: num(p.serving_quantity), img: p.image_front_small_url || p.image_small_url || ''
   };
 }

@@ -164,11 +164,11 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <nav class="side" id="side"></nav>
 <main>
 
-<section class="view" id="v-oggi">
+<section class="view" id="v-oggi" data-lay="oggi" data-lay-l="Pagina">
   <span class="demo" id="oDemo">Prototipo: dati di esempio. Collega Oura, Whoop o una bilancia in Dispositivi</span>
   <h1 id="oH">Buongiorno Marco, oggi recupero buono</h1>
   <p class="sub">Sabato 5 dicembre. Il piano di oggi è Spinta A + 2.450 kcal.</p>
-  <div class="hero">
+  <div class="hero" data-sec="hero" data-sec-l="Avatar e dati del giorno">
     <div class="stage" id="stage">
       <div class="cvb" id="cvb"><canvas id="av" aria-label="Avatar 3D ruotabile del corpo"></canvas><div class="gbox" id="gbox" hidden><img id="gimg" alt="Avatar generato con Gemini"></div>
       <div class="sttop"><span class="demo dk" id="avTag">Mockup: avatar stilizzato</span><span class="demo dk" id="gAng" hidden></span></div></div>
@@ -179,15 +179,15 @@ table.cl td.n{text-align:right;white-space:nowrap}
         <div class="stph"><label class="btn ghost lt" for="ph">Carica la tua foto</label><input type="file" id="ph" accept="image/*" hidden><img id="phI" alt="" hidden></div>
         </div><p id="phN" class="stn">Trascina per ruotare. Le proporzioni seguono peso e massa grassa della bilancia.</p></div>
     </div>
-    <div>
-      <div class="ring" id="ring"></div>
-      <div class="kpis" id="kpis" style="margin-top:14px"></div>
+    <div data-lay="oggiK" data-lay-l="Dati del giorno">
+      <div class="ring" id="ring" data-sec="ring" data-sec-l="Anelli"></div>
+      <div class="kpis" id="kpis" style="margin-top:14px" data-sec="kpis" data-sec-l="Valori del giorno"></div>
       <p class="src" id="oSrc" style="margin-top:10px">Fonti di esempio: Oura (sonno, HRV), Whoop (strain), Apple Watch (passi), bilancia Withings (peso).</p>
     </div>
   </div>
-  <div class="grid">
-    <div class="c s7"><h2>Da fare oggi</h2><div id="todo"></div></div>
-    <div class="c ice s5"><h2>Nota del coach</h2>
+  <div class="grid" data-sec="grid" data-sec-l="Da fare e nota del coach" data-lay="oggiG" data-lay-l="Riquadri">
+    <div class="c s7" data-sec="todo" data-sec-l="Da fare oggi"><h2>Da fare oggi</h2><div id="todo"></div></div>
+    <div class="c ice s5" data-sec="nota" data-sec-l="Nota del coach"><h2>Nota del coach</h2>
       <p style="margin:0 0 10px">HRV sopra la tua media da 4 giorni: oggi spingi sulla panca, prova 82,5 kg per 3 serie da 6. Se la terza serie scende sotto RPE 9, settimana prossima si sale.</p>
       <a class="btn" href="#coach" style="display:inline-block;text-decoration:none">Chiedi al coach AI</a></div>
   </div>
@@ -312,7 +312,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 </section>
 
 <section class="view" id="v-dashboard">
-  <div id="caDash"><h1>Dashboard</h1><p class="sub">Entra come professionista per vedere la tua dashboard.</p></div>
+  <div id="caDash" data-lay="dash" data-lay-l="Dashboard"><h1>Dashboard</h1><p class="sub">Entra come professionista per vedere la tua dashboard.</p></div>
 </section>
 
 <section class="view" id="v-piani">
@@ -332,6 +332,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="/wav.js"></script>
 <script src="/prog.js"></script>
+<script src="/hypno.js"></script>
 <script src="/app.js"></script>
 <script src="/supabase.js"></script>
 <script src="/account.js"></script>
@@ -351,5 +352,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <script src="/morning.js"></script>
 <script src="/push.js"></script>
 <script src="/coachapp.js"></script>
+<script src="/layout.js"></script>
+<script src="/back.js"></script>
 </body>
 </html>

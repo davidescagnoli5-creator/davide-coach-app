@@ -14,7 +14,7 @@
 #mnCard .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#mnCard .ac button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:13px}
 #mnCoachAv{position:absolute;right:10px;bottom:62px;z-index:3}`;
   document.head.appendChild(st);
-  const card = document.createElement('div'); card.id = 'mnCard'; card.className = 'c ice'; card.hidden = true;
+  const card = document.createElement('div'); card.id = 'mnCard'; card.className = 'c ice'; card.dataset.sec = 'morning'; card.dataset.secL = 'Messaggio del mattino'; card.hidden = true;
   const sub = view.querySelector('.sub'); (sub || $('oH')).after(card);
 
   let coach = null, me = null, prof = null, busy = false;

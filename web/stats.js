@@ -1,76 +1,205 @@
-/* Statistiche settimanali e mensili (Progressi): alimentazione dal Diario, composizione corporea, sonno/recupero e attività
-   dai dispositivi (window.HDAYS di app.js). Media del periodo, confronto con il periodo prima, barre giorno per giorno. */
+/* Statistiche (Progressi, scheda cliente del coach, Nutrizione → Diario).
+   Categorie in alto (o tutte di seguito), grafici a barre interattivi: due dita per allargare/stringere il periodo (7 giorni → 1 anno),
+   trascina per scorrere nel tempo, tocca una barra per il valore. Su computer: ctrl + rotella, oppure i bottoni.
+   Fonti: dispositivi (HDAYS del telefono; il coach legge health_days), Diario (food_diary, con micronutrienti), allenamenti (workout_logs). */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const box = $('stBox'); if (!box) return;
   const dc = () => window.DC || {};
   const isPro = () => ((dc().prof || {}).role === 'pro');
   const iso = d => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
+  const addD = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); };
   const nf = (v, d = 0) => v == null || !isFinite(v) ? '–' : (+v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
   const hm = v => v == null ? '–' : `${Math.floor(v / 60)} h ${String(Math.round(v % 60)).padStart(2, '0')}`;
-  const G = [
-    ['Alimentazione (Diario)', [['kcal', 'Kcal', v => nf(v)], ['p', 'Proteine', v => nf(v) + ' g'], ['c', 'Carboidrati', v => nf(v) + ' g'], ['f', 'Grassi', v => nf(v) + ' g']], 'food'],
-    ['Composizione corporea', [['weight', 'Peso', v => nf(v, 1) + ' kg', 1], ['fat', 'Massa grassa', v => nf(v, 1) + ' %', 1], ['lean', 'Massa magra', v => nf(v, 1) + ' kg'], ['muscle', 'Muscolo', v => nf(v, 1) + ' kg'], ['water', 'Acqua', v => nf(v, 1)], ['visceral', 'Grasso viscerale', v => nf(v)]]],
-    ['Sonno e recupero', [['sleepMin', 'Sonno', hm], ['sleepScore', 'Punteggio sonno', v => nf(v)], ['readiness', 'Readiness', v => nf(v)], ['recovery', 'Recovery', v => nf(v) + '%'], ['hrv', 'HRV', v => nf(v) + ' ms'], ['rhr', 'FC a riposo', v => nf(v) + ' bpm', 1], ['spo2', 'SpO2', v => nf(v, 1) + ' %'], ['resp', 'Respirazione', v => nf(v, 1)]]],
-    ['Attività', [['steps', 'Passi', v => nf(v)], ['activeKcal', 'Kcal attive', v => nf(v)], ['totalKcal', 'Kcal totali', v => nf(v)], ['strain', 'Strain', v => nf(v, 1)]]]];
-  let per = localStorage.getItem('stPer') || 'w', off = 0, food = {}, who = null, clients = [];
+  const u = (d, s) => v => nf(v, d) + s;
+  const MIC = () => (window.MICRO || []);
 
-  const range = () => { const now = new Date(); let a, b;
-    if (per === 'w') { const mo = new Date(now); mo.setDate(now.getDate() - ((now.getDay() + 6) % 7) + off * 7); a = mo; b = new Date(mo); b.setDate(mo.getDate() + 6); }
-    else { a = new Date(now.getFullYear(), now.getMonth() + off, 1); b = new Date(now.getFullYear(), now.getMonth() + off + 1, 0); }
-    return [iso(a), iso(b)]; };
-  const prevRange = () => { off--; const r = range(); off++; return r; };
-  const days = (a, b) => { const L = []; for (let d = new Date(a + 'T12:00'); iso(d) <= b; d.setDate(d.getDate() + 1)) L.push(iso(d)); return L; };
+  const CATS = [['sonno', 'Sonno'], ['cuore', 'Cuore e recupero'], ['attivita', 'Attività'], ['corpo', 'Corpo'], ['alim', 'Alimentazione'], ['allen', 'Allenamento']];
+  // [chiave, nome, categoria, formato, fonte h/f/t, somma?, più basso è meglio?]
+  const M = [
+    ['sleepMin', 'Sonno', 'sonno', hm, 'h'], ['remMin', 'REM', 'sonno', hm, 'h'], ['deepMin', 'Profondo', 'sonno', hm, 'h'], ['lightMin', 'Leggero', 'sonno', hm, 'h'],
+    ['awakeMin', 'Veglia', 'sonno', u(0, ' min'), 'h', 0, 1], ['inBedMin', 'Tempo a letto', 'sonno', hm, 'h'], ['sleepEff', 'Efficienza', 'sonno', u(0, ' %'), 'h'],
+    ['sleepScore', 'Punteggio sonno', 'sonno', u(0, ''), 'h'], ['sleepHrLow', 'FC minima notte', 'sonno', u(0, ' bpm'), 'h', 0, 1],
+    ['readiness', 'Readiness', 'cuore', u(0, ''), 'h'], ['recovery', 'Recovery', 'cuore', u(0, ' %'), 'h'], ['hrv', 'HRV', 'cuore', u(0, ' ms'), 'h'], ['rhr', 'FC a riposo', 'cuore', u(0, ' bpm'), 'h', 0, 1],
+    ['spo2', 'SpO2', 'cuore', u(1, ' %'), 'h'], ['resp', 'Respirazione', 'cuore', u(1, ' atti/min'), 'h'], ['skinTemp', 'Temperatura cutanea', 'cuore', v => (v >= 0 ? '+' : '−') + nf(Math.abs(v), 2) + ' °C', 'h'], ['vo2max', 'VO2max', 'cuore', u(1, ''), 'h'],
+    ['steps', 'Passi', 'attivita', u(0, ''), 'h'], ['activeKcal', 'Kcal attive', 'attivita', u(0, ''), 'h'], ['totalKcal', 'Kcal totali', 'attivita', u(0, ''), 'h'], ['distKm', 'Distanza', 'attivita', u(1, ' km'), 'h'],
+    ['exMin', 'Minuti di allenamento', 'attivita', u(0, ' min'), 'h'], ['strain', 'Strain', 'attivita', u(1, ''), 'h'], ['floors', 'Piani saliti', 'attivita', u(0, ''), 'h'],
+    ['weight', 'Peso', 'corpo', u(1, ' kg'), 'h', 0, 1], ['fat', 'Massa grassa', 'corpo', u(1, ' %'), 'h', 0, 1], ['lean', 'Massa magra', 'corpo', u(1, ' kg'), 'h'], ['muscle', 'Muscolo', 'corpo', u(1, ' kg'), 'h'],
+    ['water', 'Acqua', 'corpo', u(1, ''), 'h'], ['visceral', 'Grasso viscerale', 'corpo', u(0, ''), 'h', 0, 1], ['bmr', 'Metabolismo basale', 'corpo', u(0, ' kcal'), 'h'],
+    ['kcal', 'Kcal', 'alim', u(0, ''), 'f'], ['p', 'Proteine', 'alim', u(0, ' g'), 'f'], ['c', 'Carboidrati', 'alim', u(0, ' g'), 'f'], ['f', 'Grassi', 'alim', u(0, ' g'), 'f'], ['@micro', 'Micronutriente', 'alim', null, 'f'],
+    ['sessions', 'Allenamenti', 'allen', u(0, ''), 't', 1], ['sets', 'Serie completate', 'allen', u(0, ''), 't', 1], ['volume', 'Volume (kg × ripetizioni)', 'allen', u(0, ' kg'), 't', 1], ['@ex', 'Massimale stimato', 'allen', u(1, ' kg'), 't']
+  ];
+  const ZOOM = [7, 14, 30, 90, 180, 365];
 
-  async function loadFood(a, b) {
-    const d = dc(), uid = isPro() ? who : (d.me && d.prof && d.prof.role === 'client' ? d.me.id : null); const out = {};
-    const put = r => { const o = out[r.day] = out[r.day] || { kcal: 0, p: 0, c: 0, f: 0 }; o.kcal += +r.kcal || 0; o.p += +r.p || 0; o.c += +r.c || 0; o.f += +r.f || 0; };
-    if (uid && d.sb) { const r = await d.sb.from('food_diary').select('day,kcal,p,c,f').eq('client_id', uid).gte('day', a).lte('day', b).limit(5000); if (!r.error) { (r.data || []).forEach(put); return out; } }
-    if (!isPro()) days(a, b).forEach(k => { try { (JSON.parse(localStorage.getItem('diary:' + k) || '[]')).forEach(r => put(Object.assign({ day: k }, r))); } catch (e) {} });
-    return out;
+  /* ---------- dati (condivisi tra le viste) ---------- */
+  const cache = {};
+  const hdLocal = () => { const m = {}; (window.HDAYS ? window.HDAYS() : []).forEach(x => { m[x.day] = x; }); return m; };
+  async function data(uid, force) {
+    const key = uid || 'local', c = cache[key]; if (c && !force && Date.now() - c.at < 60e3) return c;
+    const d = dc(), from = addD(iso(new Date()), -400), out = { at: Date.now(), H: {}, F: {}, T: {}, EX: {}, exN: {}, plan: null };
+    const jobs = [];
+    if (uid && d.sb) {
+      if (isPro()) jobs.push(d.sb.from('health_days').select('day,data').eq('client_id', uid).gte('day', from).limit(1000).then(r => { (r.data || []).forEach(x => out.H[x.day] = x.data || {}); out.hErr = r.error && r.error.message; }));
+      jobs.push(d.sb.from('food_diary').select('day,kcal,p,c,f,data').eq('client_id', uid).gte('day', from).limit(20000).then(r => { if (r.error) { out.fErr = r.error.message; return; } (r.data || []).forEach(x => putF(out.F, x)); }));
+      jobs.push(d.sb.from('workout_logs').select('done_at,name,data').eq('client_id', uid).gte('done_at', from).limit(2000).then(r => { (r.data || []).forEach(l => putT(out, l)); }));
+      if (isPro()) jobs.push(d.sb.from('meal_plans').select('plan').eq('client_id', uid).maybeSingle().then(r => { const P = r.data && r.data.plan; out.plan = P && window.NUTRI ? window.NUTRI.eff(P) : P; }));
+    }
+    await Promise.all(jobs.map(j => Promise.resolve(j).catch(() => {})));
+    if (!isPro()) {
+      out.H = hdLocal(); out.plan = window.NUTRI && window.NUTRI.plan();
+      if (!uid || out.fErr) for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!/^diary:\d{4}-/.test(k)) continue; try { JSON.parse(localStorage.getItem(k)).forEach(r => putF(out.F, Object.assign({ day: k.slice(6) }, r))); } catch (e) {} }
+    }
+    Object.values(out.H).forEach(o => { if (o.weight && o.fat && o.lean == null) o.lean = Math.round(o.weight * (1 - o.fat / 100) * 10) / 10; });
+    return cache[key] = out;
   }
-  const hd = () => { const L = isPro() ? [] : (window.HDAYS ? window.HDAYS() : []); const m = {}; L.forEach(x => { const o = Object.assign({}, x); if (o.weight && o.fat) o.lean = o.weight * (1 - o.fat / 100); m[x.day] = o; }); return m; };
+  function putF(F, r) { const o = F[r.day] = F[r.day] || { kcal: 0, p: 0, c: 0, f: 0, micro: {} }; ['kcal', 'p', 'c', 'f'].forEach(k => o[k] += +r[k] || 0);
+    const m = r.data && r.data.micro; if (m) Object.keys(m).forEach(k => o.micro[k] = (o.micro[k] || 0) + (+m[k] || 0)); }
+  function putT(out, l) { const day = iso(new Date(l.done_at)), o = out.T[day] = out.T[day] || { sessions: 0, sets: 0, volume: 0 }; o.sessions++;
+    (l.data || []).forEach(x => { const nm = x.name || 'Esercizio'; (x.sets || []).filter(s => s.done).forEach(s => { o.sets++; const kg = parseFloat(String(s.load ?? '').replace(',', '.')), rp = parseInt(s.reps, 10);
+      if (kg > 0 && rp > 0) { o.volume += kg * rp; const e = rp === 1 ? kg : kg * (1 + rp / 30); const E = out.EX[nm] = out.EX[nm] || {}; E[day] = Math.max(E[day] || 0, Math.round(e * 10) / 10); out.exN[nm] = (out.exN[nm] || 0) + 1; } }); }); }
+  addEventListener('dc-diary', () => Object.keys(cache).forEach(k => cache[k].at = 0));
 
-  function stat(map, keys, k) { const v = keys.map(d => map[d] && map[d][k]).filter(x => x != null && isFinite(x)); return v.length ? { avg: v.reduce((a, b) => a + +b, 0) / v.length, n: v.length, min: Math.min(...v), max: Math.max(...v) } : null; }
-  async function draw() {
-    const [a, b] = range(), [pa, pb] = prevRange(), K = days(a, b), PK = days(pa, pb);
-    const [F, PF] = await Promise.all([loadFood(a, b), loadFood(pa, pb)]); const H = hd();
-    const src = g => g === 'food' ? [F, PF] : [H, H];
-    const lab = per === 'w' ? `${new Date(a + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(b + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}` : new Date(a + 'T12:00').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
-    const plan = !isPro() && window.NUTRI && window.NUTRI.plan();
-    const tiles = G.map(([gn, ms, kind]) => { const [M, PM] = src(kind);
-      const t = ms.map(([k, l, f, lowGood]) => { const s = stat(M, K, k); if (!s) return ''; const ps = stat(PM, PK, k);
-        const dl = ps ? s.avg - ps.avg : null, tiny = dl != null && Math.abs(dl) < Math.abs(s.avg) * .005, good = dl == null || tiny ? '' : ((dl < 0) === !!lowGood ? 'up' : 'dn');
-        const dtx = dl == null ? '' : tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : nf(Math.abs(dl), Math.abs(dl) < 10 ? 1 : 0));
-        const target = kind === 'food' && plan ? plan[k] : null; const vals = K.map(d => M[d] && M[d][k]).filter(v => v != null), mx = Math.max(...vals, target || 0) || 1, lo = kind === 'food' ? 0 : Math.min(...vals) * .9, sc = v => Math.max(4, (v - lo) / ((mx - lo) || 1) * 100);
-        const bars = K.map(d => { const v = M[d] && M[d][k]; return `<i title="${d}: ${v == null ? '–' : esc(f(v))}" style="height:${v == null ? 0 : sc(v)}%"></i>`; }).join('');
-        return `<div class="stT"><small>${l}</small><b>${esc(f(s.avg))}</b>${dl != null ? `<em class="${good}">${dtx} vs ${per === 'w' ? 'sett.' : 'mese'} prima</em>` : ''}
-          <div class="stB">${target ? `<span class="tg" style="bottom:${sc(target)}%"></span>` : ''}${bars}</div><small>media su ${s.n} ${s.n === 1 ? 'giorno' : 'giorni'}${target ? ` · obiettivo ${nf(target)}` : ''} · min ${esc(f(s.min))} · max ${esc(f(s.max))}</small></div>`; }).join('');
-      return t ? `<h3>${gn}</h3><div class="stG">${t}</div>` : ''; }).join('');
-    box.innerHTML = `<div class="stH"><h2 style="margin:0">Statistiche</h2><div class="stS"><button type="button" data-p="w" class="${per === 'w' ? 'on' : ''}">Settimana</button><button type="button" data-p="m" class="${per === 'm' ? 'on' : ''}">Mese</button></div></div>
-      ${isPro() ? `<select id="stWho" style="max-width:320px;margin:8px 0"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>${esc(c.name || 'cliente')}</option>`).join('')}</select><p class="note" style="margin:0">Per i clienti vedi i dati del Diario. Bilancia e dispositivi restano sul telefono del cliente.</p>` : ''}
-      <div class="stN"><button type="button" data-o="-1" aria-label="Periodo prima">‹</button><b>${esc(lab)}</b><button type="button" data-o="1" aria-label="Periodo dopo" ${off >= 0 ? 'disabled' : ''}>›</button></div>
-      ${tiles || '<p class="note">Nessun dato in questo periodo. Il Diario, la bilancia e i dispositivi collegati riempiono questa pagina da soli.</p>'}`;
+  /* ---------- una vista statistiche ---------- */
+  function Stats(o) {
+    const S = { cat: localStorage.getItem('stCat' + o.key) || (o.cats ? o.cats[0] : 'all'), N: +localStorage.getItem('stN' + o.key) || 30, end: 0, sel: null, micro: localStorage.getItem('stMicro') || 'fiber', ex: null, D: null };
+    let host = null, uidOf = o.uid;
+    const cats = () => o.cats ? CATS.filter(c => o.cats.includes(c[0])) : CATS;
+    const span = () => { const last = addD(iso(new Date()), -S.end), wk = S.N > 62, first = addD(last, -S.N + 1); const B = [];
+      if (!wk) for (let k = first; k <= last; k = addD(k, 1)) B.push({ a: k, b: k, days: [k] });
+      else { let a = first; const wd = (new Date(a + 'T12:00').getDay() + 6) % 7; a = addD(a, -wd); for (; a <= last; a = addD(a, 7)) { const days = []; for (let i = 0; i < 7; i++) { const k = addD(a, i); if (k >= first && k <= last) days.push(k); } B.push({ a, b: addD(a, 6), days }); } }
+      return { first, last, wk, B }; };
+    const val = (m, day) => { const D = S.D; if (!D) return null; const [k, , , , src] = m;
+      if (src === 'h') { const v = D.H[day] && D.H[day][k]; return v == null || !isFinite(v) ? null : +v; }
+      if (src === 'f') { const f = D.F[day]; if (!f) return null; if (k === '@micro') { const v = f.micro[S.micro]; return v == null ? null : v; } return f[k]; }
+      if (k === '@ex') { const E = D.EX[S.ex]; return E && E[day] != null ? E[day] : null; }
+      const t = D.T[day]; return t ? t[k] : (D.T && Object.keys(D.T).length ? 0 : null); };
+    const agg = (m, days) => { const v = days.map(d => val(m, d)).filter(x => x != null); if (!v.length) return null;
+      if (m[5]) return v.reduce((a, b) => a + b, 0); if (m[0] === '@ex') return Math.max(...v); return v.reduce((a, b) => a + b, 0) / v.length; };
+    const target = m => { const P = S.D && S.D.plan; if (!P || m[4] !== 'f' || !['kcal', 'p', 'c', 'f'].includes(m[0])) return null; return +P[m[0]] || null; };
+    const fmt = m => m[0] === '@micro' ? (v => { const x = MIC().find(z => z[0] === S.micro) || ['', '', '']; return nf(v, v < 10 ? 1 : 0) + ' ' + x[2]; }) : m[3];
+    const dlab = (k, o2) => new Date(k + 'T12:00').toLocaleDateString('it-IT', o2 || { day: 'numeric', month: 'short' });
+
+    function chart(m, sp) {
+      const f = fmt(m), vals = sp.B.map(b => agg(m, b.days)), have = vals.filter(v => v != null);
+      if (!have.length) return '';
+      const sum = !!m[5], tot = sum ? have.reduce((a, b) => a + b, 0) : null, avgDay = (() => { const all = sp.B.flatMap(b => b.days).map(d => val(m, d)).filter(v => v != null); return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null; })();
+      const prevDays = []; for (let k = addD(sp.first, -S.N); k < sp.first; k = addD(k, 1)) prevDays.push(k);
+      const pv = prevDays.map(d => val(m, d)).filter(v => v != null), pAvg = pv.length ? pv.reduce((a, b) => a + b, 0) / pv.length : null, pTot = sum && pv.length ? pv.reduce((a, b) => a + b, 0) : null;
+      const cur = m[0] === '@ex' ? Math.max(...have) : sum ? tot : avgDay, prev = m[0] === '@ex' ? (pv.length ? Math.max(...pv) : null) : sum ? pTot : pAvg;
+      const dl = prev != null && cur != null ? cur - prev : null, tiny = dl != null && Math.abs(dl) <= Math.abs(cur) * .005, good = dl == null || tiny ? '' : ((dl < 0) === !!m[6] ? 'up' : 'dn');
+      const tg = target(m), lo0 = sum || m[4] === 'f' || m[0] === 'steps', mn = Math.min(...have), mx = Math.max(...have, tg || -Infinity), lo = lo0 ? 0 : mn - (mx - mn) * .25 - Math.abs(mn) * .02, hi = mx + (mx - lo) * .04 || 1;
+      const H = v => Math.max(3, (v - lo) / ((hi - lo) || 1) * 100);
+      const selI = S.sel && S.sel[0] === m[0] ? S.sel[1] : null, sv = selI != null ? vals[selI] : null, sb = selI != null ? sp.B[selI] : null;
+      const lbl = m[0] === '@micro' ? (MIC().find(z => z[0] === S.micro) || [0, 'Micronutriente'])[1] : m[0] === '@ex' ? 'Massimale stimato · ' + (S.ex || '') : m[1];
+      const head = sb ? `<span class="stSel">${sp.wk ? 'Sett. ' + dlab(sb.a) : dlab(sb.a, { weekday: 'short', day: 'numeric', month: 'short' })}: <b>${sv == null ? 'nessun dato' : esc(f(sv))}</b></span>`
+        : `<b>${esc(f(cur))}</b><small>${m[0] === '@ex' ? 'il migliore del periodo' : sum ? 'totale del periodo' : 'media'}</small>${dl != null ? `<em class="${good}">${tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : esc(f(Math.abs(dl))).replace(/^[+−]/, ''))} vs periodo prima</em>` : ''}`;
+      const mid = sp.B[Math.floor(sp.B.length / 2)];
+      return `<div class="stCh" data-sec="${esc(m[0])}" data-sec-l="${esc(m[0] === '@micro' ? 'Micronutrienti' : m[0] === '@ex' ? 'Massimale per esercizio' : m[1])}"><div class="stT"><span class="stL">${esc(lbl)}</span>${head}</div>
+        ${m[0] === '@micro' ? `<select class="stPick" data-micro>${MIC().map(z => `<option value="${z[0]}" ${z[0] === S.micro ? 'selected' : ''}>${esc(z[1])}</option>`).join('')}</select>` : ''}
+        ${m[0] === '@ex' ? `<select class="stPick" data-ex>${Object.keys(S.D.exN).sort((a, b) => S.D.exN[b] - S.D.exN[a]).map(z => `<option ${z === S.ex ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : ''}
+        <div class="stBars" data-m="${esc(m[0])}">${tg ? `<span class="tg" style="bottom:${H(tg)}%" title="Obiettivo ${esc(f(tg))}"></span>` : ''}${vals.map((v, i) => `<i data-i="${i}" class="${i === selI ? 'on' : ''}${v == null ? ' nd' : ''}" style="height:${v == null ? 0 : H(v)}%"></i>`).join('')}</div>
+        <div class="stX"><span>${esc(dlab(sp.B[0].a))}</span>${sp.B.length > 6 ? `<span>${esc(dlab(mid.a))}</span>` : ''}<span>${esc(dlab(sp.B[sp.B.length - 1].b > sp.last ? sp.last : sp.B[sp.B.length - 1].b))}</span></div></div>`;
+    }
+    function hypCard(sp) {
+      if (!window.HYPSVG || !S.D) return ''; let day = null;
+      if (S.sel && !sp.wk && M.find(m => m[0] === S.sel[0] && m[2] === 'sonno')) { const k = sp.B[S.sel[1]] && sp.B[S.sel[1]].a; if (k && S.D.H[k] && S.D.H[k].hyp) day = k; }
+      if (!day) day = Object.keys(S.D.H).filter(k => S.D.H[k].hyp && k <= sp.last).sort().pop();
+      if (!day) return ''; const h = S.D.H[day];
+      return `<div class="stCh stHyp" data-sec="hyp" data-sec-l="Fasi del sonno"><div class="stT"><span class="stL">Fasi del sonno · ${esc(dlab(day, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${h.sleepMin ? `<b>${hm(h.sleepMin)}</b><small>${['remMin', 'lightMin', 'deepMin'].filter(k => h[k]).map(k => ({ remMin: 'REM ', lightMin: 'leggero ', deepMin: 'profondo ' })[k] + hm(h[k])).join(' · ')}</small>` : ''}</div>${window.HYPSVG(h.hyp)}
+        <p class="note" style="margin:0">Tocca una barra del sonno per vedere quella notte.</p></div>`;
+    }
+    function charts() {
+      const sp = span(), show = S.cat === 'all' ? cats() : cats().filter(c => c[0] === S.cat);
+      if (S.D && !S.ex) S.ex = Object.keys(S.D.exN).sort((a, b) => S.D.exN[b] - S.D.exN[a])[0] || null;
+      const html = show.map(([ck, cn]) => { const L = M.filter(m => m[2] === ck && !(m[0] === '@ex' && !S.ex)).map(m => chart(m, sp)).filter(Boolean); const hy = ck === 'sonno' ? hypCard(sp) : '';
+        if (!L.length && !hy) return S.cat === 'all' ? '' : `<p class="note">${emptyTxt(ck)}</p>`;
+        return `${S.cat === 'all' && !o.cats ? `<h3>${cn}</h3>` : ''}<div class="stG" data-lay="st-${o.key}-${ck}" data-lay-l="${esc(cn)}">${hy}${L.join('')}</div>`; }).join('');
+      return html || `<p class="note">${S.cat === 'all' ? 'Nessun dato in questo periodo. Diario, bilancia, dispositivi e allenamenti riempiono questa pagina da soli.' : ''}</p>`;
+    }
+    const emptyTxt = ck => ck === 'alim' ? 'Nessun pasto registrato nel Diario in questo periodo.' : ck === 'allen' ? 'Nessun allenamento completato in questo periodo.' : isPro() ? 'Nessun dato: arriva quando il cliente apre l\'app con i dispositivi collegati (serve l\'app aggiornata).' : 'Nessun dato: collega i dispositivi o la bilancia in Dispositivi.';
+    const zlab = n => n === 7 ? '7 g' : n === 14 ? '14 g' : n === 30 ? '1 mese' : n === 90 ? '3 mesi' : n === 180 ? '6 mesi' : n === 365 ? '1 anno' : n + ' g';
+    const rangeTxt = () => { const sp = span(); return `${dlab(sp.first)} – ${dlab(sp.last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
+    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + (S.N > 62 ? ' · a settimane' : '');
+      host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0; }
+    async function draw(force) {
+      if (!host) return; const uid = uidOf();
+      if (isPro() && !uid && !o.cats) { host.innerHTML = head() + '<p class="sub">Scegli un cliente per vedere le sue statistiche.</p>'; return; }
+      if (!S.D || force || S.D._uid !== uid) { host.innerHTML = head() + '<p class="note">Carico…</p>'; S.D = await data(uid, force); S.D._uid = uid; }
+      host.innerHTML = head() + `<div class="stC">${charts()}</div>`; paintCharts();
+    }
+    function head() {
+      const chips = o.cats ? '' : `<div class="stK">${[['all', 'Tutte']].concat(cats()).map(c => `<button type="button" data-c="${c[0]}" class="${S.cat === c[0] ? 'on' : ''}">${c[1]}</button>`).join('')}</div>`;
+      return `${o.title ? `<div class="stH"><h2 style="margin:0">${o.title}</h2></div>` : ''}${o.picker ? o.picker() : ''}${chips}
+        <div class="stZ">${ZOOM.map(n => `<button type="button" data-z="${n}" class="${S.N === n ? 'on' : ''}">${zlab(n)}</button>`).join('')}</div>
+        <div class="stN"><button type="button" data-o="-1" aria-label="Indietro nel tempo">‹</button><b class="stRg"></b><button type="button" data-o="1" aria-label="Avanti nel tempo">›</button></div>
+        ${o.cats ? '' : '<p class="note stHint">Due dita sul grafico per allargare o stringere il periodo, trascina per scorrere, tocca una barra per il valore.</p>'}`;
+    }
+    const setN = n => { S.N = Math.max(7, Math.min(365, Math.round(n))); localStorage.setItem('stN' + o.key, S.N); S.sel = null; paintCharts(); };
+    const setEnd = e => { S.end = Math.max(0, Math.min(800, Math.round(e))); paintCharts(); };
+    function bind(el) {
+      if (el._stBound === o.key) return; el._stBound = o.key;
+      el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+        if (b.dataset.c) { S.cat = b.dataset.c; localStorage.setItem('stCat' + o.key, S.cat); S.sel = null; el.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); paintCharts(); }
+        else if (b.dataset.z) setN(+b.dataset.z);
+        else if (b.dataset.o) { const sp = span(); setEnd(S.end + (b.dataset.o === '1' ? -1 : 1) * Math.max(1, Math.round(S.N / 2))); } });
+      el.addEventListener('change', e => { const t = e.target; if (t.dataset.micro != null) { S.micro = t.value; localStorage.setItem('stMicro', S.micro); paintCharts(); } else if (t.dataset.ex != null) { S.ex = t.value; paintCharts(); } });
+      // gesti: due dita = zoom, un dito = scorri, tocco = valore
+      const P = new Map(); let g = null;
+      el.addEventListener('pointerdown', e => { const bars = e.target.closest('.stBars'); if (!bars) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { el.setPointerCapture(e.pointerId); } catch (er) {}
+        const w = bars.getBoundingClientRect().width, nb = bars.querySelectorAll('i').length || 1;
+        if (P.size === 1) g = { t: Date.now(), x0: e.clientX, y0: e.clientY, end0: S.end, bw: w / nb, per: S.N > 62 ? 7 : 1, moved: false, bars, m: bars.dataset.m };
+        if (P.size === 2) { const [a, b] = [...P.values()]; g = Object.assign(g || {}, { pinch: Math.hypot(a.x - b.x, a.y - b.y) || 1, N0: S.N, moved: true }); } });
+      el.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (P.size >= 2 && g.pinch) { const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1; const n = g.N0 * g.pinch / d; if (Math.abs(n - S.N) >= Math.max(1, S.N * .04)) setN(n); return; }
+        const dx = e.clientX - g.x0; if (!g.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - g.y0)) g.moved = true;
+        if (g.moved && !g.pinch) { const e2 = g.end0 + Math.round(dx / g.bw) * g.per; if (e2 !== S.end) setEnd(e2); } });
+      const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId);
+        if (g && !g.moved && P.size === 0 && Date.now() - g.t < 600) { const r = g.bars.getBoundingClientRect(), nb = g.bars.querySelectorAll('i').length; const i = Math.max(0, Math.min(nb - 1, Math.floor((e.clientX - r.left) / (r.width / nb))));
+          S.sel = S.sel && S.sel[0] === g.m && S.sel[1] === i ? null : [g.m, i]; paintCharts(); }
+        if (P.size === 0) g = null; else if (g) g.pinch = null; };
+      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      el.addEventListener('wheel', e => { if (!e.target.closest('.stBars')) return; if (e.ctrlKey) { e.preventDefault(); setN(S.N * (e.deltaY > 0 ? 1.15 : 1 / 1.15)); } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); setEnd(S.end + Math.sign(e.deltaX) * -Math.max(1, S.N / 10)); } }, { passive: false });
+    }
+    return { mount(el, force) { host = el; bind(el); draw(force); }, redraw: f => draw(f), S, setUid(fn) { uidOf = fn; } };
   }
+
   const st = document.createElement('style');
-  st.textContent = `#stBox .stH{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-#stBox .stS{display:flex;gap:4px;background:var(--ice);border-radius:99px;padding:4px}#stBox .stS button,#stBox .stN button{border:0;background:none;border-radius:99px;padding:7px 14px;font-weight:700;cursor:pointer;color:inherit;min-height:36px}#stBox .stS button.on{background:var(--blu);color:#fff}
-#stBox .stN{display:flex;align-items:center;gap:8px;margin:10px 0}#stBox .stN b{min-width:180px;text-align:center}#stBox .stN button{border:1.5px solid var(--line)}
-#stBox h3{margin:16px 0 8px;font-size:15px}#stBox .stG{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
-#stBox .stT{border:1px solid var(--line);border-radius:14px;padding:10px 12px}#stBox .stT small{color:var(--mut);font-size:12px;display:block}#stBox .stT b{font-size:20px}
-#stBox .stT em{display:block;font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}#stBox .stT em.up{color:#1b7a3a}#stBox .stT em.dn{color:#c62828}
-#stBox .stB{position:relative;display:flex;align-items:flex-end;gap:2px;height:44px;margin:8px 0 4px}#stBox .stB i{flex:1;background:var(--blu);border-radius:3px 3px 0 0;opacity:.85;min-width:2px}
-#stBox .stB .tg{position:absolute;left:0;right:0;border-top:1.5px dashed var(--blk);opacity:.5}`;
+  st.textContent = `.stW .stH{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.stW .stK{display:flex;gap:6px;overflow-x:auto;padding:8px 0;position:sticky;top:0;z-index:3;background:var(--bg);scrollbar-width:none}.stW .stK::-webkit-scrollbar{display:none}
+.stW .stK button,.stW .stZ button,.stW .stN button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 13px;font-weight:700;cursor:pointer;min-height:36px;white-space:nowrap;flex:none}
+.stW .stK button.on,.stW .stZ button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.stW .stZ{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.stW .stZ button{padding:5px 10px;min-height:32px;font-size:13px}
+.stW .stN{display:flex;align-items:center;gap:8px;margin:8px 0}.stW .stN b{min-width:190px;text-align:center;font-size:14px}.stW .stN button:disabled{opacity:.35}
+.stW .stHint{margin:0 0 6px;font-size:12px}
+.stW h3{margin:18px 0 8px;font-size:16px}.stW .stG{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.stW .stCh{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg)}.stW .stHyp{grid-column:1/-1}
+.stW .stT{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-height:44px}.stW .stL{width:100%;font-size:13px;color:var(--mut);font-weight:700}
+.stW .stT b{font-size:20px}.stW .stT small{color:var(--mut);font-size:12px}.stW .stT em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}.stW .stT em.up{color:#1b7a3a}.stW .stT em.dn{color:#c62828}
+.stW .stSel{font-size:14px}.stW .stSel b{font-size:18px;color:var(--blu)}
+.stW .stPick{width:auto;max-width:100%;margin:4px 0;padding:4px 8px;font-size:13px}
+.stW .stBars{position:relative;display:flex;align-items:flex-end;gap:2px;height:96px;margin:8px 0 4px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:pointer}
+.stW .stBars i{flex:1;background:var(--blu);border-radius:3px 3px 0 0;opacity:.8;min-width:1px;transition:height .15s}.stW .stBars i.on{opacity:1;background:var(--blk)}
+.stW .stBars .tg{position:absolute;left:0;right:0;border-top:1.5px dashed var(--blk);opacity:.5;pointer-events:none}
+.stW .stX{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}`;
   document.head.appendChild(st);
-  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.p) { per = b.dataset.p; off = 0; localStorage.setItem('stPer', per); draw(); }
-    if (b.dataset.o) { off = Math.min(0, off + +b.dataset.o); draw(); } });
-  box.addEventListener('change', e => { if (e.target.id === 'stWho') { who = e.target.value || null; draw(); } });
-  const onAuth = async () => { const d = dc(); if (d.me && isPro()) { const c = await d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name'); clients = c.data || []; } if (location.hash === '#progressi') draw(); };
-  addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
-  addEventListener('dc-stats', e => { if (e.detail && 'who' in e.detail) who = e.detail.who || null; draw(); }); // scheda cliente del coach
-  addEventListener('hashchange', () => { if (location.hash === '#progressi') draw(); });
-  addEventListener('pr', () => { if (location.hash === '#progressi') draw(); });
-  if (location.hash === '#progressi') draw();
+
+  /* vista principale: Progressi e scheda cliente del coach */
+  const box = $('stBox');
+  let who = null, clients = [];
+  const main = Stats({ key: '', title: 'Statistiche', uid: () => isPro() ? who : (dc().me && (dc().prof || {}).role === 'client' ? dc().me.id : null),
+    picker: () => isPro() && !box.closest('#caCl') ? `<select id="stWho" style="max-width:320px;margin:8px 0"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>${esc(c.name || 'cliente')}</option>`).join('')}</select>` : '' });
+  if (box) {
+    box.classList.add('stW');
+    box.addEventListener('change', e => { if (e.target.id === 'stWho') { who = e.target.value || null; main.mount(box); } });
+    const onAuth = async () => { const d = dc(); if (d.me && isPro()) { const c = await d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name'); clients = c.data || []; } Object.keys(cache).forEach(k => delete cache[k]); if (location.hash === '#progressi') main.mount(box); };
+    addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
+    addEventListener('dc-stats', e => { if (e.detail && 'who' in e.detail) who = e.detail.who || null; main.mount(box, true); }); // scheda cliente del coach
+    addEventListener('hashchange', () => { if (location.hash === '#progressi') main.mount(box); });
+    addEventListener('pr', () => { if (location.hash === '#progressi') main.mount(box, true); });
+    if (location.hash === '#progressi') main.mount(box);
+  }
+  /* versione ridotta sotto il Diario (solo alimentazione) */
+  const mini = Stats({ key: 'dia', cats: ['alim'], uid: () => isPro() ? (window.DIARY && window.DIARY.who && window.DIARY.who()) : (dc().me && (dc().prof || {}).role === 'client' ? dc().me.id : null) });
+  window.STATS = { mini: (el, force) => { el.classList.add('stW'); mini.mount(el, force); }, data, Stats };
 })();

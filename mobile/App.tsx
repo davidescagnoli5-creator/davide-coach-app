@@ -1,7 +1,7 @@
 // App per telefono di Davide Coach: mostra l'app web e le passa i dati salute del telefono.
 import { useRef, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, StyleSheet, Linking, AppState, View } from 'react-native';
+import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
@@ -17,7 +17,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 7;
+const NATIVE_BUILD = 8;
 
 export default function App() {
   const web = useRef<WebView>(null);
@@ -86,6 +86,16 @@ export default function App() {
     if (m?.t === 'push-off' && FCM) { Notifications.setBadgeCountAsync(0).catch(() => {}); }
     if (m?.t === 'badge' && FCM) { Notifications.setBadgeCountAsync(Number(m.n) || 0).catch(() => {}); if (!m.n) Notifications.dismissAllNotificationsAsync().catch(() => {}); }
   }, [sync, sttStart, pushOn]);
+
+  // Tasto indietro di Android: torna indietro dentro l'app (finestre, schede, sezioni). Non chiude mai l'app.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      web.current?.injectJavaScript(`(window.__nativeBack?window.__nativeBack():history.back());true;`);
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
 
   // Quando l'app torna in primo piano la pagina chiede un nuovo sync.
   useEffect(() => {

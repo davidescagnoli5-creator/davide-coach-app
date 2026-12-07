@@ -19,6 +19,7 @@ export type Day = {
   weight?: number; fat?: number; water?: number; lean?: number; bone?: number; height?: number; bmr?: number;
   // alimentazione e idratazione registrate in altre app
   hydrL?: number; kcalIn?: number; protIn?: number; carbIn?: number; fatIn?: number;
+  hyp?: { t0: string; s: [number, number, string][] };
 };
 
 const DAYS = 60;
@@ -66,7 +67,7 @@ function merge(parts: Record<string, Record<string, any>>, B: Bag = {}): Day[] {
   Object.keys(parts).forEach(k => Object.entries(parts[k] || {}).forEach(([d, v]) => put(B, d, k, v)));
   return Object.keys(B).sort().map(d => {
     const o: any = { day: d };
-    Object.entries(B[d]).forEach(([k, v]) => { o[k] = typeof v === 'number' ? (INT.has(k) ? Math.round(v) : round(v, k === 'distKm' || k === 'skinTemp' ? 2 : 1)) : v; });
+    Object.entries(B[d]).forEach(([k, v]) => { o[k] = typeof v === 'number' ? (/Min$/.test(k) && k !== 'exMin' ? Math.floor(v + 1e-6) : INT.has(k) ? Math.round(v) : round(v, k === 'distKm' || k === 'skinTemp' ? 2 : 1)) : v; });
     return o as Day;
   });
 }
@@ -92,6 +93,10 @@ function sleepDays(sessions: { start: string; end: string; src: string; stages: 
     if (aw) put(B, d, 'awakeMin', aw); if (li) put(B, d, 'lightMin', li); if (de) put(B, d, 'deepMin', de); if (re) put(B, d, 'remMin', re);
     if (bed) put(B, d, 'sleepEff', slept / bed * 100);
     put(B, d, 'bedStart', hm(st)); put(B, d, 'bedEnd', hm(en));
+    // ipnogramma: fasi in ordine, minuti dall'inizio della notte (a=veglia r=REM l=leggero d=profondo s=sonno generico)
+    const segs = best.flatMap(s => s.stages).sort((a, b) => a.start < b.start ? -1 : 1);
+    if (segs.length) put(B, d, 'hyp', { t0: st, s: segs.map(g => [round(mins(st, g.start), 1), round(mins(g.start, g.end), 1),
+      awake.includes(g.stage) || out.includes(g.stage) ? 'a' : rem.includes(g.stage) ? 'r' : deep.includes(g.stage) ? 'd' : light.includes(g.stage) ? 'l' : 's']) });
     const hs = hr.filter(h => h.t >= st && h.t <= en).map(h => h.v);
     if (hs.length) { put(B, d, 'sleepHrLow', Math.min(...hs)); put(B, d, 'sleepHrAvg', hs.reduce((x, y) => x + y, 0) / hs.length); }
   });
