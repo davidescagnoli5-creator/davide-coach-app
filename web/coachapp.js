@@ -39,6 +39,8 @@
 .caBack{border:0;background:none;color:var(--blu);font-weight:600;cursor:pointer;padding:0;margin-bottom:8px}
 .caSrch{max-width:320px;margin:6px 0 10px}
 .acc{flex-wrap:wrap}.acc .t{flex:1 1 120px}
+.side{overflow-y:auto;overscroll-behavior:contain}.side .acc{position:sticky;bottom:-22px;background:var(--blk);margin-bottom:-22px;padding-bottom:22px;z-index:2}
+.caIn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--blk);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:14px}.caIn span{flex:1 1 220px}.caIn a{background:var(--blu);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none}
 @media(max-width:700px){.caT .hide{display:none}}
 </style>`);
 
@@ -53,7 +55,15 @@
     if (!a.dataset.lab && t) a.dataset.lab = t.textContent;
     if (t) t.textContent = txt || a.dataset.lab;
   }
+  function loginBar() { // fuori dall'account: invito chiaro ad accedere in cima alla pagina
+    const { me } = dc(); document.querySelectorAll('.caIn').forEach(x => x.remove()); if (me) return;
+    const v = $('v-oggi'); if (!v) return;
+    const d = document.createElement('div'); d.className = 'caIn';
+    d.innerHTML = '<span>Stai vedendo la versione dimostrativa con dati di esempio. Entra con il tuo account per i tuoi dati.</span><a href="?#messaggi">Accedi</a>';
+    v.prepend(d);
+  }
   function paintNav() {
+    loginBar();
     const pro = isPro(), list = pro ? PRO : CLIENT;
     document.body.dataset.role = pro ? 'pro' : 'client';
     [$('side'), $('tabs')].forEach(nav => {
