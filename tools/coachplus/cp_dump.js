@@ -28,6 +28,7 @@ try{
  for(const k of (await ikeys()).filter(k=>String(k).startsWith('C:'))){const c=await iget(k), cid=k.slice(2);
   ((c['home/assigned-programs']||{}).programs||[]).forEach(p=>need.push(['P:'+p.id,'/programs/'+p.id]));
   ((c['home/meal-plans']||{}).mealPlans||[]).slice(0,1).forEach(m=>need.push(['M:'+m.id,'/mealPlans/'+m.id]));
+  ((c['home/supplements']||{}).supplements||[]).slice(0,1).forEach(s=>need.push(['S:'+s.id,'/supplements/'+s.id]));
   (((c['surveys-overview']||{}).completed)||[]).forEach(a=>need.push(['A:'+cid+':'+a.id,'/clients/'+cid+'/survey-answers/'+a.id]));
  }
  st.need=need.length;
