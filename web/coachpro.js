@@ -26,6 +26,13 @@ nav.side .cpGH:focus-visible{outline:2px solid var(--cry)}nav.side .cpGH i{font-
 nav.side .cpGH .n{background:var(--blu);color:#fff;border-radius:999px;padding:0 7px;font-size:11px;letter-spacing:0;margin-left:auto;margin-right:8px}
 nav.side a.cpHide,.tabs a.cpHide{display:none!important}
 .tabs a.cpTG{position:relative}.tabs a.cpTG .n{position:absolute;top:2px;right:10px;background:#e53935;color:#fff;border-radius:999px;font-size:10px;padding:0 5px;line-height:16px}
+nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:11px;opacity:.85}
+.cpSub{position:fixed;left:0;right:0;z-index:11;display:flex;gap:4px;overflow-x:auto;background:var(--blk);padding:6px 6px;border-top:1px solid color-mix(in srgb,var(--blk) 80%,white);box-shadow:0 -6px 18px rgba(0,0,0,.25)}
+.cpSub a{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:color-mix(in srgb,var(--blk) 22%,white);text-decoration:none;padding:6px 10px;border-radius:10px;min-height:48px;min-width:74px;justify-content:center}
+.cpSub a svg{width:20px;height:20px}.cpSub a.on{background:var(--blu);color:#fff}
+.tabs a.cpTI{background:color-mix(in srgb,var(--blk) 88%,white)}
+.cpMd{display:grid;gap:8px;margin:12px 0 10px}.cpMd button{display:grid;text-align:left;gap:2px;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:10px 12px;cursor:pointer;min-height:44px}
+.cpMd button span{font-weight:700}.cpMd button small{color:var(--mut);font-size:12px;font-weight:400}.cpMd button.on{border-color:var(--blu);background:var(--ice)}
 .cpSh{position:fixed;inset:0;z-index:65;background:rgba(11,13,18,.45);display:flex;align-items:flex-end;justify-content:center}
 .cpSh .bx{background:var(--bg);width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));display:grid;gap:6px}
 .cpSh .bx b{padding:0 6px 4px}.cpSh .bx a{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600;min-height:44px}
@@ -97,43 +104,81 @@ nav.side a.cpHide,.tabs a.cpHide{display:none!important}
     ['Strumenti', ['coach', 'abbonamento', 'idee']]
   ];
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
+  const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
+  let mode = localStorage.getItem('cpNavM') || 'gruppi', openG = null;
   let sigCount = 0;
+  const grpOf = k => GROUPS.findIndex(g => g[1].includes(k));
+  function setMode(m) {
+    mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {}
+    const d = dc(); if (d.sb && d.me && d.prof) { const prefs = Object.assign({}, d.prof.prefs || {}, { navMode: m }); d.prof.prefs = prefs; d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(() => {}, () => {}); }
+    groupNav(); toast('Menu: ' + MODES.find(x => x[0] === m)[1].toLowerCase());
+  }
+  const modeHtml = () => `<div class="cpMd"><b>Come vuoi il menu?</b>${MODES.map(([k, t, d]) => `<button type="button" data-md="${k}" class="${mode === k ? 'on' : ''}"><span>${t}</span><small>${d}</small></button>`).join('')}</div>`;
+  function modePanel() {
+    const bk = document.createElement('div'); bk.className = 'nvBk'; const d = document.createElement('div'); d.className = 'nvP'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Stile del menu');
+    d.innerHTML = modeHtml() + '<button type="button" class="w" data-x>Chiudi</button>'; const close = () => { bk.remove(); d.remove(); };
+    bk.onclick = close; d.querySelector('[data-x]').onclick = close; document.body.append(bk, d);
+  }
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('nvP') && !n.querySelector('.cpMd') && isPro()) n.insertAdjacentHTML('beforeend', modeHtml()); }))).observe(document.body, { childList: true });
+  function closeSub() { document.querySelectorAll('.cpSub').forEach(x => x.remove()); }
   function groupNav() {
     const side = $('side'), tabs = $('tabs'); if (!side) return;
-    side.querySelectorAll('.cpGH').forEach(x => x.remove()); side.querySelectorAll('a.cpHide').forEach(a => a.classList.remove('cpHide'));
-    if (tabs) { tabs.querySelectorAll('.cpTG').forEach(x => x.remove()); tabs.querySelectorAll('a.cpHide').forEach(a => a.classList.remove('cpHide')); }
+    side.querySelectorAll('.cpGH,.cpMB').forEach(x => x.remove()); side.querySelectorAll('a.cpHide').forEach(a => a.classList.remove('cpHide'));
+    if (tabs) { tabs.querySelectorAll('.cpTG,.cpTI').forEach(x => x.remove()); tabs.querySelectorAll('a.cpHide').forEach(a => a.classList.remove('cpHide')); }
+    closeSub();
     if (!isPro()) return;
-    const cur = location.hash.slice(1);
+    const cur = location.hash.slice(1); const cg = grpOf(cur);
+    if (mode === 'fisa' && openG === null) openG = cg >= 0 ? cg : 0;
     GROUPS.forEach(([lab, ks], gi) => {
       const items = ks.map(k => side.querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden); if (!items.length) return;
-      const open = ks.includes(cur) || !closed.includes(gi);
-      const h = document.createElement('button'); h.type = 'button'; h.className = 'cpGH' + (open ? '' : ' cpC'); h.dataset.g = gi;
-      h.innerHTML = `<span>${lab}</span>${gi === 0 && sigCount ? `<span class="n">${sigCount}</span>` : ''}<i>▾</i>`; h.setAttribute('aria-expanded', open);
+      const open = mode === 'tutto' ? true : mode === 'fisa' ? gi === openG : (ks.includes(cur) || !closed.includes(gi));
+      const h = document.createElement(mode === 'tutto' ? 'div' : 'button'); if (mode !== 'tutto') h.type = 'button';
+      h.className = 'cpGH' + (open ? '' : ' cpC') + (mode === 'tutto' ? ' cpStatic' : ''); h.dataset.g = gi;
+      h.innerHTML = `<span>${lab}</span>${gi === 0 && sigCount ? `<span class="n">${sigCount}</span>` : ''}${mode === 'tutto' ? '' : '<i>▾</i>'}`; if (mode !== 'tutto') h.setAttribute('aria-expanded', open);
       side.insertBefore(h, items[0]);
       let ref = h; items.forEach(a => { ref.after(a); ref = a; if (!open) a.classList.add('cpHide'); });
     });
-    if (!tabs) return;
+    const last = [...side.querySelectorAll('a[data-k]')].filter(a => !a.hidden && GROUPS.some(g => g[1].includes(a.dataset.k))).pop();
+    if (last) { const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'cpGH cpMB'; mb.innerHTML = '<span>☰ Stile del menu</span>'; mb.onclick = modePanel; (last.classList.contains('cpHide') ? side.querySelectorAll('.cpGH:not(.cpMB)')[side.querySelectorAll('.cpGH:not(.cpMB)').length - 1] : last).after(mb); }
+    if (!tabs || mode === 'tutto') return;
     tabs.querySelectorAll('a[data-k]').forEach(a => { if (!a.hidden) a.classList.add('cpHide'); });
     const acc = tabs.querySelector('.acc,.nvCfg');
     GROUPS.forEach(([lab, ks], gi) => {
-      const first = ks.map(k => tabs.querySelector(`a[data-k="${k}"]`)).find(a => a && !a.hidden); if (!first) return;
-      const g = document.createElement('a'); g.className = 'cpTG' + (ks.includes(cur) ? ' on' : ''); g.href = '#' + first.dataset.k; g.dataset.gi = gi;
-      g.innerHTML = (first.querySelector('svg') || { outerHTML: '' }).outerHTML + lab + (gi === 0 && sigCount ? `<span class="n">${sigCount}</span>` : '');
+      const its = ks.map(k => tabs.querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden); if (!its.length) return;
+      const g = document.createElement('a'); g.className = 'cpTG' + (ks.includes(cur) ? ' on' : ''); g.href = '#' + its[0].dataset.k; g.dataset.gi = gi;
+      g.innerHTML = (its[0].querySelector('svg') || { outerHTML: '' }).outerHTML + lab + (gi === 0 && sigCount ? `<span class="n">${sigCount}</span>` : '');
       acc ? tabs.insertBefore(g, acc) : tabs.appendChild(g);
+      if (mode === 'fisa' && gi === openG && !horiz()) its.forEach(a => { const c = document.createElement('a'); c.className = 'cpTI' + (a.dataset.k === cur ? ' on' : ''); c.href = '#' + a.dataset.k; c.innerHTML = a.innerHTML; acc ? tabs.insertBefore(c, acc) : tabs.appendChild(c); });
     });
   }
+  const horiz = () => { const t = $('tabs'); if (!t) return true; const r = t.getBoundingClientRect(); return r.width >= r.height; };
+  function subRow(gi) {
+    closeSub(); const [lab, ks] = GROUPS[gi]; const t = $('tabs'); const cur = location.hash.slice(1);
+    const r = document.createElement('div'); r.className = 'cpSub'; r.setAttribute('role', 'menu'); r.setAttribute('aria-label', lab);
+    r.style.bottom = (innerHeight - t.getBoundingClientRect().top) + 'px';
+    r.innerHTML = ks.map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('');
+    r.onclick = e => { if (e.target.closest('a')) closeSub(); }; document.body.appendChild(r);
+  }
   document.addEventListener('click', e => {
-    const h = e.target.closest('nav.side .cpGH');
-    if (h) { const gi = +h.dataset.g; closed = closed.includes(gi) ? closed.filter(x => x !== gi) : [...closed, gi]; try { localStorage.setItem('cpNavC', JSON.stringify(closed)); } catch (er) {} return groupNav(); }
+    const md = e.target.closest('[data-md]'); if (md) { setMode(md.dataset.md); document.querySelectorAll('[data-md]').forEach(b => b.classList.toggle('on', b.dataset.md === mode)); return; }
+    const h = e.target.closest('nav.side .cpGH:not(.cpStatic):not(.cpMB)');
+    if (h) { const gi = +h.dataset.g;
+      if (mode === 'fisa') openG = openG === gi ? -1 : gi;
+      else { closed = closed.includes(gi) ? closed.filter(x => x !== gi) : [...closed, gi]; try { localStorage.setItem('cpNavC', JSON.stringify(closed)); } catch (er) {} }
+      return groupNav(); }
+    if (!e.target.closest('.cpSub') && !e.target.closest('.tabs .cpTG')) closeSub();
     const g = e.target.closest('.tabs .cpTG');
     if (g) {
-      e.preventDefault(); const [lab, ks] = GROUPS[+g.dataset.gi]; const cur = location.hash.slice(1);
+      e.preventDefault(); const gi = +g.dataset.gi;
+      if (mode === 'fisa') { if (horiz()) { if (document.querySelector('.cpSub') && openG === gi) { openG = -1; return closeSub(); } openG = gi; return subRow(gi); } openG = openG === gi ? -1 : gi; return groupNav(); }
+      const [lab, ks] = GROUPS[gi]; const cur = location.hash.slice(1);
       const o = document.createElement('div'); o.className = 'cpSh';
       o.innerHTML = `<div class="bx" role="dialog" aria-label="${lab}"><b>${lab}</b>${ks.map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}</div>`;
       o.onclick = ev => { if (ev.target === o || ev.target.closest('a')) o.remove(); };
       document.body.appendChild(o);
     }
   });
+  addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navMode; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {} groupNav(); } });
 
   /* ---------------- dati del coach ---------------- */
   let D = null, Dload = null;
