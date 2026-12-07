@@ -86,7 +86,17 @@
   addEventListener('hashchange', () => { guard(); show(); });
 
   /* ---------------- dati del coach ---------------- */
-  let D = null, loading = null;
+  let D = null, loading = null, noBg = false, mustFetch = false;
+  /* Disegno immediato: se ci sono dati (in memoria o salvati dall'ultima visita) la sezione si vede subito
+     e i dati nuovi arrivano in sottofondo; si ridisegna solo se qualcosa è cambiato. "Carico…" solo al primissimo avvio. */
+  async function prime(box, again, fresh = true) {
+    if (noBg) return; const { me } = dc(); if (!me) return;
+    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('ca:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) D = c; }
+    if (!D) { if (!box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!fresh) return;
+    const was = D, k = location.hash;
+    load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
+  }
   async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
   async function load(force) {
     if (D && !force) return D; if (loading) return loading;
@@ -109,8 +119,9 @@
         q(sb.from('client_subs').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false })),
         q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
       ]);
+      if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
       D = { cl: cl || [], msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
-      loading = null; return D;
+      loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;
   }
@@ -135,7 +146,7 @@
   /* ---------------- Dashboard ---------------- */
   async function drawDash() {
     const box = $('caDash'); const { prof } = dc();
-    box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
+    await prime(box, drawDash);
     const C = D.cl.map(c => ({ c, i: info(c) }));
     const unread = C.reduce((a, x) => a + x.i.unread, 0);
     const formsNew = D.forms.filter(f => f.status === 'done' && !f.seen_at);
@@ -204,10 +215,10 @@
   }
   function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id); if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
   async function drawClients() {
-    const box = $('caCl'); box.innerHTML = '<p class="note">Carico…</p>'; await load(!selC);
+    const box = $('caCl'); await prime(box, drawClients, !selC);
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
     if (!selC) {
-      const CP = window.COACHPRO; if (CP) await CP.load();
+      const CP = window.COACHPRO; if (CP && !CP.ready()) await CP.load('cache');
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
       const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
@@ -241,7 +252,7 @@
   /* ---------------- Piani ---------------- */
   let pTab = 'meal', pView = 'cli';
   async function drawPiani() {
-    const box = $('caPiani'); box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
+    const box = $('caPiani'); await prime(box, drawPiani);
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
     box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
@@ -261,9 +272,9 @@
   async function drawSub() {
     const box = $('caSub'); const { sb, me, prof } = dc();
     if (!me) { box.innerHTML = '<h1>Abbonamento</h1><p class="sub">Entra con il tuo account per vedere il tuo abbonamento.</p>'; return; }
-    box.innerHTML = '<p class="note">Carico…</p>';
+    if (!isPro() || !D) box.innerHTML = '<p class="note">Carico…</p>';
     if (isPro()) {
-      await load(true); const tr = trialTxt();
+      await prime(box, drawSub); const tr = trialTxt();
       const off = D.offers, cs = D.csubs;
       box.innerHTML = `<h1>Abbonamento</h1>
         <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo piano Davide Coach</h2>
@@ -378,11 +389,11 @@
     const k = location.hash.slice(1);
     if (k !== 'clienti') giveBack();
     if (!dc().me) { if (k === 'abbonamento') drawSub(); return; }
-    if (force) D = null;
+    if (force) { D = null; mustFetch = true; }
     if (isPro()) { if (k === 'dashboard') drawDash(); else if (k === 'clienti') drawClients(); else if (k === 'piani') drawPiani(); else if (k === 'abbonamento') drawSub(); }
     else if (k === 'abbonamento') drawSub();
   }
-  addEventListener('dc-plan', () => { D = null; show(); });
+  addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
   window.COACHAPP = { reload: () => show(true), paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };

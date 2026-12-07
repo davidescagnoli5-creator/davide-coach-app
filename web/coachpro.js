@@ -181,7 +181,17 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navMode; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {} groupNav(); } });
 
   /* ---------------- dati del coach ---------------- */
-  let D = null, Dload = null;
+  let D = null, Dload = null, noBg = false, mustFetch = false;
+  /* Disegno immediato con i dati in memoria o dell'ultima visita (IndexedDB), aggiornamento in sottofondo.
+     Dopo una modifica (refresh) invece si aspettano i dati nuovi, lasciando a schermo quelli di prima. */
+  async function prime(box, again, fresh = true) {
+    if (noBg) return; const { me } = dc(); if (!me) return;
+    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('cp:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) { D = c; sigCount = signals().filter(s => s.sev === 3).length; groupNav(); } }
+    if (!D) { if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!fresh) return;
+    const was = D, k = location.hash;
+    load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
+  }
   async function load(force) {
     if (D && !force) return D; if (Dload) return Dload;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 45 * DAY));
@@ -208,7 +218,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         q(sb.from('pro_hours').select('*').eq('pro_id', me.id).maybeSingle())
       ]);
       D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], wk: wk || [], csubs: csubs || [], health: health || [], forms: forms || [], fasg: fasg || [], groups: groups || [], members: members || [], hours };
-      Dload = null; sigCount = signals().filter(s => s.sev === 3).length; groupNav(); return D;
+      if (!cl && D) { Dload = null; return D; } // rete assente: restano i dati che ci sono
+      Dload = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('cp:' + me.id, D); sigCount = signals().filter(s => s.sev === 3).length; groupNav(); return D;
     })();
     return Dload;
   }
@@ -261,7 +272,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   let sigF = 'all';
   async function drawSegnali(box) {
-    await load(true); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
+    await prime(box, () => drawSegnali(box)); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
     const S = signals(), V = sigF === 'all' ? S : S.filter(s => String(s.sev) === sigF);
     const SEV = { 3: 'Critico', 2: 'Medio', 1: 'Basso' };
     box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, abbonamenti e dati dei wearable. Si aggiornano da soli.</p>
@@ -279,7 +290,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- dashboard: riquadro in più ---------------- */
   async function dash(el) {
-    if (!isPro()) return; await load(true); el = $('cpDashX'); if (!el || !D.ok) return;
+    if (!isPro()) return; await prime(el, () => dash(el)); el = $('cpDashX'); if (!el || !D.ok) return;
     const S = signals().filter(s => s.sev >= 2).slice(0, 5);
     const now = Date.now(), end = new Date(); end.setHours(23, 59, 59);
     const A = D.appts.filter(a => a.status !== 'cancelled' && new Date(a.ends_at) > now && new Date(a.starts_at) < end);
@@ -308,7 +319,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   let exF = 'new', exC = '';
   async function drawEsecuzioni(box) {
-    await load(true);
+    await prime(box, () => drawEsecuzioni(box));
     const PB = records(D.logs); const L = D.logs.filter(l => (exF === 'all' || !l.seen_at) && (!exC || l.client_id === exC)).slice(0, 40);
     const nNew = D.logs.filter(l => !l.seen_at).length;
     box.innerHTML = `<h1>Esecuzioni</h1><p class="sub">Ogni serie fatta dai clienti, con carico e ripetizioni. 🏆 indica un nuovo record personale (stima 1RM).</p>
@@ -363,7 +374,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   let mTab = 'wk', mEdit = null;
   const TK = { wk: 'Allenamento', plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni' };
   async function drawModelli(box) {
-    await load(); const { sb, me } = dc();
+    await prime(box, () => drawModelli(box), false); const { sb, me } = dc();
     if (mTab === 'wk') {
       box.innerHTML = `<h1>Modelli</h1><p class="sub">La tua libreria: crei una volta, assegni quando serve.</p>
         <div class="caSeg">${Object.entries(TK).map(([k, v]) => `<button type="button" data-mt="${k}" class="${mTab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
@@ -453,7 +464,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   };
   const FREQ = [[1, 'Ogni giorno (abitudini)'], [7, 'Ogni settimana'], [14, 'Ogni 2 settimane'], [30, 'Ogni mese']];
   async function drawAutomazioni(box) {
-    await load(); const { sb, me } = dc();
+    await prime(box, () => drawAutomazioni(box), false); const { sb, me } = dc();
     const [A, R, F] = await Promise.all([q(sb.from('automations').select('*').eq('pro_id', me.id)), q(sb.from('automation_runs').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(15)), q(sb.from('form_recur').select('*').eq('pro_id', me.id).order('created_at'))]);
     if (A === null) { box.innerHTML = '<h1>Automazioni</h1>' + dbMissing; return; }
     const ga = k => A.find(a => a.kind === k) || { kind: k, active: false, days: AUTO[k][2] || 7, message: AUTO[k][3] };
@@ -481,7 +492,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     <div class="ac">${pro && a.status === 'requested' ? `<button class="btn" data-a="ap-ok:${a.id}">Conferma</button>` : ''}<a class="chip" href="${gcal(a)}" target="_blank" rel="noopener">Google Calendar</a>${pro ? `<button class="chip" data-a="ap-edit:${a.id}">Modifica</button>` : ''}<button class="chip" data-a="ap-cancel:${a.id}">${a.status === 'requested' && pro ? 'Rifiuta' : 'Annulla'}</button></div></div>`;
   async function drawAgenda(box) {
     if (!isPro()) return drawAgendaClient(box);
-    await load(true); if (!D.ok) { box.innerHTML = '<h1>Agenda</h1>' + dbMissing; return; }
+    await prime(box, () => drawAgenda(box)); if (!D.ok) { box.innerHTML = '<h1>Agenda</h1>' + dbMissing; return; }
     const m = monday(agW), e = new Date(m.getTime() + 7 * DAY);
     const A = D.appts.filter(a => a.status !== 'cancelled' && new Date(a.starts_at) >= m && new Date(a.starts_at) < e);
     const R = D.appts.filter(a => a.status === 'requested' && new Date(a.starts_at) > Date.now());
@@ -577,7 +588,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['a', 'b', 'g'].forEach(k => s(k).onchange = go); go();
   }
   async function clientTab(tab, cid, b) {
-    const { sb, me } = dc(); await load(true);
+    const { sb, me } = dc(); await prime(b, () => clientTab(tab, cid, b));
     if (!D.ok) { b.innerHTML = dbMissing; return; }
     const M = meta(cid);
     if (tab === 'obj') {
@@ -642,11 +653,11 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (!dc().me) return;
     if (k === 'agenda') return drawAgenda(box);
     if (!isPro()) { box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
-    box.innerHTML = '<p class="note">Carico…</p>';
+    if (!D && !box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>';
     ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);
   }
   function refresh() {
-    D = null; const k = location.hash.slice(1); if (KEYS.includes(k)) draw(k);
+    D = null; mustFetch = true; const k = location.hash.slice(1); if (KEYS.includes(k)) draw(k);
     else if (k === 'clienti' && window.COACHAPP) window.COACHAPP.reload(); else if (k === 'dashboard') dash($('cpDashX'));
   }
   document.addEventListener('change', async e => {
@@ -722,7 +733,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- ganci per coachapp.js ---------------- */
   window.COACHPRO = {
-    nav: groupNav, dash, clientTab, tabs: PTABS, load: () => load(true),
+    nav: groupNav, dash, clientTab, tabs: PTABS, load: how => how === 'cache' ? prime(null, () => {}, false).then(() => D) : load(true),
     meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok)
   };

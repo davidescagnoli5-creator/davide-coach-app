@@ -122,11 +122,16 @@ async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
   if (!me) { window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); return authView(); }
-  let p = null;
-  for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', me.id).maybeSingle(); p = r.data; if (!p) await new Promise(r => setTimeout(r, 600)); }
-  if (!p) { root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
-  prof = p;
-  window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth'));
+  let p = null; const who = me.id;
+  // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
+  const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
+  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
+  for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p) await new Promise(r => setTimeout(r, 600)); }
+  if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
+  if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
+  if (window.SWR) window.SWR.set('prof:' + who, p);
+  if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
+  else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   if (prof.role === 'client' && !prof.pro_id && coachCode()) { try { await sb.rpc('join_coach', { code_in: coachCode() }); const r = await sb.from('profiles').select('*').eq('id', me.id).single(); prof = r.data; } catch (e) {} }
   await loadPeers();
   subscribe();
