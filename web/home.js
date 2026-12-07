@@ -83,5 +83,3 @@ addEventListener('hashchange', () => { if (location.hash === '#oggi' || location
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (location.hash === '#oggi' || location.hash === '')) draw(); });
 if (window.DC) draw();
 })();
-
-/*vtest*/
