@@ -90,6 +90,7 @@
   const TABS = { pan: 'Panoramica', all: 'Allenamento', ali: 'Alimentazione e integrazione', psi: 'Approccio', con: 'Consulenze', pro: 'Problemi e azioni', pag: 'Pagamenti', rin: 'Rinnovo', not: 'Note' };
   function body(r) {
     const d = r.dossier || {};
+    if (tab === 'app') return r.client_id ? '<div id="arPl"><p class="note">Carico…</p></div>' : '<p class="note">Non ha un account nell\'app: lo storico importato è nelle schede Allenamento e Alimentazione.</p>';
     if (tab === 'pan') return `<div class="arKv">${[['Stato', (ST[r.status] || ST.attivo)[0] + (r.semaforo ? ' · ' + r.semaforo : '')], ['Percorso', [r.percorso, r.durata].filter(Boolean).join(' · ')], ['Inizio', fd(r.start_date)], ['Fine', fd(r.end_date)], ['Ultimo check', fd(r.last_check)], ['Prossima call', r.next_call ? new Date(r.next_call).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : '—'], ['Email', r.email || '—'], ['Telefono', r.phone || '—'], ['Fonte', r.fonte || '—'], ['Valore (LTV)', d.ltv || eur(r.ltv)], ['Età', d.eta || '—'], ['Tipologia', (d.categoria || []).join(', ') || '—']].map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>
       ${r.sintesi ? `<h3>Sintesi</h3><p>${esc(r.sintesi)}</p>` : ''}${(d.punti || []).length ? `<h3>Punti chiave</h3>${li(d.punti)}` : ''}${(d.rischi || []).length ? `<h3>Rischi</h3>${li(d.rischi)}` : ''}
       <h3>Collegamenti</h3><p>${r.client_id ? `<button class="btn" data-x="app">Apri nella scheda cliente</button> ` : '<span class="note">Non ha un account nell\'app. </span>'}${Object.entries(r.links || {}).filter(([, v]) => v).map(([k, v]) => `<a class="chip" href="${esc(v)}" target="_blank" rel="noopener">${esc({ notion: 'Notion', coachplus: 'Coach Plus', squadd: 'Squad' }[k] || k)}</a>`).join(' ')}</p>`;
@@ -106,8 +107,9 @@
     const r = R.find(x => x.id === openId); if (!r) return; document.querySelectorAll('.arO').forEach(x => x.remove());
     const st = ST[r.status] || ST.attivo; const o = document.createElement('div'); o.className = 'arO';
     o.innerHTML = `<div class="bx" role="dialog" aria-label="${esc(r.name)}"><div style="display:flex;gap:10px;align-items:center"><span class="arD" style="width:14px;height:14px;border-radius:50%;background:${st[1]}"></span><h2 style="margin:0;flex:1">${esc(r.name)}</h2><button class="chip" data-x="edit">Modifica</button><button class="chip" data-x="close">Chiudi</button></div>
-      <div class="arTb">${Object.entries(TABS).map(([k, v]) => `<button type="button" data-t="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</div><div>${body(r)}</div></div>`;
+      <div class="arTb">${Object.entries(r.client_id && window.PLANS ? Object.assign({ app: 'Piani e storico' }, TABS) : TABS).map(([k, v]) => `<button type="button" data-t="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</div><div>${body(r)}</div></div>`;
     document.body.appendChild(o);
+    if (tab === 'app' && r.client_id && window.PLANS) PLANS.panel(o.querySelector('#arPl'), r.client_id);
     o.onclick = async e => {
       if (e.target === o) return o.remove(); const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; return card(); }
       const x = e.target.closest('[data-x]'); if (!x) return; const a = x.dataset.x;

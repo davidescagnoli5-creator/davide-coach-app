@@ -146,6 +146,17 @@ window.trainOpen = async (clientId, logId) => {
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(logId);
 };
+// apertura diretta dell'editor di una scheda (dalla scheda cliente: Piani e storico)
+window.wkEdit = async (clientId, id) => {
+  if (!prof || prof.role !== 'pro') return;
+  if (!EX.length) { try { await loadPro(); } catch (e) {} }
+  selClient = clientId; try { WK = await q(sb.from('workouts').select('*').eq('client_id', clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
+  const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null);
+  const ov = [...document.querySelectorAll('.tr-ov')].slice(before)[0]; if (!ov) return;
+  const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: clientId, kind: 'workout' } })); } });
+  mo.observe(document.body, { childList: true });
+};
+const exThumb = ex => { const f = (window.EXLIB && EXLIB.thumb) || (window.PLANS && PLANS.exThumb); try { return f ? f(ex) : ''; } catch (e) { return ''; } };
 const unseen = () => LOGS.filter(l => !l.seen_at).length + NOTES.filter(n => n.sender !== me.id && !n.read_at).length;
 
 function draw() {
@@ -313,7 +324,7 @@ function wEditor(w) {
   const target = selClient;
   const o = overlay('');
   const bx = o.querySelector('.tr-bx');
-  const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; return `<div class="tr-it2"><div class="w"><span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
+  const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; const th = exThumb(ex); return `<div class="tr-it2"><div class="w">${th ? `<img class="tr-th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=tr-th>🏋️</span>'">` : '<span class="tr-th">🏋️</span>'}<span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
     <label>Serie<input data-k="${k}" data-f="sets" value="${esc(i.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-k="${k}" data-f="reps" value="${esc(i.reps)}" placeholder="8-10"></label><label>Recupero (s)<input data-k="${k}" data-f="rest" value="${esc(i.rest)}" inputmode="numeric"></label>${pmOf(i).map(pk => { const p = PM.find(x => x.k === pk); return `<label>${p.l}<input data-k="${k}" data-f="${pk}" value="${esc(i[pk] ?? '')}"${p.im ? ` inputmode="${p.im}"` : ''}${p.ph ? ` placeholder="${p.ph}"` : ''}></label>`; }).join('')}<label>Progressione (+kg)<input data-k="${k}" data-f="step" value="${esc(i.step)}" inputmode="decimal" title="Quando tutte le serie arrivano al massimo delle ripetizioni, la volta dopo il carico sale di questo valore"></label>
     <div class="full tr-pm"><span class="note">Parametri:</span>${PM.map(p => `<button type="button" class="chip ${pmOf(i).includes(p.k) ? 'on' : ''}" data-pmt="${k}|${p.k}">${p.l.replace(/ \(.*\)/, '')}</button>`).join('')}</div><label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label><label class="full">Progressione nelle settimane<select data-pk="${k}">${progOpts(i.prog)}</select></label></div>`; }).join('');
   const drawW = () => {
