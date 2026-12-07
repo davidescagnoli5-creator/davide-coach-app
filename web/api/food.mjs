@@ -38,15 +38,17 @@ export default async function handler(req, res) {
       const bt = bkey(brand) ? brand.toLowerCase().trim().replace(/\s+/g, '-') : '';
       const words = [q, supp && !q ? 'integratore' : ''].filter(Boolean).join(' ');
       let items = [];
-      try { // motore di ricerca nuovo
-        const qq = [words, bt ? `brands_tags:"${bt}"` : ''].filter(Boolean).join(' ');
-        const j = await get(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(qq)}&page_size=40&langs=it&fields=${FIELDS}`);
-        items = (j.hits || []).map(norm);
-      } catch (e) {}
-      if (!items.length) { // motore classico
-        const j = await get(`https://it.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(words)}&search_simple=1&action=process&json=1&page_size=40${bt ? `&tagtype_0=brands&tag_contains_0=contains&tag_0=${encodeURIComponent(bt)}` : ''}&fields=${FIELDS}`);
-        items = (j.products || []).map(norm);
+      const qq = [words, bt ? `brands_tags:"${bt}"` : ''].filter(Boolean).join(' ');
+      const sal = () => get(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(qq)}&page_size=40&langs=it&fields=${FIELDS}`).then(j => (j.hits || []).map(norm));
+      let fail = null;
+      for (let k = 0; k < 2 && !items.length; k++) { // motore nuovo, un secondo tentativo se risponde 503
+        try { items = await sal(); fail = null; } catch (e) { fail = e; if (k === 0) await new Promise(r => setTimeout(r, 500)); }
       }
+      if (!items.length) { // motore classico
+        try { const j = await get(`https://it.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(words)}&search_simple=1&action=process&json=1&page_size=40${bt ? `&tagtype_0=brands&tag_contains_0=contains&tag_0=${encodeURIComponent(bt)}` : ''}&fields=${FIELDS}`);
+          items = (j.products || []).map(norm); fail = null; } catch (e) { fail = fail || e; }
+      }
+      if (!items.length && fail) throw fail;
       if (bt) items = items.filter(x => bkey(x.brand).includes(bkey(brand)) || bkey(x.name).includes(bkey(brand)));
       items = items.filter(x => x.name && (supp || x.kcal != null)).slice(0, 30);
       return res.status(200).json({ ok: true, items });
