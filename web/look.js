@@ -61,6 +61,11 @@ table.lkCards .hide{display:flex!important}
 .lkSp .dose{font-size:22px;font-weight:800;margin:4px 0}
 .lkGrp{font-size:13px;font-weight:800;color:var(--blu2);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 8px}
 .c:has(>table.lkCards),#meals:has(.lkM),.c.lkBare{background:none;border:0;box-shadow:none;padding:0}
+.trAcc{border:1px solid var(--line);border-radius:18px;margin:8px 0;overflow:hidden;background:var(--bg)}.trAcc.on{border-color:var(--blu)}
+.trAh{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;min-height:56px}.trAh .g{flex:1;min-width:0}.trAh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}.trAh small{display:block;color:var(--mut);font-size:12px}
+.trAh .tr-th{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;background:var(--ice);display:inline-grid;place-items:center}.trAh .ch{color:var(--mut)}.trAcc.on .trAh .ch{transform:rotate(180deg)}
+.trAh .trAc{width:128px;min-height:36px;padding:4px 8px;font-size:14px;text-align:center}.trAh .trAc.de{background:#fff7e8}.trAcc .tr-it2{border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;margin:0!important}
+@media(max-width:600px){.trAh .trAc{width:104px}}
 @media(max-width:600px){.lkT{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.c{padding:16px;border-radius:20px}.lkSp{flex-direction:column}.lkSp>img{width:100%;height:200px}}`;
   document.head.appendChild(css);
 
@@ -138,5 +143,37 @@ table.lkCards .hide{display:flex!important}
   }
   new MutationObserver(() => { if (tq) return; tq = requestAnimationFrame(() => { tq = 0; if (document.querySelector('table.caT:not([data-lk])')) tables(); }); }).observe(document.body, { childList: true, subtree: true });
 
-  window.LOOK = { bar, mode: get, meals, supps, tables };
+  /* ---------- liste di scelta lunghe: ricerca invece dello scorrimento ----------
+     Ogni <select> con più di 7 voci apre un foglio con la casella di ricerca (salvo data-nosearch). */
+  const lkS = document.createElement('style');
+  lkS.textContent = `.lkSo{position:fixed;inset:0;z-index:9999;background:rgba(11,13,18,.45);display:flex;align-items:flex-end;justify-content:center}
+.lkSb{background:var(--bg);color:var(--ink);width:min(560px,100%);max-height:86vh;border-radius:22px 22px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+@media(min-width:700px){.lkSo{align-items:center}.lkSb{border-radius:22px}}
+.lkSb h3{margin:2px 4px 0;font-size:16px}.lkSb input{min-height:46px}
+.lkSl{overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:4px}
+.lkSl small{color:var(--mut);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin:8px 4px 0}
+.lkSl button{border:0;background:var(--ice2);border-radius:14px;padding:11px 14px;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:46px}
+.lkSl button.on{background:var(--blu);color:#fff}.lkSl button:hover:not(.on){background:var(--ice)}`;
+  document.head.appendChild(lkS);
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function sheet(sel) {
+    const lab = (sel.closest('label') && sel.closest('label').firstChild && sel.closest('label').firstChild.textContent || sel.getAttribute('aria-label') || 'Scegli').trim();
+    const rows = []; [...sel.children].forEach(c => { if (c.tagName === 'OPTGROUP') { rows.push({ g: c.label }); [...c.children].forEach(o => rows.push({ o })); } else rows.push({ o: c }); });
+    const o = document.createElement('div'); o.className = 'lkSo';
+    o.innerHTML = `<div class="lkSb" role="dialog" aria-label="${esc(lab)}"><h3>${esc(lab)}</h3><input type="text" placeholder="Cerca…" autocomplete="off" aria-label="Cerca"><div class="lkSl">${rows.map(r => r.g ? `<small>${esc(r.g)}</small>` : `<button type="button" data-v="${esc(r.o.value)}" data-s="${esc(norm(r.o.textContent))}" class="${r.o.selected ? 'on' : ''}" ${r.o.disabled ? 'disabled' : ''}>${esc(r.o.textContent)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(o); const q = o.querySelector('input'), L = o.querySelector('.lkSl');
+    setTimeout(() => { if (matchMedia('(pointer:fine)').matches) q.focus(); const on = L.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' }); }, 30);
+    q.oninput = () => { const w = norm(q.value).split(/\s+/).filter(Boolean); L.querySelectorAll('button').forEach(b => { b.hidden = !w.every(x => b.dataset.s.includes(x)); }); L.querySelectorAll('small').forEach(h => { let n = h.nextElementSibling, any = false; while (n && n.tagName === 'BUTTON') { if (!n.hidden) any = true; n = n.nextElementSibling; } h.hidden = !any; }); };
+    q.onkeydown = e => { if (e.key === 'Enter') { const b = L.querySelector('button:not([hidden])'); if (b) b.click(); } if (e.key === 'Escape') o.remove(); };
+    o.onclick = e => { if (e.target === o) return o.remove(); const b = e.target.closest('button[data-v]'); if (!b) return; o.remove();
+      if (sel.value !== b.dataset.v) { sel.value = b.dataset.v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
+  }
+  const big = s => s && s.tagName === 'SELECT' && !s.multiple && !s.disabled && !s.hasAttribute('data-nosearch') && s.options.length > 7;
+  let tS = null;
+  document.addEventListener('touchstart', e => { const s = e.target.closest && e.target.closest('select'); tS = big(s) ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true, capture: true });
+  document.addEventListener('touchend', e => { if (!tS) return; const t = e.changedTouches[0], m = Math.abs(t.clientX - tS.x) + Math.abs(t.clientY - tS.y), s = tS.s; tS = null; if (m < 12 && e.cancelable) { e.preventDefault(); sheet(s); } }, { passive: false, capture: true });
+  document.addEventListener('mousedown', e => { const s = e.target.closest('select'); if (big(s)) { e.preventDefault(); s.focus(); sheet(s); } }, true);
+  document.addEventListener('keydown', e => { const s = e.target; if (big(s) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sheet(s); } }, true);
+
+  window.LOOK = { bar, mode: get, meals, supps, tables, sheet };
 })();
