@@ -84,5 +84,5 @@
       if (r.error) return toast('Non salvato: ' + r.error.message); o.remove(); toast('Modello salvato'); draw(box, api);
     };
   }
-  window.WTPL = { draw };
+  window.WTPL = { draw, assign };
 })();
