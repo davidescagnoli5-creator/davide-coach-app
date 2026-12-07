@@ -13,13 +13,14 @@ const coachCode = () => { try { return localStorage.getItem('coachCode') || ''; 
 let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
 if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; if (!location.hash) location.hash = '#messaggi'; }
 if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; if (!location.hash) location.hash = '#messaggi'; }
+if (q.has('primo')) { mode = 'first'; if (!location.hash) location.hash = '#messaggi'; }
 
 const st = document.createElement('style');
 st.textContent = `
 #chat{--r:16px}
 .ch-auth{max-width:440px}
 .ch-seg{display:inline-flex;background:var(--ice);border-radius:12px;padding:4px;margin-bottom:14px}
-.ch-seg button{border:0;background:transparent;padding:9px 16px;border-radius:9px;font-weight:700;min-height:40px;cursor:pointer;color:inherit}
+.ch-seg button{border:0;background:transparent;padding:9px 12px;border-radius:9px;font-weight:700;min-height:40px;cursor:pointer;color:inherit}
 .ch-seg button.on{background:var(--blu);color:#fff}
 .ch-role{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .ch-role button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 10px;text-align:left;cursor:pointer;color:inherit}
@@ -135,15 +136,17 @@ async function boot() {
 function authView() {
   const cc = coachCode();
   root.innerHTML = `<div class="c ch-auth">
-    <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Accedi</button><button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Registrati</button></div>
+    <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Accedi</button><button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Registrati</button><button type="button" data-m="first" class="${mode === 'first' ? 'on' : ''}">Primo accesso</button></div>
+    ${mode === 'first' ? '<p class="note" style="margin:8px 0 0">Il tuo coach ti ha già iscritto: scrivi l\'email che usavi con lui (la stessa di Coach Plus) e scegli la password che userai da ora in poi.</p>' : ''}
     <form class="ch-f" id="chF" autocomplete="on">
     ${mode === 'up' ? `<div class="ch-role"><button type="button" data-r="client" class="${upRole === 'client' ? 'on' : ''}"><b>Sono un cliente</b><span>Seguo un percorso con un coach</span></button><button type="button" data-r="pro" class="${upRole === 'pro' ? 'on' : ''}"><b>Sono un professionista</b><span>Coach, nutrizionista, trainer · 30 giorni gratis</span></button></div>
     <label>Nome e cognome<input id="chN" required autocomplete="name"></label>` : ''}
     <label>Email<input id="chE" type="email" required autocomplete="email"></label>
-    <label>Password<input id="chP" type="password" required minlength="6" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}"></label>
+    <label>${mode === 'first' ? 'Scegli la password (almeno 8 caratteri)' : 'Password'}<input id="chP" type="password" required minlength="${mode === 'first' ? 8 : 6}" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}"></label>
+    ${mode === 'first' ? '<label>Ripeti la password<input id="chP2" type="password" required minlength="8" autocomplete="new-password"></label>' : ''}
     ${mode === 'up' && upRole === 'client' ? `<label>Codice del tuo coach<input id="chC" value="${esc(cc)}" placeholder="es. 4F9A2C" style="text-transform:uppercase"></label>` : ''}
     <div class="ch-err" id="chErr" role="alert"></div>
-    <button class="btn" style="width:100%" id="chGo">${mode === 'up' ? 'Crea account' : 'Entra'}</button>
+    <button class="btn" style="width:100%" id="chGo">${mode === 'up' ? 'Crea account' : mode === 'first' ? 'Attiva e entra' : 'Entra'}</button>
     </form></div>`;
   root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; authView(); });
   root.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { upRole = b.dataset.r; authView(); });
@@ -151,9 +154,17 @@ function authView() {
     e.preventDefault(); const err = $('chErr'); err.textContent = ''; $('chGo').disabled = true;
     const email = $('chE').value.trim(), password = $('chP').value;
     try {
-      if (mode === 'in') {
+      const pre = async () => { try { const r = await sb.rpc('first_access_status', { email }); return r.data === true; } catch (e) { return false; } };
+      if (mode === 'first') {
+        if (password !== $('chP2').value) throw new Error('Le due password non coincidono');
+        const r = await sb.rpc('first_access_set', { email, pwd: password }); if (r.error) throw r.error;
+        if (r.data !== true) throw new Error('Questa email non risulta da attivare, oppure la password è già stata scelta: usa Accedi. Se non ricordi la password scrivi al tuo coach.');
         const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error;
+      } else if (mode === 'in') {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { if (await pre()) { mode = 'first'; authView(); $('chE').value = email; const e2 = $('chErr'); e2.className = 'ch-ok'; e2.textContent = 'Il tuo coach ti ha già iscritto: è il tuo primo accesso, scegli la password.'; return; } throw error; }
       } else {
+        if (await pre()) { mode = 'first'; authView(); $('chE').value = email; const e2 = $('chErr'); e2.className = 'ch-ok'; e2.textContent = 'Sei già iscritto dal tuo coach: scegli solo la password per entrare.'; return; }
         const coach = upRole === 'client' ? ($('chC').value || '').trim().toUpperCase() : '';
         if (coach) try { localStorage.setItem('coachCode', coach); } catch (e) {}
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: { role: upRole, name: $('chN').value.trim(), coach }, emailRedirectTo: location.origin + '/#messaggi' } });
