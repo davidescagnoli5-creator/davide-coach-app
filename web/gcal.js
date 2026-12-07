@@ -34,11 +34,11 @@
   function boxHtml(s) {
     if (!s || s.unreachable) return `<div class="hd"><b><span class="dot"></span>Google Calendar</b></div><small>Collegamento non disponibile in questo momento${s && s.msg ? ' (' + esc(s.msg) + ')' : ''}. Riprova più tardi.</small>`;
     if (!s.configured) {
-      if (!s.admin) return `<div class="hd"><b><span class="dot"></span>Google Calendar</b></div><small>Il collegamento con Google Calendar non è ancora attivo per questa app.</small>`;
-      return `<div class="hd"><b><span class="dot err"></span>Google Calendar: da attivare</b></div>
+      if (!s.admin) return '';
+      return `<details><summary><b>Avanzato: Google Calendar diretto dal computer</b> <small>(non serve nell'app: usa "Collega il calendario")</small></summary><div style="display:grid;gap:8px;margin-top:8px">
         <small>Serve una volta sola, per tutti i coach dell'app. Crea il client in Google Cloud e incolla qui i due valori. URI di reindirizzamento da inserire nel client:</small><code>${esc(s.redirect)}</code>
         <input id="gcId" placeholder="ID client (…apps.googleusercontent.com)" autocomplete="off"><input id="gcSec" placeholder="Client secret" autocomplete="off" type="password">
-        <div class="hd"><button class="btn" data-gc="setup">Salva e attiva</button></div>`;
+        <div class="hd"><button class="btn" data-gc="setup">Salva e attiva</button></div></div></details>`;
     }
     if (!s.connected) return `<div class="hd"><b><span class="dot"></span>Google Calendar non collegato</b><button class="btn" data-gc="connect">Collega Google Calendar</button></div>
       <small>Gli appuntamenti dell'app finiscono nel tuo calendario Google e gli impegni di Google compaiono qui come "occupato", così i clienti non prenotano in quegli orari. Funziona nei due sensi.</small>`;
@@ -50,7 +50,7 @@
     host.querySelectorAll('.cpDay[data-day]').forEach(d => {
       const day = d.dataset.day; const L = busy.filter(b => iso(new Date(b.starts_at)) === day || (b.all_day && b.starts_at.slice(0, 10) <= day && b.ends_at.slice(0, 10) > day)); if (!L.length) return;
       const free = d.querySelector(':scope > p.note'); if (free && /Libero/.test(free.textContent)) free.remove();
-      d.insertAdjacentHTML('beforeend', L.map(b => `<div class="gcB"><span class="t">${b.all_day ? 'Tutto il giorno' : fmtT(b.starts_at) + '–' + fmtT(b.ends_at)}</span><div><b>${esc(b.summary)}</b><br><small>Da Google Calendar · occupato</small></div></div>`).join(''));
+      d.insertAdjacentHTML('beforeend', L.map(b => `<div class="gcB"><span class="t">${b.all_day ? 'Tutto il giorno' : fmtT(b.starts_at) + '–' + fmtT(b.ends_at)}</span><div><b>${esc(b.summary)}</b><br><small>${String(b.gid).startsWith('dev:') ? 'Dal tuo calendario' : 'Da Google Calendar'} · occupato</small></div></div>`).join(''));
     });
   }
   async function decorate(force) {
@@ -59,9 +59,11 @@
     drawing = true;
     try {
       const s = await status(force); let b = host.querySelector('#gcBox');
-      if (!b) { b = document.createElement('div'); b.id = 'gcBox'; const anchor = host.querySelector('.cpRow'); (anchor || host.firstChild).after(b); }
-      b.innerHTML = boxHtml(s); host.classList.toggle('gcOn', !!(s && s.connected));
-      if (s && s.connected) { await loadBusy(force); paintBusy(host); }
+      const nat = window.NATIVE && NATIVE.has('cal'), quiet = !s || s.unreachable || !s.configured || (nat && !s.connected); // senza configurazione o nell'app: riquadro in fondo o nascosto
+      if (!b) { b = document.createElement('div'); b.id = 'gcBox'; } const anchor = host.querySelector('.cpRow');
+      if (quiet) host.appendChild(b); else if (b.previousElementSibling !== anchor) (anchor || host.firstChild).after(b);
+      const h = boxHtml(s); b.innerHTML = h; b.hidden = !h || !!(nat && s && !s.connected); host.classList.toggle('gcOn', !!(s && s.connected));
+      await loadBusy(force); paintBusy(host);
     } finally { drawing = false; }
   }
   document.addEventListener('click', async e => {
@@ -77,6 +79,7 @@
   // l'agenda viene ridisegnata da coachpro.js: rimetto il riquadro e gli impegni ogni volta
   const mo = new MutationObserver(() => { if (location.hash === '#agenda') decorate(false); });
   const attach = () => { const h = $('cp-agenda'); if (h && !h._gc) { h._gc = 1; mo.observe(h, { childList: true }); decorate(false); } };
+  addEventListener('dc-busy', () => { busyAt = 0; if (location.hash === '#agenda') decorate(true); });
   addEventListener('dc-auth', () => { ST = null; busy = []; busyAt = 0; attach(); });
   addEventListener('hashchange', () => { if (location.hash === '#agenda') { attach(); setTimeout(() => decorate(false), 50); } });
   if (/[?&]gcal=|#agenda/.test(location.href)) setTimeout(attach, 300);
