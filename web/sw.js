@@ -51,8 +51,9 @@ self.addEventListener('install', e => { // copia subito pagina e script, così g
   e.waitUntil((async () => { try {
     const c = await caches.open(CACHE); const r = await fetch('/', { cache: 'no-cache' }); if (!r.ok) return;
     const html = await r.clone().text(); await c.put(new Request(self.location.origin + '/'), r);
-    const src = [...html.matchAll(/<script src="(\/[^"]+)"/g)].map(m => m[1]);
-    await Promise.all(src.map(u => fetch(u, { cache: 'no-cache' }).then(x => x.ok && c.put(u, x)).catch(() => {})));
+    const src = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+    await Promise.all(src.map(u => u[0] === '/' ? fetch(u, { cache: 'no-cache' }).then(x => x.ok && c.put(u, x)).catch(() => {})
+      : CDN.test(u) ? fetch(new Request(u, { mode: 'no-cors' })).then(x => (x.ok || x.type === 'opaque') && c.put(u, x)).catch(() => {}) : null));
   } catch (x) {} })());
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
