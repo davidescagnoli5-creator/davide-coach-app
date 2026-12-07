@@ -78,7 +78,7 @@
       <label class="pvC"><input type="checkbox" data-k="age18"><span>Ho almeno 18 anni <span class="req">*</span></span></label>
       ${pro ? `<label class="pvC"><input type="checkbox" data-k="dpa"><span>Accetto l'<a href="/privacy.html#accordo" target="_blank" rel="noopener">accordo sul trattamento dei dati dei miei clienti</a> (art. 28 GDPR) <span class="req">*</span></span></label>`
       : `<label class="pvC"><input type="checkbox" data-k="health"><span>Acconsento al trattamento dei miei <b>dati relativi alla salute</b> per il percorso di coaching <span class="req">*</span><small>Art. 9 GDPR. Senza questo consenso il coach non può seguirti nell'app. Puoi revocarlo in ogni momento.</small></span></label>
-      <label class="pvC"><input type="checkbox" data-k="ai"><span>Acconsento all'uso dell'<b>intelligenza artificiale</b> sui miei dati (facoltativo)<small>Serve per il messaggio del mattino, il Coach AI, la trascrizione dei vocali e le bozze che il coach rivede prima di mandartele. I dati passano da Vercel a un modello Gemini di Google, senza il tuo nome, solo con fornitori che non li usano per addestrare i modelli. Senza questo consenso l'app funziona lo stesso, senza le funzioni AI.</small></span></label>`}
+      <label class="pvC"><input type="checkbox" data-k="ai"><span>Acconsento all'uso dell'<b>intelligenza artificiale</b> sui miei dati (facoltativo)<small>Serve per il messaggio del mattino, il Coach AI, la trascrizione dei vocali e le bozze che il coach rivede prima di mandartele. I dati vanno senza il tuo nome a Cloudflare Workers AI (o, come riserva, a Gemini tramite Vercel), fornitori che non li usano per addestrare i modelli. Senza questo consenso l'app funziona lo stesso, senza le funzioni AI.</small></span></label>`}
       <p><span class="req">*</span> obbligatori per usare l'app.</p>
       <div class="pvR"><button type="button" class="btn" data-a="ok" disabled>Accetto e continuo</button></div>
       <div class="pvR"><button type="button" class="btn ghost" data-a="no">Non accetto</button></div>
@@ -119,7 +119,7 @@
     if (has(kind)) return true;
     const T = {
       avatar: 'Per creare l\'avatar 3D la tua foto viene inviata a un servizio esterno gratuito (Hugging Face, Stati Uniti), che la elabora e restituisce il modello. Il servizio non è nostro e non possiamo garantire come conserva le immagini. Se preferisci, usa una foto in abbigliamento sportivo senza il viso, oppure carica un file .glb fatto da te. Vuoi procedere?',
-      ai: 'Questa funzione usa l\'intelligenza artificiale (Gemini tramite Vercel, senza addestramento) sui tuoi dati, senza il tuo nome. Vuoi attivare il consenso all\'uso dell\'AI?'
+      ai: 'Questa funzione usa l\'intelligenza artificiale (Cloudflare Workers AI, senza addestramento) sui tuoi dati, senza il tuo nome. Vuoi attivare il consenso all\'uso dell\'AI?'
     };
     if (!confirm(T[kind] || 'Serve il tuo consenso per continuare. Procedo?')) return false;
     try { await record([[kind, true]], 'richiesta_funzione'); return true; } catch (e) { toast('Consenso non salvato: ' + (e.message || e)); return false; }
@@ -182,7 +182,7 @@
       <p>${MISSING ? 'Il registro dei consensi sarà attivo dopo l\'aggiornamento del database.' : `Informativa accettata il ${esc(when('privacy') || '—')} (versione ${esc(STATE && STATE.privacy ? STATE.privacy.version : '—')}). <a href="/privacy.html" target="_blank" rel="noopener">Leggi l'informativa</a>`}</p>
       ${pro ? `<p>Le funzioni AI (bozze, generatore, trascrizioni) sui dati di un cliente partono solo se quel cliente ha dato il consenso all'AI. Il tuo accordo sul trattamento dei dati è registrato il ${esc(when('dpa') || '—')}.</p>`
         : row('health', 'Dati relativi alla salute', 'Obbligatorio per essere seguito dal coach nell\'app. Se lo revochi non potrai più usare l\'app finché non lo ridai.')
-          + row('ai', 'Intelligenza artificiale sui miei dati', 'Messaggio del mattino, Coach AI, trascrizione vocali, bozze del coach. Gemini tramite Vercel, senza il tuo nome, niente addestramento.')
+          + row('ai', 'Intelligenza artificiale sui miei dati', 'Messaggio del mattino, Coach AI, trascrizione vocali, bozze del coach. Cloudflare Workers AI, senza il tuo nome, niente addestramento.')
           + row('avatar', 'Foto per l\'avatar 3D a servizio esterno', 'Hugging Face (Stati Uniti). Solo quando generi l\'avatar dalla foto.')}
       <hr>
       <div class="pvR"><button type="button" class="btn" data-a="exp">Scarica i miei dati</button></div>
