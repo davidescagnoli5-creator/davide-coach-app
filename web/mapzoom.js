@@ -1,6 +1,7 @@
 /* Zoom della mappa strategica in tutte le viste (come le statistiche: due dita, ctrl+rotella, tasti + e −).
    Timeline: più zoom = più dettaglio dentro le barre (obiettivi, poi tutte le sottosezioni della fase).
-   Tocco su una barra o su una sottosezione: apre la fase e porta al fronte e alla sezione toccati. */
+   Tocco su una barra (o su una fase): si apre un riquadro dentro la timeline, sotto la riga toccata, con tutte le sottosezioni
+   aperte. Nessuno scorrimento verso le schede in basso. Secondo tocco sulla stessa barra o × lo chiude. */
 (function () {
   const out = document.getElementById('mOut'); if (!out) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -23,7 +24,16 @@
 .tb.fut .tbs{background:color-mix(in srgb,var(--c1) 10%,transparent)}.tb .tbs b{font-weight:800}
 .tl.z2 .tp{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}.tp small.tpx{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tl.z2 .tb>span,.tl.z2 .tb .tbx,.tl.z2 .tb .tbs,.tl.z2 .tp>b,.tl.z2 .tp>span,.tl.z2 .tp .tpx{position:sticky;left:calc(var(--lb) + 10px);max-width:min(520px,calc(100% - 8px));box-sizing:border-box}
-.mfr.mz-hl{box-shadow:0 0 0 3px var(--blu);transition:box-shadow .3s}`;
+.mfr.mz-hl{box-shadow:0 0 0 3px var(--blu);transition:box-shadow .3s}
+.mzP{position:sticky;left:0;z-index:7;width:var(--tlw,100%);box-sizing:border-box;border-bottom:1px solid var(--line);background:var(--ice2,#f5f9ff);padding:12px 14px;animation:mzIn .18s ease-out}
+@keyframes mzIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.mzP .hd{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}.mzP .hd b{flex:1;font-size:15px;line-height:1.3}.mzP .hd small{display:block;color:var(--mut);font-weight:600;font-size:12.5px}
+.mzP .x{border:0;background:var(--bg);border:1px solid var(--line);border-radius:99px;width:34px;height:34px;font-size:18px;cursor:pointer;flex:none}
+.mzP .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.mzP .s{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--c1,var(--blu));border-radius:12px;padding:9px 11px;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.mzP .s h4{margin:0 0 4px;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--blu2,var(--blu))}.mzP .s.on{box-shadow:0 0 0 2px var(--blu)}
+.mzP .fr{margin-top:10px}.mzP .fr:first-of-type{margin-top:0}.mzP .fr>b{display:block;font-size:13.5px;margin:0 0 6px}
+.tb.mzOn,.tp.mzOn{outline:3px solid var(--blk,#0b0d12);outline-offset:1px;z-index:3}`;
   document.head.appendChild(st);
   const bar = (k, label) => `<div class="mzb" data-mz="${k}" role="group" aria-label="Zoom ${label}"><button type="button" data-zd="-1" aria-label="Riduci">−</button><span>${Math.round(Z[k] * 100)}%</span><button type="button" data-zd="1" aria-label="Ingrandisci">+</button><button type="button" class="fit" data-zd="0">Adatta</button></div>`;
   const setTxt = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
@@ -50,7 +60,34 @@
       else b.insertAdjacentHTML('beforeend', SEC.map(([k, l]) => { const t = txt(m, i, f, k); return t ? `<span class="tbs" data-sub="${k}"><b>${l}:</b> ${esc(t.slice(0, 120))}</span>` : ''; }).join(''));
     }));
     tl.querySelectorAll('.tp').forEach(b => { b.querySelectorAll('.tpx').forEach(x => x.remove()); if (z < 1.8) return; const p = m.phases[+b.dataset.ph]; if (p) b.insertAdjacentHTML('beforeend', `<small class="tpx">${p.w1 - p.w0} sett.${p.kcal ? ' · ' + Math.round(p.kcal) + ' kcal' : ''}${p.pr ? ' · proteine ' + p.pr + ' g' : ''}</small>`); });
+    tl.style.setProperty('--tlw', tl.clientWidth + 'px');
+    panel(tl, m, FR);
     if (!tl._mz) { tl._mz = 1; gestures(tl, 'tl'); }
+  }
+  /* riquadro aperto dentro la timeline */
+  let openP = null; // {ph, f (fronte o '' per la fase intera), s (sottosezione toccata)}
+  function secHtml(m, i, f, hi) {
+    const L = SEC.map(([k, l]) => { const t = txt(m, i, f, k); return t ? `<div class="s${hi === k ? ' on' : ''}"><h4>${l}</h4>${esc(t)}</div>` : ''; }).join('');
+    return L || '<p class="note" style="margin:0">Nessun dettaglio scritto per questa fase.</p>';
+  }
+  function panel(tl, m, FR) {
+    tl.querySelectorAll('.mzP').forEach(x => x.remove()); tl.querySelectorAll('.mzOn').forEach(x => x.classList.remove('mzOn'));
+    if (!openP) return; const i = openP.ph, p = m.phases[i]; if (!p) { openP = null; return; }
+    const F = window.MAPAPI.fronts || []; let row, head, body;
+    if (openP.f) {
+      const fi = FR.indexOf(openP.f); const lanes = [...tl.querySelectorAll('.tl-r')].filter(r => r.querySelector('.tb')); row = lanes[fi]; if (!row) return;
+      const b = row.querySelector(`.tb[data-ph="${i}"]`); if (b) b.classList.add('mzOn');
+      head = `${esc((F[fi] || [])[1] || '')} · fase ${p.n}: ${esc((p.lab || {})[openP.f] || p.name)}`;
+      body = `<div class="g" style="${b ? b.getAttribute('style').match(/--c1:[^;]+/)?.[0] + ';' : ''}">${secHtml(m, i, openP.f, openP.s)}</div>`;
+    } else {
+      row = [...tl.querySelectorAll('.tl-r')].find(r => r.querySelector('.tp')); if (!row) return;
+      const b = row.querySelector(`.tp[data-ph="${i}"]`); if (b) b.classList.add('mzOn');
+      head = `Fase ${p.n}: ${esc(p.name)}`;
+      body = F.map(f => `<div class="fr"><b>${esc(f[1])}${p.lab && p.lab[f[0]] ? ' · ' + esc(p.lab[f[0]]) : ''}</b><div class="g">${secHtml(m, i, f[0])}</div></div>`).join('');
+    }
+    const d = document.createElement('div'); d.className = 'mzP'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Dettagli');
+    d.innerHTML = `<div class="hd"><b>${head}<small>Settimane ${p.w0 + 1}-${p.w1} · ${p.w1 - p.w0} sett.</small></b><button type="button" class="x" data-mzx aria-label="Chiudi">×</button></div>${body}`;
+    row.after(d);
   }
   function setTl(z, fx) {
     const tl = out.querySelector('.tl'); if (!tl) return;
@@ -98,18 +135,15 @@
     const k = b.closest('[data-mz]').dataset.mz, d = +b.dataset.zd;
     setZ(k, d === 0 ? 1 : Z[k] * (d > 0 ? 1.35 : 1 / 1.35));
   });
-  /* ---------- tocco su una barra: apre fase, fronte e sezione ---------- */
-  let want = null;
-  out.addEventListener('click', e => { const b = e.target.closest('.tb[data-ph]'); if (!b) return; const s = e.target.closest('[data-sub]'); want = { f: b.dataset.fr, s: s ? s.dataset.sub : null }; }, true);
-  addEventListener('dc-mapdraw', () => {
-    decorateTl();
-    if (!want) return; const w = want; want = null;
-    const FR = (window.MAPAPI.fronts || []).map(f => f[0]), fi = FR.indexOf(w.f), card = out.querySelectorAll('.mfr')[fi]; if (!card) return;
-    const det = card.querySelectorAll('details'); const si = w.s ? SEC.findIndex(x => x[0] === w.s) : -1;
-    if (si >= 0 && det[si]) { det.forEach((d, j) => { if (j < SEC.length) d.open = j === si; }); }
-    card.classList.add('mz-hl'); setTimeout(() => card.classList.remove('mz-hl'), 1800);
-    setTimeout(() => (si >= 0 && det[si] ? det[si] : card).scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
-  });
+  /* ---------- tocco su una barra o fase: riquadro dentro la timeline ---------- */
+  out.addEventListener('click', e => {
+    if (e.target.closest('[data-mzx]')) { openP = null; e.stopPropagation(); const tl = out.querySelector('.tl'); if (tl) panel(tl, M(), (window.MAPAPI.fronts || []).map(f => f[0])); return; }
+    const b = e.target.closest('.tb[data-ph],.tp[data-ph]'); if (!b || !out.querySelector('.tl')) return;
+    const s = e.target.closest('[data-sub]'), ph = +b.dataset.ph, f = b.classList.contains('tb') ? (b.dataset.fr || '') : '';
+    openP = openP && openP.ph === ph && openP.f === f && !s ? null : { ph, f, s: s ? s.dataset.sub : null };
+    setTimeout(() => { const tl = out.querySelector('.tl'); if (tl && M()) panel(tl, M(), (window.MAPAPI.fronts || []).map(x => x[0])); }, 0);
+  }, true);
+  addEventListener('dc-mapdraw', () => decorateTl());
   const box = () => document.querySelector('.mvBox');
   new MutationObserver(() => { const b = box(); if (!b || b.hidden) return; if (b.querySelector('.mvB svg')) decorateBd(); else if (b.querySelector('canvas')) decorate3d(); }).observe(document.getElementById('v-mappa') || document.body, { childList: true, subtree: true });
   addEventListener('resize', () => { if (box() && !box().hidden && box().querySelector('.mvB svg')) decorateBd(); });
