@@ -14,10 +14,21 @@
     meal: [
       { name: 'Dimagrimento: −100 kcal a settimana, pausa ogni 6', rule: { kcal_step: -100, unit: 'kcal', split_c: 70, min_kcal: 1400, break_every: 6 } },
       { name: 'Massa pulita: +75 kcal a settimana', rule: { kcal_step: 75, unit: 'kcal', split_c: 80, max_kcal: 4000 } },
-      { name: 'Reverse diet: +3% a settimana', rule: { kcal_step: 3, unit: '%', split_c: 60 } }
+      { name: 'Reverse diet: +3% a settimana', rule: { kcal_step: 3, unit: '%', split_c: 60 } },
+      { name: 'Reverse diet sui carboidrati: +100 kcal a settimana a colazione e pranzo (riso, avena, pane)', rule: { kcal_step: 100, unit: 'kcal', split_c: 100, meals: 'Colazione, Pranzo', foods: 'riso, avena, pane', max_kcal: 3000 } },
+      { name: 'Reverse diet attorno all\'allenamento: +50 kcal a settimana nei pasti pre e post (frutta, riso, patate)', rule: { kcal_step: 50, unit: 'kcal', split_c: 90, meals: 'Pre allenamento, Post allenamento, Spuntino', foods: 'frutta, riso, patate', max_kcal: 3200 } },
+      { name: 'Reverse diet lenta: +2% a settimana, metà carboidrati metà grassi', rule: { kcal_step: 2, unit: '%', split_c: 50 } },
+      { name: 'Mini-cut 4 settimane: −200 kcal a settimana, minimo 1600', rule: { kcal_step: -200, unit: 'kcal', split_c: 80, min_kcal: 1600 } },
+      { name: 'Dimagrimento con diet break: −80 kcal a settimana, settimana a mantenimento ogni 4', rule: { kcal_step: -80, unit: 'kcal', split_c: 60, break_every: 4, min_kcal: 1400 } },
+      { name: 'Ricarica carboidrati serali: +60 kcal a settimana solo a cena (riso, patate)', rule: { kcal_step: 60, unit: 'kcal', split_c: 100, meals: 'Cena', foods: 'riso, patate' } }
     ],
     supp: [
       { name: 'Creatina con carico', rule: { steps: [{ w: 1, dose: '20 g', timing: '4 dosi da 5 g ai pasti' }, { w: 2, dose: '5 g', timing: 'ogni giorno con un pasto' }] } },
+      { name: 'Omega-3 a salire', rule: { steps: [{ w: 1, dose: '1 g EPA+DHA', timing: 'a pranzo' }, { w: 3, dose: '2 g EPA+DHA', timing: 'metà a pranzo, metà a cena' }] } },
+      { name: 'Vitamina D: carico poi mantenimento', rule: { steps: [{ w: 1, dose: '4000 UI', timing: 'con il pasto più grasso' }, { w: 5, dose: '2000 UI', timing: 'con il pasto più grasso' }] } },
+      { name: 'Magnesio per il sonno a salire', rule: { steps: [{ w: 1, dose: '150 mg', timing: '1 ora prima di dormire' }, { w: 2, dose: '300 mg', timing: '1 ora prima di dormire' }] } },
+      { name: 'Fibre graduali (psyllium)', rule: { steps: [{ w: 1, dose: '2,5 g', timing: 'in un bicchiere d\'acqua lontano dai pasti' }, { w: 2, dose: '5 g', timing: 'in un bicchiere d\'acqua lontano dai pasti' }, { w: 3, dose: '10 g', timing: 'divisi in 2 momenti' }] } },
+      { name: 'Probiotico: introduzione e mantenimento', rule: { steps: [{ w: 1, dose: '1 capsula a giorni alterni', timing: 'a colazione' }, { w: 2, dose: '1 capsula al giorno', timing: 'a colazione' }] } },
       { name: 'Caffeina a salire', rule: { steps: [{ w: 1, dose: '100 mg', timing: '45 min prima dell\'allenamento' }, { w: 2, dose: '150 mg', timing: '45 min prima dell\'allenamento' }, { w: 3, dose: '200 mg', timing: '45 min prima dell\'allenamento' }] } }
     ]
   };
@@ -66,13 +77,27 @@
       }
       const sc = (rule.split_c ?? 70) / 100;
       const c = Math.max(0, Math.round((+base.c || 0) + d * sc / 4)), f = Math.max(0, Math.round((+base.f || 0) + d * (1 - sc) / 9)), p = Math.round(+base.p || 0);
-      out.push({ p, c, f, kcal: p * 4 + c * 4 + f * 9, brk });
+      const o = { p, c, f, kcal: p * 4 + c * 4 + f * 9, brk };
+      if (rule.meals) o.only = String(rule.meals); if (rule.foods) o.foods = String(rule.foods);
+      out.push(o);
     }
     return out;
   }
   // pasti della settimana: stessi pasti del piano base, macro scalati sul totale della settimana
   function mealsForWeek(plan, wk) {
     if (!wk) return plan.meals;
+    if (wk.only) { // variazione solo sui pasti indicati, gli altri restano uguali
+      const key = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      const want = String(wk.only).split(/[,;]/).map(key).filter(Boolean);
+      const M = plan.meals || [], on = M.map(m => { const k = key(m.n || m.name); return want.some(w => k === w || k.startsWith(w) || w.startsWith(k)); });
+      if (on.some(Boolean)) {
+        const tot = M.reduce((a, m, i) => a + (on[i] ? (+m.kcal || 1) : 0), 0) || 1;
+        const dp = (wk.p || 0) - (+plan.p || 0), dc = (wk.c || 0) - (+plan.c || 0), df = (wk.f || 0) - (+plan.f || 0);
+        return M.map((m, i) => { if (!on[i]) return m; const r = (+m.kcal || 1) / tot; const p = Math.max(0, Math.round((+m.p || 0) + dp * r)), c = Math.max(0, Math.round((+m.c || 0) + dc * r)), f = Math.max(0, Math.round((+m.f || 0) + df * r)); const d = Math.round(dc * r);
+          const hint = d ? `Questa settimana ${d > 0 ? '+' : ''}${d} g di carboidrati${wk.foods ? ' (da ' + wk.foods + ')' : ''}` : '';
+          return { ...m, p, c, f, kcal: p * 4 + c * 4 + f * 9, note: [m.note, hint].filter(Boolean).join(' · ') }; });
+      }
+    }
     const rp = plan.p ? wk.p / plan.p : 1, rc = plan.c ? wk.c / plan.c : 1, rf = plan.f ? wk.f / plan.f : 1;
     return (plan.meals || []).map(m => { const p = Math.round((+m.p || 0) * rp), c = Math.round((+m.c || 0) * rc), f = Math.round((+m.f || 0) * rf); return { ...m, p, c, f, kcal: p * 4 + c * 4 + f * 9 }; });
   }
@@ -117,7 +142,7 @@
   function describe(kind, r) {
     r = r || {};
     if (kind === 'exercise') return [r.load_step ? `carico ${r.load_step > 0 ? '+' : ''}${r.load_step}${r.load_unit === '%' ? '%' : ' kg'}/sett.` : '', r.reps_wave ? `ripetizioni ${r.reps_wave}` : '', r.sets_add ? `+${r.sets_add} serie ogni ${r.sets_every} sett.${r.sets_max ? ' (max ' + r.sets_max + ')' : ''}` : '', r.rpe_from ? `RPE ${r.rpe_from}→${r.rpe_to || r.rpe_from}` : '', r.deload_every ? `scarico ogni ${r.deload_every}` : ''].filter(Boolean).join(' · ');
-    if (kind === 'meal') return [r.kcal_step ? `${r.kcal_step > 0 ? '+' : ''}${r.kcal_step}${r.unit === '%' ? '%' : ' kcal'}/sett.` : '', `variazione ${r.split_c ?? 70}% carboidrati`, r.min_kcal ? `min ${r.min_kcal}` : '', r.max_kcal ? `max ${r.max_kcal}` : '', r.break_every ? `pausa ogni ${r.break_every}` : ''].filter(Boolean).join(' · ');
+    if (kind === 'meal') return [r.kcal_step ? `${r.kcal_step > 0 ? '+' : ''}${r.kcal_step}${r.unit === '%' ? '%' : ' kcal'}/sett.` : '', `variazione ${r.split_c ?? 70}% carboidrati`, r.min_kcal ? `min ${r.min_kcal}` : '', r.max_kcal ? `max ${r.max_kcal}` : '', r.break_every ? `pausa ogni ${r.break_every}` : '', r.meals ? `solo ${r.meals}` : '', r.foods ? `su ${r.foods}` : ''].filter(Boolean).join(' · ');
     return ((r.steps || []).map(s => `sett. ${s.w}: ${s.dose}`).join(' → '));
   }
 
@@ -152,7 +177,8 @@
             <div class="tr-row">${f('rpe_from', 'RPE iniziale', 'es. 7')}${f('rpe_to', 'RPE finale', 'es. 9')}</div>
             <div class="tr-row">${f('deload_every', 'Scarico ogni N settimane (0 = mai)', 'es. 4')}${f('deload_load', 'Carico in scarico %', '-10')}${f('deload_sets', 'Serie in scarico', '-1')}</div>`
           : kind === 'meal' ? `<div class="tr-row">${f('kcal_step', 'Variazione a settimana', 'es. -100')}${sel('unit', 'Unità', [['kcal', 'kcal'], ['%', '% delle kcal iniziali']])}${f('split_c', '% della variazione sui carboidrati (il resto sui grassi)', '70', 220)}</div>
-            <div class="tr-row">${f('min_kcal', 'Kcal minime', 'es. 1500')}${f('max_kcal', 'Kcal massime', 'es. 3500')}${f('break_every', 'Settimana di pausa (kcal iniziali) ogni N', 'es. 6', 220)}</div><p class="note">Le proteine restano quelle del piano.</p>`
+            <div class="tr-row">${f('min_kcal', 'Kcal minime', 'es. 1500')}${f('max_kcal', 'Kcal massime', 'es. 3500')}${f('break_every', 'Settimana di pausa (kcal iniziali) ogni N', 'es. 6', 220)}</div>
+            <div class="tr-row">${f('meals', 'Solo in questi pasti (vuoto = tutti)', 'es. Colazione, Pranzo', 220)}${f('foods', 'Su quali alimenti', 'es. riso, avena, pane', 220)}</div><p class="note">Le proteine restano quelle del piano. Se indichi i pasti, la variazione va solo lì e il cliente vede nel pasto quanti grammi aggiungere e su quali alimenti.</p>`
           : `<p class="note">Da quale settimana cambia dose e momento. Prima della prima riga vale la dose del piano.</p>${(P.rule.steps || []).map((x, i) => `<div class="tr-row"><label style="flex:0 1 110px">Dalla settimana<input data-s="${i}" data-k="w" value="${esc(x.w)}" inputmode="numeric"></label><label style="flex:1 1 120px">Dose<input data-s="${i}" data-k="dose" value="${esc(x.dose)}"></label><label style="flex:2 1 180px">Quando<input data-s="${i}" data-k="timing" value="${esc(x.timing)}"></label><button type="button" class="tr-x" data-rm="${i}" aria-label="Togli">×</button></div>`).join('')}<div class="tr-row"><button type="button" class="chip" data-add>+ Passaggio</button></div>`;
         o.innerHTML = `<div class="tr-bx"><h2>${p ? 'Modifica progressione' : 'Nuova progressione'} · ${KINDS[kind]}</h2>
           <label>Nome<input id="pgN" value="${esc(P.name)}" placeholder="es. Forza lineare 8 settimane"></label>${body}
@@ -161,7 +187,7 @@
       };
       const sync = () => {
         P.name = o.querySelector('#pgN').value.trim();
-        o.querySelectorAll('[data-r]').forEach(x => { const v = x.value.trim(); if (v === '') delete P.rule[x.dataset.r]; else P.rule[x.dataset.r] = ['load_unit', 'unit', 'reps_wave'].includes(x.dataset.r) ? v : (n(v) ?? v); });
+        o.querySelectorAll('[data-r]').forEach(x => { const v = x.value.trim(); if (v === '') delete P.rule[x.dataset.r]; else P.rule[x.dataset.r] = ['load_unit', 'unit', 'reps_wave', 'meals', 'foods'].includes(x.dataset.r) ? v : (n(v) ?? v); });
         o.querySelectorAll('[data-s]').forEach(x => { const st = P.rule.steps[+x.dataset.s]; st[x.dataset.k] = x.dataset.k === 'w' ? (parseInt(x.value) || 1) : x.value; });
       };
       draw();

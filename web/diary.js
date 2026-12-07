@@ -49,8 +49,8 @@
   const ingL = x => Array.isArray(x.ingredients) ? x.ingredients : (x.ingredients && x.ingredients.items) || [];
   const cfTag = x => x.kind === 'recipe' ? (x.coach ? 'Ricetta del coach' : 'Mia ricetta') : (x.coach ? 'Alimento del coach' : 'Mio alimento');
   async function searchAll(s, withOff) {
-    const q = s.trim().toLowerCase(), cf = (await loadCF()).filter(x => !q || (x.name + ' ' + (x.brand || '')).toLowerCase().includes(q)).slice(0, q ? 20 : 40).map(x => Object.assign({}, x, { tag: cfTag(x) }));
-    const loc = BASE.filter(x => !q || x.name.toLowerCase().includes(q)).slice(0, q ? 12 : 20);
+    const q = s.trim(), cf = (q ? SMART.filter(await loadCF(), q, x => x.name + ' ' + (x.brand || ''), x => x.name) : await loadCF()).slice(0, q ? 20 : 40).map(x => Object.assign({}, x, { tag: cfTag(x) }));
+    const loc = (q ? SMART.filter(BASE, q, x => x.name, x => x.name) : BASE).slice(0, q ? 12 : 20);
     return cf.concat(loc);
   }
   const DEFM = ['Colazione', 'Spuntino', 'Pranzo', 'Merenda', 'Cena'].map(n => ({ n }));

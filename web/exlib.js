@@ -75,19 +75,20 @@ const catOpts = (sel, skip) => { const out = []; const walk = (pid, d) => kids(p
 
 const FIELDS = [['kind', 'Tipologia'], ['muscle', 'Gruppo muscolare'], ['pattern', 'Schema motorio'], ['equipment', 'Attrezzo'], ['level', 'Livello']];
 const vals = (e, k) => k === 'equipment' ? String(e.equipment || '').split(',').map(s => s.trim()).filter(Boolean) : [String(e[k] || '').trim()].filter(Boolean);
-function hay(e) { if (e._h && e._hv === e.updated_at + e.name + e.cat_id) return e._h; e._hv = e.updated_at + e.name + e.cat_id; return (e._h = norm([e.name, e.kind, e.muscle, e.pattern, e.equipment, e.level, (e.tags || []).join(' '), e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' ') : ''].join(' '))); }
+function hay(e) { if (e._h && e._hv === e.updated_at + e.name + e.cat_id) return e._h; e._hv = e.updated_at + e.name + e.cat_id; return (e._h = SMART.prep([e.name, e.kind, e.muscle, e.pattern, e.equipment, e.level, (e.tags || []).join(' '), e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' ') : ''].join(' '))); }
 function filter(EX, opt = {}) {
-  const toks = norm(ui.q).split(/\s+/).filter(Boolean);
+  const Q = SMART.qWords(ui.q), sc = new Map();
   const inCat = ui.cat ? subtree(ui.cat) : null;
-  return EX.filter(e => {
+  const L = EX.filter(e => {
     if (inCat && !(e.cat_id && inCat.has(+e.cat_id))) return false;
     if (ui.cat === 0 && e.cat_id) return false;
     for (const [k] of FIELDS) if (ui.f[k] && !vals(e, k).includes(ui.f[k])) return false;
     if (ui.f.video && !(e.video_url || e.video_path)) return false;
     if (ui.f.link && !(e.links || []).length) return false;
-    if (toks.length) { const h = hay(e); if (!toks.every(t => h.includes(t))) return false; }
+    if (Q.length) { const v = SMART.score(Q, hay(e), e.name); if (!v) return false; sc.set(e, v); }
     return true;
   });
+  return Q.length ? L.map((e, i) => [sc.get(e), i, e]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(r => r[2]) : L;
 }
 function facets(EX) {
   const out = {};
@@ -251,7 +252,7 @@ function editor(el, e, catPre) {
     <label>Esercizi alternativi (il cliente può scambiarlo se manca l'attrezzo)</label><input type="search" id="eAq" placeholder="Cerca un esercizio da collegare"><div class="tr-alt" id="eA" style="margin-top:6px"></div>
     <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:#c62828">Elimina</button><button type="button" class="chip" id="eDup">Duplica</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
   const drawL = () => { o.querySelector('#eLk').innerHTML = E.links.map((l, i) => `<div class="xl-lkr">${linkCard(l)}<button type="button" class="tr-x" data-rl="${i}" aria-label="Togli link">✕</button></div>`).join(''); };
-  const drawA = () => { const t = norm(altQ); const on = E.alts.map(id => EX.find(x => +x.id === +id)).filter(Boolean); const tk = t.split(/\s+/).filter(Boolean); const cand = tk.length ? EX.filter(x => (!e || x.id !== e.id) && !E.alts.includes(x.id) && tk.every(w => norm(x.name).includes(w))).slice(0, 12) : []; o.querySelector('#eA').innerHTML = on.concat(cand).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Scrivi sopra per trovare gli esercizi da collegare.</span>'; };
+  const drawA = () => { const t = norm(altQ); const on = E.alts.map(id => EX.find(x => +x.id === +id)).filter(Boolean); const tk = t.split(/\s+/).filter(Boolean); const cand = tk.length ? SMART.filter(EX.filter(x => (!e || x.id !== e.id) && !E.alts.includes(x.id)), altQ, x => hay(x), x => x.name).slice(0, 12) : []; o.querySelector('#eA').innerHTML = on.concat(cand).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Scrivi sopra per trovare gli esercizi da collegare.</span>'; };
   drawL(); drawA(); if (S.hydrate) S.hydrate(o);
   const drawP = () => { const g = s => o.querySelector(s).value.trim(); o.querySelector('#eP').textContent = `Video realistico in formato 16:9, 8 secondi, palestra luminosa con sfondo neutro. Un atleta in abbigliamento sportivo nero esegue l'esercizio "${g('#eN') || 'esercizio'}"${g('#eM') ? ' (muscolo principale: ' + g('#eM') + ')' : ''}${g('#eQ') ? ' con ' + g('#eQ') : ''}, tecnica perfetta da manuale, ritmo controllato (2 secondi in discesa, 2 in salita), 2 ripetizioni complete. Inquadratura a figura intera, vista laterale di tre quarti, camera fissa. Nessun testo a schermo, nessuna musica.`; };
   drawP(); ['#eN', '#eM', '#eQ'].forEach(s => o.querySelector(s).addEventListener('input', drawP));

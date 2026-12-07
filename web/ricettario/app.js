@@ -225,12 +225,12 @@ window.resetAllFilters = function () {
   setFilter('taste', 'all'); setFilter('style', 'all'); setFilter('meal', 'all'); renderPantry(); applyFilters();
 };
 function filtered() {
-  const q = $('search-input').value.trim().toLowerCase(), diet = $('filter-diet').value, sort = $('sort-select').value;
+  const q = $('search-input').value.trim(), Qs = q && window.SMART ? SMART.qWords(q) : null, diet = $('filter-diet').value, sort = $('sort-select').value;
   let L = allRecipes().filter(r =>
     (F.taste === 'all' || r.taste === F.taste) && (F.style === 'all' || r.style === F.style) && (F.meal === 'all' || r.meal === F.meal) &&
     (!F.favs || ST.favs.includes(r.id)) &&
     (diet === 'all' || (diet === 'high-protein' ? r.macros.p > 20 : diet === 'low-carb' ? r.macros.c < 25 : diet === 'rapida' ? r.time <= 15 : (r.tags || []).includes(diet))) &&
-    (!q || (r.title + ' ' + r.ingredients.map(i => i.name).join(' ') + ' ' + (r.keyIngredients || []).join(' ')).toLowerCase().includes(q)) &&
+    (!q || (Qs ? SMART.score(Qs, r._sh || (r._sh = SMART.prep(r.title + ' ' + r.ingredients.map(i => i.name).join(' ') + ' ' + (r.keyIngredients || []).join(' ')))) > 0 : (r.title + ' ' + r.ingredients.map(i => i.name).join(' ')).toLowerCase().includes(q.toLowerCase()))) &&
     (!ST.pantryMode || matchInfo(r).miss.length <= 1));
   const T = ST.target, ratio = m => { const k = m.p * 4 + m.c * 4 + m.f * 9 || 1; return [m.p * 4 / k, m.c * 4 / k, m.f * 9 / k]; }, tr = ratio(T);
   const macroFit = r => { const a = ratio(r.macros); return 1 - (Math.abs(a[0] - tr[0]) + Math.abs(a[1] - tr[1]) + Math.abs(a[2] - tr[2])) / 2; };
