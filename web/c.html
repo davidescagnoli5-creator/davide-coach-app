@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Coach</title>
+<meta name="description" content="Percorso di coaching su allenamento, alimentazione e salute.">
+<meta name="theme-color" content="#0b5cff">
+<link rel="icon" href="/icon-192.png">
+<style>
+:root{--c:#0b5cff;--ink:#0b0d12;--mut:#5b6472;--line:#e3e8ef;--ice:#eef5ff;--bg:#fff}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.55 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--c)}img{max-width:100%;display:block}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.hero{position:relative;color:#fff;background:linear-gradient(135deg,var(--c),#0b0d12);padding:0 0 40px;overflow:hidden}
+.hero .cv{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.35}
+.hero .in{position:relative;display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:end;padding-top:min(22vh,180px)}
+.hero .ph{width:150px;height:150px;border-radius:32px;object-fit:cover;border:4px solid #fff;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.08;margin:0 0 10px;letter-spacing:-.02em}
+.hero p{font-size:clamp(17px,2.2vw,21px);margin:0;opacity:.92;max-width:640px}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:14px 22px;font-weight:800;text-decoration:none;border:0;cursor:pointer;font-size:16px;min-height:50px}
+.b.w{background:#fff;color:var(--ink)}.b.o{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7)}.b.p{background:var(--c);color:#fff}
+section{padding:48px 0;border-bottom:1px solid var(--line)}section:last-of-type{border:0}
+h2{font-size:clamp(24px,3.2vw,32px);margin:0 0 18px;letter-spacing:-.01em}
+.txt{white-space:pre-wrap;max-width:760px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:20px;padding:20px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.card .pr{font-size:26px;font-weight:900;color:var(--c)}.card h3{margin:0;font-size:19px}.card p{margin:0;color:var(--mut);white-space:pre-wrap}
+.res{border-radius:20px;overflow:hidden;border:1px solid var(--line);background:var(--ice)}.res img{width:100%;aspect-ratio:4/3;object-fit:cover}.res p{margin:0;padding:14px 16px;font-weight:700}
+.rev{background:var(--ice);border-radius:20px;padding:20px}.rev p{margin:0 0 10px;font-size:17px;white-space:pre-wrap}.rev b{color:var(--c)}
+form{display:grid;gap:12px;max-width:560px}
+input,textarea{font:inherit;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;min-height:50px;background:#fff}
+textarea{min-height:110px;resize:vertical}
+.soc{display:flex;gap:10px;flex-wrap:wrap}.soc a{border:1.5px solid var(--line);border-radius:12px;padding:10px 16px;text-decoration:none;font-weight:700;color:var(--ink)}
+.ok{background:#e9f8ef;border-radius:14px;padding:14px 16px;font-weight:700}
+footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
+.st{min-height:70vh;display:grid;place-items:center;text-align:center;padding:30px}
+.bar{position:sticky;bottom:0;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 20px calc(10px + env(safe-area-inset-bottom));display:none;z-index:5}
+.bar .b{width:100%}
+@media(max-width:700px){.hero .in{grid-template-columns:1fr;gap:18px;padding-top:120px}.hero .ph{width:110px;height:110px;border-radius:26px}.bar{display:block}section{padding:36px 0}}
+</style>
+</head>
+<body>
+<div id="app"><div class="st"><p>Carico…</p></div></div>
+<script>
+(() => {
+  const SB = 'https://cprxonxsgbtfdvszyais.supabase.co', KEY = 'sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const safeUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.toString() : ''; } catch (e) { return ''; } };
+  const slug = (location.pathname.match(/\/c\/([a-z0-9-]+)/i) || [])[1] || new URLSearchParams(location.search).get('s') || '';
+  const rpc = (fn, body) => fetch(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.ok ? r.json() : null);
+  const app = document.getElementById('app');
+  function links(L) {
+    const ig = L.ig ? (safeUrl(L.ig) || 'https://instagram.com/' + L.ig.replace(/^@/, '')) : '', wa = L.wa ? 'https://wa.me/' + L.wa.replace(/[^\d]/g, '') : '', tt = L.tt ? (safeUrl(L.tt) || 'https://tiktok.com/@' + L.tt.replace(/^@/, '')) : '';
+    return [[ig, 'Instagram'], [wa, 'WhatsApp'], [L.email ? 'mailto:' + L.email : '', 'Email'], [safeUrl(L.site || ''), 'Sito'], [safeUrl(L.yt || ''), 'YouTube'], [tt, 'TikTok']].filter(x => x[0]);
+  }
+  rpc('showcase_get', { p_slug: slug }).then(V => {
+    if (!V) { app.innerHTML = '<div class="st"><div><h1>Pagina non trovata</h1><p>Il link potrebbe essere sbagliato o la vetrina non è più pubblicata.</p></div></div>'; return; }
+    const D = V.data || {}, name = V.name || '', color = /^#[0-9a-f]{6}$/i.test(D.color || '') ? D.color : '#0b5cff';
+    document.documentElement.style.setProperty('--c', color); document.querySelector('meta[name=theme-color]').content = color;
+    document.title = (D.title || name || 'Coach') + (D.tagline ? ' · ' + D.tagline : '');
+    const md = document.querySelector('meta[name=description]'); if (D.tagline || D.bio) md.content = (D.tagline || D.bio).slice(0, 160);
+    const join = V.code ? `/?coach=${encodeURIComponent(V.code)}&ruolo=cliente` : '';
+    const L = links(D.links || {}), lead = D.leads !== false, svc = (D.services || []).filter(s => s.n), res = (D.results || []).filter(r => r.img || r.t), rev = (D.reviews || []).filter(r => r.t);
+    const primary = lead ? '#contatti' : join || (L[0] || [''])[0] || '#';
+    app.innerHTML = `<header class="hero">${D.cover ? `<div class="cv" style="background-image:url('${esc(safeUrl(D.cover))}')"></div>` : ''}<div class="wrap in">
+        ${D.photo ? `<img class="ph" src="${esc(safeUrl(D.photo))}" alt="${esc(name)}">` : ''}<div><h1>${esc(D.title || name)}</h1>${D.tagline ? `<p>${esc(D.tagline)}</p>` : ''}
+        <div class="cta"><a class="b w" href="${esc(primary)}">${esc(D.cta || 'Inizia il percorso')}</a>${join ? `<a class="b o" href="${esc(join)}">Ho già il codice: entra nell'app</a>` : ''}</div></div></div></header>
+      <main class="wrap">
+      ${D.bio ? `<section><h2>Chi sono</h2><div class="txt">${esc(D.bio)}</div></section>` : ''}
+      ${D.method ? `<section><h2>Come lavoriamo</h2><div class="txt">${esc(D.method)}</div></section>` : ''}
+      ${svc.length ? `<section><h2>Percorsi</h2><div class="grid">${svc.map(s => `<div class="card"><h3>${esc(s.n)}</h3>${s.price ? `<div class="pr">${esc(s.price)}</div>` : ''}${s.d ? `<p>${esc(s.d)}</p>` : ''}<a class="b p" href="${esc(primary)}" style="margin-top:auto">Voglio questo</a></div>`).join('')}</div></section>` : ''}
+      ${res.length ? `<section><h2>Risultati</h2><div class="grid">${res.map(r => `<div class="res">${r.img ? `<img src="${esc(safeUrl(r.img))}" alt="" loading="lazy">` : ''}${r.t ? `<p>${esc(r.t)}</p>` : ''}</div>`).join('')}</div></section>` : ''}
+      ${rev.length ? `<section><h2>Cosa dicono</h2><div class="grid">${rev.map(r => `<div class="rev"><p>“${esc(r.t)}”</p><b>${esc(r.n || '')}</b></div>`).join('')}</div></section>` : ''}
+      ${lead || L.length ? `<section id="contatti"><h2>Contatti</h2>${lead ? `<form id="lf"><input name="n" placeholder="Nome e cognome" required minlength="2" maxlength="80" autocomplete="name"><input name="c" placeholder="Email o telefono" required minlength="5" maxlength="120" autocomplete="email"><textarea name="m" placeholder="Obiettivo, domande, quando ti trovo…" maxlength="1000"></textarea><button class="b p" type="submit">Richiedi informazioni</button><small style="color:var(--mut)">I dati vanno solo a ${esc(name || 'il coach')} per ricontattarti.</small></form>` : ''}
+        ${L.length ? `<div class="soc" style="margin-top:20px">${L.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join('')}</div>` : ''}</section>` : ''}
+      </main><footer>${esc(name)} · pagina creata con l'app salute</footer>
+      <div class="bar"><a class="b p" href="${esc(primary)}">${esc(D.cta || 'Inizia il percorso')}</a></div>`;
+    const f = document.getElementById('lf');
+    if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Invio…';
+      const ok = await rpc('showcase_lead', { p_slug: slug, p_name: f.n.value, p_contact: f.c.value, p_msg: f.m.value }).catch(() => null);
+      if (ok) f.outerHTML = `<div class="ok">Richiesta inviata. ${esc(name || 'Il coach')} ti ricontatta a breve.</div>`; else { b.disabled = false; b.textContent = 'Richiedi informazioni'; alert('Invio non riuscito: controlla nome e contatto e riprova.'); } };
+  }).catch(() => { app.innerHTML = '<div class="st"><p>Pagina non raggiungibile. Riprova tra poco.</p></div>'; });
+})();
+</script>
+</body>
+</html>
