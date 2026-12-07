@@ -1,4 +1,4 @@
--- Step 24 · GDPR: registro dei consensi, stato consensi, export dei dati, registro privacy (cancellazioni).
+-- Step 26 · GDPR: registro dei consensi, stato consensi, export dei dati, registro privacy (cancellazioni).
 -- Solo aggiunte: nessuna cancellazione di tabelle, policy o dati. Si può rieseguire.
 
 -- 1) Registro consensi: una riga per ogni scelta (dato, revocato). Non si modifica e non si cancella:
