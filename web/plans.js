@@ -13,6 +13,7 @@
   const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const clone = o => JSON.parse(JSON.stringify(o));
+  const noted = (d, n) => Object.defineProperty(d, '_note', { value: n, enumerable: false }); // nota in testa all'editor, non viene salvata
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   const css = document.createElement('style');
@@ -204,9 +205,10 @@
     free.forEach(m => { const r = (+m.kcal || 1) / tot; m.p = Math.max(0, R((P.p - used.p) * r)); m.c = Math.max(0, R((P.c - used.c) * r)); m.f = Math.max(0, R((P.f - used.f) * r)); m.kcal = m.p * 4 + m.c * 4 + m.f * 9; });
   }
   function mealFromFoods(m) { if (!allVal(m)) return; const F = foodsOf(m); const t = fTot(F); m.kcal = R(t.kcal); m.p = R(t.p); m.c = R(t.c); m.f = R(t.f); m.fk = m.kcal; }
-  async function mealEditor(cid, cname, draft) {
-    const { sb, me } = dc(); if (!sb || !me || !cid) return;
-    const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
+  // tpl: { id?, name, folder } = modifica di un modello (nutrition_templates) invece del piano di un cliente
+  async function mealEditor(cid, cname, draft, tpl) {
+    const { sb, me } = dc(); if (!sb || !me || (!cid && !tpl)) return;
+    const { data, error } = tpl ? { data: null } : await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     if (error) { toast(error.message); return; }
     let P = draft ? clone(draft) : data ? clone(data.plan) : PL_DEF(); delete P.deleted;
     if (!data && !draft) plSplit(P);
@@ -228,8 +230,8 @@
     const draw = () => {
       P.meals.forEach(mealFromFoods);
       const sc = bx.scrollTop;
-      bx.innerHTML = `<div class="plHd"><div><h2>Piano alimentare di ${esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft ? 'Stai partendo da una versione dello storico. ' : ''}Aggiungi gli alimenti a ogni pasto: totali e macro si aggiornano subito.</p></div><button class="plX" data-a="close" aria-label="Chiudi">×</button></div>
-        <label class="plLb">Nome del piano (facoltativo)<input data-k="name" value="${esc(P.name || '')}" placeholder="Es. Fase 1 · ricomposizione"></label>
+      bx.innerHTML = `<div class="plHd"><div><h2>${tpl ? 'Modello di piano alimentare' : 'Piano alimentare di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft ? (draft._note != null ? draft._note : 'Stai partendo da una versione dello storico. ') : ''}Aggiungi gli alimenti a ogni pasto: totali e macro si aggiornano subito.</p></div><button class="plX" data-a="close" aria-label="Chiudi">×</button></div>
+        <label class="plLb">Nome del ${tpl ? 'modello' : 'piano (facoltativo)'}<input data-k="name" value="${esc(P.name || '')}" placeholder="Es. Fase 1 · ricomposizione"></label>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="plFo" value="${esc(tpl.folder || '')}" placeholder="Es. Dimagrimento"></label>` : ''}
         <div class="plTot"><div class="plG"><label>Obiettivo proteine (g)<input data-k="p" value="${P.p}" inputmode="numeric"></label><label>Carboidrati (g)<input data-k="c" value="${P.c}" inputmode="numeric"></label><label>Grassi (g)<input data-k="f" value="${P.f}" inputmode="numeric"></label><label>Kcal obiettivo<input value="${P.p * 4 + P.c * 4 + P.f * 9}" disabled></label></div>
 </div>
           ${P.mode === 'macros' ? '' : `<div class="plStk"><p class="note" style="margin:0 0 4px">Somma dei pasti rispetto all'obiettivo</p><div id="plBar">${totBar()}</div></div>`}
@@ -246,7 +248,7 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="chip" data-a="add">+ Pasto</button><button type="button" class="chip" data-a="split">Ripartisci i macro sui pasti senza alimenti</button><button type="button" class="chip" data-a="goal">Usa la somma dei pasti come obiettivo</button></div>`}
         <label style="display:block;font-size:12px;color:var(--mut);margin-top:10px">Nota generale per il cliente<textarea class="plMt" data-k="note" placeholder="Es. bevi almeno 2 litri d'acqua">${esc(P.note || '')}</textarea></label>
         ${wkHtmlE()}
-        <div class="plFt"><label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa il cliente in chat</label><button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn" data-a="save">Salva piano</button></div>`;
+        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Lo assegni poi a uno o più clienti da Piani → Modelli.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa il cliente in chat</label>'}<button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div>`;
       bx.scrollTop = sc;
     };
     const paintTot = () => { const b = bx.querySelector('#plBar'); if (b) b.innerHTML = totBar(); };
@@ -287,6 +289,8 @@
         P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
         if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
         if (!P.name) delete P.name;
+        if (tpl) { if (!P.name) { toast('Dai un nome al modello'); return bx.querySelector('[data-k="name"]').focus(); } b.disabled = true; const T = clone(P); delete T.start;
+          if (!(await saveTpl(tpl, 'plan', T, bx.querySelector('#plFo').value))) { b.disabled = false; return; } o.remove(); return; }
         b.disabled = true;
         const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
@@ -383,10 +387,10 @@
   function suppRecalc(P, keep) {
     if (!window.PROG) return; P.items.forEach(i => { const rule = i.prog ? (PROG.byId(i.prog) || {}).rule : null; const fr = PROG.applySupp(i, rule || {}, P.nweeks); i.weeks = keep && Array.isArray(i.weeks) ? fr.map((x, k) => i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x) : fr; });
   }
-  async function suppEditor(cid, cname, draft) {
-    const { sb, me } = dc(); if (!sb || !me) return;
+  async function suppEditor(cid, cname, draft, tpl) {
+    const { sb, me } = dc(); if (!sb || !me || (!cid && !tpl)) return;
     if (window.PROG) { try { await PROG.load(); } catch (x) {} }
-    const { data, error } = await sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
+    const { data, error } = tpl ? { data: null } : await sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     if (error && !draft) { toast(error.message); return; }
     const P = draft ? clone(draft) : data ? clone(data.plan) : { items: [], note: '' }; delete P.deleted;
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
@@ -396,8 +400,8 @@
     const opts = sel => !window.PROG ? '' : `<option value="">Stessa dose ogni settimana</option>${PROG.list().filter(p => p.kind === 'supp').map(p => `<option value="${p.id}" ${+sel === +p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option>`;
     const draw = () => {
       const sc = bx.scrollTop;
-      bx.innerHTML = `<div class="plHd"><div><h2>Integrazione di ${esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}Scegli dal catalogo o dai prodotti in commercio, filtra per marca: foto e link arrivano al cliente.</p></div><button class="plX" data-a="x" aria-label="Chiudi">×</button></div>
-        <label class="plLb">Nome del protocollo (facoltativo)<input id="spNm" value="${esc(P.name || '')}" placeholder="Es. Fase ipocalorica"></label>
+      bx.innerHTML = `<div class="plHd"><div><h2>${tpl ? 'Modello di integrazione' : 'Integrazione di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft && draft._note ? draft._note : ''}Scegli dal catalogo o dai prodotti in commercio, filtra per marca: foto e link arrivano al cliente.</p></div><button class="plX" data-a="x" aria-label="Chiudi">×</button></div>
+        <label class="plLb">Nome del ${tpl ? 'modello' : 'protocollo (facoltativo)'}<input id="spNm" value="${esc(P.name || '')}" placeholder="Es. Fase ipocalorica"></label>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="spFo" value="${esc(tpl.folder || '')}" placeholder="Es. Energia"></label>` : ''}
         ${P.items.map((i, k) => `<div class="plS">${i.img ? `<img class="ph" src="${esc(i.img)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ph>💊</span>'">` : '<span class="ph">💊</span>'}
           <div class="fl"><label class="full">Integratore<input data-k="${k}" data-f="name" value="${esc(i.name)}"></label><label>Marca<input data-k="${k}" data-f="brand" value="${esc(i.brand || '')}" list="spBl"></label><label>Dose<input data-k="${k}" data-f="dose" value="${esc(i.dose || '')}" placeholder="5 g"></label>
             <label class="full">Quando<input data-k="${k}" data-f="timing" value="${esc(i.timing || '')}" placeholder="ogni giorno, con un pasto"></label><label class="full">Perché (lo legge il cliente)<input data-k="${k}" data-f="why" value="${esc(i.why || '')}"></label>
@@ -411,7 +415,7 @@
         <details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Durata e settimane${P.nweeks > 1 ? ': ' + P.nweeks : ''}</summary>
           <div class="plG"><label>Durata (settimane)<input id="spW" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" id="spS" value="${esc(P.start || '')}"></label></div>
           ${P.nweeks > 1 && P.items.length ? `<div style="overflow:auto;margin-top:6px"><table class="plTb"><tr><th>Integratore</th>${[...Array(P.nweeks).keys()].map(k => `<th>Sett. ${k + 1}</th>`).join('')}</tr>${P.items.map((i, r) => `<tr><td>${esc(i.name)}</td>${(i.weeks || []).map((x, k) => `<td><input data-c="${r}:${k}" value="${esc(x.dose)}" title="${esc(x.timing)}" style="min-width:70px"></td>`).join('')}</tr>`).join('')}</table></div>` : ''}</details>
-        <div class="plFt"><label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa il cliente in chat</label><button type="button" class="chip" data-a="x">Annulla</button><button type="button" class="btn" data-a="save">Salva protocollo</button></div>`;
+        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Lo assegni poi a uno o più clienti da Piani → Modelli.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa il cliente in chat</label>'}<button type="button" class="chip" data-a="x">Annulla</button><button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
       bx.scrollTop = sc;
     };
     const sync = () => {
@@ -440,7 +444,9 @@
       if (a === 'add') { sync(); return suppPick(x => add(x)); }
       if (a === 'save') {
         sync(); P.items = P.items.filter(i => i.name); if (!P.items.length) return toast('Aggiungi almeno un integratore');
-        P.items.forEach(i => { ['brand', 'img', 'link', 'why'].forEach(f => { if (!i[f]) delete i[f]; }); }); if (!P.name) delete P.name;
+        P.items.forEach(i => { ['brand', 'img', 'link', 'why'].forEach(f => { if (!i[f]) delete i[f]; }); }); if (!P.name && !tpl) delete P.name;
+        if (tpl) { if (!P.name) { toast('Dai un nome al modello'); return bx.querySelector('#spNm').focus(); } b.disabled = true; const T = clone(P); delete T.start; saveCat(P.items).catch(() => {});
+          if (!(await saveTpl(tpl, 'supp', T, bx.querySelector('#spFo').value))) { b.disabled = false; return; } o.remove(); return; }
         b.disabled = true;
         const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
@@ -451,10 +457,80 @@
     });
   }
 
+  /* ---------- nuovi piani e modelli (sezione Piani) ---------- */
+  async function saveTpl(tpl, kind, data, folder) {
+    const { sb, me } = dc(); const row = { name: data.name, folder: String(folder || '').trim(), data };
+    const r = tpl.id ? await sb.from('nutrition_templates').update(row).eq('id', tpl.id) : await sb.from('nutrition_templates').insert(Object.assign({ pro_id: me.id, kind }, row));
+    if (r.error) { toast('Modello non salvato: ' + r.error.message); return false; }
+    toast(tpl.id ? 'Modello aggiornato' : 'Modello salvato: lo trovi in Piani → Modelli'); dispatchEvent(new CustomEvent('dc-tpl', { detail: { kind } })); return true;
+  }
+  async function loadTpl(kind) { const { sb, me } = dc(); const r = await sb.from('nutrition_templates').select('*').eq('pro_id', me.id).eq('kind', kind).order('folder').order('name'); return r.error ? null : r.data || []; }
+  async function clients() { const { sb, me } = dc(); const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); return r.data || []; }
+  // + Nuovo piano alimentare / di integrazione: per un cliente o come modello, da zero o da un modello
+  async function newPlan(kind) {
+    const meal = kind === 'meal', [C, T] = await Promise.all([clients(), loadTpl(meal ? 'plan' : 'supp')]);
+    let to = C.length ? 'client' : 'tpl';
+    const o = overlay(''), bx = o.querySelector('.plB');
+    const draw = () => { bx.innerHTML = `<div class="plHd"><h2>${meal ? 'Nuovo piano alimentare' : 'Nuovo piano di integrazione'}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>
+      <h3>Per chi è</h3><div class="plBr">${C.length ? `<button type="button" data-to="client" class="${to === 'client' ? 'on' : ''}">Per un cliente</button>` : ''}<button type="button" data-to="tpl" class="${to === 'tpl' ? 'on' : ''}">Modello da assegnare a più clienti</button></div>
+      ${to === 'client' ? `<label class="plLb">Cliente<select id="npC">${C.map(c => `<option value="${c.id}">${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><p class="note" id="npW"></p>` : '<p class="note">Lo prepari una volta e lo assegni a uno o più clienti quando serve. Assegnandolo, ogni cliente riceve la sua copia da ritoccare.</p>'}
+      <h3>Da dove parto</h3><label class="plLb">Punto di partenza<select id="npF"><option value="">Da zero</option>${T && T.length ? `<optgroup label="I tuoi modelli">${T.map(t => `<option value="${t.id}">${esc((t.folder ? t.folder + ' › ' : '') + t.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
+      <div class="plFt"><button type="button" class="chip" data-plx>Annulla</button><button type="button" class="btn" id="npGo">Apri l'editor</button></div>`;
+      const cs = bx.querySelector('#npC'), w = bx.querySelector('#npW');
+      const chk = async () => { if (!cs) return; const { sb } = dc(); const r = await sb.from(meal ? 'meal_plans' : 'supp_plans').select('updated_at').eq('client_id', cs.value).maybeSingle();
+        w.textContent = r.data ? `Ha già un ${meal ? 'piano alimentare' : 'protocollo'} (aggiornato ${fmtD(r.data.updated_at)}): salvando lo sostituisci, quello di adesso resta nello storico.` : ''; };
+      if (cs) { cs.onchange = chk; chk(); } };
+    draw();
+    bx.addEventListener('click', e => { const t = e.target.closest('[data-to]'); if (t) { to = t.dataset.to; return draw(); }
+      if (!e.target.closest('#npGo')) return;
+      const from = (T || []).find(t => t.id === +bx.querySelector('#npF').value), d = from ? clone(from.data || {}) : (meal ? Object.assign(PL_DEF(), { name: '' }) : { items: [], note: '' });
+      if (!from && meal) plSplit(d);
+      noted(d, from ? `Parti dal modello «${from.name}»: le modifiche non toccano il modello. ` : 'Parti da zero. ');
+      if (to === 'tpl') { o.remove(); if (from) d.name = from.name + ' (copia)'; return (meal ? mealEditor : suppEditor)(null, '', d, { folder: from ? from.folder : '' }); }
+      const cid = bx.querySelector('#npC').value, c = C.find(x => x.id === cid); o.remove(); (meal ? mealEditor : suppEditor)(cid, c && c.name, d);
+    });
+  }
+  // elenco dei modelli di piano alimentare / integrazione: apri, modifica, duplica, assegna, elimina
+  async function tplList(el, kind) {
+    const meal = kind === 'meal', T = await loadTpl(meal ? 'plan' : 'supp');
+    if (T === null) { el.innerHTML = '<p class="note">I modelli non sono disponibili su questo database.</p>'; return; }
+    const folders = [...new Set(T.map(t => t.folder || ''))];
+    const sub = t => { const d = t.data || {}; return meal ? `${d.mode === 'macros' ? 'solo macro' : (d.meals || []).length + ' pasti'}${d.kcal ? ' · ' + R(d.kcal) + ' kcal' : ''}${d.p ? ` · P ${R(d.p)} C ${R(d.c)} G ${R(d.f)}` : ''}${d.nweeks > 1 ? ' · ' + d.nweeks + ' settimane' : ''}` : `${(d.items || []).length} ${(d.items || []).length === 1 ? 'integratore' : 'integratori'}: ${(d.items || []).map(x => x.name).join(', ')}`; };
+    el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="btn" data-tn="1">+ Nuovo modello di ${meal ? 'piano alimentare' : 'integrazione'}</button></div>
+      ${folders.map(f => `<h3 style="font-size:15px;margin:12px 0 4px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${T.filter(t => (t.folder || '') === f).map(t => `<div class="plC" style="cursor:default;flex-wrap:wrap"><span class="ic">${meal ? '🍽️' : '💊'}</span><span class="g" style="flex:1 1 200px"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="chip" data-tv="${t.id}">Apri</button><button type="button" class="chip" data-te="${t.id}">Modifica</button><button type="button" class="btn" data-ta="${t.id}" style="min-height:36px;padding:6px 14px">Assegna</button></span></div>`).join('')}`).join('') || `<p class="note">Nessun modello ancora: creane uno da zero, oppure da Modelli salva il piano di un cliente.</p>`}`;
+    const byId = id => T.find(t => t.id === +id);
+    el.onclick = async e => { const b = e.target.closest('[data-tn],[data-tv],[data-te],[data-ta]'); if (!b) return;
+      if (b.dataset.tn) return (meal ? mealEditor : suppEditor)(null, '', noted(meal ? (() => { const d = Object.assign(PL_DEF(), { name: '' }); plSplit(d); return d; })() : { items: [], note: '' }, ''), { folder: '' });
+      const t = byId(b.dataset.tv || b.dataset.te || b.dataset.ta); if (!t) return; const d = noted(Object.assign({ name: t.name }, clone(t.data || {})), '');
+      if (b.dataset.te) return (meal ? mealEditor : suppEditor)(null, '', d, { id: t.id, folder: t.folder });
+      if (b.dataset.tv) return view((meal ? 'Modello: ' : 'Modello di integrazione: ') + t.name, meal ? mealHtml(d) : suppHtml(d), [
+        ['Duplica', async () => { const { sb, me } = dc(); const r = await sb.from('nutrition_templates').insert({ pro_id: me.id, kind: t.kind, name: t.name + ' (copia)', folder: t.folder || '', data: Object.assign(clone(t.data || {}), { name: t.name + ' (copia)' }) }); if (r.error) { toast(r.error.message); return false; } toast('Modello duplicato'); tplList(el, kind); }],
+        ['Elimina', async () => { if (!confirm('Eliminare il modello «' + t.name + '»? I piani già assegnati ai clienti restano.')) return false; const { sb } = dc(); const r = await sb.from('nutrition_templates').delete().eq('id', t.id); if (r.error) { toast(r.error.message); return false; } toast('Modello eliminato'); tplList(el, kind); }],
+        ['Modifica', () => (meal ? mealEditor : suppEditor)(null, '', d, { id: t.id, folder: t.folder })]]);
+      if (b.dataset.ta) return assign(t, meal);
+    };
+    if (!el._tplOn) { el._tplOn = 1; const on = () => { if (!el.isConnected) return removeEventListener('dc-tpl', on); tplList(el, kind); }; addEventListener('dc-tpl', on); }
+  }
+  async function assign(t, meal) {
+    const CP = window.COACHPRO, { sb, me } = dc();
+    const run = async (ids, chat) => {
+      for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); if (plan.nweeks > 1 && window.PROG) plan.start = PROG.nextMonday();
+        const r = await sb.from(meal ? 'meal_plans' : 'supp_plans').upsert({ client_id: id, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+        if (r.error) { toast('Non assegnato: ' + r.error.message); return; }
+        if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: meal ? 'Ho preparato il tuo nuovo piano alimentare: lo trovi in Nutrizione.' : 'Ho preparato il tuo nuovo protocollo di integrazione: lo trovi nella sezione Integrazione, con i link ai prodotti.' }); }
+      dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: il piano di prima resta nello storico`);
+    };
+    if (CP && CP.pickClients) { try { await CP.load(); } catch (e) {} return CP.pickClients('Assegna «' + t.name + '»', run); }
+    const C = await clients(); const o = overlay(`<div class="plHd"><h2>Assegna «${esc(t.name)}»</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>${C.map(c => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" value="${c.id}" style="width:auto;min-height:0"> ${esc(c.name || 'Senza nome')}</label>`).join('')}
+      <div class="plFt"><button type="button" class="chip" data-plx>Annulla</button><button type="button" class="btn" id="asOk">Assegna</button></div>`);
+    o.querySelector('#asOk').onclick = async () => { const ids = [...o.querySelectorAll('input:checked')].map(x => x.value); if (!ids.length) return toast('Scegli almeno un cliente'); o.remove(); await run(ids, true); };
+  }
+
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft) => mealEditor(id, name, draft);
   window.suppEditor = (id, name, draft) => suppEditor(id, name, draft);
-  window.PLANS = { panel, mealEditor, suppEditor, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { panel, mealEditor, suppEditor, newPlan, tplList, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);
