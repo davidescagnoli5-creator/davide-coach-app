@@ -51,3 +51,6 @@ exception when duplicate_object then null; end $$;
 
 -- notifiche: nuova segnalazione → amministratore; risposta o cambio stato → chi l'ha inviata
 create or replace trigger push_feedback after insert or update of status, reply on public.feedback for each row execute function public.push_event();
+
+-- nome di chi scrive (copiato al momento dell invio, l amministratore non legge i profili di tutti)
+alter table public.feedback add column if not exists name text;
