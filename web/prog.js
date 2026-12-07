@@ -36,6 +36,11 @@
   /* ---- esercizi ---- */
   function applyEx(base, rule, W) {
     rule = rule || {}; W = Math.max(1, W | 0);
+    if (Array.isArray(rule.table) && rule.table.length) { // tabella settimana per settimana (es. progressioni importate da Coach Plus)
+      const T = rule.table.slice().sort((a, b) => (a.w || 0) - (b.w || 0)), L0 = n(base.load);
+      return [...Array(W).keys()].map(w => { const t = T[Math.min(w, T.length - 1)] || {};
+        return { sets: Math.max(1, parseInt(t.sets) || parseInt(base.sets) || 3), reps: String(t.reps || base.reps || '10'), load: t.load !== '' && t.load != null ? +t.load : (L0 == null ? '' : L0), rpe: t.rpe !== '' && t.rpe != null ? +t.rpe : (n(base.rpe) ?? ''), rest: t.rest !== '' && t.rest != null ? +t.rest : (base.rest ?? ''), deload: !!t.deload, note: t.note || '' }; });
+    }
     const out = [], wave = String(rule.reps_wave || '').split(/[,;/]/).map(s => s.trim()).filter(Boolean);
     const de = +rule.deload_every || 0;
     const isDe = w => de > 1 && (w + 1) % de === 0;
@@ -141,6 +146,7 @@
   const nextMonday = () => { const d = new Date(); const k = (8 - d.getDay()) % 7; d.setDate(d.getDate() + k); return d.toISOString().slice(0, 10); };
   function describe(kind, r) {
     r = r || {};
+    if (kind === 'exercise' && Array.isArray(r.table) && r.table.length) return r.table.map(t => `sett. ${t.w}: ${t.sets}×${t.reps}${t.note ? ' (' + t.note + ')' : ''}`).join(' → ');
     if (kind === 'exercise') return [r.load_step ? `carico ${r.load_step > 0 ? '+' : ''}${r.load_step}${r.load_unit === '%' ? '%' : ' kg'}/sett.` : '', r.reps_wave ? `ripetizioni ${r.reps_wave}` : '', r.sets_add ? `+${r.sets_add} serie ogni ${r.sets_every} sett.${r.sets_max ? ' (max ' + r.sets_max + ')' : ''}` : '', r.rpe_from ? `RPE ${r.rpe_from}→${r.rpe_to || r.rpe_from}` : '', r.deload_every ? `scarico ogni ${r.deload_every}` : ''].filter(Boolean).join(' · ');
     if (kind === 'meal') return [r.kcal_step ? `${r.kcal_step > 0 ? '+' : ''}${r.kcal_step}${r.unit === '%' ? '%' : ' kcal'}/sett.` : '', `variazione ${r.split_c ?? 70}% carboidrati`, r.min_kcal ? `min ${r.min_kcal}` : '', r.max_kcal ? `max ${r.max_kcal}` : '', r.break_every ? `pausa ogni ${r.break_every}` : '', r.meals ? `solo ${r.meals}` : '', r.foods ? `su ${r.foods}` : ''].filter(Boolean).join(' · ');
     return ((r.steps || []).map(s => `sett. ${s.w}: ${s.dose}`).join(' → '));
