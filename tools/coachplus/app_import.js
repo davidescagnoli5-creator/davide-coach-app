@@ -7,9 +7,12 @@ const txt = v => v == null ? '' : typeof v === 'object' ? (v.it || v.en || Objec
 const strip = h => txt(h).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim();
 const num = v => { const m = String(v ?? '').replace(',', '.').match(/^\s*(\d+(?:\.\d+)?)\s*(kg)?\s*$/i); return m ? +m[1] : ''; };
 const day = s => { s = String(s || ''); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const n = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return n ? `${n[3]}-${n[2]}-${n[1]}` : null; };
-const idb = () => new Promise(r => { const o = indexedDB.open('cpx', 1); o.onupgradeneeded = () => o.result.createObjectStore('k'); o.onsuccess = () => r(o.result); });
-const iget = async k => { const db = await idb(); return new Promise(r => { const q = db.transaction('k').objectStore('k').get(k); q.onsuccess = () => r(q.result); }); };
-const ikeys = async () => { const db = await idb(); return new Promise(r => { const q = db.transaction('k').objectStore('k').getAllKeys(); q.onsuccess = () => r(q.result); }); };
+// i dati restano nella scheda di Coach Plus (window.opener) e si chiedono un pezzo alla volta
+const CPO = 'https://coachplus.app'; let rq = 0; const pend = {};
+addEventListener('message', e => { if (e.origin !== CPO || !e.data || !e.data.cpxr) return; const f = pend[e.data.id]; if (f) { delete pend[e.data.id]; f(e.data.v); } });
+const rpc = (op, k) => new Promise((res, rej) => { if (!window.opener) return rej(new Error('scheda Coach Plus non collegata')); const id = ++rq; pend[id] = res; window.opener.postMessage({ cpxq: 1, id, op, k }, CPO); setTimeout(() => { if (pend[id]) { delete pend[id]; rej(new Error('nessuna risposta da Coach Plus per ' + k)); } }, 60000); });
+const iget = k => rpc('get', k);
+const ikeys = () => rpc('keys');
 const MUS = { chest: 'Petto', back: 'Dorso', shoulders: 'Spalle', biceps: 'Bicipiti', triceps: 'Tricipiti', quadriceps: 'Quadricipiti', hamstrings: 'Femorali', glutes: 'Glutei', calves: 'Polpacci', abs: 'Addome', core: 'Core', forearms: 'Avambracci', traps: 'Trapezi', lats: 'Dorso', adductors: 'Adduttori', abductors: 'Abduttori', lower_back: 'Lombari', neck: 'Collo' };
 let sb, me, EXM = new Map();
 
@@ -17,7 +20,7 @@ async function exId(e) {
   const ex = e.exercise || {}; const name = txt(e.name) || txt(ex.name); const k = norm(name); if (!k) return null;
   if (EXM.has(k)) return EXM.get(k);
   const mg = (ex.muscleGroups || []).map(m => MUS[m.muscle_group] || m.name).filter(Boolean);
-  const row = { pro_id: me.id, name: name.slice(0, 200), muscle: mg[0] || null, notes: strip(ex.description || e.description).slice(0, 4000) || null, src: 'coachplus', tags: mg.length > 1 ? mg : null };
+  const row = { pro_id: me.id, name: name.slice(0, 200), muscle: mg[0] || null, notes: strip(ex.description || e.description).slice(0, 4000) || null, src: 'coachplus:' + (ex.id || e.exercise_id || k), tags: mg };
   const r = await sb.from('exercises').insert(row).select('id').single();
   if (r.error) { st.log.push('esercizio ' + name + ': ' + r.error.message); return null; }
   EXM.set(k, r.data.id); add('esercizi_nuovi'); return r.data.id;
@@ -89,7 +92,8 @@ async function client(cid, C, P2, M2) {
   // piano alimentare: il più recente
   const mps = ((C['home/meal-plans'] || {}).mealPlans || []); let meal_plan = null;
   for (const m of mps) { const d = await iget('M:' + m.id); if (d && d.mealPlan) { meal_plan = mealPlan(d.mealPlan); meal_plan.cp_history = mps.map(x => txt(x.title)); break; } }
-  const sps = ((C['home/supplements'] || {}).supplements || []); const supp_plan = sps.length ? suppPlan(sps[0]) : null;
+  const sps = ((C['home/supplements'] || {}).supplements || []); let supp_plan = null;
+  if (sps.length) { const d = (await iget('S:' + sps[0].id)) || {}; const S = (d.data && (d.data.supplement || d.data)) || d.supplement; supp_plan = S ? suppPlan(S) : null; }
   if (supp_plan && sps.length > 1) supp_plan.note = (supp_plan.note ? supp_plan.note + '\n' : '') + 'Protocolli precedenti: ' + sps.slice(1).map(s => txt(s.title)).join(', ');
   // misure
   const H = {};
@@ -105,7 +109,7 @@ async function client(cid, C, P2, M2) {
     forms.push({ title: txt(sa.survey_title || a.survey_title), kind: a.survey_type === 'WELCOME' ? 'anamnesi' : 'check', questions: qs, answers, status: 'done', created_at: sa.created_at || a.created_at, done_at: sa.created_at || a.created_at });
   }
   const subs = (((C.subscriptions || {}).subscriptions) || []).map(s => ({ name: txt(s.name || s.title || (s.package && s.package.name) || 'Abbonamento Coach Plus'), price: s.price || s.amount || '', period: txt(s.period || s.interval || ''), status: /cancel|end|expired/i.test(s.status || '') ? 'ended' : 'active', start_date: day(s.start_date || s.created_at), end_date: day(s.end_date || s.ends_at), note: 'Da Coach Plus' }));
-  const payload = { email, name: pr.name, ctype: types[0] || null, groups: types, active: !pr.isInactive, notes: '', info, workouts, meal_plan, supp_plan, health, goals, forms, subs };
+  const payload = { email, name: pr.name, ctype: types[0] || 'Generale', groups: types, active: !pr.isInactive, notes: '', info, workouts, meal_plan, supp_plan, health, goals, forms, subs };
   if (st.dry) { st.sample = st.sample || { cid, w: workouts.length, it: workouts.reduce((a, w) => a + w.items.length, 0), meal: !!meal_plan, supp: !!supp_plan, h: health.length, f: forms.length, g: goals.length, s: subs.length, types }; add('dry'); return; }
   const r = await sb.rpc('cp_import_client', { p: payload });
   if (r.error) { st.log.push('cliente ' + cid + ': ' + r.error.message); add('clienti_errori'); return; }
@@ -143,7 +147,7 @@ async function library() {
   for (const rc of ((await iget('L:recipes')) || []).filter(r => r.isCustom || r.yourRecipe)) { const nm = txt(rc.name).slice(0, 120); if (haveR.has(nm)) continue;
     const items = (rc.components || []).map(c => { const a = c.aliment || {}; const k = a.quantity ? 100 / a.quantity : 1; return { name: txt(c.custom_name) || txt(a.name), g: Math.round(c.quantity || 0), kcal: +(a.calories * k || 0).toFixed(1), p: +(a.protein_tot * k || 0).toFixed(1), c: +(a.carbs_tot * k || 0).toFixed(1), f: +(a.lipids_tot * k || 0).toFixed(1) }; });
     const W = items.reduce((s, i) => s + i.g, 0) || 100; const k = 100 / W;
-    const r = await sb.from('custom_foods').insert({ owner: me.id, kind: 'recipe', name: nm, kcal: +((rc.calories || 0) * k).toFixed(1), p: +((rc.protein_tot || 0) * k).toFixed(1), c: +((rc.carbs_tot || 0) * k).toFixed(1), f: +((rc.lipids_tot || 0) * k).toFixed(1), serving: Math.round(W), ingredients: { items, cooked: null, portions: 1 }, note: strip(rc.description).slice(0, 2000) || null, src: 'coachplus' });
+    const r = await sb.from('custom_foods').insert({ owner: me.id, kind: 'recipe', name: nm, kcal: +((rc.calories || 0) * k).toFixed(1), p: +((rc.protein_tot || 0) * k).toFixed(1), c: +((rc.carbs_tot || 0) * k).toFixed(1), f: +((rc.lipids_tot || 0) * k).toFixed(1), serving: Math.round(W), ingredients: { items, cooked: null, portions: 1 }, note: strip(rc.description).slice(0, 2000), src: 'coachplus' });
     if (r.error) st.log.push('ricetta ' + nm + ': ' + r.error.message); else add('ricette'); }
   // questionari (modelli)
   const oldF = await sb.from('forms').select('title').eq('pro_id', me.id); const haveF = new Set((oldF.data || []).map(x => x.title));
