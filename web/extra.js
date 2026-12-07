@@ -27,6 +27,7 @@
   const st = document.createElement('style');
   st.textContent = `.xo{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px}
 .xb{background:var(--bg);color:var(--ink);border-radius:20px;max-width:720px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.xb.xnews{max-width:520px;border-top:6px solid var(--blu)}
 .xb h2{margin:0 0 6px}.xb h3{margin:18px 0 8px;font-size:16px}.xb label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
 .xb input,.xb select,.xb textarea{width:100%;box-sizing:border-box}.xg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .xft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px;position:sticky;bottom:-20px;background:var(--bg);padding:10px 0}
@@ -458,6 +459,22 @@
       v.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!confirm('Eliminare questo aggiornamento?')) return; await dc().sb.from('posts').delete().eq('id', +b.dataset.rm); await loadB(); drawB(); });
     }
   }
+  /* avviso grande al cliente per i post nuovi della bacheca (una volta per post, finché non lo apre) */
+  const popKey = () => 'boardPop:' + ((dc().me || {}).id || '');
+  function bigNews() {
+    if (isPro() || location.hash === '#bacheca' || document.getElementById('xNews')) return;
+    const seen = localStorage.getItem(seenKey()) || '', pop = localStorage.getItem(popKey()) || '';
+    const L = P.posts.filter(p => p.created_at > seen && p.created_at > pop).sort((a, b) => a.created_at < b.created_at ? 1 : -1); if (!L.length) return;
+    const p = L[0], body = String(p.body || '').slice(0, 280);
+    const o = overlay(`<div style="text-align:center"><div style="font-size:46px;line-height:1">📣</div><p style="margin:8px 0 0;color:var(--blu);font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:13px">Novità dal tuo coach</p>
+      <h2 style="font-size:24px;margin:6px 0 10px">${esc(p.title)}</h2>${body ? `<p style="white-space:pre-wrap;text-align:left;margin:0 0 6px">${esc(body)}${String(p.body).length > 280 ? '…' : ''}</p>` : ''}
+      ${(p.files || []).length ? `<p class="note">📎 ${p.files.length} ${p.files.length > 1 ? 'allegati' : 'allegato'}</p>` : ''}${L.length > 1 ? `<p class="note">Ci sono altri ${L.length - 1} aggiornamenti nuovi.</p>` : ''}
+      <div class="xft" style="justify-content:center"><button type="button" class="chip" data-close>Dopo</button><button type="button" class="btn" id="xNewsGo">Leggi in bacheca</button></div></div>`, 'xnews');
+    o.id = 'xNews';
+    const done = () => localStorage.setItem(popKey(), L[0].created_at);
+    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) done(); });
+    o.querySelector('#xNewsGo').onclick = () => { done(); o.remove(); location.hash = '#bacheca'; };
+  }
   function markSeen() { if (!isPro() && P.posts[0]) { const m = P.posts.reduce((a, p) => p.created_at > a ? p.created_at : a, ''); setTimeout(() => { localStorage.setItem(seenKey(), m); badgeB(); }, 4000); } }
 
   /* ===================== AVVIO ===================== */
@@ -472,13 +489,13 @@
     const { sb, me, prof } = dc(); if (!me || !prof) { drawA(); drawB(); return; }
     if (cur === me.id) return; cur = me.id;
     paintAv(); addProfileBtn(); syncGLB();
-    await Promise.all([loadA(), loadB()]); route();
+    await Promise.all([loadA(), loadB()]); route(); bigNews();
     if (chan) sb.removeChannel(chan);
     chan = sb.channel('x-' + me.id);
     if (isPro()) chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'form_assign', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { const i = A.asg.findIndex(a => a.id === n.id); if (i >= 0) { const was = A.asg[i].status; A.asg[i] = n; if (n.status === 'done' && was !== 'done') toast(`${clN(n.client_id)} ha compilato «${n.title}»`); } badgeA(); if (location.hash === '#anamnesi') drawA(); });
     else {
       chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'form_assign', filter: `client_id=eq.${me.id}` }, ({ new: n }) => { A.asg.unshift(n); badgeA(); toast(`Nuovo questionario dal coach: «${n.title}»`); if (location.hash === '#anamnesi') drawA(); });
-      if (prof.pro_id) chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts', filter: `pro_id=eq.${prof.pro_id}` }, async () => { await loadB(); toast('Nuovo aggiornamento in bacheca'); if (location.hash === '#bacheca') drawB(); });
+      if (prof.pro_id) chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts', filter: `pro_id=eq.${prof.pro_id}` }, async () => { await loadB(); if (location.hash === '#bacheca') { drawB(); markSeen(); } else bigNews(); if (window.HOMEDRAW) HOMEDRAW(); });
     }
     chan.subscribe();
   }
