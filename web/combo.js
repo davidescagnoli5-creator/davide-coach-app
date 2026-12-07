@@ -1,0 +1,154 @@
+/* Progressioni integrate: alimentazione + integrazione + allenamento nello stesso percorso a settimane.
+   Salvate in progressions con kind 'combo' (step 27). rule = { weeks, meal:{prog,tpl}, supp:{tpl,prog,items:{nome:prog}}, wk:{tpl,prog}, note }.
+   "Applica" scrive piano alimentare, protocollo e schede del cliente; poi il coach li ritocca dagli editor di sempre. */
+(function () {
+  const dc = () => window.DC || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clone = o => JSON.parse(JSON.stringify(o ?? null));
+  const toast = m => (window.toast ? window.toast(m) : alert(m));
+  const key = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const P = () => window.PROG;
+  const list = () => (P() ? P().list() : []).filter(p => p.kind === 'combo');
+  let TPL = null;
+  async function tpls(force) {
+    if (TPL && !force) return TPL; const { sb, me } = dc(); if (!sb || !me) return { plan: [], supp: [], wk: [] };
+    const [n, w] = await Promise.all([sb.from('nutrition_templates').select('id,kind,name,folder,data').eq('pro_id', me.id).in('kind', ['plan', 'supp']).order('name'), sb.from('workout_templates').select('id,kind,name,folder,data').eq('pro_id', me.id).order('name')]);
+    const N = n.data || []; TPL = { plan: N.filter(t => t.kind === 'plan'), supp: N.filter(t => t.kind === 'supp'), wk: w.data || [] }; return TPL;
+  }
+  const tName = (L, id) => { const t = (L || []).find(x => +x.id === +id); return t ? t.name : 'modello scelto'; };
+  const pName = id => { if (typeof id === 'string' && id.startsWith('pre:')) return ''; const p = id && P() ? P().byId(id) : null; return p ? p.name : ''; };
+  const pN = (kind, id) => { if (typeof id === 'string' && id.startsWith('pre:')) return ((P().PRESETS[kind] || [])[+id.slice(4)] || {}).name || ''; return pName(id); };
+  function describe(r, T) {
+    r = r || {}; const m = r.meal || {}, s = r.supp || {}, w = r.wk || {}; T = T || TPL || {};
+    return [`${r.weeks || 8} settimane`,
+      `alimentazione: ${pN('meal', m.prog) || 'stesse calorie'}${m.tpl ? ' su «' + tName(T.plan, m.tpl) + '»' : ''}`,
+      `integrazione: ${s.tpl ? '«' + tName(T.supp, s.tpl) + '»' : 'protocollo attuale'}${pN('supp', s.prog) ? ', ' + pN('supp', s.prog) : ''}${Object.keys(s.items || {}).length ? ', ' + Object.keys(s.items).length + ' con progressione propria' : ''}`,
+      `allenamento: ${w.tpl ? '«' + tName(T.wk, w.tpl) + '»' : 'schede attuali'}${pN('exercise', w.prog) ? ', ' + pN('exercise', w.prog) : ''}`].join(' · ');
+  }
+
+  /* ---------- editor ---------- */
+  function editor(p) {
+    return new Promise(async done => {
+      const T = await tpls(true); try { await P().load(true); } catch (x) {}
+      const C = p ? clone(p) : { kind: 'combo', name: '', rule: { weeks: 8, meal: {}, supp: {}, wk: {} } };
+      const R = C.rule; R.meal = R.meal || {}; R.supp = R.supp || {}; R.wk = R.wk || {}; R.supp.items = R.supp.items || {};
+      const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
+      const progSel = (kind, path, val, none) => { const L = P().list().filter(x => x.kind === kind), PR = (P().PRESETS[kind] || []).filter(x => !L.some(y => y.name === x.name));
+        return `<select data-c="${path}"><option value="">${esc(none)}</option>${L.length ? `<optgroup label="Le tue progressioni">${L.map(x => `<option value="${x.id}" ${+val === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}${PR.length ? `<optgroup label="Pronte da usare">${PR.map(x => `<option value="pre:${(P().PRESETS[kind] || []).indexOf(x)}" ${val === 'pre:' + (P().PRESETS[kind] || []).indexOf(x) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''}</select>`; };
+      const tplSel = (L, path, val, none) => `<select data-c="${path}"><option value="">${esc(none)}</option>${L.map(t => `<option value="${t.id}" ${+val === +t.id ? 'selected' : ''}>${esc(t.name)}${t.folder ? ' · ' + esc(t.folder) : ''}</option>`).join('')}</select>`;
+      const draw = () => {
+        const st = R.supp.tpl ? (T.supp.find(t => +t.id === +R.supp.tpl) || {}).data : null;
+        o.innerHTML = `<div class="tr-bx cbEd"><h2>${p ? 'Modifica' : 'Nuova'} progressione integrata</h2>
+          <p class="note" style="margin-top:0">Alimentazione, integrazione e allenamento partono insieme e cambiano settimana per settimana. Quando la applichi a un cliente scrive il suo piano, il protocollo e le schede: poi li ritocchi per lui.</p>
+          <div class="tr-row"><label style="flex:2 1 220px">Nome<input type="text" data-c="name" value="${esc(C.name)}" placeholder="es. Reverse diet + base energia + forza 8 settimane"></label><label style="flex:1 1 120px">Settimane<input type="text" data-c="weeks" value="${esc(R.weeks)}" inputmode="numeric"></label></div>
+          <div class="cbS"><h3>🍽️ Alimentazione</h3><div class="tr-row"><label style="flex:1 1 240px">Progressione${progSel('meal', 'meal.prog', R.meal.prog, 'Nessuna: stesse calorie ogni settimana')}</label><label style="flex:1 1 240px">Piano di partenza${tplSel(T.plan, 'meal.tpl', R.meal.tpl, 'Il piano attuale del cliente')}</label></div></div>
+          <div class="cbS"><h3>💊 Integrazione</h3><div class="tr-row"><label style="flex:1 1 240px">Protocollo${tplSel(T.supp, 'supp.tpl', R.supp.tpl, 'Il protocollo attuale del cliente')}</label><label style="flex:1 1 240px">Progressione per tutti gli integratori${progSel('supp', 'supp.prog', R.supp.prog, 'Nessuna: dosi del protocollo')}</label></div>
+            ${st && (st.items || []).length ? `<p class="note" style="margin:6px 0 2px">Progressione per singolo integratore (vuoto = come sopra)</p>${st.items.map(i => `<div class="tr-row"><label style="flex:1 1 100%">${esc(i.name)}${i.dose ? ' · ' + esc(i.dose) : ''}${progSel('supp', 'it:' + key(i.name), R.supp.items[key(i.name)], 'Come sopra')}</label></div>`).join('')}` : ''}</div>
+          <div class="cbS"><h3>🏋️ Allenamento</h3><div class="tr-row"><label style="flex:1 1 240px">Programma${tplSel(T.wk, 'wk.tpl', R.wk.tpl, 'Le schede attuali del cliente')}</label><label style="flex:1 1 240px">Progressione degli esercizi${progSel('exercise', 'wk.prog', R.wk.prog, 'Quella di ogni esercizio')}</label></div></div>
+          <label>Nota (solo per te)<input type="text" data-c="note" value="${esc(R.note || '')}" placeholder="es. per chi esce da un dimagrimento lungo"></label>
+          <p class="note" id="cbD">${esc(describe(R, T))}</p>
+          <div class="tr-ft">${p ? '<button type="button" class="chip" id="cbDel" style="color:#c62828">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="cbS">Salva</button></div></div>`;
+      };
+      const set = (path, v) => { if (path === 'name') return C.name = v; if (path === 'note') return v ? R.note = v : delete R.note; if (path === 'weeks') return R.weeks = Math.max(1, Math.min(52, parseInt(v) || 8));
+        if (path.startsWith('it:')) { const k = path.slice(3); if (v) R.supp.items[k] = v; else delete R.supp.items[k]; return; }
+        const [a, b] = path.split('.'); if (v) R[a][b] = /^\d+$/.test(v) ? +v : v; else delete R[a][b]; };
+      draw();
+      o.addEventListener('input', e => { const x = e.target.closest('[data-c]'); if (!x || x.tagName === 'SELECT') return; set(x.dataset.c, x.value.trim()); o.querySelector('#cbD').textContent = describe(R, T); });
+      o.addEventListener('change', e => { const x = e.target.closest('select[data-c]'); if (!x) return; set(x.dataset.c, x.value); if (x.dataset.c === 'supp.tpl') { R.supp.items = {}; draw(); } else o.querySelector('#cbD').textContent = describe(R, T); });
+      o.addEventListener('click', async e => {
+        const t = e.target;
+        if (t === o || t.closest('[data-x]')) { o.remove(); return done(null); }
+        if (t.id === 'cbDel') { if (!confirm('Eliminare la progressione integrata? I piani già applicati ai clienti restano.')) return; try { await P().del(p.id); o.remove(); done({ deleted: true }); } catch (x) { alert(x.message || x); } return; }
+        if (t.id !== 'cbS') return;
+        if (!C.name.trim()) return alert('Dai un nome alla progressione integrata');
+        t.disabled = true;
+        try {
+          // le progressioni "pronte" scelte qui diventano progressioni salvate, così restano modificabili
+          const fix = async (kind, v) => { if (typeof v !== 'string' || !v.startsWith('pre:')) return v; const ps = P().PRESETS[kind][+v.slice(4)]; const d = await P().save({ kind, name: ps.name, rule: clone(ps.rule) }); return d.id; };
+          if (R.meal.prog) R.meal.prog = await fix('meal', R.meal.prog); if (R.supp.prog) R.supp.prog = await fix('supp', R.supp.prog); if (R.wk.prog) R.wk.prog = await fix('exercise', R.wk.prog);
+          for (const k of Object.keys(R.supp.items)) R.supp.items[k] = await fix('supp', R.supp.items[k]);
+          const d = await P().save({ id: C.id, kind: 'combo', name: C.name.trim(), rule: R }); o.remove(); done(d);
+        } catch (x) { t.disabled = false; alert(/check constraint|kind_check/i.test(x.message || '') ? 'Per salvare le progressioni integrate serve un piccolo aggiornamento del database (step 27). Chiedilo a Claude.' : 'Non salvata: ' + (x.message || x)); }
+      });
+    });
+  }
+
+  /* ---------- applicazione ai clienti ---------- */
+  async function applyTo(p, ids, chat) {
+    const { sb, me } = dc(), R = p.rule || {}, W = Math.max(1, +R.weeks || 8), start = P().nextMonday(), T = await tpls(), now = new Date().toISOString(), rep = [];
+    const rule = id => (id && P().byId(id) || {}).rule || {};
+    for (const cid of ids) {
+      const done = [];
+      // alimentazione
+      let mp = R.meal && R.meal.tpl ? (() => { const t = T.plan.find(x => +x.id === +R.meal.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
+      if (!mp) { const r = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle(); mp = r.data && r.data.plan ? clone(r.data.plan) : null; }
+      if (mp) { mp.nweeks = W; mp.start = start; if (R.meal && R.meal.prog) mp.prog = R.meal.prog; else delete mp.prog; mp.weeks = P().applyMeal(mp, rule(mp.prog), W);
+        const r = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: mp, updated_at: now }, { onConflict: 'client_id' }); if (r.error) throw r.error; done.push('piano alimentare'); }
+      // integrazione
+      let sp = R.supp && R.supp.tpl ? (() => { const t = T.supp.find(x => +x.id === +R.supp.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
+      if (!sp) { const r = await sb.from('supp_plans').select('plan').eq('client_id', cid).maybeSingle(); sp = r.data && r.data.plan ? clone(r.data.plan) : null; }
+      if (sp && (sp.items || []).length) { const its = (R.supp || {}).items || {};
+        sp.items.forEach(i => { const pr = its[key(i.name)] || (R.supp || {}).prog || i.prog; if (pr) i.prog = pr; });
+        const mx = Math.max(W, ...sp.items.map(i => Math.max(0, ...((rule(i.prog).steps) || []).map(s => +s.w || 0))));
+        sp.nweeks = mx; sp.start = start; sp.items.forEach(i => { i.weeks = P().applySupp(i, rule(i.prog), mx); });
+        const r = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: sp, updated_at: now }, { onConflict: 'client_id' }); if (r.error) throw r.error; done.push('integrazione'); }
+      // allenamento
+      const wp = (R.wk || {}).prog, items = L => (L || []).map(i => { const it = clone(i); if (wp) it.prog = wp; it.weeks = P().applyEx(it, rule(it.prog), W); return it; });
+      if (R.wk && R.wk.tpl) { const t = T.wk.find(x => +x.id === +R.wk.tpl);
+        if (t) { const d = t.data || {}, ws = t.kind === 'program' ? (d.workouts || []).map(w => ({ name: t.name + ' · ' + w.name, items: w.items || [], note: d.note || '' })) : [{ name: t.name, items: d.items || [], note: '' }];
+          const r = await sb.from('workouts').insert(ws.map((w, k) => ({ pro_id: me.id, client_id: cid, name: w.name.slice(0, 200), note: w.note, items: items(w.items), weeks: W, start_date: start, pos: k }))); if (r.error) throw r.error; done.push(ws.length === 1 ? 'una scheda' : ws.length + ' schede'); } }
+      else if (wp) { const r = await sb.from('workouts').select('id,items').eq('client_id', cid).eq('pro_id', me.id).or('archived.is.null,archived.eq.false');
+        for (const w of r.data || []) { const u = await sb.from('workouts').update({ items: items(w.items), weeks: W, start_date: start }).eq('id', w.id); if (u.error) throw u.error; }
+        if ((r.data || []).length) done.push((r.data.length === 1 ? 'la scheda' : r.data.length + ' schede') + ' con la progressione'); }
+      if (chat && done.length) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato un percorso di ${W} settimane che parte lunedì ${new Date(start + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}: ${done.join(', ')}. Ogni settimana l'app ti mostra i valori aggiornati.` });
+      rep.push({ cid, done });
+    }
+    dispatchEvent(new CustomEvent('dc-plan')); return { rep, start, W };
+  }
+  async function apply(p, sel) {
+    if (!p) { const L = list(); if (!L.length) { const d = await editor(null); if (!d || !d.id) return; p = d; } else { const ch = await choose(L); if (!ch) return; if (ch === 'new') { const d = await editor(null); if (!d || !d.id) return; p = d; } else p = ch; } }
+    const CP = window.COACHPRO; if (!CP || !CP.pickClients) return toast('Apri prima la sezione Clienti');
+    try { await CP.load(); } catch (e) {}
+    CP.pickClients('Applica «' + p.name + '»', async (ids, chat) => {
+      const { rep, start, W } = await applyTo(p, ids, chat);
+      const ok = rep.filter(x => x.done.length), names = Object.fromEntries((((CP.data && CP.data()) || {}).cl || []).map(c => [c.id, c.name]));
+      toast(`Applicata a ${ok.length} ${ok.length === 1 ? 'cliente' : 'clienti'}: ${W} settimane dal ${new Date(start + 'T12:00').toLocaleDateString('it-IT')}`);
+      if (ids.length === 1) tweak(ids[0], names[ids[0]] || 'il cliente', rep[0]);
+    }, { sel: sel ? [sel] : [], btn: 'Applica' });
+  }
+  function choose(L) {
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
+      o.innerHTML = `<div class="tr-bx"><h2>Progressione integrata</h2><div class="tr-list">${L.map(p => `<button type="button" class="tr-it" data-cb="${p.id}"><span class="tr-ic">🔗</span><span class="grow"><b>${esc(p.name)}</b><small>${esc(describe(p.rule))}</small></span></button>`).join('')}</div>
+        <div class="tr-ft"><button type="button" class="chip" data-cb="new">+ Nuova</button><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button></div></div>`;
+      o.onclick = e => { if (e.target === o || e.target.closest('[data-x]')) { o.remove(); return res(null); } const b = e.target.closest('[data-cb]'); if (!b) return; o.remove(); res(b.dataset.cb === 'new' ? 'new' : L.find(p => String(p.id) === b.dataset.cb)); };
+    });
+  }
+  // dopo l'applicazione: scorciatoie per ritoccare piano, protocollo e schede del cliente
+  function tweak(cid, name, r) {
+    const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
+    o.innerHTML = `<div class="tr-bx"><h2>Fatto: ora adattalo a ${esc(name)}</h2><p class="note" style="margin-top:0">${r.done.length ? 'Scritti: ' + esc(r.done.join(', ')) + '.' : 'Non c\'era niente da aggiornare: il cliente non ha piano, protocollo o schede e la progressione non usa modelli.'} Apri quello che vuoi ritoccare.</p>
+      <div class="tr-list"><button type="button" class="tr-it" data-t="meal"><span class="tr-ic">🍽️</span><span class="grow"><b>Piano alimentare</b><small>settimane, kcal e alimenti</small></span></button><button type="button" class="tr-it" data-t="supp"><span class="tr-ic">💊</span><span class="grow"><b>Integrazione</b><small>prodotti e dosi settimana per settimana</small></span></button><button type="button" class="tr-it" data-t="wk"><span class="tr-ic">🏋️</span><span class="grow"><b>Allenamento</b><small>schede e progressioni degli esercizi</small></span></button></div>
+      <div class="tr-ft"><span style="flex:1"></span><button type="button" class="btn" data-x>Chiudi</button></div></div>`;
+    o.onclick = e => { if (e.target === o || e.target.closest('[data-x]')) return o.remove(); const b = e.target.closest('[data-t]'); if (!b) return; o.remove();
+      if (b.dataset.t === 'meal') return window.PLANS ? PLANS.mealEditor(cid, name) : window.mealEditor(cid, name);
+      if (b.dataset.t === 'supp') return window.PLANS ? PLANS.suppEditor(cid, name) : window.suppEditor(cid, name);
+      if (window.trainOpen) window.trainOpen(cid); else location.hash = '#allenamento'; };
+  }
+
+  /* ---------- sezione nella pagina Progressioni ---------- */
+  function section() {
+    const L = list();
+    return `<h2 style="font-size:18px;margin:18px 0 4px">Integrate · alimentazione + integrazione + allenamento</h2><p class="note" style="margin:0 0 8px">Il tuo abbinamento abituale già pronto, es. reverse diet con il suo protocollo e il suo programma. Lo applichi a un cliente e poi lo adatti.</p>
+      <div class="tr-list">${L.map(p => `<div class="tr-it" style="cursor:default"><span class="tr-ic">🔗</span><span class="grow"><b>${esc(p.name)}</b><small>${esc(describe(p.rule))}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn" data-cba="${p.id}" style="min-height:38px;padding:6px 14px">Applica</button><button type="button" class="chip" data-cbe="${p.id}">Modifica</button></span></div>`).join('') || '<p class="note">Nessuna progressione integrata ancora.</p>'}</div>
+      <div class="tr-row"><button type="button" class="btn" data-cbn>+ Nuova integrata</button></div>`;
+  }
+  async function onClick(e, redraw) {
+    const b = e.target.closest('[data-cba],[data-cbe],[data-cbn]'); if (!b) return false;
+    if (b.dataset.cba) apply(P().byId(b.dataset.cba));
+    else { await editor(b.dataset.cbe ? P().byId(b.dataset.cbe) : null); redraw && redraw(); }
+    return true;
+  }
+  const st = document.createElement('style'); st.textContent = '.cbS{border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:12px 0;background:var(--ice2)}.cbS h3{margin:0 0 6px;font-size:16px}.cbEd .tr-row{display:flex;gap:10px;flex-wrap:wrap}.cbEd label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}'; document.head.appendChild(st);
+  window.COMBO = { editor, apply, applyTo, describe, list, section, onClick, tpls };
+})();

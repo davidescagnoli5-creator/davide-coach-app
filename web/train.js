@@ -278,10 +278,12 @@ const kids = pid => GR.filter(g => (g.parent_id || null) === (pid || null));
 const membersDeep = gid => { const ids = new Set(GM.filter(m => m.group_id === gid).map(m => m.client_id)); kids(gid).forEach(k => membersDeep(k.id).forEach(i => ids.add(i))); return [...ids]; };
 function drawProg() {
   const L = PROG.list();
-  $('trBody').innerHTML = `<p class="note" style="margin-top:0">Le progressioni salvate qui le scegli quando crei una scheda, un piano alimentare o un protocollo di integrazione: le settimane si calcolano da sole e poi le ritocchi.</p>` + Object.keys(PROG.KINDS).map(k => `<h2 style="font-size:18px;margin:18px 0 8px">${PROG.KINDS[k]}</h2>
+  if (window.COMBO && !drawProg._t) { drawProg._t = 1; COMBO.tpls().then(() => { if ($('trBody').querySelector('[data-cbn]')) drawProg(); }, () => {}); }
+  $('trBody').innerHTML = `<p class="note" style="margin-top:0">Le progressioni salvate qui le scegli quando crei una scheda, un piano alimentare o un protocollo di integrazione: le settimane si calcolano da sole e poi le ritocchi. Nei piani c'è anche il tasto «Inserisci progressione».</p>` + (window.COMBO ? COMBO.section() : '') + Object.keys(PROG.KINDS).map(k => `<h2 style="font-size:18px;margin:18px 0 8px">${PROG.KINDS[k]}</h2>
     <div class="tr-list">${L.filter(p => p.kind === k).map(p => `<button type="button" class="tr-it" data-pg="${p.id}"><span class="tr-ic">📈</span><span class="grow"><b>${esc(p.name)}</b><small>${esc(PROG.describe(k, p.rule))}</small></span></button>`).join('') || '<p class="note">Nessuna progressione salvata.</p>'}</div>
     <div class="tr-row"><button type="button" class="btn" data-pn="${k}">+ Nuova</button><select data-pp="${k}" style="max-width:340px;min-height:44px"><option value="">Parti da un modello…</option>${PROG.PRESETS[k].map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}</select></div>`).join('');
   $('trBody').onclick = async e => {
+    if (window.COMBO && await COMBO.onClick(e, drawProg)) return;
     const b = e.target.closest('[data-pg],[data-pn]'); if (!b) return;
     if (b.dataset.pg) { const p = PROG.byId(b.dataset.pg); if (p) { await PROG.editor(p.kind, p); drawProg(); } return; }
     await PROG.editor(b.dataset.pn, null); drawProg();
