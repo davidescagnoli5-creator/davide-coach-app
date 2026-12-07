@@ -113,12 +113,13 @@ async function start() {
   subscribe();
   draw();
 }
+async function allRows(mk) { let out = [], k = 0; for (;;) { const d = await q(mk().range(k, k + 999)); out = out.concat(d); if (d.length < 1000) return out; k += 1000; } }
 async function q(p) { const r = await p; if (r.error) throw r.error; return r.data; }
 
 /* ===================== PROFESSIONISTA ===================== */
 async function loadPro() {
   [EX, CL, GR, GM, LOGS, NOTES] = await Promise.all([
-    q(sb.from('exercises').select('*').eq('pro_id', me.id).order('name')),
+    allRows(() => sb.from('exercises').select('*').eq('pro_id', me.id).order('name').order('id')),
     q(sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name')),
     q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
     q(sb.from('group_members').select('*')),
@@ -230,55 +231,11 @@ const BASE = [['Panca piana bilanciere', 'Petto', 'Bilanciere'], ['Spinte manubr
   ['Trazioni alla sbarra', 'Dorso', 'Corpo libero'], ['Lat machine', 'Dorso', 'Cavi'], ['Rematore bilanciere', 'Dorso', 'Bilanciere'], ['Pulley basso', 'Dorso', 'Cavi'], ['Rematore manubrio', 'Dorso', 'Manubri'],
   ['Lento avanti manubri', 'Spalle', 'Manubri'], ['Alzate laterali', 'Spalle', 'Manubri'], ['Face pull', 'Spalle', 'Cavi'], ['Curl bilanciere', 'Bicipiti', 'Bilanciere'], ['Curl martello', 'Bicipiti', 'Manubri'],
   ['Push down ai cavi', 'Tricipiti', 'Cavi'], ['French press', 'Tricipiti', 'Bilanciere EZ'], ['Plank', 'Core', 'Corpo libero'], ['Crunch ai cavi', 'Core', 'Cavi']];
-let exQ = '';
 function drawEx() {
-  const L = EX.filter(e => !exQ || (e.name + ' ' + e.muscle + ' ' + e.equipment).toLowerCase().includes(exQ.toLowerCase()));
-  $('trBody').innerHTML = `<div class="tr-top"><input type="text" id="trQ" class="grow" placeholder="Cerca esercizio, muscolo, attrezzo" value="${esc(exQ)}" style="max-width:360px"><button type="button" class="btn" id="trNew">+ Nuovo esercizio</button>${EX.length < 5 ? '<button type="button" class="btn ghost" id="trBase">Importa 25 esercizi base</button>' : ''}</div>
-  <div class="tr-list">${L.map(e => `<button type="button" class="tr-it" data-ex="${e.id}"><span class="tr-ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc([e.muscle, e.equipment].filter(Boolean).join(' · '))}${(e.alts || []).length ? ' · ' + e.alts.length + ' alternative' : ''}</small></span></button>`).join('') || '<p class="note">Nessun esercizio. Creane uno o importa la base.</p>'}</div>`;
-  $('trQ').oninput = e => { exQ = e.target.value; const pos = e.target.selectionStart; drawEx(); $('trQ').focus(); $('trQ').setSelectionRange(pos, pos); };
-  $('trNew').onclick = () => exEditor(null);
-  if ($('trBase')) $('trBase').onclick = async () => { const rows = BASE.filter(b => !EX.some(e => e.name === b[0])).map(b => ({ pro_id: me.id, name: b[0], muscle: b[1], equipment: b[2] })); const d = await q(sb.from('exercises').insert(rows).select()); EX = EX.concat(d).sort((a, b) => a.name.localeCompare(b.name)); toast(d.length + ' esercizi aggiunti'); drawEx(); };
-  $('trBody').onclick = e => { const b = e.target.closest('[data-ex]'); if (b) exEditor(exById(b.dataset.ex)); };
+  if (!window.EXLIB) return;
+  EXLIB.mount($('trBody'), { sb, me, overlay, hydrate, getEX: () => EX, setEX: v => { EX = v; },
+    base: async () => { const rows = BASE.filter(b => !EX.some(e => e.name === b[0])).map(b => ({ pro_id: me.id, name: b[0], muscle: b[1], equipment: b[2] })); const d = await q(sb.from('exercises').insert(rows).select()); EX = EX.concat(d).sort((a, b) => a.name.localeCompare(b.name)); toast(d.length + ' esercizi aggiunti'); } });
 }
-const aiPrompt = e => `Video realistico in formato 16:9, 8 secondi, palestra luminosa con sfondo neutro. Un atleta in abbigliamento sportivo nero esegue l'esercizio "${e.name}"${e.muscle ? ' (muscolo principale: ' + e.muscle + ')' : ''}${e.equipment ? ' con ' + e.equipment : ''}, tecnica perfetta da manuale, ritmo controllato (2 secondi in discesa, 2 in salita), 2 ripetizioni complete. Inquadratura a figura intera, vista laterale di tre quarti, camera fissa. Nessun testo a schermo, nessuna musica.`;
-function exEditor(e) {
-  const E = e ? { ...e, alts: [...(e.alts || [])] } : { name: '', muscle: '', equipment: '', video_url: '', video_path: '', notes: '', alts: [] };
-  let vfile = null;
-  const o = overlay(`<h2>${e ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2>
-    <label>Nome</label><input type="text" id="eN" value="${esc(E.name)}">
-    <div class="tr-2"><div><label>Muscolo</label><input type="text" id="eM" value="${esc(E.muscle)}" placeholder="es. Petto"></div><div><label>Attrezzo</label><input type="text" id="eQ" value="${esc(E.equipment)}" placeholder="es. Manubri"></div></div>
-    <label>Video: link (YouTube, Vimeo, Drive…)</label><input type="text" id="eV" value="${esc(E.video_url)}" placeholder="https://youtube.com/…">
-    <label>oppure carica un video (max 50 MB)</label><input type="file" id="eF" accept="video/*">${E.video_path ? '<p class="note">Video caricato presente. Caricane uno nuovo per sostituirlo.</p>' : ''}
-    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--blu)">Non hai l'attrezzo per girarlo? Generalo con l'AI (gratis con Gemini)</summary>
-      <p class="note">Con Google AI Pro hai la generazione video (Veo) inclusa nell'app Gemini. Copia il testo, incollalo in Gemini scegliendo "Video", scarica il risultato e caricalo qui sopra.</p>
-      <div class="tr-pr" id="eP"></div><div class="tr-row"><button type="button" class="chip" id="eCp">Copia testo</button><a class="chip" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a></div></details>
-    <label>Note tecniche per il cliente</label><textarea id="eT" rows="3" placeholder="Scapole addotte, piedi a terra, gomiti a 45°…">${esc(E.notes)}</textarea>
-    <label>Esercizi alternativi (il cliente può scambiarlo se la macchina è occupata o se manca l'attrezzo)</label><div class="tr-alt" id="eA"></div>
-    <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:#c62828">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
-  const drawA = () => { o.querySelector('#eA').innerHTML = EX.filter(x => !e || x.id !== e.id).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Crea altri esercizi per collegarli come alternative.</span>'; };
-  const drawP = () => { o.querySelector('#eP').textContent = aiPrompt({ name: o.querySelector('#eN').value || 'esercizio', muscle: o.querySelector('#eM').value, equipment: o.querySelector('#eQ').value }); };
-  drawA(); drawP();
-  ['#eN', '#eM', '#eQ'].forEach(s => o.querySelector(s).oninput = drawP);
-  o.querySelector('#eCp').onclick = async () => { try { await navigator.clipboard.writeText(o.querySelector('#eP').textContent); toast('Testo copiato'); } catch (x) {} };
-  o.querySelector('#eF').onchange = ev => { vfile = ev.target.files[0] || null; };
-  o.addEventListener('click', async ev => {
-    if (ev.target.closest('[data-x]')) return o.remove();
-    const a = ev.target.closest('[data-a]'); if (a) { const id = +a.dataset.a; E.alts = E.alts.includes(id) ? E.alts.filter(x => x !== id) : E.alts.concat(id); return drawA(); }
-    if (ev.target.id === 'eDel') { if (!confirm('Eliminare l\'esercizio? Sparisce anche dalle schede.')) return; await q(sb.from('exercises').delete().eq('id', e.id)); if (e.video_path) sb.storage.from('media').remove([e.video_path]); EX = EX.filter(x => x.id !== e.id); o.remove(); drawEx(); return; }
-    if (ev.target.id === 'eS') {
-      const row = { pro_id: me.id, name: o.querySelector('#eN').value.trim(), muscle: o.querySelector('#eM').value.trim(), equipment: o.querySelector('#eQ').value.trim(), video_url: o.querySelector('#eV').value.trim(), notes: o.querySelector('#eT').value.trim(), alts: E.alts, video_path: E.video_path || '' };
-      if (!row.name) return toast('Serve il nome');
-      ev.target.disabled = true; ev.target.textContent = vfile ? 'Carico il video…' : 'Salvo…';
-      try {
-        if (vfile) { if (vfile.size > 50 * 1024 * 1024) throw new Error('video oltre 50 MB'); const p = `${me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
-        const d = e ? await q(sb.from('exercises').update(row).eq('id', e.id).select().single()) : await q(sb.from('exercises').insert(row).select().single());
-        EX = EX.filter(x => x.id !== d.id).concat(d).sort((a, b) => a.name.localeCompare(b.name));
-        o.remove(); toast('Esercizio salvato'); drawEx();
-      } catch (x) { ev.target.disabled = false; ev.target.textContent = 'Salva'; toast('Non salvato: ' + (x.message || x)); }
-    }
-  });
-}
-
 /* ---- gruppi e sottogruppi ---- */
 const kids = pid => GR.filter(g => (g.parent_id || null) === (pid || null));
 const membersDeep = gid => { const ids = new Set(GM.filter(m => m.group_id === gid).map(m => m.client_id)); kids(gid).forEach(k => membersDeep(k.id).forEach(i => ids.add(i))); return [...ids]; };
@@ -359,7 +316,7 @@ function wEditor(w) {
     <div class="tr-row"><label style="flex:0 1 150px">Durata (settimane)<input id="wW" value="${W.weeks}" inputmode="numeric"></label><label style="flex:0 1 180px">Inizio<input type="date" id="wD0" value="${esc(W.start_date || '')}"></label><button type="button" class="chip" id="wWm">− settimana</button><button type="button" class="chip" id="wWp">+ settimana</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-wn="${n}">${n}</button>`).join('')}</div>
     <label>Esercizi</label>${it() || '<p class="note">Aggiungi il primo esercizio.</p>'}
     ${grid()}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutte le settimane dalla progressione</button></div>' : ''}
-    <div class="tr-row"><select id="wA" style="max-width:360px"><option value="">+ Aggiungi esercizio…</option>${EX.map(e => `<option value="${e.id}">${esc(e.name)}${e.muscle ? ' · ' + esc(e.muscle) : ''}</option>`).join('')}</select></div>
+    <div class="tr-row"><button type="button" class="btn" id="wA">+ Aggiungi esercizio dalla libreria</button></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
     <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button><button type="button" class="chip" id="wC">Copia a un altro cliente</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
     bx.querySelectorAll('[data-pk]').forEach(x => x.onchange = async () => { sync(); const i = W.items[+x.dataset.pk]; if (x.value === 'new') { const d = await PROG.editor('exercise', null); i.prog = d && d.id ? d.id : ''; } else i.prog = x.value; calc(i); drawW(); });
@@ -370,7 +327,7 @@ function wEditor(w) {
     bx.querySelector('#wWm').onclick = () => setW(W.weeks - 1);
     bx.querySelectorAll('[data-wn]').forEach(b => b.onclick = () => setW(+b.dataset.wn));
     if (bx.querySelector('#wRc')) bx.querySelector('#wRc').onclick = () => { sync(); W.items.forEach(i => calc(i)); drawW(); };
-    bx.querySelector('#wA').onchange = e => { const id = +e.target.value; if (!id) return; sync(); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '' }); calc(W.items[W.items.length - 1]); drawW(); };
+    bx.querySelector('#wA').onclick = () => { sync(); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '' }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
   };
   const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); };
   W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
@@ -407,9 +364,12 @@ async function loadClient() {
   if (!prof.pro_id) { WK = []; EX = []; LOGS = []; return; }
   [WK, EX, LOGS] = await Promise.all([
     q(sb.from('workouts').select('*').eq('client_id', me.id).eq('archived', false).order('pos').order('created_at')),
-    q(sb.from('exercises').select('*').eq('pro_id', prof.pro_id)),
+    Promise.resolve([]),
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
+  // solo gli esercizi delle sue schede e le loro alternative (la libreria del coach può avere migliaia di esercizi)
+  const ids = new Set(); WK.forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
+  if (ids.size) { EX = await q(sb.from('exercises').select('*').in('id', [...ids])); const alt = new Set(); EX.forEach(e => (e.alts || []).forEach(a => !ids.has(+a) && alt.add(+a))); if (alt.size) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', [...alt]))); }
 }
 const draftKey = id => { const w = WK.find(x => x.id === id); return 'trDraft:' + me.id + ':' + id + (w && w.weeks > 1 ? ':w' + wkOf(w) : ''); };
 const range = r => { const m = String(r).match(/(\d+)\s*[-–]\s*(\d+)/); if (m) return [+m[1], +m[2]]; const n = parseInt(r) || 0; return [n, n]; };
@@ -445,7 +405,7 @@ function drawSession() {
   if (S) S.items.forEach(i => { if (i && i.files) i.files = i.files.filter(f => f.path); });
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
-  const video = e => { if (!e) return ''; const y = ytId(e.video_url); if (y) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(e.name)}"></iframe></div>`; if (e.video_path) return `<div class="tr-vid"><button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button><video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`; if (e.video_url) return `<p><a href="${esc(e.video_url)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`; return ''; };
+  const video = e => window.EXLIB ? EXLIB.media(e) : '';
   box.innerHTML = `<button type="button" class="chip" id="trBack">‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Spunta ogni serie quando la finisci.</p>'}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>

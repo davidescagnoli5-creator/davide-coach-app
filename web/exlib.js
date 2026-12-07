@@ -1,0 +1,360 @@
+/* Libreria esercizi del coach: categorie e sottocategorie modificabili, ricerca con filtri,
+   link con anteprima (immagine + titolo), video in più, import da una cartella Google Drive.
+   Usata da train.js: EXLIB.mount (tab Esercizi), EXLIB.pick (scegli esercizio nella scheda), EXLIB.media (vista cliente). */
+(() => {
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const toast = m => { const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4000); } };
+const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
+const drId = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/); return m && m[1]; };
+const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
+
+const st = document.createElement('style');
+st.textContent = `
+.xl{display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
+.xl-side{border:1px solid var(--line);border-radius:16px;padding:10px;background:var(--bg);position:sticky;top:10px;max-height:calc(100vh - 40px);overflow:auto}
+.xl-side h3{font-size:14px;margin:4px 6px 8px;display:flex;align-items:center;gap:6px}
+.xl-side h3 span{flex:1}
+.xl-node{display:flex;align-items:center;gap:2px;border-radius:10px}
+.xl-node.on>.xl-nm{background:var(--blu);color:#fff}
+.xl-tw{width:26px;height:30px;border:0;background:none;cursor:pointer;color:var(--mut);font-size:12px;flex:none}
+.xl-nm{flex:1;text-align:left;border:0;background:none;cursor:pointer;padding:6px 8px;border-radius:10px;color:inherit;font:inherit;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xl-nm:hover{background:var(--ice)}
+.xl-nm small{opacity:.65;margin-left:4px}
+.xl-mn{width:28px;height:30px;border:0;background:none;cursor:pointer;color:var(--mut);font-size:16px;flex:none;opacity:.5}
+.xl-node:hover .xl-mn{opacity:1}
+.xl-kids{margin-left:14px;border-left:1.5px solid var(--line);padding-left:4px}
+.xl-drop{outline:2px dashed var(--blu)}
+.xl-f{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.xl-f select{min-height:40px;max-width:200px;font-size:14px}
+.xl-f .chip.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.xl-crumb{font-size:13px;color:var(--mut);margin:-4px 0 8px}
+.xl-crumb button{border:0;background:none;color:var(--blu);cursor:pointer;padding:0;font:inherit}
+.xl-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
+.xl-it:hover{border-color:var(--blu)}
+.xl-it .grow{flex:1;min-width:0}
+.xl-it b{display:block}
+.xl-it small{display:block;color:var(--mut);font-size:12.5px}
+.xl-it .ic{width:40px;height:40px;border-radius:10px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:18px}
+.xl-it input[type=checkbox]{width:22px;height:22px;flex:none}
+.xl-tg{display:inline-block;background:var(--ice);color:var(--blu);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin:2px 4px 0 0}
+.xl-list{display:grid;gap:8px}
+.xl-bulk{position:sticky;bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--blk);color:#fff;border-radius:14px;padding:10px 12px;margin-top:10px;z-index:5}
+.xl-bulk select{min-height:38px;max-width:260px}
+.xl-lk{display:flex;gap:10px;align-items:stretch;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);text-decoration:none;color:inherit;max-width:520px;margin:6px 0}
+.xl-lk img{width:96px;height:96px;object-fit:contain;background:#fff;flex:none}
+.xl-lk .ph{width:96px;height:96px;display:grid;place-items:center;background:var(--ice);font-size:28px;flex:none}
+.xl-lk .tx{padding:8px 10px 8px 0;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.xl-lk .tx b{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.xl-lk .tx small{color:var(--mut);font-size:12px;margin-top:3px}
+.xl-lkr{display:flex;gap:6px;align-items:center}
+.xl-lkr .xl-lk{flex:1}
+.xl-mob{display:none}
+.tr-bx .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
+.tr-bx .tr-vid iframe,.tr-bx .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tr-bx .tr-fs{display:none}
+@media(max-width:820px){.xl{grid-template-columns:1fr}.xl-side{position:static;max-height:none;display:none}.xl.tree .xl-side{display:block}.xl-mob{display:inline-flex}}
+`;
+document.head.appendChild(st);
+
+let S = null; // contesto: { sb, me, getEX, setEX, overlay, signed, hydrate }
+let CATS = [], catsFor = '';
+const ui = { q: '', cat: null, f: { kind: '', muscle: '', pattern: '', equipment: '', level: '', video: false, link: false }, open: {}, sel: null, more: 0, tree: false };
+
+async function loadCats(force) {
+  if (!S) return CATS;
+  if (!force && catsFor === S.me.id) return CATS;
+  const r = await S.sb.from('exercise_cats').select('*').eq('pro_id', S.me.id).order('pos').order('name');
+  CATS = r.error ? [] : r.data; catsFor = S.me.id; return CATS;
+}
+const kids = pid => CATS.filter(c => (c.parent_id || null) === (pid || null)).sort((a, b) => (a.pos - b.pos) || a.name.localeCompare(b.name));
+const catById = id => CATS.find(c => +c.id === +id);
+const subtree = id => { const s = new Set([+id]); let ch = true; while (ch) { ch = false; CATS.forEach(c => { if (c.parent_id && s.has(+c.parent_id) && !s.has(+c.id)) { s.add(+c.id); ch = true; } }); } return s; };
+const pathOf = id => { const p = []; let c = catById(id), n = 0; while (c && n++ < 20) { p.unshift(c); c = catById(c.parent_id); } return p; };
+const catOpts = (sel, skip) => { const out = []; const walk = (pid, d) => kids(pid).forEach(c => { if (skip && subtree(skip).has(+c.id)) return; out.push(`<option value="${c.id}" ${+sel === +c.id ? 'selected' : ''}>${'  '.repeat(d)}${d ? '└ ' : ''}${esc(c.name)}</option>`); walk(c.id, d + 1); }); walk(null, 0); return out.join(''); };
+
+const FIELDS = [['kind', 'Tipologia'], ['muscle', 'Gruppo muscolare'], ['pattern', 'Schema motorio'], ['equipment', 'Attrezzo'], ['level', 'Livello']];
+const vals = (e, k) => k === 'equipment' ? String(e.equipment || '').split(',').map(s => s.trim()).filter(Boolean) : [String(e[k] || '').trim()].filter(Boolean);
+function hay(e) { if (e._h && e._hv === e.updated_at + e.name + e.cat_id) return e._h; e._hv = e.updated_at + e.name + e.cat_id; return (e._h = norm([e.name, e.kind, e.muscle, e.pattern, e.equipment, e.level, (e.tags || []).join(' '), e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' ') : ''].join(' '))); }
+function filter(EX, opt = {}) {
+  const toks = norm(ui.q).split(/\s+/).filter(Boolean);
+  const inCat = ui.cat ? subtree(ui.cat) : null;
+  return EX.filter(e => {
+    if (inCat && !(e.cat_id && inCat.has(+e.cat_id))) return false;
+    if (ui.cat === 0 && e.cat_id) return false;
+    for (const [k] of FIELDS) if (ui.f[k] && !vals(e, k).includes(ui.f[k])) return false;
+    if (ui.f.video && !(e.video_url || e.video_path)) return false;
+    if (ui.f.link && !(e.links || []).length) return false;
+    if (toks.length) { const h = hay(e); if (!toks.every(t => h.includes(t))) return false; }
+    return true;
+  });
+}
+function facets(EX) {
+  const out = {};
+  FIELDS.forEach(([k]) => { const m = {}; const keep = ui.f[k]; ui.f[k] = ''; filter(EX).forEach(e => vals(e, k).forEach(v => m[v] = (m[v] || 0) + 1)); ui.f[k] = keep; out[k] = Object.entries(m).sort((a, b) => a[0].localeCompare(b[0])); });
+  return out;
+}
+const countIn = (EX, id) => { const s = subtree(id); return EX.filter(e => e.cat_id && s.has(+e.cat_id)).length; };
+
+/* ---------- vista "Esercizi" del coach ---------- */
+async function mount(el, ctx) {
+  S = ctx; await loadCats();
+  draw(el);
+}
+function draw(el) {
+  const EX = S.getEX();
+  const L = filter(EX), F = facets(EX), lim = 150 + ui.more;
+  const tree = pid => kids(pid).map(c => { const k = kids(c.id).length, open = ui.open[c.id]; return `<div><div class="xl-node ${+ui.cat === +c.id ? 'on' : ''}" data-dc="${c.id}"><button type="button" class="xl-tw" data-tw="${c.id}">${k ? (open ? '▾' : '▸') : ''}</button><button type="button" class="xl-nm" data-cat="${c.id}" title="${esc(c.name)}">${esc(c.name)}<small>${countIn(EX, c.id)}</small></button><button type="button" class="xl-mn" data-cm="${c.id}" aria-label="Opzioni categoria">⋯</button></div>${k && open ? `<div class="xl-kids">${tree(c.id)}</div>` : ''}</div>`; }).join('');
+  const noCat = EX.filter(e => !e.cat_id).length;
+  const crumb = ui.cat ? `<div class="xl-crumb"><button type="button" data-cat="">Tutte</button> › ${pathOf(ui.cat).map((c, i, a) => i < a.length - 1 ? `<button type="button" data-cat="${c.id}">${esc(c.name)}</button>` : `<b>${esc(c.name)}</b>`).join(' › ')}</div>` : '';
+  const anyF = ui.q || Object.values(ui.f).some(Boolean) || ui.cat != null;
+  el.innerHTML = `<div class="xl ${ui.tree ? 'tree' : ''}">
+    <aside class="xl-side"><h3><span>Categorie</span><button type="button" class="chip" data-newcat="" title="Nuova categoria principale">+ Nuova</button></h3>
+      <div class="xl-node ${ui.cat == null ? 'on' : ''}"><span class="xl-tw"></span><button type="button" class="xl-nm" data-cat="">Tutti gli esercizi<small>${EX.length}</small></button></div>
+      ${tree(null) || '<p class="note" style="margin:6px">Nessuna categoria. Creane una (es. Forza › Pettorali › Spinta orizzontale) o importa la tua cartella Drive.</p>'}
+      ${noCat ? `<div class="xl-node ${ui.cat === 0 ? 'on' : ''}" data-dc="0"><span class="xl-tw"></span><button type="button" class="xl-nm" data-cat="0">Senza categoria<small>${noCat}</small></button></div>` : ''}
+      <p class="note" style="font-size:12px;margin:10px 6px 0">Trascina un esercizio o una categoria su un'altra categoria per spostarli.</p>
+    </aside>
+    <section>
+      <div class="tr-top" style="margin-bottom:6px"><input type="search" id="xlQ" class="grow" placeholder="Cerca per nome, muscolo, attrezzo, categoria…" value="${esc(ui.q)}" style="max-width:420px">
+        <button type="button" class="btn" id="xlNew">+ Nuovo esercizio</button>
+        <button type="button" class="chip xl-mob" id="xlTree">${ui.tree ? 'Nascondi categorie' : 'Categorie'}</button>
+        <button type="button" class="chip" id="xlImp">Importa da Google Drive</button>
+        ${EX.length < 5 ? '<button type="button" class="chip" id="trBase">Importa 25 esercizi base</button>' : ''}
+        <button type="button" class="chip" id="xlSel">${ui.sel ? 'Fine selezione' : 'Seleziona più esercizi'}</button></div>
+      <div class="xl-f">${FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('')}
+        <button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button><button type="button" class="chip ${ui.f.link ? 'on' : ''}" data-tg="link">🔗 Con link</button>${anyF ? '<button type="button" class="chip" id="xlClr">Azzera filtri</button>' : ''}</div>
+      ${crumb}<p class="note" style="margin:0 0 8px">${L.length} esercizi${L.length !== EX.length ? ' su ' + EX.length : ''}</p>
+      <div class="xl-list">${L.slice(0, lim).map(e => row(e)).join('') || '<p class="note">Nessun esercizio con questi filtri.</p>'}</div>
+      ${L.length > lim ? `<div class="tr-row"><button type="button" class="chip" id="xlMore">Mostra altri ${Math.min(150, L.length - lim)}</button></div>` : ''}
+      ${ui.sel ? `<div class="xl-bulk"><b>${ui.sel.size} selezionati</b><select id="xlMv"><option value="">Sposta in categoria…</option><option value="0">— Senza categoria</option>${catOpts()}</select><button type="button" class="chip" id="xlAll">Seleziona tutti i ${L.length}</button><button type="button" class="chip" id="xlDelS" style="color:#ffb4b4">Elimina</button></div>` : ''}
+    </section></div>`;
+  const qi = el.querySelector('#xlQ');
+  qi.oninput = () => { ui.q = qi.value; ui.more = 0; const p = qi.selectionStart; draw(el); const n = el.querySelector('#xlQ'); n.focus(); n.setSelectionRange(p, p); };
+  el.onchange = async ev => {
+    const f = ev.target.closest('[data-f]'); if (f) { ui.f[f.dataset.f] = f.value; ui.more = 0; return draw(el); }
+    if (ev.target.id === 'xlMv' && ev.target.value !== '') { const to = +ev.target.value || null; const ids = [...ui.sel]; if (!ids.length) return; const r = await S.sb.from('exercises').update({ cat_id: to }).in('id', ids); if (r.error) return toast('Non spostati: ' + r.error.message); S.setEX(EX.map(e => ids.includes(+e.id) ? { ...e, cat_id: to } : e)); ui.sel = new Set(); toast(ids.length + ' esercizi spostati'); draw(el); }
+    const ck = ev.target.closest('[data-ck]'); if (ck) { const id = +ck.dataset.ck; ck.checked ? ui.sel.add(id) : ui.sel.delete(id); const b = el.querySelector('.xl-bulk b'); if (b) b.textContent = ui.sel.size + ' selezionati'; }
+  };
+  el.onclick = async ev => {
+    const t = ev.target;
+    if (t.closest('[data-ck]')) return;
+    const c = t.closest('[data-cat]'); if (c) { ui.cat = c.dataset.cat === '' ? null : +c.dataset.cat; if (ui.cat) pathOf(ui.cat).forEach(x => ui.open[x.id] = true); ui.more = 0; return draw(el); }
+    const tw = t.closest('[data-tw]'); if (tw) { ui.open[tw.dataset.tw] = !ui.open[tw.dataset.tw]; return draw(el); }
+    const cm = t.closest('[data-cm]'); if (cm) return catMenu(el, +cm.dataset.cm);
+    const nc = t.closest('[data-newcat]'); if (nc) return catEdit(el, null, nc.dataset.newcat ? +nc.dataset.newcat : null);
+    const tg = t.closest('[data-tg]'); if (tg) { ui.f[tg.dataset.tg] = !ui.f[tg.dataset.tg]; return draw(el); }
+    if (t.id === 'xlClr') { ui.q = ''; ui.cat = null; Object.keys(ui.f).forEach(k => ui.f[k] = typeof ui.f[k] === 'boolean' ? false : ''); return draw(el); }
+    if (t.id === 'xlMore') { ui.more += 150; return draw(el); }
+    if (t.id === 'xlTree') { ui.tree = !ui.tree; return draw(el); }
+    if (t.id === 'xlSel') { ui.sel = ui.sel ? null : new Set(); return draw(el); }
+    if (t.id === 'xlAll') { L.forEach(e => ui.sel.add(+e.id)); return draw(el); }
+    if (t.id === 'xlDelS') { const ids = [...ui.sel]; if (!ids.length || !confirm(`Eliminare ${ids.length} esercizi? Spariscono anche dalle schede.`)) return; const r = await S.sb.from('exercises').delete().in('id', ids); if (r.error) return toast(r.error.message); S.setEX(EX.filter(e => !ids.includes(+e.id))); ui.sel = new Set(); return draw(el); }
+    if (t.id === 'xlNew') return editor(el, null);
+    if (t.id === 'xlImp') return importDrive(el);
+    if (t.id === 'trBase') return S.base && S.base().then(() => draw(el));
+    const it = t.closest('[data-ex]'); if (it) { if (ui.sel) { const cb = it.querySelector('[data-ck]'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); return; } return editor(el, EX.find(e => +e.id === +it.dataset.ex)); }
+  };
+  // trascina e rilascia: esercizi e categorie su una categoria
+  el.querySelectorAll('[data-ex]').forEach(x => { x.draggable = true; x.ondragstart = e => e.dataTransfer.setData('text/plain', 'ex:' + x.dataset.ex); });
+  el.querySelectorAll('[data-dc]').forEach(x => {
+    if (+x.dataset.dc) { x.draggable = true; x.ondragstart = e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', 'cat:' + x.dataset.dc); }; }
+    x.ondragover = e => { e.preventDefault(); x.classList.add('xl-drop'); };
+    x.ondragleave = () => x.classList.remove('xl-drop');
+    x.ondrop = async e => {
+      e.preventDefault(); x.classList.remove('xl-drop');
+      const [k, id] = e.dataTransfer.getData('text/plain').split(':'); const to = +x.dataset.dc || null;
+      if (k === 'ex') { const ids = ui.sel && ui.sel.has(+id) ? [...ui.sel] : [+id]; const r = await S.sb.from('exercises').update({ cat_id: to }).in('id', ids); if (r.error) return toast(r.error.message); S.setEX(S.getEX().map(e => ids.includes(+e.id) ? { ...e, cat_id: to } : e)); toast(ids.length > 1 ? ids.length + ' esercizi spostati' : 'Esercizio spostato'); }
+      if (k === 'cat') { if (to && subtree(+id).has(to)) return toast('Non puoi spostarla dentro sé stessa'); const r = await S.sb.from('exercise_cats').update({ parent_id: to }).eq('id', +id); if (r.error) return toast(r.error.message); catById(id).parent_id = to; toast('Categoria spostata'); }
+      draw(el);
+    };
+  });
+}
+function row(e) {
+  const p = e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : '';
+  const tags = [e.kind, e.muscle, e.pattern, e.level].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i);
+  return `<div class="xl-it" data-ex="${e.id}" role="button" tabindex="0">${ui.sel ? `<input type="checkbox" data-ck="${e.id}" ${ui.sel.has(+e.id) ? 'checked' : ''}>` : ''}<span class="ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(p || [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small><span>${tags.slice(0, 3).map(t => `<span class="xl-tg">${esc(t)}</span>`).join('')}${e.equipment ? `<span class="xl-tg" style="background:transparent;border:1px solid var(--line);color:var(--mut)">${esc(e.equipment)}</span>` : ''}${(e.links || []).length ? '<span class="xl-tg">🔗 ' + e.links.length + '</span>' : ''}${(e.alts || []).length ? '<span class="xl-tg">⇄ ' + e.alts.length + '</span>' : ''}</span></span></div>`;
+}
+
+/* ---------- categorie ---------- */
+function catMenu(el, id) {
+  const c = catById(id); if (!c) return;
+  const o = S.overlay(`<h2>${esc(c.name)}</h2><p class="note">${pathOf(id).map(x => esc(x.name)).join(' › ')} · ${countIn(S.getEX(), id)} esercizi</p>
+    <div class="tr-row"><button type="button" class="btn" data-a="sub">+ Sottocategoria</button><button type="button" class="chip" data-a="ren">Rinomina / sposta</button><button type="button" class="chip" data-a="up">↑ Su</button><button type="button" class="chip" data-a="dn">↓ Giù</button><button type="button" class="chip" data-a="new">+ Esercizio qui</button><button type="button" class="chip" data-a="del" style="color:#c62828">Elimina</button></div>
+    <div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
+  o.onclick = async ev => {
+    if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
+    const a = ev.target.closest('[data-a]'); if (!a) return; o.remove();
+    if (a.dataset.a === 'sub') return catEdit(el, null, id);
+    if (a.dataset.a === 'ren') return catEdit(el, c, c.parent_id);
+    if (a.dataset.a === 'new') return editor(el, null, id);
+    if (a.dataset.a === 'up' || a.dataset.a === 'dn') {
+      const sib = kids(c.parent_id); const i = sib.findIndex(x => +x.id === +id), j = a.dataset.a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= sib.length) return;
+      [sib[i], sib[j]] = [sib[j], sib[i]]; sib.forEach((x, k) => x.pos = k);
+      await Promise.all(sib.map(x => S.sb.from('exercise_cats').update({ pos: x.pos }).eq('id', x.id))); return draw(el);
+    }
+    if (a.dataset.a === 'del') {
+      const n = countIn(S.getEX(), id), sub = subtree(id).size - 1;
+      if (!confirm(`Eliminare "${c.name}"${sub ? ` e le sue ${sub} sottocategorie` : ''}? ${n ? `I ${n} esercizi dentro restano nella libreria, senza categoria.` : ''}`)) return;
+      const r = await S.sb.from('exercise_cats').delete().eq('id', id); if (r.error) return toast(r.error.message);
+      const gone = subtree(id); CATS = CATS.filter(x => !gone.has(+x.id)); S.setEX(S.getEX().map(e => e.cat_id && gone.has(+e.cat_id) ? { ...e, cat_id: null } : e)); if (ui.cat && gone.has(+ui.cat)) ui.cat = null; return draw(el);
+    }
+  };
+}
+function catEdit(el, c, parent) {
+  const o = S.overlay(`<h2>${c ? 'Modifica categoria' : 'Nuova categoria'}</h2>
+    <label>Nome</label><input type="text" id="cN" value="${esc(c ? c.name : '')}" placeholder="es. Pettorali">
+    <label>Dentro a</label><select id="cP"><option value="">— Categoria principale</option>${catOpts(parent, c && c.id)}</select>
+    <div class="tr-ft"><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="cS">Salva</button></div>`);
+  setTimeout(() => o.querySelector('#cN').focus(), 50);
+  o.onclick = async ev => {
+    if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
+    if (ev.target.id !== 'cS') return;
+    const name = o.querySelector('#cN').value.trim(), p = +o.querySelector('#cP').value || null; if (!name) return toast('Serve il nome');
+    const r = c ? await S.sb.from('exercise_cats').update({ name, parent_id: p }).eq('id', c.id).select().single() : await S.sb.from('exercise_cats').insert({ pro_id: S.me.id, name, parent_id: p, pos: kids(p).length }).select().single();
+    if (r.error) return toast('Non salvata: ' + r.error.message);
+    CATS = CATS.filter(x => +x.id !== +r.data.id).concat(r.data); if (p) ui.open[p] = true; o.remove(); draw(el);
+  };
+}
+
+/* ---------- link con anteprima ---------- */
+async function preview(url) {
+  try { const r = await S.sb.functions.invoke('exlib', { body: { action: 'preview', url } }); if (r.error) throw r.error; return r.data; }
+  catch (e) { let site = ''; try { site = new URL(/^https?:/.test(url) ? url : 'https://' + url).hostname.replace(/^www\./, ''); } catch (x) {} return { url, title: site || url, image: '', site }; }
+}
+const linkCard = l => `<a class="xl-lk" href="${esc(l.url)}" target="_blank" rel="noopener">${l.image ? `<img src="${esc(l.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ph>🔗</span>'">` : '<span class="ph">🔗</span>'}<span class="tx"><b>${esc(l.title || l.url)}</b><small>${esc(l.site || '')}</small></span></a>`;
+
+/* ---------- editor esercizio ---------- */
+function editor(el, e, catPre) {
+  const EX = S.getEX();
+  const E = e ? { ...e, alts: [...(e.alts || [])], links: [...(e.links || [])], videos: [...(e.videos || [])], tags: [...(e.tags || [])] } : { name: '', muscle: '', equipment: '', kind: '', pattern: '', level: '', video_url: '', video_path: '', notes: '', alts: [], links: [], videos: [], tags: [], cat_id: catPre ?? (ui.cat || null) };
+  if (!e && E.cat_id) { const p = pathOf(E.cat_id); if (p[0]) E.kind = p[0].name; if (p[1]) E.muscle = p[1].name; if (p[2]) E.pattern = p[2].name; }
+  let vfile = null, altQ = '';
+  const dl = k => { const s = new Set(); EX.forEach(x => vals(x, k).forEach(v => s.add(v))); return `<datalist id="dl-${k}">${[...s].sort().map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; };
+  const o = S.overlay(`<h2>${e ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2>
+    ${e && (e.video_url || e.video_path || (e.videos || []).length) ? `<div id="eMd">${media({ ...e, links: [] })}</div>` : ''}
+    <label>Nome</label><input type="text" id="eN" value="${esc(E.name)}">
+    <label>Categoria</label><select id="eC"><option value="">— Senza categoria</option>${catOpts(E.cat_id)}</select>
+    <div class="tr-2"><div><label>Tipologia</label><input type="text" id="eK" list="dl-kind" value="${esc(E.kind)}" placeholder="es. Forza"></div><div><label>Gruppo muscolare</label><input type="text" id="eM" list="dl-muscle" value="${esc(E.muscle)}" placeholder="es. Pettorali"></div></div>
+    <div class="tr-2"><div><label>Schema motorio</label><input type="text" id="eP2" list="dl-pattern" value="${esc(E.pattern)}" placeholder="es. Spinta orizzontale"></div><div><label>Attrezzo (più di uno separati da virgola)</label><input type="text" id="eQ" list="dl-equipment" value="${esc(E.equipment)}" placeholder="es. Manubri, Panca"></div></div>
+    <div class="tr-2"><div><label>Livello</label><select id="eL">${['', 'Base', 'Intermedio', 'Avanzato'].map(v => `<option ${E.level === v ? 'selected' : ''} value="${v}">${v || '—'}</option>`).join('')}</select></div><div><label>Tag liberi (separati da virgola)</label><input type="text" id="eTg" value="${esc(E.tags.join(', '))}" placeholder="es. riabilitazione, casa"></div></div>
+    ${dl('kind')}${dl('muscle')}${dl('pattern')}${dl('equipment')}
+    <label>Video: link (YouTube, Google Drive, Vimeo…)</label><input type="text" id="eV" value="${esc(E.video_url)}" placeholder="https://…">
+    <label>oppure carica un video (max 50 MB)</label><input type="file" id="eF" accept="video/*">${E.video_path ? '<p class="note">Video caricato presente. Caricane uno nuovo per sostituirlo.</p>' : ''}
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--blu)">Non hai l'attrezzo per girarlo? Generalo con l'AI (gratis con Gemini)</summary>
+      <p class="note">Copia il testo, incollalo in Gemini scegliendo "Video", scarica il risultato e caricalo qui sopra.</p>
+      <div class="tr-pr" id="eP"></div><div class="tr-row"><button type="button" class="chip" id="eCp">Copia testo</button><a class="chip" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a></div></details>
+    <label>Altri video (un link per riga)</label><textarea id="eVs" rows="2" placeholder="https://drive.google.com/file/d/…">${esc(E.videos.join('\n'))}</textarea>
+    <label>Note tecniche per il cliente</label><textarea id="eT" rows="6">${esc(E.notes)}</textarea>
+    <label>Link utili (prodotti, articoli, video): si vede l'anteprima con immagine e titolo</label>
+    <div id="eLk"></div><div class="tr-row"><input type="url" id="eLu" placeholder="Incolla un link, es. un prodotto Amazon" style="flex:1;min-width:200px"><button type="button" class="chip" id="eLa">+ Aggiungi link</button></div>
+    <label>Esercizi alternativi (il cliente può scambiarlo se manca l'attrezzo)</label><input type="search" id="eAq" placeholder="Cerca un esercizio da collegare"><div class="tr-alt" id="eA" style="margin-top:6px"></div>
+    <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:#c62828">Elimina</button><button type="button" class="chip" id="eDup">Duplica</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
+  const drawL = () => { o.querySelector('#eLk').innerHTML = E.links.map((l, i) => `<div class="xl-lkr">${linkCard(l)}<button type="button" class="tr-x" data-rl="${i}" aria-label="Togli link">✕</button></div>`).join(''); };
+  const drawA = () => { const t = norm(altQ); const on = E.alts.map(id => EX.find(x => +x.id === +id)).filter(Boolean); const tk = t.split(/\s+/).filter(Boolean); const cand = tk.length ? EX.filter(x => (!e || x.id !== e.id) && !E.alts.includes(x.id) && tk.every(w => norm(x.name).includes(w))).slice(0, 12) : []; o.querySelector('#eA').innerHTML = on.concat(cand).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Scrivi sopra per trovare gli esercizi da collegare.</span>'; };
+  drawL(); drawA(); if (S.hydrate) S.hydrate(o);
+  const drawP = () => { const g = s => o.querySelector(s).value.trim(); o.querySelector('#eP').textContent = `Video realistico in formato 16:9, 8 secondi, palestra luminosa con sfondo neutro. Un atleta in abbigliamento sportivo nero esegue l'esercizio "${g('#eN') || 'esercizio'}"${g('#eM') ? ' (muscolo principale: ' + g('#eM') + ')' : ''}${g('#eQ') ? ' con ' + g('#eQ') : ''}, tecnica perfetta da manuale, ritmo controllato (2 secondi in discesa, 2 in salita), 2 ripetizioni complete. Inquadratura a figura intera, vista laterale di tre quarti, camera fissa. Nessun testo a schermo, nessuna musica.`; };
+  drawP(); ['#eN', '#eM', '#eQ'].forEach(s => o.querySelector(s).addEventListener('input', drawP));
+  o.querySelector('#eCp').onclick = async () => { try { await navigator.clipboard.writeText(o.querySelector('#eP').textContent); toast('Testo copiato'); } catch (x) {} };
+  o.querySelector('#eAq').oninput = ev => { altQ = ev.target.value; drawA(); };
+  o.querySelector('#eF').onchange = ev => { vfile = ev.target.files[0] || null; };
+  o.querySelector('#eC').onchange = ev => { const p = pathOf(+ev.target.value); const set = (s, v) => { const i = o.querySelector(s); if (v && !i.value) i.value = v; }; set('#eK', p[0] && p[0].name); set('#eM', p[1] && p[1].name); set('#eP2', p[2] && p[2].name); };
+  const addLink = async () => { const i = o.querySelector('#eLu'); const u = i.value.trim(); if (!u) return; const b = o.querySelector('#eLa'); b.disabled = true; b.textContent = 'Leggo l\'anteprima…'; const p = await preview(u); E.links.push({ url: p.url || u, title: p.title, image: p.image, site: p.site }); i.value = ''; b.disabled = false; b.textContent = '+ Aggiungi link'; drawL(); };
+  o.querySelector('#eLa').onclick = addLink; o.querySelector('#eLu').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); addLink(); } };
+  o.addEventListener('click', async ev => {
+    if (ev.target.closest('[data-x]')) return o.remove();
+    const rl = ev.target.closest('[data-rl]'); if (rl) { E.links.splice(+rl.dataset.rl, 1); return drawL(); }
+    const a = ev.target.closest('[data-a]'); if (a) { const id = +a.dataset.a; E.alts = E.alts.includes(id) ? E.alts.filter(x => x !== id) : E.alts.concat(id); return drawA(); }
+    if (ev.target.id === 'eDel') { if (!confirm('Eliminare l\'esercizio? Sparisce anche dalle schede.')) return; const r = await S.sb.from('exercises').delete().eq('id', e.id); if (r.error) return toast(r.error.message); if (e.video_path) S.sb.storage.from('media').remove([e.video_path]); S.setEX(S.getEX().filter(x => x.id !== e.id)); o.remove(); return draw(el); }
+    if (ev.target.id === 'eDup') { o.remove(); const c = { ...e, id: undefined, name: e.name + ' (copia)', src: null }; return editor(el, null, e.cat_id) || setTimeout(() => { const n = document.querySelector('.tr-ov:last-child #eN'); if (n) n.value = c.name; }, 0); }
+    if (ev.target.id !== 'eS') return;
+    const g = s => o.querySelector(s).value.trim();
+    const row = { pro_id: S.me.id, name: g('#eN'), cat_id: +g('#eC') || null, kind: g('#eK'), muscle: g('#eM'), pattern: g('#eP2'), equipment: g('#eQ'), level: g('#eL'), tags: g('#eTg').split(',').map(s => s.trim()).filter(Boolean), video_url: g('#eV'), videos: g('#eVs').split(/\s+/).filter(u => /^https?:/.test(u)), notes: o.querySelector('#eT').value.trim(), alts: E.alts, links: E.links, video_path: E.video_path || '' };
+    if (!row.name) return toast('Serve il nome');
+    ev.target.disabled = true; ev.target.textContent = vfile ? 'Carico il video…' : 'Salvo…';
+    try {
+      if (vfile) { if (vfile.size > 50 * 1024 * 1024) throw new Error('video oltre 50 MB'); const p = `${S.me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await S.sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) S.sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
+      const r = e ? await S.sb.from('exercises').update(row).eq('id', e.id).select().single() : await S.sb.from('exercises').insert(row).select().single();
+      if (r.error) throw r.error;
+      S.setEX(S.getEX().filter(x => x.id !== r.data.id).concat(r.data).sort((a, b) => a.name.localeCompare(b.name)));
+      o.remove(); toast('Esercizio salvato'); draw(el);
+    } catch (x) { ev.target.disabled = false; ev.target.textContent = 'Salva'; toast('Non salvato: ' + (x.message || x)); }
+  });
+}
+
+/* ---------- import da Google Drive ---------- */
+function importDrive(el) {
+  const o = S.overlay(`<h2>Importa da Google Drive</h2>
+    <p class="note">Ogni cartella diventa una categoria; una cartella con dentro un documento di tecnica o dei video diventa un esercizio. Il documento finisce nelle note, i video restano su Drive e si vedono nell'app, i documenti "Link utili" diventano link con anteprima. Puoi ripeterlo: gli esercizi già importati vengono aggiornati, non duplicati.</p>
+    <p class="note"><b>Prima:</b> in Drive, tasto destro sulla cartella › Condividi › Accesso generale: "Chiunque abbia il link".</p>
+    <label>Link della cartella</label><input type="url" id="dF" placeholder="https://drive.google.com/drive/folders/…">
+    <p id="dS" class="note"></p>
+    <div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="dGo">Importa</button></div>`);
+  let stop = false;
+  o.onclick = async ev => {
+    if (ev.target.closest('[data-x]')) { stop = true; o.remove(); return; }
+    if (ev.target.id !== 'dGo') return;
+    const folder = o.querySelector('#dF').value.trim(); if (!folder) return toast('Incolla il link della cartella');
+    const b = ev.target, s = o.querySelector('#dS'); b.disabled = true; b.textContent = 'Importo…';
+    let job = null;
+    try {
+      for (let i = 0; i < 200 && !stop; i++) {
+        const r = await S.sb.functions.invoke('exlib', { body: { action: 'import', folder, job } }); if (r.error) { let m = r.error.message; try { m = (await r.error.context.json()).error || m; } catch (x) {} throw new Error(m); }
+        const d = r.data; if (d.error) throw new Error(d.error); job = d.id;
+        s.textContent = `${d.done} esercizi importati, ${d.seen} cartelle lette${d.left ? ', ne restano ' + d.left + '…' : '.'}`;
+        if (d.status !== 'run') break;
+      }
+      let all = []; for (let k = 0; ; k += 1000) { const r = await S.sb.from('exercises').select('*').eq('pro_id', S.me.id).order('name').order('id').range(k, k + 999); if (r.error) break; all = all.concat(r.data); if (r.data.length < 1000) break; } await loadCats(true);
+      if (all.length) S.setEX(all);
+      s.textContent += ' Fatto.'; b.textContent = 'Importa di nuovo'; b.disabled = false; draw(el);
+    } catch (x) { s.textContent = 'Import fermo: ' + (x.message || x); b.disabled = false; b.textContent = 'Riprova'; }
+  };
+}
+
+/* ---------- scelta esercizio (editor scheda) ---------- */
+async function pick(ctx) {
+  S = ctx; await loadCats();
+  return new Promise(res => {
+    const o = S.overlay(`<h2>Aggiungi esercizio</h2><input type="search" id="pQ" placeholder="Cerca per nome, muscolo, attrezzo…" value="${esc(ui.q)}"><div class="xl-f" id="pF"></div><div id="pC" class="xl-crumb"></div><div class="xl-list" id="pL"></div><div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
+    let added = 0;
+    const paint = () => {
+      const EX = S.getEX(), L = filter(EX), F = facets(EX);
+      o.querySelector('#pF').innerHTML = `<select data-pc><option value="">Categoria: tutte</option>${catOpts(ui.cat)}</select>` + FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('') + `<button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button>`;
+      o.querySelector('#pC').textContent = L.length + ' esercizi' + (added ? ' · ' + added + ' aggiunti alla scheda' : '');
+      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<button type="button" class="xl-it" data-pk="${e.id}"><span class="ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">+ Aggiungi</span></button>`).join('') || '<p class="note">Nessun esercizio.</p>';
+    };
+    paint();
+    o.querySelector('#pQ').oninput = ev => { ui.q = ev.target.value; paint(); };
+    o.onchange = ev => { const f = ev.target.closest('[data-f]'); if (f) { ui.f[f.dataset.f] = f.value; paint(); } const c = ev.target.closest('[data-pc]'); if (c) { ui.cat = +c.value || null; paint(); } };
+    o.onclick = ev => {
+      if (ev.target === o || ev.target.closest('[data-x]')) { o.remove(); return res(null); }
+      const tg = ev.target.closest('[data-tg]'); if (tg) { ui.f[tg.dataset.tg] = !ui.f[tg.dataset.tg]; return paint(); }
+      const p = ev.target.closest('[data-pk]'); if (p) { added++; ctx.onPick && ctx.onPick(+p.dataset.pk); p.querySelector('.chip').textContent = '✓ Aggiunto'; o.querySelector('#pC').textContent = o.querySelector('#pC').textContent.replace(/ · .*$/, '') + ' · ' + added + ' aggiunti alla scheda'; }
+    };
+    setTimeout(() => o.querySelector('#pQ').focus(), 50);
+  });
+}
+
+/* ---------- vista cliente: video (YouTube, Drive, caricato) e link ---------- */
+const fs = '<button type="button" class="tr-fs" data-fs aria-label="Schermo intero" title="Schermo intero">⛶</button>';
+function one(u, name) {
+  const y = ytId(u); if (y) return `<div class="tr-vid">${fs}<iframe src="https://www.youtube-nocookie.com/embed/${y}" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${esc(name)}"></iframe></div>`;
+  const d = drId(u); if (d) return `<div class="tr-vid">${fs}<video controls playsinline preload="metadata" data-drv="${d}" src="https://drive.usercontent.google.com/download?id=${d}&export=download"></video></div>`;
+  return u ? `<p><a href="${esc(u)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>` : '';
+}
+function media(e) {
+  if (!e) return '';
+  let h = '';
+  if (e.video_url && (ytId(e.video_url) || drId(e.video_url))) h += one(e.video_url, e.name);
+  else if (e.video_path) h += `<div class="tr-vid">${fs}<video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`;
+  else if (e.video_url) h += one(e.video_url, e.name);
+  (e.videos || []).forEach(u => h += one(u, e.name));
+  (e.links || []).forEach(l => h += linkCard(l));
+  return h;
+}
+
+// se Drive non manda il file al lettore video, si ripiega sul lettore di Drive incorporato
+document.addEventListener('error', ev => { const v = ev.target; if (!v || v.tagName !== 'VIDEO' || !v.dataset.drv || v.dataset.fb) return; v.dataset.fb = 1; const f = document.createElement('iframe'); f.src = `https://drive.google.com/file/d/${v.dataset.drv}/preview`; f.allow = 'autoplay; encrypted-media'; f.allowFullscreen = true; v.replaceWith(f); }, true);
+
+window.EXLIB = { mount, pick, media, linkCard, loadCats, preview };
+})();
