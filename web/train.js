@@ -324,11 +324,12 @@ const gPath = g => { const n = [g.name]; let p = g.parent_id, k = 0; while (p &&
 function drawPlans() {
   const opt = `<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
   const isG = selClient.startsWith('g:');
-  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
+  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
   `<div class="tr-list">${WK.filter(w => !w.archived).map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">📋</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${w.weeks > 1 ? ' · ' + w.weeks + ' settimane' : ''} · ${(w.items || []).map(i => (exById(i.ex) || {}).name).filter(Boolean).slice(0, 3).map(esc).join(', ')}${(w.items || []).length > 3 ? '…' : ''}</small></span></button>`).join('') || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
   $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
+  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = e => { const b = e.target.closest('[data-w]'); if (b) wEditor(WK.find(w => w.id === +b.dataset.w)); };
 }
 function wEditor(w) {

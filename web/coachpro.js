@@ -338,7 +338,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const o = document.createElement('div'); o.className = 'pshO';
     o.innerHTML = `<div class="bx" role="dialog" aria-label="${esc(title)}"><b>${esc(title)}</b>
       ${D.groups.length ? `<div class="cpRow">${D.groups.map(g => `<button type="button" class="chip" data-grp="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : ''}
-      <div class="cpChk">${D.cl.map(c => `<label><input type="checkbox" value="${c.id}"> ${esc(c.name)}${meta(c.id).ctype ? `<span class="cpTag">${esc(meta(c.id).ctype)}</span>` : ''}</label>`).join('') || '<p class="note">Nessun cliente.</p>'}</div>
+      <div class="cpChk">${D.cl.map(c => `<label><input type="checkbox" value="${c.id}"${(opts.sel || []).includes(c.id) ? ' checked' : ''}> ${esc(c.name)}${meta(c.id).ctype ? `<span class="cpTag">${esc(meta(c.id).ctype)}</span>` : ''}</label>`).join('') || '<p class="note">Nessun cliente.</p>'}</div>
       ${opts.chat !== false ? '<label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cpChat" checked> Avvisa il cliente in chat</label>' : ''}
       <div class="caA"><button class="btn" data-x="ok">${esc(opts.btn || 'Assegna')}</button><button class="btn ghost" data-x="no">Annulla</button></div></div>`;
     document.body.appendChild(o);
@@ -723,7 +723,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* ---------------- ganci per coachapp.js ---------------- */
   window.COACHPRO = {
     nav: groupNav, dash, clientTab, tabs: PTABS, load: () => load(true),
-    meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
+    meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });

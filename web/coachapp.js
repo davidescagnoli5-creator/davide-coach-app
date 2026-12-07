@@ -236,16 +236,19 @@
   }
 
   /* ---------------- Piani ---------------- */
-  let pTab = 'meal';
+  let pTab = 'meal', pView = 'cli';
   async function drawPiani() {
     const box = $('caPiani'); box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
     box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
-      ${!rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
+      <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
+      <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
+      ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
         if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
-        const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} integratori${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
+        const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
+    const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
   }
 
   /* ---------------- Abbonamento ---------------- */
@@ -323,6 +326,7 @@
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
     const seg = e.target.closest('.caSeg [data-t]');
     if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
+    const pv = e.target.closest('[data-pv] [data-pv]'); if (pv) { pView = pv.dataset.pv; return show(); }
     const cf = e.target.closest('[data-cf] [data-cf]'); if (cf) { cF = cf.dataset.cf; return show(); }
     const tr = e.target.closest('tr[data-c]'); if (tr) { selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     const b = e.target.closest('[data-a]'); if (!b) return;
@@ -337,6 +341,8 @@
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
     else if (a === 'csub') csubForm(x);
+    else if (a === 'na') window.PLANS && window.PLANS.assignFrom(x);
+    else if (a === 'np') window.PLANS ? window.PLANS.newPlan(x) : (x === 'meal' ? window.mealEditor : window.suppEditor);
     else if (a === 'foods') window.FOODS && window.FOODS.open();
     else if (a === 'fb') window.DCPUSH && window.DCPUSH.firebase();
     else if (a === 'copy') { const { prof } = dc(); try { await navigator.clipboard.writeText(location.origin + '/?coach=' + prof.code); toast('Link copiato'); } catch (er) { toast('Copia non riuscita'); } }
