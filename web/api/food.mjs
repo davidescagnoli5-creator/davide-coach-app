@@ -17,13 +17,15 @@ function norm(p) {
   };
 }
 const FIELDS = 'code,product_name,product_name_it,generic_name,generic_name_it,brands,nutriments,serving_quantity,image_front_small_url,image_small_url';
-async function get(u) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 12000);
+async function get(u, ms) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 12000);
   try { const r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
   finally { clearTimeout(t); }
 }
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://x'); const code = (url.searchParams.get('code') || '').replace(/\D/g, ''); const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
+  const brand = (url.searchParams.get('brand') || '').trim().slice(0, 40), supp = url.searchParams.get('supp') === '1';
+  const bkey = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
   res.setHeader('cache-control', 'public, s-maxage=86400, stale-while-revalidate=604800');
   try {
     if (code) {
@@ -31,17 +33,29 @@ export default async function handler(req, res) {
       if (!j || j.status !== 1 || !j.product) return res.status(200).json({ ok: false, error: 'Prodotto non trovato' });
       return res.status(200).json({ ok: true, item: norm(Object.assign({ code }, j.product)) });
     }
-    if (q.length >= 2) {
+    if (q.length >= 2 || brand) {
+      // marca: filtro "brands_tags" nel motore nuovo, "tag brands" in quello classico; poi ricontrollo il nome della marca
+      const bt = bkey(brand) ? brand.toLowerCase().trim().replace(/\s+/g, '-') : '';
+      const words = [q, supp && !q ? 'integratore' : ''].filter(Boolean).join(' ');
       let items = [];
-      try { // motore di ricerca nuovo
-        const j = await get(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=24&langs=it&fields=${FIELDS}`);
-        items = (j.hits || []).map(norm);
-      } catch (e) {}
-      if (!items.length) { // motore classico
-        const j = await get(`https://it.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=24&fields=${FIELDS}`);
-        items = (j.products || []).map(norm);
+      // motore nuovo: prima con il filtro marca, poi (se risponde 400/503) con la marca tra le parole; il filtro marca lo rifaccio qui sotto
+      const tries = [[words, bt ? `brands_tags:"${bt}"` : ''].filter(Boolean).join(' ')];
+      if (bt) tries.push([words, brand].filter(Boolean).join(' '));
+      tries.push(tries[tries.length - 1]);
+      let fail = null;
+      for (const qq of tries) {
+        if (items.length) break;
+        try { const j = await get(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(qq)}&page_size=60&langs=it&fields=${FIELDS}`, 5000); items = (j.hits || []).map(norm); fail = null;
+          if (bt) items = items.filter(x => bkey(x.brand).includes(bkey(brand)) || bkey(x.name).includes(bkey(brand))); }
+        catch (e) { fail = e; await new Promise(r => setTimeout(r, 300)); }
       }
-      items = items.filter(x => x.name && x.kcal != null).slice(0, 20);
+      if (!items.length) { // motore classico
+        try { const j = await get(`https://it.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent([words, brand].filter(Boolean).join(' '))}&search_simple=1&action=process&json=1&page_size=60&fields=${FIELDS}`, 6000);
+          items = (j.products || []).map(norm); fail = null; } catch (e) { /* se il motore nuovo ha risposto (anche vuoto) non è un errore */ }
+      }
+      if (!items.length && fail) throw fail;
+      if (bt) items = items.filter(x => bkey(x.brand).includes(bkey(brand)) || bkey(x.name).includes(bkey(brand)));
+      items = items.filter(x => x.name && (supp || x.kcal != null)).slice(0, 30);
       return res.status(200).json({ ok: true, items });
     }
     res.status(400).json({ ok: false, error: 'Serve code o q' });

@@ -53,6 +53,13 @@
     const loc = (q ? SMART.filter(BASE, q, x => x.name, x => x.name) : BASE).slice(0, q ? 12 : 20);
     return cf.concat(loc);
   }
+  // icona per gli alimenti senza foto (valori medi, creati a mano)
+  const ICO = [[/pollo|tacchino|manzo|bresaola|prosciutto|carne|hamburger/, '🍗'], [/salmone|merluzzo|tonno|pesce|gamber/, '🐟'], [/uov|albume/, '🥚'], [/yogurt|latte|ricotta|mozzarella|parmigiano|formagg|fiocchi di latte/, '🧀'],
+    [/riso|pasta|couscous|quinoa/, '🍚'], [/pane|cracker|gallette|biscott|corn ?flakes|avena|cereal/, '🍞'], [/patat/, '🥔'], [/ceci|fagioli|lenticchie|hummus|tofu|soia/, '🫘'], [/banana|mela|arancia|kiwi|fragole|mirtilli|frutta/, '🍎'],
+    [/avocado|zucchine|broccoli|spinaci|pomodor|insalata|verdur/, '🥦'], [/olio|burro/, '🫒'], [/mandorle|noci|arachidi/, '🥜'], [/cioccolato|miele/, '🍫'], [/whey|proteine/, '🥤'], [/pizza/, '🍕']];
+  const ico = x => { const n = String(x.name || '').toLowerCase(); const h = ICO.find(i => i[0].test(n)); return h ? h[1] : x.kind === 'recipe' ? '🍲' : '🍽️'; };
+  const pic = (x, cls) => x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" class="${cls || ''}" onerror="this.outerHTML='<span class=dyIc>${ico(x)}</span>'">` : `<span class="dyIc ${cls || ''}">${ico(x)}</span>`;
+  window.FOODICO = ico;
   const DEFM = ['Colazione', 'Spuntino', 'Pranzo', 'Merenda', 'Cena'].map(n => ({ n }));
 
   const st = document.createElement('style');
@@ -73,7 +80,8 @@
 .dyO .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.dyO h2{margin:0;font-size:19px}.dyO .x{border:0;background:var(--ice);border-radius:99px;width:36px;height:36px;font-size:18px;cursor:pointer;color:inherit}
 .dyO .seg{display:flex;gap:6px;margin:10px 0}.dyO .seg button.on,.dyO .pc button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
 .dyO input{width:100%;box-sizing:border-box}.dyO .it{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:8px 10px;margin-top:6px;cursor:pointer}
-.dyO .it img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}.dyO .it small{display:block;color:var(--mut)}
+.dyO .it img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}.dyIc{width:40px;height:40px;border-radius:8px;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--ice);font-size:22px}
+.dyO .dyPh{display:flex;gap:12px;align-items:center;margin:8px 0}.dyO .dyPh img,.dyO .dyPh .dyIc{width:84px;height:84px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);font-size:42px}.dyO .dyPh small{color:var(--mut)}.dyO .it small{display:block;color:var(--mut)}
 .dyO video{width:100%;max-height:52vh;border-radius:14px;background:#000;object-fit:cover}.dyO .vw{position:relative}.dyO .vw i{position:absolute;left:12%;right:12%;top:45%;height:2px;background:#e53935;box-shadow:0 0 8px #e53935}
 .dyO .gr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}.dyO .gr div{background:var(--ice);border-radius:12px;padding:8px;text-align:center}.dyO .gr small{display:block;color:var(--mut);font-size:11px}
 .dyO label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}.dyO .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}`;
@@ -156,8 +164,9 @@
   host.addEventListener('change', e => { if (e.target.id === 'dyWho') { who = e.target.value || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); } });
 
   /* ---------- scelta alimento ---------- */
-  let stopScan = null;
-  function picker(meal, tab) {
+  let stopScan = null, PICK = null; // PICK: scelta per il piano del coach (callback) invece del diario
+  function picker(meal, tab, cb) {
+    PICK = cb || null;
     const o = document.createElement('div'); o.className = 'dyO'; document.body.appendChild(o);
     const close = () => { if (stopScan) stopScan(); o.remove(); };
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) close(); });
@@ -169,7 +178,7 @@
       if (tab === 'cerca') {
         frame(`<input id="dyQ" placeholder="Es. yogurt greco, riso, Barilla…" autocomplete="off"><div id="dyR"></div><p class="note" id="dyRn"></p>`);
         const q = o.querySelector('#dyQ'); q.focus(); let t = null, seq = 0;
-        const list = (L, more) => { o.querySelector('#dyR').innerHTML = L.map((x, i) => `<button type="button" class="it" data-k="${i}">${x.img ? `<img src="${esc(x.img)}" alt="">` : ''}<span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${x.tag ? esc(x.tag) + ' · ' : ''}${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.base ? ' · valori medi' : ''}</small></span></button>`).join(''); o.querySelector('#dyRn').textContent = more || '';
+        const list = (L, more) => { o.querySelector('#dyR').innerHTML = L.map((x, i) => `<button type="button" class="it" data-k="${i}">${pic(x)}<span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${x.tag ? esc(x.tag) + ' · ' : ''}${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.base ? ' · valori medi' : ''}</small></span></button>`).join(''); o.querySelector('#dyRn').textContent = more || '';
           o.querySelectorAll('[data-k]').forEach(b => b.onclick = () => grams(meal, L[+b.dataset.k], o, show)); };
         const run = async () => { const s = q.value.trim().toLowerCase(), my = ++seq;
           const loc = await searchAll(s); if (my !== seq) return;
@@ -184,7 +193,7 @@
           <input id="dyQ2" placeholder="Cerca tra alimenti e ricette creati" autocomplete="off"><div id="dyR2"><p class="note">Carico…</p></div>`);
         const q = o.querySelector('#dyQ2');
         const list = async () => { const L = (await searchAll(q.value)).filter(x => !x.base), hint = isPro() ? 'I tuoi clienti vedono e possono usare tutto quello che crei qui.' : 'Gli alimenti e le ricette del tuo coach compaiono qui da soli.';
-          o.querySelector('#dyR2').innerHTML = (L.length ? L.map((x, i) => `<div style="display:flex;gap:6px;align-items:center"><button type="button" class="it" data-k="${i}"><span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${esc(x.tag)} · ${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.serving ? ' · porzione ' + R(x.serving) + ' g' : ''}</small></span></button>${x.mine ? `<button type="button" class="x" data-ed="${i}" aria-label="Modifica" style="margin-top:6px">✎</button>` : ''}</div>`).join('') : '<p class="note">Ancora niente. Crea un alimento con i valori dell\'etichetta oppure una ricetta dai suoi ingredienti.</p>')
+          o.querySelector('#dyR2').innerHTML = (L.length ? L.map((x, i) => `<div style="display:flex;gap:6px;align-items:center"><button type="button" class="it" data-k="${i}">${pic(x)}<span><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${esc(x.tag)} · ${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.serving ? ' · porzione ' + R(x.serving) + ' g' : ''}</small></span></button>${x.mine ? `<button type="button" class="x" data-ed="${i}" aria-label="Modifica" style="margin-top:6px">✎</button>` : ''}</div>`).join('') : '<p class="note">Ancora niente. Crea un alimento con i valori dell\'etichetta oppure una ricetta dai suoi ingredienti.</p>')
             + `<p class="note">${hint}${cfErr ? ' Per ora restano solo su questo telefono (manca supabase-step12.sql).' : ''}</p>`;
           o.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const x = L[+b.dataset.k]; if (meal) grams(meal, x, o, show); else if (x.mine) foodForm(o, x, show); else grams(null, x, o, show); });
           o.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => foodForm(o, L[+b.dataset.ed], show)); };
@@ -204,6 +213,7 @@
           <div class="row2"><div><label>Proteine g</label><input id="dyMp" type="number" inputmode="decimal"></div><div><label>Carboidrati g</label><input id="dyMc" type="number" inputmode="decimal"></div></div><label>Grassi g</label><input id="dyMf" type="number" inputmode="decimal">
           <p class="note">Valori del totale mangiato. Se non li sai, basta il nome: il coach vede comunque cosa hai mangiato.</p><button type="button" class="btn" id="dyMs" style="margin-top:6px">Aggiungi</button>`);
         o.querySelector('#dyMs').onclick = async () => { const v = id => +(o.querySelector(id).value || 0), n = o.querySelector('#dyMn').value.trim(); if (!n) return o.querySelector('#dyMn').focus();
+          if (PICK) { const g = v('#dyMg') || 100, k = 100 / g; PICK({ name: n, g, kcal: v('#dyMk') * k, p: v('#dyMp') * k, c: v('#dyMc') * k, f: v('#dyMf') * k, manual: 1 }); close(); return; }
           if (await add({ meal, kind: 'food', name: n, grams: v('#dyMg') || null, kcal: v('#dyMk'), p: v('#dyMp'), c: v('#dyMc'), f: v('#dyMf') })) { close(); toast('Aggiunto'); } };
       }
     };
@@ -212,7 +222,7 @@
   function grams(meal, x, o, back) {
     if (stopScan) stopScan();
     const g0 = x.serving && x.serving > 0 ? x.serving : 100;
-    o.querySelector('.bx').innerHTML = `<div class="hd"><h2>${esc(x.name)}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>${x.brand ? `<p class="note" style="margin:2px 0">${esc(x.brand)}</p>` : ''}
+    o.querySelector('.bx').innerHTML = `<div class="hd"><h2>${esc(x.name)}</h2><button class="x" data-x aria-label="Chiudi">×</button></div><div class="dyPh">${pic(x)}<span>${x.brand ? esc(x.brand) + '<br>' : ''}<small>${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.base ? ' · valori medi' : ''}</small></span></div>
       <label>Quanti grammi?</label><input id="dyG" type="number" inputmode="decimal" value="${R(g0)}"><div class="seg pc">${[50, 100, 150, 200].map(v => `<button type="button" data-g="${v}">${v} g</button>`).join('')}${x.serving ? `<button type="button" data-g="${x.serving}">1 porzione</button>` : ''}</div>
       <div class="gr" id="dyGr"></div>${ingL(x).length ? `<p class="note">Ingredienti: ${ingL(x).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}</p>` : ''}${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}
       <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn ghost" id="dyB">Indietro</button>${meal ? `<button type="button" class="btn" id="dyOk" style="flex:1">Aggiungi a ${esc(meal)}</button>` : ''}</div>`;
@@ -222,6 +232,7 @@
     o.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { gi.value = R(b.dataset.g); paint(); });
     o.querySelector('#dyB').onclick = back;
     if (meal) o.querySelector('#dyOk').onclick = async () => { const g = +gi.value; if (!(g > 0)) return gi.focus();
+      if (PICK) { PICK(Object.assign({}, x, { g, code: x.barcode || x.code || null })); o.remove(); return; }
       const data = { per100: { kcal: x.kcal, p: x.p, c: x.c, f: x.f } }; if (x.micro && Object.keys(x.micro).length) data.micro = scaleM(x.micro, g / 100); if (x.id && x.kind) data.cf = x.id;
       if (await add(Object.assign({ meal, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data }, calc()))) { o.remove(); toast('Aggiunto a ' + meal); } };
   }
@@ -313,6 +324,7 @@
   addEventListener('dc-diary', refresh);
   addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
   window.DIARY = { day: () => day, rows: () => rows, who: () => who };
-  window.FOODS = { open: () => picker(null, 'my'), list: () => loadCF(), MICRO };
+  window.FOODS = { open: () => picker(null, 'my'), list: () => loadCF(), MICRO, BASE,
+    pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });
 })();
