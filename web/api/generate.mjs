@@ -67,7 +67,7 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
   let last = null;
   for (const model of MODELS) {
     try {
-      const r = await generateText({ model, system, messages: [{ role: 'user', content: prompt }], maxOutputTokens: 6000 });
+      const r = await generateText({ model, system, messages: [{ role: 'user', content: prompt }], maxOutputTokens: 6000, providerOptions: { gateway: { disallowPromptTraining: true } } });
       const o = tidy(parse(r.text), lib, progs);
       return res.json({ ...o, model });
     } catch (e) { last = e; }

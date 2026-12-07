@@ -53,7 +53,7 @@ async function run(buf, mediaType) {
   for (const model of MODELS) {
     try {
       const r = await generateText({
-        model,
+        model, providerOptions: { gateway: { disallowPromptTraining: true } },
         messages: [{ role: 'user', content: [
           { type: 'text', text: 'Trascrivi parola per parola questo messaggio vocale (di solito in italiano). Rispondi solo con il testo trascritto, con punteggiatura normale, senza commenti. Se non si sente niente rispondi esattamente: [audio non comprensibile]' },
           { type: 'file', mediaType, data: buf }

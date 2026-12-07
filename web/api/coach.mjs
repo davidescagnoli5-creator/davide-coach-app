@@ -68,7 +68,7 @@ export default async function handler(req, res) {
   }
   let last = null;
   for (const model of MODELS) {
-    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600 }); if (r.text) return res.json({ text: r.text.trim(), model }); }
+    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) return res.json({ text: r.text.trim(), model }); }
     catch (e) { last = e; }
   }
   res.status(502).json({ error: 'AI non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });

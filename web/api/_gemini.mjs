@@ -1,6 +1,27 @@
-// Gemini API diretta (piano gratuito di Google AI Studio, senza carta). Chiave in env GEMINI_API_KEY.
+// Modelli AI per le funzioni del coach.
+// GDPR: il piano gratuito di Gemini API non è ammesso per utenti nello Spazio economico europeo e Google ci addestra i modelli.
+// Per questo, salvo GEMINI_PAID=1 (fatturazione attiva sulla chiave), tutto passa da Vercel AI Gateway con
+// disallowPromptTraining: solo fornitori che non addestrano sui dati; Vercel non conserva prompt e risposte.
+// Il credito gratuito mensile del Gateway copre i volumi attuali; il modello si cambia con AI_MODELS (lista separata da virgole).
+import { generateText } from 'ai';
+const GW_MODELS = () => String(process.env.AI_MODELS || 'google/gemini-2.5-flash-lite,google/gemini-2.5-flash').split(',').map(s => s.trim()).filter(Boolean);
+const PAID = () => String(process.env.GEMINI_PAID || '') === '1';
+async function viaGateway({ system, parts, history = [], json = false, maxTokens = 2048 }) {
+  const content = parts.map(p => p.inline_data ? { type: 'file', mediaType: p.inline_data.mime_type, data: p.inline_data.data } : { type: 'text', text: String(p.text || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '') });
+  const messages = [...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
+  let last = '';
+  for (const model of GW_MODELS()) {
+    try {
+      const r = await generateText({ model, system, messages, maxOutputTokens: maxTokens, temperature: 0.6, abortSignal: AbortSignal.timeout(maxTokens > 4000 ? 100000 : 40000),
+        providerOptions: { gateway: { disallowPromptTraining: true } } });
+      const text = String(r.text || '').trim(); if (text) return { text, model };
+      last = `${model}: risposta vuota`;
+    } catch (e) { last = `${model}: ${String(e.message || e)}`; }
+  }
+  throw new Error(last.slice(0, 200) || 'AI non disponibile');
+}
 const KEY = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
-export const hasGemini = () => !!KEY();
+export const hasGemini = () => true; // c'è sempre una strada: Gemini a pagamento o Gateway senza addestramento
 export const keyInfo = () => { const k = KEY(); return { length: k.length, prefix: k.startsWith('AIza') ? 'AIza' : k.startsWith('AQ.') ? 'AQ.' : 'altro', spaces: /\s/.test(k) }; };
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']; // prima quello che risponde sulla chiave gratuita di Davide (verificato 6/12)
@@ -28,7 +49,7 @@ async function models() {
 
 // parts: [{text}] o [{inline_data:{mime_type,data(base64)}}]; history: [{role:'user'|'model', text}]
 export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048 }) {
-  if (!KEY()) throw new Error('manca la chiave GEMINI_API_KEY su Vercel');
+  if (!PAID() || !KEY()) return viaGateway({ system, parts, history, json, maxTokens });
   const contents = [...history.map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts }];
   const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
