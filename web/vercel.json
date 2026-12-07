@@ -1,1 +1,1 @@
-{"regions": ["fra1"], "functions": {"api/generate.mjs": {"maxDuration": 120}, "api/avatar3d.mjs": {"maxDuration": 300}}, "rewrites": [{"source": "/cb/:p", "destination": "/api/wear?a=callback&p=:p"}]}
+{"regions": ["fra1"], "functions": {"api/generate.mjs": {"maxDuration": 120}, "api/avatar3d.mjs": {"maxDuration": 300}}, "rewrites": [{"source": "/cb/:p", "destination": "/api/wear?a=callback&p=:p"}, {"source": "/c/:slug", "destination": "/c.html"}]}
