@@ -53,7 +53,7 @@
     if (!row) { card.hidden = true; return; }
     const nm = (coach && ((coach.ai || {}).nome || coach.name)) || 'Coach AI';
     card.hidden = false;
-    card.innerHTML = `<div class="av" id="mnAv">${esc(String(coach && coach.name || 'C').slice(0, 1))}</div><div style="flex:1;min-width:0"><small>Messaggio del mattino · ${esc(nm)}</small><div class="tx">${esc(row.body)}</div>
+    card.innerHTML = `<div class="av" id="mnAv">${esc(String(coach && coach.name || 'C').slice(0, 1))}</div><div style="flex:1;min-width:0"><small>Messaggio del mattino · ${esc(nm)} · scritto dall'AI</small><div class="tx">${esc(row.body)}</div>
       <div class="ac"><a class="btn lt" href="#coach" style="padding:5px 12px;font-size:13px">Rispondi al Coach AI</a>${coach && coach.glb_path && (coach.ai || {}).show_avatar !== false ? `<button type="button" id="mnAv3">${window.__coachGlbOn ? 'Torna al mio avatar' : 'Vedi l\'avatar del coach'}</button>` : ''}${coach && (coach.ai || {}).show_avatar !== false ? `<button type="button" id="mnAvT">${showAv() ? 'Nascondi foto del coach' : 'Mostra foto del coach'}</button>` : ''}</div></div>`;
     if (showAv() && coach.avatar_path) { const u = await signed('media', coach.avatar_path); if (u) { const a = $('mnAv'); if (a) { a.style.backgroundImage = `url("${u}")`; a.textContent = ''; } } }
     const t = $('mnAvT'); if (t) t.onclick = () => { localStorage.setItem('coachAvOff', showAv() ? '1' : '0'); paint(row); };
@@ -77,13 +77,14 @@
       if (r.error) { card.hidden = true; return; } // manca step 9
       if (r.data) return paint(r.data);
       if (new Date().getHours() < 5) return;
+      if (window.PRIVACY && !(await window.PRIVACY.aiOk())) return; // GDPR: niente AI senza il consenso del cliente
       const wk = await workoutsToday();
       const ctx = context() + (wk ? `\nSchede di allenamento assegnate: ${wk}.` : '');
       const { data } = await d.sb.auth.getSession();
       const res = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) },
-        body: JSON.stringify({ mode: 'chat', context: `È mattina. Scrivi il messaggio del buongiorno a ${prof.name || 'il cliente'}: 50-90 parole, una sola priorità per oggi basata sui dati, niente elenchi, niente saluti finali. Se un dato manca non inventarlo.\nDati di oggi:\n${ctx || 'nessun dato registrato'}`, messages: [{ role: 'user', content: 'Scrivimi il messaggio del mattino.' }] }) });
+        body: JSON.stringify({ mode: 'chat', context: `È mattina. Scrivi il messaggio del buongiorno al cliente (se usi il nome scrivi {NOME}): 50-90 parole, una sola priorità per oggi basata sui dati, niente elenchi, niente saluti finali. Se un dato manca non inventarlo.\nDati di oggi:\n${ctx || 'nessun dato registrato'}`, messages: [{ role: 'user', content: 'Scrivimi il messaggio del mattino.' }] }) });
       const j = await res.json().catch(() => ({})); if (!j.text) return;
-      const row = { client_id: me.id, day: today, pro_id: prof.pro_id, body: String(j.text).trim().slice(0, 2000) };
+      const row = { client_id: me.id, day: today, pro_id: prof.pro_id, body: String(j.text).replace(/\{NOME\}/g, String(prof.name || '').split(' ')[0]).trim().slice(0, 2000) };
       const w = await d.sb.from('ai_daily').upsert(row, { onConflict: 'client_id,day' }).select('*').maybeSingle();
       paint(w.data || row);
       try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Messaggio del mattino', { body: row.body.slice(0, 120) }); } catch (e) {}

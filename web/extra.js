@@ -154,6 +154,8 @@
     const err = new Error(errs.some(x => /quota|GPU|exceeded/i.test(x)) ? 'quota' : errs.join(' · ')); err.list = errs; throw err;
   }
   async function gen3D(blob, say) {
+    // GDPR: la foto va a un servizio esterno (Hugging Face, fuori dall'UE): serve il consenso esplicito, una volta
+    if (window.PRIVACY && !(await window.PRIVACY.ensure('avatar'))) throw new Error('foto non inviata: serve il consenso per il servizio esterno');
     const { sb, me, prof } = dc(); const p = storePath('avatar.glb');
     if (!p) throw new Error('collegati prima al tuo coach da Messaggi');
     const t0 = Date.now(); let fase = 'Creo il modello 3D con la GPU gratuita';

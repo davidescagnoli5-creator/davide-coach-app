@@ -148,6 +148,7 @@ function authView() {
     ${mode === 'up' && upRole === 'client' ? `<label>Codice del tuo coach<input id="chC" value="${esc(cc)}" placeholder="es. 4F9A2C" style="text-transform:uppercase"></label>` : ''}
     <div class="ch-err" id="chErr" role="alert"></div>
     <button class="btn" style="width:100%" id="chGo">${mode === 'up' ? 'Crea account' : mode === 'first' ? 'Attiva e entra' : 'Entra'}</button>
+    <p class="note" style="margin:8px 0 0;font-size:12.5px">${mode === 'in' ? '' : 'Serve avere almeno 18 anni. Al primo accesso ti chiediamo i consensi. '}<a href="/privacy.html" target="_blank" rel="noopener">Informativa privacy e termini</a></p>
     </form>`}</div>`;
   if (mode === 'first' && firstTok && firstEmail === null) { sb.rpc('first_access_info', { p_token: firstTok }).then(r => { firstEmail = (r && r.data) || ''; if (mode === 'first') authView(); }); }
   if ($('chE') && mode === 'first' && firstEmail) { $('chE').value = firstEmail; $('chE').readOnly = true; }
@@ -398,10 +399,10 @@ async function aiDraft() {
     const peer = peers.find(p => p.id === cur) || {};
     const conv = last.map(m => ({ from: m.sender === me.id ? 'coach' : 'cliente', text: m.kind === 'audio' ? `[vocale] ${m.transcript || '(non trascritto)'}` : m.kind === 'file' ? `[allegato: ${m.file_name || 'file'}] ${m.body || ''}` : m.body, at: m.created_at }));
     const { data } = await sb.auth.getSession();
-    const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'reply', client: peer.name || '', coach: prof.name || '', conv }) });
+    const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'reply', client_id: cur, coach: prof.name || '', conv }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
-    const t = $('chT'); if (t) { t.value = j.text; t.dispatchEvent(new Event('input')); t.focus(); }
+    const t = $('chT'); if (t) { t.value = String(j.text || '').replace(/\{NOME\}/g, String(peer.name || '').split(' ')[0]); t.dispatchEvent(new Event('input')); t.focus(); }
   } catch (e) { alertBox('bozza AI non riuscita: ' + e.message); }
   if ($('chAi')) { $('chAi').disabled = false; $('chAi').textContent = lab; }
 }

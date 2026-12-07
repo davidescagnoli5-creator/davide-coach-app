@@ -2,7 +2,7 @@
 // costruiti sui dati del cliente (raccolti dal browser del coach con i suoi permessi) e sulle sue indicazioni.
 // Nessun dato da Oura/wearable viene mandato qui.
 import { generateText } from 'ai';
-import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
+import { SB, hdr, tokenOf, userOf, body, aiAllowed, NO_AI } from './_sb.mjs';
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 
@@ -49,6 +49,8 @@ export default async function handler(req, res) {
   const [me] = pr.ok ? await pr.json() : [];
   if (!me || me.role !== 'pro') return res.status(403).json({ error: 'funzione riservata al professionista' });
   const b = await body(req);
+  // GDPR: i dati del cliente vanno all'AI solo se il cliente ha dato il consenso
+  if (!b.client_id || !(await aiAllowed(token, b.client_id))) return res.status(403).json({ error: NO_AI });
   const lib = (Array.isArray(b.library) ? b.library : []).slice(0, 400).map(e => ({ id: +e.id, name: String(e.name || '').slice(0, 80), muscle: String(e.muscle || '').slice(0, 40), equipment: String(e.equipment || '').slice(0, 40) }));
   const progs = (Array.isArray(b.progressions) ? b.progressions : []).slice(0, 100).map(p => ({ id: +p.id, kind: String(p.kind || ''), name: String(p.name || '').slice(0, 80), desc: String(p.desc || '').slice(0, 200) }));
   const kind = { meal: 'un piano alimentare (type meal)', workout: 'il programma di allenamento (type workout, una o più schede)', supp: 'un protocollo di integrazione (type supp)' }[b.kind] || 'quello che chiede il coach: scegli tu il type giusto (meal, workout, supp, oppure text per una risposta)';
