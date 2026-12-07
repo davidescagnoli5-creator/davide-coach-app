@@ -40,6 +40,7 @@
     const host = document.getElementById('caCl'); if (!host) return;
     const h = host.querySelector('h1'); if (!h || h.textContent.trim() !== 'Clienti' || document.getElementById('faBox') || failed) return;
     const D = dc(); if (!D.sb || !D.prof || D.prof.role !== 'pro') return;
+    if (rows && !rows.length) return;
     const box = document.createElement('div'); box.id = 'faBox';
     const sub = host.querySelector('p.sub'); (sub || h).insertAdjacentElement('afterend', box);
     if (!rows) await loadRows();
