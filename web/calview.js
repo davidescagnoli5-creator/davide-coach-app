@@ -50,6 +50,7 @@
 .cvF h2{margin:0;font-size:19px}.cvF label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mut)}
 .cvF input,.cvF select,.cvF textarea{border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;font-size:16px;background:var(--bg);color:var(--ink,inherit);font-family:inherit;min-height:44px;box-sizing:border-box;width:100%}
 .cvF .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cvF .ck{display:flex;gap:8px;align-items:center;font-size:15px;color:inherit;font-weight:600}.cvF .ck input{width:auto;min-height:0}
+.cvPal{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.cvPal button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;color:#fff;font-size:13px;padding:0}.cvPal button.on{outline:3px solid var(--ink,#0b0d12);outline-offset:2px}.cvPal button:not(.on){font-size:0}
 .cvF .bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.cvF .del{margin-right:auto;color:#c62828;border-color:#f3c2c2}
 @media(max-width:600px){.cvChip em{display:none}.cvM .cvC{min-height:64px;padding:2px}.cvChip{font-size:10.5px;padding:0 3px}.cvT .ttl{order:-1;flex-basis:100%}.cvG{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvS,.cvAD{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvH div{font-size:9.5px;padding-right:3px}.cvE{font-size:10.5px;padding:1px 3px}}
 </style>`);
@@ -66,7 +67,7 @@
         const r = await NATIVE.call('cal-read', { ask: false, days: 400, back: 120 });
         S.cals = (r.calendars || []).map(c => ({ ...c, color: col(c.color) || '#7a8699' }));
         const dt = (v, ad) => ad ? new Date(String(v).slice(0, 10) + 'T00:00:00') : new Date(v); // giorni interi: mezzanotte UTC → giorno locale
-        (r.events || []).forEach(e => L.push({ k: 'dev', id: e.id, calId: e.calId, s: dt(e.s, e.allDay), e: dt(e.e, e.allDay), t: e.t, loc: e.loc, notes: e.notes, allDay: e.allDay, rec: e.rec, cal: e.cal, color: col(e.color) || (S.cals.find(c => c.id === e.calId) || {}).color || '#7a8699' }));
+        (r.events || []).forEach(e => L.push({ k: 'dev', id: e.id, calId: e.calId, s: dt(e.s, e.allDay), e: dt(e.e, e.allDay), t: e.t, loc: e.loc, notes: e.notes, allDay: e.allDay, rec: e.rec, cal: e.cal, colorKey: e.colorKey || '', color: col(e.color) || (S.cals.find(c => c.id === e.calId) || {}).color || '#7a8699' }));
       } else if (window.CALSYNC && CALSYNC.linked && CALSYNC.linked()) {
         S.cals = []; (await CALSYNC.events()).forEach(e => L.push({ k: 'ics', s: e.s, e: e.e, t: e.t, loc: e.loc, allDay: e.allDay, cal: 'Il tuo calendario', color: '#7a8699' }));
       }
@@ -145,14 +146,15 @@
     }
     if (!ed) return;
     const s = e ? e.s : at || (() => { const x = new Date(); x.setMinutes(0, 0, 0); x.setHours(x.getHours() + 1); return x; })(), en = e ? e.e : new Date(+s + 3600e3);
-    const W = S.cals.filter(c => c.w); const cur = e ? e.calId : (W.find(c => c.primary) || W.find(c => /@gmail|google/i.test(c.acc)) || W[0] || {}).id;
+    const W = S.cals.filter(c => c.w); const cur = e ? e.calId : (W.find(c => c.main) || W.find(c => c.google) || W.find(c => c.primary) || W[0] || {}).id;
     const o = document.createElement('div'); o.className = 'cvO';
     o.innerHTML = `<form class="cvF"><h2>${e ? 'Modifica evento' : 'Nuovo evento'}</h2>
       <label>Titolo<input name="t" required value="${esc(e ? e.t : '')}" placeholder="Es. Palestra, cena, call"></label>
       <label class="ck"><input type="checkbox" name="ad" ${e && e.allDay ? 'checked' : ''}> Tutto il giorno</label>
       <div class="r2"><label>Inizio<input type="date" name="d" value="${ymd(s)}" required></label><label class="tm">Ora<input type="time" name="h" value="${hm(s)}"></label></div>
       <div class="r2"><label>Fine<input type="date" name="d2" value="${ymd(e && e.allDay ? addD(en, -1) : en)}" required></label><label class="tm">Ora<input type="time" name="h2" value="${hm(en)}"></label></div>
-      ${W.length ? `<label>Calendario<select name="cal" ${e ? 'disabled' : ''}>${W.map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>● ${esc(c.title)}${c.acc && c.acc !== c.title ? ' · ' + esc(c.acc) : ''}</option>`).join('')}</select></label>` : ''}
+      ${W.length ? `<label>Calendario<select name="cal" ${e ? 'disabled' : ''}>${W.map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>● ${esc(c.title)}${c.acc && c.acc !== c.title ? ' · ' + esc(c.acc) : ''}${c.accType && !c.google ? ' (solo su questo telefono)' : ''}</option>`).join('')}</select></label>` : ''}
+ ${window.NATIVE && NATIVE.has('calColor') ? '<div><b style="font-size:13px;color:var(--mut)">Colore</b><div class="cvPal" id="cvPal"><small class="note">…</small></div></div>' : ''}
       <label>Luogo<input name="loc" value="${esc(e ? e.loc : '')}"></label>
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
       ${e ? '' : '<label>Promemoria<select name="al"><option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30" selected>30 minuti prima</option><option value="60">1 ora prima</option><option value="1440">1 giorno prima</option></select></label>'}
@@ -161,6 +163,12 @@
     document.body.appendChild(o);
     const f = o.querySelector('form'), tm = () => o.querySelectorAll('.tm').forEach(x => x.style.visibility = f.ad.checked ? 'hidden' : '');
     tm(); f.ad.onchange = tm;
+    let pick = e ? (e.colorKey || '') : '', pal = [];
+    const paintPal = async () => { const el = o.querySelector('#cvPal'); if (!el) return; const cid = f.cal ? f.cal.value : (e && e.calId); const cc = (S.cals.find(c => c.id === cid) || {}).color || '#7a8699';
+      try { pal = (await NATIVE.call('cal-colors', { calId: cid })).colors || []; } catch (er) { pal = []; }
+      el.innerHTML = `<button type="button" data-pk="" class="${pick ? '' : 'on'}" style="background:${cc}" title="Colore del calendario">✓</button>` + pal.map(p => `<button type="button" data-pk="${esc(p.key)}" class="${pick === p.key ? 'on' : ''}" style="background:${col(p.color)}" title="Colore ${esc(p.key)}"></button>`).join('') + (pal.length ? '' : '<small class="note">Questo calendario usa solo il suo colore.</small>'); };
+    paintPal(); if (f.cal) f.cal.onchange = () => { pick = ''; paintPal(); };
+    o.addEventListener('click', ev => { const b = ev.target.closest('[data-pk]'); if (!b) return; pick = b.dataset.pk; o.querySelectorAll('#cvPal [data-pk]').forEach(x => x.classList.toggle('on', x === b)); });
     f.d.onchange = () => { if (f.d2.value < f.d.value) f.d2.value = f.d.value; };
     o.onclick = async ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
@@ -173,9 +181,10 @@
       if (et <= st) return toast('La fine deve essere dopo l\'inizio');
       const x = { title: f.t.value.trim(), s: st.toISOString(), e: et.toISOString(), allDay: ad, loc: f.loc.value, notes: f.n.value };
       if (ad) { x.s = ymd(st) + 'T00:00:00.000Z'; x.e = ymd(et) + 'T00:00:00.000Z'; } // Android vuole i giorni interi a mezzanotte UTC
+      if (o.querySelector('#cvPal')) { x.colorKey = pick; const p = pal.find(q => q.key === pick); if (p) x.color = col(p.color); }
       if (e) { x.id = e.id; if (e.rec) x.inst = e.s.toISOString(); } else { if (f.cal) x.calId = f.cal.value; if (f.al && f.al.value) x.alarm = +f.al.value; }
       const b = f.querySelector('[type=submit]'); b.disabled = true;
-      try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? 'Evento aggiornato' : 'Evento aggiunto: lo trovi anche in Google Calendar'); after(); }
+      try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? 'Evento aggiornato' : ((S.cals.find(c => c.id === x.calId) || {}).google === false ? 'Evento aggiunto in un calendario solo del telefono: per vederlo su Google scegli il calendario Google' : 'Evento aggiunto: lo trovi anche in Google Calendar')); after(); }
       catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); }
     };
   }
