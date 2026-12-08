@@ -355,7 +355,10 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       ${opts.chat !== false ? '<label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cpChat" checked> Avvisa il cliente in chat</label>' : ''}
       <div class="caA"><button class="btn" data-x="ok">${esc(opts.btn || 'Assegna')}</button><button class="btn ghost" data-x="no">Annulla</button></div></div>`;
     document.body.appendChild(o);
-    o.querySelector('.cpQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); o.querySelectorAll('.cpChk label').forEach(l => { l.hidden = !!q && !l.dataset.s.includes(q); }); };
+    o.querySelector('.cpQ').placeholder = D.groups.length ? 'Cerca un cliente o un gruppo' : 'Cerca un cliente';
+    o.querySelector('.cpQ').oninput = e => { const q = e.target.value.trim(), Q = q && window.SMART ? SMART.qWords(q) : null; // ricerca intelligente su clienti e gruppi
+      const ok = el => !q || (Q ? SMART.score(Q, el.textContent + ' ' + (el.dataset.s || '')) > 0 : el.textContent.toLowerCase().includes(q.toLowerCase()));
+      o.querySelectorAll('.cpChk label').forEach(l => { l.hidden = !ok(l); }); o.querySelectorAll('[data-grp]').forEach(b => { b.hidden = !ok(b); }); };
     o.onclick = async e => {
       const gb = e.target.closest('[data-grp]');
       if (gb) { const ids = sub(+gb.dataset.grp); const cs = D.members.filter(m => ids.includes(m.group_id)).map(m => m.client_id); o.querySelectorAll('.cpChk input').forEach(i => { if (cs.includes(i.value)) i.checked = true; }); return; }

@@ -1,0 +1,181 @@
+/* Ricerca ovunque: ogni elenco, scelta o selezione con abbastanza voci riceve una casella "Cerca", senza toccare le singole sezioni.
+   - Finestre (modali, fogli): una sola casella in cima che filtra tutte le voci della finestra (es. Gruppi + Clienti in "Assegna").
+   - Pagine: una casella sopra ogni elenco lungo (righe, schede, chip, tabelle).
+   Salta gli elenchi che hanno già una loro ricerca, le barre di navigazione, i calendari, gli editor con campi da compilare
+   e tutto ciò che sta dentro [data-nosearch]. Usa SMART (search.js): parole in qualsiasi ordine, accenti, piccoli errori.
+   window.FINDALL = { scan, audit } */
+(function () {
+  const MIN_DLG = 5, MIN_PAGE = 7; // voci minime: finestra / pagina
+  const css = document.createElement('style');
+  css.textContent = `.fdBox{display:flex;align-items:center;gap:8px;margin:6px 0 10px;position:relative;grid-column:1/-1;flex-basis:100%}
+.fdBox.in{position:sticky;top:0;z-index:2;background:var(--bg);margin:0;padding:8px}.fdN.in{padding:0 8px}
+.fdBox input.fdQ{flex:1;min-width:0;min-height:44px;border-radius:14px;padding:10px 38px 10px 40px;border:1.5px solid var(--line);background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%238a94a6' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m12.5 12.5 4 4'/%3E%3C/svg%3E") no-repeat 13px center;font:inherit;color:var(--ink);width:100%}
+.fdBox input.fdQ::-webkit-search-cancel-button{display:none}
+.fdBox input.fdQ:focus{outline:none;border-color:var(--blu)}
+.fdBox .fdX{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mut);font-size:20px;width:34px;height:34px;border-radius:50%;cursor:pointer;display:none}
+.fdBox.on .fdX{display:block}
+.fdN{display:block;color:var(--mut);font-size:13px;margin:-4px 2px 10px}
+.fdH{display:none!important}
+.xb .fdBox,.plB .fdBox,.tr-bx .fdBox,.pshO .fdBox{position:sticky;top:-20px;z-index:3;background:var(--bg);padding:6px 0;margin-top:0}`;
+  document.head.appendChild(css);
+
+  const SKIP = 'nav,header,footer,svg,select,datalist,[role=tablist],[role=menubar],[data-nosearch],.fdBox,.lkSl,.lkM,.caSeg,.ch-seg,.ch-role,.lkNav,.tabs,.bn,#bnav,.navb,.cal,.calG,.hyp,.lkStrip';
+  const SRCH = /cerca|trova|filtra|search|ricerca/i;
+  const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not(.fdQ),textarea,select,[contenteditable=""],[contenteditable=true]';
+  const txt = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
+  const visible = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  const STATE = new Set(['on', 'active', 'sel', 'selected', 'ok', 'done', 'open', 'cur', 'new', 'off', 'hide', 'fdH', 'is-on', 'checked', 'unread', 'nw', 'x']);
+  const sig = el => el.tagName + '.' + ([...el.classList].find(c => !STATE.has(c)) || ''); // le classi di stato (selezionato, letto…) non cambiano il tipo di voce
+  const isSearchInput = i => i && i.tagName === 'INPUT' && !i.classList.contains('fdQ') && (i.type === 'search' || SRCH.test(i.placeholder || '') || SRCH.test(i.getAttribute('aria-label') || ''));
+
+  // finestra (modale / foglio) che contiene l'elemento, se c'è: il riquadro dentro un contenitore a posizione fissa
+  function dialogOf(el) {
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const par = p.parentElement; if (!par || par === document.body) { if (p.getAttribute && p.getAttribute('role') === 'dialog') return p; continue; }
+      if (p.getAttribute('role') === 'dialog') return p;
+      if (par.parentElement === document.body && getComputedStyle(par).position === 'fixed' && !par.matches('#root,#app,main')) return p;
+    }
+    return null;
+  }
+
+  // elenco: un contenitore con molte voci "sorelle" dello stesso tipo, con testo vero
+  function items(g) {
+    const kids = [...g.children].filter(k => !k.classList.contains('fdBox') && !k.classList.contains('fdN') && k.tagName !== 'TEMPLATE' && k.tagName !== 'SCRIPT' && k.tagName !== 'STYLE');
+    if (kids.length < MIN_DLG) return null;
+    const cnt = {}; kids.forEach(k => { const s = sig(k); cnt[s] = (cnt[s] || 0) + 1; });
+    const [top, n] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    if (n < MIN_DLG || n / kids.length < 0.6) return null;
+    const L = kids.filter(k => sig(k) === top && !k.querySelector('th'));
+    if (L.length < MIN_DLG) return null;
+    const T = L.map(txt); const avg = T.reduce((a, t) => a + t.length, 0) / T.length;
+    if (avg < 3) return null;
+    if (T.filter(t => /^[\d\s.,:/%+-]*$/.test(t)).length > L.length / 3) return null; // giorni del calendario, numeri, orari
+    if (new Set(T).size < L.length * 0.5) return null; // voci tutte uguali (es. icone, separatori)
+    if (T.filter(t => /^(lun|mar|mer|gio|ven|sab|dom)(edì|tedì|coledì|vedì|erdì|ato|enica)?\.?(\s*\d{1,2})?(\s|$|\d)/i.test(t)).length > L.length / 2) return null; // giorni della settimana
+    if (L.filter(k => k.tagName === 'A' && /^#[a-z]/.test(k.getAttribute('href') || '')).length > L.length / 2) return null; // scorciatoie del menu
+    if (L.filter(k => k.querySelector(FIELD) || k.matches(FIELD)).length > L.length / 3) return null; // editor con campi da compilare
+    return L;
+  }
+
+  function existingSearch(g, dlg) {
+    if (dlg) return [...dlg.querySelectorAll('input')].some(i => isSearchInput(i) && visible(i));
+    let p = g;
+    for (let up = 0; up < 4 && p && p !== document.body; up++, p = p.parentElement) {
+      for (const i of p.querySelectorAll('input')) if (isSearchInput(i) && visible(i) && !g.contains(i) && (i.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING)) return true;
+    }
+    return false;
+  }
+
+  const recent = new Map(); // chiave → { q, t } per ritrovare la ricerca quando la sezione si ridisegna
+  const keyOf = (scope, g) => (location.hash || '') + '|' + (scope ? txt(scope.querySelector('h1,h2,h3,b') || scope).slice(0, 60) : '') + '|' + (g ? sig(g) + '>' + sig(g.firstElementChild || g) : '');
+  const heading = el => { const p = el.previousElementSibling; return p && /^(H2|H3|H4|H5|B|STRONG|SMALL|P|LABEL)$/.test(p.tagName) && !p.querySelector('input,button') && txt(p).length < 40 ? p : null; };
+  const BOX = new Set();
+  function prevHeading(el) { // titolo più vicino sopra l'elenco (es. "Clienti", "Messaggi"), per il testo della casella
+    for (let p = el, up = 0; p && up < 5 && p !== document.body; p = p.parentElement, up++) {
+      for (let s = p.previousElementSibling; s; s = s.previousElementSibling) {
+        const H = s.matches('h1,h2,h3,h4') ? [s] : [...s.querySelectorAll('h1,h2,h3,h4')]; const t = H.length && txt(H[H.length - 1]);
+        if (t) return t.length < 28 && !/[,!?]/.test(t) ? t.replace(/[:\s]+$/, '') : '';
+      }
+    }
+    return '';
+  }
+
+  function makeBox(where, before, scope, groups) {
+    const labs = groups.map(g => heading(g)).filter(Boolean).map(h => txt(h).toLowerCase().replace(/[:\s]+$/, ''));
+    const h = !scope && !labs.length && prevHeading(before);
+    const ph = labs.length && labs.every(l => l.length < 22) ? 'Cerca tra ' + [...new Set(labs)].join(' e ') : h ? 'Cerca in ' + h.toLowerCase() : 'Cerca…';
+    const b = document.createElement('div'); b.className = 'fdBox';
+    b.innerHTML = `<input type="search" class="fdQ" placeholder="${ph.replace(/"/g, '&quot;')}" autocomplete="off" enterkeyhint="search" aria-label="${ph.replace(/"/g, '&quot;')}"><button type="button" class="fdX" aria-label="Cancella ricerca">×</button>`;
+    const n = document.createElement('div'); n.className = 'fdN fdH';
+    where.insertBefore(b, before); where.insertBefore(n, before);
+    const st = { box: b, note: n, scope, groups, key: keyOf(scope, scope ? null : groups[0]), q: '' };
+    b._fd = st; BOX.add(st);
+    const inp = b.querySelector('input');
+    const rc = recent.get(st.key); if (rc && Date.now() - rc.t < 4000 && rc.q) { inp.value = rc.q; st.q = rc.q; }
+    inp.addEventListener('input', () => { st.q = inp.value; apply(st); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Escape' && inp.value) { e.stopPropagation(); inp.value = ''; st.q = ''; apply(st); } if (e.key === 'Enter') e.preventDefault(); });
+    b.querySelector('.fdX').onclick = () => { inp.value = ''; st.q = ''; apply(st); inp.focus(); };
+    b.addEventListener('click', e => e.stopPropagation()); // non chiude il foglio e non attiva gli handler della sezione
+    if (st.q) apply(st);
+    return st;
+  }
+
+  const P = new WeakMap();
+  const hay = el => { const t = txt(el) + ' ' + (el.getAttribute('title') || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.dataset.s || ''); let c = P.get(el); if (!c || c.t !== t) { c = { t, p: window.SMART ? SMART.prep(t) : null }; P.set(el, c); } return c; };
+  function apply(st) {
+    const q = st.q.trim(); st.box.classList.toggle('on', !!q);
+    recent.set(st.key, { q: st.q, t: Date.now() });
+    const Q = q && window.SMART ? SMART.qWords(q) : null; let shown = 0, tot = 0;
+    if (st.scope) st.scope.querySelectorAll('.fdH').forEach(e => { if (e !== st.note) e.classList.remove('fdH'); });
+    const groups = st.scope ? groupsIn(st.scope) : st.groups.filter(g => g.isConnected);
+    groups.forEach(g => {
+      const L = items(g) || [...g.children].filter(k => !k.classList.contains('fdBox') && !k.classList.contains('fdN'));
+      let vis = 0;
+      L.forEach(it => { const h = hay(it); const ok = !q || (Q ? SMART.score(Q, h.p) > 0 : h.t.toLowerCase().includes(q.toLowerCase())); it.classList.toggle('fdH', !ok); if (ok) vis++; });
+      shown += vis; tot += L.length;
+      if (st.scope) { const hd = heading(g); const off = !!q && !vis; g.classList.toggle('fdH', off); if (hd) hd.classList.toggle('fdH', off); }
+    });
+    st.note.classList.toggle('fdH', !q);
+    st.note.textContent = q ? (shown ? `${shown} su ${tot}` : `Nessun risultato per «${q}»`) : '';
+  }
+
+  // tutti gli elenchi dentro una radice (pagina o finestra), solo i più esterni
+  function groupsIn(root) {
+    const out = [];
+    root.querySelectorAll('div,ul,ol,tbody,section,form,fieldset,article,aside').forEach(g => {
+      if (g.childElementCount < MIN_DLG || g.closest(SKIP) || !visible(g)) return;
+      if (out.some(o => o.contains(g))) return;
+      if (!items(g)) return;
+      const cs = getComputedStyle(g); if (/auto|scroll/.test(cs.overflowX) && (cs.flexWrap === 'nowrap' || cs.whiteSpace === 'nowrap' || cs.gridAutoFlow === 'column') && g.scrollHeight < 90) return; // barra di schede/filtri che scorre di lato
+      out.push(g);
+    });
+    return out;
+  }
+
+  let busy = false;
+  function scan() {
+    busy = true;
+    try {
+      for (const st of [...BOX]) if (!st.box.isConnected) BOX.delete(st); else apply(st);
+      const all = groupsIn(document.body);
+      const seenDlg = new Set();
+      for (const g of all) {
+        const dlg = dialogOf(g);
+        if (dlg) {
+          if (seenDlg.has(dlg)) continue; seenDlg.add(dlg);
+          if (dlg.querySelector(':scope .fdBox') || existingSearch(g, dlg)) continue;
+          const gs = all.filter(x => dialogOf(x) === dlg);
+          const n = gs.reduce((a, x) => a + items(x).length, 0); if (n < MIN_DLG) continue;
+          const first = gs[0], hd = heading(first), anchor = hd || (first.tagName === 'TBODY' ? first.closest('table') : first);
+          makeBox(anchor.parentElement, anchor, dlg, gs);
+        } else {
+          if (items(g).length < MIN_PAGE) continue;
+          const anchor = g.tagName === 'TBODY' ? g.closest('table') : g;
+          const prev = anchor.previousElementSibling; if (prev && prev.classList.contains('fdN') && prev.previousElementSibling && prev.previousElementSibling._fd) continue;
+          if (g.firstElementChild && g.firstElementChild.classList.contains('fdBox')) continue;
+          if (existingSearch(anchor, null)) continue;
+          const oy = getComputedStyle(g).overflowY; // elenco che scorre da solo (es. conversazioni): la ricerca sta dentro, in alto
+          if (g === anchor && /auto|scroll/.test(oy) && g.scrollHeight > g.clientHeight + 4) { const st = makeBox(g, g.firstChild, null, [g]); st.box.classList.add('in'); st.note.classList.add('in'); }
+          else makeBox(anchor.parentElement, anchor, null, [g]);
+        }
+      }
+    } finally { setTimeout(() => { busy = false; }, 0); }
+  }
+
+  let tm = 0;
+  const later = () => { if (busy) return; clearTimeout(tm); tm = setTimeout(scan, 180); };
+  new MutationObserver(R => { if (busy) return; if (R.some(r => r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1 && !(n.classList && (n.classList.contains('fdBox') || n.classList.contains('fdN')))))) later(); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  addEventListener('hashchange', later); addEventListener('resize', later);
+  if (document.readyState !== 'loading') later(); else addEventListener('DOMContentLoaded', later);
+
+  // per i controlli: elenco di ciò che c'è a video e se ha la ricerca
+  function audit() {
+    return groupsIn(document.body).filter(g => items(g).length >= (dialogOf(g) ? MIN_DLG : MIN_PAGE)).map(g => {
+      const dlg = dialogOf(g); const L = items(g);
+      const has = dlg ? !!dlg.querySelector('.fdBox') || existingSearch(g, dlg) : existingSearch(g.tagName === 'TBODY' ? g.closest('table') : g, null) || !!(((g.tagName === 'TBODY' ? g.closest('table') : g).previousElementSibling || {}).classList || { contains: () => false }).contains('fdN');
+      return { dlg: !!dlg, n: L.length, sig: sig(g) + ' > ' + sig(L[0]), first: txt(L[0]).slice(0, 40), search: has };
+    });
+  }
+  window.FINDALL = { scan, audit };
+})();
