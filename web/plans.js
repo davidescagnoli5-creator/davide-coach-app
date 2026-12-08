@@ -171,7 +171,7 @@
     if (!P) return '<p class="note">Nessun piano.</p>';
     const head = `<div class="plK"><span>${R(P.kcal)} kcal</span><span>P ${R(P.p)} g</span><span>C ${R(P.c)} g</span><span>G ${R(P.f)} g</span>${P.nweeks > 1 ? `<span>${P.nweeks} settimane${P.start ? ' dal ' + fmtD(P.start) : ''}</span>` : ''}${P.mode === 'macros' ? '<span>Solo macro</span>' : ''}${P.src === 'coachplus' ? '<span>Da Coach Plus</span>' : ''}</div>${P.note ? `<div class="plNt">${esc(P.note)}</div>` : ''}`;
     if (P.mode === 'macros') return head + '<p class="note">Il cliente vede solo i totali del giorno e compone i pasti nel Diario.</p>';
-    const fRow = x => `<div class="plF">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${qty(x)}${hasVal(x) ? ' · ' + fLine(x) : ''}</small></div></div>${(x.alts || []).map(y => `<div class="plA">${img(y.img, foodIco(y))}<span class="g">oppure <b>${esc(y.name)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} · ${qty(y)}</span></div>`).join('')}`;
+    const fRow = x => `<div class="plF">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${qty(x)}${hasVal(x) ? ' · ' + fLine(x) : ''}${x.ing ? ' · ' + esc(x.ing) : ''}</small></div></div>${(x.alts || []).map(y => `<div class="plA">${img(y.img, foodIco(y))}<span class="g">oppure <b>${esc(y.name)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} · ${qty(y)}</span></div>`).join('')}`;
     const mealsOf = L => (L || []).map(m => { const F = foodsOf(m);
       return `<div class="plM"><h4><span>${esc(m.t ? m.t + ' · ' : '')}${esc(m.n || 'Pasto')}</span><small>${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small></h4>
         ${(m.opts || []).length ? '<small class="note">Opzione A</small>' : ''}${F.map(fRow).join('')}
@@ -568,9 +568,12 @@
       if (a === 'up') { const [x] = P.meals.splice(i, 1); P.meals.splice(i - 1, 0, x); return draw(); }
       if (a === 'del') { if (foodsOf(P.meals[i]).length && !confirm('Togliere il pasto con i suoi alimenti?')) return; P.meals.splice(i, 1); return draw(); }
       if (a === 'save' || a === 'asg' || a === 'stpl') {
-        if (P.days) { syncDay(); P.days.forEach(d => { d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
+        // piano partito da zero senza obiettivi: l'obiettivo diventa la somma degli alimenti inseriti
+        const noGoal = d => !(+d.p) && !(+d.c) && !(+d.f), fromMeals = (d, L) => { const t = (L || []).reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 }); d.p = R(t.p); d.c = R(t.c); d.f = R(t.f); };
+        if (P.days) { syncDay(); P.days.forEach(d => { d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); if (noGoal(d)) fromMeals(d, d.meals); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
         P.meals.forEach(m => { (m.opts || []).forEach(optTot); });
         P.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; m.n = String(m.n || 'Pasto').trim(); });
+        if (noGoal(P)) fromMeals(P, P.meals);
         P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
         if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
         if (!P.name) delete P.name;
