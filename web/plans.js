@@ -328,7 +328,7 @@
         <label style="display:block;font-size:12px;color:var(--mut);margin-top:10px">Nota generale per il cliente<textarea class="plMt" data-k="note" placeholder="Es. bevi almeno 2 litri d'acqua">${esc(P.note || '')}</textarea></label>
 
         ${wkHtmlE()}</details>
-        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Lo assegni poi a uno o più clienti da Piani → Modelli.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div>`;
+        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Salvalo come modello oppure assegnalo subito con Assegna.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Annulla</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano a uno o più clienti">Assegna…</button><button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div>`;
       bx.scrollTop = sc;
     };
     const paintTot = () => { const b = bx.querySelector('#plBar'); if (b) b.innerHTML = totBar(); };
@@ -394,13 +394,14 @@
       if (a === 'dup') { const c = clone(P.meals[i]); c.n = (c.n || 'Pasto') + ' (alternativa)'; P.meals.splice(i + 1, 0, c); return draw(); }
       if (a === 'up') { const [x] = P.meals.splice(i, 1); P.meals.splice(i - 1, 0, x); return draw(); }
       if (a === 'del') { if (foodsOf(P.meals[i]).length && !confirm('Togliere il pasto con i suoi alimenti?')) return; P.meals.splice(i, 1); return draw(); }
-      if (a === 'save') {
+      if (a === 'save' || a === 'asg') {
         if (P.days) { syncDay(); P.days.forEach(d => { d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
         P.meals.forEach(m => { (m.opts || []).forEach(optTot); });
         P.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; m.n = String(m.n || 'Pasto').trim(); });
         P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
         if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
         if (!P.name) delete P.name;
+        if (a === 'asg') { const T = clone(P); delete T.start; return assign({ name: P.name || ('Piano ' + P.kcal + ' kcal'), data: T }, true, cid || null, () => o.remove()); }
         if (tpl) { if (!P.name) { toast('Dai un nome al modello'); return bx.querySelector('[data-k="name"]').focus(); } b.disabled = true; const T = clone(P); delete T.start;
           if (!(await saveTpl(tpl, 'plan', T, bx.querySelector('#plFo').value))) { b.disabled = false; return; } o.remove(); return; }
         b.disabled = true;
@@ -534,7 +535,7 @@
         <details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Durata e settimane${P.nweeks > 1 ? ': ' + P.nweeks : ''}</summary>
           <div class="plG"><label>Durata (settimane)<input id="spW" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" id="spS" value="${esc(P.start || '')}"></label></div>
           ${P.nweeks > 1 ? '<p class="note">Dose di ogni settimana: frecce in alto, poi la scrivi nel riquadro dell\'integratore.</p>' : ''}</details>
-        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Lo assegni poi a uno o più clienti da Piani → Modelli.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Annulla</button><button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
+        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Salvalo come modello oppure assegnalo subito con Assegna.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Annulla</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo a uno o più clienti">Assegna…</button><button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
       bx.scrollTop = sc;
     };
     const sync = () => {
@@ -574,9 +575,10 @@
         ks.forEach(k => { P.items[k].prog = d.id; P.items[k].weeks = null; }); if (P.nweeks < Math.max(2, mx)) P.nweeks = Math.max(4, mx); suppRecalc(P); draw();
         const dt = bx.querySelector('details.plHi'); if (dt) dt.open = true; return toast(`${d.name} inserita: ${P.nweeks} settimane, dosi calcolate settimana per settimana`); }
       if (a === 'add') { sync(); return suppPick(x => { openS.add(P.items.length); add(x); }); }
-      if (a === 'save') {
+      if (a === 'save' || a === 'asg') {
         sync(); P.items = P.items.filter(i => i.name); if (!P.items.length) return toast('Aggiungi almeno un integratore');
         P.items.forEach(i => { ['brand', 'img', 'link', 'why', 'variant'].forEach(f => { if (!i[f]) delete i[f]; }); }); if (!P.name && !tpl) delete P.name;
+        if (a === 'asg') { const T = clone(P); delete T.start; saveCat(P.items).catch(() => {}); return assign({ name: P.name || 'Protocollo di integrazione', data: T }, false, cid || null, () => o.remove()); }
         if (tpl) { if (!P.name) { toast('Dai un nome al modello'); return bx.querySelector('#spNm').focus(); } b.disabled = true; const T = clone(P); delete T.start; saveCat(P.items).catch(() => {});
           if (!(await saveTpl(tpl, 'supp', T, bx.querySelector('#spFo').value))) { b.disabled = false; return; } o.remove(); return; }
         b.disabled = true;
@@ -670,14 +672,14 @@
     if (!t || !window.WTPL || !WTPL.assign || !CP) return; try { await CP.load(); } catch (e) {}
     WTPL.assign(t, { sendMsg: CP.sendMsg, pickClients: (ti, ok, o) => CP.pickClients(ti, async (ids, chat) => { await ok(ids, chat); done && done(ids); }, Object.assign({ sel: sel ? [sel] : [] }, o)) });
   }
-  async function assign(t, meal, sel) {
+  async function assign(t, meal, sel, after) {
     const CP = window.COACHPRO, { sb, me } = dc();
     const run = async (ids, chat) => {
       for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); if (plan.nweeks > 1 && window.PROG) plan.start = PROG.nextMonday();
         const r = await sb.from(meal ? 'meal_plans' : 'supp_plans').upsert({ client_id: id, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (r.error) { toast('Non assegnato: ' + r.error.message); return; }
         if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: meal ? 'Ho preparato il tuo nuovo piano alimentare: lo trovi in Nutrizione.' : 'Ho preparato il tuo nuovo protocollo di integrazione: lo trovi nella sezione Integrazione, con i link ai prodotti.' }); }
-      dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: il piano di prima resta nello storico`);
+      dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: il piano di prima resta nello storico`); after && after(ids);
     };
     if (CP && CP.pickClients) { try { await CP.load(); } catch (e) {} return CP.pickClients('Assegna «' + t.name + '»', run, { sel: sel ? [sel] : [] }); }
     const C = await clients(); const o = overlay(`<div class="plHd"><h2>Assegna «${esc(t.name)}»</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>${C.map(c => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" value="${c.id}" style="width:auto;min-height:0"> ${esc(c.name || 'Senza nome')}</label>`).join('')}
