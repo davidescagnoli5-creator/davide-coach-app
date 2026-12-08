@@ -316,13 +316,13 @@ function importDrive(el) {
 async function pick(ctx) {
   S = ctx; await loadCats();
   return new Promise(res => {
-    const o = S.overlay(`<h2>Aggiungi esercizio</h2><input type="search" id="pQ" placeholder="Cerca per nome, muscolo, attrezzo…" value="${esc(ui.q)}"><div class="xl-f" id="pF"></div><div id="pC" class="xl-crumb"></div><div class="xl-list" id="pL"></div><div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
+    const o = S.overlay(`<h2>${esc(ctx.title || 'Aggiungi esercizio')}</h2><input type="search" id="pQ" placeholder="Cerca per nome, muscolo, attrezzo…" value="${esc(ui.q)}"><div class="xl-f" id="pF"></div><div id="pC" class="xl-crumb"></div><div class="xl-list" id="pL"></div><div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
     let added = 0;
     const paint = () => {
       const EX = S.getEX(), L = filter(EX), F = facets(EX);
       o.querySelector('#pF').innerHTML = `<select data-pc><option value="">Categoria: tutte</option>${catOpts(ui.cat)}</select>` + FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('') + `<button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button>`;
       o.querySelector('#pC').textContent = L.length + ' esercizi' + (added ? ' · ' + added + ' aggiunti alla scheda' : '');
-      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<button type="button" class="xl-it" data-pk="${e.id}"><span class="ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">+ Aggiungi</span></button>`).join('') || '<p class="note">Nessun esercizio.</p>';
+      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<button type="button" class="xl-it" data-pk="${e.id}"><span class="ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">${ctx.single ? 'Scegli' : '+ Aggiungi'}</span></button>`).join('') || '<p class="note">Nessun esercizio.</p>';
     };
     paint();
     o.querySelector('#pQ').oninput = ev => { ui.q = ev.target.value; paint(); };
@@ -330,7 +330,7 @@ async function pick(ctx) {
     o.onclick = ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) { o.remove(); return res(null); }
       const tg = ev.target.closest('[data-tg]'); if (tg) { ui.f[tg.dataset.tg] = !ui.f[tg.dataset.tg]; return paint(); }
-      const p = ev.target.closest('[data-pk]'); if (p) { added++; ctx.onPick && ctx.onPick(+p.dataset.pk); p.querySelector('.chip').textContent = '✓ Aggiunto'; o.querySelector('#pC').textContent = o.querySelector('#pC').textContent.replace(/ · .*$/, '') + ' · ' + added + ' aggiunti alla scheda'; }
+      const p = ev.target.closest('[data-pk]'); if (p && ctx.single) { o.remove(); ctx.onPick && ctx.onPick(+p.dataset.pk); return res(+p.dataset.pk); } if (p) { added++; ctx.onPick && ctx.onPick(+p.dataset.pk); p.querySelector('.chip').textContent = '✓ Aggiunto'; o.querySelector('#pC').textContent = o.querySelector('#pC').textContent.replace(/ · .*$/, '') + ' · ' + added + ' aggiunti alla scheda'; }
     };
     setTimeout(() => o.querySelector('#pQ').focus(), 50);
   });
