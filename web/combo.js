@@ -98,14 +98,14 @@
       // alimentazione
       let mp = R.meal && R.meal.tpl ? (() => { const t = T.plan.find(x => +x.id === +R.meal.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
       if (!mp) { const r = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle(); mp = r.data && r.data.plan ? clone(r.data.plan) : null; }
-      if (mp) { delete mp.off; delete mp.offAt; mp.nweeks = W; mp.start = start; if (R.meal && R.meal.prog) mp.prog = R.meal.prog; else delete mp.prog; mp.weeks = P().applyMeal(mp, rule(mp.prog), W);
+      if (mp) { delete mp.off; delete mp.offAt; mp.combo = { id: p.id, name: p.name, at: now }; mp.nweeks = W; mp.start = start; if (R.meal && R.meal.prog) mp.prog = R.meal.prog; else delete mp.prog; mp.weeks = P().applyMeal(mp, rule(mp.prog), W);
         const r = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: mp, updated_at: now }, { onConflict: 'client_id' }); if (r.error) throw r.error; done.push('piano alimentare'); }
       // integrazione
       let sp = R.supp && R.supp.tpl ? (() => { const t = T.supp.find(x => +x.id === +R.supp.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
       if (!sp) { const r = await sb.from('supp_plans').select('plan').eq('client_id', cid).maybeSingle(); sp = r.data && r.data.plan ? clone(r.data.plan) : null; }
       const ad = ((R.supp || {}).add || []).map(x => { const i = clone(x); if (!(i.steps || []).length) delete i.steps; return i; });
       if (ad.length) { sp = sp || { items: [], note: '' }; sp.items = (sp.items || []).filter(i => !ad.some(a => key(a.name) === key(i.name))).concat(ad); }
-      if (sp && (sp.items || []).length) { delete sp.off; delete sp.offAt; const its = (R.supp || {}).items || {};
+      if (sp && (sp.items || []).length) { delete sp.off; delete sp.offAt; sp.combo = { id: p.id, name: p.name, at: now }; const its = (R.supp || {}).items || {};
         sp.items.forEach(i => { const pr = its[key(i.name)] || (i.steps ? null : (R.supp || {}).prog) || i.prog; if (pr) i.prog = pr; });
         const rOf = i => i.steps ? { steps: [{ w: 1, dose: i.dose, timing: i.timing }].concat(i.steps.map(x => ({ w: +x.w || 1, dose: x.dose, timing: x.timing || i.timing }))) } : rule(i.prog);
         const mx = Math.max(W, ...sp.items.map(i => Math.max(0, ...((rOf(i).steps) || []).map(s => +s.w || 0))));

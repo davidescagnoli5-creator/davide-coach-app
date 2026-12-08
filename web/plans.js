@@ -217,7 +217,20 @@
     const actRow = acts => `<div class="plAct">${acts.map(a => `<button type="button" data-pa="${esc(a[0])}"${a[2] ? ' class="danger"' : ''}>${esc(a[1])}</button>`).join('')}</div>`;
     const card = (a, ic, title, sub, tag, cls) => `<button type="button" class="plC ${cls || ''}" data-pa="${esc(a)}"><span class="ic">${ic}</span><span class="g"><b>${esc(title)}</b>${tag || ''}<small>${esc(sub)}</small></span><span class="ar">›</span></button>`;
     const histBox = (L, render) => L.length ? `<details class="plHi"><summary>Storico: ${L.length} ${L.length === 1 ? 'versione precedente' : 'versioni precedenti'}</summary>${L.map(render).join('')}</details>` : '';
+    // stato persistente del programma combinato: marcatore scritto da combo.js, o componenti allineati (stessa partenza e durata)
+    const comboCard = (() => {
+      const mk = (meal && meal.plan.combo) || (supp && supp.plan.combo) || null;
+      const act = WK.filter(x => !x.archived);
+      const starts = [meal && !meal.plan.off && meal.plan.start, supp && !supp.plan.off && supp.plan.start, ...act.map(x => x.start_date)].filter(Boolean);
+      const aligned = starts.length > 1 && starts.every(s => s === starts[0]);
+      if (!mk && !aligned) return '';
+      const start = starts[0] || (meal && meal.plan.start) || (supp && supp.plan.start), n = Math.max((meal && meal.plan.nweeks) || 1, (supp && supp.plan.nweeks) || 1, ...act.map(x => x.weeks || 1));
+      const parts = [meal && !meal.plan.off && 'piano alimentare', supp && !supp.plan.off && 'integrazione', act.length && (act.length === 1 ? '1 scheda' : act.length + ' schede')].filter(Boolean).join(' · ');
+      return `<div class="plPg"><span class="g">🔗 <b>Programma combinato${mk && mk.name ? ' «' + esc(mk.name) + '»' : ''}</b>${stTag(start, n, 0)}<small>Assegnato: ${esc(stLine(start, n, 0))} · componenti: ${esc(parts)}</small></span><button type="button" class="btn" data-pa="preview" style="min-height:38px;padding:6px 14px">Vedi come cliente</button></div>`;
+    })();
     el.innerHTML = `${H ? '' : '<p class="note">Lo storico delle versioni si attiva con l\'aggiornamento del database (step 21). Intanto vedi i piani attuali.</p>'}
+      <div class="plPg"><span class="g">👁️ <b>Anteprima cliente</b><small>esattamente cosa vede ${esc(name)}: piani, date, fasi e mappa</small></span><button type="button" class="btn" data-pa="preview" style="min-height:38px;padding:6px 14px">Vedi come cliente</button></div>
+      ${comboCard}
       ${window.COMBO ? `<div class="plPg"><span class="g">🔗 <b>Progressione integrata</b><small>alimentazione, integrazione e allenamento insieme, settimana per settimana</small></span><button type="button" class="btn" data-pa="combo" style="min-height:38px;padding:6px 14px">Applica</button></div>` : ''}
       <div class="plSec"><h3><span>🍽️ Piano alimentare</span><button type="button" class="chip" data-pa="meal-edit">${meal ? 'Modifica' : '+ Crea piano'}</button></h3>
         ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · ' + stLine(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off) + ' · aggiornato ' + fmtD(meal.updated_at), stTag(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off), meal.plan.off ? '' : 'now') + actRow(meal.plan.off ? [['meal-on', 'Riattiva'], ['meal-del', 'Elimina definitivamente', 1]] : [['meal-off', 'Disattiva (resta nello storico)'], ['meal-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun piano alimentare.</p>'}
@@ -264,11 +277,29 @@
       toast('Versione eliminata dallo storico'); refresh();
     }
     const rmNote = '<p class="note">Togliere un piano: con «Disattiva/Archivia» non è più attivo per il cliente ma resta nello storico (lo puoi ripristinare). Con «Elimina definitivamente» sparisce anche dallo storico.</p>';
+    // anteprima "Vedi come cliente": stessi testi di stato, date e fasi che il cliente vede nelle sue sezioni
+    function clientPreview() {
+      const ph = (fn, P, k) => window.PROG && PROG[fn] ? PROG[fn](P, k) : '';
+      const head = (start, n, off, phase) => { const i = pInfo(start, n);
+        if (off) return '<p class="note">Al momento non hai un piano attivo: il coach ha concluso il precedente. Lo trovi nello storico del tuo percorso, nella Mappa strategica.</p>';
+        if (i.state === 'future') return `<p class="note">📅 Piano programmato: inizia il ${esc(i.startLbl)} (${i.inDays === 1 ? 'domani' : 'tra ' + i.inDays + ' giorni'}), dura ${i.n} settimane, fino al ${esc(i.endLbl)}. Qui sotto vedi l'anteprima della settimana 1.${phase ? ' Fase prevista: <b>' + esc(phase) + '</b>.' : ''}</p>`;
+        if (i.state === 'done') return `<p class="note">Programma concluso il ${esc(i.endLbl)} (${i.n} settimane). Il coach ti assegnerà il prossimo passo.</p>`;
+        return `<p class="note">${esc(i.label)}.${phase ? ' Fase: <b>' + esc(phase) + '</b>.' : ''}</p>`; };
+      const act = WK.filter(x => !x.archived);
+      const body = `<p class="note">Così ${esc(name)} vede i suoi piani adesso (sola lettura). I piani con inizio futuro compaiono come programmati, con data e fase.</p>
+        <div class="plSec"><h3><span>🍽️ Alimentazione</span></h3>${meal ? head(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off, ph('mealPhase', meal.plan, Math.max(pInfo(meal.plan.start, meal.plan.nweeks || 1).wk, 0))) + (meal.plan.off ? '' : mealHtml(meal.plan)) : '<p class="note">Nessun piano alimentare assegnato.</p>'}</div>
+        <div class="plSec"><h3><span>🏋️ Allenamento</span></h3>${act.length ? act.map(W => `<p style="margin:10px 0 2px"><b>${esc(W.name || 'Scheda')}</b>${stTag(W.start_date, W.weeks || 1, 0)}</p>` + head(W.start_date, W.weeks || 1, 0, ph('exPhase', W, Math.max(pInfo(W.start_date, W.weeks || 1).wk, 0))) + wkHtml(W, EXC)).join('') : '<p class="note">Nessuna scheda assegnata.</p>'}</div>
+        <div class="plSec"><h3><span>💊 Integrazione</span></h3>${supp ? head(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off, ph('suppPhase', supp.plan, Math.max(pInfo(supp.plan.start, supp.plan.nweeks || 1).wk, 0))) + (supp.plan.off ? '' : suppHtml(supp.plan)) : '<p class="note">Nessun protocollo assegnato.</p>'}</div>
+        <div class="plSec"><h3><span>🗺️ Mappa strategica</span></h3><p class="note">La timeline del cliente mostra una riga per ogni piano assegnato (date, fase, stato) e la card «Piani assegnati»: si aggiorna da sola a ogni assegnazione, modifica o rimozione.</p><button type="button" class="btn" data-pvmap style="min-height:38px;padding:6px 14px">Apri la sua Mappa strategica</button></div>`;
+      const o = view('Anteprima cliente · ' + name, body, []);
+      const mb = o && o.querySelector('[data-pvmap]'); if (mb) mb.onclick = () => { o.remove(); if (window.mapOpen) window.mapOpen(cid); location.hash = '#mappa'; };
+    }
     PCACHE[cid] = el.innerHTML;
     el.onclick = async e => {
       const b = e.target.closest('[data-pa]'); if (!b) return;
       const [a, id] = b.dataset.pa.split(':');
       if (a === 'combo') return window.COMBO && COMBO.apply(null, cid);
+      if (a === 'preview') return clientPreview();
       if (a === 'meal-edit') return window.mealEditor(cid, name);
       if (a === 'supp-edit') return window.suppEditor(cid, name);
       if (a === 'wk-new') return window.wkEdit ? window.wkEdit(cid, null) : window.trainOpen && window.trainOpen(cid);
@@ -311,6 +342,7 @@
     const o = overlay(`<div class="plHd"><h2>${esc(title)}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>${body}
       <div class="plFt"><button type="button" class="chip" data-plx>Chiudi</button>${acts.map((a, k) => `<button type="button" class="${k === acts.length - 1 ? 'btn' : 'btn ghost'}" data-act="${k}">${esc(a[0])}</button>`).join('')}</div>`);
     o.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await acts[+b.dataset.act][1](); if (r === false) { b.disabled = false; return; } o.remove(); });
+    return o;
   }
 
   /* ---------- editor piano alimentare ---------- */
@@ -816,7 +848,7 @@
     const CP = window.COACHPRO, { sb, me } = dc();
     const run = async (ids, chat) => {
       const when = await chooseWhen(t, meal); if (!when) return;
-      for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); delete plan.off; delete plan.offAt;
+      for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); delete plan.off; delete plan.offAt; delete plan.combo;
         plan.start = when.start; if (when.weeks !== (plan.nweeks || 1) || !Array.isArray(plan.weeks)) { plan.nweeks = when.weeks; if (when.weeks > 1) await reWeeks(plan, meal, when.weeks); else if (meal) delete plan.weeks; } else plan.nweeks = when.weeks;
         const r = await sb.from(meal ? 'meal_plans' : 'supp_plans').upsert({ client_id: id, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (r.error) { toast('Non assegnato: ' + r.error.message); return; }

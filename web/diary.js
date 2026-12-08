@@ -133,6 +133,11 @@
     const cells = [showK(P) ? cell('Kcal', 'kcal', '') : '', ...(showM(P) ? [cell('Proteine', 'p', ' g'), cell('Carboidrati', 'c', ' g'), cell('Grassi', 'f', ' g')] : [])].filter(Boolean);
     const dl = new Date(day + 'T12:00'), today = iso(new Date());
     const lab = day === today ? 'Oggi' : day === iso(Date.now() - 864e5) ? 'Ieri' : dl.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    // piano non ancora iniziato (o concluso) rispetto al giorno mostrato: target e pasti sono un'anteprima, non il piano di quel giorno
+    const pStart = P && P.start, pN = Math.max(1, (P && P.nweeks) || 1);
+    const pFut = !!(P && pStart && day < pStart), pDone = !!(P && pStart && day >= iso(new Date(pStart + 'T12:00').getTime() + pN * 7 * 864e5));
+    const pBan = pFut ? `<p class="note">📅 Piano programmato: inizia il ${new Date(pStart + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}. I target e i pasti qui sotto sono l'anteprima della settimana 1, non il piano di ${day === today ? 'oggi' : 'questo giorno'}: segna pure cosa mangi, il piano parte alla sua data.</p>`
+      : pDone ? `<p class="note">Questo piano si è concluso il ${new Date(new Date(pStart + 'T12:00').getTime() + pN * 7 * 864e5 - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}: i target mostrati sono quelli dell'ultima settimana.</p>` : '';
     const mealRows = n => rows.filter(r => (r.meal || '') === n);
     const extra = rows.filter(r => !M.some(m => m.n === r.meal));
     const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : 'Alimento'}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
@@ -142,11 +147,12 @@
       ${err && ro ? `<p class="note" style="color:#c62828">Diario non ancora attivo: manca l'aggiornamento del database (supabase-step9.sql).</p>` : ''}
       ${!useDb && !ro ? '<p class="note">Senza account il diario resta su questo telefono. Entra da Messaggi per condividerlo con il coach.</p>' : ''}
       ${ro && !who ? '<p class="sub">Scegli un cliente per vedere cosa ha mangiato.</p>' : `
+      ${pBan}
       <div class="c ice">${cells.length ? `<div class="dyT" style="grid-template-columns:repeat(${cells.length},1fr)">${cells.join('')}</div>` : `<b>${rows.length} ${rows.length === 1 ? 'voce registrata' : 'voci registrate'}</b>`}
         ${P && P.mode === 'macros' && !ro ? '<p class="note" style="margin:8px 0 0">Il coach ti ha dato i macro del giorno: componi i pasti come preferisci.</p>' : ''}</div>
       ${M.map((m, i) => { const L = mealRows(m.n), hasPlan = P && P.mode !== 'macros' && m.kcal;
         return `<div class="dyM" data-mi="${i}"><h3>${esc(m.n)}<span>${m.t ? esc(m.t) : ''}</span></h3>
-          ${hasPlan ? `<div class="dyP">${m.note ? esc(m.note) : 'Pasto del piano'}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
+          ${hasPlan ? `<div class="dyP">${m.note ? esc(m.note) : 'Pasto del piano'}${pFut ? ' (anteprima settimana 1)' : ''}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
           ${L.map(entry).join('')}
           ${ro ? (L.length ? '' : '<div class="dyP">Niente registrato</div>') : `<div class="dyA">${hasPlan ? `<button type="button" class="ok" data-pl="${i}">✓ Come da piano</button><button type="button" data-pa="${i}">½ In parte</button>` : ''}<button type="button" data-fo="${i}">+ Alimento</button><button type="button" data-sc="${i}">▦ Scansiona</button></div><div class="dyX" data-x="${i}" hidden></div>`}</div>`; }).join('')}
       ${extra.length ? `<div class="dyM"><h3>Altro</h3>${extra.map(entry).join('')}</div>` : ''}
