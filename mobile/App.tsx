@@ -9,8 +9,10 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { shareFile, shareText, readEvents, pushEvents, saveEvent, deleteEvent, eventColors, syncNow } from './native';
 
-// Notifiche push (FCM) solo se la build contiene la configurazione Firebase.
+// Notifiche push: token Expo (Expo Push API) su Android e iOS; su Android, se manca il progetto EAS,
+// si ripiega sul token FCM diretto quando la build contiene la configurazione Firebase.
 const FCM = !!(Constants.expoConfig?.extra as any)?.fcm && Platform.OS === 'android';
+const PROJECT_ID = (Constants.expoConfig?.extra as any)?.eas?.projectId || (Constants as any).easConfig?.projectId || '';
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }) });
 
 // I tipi di react-native-webview 14 non combaciano ancora con React 19.3: solo tipi, il runtime va.
@@ -18,7 +20,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 12;
+const NATIVE_BUILD = 13;
 
 export default function App() {
   const web = useRef<WebView>(null);
@@ -52,17 +54,27 @@ export default function App() {
     } catch (e: any) { stt({ ev: 'error', error: 'start', message: String(e?.message || e) }); }
   }, [stt]);
 
-  // Push: il token FCM va alla pagina, che lo salva in push_subs; un tocco sulla notifica apre la sezione giusta.
+  // Push: il token (Expo, o FCM su Android senza progetto EAS) va alla pagina, che lo salva in push_subs;
+  // un tocco sulla notifica apre la sezione giusta (data.url).
   const pushMsg = useCallback((msg: object) => {
     web.current?.injectJavaScript(`window.__nativePush&&window.__nativePush(${JSON.stringify(msg)});true;`);
   }, []);
   const pushOn = useCallback(async () => {
     try {
-      await Notifications.setNotificationChannelAsync('default', { name: 'Avvisi', importance: Notifications.AndroidImportance.HIGH, showBadge: true });
+      if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'Avvisi', importance: Notifications.AndroidImportance.HIGH, showBadge: true });
       const p = await Notifications.requestPermissionsAsync();
       if (!p.granted) { pushMsg({ error: 'bloccate' }); return; }
-      const t = await Notifications.getDevicePushTokenAsync();
-      pushMsg({ token: String(t.data), kind: 'fcm' });
+      if (PROJECT_ID) {
+        const t = await Notifications.getExpoPushTokenAsync({ projectId: PROJECT_ID });
+        pushMsg({ token: String(t.data), kind: 'expo', ua: Platform.OS + '-app', platform: Platform.OS });
+        return;
+      }
+      if (Platform.OS === 'android' && FCM) {
+        const t = await Notifications.getDevicePushTokenAsync();
+        pushMsg({ token: String(t.data), kind: 'fcm', ua: 'android-app', platform: 'android' });
+        return;
+      }
+      pushMsg({ error: 'progetto EAS non configurato: manca extra.eas.projectId' });
     } catch (e: any) { pushMsg({ error: String(e?.message || e) }); }
   }, [pushMsg]);
   const goUrl = useCallback((url?: string) => {
@@ -70,7 +82,6 @@ export default function App() {
     if (h) web.current?.injectJavaScript(`location.hash=${JSON.stringify(h)};true;`);
   }, []);
   useEffect(() => {
-    if (!FCM) return;
     const sub = Notifications.addNotificationResponseReceivedListener(r => goUrl((r.notification.request.content.data as any)?.url));
     Notifications.getLastNotificationResponseAsync().then(r => { if (r) setTimeout(() => goUrl((r.notification.request.content.data as any)?.url), 2500); }).catch(() => {});
     return () => sub.remove();
@@ -101,9 +112,9 @@ export default function App() {
     if (m?.t === 'stt-start') sttStart(m.lang);
     if (m?.t === 'stt-stop') { try { ExpoSpeechRecognitionModule.stop(); } catch {} }
     if (m?.t === 'stt-abort') { try { ExpoSpeechRecognitionModule.abort(); } catch {} }
-    if (m?.t === 'push-on' && FCM) pushOn();
-    if (m?.t === 'push-off' && FCM) { Notifications.setBadgeCountAsync(0).catch(() => {}); }
-    if (m?.t === 'badge' && FCM) { Notifications.setBadgeCountAsync(Number(m.n) || 0).catch(() => {}); if (!m.n) Notifications.dismissAllNotificationsAsync().catch(() => {}); }
+    if (m?.t === 'push-on') pushOn();
+    if (m?.t === 'push-off') { Notifications.setBadgeCountAsync(0).catch(() => {}); }
+    if (m?.t === 'badge') { Notifications.setBadgeCountAsync(Number(m.n) || 0).catch(() => {}); if (!m.n) Notifications.dismissAllNotificationsAsync().catch(() => {}); }
   }, [sync, sttStart, pushOn, bridge]);
 
   // Tasto indietro di Android: torna indietro dentro l'app (finestre, schede, sezioni). Non chiude mai l'app.
@@ -129,7 +140,7 @@ export default function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM, share: true, cal: true, calEdit: true, calColor: true, calSync: true })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled

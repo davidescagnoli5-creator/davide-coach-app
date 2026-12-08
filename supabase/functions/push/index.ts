@@ -1,32 +1,44 @@
-// Edge Function "push" (verify_jwt: false). La chiamano i trigger del database (push_event) a ogni evento.
-// Rilegge la riga con la service role, decide chi avvisare, rispetta profiles.prefs.push, aggiorna il numero sull'icona
-// (push_state) e invia Web Push (VAPID) e, se configurato, FCM per l'app Android. Un evento si invia una volta sola (push_log).
+// Edge Function "push" (verify_jwt: false). La chiamano i trigger del database (push_event) e il job giornaliero (notifications_daily).
+// Per ogni evento: crea la riga nel centro notifiche (public.notifications) e invia la push (Web Push VAPID, Expo Push, FCM Android)
+// rispettando profiles.prefs.push (generale) e profiles.prefs.pushCats (categorie: piani, checkin, messaggi, promemoria, community).
+// I testi push sono generici: nessun dettaglio sanitario, i contenuti si leggono solo dentro l'app. Un evento si invia una volta sola (push_log + notifications.ref).
+// Chiavi VAPID: variabili d'ambiente VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT (Supabase secrets) oppure tabella push_cfg (k=vapid_public/vapid_private/vapid_subject).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-const APP = 'https://app-salute-davide.vercel.app';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
 const cut = (s: string, n = 140) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const PAIN = /(dolore|fastidio|infortun|fitta|bruciore|strappo|gonfiore|formicol|intorpid|mi fa male|fa male)/i;
 
 let CFG: Record<string, string> | null = null;
-async function cfg(): Promise<Record<string, string>> { if (CFG) return CFG; const { data } = await sb.from('push_cfg').select('k,v'); const c: Record<string, string> = Object.fromEntries((data || []).map((r: any) => [r.k, r.v])); CFG = c; return c; }
+async function cfg(): Promise<Record<string, string>> {
+  if (CFG) return CFG;
+  const { data } = await sb.from('push_cfg').select('k,v');
+  const c: Record<string, string> = Object.fromEntries((data || []).map((r: any) => [r.k, r.v]));
+  // le variabili d'ambiente (Supabase secrets) hanno precedenza sulla tabella
+  if (Deno.env.get('VAPID_PUBLIC_KEY')) c.vapid_public = Deno.env.get('VAPID_PUBLIC_KEY')!;
+  if (Deno.env.get('VAPID_PRIVATE_KEY')) c.vapid_private = Deno.env.get('VAPID_PRIVATE_KEY')!;
+  if (Deno.env.get('VAPID_SUBJECT')) c.vapid_subject = Deno.env.get('VAPID_SUBJECT')!;
+  CFG = c; return c;
+}
 const names: Record<string, any> = {};
 async function prof(id: string) { if (!id) return null; if (names[id]) return names[id]; const { data } = await sb.from('profiles').select('id,name,role,pro_id,prefs').eq('id', id).maybeSingle(); return (names[id] = data); }
+const first = (n?: string) => String(n || '').trim().split(' ')[0] || '';
 
-type Msg = { to: string[]; title: string; body: string; url: string; tag: string };
+type Msg = { to: string[]; cat: string; type: string; title: string; body: string; url: string; tag: string; ref: string };
 async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'messages') {
     const to = r.sender === r.client_id ? r.pro_id : r.client_id, s = await prof(r.sender);
-    const b = r.kind === 'audio' ? '🎤 Messaggio vocale' : r.kind === 'file' ? '📎 ' + (r.file_name || 'File') : r.body;
-    return { to: [to], title: s?.name || 'Nuovo messaggio', body: cut(b), url: '/#messaggi', tag: 'chat-' + r.sender };
+    const body = r.kind === 'audio' ? 'Hai ricevuto un messaggio vocale.' : r.kind === 'file' ? 'Hai ricevuto un allegato.' : 'Hai ricevuto un nuovo messaggio.';
+    return { to: [to], cat: 'messaggi', type: 'message', title: first(s?.name) ? `Messaggio da ${first(s.name)}` : 'Nuovo messaggio', body, url: '/#messaggi', tag: 'chat-' + r.sender, ref: 'msg:' + r.id };
   }
   if (t === 'map_notes') {
     if (op === 'INSERT') { const fromPro = r.author === r.pro_id, c = await prof(r.client_id);
-      return { to: [fromPro ? r.client_id : r.pro_id], title: fromPro ? 'Il coach ha scritto sulla tua mappa' : `${c?.name || 'Cliente'}: ${r.kind === 'proposal' ? 'proposta sulla mappa' : 'commento sulla mappa'}`, body: cut(r.body), url: '/#mappa', tag: 'map-' + r.id }; }
-    if (r.status === 'approved' || r.status === 'rejected') return { to: [r.client_id], title: r.status === 'approved' ? 'Proposta approvata dal coach' : 'Proposta non approvata', body: cut(r.reply || r.body), url: '/#mappa', tag: 'map-' + r.id };
-    if (r.reply) return { to: [r.client_id], title: 'Il coach ha risposto sulla mappa', body: cut(r.reply), url: '/#mappa', tag: 'map-' + r.id };
+      return { to: [fromPro ? r.client_id : r.pro_id], cat: 'messaggi', type: 'map_note', title: fromPro ? 'Il coach ha scritto sulla tua mappa' : `${first(c?.name) || 'Un cliente'} ha scritto sulla mappa`, body: 'Apri la mappa per leggerlo.', url: '/#mappa', tag: 'map-' + r.id, ref: 'map:' + r.id }; }
+    if (r.status === 'approved' || r.status === 'rejected') return { to: [r.client_id], cat: 'messaggi', type: 'map_status', title: r.status === 'approved' ? 'Proposta approvata dal coach' : 'Proposta non approvata', body: 'Apri la mappa per i dettagli.', url: '/#mappa', tag: 'map-' + r.id, ref: 'mapst:' + r.id + ':' + r.status };
+    if (r.reply) return { to: [r.client_id], cat: 'messaggi', type: 'map_reply', title: 'Il coach ha risposto sulla mappa', body: 'Apri la mappa per leggerla.', url: '/#mappa', tag: 'map-' + r.id, ref: 'maprp:' + r.id + ':' + cut(String(r.reply), 24) };
     return null;
   }
   if (t === 'com_posts') {
@@ -38,11 +50,11 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
     }
     ids.push(r.pro_id);
-    return { to: ids.filter((i: string) => i !== r.author), title: `${r.author_name || 'Community'} ha pubblicato`, body: cut(r.body || 'Foto o video'), url: '/#community', tag: 'com-' + r.id };
+    return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', title: 'Nuovo post in community', body: 'Apri la community per leggerlo.', url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
   }
   if (t === 'com_comments') {
     const { data: p } = await sb.from('com_posts').select('author').eq('id', r.post_id).maybeSingle();
-    return p && p.author !== r.author ? { to: [p.author], title: `${r.author_name || 'Qualcuno'} ha commentato il tuo post`, body: cut(r.body), url: '/#community', tag: 'comc-' + r.post_id } : null;
+    return p && p.author !== r.author ? { to: [p.author], cat: 'community', type: 'com_comment', title: 'Nuovo commento al tuo post', body: 'Apri la community per leggerlo.', url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id } : null;
   }
   if (t === 'posts') {
     const { data: cl } = await sb.from('profiles').select('id').eq('pro_id', r.pro_id); let ids = (cl || []).map((p: any) => p.id);
@@ -51,24 +63,52 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       (gs || []).forEach((g: any) => { if (all.has(g.parent_id)) all.add(g.id); });
       const { data: gm } = await sb.from('group_members').select('client_id').in('group_id', [...all]); const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
     }
-    return { to: ids, title: 'Bacheca: ' + cut(r.title, 60), body: cut(r.body || ''), url: '/#bacheca', tag: 'board-' + r.id };
+    return { to: ids, cat: 'community', type: 'board', title: 'Nuovo avviso in bacheca', body: 'Apri la bacheca per leggerlo.', url: '/#bacheca', tag: 'board-' + r.id, ref: 'board:' + r.id };
   }
-  if (t === 'form_assign') return { to: [r.client_id], title: 'Nuovo questionario dal coach', body: cut(r.title), url: '/#anamnesi', tag: 'form-' + r.id };
-  if (t === 'workout_logs') { const c = await prof(r.client_id); return { to: [r.pro_id], title: `${c?.name || 'Un cliente'} ha completato un allenamento`, body: cut(r.name || ''), url: '/#allenamento', tag: 'wl-' + r.id }; }
-  if (t === 'workouts') return { to: [r.client_id], title: 'Nuova scheda di allenamento', body: cut(r.name), url: '/#allenamento', tag: 'wk-' + r.id };
+  if (t === 'form_assign') {
+    if (op === 'UPDATE') { // questionario completato → coach
+      if (r.status !== 'done') return null; const c = await prof(r.client_id);
+      return { to: [r.pro_id], cat: 'checkin', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', url: '/#clienti', tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
+    }
+    return { to: [r.client_id], cat: 'checkin', type: 'form_new', title: r.kind === 'check' ? 'Nuovo check-in dal coach' : 'Nuovo questionario dal coach', body: 'Bastano pochi minuti: lo trovi in app.', url: '/#anamnesi', tag: 'form-' + r.id, ref: 'form:' + r.id };
+  }
+  if (t === 'workout_logs') {
+    const c = await prof(r.client_id);
+    const notes = [r.note || '', ...((Array.isArray(r.data) ? r.data : []).map((x: any) => x && x.note || ''))].join(' ');
+    const pain = PAIN.test(notes) || (r.feeling != null && Number(r.feeling) <= 2);
+    return { to: [r.pro_id], cat: 'checkin', type: pain ? 'pain_signal' : 'workout_done', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha completato un allenamento`, body: pain ? 'Apri la scheda del cliente per i dettagli.' : 'Apri la scheda del cliente per vedere com’è andata.', url: '/#clienti', tag: 'wl-' + r.id, ref: 'wl:' + r.id };
+  }
+  if (t === 'exercise_notes') {
+    const fromPro = r.sender === r.pro_id;
+    if (fromPro) return { to: [r.client_id], cat: 'messaggi', type: 'exercise_note', title: 'Il coach ha risposto su un esercizio', body: 'Apri Allenamento per leggerla.', url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
+    const c = await prof(r.client_id); const pain = PAIN.test(String(r.body || ''));
+    return { to: [r.pro_id], cat: 'checkin', type: pain ? 'pain_signal' : 'exercise_note', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha scritto su un esercizio`, body: 'Apri la scheda del cliente per i dettagli.', url: '/#clienti', tag: 'en-' + r.id, ref: 'en:' + r.id };
+  }
+  if (t === 'workouts') {
+    const future = r.start_date && new Date(r.start_date + 'T00:00:00') > new Date(new Date().toDateString());
+    return { to: [r.client_id], cat: 'piani', type: 'workout_new', title: future ? 'Nuova scheda programmata' : 'Nuova scheda di allenamento', body: future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.', url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };
+  }
+  if (t === 'meal_plans' || t === 'supp_plans') {
+    const meal = t === 'meal_plans';
+    const start = r.plan && r.plan.start ? String(r.plan.start) : '';
+    const future = start && new Date(start + 'T00:00:00') > new Date(new Date().toDateString());
+    return { to: [r.client_id], cat: 'piani', type: meal ? 'meal_plan' : 'supp_plan',
+      title: meal ? (op === 'INSERT' ? 'Hai un nuovo piano alimentare' : 'Piano alimentare aggiornato') : (op === 'INSERT' ? 'Hai un nuovo protocollo di integrazione' : 'Protocollo di integrazione aggiornato'),
+      body: future ? 'Il tuo coach ha programmato il piano: lo trovi in app con la data di inizio.' : 'Lo trovi aggiornato in app.',
+      url: meal ? '/#nutrizione' : '/#integrazione', tag: (meal ? 'meal-' : 'supp-') + r.client_id, ref: (meal ? 'meal:' : 'supp:') + r.client_id + ':' + (r.updated_at || '') };
+  }
   if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
-    const K: any = { idea: 'Proposta', feature: 'Nuova funzione', bug: 'Errore' }, ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', done: 'fatta', rejected: 'non prevista' };
+    const ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', done: 'fatta', rejected: 'non prevista' };
     if (op === 'INSERT') { const C = await cfg(); if (!C.admin_id || C.admin_id === r.user_id) return null; const u = await prof(r.user_id);
-      return { to: [C.admin_id], title: `${K[r.kind] || 'Segnalazione'} da ${u?.name || 'un utente'}${r.role === 'pro' ? ' (coach)' : ''}`, body: cut(r.title + (r.body ? ': ' + r.body : '')), url: '/#idee', tag: 'fb-' + r.id }; }
-    return { to: [r.user_id], title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: cut(r.reply || r.title), url: '/#idee', tag: 'fb-' + r.id };
+      return { to: [C.admin_id], cat: 'sistema', type: 'feedback', title: `Nuova segnalazione da ${first(u?.name) || 'un utente'}`, body: 'Apri la sezione Idee per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
+    return { to: [r.user_id], cat: 'sistema', type: 'feedback', title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: 'Apri la sezione Idee per i dettagli.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':' + r.status };
   }
   if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
     const fromAdmin = r.sender === C.admin_id, to = fromAdmin ? f.user_id : C.admin_id; if (!to || to === r.sender) return null;
-    const u = fromAdmin ? null : await prof(r.sender);
-    return { to: [to], title: fromAdmin ? `Davide ti ha risposto: ${cut(f.title, 60)}` : `${u?.name || 'Un utente'} su: ${cut(f.title, 60)}`, body: cut(r.body || ((r.files || []).length ? 'Ha inviato un allegato' : '')), url: '/#idee', tag: 'fb-' + f.id };
+    return { to: [to], cat: 'sistema', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
   }
-  if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], title: `Il coach ti ha dato +${r.pts} punti`, body: cut(String(r.ref || '').split('|')[1] || ''), url: '/#mappa', tag: 'pt-' + r.id };
+  if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], cat: 'sistema', type: 'points', title: `Il coach ti ha dato +${r.pts} punti`, body: 'Li trovi sulla tua mappa.', url: '/#mappa', tag: 'pt-' + r.id, ref: 'pt:' + r.id };
   return null;
 }
 
@@ -86,20 +126,41 @@ async function fcmToken(sa: any) {
   const j = await r.json(); fcmTok = { t: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 }; return fcmTok.t;
 }
 
-async function send(m: Msg) {
-  const C = await cfg(); const out = { web: 0, fcm: 0, gone: 0, err: [] as string[] };
+// invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
+async function deliver(m: Msg) {
+  const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
   if (C.vapid_public && C.vapid_private) webpush.setVapidDetails(C.vapid_subject || 'mailto:noreply@example.com', C.vapid_public, C.vapid_private);
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return out;
   const { data: ps } = await sb.from('profiles').select('id,prefs').in('id', to);
-  const on = (ps || []).filter((p: any) => !p.prefs || p.prefs.push !== false).map((p: any) => p.id); if (!on.length) return out;
+  const on = (ps || []).filter((p: any) => {
+    const pr = p.prefs || {}; if (pr.push === false) return false;
+    const cats = pr.pushCats || {}; return cats[m.cat] !== false;
+  }).map((p: any) => p.id); if (!on.length) return out;
   const { data: subs } = await sb.from('push_subs').select('*').in('user_id', on); if (!subs || !subs.length) return out;
   const badge: Record<string, number> = {};
   for (const u of new Set(subs.map((s: any) => s.user_id))) {
-    const { data: st } = await sb.from('push_state').select('unread').eq('user_id', u).maybeSingle(); const n = ((st && st.unread) || 0) + 1;
-    await sb.from('push_state').upsert({ user_id: u, unread: n, updated_at: new Date().toISOString() }); badge[u as string] = n;
+    const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', u).is('read_at', null);
+    const n = count || 0; badge[u as string] = n;
+    await sb.from('push_state').upsert({ user_id: u, unread: n, updated_at: new Date().toISOString() });
   }
   const sa = C.fcm_sa ? JSON.parse(C.fcm_sa) : null;
-  await Promise.all(subs.map(async (s: any) => {
+  const expoSubs = subs.filter((s: any) => s.kind === 'expo');
+  if (expoSubs.length) { // Expo Push API: un'unica chiamata per tutti i token Expo
+    try {
+      const msgs = expoSubs.map((s: any) => ({ to: s.endpoint, title: m.title, body: m.body, sound: 'default', badge: badge[s.user_id] || 1, channelId: 'default', data: { url: m.url } }));
+      const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) });
+      const j = await r.json().catch(() => ({}));
+      const tickets = Array.isArray(j.data) ? j.data : [];
+      for (let i = 0; i < tickets.length; i++) {
+        const tk = tickets[i];
+        if (tk && tk.status === 'ok') out.expo++;
+        else if (tk && tk.details && tk.details.error === 'DeviceNotRegistered') { await sb.from('push_subs').delete().eq('id', expoSubs[i].id); out.gone++; }
+        else if (tk) out.err.push('expo ' + (tk.details?.error || tk.message || 'errore'));
+      }
+      if (!r.ok && !tickets.length) out.err.push('expo http ' + r.status);
+    } catch (e: any) { out.err.push('expo ' + String(e?.message || e).slice(0, 120)); }
+  }
+  await Promise.all(subs.filter((s: any) => s.kind !== 'expo').map(async (s: any) => {
     const payload = { title: m.title, body: m.body, url: m.url, tag: m.tag, badge: badge[s.user_id] || 1 };
     try {
       if (s.kind === 'web') { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 86400, urgency: 'high' }); out.web++; }
@@ -116,6 +177,18 @@ async function send(m: Msg) {
   return out;
 }
 
+// crea le righe nel centro notifiche (una per destinatario, anti-doppioni su ref) e poi invia le push
+async function notify(m: Msg) {
+  const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[], saved: 0 };
+  const rows = to.map(u => ({ user_id: u, category: m.cat, type: m.type, title: m.title, body: m.body, url: m.url, ref: m.ref }));
+  const { data: ins, error } = await sb.from('notifications').upsert(rows, { onConflict: 'user_id,ref', ignoreDuplicates: true }).select('user_id');
+  const saved = (ins || []).map((x: any) => x.user_id);
+  if (error) { /* centro non disponibile (SQL non ancora eseguito): la push parte comunque */ const d = await deliver(m); return { ...d, saved: 0, center: error.message.slice(0, 120) }; }
+  if (!saved.length) return { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[], saved: 0, skip: 'già presente nel centro' };
+  const d = await deliver({ ...m, to: saved });
+  return { ...d, saved: saved.length };
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
@@ -127,7 +200,9 @@ Deno.serve(async req => {
     if (req.method === 'GET') { // diagnosi: configurazione presente, nessun dato personale
       const C = await cfg(); const { count } = await sb.from('push_subs').select('id', { count: 'exact', head: true });
       const { count: fc } = await sb.from('push_subs').select('id', { count: 'exact', head: true }).eq('kind', 'fcm');
-      return J({ ok: true, vapid: !!(C.vapid_public && C.vapid_private), fcm: !!C.fcm_sa, gs: !!C.fcm_gs, admin: !!C.admin_id, subs: count || 0, fcm_subs: fc || 0 });
+      const { count: ec } = await sb.from('push_subs').select('id', { count: 'exact', head: true }).eq('kind', 'expo');
+      const { count: nc } = await sb.from('notifications').select('id', { count: 'exact', head: true });
+      return J({ ok: true, vapid: !!(C.vapid_public && C.vapid_private), fcm: !!C.fcm_sa, gs: !!C.fcm_gs, admin: !!C.admin_id, subs: count || 0, fcm_subs: fc || 0, expo_subs: ec || 0, center: nc != null });
     }
     const b = await req.json().catch(() => ({}));
     if (b.setup) { // collegamento Firebase dall'app: solo l'account amministratore (push_cfg.admin_id)
@@ -146,19 +221,34 @@ Deno.serve(async req => {
       const { error } = await sb.from('push_cfg').upsert(rows, { onConflict: 'k' }); if (error) return J({ ok: false, error: error.message }, 500);
       CFG = null; const N = await cfg(); return J({ ok: true, fcm: !!N.fcm_sa, gs: !!N.fcm_gs });
     }
-    if (b.test && typeof b.test === 'string') { // prova: invia una notifica a chi l'ha chiesta, solo se ha un token valido
+    if (b.test && typeof b.test === 'string') { // prova: notifica a chi l'ha chiesta (centro + push), solo con token valido
       const tok = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); const { data } = await sb.auth.getUser(tok);
       if (!data?.user || data.user.id !== b.test) return J({ ok: false, error: 'non autorizzato' }, 401);
-      return J({ ok: true, sent: await send({ to: [b.test], title: 'Notifiche attive', body: 'Da ora ricevi qui gli avvisi di Davide Coach.', url: '/#oggi', tag: 'test' }) });
+      return J({ ok: true, sent: await notify({ to: [b.test], cat: 'sistema', type: 'test', title: 'Notifiche attive', body: 'Da ora ricevi qui gli avvisi di Davide Coach.', url: '/#oggi', tag: 'test', ref: 'test:' + Date.now() }) });
     }
-    const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id;
-    if (!t || id == null) return J({ ok: false, error: 'evento vuoto' }, 400);
-    if (!['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs'].includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
-    const { data: row } = await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
+    const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
+    if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','meal_plans','supp_plans','exercise_notes','notifications'];
+    if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
+    if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
+      const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();
+      if (!row) return J({ ok: false, error: 'riga assente' });
+      const { error: dup } = await sb.from('push_log').insert({ k: 'notif:' + id }); if (dup) return J({ ok: true, skip: 'già inviata' });
+      return J({ ok: true, sent: await deliver({ to: [row.user_id], cat: row.category, type: row.type, title: row.title, body: row.body, url: row.url, tag: 'n-' + row.id, ref: row.ref || '' }) });
+    }
+    const byClient = t === 'meal_plans' || t === 'supp_plans'; // PK = client_id
+    const { data: row } = byClient
+      ? await sb.from(t).select('*').eq('client_id', cid || id).maybeSingle()
+      : await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
-    const key = `${t}:${id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}`;
+    const key = `${t}:${byClient ? row.client_id : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || ''}`;
     const { error: dup } = await sb.from('push_log').insert({ k: key }); if (dup) return J({ ok: true, skip: 'già inviata' });
+    if (byClient && op === 'UPDATE') { // il coach può salvare più volte di fila: una sola notifica ogni 15 minuti
+      const since = new Date(Date.now() - 15 * 60e3).toISOString();
+      const { data: recent } = await sb.from('notifications').select('id').eq('user_id', row.client_id).eq('type', t === 'meal_plans' ? 'meal_plan' : 'supp_plan').gte('created_at', since).limit(1);
+      if (recent && recent.length) return J({ ok: true, skip: 'aggiornamento ravvicinato' });
+    }
     const m = await plan(t, op, row); if (!m) return J({ ok: true, skip: 'nessun destinatario' });
-    return J({ ok: true, sent: await send(m) });
+    return J({ ok: true, sent: await notify(m) });
   } catch (e: any) { return J({ ok: false, error: String(e?.message || e).slice(0, 200) }, 500); }
 });

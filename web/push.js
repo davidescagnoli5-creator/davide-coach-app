@@ -13,6 +13,8 @@
   const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const wantOn = () => { const p = (dc().prof || {}).prefs || {}; return p.push === true; };
+  const CATS = [['piani', 'Piani e progressioni'], ['checkin', 'Check-in, questionari e feedback'], ['messaggi', 'Messaggi e risposte del coach'], ['promemoria', 'Promemoria e scadenze'], ['community', 'Community e bacheca']];
+  const cats = () => ((dc().prof || {}).prefs || {}).pushCats || {};
   const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
   const k64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -27,7 +29,13 @@
 .pshSw input{width:22px;height:22px;accent-color:var(--blu)}
 .pshT{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--blk);color:#fff;padding:10px 14px;border-radius:12px;z-index:70;font-size:14px;max-width:90vw}
 .pshAsk{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--bg);border:1.5px solid var(--line);box-shadow:0 8px 30px rgba(11,13,18,.18);border-radius:14px;padding:10px 12px;z-index:55;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:94vw;font-size:14px}
-.pshAsk span{flex:1 1 180px;font-weight:600}.pshAsk .btn{padding:7px 12px}.pshAsk .ghost{background:var(--ice);color:var(--ink)}`;
+.pshAsk span{flex:1 1 180px;font-weight:600}.pshAsk .btn{padding:7px 12px}.pshAsk .ghost{background:var(--ice);color:var(--ink)}
+.pshCats{display:grid;gap:8px}.pshCats .pshSw{font-weight:500;padding:9px 12px}
+.pshList{display:grid;gap:8px;max-height:46vh;overflow:auto}
+.pshIt{text-align:left;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);cursor:pointer;display:grid;gap:2px;width:100%}
+.pshIt.unread{border-color:var(--blu);background:var(--ice)}.pshIt b{font-size:14px}.pshIt span{color:var(--mut);font-size:13px}.pshIt small{color:var(--mut);font-size:12px}
+.pshBd{position:absolute;top:-4px;right:-4px;background:#d33;color:#fff;border-radius:999px;font-size:11px;font-weight:700;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+[data-push]{position:relative}`;
   document.head.appendChild(css);
 
   let reg = null;
@@ -44,11 +52,44 @@
     const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
     prof.prefs = prefs; return true;
   }
+  async function setCat(k, v) {
+    const { sb, me, prof } = dc(); if (!sb || !me) return false;
+    const pushCats = Object.assign({}, cats(), { [k]: v });
+    const prefs = Object.assign({}, prof.prefs || {}, { pushCats });
+    const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
+    prof.prefs = prefs; return true;
+  }
+
+  /* ---------- centro notifiche ---------- */
+  let unread = 0;
+  function paintBadge() {
+    document.querySelectorAll('[data-push]').forEach(b => {
+      let bd = b.querySelector('.pshBd');
+      if (unread > 0) { if (!bd) { bd = document.createElement('span'); bd.className = 'pshBd'; b.appendChild(bd); } bd.textContent = unread > 99 ? '99+' : unread; }
+      else if (bd) bd.remove();
+    });
+  }
+  async function refreshUnread() {
+    const { sb, me } = dc(); if (!sb || !me) return;
+    const { count, error } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', me.id).is('read_at', null);
+    if (!error) { unread = count || 0; paintBadge(); }
+  }
+  async function listNotifs() {
+    const { sb, me } = dc(); if (!sb || !me) return [];
+    const { data, error } = await sb.from('notifications').select('id,category,title,body,url,read_at,created_at').eq('user_id', me.id).order('created_at', { ascending: false }).limit(30);
+    return error ? [] : (data || []);
+  }
+  async function markRead(ids) {
+    const { sb } = dc(); if (!sb) return;
+    await sb.rpc('notifications_read', { ids: ids && ids.length ? ids : null }).then(() => {}, () => {});
+    refreshUnread();
+  }
+  const when = ts => { try { return new Date(ts).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
 
   // salva l'iscrizione di questo dispositivo; se l'indirizzo era di un altro account sullo stesso browser, ne crea uno nuovo
   async function saveSub(sub) {
     const { sb, me } = dc(); const j = sub.toJSON();
-    const row = { user_id: me.id, kind: 'web', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 180) };
+    const row = { user_id: me.id, kind: 'web', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 180), platform: 'web', last_seen_at: new Date().toISOString() };
     let r = await sb.from('push_subs').upsert(row, { onConflict: 'endpoint' });
     if (r.error) {
       await sub.unsubscribe().catch(() => {});
@@ -79,12 +120,24 @@
     const { sb, me } = dc(); if (!m) return;
     if (m.error) { if (nativeWait) nativeWait.rej(new Error(m.error)); nativeWait = null; return; }
     if (m.token && sb && me) {
-      const r = await sb.from('push_subs').upsert({ user_id: me.id, kind: m.kind || 'fcm', endpoint: m.token, ua: 'android-app' }, { onConflict: 'endpoint' });
+      const r = await sb.from('push_subs').upsert({ user_id: me.id, kind: m.kind || 'expo', endpoint: m.token, ua: m.ua || 'app', platform: m.platform || '', last_seen_at: new Date().toISOString() }, { onConflict: 'endpoint' });
       if (nativeWait) { r.error ? nativeWait.rej(new Error(r.error.message)) : nativeWait.res(true); nativeWait = null; }
     }
   };
   const subscribeNative = () => new Promise((res, rej) => { nativeWait = { res, rej }; window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'push-on' })); setTimeout(() => { if (nativeWait) { nativeWait.rej(new Error('nessuna risposta dal telefono')); nativeWait = null; } }, 20000); });
-  async function unsubscribeNative() { const { sb, me } = dc(); window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'push-off' })); if (sb && me) await sb.from('push_subs').delete().eq('user_id', me.id).eq('ua', 'android-app'); }
+  async function unsubscribeNative() { const { sb, me } = dc(); window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'push-off' })); if (sb && me) await sb.from('push_subs').delete().eq('user_id', me.id).in('kind', ['fcm', 'expo']); }
+  // al logout l'iscrizione di QUESTO dispositivo viene rimossa (il token è un dato personale)
+  let detachDone = false;
+  async function detach() {
+    if (detachDone) return; detachDone = true;
+    try { nativePush() ? await unsubscribeNative() : await unsubscribeWeb(); } catch (e) {}
+  }
+  function hookSignOut() {
+    const { sb } = dc(); if (!sb || !sb.auth || sb.auth.__pshHook) return;
+    const orig = sb.auth.signOut.bind(sb.auth);
+    sb.auth.signOut = async (...a) => { await detach(); return orig(...a); };
+    sb.auth.__pshHook = true;
+  }
 
   async function enable() {
     if (nativePush()) await subscribeNative(); else await subscribeWeb();
@@ -99,7 +152,8 @@
     const { sb, me } = dc(); const { data } = await sb.auth.getSession(); const tok = data && data.session && data.session.access_token;
     const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ test: me.id }) }).then(x => x.json()).catch(e => ({ ok: false, error: e.message }));
     if (!r.ok) return 'Prova non riuscita: ' + (r.error || 'errore');
-    const s = r.sent || {}; return s.ok ? 'Notifica di prova inviata: dovrebbe arrivare tra pochi secondi.' : 'Nessun dispositivo iscritto ha ricevuto la prova' + (s.err && s.err.length ? ': ' + s.err[0] : '.');
+    const s = r.sent || {}; const got = (s.web || 0) + (s.fcm || 0) + (s.expo || 0);
+    return got ? 'Notifica di prova inviata: dovrebbe arrivare tra pochi secondi.' : 'Nessun dispositivo iscritto ha ricevuto la prova' + (s.err && s.err.length ? ': ' + s.err[0] : '.');
   }
 
   function clearBadge() {
@@ -131,10 +185,16 @@
     const o = document.createElement('div'); o.className = 'pshO';
     const paint = async (msg) => {
       const st = await status();
+      const notifs = await listNotifs();
+      const cc = cats();
       o.innerHTML = `<div class="bx" role="dialog" aria-label="Notifiche"><b>Notifiche</b>
-        ${st.can ? `<p>Ricevi un avviso anche ad app chiusa per messaggi, schede, questionari, mappa, community e bacheca. Il numero sull'icona dell'app conta quelle non ancora viste.</p>
+        ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
+          ${notifs.some(n => !n.read_at) ? '<button type="button" class="btn ghost" id="pshAllRead">Segna tutte come lette</button>' : ''}`
+        : '<p>Nessuna notifica per ora. Qui trovi piani, risposte del coach, check-in e promemoria.</p>'}
+        ${st.can ? `<p>Ricevi un avviso anche ad app chiusa. Il numero sull'icona dell'app conta quelle non ancora viste. Nei testi push non ci sono dettagli sanitari: i contenuti si leggono solo in app.</p>
           <label class="pshSw"><input type="checkbox" id="pshOn" ${st.on ? 'checked' : ''}><span>${st.on ? 'Attive su questo dispositivo' : 'Disattivate'}</span></label>
-          ${st.on ? '<button type="button" class="btn ghost" id="pshTest">Manda una notifica di prova</button>' : ''}`
+          ${st.on ? `<div class="pshCats">${CATS.map(([k, lbl]) => `<label class="pshSw"><input type="checkbox" data-cat="${k}" ${cc[k] !== false ? 'checked' : ''}><span>${lbl}</span></label>`).join('')}</div>
+          <button type="button" class="btn ghost" id="pshTest">Manda una notifica di prova</button>` : ''}`
         : `<p>${esc(WHY[st.why] || '')}</p>`}
         ${isPro() ? `<details class="pshFb"${fbOpen ? ' open' : ''}><summary>App Android: collega Firebase</summary><p id="pshFbSt">Controllo…</p>
           <label class="btn ghost pshUp">Carica i due file di Firebase<input type="file" id="pshFile" accept=".json,application/json" multiple hidden></label></details>` : ''}
@@ -146,6 +206,12 @@
         try { if (on.checked) { await enable(); await paint('Notifiche attivate.'); } else { await disable(); await paint('Notifiche disattivate su tutti i tuoi dispositivi.'); } }
         catch (e) { await paint(/bloccate/.test(e.message) ? WHY.denied : 'Non attivate: ' + e.message); }
       };
+      o.querySelectorAll('[data-cat]').forEach(cb => cb.onchange = async () => { cb.disabled = true; await setCat(cb.dataset.cat, cb.checked); cb.disabled = false; });
+      o.querySelectorAll('[data-nid]').forEach(b => b.onclick = async () => {
+        await markRead([+b.dataset.nid]); o.remove();
+        const h = (b.dataset.url || '').split('#')[1]; if (h) location.hash = '#' + h;
+      });
+      const ar = o.querySelector('#pshAllRead'); if (ar) ar.onclick = async () => { await markRead(null); await paint('Tutte segnate come lette.'); };
       const t = o.querySelector('#pshTest'); if (t) t.onclick = async () => { t.disabled = true; t.textContent = 'Invio…'; await paint(await test()); };
       o.querySelector('#pshX').onclick = () => o.remove();
       const fst = o.querySelector('#pshFbSt');
@@ -187,7 +253,8 @@
 
   // all'accesso: se attive, rinnova l'iscrizione di questo dispositivo (il browser può cambiarla) e azzera il numero
   async function onAuth() {
-    addBtns(); const { me } = dc(); if (!me) return;
+    hookSignOut(); addBtns(); const { me } = dc(); if (!me) return;
+    refreshUnread();
     if (wantOn()) {
       if (nativePush()) subscribeNative().catch(() => {});
       else if (webOk() && Notification.permission === 'granted') subscribeWeb().catch(() => {});
@@ -201,9 +268,10 @@
     navigator.serviceWorker.addEventListener('message', e => {
       const m = e.data || {};
       if (m.t === 'go' && m.url) { const u = new URL(m.url); if (u.hash && u.hash !== location.hash) location.hash = u.hash; clearBadge(); }
+      if (m.t === 'push') refreshUnread();
       if (m.t === 'resub' && wantOn()) subscribeWeb().catch(() => {});
     });
     if (!native() && (wantOn() || ('Notification' in window && Notification.permission === 'granted'))) swReg();
   }
-  window.DCPUSH = { open: openPanel, firebase: () => { fbOpen = true; return openPanel(); }, fnUrl: FN, status, enable, disable, test, clearBadge };
+  window.DCPUSH = { open: openPanel, firebase: () => { fbOpen = true; return openPanel(); }, fnUrl: FN, status, enable, disable, test, clearBadge, refreshUnread, detach };
 })();
