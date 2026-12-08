@@ -81,7 +81,7 @@
     ]);
     return {
       nome: 'il cliente (nome non inviato)',
-      dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); delete i.telefono; delete i.citta; if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
+      dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); ['telefono', 'citta', 'email', 'nome', 'cognome', 'indirizzo', 'cp_id', 'codice_fiscale'].forEach(k => delete i[k]); /* GDPR: niente identificativi all'AI */ if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
       anamnesi_e_questionari: ((fa && fa.data) || []).map(f => ({ titolo: f.title, data: f.done_at, risposte: (f.questions || []).map(x => ({ domanda: x.q, risposta: (f.answers || {})[x.id] ?? null })) })),
       piano_alimentare_attuale: mp.data ? mpSum(mp.data.plan) : null,
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
@@ -108,7 +108,7 @@
       const client = await clientData(cur);
       const prev = kind !== 'auto' ? M.prev[kind] : (M.prev.last || null);
       const { data } = await sb.auth.getSession();
-      const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind, request: req, client, library: EX, prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })) }) });
+      const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind, client_id: cur, request: req, client, library: EX, prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })) }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
       M.hist.push(req);

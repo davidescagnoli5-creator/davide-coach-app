@@ -51,7 +51,8 @@
         const p = o.querySelector('#mvTpP').value.trim(), m = o.querySelector('#mvTpM'); if (!p) { m.textContent = 'Descrivi lo stile che vuoi.'; return; }
         e.target.disabled = true; m.textContent = 'Creo il tema…';
         try {
-          const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'maptheme', prompt: p }) });
+          let au = {}; try { const D = window.DC; if (D && D.sb) { const { data } = await D.sb.auth.getSession(); if (data.session) au = { authorization: 'Bearer ' + data.session.access_token }; } } catch (x) {}
+          const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', ...au }, body: JSON.stringify({ mode: 'maptheme', prompt: p }) });
           const j = await r.json().catch(() => ({})); if (!r.ok || !hx(j.done)) throw new Error(j.error || 'risposta non valida');
           const t = Object.assign({}, MAPTH.ice, { key: 'ai', n: String(j.name || p).slice(0, 40) });
           ['fog', 'g1', 'g2', 'road', 'done', 'now', 'fut', 'gate', 'glow', 'sign', 'signT', 'ink', 'paper', 'sun'].forEach(k => { if (hx(j[k])) t[k] = hx(j[k]); });

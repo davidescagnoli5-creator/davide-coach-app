@@ -25,6 +25,7 @@
     closeSheet();
     try { await dc.sb.auth.signOut(); } catch (e) {}
     try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|myPlan|coachCode)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    try { if (window.PRIVACY) await window.PRIVACY.clearLocal(); } catch (e) {} // GDPR: niente dati di salute lasciati sul dispositivo
     location.hash = '#messaggi';
   }
   function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi'; location.href = u.toString(); }

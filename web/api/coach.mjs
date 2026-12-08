@@ -2,7 +2,7 @@
 // mode "reply": legge la conversazione cliente-coach (vocali già trascritti) e propone una risposta al coach.
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
-import { tokenOf, userOf, body } from './_sb.mjs';
+import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 
@@ -23,6 +23,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const user = await userOf(tokenOf(req));
   const b = await body(req);
+  if (!(await planOk(tokenOf(req)))) return res.status(403).json({ error: NO_PLAN }); // AI solo nei piani a pagamento (e per l'admin)
   if (b.mode === 'palette') { // palette colori dell'app da una descrizione
     const p = String(b.prompt || '').slice(0, 200);
     try {
@@ -46,10 +47,14 @@ export default async function handler(req, res) {
   if (b.aiPreview && C && C.role === 'pro') voice = aiText(b.aiPreview, C.name) || voice; // prova dall'editor "La mia AI"
   if (b.mode === 'reply') {
     if (!user) return res.status(401).json({ error: 'accesso richiesto' });
+    // GDPR: la chat del cliente va all'AI solo se lui ha dato il consenso; il nome non si invia
+    if (!b.client_id || !(await aiAllowed(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
     const conv = (Array.isArray(b.conv) ? b.conv : []).slice(-30).map(m => `${m.from === 'coach' ? 'COACH' : 'CLIENTE'}: ${String(m.text || '').slice(0, 2000)}`).join('\n');
-    system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente ${b.client || ''} (i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
+    system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente (chiamalo {NOME} se serve il nome; i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
     messages = [{ role: 'user', content: `Chat:\n${conv || '(vuota)'}\n\nScrivi la risposta del coach.` }];
   } else {
+    // GDPR: un cliente collegato usa l'AI solo con il consenso; la vista dimostrativa (senza account) non ha dati reali
+    if (user && C && C.role === 'client' && !(await aiAllowed(tokenOf(req)))) return res.status(403).json({ error: NO_AI_ME });
     system = `${voice}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 3000)}`;
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
@@ -64,7 +69,7 @@ export default async function handler(req, res) {
   }
   let last = null;
   for (const model of MODELS) {
-    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600 }); if (r.text) return res.json({ text: r.text.trim(), model }); }
+    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) return res.json({ text: r.text.trim(), model }); }
     catch (e) { last = e; }
   }
   res.status(502).json({ error: 'AI non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });
