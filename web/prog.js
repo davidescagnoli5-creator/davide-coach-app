@@ -289,7 +289,7 @@
       const L = (LIB || []).filter(p => p.kind === kind), PR = PRESETS[kind] || [];
       const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
       const it = (k, n, d, tag) => `<button type="button" class="tr-it" data-pq="${k}" data-s="${esc((n + ' ' + d).toLowerCase())}"><span class="tr-ic">📈</span><span class="grow"><b>${esc(n)}</b><small>${esc(d)}</small></span>${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
-      o.innerHTML = `<div class="tr-bx"><h2>${esc(title || 'Inserisci una progressione')}</h2><input id="pkQ" placeholder="Cerca, es. reverse" style="margin-bottom:10px;width:100%;box-sizing:border-box">
+      o.innerHTML = `<div class="tr-bx"><h2>${esc(title || 'Inserisci una progressione')}</h2><input id="pkQ" type="text" placeholder="Cerca, es. reverse" style="margin-bottom:10px;width:100%;box-sizing:border-box;min-height:46px">
         <div class="tr-list" id="pkL">${L.map(p => it('s' + p.id, p.name, describe(kind, p.rule))).join('')}${PR.filter(x => !L.some(p => p.name === x.name)).map((x, i) => it('p' + PR.indexOf(x), x.name, describe(kind, x.rule), 'pronta')).join('')}</div>
         <div class="tr-ft"><button type="button" class="chip" data-new>+ Crea una progressione nuova</button><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button></div></div>`;
       o.querySelector('#pkQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); o.querySelectorAll('[data-pq]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; }); };

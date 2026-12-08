@@ -19,13 +19,13 @@ st.textContent = `
 #tr .tr-b{background:#e53935;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px}
 #tr .tr-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 #tr .tr-top .grow{flex:1}
-#tr .tr-list,.tr-ov .tr-list{display:grid;gap:10px}
-#tr .tr-it,.tr-ov .tr-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
-#tr .tr-it:hover,.tr-ov .tr-it:hover{border-color:var(--blu)}
-#tr .tr-it .grow,.tr-ov .tr-it .grow{flex:1;min-width:0}
-#tr .tr-it small,.tr-ov .tr-it small{display:block;color:var(--mut);font-size:13px}
-#tr .tr-ic,.tr-ov .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
-#tr .tr-new,.tr-ov .tr-new{border-left:4px solid var(--blu)}
+#tr .tr-list{display:grid;gap:10px}
+#tr .tr-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
+#tr .tr-it:hover{border-color:var(--blu)}
+#tr .tr-it .grow{flex:1;min-width:0}
+#tr .tr-it small{display:block;color:var(--mut);font-size:13px}
+#tr .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
+#tr .tr-new{border-left:4px solid var(--blu)}
 #tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg)}
 #tr .tr-ex h3{margin:0 0 2px;font-size:18px}
 #tr .tr-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0 16px}
@@ -114,6 +114,8 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-wkb{display:inline-block;background:var(--ice);color:var(--blu);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:6px}
 @media(max-width:640px){.tr-bx .tr-it2{grid-template-columns:repeat(3,1fr)}.tr-bx .tr-2{grid-template-columns:1fr}}
 `;
+// le finestre (.tr-ov) stanno fuori da #tr: stessi stili, così elenchi e voci non si accavallano
+st.textContent = st.textContent.replace(/([^{}]+)\{/g, (m, sel) => sel.includes('#tr ') && !sel.trim().startsWith('@') ? sel.split(',').flatMap(x => { const t = x.trim(); return t.startsWith('#tr ') ? [t, '.tr-ov ' + t.slice(4)] : [t]; }).join(',') + '{' : m);
 document.head.appendChild(st);
 
 let D = null, me = null, prof = null, sb = null;
