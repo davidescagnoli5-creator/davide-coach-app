@@ -66,11 +66,11 @@
 
   /* ---- alimentazione ---- */
   const kc = m => Math.round((+m.p || 0) * 4 + (+m.c || 0) * 4 + (+m.f || 0) * 9);
-  // progressione pasto per pasto: rule.per_meal [{n, kcal (a settimana), every, c, p (% della variazione), foods}], rule.ov {"settimana|pasto": kcal in più rispetto alla base}
+  // progressione pasto per pasto: rule.per_meal [{n, kcal (incremento a settimana, si somma: settimana 1 = 1×, settimana 2 = 2×, ...), every, c, p (% della variazione), foods}], rule.ov {"settimana|pasto": kcal in più rispetto alla base SOLO in quella settimana (ritocco manuale, sostituisce l'incremento automatico)}
   const mKey = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  function pmDelta(rule, w, k) { // kcal in più per ogni pasto alla settimana w (1-based) con k settimane di progressione già fatte
+  function pmDelta(rule, w, k) { // kcal in più per ogni pasto alla settimana w (1-based) con k settimane di progressione già fatte: il primo incremento vale già in settimana 1 e poi si accumula
     return (rule.per_meal || []).map(x => { const o = (rule.ov || {})[w + '|' + mKey(x.n)]; const ev = Math.max(1, +x.every || 1);
-      const d = o != null && o !== '' ? +o : (+x.kcal || 0) * Math.floor(k / ev); const pc = Math.max(0, Math.min(100, x.p == null || x.p === '' ? 0 : +x.p)), cc = Math.max(0, Math.min(100 - pc, x.c == null || x.c === '' ? 70 : +x.c));
+      const d = o != null && o !== '' ? +o : (+x.kcal || 0) * (Math.floor(k / ev) + 1); const pc = Math.max(0, Math.min(100, x.p == null || x.p === '' ? 0 : +x.p)), cc = Math.max(0, Math.min(100 - pc, x.c == null || x.c === '' ? 70 : +x.c));
       return { n: x.n, d: Math.round(d), dp: Math.round(d * pc / 100 / 4), dc: Math.round(d * cc / 100 / 4), df: Math.round(d * (100 - pc - cc) / 100 / 9), foods: x.foods || '' }; });
   }
   function applyMeal(base, rule, W) {
@@ -81,8 +81,12 @@
         let tot = pm.reduce((a, x) => a + x.d, 0); const K0 = kc(base);
         if (rule.max_kcal && K0 + tot > +rule.max_kcal && tot > 0) { const r = Math.max(0, (+rule.max_kcal - K0) / tot); pm = pm.map(x => ({ ...x, d: Math.round(x.d * r), dp: Math.round(x.dp * r), dc: Math.round(x.dc * r), df: Math.round(x.df * r) })); }
         if (rule.min_kcal && K0 + tot < +rule.min_kcal && tot < 0) { const r = Math.max(0, (K0 - +rule.min_kcal) / -tot); pm = pm.map(x => ({ ...x, d: Math.round(x.d * r), dp: Math.round(x.dp * r), dc: Math.round(x.dc * r), df: Math.round(x.df * r) })); }
-        const p = Math.max(0, Math.round((+base.p || 0) + pm.reduce((a, x) => a + x.dp, 0))), c = Math.max(0, Math.round((+base.c || 0) + pm.reduce((a, x) => a + x.dc, 0))), f = Math.max(0, Math.round((+base.f || 0) + pm.reduce((a, x) => a + x.df, 0)));
-        out.push({ p, c, f, kcal: p * 4 + c * 4 + f * 9, brk, pm: pm.filter(x => x.d) }); }
+        const p = Math.max(0, Math.round((+base.p || 0) + pm.reduce((a, x) => a + x.dp, 0))); let c = Math.max(0, Math.round((+base.c || 0) + pm.reduce((a, x) => a + x.dc, 0))); const f = Math.max(0, Math.round((+base.f || 0) + pm.reduce((a, x) => a + x.df, 0)));
+        // rifinitura tetti: l'arrotondamento in grammi può sforare di pochi kcal, si corregge sui carboidrati del pasto con l'incremento maggiore
+        let K = p * 4 + c * 4 + f * 9; const big = pm.reduce((a, x, i) => Math.abs(x.dc) > Math.abs((pm[a] || {}).dc || 0) ? i : a, -1);
+        if (rule.max_kcal && K > +rule.max_kcal) { const cut = Math.min(c, Math.ceil((K - +rule.max_kcal) / 4)); c -= cut; if (big >= 0) { const mc = Math.min(cut, Math.max(0, pm[big].dc)); pm[big] = { ...pm[big], dc: pm[big].dc - mc, d: pm[big].d - mc * 4 }; } K = p * 4 + c * 4 + f * 9; }
+        if (rule.min_kcal && K < +rule.min_kcal) { const add = Math.ceil((+rule.min_kcal - K) / 4); c += add; if (big >= 0) pm[big] = { ...pm[big], dc: pm[big].dc + add, d: pm[big].d + add * 4 }; K = p * 4 + c * 4 + f * 9; }
+        out.push({ p, c, f, kcal: K, brk, pm: pm.filter(x => x.d) }); }
       return out;
     }
     const K0 = kc(base), be = +rule.break_every || 0, out = [];
@@ -225,7 +229,7 @@
     r = r || {};
     if (kind === 'exercise' && Array.isArray(r.table) && r.table.length) return r.table.map(t => `sett. ${t.w}: ${t.sets}×${t.reps}${t.note ? ' (' + t.note + ')' : ''}`).join(' → ');
     if (kind === 'exercise') return [r.load_step ? `carico ${r.load_step > 0 ? '+' : ''}${r.load_step}${r.load_unit === '%' ? '%' : ' kg'}/sett.` : '', r.reps_wave ? `ripetizioni ${r.reps_wave}` : '', r.sets_add ? `+${r.sets_add} serie ogni ${r.sets_every} sett.${r.sets_max ? ' (max ' + r.sets_max + ')' : ''}` : '', r.rpe_from ? `RPE ${r.rpe_from}→${r.rpe_to || r.rpe_from}` : '', r.deload_every ? `scarico ogni ${r.deload_every}` : ''].filter(Boolean).join(' · ');
-    if (kind === 'meal' && r.mode === 'meals') { const L = (r.per_meal || []).filter(x => +x.kcal); return L.length ? `pasto per pasto: ${L.map(x => `${x.n} ${+x.kcal > 0 ? '+' : ''}${x.kcal} kcal${+x.every > 1 ? ' ogni ' + x.every + ' sett.' : ''}${x.foods ? ' (' + x.foods + ')' : ''}`).join(', ')} · totale ${L.reduce((a, x) => a + (+x.kcal || 0) / Math.max(1, +x.every || 1), 0) > 0 ? '+' : ''}${Math.round(L.reduce((a, x) => a + (+x.kcal || 0) / Math.max(1, +x.every || 1), 0))} kcal/sett.${Object.keys(r.ov || {}).length ? ' · ' + Object.keys(r.ov).length + ' ritocchi a mano' : ''}${r.max_kcal ? ' · max ' + r.max_kcal : ''}${r.break_every ? ' · pausa ogni ' + r.break_every : ''}` : 'pasto per pasto: scegli gli incrementi'; }
+    if (kind === 'meal' && r.mode === 'meals') { const L = (r.per_meal || []).filter(x => +x.kcal); return L.length ? `pasto per pasto: ${L.map(x => `${x.n} ${+x.kcal > 0 ? '+' : ''}${x.kcal} kcal${+x.every > 1 ? ' ogni ' + x.every + ' sett.' : ''}${x.foods ? ' (' + x.foods + ')' : ''}`).join(', ')} · totale ${L.reduce((a, x) => a + (+x.kcal || 0) / Math.max(1, +x.every || 1), 0) > 0 ? '+' : ''}${Math.round(L.reduce((a, x) => a + (+x.kcal || 0) / Math.max(1, +x.every || 1), 0))} kcal/sett.${Object.keys(r.ov || {}).length ? ' · ' + Object.keys(r.ov).length + ' ritocchi a mano' : ''}${r.max_kcal ? ' · max ' + r.max_kcal : ''}${r.break_every ? ' · pausa ogni ' + r.break_every : ''}` : Object.keys(r.ov || {}).length ? 'pasto per pasto: solo ritocchi manuali, nessun incremento settimanale (le settimane restano piatte)' : 'pasto per pasto: scegli gli incrementi'; }
     if (kind === 'meal') return [r.kcal_step ? `${r.kcal_step > 0 ? '+' : ''}${r.kcal_step}${r.unit === '%' ? '%' : ' kcal'}/sett.` : '', `variazione ${r.split_c ?? 70}% carboidrati`, r.min_kcal ? `min ${r.min_kcal}` : '', r.max_kcal ? `max ${r.max_kcal}` : '', r.break_every ? `pausa ogni ${r.break_every}` : '', r.meals ? `solo ${r.meals}` : '', r.foods ? `su ${r.foods}` : ''].filter(Boolean).join(' · ');
     return ((r.steps || []).map(s => `sett. ${s.w}: ${s.dose}`).join(' → '));
   }
@@ -263,14 +267,21 @@
       const modeBar = () => `<div class="lkM" role="group" aria-label="Tipo di progressione"><button type="button" data-pmode="day" class="${R0.mode !== 'meals' ? 'on' : ''}">Su tutta la giornata</button><button type="button" data-pmode="meals" class="${R0.mode === 'meals' ? 'on' : ''}">Pasto per pasto</button></div>`;
       const prev = () => { const S = sample(), W = Math.max(2, +R0.preview || 8), base = { p: S.reduce((a, m) => a + (+m.p || 0), 0), c: S.reduce((a, m) => a + (+m.c || 0), 0), f: S.reduce((a, m) => a + (+m.f || 0), 0) };
         const wk = applyMeal(base, R0, W); if (pv >= W) pv = W - 1; const x = wk[pv], M = mealsForWeek({ ...base, meals: S }, x);
+        const live = wk.filter(y => !y.brk), flat = live.length > 1 && Math.max(...live.map(y => y.kcal)) - Math.min(...live.map(y => y.kcal)) <= 5;
+        const inc = (R0.per_meal || []).reduce((a, y) => a + (+y.kcal || 0) / Math.max(1, +y.every || 1), 0), nOv = Object.keys(R0.ov || {}).length;
+        const warn = !inc && nOv ? `<p class="note" style="color:#c62828;margin:6px 0 0"><b>Attenzione:</b> hai impostato solo ritocchi per singole settimane: le settimane successive non salgono. Per una progressione continua scrivi l'incremento in «+kcal ogni settimana» nei pasti qui sopra, oppure <button type="button" class="lnk" data-ovconv>converti i ritocchi in incrementi settimanali</button> (usa il ritocco più vecchio di ogni pasto come incremento di ogni settimana).</p>`
+          : inc && flat ? `<p class="note" style="color:#c62828;margin:6px 0 0"><b>Attenzione:</b> le settimane 2+ non salgono (restano piatte): controlla gli incrementi settimanali e i tetti min/max.</p>`
+          : !inc && !nOv ? `<p class="note" style="margin:6px 0 0">Nessun incremento impostato: le calorie restano uguali ogni settimana.</p>` : '';
         return `<div class="plWk"><button type="button" data-pv="-1" ${pv ? '' : 'disabled'} aria-label="Settimana prima">‹</button><div class="g"><b>Settimana ${pv + 1} di ${W}${x.brk ? ' · pausa' : ''}</b><small>${kc(base)} → ${x.kcal} kcal al giorno</small></div><button type="button" data-pv="1" ${pv < W - 1 ? '' : 'disabled'} aria-label="Settimana dopo">›</button></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 8px">${wk.map((y, i) => `<span style="font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 8px;${i === pv ? 'background:var(--blu);color:#fff;border-color:var(--blu);font-weight:700' : ''}">S${i + 1} ${y.kcal}${y.brk ? ' pausa' : ''}</span>`).join('')}</div>${warn}
           ${S.map((m, i) => { const d = (x.pm || []).find(y => mKey(y.n) === mKey(m.n)), key = (pv + 1) + '|' + mKey(m.n), ov = (R0.ov || {})[key];
-            return `<div class="pgM"><span class="g"><b>${esc(m.n)}</b><small>${kc(m) || m.kcal} → ${M[i].kcal || kc(M[i])} kcal${d && d.d ? ` · +${d.dc} g C, +${d.dp} g P, +${d.df} g G` : ''}</small></span><label>kcal in più<input data-ov="${esc(key)}" value="${ov != null ? esc(ov) : d ? d.d : 0}" inputmode="numeric" class="${ov != null ? 'man' : ''}"></label></div>`; }).join('')}
-          <p class="note" style="margin:4px 0 0">Puoi scrivere a mano le kcal in più di una settimana: valgono solo per quella (in blu). ${Object.keys(R0.ov || {}).length ? '<button type="button" class="lnk" data-ovclr>Togli i ritocchi a mano</button>' : ''}</p>`; };
+            return `<div class="pgM"><span class="g"><b>${esc(m.n)}</b><small>${kc(m) || m.kcal} → ${M[i].kcal || kc(M[i])} kcal${d && d.d ? ` · +${d.dc} g C, +${d.dp} g P, +${d.df} g G` : ''}</small></span><label>Ritocco solo sett. ${pv + 1}<input data-ov="${esc(key)}" value="${ov != null ? esc(ov) : d ? d.d : 0}" inputmode="numeric" class="${ov != null ? 'man' : ''}" title="Kcal in più rispetto alla base, solo in questa settimana"></label></div>`; }).join('')}
+          <p class="note" style="margin:4px 0 0">I ritocchi valgono <b>solo per la settimana mostrata</b> (in blu) e sostituiscono l'incremento automatico di quella settimana. Per far salire tutte le settimane usa «+kcal ogni settimana» nei pasti qui sopra: gli incrementi si sommano (sett. 1: +1×, sett. 2: +2×, …). ${nOv ? '<button type="button" class="lnk" data-ovclr>Togli i ritocchi a mano</button>' : ''}</p>`; };
       const mealB = () => { ensure(); const S = sample();
         return `<div class="tr-row"><label style="flex:2 1 220px">Piano d'esempio<select data-tpl><option value="">Pasti standard (5 pasti)</option>${(TPL || []).map(t => `<option value="${t.id}" ${+R0.sample_id === +t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label><label style="flex:1 1 110px">Settimane da vedere<input data-r="preview" value="${esc(R0.preview || 8)}" inputmode="numeric"></label></div>
           <div class="pgQ"><b>Incremento veloce</b><div class="tr-row" style="align-items:flex-end"><label style="flex:1 1 120px">Kcal a settimana in tutto<input id="pgQk" placeholder="es. 150" inputmode="numeric"></label><span class="pgCk">${S.map((m, i) => `<label><input type="checkbox" data-qm="${i}" ${(R0.per_meal.find(x => mKey(x.n) === mKey(m.n)) || {}).kcal ? 'checked' : ''}> ${esc(m.n)}</label>`).join('')}</span><button type="button" class="btn" data-qgo style="min-height:40px;padding:6px 14px">Dividi sui pasti scelti</button></div></div>
-          ${S.map(m => { const x = R0.per_meal.find(y => mKey(y.n) === mKey(m.n)), i = R0.per_meal.indexOf(x); return `<div class="pgMe"><b>${esc(m.n)} <small>${kc(m) || m.kcal} kcal</small></b><div class="tr-row"><label>+kcal a settimana<input data-pm="${i}:kcal" value="${esc(x.kcal)}" inputmode="numeric"></label><label>ogni N sett.<input data-pm="${i}:every" value="${esc(x.every || 1)}" inputmode="numeric"></label><label>% carbo<input data-pm="${i}:c" value="${esc(x.c ?? 70)}" inputmode="numeric"></label><label>% proteine<input data-pm="${i}:p" value="${esc(x.p ?? 0)}" inputmode="numeric"></label><label style="flex:2 1 160px">Su quali alimenti<input data-pm="${i}:foods" value="${esc(x.foods || '')}" placeholder="es. avena, riso"></label></div></div>`; }).join('')}
+          <p class="note" style="margin:8px 0 0">Per ogni pasto scrivi quante kcal aggiungere <b>ogni settimana</b>: gli incrementi si sommano, quindi la settimana 1 ha già il primo incremento, la 2 ne ha due, e così via fino al tetto. Nell'anteprima qui sotto vedi le kcal di tutte le settimane.</p>
+          ${S.map(m => { const x = R0.per_meal.find(y => mKey(y.n) === mKey(m.n)), i = R0.per_meal.indexOf(x); return `<div class="pgMe"><b>${esc(m.n)} <small>${kc(m) || m.kcal} kcal</small></b><div class="tr-row"><label>+kcal ogni settimana (si sommano)<input data-pm="${i}:kcal" value="${esc(x.kcal)}" inputmode="numeric"></label><label>ogni N sett.<input data-pm="${i}:every" value="${esc(x.every || 1)}" inputmode="numeric"></label><label>% carbo<input data-pm="${i}:c" value="${esc(x.c ?? 70)}" inputmode="numeric"></label><label>% proteine<input data-pm="${i}:p" value="${esc(x.p ?? 0)}" inputmode="numeric"></label><label style="flex:2 1 160px">Su quali alimenti<input data-pm="${i}:foods" value="${esc(x.foods || '')}" placeholder="es. avena, riso"></label></div></div>`; }).join('')}
           <div class="tr-row">${f('max_kcal', 'Kcal massime', 'es. 3000')}${f('min_kcal', 'Kcal minime', 'es. 1500')}${f('break_every', 'Settimana di pausa ogni N', 'es. 6')}</div>
           <h3 style="font-size:16px;margin:12px 0 6px">Anteprima sul piano d'esempio</h3><div id="pgPv">${prev()}</div>
           <p class="note">Sul piano del cliente i pasti si riconoscono dal nome. Se indichi gli alimenti, i grammi in più vanno su quelli (arrotondati a 5 g o mezzo pezzo); il resto del pasto non cambia.</p>`; };
@@ -310,30 +321,42 @@
         if (t.dataset.pmode) { sync(); if (t.dataset.pmode === 'meals') { P.rule.mode = 'meals'; delete P.rule.kcal_step; delete P.rule.meals; delete P.rule.foods; } else { delete P.rule.mode; delete P.rule.per_meal; delete P.rule.ov; if (P.rule.kcal_step == null) P.rule.kcal_step = 100; } return draw(); }
         if (t.dataset.pv) { pv = Math.max(0, pv + +t.dataset.pv); o.querySelector('#pgPv').innerHTML = prev(); return; }
         if (t.dataset.ovclr !== undefined) { delete P.rule.ov; o.querySelector('#pgPv').innerHTML = prev(); o.querySelector('#pgD').textContent = describe(kind, P.rule); return; }
+        if (t.dataset.ovconv !== undefined) { sync(); const ov = P.rule.ov || {}; (P.rule.per_meal || []).forEach(x => { const ks = Object.keys(ov).filter(kk => kk.split('|')[1] === mKey(x.n)).sort((a, b) => (+a.split('|')[0]) - (+b.split('|')[0])); if (ks.length) x.kcal = +ov[ks[0]] || 0; }); delete P.rule.ov; draw(); return; }
         if (t.dataset.qgo !== undefined) { sync(); const tot = n(o.querySelector('#pgQk').value); const on = [...o.querySelectorAll('[data-qm]:checked')].map(x => +x.dataset.qm); if (!tot || !on.length) return alert('Scrivi le kcal in tutto e spunta almeno un pasto');
           const S = sample(), each = Math.round(tot / on.length / 5) * 5; P.rule.per_meal.forEach(x => { const i = S.findIndex(m => mKey(m.n) === mKey(x.n)); x.kcal = on.includes(i) ? each : 0; }); delete P.rule.ov; return draw(); }
         if (t.dataset.add !== undefined) { sync(); P.rule.steps.push({ w: (P.rule.steps.length ? +P.rule.steps[P.rule.steps.length - 1].w + 1 : 1), dose: '', timing: '' }); return draw(); }
         if (t.dataset.rm) { sync(); P.rule.steps.splice(+t.dataset.rm, 1); return draw(); }
         if (t.id === 'pgDel') { if (!confirm('Eliminare la progressione? Le schede già create non cambiano.')) return; try { await del(p.id); o.remove(); done({ deleted: true }); } catch (x) { alert(x.message || x); } return; }
-        if (t.id === 'pgS') { sync(); if (!P.name) return alert('Dai un nome alla progressione'); t.disabled = true; try { const d = await save(P); o.remove(); done(d); } catch (x) { t.disabled = false; alert('Non salvata: ' + (x.message || x)); } }
+        if (t.id === 'pgS') { sync(); if (!P.name) return alert('Dai un nome alla progressione');
+          if (kind === 'meal' && P.rule.mode === 'meals' && !(P.rule.per_meal || []).some(x => +x.kcal) && Object.keys(P.rule.ov || {}).length) { if (!confirm('Questa progressione ha solo ritocchi per singole settimane e nessun incremento settimanale: le settimane successive resteranno piatte. Salvarla comunque?')) return; }
+          t.disabled = true; try { const d = await save(P); o.remove(); done(d); } catch (x) { t.disabled = false; alert('Non salvata: ' + (x.message || x)); } }
       });
     });
   }
 
-  /* ---- scelta rapida di una progressione (salvate + modelli pronti): restituisce la progressione salvata o null ---- */
+  /* ---- scelta rapida di una progressione (salvate + modelli pronti): restituisce la progressione salvata o null; ogni modello si può aprire e modificare da qui ---- */
   function pick(kind, title) {
     return new Promise(async done => {
       try { await load(); } catch (x) {}
-      const L = (LIB || []).filter(p => p.kind === kind), PR = PRESETS[kind] || [];
+      const PR = PRESETS[kind] || [];
       const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
-      const it = (k, n, d, tag) => `<button type="button" class="tr-it" data-pq="${k}" data-s="${esc((n + ' ' + d).toLowerCase())}"><span class="tr-ic">📈</span><span class="grow"><b>${esc(n)}</b><small>${esc(d)}</small></span>${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
+      const it = (k, n, d, tag, ed) => `<div class="tr-it" data-row="${k}" data-s="${esc((n + ' ' + d).toLowerCase())}" style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0;background:var(--bg)"><button type="button" data-pq="${k}" style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit;padding:0"><span class="tr-ic">📈</span><span class="grow"><b>${esc(n)}</b><small>${esc(d)}</small></span>${tag ? `<span class="tag">${tag}</span>` : ''}</button><button type="button" class="chip" data-ed="${ed}" title="Vedi e modifica i campi di questa progressione">Modifica</button></div>`;
+      const listHtml = () => { const L = (LIB || []).filter(p => p.kind === kind);
+        return L.map(p => it('s' + p.id, p.name, describe(kind, p.rule), '', 's' + p.id)).join('') + PR.filter(x => !L.some(p => p.name === x.name)).map(x => it('p' + PR.indexOf(x), x.name, describe(kind, x.rule), 'pronta', 'p' + PR.indexOf(x))).join(''); };
       o.innerHTML = `<div class="tr-bx"><h2>${esc(title || 'Inserisci una progressione')}</h2><input id="pkQ" type="text" placeholder="Cerca, es. reverse" style="margin-bottom:10px;width:100%;box-sizing:border-box;min-height:46px">
-        <div class="tr-list" id="pkL">${L.map(p => it('s' + p.id, p.name, describe(kind, p.rule))).join('')}${PR.filter(x => !L.some(p => p.name === x.name)).map((x, i) => it('p' + PR.indexOf(x), x.name, describe(kind, x.rule), 'pronta')).join('')}</div>
+        <div class="tr-list" id="pkL">${listHtml()}</div>
+        <p class="note">Tocca una progressione per inserirla, oppure «Modifica» per vedere e cambiare i suoi campi (incrementi, tetti, pause) con l'anteprima delle settimane.</p>
         <div class="tr-ft"><button type="button" class="chip" data-new>+ Crea una progressione nuova</button><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button></div></div>`;
-      o.querySelector('#pkQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); o.querySelectorAll('[data-pq]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; }); };
+      const filt = () => { const q = o.querySelector('#pkQ').value.trim().toLowerCase(); o.querySelectorAll('[data-row]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; }); };
+      o.querySelector('#pkQ').oninput = filt;
       o.addEventListener('click', async e => {
         if (e.target === o || e.target.closest('[data-x]')) { o.remove(); return done(null); }
         if (e.target.closest('[data-new]')) { o.remove(); const d = await editor(kind, null); return done(d && d.id ? d : null); }
+        const eb = e.target.closest('[data-ed]');
+        if (eb) { const k = eb.dataset.ed; const cur = k[0] === 's' ? byId(k.slice(1)) : { kind, name: PR[+k.slice(1)].name, rule: JSON.parse(JSON.stringify(PR[+k.slice(1)].rule)) };
+          if (!cur) return; o.style.display = 'none'; const d = await editor(kind, cur); o.style.display = '';
+          if (d && d.id) { o.remove(); return done(d); }
+          try { await load(true); } catch (x) {} o.querySelector('#pkL').innerHTML = listHtml(); filt(); return; }
         const b = e.target.closest('[data-pq]'); if (!b) return; const k = b.dataset.pq;
         if (k[0] === 's') { o.remove(); return done(byId(k.slice(1))); }
         const ps = PR[+k.slice(1)]; b.disabled = true;
