@@ -113,6 +113,8 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-wkb{display:inline-block;background:var(--ice);color:var(--blu);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:6px}
 @media(max-width:640px){.tr-bx .tr-it2{grid-template-columns:repeat(3,1fr)}.tr-bx .tr-2{grid-template-columns:1fr}}
 `;
+// le finestre (.tr-ov) stanno fuori da #tr: stessi stili, così elenchi e voci non si accavallano
+st.textContent = st.textContent.replace(/([^{}]+)\{/g, (m, sel) => sel.includes('#tr ') && !sel.trim().startsWith('@') ? sel.split(',').flatMap(x => { const t = x.trim(); return t.startsWith('#tr ') ? [t, '.tr-ov ' + t.slice(4)] : [t]; }).join(',') + '{' : m);
 document.head.appendChild(st);
 
 let D = null, me = null, prof = null, sb = null;
