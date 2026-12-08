@@ -44,7 +44,7 @@ st.textContent = `
 #tr .tr-tile.ok .tbar span{background:#2e7d32}
 #tr .tr-nav{display:flex;gap:8px;align-items:center;margin:12px 0}
 #tr .tr-nav .grow{flex:1;text-align:center;color:var(--mut);font-size:14px;font-weight:700}
-body>.tr-rest{white-space:nowrap;position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;background:var(--blk,#0b0d12);color:#fff;border-radius:24px;padding:10px 16px;display:flex;gap:12px;align-items:center;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+body>.tr-rest{white-space:nowrap;position:fixed;left:50%;bottom:calc(84px + var(--sab));transform:translateX(-50%);z-index:60;background:var(--blk,#0b0d12);color:#fff;border-radius:24px;padding:10px 16px;display:flex;gap:12px;align-items:center;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 body>.tr-rest button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:14px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
 @media(min-width:900px){#tr .tr-tiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
 #tr .tr-pres{color:var(--mut);font-size:14px;margin-bottom:8px}

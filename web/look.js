@@ -152,7 +152,7 @@ table.lkCards .hide{display:flex!important}
      Ogni <select> con più di 7 voci apre un foglio con la casella di ricerca (salvo data-nosearch). */
   const lkS = document.createElement('style');
   lkS.textContent = `.lkSo{position:fixed;inset:0;z-index:9999;background:rgba(11,13,18,.45);display:flex;align-items:flex-end;justify-content:center}
-.lkSb{background:var(--bg);color:var(--ink);width:min(560px,100%);max-height:86vh;border-radius:22px 22px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+.lkSb{background:var(--bg);color:var(--ink);width:min(560px,100%);max-height:86vh;border-radius:22px 22px 0 0;padding:14px 14px calc(14px + var(--sab));display:flex;flex-direction:column;gap:8px;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
 @media(min-width:700px){.lkSo{align-items:center}.lkSb{border-radius:22px}}
 .lkSb h3{margin:2px 4px 0;font-size:16px}.lkSb input{min-height:46px}
 .lkSl{overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:4px}
