@@ -286,8 +286,8 @@
     const LET = k => 'ABCDEFGH'[k] || String(k + 1), unit = x => isU(x) ? esc(x.u) : /^ml$/i.test(x.u || '') ? 'ml' : 'g';
     if (window.PROG) { try { await PROG.load(); } catch (x) {} }
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
-    const recalc = keep => { if (!window.PROG || dIx) return; const rule = P.prog ? (PROG.byId(P.prog) || {}).rule : {}; const fr = PROG.applyMeal(P, rule || {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
-    if (!Array.isArray(P.weeks) || P.weeks.length !== P.nweeks) recalc(true);
+    const recalc = keep => { if (!window.PROG) return; const pr = P.prog ? PROG.byId(P.prog) : null; if (P.prog && !pr) return; if (P.days) syncDay(); const base = P.days ? { p: +P.days[0].p || 0, c: +P.days[0].c || 0, f: +P.days[0].f || 0 } : P; const fr = PROG.applyMeal(base, pr ? pr.rule || {} : {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
+    recalc(true); // le settimane si ricalcolano sempre dalla progressione (quelle ritoccate a mano restano)
     const o = overlay('', 'plEd', true), bx = o.querySelector('.plB');
     const sumMeals = () => P.meals.reduce((a, m) => ({ kcal: a.kcal + (+m.kcal || 0), p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
     const totBar = () => { P.kcal = P.p * 4 + P.c * 4 + P.f * 9; const S = sumMeals(), T = { kcal: P.kcal, p: P.p, c: P.c, f: P.f };
@@ -350,13 +350,14 @@
     let wv = 0, setOpen = false, wkM = null; const openM = new Set();
     const fD = (d, k) => { if (!d) return ''; const x = new Date(new Date(d + 'T12:00').getTime() + k * 7 * 864e5); return x.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); };
     const wkMeal = i => wkM ? wkM[i] : null;
+    const wkForDay = wk => { if (!P.days || !dIx || !wk) return wk; const b0 = (P.weeks && P.weeks[0]) || P.days[0]; const o = { ...wk, p: Math.max(0, (+P.p || 0) + (wk.p - (+b0.p || 0))), c: Math.max(0, (+P.c || 0) + (wk.c - (+b0.c || 0))), f: Math.max(0, (+P.f || 0) + (wk.f - (+b0.f || 0))) }; o.kcal = o.p * 4 + o.c * 4 + o.f * 9; return o; }; // la progressione è calcolata sulla prima giornata: sulle altre si applica la stessa variazione
     bx.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('plSet')) setOpen = e.target.open; }, true);
     const wkNav = () => { if (!window.PROG || !(P.nweeks > 1) || !Array.isArray(P.weeks) || !P.weeks.length || P.mode === 'macros') return ''; if (wv >= P.weeks.length) wv = 0; const k = wv, x = P.weeks[k];
       return `<div class="plWk"><button type="button" data-a="wv" data-d="-1" ${k ? '' : 'disabled'} aria-label="Settimana prima">‹</button><div class="g"><b>Settimana ${k + 1} di ${P.nweeks}${x.brk ? ' · pausa' : ''}</b><small>${P.start ? fD(P.start, k) + ' – ' + fD(P.start, k + 1 - 1 / 7) : ''}${k ? ' · pasti riscalati per questa settimana' : ' · base del piano'}</small>
         <div class="plWkM"><span>${R(x.kcal)} kcal</span>${['p', 'c', 'f'].map(q => `<label>${{ p: 'P', c: 'C', f: 'G' }[q]}<input data-wc="${k}:${q}" value="${x[q]}" inputmode="numeric"></label>`).join('')}</div></div><button type="button" data-a="wv" data-d="1" ${k < P.weeks.length - 1 ? '' : 'disabled'} aria-label="Settimana dopo">›</button></div>`; };
     const draw = () => {
       P.meals.forEach(mealFromFoods);
-      wkM = wv > 0 && window.PROG && Array.isArray(P.weeks) && P.weeks[wv] && !dIx ? PROG.mealsForWeek(P, P.weeks[wv]) : null;
+      wkM = wv > 0 && window.PROG && Array.isArray(P.weeks) && P.weeks[wv] ? PROG.mealsForWeek(P, wkForDay(P.weeks[wv])) : null;
       const sc = bx.scrollTop;
       bx.innerHTML = `<div class="plMain"><div class="plHd"><div><h2>${tpl ? 'Modello di piano alimentare' : 'Piano alimentare di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft ? (draft._note != null ? draft._note : 'Stai partendo da una versione dello storico. ') : ''}Aggiungi gli alimenti a ogni pasto: totali e macro si aggiornano subito.</p></div><button class="plX" data-a="close" aria-label="Chiudi">×</button></div>
         ${cliHtml()}${window.PROG ? `<div class="plPg"><span class="g">📈 <b>Progressione</b> <small>${P.prog && PROG.byId(P.prog) ? esc(PROG.byId(P.prog).name) + ' · ' + P.nweeks + ' settimane' : 'nessuna: stesse calorie ogni settimana'}</small></span><button type="button" class="btn" data-a="pgIns" style="min-height:36px;padding:4px 12px">${P.prog ? 'Cambia' : 'Inserisci'}</button>${P.prog ? '<button type="button" class="plX" data-a="pgOff" aria-label="Togli la progressione" title="Togli la progressione">×</button>' : ''}</div>` : ''}

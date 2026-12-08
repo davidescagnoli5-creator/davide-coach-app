@@ -526,8 +526,8 @@ async function planEditor(cid, cname) {
   if (!data) plSplit(P);
   if (window.PROG) { try { await PROG.load(); } catch (x) {} }
   P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
-  const recalc = keep => { if (!window.PROG) return; const rule = P.prog ? (PROG.byId(P.prog) || {}).rule : {}; const fr = PROG.applyMeal(P, rule || {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
-  if (!Array.isArray(P.weeks) || P.weeks.length !== P.nweeks) recalc(true);
+  const recalc = keep => { if (!window.PROG) return; const pr = P.prog ? PROG.byId(P.prog) : null; if (P.prog && !pr) return; const fr = PROG.applyMeal(P, pr ? pr.rule || {} : {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
+  recalc(true); // le settimane si ricalcolano sempre dalla progressione (quelle ritoccate a mano restano)
   const wkHtml = () => !window.PROG ? '' : `<div style="border-top:1px solid var(--line);margin:12px 0;padding-top:12px"><b>Programma a settimane</b>
       <div class="pl-g" style="margin-top:8px"><label>Durata (settimane)<input data-w="n" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" data-w="start" value="${esc(P.start || '')}"></label><label style="grid-column:span 2">Progressione<select data-w="prog"><option value="">Nessuna: stesse calorie ogni settimana</option>${PROG.list().filter(x => x.kind === 'meal').map(x => `<option value="${x.id}" ${+P.prog === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option></select></label></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button type="button" class="chip" data-a="wm">− settimana</button><button type="button" class="chip" data-a="wp">+ settimana</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-a="wn" data-n="${n}">${n} settimane</button>`).join('')}${P.nweeks > 1 ? '<button type="button" class="chip" data-a="wr">Ricalcola</button>' : ''}</div>
