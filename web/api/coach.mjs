@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   }
   if (req.method === 'GET' && /[?&]ping=chat/.test(req.url || '')) { // prova della chat del Coach AI con una domanda fissa
     const t0 = Date.now();
-    try { const r = await gemini({ system: VOICE, parts: [{ text: 'Posso prendere la creatina la sera?' }], maxTokens: 1200 }); return res.json({ ok: true, ms: Date.now() - t0, model: r.model, text: r.text }); }
+    try { const r = await gemini({ system: VOICE, parts: [{ text: 'Posso prendere la creatina la sera?' }], maxTokens: 1200 }); return res.json({ ok: true, ms: Date.now() - t0, model: r.model, finish: r.finish, usage: r.usage, text: r.text }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
