@@ -3,7 +3,7 @@
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
 import { tokenOf, userOf, body } from './_sb.mjs';
-import { gemini, hasGemini, keyInfo } from './_gemini.mjs';
+import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
@@ -12,8 +12,8 @@ const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: d
 export default async function handler(req, res) {
   if (req.method === 'GET' && /[?&]ping=1/.test(req.url || '')) { // verifica del collegamento AI, senza dati
     if (!hasGemini()) return res.json({ ok: false, provider: 'gateway', error: 'GEMINI_API_KEY assente' });
-    try { const r = await gemini({ parts: [{ text: 'Rispondi solo: ok' }], maxTokens: 20 }); return res.json({ ok: true, provider: 'gemini', model: r.model }); }
-    catch (e) { return res.json({ ok: false, provider: 'gemini', key: keyInfo(), error: String(e.message || e).slice(0, 200) }); }
+    try { const r = await gemini({ parts: [{ text: 'Rispondi solo: ok' }], maxTokens: 20 }); return res.json({ ok: true, provider: /gemini/.test(r.model) ? 'gemini' : 'cloudflare', cf: hasCF(), cfError: cfError() || undefined, model: r.model }); }
+    catch (e) { return res.json({ ok: false, cf: hasCF(), key: keyInfo(), error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=chat/.test(req.url || '')) { // prova della chat del Coach AI con una domanda fissa
     const t0 = Date.now();

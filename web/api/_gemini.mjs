@@ -1,6 +1,37 @@
-// Gemini API diretta (piano gratuito di Google AI Studio, senza carta). Chiave in env GEMINI_API_KEY.
+// AI: prima Cloudflare Workers AI (se configurato), poi Gemini API diretta (chiave GEMINI_API_KEY) come riserva.
+// Cloudflare Workers AI: piano gratuito senza carta (10.000 neuroni/giorno), non addestra sui dati.
+// Si attiva con CF_ACCOUNT_ID + CF_AI_TOKEN su Vercel; se Cloudflare non risponde si usa Gemini diretto (se c'è la chiave).
+const CF = () => ({ acc: String(process.env.CF_ACCOUNT_ID || '').trim(), tok: String(process.env.CF_AI_TOKEN || '').trim() });
+let cfLast = ''; export const cfError = () => cfLast;
+export const hasCF = () => !!(CF().acc && CF().tok);
+async function viaCloudflare({ system, parts, history = [], json = false, maxTokens = 2048 }) {
+  const { acc, tok } = CF(); const base = `https://api.cloudflare.com/client/v4/accounts/${acc}/ai`;
+  const H = { authorization: `Bearer ${tok}`, 'content-type': 'application/json' };
+  const sig = AbortSignal.timeout(maxTokens > 4000 ? 100000 : 45000);
+  const audio = parts.find(p => p.inline_data && /^audio\//.test(p.inline_data.mime_type));
+  if (audio) { // trascrizione con Whisper
+    const r = await fetch(`${base}/run/@cf/openai/whisper-large-v3-turbo`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ audio: audio.inline_data.data, language: 'it' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.success) throw new Error('Cloudflare: ' + String(((j.errors || [])[0] || {}).message || r.status).slice(0, 160));
+    const text = String((j.result || {}).text || '').trim();
+    return { text: text || '[audio non comprensibile]', model: 'whisper-large-v3-turbo' };
+  }
+  const img = parts.some(p => p.inline_data);
+  const content = img ? parts.map(p => p.inline_data ? { type: 'image_url', image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } } : { type: 'text', text: String(p.text || '') })
+    : parts.map(p => String(p.text || '')).join('\n');
+  const sys = (system || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '');
+  const messages = [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
+  const model = img ? (process.env.CF_VISION || '@cf/meta/llama-4-scout-17b-16e-instruct') : (process.env.CF_MODEL || '@cf/google/gemma-4-26b-a4b-it');
+  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature: 0.6 }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Cloudflare: ' + String((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status).slice(0, 160));
+  let text = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
+  if (json) text = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
+  if (!text) throw new Error('Cloudflare: risposta vuota');
+  return { text, model: model.replace(/^@cf\//, '') };
+}
 const KEY = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
-export const hasGemini = () => !!KEY();
+export const hasGemini = () => hasCF() || !!KEY();
 export const keyInfo = () => { const k = KEY(); return { length: k.length, prefix: k.startsWith('AIza') ? 'AIza' : k.startsWith('AQ.') ? 'AQ.' : 'altro', spaces: /\s/.test(k) }; };
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']; // prima quello che risponde sulla chiave gratuita di Davide (verificato 6/12)
@@ -28,7 +59,9 @@ async function models() {
 
 // parts: [{text}] o [{inline_data:{mime_type,data(base64)}}]; history: [{role:'user'|'model', text}]
 export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048 }) {
-  if (!KEY()) throw new Error('manca la chiave GEMINI_API_KEY su Vercel');
+  let cfErr = '';
+  if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!KEY()) throw e; } }
+  if (!KEY()) throw new Error('manca la chiave AI su Vercel (CF_ACCOUNT_ID/CF_AI_TOKEN o GEMINI_API_KEY)');
   const contents = [...history.map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts }];
   const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
@@ -53,5 +86,5 @@ export async function gemini({ system, parts, history = [], json = false, maxTok
       last = `${m}: risposta vuota (${((j.candidates || [])[0] || {}).finishReason || '?'})`;
     } catch (e) { last = `${m}: ${e.message || e}`; }
   }
-  throw new Error(last.slice(0, 200) || 'Gemini non disponibile');
+  throw new Error(((cfErr ? cfErr + ' | ' : '') + last).slice(0, 300) || 'Gemini non disponibile');
 }
