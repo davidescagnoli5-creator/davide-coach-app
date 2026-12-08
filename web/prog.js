@@ -157,12 +157,50 @@
   /* ---- settimana scelta da chi guarda (frecce o swipe), altrimenti quella in corso ---- */
   const SEL = {};
   const wkSel = (key, start, W) => { const n = Math.max(1, W | 0), v = SEL[key]; return v != null && v < n ? v : weekIdx(start, n); };
+  /* ---- stato di un piano rispetto a oggi: programmato (inizio futuro), in corso, concluso ---- */
+  const dNoon = s => s ? new Date(s + 'T12:00:00') : null;
+  const fD = d => d ? d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  function planInfo(start, W) {
+    const n = Math.max(1, W | 0), s = dNoon(start);
+    if (!s || isNaN(s)) return { state: 'now', wk: 0, n, inDays: 0, startLbl: '', endLbl: '', label: n > 1 ? `Settimana 1 di ${n}` : 'Attivo' };
+    const now = new Date(); now.setHours(12, 0, 0, 0);
+    const days = Math.floor((now - s) / 864e5), end = new Date(s.getTime() + n * 7 * 864e5 - 864e5);
+    if (days < 0) return { state: 'future', wk: -1, n, inDays: -days, startLbl: fD(s), endLbl: fD(end), label: `Inizia il ${fD(s)}${-days === 1 ? ' (domani)' : ` (tra ${-days} giorni)`} · ${n} settimane · fino al ${fD(end)}` };
+    const wk = Math.floor(days / 7);
+    if (wk >= n) return { state: 'done', wk: n - 1, n, inDays: 0, startLbl: fD(s), endLbl: fD(end), label: `Concluso il ${fD(end)} · ${n} settimane` };
+    return { state: 'now', wk, n, inDays: 0, startLbl: fD(s), endLbl: fD(end), label: `Settimana ${wk + 1} di ${n} · ${fD(s)} – ${fD(end)}` };
+  }
+  // fase di una settimana, ricavata dai dati del piano (per mostrarla a cliente e coach)
+  function mealPhase(P, k) {
+    const W = (P && P.weeks) || []; if (!W.length) return '';
+    const w = W[Math.min(Math.max(k | 0, 0), W.length - 1)]; if (!w) return '';
+    if (w.brk) return 'Pausa (diet break)';
+    const b = W[0]; if (w.kcal > b.kcal + 5) return 'Reverse diet / surplus'; if (w.kcal < b.kcal - 5) return 'Deficit'; return 'Mantenimento';
+  }
+  function exPhase(w, k) {
+    const wk = ((w && w.items) || []).map(i => i.weeks && i.weeks[Math.max(k | 0, 0)]).filter(Boolean); if (!wk.length) return '';
+    if (wk.some(x => x.deload)) return 'Scarico';
+    const rpes = wk.map(x => +x.rpe).filter(x => x > 0);
+    if (rpes.length) { const m = Math.max(...rpes); return m >= 9 ? 'Picco' : m >= 8 ? 'Intensificazione' : 'Accumulo'; }
+    const reps = wk.map(x => parseInt(x.reps) || 0).filter(Boolean);
+    if (reps.length) return reps.reduce((a, b) => a + b, 0) / reps.length <= 5 ? 'Intensificazione' : 'Accumulo';
+    return 'Progressione';
+  }
+  function suppPhase(P, k) {
+    const items = (P && P.items) || [], n = Math.max(1, (P && P.nweeks) | 0 || 1);
+    for (let j = Math.max(k | 0, 0); j < n; j++) {
+      const ch = items.filter(i => i.weeks && i.weeks[j] && i.weeks[j].dose !== ((i.weeks[j - 1] || i).dose));
+      if (ch.length) return j === Math.max(k | 0, 0) ? 'Cambio dose questa settimana' : `Cambio dose dalla settimana ${j + 1}`;
+    }
+    return 'Dosi di mantenimento';
+  }
   function wkBar(key, start, W) {
-    const n = Math.max(1, W | 0); if (n < 2) return ''; const k = wkSel(key, start, n), now = weekIdx(start, n);
+    const n = Math.max(1, W | 0); if (n < 2) return ''; const k = wkSel(key, start, n);
+    const now = start ? Math.floor((Date.now() - new Date(start + 'T12:00:00').getTime()) / (7 * 864e5)) : 0; // <0 = non ancora iniziato, >=n = concluso
     const d0 = start ? new Date(new Date(start + 'T12:00').getTime() + k * 7 * 864e5) : null, d1 = d0 ? new Date(d0.getTime() + 6 * 864e5) : null;
     const f = d => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
     return `<div class="wkbar" data-wkswipe="${key}" data-wkn="${n}" data-wks="${start || ''}"><button type="button" data-wkb="${key}" data-d="-1" ${k <= 0 ? 'disabled' : ''} aria-label="Settimana prima">‹</button>
-      <span><b>Settimana ${k + 1} di ${n}</b>${d0 ? `<small>${f(d0)} – ${f(d1)}${k === now ? ' · in corso' : k < now ? ' · passata' : ' · prossima'}</small>` : ''}</span>
+      <span><b>Settimana ${k + 1} di ${n}</b>${d0 ? `<small>${f(d0)} – ${f(d1)}${now < 0 ? ' · piano programmato, anteprima' : k === now ? ' · in corso' : k < now ? ' · passata' : ' · prossima'}</small>` : ''}</span>
       <button type="button" data-wkb="${key}" data-d="1" ${k >= n - 1 ? 'disabled' : ''} aria-label="Settimana dopo">›</button>${k !== now ? `<button type="button" data-wkb="${key}" data-d="0" class="now">Oggi</button>` : ''}</div>`;
   }
   const wkGo = (key, d, n, start) => { const k = wkSel(key, start, n); SEL[key] = d === 0 ? weekIdx(start, n) : Math.max(0, Math.min(n - 1, k + d)); dispatchEvent(new CustomEvent('dc-week', { detail: { key, k: SEL[key] } })); };
@@ -304,5 +342,5 @@
     });
   }
 
-  window.PROG = { KINDS, PRESETS, pick, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
+  window.PROG = { KINDS, PRESETS, pick, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
 })();

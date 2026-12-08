@@ -37,7 +37,7 @@ $('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa',
 function route(){const k=keys.includes(location.hash.slice(1))?location.hash.slice(1):'oggi';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));
  document.querySelectorAll('[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
- if(k==='progressi')draw();window.scrollTo(0,0)}
+ if(k==='progressi')draw();if(k==='mappa'&&typeof loadPlansRT==='function')loadPlansRT(true);window.scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 /* OGGI */
@@ -71,10 +71,10 @@ S.m=S.m||{0:1,1:1};
 {const DEMO={kcal:2450,p:180,c:270,f:72,meals:ME.map(m=>({n:m[1],t:m[0],kcal:m[4],note:m[2]}))};
  const fill=P=>{const tot=P.meals.reduce((a,m)=>a+(+m.kcal||0),0)||1;return P.meals.map(m=>({...m,p:m.p??Math.round(P.p*m.kcal/tot),c:m.c??Math.round(P.c*m.kcal/tot),f:m.f??Math.round(P.f*m.kcal/tot)}))};
  const dOf=P=>P&&window.PLANS&&PLANS.dayOf?PLANS.dayOf(P):P;
- const eff=P=>{if(!P||!(P.nweeks>1)||!Array.isArray(P.weeks)||!window.PROG)return P;const k=PROG.wkSel('meal',P.start,P.nweeks),w=P.weeks[k];if(!w)return P;return{...P,p:w.p,c:w.c,f:w.f,kcal:w.kcal,meals:PROG.mealsForWeek(P,w),_wk:k,_brk:w.brk}};
- let cur=+(S.rcM??2);const plan=()=>S.myPlan?eff(dOf(S.myPlan)):DEMO;const ML=()=>fill(plan());
+ const eff=P=>{if(!P||!window.PROG)return P;const info=PROG.planInfo(P.start,P.nweeks||1);if(!(P.nweeks>1)||!Array.isArray(P.weeks))return{...P,_info:info};const k=PROG.wkSel('meal',P.start,P.nweeks),w=P.weeks[k];if(!w)return{...P,_info:info};return{...P,p:w.p,c:w.c,f:w.f,kcal:w.kcal,meals:PROG.mealsForWeek(P,w),_wk:k,_brk:w.brk,_info:info}};
+ let cur=+(S.rcM??2);const plan=()=>S.myPlan&&!S.myPlan.off?eff(dOf(S.myPlan)):DEMO;const ML=()=>fill(plan());
  const mk=()=>{const L=ML();if(cur>=L.length)cur=0;const P=plan();
-  $('nConn').innerHTML=S.myPlan?`<div class="c ice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin-bottom:10px"><b>Collegato al tuo piano alimentare</b><span class="src">${P.kcal} kcal · ${P.p} P · ${P.c} C · ${P.f} F${S.myPlanAt?' · aggiornato '+new Date(S.myPlanAt).toLocaleDateString('it-IT'):''}</span><span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="chip" id="nUpd">Aggiorna</button><button type="button" class="chip" id="nOff">Scollega</button></span></div>`
+  $('nConn').innerHTML=S.myPlan?`<div class="c ice" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin-bottom:10px"><b>${S.myPlan.off?'Piano concluso dal coach':P._info&&P._info.state==='future'?'Piano programmato · inizia il '+P._info.startLbl:'Collegato al tuo piano alimentare'}</b><span class="src">${S.myPlan.off?'resta nello storico del percorso':P.kcal+' kcal · '+P.p+' P · '+P.c+' C · '+P.f+' F'}${S.myPlanAt?' · aggiornato '+new Date(S.myPlanAt).toLocaleDateString('it-IT'):''}</span><span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="chip" id="nUpd">Aggiorna</button><button type="button" class="chip" id="nOff">Scollega</button></span></div>`
    :`<div class="c" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;margin-bottom:10px"><button type="button" class="btn" id="nCon">Connetti al tuo Piano Alimentare</button><span class="src" style="flex:1;min-width:200px">Le kcal e i macro di ogni pasto del piano che ti ha preparato il coach diventano il target del ricettario: tutte le ricette si adattano da sole.</span></div>`;
   $('nMeal').innerHTML=L.map((m,i)=>`<button type="button" class="chip" data-i="${i}" style="${i===cur?'background:var(--blu);color:#fff;border-color:var(--blu)':''}">${esc(m.n)} · ${m.kcal} kcal</button>`).join('');
   if($('nCon'))$('nCon').onclick=connect;if($('nUpd'))$('nUpd').onclick=connect;if($('nOff'))$('nOff').onclick=()=>{delete S.myPlan;delete S.myPlanAt;save();mk();$('rcF').src=src();planView()}};
@@ -86,12 +86,16 @@ S.m=S.m||{0:1,1:1};
   const{data,error}=await D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',D.me.id).maybeSingle();
   if(error){toast('Collegamento non riuscito: '+error.message);return}
   if(!data){toast('Il tuo coach non ha ancora caricato il piano alimentare. Appena lo fa, ricevi un messaggio in chat.');return}
-  S.myPlan=data.plan;S.myPlanAt=data.updated_at;delete S.wantPlan;save();cur=0;mk();$('rcF').src=src();planView();toast('Piano collegato: le ricette ora seguono i tuoi pasti')}
- function planView(){const P=S.myPlan?eff(dOf(S.myPlan)):null;if(P){const td=new Date().toISOString().slice(0,10);if(S.mDay!==td){S.m={};S.mDay=td;save()}}$('nDemo').hidden=!!P;
+  if(data.plan&&data.plan.off){S.myPlan=data.plan;S.myPlanAt=data.updated_at;delete S.wantPlan;save();mk();planView();toast('Il tuo piano alimentare è stato concluso dal coach');return}
+  S.myPlan=data.plan;S.myPlanAt=data.updated_at;delete S.wantPlan;save();cur=0;mk();$('rcF').src=src();planView();toast(data.plan&&window.PROG&&PROG.planInfo(data.plan.start,data.plan.nweeks||1).state==='future'?'Piano collegato: parte il '+PROG.planInfo(data.plan.start,data.plan.nweeks||1).startLbl+', intanto vedi l\'anteprima':'Piano collegato: le ricette ora seguono i tuoi pasti')}
+ function planView(){const off=S.myPlan&&S.myPlan.off;const P=S.myPlan&&!off?eff(dOf(S.myPlan)):null;if(P){const td=new Date().toISOString().slice(0,10);if(S.mDay!==td){S.m={};S.mDay=td;save()}}$('nDemo').hidden=!!P||!!off;
+  if(off){$('mac').parentNode.hidden=true;$('nTit').textContent='Piano alimentare';if($('nWk'))$('nWk').innerHTML='';$('nSub').textContent='Al momento non hai un piano alimentare attivo: il coach ha concluso il precedente. Lo trovi nello storico del tuo percorso, nella Mappa strategica.';$('meals').innerHTML='';return}
   if(!P){$('mac').parentNode.hidden=false;$('mac').innerHTML=MC.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">/ ${m[2]} ${m[3]}</span><div class="bar" style="margin-top:6px"><i style="width:${Math.round(m[1]/m[2]*100)}%"></i></div></div>`).join('');$('nTit').textContent='Piano alimentare, giorno di allenamento';$('nSub').textContent='2.450 kcal. Spunta i pasti fatti, le alternative sono già calcolate sugli stessi macro.';meals();return}
   const L=fill(P),sk=P.show_kcal!==false,sm=P.show_macros!==false,mo=P.mode==='macros';$('nTit').textContent=mo?'I tuoi macro del giorno':'Il tuo piano alimentare';
   const wk=P._brk?'Settimana di pausa: calorie piene. ':'';if(!$('nWk')){$('nTit').insertAdjacentHTML('afterend','<div id="nWk"></div>');$('nPiano').setAttribute('data-wkarea','')}$('nWk').innerHTML=window.PROG&&P.nweeks>1?PROG.wkBar('meal',P.start,P.nweeks):'';
-  $('nSub').textContent=wk+(sk||sm?[sk?`${P.kcal} kcal al giorno`:'',sm?`${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi`:''].filter(Boolean).join(': ')+'. ':'')+(mo?'Componi i pasti come preferisci e registrali nel Diario.':'Spunta i pasti fatti.');
+  const inf=P._info||{}, ph=window.PROG?PROG.mealPhase(S.myPlan,Math.max(inf.wk||0,0)):'';
+  const stTxt=inf.state==='future'?`📅 Piano programmato: inizia il ${inf.startLbl} (${inf.inDays===1?'domani':'tra '+inf.inDays+' giorni'}), ${inf.n} settimane fino al ${inf.endLbl}. Qui sotto vedi l'anteprima della settimana 1. `:inf.state==='done'?`Programma concluso il ${inf.endLbl}: qui sotto l'ultima settimana. `:'';
+  $('nSub').textContent=stTxt+wk+(ph?`Fase: ${ph}. `:'')+(sk||sm?[sk?`${P.kcal} kcal al giorno`:'',sm?`${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi`:''].filter(Boolean).join(': ')+'. ':'')+(mo?'Componi i pasti come preferisci e registrali nel Diario.':inf.state==='future'?'Puoi già guardare pasti e ricette per organizzarti.':'Spunta i pasti fatti.');
   const mc=[sk&&['Kcal',P.kcal,''],sm&&['Proteine',P.p,'g'],sm&&['Carboidrati',P.c,'g'],sm&&['Grassi',P.f,'g']].filter(Boolean);
   $('mac').parentNode.hidden=!mc.length;$('mac').innerHTML=mc.map(m=>`<div><small class="src">${m[0]}</small><br><b>${m[1]}</b> <span class="src">${m[2]} al giorno</span></div>`).join('');
   const nums=m=>[sk?`${m.kcal} kcal`:'',sm?`${m.p} P · ${m.c} C · ${m.f} F`:''].filter(Boolean).join(' · ');
@@ -102,7 +106,8 @@ S.m=S.m||{0:1,1:1};
  $('nMeal').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;cur=+b.dataset.i;S.rcM=cur;save();mk();$('rcF').src=src()};
  $('meals').addEventListener('click',e=>{const b=e.target.closest('[data-rc]');if(!b)return;cur=+b.dataset.rc;S.rcM=cur;save();show('ric');mk();$('rcF').src=src()});
  addEventListener('dc-auth',()=>{const D=window.DC;if(S.wantPlan&&D&&D.me&&D.prof&&D.prof.role==='client'){connect()}else if(S.myPlan&&D&&D.me&&D.prof&&D.prof.role==='client'){D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',D.me.id).maybeSingle().then(({data})=>{if(data&&data.updated_at!==S.myPlanAt){S.myPlan=data.plan;S.myPlanAt=data.updated_at;save();mk();planView()}})}});
- window.__planView=planView;addEventListener('dc-week',e=>{if(e.detail.key==='meal'){planView();mk()}});window.NUTRI={plan:()=>S.myPlan?eff(dOf(S.myPlan)):null,meals:()=>S.myPlan?fill(eff(dOf(S.myPlan))):[],eff,fill,show:n=>show(n)};setTimeout(planView,0);
+ window.__planView=planView;addEventListener('dc-week',e=>{if(e.detail.key==='meal'){planView();mk()}});window.NUTRI={plan:()=>S.myPlan&&!S.myPlan.off?eff(dOf(S.myPlan)):null,meals:()=>S.myPlan&&!S.myPlan.off?fill(eff(dOf(S.myPlan))):[],eff,fill,show:n=>show(n)};
+ window.__planRefresh=()=>{const D=window.DC;if(!D||!D.sb||!D.me||!D.prof||D.prof.role!=='client')return;D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',D.me.id).maybeSingle().then(({data})=>{if(!data){if(S.myPlan){delete S.myPlan;delete S.myPlanAt;save();mk();planView()}return}if(data.updated_at!==S.myPlanAt){S.myPlan=data.plan;S.myPlanAt=data.updated_at;save();mk();planView()}})};setTimeout(planView,0);
 }
 function meals(){$('meals').innerHTML=ME.map((m,i)=>`<div class="row"><button class="chk ${S.m[i]?'on':''}" data-m="${i}" aria-label="Pasto fatto"></button><div style="width:56px;font-weight:700;white-space:nowrap">${m[0]}</div><div class="grow"><b>${m[1]}</b> <span class="src">${m[4]} kcal</span><div>${m[2]}</div>${m[3]?`<div class="src">${m[3]}</div>`:''}</div></div>`).join('')}
 meals();$('meals').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;S.m[b.dataset.m]=!S.m[b.dataset.m];save();(window.__planView||meals)()});
@@ -272,13 +277,35 @@ function mapForm(){const I=mapInputs(),o=(k,v,l)=>`<option value="${v}" ${String
  <label class="wide">Esigenze, vincoli, preferenze<textarea id="mi-notes" rows="2" placeholder="Turni, infortuni, cibi esclusi, eventi in calendario…">${esc(I.notes)}</textarea></label>`}
 function mapRead(){const g=k=>$('mi-'+k).value,n=k=>parseFloat(g(k));return{goal:g('goal'),sex:g('sex'),age:n('age'),h:n('h'),w:n('w'),f:n('f'),days:+g('days'),lvl:g('lvl'),steps:n('steps'),sleep:n('sleep'),stress:n('stress'),notes:g('notes'),start:g('start')}}
 const mt=(key,def)=>{const v=(S.map.ed||{})[key];return `<div class="mtx" data-mk="${key}" ${mEdit?'contenteditable="true"':''}>${esc(v??def)}</div>`};
-function mapDraw(){const M=S.map;if(!M){$('mOut').innerHTML='';return}
+/* piani assegnati (alimentare, integrazione, schede): alimentano timeline e scheda "Piani assegnati" della mappa.
+   Si ricaricano da soli quando il coach assegna, modifica o toglie un piano (realtime in mapsync + ricarica all'apertura). */
+let PLRT=null,PLRTat=0;
+async function loadPlansRT(force){const D=window.DC;if(!D||!D.sb||!D.me||!D.prof||!window.PROG)return;
+ const who=D.prof.role==='pro'?(window.MAPWHO?MAPWHO():null):D.me.id;
+ if(!who){if(PLRT){PLRT=null;mapDraw()}return}
+ if(!force&&PLRT&&PLRT.who===who&&Date.now()-PLRTat<60000)return;
+ PLRTat=Date.now();
+ try{const[m,s,w]=await Promise.all([D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',who).maybeSingle(),D.sb.from('supp_plans').select('plan,updated_at').eq('client_id',who).maybeSingle(),D.sb.from('workouts').select('id,name,start_date,weeks,items,archived,updated_at').eq('client_id',who).order('pos').order('created_at')]);
+  const L=[];
+  if(m.data&&m.data.plan&&!m.data.plan.off)L.push({kind:'ali',name:m.data.plan.name||'Piano alimentare',start:m.data.plan.start,n:Math.max(1,+m.data.plan.nweeks||1),plan:m.data.plan,href:'#nutrizione'});
+  if(s.data&&s.data.plan&&!s.data.plan.off)L.push({kind:'int',name:s.data.plan.name||'Protocollo di integrazione',start:s.data.plan.start,n:Math.max(1,+s.data.plan.nweeks||1),plan:s.data.plan,href:'#integrazione'});
+  (w.data||[]).filter(x=>!x.archived).forEach(x=>L.push({kind:'all',name:x.name||'Scheda',start:x.start_date,n:Math.max(1,+x.weeks||1),wk:x,href:'#allenamento'}));
+  PLRT={who,L};mapDraw()}catch(e){}}
+window.__plansRT=loadPlansRT;
+const plPhase=(p,k)=>p.kind==='ali'?PROG.mealPhase(p.plan,k):p.kind==='all'?PROG.exPhase(p.wk,k):PROG.suppPhase(p.plan,k);
+const plNext=(p,i)=>{const cur=Math.max(i.wk,0),ph0=plPhase(p,cur);for(let k=cur+1;k<p.n;k++){const ph=plPhase(p,k);if(ph&&ph!==ph0){const d=p.start?new Date(new Date(p.start+'T12:00').getTime()+k*7*864e5).toLocaleDateString('it-IT',{day:'numeric',month:'short'}):'';return `prossima fase: ${ph}${d?' dal '+d:''}`}}return ''};
+function plansCard(){loadPlansRT();if(!PLRT||!PLRT.L.length)return '';
+ const ic={ali:'🍽️',all:'🏋️',int:'💊'};
+ return `<div class="c" style="margin-top:12px"><h2 style="margin:0 0 4px">Piani assegnati</h2><p class="note" style="margin:0 0 8px">Si aggiorna da solo quando il coach assegna, modifica o toglie un piano. Tocca un piano per aprirlo.</p>${PLRT.L.map(p=>{const i=PROG.planInfo(p.start,p.n),ph=plPhase(p,Math.max(i.wk,0)),nx=plNext(p,i);
+  return `<a class="plC" href="${p.href}" style="text-decoration:none"><span class="ic">${ic[p.kind]}</span><span class="g"><b>${esc(p.name)}</b><small>${esc(i.label)}${ph?' · Fase: '+esc(ph):''}${nx?' · '+esc(nx):''}</small></span><span class="plTag ${i.state==='future'?'fut':i.state==='done'?'old':''}">${i.state==='future'?'Programmato':i.state==='done'?'Concluso':'In corso'}</span></a>`}).join('')}</div>`}
+function mapDraw(){const M=S.map;if(!M){$('mOut').innerHTML=plansCard();return}
  const st=new Date(M.start+'T12:00'),wkNow=Math.floor((Date.now()-st)/(7*864e5)),dOf=w=>new Date(+st+w*7*864e5).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
  const cur=M.phases.findIndex(p=>wkNow>=p.w0&&wkNow<p.w1);if(mSel==null)mSel=Math.max(0,cur);
  const sta=p=>wkNow>=p.w1?'Completata':wkNow>=p.w0?'In corso':'Prevista';
  const fc=k=>FC[k].map(rc);
 const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:['#1d2636','#56657e','#fff'],vita:['#7cc3ff','#c4e4ff','#0b0d12']};
-  const N=M.weeks,pc=w=>(w/N*100).toFixed(3)+'%',stc=p=>wkNow>=p.w1?'done':wkNow>=p.w0?'now':'fut',nowF=(Date.now()-st)/(7*864e5);
+  const plSpans=(PLRT&&PLRT.L?PLRT.L:[]).map(p=>{const off=p.start?(new Date(p.start+'T12:00')-st)/(7*864e5):0;return{p,off,len:p.n}}).filter(x=>x.off+x.len>0);
+  const N=Math.max(M.weeks,...plSpans.map(x=>Math.ceil(x.off+x.len)),1),pc=w=>(w/N*100).toFixed(3)+'%',stc=p=>wkNow>=p.w1?'done':wkNow>=p.w0?'now':'fut',nowF=(Date.now()-st)/(7*864e5);
   const ms=[];for(let w=0;w<N;w++){const d=new Date(+st+w*7*864e5),k=d.getFullYear()*12+d.getMonth();if(!ms.length||ms[ms.length-1].k!==k)ms.push({k,w,l:d.toLocaleDateString('it-IT',{month:'long'})+(d.getMonth()===0||!ms.length?' '+d.getFullYear():'')})}
   const mrow=ms.map((m,i)=>`<span class="tm" style="left:${pc(m.w)};width:${pc((ms[i+1]?ms[i+1].w:N)-m.w)}">${m.l}</span>`).join('');
   const wrow=Array.from({length:N},(_,w)=>`<span class="tw${w===wkNow?' on':''}" style="left:${pc(w)};width:${pc(1)}">${w+1}</span>`).join('');
@@ -287,12 +314,14 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
    return `<button type="button" class="tb ${s}${i===mSel?' sel':''}" data-ph="${i}" style="left:calc(${pc(p.w0)} + 3px);width:calc(${pc(p.w1-p.w0)} - 6px);--c1:${c[0]};--c2:${c[1]};--ct:${c[2]}" title="${f[1]}, fase ${p.n}: ${esc(p.lab[f[0]])}">${s==='now'?`<i style="width:${prg}%"></i>`:''}${s==='done'?'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>':''}<span>${esc(p.lab[f[0]])}</span></button>`}).join('')};
   const tp=[{w:0,l:'Esami e test iniziali',ph:0,k:'big'}];M.phases.forEach((p,i)=>{for(let w=p.w0+4;w<p.w1-1;w+=4)tp.push({w,l:'Check-in mensile',ph:i,k:'sm'});tp.push({w:p.w1,l:i<M.phases.length-1?`Verifica dati: si decide la fase ${p.n+1}`:'Verifica finale e nuova mappa',ph:Math.min(i+1,M.phases.length-1),k:'big'})});
   const trow=tp.map(t=>`<button type="button" class="td ${t.k}${t.w<=wkNow?' ok':''}" data-ph="${t.ph}" style="left:${pc(t.w)}" title="Settimana ${t.w+1}: ${t.l}" aria-label="Settimana ${t.w+1}: ${t.l}"></button>`).join('');
-  const nxt=tp.find(t=>t.w>wkNow&&t.k==='big'),curP=M.phases[Math.max(0,cur)],tot=Math.max(0,Math.min(100,Math.round(nowF/N*100)));
-  const gantt=`<div class="tsum"><div><small>Settimana</small><b>${Math.max(1,Math.min(N,wkNow+1))} di ${N}</b></div><div><small>Fase attuale</small><b>F${curP.n} ${esc(curP.name)}</b></div><div><small>Prossima tappa</small><b>${nxt?esc(nxt.l)+' · '+dOf(nxt.w):'Percorso concluso'}</b></div><div class="tpb"><small>Percorso completato ${tot}%</small><div class="bar"><i style="width:${tot}%"></i></div></div></div>
+  const nxt=tp.find(t=>t.w>wkNow&&t.k==='big'),curP=M.phases[Math.max(0,cur)],tot=Math.max(0,Math.min(100,Math.round(nowF/M.weeks*100)));
+  const gantt=`<div class="tsum"><div><small>Settimana</small><b>${Math.max(1,Math.min(M.weeks,wkNow+1))} di ${M.weeks}</b></div><div><small>Fase attuale</small><b>F${curP.n} ${esc(curP.name)}</b></div><div><small>Prossima tappa</small><b>${nxt?esc(nxt.l)+' · '+dOf(nxt.w):'Percorso concluso'}</b></div><div class="tpb"><small>Percorso completato ${tot}%</small><div class="bar"><i style="width:${tot}%"></i></div></div></div>
   <div class="tl"><div class="tl-in" style="min-width:calc(var(--lb) + ${N*30}px)">
    <div class="tl-r tl-h"><div class="tl-l"></div><div class="tl-t th"><div class="tmr">${mrow}</div><div class="twr">${wrow}</div></div></div>
    <div class="tl-r"><div class="tl-l"><b>Fasi</b></div><div class="tl-t tg tph">${prow}</div></div>
    ${FR.map(f=>`<div class="tl-r"><div class="tl-l"><i style="background:linear-gradient(135deg,${fc(f[0])[0]},${fc(f[0])[1]})"></i>${f[1]}</div><div class="tl-t tg" style="background-size:calc(100% / ${N}) 100%">${lane(f)}</div></div>`).join('')}
+   ${plSpans.map(x=>{const p=x.p,i=PROG.planInfo(p.start,p.n),c=fc(p.kind),off=Math.max(0,x.off),len=Math.max(.3,x.off+x.len-off),ph=plPhase(p,Math.max(i.wk,0));
+    return `<div class="tl-r"><div class="tl-l"><i style="background:linear-gradient(135deg,${c[0]},${c[1]})"></i>${esc(p.name)}</div><div class="tl-t tg" style="background-size:calc(100% / ${N}) 100%"><a class="tb ${i.state==='done'?'done':i.state==='future'?'fut':'now'}" href="${p.href}" style="left:calc(${pc(off)} + 3px);width:calc(${pc(len)} - 6px);--c1:${c[0]};--c2:${c[1]};--ct:${c[2]};text-decoration:none" title="${esc(p.name)}: ${esc(i.label)}${ph?' · Fase: '+esc(ph):''}"><span>${esc(i.state==='future'?'inizia il '+i.startLbl:i.state==='done'?'concluso':'sett. '+(i.wk+1)+' di '+i.n)}${ph?' · '+esc(ph):''}</span></a></div></div>`}).join('')}
    <div class="tl-r"><div class="tl-l">Tappe</div><div class="tl-t tg tst" style="background-size:calc(100% / ${N}) 100%">${trow}</div></div>
    ${nowF>=0&&nowF<N?`<div class="tl-now" style="left:calc(var(--lb) + (100% - var(--lb)) * ${(nowF/N).toFixed(4)})"><span>Oggi</span></div>`:''}
   </div></div>
@@ -300,7 +329,7 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
   const tabs=M.phases.map((p,i)=>`<button type="button" class="pt ${i===mSel?'on':''}" data-ph="${i}"><small>Fase ${p.n} · ${sta(p)}</small><b>${esc(p.name)}</b><span>${dOf(p.w0)} → ${dOf(p.w1)} · ${p.w1-p.w0} sett.</span></button>`).join('');
  const P=M.phases[mSel],fut=mSel>Math.max(cur,0)+1;
  const fb=(S.map.fb||{});
- $('mOut').innerHTML=`<div class="c" style="margin-top:16px"><div class="tlhd"><h2 style="margin:0">Timeline del percorso</h2><span class="note">${M.weeks} settimane, ${dOf(0)} → ${dOf(M.weeks)}. Tocca una barra per aprire la fase.</span></div>${gantt}</div>
+ $('mOut').innerHTML=`<div class="c" style="margin-top:16px"><div class="tlhd"><h2 style="margin:0">Timeline del percorso</h2><span class="note">${M.weeks} settimane, ${dOf(0)} → ${dOf(M.weeks)}. Tocca una barra per aprire la fase.</span></div>${gantt}</div>${plansCard()}
  <div class="ptabs scroll">${tabs}</div>
  <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}. ${nf(P.kcal)} kcal, proteine ${P.pr} g. Fabbisogno stimato ${nf(M.tdee)} kcal.</p></div>
   ${fut?'<span class="tag blk">Previsione: la confermo con i dati della fase prima</span>':`<span class="tag">${sta(P)}</span>`}</div></div>

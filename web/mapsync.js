@@ -92,6 +92,7 @@
 
   // il coach sceglie di chi è la mappa
   const OWN = 'mapOwn', WHO = 'mapWho';
+  window.MAPWHO = () => who; // usato da app.js per caricare i piani del cliente giusto nella timeline
   window.mapOpen = id => { if (location.hash !== '#mappa') location.hash = '#mappa'; if (id !== who) pick(id); }; // dalla scheda cliente del coach
   async function pick(id) {
     if (!isPro()) return;
@@ -294,6 +295,12 @@
       const o2 = document.querySelector('.msO select[data-ph]'); if (o2) o2.dispatchEvent(new Event('change'));
     });
     if (!isPro()) chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'points', filter: `user_id=eq.${me.id}` }, async ({ new: n }) => { if (n.kind === 'bonus') { notify('Il coach ti ha dato +' + n.pts + ' punti', (n.ref.split('|')[1] || '')); const P = await loadPts(me.id); if (P) { pts = P; paintBar(); } } });
+    // piani assegnati: timeline, scheda "Piani assegnati" e vista Nutrizione si aggiornano da soli quando il coach assegna/modifica/toglie un piano
+    if (who) ['meal_plans', 'supp_plans', 'workouts'].forEach(tb => chan.on('postgres_changes', { event: '*', schema: 'public', table: tb, filter: `client_id=eq.${who}` }, () => {
+      if (window.__plansRT) window.__plansRT(true);
+      if (tb === 'meal_plans' && !isPro() && window.__planRefresh) window.__planRefresh();
+      if (tb === 'supp_plans' && !isPro() && window.__suppView) window.__suppView();
+    }));
     chan.subscribe();
   }
 

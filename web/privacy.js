@@ -32,6 +32,30 @@
   let gateOpen = false;
   const isPro = () => (dc().prof || {}).role === 'pro';
   const has = k => !!(STATE && STATE[k] && STATE[k].granted);
+  // conferme in-app: niente confirm()/prompt()/alert() nativi (in alcune sessioni browser vengono annullati in automatico)
+  function pvConfirm(title, body, okLabel, danger) {
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'pvO';
+      o.innerHTML = `<div class="pvB" role="alertdialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2><p>${esc(body)}</p>
+        <div class="pvR"><button type="button" class="btn ghost" data-a="no">Annulla</button><button type="button" class="btn ${danger ? 'danger' : ''}" data-a="ok">${esc(okLabel || 'Conferma')}</button></div></div>`;
+      document.body.appendChild(o); o.querySelector('[data-a="ok"]').focus();
+      o.onclick = e => { const a = e.target.closest('[data-a]'); if (e.target === o) { o.remove(); return res(false); } if (!a) return; o.remove(); res(a.dataset.a === 'ok'); };
+      o.onkeydown = e => { if (e.key === 'Escape') { o.remove(); res(false); } };
+    });
+  }
+  function pvType(title, body, word, okLabel) {
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'pvO';
+      o.innerHTML = `<div class="pvB" role="alertdialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2><p>${esc(body)}</p>
+        <label class="pvC" style="flex-direction:column;align-items:stretch;gap:6px">Scrivi ${esc(word)} per confermare<input type="text" data-w autocomplete="off" style="min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font-size:16px;background:var(--bg);color:inherit"></label>
+        <div class="pvR"><button type="button" class="btn ghost" data-a="no">Annulla</button><button type="button" class="btn danger" data-a="ok" disabled>${esc(okLabel)}</button></div></div>`;
+      document.body.appendChild(o);
+      const inp = o.querySelector('[data-w]'), ok = o.querySelector('[data-a="ok"]'); inp.focus();
+      inp.oninput = () => { ok.disabled = inp.value.trim().toUpperCase() !== word; };
+      o.onclick = e => { const a = e.target.closest('[data-a]'); if (e.target === o) { o.remove(); return res(false); } if (!a || a.disabled) return; o.remove(); res(a.dataset.a === 'ok'); };
+      o.onkeydown = e => { if (e.key === 'Escape') { o.remove(); res(false); } if (e.key === 'Enter' && !ok.disabled) { o.remove(); res(true); } };
+    });
+  }
 
   async function load() {
     const { sb, me } = dc(); if (!sb || !me) { STATE = null; return null; }
@@ -135,7 +159,7 @@
       avatar: 'Per creare l\'avatar 3D la tua foto viene inviata a un servizio esterno gratuito (Hugging Face, Stati Uniti), che la elabora e restituisce il modello. Il servizio non è nostro e non possiamo garantire come conserva le immagini. Se preferisci, usa una foto in abbigliamento sportivo senza il viso, oppure carica un file .glb fatto da te. Vuoi procedere?',
       ai: 'Questa funzione usa l\'intelligenza artificiale (Cloudflare Workers AI, senza addestramento) sui tuoi dati, senza il tuo nome. Vuoi attivare il consenso all\'uso dell\'AI?'
     };
-    if (!confirm(T[kind] || 'Serve il tuo consenso per continuare. Procedo?')) return false;
+    if (!await pvConfirm('Consenso richiesto', T[kind] || 'Serve il tuo consenso per continuare. Procedo?', 'Acconsento')) return false;
     try { await record([[kind, true]], 'richiesta_funzione'); return true; } catch (e) { toast('Consenso non salvato: ' + (e.message || e)); return false; }
   }
   // dati sanitari lasciati nel browser (wearable, diario offline, bozze): via all'uscita e alla cancellazione
@@ -168,18 +192,16 @@
   // ---------- elimina l'account ----------
   async function deleteAccount() {
     const pro = isPro();
-    const w = prompt(`Eliminare l'account e TUTTI i dati (${pro ? 'profilo, libreria, modelli' : 'misure, foto, diario, allenamenti, messaggi, vocali'})? Non si può annullare.\n\nScrivi ELIMINA per confermare.`);
-    if (w == null) return false;
-    if (w.trim().toUpperCase() !== 'ELIMINA') { toast('Non eliminato: non hai scritto ELIMINA'); return false; }
+    if (!await pvType('Eliminare l\'account?', `Vengono cancellati l'account e TUTTI i dati (${pro ? 'profilo, libreria, modelli' : 'misure, foto, diario, allenamenti, messaggi, vocali'}). Non si può annullare.`, 'ELIMINA', 'Elimina account')) return false;
     const { sb } = dc(); const { data } = await sb.auth.getSession();
     try {
       const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ action: 'delete', confirm: 'ELIMINA' }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || 'errore ' + r.status);
       await clearLocal(); try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
-      alert('Account eliminato. Tutti i tuoi dati sono stati cancellati.');
+      await pvConfirm('Account eliminato', 'Tutti i tuoi dati sono stati cancellati.', 'Chiudi');
       location.hash = ''; location.reload(); return true;
-    } catch (x) { alert('Eliminazione non riuscita: ' + (x.message || x)); return false; }
+    } catch (x) { await pvConfirm('Eliminazione non riuscita', String(x.message || x), 'Chiudi'); return false; }
   }
 
   // ---------- pannello Privacy e dati ----------
@@ -211,12 +233,12 @@
       const a = e.target.closest('[data-a]'); if (!a) return;
       if (a.dataset.a === 'x') o.remove();
       if (a.dataset.a === 'exp') exportData(a);
-      if (a.dataset.a === 'loc') { if (confirm('Cancellare i dati salvati in questo browser (dati dei dispositivi, bozze, diario non sincronizzato)? Quelli nel tuo account restano. L\'app si ricarica.')) { await clearLocal(); location.reload(); } }
+      if (a.dataset.a === 'loc') { if (await pvConfirm('Cancella i dati su questo dispositivo', 'Vengono cancellati i dati salvati in questo browser (dati dei dispositivi, bozze, diario non sincronizzato). Quelli nel tuo account restano. L\'app si ricarica.', 'Cancella', true)) { a.disabled = true; await clearLocal(); location.reload(); } }
       if (a.dataset.a === 'del') deleteAccount();
     };
     o.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => {
       const k = i.dataset.t, v = i.checked;
-      if (!v && k === 'health' && !confirm('Senza questo consenso il coach non può più seguirti nell\'app e l\'app ti chiederà di nuovo il consenso al prossimo accesso. I dati già presenti restano finché non elimini l\'account. Revoco?')) { i.checked = true; return; }
+      if (!v && k === 'health' && !await pvConfirm('Revocare il consenso?', 'Senza questo consenso il coach non può più seguirti nell\'app e l\'app ti chiederà di nuovo il consenso al prossimo accesso. I dati già presenti restano finché non elimini l\'account.', 'Revoca', true)) { i.checked = true; return; }
       try { await record([[k, v]], 'pannello'); toast(v ? 'Consenso dato' : 'Consenso revocato'); if (!v && k === 'health') { o.remove(); gate(); } }
       catch (x) { i.checked = !v; toast('Non salvato: ' + (x.message || x)); }
     });

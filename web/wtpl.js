@@ -45,7 +45,7 @@
     box.onclick = async e => {
       const b = e.target.closest('[data-w]'); if (!b) return; const [a, x] = b.dataset.w.split(':'); const t = T.find(z => z.id === +x);
       if (a === 'see') { open = open === t.id ? null : t.id; return draw(box, api); }
-      if (a === 'del') { if (!confirm('Eliminare il modello? Le schede già assegnate restano.')) return; const r = await dc().sb.from('workout_templates').delete().eq('id', t.id); if (r.error) return toast(r.error.message); return draw(box, api); }
+      if (a === 'del') { const ok = await new Promise(res => { const o = document.createElement('div'); o.className = 'pshO'; o.innerHTML = `<div class="bx" role="alertdialog" aria-label="Eliminare il modello"><b>Eliminare il modello?</b><p class="note">Le schede già assegnate restano.</p><div class="caA"><button class="btn" data-x="ok">Elimina</button><button class="btn ghost" data-x="no">Annulla</button></div></div>`; document.body.appendChild(o); o.onclick = e => { if (e.target === o || e.target.dataset.x === 'no') { o.remove(); return res(false); } if (e.target.dataset.x !== 'ok') return; o.remove(); res(true); }; }); if (!ok) return; const r = await dc().sb.from('workout_templates').delete().eq('id', t.id); if (r.error) return toast(r.error.message); return draw(box, api); }
       if (a === 'use') return assign(t, api);
       if (a === 'from') return fromClient(box, api);
     };
@@ -54,14 +54,29 @@
   function assign(t, api) {
     const { sb, me } = dc();
     api.pickClients('Assegna «' + t.name + '»', async (ids, chat) => {
-      const start = nextMonday(); const d = t.data || {};
-      const ws = t.kind === 'program' ? (d.workouts || []).map(w => ({ name: t.name + ' · ' + w.name, items: w.items || [], weeks: d.weeks || 1, note: d.note || '' })) : [{ name: t.name, items: d.items || [], weeks: 1, note: '' }];
+      const d = t.data || {}, W0 = t.kind === 'program' ? Math.max(1, +d.weeks || 1) : 1;
+      const when = await new Promise(res => { // data di inizio, durata e destino delle schede precedenti: scelta del coach
+        const o = document.createElement('div'); o.className = 'pshO';
+        o.innerHTML = `<div class="bx" role="dialog" aria-label="Quando parte"><b>Quando parte?</b>
+          <p class="note">Il cliente vede subito ${t.kind === 'program' ? 'il programma' : 'la scheda'} come programmato, con data e fasi.</p>
+          <label class="note">Data di inizio<input type="date" data-d value="${nextMonday()}"></label>
+          <label class="note">Durata (settimane)<input type="number" data-w min="1" max="52" value="${W0}"></label>
+          <label style="display:flex;gap:9px;align-items:flex-start;font-size:14px"><input type="checkbox" data-arch ${t.kind === 'program' ? 'checked' : ''} style="width:20px;height:20px;min-width:20px;accent-color:var(--blu)"> Archivia le schede precedenti del cliente (restano nello storico, non più attive)</label>
+          <div class="caA"><button class="btn" data-x="ok">Assegna</button><button class="btn ghost" data-x="no">Annulla</button></div></div>`;
+        document.body.appendChild(o);
+        o.onclick = e => { if (e.target === o || e.target.dataset.x === 'no') { o.remove(); return res(null); } if (e.target.dataset.x !== 'ok') return; const r = { start: o.querySelector('[data-d]').value || nextMonday(), weeks: Math.min(52, Math.max(1, +o.querySelector('[data-w]').value || W0)), arch: o.querySelector('[data-arch]').checked }; o.remove(); res(r); };
+      });
+      if (!when) return;
+      const ws = t.kind === 'program' ? (d.workouts || []).map(w => ({ name: t.name + ' · ' + w.name, items: w.items || [], note: d.note || '' })) : [{ name: t.name, items: d.items || [], note: '' }];
+      const itemsFor = L => { const its = JSON.parse(JSON.stringify(L || [])); if (when.weeks !== W0 && window.PROG) its.forEach(it => { if (it.prog) { const old = it.weeks || []; it.weeks = PROG.applyEx(it, PROG.rule ? PROG.rule(it.prog) : {}, when.weeks); it.weeks.forEach((w, k) => { if (old[k] && old[k].man) Object.assign(w, old[k]); }); } }); return its; };
       for (const id of ids) {
-        const rows = ws.map((w, k) => ({ pro_id: me.id, client_id: id, name: w.name.slice(0, 200), note: w.note, items: w.items, weeks: Math.max(1, w.weeks | 0), start_date: start, pos: k }));
+        if (when.arch) { const a = await sb.from('workouts').update({ archived: true }).eq('client_id', id).eq('pro_id', me.id).or('archived.is.null,archived.eq.false'); if (a.error) throw a.error; }
+        const rows = ws.map((w, k) => ({ pro_id: me.id, client_id: id, name: w.name.slice(0, 200), note: w.note, items: itemsFor(w.items), weeks: when.weeks, start_date: when.start, pos: k }));
         const r = await sb.from('workouts').insert(rows); if (r.error) throw r.error;
-        if (chat && api.sendMsg) await api.sendMsg(id, `Ti ho preparato ${rows.length === 1 ? 'una nuova scheda' : rows.length + ' nuove schede'} (${t.name}): le trovi in Allenamento.`);
+        if (chat && api.sendMsg) await api.sendMsg(id, `Ti ho preparato ${rows.length === 1 ? 'una nuova scheda' : rows.length + ' nuove schede'} (${t.name}): ${when.start > new Date().toISOString().slice(0, 10) ? 'parte il ' + new Date(when.start + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : 'le trovi in Allenamento'}.`);
       }
-      toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}`);
+      toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: parte ${new Date(when.start + 'T12:00').toLocaleDateString('it-IT')}`);
+      dispatchEvent(new CustomEvent('dc-plan'));
     });
   }
 

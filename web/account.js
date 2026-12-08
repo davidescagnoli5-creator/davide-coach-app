@@ -19,14 +19,31 @@
   document.head.appendChild(st);
   let state = { me: null, prof: null };
   const roleTxt = r => r === 'pro' ? 'Professionista' : 'Cliente';
+  // conferma in-app: niente confirm() nativo (in alcune sessioni browser viene annullato in automatico e il tasto sembra rotto)
+  function ask(title, body, okLabel) {
+    return new Promise(res => {
+      closeSheet();
+      const o = document.createElement('div'); o.className = 'accS';
+      o.innerHTML = `<div class="bx" role="alertdialog" aria-label="${esc(title)}"><b>${esc(title)}</b><p>${esc(body)}</p>
+        <button type="button" class="btn danger" data-a="ok">${esc(okLabel)}</button>
+        <button type="button" class="btn ghost" data-a="no">Annulla</button></div>`;
+      document.body.appendChild(o);
+      const ok = o.querySelector('[data-a="ok"]'); ok.focus();
+      o.onclick = e => { const a = e.target.closest('[data-a]'); if (e.target === o) { o.remove(); return res(false); } if (!a) return; o.remove(); res(a.dataset.a === 'ok'); };
+      o.onkeydown = e => { if (e.key === 'Escape') { o.remove(); res(false); } };
+    });
+  }
+  let outBusy = false;
   async function out() {
-    const dc = window.DC; if (!dc || !dc.sb) return;
-    if (!confirm('Uscire da questo account? Al prossimo accesso potrai entrare con un altro account, cliente o professionista.')) return;
-    closeSheet();
-    try { await dc.sb.auth.signOut(); } catch (e) {}
-    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|myPlan|coachCode)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    if (outBusy) return;
+    if (!await ask('Uscire da questo account?', 'Al prossimo accesso potrai entrare con un altro account, cliente o professionista. I dati di salute salvati su questo dispositivo vengono cancellati.', 'Esci')) return;
+    outBusy = true;
+    const dc = window.DC;
+    try { if (dc && dc.sb) await dc.sb.auth.signOut(); } catch (e) { try { await dc.sb.auth.signOut({ scope: 'local' }); } catch (x) {} }
+    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|myPlan|coachCode|sb-.*-auth-token)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
     try { if (window.PRIVACY) await window.PRIVACY.clearLocal(); } catch (e) {} // GDPR: niente dati di salute lasciati sul dispositivo
-    location.hash = '#messaggi';
+    try { sessionStorage.clear(); } catch (e) {}
+    location.hash = '#messaggi'; location.reload(); // ricarica pulita: nessuna copia in memoria del vecchio account
   }
   function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi'; location.href = u.toString(); }
   function closeSheet() { document.querySelectorAll('.accS').forEach(x => x.remove()); }

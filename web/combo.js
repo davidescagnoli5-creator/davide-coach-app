@@ -90,22 +90,22 @@
   }
 
   /* ---------- applicazione ai clienti ---------- */
-  async function applyTo(p, ids, chat) {
-    const { sb, me } = dc(), R = p.rule || {}, W = Math.max(1, +R.weeks || 8), start = P().nextMonday(), T = await tpls(), now = new Date().toISOString(), rep = [];
+  async function applyTo(p, ids, chat, when) {
+    const { sb, me } = dc(), R = p.rule || {}, W = Math.max(1, +(when && when.weeks) || +R.weeks || 8), start = (when && when.start) || P().nextMonday(), T = await tpls(), now = new Date().toISOString(), rep = [];
     const rule = id => (id && P().byId(id) || {}).rule || {};
     for (const cid of ids) {
       const done = [];
       // alimentazione
       let mp = R.meal && R.meal.tpl ? (() => { const t = T.plan.find(x => +x.id === +R.meal.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
       if (!mp) { const r = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle(); mp = r.data && r.data.plan ? clone(r.data.plan) : null; }
-      if (mp) { mp.nweeks = W; mp.start = start; if (R.meal && R.meal.prog) mp.prog = R.meal.prog; else delete mp.prog; mp.weeks = P().applyMeal(mp, rule(mp.prog), W);
+      if (mp) { delete mp.off; delete mp.offAt; mp.nweeks = W; mp.start = start; if (R.meal && R.meal.prog) mp.prog = R.meal.prog; else delete mp.prog; mp.weeks = P().applyMeal(mp, rule(mp.prog), W);
         const r = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: mp, updated_at: now }, { onConflict: 'client_id' }); if (r.error) throw r.error; done.push('piano alimentare'); }
       // integrazione
       let sp = R.supp && R.supp.tpl ? (() => { const t = T.supp.find(x => +x.id === +R.supp.tpl); return t ? Object.assign(clone(t.data), { name: (t.data || {}).name || t.name }) : null; })() : null;
       if (!sp) { const r = await sb.from('supp_plans').select('plan').eq('client_id', cid).maybeSingle(); sp = r.data && r.data.plan ? clone(r.data.plan) : null; }
       const ad = ((R.supp || {}).add || []).map(x => { const i = clone(x); if (!(i.steps || []).length) delete i.steps; return i; });
       if (ad.length) { sp = sp || { items: [], note: '' }; sp.items = (sp.items || []).filter(i => !ad.some(a => key(a.name) === key(i.name))).concat(ad); }
-      if (sp && (sp.items || []).length) { const its = (R.supp || {}).items || {};
+      if (sp && (sp.items || []).length) { delete sp.off; delete sp.offAt; const its = (R.supp || {}).items || {};
         sp.items.forEach(i => { const pr = its[key(i.name)] || (i.steps ? null : (R.supp || {}).prog) || i.prog; if (pr) i.prog = pr; });
         const rOf = i => i.steps ? { steps: [{ w: 1, dose: i.dose, timing: i.timing }].concat(i.steps.map(x => ({ w: +x.w || 1, dose: x.dose, timing: x.timing || i.timing }))) } : rule(i.prog);
         const mx = Math.max(W, ...sp.items.map(i => Math.max(0, ...((rOf(i).steps) || []).map(s => +s.w || 0))));
@@ -115,6 +115,9 @@
       const wp = (R.wk || {}).prog, items = L => (L || []).map(i => { const it = clone(i); if (wp) it.prog = wp; it.weeks = P().applyEx(it, rule(it.prog), W); return it; });
       if (R.wk && R.wk.tpl) { const t = T.wk.find(x => +x.id === +R.wk.tpl);
         if (t) { const d = t.data || {}, ws = t.kind === 'program' ? (d.workouts || []).map(w => ({ name: t.name + ' · ' + w.name, items: w.items || [], note: d.note || '' })) : [{ name: t.name, items: d.items || [], note: '' }];
+          // le schede precedenti escono dalle attive ma restano nello storico (il coach può rimetterle o eliminarle da Piani e storico)
+          const old = await sb.from('workouts').select('id').eq('client_id', cid).eq('pro_id', me.id).or('archived.is.null,archived.eq.false');
+          if ((old.data || []).length) { const a = await sb.from('workouts').update({ archived: true }).eq('client_id', cid).eq('pro_id', me.id).or('archived.is.null,archived.eq.false'); if (a.error) throw a.error; done.push(old.data.length === 1 ? 'scheda precedente archiviata' : old.data.length + ' schede precedenti archiviate'); }
           const r = await sb.from('workouts').insert(ws.map((w, k) => ({ pro_id: me.id, client_id: cid, name: w.name.slice(0, 200), note: w.note, items: items(w.items), weeks: W, start_date: start, pos: k }))); if (r.error) throw r.error; done.push(ws.length === 1 ? 'una scheda' : ws.length + ' schede'); } }
       else if (wp) { const r = await sb.from('workouts').select('id,items').eq('client_id', cid).eq('pro_id', me.id).or('archived.is.null,archived.eq.false');
         for (const w of r.data || []) { const u = await sb.from('workouts').update({ items: items(w.items), weeks: W, start_date: start }).eq('id', w.id); if (u.error) throw u.error; }
@@ -129,11 +132,22 @@
     const CP = window.COACHPRO; if (!CP || !CP.pickClients) return toast('Apri prima la sezione Clienti');
     try { await CP.load(); } catch (e) {}
     CP.pickClients('Applica «' + p.name + '»', async (ids, chat) => {
-      const { rep, start, W } = await applyTo(p, ids, chat);
+      const when = await chooseWhen(p); if (!when) return;
+      const { rep, start, W } = await applyTo(p, ids, chat, when);
       const ok = rep.filter(x => x.done.length), names = Object.fromEntries((((CP.data && CP.data()) || {}).cl || []).map(c => [c.id, c.name]));
       toast(`Applicata a ${ok.length} ${ok.length === 1 ? 'cliente' : 'clienti'}: ${W} settimane dal ${new Date(start + 'T12:00').toLocaleDateString('it-IT')}`);
       if (ids.length === 1) tweak(ids[0], names[ids[0]] || 'il cliente', rep[0]);
     }, { sel: sel ? [sel] : [], btn: 'Applica' });
+  }
+  function chooseWhen(p) { // data di inizio e durata scelti dal coach (il cliente vede subito il piano come programmato)
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
+      o.innerHTML = `<div class="tr-bx"><h2>Quando parte?</h2><p class="note" style="margin-top:0">Data di inizio e durata del programma. Le schede precedenti del cliente vengono archiviate (restano nello storico).</p>
+        <label style="display:block;margin:8px 0 4px;font-weight:600">Data di inizio<input type="date" data-d value="${P().nextMonday()}" style="display:block;width:100%;min-height:44px;margin-top:4px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font-size:16px;background:var(--bg);color:inherit"></label>
+        <label style="display:block;margin:8px 0 4px;font-weight:600">Durata (settimane)<input type="number" data-w min="1" max="52" value="${Math.max(1, +(p.rule || {}).weeks || 8)}" style="display:block;width:100%;min-height:44px;margin-top:4px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font-size:16px;background:var(--bg);color:inherit"></label>
+        <div class="tr-ft"><button type="button" class="chip" data-x>Annulla</button><span style="flex:1"></span><button type="button" class="btn" data-ok>Applica</button></div></div>`;
+      o.onclick = e => { if (e.target === o || e.target.closest('[data-x]')) { o.remove(); return res(null); } if (!e.target.closest('[data-ok]')) return; const start = o.querySelector('[data-d]').value || P().nextMonday(), weeks = Math.min(52, Math.max(1, +o.querySelector('[data-w]').value || 1)); o.remove(); res({ start, weeks }); };
+    });
   }
   function choose(L) {
     return new Promise(res => {

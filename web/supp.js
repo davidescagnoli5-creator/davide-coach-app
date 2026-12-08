@@ -15,6 +15,7 @@
     const { data, error } = await sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     if (error && !draft) { toast(/supp_plans/.test(error.message) ? 'Va eseguito lo SQL step 5 per attivare l\'integrazione.' : error.message); return; }
     const P = draft ? JSON.parse(JSON.stringify(draft)) : data ? JSON.parse(JSON.stringify(data.plan)) : { items: [{ name: 'Creatina monoidrato', dose: '5 g', timing: 'ogni giorno, con un pasto', why: '' }], note: '' };
+    delete P.off; delete P.offAt; // salvare dall'editor riattiva il protocollo
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = PROG.nextMonday(); P.items = P.items || [];
     recalc(P, true);
     const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
@@ -76,21 +77,25 @@
     if (!data) return;
     const P = data.plan, k = PROG.wkSel('supp', P.start, P.nweeks || 1);
     const dm = view.querySelector('.demo'); if (dm) dm.hidden = true;
+    if (P.off) { last = null; box.innerHTML = '<h2>Integrazione</h2><p class="note">Al momento non hai un protocollo attivo: il coach ha concluso il precedente. Lo trovi nello storico del tuo percorso, nella Mappa strategica.</p>'; return; }
     if (window.LOOK) { last = data; return paint(); }
-    box.innerHTML = `<h2>Il tuo protocollo</h2>${P.nweeks > 1 ? PROG.wkBar('supp', P.start, P.nweeks) : ''}
+    box.innerHTML = `<h2>Il tuo protocollo</h2>${stLine(P)}${P.nweeks > 1 ? PROG.wkBar('supp', P.start, P.nweeks) : ''}
       ${(P.items || []).map(i => { const w = (i.weeks && i.weeks[k]) || i; const nx = i.weeks && i.weeks[k + 1] && i.weeks[k + 1].dose !== w.dose ? i.weeks[k + 1] : null; const lk = i.link || (String(i.why || '').match(/https?:\/\/[^\s"<>]+/) || [])[0] || '', wy = String(i.why || '').replace(/(Link:\s*)?https?:\/\/[^\s"<>]+/g, '').trim();
         return `<div style="padding:12px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:76px;height:76px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none" onerror="this.remove()">` : ''}<div style="flex:1;min-width:0"><b>${esc(i.name)}</b>${i.brand ? ' · ' + esc(i.brand) : ''}${i.variant ? ' · ' + esc(i.variant) : ''} · ${esc(w.dose)}<br><span class="note">${esc(w.timing || i.timing || '')}</span>${wy ? `<br><small>${esc(wy)}</small>` : ''}${lk ? `<br><a class="chip" href="${esc(lk)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px">Vedi il prodotto</a>` : ''}${(i.alts || []).length ? `<div style="margin-top:6px"><small class="note">Puoi usare anche:</small>${i.alts.map(y => `<div style="display:flex;gap:8px;align-items:center;margin-top:4px">${y.img ? `<img src="${esc(y.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:8px;object-fit:contain;background:#fff;border:1px solid var(--line)" onerror="this.remove()">` : ''}<span style="font-size:14px"><b>${esc(y.name)}</b>${y.brand ? ' · ' + esc(y.brand) : ''}${y.dose ? ' · ' + esc(y.dose) : ''}${y.link ? ` · <a href="${esc(y.link)}" target="_blank" rel="noopener">Vedi il prodotto</a>` : ''}</span></div>`).join('')}</div>` : ''}${nx ? `<br><small style="color:var(--blu)">Dalla prossima settimana: ${esc(nx.dose)}</small>` : ''}</div></div>`; }).join('')}
       ${P.note ? `<p class="note">${esc(P.note)}</p>` : ''}`;
   }
   let last = null;
+  // riga di stato: programmato (inizio futuro), in corso con fase, concluso
+  const stLine = P => { if (!window.PROG || !PROG.planInfo) return ''; const i = PROG.planInfo(P.start, P.nweeks || 1), ph = PROG.suppPhase(P, Math.max(i.wk, 0));
+    return `<p class="note" style="margin:2px 0 8px">${i.state === 'future' ? `📅 Protocollo programmato: inizia il ${i.startLbl} (${i.inDays === 1 ? 'domani' : 'tra ' + i.inDays + ' giorni'}), ${i.n} settimane. Qui sotto l'anteprima della settimana 1.` : i.state === 'done' ? `Programma concluso il ${i.endLbl}: qui sotto l'ultima settimana.` : `${i.label}${ph ? ' · Fase: ' + ph : ''}`}</p>`; };
   // vista a finestrelle (look.js): integratori della settimana scelta, modalità scelta dal cliente
   function paint() {
     if (!last || !box) return; const P = last.plan, k = PROG.wkSel('supp', P.start, P.nweeks || 1);
     const I = (P.items || []).map(i => { const w = (i.weeks && i.weeks[k]) || i; const nx = i.weeks && i.weeks[k + 1] && i.weeks[k + 1].dose !== w.dose ? i.weeks[k + 1] : null; return { i, w, nx }; });
     const side = box.parentElement && box.parentElement.querySelector('#adh'); if (side) { side.closest('.c').hidden = true; box.classList.remove('s7'); box.classList.add('s12', 'lkBare'); }
-    box.innerHTML = LOOK.supps(I, `<h2 style="margin-bottom:6px">Il tuo protocollo</h2>${P.nweeks > 1 ? PROG.wkBar('supp', P.start, P.nweeks) : ''}`) + (P.note ? `<p class="note">${esc(P.note)}</p>` : '');
+    box.innerHTML = LOOK.supps(I, `<h2 style="margin-bottom:6px">Il tuo protocollo</h2>${stLine(P)}${P.nweeks > 1 ? PROG.wkBar('supp', P.start, P.nweeks) : ''}`) + (P.note ? `<p class="note">${esc(P.note)}</p>` : '');
   }
-  window.__suppView = () => { if (last) paint(); };
+  window.__suppView = () => { client().catch(() => {}); }; // ricarica dal database: assegnazioni e rimozioni del coach arrivano subito
   addEventListener('dc-auth', () => { client().catch(() => {}); });
   addEventListener('dc-week', e => { if (e.detail.key === 'supp') client().catch(() => {}); });
   if (box) box.setAttribute('data-wkarea', '');

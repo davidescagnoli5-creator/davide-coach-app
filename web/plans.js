@@ -68,7 +68,8 @@
 .plC:hover{border-color:var(--blu)}.plC .g{flex:1;min-width:0}.plC small{display:block;color:var(--mut)}.plC .ar{color:var(--mut);font-size:20px}
 .plC img,.plC .ic{width:40px;height:40px;border-radius:9px;object-fit:cover;flex:none;background:var(--ice);display:inline-flex;align-items:center;justify-content:center;font-size:20px}
 .plC.now{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 6%,var(--bg))}.plTag{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--blu);color:#fff;margin-left:6px;vertical-align:middle}
-.plTag.old{background:var(--ice);color:var(--mut)}.plTag.del{background:#fdecea;color:#c62828}
+.plTag.old{background:var(--ice);color:var(--mut)}.plTag.del{background:#fdecea;color:#c62828}.plTag.fut{background:#fff4d6;color:#8a5a00}
+.plAct{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.plAct button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;min-height:34px}.plAct button.danger{color:#c62828;border-color:#f0c4c0}.plAct button:hover{border-color:var(--blu)}
 .plHi{margin-top:4px}.plHi summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blu);padding:6px 0}
 .plTot{margin:8px 0 6px}.plStk{position:sticky;top:-20px;z-index:2;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
 @media(max-width:640px){.plStk{top:-16px}.plBar b{font-size:14px}}
@@ -117,6 +118,12 @@
   function overlay(html, cls, guard) { // guard: chiede conferma prima di chiudere toccando fuori (editor con modifiche)
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
     o.addEventListener('click', e => { if (e.target.closest('[data-plx]') || (e.target === o && (!guard || confirm('Chiudere senza salvare?')))) o.remove(); }); return o;
+  }
+  function plConfirm(title, body, okLabel) { // conferma in-app (il confirm() nativo in alcune sessioni viene annullato in automatico)
+    return new Promise(res => {
+      const o = overlay(`<h2>${esc(title)}</h2><p>${esc(body)}</p><div class="plActs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:#c62828">${esc(okLabel || 'Conferma')}</button></div>`);
+      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.c === 'ok'); });
+    });
   }
   // alimenti di un pasto; quelli importati da Coach Plus hanno solo { n, g } senza valori nutrizionali
   const foodsOf = m => { if (!m || !Array.isArray(m.foods)) return []; m.foods.forEach(x => { if (!x.name && x.n) x.name = x.n; }); return m.foods; };
@@ -203,25 +210,60 @@
     const gone = {}; wkH.forEach(x => { if (!live.has(x.ref_id) && !gone[x.ref_id]) gone[x.ref_id] = x; }); // schede eliminate: ultima copia
     const mealSub = P => `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${R(P.kcal)} kcal · P ${R(P.p)} C ${R(P.c)} G ${R(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' sett.' : ''}`;
     const suppSub = P => (P.items || []).map(i => i.name).join(', ') || 'vuoto';
+    // stato rispetto a oggi: programmato (inizio futuro), in corso, concluso, disattivato dal coach
+    const pInfo = (start, n) => window.PROG && PROG.planInfo ? PROG.planInfo(start, n) : { state: 'now', label: '' };
+    const stTag = (start, n, off) => off ? '<span class="plTag old">Disattivato</span>' : (() => { const i = pInfo(start, n); return i.state === 'future' ? '<span class="plTag fut">Programmato</span>' : i.state === 'done' ? '<span class="plTag old">Concluso</span>' : '<span class="plTag">In corso</span>'; })();
+    const stLine = (start, n, off) => off ? 'disattivato dal coach: resta nello storico' : pInfo(start, n).label;
+    const actRow = acts => `<div class="plAct">${acts.map(a => `<button type="button" data-pa="${esc(a[0])}"${a[2] ? ' class="danger"' : ''}>${esc(a[1])}</button>`).join('')}</div>`;
     const card = (a, ic, title, sub, tag, cls) => `<button type="button" class="plC ${cls || ''}" data-pa="${esc(a)}"><span class="ic">${ic}</span><span class="g"><b>${esc(title)}</b>${tag || ''}<small>${esc(sub)}</small></span><span class="ar">›</span></button>`;
     const histBox = (L, render) => L.length ? `<details class="plHi"><summary>Storico: ${L.length} ${L.length === 1 ? 'versione precedente' : 'versioni precedenti'}</summary>${L.map(render).join('')}</details>` : '';
     el.innerHTML = `${H ? '' : '<p class="note">Lo storico delle versioni si attiva con l\'aggiornamento del database (step 21). Intanto vedi i piani attuali.</p>'}
       ${window.COMBO ? `<div class="plPg"><span class="g">🔗 <b>Progressione integrata</b><small>alimentazione, integrazione e allenamento insieme, settimana per settimana</small></span><button type="button" class="btn" data-pa="combo" style="min-height:38px;padding:6px 14px">Applica</button></div>` : ''}
       <div class="plSec"><h3><span>🍽️ Piano alimentare</span><button type="button" class="chip" data-pa="meal-edit">${meal ? 'Modifica' : '+ Crea piano'}</button></h3>
-        ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · aggiornato ' + fmtD(meal.updated_at), '<span class="plTag">Attuale</span>', 'now') : '<p class="note">Nessun piano alimentare.</p>'}
+        ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · ' + stLine(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off) + ' · aggiornato ' + fmtD(meal.updated_at), stTag(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off), meal.plan.off ? '' : 'now') + actRow(meal.plan.off ? [['meal-on', 'Riattiva'], ['meal-del', 'Elimina definitivamente', 1]] : [['meal-off', 'Disattiva (resta nello storico)'], ['meal-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun piano alimentare.</p>'}
         ${histBox(mealH, x => card('meal-h:' + x.id, '🗂️', x.plan.name || 'Piano del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + mealSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>
       <div class="plSec"><h3><span>🏋️ Allenamento</span><button type="button" class="chip" data-pa="wk-new">+ Nuova scheda</button></h3>
-        ${WK.filter(x => !x.archived).map(x => card('wk:' + x.id, '📋', x.name || 'Scheda', `${(x.items || []).length} esercizi${x.weeks > 1 ? ' · ' + x.weeks + ' settimane' : ''} · aggiornata ${fmtD(x.updated_at)}`, '<span class="plTag">Attiva</span>', 'now')).join('') || '<p class="note">Nessuna scheda attiva.</p>'}
+        ${WK.filter(x => !x.archived).map(x => card('wk:' + x.id, '📋', x.name || 'Scheda', `${(x.items || []).length} esercizi${x.weeks > 1 ? ' · ' + x.weeks + ' settimane' : ''} · ${stLine(x.start_date, x.weeks || 1)} · aggiornata ${fmtD(x.updated_at)}`, stTag(x.start_date, x.weeks || 1), 'now') + actRow([['wk-arch:' + x.id, 'Archivia (resta nello storico)'], ['wk-del:' + x.id, 'Elimina definitivamente', 1]])).join('') || '<p class="note">Nessuna scheda attiva.</p>'}
         ${(() => { const A = WK.filter(x => x.archived), D = Object.values(gone), V = wkH.filter(x => live.has(x.ref_id)), n = A.length + D.length + V.length;
           return n ? `<details class="plHi"><summary>Storico schede: ${A.length ? A.length + ' archiviate' : ''}${A.length && (D.length || V.length) ? ', ' : ''}${D.length ? D.length + ' eliminate' : ''}${D.length && V.length ? ', ' : ''}${V.length ? V.length + ' versioni salvate' : ''}</summary>
             ${A.map(x => card('wk:' + x.id, '📦', x.name || 'Scheda', `${(x.items || []).length} esercizi · archiviata · ${fmtD(x.updated_at)}`, '<span class="plTag old">Archiviata</span>')).join('')}
             ${D.map(x => card('wk-h:' + x.id, '🗑️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · eliminata il ${fmtD(x.created_at)}`, '<span class="plTag del">Eliminata</span>')).join('')}
             ${V.map(x => card('wk-h:' + x.id, '🗂️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · versione del ${fmtDT(x.created_at)}`)).join('')}</details>` : ''; })()}</div>
       <div class="plSec"><h3><span>💊 Integrazione</span><button type="button" class="chip" data-pa="supp-edit">${supp ? 'Modifica' : '+ Crea protocollo'}</button></h3>
-        ${supp ? card('supp-now', '💊', supp.plan.name || 'Protocollo attuale', suppSub(supp.plan) + ' · aggiornato ' + fmtD(supp.updated_at), '<span class="plTag">Attuale</span>', 'now') : '<p class="note">Nessun protocollo di integrazione.</p>'}
+        ${supp ? card('supp-now', '💊', supp.plan.name || 'Protocollo attuale', suppSub(supp.plan) + ' · ' + stLine(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off) + ' · aggiornato ' + fmtD(supp.updated_at), stTag(supp.plan.start, supp.plan.nweeks || 1, supp.plan.off), supp.plan.off ? '' : 'now') + actRow(supp.plan.off ? [['supp-on', 'Riattiva'], ['supp-del', 'Elimina definitivamente', 1]] : [['supp-off', 'Disattiva (resta nello storico)'], ['supp-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun protocollo di integrazione.</p>'}
         ${histBox(suppH, x => card('supp-h:' + x.id, '🗂️', x.plan.name || 'Protocollo del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + suppSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>`;
     const byH = id => (H || []).find(x => x.id === +id);
     const refresh = () => panel(el, cid);
+    // rimozione di un piano assegnato: di default resta nello storico (disattivato/archiviato);
+    // l'eliminazione definitiva (anche dallo storico) è una scelta esplicita del coach
+    const planEvt = kind => dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind } }));
+    async function setOff(kind, on) {
+      const cur = kind === 'meal' ? meal : supp; if (!cur) return false;
+      const P = clone(cur.plan); if (on) { P.off = 1; P.offAt = new Date().toISOString(); } else { delete P.off; delete P.offAt; }
+      const r = await sb.from(kind === 'meal' ? 'meal_plans' : 'supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+      if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
+      toast(on ? 'Piano disattivato: il cliente non lo vede più attivo, resta nello storico' : 'Piano riattivato'); planEvt(kind); refresh();
+    }
+    async function delPlan(kind) {
+      if (!await plConfirm('Eliminare definitivamente questo piano?', 'Sparisce dal profilo del cliente e anche dallo storico, con tutte le sue versioni. Non si può annullare. Se vuoi solo toglierlo dai piani attivi conservandolo nello storico, annulla e usa «Disattiva».', 'Elimina definitivamente')) return false;
+      const r = await sb.from(kind === 'meal' ? 'meal_plans' : 'supp_plans').delete().eq('client_id', cid);
+      if (r.error) { toast('Non eliminato: ' + r.error.message); return false; }
+      const h = await sb.from('plan_history').delete().eq('client_id', cid).eq('kind', kind); // dopo la riga: il trigger di cancellazione lascia una copia, la tolgo anche quella
+      toast(h.error ? 'Piano eliminato (storico non ripulito: ' + h.error.message + ')' : 'Piano eliminato definitivamente, anche dallo storico'); planEvt(kind); refresh();
+    }
+    async function wkOff(W, hard) {
+      if (!hard) { const r = await sb.from('workouts').update({ archived: true }).eq('id', W.id); if (r.error) { toast(r.error.message); return false; } toast('Scheda archiviata: resta nello storico'); planEvt('workout'); refresh(); return; }
+      if (!await plConfirm('Eliminare definitivamente la scheda «' + (W.name || '') + '»?', 'Sparisce dal profilo del cliente e anche dallo storico, con tutte le sue versioni. Non si può annullare. Se vuoi solo toglierla dalle schede attive conservandola nello storico, annulla e usa «Archivia».', 'Elimina definitivamente')) return false;
+      const r = await sb.from('workouts').delete().eq('id', W.id); if (r.error) { toast('Non eliminata: ' + r.error.message); return false; }
+      const h = await sb.from('plan_history').delete().eq('client_id', cid).eq('kind', 'workout').eq('ref_id', W.id);
+      toast(h.error ? 'Scheda eliminata (storico non ripulito: ' + h.error.message + ')' : 'Scheda eliminata definitivamente, anche dallo storico'); planEvt('workout'); refresh();
+    }
+    async function delHist(x) {
+      if (!await plConfirm('Eliminare questa versione dallo storico?', 'Non si può annullare.', 'Elimina')) return false;
+      const r = await sb.from('plan_history').delete().eq('id', x.id); if (r.error) { toast('Non eliminata: ' + r.error.message); return false; }
+      toast('Versione eliminata dallo storico'); refresh();
+    }
+    const rmNote = '<p class="note">Togliere un piano: con «Disattiva/Archivia» non è più attivo per il cliente ma resta nello storico (lo puoi ripristinare). Con «Elimina definitivamente» sparisce anche dallo storico.</p>';
     PCACHE[cid] = el.innerHTML;
     el.onclick = async e => {
       const b = e.target.closest('[data-pa]'); if (!b) return;
@@ -230,20 +272,34 @@
       if (a === 'meal-edit') return window.mealEditor(cid, name);
       if (a === 'supp-edit') return window.suppEditor(cid, name);
       if (a === 'wk-new') return window.wkEdit ? window.wkEdit(cid, null) : window.trainOpen && window.trainOpen(cid);
-      if (a === 'meal-now') return window.mealEditor(cid, name); // il piano attuale si apre già modificabile
-      if (a === 'supp-now') return window.suppEditor(cid, name);
+      if (a === 'meal-off') return setOff('meal', true);
+      if (a === 'meal-on') return setOff('meal', false);
+      if (a === 'meal-del') return delPlan('meal');
+      if (a === 'supp-off') return setOff('supp', true);
+      if (a === 'supp-on') return setOff('supp', false);
+      if (a === 'supp-del') return delPlan('supp');
+      if (a === 'wk-arch') { const W = WK.find(x => x.id === +id); return W && wkOff(W, false); }
+      if (a === 'wk-del') { const W = WK.find(x => x.id === +id); return W && wkOff(W, true); }
+      if (a === 'meal-now' || a === 'supp-now') { const isM = a === 'meal-now', cur = isM ? meal : supp; if (!cur) return;
+        return view((cur.plan.name || (isM ? 'Piano alimentare' : 'Integrazione')) + ' · ' + stLine(cur.plan.start, cur.plan.nweeks || 1, cur.plan.off), (isM ? mealHtml(cur.plan) : suppHtml(cur.plan)) + rmNote, [
+          ['Elimina definitivamente', () => delPlan(isM ? 'meal' : 'supp')],
+          cur.plan.off ? ['Riattiva', () => setOff(isM ? 'meal' : 'supp', false)] : ['Disattiva (resta nello storico)', () => setOff(isM ? 'meal' : 'supp', true)],
+          ['Modifica', () => isM ? window.mealEditor(cid, name) : window.suppEditor(cid, name)]]); }
       if (a === 'meal-h' || a === 'supp-h') { const x = byH(id); if (!x) return; const P = clone(x.plan); delete P.deleted;
         return view(`${a === 'meal-h' ? 'Piano alimentare' : 'Integrazione'} · versione del ${fmtDT(x.created_at)}`, a === 'meal-h' ? mealHtml(P) : suppHtml(P), [
+          ['Elimina questa versione dallo storico', () => delHist(x)],
           ['Usa come base e modifica', () => a === 'meal-h' ? window.mealEditor(cid, name, P) : window.suppEditor(cid, name, P)],
-          ['Ripristina questa versione', async () => { if (!confirm('Il piano attuale viene sostituito da questa versione (resta comunque nello storico). Procedo?')) return false;
+          ['Ripristina questa versione', async () => { if (!await plConfirm('Ripristinare questa versione?', 'Il piano attuale viene sostituito da questa versione (resta comunque nello storico).', 'Ripristina')) return false;
             const r = await sb.from(a === 'meal-h' ? 'meal_plans' : 'supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
             if (r.error) { toast('Non ripristinato: ' + r.error.message); return false; } toast('Versione ripristinata'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid } })); }]]); }
-      if (a === 'wk') { const W = WK.find(x => x.id === +id); if (!W) return; if (!W.archived && window.wkEdit) return window.wkEdit(cid, W.id);
-        return view(W.name || 'Scheda', wkHtml(W, EXC), [W.archived ? ['Rimetti tra le attive', async () => { const r = await sb.from('workouts').update({ archived: false }).eq('id', W.id); if (r.error) { toast(r.error.message); return false; } toast('Scheda di nuovo attiva'); refresh(); }]
-          : ['Archivia', async () => { const r = await sb.from('workouts').update({ archived: true }).eq('id', W.id); if (r.error) { toast(r.error.message); return false; } toast('Scheda archiviata: resta nello storico'); refresh(); }],
+      if (a === 'wk') { const W = WK.find(x => x.id === +id); if (!W) return;
+        return view((W.name || 'Scheda') + ' · ' + stLine(W.start_date, W.weeks || 1), wkHtml(W, EXC) + rmNote, [
+          ['Elimina definitivamente', () => wkOff(W, true)],
+          W.archived ? ['Rimetti tra le attive', async () => { const r = await sb.from('workouts').update({ archived: false }).eq('id', W.id); if (r.error) { toast(r.error.message); return false; } toast('Scheda di nuovo attiva'); planEvt('workout'); refresh(); }]
+            : ['Archivia (resta nello storico)', () => wkOff(W, false)],
           ['Modifica', () => window.wkEdit ? window.wkEdit(cid, W.id) : window.trainOpen(cid)]]); }
       if (a === 'wk-h') { const x = byH(id); if (!x) return; const P = x.plan, ex = WK.find(w => w.id === x.ref_id);
-        return view(`${x.name || 'Scheda'} · ${P.deleted ? 'eliminata' : 'versione del ' + fmtDT(x.created_at)}`, wkHtml(P, EXC), [[ex ? 'Ripristina questa versione' : 'Ripristina la scheda', async () => {
+        return view(`${x.name || 'Scheda'} · ${P.deleted ? 'eliminata' : 'versione del ' + fmtDT(x.created_at)}`, wkHtml(P, EXC), [['Elimina questa versione dallo storico', () => delHist(x)], [ex ? 'Ripristina questa versione' : 'Ripristina la scheda', async () => {
           const row = { name: P.name, note: P.note, items: P.items, weeks: P.weeks || 1, start_date: P.start_date || null, archived: false };
           const r = ex ? await sb.from('workouts').update(row).eq('id', ex.id) : await sb.from('workouts').insert(Object.assign({ pro_id: me.id, client_id: cid, pos: WK.length }, row));
           if (r.error) { toast('Non ripristinata: ' + r.error.message); return false; } toast('Scheda ripristinata'); refresh(); }]]); }
@@ -271,7 +327,7 @@
     const { sb, me } = dc(); if (!sb || !me || (!cid && !tpl)) return;
     const { data, error } = tpl ? { data: null } : await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     if (error) { toast(error.message); return; }
-    let P = draft ? clone(draft) : data ? clone(data.plan) : PL_DEF(); delete P.deleted;
+    let P = draft ? clone(draft) : data ? clone(data.plan) : PL_DEF(); delete P.deleted; delete P.off; delete P.offAt; // salvando dall'editor il piano torna attivo
     if (!data && !draft) plSplit(P);
     P.meals = Array.isArray(P.meals) ? P.meals : []; P.meals.forEach(m => { mealFromFoods(m); (m.opts || []).forEach(optTot); });
     // giornate (es. allenamento / riposo): si modifica una giornata alla volta, P.meals e i target sono quelli della giornata aperta
@@ -567,7 +623,7 @@
     if (window.PROG) { try { await PROG.load(); } catch (x) {} }
     const { data, error } = tpl ? { data: null } : await sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     if (error && !draft) { toast(error.message); return; }
-    const P = draft ? clone(draft) : data ? clone(data.plan) : { items: [], note: '' }; delete P.deleted;
+    const P = draft ? clone(draft) : data ? clone(data.plan) : { items: [], note: '' }; delete P.deleted; delete P.off; delete P.offAt; // salvando dall'editor il protocollo torna attivo
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
     P.items.forEach(i => { const l = linkOf(i); if (l && !i.link) { i.link = l; i.why = whyTxt(i); } if (!i.brand && l) { const h = BRANDS.find(b => l.includes(b[1].split('/')[0])); if (h) i.brand = h[0]; } });
     suppRecalc(P, true);
@@ -734,10 +790,34 @@
     if (!t || !window.WTPL || !WTPL.assign || !CP) return; try { await CP.load(); } catch (e) {}
     WTPL.assign(t, { sendMsg: CP.sendMsg, pickClients: (ti, ok, o) => CP.pickClients(ti, async (ids, chat) => { await ok(ids, chat); done && done(ids); }, Object.assign({ sel: sel ? [sel] : [] }, o)) });
   }
+  // ricalcola le settimane di un piano assegnato con nuova durata (le settimane ritoccate a mano restano)
+  async function reWeeks(plan, meal, W) {
+    if (!window.PROG) return; try { await PROG.load(); } catch (x) {}
+    if (meal) { const pr = plan.prog ? PROG.byId(plan.prog) : null; if (plan.prog && !pr) return;
+      const base = plan.days && plan.days[0] ? { p: +plan.days[0].p || 0, c: +plan.days[0].c || 0, f: +plan.days[0].f || 0 } : plan;
+      const fr = PROG.applyMeal(base, pr ? pr.rule || {} : {}, W);
+      plan.weeks = fr.map((x, k) => plan.weeks && plan.weeks[k] && plan.weeks[k].man ? plan.weeks[k] : x); }
+    else (plan.items || []).forEach(i => { const pr = i.prog ? PROG.byId(i.prog) : null; if (i.prog && !pr) return;
+      const fr = PROG.applySupp(i, pr ? pr.rule || {} : {}, W); i.weeks = fr.map((x, k) => i.weeks && i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x); });
+  }
+  // scelta di inizio e durata al momento dell'assegnazione: il cliente vede il piano da subito, anche se parte in futuro
+  function chooseWhen(t, meal) {
+    return new Promise(res => {
+      const d = t.data || {}, W0 = Math.max(1, +d.nweeks || 1), S0 = d.start || (window.PROG ? PROG.nextMonday() : '');
+      const o = overlay(`<div class="plHd"><h2>Quando parte «${esc(t.name)}»</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>
+        <p class="note">Il cliente vede il piano subito nel suo profilo e nella mappa strategica, con data di inizio e fasi. Se parte in futuro lo vede come programmato, con l'anteprima della prima settimana.</p>
+        <div class="plG"><label>Data di inizio<input type="date" id="cwS" value="${esc(S0)}"></label><label>Durata (settimane)<input id="cwW" value="${W0}" inputmode="numeric"></label></div>
+        <div class="plFt"><button type="button" class="chip" data-plx>Annulla</button><button type="button" class="btn" id="cwOk">Assegna</button></div>`);
+      const close = o.remove.bind(o); o.remove = () => { close(); res(null); };
+      o.querySelector('#cwOk').onclick = () => { const s = o.querySelector('#cwS').value, w = Math.max(1, Math.min(52, parseInt(o.querySelector('#cwW').value) || 1)); close(); res({ start: s || S0, weeks: w }); };
+    });
+  }
   async function assign(t, meal, sel, after) {
     const CP = window.COACHPRO, { sb, me } = dc();
     const run = async (ids, chat) => {
-      for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); if (plan.nweeks > 1 && window.PROG) plan.start = PROG.nextMonday();
+      const when = await chooseWhen(t, meal); if (!when) return;
+      for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); delete plan.off; delete plan.offAt;
+        plan.start = when.start; if (when.weeks !== (plan.nweeks || 1) || !Array.isArray(plan.weeks)) { plan.nweeks = when.weeks; if (when.weeks > 1) await reWeeks(plan, meal, when.weeks); else if (meal) delete plan.weeks; } else plan.nweeks = when.weeks;
         const r = await sb.from(meal ? 'meal_plans' : 'supp_plans').upsert({ client_id: id, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (r.error) { toast('Non assegnato: ' + r.error.message); return; }
         if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: meal ? 'Ho preparato il tuo nuovo piano alimentare: lo trovi in Nutrizione.' : 'Ho preparato il tuo nuovo protocollo di integrazione: lo trovi nella sezione Integrazione, con i link ai prodotti.' }); }
