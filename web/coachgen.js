@@ -82,7 +82,14 @@
     return {
       nome: 'il cliente (nome non inviato)',
       dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); ['telefono', 'citta', 'email', 'nome', 'cognome', 'indirizzo', 'cp_id', 'codice_fiscale'].forEach(k => delete i[k]); /* GDPR: niente identificativi all'AI */ if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
-      anamnesi_e_questionari: ((fa && fa.data) || []).map(f => ({ titolo: f.title, data: f.done_at, risposte: (f.questions || []).map(x => ({ domanda: x.q, risposta: (f.answers || {})[x.id] ?? null })) })),
+      anamnesi_e_questionari: ((fa && fa.data) || []).map(f => { const byId = {}; (f.questions || []).forEach(x => byId[x.id] = x);
+        const act = (x, seen) => { if (!x.cond) return true; seen = seen || new Set(); if (seen.has(x.id)) return false; seen.add(x.id); const s = byId[x.cond.qid]; if (!s) return true; const v = (f.answers || {})[s.id];
+          if (v == null || (Array.isArray(v) ? !v.length : String(v).trim() === '')) return false;
+          const ok = s.t === 'multi' ? (x.cond.op === 'hasnt' ? !(Array.isArray(v) ? v : [v]).includes(x.cond.val) : (Array.isArray(v) ? v : [v]).includes(x.cond.val))
+            : (s.t === 'number' || s.t === 'scale') ? (() => { const a = parseFloat(String(v).replace(',', '.')), b = parseFloat(String(x.cond.val).replace(',', '.')); return x.cond.op === 'gt' ? a > b : x.cond.op === 'gte' ? a >= b : x.cond.op === 'lt' ? a < b : x.cond.op === 'lte' ? a <= b : a === b; })()
+            : x.cond.op === 'txt' ? String(v).toLowerCase().includes(String(x.cond.val).toLowerCase()) : x.cond.op === 'neq' ? String(v) !== String(x.cond.val) : x.cond.op === 'gt' ? String(v) > x.cond.val : x.cond.op === 'lt' ? String(v) < x.cond.val : String(v) === String(x.cond.val);
+          return act(s, seen) && ok; };
+        return { titolo: f.title, data: f.done_at, risposte: (f.questions || []).map(x => ({ domanda: x.q, risposta: act(x) ? ((f.answers || {})[x.id] ?? null) : 'non applicabile (domanda condizionale non attivata)' })) }; }),
       piano_alimentare_attuale: mp.data ? mpSum(mp.data.plan) : null,
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
       allenamenti_completati: (lg.data || []).map(l => ({ scheda: l.name, data: String(l.done_at || '').slice(0, 10), sensazione_1_5: l.feeling, nota: l.note, esercizi: (l.data || []).map(x => `${x.name}${x.swapped ? ' (alternativa)' : ''}: ${(x.sets || []).filter(s => s.done).map(s => `${s.load || 0}x${s.reps || 0}`).join(', ')}${x.note ? ' · nota: ' + x.note : ''}`) })),

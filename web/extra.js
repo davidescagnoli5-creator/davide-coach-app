@@ -268,16 +268,89 @@
 
   /* ===================== ANAMNESI E QUESTIONARI ===================== */
   const TYPES = { text: 'Testo breve', long: 'Testo lungo', number: 'Numero', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', yesno: 'Sì / No', date: 'Data' };
-  const Qx = (t, qq, opts, req) => ({ id: uid(), t, q: qq, opts: opts || [], req: !!req });
+  const Qx = (t, qq, opts, req, cond) => { const x = { id: uid(), t, q: qq, opts: opts || [], req: !!req }; if (cond) x.cond = cond; return x; };
+  /* Domande condizionali: x.cond = { qid, op, val } — la domanda compare solo se la risposta alla domanda
+     sorgente (una precedente) soddisfa la condizione. Senza cond la domanda è sempre visibile (vecchi
+     questionari invariati). Sorgente senza risposta = condizione falsa. Le catene sono supportate: se la
+     sorgente è a sua volta condizionale e non attiva, anche la dipendente resta nascosta. */
+  const condOps = t => t === 'multi' ? ['has', 'hasnt'] : t === 'number' || t === 'scale' ? ['eq', 'gt', 'gte', 'lt', 'lte'] : t === 'date' ? ['eq', 'gt', 'lt'] : t === 'text' || t === 'long' ? ['txt', 'eq', 'neq'] : ['eq', 'neq'];
+  const opLab = (op, t) => ({ eq: 'è', neq: 'non è', has: 'contiene', hasnt: 'non contiene', txt: 'contiene il testo', gt: t === 'date' ? 'è dopo il' : 'è maggiore di', gte: 'è almeno', lt: t === 'date' ? 'è prima del' : 'è minore di', lte: 'è al massimo' })[op] || op;
+  const srcOpts = s => s.t === 'yesno' ? ['Sì', 'No'] : s.t === 'scale' ? ['1', '2', '3', '4', '5'] : (s.t === 'choice' || s.t === 'multi') ? (s.opts || []) : null;
+  const num = v => parseFloat(String(v ?? '').replace(',', '.'));
+  const ansEmpty = v => v == null || (Array.isArray(v) ? !v.length : String(v).trim() === '');
+  function evalCond(c, s, v) {
+    if (!c || !s || ansEmpty(v)) return false;
+    if (s.t === 'multi') { const l = Array.isArray(v) ? v : [v]; return c.op === 'hasnt' ? !l.includes(c.val) : l.includes(c.val); }
+    if (s.t === 'number' || s.t === 'scale') { const a = num(v), b = num(c.val); if (isNaN(a) || isNaN(b)) return false; return c.op === 'gt' ? a > b : c.op === 'gte' ? a >= b : c.op === 'lt' ? a < b : c.op === 'lte' ? a <= b : a === b; }
+    if (s.t === 'date') return c.op === 'gt' ? String(v) > c.val : c.op === 'lt' ? String(v) < c.val : String(v) === c.val;
+    if (c.op === 'txt') return String(v).toLowerCase().includes(String(c.val).toLowerCase());
+    return c.op === 'neq' ? String(v) !== String(c.val) : String(v) === String(c.val);
+  }
+  function qActive(x, ans, byId, seen) {
+    if (!x.cond) return true;
+    seen = seen || new Set(); if (seen.has(x.id)) return false; seen.add(x.id);
+    const s = byId[x.cond.qid]; if (!s) return true; // sorgente mancante (dati vecchi/manomessi): meglio mostrare la domanda
+    return qActive(s, ans, byId, seen) && evalCond(x.cond, s, (ans || {})[s.id]);
+  }
+  const activeQs = (qs, ans) => { const byId = {}; (qs || []).forEach(x => byId[x.id] = x); return (qs || []).filter(x => qActive(x, ans || {}, byId)); };
+  const condTxt = (x, qs) => { if (!x.cond) return ''; const s = (qs || []).find(y => y.id === x.cond.qid); if (!s) return ''; const vv = s.t === 'date' ? fmtD(x.cond.val) : x.cond.val; return `Mostra solo se a «${s.q || 'domanda precedente'}» risponde ${opLab(x.cond.op, s.t)} «${vv}»`; };
+  function cleanConds(qs) { // rimuove condizioni invalide: sorgente assente/non precedente, operatore o valore non più validi. Ritorna quante ne ha rimosse.
+    let n = 0; (qs || []).forEach((x, i) => { if (!x.cond) return; const si = qs.findIndex(y => y.id === x.cond.qid); const s = qs[si];
+      const so = s ? srcOpts(s) : null;
+      if (!s || si >= i || !condOps(s.t).includes(x.cond.op) || ansEmpty(x.cond.val) || (so && !so.includes(String(x.cond.val))) || ((s.t === 'number' || s.t === 'scale') && isNaN(num(x.cond.val)))) { delete x.cond; n++; } });
+    return n;
+  }
+  /* Import/export questionari in JSON (per migrazioni, es. da CoachPlus): schema in docs/questionari-import.md.
+     cond.src può essere: indice 0-based della domanda sorgente, il suo id nel file, o il suo testo esatto. */
+  const TIPO_IT = { 'testo breve': 'text', 'testo': 'text', 'testo lungo': 'long', 'numero': 'number', 'scelta singola': 'choice', 'scelta multipla': 'multi', 'scala': 'scale', 'scala 1-5': 'scale', 'sì / no': 'yesno', 'sì/no': 'yesno', 'si/no': 'yesno', 'data': 'date' };
+  const OP_IT = { '=': 'eq', '==': 'eq', 'è': 'eq', 'uguale': 'eq', '!=': 'neq', 'non è': 'neq', 'diverso': 'neq', 'contiene': 'has', 'non contiene': 'hasnt', '>': 'gt', 'maggiore': 'gt', '>=': 'gte', 'almeno': 'gte', '<': 'lt', 'minore': 'lt', '<=': 'lte', 'al massimo': 'lte', 'testo': 'txt' };
+  function formToJson(f) {
+    return { title: f.title, kind: f.kind, intro: f.intro || '', questions: (f.questions || []).map(x => { const o = { q: x.q, t: x.t, opts: x.opts || [], req: !!x.req };
+      if (x.cond) { const si = f.questions.findIndex(y => y.id === x.cond.qid); if (si >= 0) o.cond = { src: si, op: x.cond.op, val: x.cond.val }; } return o; }) };
+  }
+  function jsonToForm(o) {
+    if (!o || typeof o !== 'object') throw new Error('definizione non valida');
+    const raw = o.questions || o.domande || []; if (!Array.isArray(raw) || !raw.length) throw new Error('nessuna domanda nella definizione');
+    const idMap = {}; const all = raw.map(r => { const t0 = String(r.t || r.tipo || 'text').toLowerCase(); const t = TYPES[t0] ? t0 : (TIPO_IT[t0] || 'text');
+      const x = Qx(t, String(r.q || r.domanda || r.testo || '').trim(), (r.opts || r.opzioni || []).map(String), !!(r.req ?? r.obbligatoria));
+      if (r.id) idMap[r.id] = x.id; return x; });
+    const qs = all.filter(x => x.q); if (!qs.length) throw new Error('nessuna domanda con testo nella definizione');
+    let dropped = 0;
+    raw.forEach((r, i) => { const c = r.cond || r.condizione; if (!c) return; const x = all[i]; if (!x || !x.q) { dropped++; return; }
+      let sid = null; if (typeof c.src === 'number') sid = (all[c.src] || {}).id; else if (c.qid && idMap[c.qid]) sid = idMap[c.qid]; else if (c.src && idMap[c.src]) sid = idMap[c.src];
+      else if (c.src) { const s = qs.find(y => y.q === String(c.src)); sid = s && s.id; }
+      if (!sid) { dropped++; return; }
+      x.cond = { qid: sid, op: OP_IT[String(c.op || 'eq').toLowerCase()] || c.op || 'eq', val: c.val != null ? String(c.val) : '' }; });
+    dropped += cleanConds(qs);
+    return { form: { title: String(o.title || o.titolo || 'Questionario importato').trim(), kind: ['anamnesi', 'questionario', 'check'].includes(o.kind || o.tipo) ? (o.kind || o.tipo) : 'questionario', intro: String(o.intro || o.introduzione || ''), questions: qs }, dropped };
+  }
   const PRESETS = {
-    anamnesi: { title: 'Anamnesi iniziale', kind: 'anamnesi', intro: 'Rispondi con calma: servono a costruire il tuo percorso. Le risposte le vede solo il tuo coach.', questions: () => [
-      Qx('choice', 'Obiettivo principale', ['Dimagrimento', 'Ricomposizione corporea', 'Aumento massa muscolare', 'Prestazione sportiva', 'Salute e benessere'], 1), Qx('long', 'Perché proprio adesso?'),
-      Qx('choice', 'Esperienza in palestra', ['Nessuna', 'Meno di 1 anno', '1-3 anni', 'Oltre 3 anni'], 1), Qx('number', 'Quanti giorni a settimana puoi allenarti?', [], 1), Qx('number', 'Quanti minuti per seduta?'),
-      Qx('multi', 'Dove ti alleni?', ['Palestra', 'Casa', 'All\'aperto']), Qx('long', 'Infortuni o dolori, attuali o passati'), Qx('long', 'Patologie diagnosticate'), Qx('long', 'Farmaci che assumi'),
-      Qx('long', 'Allergie o intolleranze alimentari'), Qx('number', 'Quanti pasti fai al giorno?'), Qx('long', 'Cosa mangi in una giornata tipo?'), Qx('long', 'Alimenti che non mangi o non ti piacciono'),
-      Qx('choice', 'Alcol', ['Mai', 'Occasionalmente', 'Ogni settimana', 'Ogni giorno']), Qx('number', 'Ore di sonno per notte'), Qx('scale', 'Livello di stress'), Qx('choice', 'Il tuo lavoro è', ['Sedentario', 'In piedi', 'Fisico']),
-      Qx('number', 'Passi medi al giorno'), Qx('long', 'Integratori che usi'), Qx('long', 'Diete provate: cosa ha funzionato e cosa no?'), Qx('choice', 'Ciclo mestruale regolare?', ['Sì', 'No', 'Non applicabile']),
-      Qx('yesno', 'Acconsenti al trattamento dei tuoi dati sulla salute per seguire il percorso?', [], 1)] },
+    anamnesi: { title: 'Anamnesi iniziale', kind: 'anamnesi', intro: 'Rispondi con calma: servono a costruire il tuo percorso. Le risposte le vede solo il tuo coach.', questions: () => {
+      const dolori = Qx('yesno', 'Hai dolori articolari o infortuni in corso?');
+      const fuma = Qx('yesno', 'Fumi?');
+      const sig = Qx('number', 'Quante sigarette al giorno?', [], 0, { qid: fuma.id, op: 'eq', val: 'Sì' });
+      const alcol = Qx('choice', 'Alcol', ['Mai', 'Occasionalmente', 'Ogni settimana', 'Ogni giorno']);
+      const ciclo = Qx('yesno', 'Hai il ciclo mestruale?');
+      return [
+        Qx('choice', 'Obiettivo principale', ['Dimagrimento', 'Ricomposizione corporea', 'Aumento massa muscolare', 'Prestazione sportiva', 'Salute e benessere'], 1), Qx('long', 'Perché proprio adesso?'),
+        Qx('choice', 'Esperienza in palestra', ['Nessuna', 'Meno di 1 anno', '1-3 anni', 'Oltre 3 anni'], 1), Qx('number', 'Quanti giorni a settimana puoi allenarti?', [], 1), Qx('number', 'Quanti minuti per seduta?'),
+        Qx('multi', 'Dove ti alleni?', ['Palestra', 'Casa', 'All\'aperto']),
+        dolori,
+        Qx('text', 'In quale zona?', [], 1, { qid: dolori.id, op: 'eq', val: 'Sì' }),
+        Qx('scale', 'Quanto fa male da 1 a 5?', [], 1, { qid: dolori.id, op: 'eq', val: 'Sì' }),
+        Qx('long', 'Infortuni passati o interventi chirurgici'), Qx('long', 'Patologie diagnosticate'), Qx('long', 'Farmaci che assumi'),
+        Qx('long', 'Allergie o intolleranze alimentari'), Qx('number', 'Quanti pasti fai al giorno?'), Qx('long', 'Cosa mangi in una giornata tipo?'), Qx('long', 'Alimenti che non mangi o non ti piacciono'),
+        alcol,
+        Qx('number', 'Quante volte a settimana bevi alcolici?', [], 0, { qid: alcol.id, op: 'neq', val: 'Mai' }),
+        fuma, sig,
+        Qx('scale', 'Quanto ti è difficile non fumare?', [], 0, { qid: sig.id, op: 'gte', val: '10' }),
+        Qx('number', 'Ore di sonno per notte'), Qx('scale', 'Livello di stress'), Qx('choice', 'Il tuo lavoro è', ['Sedentario', 'In piedi', 'Fisico']),
+        Qx('number', 'Passi medi al giorno'), Qx('long', 'Integratori che usi'), Qx('long', 'Diete provate: cosa ha funzionato e cosa no?'),
+        ciclo,
+        Qx('choice', 'Il ciclo è regolare?', ['Sì', 'No'], 1, { qid: ciclo.id, op: 'eq', val: 'Sì' }),
+        Qx('date', 'Data dell\'ultima mestruazione', [], 0, { qid: ciclo.id, op: 'eq', val: 'Sì' }),
+        Qx('long', 'Sintomi o dolori legati al ciclo?', [], 0, { qid: ciclo.id, op: 'eq', val: 'Sì' }),
+        Qx('yesno', 'Acconsenti al trattamento dei tuoi dati sulla salute per seguire il percorso?', [], 1)]; } },
     check: { title: 'Check mensile', kind: 'check', intro: 'Com\'è andato il mese? Bastano 3 minuti.', questions: () => [
       Qx('number', 'Peso medio dell\'ultima settimana (kg)'), Qx('scale', 'Aderenza al piano alimentare', [], 1), Qx('scale', 'Aderenza agli allenamenti', [], 1), Qx('scale', 'Energia durante il giorno'), Qx('scale', 'Qualità del sonno'),
       Qx('scale', 'Fame'), Qx('scale', 'Digestione'), Qx('long', 'Cosa è andato bene?'), Qx('long', 'Cosa ti ha messo in difficoltà?'), Qx('long', 'Domande per il coach')] }
@@ -309,15 +382,17 @@
       const b = $('xAB');
       if (A.tab === 'clienti') b.innerHTML = `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
         return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
-      else b.innerHTML = `<div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button></div>
-        <div class="xl">${A.forms.map(f => `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${A.asg.filter(a => a.form_id === f.id).length} volte</small></span><button type="button" class="chip" data-ed="${f.id}">Modifica</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`).join('') || '<p class="note">Nessun questionario: parti dall\'anamnesi base e adattala.</p>'}</div>`;
+      else b.innerHTML = `<div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-imp="1">Importa da JSON</button></div>
+        <div class="xl">${A.forms.map(f => `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${A.asg.filter(a => a.form_id === f.id).length} volte</small></span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">Modifica</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`).join('') || '<p class="note">Nessun questionario: parti dall\'anamnesi base e adattala.</p>'}</div>`;
       v.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
       v.onclick = e => { const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.tab) { A.tab = t.dataset.tab; return drawA(); }
         if (t.dataset.xcl) return clientSheet(t.dataset.xcl);
         if (t.dataset.new != null) return formEditor(t.dataset.new ? Object.assign({}, PRESETS[t.dataset.new], { questions: PRESETS[t.dataset.new].questions() }) : { title: '', kind: 'questionario', intro: '', questions: [Qx('text', '')] });
         if (t.dataset.ed) return formEditor(A.forms.find(f => f.id === +t.dataset.ed));
-        if (t.dataset.as) return assignDlg(A.forms.find(f => f.id === +t.dataset.as)); };
+        if (t.dataset.as) return assignDlg(A.forms.find(f => f.id === +t.dataset.as));
+        if (t.dataset.imp) return importDlg();
+        if (t.dataset.exp) { const f = A.forms.find(x => x.id === +t.dataset.exp); const blob = new Blob([JSON.stringify(formToJson(f), null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = safe(f.title) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return; } };
     } else {
       $('xAnamH').textContent = 'Questionari'; $('xAnamS').textContent = 'Anamnesi e check che ti manda il coach. Puoi salvare a metà e finire dopo.';
       const todo = A.asg.filter(a => a.status !== 'done'), done = A.asg.filter(a => a.status === 'done');
@@ -326,30 +401,55 @@
       v.onclick = e => { const t = e.target.closest('[data-fa]'); if (t) fillForm(A.asg.find(a => a.id === +t.dataset.fa)); };
     }
   }
+  function importDlg() {
+    const o = overlay(`<h2>Importa questionario da JSON</h2><p class="note">Incolla la definizione JSON o carica un file .json. Formato: titolo, tipo, introduzione e domande con tipo, opzioni, obbligatorietà e condizioni (schema in docs/questionari-import.md). Puoi importare anche più questionari insieme con una lista.</p>
+      <label>File JSON<input type="file" id="xImpF" accept=".json,application/json"></label>
+      <label>Oppure incolla qui il JSON<textarea id="xImpT" rows="9" placeholder='{"title":"Anamnesi","kind":"anamnesi","questions":[{"q":"Fumi?","t":"yesno","req":true},{"q":"Quante sigarette al giorno?","t":"number","cond":{"src":0,"op":"eq","val":"Sì"}}]}'></textarea></label>
+      <div class="xft"><button type="button" class="chip" data-close>Annulla</button><button type="button" class="btn" id="xImpGo">Importa</button></div>`);
+    o.querySelector('#xImpF').onchange = async e => { const f = e.target.files[0]; if (f) o.querySelector('#xImpT').value = await f.text(); };
+    o.querySelector('#xImpGo').onclick = async () => {
+      let data; try { data = JSON.parse(o.querySelector('#xImpT').value); } catch (x) { toast('JSON non valido: ' + x.message); return; }
+      const list = Array.isArray(data) ? data : (data.forms || data.questionari || [data]);
+      const btn = o.querySelector('#xImpGo'); btn.disabled = true;
+      try { const { sb, me } = dc(); const done = [];
+        for (const item of list) { const { form, dropped } = jsonToForm(item);
+          await q(sb.from('forms').insert({ ...form, pro_id: me.id, updated_at: new Date().toISOString() }));
+          done.push(`«${form.title}» (${form.questions.length} domande${dropped ? `, ${dropped} ${dropped > 1 ? 'condizioni rimosse' : 'condizione rimossa'}` : ''})`); }
+        o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast('Importato: ' + done.join(' · ')); }
+      catch (x) { btn.disabled = false; toast('Importazione non riuscita: ' + (x.message || x)); } };
+  }
   function formEditor(f) {
     const F = JSON.parse(JSON.stringify(f || {})); F.questions = F.questions || [];
     const o = overlay(`<h2>${F.id ? 'Modifica questionario' : 'Nuovo questionario'}</h2><div id="xFe"></div>`, '');
     const draw = () => {
       o.querySelector('#xFe').innerHTML = `<div class="xg"><label>Titolo<input id="fT" value="${esc(F.title)}" placeholder="es. Anamnesi iniziale"></label><label>Tipo<select id="fK">${['anamnesi', 'questionario', 'check'].map(k => `<option value="${k}" ${F.kind === k ? 'selected' : ''}>${{ anamnesi: 'Anamnesi', questionario: 'Questionario', check: 'Check periodico' }[k]}</option>`).join('')}</select></label></div>
         <label>Introduzione per il cliente<textarea id="fI" rows="2">${esc(F.intro)}</textarea></label><h3>Domande</h3>
-        ${F.questions.map((x, i) => `<div class="xqe"><input data-qq="${i}" value="${esc(x.q)}" placeholder="Domanda ${i + 1}"><select data-qt="${i}">${Object.keys(TYPES).map(t => `<option value="${t}" ${x.t === t ? 'selected' : ''}>${TYPES[t]}</option>`).join('')}</select>
+        ${F.questions.map((x, i) => { const prev = F.questions.slice(0, i); const cs = x.cond ? F.questions.find(y => y.id === x.cond.qid) : null; const so = cs ? srcOpts(cs) : null;
+          const cval = !cs ? '' : so ? `<select data-cv="${i}" style="width:auto">${so.map(p => `<option value="${esc(p)}" ${String(x.cond.val) === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : `<input data-cv="${i}" style="width:150px" ${cs.t === 'number' ? 'inputmode="decimal"' : cs.t === 'date' ? 'type="date"' : ''} value="${esc(x.cond.val)}" placeholder="valore">`;
+          return `<div class="xqe"><input data-qq="${i}" value="${esc(x.q)}" placeholder="Domanda ${i + 1}"><select data-qt="${i}">${Object.keys(TYPES).map(t => `<option value="${t}" ${x.t === t ? 'selected' : ''}>${TYPES[t]}</option>`).join('')}</select>
           ${x.t === 'choice' || x.t === 'multi' ? `<input class="full" data-qo="${i}" value="${esc((x.opts || []).join(', '))}" placeholder="Opzioni separate da virgola">` : ''}
-          <div class="row"><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-qr="${i}" ${x.req ? 'checked' : ''} style="width:auto"> Obbligatoria</label><span style="flex:1"></span><button type="button" class="chip" data-mv="${i}|-1" ${i ? '' : 'disabled'}>↑</button><button type="button" class="chip" data-mv="${i}|1" ${i < F.questions.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="chip" data-del="${i}">Elimina</button></div></div>`).join('')}
+          ${i ? `<div class="row" style="border-top:1px dashed var(--line);padding-top:8px"><span style="font-size:13px;font-weight:700">Visibilità:</span><select data-cs="${i}" style="width:auto;max-width:260px"><option value="">Sempre visibile</option>${prev.map((p, j) => `<option value="${p.id}" ${x.cond && x.cond.qid === p.id ? 'selected' : ''}>Solo se: ${j + 1}. ${esc((p.q || 'Domanda ' + (j + 1)).slice(0, 42))}</option>`).join('')}</select>${cs ? `<select data-co="${i}" style="width:auto">${condOps(cs.t).map(op => `<option value="${op}" ${x.cond.op === op ? 'selected' : ''}>${opLab(op, cs.t)}</option>`).join('')}</select>${cval}` : ''}${cs ? `<small class="note" style="flex-basis:100%">${esc(condTxt(x, F.questions))}. Se la condizione non è soddisfatta, la domanda non compare e non è richiesta.</small>` : ''}</div>` : ''}
+          <div class="row"><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-qr="${i}" ${x.req ? 'checked' : ''} style="width:auto"> Obbligatoria</label><span style="flex:1"></span><button type="button" class="chip" data-mv="${i}|-1" ${i ? '' : 'disabled'}>↑</button><button type="button" class="chip" data-mv="${i}|1" ${i < F.questions.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="chip" data-del="${i}">Elimina</button></div></div>`; }).join('')}
         <button type="button" class="chip" id="fAdd">+ Domanda</button>
         <div class="xft">${F.id ? '<button type="button" class="chip" id="fRm" style="color:#c62828">Elimina questionario</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-close>Annulla</button><button type="button" class="btn" id="fSv">Salva</button></div>`;
     };
     const sync = () => { const g = s => o.querySelector(s); F.title = g('#fT').value; F.kind = g('#fK').value; F.intro = g('#fI').value;
-      o.querySelectorAll('[data-qq]').forEach(x => F.questions[+x.dataset.qq].q = x.value); o.querySelectorAll('[data-qo]').forEach(x => F.questions[+x.dataset.qo].opts = x.value.split(',').map(s => s.trim()).filter(Boolean)); o.querySelectorAll('[data-qr]').forEach(x => F.questions[+x.dataset.qr].req = x.checked); };
+      o.querySelectorAll('[data-qq]').forEach(x => F.questions[+x.dataset.qq].q = x.value); o.querySelectorAll('[data-qo]').forEach(x => F.questions[+x.dataset.qo].opts = x.value.split(',').map(s => s.trim()).filter(Boolean)); o.querySelectorAll('[data-qr]').forEach(x => F.questions[+x.dataset.qr].req = x.checked);
+      o.querySelectorAll('[data-cs]').forEach(sel => { const i = +sel.dataset.cs, qq = F.questions[i]; if (!sel.value) { delete qq.cond; return; } const co = o.querySelector(`[data-co="${i}"]`), cv = o.querySelector(`[data-cv="${i}"]`);
+        qq.cond = { qid: sel.value, op: co ? co.value : 'eq', val: cv ? cv.value : '' }; }); };
     draw();
-    o.addEventListener('change', e => { if (e.target.dataset.qt != null) { sync(); F.questions[+e.target.dataset.qt].t = e.target.value; draw(); } });
+    o.addEventListener('change', e => { const d = e.target.dataset;
+      if (d.qt != null) { sync(); F.questions[+d.qt].t = e.target.value; cleanConds(F.questions); draw(); return; }
+      if (d.cs != null) { sync(); const qq = F.questions[+d.cs]; if (qq.cond) { const s = F.questions.find(y => y.id === qq.cond.qid); qq.cond.op = condOps(s.t)[0]; const so = srcOpts(s); qq.cond.val = so ? (so[0] || '') : ''; } draw(); return; }
+      if (d.co != null) { sync(); draw(); } });
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t || t.dataset.close != null) return;
       if (t.id === 'fAdd') { sync(); F.questions.push(Qx('text', '')); draw(); return; }
-      if (t.dataset.del != null) { sync(); F.questions.splice(+t.dataset.del, 1); draw(); return; }
-      if (t.dataset.mv) { sync(); const [i, d] = t.dataset.mv.split('|').map(Number); const x = F.questions.splice(i, 1)[0]; F.questions.splice(i + d, 0, x); draw(); return; }
+      if (t.dataset.del != null) { sync(); F.questions.splice(+t.dataset.del, 1); const n = cleanConds(F.questions); draw(); if (n) toast(`Condizione rimossa da ${n} ${n > 1 ? 'domande' : 'domanda'}: la domanda sorgente non esiste più`); return; }
+      if (t.dataset.mv) { sync(); const [i, d] = t.dataset.mv.split('|').map(Number); const x = F.questions.splice(i, 1)[0]; F.questions.splice(i + d, 0, x); const n = cleanConds(F.questions); draw(); if (n) toast(`Condizione rimossa da ${n} ${n > 1 ? 'domande' : 'domanda'}: la sorgente deve stare prima`); return; }
       if (t.id === 'fRm') { if (!confirm('Eliminare il questionario? Quelli già assegnati restano ai clienti.')) return; await dc().sb.from('forms').delete().eq('id', F.id); o.remove(); await loadA(); return drawA(); }
-      if (t.id === 'fSv') { sync(); F.questions = F.questions.filter(x => x.q.trim()); if (!F.title.trim() || !F.questions.length) { toast('Serve un titolo e almeno una domanda'); return; }
+      if (t.id === 'fSv') { sync(); F.questions = F.questions.filter(x => x.q.trim()); const nc = cleanConds(F.questions); if (!F.title.trim() || !F.questions.length) { toast('Serve un titolo e almeno una domanda'); return; }
         const row = { title: F.title.trim(), kind: F.kind, intro: F.intro, questions: F.questions, updated_at: new Date().toISOString() };
-        try { const { sb, me } = dc(); if (F.id) await q(sb.from('forms').update(row).eq('id', F.id)); else await q(sb.from('forms').insert({ ...row, pro_id: me.id })); o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast('Questionario salvato'); }
+        try { const { sb, me } = dc(); if (F.id) await q(sb.from('forms').update(row).eq('id', F.id)); else await q(sb.from('forms').insert({ ...row, pro_id: me.id })); o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast(nc ? `Questionario salvato (${nc} ${nc > 1 ? 'condizioni incomplete rimosse' : 'condizione incompleta rimossa'})` : 'Questionario salvato'); }
         catch (x) { toast('Non salvato: ' + (x.message || x)); } } });
   }
   function groupClients(gid) { const ids = new Set([gid, ...A.groups.filter(g => g.parent_id === gid).map(g => g.id)]); return A.members.filter(m => ids.has(m.group_id)).map(m => m.client_id); }
@@ -382,8 +482,9 @@
       if (t.id === 'xAsg') { o.remove(); assignDlg(A.forms.find(f => f.id === +o.querySelector('#xPick').value), cid); } });
   }
   async function answers(a) {
+    const act = new Set(activeQs(a.questions, a.answers).map(x => x.id));
     const o = overlay(`<h2>${esc(a.title)}</h2><p class="note">${esc(clN(a.client_id))} · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
-      ${(a.questions || []).map((x, i) => `<div class="xq"><div class="qt">${i + 1}. ${esc(x.q)}</div><div class="xans">${ansTxt(x, (a.answers || {})[x.id])}</div></div>`).join('')}
+      ${(a.questions || []).map((x, i) => `<div class="xq"><div class="qt">${i + 1}. ${esc(x.q)}</div><div class="xans">${act.has(x.id) || !ansEmpty((a.answers || {})[x.id]) ? ansTxt(x, (a.answers || {})[x.id]) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
       <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:#c62828">Ritira</button><span style="flex:1"></span>' : ''}<button type="button" class="btn" data-close>Chiudi</button></div>`);
     const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { await dc().sb.from('form_assign').delete().eq('id', a.id); o.remove(); await loadA(); drawA(); };
     if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
@@ -398,16 +499,25 @@
       if (x.t === 'choice' || x.t === 'yesno' || x.t === 'scale') { const op = x.t === 'yesno' ? ['Sì', 'No'] : x.t === 'scale' ? ['1', '2', '3', '4', '5'] : x.opts; return `<div class="xopt">${op.map(p => `<button type="button" data-one="${x.id}" data-v="${esc(p)}" class="${String(v) === p ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>${x.t === 'scale' ? '<small class="note">1 = per niente · 5 = moltissimo</small>' : ''}`; }
       if (x.t === 'multi') return `<div class="xopt">${x.opts.map(p => `<button type="button" data-many="${x.id}" data-v="${esc(p)}" class="${(v || []).includes(p) ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>`;
       return `<input data-xa="${x.id}" type="${x.t === 'number' ? 'text' : x.t === 'date' ? 'date' : 'text'}" ${x.t === 'number' ? 'inputmode="decimal"' : ''} value="${esc(v)}">`; };
-    o.querySelector('#xFF').innerHTML = (a.questions || []).map((x, i) => `<div class="xq" data-qid="${x.id}"><div class="qt">${i + 1}. ${esc(x.q)}${x.req && !ro ? ' <span class="req">*</span>' : ''}</div>${inp(x)}</div>`).join('');
-    o.addEventListener('input', e => { const x = e.target; if (x.dataset.xa) ans[x.dataset.xa] = x.value; });
-    const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: ans, status }).eq('id', a.id)); };
+    const QS = a.questions || [];
+    const shown = ro ? QS.filter(x => activeQs(QS, ans).includes(x) || !ansEmpty(ans[x.id])) : QS;
+    o.querySelector('#xFF').innerHTML = (ro ? '' : '<p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden;margin-bottom:10px"><div id="xBar" style="height:100%;background:var(--blu);width:0%"></div></div>') +
+      shown.map(x => `<div class="xq" data-qid="${x.id}"><div class="qt"><span class="qn"></span>. ${esc(x.q)}${x.req && !ro ? ' <span class="req">*</span>' : ''}</div>${inp(x)}</div>`).join('');
+    const refresh = () => { const act = activeQs(QS, ans); const ids = new Set(act.map(x => x.id)); let n = 0, done = 0;
+      o.querySelectorAll('[data-qid]').forEach(el => { const on = ro || ids.has(el.dataset.qid); el.style.display = on ? '' : 'none'; if (on) el.querySelector('.qn').textContent = ++n; });
+      act.forEach(x => { if (!ansEmpty(ans[x.id])) done++; });
+      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar'); if (p) p.textContent = `Hai risposto a ${done} di ${act.length} domande`; if (b) b.style.width = (act.length ? Math.round(done / act.length * 100) : 0) + '%'; };
+    refresh();
+    const payload = () => { const out = {}; activeQs(QS, ans).forEach(x => { if (ans[x.id] !== undefined) out[x.id] = ans[x.id]; }); return out; }; // le risposte delle domande disattivate non vengono salvate
+    o.addEventListener('input', e => { const x = e.target; if (x.dataset.xa) { ans[x.dataset.xa] = x.value; refresh(); } });
+    const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: payload(), status }).eq('id', a.id)); };
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
-      if (t.dataset.one) { ans[t.dataset.one] = t.dataset.v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); return; }
-      if (t.dataset.many) { const l = ans[t.dataset.many] = ans[t.dataset.many] || []; const i = l.indexOf(t.dataset.v); i < 0 ? l.push(t.dataset.v) : l.splice(i, 1); t.classList.toggle('on'); return; }
-      if (t.id === 'xDr') { try { await save('draft'); a.answers = ans; a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
-      if (t.id === 'xSend') { const miss = (a.questions || []).filter(x => x.req && (ans[x.id] == null || String(ans[x.id]).trim() === '' || (Array.isArray(ans[x.id]) && !ans[x.id].length)));
+      if (t.dataset.one) { ans[t.dataset.one] = t.dataset.v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); refresh(); return; }
+      if (t.dataset.many) { const l = ans[t.dataset.many] = ans[t.dataset.many] || []; const i = l.indexOf(t.dataset.v); i < 0 ? l.push(t.dataset.v) : l.splice(i, 1); t.classList.toggle('on'); refresh(); return; }
+      if (t.id === 'xDr') { try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
+      if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && ansEmpty(ans[x.id]));
         if (miss.length) { const el = o.querySelector(`[data-qid="${miss[0].id}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Rispondi alle domande con *'); return; }
-        t.disabled = true; try { await save('done'); a.answers = ans; a.status = 'done'; a.done_at = new Date().toISOString(); o.remove(); badgeA(); drawA(); toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
+        t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); o.remove(); badgeA(); drawA(); toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
   }
 
   /* ===================== BACHECA ===================== */

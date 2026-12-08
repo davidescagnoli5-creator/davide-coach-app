@@ -27,7 +27,7 @@ create table if not exists public.forms (
   title text not null,
   kind text not null default 'questionario',     -- anamnesi | questionario | check
   intro text default '',
-  questions jsonb not null default '[]'::jsonb,   -- [{id, t:'text|long|number|choice|multi|scale|yesno|date', q, opts[], req}]
+  questions jsonb not null default '[]'::jsonb,   -- [{id, t:'text|long|number|choice|multi|scale|yesno|date', q, opts[], req, cond?:{qid,op,val}}] cond = domanda condizionale: visibile solo se la risposta alla domanda qid (precedente) soddisfa op/val (eq|neq|has|hasnt|gt|gte|lt|lte|txt). Senza cond = sempre visibile.
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
