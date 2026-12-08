@@ -205,10 +205,15 @@ async function loadMsgs() {
   const { data } = await sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).order('created_at').limit(500);
   const keep = msgs.filter(m => m.pending && m.client_id === p.client_id && m.pro_id === p.pro_id); // messaggi in invio: restano a schermo
   msgs = (data || []).concat(keep);
+  const pe = peers.find(x => x.id === cur); if (pe) pe.unread = msgs.filter(m => m.sender !== me.id && !m.read_at && !m.pending).length;
+  badge();
   markRead();
 }
 
+// conversazioni segnate "non lette": restano col numero finché non le riapri
+const keepU = new Set();
 async function markRead() {
+  if (!visible() || !cur || keepU.has(cur)) return;
   const ids = msgs.filter(m => m.sender !== me.id && !m.read_at).map(m => m.id);
   if (!ids.length) return;
   const now = new Date().toISOString();
@@ -224,7 +229,7 @@ function subscribe() {
     const other = prof.role === 'pro' ? m.client_id : m.pro_id;
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();
     const pe = peers.find(p => p.id === other);
-    if (pe) { pe.last = m; if (m.sender !== me.id && !(other === cur && visible())) pe.unread = (pe.unread || 0) + 1; }
+    if (pe) { pe.last = m; if (m.sender !== me.id && !(other === cur && visible() && !keepU.has(other))) pe.unread = (pe.unread || 0) + 1; }
     const tmp = m.sender === me.id && msgs.find(x => x.pending && x.body === m.body && !x.kind);
     if (tmp) msgs[msgs.indexOf(tmp)] = m; // il mio messaggio appena inviato: sostituisce quello provvisorio
     else if (other === cur && !msgs.find(x => x.id === m.id)) { msgs.push(m); if (visible()) markRead(); }
@@ -240,7 +245,21 @@ function subscribe() {
 
 const visible = () => location.hash === '#messaggi' && !document.hidden;
 document.addEventListener('visibilitychange', () => { if (visible() && cur) markRead(); });
-addEventListener('hashchange', () => { if (visible() && cur) { markRead(); render(true); } });
+addEventListener('hashchange', () => { if (location.hash === '#messaggi') keepU.clear(); if (visible() && cur) { markRead(); render(true); } });
+
+// "Segna come non letto": dall'ultimo messaggio ricevuto, o da quello scelto in poi
+async function markUnread(fromId) {
+  const IN = msgs.filter(m => m.sender !== me.id && !m.pending && !String(m.id).startsWith('tmp'));
+  if (!IN.length) { toastOk('Nessun messaggio ricevuto da segnare'); return; }
+  const from = fromId ? msgById(fromId) : IN[IN.length - 1]; if (!from) return;
+  const L = IN.filter(m => m.created_at >= from.created_at), ids = L.map(m => m.id), old = L.map(m => m.read_at);
+  const who = cur; keepU.add(who); L.forEach(m => { m.read_at = null; });
+  const pe = peers.find(x => x.id === who); if (pe) pe.unread = IN.filter(m => !m.read_at).length;
+  if (prof.role === 'pro') { cur = null; mobileList = true; }
+  render(); toastOk(ids.length === 1 ? 'Segnato come non letto' : ids.length + ' messaggi segnati come non letti');
+  const { error } = await sb.from('messages').update({ read_at: null }).in('id', ids);
+  if (error) { L.forEach((m, i) => { m.read_at = old[i]; }); if (pe) pe.unread = IN.filter(m => !m.read_at).length; keepU.delete(who); render(true); alertBox(error.message); }
+}
 
 function badge() {
   const n = peers.reduce((s, p) => s + (p.unread || 0), 0);
@@ -253,7 +272,7 @@ function msgsHtml() {
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; }
     const out = m.sender === me.id;
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (OPEN[m.id] ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
-    h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}</small></div>`; });
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
 
@@ -276,7 +295,7 @@ function render(soft) {
     const solo = prof.role === 'client';
     body = `<div class="ch-wrap ${cur ? 'th' : ''} ${solo ? 'solo' : ''}" id="chW" style="${solo ? 'grid-template-columns:1fr' : ''}">
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
-      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span>' : '<button type="button" class="ch-ai" id="chPlan" style="margin-left:auto" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
+      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button>' : '<button type="button" class="chip" id="chUn" style="margin-left:auto" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         <div class="ch-ms" id="chMs">${msgsHtml()}</div>
         <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
@@ -286,11 +305,12 @@ function render(soft) {
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${prof.role === 'pro' ? `<div class="ch-inv">Codice invito <code>${esc(prof.code)}</code><button class="chip" id="chCp">Copia link</button></div>` : ''}<button class="chip" id="chOut">Esci</button></div></div>${body}`;
   $('chOut').onclick = () => sb.auth.signOut();
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
-  if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; msgs = []; render(); await loadMsgs(); render(); };
+  if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); };
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
   if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) scrollBy(0, r.top - 8); }); }
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
   if ($('chAi')) $('chAi').onclick = aiDraft;
+  if ($('chUn')) $('chUn').onclick = () => markUnread();
   if ($('chPlan')) $('chPlan').onclick = () => planEditor();
   if ($('chSupp')) $('chSupp').onclick = () => window.suppEditor && window.suppEditor(cur, (peers.find(p => p.id === cur) || {}).name);
   if ($('chJ')) $('chJ').onsubmit = async e => { e.preventDefault(); const { error } = await sb.rpc('join_coach', { code_in: $('chJC').value }); if (error) { $('chJE').textContent = /Codice/.test(error.message) ? 'Codice non valido.' : error.message; return; } try { localStorage.setItem('coachCode', $('chJC').value.toUpperCase()); } catch (x) {} boot(); };
@@ -363,7 +383,8 @@ async function playMsg(id, at) {
   try { await PLAY.a.play(); } catch (e) {}
 }
 async function msClick(e) {
-  const b = e.target.closest('[data-play],[data-seek],[data-speed],[data-tx],[data-del]'); if (!b) return;
+  const b = e.target.closest('[data-play],[data-seek],[data-speed],[data-tx],[data-del],[data-unr]'); if (!b) return;
+  if (b.dataset.unr) { if (msgById(b.dataset.unr) && msgById(b.dataset.unr).read_at) markUnread(b.dataset.unr); return; }
   if (b.dataset.play) return playMsg(b.dataset.play);
   if (b.dataset.seek) { const r = b.getBoundingClientRect(); return playMsg(b.dataset.seek, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); }
   if (b.dataset.speed) { SPEED = SPEEDS[(SPEEDS.indexOf(SPEED) + 1) % SPEEDS.length]; try { localStorage.setItem('chSpeed', SPEED); } catch (x) {} PLAY.a.playbackRate = SPEED; root.querySelectorAll('.ch-sp').forEach(x => x.textContent = SPEED + 'x'); return; }
@@ -515,7 +536,7 @@ function plSplit(P) { // macro dei pasti in proporzione alle kcal del pasto sul 
 }
 window.mealEditor = (id, name) => planEditor(id, name);
 // apre la conversazione con un cliente da altre sezioni del coach
-window.chatOpen = async id => { if (location.hash !== '#messaggi') location.hash = '#messaggi'; if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
+window.chatOpen = async id => { if (location.hash !== '#messaggi') location.hash = '#messaggi'; if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
   if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)

@@ -1,0 +1,89 @@
+/* Contatori delle notifiche, uguali per coach e cliente.
+   Ogni sezione mette il suo numero sulla voce di menu [data-k] con uno span .ch-badge (chat, community, anamnesi, ...).
+   Qui: totali dei gruppi (coach), numero sull'icona dell'app = somma delle voci, memoria "visto / tieni come nuovo"
+   condivisa fra dispositivi (profiles.prefs.nbSeen) per le sezioni che non hanno una colonna letto nel database
+   (Segnali, Agenda). "Tieni come nuovo" vale finché non si riapre la sezione. */
+(() => {
+  const dc = () => window.DC || {};
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.tabs a{position:relative}
+.tabs a .ch-badge,.cpSub a .ch-badge{position:absolute;top:2px;right:6px;margin:0;background:#e53935;color:#fff;font-size:10px;line-height:16px;padding:0 5px;border-radius:999px;font-weight:800}
+.cpSub a{position:relative}
+.cpSh .bx a .ch-badge{margin-left:auto;background:#e53935}
+.nbKeep{font-size:12px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:30px}
+.nbKeep:hover{background:var(--ice)}
+</style>`);
+
+  /* ---------- memoria visto ---------- */
+  let S = {}, uid = null, saveT = null;
+  const lk = () => 'nbSeen:' + uid;
+  function loadS() {
+    const me = dc().me; uid = me ? me.id : null; S = {};
+    if (!uid) return;
+    try { S = JSON.parse(localStorage.getItem(lk()) || '{}') || {}; } catch (e) { S = {}; }
+    const p = (dc().prof || {}).prefs || {};
+    if (p.nbSeen && typeof p.nbSeen === 'object') Object.keys(p.nbSeen).forEach(k => { if (!(k in S) || p.nbSeen[k] > S[k]) S[k] = p.nbSeen[k]; });
+  }
+  function saveS() {
+    if (!uid) return;
+    // tengo solo gli ultimi 400 segni, per non gonfiare il profilo
+    const ks = Object.keys(S); if (ks.length > 400) ks.sort((a, b) => S[a] - S[b]).slice(0, ks.length - 400).forEach(k => delete S[k]);
+    try { localStorage.setItem(lk(), JSON.stringify(S)); } catch (e) {}
+    clearTimeout(saveT); saveT = setTimeout(() => {
+      const d = dc(); if (!d.sb || !d.me || !d.prof || d.me.id !== uid) return;
+      const prefs = Object.assign({}, d.prof.prefs || {}, { nbSeen: S }); d.prof.prefs = prefs;
+      d.sb.from('profiles').update({ prefs }).eq('id', uid).then(() => {}, () => {});
+    }, 1500);
+  }
+  const keep = {}; // sezione -> Set di chiavi tenute come nuove fino alla prossima apertura
+  addEventListener('hashchange', () => { const k = location.hash.slice(1); if (keep[k]) keep[k].clear(); });
+  addEventListener('dc-auth', () => { loadS(); tick(); });
+
+  const NB = window.NB = {
+    seen: k => { if (!uid) loadS(); return !!S[k]; },
+    // segna viste le chiavi (salta quelle tenute come nuove)
+    see(keys, scope) {
+      if (!uid) loadS(); if (!uid) return; const K = keep[scope]; let ch = false; const t = Date.now();
+      keys.forEach(k => { if (!S[k] && !(K && K.has(k))) { S[k] = t; ch = true; } });
+      if (ch) saveS();
+    },
+    keepNew(k, scope) { if (!uid) loadS(); delete S[k]; (keep[scope] = keep[scope] || new Set()).add(k); saveS(); },
+    // numero su una voce di menu (per le sezioni senza un loro contatore)
+    set(k, n) {
+      document.querySelectorAll(`[data-k="${k}"]`).forEach(a => {
+        let b = a.querySelector('.nb-x'); if (!n) { b && b.remove(); return; }
+        if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); } b.textContent = n;
+      });
+    },
+    // numero letto dalla barra laterale (sempre presente, anche quando la voce è nascosta in un gruppo)
+    count(k) {
+      const side = document.getElementById('side'); const a = side && side.querySelector(`a[data-k="${k}"]`); if (!a || a.hidden) return 0;
+      return [...a.querySelectorAll('.ch-badge')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
+    },
+    total() {
+      const side = document.getElementById('side'); if (!side) return 0; const seen = new Set();
+      return [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k)) return s; seen.add(k); return s + NB.count(k); }, 0);
+    }
+  };
+
+  /* ---------- numero sull'icona dell'app ---------- */
+  let last = -1, tT = null;
+  NB.resync = () => { last = -1; tick(); };
+  function tick() { clearTimeout(tT); tT = setTimeout(sync, 400); }
+  function sync() {
+    const n = NB.total();
+    dispatchEvent(new CustomEvent('dc-nb', { detail: { total: n } }));
+    if (n === last) return; last = n;
+    try { if (navigator.setAppBadge) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
+    try { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n })); } catch (e) {}
+    const { sb, me } = dc();
+    // il server riparte da questo numero quando arriva una nuova notifica push
+    if (sb && me) sb.rpc('push_seen', { n }).then(r => { if (r && r.error) sb.rpc('push_seen').then(() => {}, () => {}); }, () => {});
+  }
+  function watch() {
+    const side = document.getElementById('side'); if (!side) return setTimeout(watch, 300);
+    new MutationObserver(tick).observe(side, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    tick();
+  }
+  watch();
+})();

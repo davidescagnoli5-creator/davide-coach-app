@@ -179,11 +179,15 @@ window.wkEdit = async (clientId, id) => {
 };
 const exThumb = ex => { const f = (window.EXLIB && EXLIB.thumb) || (window.PLANS && PLANS.exThumb); try { return f ? f(ex) : ''; } catch (e) { return ''; } };
 const unseen = () => LOGS.filter(l => !l.seen_at).length + NOTES.filter(n => n.sender !== me.id && !n.read_at).length;
+// numero sulla voce Allenamento: coach = allenamenti da vedere + note dei clienti; cliente = risposte del coach da leggere
+function trBadge() {
+  const n = !me ? 0 : prof.role === 'pro' ? unseen() : NOTES.filter(x => x.sender && x.sender !== me.id && !x.read_at).length;
+  document.querySelectorAll('[data-k="allenamento"]').forEach(a => { let b = a.querySelector('.tr-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge tr-nb'; a.appendChild(b); } b.textContent = n; });
+}
 
 function draw() {
   if (prof.role !== 'pro') return drawClient();
-  const n = unseen();
-  document.querySelectorAll('[data-k="allenamento"]').forEach(a => { let b = a.querySelector('.tr-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge tr-nb'; a.appendChild(b); } b.textContent = n; });
+  const n = unseen(); trBadge();
   box.innerHTML = `<h1>Allenamento</h1><p class="sub">Area coach: esercizi, schede dei clienti, allenamenti completati.</p>
   <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['prog', 'Progressioni'], ['groups', 'Gruppi']].map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
   box.querySelector('.tr-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
@@ -207,9 +211,11 @@ async function logDetail(id) {
   const l = LOGS.find(x => x.id === id); if (!l) return;
   const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
     ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
-    <div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
+    <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come da vedere</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
-  o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { o.remove(); const [c, x] = b.dataset.th.split('|'); thread(c, +x); } });
+  o.addEventListener('click', async e => {
+    if (e.target.closest('[data-unseen]')) { o.remove(); const was = l.seen_at; l.seen_at = null; draw(); toast('Segnato come da vedere'); const r = await sb.from('workout_logs').update({ seen_at: null }).eq('id', l.id); if (r.error) { l.seen_at = was; draw(); toast('Non salvato: ' + r.error.message); } return; }
+    if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { o.remove(); const [c, x] = b.dataset.th.split('|'); thread(c, +x); } });
   if (!l.seen_at) { l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); }
 }
 
@@ -219,16 +225,24 @@ async function thread(clientId, exId) {
   const proId = prof.role === 'pro' ? me.id : prof.pro_id, cId = prof.role === 'pro' ? clientId : me.id;
   const o = overlay(`<h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
     <div class="tr-row"><textarea id="trTx" rows="2" placeholder="Scrivi una nota"></textarea></div>
-    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label><span id="trFn" class="note"></span><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
-  let file = null;
+    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label><span id="trFn" class="note"></span><span style="flex:1"></span><button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
+  let file = null, lastIn = null;
   const load = async () => {
     const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
     o.querySelector('#trTh').innerHTML = L.map(n => `<div class="tr-msg ${n.sender === me.id ? 'me' : 'ot'}">${esc(n.body)}${n.file_path ? fileHtml(n.file_path, n.file_name, n.file_type) : ''}<small>${fmtD(n.created_at)}</small></div>`).join('') || '<p class="note">Nessuna nota ancora.</p>';
     hydrate(o);
     const unread = L.filter(n => n.sender !== me.id && !n.read_at).map(n => n.id);
-    if (unread.length) { const now = new Date().toISOString(); await sb.from('exercise_notes').update({ read_at: now }).in('id', unread); NOTES.forEach(n => { if (unread.includes(n.id)) n.read_at = now; }); if (prof.role === 'pro') draw(); }
+    lastIn = L.filter(n => n.sender !== me.id).pop() || null;
+    if (unread.length) { const now = new Date().toISOString(); await sb.from('exercise_notes').update({ read_at: now }).in('id', unread); NOTES.forEach(n => { if (unread.includes(n.id)) n.read_at = now; }); if (prof.role === 'pro') draw(); else trBadge(); }
   };
   await load();
+  o.querySelector('#trUn').onclick = async () => {
+    if (!lastIn) return toast('Nessuna nota ricevuta da segnare');
+    const n = lastIn; o.remove();
+    let x = NOTES.find(y => y.id === n.id); if (!x) { x = { id: n.id, exercise_id: n.exercise_id, client_id: n.client_id, sender: n.sender, created_at: n.created_at, body: n.body }; NOTES.unshift(x); }
+    x.read_at = null; if (prof.role === 'pro') draw(); else { trBadge(); if (!openW) drawClient(); } toast('Segnata come non letta');
+    const r = await sb.from('exercise_notes').update({ read_at: null }).eq('id', n.id); if (r.error) toast('Non salvato: ' + r.error.message);
+  };
   o.querySelector('#trFi').onchange = e => { file = e.target.files[0] || null; o.querySelector('#trFn').textContent = file ? file.name : ''; };
   o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); });
   o.querySelector('#trSe').onclick = async () => {
@@ -417,6 +431,7 @@ async function loadClient() {
     Promise.resolve([]),
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
+  NOTES = await sb.from('exercise_notes').select('id,exercise_id,client_id,sender,body,read_at,created_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200).then(r => r.data || [], () => []);
   // solo gli esercizi delle sue schede e le loro alternative (la libreria del coach può avere migliaia di esercizi)
   const ids = new Set(); WK.forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
   if (ids.size) { EX = await q(sb.from('exercises').select('*').in('id', [...ids])); const alt = new Set(); EX.forEach(e => (e.alts || []).forEach(a => !ids.has(+a) && alt.add(+a))); if (alt.size) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', [...alt]))); }
@@ -453,10 +468,13 @@ function drawClient() {
   if (openW) return drawSession();
   if (!drawClient._r) { drawClient._r = 1; try { const so = JSON.parse(sessionStorage.getItem('trOpen') || 'null'); const w = so && WK.find(x => x.id === so.w); if (w) { openW = w; exK = Number.isInteger(so.k) ? so.k : null; drawSession(); setTimeout(() => scrollTo(0, so.y || 0), 80); return; } } catch (e) {} }
   if (!prof.pro_id) { box.innerHTML = '<h1>Allenamento</h1><p class="sub">Collegati al tuo coach dalla sezione Messaggi per ricevere le schede.</p>'; return; }
+  trBadge();
+  const RN = {}; NOTES.filter(x => x.sender && x.sender !== me.id && !x.read_at).forEach(x => { (RN[x.exercise_id] = RN[x.exercise_id] || []).push(x); });
   box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub">Le schede preparate dal tuo coach. Apri quella di oggi e registra serie e carichi: il coach lo vede appena chiudi.</p>
+  ${Object.keys(RN).length ? `<h2 style="font-size:18px">Risposte del coach da leggere</h2><div class="tr-list" style="margin-bottom:18px">${Object.entries(RN).map(([ex, L]) => `<button type="button" class="tr-it tr-new" data-thc="${ex}"><span class="tr-ic">💬</span><span class="grow"><b>${esc((exById(ex) || {}).name || 'Esercizio')}</b><small>${esc(String(L[0].body || 'Allegato').slice(0, 90))}</small></span><span class="tr-b">${L.length}</span></button>`).join('')}</div>` : ''}
   <div class="tr-list">${WK.map(w => { const last = LOGS.find(l => l.workout_id === w.id); return `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">🏋️</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${w.weeks > 1 ? ` · settimana ${wkOf(w) + 1} di ${w.weeks}` : ''}${last ? ' · ultima volta ' + fmtD(last.done_at) : ' · mai fatta'}</small></span>${localStorage.getItem(draftKey(w.id)) ? '<span class="tag">in corso</span>' : ''}</button>`; }).join('') || '<p class="note">Il tuo coach non ti ha ancora assegnato schede.</p>'}</div>
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico</h2><div class="tr-list">${LOGS.slice(0, 15).map(l => `<div class="tr-it" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(l.name)}</b><small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span>${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
-  box.onclick = e => { const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
+  box.onclick = e => { const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
 }
 const wkOf = w => PROG.wkSel('ex' + w.id, w.start_date, w.weeks || 1);
 addEventListener('dc-week', e => { if (openW && e.detail.key === 'ex' + openW.id && !box.hidden) drawSession(); });
@@ -510,7 +528,7 @@ function drawSession() {
     if (t.dataset.fold) { const id = +t.dataset.fold, L = foldGet(), f = !L.includes(id); localStorage.setItem('trFold', JSON.stringify(f ? L.concat(id) : L.filter(x => x !== id))); box.querySelectorAll(`[data-fold="${id}"]`).forEach(b => { b.textContent = f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'; b.setAttribute('aria-expanded', String(!f)); b.nextElementSibling.hidden = f; }); return; }
     if (t.dataset.done != null) { const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); t.classList.toggle('on', x.done); if (x.done) restT(+w.items[+t.dataset.i].rest || 0); const ri = box.querySelector(`input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="reps"]`); if (ri) ri.value = x.reps; return; }
     if (t.dataset.add != null) { const s = S.items[+t.dataset.add]; const l = s.sets[s.sets.length - 1] || {}; s.sets.push({ load: l.load ?? '', reps: '', done: false }); saveS(); return drawSession(); }
-    if (t.dataset.th) { const ex = +t.dataset.th; if (!NOTES.length) NOTES = await q(sb.from('exercise_notes').select('id,exercise_id').eq('client_id', me.id)); return thread(me.id, ex); }
+    if (t.dataset.th) { const ex = +t.dataset.th; return thread(me.id, ex); }
     if (t.dataset.rmf) { const [i, n] = t.dataset.rmf.split('|').map(Number); const f = S.items[i].files.splice(n, 1)[0]; saveS(); drawSession();
       if (f && f.note) sb.from('exercise_notes').delete().eq('id', f.note).then(() => {}, () => {}); if (f && f.path) sb.storage.from('files').remove([f.path]).then(() => {}, () => {}); return; }
     if (t.dataset.feel) { S.feeling = +t.dataset.feel; saveS(); return drawSession(); }
@@ -556,7 +574,7 @@ function drawSession() {
 /* ===================== TEMPO REALE ===================== */
 function subscribe() {
   if (prof.role !== 'pro') {
-    chan = sb.channel('tr-c-' + me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `client_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender !== me.id) { NOTES.push(n); toast('Il coach ha risposto su un esercizio'); } }).subscribe();
+    chan = sb.channel('tr-c-' + me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `client_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender !== me.id) { NOTES.unshift(n); toast('Il coach ha risposto su un esercizio'); trBadge(); if (!openW && !box.hidden) drawClient(); } }).subscribe();
     return;
   }
   chan = sb.channel('tr-p-' + me.id)
