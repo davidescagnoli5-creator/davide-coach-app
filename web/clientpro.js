@@ -1,0 +1,161 @@
+/* Scheda cliente del coach: pannello Profilo in Riepilogo (dati, ultime misure, allenamenti, obiettivo, eventi, avvisi clinici) e tab Dati clinici */
+(() => {
+  const dc = () => window.DC || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const toast = m => (window.toast ? window.toast(m) : console.log(m));
+  const DAY = 864e5;
+  const fmtS = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '';
+  const CLIN = [['pat', 'Anamnesi patologica', 'Patologie attuali o passate, interventi, infortuni'], ['ali', 'Anamnesi alimentare', 'Abitudini, intolleranze, disturbi digestivi, rapporto col cibo'], ['per', 'Anamnesi personale', 'Lavoro, stress, sonno, fumo, alcol, ciclo'], ['fam', 'Anamnesi familiare', 'Diabete, cardiopatie, tiroide, altro in famiglia'], ['ter', 'Terapie e farmaci', 'Farmaci, dosaggi, integratori prescritti dal medico'], ['all', 'Allergeni', 'Allergie alimentari e non, reazioni']];
+  const MET = [['weight', 'Peso', 'kg', d => d.weight], ['fat', 'Massa grassa', '%', d => d.fat], ['muscle', 'Massa muscolare', 'kg', d => d.muscle], ['waist', 'Vita', 'cm', d => d.circ && d.circ.waist], ['hips', 'Fianchi', 'cm', d => d.circ && d.circ.hips], ['abd', 'Addome', 'cm', d => d.circ && d.circ.abdominal], ['steps', 'Passi', '', d => d.steps], ['hr', 'FC a riposo', 'bpm', d => d.circ && d.circ.heart_rate], ['hrv', 'HRV', 'ms', d => d.hrv], ['sleep', 'Sonno', 'h', d => d.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null]];
+  const cache = {};
+
+  const css = document.createElement('style');
+  css.textContent = `#cpxProf{margin:0 0 14px}
+#cpxProf .pxG{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+#cpxProf .pxK{background:var(--bg,#f5f9fc);border:1px solid var(--line,#dde6ee);border-radius:14px;padding:10px 12px;min-width:0}
+#cpxProf .pxK small{display:block;font-size:12px;opacity:.7}
+#cpxProf .pxK b{font-size:19px;display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cpxProf .pxK i{font-style:normal;font-size:12px;opacity:.75}
+#cpxProf .pxK i.up{color:#b4572c}#cpxProf .pxK i.dn{color:#1f7a54}
+#cpxProf .pxR{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+#cpxProf .pxB{border:1px solid var(--line,#dde6ee);border-radius:14px;padding:12px 14px;background:var(--card,#fff)}
+#cpxProf .pxB h4{margin:0 0 6px;font-size:14px}
+#cpxProf .pxB p{margin:3px 0;font-size:14px}
+#cpxProf .pxW{border-color:#e2a33a;background:#fff8ea}
+#cpxProf .pxBar{display:flex;gap:4px;align-items:flex-end;height:38px;margin-top:6px}
+#cpxProf .pxBar span{flex:1;background:#7fb6e0;border-radius:4px 4px 0 0;min-height:3px}
+#cpxProf .pxBar span.z{background:var(--line,#dde6ee)}
+#cpxProf .pxH{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+#cpxProf .pxH h3{margin:0;flex:1}
+.cpxClin{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.cpxClin label{display:block;border:1px solid var(--line,#dde6ee);border-radius:14px;padding:12px 14px;background:var(--card,#fff)}
+.cpxClin label b{display:block;margin-bottom:2px}
+.cpxClin label small{display:block;opacity:.7;margin-bottom:6px}
+.cpxClin textarea{width:100%;box-sizing:border-box;min-height:96px;border:1.5px solid var(--line,#dde6ee);border-radius:10px;padding:9px 11px;font:inherit;font-size:16px;background:var(--bg,#f5f9fc);resize:vertical}
+.cpxClin .w{grid-column:1/-1}`;
+  document.head.appendChild(css);
+
+  async function load(cid, force) {
+    if (cache[cid] && !force && Date.now() - cache[cid].at < 60e3) return cache[cid];
+    const { sb } = dc(); if (!sb) return null;
+    const since = new Date(Date.now() - 30 * DAY).toISOString();
+    const r = await Promise.all([
+      sb.from('profiles').select('info,created_at').eq('id', cid).maybeSingle(),
+      sb.from('health_days').select('day,data').eq('client_id', cid).order('day', { ascending: false }).limit(240),
+      sb.from('weigh_ins').select('day,kg').eq('client_id', cid).order('day', { ascending: false }).limit(2),
+      sb.from('workout_logs').select('done_at,feeling').eq('client_id', cid).gte('done_at', since).order('done_at', { ascending: false }).limit(200),
+      sb.from('client_goals').select('title,target,due,done_at').eq('client_id', cid).is('done_at', null).order('due', { ascending: true, nullsFirst: false }).limit(3),
+      sb.from('client_events').select('id,kind,title,body,day').eq('client_id', cid).order('day', { ascending: false }).limit(60)
+    ].map(p => p.then(x => x, () => ({ data: null }))));
+    const [pf, hd, wi, wl, gl, ev] = r.map(x => (x && x.data) || null);
+    const E = ev || [];
+    const o = { at: Date.now(), info: (pf && pf.info) || {}, H: hd || [], W: wi || [], L: wl || [], G: gl || [], ev: E.filter(x => !String(x.kind || '').startsWith('clin:')), clin: Object.fromEntries(E.filter(x => String(x.kind || '').startsWith('clin:')).map(x => [x.kind.slice(5), x])) };
+    cache[cid] = o; return o;
+  }
+
+  const num = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;
+  const fmtN = (v, u) => v === null ? '–' : (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('it-IT') : (Math.round(v * 10) / 10).toLocaleString('it-IT')) + (u ? ' ' + u : '');
+  function metric(o, m) {
+    const S = [];
+    if (m[0] === 'weight') o.W.forEach(w => num(w.kg) !== null && S.push({ day: w.day, v: +w.kg }));
+    o.H.forEach(d => { const v = num(m[3](d.data || {})); if (v !== null && v > 0 && !(m[0] === 'weight' && S.find(s => s.day === d.day))) S.push({ day: d.day, v }); });
+    S.sort((a, b) => a.day < b.day ? 1 : -1);
+    return S;
+  }
+
+  function profHtml(o) {
+    const i = o.info;
+    const eta = num(i.cp_eta) || (i.nascita ? Math.floor((Date.now() - new Date(i.nascita)) / 31557600000) : null);
+    const cm = num(i.cp_altezza) || num(i.altezza);
+    const wS = metric(o, MET[0]), kg = wS[0] ? wS[0].v : num(i.cp_peso);
+    const bmi = kg && cm ? kg / Math.pow(cm / 100, 2) : null;
+    const top = [['Età', eta ? eta + ' anni' : '–'], ['Altezza', cm ? cm + ' cm' : '–'], ['Peso', kg ? fmtN(kg, 'kg') : '–'], ['BMI', bmi ? fmtN(bmi) : '–']];
+    if (num(i.cp_bmr)) top.push(['BMR', Math.round(i.cp_bmr) + ' kcal']);
+    if (num(i.cp_tdee)) top.push(['TDEE', Math.round(i.cp_tdee) + ' kcal']);
+    const mets = MET.map(m => [m, metric(o, m)]).filter(x => x[1].length && x[0][0] !== 'weight').slice(0, 6);
+    const card = (l, v, sub) => `<div class="pxK"><small>${esc(l)}</small><b>${v}</b>${sub || ''}</div>`;
+    const delta = (m, S) => { if (S.length < 2) return S[0] ? `<i>${fmtS(S[0].day)}</i>` : ''; const d = S[0].v - S[1].v; const good = ['muscle', 'steps', 'hrv', 'sleep'].includes(m[0]) ? d > 0 : d < 0; return `<i class="${d === 0 ? '' : good ? 'dn' : 'up'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmtN(Math.abs(d), m[2])} dal ${fmtS(S[1].day)}</i>`; };
+    const wDelta = wS.length ? delta(MET[0], wS) : '';
+    // allenamenti: ultime 4 settimane
+    const now = Date.now(), wk = [3, 2, 1, 0].map(k => o.L.filter(l => { const t = now - new Date(l.done_at); return t >= k * 7 * DAY && t < (k + 1) * 7 * DAY; }).length);
+    const n7 = wk[3], n30 = o.L.length, mx = Math.max(1, ...wk);
+    const fe = o.L.filter(l => l.feeling).map(l => +l.feeling), feel = fe.length ? fe.reduce((a, b) => a + b, 0) / fe.length : null;
+    const G = o.G[0];
+    const alert = ['all', 'ter', 'pat'].map(k => o.clin[k] && o.clin[k].body ? `<p><b>${esc(CLIN.find(c => c[0] === k)[1])}:</b> ${esc(o.clin[k].body.length > 140 ? o.clin[k].body.slice(0, 140) + '…' : o.clin[k].body)}</p>` : '').join('');
+    return `<div class="pxH"><h3>Profilo</h3><button type="button" class="chip" data-cpx="clin">🩺 Dati clinici</button><button type="button" class="chip" data-cpx="re">↻ Aggiorna</button></div>
+      <div class="pxG">${top.map((t, k) => card(t[0], esc(t[1]), k === 2 ? wDelta : '')).join('')}</div>
+      ${mets.length ? `<div class="pxG" style="margin-top:10px">${mets.map(([m, S]) => card(m[1], fmtN(S[0].v, m[2]), delta(m, S))).join('')}</div>` : ''}
+      <div class="pxR">
+        ${alert ? `<div class="pxB pxW"><h4>⚠️ Da tenere presente</h4>${alert}</div>` : ''}
+        <div class="pxB"><h4>Allenamenti</h4><p><b>${n7}</b> negli ultimi 7 giorni · <b>${n30}</b> negli ultimi 30</p>${feel ? `<p class="note" style="margin:2px 0">Sensazione media ${fmtN(feel)}/5</p>` : ''}<div class="pxBar" title="Allenamenti per settimana, ultime 4">${wk.map(n => `<span class="${n ? '' : 'z'}" style="height:${Math.max(8, n / mx * 100)}%" title="${n}"></span>`).join('')}</div></div>
+        <div class="pxB"><h4>Prossimo obiettivo</h4>${G ? `<p><b>${esc(G.title)}</b>${G.target ? ' · ' + esc(G.target) : ''}</p><p class="note" style="margin:2px 0">${G.due ? 'Entro il ' + fmtD(G.due) + ' (' + Math.max(0, Math.ceil((new Date(G.due) - now) / DAY)) + ' giorni)' : 'Senza scadenza'}${o.G.length > 1 ? ' · altri ' + (o.G.length - 1) : ''}</p>` : '<p class="note" style="margin:2px 0">Nessun obiettivo aperto.</p>'}<button type="button" class="chip" data-cpx="tab:obj">Obiettivi</button></div>
+        <div class="pxB"><h4>Ultimi eventi</h4>${o.ev.slice(0, 3).map(x => `<p><span class="cpTag" style="margin:0 6px 0 0">${esc(x.kind)}</span>${esc(x.title)} <span class="note">${fmtD(x.day)}</span></p>`).join('') || '<p class="note" style="margin:2px 0">Nessun evento registrato.</p>'}<button type="button" class="chip" data-cpx="tab:note">Note e azioni</button></div>
+      </div>`;
+  }
+
+  async function mountProf(b, cid) {
+    if (!b || b.querySelector('#cpxProf')) return;
+    const box = document.createElement('div'); box.id = 'cpxProf'; box.className = 'c'; box.dataset.cid = cid; box.innerHTML = '<p class="note">Carico il profilo…</p>';
+    b.prepend(box);
+    try { const o = await load(cid); if (o && box.isConnected) box.innerHTML = profHtml(o); else if (!o) box.remove(); } catch (e) { box.remove(); }
+  }
+
+  function clinPanel(b, cid) {
+    b.innerHTML = '<p class="note">Carico…</p>';
+    load(cid, true).then(o => {
+      if (!o) { b.innerHTML = '<p class="note">Dati non disponibili.</p>'; return; }
+      const last = Object.values(o.clin).map(x => x.day).sort().pop();
+      b.innerHTML = `<div class="cpBox"><h3>Dati clinici</h3><p class="note" style="margin:0 0 10px">Li vedi solo tu. Allergeni, terapie e patologie compaiono anche nel Profilo del Riepilogo.${last ? ' Ultimo aggiornamento ' + fmtD(last) + '.' : ''}</p>
+        <div class="cpxClin">${CLIN.map(c => `<label class="${c[0] === 'pat' ? '' : ''}"><b>${esc(c[1])}</b><small>${esc(c[2])}</small><textarea data-clin="${c[0]}" placeholder="Scrivi qui">${esc((o.clin[c[0]] || {}).body || '')}</textarea></label>`).join('')}</div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-cpx="clin-save:${cid}">Salva dati clinici</button></div></div>`;
+    }).catch(() => { b.innerHTML = '<p class="note">Errore nel caricamento.</p>'; });
+  }
+
+  async function clinSave(cid, bt) {
+    const { sb, me } = dc(); if (!sb || !me) return;
+    const host = bt.closest('#caCB') || document;
+    const o = cache[cid] || await load(cid, true);
+    bt.disabled = true; bt.textContent = 'Salvo…';
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      for (const c of CLIN) {
+        const ta = host.querySelector(`[data-clin="${c[0]}"]`); if (!ta) continue;
+        const v = ta.value.trim(), old = o.clin[c[0]];
+        if ((old ? old.body || '' : '') === v) continue;
+        const kind = 'clin:' + c[0];
+        if (old) { const r = v ? await sb.from('client_events').update({ body: v, day: today, title: c[1] }).eq('id', old.id) : await sb.from('client_events').delete().eq('id', old.id); if (r.error) throw r.error; }
+        else if (v) { const r = await sb.from('client_events').insert({ pro_id: me.id, client_id: cid, kind, title: c[1], body: v, day: today }); if (r.error) throw r.error; }
+      }
+      await load(cid, true); toast('Dati clinici salvati');
+    } catch (e) { toast('Non salvato: ' + (e.message || e)); }
+    bt.disabled = false; bt.textContent = 'Salva dati clinici';
+  }
+
+  document.addEventListener('click', e => {
+    const bt = e.target.closest('[data-cpx]'); if (!bt) return;
+    const a = bt.dataset.cpx, prof = bt.closest('#cpxProf'), cid = prof ? prof.dataset.cid : null;
+    const seg = t => { const s = document.querySelector(`.caSeg button[data-t="${t}"]`); if (s) s.click(); };
+    if (a === 'clin') seg('clin');
+    else if (a.startsWith('tab:')) seg(a.slice(4));
+    else if (a === 're' && cid) { prof.remove(); delete cache[cid]; mountProf(document.getElementById('caCB'), cid); }
+    else if (a.startsWith('clin-save:')) clinSave(a.slice(10), bt);
+  });
+
+  // Riepilogo: il blocco .caG[data-lay="ccard"] dentro #caCB contiene i bottoni meal:<id>
+  const scan = () => {
+    const b = document.getElementById('caCB'); if (!b || b.querySelector('#cpxProf')) return;
+    const g = b.querySelector('.caG[data-lay="ccard"]'); if (!g) return;
+    const m = g.querySelector('[data-a^="meal:"]'); if (!m) return;
+    mountProf(b, m.dataset.a.slice(5));
+  };
+  new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });
+
+  const hook = () => {
+    const CP = window.COACHPRO; if (!CP || CP._cpxHook) return !!(CP && CP._cpxHook);
+    CP._cpxHook = 1; if (Array.isArray(CP.tabs) && !CP.tabs.find(t => t[0] === 'clin')) { const k = CP.tabs.findIndex(t => t[0] === 'note'); CP.tabs.splice(k >= 0 ? k : CP.tabs.length, 0, ['clin', 'Dati clinici']); }
+    const orig = CP.clientTab; CP.clientTab = (tab, cid, b) => tab === 'clin' ? clinPanel(b, cid) : orig(tab, cid, b); return true;
+  };
+  if (!hook()) { let n = 0; const t = setInterval(() => { if (hook() || ++n > 40) clearInterval(t); }, 250); }
+  window.CLIENTPRO = { load, clinPanel };
+})();

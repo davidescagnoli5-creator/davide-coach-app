@@ -609,7 +609,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       const nw = P.filter(p => !p.seen_at).map(p => p.id); if (nw.length) { await q(sb.from('progress_photos').update({ seen_at: new Date().toISOString() }).in('id', nw)); nw.forEach(id => { const p = D.photos.find(x => x.id === id); if (p) p.seen_at = new Date().toISOString(); }); }
     } else if (tab === 'pesi') b.innerHTML = weightsHtml(cid);
     else if (tab === 'note') {
-      const T = D.tasks.filter(t => t.client_id === cid), E = D.events.filter(x => x.client_id === cid);
+      const T = D.tasks.filter(t => t.client_id === cid), E = D.events.filter(x => x.client_id === cid && !String(x.kind || '').startsWith('clin:'));
       const types = [...new Set(D.cc.map(x => x.ctype).filter(Boolean))];
       b.innerHTML = `<div class="cpBox"><h3>Tipologia e stato</h3><div class="cpF"><label>Tipologia<input data-f="ct" value="${esc(M.ctype)}" list="cpTypes" placeholder="es. Online, In presenza, Agonista"></label><label>Stato<select data-f="ca"><option value="1" ${M.active !== false ? 'selected' : ''}>Attivo</option><option value="0" ${M.active === false ? 'selected' : ''}>Disattivato (niente segnali né automazioni)</option></select></label>
         <label class="w">Note private (le vedi solo tu)<textarea data-f="cn" rows="4">${esc(M.notes)}</textarea></label></div><datalist id="cpTypes">${types.map(t => `<option>${esc(t)}</option>`).join('')}</datalist><button class="btn ghost" data-a="meta-save:${cid}">Salva</button></div>
