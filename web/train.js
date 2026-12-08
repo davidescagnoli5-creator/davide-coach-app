@@ -19,13 +19,13 @@ st.textContent = `
 #tr .tr-b{background:#e53935;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px}
 #tr .tr-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 #tr .tr-top .grow{flex:1}
-#tr .tr-list{display:grid;gap:10px}
-#tr .tr-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
-#tr .tr-it:hover{border-color:var(--blu)}
-#tr .tr-it .grow{flex:1;min-width:0}
-#tr .tr-it small{display:block;color:var(--mut);font-size:13px}
-#tr .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
-#tr .tr-new{border-left:4px solid var(--blu)}
+#tr .tr-list,.tr-ov .tr-list{display:grid;gap:10px}
+#tr .tr-it,.tr-ov .tr-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
+#tr .tr-it:hover,.tr-ov .tr-it:hover{border-color:var(--blu)}
+#tr .tr-it .grow,.tr-ov .tr-it .grow{flex:1;min-width:0}
+#tr .tr-it small,.tr-ov .tr-it small{display:block;color:var(--mut);font-size:13px}
+#tr .tr-ic,.tr-ov .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
+#tr .tr-new,.tr-ov .tr-new{border-left:4px solid var(--blu)}
 #tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg)}
 #tr .tr-ex h3{margin:0 0 2px;font-size:18px}
 #tr .tr-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0 16px}
@@ -103,6 +103,7 @@ body.tr-fsx .tabs{display:none!important}
 .tr-bx .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:end}
 .tr-bx .tr-row label{margin:0}
 .tr-bx label>input,.tr-bx label>select{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+:where(.tr-bx label)>:where(input:not([type=checkbox]):not([type=radio]),select,textarea){min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font-size:16px;background:var(--bg);color:inherit;font-family:inherit}
 .tr-wk input{display:inline-block!important}
 .tr-wk{overflow:auto;margin:8px 0;border:1px solid var(--line);border-radius:12px}
 .tr-wk table{border-collapse:collapse;font-size:12px;min-width:100%}
