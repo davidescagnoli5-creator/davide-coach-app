@@ -103,6 +103,7 @@ body.tr-fsx .tabs{display:none!important}
 .tr-bx .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:end}
 .tr-bx .tr-row label{margin:0}
 .tr-bx label>input,.tr-bx label>select{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+:where(.tr-bx label)>:where(input:not([type=checkbox]):not([type=radio]),select,textarea){min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font-size:16px;background:var(--bg);color:inherit;font-family:inherit}
 .tr-wk input{display:inline-block!important}
 .tr-wk{overflow:auto;margin:8px 0;border:1px solid var(--line);border-radius:12px}
 .tr-wk table{border-collapse:collapse;font-size:12px;min-width:100%}

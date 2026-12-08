@@ -41,6 +41,7 @@
 .cvS{max-height:min(62vh,640px);overflow-y:auto;grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
 .cvH{position:relative}.cvH div{height:${HH}px;font-size:10.5px;color:var(--mut);text-align:right;padding-right:6px;transform:translateY(-7px)}
 .cvD{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 ${HH - 1}px,var(--line) ${HH - 1}px ${HH}px);cursor:cell}
+.cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .cvE{position:absolute;border-radius:6px;padding:2px 5px;font-size:11.5px;line-height:1.25;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,.6);box-sizing:border-box;text-align:left;font-family:inherit}
 .cvE small{color:inherit!important}.cvE b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cvE small{opacity:.9}
 .cvNow{position:absolute;left:0;right:0;height:2px;background:#e5484d;z-index:3}.cvNow:before{content:'';position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#e5484d}
@@ -52,6 +53,11 @@
 .cvF .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cvF .ck{display:flex;gap:8px;align-items:center;font-size:15px;color:inherit;font-weight:600}.cvF .ck input{width:auto;min-height:0}
 .cvPal{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.cvPal button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;color:#fff;font-size:13px;padding:0}.cvPal button.on{outline:3px solid var(--ink,#0b0d12);outline-offset:2px}.cvPal button:not(.on){font-size:0}
 .cvF .bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.cvF .del{margin-right:auto;color:#c62828;border-color:#f3c2c2}
+.cvE.cvDragSrc,.cvChip.cvDragSrc{opacity:.35}
+.cvGhost{position:fixed;z-index:1600;pointer-events:none;box-shadow:0 8px 24px rgba(11,13,18,.35);border-radius:6px;padding:2px 5px;font-size:11.5px;line-height:1.25;overflow:hidden;box-sizing:border-box;font-family:inherit;transform:scale(1.03)}
+.cvGhost b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cvDrop{background:color-mix(in srgb,var(--blu) 14%,transparent)!important}
+body.cvDragging{user-select:none;-webkit-user-select:none}
 @media(max-width:600px){.cvChip em{display:none}.cvM .cvC{min-height:64px;padding:2px}.cvChip{font-size:10.5px;padding:0 3px}.cvT .ttl{order:-1;flex-basis:100%}.cvG{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvS,.cvAD{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvH div{font-size:9.5px;padding-right:3px}.cvE{font-size:10.5px;padding:1px 3px}}
 </style>`);
 
@@ -101,21 +107,23 @@
     }
     return `<div class="cvM">${h}</div>`;
   }
+  const MINV = 25 * 6e4; // durata minima disegnata (25 min ≈ 18 px): conta anche per affiancare, così i blocchi corti non si coprono
   function lanes(L) { // eventi sovrapposti affiancati: [evento, colonna, colonne del gruppo]
+    const ve = e => Math.max(+e.e, +e.s + MINV);
     L.sort((a, b) => a.s - b.s || b.e - a.e); const out = []; let grp = [], end = 0;
-    const flush = () => { const cols = []; const tmp = grp.map(e => { let c = cols.findIndex(t => t <= e.s); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = e.e; return [e, c]; }); tmp.forEach(([e, c]) => out.push([e, c, cols.length])); grp = []; };
-    L.forEach(e => { if (grp.length && +e.s >= end) flush(); grp.push(e); end = Math.max(grp.length > 1 ? end : 0, +e.e); }); if (grp.length) flush(); return out;
+    const flush = () => { const cols = []; const tmp = grp.map(e => { let c = cols.findIndex(t => t <= +e.s); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = ve(e); return [e, c]; }); tmp.forEach(([e, c]) => out.push([e, c, cols.length])); grp = []; end = 0; };
+    L.forEach(e => { if (grp.length && +e.s >= end) flush(); grp.push(e); end = Math.max(end, ve(e)); }); if (grp.length) flush(); return out;
   }
   function grid(n) {
     const a = n === 1 ? day0(S.d) : monday(S.d), days = [...Array(n).keys()].map(i => addD(a, i)), td = ymd(new Date()), V = visible();
     const head = `<div></div>${days.map(d => `<div class="dh${ymd(d) === td ? ' cvTd' : ''}" data-day="${ymd(d)}">${d.toLocaleDateString('it-IT', { weekday: 'short' })}<b>${d.getDate()}</b></div>`).join('')}`;
-    const ad = days.map(d => `<div>${V.filter(e => e.allDay && inDay(e, d)).map(e => chip(e)).join('')}</div>`).join('');
+    const ad = days.map(d => `<div data-adday="${ymd(d)}">${V.filter(e => e.allDay && inDay(e, d)).map(e => chip(e)).join('')}</div>`).join('');
     const hours = `<div class="cvH">${[...Array(24).keys()].map(h => `<div>${h ? pad(h) + ':00' : ''}</div>`).join('')}</div>`;
     const cols = days.map(d => {
       const d0 = day0(d), d1 = addD(d0, 1);
       const L = V.filter(e => !e.allDay && e.s < d1 && e.e > d0).map(e => ({ ...e, _o: e, s: e.s < d0 ? d0 : e.s, e: e.e > d1 ? d1 : e.e }));
       const now = ymd(d) === td ? `<div class="cvNow" style="top:${(new Date() - d0) / 36e5 * HH}px"></div>` : '';
-      return `<div class="cvD" data-col="${ymd(d)}" style="height:${24 * HH}px">${now}${lanes(L).map(([e, c, k]) => { const top = (e.s - d0) / 36e5 * HH, h = Math.max(18, (e.e - e.s) / 36e5 * HH - 2);
+      return `<div class="cvD" data-col="${ymd(d)}" style="height:${24 * HH}px">${now}${lanes(L).map(([e, c, k]) => { const top = (e.s - d0) / 36e5 * HH, h = Math.max(MINV / 36e5 * HH - 2, (e.e - e.s) / 36e5 * HH - 2);
         return `<button type="button" class="cvE" data-ev="${S.ev.indexOf(e._o)}" style="top:${top}px;height:${h}px;left:calc(${c / k * 100}% + 1px);width:calc(${100 / k}% - 3px);background:${e.color};color:${ink(e.color)}"><b>${esc(e.t)}</b>${h > 30 ? `<small>${hm(e._o.s)}–${hm(e._o.e)}</small>` : ''}</button>`; }).join('')}</div>`;
     }).join('');
     return `<div class="cvG" style="--n:${n}">${head}<div class="cvAD" style="--n:${n}"><small>tutto il g.</small>${ad}</div><div class="cvS" style="--n:${n}">${hours}${cols}</div></div>`;
@@ -192,9 +200,79 @@
   // allineamento con Google: chiede la sincronizzazione all'apertura (max una volta al minuto) e rilegge il calendario ogni 30 secondi mentre è a schermo
   let syncAt = 0;
   function gsync() { if (!(window.NATIVE && NATIVE.has('calSync')) || Date.now() - syncAt < 60e3) return; syncAt = Date.now(); NATIVE.call('cal-sync', {}).then(() => [5000, 15000].forEach(t => setTimeout(() => { if (S.host && S.host.isConnected && !document.hidden) render(true); }, t))).catch(() => {}); }
-  setInterval(() => { if (S.host && S.host.isConnected && !document.hidden && !document.querySelector('.cvO') && window.CALSYNC && CALSYNC.native && CALSYNC.native()) render(true); }, 30000);
+  setInterval(() => { if (S.host && S.host.isConnected && !document.hidden && !document.querySelector('.cvO') && !D.on && !D.e && window.CALSYNC && CALSYNC.native && CALSYNC.native()) render(true); }, 30000);
+
+
+  /* ---------- tieni premuto e trascina (come Google Calendar) ---------- */
+  // Tieni premuto ~0,4 s su un evento del calendario del dispositivo, trascinalo su un altro giorno/ora e rilascia:
+  // l'evento si sposta (stessa durata), Google Calendar si aggiorna da solo. Passi da 15 minuti.
+  const D = { t: null, e: null, src: null, x0: 0, y0: 0, on: false, gh: null, off: 0, tgt: null, quiet: 0, scr: null };
+  const canMove = e => e && e.k === 'dev' && editable() && (S.cals.find(c => c.id === e.calId) || { w: true }).w !== false;
+  const pt = ev => { const t = ev.touches ? (ev.touches[0] || ev.changedTouches[0]) : ev; return { x: t.clientX, y: t.clientY }; };
+  function dStart(ev) {
+    if (ev.button > 0) return; const b = ev.target.closest && ev.target.closest('.cvW [data-ev]'); if (!b || !S.host || !S.host.contains(b)) return;
+    const e = S.ev[+b.dataset.ev]; if (!canMove(e)) return;
+    const p = pt(ev); Object.assign(D, { e, src: b, x0: p.x, y0: p.y, on: false });
+    clearTimeout(D.t); D.t = setTimeout(() => dGo(p), 420);
+  }
+  function dGo(p) {
+    const b = D.src; if (!b || !b.isConnected) return; D.on = true; document.body.classList.add('cvDragging');
+    if (navigator.vibrate) try { navigator.vibrate(25); } catch (er) {}
+    const r = b.getBoundingClientRect(); D.off = p.y - r.top;
+    const g = document.createElement('div'); g.className = 'cvGhost'; g.style.cssText = `left:${r.left}px;top:${r.top}px;width:${Math.max(r.width, 90)}px;height:${b.classList.contains('cvE') ? r.height : 22}px;background:${D.e.color};color:${ink(D.e.color)}`;
+    g.innerHTML = `<b>${esc(D.e.t)}</b><small></small>`; document.body.appendChild(g); D.gh = g; b.classList.add('cvDragSrc'); dMove(null, p);
+  }
+  function dEnd(cancel) {
+    clearTimeout(D.t); clearInterval(D.scr); D.scr = null; const was = D.on; D.on = false; document.body.classList.remove('cvDragging');
+    if (D.gh) D.gh.remove(); D.gh = null; if (D.src) D.src.classList.remove('cvDragSrc'); document.querySelectorAll('.cvDrop').forEach(x => x.classList.remove('cvDrop'));
+    const e = D.e, t = D.tgt; D.e = D.src = D.tgt = null; if (!was) return; D.quiet = Date.now();
+    if (cancel || !e || !t || (+t.s === +e.s && !!t.allDay === !!e.allDay)) return;
+    moveTo(e, t);
+  }
+  function target(p) { // dove cadrebbe l'evento: {s, e, allDay, el}
+    const el = document.elementFromPoint(p.x, p.y); if (!el) return null; const e = D.e, dur = e.e - e.s;
+    const cd = el.closest('.cvW [data-col]');
+    if (cd) { const r = cd.getBoundingClientRect(); const top = (D.src.classList.contains('cvE') ? p.y - D.off : p.y) - r.top; let m = Math.round(top / HH * 4) * 15; m = Math.max(0, Math.min(m, 24 * 60 - 15));
+      const s = new Date(cd.dataset.col + 'T00:00:00'); s.setMinutes(m); const keep = e.allDay ? 3600e3 : dur; return { s, e: new Date(+s + keep), allDay: false, el: cd, y: r.top + m / 60 * HH, x: r.left, w: r.width, h: keep / 36e5 * HH - 2 }; }
+    const cell = el.closest('.cvW [data-day].cvC, .cvW [data-adday]');
+    if (cell) { const day = new Date((cell.dataset.day || cell.dataset.adday) + 'T00:00:00');
+      if (e.allDay) { const n = Math.max(1, Math.round((day0(e.e) - day0(e.s)) / 864e5)); return { s: day, e: addD(day, n), allDay: true, el: cell }; }
+      if (cell.dataset.adday) return { s: day, e: addD(day, 1), allDay: true, el: cell };
+      const s = new Date(day); s.setHours(e.s.getHours(), e.s.getMinutes(), 0, 0); return { s, e: new Date(+s + dur), allDay: false, el: cell }; }
+    return null;
+  }
+  function dMove(ev, p0) {
+    if (!D.e) return; const p = p0 || pt(ev);
+    if (!D.on) { if (Math.abs(p.x - D.x0) > 9 || Math.abs(p.y - D.y0) > 9) { clearTimeout(D.t); D.e = D.src = null; } return; }
+    if (ev && ev.cancelable) ev.preventDefault();
+    const t = target(p); D.tgt = t; document.querySelectorAll('.cvDrop').forEach(x => x.classList.remove('cvDrop'));
+    const g = D.gh; if (!g) return;
+    if (t && t.y != null) { g.style.left = (t.x + 1) + 'px'; g.style.top = t.y + 'px'; g.style.width = (t.w - 3) + 'px'; g.style.height = Math.max(MINV / 36e5 * HH - 2, t.h) + 'px'; }
+    else { g.style.left = (p.x - 40) + 'px'; g.style.top = (p.y - 11) + 'px'; if (t && t.el) t.el.classList.add('cvDrop'); }
+    g.querySelector('small').textContent = t ? (t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }) + ' ' + hm(t.s) + '–' + hm(t.e)) : '';
+    // scorrimento automatico vicino ai bordi della griglia oraria
+    const sc = S.host && S.host.querySelector('.cvS'); clearInterval(D.scr); D.scr = null;
+    if (sc) { const r = sc.getBoundingClientRect(), v = p.y < r.top + 36 ? -10 : p.y > r.bottom - 36 ? 10 : 0; if (v) D.scr = setInterval(() => { sc.scrollTop += v; const t2 = target(p); if (t2) { D.tgt = t2; if (t2.y != null) g.style.top = t2.y + 'px'; } }, 30); }
+  }
+  async function moveTo(e, t) {
+    const old = { s: e.s, e: e.e, allDay: e.allDay }; e.s = t.s; e.e = t.e; e.allDay = t.allDay; draw(); // subito a schermo, poi sul calendario vero
+    const x = { id: e.id, title: e.t, s: t.s.toISOString(), e: t.e.toISOString(), allDay: t.allDay, loc: e.loc || '', notes: e.notes || '' };
+    if (t.allDay) { x.s = ymd(t.s) + 'T00:00:00.000Z'; x.e = ymd(t.e) + 'T00:00:00.000Z'; }
+    if (e.rec) x.inst = old.s.toISOString();
+    try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); toast((e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato: ') + (t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s))); after(); }
+    catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
+  }
+  document.addEventListener('touchstart', dStart, { passive: true });
+  document.addEventListener('touchmove', ev => dMove(ev), { passive: false });
+  document.addEventListener('touchend', () => dEnd(false)); document.addEventListener('touchcancel', () => dEnd(true));
+  document.addEventListener('mousedown', ev => { if (!('ontouchstart' in window) || !ev.sourceCapabilities || !ev.sourceCapabilities.firesTouchEvents) dStart(ev); });
+  document.addEventListener('mousemove', ev => { if (D.e && !ev.sourceCapabilities?.firesTouchEvents) dMove(ev); });
+  document.addEventListener('mouseup', ev => { if (D.e && !ev.sourceCapabilities?.firesTouchEvents) dEnd(false); });
+  document.addEventListener('contextmenu', ev => { if (D.on || (D.e && ev.target.closest('.cvW'))) ev.preventDefault(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && D.on) dEnd(true); });
 
   document.addEventListener('click', e => {
+    if (Date.now() - D.quiet < 500) { e.preventDefault(); e.stopPropagation(); return; }
     const w = e.target.closest('.cvW'); if (!w || !S.host || !S.host.contains(w)) return;
     const nv = e.target.closest('[data-nav]'); if (nv) { const k = +nv.dataset.nav; if (!k) S.d = day0(new Date()); else if (S.mode === 'month') S.d = new Date(S.d.getFullYear(), S.d.getMonth() + k, 1); else S.d = addD(S.d, k * (S.mode === 'week' ? 7 : 1)); return draw(); }
     const md = e.target.closest('[data-mode]'); if (md) { S.mode = md.dataset.mode; localStorage.setItem('cvMode', S.mode); return draw(); }

@@ -22,13 +22,14 @@ async function viaCloudflare({ system, parts, history = [], json = false, maxTok
   const sys = (system || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '');
   const messages = [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
   const model = img ? (process.env.CF_VISION || '@cf/meta/llama-4-scout-17b-16e-instruct') : (process.env.CF_MODEL || '@cf/google/gemma-4-26b-a4b-it');
-  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature: 0.6 }) });
+  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature: 0.6, ...(img ? {} : { chat_template_kwargs: { enable_thinking: false } }) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Cloudflare: ' + String((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status).slice(0, 160));
   let text = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
   if (json) text = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
   if (!text) throw new Error('Cloudflare: risposta vuota');
-  return { text, model: model.replace(/^@cf\//, '') };
+  const c0 = (j.choices || [])[0] || {};
+  return { text, model: model.replace(/^@cf\//, ''), finish: c0.finish_reason, usage: j.usage };
 }
 const KEY = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
 export const hasGemini = () => hasCF() || !!KEY();
