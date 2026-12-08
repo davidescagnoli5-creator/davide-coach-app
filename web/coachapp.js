@@ -45,11 +45,11 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'idee'];
-  const PRO = ['dashboard', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'abbonamento', 'idee'];
+  const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee'];
+  const PRO = ['dashboard', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti' };
-  const PRO_ONLY = ['dashboard', 'clienti', 'archivio', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni', 'vetrina'];
+  const PRO_ONLY = ['dashboard', 'clienti', 'archivio', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
   const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'dispositivi'];
   function setLabel(a, txt) {
     const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
@@ -86,19 +86,32 @@
   addEventListener('hashchange', () => { guard(); show(); });
 
   /* ---------------- dati del coach ---------------- */
-  let D = null, loading = null;
+  let D = null, loading = null, noBg = false, mustFetch = false;
+  /* Disegno immediato: se ci sono dati (in memoria o salvati dall'ultima visita) la sezione si vede subito
+     e i dati nuovi arrivano in sottofondo; si ridisegna solo se qualcosa è cambiato. "Carico…" solo al primissimo avvio. */
+  async function prime(box, again, fresh = true) {
+    if (noBg) return; const { me } = dc(); if (!me) return;
+    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('ca:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) D = c; }
+    if (!D) { if (!box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!fresh) return;
+    const was = D, k = location.hash;
+    load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
+  }
   async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
   async function load(force) {
     if (D && !force) return D; if (loading) return loading;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
     loading = (async () => {
+      // Solo i campi del riepilogo: i piani interi (giornate, opzioni, varianti) pesano MB e li apre l'editor.
+      const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
+      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, meals: new Array(n).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name')),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false })),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
         q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks').eq('pro_id', me.id)),
-        q(sb.from('meal_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
+        q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r => r && r.map(mpRow)),
         q(sb.from('supp_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
         q(sb.from('map_notes').select('id,client_id,kind,status,seen_by_pro,created_at').eq('pro_id', me.id).eq('status', 'open')),
         q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
@@ -106,8 +119,9 @@
         q(sb.from('client_subs').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false })),
         q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
       ]);
+      if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
       D = { cl: cl || [], msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
-      loading = null; return D;
+      loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;
   }
@@ -132,7 +146,7 @@
   /* ---------------- Dashboard ---------------- */
   async function drawDash() {
     const box = $('caDash'); const { prof } = dc();
-    box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
+    await prime(box, drawDash);
     const C = D.cl.map(c => ({ c, i: info(c) }));
     const unread = C.reduce((a, x) => a + x.i.unread, 0);
     const formsNew = D.forms.filter(f => f.status === 'done' && !f.seen_at);
@@ -201,10 +215,10 @@
   }
   function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id); if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
   async function drawClients() {
-    const box = $('caCl'); box.innerHTML = '<p class="note">Carico…</p>'; await load(!selC);
+    const box = $('caCl'); await prime(box, drawClients, !selC);
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
     if (!selC) {
-      const CP = window.COACHPRO; if (CP) await CP.load();
+      const CP = window.COACHPRO; if (CP && !CP.ready()) await CP.load('cache');
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
       const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
@@ -236,16 +250,19 @@
   }
 
   /* ---------------- Piani ---------------- */
-  let pTab = 'meal';
+  let pTab = 'meal', pView = 'cli';
   async function drawPiani() {
-    const box = $('caPiani'); box.innerHTML = '<p class="note">Carico…</p>'; await load(true);
+    const box = $('caPiani'); await prime(box, drawPiani);
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
     box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
-      ${!rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
+      <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="cb">🔗 Progressione integrata</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
+      <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
+      ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
         if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
-        const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} integratori${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
+        const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
+    const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
   }
 
   /* ---------------- Abbonamento ---------------- */
@@ -255,9 +272,9 @@
   async function drawSub() {
     const box = $('caSub'); const { sb, me, prof } = dc();
     if (!me) { box.innerHTML = '<h1>Abbonamento</h1><p class="sub">Entra con il tuo account per vedere il tuo abbonamento.</p>'; return; }
-    box.innerHTML = '<p class="note">Carico…</p>';
+    if (!isPro() || !D) box.innerHTML = '<p class="note">Carico…</p>';
     if (isPro()) {
-      await load(true); const tr = trialTxt();
+      await prime(box, drawSub); const tr = trialTxt();
       const off = D.offers, cs = D.csubs;
       box.innerHTML = `<h1>Abbonamento</h1>
         <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo piano Davide Coach</h2>
@@ -323,6 +340,7 @@
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
     const seg = e.target.closest('.caSeg [data-t]');
     if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
+    const pv = e.target.closest('[data-pv] [data-pv]'); if (pv) { pView = pv.dataset.pv; return show(); }
     const cf = e.target.closest('[data-cf] [data-cf]'); if (cf) { cF = cf.dataset.cf; return show(); }
     const tr = e.target.closest('tr[data-c]'); if (tr) { selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     const b = e.target.closest('[data-a]'); if (!b) return;
@@ -331,12 +349,15 @@
     else if (a === 'cl') { selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     else if (a === 'back') { selC = null; giveBack(); show(); }
     else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
+    else if (a === 'cb') window.COMBO && COMBO.apply(null);
     else if (a === 'meal') window.mealEditor && window.mealEditor(x, name(x));
     else if (a === 'supp') window.suppEditor && window.suppEditor(x, name(x));
     else if (a === 'wk') window.trainOpen ? window.trainOpen(x) : (location.hash = '#allenamento');
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
     else if (a === 'csub') csubForm(x);
+    else if (a === 'na') window.PLANS && window.PLANS.assignFrom(x);
+    else if (a === 'np') window.PLANS ? window.PLANS.newPlan(x) : (x === 'meal' ? window.mealEditor : window.suppEditor);
     else if (a === 'foods') window.FOODS && window.FOODS.open();
     else if (a === 'fb') window.DCPUSH && window.DCPUSH.firebase();
     else if (a === 'copy') { const { prof } = dc(); try { await navigator.clipboard.writeText(location.origin + '/?coach=' + prof.code); toast('Link copiato'); } catch (er) { toast('Copia non riuscita'); } }
@@ -369,12 +390,12 @@
     const k = location.hash.slice(1);
     if (k !== 'clienti') giveBack();
     if (!dc().me) { if (k === 'abbonamento') drawSub(); return; }
-    if (force) D = null;
+    if (force) { D = null; mustFetch = true; }
     if (isPro()) { if (k === 'dashboard') drawDash(); else if (k === 'clienti') drawClients(); else if (k === 'piani') drawPiani(); else if (k === 'abbonamento') drawSub(); }
     else if (k === 'abbonamento') drawSub();
   }
-  addEventListener('dc-plan', () => { D = null; show(); });
+  addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();

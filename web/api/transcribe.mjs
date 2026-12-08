@@ -1,6 +1,6 @@
 // Trascrive un vocale della chat (Gemini via Vercel AI Gateway) e salva il testo nel messaggio.
 import { generateText } from 'ai';
-import { SB, hdr, tokenOf, userOf, body, aiAllowed, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { SB, hdr, tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 
 const MODELS = ['google/gemini-2.5-flash', 'google/gemini-3-flash', 'google/gemini-2.0-flash'];
@@ -9,6 +9,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const token = tokenOf(req); if (!token) return res.status(401).json({ error: 'accesso richiesto' });
   const b = await body(req);
+  if (!(await planOk(token))) return res.status(403).json({ error: NO_PLAN }); // AI solo nei piani a pagamento (e per l'admin)
   if (b.audio) { // vocale diretto (Coach AI): non si salva nulla, si restituisce solo il testo
     const u = await userOf(token); if (!u) return res.status(401).json({ error: 'accesso richiesto' });
     // GDPR: la voce di un cliente va al servizio di trascrizione solo con il suo consenso AI (il coach che detta per sé non ne ha bisogno)

@@ -31,7 +31,7 @@ dl{margin:0}dt{font-weight:700;margin-top:12px}dd{margin:2px 0 0}
 <dt>Se sei un professionista</dt>
 <dd>Per i dati del tuo account (nome, email, abbonamento) il titolare è il gestore della piattaforma. Per i dati dei tuoi clienti il titolare sei tu, e la piattaforma è tuo responsabile secondo l'<a href="#accordo">accordo qui sotto</a>.</dd>
 <dt>Gestore della piattaforma</dt>
-<dd><span class="todo">[da completare: nome o ragione sociale, codice fiscale / P. IVA, indirizzo]</span> · email per la privacy: <span class="todo">[da completare]</span></dd>
+<dd>DS Multiverse LLC, società del Wyoming (Stati Uniti), EIN 98-1939822, sede legale 30 N Gould St, Sheridan, WY 82801, USA. Email per la privacy: <a href="mailto:dsmultiverse26@gmail.com">dsmultiverse26@gmail.com</a>. La stessa società è anche titolare per i clienti seguiti direttamente da Davide Scagnoli.</dd>
 </dl>
 
 <h2 id="dati">Quali dati</h2>
@@ -53,7 +53,7 @@ dl{margin:0}dt{font-weight:700;margin-top:12px}dd{margin:2px 0 0}
 <p>Devi avere almeno 18 anni per usare l'app.</p>
 
 <h2 id="ai">Intelligenza artificiale</h2>
-<p>Se dai il consenso all'AI, alcune funzioni mandano una parte dei tuoi dati a un modello linguistico: il messaggio del mattino, il Coach AI, la trascrizione dei vocali, le bozze di piani e risposte che il professionista rivede prima di usarle. Le richieste vanno a Cloudflare Workers AI (modelli Gemma, Llama e Whisper), che non conserva prompt e risposte oltre il tempo della richiesta e non li usa per addestrare i modelli. Come riserva possono passare da Vercel AI Gateway verso modelli Gemini di Google, sempre con l'addestramento disattivato.</p>
+<p>Le funzioni AI sono attive solo se il tuo professionista ha un piano a pagamento che le include. Se dai il consenso all'AI, alcune funzioni mandano una parte dei tuoi dati a un modello linguistico: il messaggio del mattino, il Coach AI, la trascrizione dei vocali, le bozze di piani e risposte che il professionista rivede prima di usarle. Le richieste vanno a Cloudflare Workers AI (modelli Gemma, Llama e Whisper), che non conserva prompt e risposte oltre il tempo della richiesta e non li usa per addestrare i modelli. Come riserva possono passare da Vercel AI Gateway verso modelli Gemini di Google, sempre con l'addestramento disattivato.</p>
 <p>Cosa mandiamo: solo i dati che servono alla singola richiesta, senza il tuo nome, email, telefono, città o data di nascita (al posto della data mandiamo l'età). I dati di Oura non vengono mai inviati all'AI, come richiesto dai termini di Oura.</p>
 <p>Quando parli con il Coach AI parli con un sistema automatico, non con il professionista. Le risposte non sono un parere medico e non decidono nulla da sole: ogni modifica al piano la conferma il professionista.</p>
 <p>Senza il consenso all'AI l'app funziona lo stesso: queste funzioni restano spente per te.</p>
@@ -74,16 +74,18 @@ dl{margin:0}dt{font-weight:700;margin-top:12px}dd{margin:2px 0 0}
 
 <h2 id="conservazione">Quanto conserviamo i dati</h2>
 <ul>
-<li>Dati del percorso: per tutta la durata del rapporto con il professionista. Alla fine il professionista li cancella o li archivia; ti consigliamo di chiedergli quanto li tiene (riferimento indicativo: non oltre 24 mesi, salvo obblighi di legge come quelli fiscali, che riguardano le fatture e non i dati di salute).</li>
+<li>Il GDPR non fissa una durata uguale per tutti: chiede di tenere i dati solo per il tempo necessario allo scopo (art. 5, par. 1, lett. e). Per questo i tempi cambiano secondo il tipo di dato.</li>
+<li>Dati del percorso (dati di salute, misure, piani, chat, vocali, foto, dati dei dispositivi): per tutta la durata del rapporto con il professionista. Quando il percorso finisce restano al massimo 12 mesi, per riprenderlo se torni e per rispondere a eventuali contestazioni, poi vengono cancellati. Se chiedi la cancellazione prima, li cancelliamo entro 30 giorni.</li>
+<li>Dati di pagamento e fatturazione: 10 anni, perché lo impongono le norme fiscali e contabili (in Italia l'art. 2220 del codice civile). Non contengono dati di salute.</li>
 <li>Se elimini l'account dall'app: cancellazione immediata di account, dati e file. Restano solo voci anonime nel registro privacy (data e tipo di richiesta, senza nome né email) e le copie di sicurezza del fornitore, che si sovrascrivono entro pochi giorni.</li>
-<li>Registro dei consensi: finché esiste l'account.</li>
-<li>Richieste dal modulo contatti delle pagine pubbliche: il tempo necessario a risponderti.</li>
+<li>Registro dei consensi: finché esiste l'account. Le voci anonime del registro privacy (esportazioni e cancellazioni, senza nome né email) restano 10 anni come prova delle richieste gestite.</li>
+<li>Richieste dal modulo contatti delle pagine pubbliche: il tempo necessario a risponderti, al massimo 12 mesi se non diventi cliente.</li>
 </ul>
 
 <h2 id="diritti">I tuoi diritti</h2>
 <p>Puoi accedere ai tuoi dati, correggerli, cancellarli, limitarne il trattamento, opporti, riceverli in un formato leggibile da un computer e revocare i consensi senza conseguenze per il trattamento fatto prima della revoca (artt. 15-22 GDPR).</p>
 <p>Nell'app, da Account → Privacy e dati: <b>Scarica i miei dati</b> (file JSON con tutto), <b>revoca dei consensi</b>, <b>Elimina il mio account</b>. Per tutto il resto scrivi al tuo professionista o all'email privacy indicata sopra: rispondiamo entro 30 giorni.</p>
-<p>Puoi anche presentare reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">garanteprivacy.it</a>).</p>
+<p>Puoi anche presentare reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">garanteprivacy.it</a>) o all'autorità del Paese in cui vivi o lavori (in Portogallo la CNPD, <a href="https://www.cnpd.pt" target="_blank" rel="noopener">cnpd.pt</a>).</p>
 
 <h2 id="sicurezza">Sicurezza</h2>
 <p>Connessioni cifrate (HTTPS), password cifrate, regole di accesso nel database per cui ognuno vede solo i dati suoi o dei propri clienti, file privati con link temporanei, token dei dispositivi in cookie cifrati. Nessuno dello staff della piattaforma legge i dati dei clienti, salvo per assistenza tecnica richiesta dal professionista.</p>
@@ -116,7 +118,7 @@ dl{margin:0}dt{font-weight:700;margin-top:12px}dd{margin:2px 0 0}
 <li><b>Violazioni.</b> Il responsabile comunica al titolare una violazione dei dati senza ingiustificato ritardo e comunque entro 48 ore dalla scoperta, con le informazioni disponibili.</li>
 <li><b>Fine del rapporto.</b> Alla cessazione, il titolare può esportare i dati; poi il responsabile li cancella entro 30 giorni, salvo obblighi di legge.</li>
 <li><b>Verifiche.</b> Il responsabile mette a disposizione le informazioni necessarie a dimostrare il rispetto di questo accordo.</li>
-<li><b>Obblighi del titolare.</b> Il titolare fornisce ai clienti l'informativa (l'app la mostra al loro primo accesso), raccoglie i consensi necessari fuori dall'app (ad esempio per pubblicare foto nella vetrina), e definisce per quanto conservare i dati dei clienti che hanno concluso il percorso.</li>
+<li><b>Obblighi del titolare.</b> Il titolare fornisce ai clienti l'informativa (l'app la mostra al loro primo accesso), raccoglie i consensi necessari fuori dall'app (ad esempio per pubblicare foto nella vetrina), e cancella i dati dei clienti che hanno concluso il percorso entro 12 mesi dalla fine, salvo obblighi di legge.</li>
 </ol>
-<p class="mut">Gestore della piattaforma: <span class="todo">[da completare]</span></p>
+<p class="mut">Gestore della piattaforma: DS Multiverse LLC, EIN 98-1939822, 30 N Gould St, Sheridan, WY 82801, USA · dsmultiverse26@gmail.com</p>
 </main></body></html>

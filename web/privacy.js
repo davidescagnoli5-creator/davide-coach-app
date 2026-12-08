@@ -104,9 +104,22 @@
     };
   }
 
+  // AI solo nei piani a pagamento (rpc ai_plan_ok): admin e suoi clienti, pro con abbonamento attivo e AI nel piano, loro clienti
+  let PLAN_OK = null;
+  const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento (Pro, Studio, Team o modulo AI su Start).';
+  async function planOk() {
+    if (PLAN_OK !== null) return PLAN_OK;
+    const { sb, me } = dc(); if (!sb || !me) return false;
+    const r = await sb.rpc('ai_plan_ok');
+    PLAN_OK = r.error ? /ai_plan_ok|PGRST202|does not exist|schema cache/i.test(r.error.message || r.error.code || '') : r.data === true;
+    return PLAN_OK;
+  }
+  addEventListener('dc-auth', () => { PLAN_OK = null; });
+
   // ---------- funzioni usate dal resto dell'app ----------
   // AI per il cliente collegato: serve il consenso (il professionista e la vista dimostrativa non ne hanno bisogno)
   async function aiOk() {
+    if (!(await planOk())) return false;
     const { me, prof } = dc(); if (!me || !prof || prof.role === 'pro') return true;
     if (!STATE) await load();
     if (MISSING) return true; // SQL non ancora applicato: comportamento di prima
@@ -117,6 +130,7 @@
     const { me } = dc(); if (!me) return true;
     if (!STATE) await load(); if (MISSING) return true;
     if (has(kind)) return true;
+    if (kind === 'ai' && !(await planOk())) { toast(NO_PLAN); return false; }
     const T = {
       avatar: 'Per creare l\'avatar 3D la tua foto viene inviata a un servizio esterno gratuito (Hugging Face, Stati Uniti), che la elabora e restituisce il modello. Il servizio non è nostro e non possiamo garantire come conserva le immagini. Se preferisci, usa una foto in abbigliamento sportivo senza il viso, oppure carica un file .glb fatto da te. Vuoi procedere?',
       ai: 'Questa funzione usa l\'intelligenza artificiale (Cloudflare Workers AI, senza addestramento) sui tuoi dati, senza il tuo nome. Vuoi attivare il consenso all\'uso dell\'AI?'
@@ -218,5 +232,5 @@
     .observe(document.body, { childList: true, subtree: true });
   addEventListener('dc-auth', () => { STATE = null; const { me } = dc(); if (me) { addBtns(); gate(); } });
   if (/[#&]privacy\b/.test(location.hash)) addEventListener('dc-auth', () => setTimeout(openPanel, 300), { once: true });
-  window.PRIVACY = { VERSION, aiOk, ensure, clearLocal, open: openPanel, exportData, deleteAccount, state: () => STATE, load };
+  window.PRIVACY = { VERSION, aiOk, planOk, NO_PLAN, ensure, clearLocal, open: openPanel, exportData, deleteAccount, state: () => STATE, load };
 })();

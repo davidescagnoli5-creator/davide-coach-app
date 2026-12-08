@@ -215,7 +215,7 @@
 .fbO label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.fbO .fbAt label{margin:0;font-size:14px}.fbO input,.fbO textarea{width:100%;box-sizing:border-box}`;
   document.head.appendChild(st);
 
-  const show = async () => { if (location.hash !== '#idee') return; box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); draw(); };
+  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; };
   addEventListener('hashchange', show); addEventListener('dc-auth', show); show();
   window.FEEDBACK = { open: form };
 })();

@@ -1,28 +1,10 @@
-// Modelli AI per le funzioni del coach.
-// GDPR: il piano gratuito di Gemini API non è ammesso per utenti nello Spazio economico europeo e Google ci addestra i modelli.
-// Per questo, salvo GEMINI_PAID=1 (fatturazione attiva sulla chiave), tutto passa da Vercel AI Gateway con
-// disallowPromptTraining: solo fornitori che non addestrano sui dati; Vercel non conserva prompt e risposte.
-// Il credito gratuito mensile del Gateway copre i volumi attuali; il modello si cambia con AI_MODELS (lista separata da virgole).
-import { generateText } from 'ai';
-const GW_MODELS = () => String(process.env.AI_MODELS || 'google/gemini-2.5-flash-lite,google/gemini-2.5-flash').split(',').map(s => s.trim()).filter(Boolean);
-const PAID = () => String(process.env.GEMINI_PAID || '') === '1';
-async function viaGateway({ system, parts, history = [], json = false, maxTokens = 2048 }) {
-  const content = parts.map(p => p.inline_data ? { type: 'file', mediaType: p.inline_data.mime_type, data: p.inline_data.data } : { type: 'text', text: String(p.text || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '') });
-  const messages = [...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
-  let last = '';
-  for (const model of GW_MODELS()) {
-    try {
-      const r = await generateText({ model, system, messages, maxOutputTokens: maxTokens, temperature: 0.6, abortSignal: AbortSignal.timeout(maxTokens > 4000 ? 100000 : 40000),
-        providerOptions: { gateway: { disallowPromptTraining: true } } });
-      const text = String(r.text || '').trim(); if (text) return { text, model };
-      last = `${model}: risposta vuota`;
-    } catch (e) { last = `${model}: ${String(e.message || e)}`; }
-  }
-  throw new Error(last.slice(0, 200) || 'AI non disponibile');
-}
-// Cloudflare Workers AI: piano gratuito senza carta, 10.000 neuroni/giorno, non addestra sui dati (DPA nei termini self-serve).
-// Si attiva con CF_ACCOUNT_ID + CF_AI_TOKEN (token con permesso Workers AI). Modelli cambiabili con CF_MODEL / CF_VISION.
+// AI: Cloudflare Workers AI (se configurato). Gemini API diretta solo se GEMINI_PAID=1 (fatturazione attiva):
+// il piano gratuito Gemini non è ammesso per utenti nello Spazio economico europeo e Google addestra i modelli sui dati (GDPR).
+// Cloudflare Workers AI: piano gratuito senza carta (10.000 neuroni/giorno), non addestra sui dati.
+// Si attiva con CF_ACCOUNT_ID + CF_AI_TOKEN su Vercel; se Cloudflare non risponde si usa Gemini diretto (se c'è la chiave).
 const CF = () => ({ acc: String(process.env.CF_ACCOUNT_ID || '').trim(), tok: String(process.env.CF_AI_TOKEN || '').trim() });
+let cfLast = ''; export const cfError = () => cfLast;
+export const hasCF = () => !!(CF().acc && CF().tok);
 async function viaCloudflare({ system, parts, history = [], json = false, maxTokens = 2048 }) {
   const { acc, tok } = CF(); const base = `https://api.cloudflare.com/client/v4/accounts/${acc}/ai`;
   const H = { authorization: `Bearer ${tok}`, 'content-type': 'application/json' };
@@ -41,17 +23,20 @@ async function viaCloudflare({ system, parts, history = [], json = false, maxTok
   const sys = (system || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '');
   const messages = [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
   const model = img ? (process.env.CF_VISION || '@cf/meta/llama-4-scout-17b-16e-instruct') : (process.env.CF_MODEL || '@cf/google/gemma-4-26b-a4b-it');
-  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0.6 }) });
+  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature: 0.6, ...(img ? {} : { chat_template_kwargs: { enable_thinking: false } }) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Cloudflare: ' + String((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status).slice(0, 160));
   let text = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
   if (json) text = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
   if (!text) throw new Error('Cloudflare: risposta vuota');
-  return { text, model: model.replace(/^@cf\//, '') };
+  const c0 = (j.choices || [])[0] || {};
+  return { text, model: model.replace(/^@cf\//, ''), finish: c0.finish_reason, usage: j.usage };
 }
-const KEY = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
-export const hasGemini = () => true; // c'è sempre una strada: Gemini a pagamento o Gateway senza addestramento
-export const keyInfo = () => { const k = KEY(); return { length: k.length, prefix: k.startsWith('AIza') ? 'AIza' : k.startsWith('AQ.') ? 'AQ.' : 'altro', spaces: /\s/.test(k) }; };
+const PAID = () => String(process.env.GEMINI_PAID || '') === '1';
+const KEY0 = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
+const KEY = () => PAID() ? KEY0() : '';
+export const hasGemini = () => hasCF() || !!KEY();
+export const keyInfo = () => { const k = KEY0(); return { paid: PAID(), length: k.length, prefix: k.startsWith('AIza') ? 'AIza' : k.startsWith('AQ.') ? 'AQ.' : 'altro', spaces: /\s/.test(k) }; };
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const PREF = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']; // prima quello che risponde sulla chiave gratuita di Davide (verificato 6/12)
 let found = null, good = null; // good: ultimo modello che ha risposto, provato per primo
@@ -78,7 +63,9 @@ async function models() {
 
 // parts: [{text}] o [{inline_data:{mime_type,data(base64)}}]; history: [{role:'user'|'model', text}]
 export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048 }) {
-  if (!PAID() || !KEY()) { if (CF().acc && CF().tok) return viaCloudflare({ system, parts, history, json, maxTokens }); return viaGateway({ system, parts, history, json, maxTokens }); }
+  let cfErr = '';
+  if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!KEY()) throw e; } }
+  if (!KEY()) throw new Error('manca la configurazione AI su Vercel (CF_ACCOUNT_ID/CF_AI_TOKEN, oppure GEMINI_API_KEY con GEMINI_PAID=1)');
   const contents = [...history.map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts }];
   const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
@@ -103,5 +90,5 @@ export async function gemini({ system, parts, history = [], json = false, maxTok
       last = `${m}: risposta vuota (${((j.candidates || [])[0] || {}).finishReason || '?'})`;
     } catch (e) { last = `${m}: ${e.message || e}`; }
   }
-  throw new Error(last.slice(0, 200) || 'Gemini non disponibile');
+  throw new Error(((cfErr ? cfErr + ' | ' : '') + last).slice(0, 300) || 'Gemini non disponibile');
 }

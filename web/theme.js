@@ -82,7 +82,8 @@
         const p = box.querySelector('#thP').value.trim(); const m = box.querySelector('#thMsg'); if (!p) { m.textContent = 'Descrivi lo stile che vuoi.'; return; }
         t.disabled = true; m.className = 'thM'; m.textContent = 'Creo la palette…';
         try {
-          const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'palette', prompt: p }) });
+          let au = {}; try { const D = window.DC; if (D && D.sb) { const { data } = await D.sb.auth.getSession(); if (data.session) au = { authorization: 'Bearer ' + data.session.access_token }; } } catch (x) {}
+          const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', ...au }, body: JSON.stringify({ mode: 'palette', prompt: p }) });
           const j = await r.json().catch(() => ({})); if (!r.ok || !hex(j.blu)) throw new Error(j.error || 'risposta non valida');
           ['blu', 'blk', 'ice', 'bg'].forEach(k => { if (hex(j[k])) cur[k] = hex(j[k]); }); live(); draw();
           const m2 = box.querySelector('#thMsg'); m2.textContent = (j.name ? '«' + j.name + '». ' : '') + 'Se ti piace premi Salva, altrimenti ritocca i colori o rigenera.'; box.querySelector('#thP').value = p;

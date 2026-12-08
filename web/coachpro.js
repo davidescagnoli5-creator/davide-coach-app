@@ -101,7 +101,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
-    ['Strumenti', ['coach', 'abbonamento', 'idee']]
+    ['Strumenti', ['coach', 'abbonamento', 'collaboratori', 'idee']]
   ];
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
@@ -181,7 +181,17 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navMode; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {} groupNav(); } });
 
   /* ---------------- dati del coach ---------------- */
-  let D = null, Dload = null;
+  let D = null, Dload = null, noBg = false, mustFetch = false;
+  /* Disegno immediato con i dati in memoria o dell'ultima visita (IndexedDB), aggiornamento in sottofondo.
+     Dopo una modifica (refresh) invece si aspettano i dati nuovi, lasciando a schermo quelli di prima. */
+  async function prime(box, again, fresh = true) {
+    if (noBg) return; const { me } = dc(); if (!me) return;
+    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('cp:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) { D = c; sigCount = signals().filter(s => s.sev === 3).length; groupNav(); } }
+    if (!D) { if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!fresh) return;
+    const was = D, k = location.hash;
+    load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
+  }
   async function load(force) {
     if (D && !force) return D; if (Dload) return Dload;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 45 * DAY));
@@ -208,7 +218,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         q(sb.from('pro_hours').select('*').eq('pro_id', me.id).maybeSingle())
       ]);
       D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], wk: wk || [], csubs: csubs || [], health: health || [], forms: forms || [], fasg: fasg || [], groups: groups || [], members: members || [], hours };
-      Dload = null; sigCount = signals().filter(s => s.sev === 3).length; groupNav(); return D;
+      if (!cl && D) { Dload = null; return D; } // rete assente: restano i dati che ci sono
+      Dload = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('cp:' + me.id, D); sigCount = signals().filter(s => s.sev === 3).length; groupNav(); return D;
     })();
     return Dload;
   }
@@ -261,7 +272,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   let sigF = 'all';
   async function drawSegnali(box) {
-    await load(true); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
+    await prime(box, () => drawSegnali(box)); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
     const S = signals(), V = sigF === 'all' ? S : S.filter(s => String(s.sev) === sigF);
     const SEV = { 3: 'Critico', 2: 'Medio', 1: 'Basso' };
     box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, abbonamenti e dati dei wearable. Si aggiornano da soli.</p>
@@ -273,13 +284,14 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   async function setSig(cid, kind, status) {
     const { sb, me } = dc(); const until = status === 'ignored' ? null : new Date(Date.now() + 7 * DAY).toISOString();
+    if (D) { const row = { pro_id: me.id, client_id: cid, kind, status, until }; const o = D.ss.find(x => x.client_id === cid && x.kind === kind); o ? Object.assign(o, row) : D.ss.push(row); }
     const r = await sb.from('signal_state').upsert({ pro_id: me.id, client_id: cid, kind, status, until, updated_at: new Date().toISOString() });
     if (r.error) return toast('Non salvato: ' + r.error.message);
   }
 
   /* ---------------- dashboard: riquadro in più ---------------- */
   async function dash(el) {
-    if (!isPro()) return; await load(true); el = $('cpDashX'); if (!el || !D.ok) return;
+    if (!isPro()) return; await prime(el, () => dash(el)); el = $('cpDashX'); if (!el || !D.ok) return;
     const S = signals().filter(s => s.sev >= 2).slice(0, 5);
     const now = Date.now(), end = new Date(); end.setHours(23, 59, 59);
     const A = D.appts.filter(a => a.status !== 'cancelled' && new Date(a.ends_at) > now && new Date(a.starts_at) < end);
@@ -308,7 +320,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   let exF = 'new', exC = '';
   async function drawEsecuzioni(box) {
-    await load(true);
+    await prime(box, () => drawEsecuzioni(box));
     const PB = records(D.logs); const L = D.logs.filter(l => (exF === 'all' || !l.seen_at) && (!exC || l.client_id === exC)).slice(0, 40);
     const nNew = D.logs.filter(l => !l.seen_at).length;
     box.innerHTML = `<h1>Esecuzioni</h1><p class="sub">Ogni serie fatta dai clienti, con carico e ripetizioni. 🏆 indica un nuovo record personale (stima 1RM).</p>
@@ -338,10 +350,12 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const o = document.createElement('div'); o.className = 'pshO';
     o.innerHTML = `<div class="bx" role="dialog" aria-label="${esc(title)}"><b>${esc(title)}</b>
       ${D.groups.length ? `<div class="cpRow">${D.groups.map(g => `<button type="button" class="chip" data-grp="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : ''}
-      <div class="cpChk">${D.cl.map(c => `<label><input type="checkbox" value="${c.id}"> ${esc(c.name)}${meta(c.id).ctype ? `<span class="cpTag">${esc(meta(c.id).ctype)}</span>` : ''}</label>`).join('') || '<p class="note">Nessun cliente.</p>'}</div>
+      <input type="text" class="cpQ" placeholder="Cerca un cliente" autocomplete="off" style="margin:6px 0">
+      <div class="cpChk">${D.cl.map(c => `<label data-s="${esc(String(c.name || '').toLowerCase())}"><input type="checkbox" value="${c.id}"${(opts.sel || []).includes(c.id) ? ' checked' : ''}> ${esc(c.name)}${meta(c.id).ctype ? `<span class="cpTag">${esc(meta(c.id).ctype)}</span>` : ''}</label>`).join('') || '<p class="note">Nessun cliente.</p>'}</div>
       ${opts.chat !== false ? '<label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cpChat" checked> Avvisa il cliente in chat</label>' : ''}
       <div class="caA"><button class="btn" data-x="ok">${esc(opts.btn || 'Assegna')}</button><button class="btn ghost" data-x="no">Annulla</button></div></div>`;
     document.body.appendChild(o);
+    o.querySelector('.cpQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); o.querySelectorAll('.cpChk label').forEach(l => { l.hidden = !!q && !l.dataset.s.includes(q); }); };
     o.onclick = async e => {
       const gb = e.target.closest('[data-grp]');
       if (gb) { const ids = sub(+gb.dataset.grp); const cs = D.members.filter(m => ids.includes(m.group_id)).map(m => m.client_id); o.querySelectorAll('.cpChk input').forEach(i => { if (cs.includes(i.value)) i.checked = true; }); return; }
@@ -363,7 +377,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   let mTab = 'wk', mEdit = null;
   const TK = { wk: 'Allenamento', plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni' };
   async function drawModelli(box) {
-    await load(); const { sb, me } = dc();
+    await prime(box, () => drawModelli(box), false); const { sb, me } = dc();
     if (mTab === 'wk') {
       box.innerHTML = `<h1>Modelli</h1><p class="sub">La tua libreria: crei una volta, assegni quando serve.</p>
         <div class="caSeg">${Object.entries(TK).map(([k, v]) => `<button type="button" data-mt="${k}" class="${mTab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
@@ -453,7 +467,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   };
   const FREQ = [[1, 'Ogni giorno (abitudini)'], [7, 'Ogni settimana'], [14, 'Ogni 2 settimane'], [30, 'Ogni mese']];
   async function drawAutomazioni(box) {
-    await load(); const { sb, me } = dc();
+    await prime(box, () => drawAutomazioni(box), false); const { sb, me } = dc();
     const [A, R, F] = await Promise.all([q(sb.from('automations').select('*').eq('pro_id', me.id)), q(sb.from('automation_runs').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(15)), q(sb.from('form_recur').select('*').eq('pro_id', me.id).order('created_at'))]);
     if (A === null) { box.innerHTML = '<h1>Automazioni</h1>' + dbMissing; return; }
     const ga = k => A.find(a => a.kind === k) || { kind: k, active: false, days: AUTO[k][2] || 7, message: AUTO[k][3] };
@@ -481,7 +495,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     <div class="ac">${pro && a.status === 'requested' ? `<button class="btn" data-a="ap-ok:${a.id}">Conferma</button>` : ''}<a class="chip" href="${gcal(a)}" target="_blank" rel="noopener">Google Calendar</a>${pro ? `<button class="chip" data-a="ap-edit:${a.id}">Modifica</button>` : ''}<button class="chip" data-a="ap-cancel:${a.id}">${a.status === 'requested' && pro ? 'Rifiuta' : 'Annulla'}</button></div></div>`;
   async function drawAgenda(box) {
     if (!isPro()) return drawAgendaClient(box);
-    await load(true); if (!D.ok) { box.innerHTML = '<h1>Agenda</h1>' + dbMissing; return; }
+    await prime(box, () => drawAgenda(box)); if (!D.ok) { box.innerHTML = '<h1>Agenda</h1>' + dbMissing; return; }
     const m = monday(agW), e = new Date(m.getTime() + 7 * DAY);
     const A = D.appts.filter(a => a.status !== 'cancelled' && new Date(a.starts_at) >= m && new Date(a.starts_at) < e);
     const R = D.appts.filter(a => a.status === 'requested' && new Date(a.starts_at) > Date.now());
@@ -576,8 +590,10 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       out.innerHTML = [a, b].map(p => p ? `<figure style="margin:0"><img src="${esc(urls[p.path] || U[0])}" alt="Foto ${esc(p.taken_on)}"><figcaption class="note">${fmtD(p.taken_on)}${p.weight ? ' · ' + p.weight + ' kg' : ''}</figcaption></figure>` : '<p class="note">Nessuna foto</p>').join(''); };
     ['a', 'b', 'g'].forEach(k => s(k).onchange = go); go();
   }
+  let lastTab = null;
   async function clientTab(tab, cid, b) {
-    const { sb, me } = dc(); await load(true);
+    lastTab = [tab, cid, b];
+    const { sb, me } = dc(); await prime(b, () => clientTab(tab, cid, b));
     if (!D.ok) { b.innerHTML = dbMissing; return; }
     const M = meta(cid);
     if (tab === 'obj') {
@@ -593,7 +609,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       const nw = P.filter(p => !p.seen_at).map(p => p.id); if (nw.length) { await q(sb.from('progress_photos').update({ seen_at: new Date().toISOString() }).in('id', nw)); nw.forEach(id => { const p = D.photos.find(x => x.id === id); if (p) p.seen_at = new Date().toISOString(); }); }
     } else if (tab === 'pesi') b.innerHTML = weightsHtml(cid);
     else if (tab === 'note') {
-      const T = D.tasks.filter(t => t.client_id === cid), E = D.events.filter(x => x.client_id === cid);
+      const T = D.tasks.filter(t => t.client_id === cid), E = D.events.filter(x => x.client_id === cid && !String(x.kind || '').startsWith('clin:'));
       const types = [...new Set(D.cc.map(x => x.ctype).filter(Boolean))];
       b.innerHTML = `<div class="cpBox"><h3>Tipologia e stato</h3><div class="cpF"><label>Tipologia<input data-f="ct" value="${esc(M.ctype)}" list="cpTypes" placeholder="es. Online, In presenza, Agonista"></label><label>Stato<select data-f="ca"><option value="1" ${M.active !== false ? 'selected' : ''}>Attivo</option><option value="0" ${M.active === false ? 'selected' : ''}>Disattivato (niente segnali né automazioni)</option></select></label>
         <label class="w">Note private (le vedi solo tu)<textarea data-f="cn" rows="4">${esc(M.notes)}</textarea></label></div><datalist id="cpTypes">${types.map(t => `<option>${esc(t)}</option>`).join('')}</datalist><button class="btn ghost" data-a="meta-save:${cid}">Salva</button></div>
@@ -642,17 +658,40 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (!dc().me) return;
     if (k === 'agenda') return drawAgenda(box);
     if (!isPro()) { box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
-    box.innerHTML = '<p class="note">Carico…</p>';
+    if (!D && !box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>';
     ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);
   }
-  function refresh() {
-    D = null; const k = location.hash.slice(1); if (KEYS.includes(k)) draw(k);
-    else if (k === 'clienti' && window.COACHAPP) window.COACHAPP.reload(); else if (k === 'dashboard') dash($('cpDashX'));
+  /* Dopo un tocco: la schermata si ridisegna subito con i dati già in memoria (con la modifica applicata),
+     il salvataggio e il ricaricamento vanno in sottofondo. */
+  function redraw() {
+    const k = location.hash.slice(1); noBg = true;
+    let p;
+    try {
+      if (KEYS.includes(k)) { const box = $('cp-' + k); if (box) p = ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni, agenda: drawAgenda })[k](box); }
+      else if (k === 'clienti' && lastTab && document.body.contains(lastTab[2])) p = clientTab(...lastTab);
+      else if (k === 'dashboard') p = dash($('cpDashX'));
+    } catch (e) {}
+    Promise.resolve(p).catch(() => {}).finally(() => { noBg = false; });
   }
+  function refresh() {
+    const k = location.hash.slice(1);
+    (Dload ? Dload.catch(() => {}).then(() => load(true)) : load(true)).then(() => { if (location.hash.slice(1) !== k) return; redraw(); if (k === 'clienti' && window.COACHAPP) (window.COACHAPP.soft || window.COACHAPP.reload)(); });
+  }
+  // fast(modifica locale, richiesta, messaggio): applica subito, salva in sottofondo, in caso di errore torna ai dati veri
+  async function fast(mut, req, msg) {
+    if (D) try { mut(D); } catch (e) {}
+    if (msg) toast(msg); redraw();
+    let r; try { r = await req(); } catch (e) { r = { error: e }; }
+    if (r && r.error) { toast('Non salvato: ' + (r.error.message || r.error)); }
+    refresh(); return !(r && r.error);
+  }
+  const nowIso = () => new Date().toISOString();
+  const tmpId = () => -Date.now() - Math.floor(Math.random() * 1000);
   document.addEventListener('change', async e => {
     const t = e.target.closest('[data-task]'); if (!t) return;
-    const { sb } = dc(); const r = await sb.from('client_tasks').update({ done_at: t.checked ? new Date().toISOString() : null }).eq('id', +t.dataset.task);
-    if (r.error) return toast('Non salvato: ' + r.error.message); const x = D && D.tasks.find(y => y.id === +t.dataset.task); if (x) x.done_at = t.checked ? new Date().toISOString() : null;
+    const { sb } = dc(); const v = t.checked ? new Date().toISOString() : null; const x = D && D.tasks.find(y => y.id === +t.dataset.task); const old = x && x.done_at; if (x) x.done_at = v;
+    const r = await sb.from('client_tasks').update({ done_at: v }).eq('id', +t.dataset.task);
+    if (r.error) { if (x) x.done_at = old; t.checked = !t.checked; return toast('Non salvato: ' + r.error.message); }
   });
   document.addEventListener('click', async e => {
     const z = e.target.closest('img[data-zoom]'); if (z) { const o = document.createElement('div'); o.className = 'cpZoom'; o.innerHTML = `<img src="${esc(z.src)}" alt="${esc(z.alt)}">`; o.onclick = () => o.remove(); document.body.appendChild(o); return; }
@@ -669,10 +708,10 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       if (a === 'open') { window.COACHAPP && window.COACHAPP.open ? window.COACHAPP.open(x, y) : (location.hash = '#clienti'); }
       else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
       else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
-      else if (a === 'sig') { await setSig(x, y, z2); toast(z2 === 'done' ? 'Segnato come risolto' : z2 === 'snoozed' ? 'Rimandato di 7 giorni' : 'Non lo vedrai più'); refresh(); }
-      else if (a === 'sig-snoozeall') { const S = signals().filter(s => sigF === 'all' || String(s.sev) === sigF); for (const s of S) await setSig(s.c.id, s.k, 'snoozed'); toast('Rimandati di 7 giorni'); refresh(); }
-      else if (a === 'ex-seen') done(await sb.from('workout_logs').update({ seen_at: new Date().toISOString() }).eq('id', +x));
-      else if (a === 'ex-all') { const ids = D.logs.filter(l => !l.seen_at).map(l => l.id); done(await sb.from('workout_logs').update({ seen_at: new Date().toISOString() }).in('id', ids), 'Tutte segnate come lette'); }
+      else if (a === 'sig') { const p = setSig(x, y, z2); toast(z2 === 'done' ? 'Segnato come risolto' : z2 === 'snoozed' ? 'Rimandato di 7 giorni' : 'Non lo vedrai più'); redraw(); await p; refresh(); }
+      else if (a === 'sig-snoozeall') { const S = signals().filter(s => sigF === 'all' || String(s.sev) === sigF); const P = S.map(s => setSig(s.c.id, s.k, 'snoozed')); toast('Rimandati di 7 giorni'); redraw(); await Promise.all(P); refresh(); }
+      else if (a === 'ex-seen') fast(D => { const l = D.logs.find(l => l.id === +x); if (l) l.seen_at = nowIso(); }, () => sb.from('workout_logs').update({ seen_at: nowIso() }).eq('id', +x));
+      else if (a === 'ex-all') { const ids = D.logs.filter(l => !l.seen_at).map(l => l.id); fast(D => D.logs.forEach(l => { if (ids.includes(l.id)) l.seen_at = nowIso(); }), () => sb.from('workout_logs').update({ seen_at: nowIso() }).in('id', ids), 'Tutte segnate come lette'); }
       else if (a === 'm-from') fromClient(host);
       else if (a === 'm-new-advice') { mEdit = 'new'; drawModelli(host); }
       else if (a === 'm-seed') { for (const [n, t] of ADVICE) await sb.from('nutrition_templates').insert({ pro_id: me.id, kind: 'advice', name: n, data: { text: t } }); drawModelli(host); }
@@ -695,7 +734,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       else if (a === 'ap-edit') apForm(D.appts.find(p => p.id === +x));
       else if (a === 'ap-w') { agW = x === '0' ? 0 : agW + +x; drawAgenda(host); }
       else if (a === 'ap-ics') ics(D.appts.filter(p => p.status !== 'cancelled' && new Date(p.ends_at) > Date.now() - 7 * DAY));
-      else if (a === 'ap-ok') { const p = D.appts.find(q2 => q2.id === +x); const r = await sb.from('appointments').update({ status: 'confirmed' }).eq('id', +x); if (r.error) return toast(r.error.message); if (p.client_id) await sendMsg(p.client_id, `📅 Confermato: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. A presto!`); toast('Confermato'); refresh(); }
+      else if (a === 'ap-ok') { const p = D.appts.find(q2 => q2.id === +x); const ok = await fast(() => { p.status = 'confirmed'; }, () => sb.from('appointments').update({ status: 'confirmed' }).eq('id', +x), 'Confermato'); if (ok && p.client_id) sendMsg(p.client_id, `📅 Confermato: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. A presto!`); }
       else if (a === 'ap-cancel') { if (!confirm('Annullare l\'appuntamento?')) return; const p = isPro() ? D.appts.find(q2 => q2.id === +x) : null;
         const r = await sb.from('appointments').update({ status: 'cancelled' }).eq('id', +x); if (r.error) return toast(r.error.message);
         if (isPro() && p && p.client_id) await sendMsg(p.client_id, `📅 ${p.status === 'requested' ? 'Non riesco a confermare' : 'Annullato'}: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. Scrivimi e troviamo un altro orario.`);
@@ -709,21 +748,21 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       else if (a === 'bk-send') { if (!bookSel) return; const H = host._H; const s = new Date(bookSel);
         const r = await sb.from('appointments').insert({ pro_id: prof.pro_id, client_id: me.id, kind: ($('cpBk') || {}).value || 'Visita', title: ($('cpBk') || {}).value || 'Visita', note: ($('cpBkN') || {}).value || '', starts_at: s.toISOString(), ends_at: new Date(+s + (H.slot_min || 60) * 6e4).toISOString(), status: 'requested' });
         if (r.error) return toast('Non inviata: ' + r.error.message); await sendMsg(null, `📅 Ho chiesto un appuntamento (${($('cpBk') || {}).value || 'visita'}) per ${fmtDT(s)}.`); bookSel = null; toast('Richiesta inviata al coach'); drawAgendaClient(host); }
-      else if (a === 'goal-add') { const t = val('gt').trim(); if (!t) return toast('Scrivi l\'obiettivo'); done(await sb.from('client_goals').insert({ pro_id: me.id, client_id: x, title: t, target: val('gv').trim(), due: val('gd') || null }), 'Obiettivo aggiunto'); }
-      else if (a === 'goal-done') done(await sb.from('client_goals').update({ done_at: new Date().toISOString() }).eq('id', +x), 'Obiettivo raggiunto 🎉');
-      else if (a === 'goal-del') { if (confirm('Eliminare l\'obiettivo?')) done(await sb.from('client_goals').delete().eq('id', +x)); }
-      else if (a === 'meta-save') done(await sb.from('coach_clients').upsert({ client_id: x, pro_id: me.id, ctype: val('ct').trim(), active: val('ca') === '1', notes: val('cn'), updated_at: new Date().toISOString() }), 'Salvato');
-      else if (a === 'task-add') { const t = val('tt').trim(); if (!t) return toast('Scrivi l\'azione'); done(await sb.from('client_tasks').insert({ pro_id: me.id, client_id: x, title: t, due: val('td') || null }), 'Azione aggiunta'); }
-      else if (a === 'task-del') done(await sb.from('client_tasks').delete().eq('id', +x));
-      else if (a === 'ev-add') { const t = val('et').trim(); if (!t) return toast('Scrivi cosa è successo'); done(await sb.from('client_events').insert({ pro_id: me.id, client_id: x, kind: val('ek'), title: t, body: val('eb').trim(), day: val('ed') || iso(new Date()) }), 'Evento aggiunto'); }
-      else if (a === 'ev-del') done(await sb.from('client_events').delete().eq('id', +x));
+      else if (a === 'goal-add') { const t = val('gt').trim(); if (!t) return toast('Scrivi l\'obiettivo'); const row = { pro_id: me.id, client_id: x, title: t, target: val('gv').trim(), due: val('gd') || null }; fast(D => D.goals.unshift({ ...row, id: tmpId(), created_at: nowIso() }), () => sb.from('client_goals').insert(row), 'Obiettivo aggiunto'); }
+      else if (a === 'goal-done') fast(D => { const g = D.goals.find(g => g.id === +x); if (g) g.done_at = nowIso(); }, () => sb.from('client_goals').update({ done_at: nowIso() }).eq('id', +x), 'Obiettivo raggiunto 🎉');
+      else if (a === 'goal-del') { if (confirm('Eliminare l\'obiettivo?')) fast(D => { D.goals = D.goals.filter(g => g.id !== +x); }, () => sb.from('client_goals').delete().eq('id', +x)); }
+      else if (a === 'meta-save') { const row = { client_id: x, pro_id: me.id, ctype: val('ct').trim(), active: val('ca') === '1', notes: val('cn'), updated_at: nowIso() }; fast(D => { const o = D.cc.find(c => c.client_id === x); o ? Object.assign(o, row) : D.cc.push(row); }, () => sb.from('coach_clients').upsert(row), 'Salvato'); }
+      else if (a === 'task-add') { const t = val('tt').trim(); if (!t) return toast('Scrivi l\'azione'); const row = { pro_id: me.id, client_id: x, title: t, due: val('td') || null }; fast(D => D.tasks.unshift({ ...row, id: tmpId(), created_at: nowIso() }), () => sb.from('client_tasks').insert(row), 'Azione aggiunta'); }
+      else if (a === 'task-del') fast(D => { D.tasks = D.tasks.filter(t => t.id !== +x); }, () => sb.from('client_tasks').delete().eq('id', +x));
+      else if (a === 'ev-add') { const t = val('et').trim(); if (!t) return toast('Scrivi cosa è successo'); const row = { pro_id: me.id, client_id: x, kind: val('ek'), title: t, body: val('eb').trim(), day: val('ed') || iso(new Date()) }; fast(D => D.events.unshift({ ...row, id: tmpId(), created_at: nowIso() }), () => sb.from('client_events').insert(row), 'Evento aggiunto'); }
+      else if (a === 'ev-del') fast(D => { D.events = D.events.filter(v => v.id !== +x); }, () => sb.from('client_events').delete().eq('id', +x));
     } catch (er) { toast('Errore: ' + (er.message || er)); }
   });
 
   /* ---------------- ganci per coachapp.js ---------------- */
   window.COACHPRO = {
-    nav: groupNav, dash, clientTab, tabs: PTABS, load: () => load(true),
-    meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
+    nav: groupNav, dash, clientTab, tabs: PTABS, load: how => how === 'cache' ? prime(null, () => {}, false).then(() => D) : load(true),
+    meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });

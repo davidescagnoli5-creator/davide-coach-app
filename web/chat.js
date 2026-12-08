@@ -122,11 +122,16 @@ async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
   if (!me) { window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); return authView(); }
-  let p = null;
-  for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', me.id).maybeSingle(); p = r.data; if (!p) await new Promise(r => setTimeout(r, 600)); }
-  if (!p) { root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
-  prof = p;
-  window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth'));
+  let p = null; const who = me.id;
+  // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
+  const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
+  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
+  for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p) await new Promise(r => setTimeout(r, 600)); }
+  if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
+  if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
+  if (window.SWR) window.SWR.set('prof:' + who, p);
+  if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
+  else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   if (prof.role === 'client' && !prof.pro_id && coachCode()) { try { await sb.rpc('join_coach', { code_in: coachCode() }); const r = await sb.from('profiles').select('*').eq('id', me.id).single(); prof = r.data; } catch (e) {} }
   await loadPeers();
   subscribe();
@@ -199,7 +204,8 @@ const pair = () => prof.role === 'pro' ? { client_id: cur, pro_id: me.id } : { c
 async function loadMsgs() {
   const p = pair();
   const { data } = await sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).order('created_at').limit(500);
-  msgs = data || [];
+  const keep = msgs.filter(m => m.pending && m.client_id === p.client_id && m.pro_id === p.pro_id); // messaggi in invio: restano a schermo
+  msgs = (data || []).concat(keep);
   markRead();
 }
 
@@ -220,7 +226,9 @@ function subscribe() {
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();
     const pe = peers.find(p => p.id === other);
     if (pe) { pe.last = m; if (m.sender !== me.id && !(other === cur && visible())) pe.unread = (pe.unread || 0) + 1; }
-    if (other === cur && !msgs.find(x => x.id === m.id)) { msgs.push(m); if (visible()) markRead(); }
+    const tmp = m.sender === me.id && msgs.find(x => x.pending && x.body === m.body && !x.kind);
+    if (tmp) msgs[msgs.indexOf(tmp)] = m; // il mio messaggio appena inviato: sostituisce quello provvisorio
+    else if (other === cur && !msgs.find(x => x.id === m.id)) { msgs.push(m); if (visible()) markRead(); }
     if (prof.role === 'pro') peers.sort((a, b) => ((b.last && b.last.created_at) || '').localeCompare((a.last && a.last.created_at) || ''));
     render(true);
   }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, ({ new: m }) => {
@@ -246,7 +254,7 @@ function msgsHtml() {
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; }
     const out = m.sender === me.id;
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (OPEN[m.id] ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
-    h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${out && m.read_at ? ' · letto' : ''}${out ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}</small></div>`; });
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}</small></div>`; });
   return h;
 }
 
@@ -293,13 +301,17 @@ function render(soft) {
     t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('chS').requestSubmit(); } };
     $('chS').onsubmit = async e => {
       e.preventDefault(); const body = t.value.trim(); if (!body) return;
-      t.value = ''; t.style.height = 'auto'; $('chSend').disabled = true;
-      const { data, error } = await sb.from('messages').insert({ ...pair(), sender: me.id, body }).select().single();
-      $('chSend').disabled = false;
-      if (error) { t.value = body; alertBox(error.message); return; }
-      if (!msgs.find(x => x.id === data.id)) msgs.push(data);
-      const pe = peers.find(p => p.id === cur); if (pe) pe.last = data;
-      render(true); t.focus();
+      t.value = ''; t.style.height = 'auto';
+      // il messaggio compare subito; il salvataggio va in sottofondo e, se fallisce, il testo torna nella casella
+      const row = { ...pair(), sender: me.id, body }, tmp = { ...row, id: 'tmp' + Date.now() + Math.random(), created_at: new Date().toISOString(), pending: true };
+      const pe = peers.find(p => p.id === cur); msgs.push(tmp); if (pe) pe.last = tmp; render(true); t.focus();
+      const { data, error } = await sb.from('messages').insert(row).select().single();
+      const i = msgs.indexOf(tmp);
+      if (error) { if (i >= 0) msgs.splice(i, 1); if (!t.value) t.value = body; render(true); alertBox('Messaggio non inviato: ' + error.message); return; }
+      if (i >= 0) { if (msgs.find(x => x.id === data.id)) msgs.splice(i, 1); else msgs[i] = data; }
+      else if (cur === (prof.role === 'pro' ? data.client_id : data.pro_id) && !msgs.find(x => x.id === data.id)) msgs.push(data);
+      if (pe && pe.last === tmp) pe.last = data;
+      render(true);
     };
     if ($('chMic')) micWire($('chMic'));
     if ($('chVa')) { paintVa(); $('chVa').onclick = () => { setVa(!vnAuto()); paintVa(); }; }
@@ -507,6 +519,7 @@ window.mealEditor = (id, name) => planEditor(id, name);
 window.chatOpen = async id => { if (location.hash !== '#messaggi') location.hash = '#messaggi'; if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
+  if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)
   const { data, error } = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
   if (error) { alertBox(/meal_plans/.test(error.message) ? 'la tabella dei piani non è ancora attiva sul database.' : error.message); return; }
   let P = data ? JSON.parse(JSON.stringify(data.plan)) : PL_DEF();

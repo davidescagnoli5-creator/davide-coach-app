@@ -25,5 +25,16 @@ export async function aiAllowed(token, clientId) {
     return (await r.json()) === true;
   } catch (e) { return false; }
 }
+// AI solo nei piani a pagamento (rpc ai_plan_ok, step 26). Funzione mancante: non blocca durante l'aggiornamento.
+export async function planOk(token) {
+  if (!token) return false;
+  try {
+    const r = await fetch(`${SB}/rest/v1/rpc/ai_plan_ok`, { method: 'POST', headers: { ...hdr(token), 'content-type': 'application/json' }, body: '{}' });
+    if (r.status === 404) return true;
+    if (!r.ok) { const j = await r.json().catch(() => ({})); return j && j.code === 'PGRST202'; }
+    return (await r.json()) === true;
+  } catch (e) { return false; }
+}
+export const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento (Pro, Studio, Team o modulo AI su Start).';
 export const NO_AI = 'Il cliente non ha dato il consenso all\'uso dell\'AI sui suoi dati. Può attivarlo da Account → Privacy e dati.';
 export const NO_AI_ME = 'Per usare le funzioni AI attiva il consenso da Account → Privacy e dati.';

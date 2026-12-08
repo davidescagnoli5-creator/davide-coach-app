@@ -55,7 +55,7 @@
   }
   // icona per gli alimenti senza foto (valori medi, creati a mano)
   const ICO = [[/pollo|tacchino|manzo|bresaola|prosciutto|carne|hamburger/, '🍗'], [/salmone|merluzzo|tonno|pesce|gamber/, '🐟'], [/uov|albume/, '🥚'], [/yogurt|latte|ricotta|mozzarella|parmigiano|formagg|fiocchi di latte/, '🧀'],
-    [/riso|pasta|couscous|quinoa/, '🍚'], [/pane|cracker|gallette|biscott|corn flakes|avena/, '🍞'], [/patat/, '🥔'], [/ceci|fagioli|lenticchie|hummus|tofu|soia/, '🫘'], [/banana|mela|arancia|kiwi|fragole|mirtilli|frutta/, '🍎'],
+    [/riso|pasta|couscous|quinoa/, '🍚'], [/pane|cracker|gallette|biscott|corn ?flakes|avena|cereal/, '🍞'], [/patat/, '🥔'], [/ceci|fagioli|lenticchie|hummus|tofu|soia/, '🫘'], [/banana|mela|arancia|kiwi|fragole|mirtilli|frutta/, '🍎'],
     [/avocado|zucchine|broccoli|spinaci|pomodor|insalata|verdur/, '🥦'], [/olio|burro/, '🫒'], [/mandorle|noci|arachidi/, '🥜'], [/cioccolato|miele/, '🍫'], [/whey|proteine/, '🥤'], [/pizza/, '🍕']];
   const ico = x => { const n = String(x.name || '').toLowerCase(); const h = ICO.find(i => i[0].test(n)); return h ? h[1] : x.kind === 'recipe' ? '🍲' : '🍽️'; };
   const pic = (x, cls) => x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" class="${cls || ''}" onerror="this.outerHTML='<span class=dyIc>${ico(x)}</span>'">` : `<span class="dyIc ${cls || ''}">${ico(x)}</span>`;
@@ -107,15 +107,21 @@
     ['kcal', 'p', 'c', 'f'].forEach(k => row[k] = R1(row[k]));
     if (useDb && !isPro()) {
       const d = dc(); row.client_id = d.me.id; row.pro_id = d.prof.pro_id || null;
-      const r = await d.sb.from('food_diary').insert(row).select('*').single(); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
-      rows.push(r.data);
+      // compare subito nel diario; il salvataggio va in sottofondo e, se fallisce, la riga sparisce con un avviso
+      const tmp = { ...row, id: 'tmp' + Date.now() + Math.random(), created_at: new Date().toISOString() }; rows.push(tmp);
+      d.sb.from('food_diary').insert(row).select('*').single().then(r => {
+        const i = rows.indexOf(tmp);
+        if (r.error) { if (i >= 0) rows.splice(i, 1); toast('Non salvato: ' + r.error.message); }
+        else if (i >= 0) rows[i] = r.data;
+        draw();
+      });
     } else { row.id = Date.now() + Math.random(); row.created_at = new Date().toISOString(); rows.push(row); localStorage.setItem(lsKey(day), JSON.stringify(rows)); }
     if (window.DCPOINTS && useDb) window.DCPOINTS.award('diary', day, 10); dirty = true;
     draw(); return true;
   }
   async function del(id) {
-    if (useDb) { const r = await dc().sb.from('food_diary').delete().eq('id', id); if (r.error) return toast(r.error.message); }
-    dirty = true; rows = rows.filter(x => String(x.id) !== String(id)); if (!useDb) localStorage.setItem(lsKey(day), JSON.stringify(rows)); draw();
+    const before = rows; dirty = true; rows = rows.filter(x => String(x.id) !== String(id)); if (!useDb) localStorage.setItem(lsKey(day), JSON.stringify(rows)); draw();
+    if (useDb && !/^tmp/.test(String(id))) { const r = await dc().sb.from('food_diary').delete().eq('id', id); if (r.error) { rows = before; draw(); return toast('Non eliminato: ' + r.error.message); } }
   }
 
   function draw() {

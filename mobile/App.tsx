@@ -7,7 +7,7 @@ import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { shareFile, shareText, readEvents, pushEvents } from './native';
+import { shareFile, shareText, readEvents, pushEvents, saveEvent, deleteEvent, eventColors, syncNow } from './native';
 
 // Notifiche push (FCM) solo se la build contiene la configurazione Firebase.
 const FCM = !!(Constants.expoConfig?.extra as any)?.fcm && Platform.OS === 'android';
@@ -18,7 +18,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 9;
+const NATIVE_BUILD = 12;
 
 export default function App() {
   const web = useRef<WebView>(null);
@@ -78,14 +78,18 @@ export default function App() {
 
   // Ponte generico: risposta alla pagina con l'id della richiesta.
   const reply = useCallback((id: any, res: object) => {
-    web.current?.injectJavaScript(`window.__nativeReply&&window.__nativeReply(${JSON.stringify({ id, ...res })});true;`);
+    web.current?.injectJavaScript(`window.__nativeReply&&window.__nativeReply(${JSON.stringify({ ...res, id })});true;`);
   }, []);
   const bridge = useCallback(async (m: any) => {
     try {
       if (m.t === 'share-file') { await shareFile(m.data, m.name, m.mime, m.text); return reply(m.id, { ok: true }); }
       if (m.t === 'share-text') { await shareText(m.text, m.url); return reply(m.id, { ok: true }); }
-      if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60)) });
+      if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60, m.back || 7)) });
       if (m.t === 'cal-push') return reply(m.id, { ok: true, ...(await pushEvents(m.events || [])) });
+      if (m.t === 'cal-save') return reply(m.id, { ok: true, ...(await saveEvent(m.ev || {})) });
+      if (m.t === 'cal-sync') return reply(m.id, { ok: true, ...(await syncNow()) });
+      if (m.t === 'cal-colors') return reply(m.id, { ok: true, ...(await eventColors(m.calId)) });
+      if (m.t === 'cal-del') return reply(m.id, { ok: true, ...(await deleteEvent(m.evId, m.inst)) });
     } catch (err: any) { reply(m.id, { ok: false, error: String(err?.message || err) }); }
   }, [reply]);
 
@@ -125,7 +129,7 @@ export default function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM, share: true, cal: true })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: FCM, share: true, cal: true, calEdit: true, calColor: true, calSync: true })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled

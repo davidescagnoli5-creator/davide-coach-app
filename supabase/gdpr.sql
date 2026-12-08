@@ -46,6 +46,29 @@ grant execute on function public.consent_state(uuid) to authenticated;
 
 -- 3) Il trattamento con AI dei dati di un cliente è permesso? (consenso 'ai' attivo e 'health' attivo)
 --    Lo chiamano le funzioni del server con il token di chi fa la richiesta (cliente stesso o suo coach).
+-- 3b) AI solo per i piani a pagamento (scelta di Davide, 8/12): attiva per l'amministratore e i suoi clienti,
+--     per i professionisti con abbonamento attivo e AI nel piano (Pro, Studio, Team o modulo AI su Start) e per i loro clienti.
+--     Prova gratuita, piano Gratis o abbonamento scaduto: AI spenta. Un collaboratore usa il piano del titolare.
+create or replace function public.ai_plan_ok()
+returns boolean language plpgsql stable security definer set search_path = public as $$
+declare me public.profiles; pro uuid; adm text;
+begin
+  if auth.uid() is null then return false; end if;
+  select * into me from public.profiles where id = auth.uid();
+  if me.id is null then return false; end if;
+  pro := case when me.role = 'pro' then me.id else me.pro_id end;
+  if pro is null then return false; end if;
+  select v into adm from public.push_cfg where k = 'admin_id';
+  if adm is not null and (adm = pro::text or adm = me.id::text) then return true; end if;
+  pro := coalesce((select owner_id from public.team_members t where t.member_id = pro and t.status = 'active' limit 1), pro);
+  if adm is not null and adm = pro::text then return true; end if;
+  return exists (select 1 from public.pro_subs s where s.pro_id = pro and s.status = 'active'
+                 and (s.current_end is null or s.current_end > now())
+                 and (s.tier in ('pro', 'studio', 'team') or 'ai' = any(coalesce(s.addons, '{}'))));
+end $$;
+revoke execute on function public.ai_plan_ok() from public, anon;
+grant execute on function public.ai_plan_ok() to authenticated;
+
 create or replace function public.ai_allowed(p_client uuid default null)
 returns boolean language sql stable security definer set search_path = public as $$
   select case
@@ -55,6 +78,7 @@ returns boolean language sql stable security definer set search_path = public as
          and not public.is_admin() then false
     else coalesce((select granted from public.consents where user_id = coalesce(p_client, auth.uid()) and kind = 'ai' order by created_at desc limit 1), false)
      and coalesce((select granted from public.consents where user_id = coalesce(p_client, auth.uid()) and kind = 'health' order by created_at desc limit 1), false)
+     and public.ai_plan_ok()
   end;
 $$;
 grant execute on function public.ai_allowed(uuid) to authenticated;

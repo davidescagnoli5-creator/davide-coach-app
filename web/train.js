@@ -103,6 +103,7 @@ body.tr-fsx .tabs{display:none!important}
 .tr-bx .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:end}
 .tr-bx .tr-row label{margin:0}
 .tr-bx label>input,.tr-bx label>select{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+:where(.tr-bx label)>:where(input:not([type=checkbox]):not([type=radio]),select,textarea){min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;font-size:16px;background:var(--bg);color:inherit;font-family:inherit}
 .tr-wk input{display:inline-block!important}
 .tr-wk{overflow:auto;margin:8px 0;border:1px solid var(--line);border-radius:12px}
 .tr-wk table{border-collapse:collapse;font-size:12px;min-width:100%}
@@ -113,6 +114,8 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-wkb{display:inline-block;background:var(--ice);color:var(--blu);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:6px}
 @media(max-width:640px){.tr-bx .tr-it2{grid-template-columns:repeat(3,1fr)}.tr-bx .tr-2{grid-template-columns:1fr}}
 `;
+// le finestre (.tr-ov) stanno fuori da #tr: stessi stili, così elenchi e voci non si accavallano
+st.textContent = st.textContent.replace(/([^{}]+)\{/g, (m, sel) => sel.includes('#tr ') && !sel.trim().startsWith('@') ? sel.split(',').flatMap(x => { const t = x.trim(); return t.startsWith('#tr ') ? [t, '.tr-ov ' + t.slice(4)] : [t]; }).join(',') + '{' : m);
 document.head.appendChild(st);
 
 let D = null, me = null, prof = null, sb = null;
@@ -166,11 +169,11 @@ window.trainOpen = async (clientId, logId) => {
   draw(); if (logId) logDetail(logId);
 };
 // apertura diretta dell'editor di una scheda (dalla scheda cliente: Piani e storico)
-window.wkEdit = async (clientId, id) => {
+window.wkEdit = async (clientId, id, draft) => {
   if (!prof || prof.role !== 'pro') return;
-  if (!EX.length) { try { await loadPro(); } catch (e) {} }
+  if (!EX.length || (draft && (draft.items || []).some(i => !EX.some(e => e.id === +i.ex)))) { try { await loadPro(); } catch (e) {} }
   selClient = clientId; try { WK = await q(sb.from('workouts').select('*').eq('client_id', clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
-  const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null);
+  const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null, draft);
   const ov = [...document.querySelectorAll('.tr-ov')].slice(before)[0]; if (!ov) return;
   const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: clientId, kind: 'workout' } })); } });
   mo.observe(document.body, { childList: true });
@@ -278,10 +281,12 @@ const kids = pid => GR.filter(g => (g.parent_id || null) === (pid || null));
 const membersDeep = gid => { const ids = new Set(GM.filter(m => m.group_id === gid).map(m => m.client_id)); kids(gid).forEach(k => membersDeep(k.id).forEach(i => ids.add(i))); return [...ids]; };
 function drawProg() {
   const L = PROG.list();
-  $('trBody').innerHTML = `<p class="note" style="margin-top:0">Le progressioni salvate qui le scegli quando crei una scheda, un piano alimentare o un protocollo di integrazione: le settimane si calcolano da sole e poi le ritocchi.</p>` + Object.keys(PROG.KINDS).map(k => `<h2 style="font-size:18px;margin:18px 0 8px">${PROG.KINDS[k]}</h2>
+  if (window.COMBO && !drawProg._t) { drawProg._t = 1; COMBO.tpls().then(() => { if ($('trBody').querySelector('[data-cbn]')) drawProg(); }, () => {}); }
+  $('trBody').innerHTML = `<p class="note" style="margin-top:0">Le progressioni salvate qui le scegli quando crei una scheda, un piano alimentare o un protocollo di integrazione: le settimane si calcolano da sole e poi le ritocchi. Nei piani c'è anche il tasto «Inserisci progressione».</p>` + (window.COMBO ? COMBO.section() : '') + Object.keys(PROG.KINDS).map(k => `<h2 style="font-size:18px;margin:18px 0 8px">${PROG.KINDS[k]}</h2>
     <div class="tr-list">${L.filter(p => p.kind === k).map(p => `<button type="button" class="tr-it" data-pg="${p.id}"><span class="tr-ic">📈</span><span class="grow"><b>${esc(p.name)}</b><small>${esc(PROG.describe(k, p.rule))}</small></span></button>`).join('') || '<p class="note">Nessuna progressione salvata.</p>'}</div>
     <div class="tr-row"><button type="button" class="btn" data-pn="${k}">+ Nuova</button><select data-pp="${k}" style="max-width:340px;min-height:44px"><option value="">Parti da un modello…</option>${PROG.PRESETS[k].map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join('')}</select></div>`).join('');
   $('trBody').onclick = async e => {
+    if (window.COMBO && await COMBO.onClick(e, drawProg)) return;
     const b = e.target.closest('[data-pg],[data-pn]'); if (!b) return;
     if (b.dataset.pg) { const p = PROG.byId(b.dataset.pg); if (p) { await PROG.editor(p.kind, p); drawProg(); } return; }
     await PROG.editor(b.dataset.pn, null); drawProg();
@@ -324,16 +329,17 @@ const gPath = g => { const n = [g.name]; let p = g.parent_id, k = 0; while (p &&
 function drawPlans() {
   const opt = `<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
   const isG = selClient.startsWith('g:');
-  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
+  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
   `<div class="tr-list">${WK.filter(w => !w.archived).map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="tr-ic">📋</span><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi${w.weeks > 1 ? ' · ' + w.weeks + ' settimane' : ''} · ${(w.items || []).map(i => (exById(i.ex) || {}).name).filter(Boolean).slice(0, 3).map(esc).join(', ')}${(w.items || []).length > 3 ? '…' : ''}</small></span></button>`).join('') || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
   $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
+  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = e => { const b = e.target.closest('[data-w]'); if (b) wEditor(WK.find(w => w.id === +b.dataset.w)); };
 }
-function wEditor(w) {
+function wEditor(w, draft) {
   if (!EX.length) { toast('Prima crea o importa qualche esercizio'); tab = 'ex'; return draw(); }
-  const W = w ? JSON.parse(JSON.stringify(w)) : { name: '', note: '', items: [], weeks: 1, start_date: PROG.nextMonday() };
+  const W = w ? JSON.parse(JSON.stringify(w)) : draft ? JSON.parse(JSON.stringify(draft)) : { name: '', note: '', items: [], weeks: 1, start_date: PROG.nextMonday() };
   W.weeks = Math.max(1, +W.weeks || 1);
   const progOpts = sel => `<option value="">Doppia (sale quando chiude le ripetizioni)</option>${PROG.list().filter(p => p.kind === 'exercise').map(p => `<option value="${p.id}" ${+sel === +p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option>`;
   const calc = (i, keep) => { const rule = i.prog ? (PROG.byId(i.prog) || {}).rule : null; const fresh = PROG.applyEx(i, rule || {}, W.weeks); if (keep && Array.isArray(i.weeks)) { i.weeks = fresh.map((x, k) => i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x); } else i.weeks = fresh; };
@@ -343,19 +349,26 @@ function wEditor(w) {
   const target = selClient;
   const o = overlay('');
   const bx = o.querySelector('.tr-bx');
-  const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; const th = exThumb(ex); return `<div class="tr-it2"><div class="w">${th ? `<img class="tr-th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=tr-th>🏋️</span>'">` : '<span class="tr-th">🏋️</span>'}<span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
+  let tv = 0; const openE = new Set(W.items.length === 1 ? [0] : []);
+  const wNav = () => { if (W.weeks < 2 || !W.items.length) return ''; if (tv >= W.weeks) tv = 0; const de = W.items.some(i => i.weeks && i.weeks[tv] && i.weeks[tv].deload);
+    return `<div class="plWk"><button type="button" data-tvd="-1" ${tv ? '' : 'disabled'} aria-label="Settimana prima">‹</button><div class="g"><b>Settimana ${tv + 1} di ${W.weeks}${de ? ' · scarico' : ''}</b><small>serie x ripetizioni @kg R rpe: tocca una casella per cambiarla a mano</small></div><button type="button" data-tvd="1" ${tv < W.weeks - 1 ? '' : 'disabled'} aria-label="Settimana dopo">›</button></div><div class="trWkT">${[...Array(W.weeks).keys()].map(k => `<button type="button" data-tvk="${k}" class="${k === tv ? 'on' : ''}">Sett. ${k + 1}${W.items.some(i => i.weeks && i.weeks[k] && i.weeks[k].deload) ? ' ↓' : ''}</button>`).join('')}<button type="button" class="cp" data-wcp="1">⧉ Copia settimana ${tv + 1}</button></div>`; };
+  // durata stimata della seduta: serie × (ripetizioni × 3-5 s + recupero), più 5-10 minuti di riscaldamento
+  const dur = () => { let lo = 0, hi = 0; W.items.forEach(i => { const x = W.weeks > 1 && i.weeks && i.weeks[tv] ? i.weeks[tv] : i; const n = +x.sets || +i.sets || 0, r = String(x.reps || i.reps || '10').match(/\d+/g) || [10], a = +r[0], b = +(r[1] || r[0]), rs = +i.rest || 60; lo += n * (a * 3 + rs); hi += n * (b * 5 + rs); });
+    return W.items.length ? `${Math.round(lo / 60) + 5}-${Math.round(hi / 60) + 10} min` : ''; };
+  const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; const th = exThumb(ex), op = openE.has(k), x = W.weeks > 1 && i.weeks && i.weeks[tv];
+    return `<div class="trAcc${op ? ' on' : ''}"><div class="trAh" data-etog="${k}" role="button" tabindex="0" aria-expanded="${op}"><button type="button" class="trSw" data-exsw="${k}" aria-label="Cambia esercizio dalla libreria" title="Cambia esercizio">${th ? `<img class="tr-th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=tr-th>🏋️</span>'">` : '<span class="tr-th">🏋️</span>'}<span class="trSwI">⇄</span></button><span class="g"><b>${k + 1}. ${esc(ex.name)}</b><small>${esc(i.sets)} × ${esc(i.reps)}${i.rest ? ' · ' + esc(i.rest) + ' s' : ''}${i.prog ? ' · 📈' : ''}</small></span>${x ? `<input class="trAc${x.deload ? ' de' : ''}" data-c="${k}:${tv}" value="${esc(fmtC(x))}" aria-label="Settimana ${tv + 1}">` : !op ? `<span class="trQ">${[['sets', 'Serie', 'numeric'], ['reps', 'Rip.', ''], ['rest', 'Rec. s', 'numeric'], ['load', 'Kg', 'decimal'], ['rpe', 'RPE', 'decimal']].map(([f, l, im]) => `<label>${l}<input data-k="${k}" data-f="${f}" value="${esc(i[f] ?? '')}"${im ? ` inputmode="${im}"` : ''}></label>`).join('')}</span>` : ''}<span class="ch">▾</span></div>${!op ? '' : `<div class="tr-it2"><div class="w">${th ? `<img class="tr-th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=tr-th>🏋️</span>'">` : '<span class="tr-th">🏋️</span>'}<span style="flex:1">${k + 1}. ${esc(ex.name)}</span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
     <label>Serie<input data-k="${k}" data-f="sets" value="${esc(i.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-k="${k}" data-f="reps" value="${esc(i.reps)}" placeholder="8-10"></label><label>Recupero (s)<input data-k="${k}" data-f="rest" value="${esc(i.rest)}" inputmode="numeric"></label>${pmOf(i).map(pk => { const p = PM.find(x => x.k === pk); return `<label>${p.l}<input data-k="${k}" data-f="${pk}" value="${esc(i[pk] ?? '')}"${p.im ? ` inputmode="${p.im}"` : ''}${p.ph ? ` placeholder="${p.ph}"` : ''}></label>`; }).join('')}<label>Progressione (+kg)<input data-k="${k}" data-f="step" value="${esc(i.step)}" inputmode="decimal" title="Quando tutte le serie arrivano al massimo delle ripetizioni, la volta dopo il carico sale di questo valore"></label>
-    <div class="full tr-pm"><span class="note">Parametri:</span>${PM.map(p => `<button type="button" class="chip ${pmOf(i).includes(p.k) ? 'on' : ''}" data-pmt="${k}|${p.k}">${p.l.replace(/ \(.*\)/, '')}</button>`).join('')}</div><label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label><label class="full">Progressione nelle settimane<select data-pk="${k}">${progOpts(i.prog)}</select></label></div>`; }).join('');
+    <div class="full tr-pm"><span class="note">Parametri:</span>${PM.map(p => `<button type="button" class="chip ${pmOf(i).includes(p.k) ? 'on' : ''}" data-pmt="${k}|${p.k}">${p.l.replace(/ \(.*\)/, '')}</button>`).join('')}</div><label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label><label class="full">Progressione nelle settimane<select data-pk="${k}">${progOpts(i.prog)}</select></label></div>`}</div>`; }).join('');
   const drawW = () => {
     bx.innerHTML = `<h2>${w ? 'Modifica scheda' : 'Nuova scheda'}${target.startsWith('g:') ? ' per il gruppo ' + esc((GR.find(g => 'g:' + g.id === target) || {}).name) : ' per ' + esc(clName(target))}</h2>
     <label>Nome</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
     <label>Nota generale</label><input type="text" id="wT" value="${esc(W.note)}" placeholder="es. riscaldamento 10 minuti di cyclette">
     <div class="tr-row"><label style="flex:0 1 150px">Durata (settimane)<input id="wW" value="${W.weeks}" inputmode="numeric"></label><label style="flex:0 1 180px">Inizio<input type="date" id="wD0" value="${esc(W.start_date || '')}"></label><button type="button" class="chip" id="wWm">− settimana</button><button type="button" class="chip" id="wWp">+ settimana</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-wn="${n}">${n}</button>`).join('')}</div>
-    <label>Esercizi</label>${it() || '<p class="note">Aggiungi il primo esercizio.</p>'}
-    ${grid()}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutte le settimane dalla progressione</button></div>' : ''}
+    <label>Esercizi${W.items.length ? ` <span class="trDur">⏱ ${dur()}</span>` : ''}</label>${wNav()}${it() || '<p class="note">Aggiungi il primo esercizio.</p>'}
+    ${W.items.length > 1 ? `<div class="tr-row"><button type="button" class="chip" id="wAll">${openE.size ? 'Chiudi tutti gli esercizi' : 'Apri tutti gli esercizi'}</button></div>` : ''}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutte le settimane dalla progressione</button></div>' : ''}
     <div class="tr-row"><button type="button" class="btn" id="wA">+ Aggiungi esercizio dalla libreria</button></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
-    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button><button type="button" class="chip" id="wC">Copia a un altro cliente</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
+    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
     bx.querySelectorAll('[data-pk]').forEach(x => x.onchange = async () => { sync(); const i = W.items[+x.dataset.pk]; if (x.value === 'new') { const d = await PROG.editor('exercise', null); i.prog = d && d.id ? d.id : ''; } else i.prog = x.value; calc(i); drawW(); });
     bx.querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.c.split(':').map(Number); const v = parseC(x.value); if (!v) { toast('Formato: 4x8-10 @80 R8'); return drawW(); } W.items[r].weeks[k] = { ...W.items[r].weeks[k], ...v, man: true }; });
     const setW = nw => { sync(); nw = Math.max(1, Math.min(52, nw | 0)); W.weeks = nw; W.items.forEach(i => calc(i, true)); drawW(); };
@@ -364,7 +377,7 @@ function wEditor(w) {
     bx.querySelector('#wWm').onclick = () => setW(W.weeks - 1);
     bx.querySelectorAll('[data-wn]').forEach(b => b.onclick = () => setW(+b.dataset.wn));
     if (bx.querySelector('#wRc')) bx.querySelector('#wRc').onclick = () => { sync(); W.items.forEach(i => calc(i)); drawW(); };
-    bx.querySelector('#wA').onclick = () => { sync(); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
+    bx.querySelector('#wA').onclick = () => { sync(); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { openE.add(W.items.length); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
   };
   const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); };
   W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
@@ -372,12 +385,36 @@ function wEditor(w) {
   o.addEventListener('click', async e => {
     const t = e.target;
     if (t.closest('[data-x]')) return o.remove();
+    const sw = t.closest('[data-exsw]'); if (sw) { sync(); const k = +sw.dataset.exsw; return EXLIB.pick({ sb, me, overlay, single: true, title: 'Cambia esercizio ' + (k + 1), getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { const it = W.items[k]; if (it && id) { it.ex = id; delete it.swapped; } } }).then(() => drawW()); }
+    const eh = t.closest('[data-etog]'); if (eh && !t.closest('input')) { sync(); const k = +eh.dataset.etog; openE.has(k) ? openE.delete(k) : openE.add(k); return drawW(); }
+    const tk = t.closest('[data-tvk]'); if (tk) { sync(); tv = +tk.dataset.tvk; return drawW(); }
+    if (t.closest('[data-wcp]')) { sync(); const src = tv, ov = overlay(''), b2 = ov.querySelector('.tr-bx');
+      b2.innerHTML = `<h2>Copia settimana ${src + 1}</h2><p class="note">Serie, ripetizioni, carichi e RPE di tutti gli esercizi della settimana ${src + 1} vanno nelle settimane che scegli.</p>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="cpAll" style="width:auto;min-height:0"> Seleziona tutte</label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin:8px 0">${[...Array(W.weeks).keys()].map(k => `<label style="display:flex;gap:8px;align-items:center;${k === src ? 'opacity:.45' : ''}"><input type="checkbox" value="${k}" ${k === src ? 'disabled' : ''} style="width:auto;min-height:0"> Settimana ${k + 1}</label>`).join('')}</div>
+        <div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="cpOk">Copia</button></div>`;
+      b2.querySelector('#cpAll').onchange = e => b2.querySelectorAll('input[value]:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
+      b2.querySelector('#cpOk').onclick = () => { const to = [...b2.querySelectorAll('input[value]:checked')].map(c => +c.value); if (!to.length) return toast('Scegli almeno una settimana');
+        W.items.forEach(i => { if (!Array.isArray(i.weeks) || !i.weeks[src]) return; to.forEach(k => { if (i.weeks[k]) i.weeks[k] = Object.assign({}, i.weeks[src], { man: true }); }); });
+        ov.remove(); toast(`Settimana ${src + 1} copiata in ${to.length} ${to.length === 1 ? 'settimana' : 'settimane'}`); drawW(); };
+      ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-x]')) ov.remove(); }); return; }
+    const tvb = t.closest('[data-tvd]'); if (tvb) { sync(); tv = Math.max(0, Math.min(W.weeks - 1, tv + +tvb.dataset.tvd)); return drawW(); }
+    if (t.id === 'wAll') { sync(); if (openE.size) openE.clear(); else W.items.forEach((x, k) => openE.add(k)); return drawW(); }
     if (t.dataset.pmt) { sync(); const [k, pk] = t.dataset.pmt.split('|'); const i = W.items[+k]; const L = pmOf(i); i.pm = L.includes(pk) ? L.filter(x => x !== pk) : PMK.filter(x => x === pk || L.includes(x)); localStorage.setItem('trPm', JSON.stringify(i.pm)); return drawW(); }
-    if (t.dataset.rm) { sync(); W.items.splice(+t.dataset.rm, 1); return drawW(); }
+    if (t.dataset.rm) { sync(); W.items.splice(+t.dataset.rm, 1); openE.clear(); return drawW(); }
     if (t.dataset.up) { sync(); const k = +t.dataset.up; if (k) [W.items[k - 1], W.items[k]] = [W.items[k], W.items[k - 1]]; return drawW(); }
     if (t.dataset.dn) { sync(); const k = +t.dataset.dn; if (k < W.items.length - 1) [W.items[k + 1], W.items[k]] = [W.items[k], W.items[k + 1]]; return drawW(); }
     if (t.id === 'wD') { if (!confirm('Eliminare la scheda?')) return; await q(sb.from('workouts').delete().eq('id', w.id)); WK = WK.filter(x => x.id !== w.id); o.remove(); drawPlans(); return; }
-    if (t.id === 'wC') { sync(); const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.filter(c => c.id !== target).map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); await q(sb.from('workouts').insert({ pro_id: me.id, client_id: c.id, name: W.name, note: W.note, items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null })); toast('Scheda copiata a ' + c.name); return; }
+    if (t.id === 'wC') { sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
+      W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
+      const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
+      const run = async (ids, chat) => { try {
+        for (const id of ids) { if (w && id === target) await q(sb.from('workouts').update(row).eq('id', w.id)); else await q(sb.from('workouts').insert({ ...row, client_id: id }));
+          if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: `Ti ho assegnato la scheda «${row.name}»: la trovi in Allenamento.` }); }
+        toast(`Scheda assegnata a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}`); o.remove(); drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { kind: 'workout' } }));
+      } catch (x) { toast('Non assegnata: ' + (x.message || x)); } };
+      const CP = window.COACHPRO; if (CP && CP.pickClients) { try { await CP.load(); } catch (e) {} return CP.pickClients('Assegna «' + row.name + '»', run, { sel: target && !String(target).startsWith('g:') ? [target] : [] }); }
+      const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); return run([c.id], true); }
     if (t.id === 'wS') {
       sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
       t.disabled = true;
@@ -510,8 +547,12 @@ function drawSession() {
       t.disabled = true;
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
-        const d = await q(sb.from('workout_logs').insert({ workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }).select().single());
-        LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); openW = null; exK = null; sessionStorage.removeItem('trOpen'); toast('Allenamento completato: il coach lo vede adesso'); drawClient(); if (window.SHARE) window.SHARE.offer(d, LOGS);
+        // chiusura immediata: l'allenamento compare subito, il salvataggio va in sottofondo; se fallisce la bozza torna com'era
+        const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }, wid = w.id, draft = localStorage.getItem(draftKey(wid));
+        const tmp = { ...row, id: 'tmp' + Date.now(), done_at: new Date().toISOString() };
+        LOGS.unshift(tmp); localStorage.removeItem(draftKey(wid)); openW = null; exK = null; sessionStorage.removeItem('trOpen'); toast('Allenamento completato: il coach lo vede adesso'); drawClient();
+        q(sb.from('workout_logs').insert(row).select().single()).then(d => { const k = LOGS.indexOf(tmp); if (k >= 0) LOGS[k] = d; drawClient(); if (window.SHARE) window.SHARE.offer(d, LOGS); })
+          .catch(x => { const k = LOGS.indexOf(tmp); if (k >= 0) LOGS.splice(k, 1); if (draft) localStorage.setItem(draftKey(wid), draft); drawClient(); toast('Allenamento non salvato (' + (x.message || x) + '): riapri la scheda, i dati sono ancora lì'); });
       } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
     }
   };
