@@ -103,6 +103,7 @@
   }
 
   function clearBadge() {
+    if (window.NB) return window.NB.resync(); // numero = notifiche ancora da vedere nell'app
     try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {}
     if (native()) try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n: 0 })); } catch (e) {}
     const { sb, me } = dc(); if (sb && me) sb.rpc('push_seen').then(() => {}, () => {});
