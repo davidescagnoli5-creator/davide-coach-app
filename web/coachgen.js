@@ -16,7 +16,7 @@
 .cg-warn{background:#fff4e5;border:1px solid #f5d29a;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}
 .cg-new{font-size:11px;background:var(--ice);color:var(--blu);border-radius:6px;padding:1px 6px;margin-left:4px;font-weight:700}
 .cg-ok{color:#1b7f3a;font-weight:700;font-size:13px;margin-top:6px}
-.cg-dock{padding:10px 14px;border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;gap:6px}.cg-dock[hidden]{display:none}
+.cg-dock{padding:10px 14px;border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;gap:6px}.cg-dock[hidden]{display:none}.cg-acts{display:flex;flex-direction:column;gap:6px}.cg-it{background:var(--ice2);border-radius:14px;padding:9px 12px;margin:6px 0}.cg-ih{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.cg-ih span{font-weight:700;white-space:nowrap;color:var(--blu2)}.cg-it small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
 .cg-dock .btn{width:100%;min-height:48px;font-size:15px}.cg-dst{font-size:13px;font-weight:600;color:var(--mut)}.cg-dst:empty{display:none}.cg-dst.ok{color:#1b7f3a}.cg-dst.err{color:#c62828}`;
   document.head.appendChild(st);
 
@@ -83,7 +83,7 @@
       nome: 'il cliente (nome non inviato)',
       dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); delete i.telefono; delete i.citta; if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
       anamnesi_e_questionari: ((fa && fa.data) || []).map(f => ({ titolo: f.title, data: f.done_at, risposte: (f.questions || []).map(x => ({ domanda: x.q, risposta: (f.answers || {})[x.id] ?? null })) })),
-      piano_alimentare_attuale: mp.data ? mp.data.plan : null,
+      piano_alimentare_attuale: mp.data ? mpSum(mp.data.plan) : null,
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
       allenamenti_completati: (lg.data || []).map(l => ({ scheda: l.name, data: String(l.done_at || '').slice(0, 10), sensazione_1_5: l.feeling, nota: l.note, esercizi: (l.data || []).map(x => `${x.name}${x.swapped ? ' (alternativa)' : ''}: ${(x.sets || []).filter(s => s.done).map(s => `${s.load || 0}x${s.reps || 0}`).join(', ')}${x.note ? ' · nota: ' + x.note : ''}`) })),
       note_sugli_esercizi: (nt.data || []).map(n => `${n.sender === me.id ? 'coach' : 'cliente'} su ${exName(n.exercise_id)}: ${n.body || '(allegato)'}`),
@@ -91,6 +91,12 @@
     };
   }
 
+  // riassunto del piano attuale: i piani nuovi (giornate, opzioni, varianti) pesano decine di kB e confondono il modello
+  function mpSum(P) {
+    if (!P) return null; const ms = (P.days && P.days[0] ? P.days[0].meals : P.meals) || [];
+    const fd = m => (m.foods || []).slice(0, 8).map(x => `${x.name || x.n || ''}${x.g ? ' ' + Math.round(x.g) + ' g' : x.q ? ' ' + x.q + ' ' + (x.u || '') : ''}`).join(', ');
+    return { nome: P.name || '', kcal: P.kcal, p: P.p, c: P.c, f: P.f, giornate: (P.days || []).map(d => `${d.n || ''} ${d.kcal ? Math.round(d.kcal) + ' kcal' : ''}`.trim()), pasti: ms.slice(0, 8).map(m => ({ n: m.n, t: m.t, kcal: m.kcal, p: m.p, c: m.c, f: m.f, alimenti: fd(m) || m.note || '' })), nota: String(P.note || '').slice(0, 300) };
+  }
   async function gen() {
     const req = ta.value.trim(); if (!req || busy || !cur) return;
     busy = true; ta.value = '';
@@ -118,14 +124,14 @@
     let html = '', act = '';
     if (j.type === 'meal' && j.meal) {
       const P = j.meal;
-      html = `<div class="cg-card">${P.nweeks > 1 ? `<div>Programma di ${P.nweeks} settimane${P.prog ? ' · progressione: ' + esc(pName(P.prog)) : ''}. Settimana 1:</div>` : ''}<div class="cg-tot">${P.kcal} kcal · ${P.p} g proteine · ${P.c} g carboidrati · ${P.f} g grassi</div><table><tr><th>Pasto</th><th>Ora</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.meals.map(m => `<tr><td><b>${esc(m.n)}</b>${m.note ? `<br><small>${esc(m.note)}</small>` : ''}</td><td>${esc(m.t)}</td><td>${m.kcal}</td><td>${m.p}</td><td>${m.c}</td><td>${m.f}</td></tr>`).join('')}</table></div>`;
-      act = `<button type="button" class="btn" data-save="meal">Salva come piano alimentare di ${name}</button>`;
+      html = `<div class="cg-card">${P.nweeks > 1 ? `<div>Programma di ${P.nweeks} settimane${P.prog ? ' · progressione: ' + esc(pName(P.prog)) : ''}. Settimana 1:</div>` : ''}<div class="cg-tot">${P.kcal} kcal · ${P.p} g proteine · ${P.c} g carboidrati · ${P.f} g grassi</div>${P.meals.map(m => `<div class="cg-it"><div class="cg-ih"><b>${m.t ? esc(m.t) + ' · ' : ''}${esc(m.n)}</b><span>${m.kcal} kcal</span></div><small>P ${m.p} · C ${m.c} · G ${m.f}${m.note ? ' · ' + esc(m.note) : ''}</small></div>`).join('')}</div>`;
+      act = `<button type="button" class="btn" data-save="meal">Manda subito a ${name}</button>`;
     } else if (j.type === 'workout' && j.workouts) {
-      html = `<div class="cg-card">${j.workouts.map(w => `<h4>${esc(w.name)}${w.weeks > 1 ? ` · ${w.weeks} settimane` : ''}</h4>${w.note ? `<small>${esc(w.note)}</small>` : ''}<table><tr><th>Esercizio</th><th>Serie × rip.</th><th>Rec.</th><th>Kg</th><th>RPE</th></tr>${w.items.map(i => `<tr><td>${esc(i.ex ? exName(i.ex) : i.new.name)}${i.ex ? '' : '<span class="cg-new">nuovo</span>'}${i.prog ? `<br><small>📈 ${esc(pName(i.prog))}</small>` : ''}${i.note ? `<br><small>${esc(i.note)}</small>` : ''}</td><td>${i.sets} × ${esc(i.reps)}</td><td>${i.rest ? i.rest + ' s' : ''}</td><td>${i.load === '' ? '' : i.load}</td><td>${i.rpe === '' ? '' : i.rpe}</td></tr>`).join('')}</table>`).join('')}</div>`;
+      html = `<div class="cg-card">${j.workouts.map(w => `<h4>${esc(w.name)}${w.weeks > 1 ? ` · ${w.weeks} settimane` : ''}</h4>${w.note ? `<small>${esc(w.note)}</small>` : ''}${w.items.map(i => `<div class="cg-it"><div class="cg-ih"><b>${esc(i.ex ? exName(i.ex) : i.new.name)}${i.ex ? '' : '<span class="cg-new">nuovo</span>'}</b><span>${i.sets} × ${esc(i.reps)}</span></div><small>${[i.rest ? i.rest + ' s recupero' : '', i.load === '' || i.load == null ? '' : i.load + ' kg', i.rpe === '' || i.rpe == null ? '' : 'RPE ' + i.rpe, i.prog ? '📈 ' + esc(pName(i.prog)) : '', i.note ? esc(i.note) : ''].filter(Boolean).join(' · ')}</small></div>`).join('')}`).join('')}</div>`;
       act = `<button type="button" class="btn" data-save="workout">Assegna ${j.workouts.length > 1 ? 'le ' + j.workouts.length + ' schede' : 'la scheda'} a ${name}</button>`;
     } else if (j.type === 'supp' && j.supp) {
-      html = `<div class="cg-card">${j.supp.nweeks > 1 ? `<div>${j.supp.nweeks} settimane</div>` : ''}<table><tr><th>Integratore</th><th>Dose</th><th>Quando</th></tr>${j.supp.items.map(s => `<tr><td><b>${esc(s.name)}</b>${s.why ? `<br><small>${esc(s.why)}</small>` : ''}${s.prog ? `<br><small>📈 ${esc(pName(s.prog))}</small>` : ''}</td><td>${esc(s.dose)}</td><td>${esc(s.timing)}</td></tr>`).join('')}</table>${j.supp.note ? `<p>${esc(j.supp.note)}</p>` : ''}</div>`;
-      act = `<button type="button" class="btn" data-save="supp">Salva come protocollo di ${name}</button>`;
+      html = `<div class="cg-card">${j.supp.nweeks > 1 ? `<div>${j.supp.nweeks} settimane</div>` : ''}${j.supp.items.map(s => `<div class="cg-it"><div class="cg-ih"><b>${esc(s.name)}</b><span>${esc(s.dose)}</span></div><small>${[esc(s.timing), s.why ? esc(s.why) : '', s.prog ? '📈 ' + esc(pName(s.prog)) : ''].filter(Boolean).join(' · ')}</small></div>`).join('')}${j.supp.note ? `<p>${esc(j.supp.note)}</p>` : ''}</div>`;
+      act = `<button type="button" class="btn" data-save="supp">Manda subito a ${name}</button>`;
     }
     if (j.attenzione) html += `<div class="cg-warn">${esc(j.attenzione)}</div>`;
     bubble('a', html, j.type === 'text' ? j.text : (j.summary || 'Ecco la proposta.') + (j.type !== 'text' ? ' Per cambiare qualcosa scrivimelo qui sotto.' : ''));
@@ -135,7 +141,9 @@
   function dock(act, j, cid) {
     let k = $('cgDock');
     if (!k) { k = document.createElement('div'); k.id = 'cgDock'; k.className = 'cg-dock'; form.before(k); }
-    k.hidden = !act; k.innerHTML = act ? act + '<div class="cg-dst" id="cgDst"></div>' : '';
+    const ed = act && (j.meal || j.supp || j.workouts) ? `<button type="button" class="btn ghost" data-edit="1">✏️ Apri e modifica prima di mandare</button>` : '';
+    k.hidden = !act; k.innerHTML = act ? `<div class="cg-acts">${ed}${act}</div><div class="cg-dst" id="cgDst"></div>` : '';
+    const e = k.querySelector('[data-edit]'); if (e) e.onclick = () => edit(j, cid).catch(x => { const st = $('cgDst'); st.className = 'cg-dst err'; st.textContent = 'Non riesco ad aprirlo: ' + (x.message || x); });
     const b = k.querySelector('[data-save]'); if (!b) return;
     b.onclick = async () => {
       const st = $('cgDst'); b.disabled = true; const t = b.textContent; b.textContent = 'Salvo…'; st.className = 'cg-dst'; st.textContent = '';
@@ -147,6 +155,20 @@
     };
   }
 
+  // la proposta dell'AI si apre negli editor di sempre: la modifichi, poi Salva (questo cliente) o Assegna (uno o più clienti)
+  async function edit(j, cid) {
+    const name = clName(cid);
+    if (j.meal && window.PLANS) { const plan = JSON.parse(JSON.stringify(j.meal)); if (plan.nweeks > 1 && window.PROG) plan.start = PROG.nextMonday(); else { delete plan.nweeks; delete plan.prog; } return PLANS.mealEditor(cid, name, plan); }
+    if (j.supp && window.PLANS) { const P = JSON.parse(JSON.stringify(j.supp)); if (P.nweeks > 1 && window.PROG) P.start = PROG.nextMonday(); return PLANS.suppEditor(cid, name, P); }
+    if (j.workouts && window.wkEdit) { const { sb, me } = dc();
+      for (const w of j.workouts) { const items = [];
+        for (const i of w.items) { let ex = i.ex;
+          if (!ex) { const found = EX.find(e => e.name.toLowerCase() === i.new.name.toLowerCase()); if (found) ex = found.id; else { const r = await sb.from('exercises').insert({ pro_id: me.id, name: i.new.name, muscle: i.new.muscle, equipment: i.new.equipment }).select().single(); if (r.error) throw r.error; EX.push(r.data); ex = r.data.id; } }
+          items.push({ ex: +ex, sets: i.sets, reps: i.reps, rest: i.rest, load: i.load, rpe: i.rpe, step: i.step, note: i.note, prog: i.prog || '' }); }
+        await window.wkEdit(cid, null, { name: w.name, note: w.note || '', items, weeks: w.weeks || 1, start_date: window.PROG ? PROG.nextMonday() : null });
+        await new Promise(res => { const ov = [...document.querySelectorAll('.tr-ov')].pop(); if (!ov) return res(); const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); res(); } }); mo.observe(document.body, { childList: true }); });
+      } }
+  }
   async function save(type, j, cid) {
     const { sb, me } = dc();
     const chk = r => { if (r.error) throw r.error; return r.data; };

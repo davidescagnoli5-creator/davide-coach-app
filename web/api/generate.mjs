@@ -51,6 +51,9 @@ export default async function handler(req, res) {
   const b = await body(req);
   const lib = (Array.isArray(b.library) ? b.library : []).slice(0, 400).map(e => ({ id: +e.id, name: String(e.name || '').slice(0, 80), muscle: String(e.muscle || '').slice(0, 40), equipment: String(e.equipment || '').slice(0, 40) }));
   const progs = (Array.isArray(b.progressions) ? b.progressions : []).slice(0, 100).map(p => ({ id: +p.id, kind: String(p.kind || ''), name: String(p.name || '').slice(0, 80), desc: String(p.desc || '').slice(0, 200) }));
+  // "Automatico": se la richiesta parla chiaramente di un piano, lo chiedo come piano (prima il modello rispondeva a parole e mancava il tasto per mandarlo)
+  const rq = String(b.request || '').toLowerCase();
+  if (!['meal', 'workout', 'supp'].includes(b.kind) && !/\?\s*$/.test(rq)) b.kind = /integra|protocoll/.test(rq) ? 'supp' : /scheda|allenament|programma di|workout|esercizi/.test(rq) ? 'workout' : /piano|dieta|kcal|calori|pasti|macro/.test(rq) ? 'meal' : b.kind;
   const kind = { meal: 'un piano alimentare (type meal)', workout: 'il programma di allenamento (type workout, una o più schede)', supp: 'un protocollo di integrazione (type supp)' }[b.kind] || 'quello che chiede il coach: scegli tu il type giusto (meal, workout, supp, oppure text per una risposta)';
   const client = JSON.stringify(b.client || {}).slice(0, 24000);
   const prev = b.prev ? JSON.stringify(b.prev).slice(0, 12000) : '';
@@ -59,7 +62,15 @@ export default async function handler(req, res) {
   const prompt = `Cosa preparare: ${kind}.\n\nDati del cliente (dall'app):\n${client}\n\nLibreria esercizi del coach (id, nome, muscolo, attrezzo):\n${lib.map(e => `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}`).join('\n') || '(vuota)'}\n\n${prev ? 'Proposta precedente da modificare:\n' + prev + '\n\n' : ''}${hist ? 'Richieste precedenti del coach:\n' + hist + '\n\n' : ''}Progressioni salvate dal coach (id | tipo | nome | regola):
 ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(nessuna)'}\n\nRichiesta del coach ora:\n${String(b.request || '').slice(0, 4000)}`;
   if (hasGemini()) {
-    try { const r = await gemini({ system, parts: [{ text: prompt }], json: true, maxTokens: 8192 }); return res.json({ ...tidy(parse(r.text), lib, progs), model: r.model }); }
+    try {
+      let r = await gemini({ system, parts: [{ text: prompt }], json: true, maxTokens: 8192 }), o = null;
+      try { o = tidy(parse(r.text), lib, progs); } catch (e) { o = null; }
+      const want = { meal: 'meal', workout: 'workout', supp: 'supp' }[b.kind];
+      if (!o || (want && o.type !== want)) { // secondo tentativo: JSON non valido o risposta a parole quando serviva il piano
+        r = await gemini({ system, parts: [{ text: prompt + `\n\nIMPORTANTE: rispondi con il JSON completo e valido, type "${want || 'meal'}", pasti brevi (note di massimo 160 caratteri).` }], json: true, maxTokens: 8192 });
+        o = tidy(parse(r.text), lib, progs);
+      }
+      return res.json({ ...o, model: r.model }); }
     catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   let last = null;

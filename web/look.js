@@ -177,7 +177,7 @@ table.lkCards .hide{display:flex!important}
   document.addEventListener('keydown', e => { const s = e.target; if (big(s) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sheet(s); } }, true);
 
   /* fogli sovrapposti: l'ultimo aperto sta sempre sopra (es. catalogo integratori aperto dentro la progressione integrata) */
-  const OV = '.plO,.tr-ov,.dyO,.arO,.shrO';
+  const OV = '.plO,.tr-ov,.dyO,.arO,.shrO,.pshO';
   new MutationObserver(R => { R.forEach(r => r.addedNodes.forEach(n => { if (n.nodeType === 1 && n.matches && n.matches(OV) && !n.style.zIndex) { let z = 100; document.querySelectorAll(OV).forEach(e => { if (e !== n) z = Math.max(z, (+e.style.zIndex || 0) + 1); }); n.style.zIndex = z; } })); }).observe(document.body, { childList: true });
   window.LOOK = { bar, mode: get, meals, supps, tables, sheet };
 })();

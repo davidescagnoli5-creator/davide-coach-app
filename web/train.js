@@ -168,11 +168,11 @@ window.trainOpen = async (clientId, logId) => {
   draw(); if (logId) logDetail(logId);
 };
 // apertura diretta dell'editor di una scheda (dalla scheda cliente: Piani e storico)
-window.wkEdit = async (clientId, id) => {
+window.wkEdit = async (clientId, id, draft) => {
   if (!prof || prof.role !== 'pro') return;
-  if (!EX.length) { try { await loadPro(); } catch (e) {} }
+  if (!EX.length || (draft && (draft.items || []).some(i => !EX.some(e => e.id === +i.ex)))) { try { await loadPro(); } catch (e) {} }
   selClient = clientId; try { WK = await q(sb.from('workouts').select('*').eq('client_id', clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
-  const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null);
+  const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null, draft);
   const ov = [...document.querySelectorAll('.tr-ov')].slice(before)[0]; if (!ov) return;
   const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: clientId, kind: 'workout' } })); } });
   mo.observe(document.body, { childList: true });
@@ -336,9 +336,9 @@ function drawPlans() {
   $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('*').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = e => { const b = e.target.closest('[data-w]'); if (b) wEditor(WK.find(w => w.id === +b.dataset.w)); };
 }
-function wEditor(w) {
+function wEditor(w, draft) {
   if (!EX.length) { toast('Prima crea o importa qualche esercizio'); tab = 'ex'; return draw(); }
-  const W = w ? JSON.parse(JSON.stringify(w)) : { name: '', note: '', items: [], weeks: 1, start_date: PROG.nextMonday() };
+  const W = w ? JSON.parse(JSON.stringify(w)) : draft ? JSON.parse(JSON.stringify(draft)) : { name: '', note: '', items: [], weeks: 1, start_date: PROG.nextMonday() };
   W.weeks = Math.max(1, +W.weeks || 1);
   const progOpts = sel => `<option value="">Doppia (sale quando chiude le ripetizioni)</option>${PROG.list().filter(p => p.kind === 'exercise').map(p => `<option value="${p.id}" ${+sel === +p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option>`;
   const calc = (i, keep) => { const rule = i.prog ? (PROG.byId(i.prog) || {}).rule : null; const fresh = PROG.applyEx(i, rule || {}, W.weeks); if (keep && Array.isArray(i.weeks)) { i.weeks = fresh.map((x, k) => i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x); } else i.weeks = fresh; };
@@ -364,7 +364,7 @@ function wEditor(w) {
     ${W.items.length > 1 ? `<div class="tr-row"><button type="button" class="chip" id="wAll">${openE.size ? 'Chiudi tutti gli esercizi' : 'Apri tutti gli esercizi'}</button></div>` : ''}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutte le settimane dalla progressione</button></div>' : ''}
     <div class="tr-row"><button type="button" class="btn" id="wA">+ Aggiungi esercizio dalla libreria</button></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
-    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button><button type="button" class="chip" id="wC">Copia a un altro cliente</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
+    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
     bx.querySelectorAll('[data-pk]').forEach(x => x.onchange = async () => { sync(); const i = W.items[+x.dataset.pk]; if (x.value === 'new') { const d = await PROG.editor('exercise', null); i.prog = d && d.id ? d.id : ''; } else i.prog = x.value; calc(i); drawW(); });
     bx.querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.c.split(':').map(Number); const v = parseC(x.value); if (!v) { toast('Formato: 4x8-10 @80 R8'); return drawW(); } W.items[r].weeks[k] = { ...W.items[r].weeks[k], ...v, man: true }; });
     const setW = nw => { sync(); nw = Math.max(1, Math.min(52, nw | 0)); W.weeks = nw; W.items.forEach(i => calc(i, true)); drawW(); };
@@ -390,7 +390,16 @@ function wEditor(w) {
     if (t.dataset.up) { sync(); const k = +t.dataset.up; if (k) [W.items[k - 1], W.items[k]] = [W.items[k], W.items[k - 1]]; return drawW(); }
     if (t.dataset.dn) { sync(); const k = +t.dataset.dn; if (k < W.items.length - 1) [W.items[k + 1], W.items[k]] = [W.items[k], W.items[k + 1]]; return drawW(); }
     if (t.id === 'wD') { if (!confirm('Eliminare la scheda?')) return; await q(sb.from('workouts').delete().eq('id', w.id)); WK = WK.filter(x => x.id !== w.id); o.remove(); drawPlans(); return; }
-    if (t.id === 'wC') { sync(); const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.filter(c => c.id !== target).map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); await q(sb.from('workouts').insert({ pro_id: me.id, client_id: c.id, name: W.name, note: W.note, items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null })); toast('Scheda copiata a ' + c.name); return; }
+    if (t.id === 'wC') { sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
+      W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
+      const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
+      const run = async (ids, chat) => { try {
+        for (const id of ids) { if (w && id === target) await q(sb.from('workouts').update(row).eq('id', w.id)); else await q(sb.from('workouts').insert({ ...row, client_id: id }));
+          if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: `Ti ho assegnato la scheda «${row.name}»: la trovi in Allenamento.` }); }
+        toast(`Scheda assegnata a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}`); o.remove(); drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { kind: 'workout' } }));
+      } catch (x) { toast('Non assegnata: ' + (x.message || x)); } };
+      const CP = window.COACHPRO; if (CP && CP.pickClients) { try { await CP.load(); } catch (e) {} return CP.pickClients('Assegna «' + row.name + '»', run, { sel: target && !String(target).startsWith('g:') ? [target] : [] }); }
+      const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); return run([c.id], true); }
     if (t.id === 'wS') {
       sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
       t.disabled = true;
