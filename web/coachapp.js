@@ -181,7 +181,7 @@
       <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px">Da fare</h2>
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
-      ${clientTable(C)}</div>`;
+      ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
     fbBanner();
     if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
   }
@@ -194,7 +194,7 @@
   }
   const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';
   const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : ''}"><b>${n}</b><small>${l}</small></button>`;
-  const item = (av, t, s, a, go = 'Apri') => `<button type="button" class="caI" data-a="${a}"><span class="av">${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`;
+  const item = (av, t, s, a, go = 'Apri') => { const cid = String(a).split(':')[1] || ''; return `<button type="button" class="caI" data-a="${a}"><span class="av"${/^[0-9a-f-]{36}$/i.test(cid) ? ` data-cid="${cid}"` : ''}>${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`; };
   function clientTable(C) {
     if (!C.length) return `<p class="note">Nessun cliente ancora. ${invite()}</p>`;
     return `<div class="c" style="overflow-x:auto;padding:6px 8px"><table class="caT"><tr><th>Cliente</th><th>Ultimo allenamento</th><th class="hide">Diario 7 gg</th><th class="hide">Ultimo messaggio</th><th>Piano</th><th>Scheda</th><th class="hide">Abbonamento</th></tr>
@@ -221,18 +221,20 @@
       const CP = window.COACHPRO; if (CP && !CP.ready()) await CP.load('cache');
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
-      const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
+      const CX = window.CLX;
+      const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
+      const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
       box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
         <p class="note">${invite()}</p>${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
-        ${CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
-        <div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CP && CP.openTasks(c.id) ? CP.openTasks(c.id) + ' azioni da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+        ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
+        ${CX ? CX.body(C, listHtml) : listHtml}`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
       return;
     }
     const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
-      <div class="caH"><span class="av">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}</p></div></div>
-      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button></div>
+      <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
+      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}</div>
       <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div id="caCB"></div>`;
     const b = $('caCB');
@@ -397,5 +399,5 @@
   addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();
