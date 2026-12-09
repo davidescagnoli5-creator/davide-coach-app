@@ -25,7 +25,11 @@
     const r = await dc().sb.functions.invoke('gcal', { body: Object.assign({ action }, extra || {}) });
     if (r.error) { let m = r.error.message; try { const j = await r.error.context.json(); m = j.error || m; } catch (e) {} throw new Error(m); } return r.data;
   }
-  async function status(force) { if (ST && !force) return ST; try { ST = await fn('status'); } catch (e) { ST = { unreachable: true, msg: e.message }; } return ST; }
+  let stP = null;
+  async function status(force) { if (ST && !force) return ST; if (stP) return stP; stP = fn('status').then(r => ST = r, e => ST = { unreachable: true, msg: e.message }).finally(() => stP = null); return stP; }
+  /* window.GCAL: collegamento Google Calendar dell'utente (coach o cliente), usato da calsync.js e calview.js */
+  window.GCAL = { fn, status, on: () => !!(ST && ST.connected), st: () => ST, reset: () => { ST = null; busyAt = 0; },
+    connect: async () => { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); location.href = r.url; } };
   async function loadBusy(force) {
     if (!force && Date.now() - busyAt < 60e3) return busy; const { sb, me } = dc();
     const r = await sb.from('gcal_busy').select('gid,starts_at,ends_at,summary,all_day').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('starts_at').limit(500);
@@ -40,6 +44,7 @@
         <input id="gcId" placeholder="ID client (…apps.googleusercontent.com)" autocomplete="off"><input id="gcSec" placeholder="Client secret" autocomplete="off" type="password">
         <div class="hd"><button class="btn" data-gc="setup">Salva e attiva</button></div></div></details>`;
     }
+    return ''; // collegamento, stato e scollega stanno nel riquadro "Il tuo calendario" (calsync.js), per coach e clienti
     if (!s.connected) return `<div class="hd"><b><span class="dot"></span>Google Calendar non collegato</b><button class="btn" data-gc="connect">Collega Google Calendar</button></div>
       <small>Gli appuntamenti dell'app finiscono nel tuo calendario Google e gli impegni di Google compaiono qui come "occupato", così i clienti non prenotano in quegli orari. Funziona nei due sensi.</small>`;
     return `<div class="hd"><b><span class="dot ${s.error ? 'err' : 'on'}"></span>Google Calendar collegato${s.email ? ' · ' + esc(s.email) : ''}</b><button class="chip" data-gc="sync">Sincronizza ora</button><button class="chip" data-gc="off">Scollega</button></div>
@@ -80,7 +85,7 @@
   const mo = new MutationObserver(() => { if (location.hash === '#agenda') decorate(false); });
   const attach = () => { const h = $('cp-agenda'); if (h && !h._gc) { h._gc = 1; mo.observe(h, { childList: true }); decorate(false); } };
   addEventListener('dc-busy', () => { busyAt = 0; if (location.hash === '#agenda') decorate(true); });
-  addEventListener('dc-auth', () => { ST = null; busy = []; busyAt = 0; attach(); });
+  addEventListener('dc-auth', () => { ST = null; if (dc().me) status().then(() => dispatchEvent(new Event('dc-gcal'))); busy = []; busyAt = 0; attach(); });
   addEventListener('hashchange', () => { if (location.hash === '#agenda') { attach(); setTimeout(() => decorate(false), 50); } });
   if (/[?&]gcal=|#agenda/.test(location.href)) setTimeout(attach, 300);
   attach();
