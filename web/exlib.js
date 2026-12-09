@@ -11,7 +11,7 @@ const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_'
 
 const st = document.createElement('style');
 st.textContent = `
-.xl{display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
+.xlLib{display:grid;grid-template-columns:270px 1fr;gap:16px;align-items:start}
 .xl-side{border:1px solid var(--line);border-radius:16px;padding:10px;background:var(--bg);position:sticky;top:10px;max-height:calc(100vh - 40px);overflow:auto}
 .xl-side h3{font-size:14px;margin:4px 6px 8px;display:flex;align-items:center;gap:6px}
 .xl-side h3 span{flex:1}
@@ -59,7 +59,7 @@ st.textContent = `
 .tr-bx .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
 .tr-bx .tr-vid iframe,.tr-bx .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
 .tr-bx .tr-fs{display:none}
-@media(max-width:820px){.xl{grid-template-columns:1fr}.xl-side{position:static;max-height:none;display:none}.xl.tree .xl-side{display:block}.xl-mob{display:inline-flex}}
+@media(max-width:820px){.xlLib{grid-template-columns:1fr}.xl-side{position:static;max-height:none;display:none}.xlLib.tree .xl-side{display:block}.xl-mob{display:inline-flex}}
 `;
 document.head.appendChild(st);
 
@@ -115,7 +115,7 @@ function draw(el) {
   const noCat = EX.filter(e => !e.cat_id).length;
   const crumb = ui.cat ? `<div class="xl-crumb"><button type="button" data-cat="">Tutte</button> › ${pathOf(ui.cat).map((c, i, a) => i < a.length - 1 ? `<button type="button" data-cat="${c.id}">${esc(c.name)}</button>` : `<b>${esc(c.name)}</b>`).join(' › ')}</div>` : '';
   const anyF = ui.q || Object.values(ui.f).some(Boolean) || ui.cat != null;
-  el.innerHTML = `<div class="xl ${ui.tree ? 'tree' : ''}">
+  el.innerHTML = `<div class="xlLib ${ui.tree ? 'tree' : ''}">
     <aside class="xl-side"><h3><span>Categorie</span><button type="button" class="chip" data-newcat="" title="Nuova categoria principale">+ Nuova</button></h3>
       <div class="xl-node ${ui.cat == null ? 'on' : ''}"><span class="xl-tw"></span><button type="button" class="xl-nm" data-cat="">Tutti gli esercizi<small>${EX.length}</small></button></div>
       ${tree(null) || '<p class="note" style="margin:6px">Nessuna categoria. Creane una (es. Forza › Pettorali › Spinta orizzontale) o importa la tua cartella Drive.</p>'}

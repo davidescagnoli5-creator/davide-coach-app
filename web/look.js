@@ -5,10 +5,14 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const css = document.createElement('style');
   css.textContent = `
-.c{border-radius:22px;padding:20px;border-color:color-mix(in srgb,var(--line) 70%,transparent);box-shadow:0 1px 2px rgba(11,13,18,.04),0 8px 24px color-mix(in srgb,var(--blu) 7%,transparent)}
-.c.ice{box-shadow:none}
+.c{border-radius:22px;padding:20px}
 .kpi,.tr-it,.plC,.caI,.plSec,.tr-ex,.hdet,.ex{border-radius:18px}
-.tr-it,.plC{box-shadow:0 1px 2px rgba(11,13,18,.04)}
+/* Finestrelle in rilievo (richiesta Davide 9/12): fondo pieno, bordo chiaro, ombra blu sotto (--sh1 in index.html).
+   Le voci dentro un'altra finestrella hanno l'ombra corta (--sh0), così non si sommano. Nuove finestrelle: aggiungere la classe qui. */
+:is(.c,.kpi,.chat,.hdet,.lkTile,.lkCard,table.lkCards tr,.trAcc,.xi,.xpost,.bzC,.cvW,.caI,.cg-card,.cpI,.cpBox,.cbS,.cbI,.cmS,.cmC,.cyC,.cyM,.fbC,.flC,.hm-t,.mvBox,.plSc,.plM,.plSec,.plC,.plS,.plR,.plW,.pshIt,.shC,.shG,.stCh,.tr-it,.tr-tile,.tr-wk,.vtC,.vtIt,.xl-it,.xl-side,.msN,.cc,.ex,.pt){box-shadow:var(--sh1)!important}
+:is(.c,.kpi,.hdet,.lkTile,.lkCard,.trAcc,.cpBox,.cyC,.plSec,.plS,.shC,.stCh,.vtC,.cvW,.mvBox,.xpost,.cmC,.bzC,.fbC,.flC,.cg-card) :is(.c,.kpi,.hdet,.lkTile,.lkCard,table.lkCards tr,.trAcc,.xi,.xpost,.cvW,.caI,.cg-card,.cpI,.cpBox,.cbI,.cyM,.fbC,.flC,.hm-t,.plSc,.plM,.plSec,.plC,.plS,.plR,.plW,.pshIt,.shG,.stCh,.tr-it,.tr-tile,.tr-wk,.vtIt,.xl-it,.msN,.cc,.ex,.pt){box-shadow:var(--sh0)!important}
+:is(.xi,.caI,.cpI,.tr-it,.tr-tile,.lkTile,table.lkCards tr,.xl-it,.vtIt,.plC,.cbI,.hm-t,.pt):is(button,a,[data-cid],[data-id],[role=button]):hover{box-shadow:var(--sh2)!important}
+.c.ice{border:1px solid color-mix(in srgb,var(--blu) 16%,transparent)}
 .tr-list{gap:12px}
 .row{border-bottom:0;padding:12px 14px;margin:0 0 10px;background:var(--ice2);border-radius:16px}
 .row:last-child{margin-bottom:0}
@@ -60,7 +64,7 @@ table.lkCards .hide{display:flex!important}
 .lkSp{display:flex;gap:14px;align-items:flex-start}.lkSp>img{width:120px;height:120px;border-radius:18px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:none}
 .lkSp .dose{font-size:22px;font-weight:800;margin:4px 0}
 .lkGrp{font-size:13px;font-weight:800;color:var(--blu2);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 8px}
-.c:has(>table.lkCards),#meals:has(.lkM),.c.lkBare{background:none;border:0;box-shadow:none;padding:0}
+.c:has(>table.lkCards),#meals:has(.lkM),.c.lkBare{background:none;border:0;box-shadow:none!important;padding:0}
 .trAcc{border:1px solid var(--line);border-radius:18px;margin:8px 0;overflow:hidden;background:var(--bg)}.trAcc.on{border-color:var(--blu)}
 .trAh{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;min-height:56px}.trAh .g{flex:1;min-width:0}.trAh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}.trAh small{display:block;color:var(--mut);font-size:12px}
 .trAh .tr-th{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;background:var(--ice);display:inline-grid;place-items:center}.trAh .ch{color:var(--mut)}.trAcc.on .trAh .ch{transform:rotate(180deg)}

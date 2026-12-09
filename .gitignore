@@ -5,3 +5,4 @@ mobile/ios/
 *.apk
 .env*
 .vercel
+tools/screens/out/

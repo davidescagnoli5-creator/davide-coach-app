@@ -39,7 +39,7 @@ st.textContent = `
 .ch-list button{display:flex;width:100%;gap:10px;align-items:center;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;cursor:pointer;color:inherit;min-height:60px}
 .ch-list button.on{background:var(--ice)}
 .ch-av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
-.ch-list .nm{font-weight:700}.ch-list .lm{font-size:13px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.ch-list .nm{font-weight:700}.ch-list .lm{font-size:13px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}.ch-list button>span[style]{flex:1}
 .ch-badge{margin-left:auto;background:var(--blu);color:#fff;border-radius:99px;font-size:12px;font-weight:800;padding:2px 8px}
 .ch-th{display:flex;flex-direction:column;min-width:0;min-height:0}
 .ch-wrap{grid-template-rows:minmax(0,1fr)}.ch-ms{min-height:0}.ch-list{min-height:0}
