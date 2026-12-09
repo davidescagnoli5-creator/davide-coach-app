@@ -127,6 +127,7 @@ async function fcmToken(sa: any) {
 }
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', workout_done: 'allenamenti', pain_signal: 'allenamenti', exercise_note: 'allenamenti', map_note: 'mappe', com_post: 'mappe', com_comment: 'mappe', board: 'mappe' };
 async function deliver(m: Msg) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
   if (C.vapid_public && C.vapid_private) webpush.setVapidDetails(C.vapid_subject || 'mailto:noreply@example.com', C.vapid_public, C.vapid_private);
@@ -134,7 +135,9 @@ async function deliver(m: Msg) {
   const { data: ps } = await sb.from('profiles').select('id,prefs').in('id', to);
   const on = (ps || []).filter((p: any) => {
     const pr = p.prefs || {}; if (pr.push === false) return false;
-    const cats = pr.pushCats || {}; return cats[m.cat] !== false;
+    const cats = pr.pushCats || {}; if (cats[m.cat] === false) return false;
+    // scelte del coach in Notifiche > Come e quando (prefs.notify.ch): push spenta per quel tipo di avviso
+    const nc = (pr.notify || {}).ch || {}, k = NOTIFY_CAT[m.type]; return !(k && nc[k] && nc[k].push === false);
   }).map((p: any) => p.id); if (!on.length) return out;
   const { data: subs } = await sb.from('push_subs').select('*').in('user_id', on); if (!subs || !subs.length) return out;
   const badge: Record<string, number> = {};
