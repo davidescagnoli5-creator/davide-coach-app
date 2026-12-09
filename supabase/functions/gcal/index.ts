@@ -28,7 +28,74 @@ async function userOf(req: Request) {
   const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''); if (!tok) return null;
   const u = createClient(URL_SB, ANON, { global: { headers: { Authorization: 'Bearer ' + tok } }, auth: { persistSession: false } });
   const { data } = await u.auth.getUser(tok); if (!data?.user) return null;
-  const { data: p } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle(); return p?.role === 'pro' ? data.user : null;
+  const { data: p } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle(); return Object.assign(data.user, { pro: p?.role === 'pro' });
+}
+const isPro = async (id: string) => { const { data: p } = await db.from('profiles').select('role').eq('id', id).maybeSingle(); return p?.role === 'pro'; };
+
+/* ---------- calendario completo (vista Agenda come Google Calendar) ----------
+   L'API dà ancora la tavolozza classica (#9fe1e7…): la converto nei colori che Google mostra oggi (Pavone #039be5…). */
+const CAL_NEW: Record<string, string> = { '#ac725e': '#795548', '#d06b64': '#e67c73', '#f83a22': '#d50000', '#fa573c': '#f4511e', '#ff7537': '#ef6c00', '#ffad46': '#f09300',
+  '#42d692': '#009688', '#16a765': '#0b8043', '#7bd148': '#7cb342', '#b3dc6c': '#c0ca33', '#fbe983': '#e4c441', '#fad165': '#f6bf26', '#92e1c0': '#33b679', '#9fe1e7': '#039be5',
+  '#9fc6e7': '#4285f4', '#4986e7': '#3f51b5', '#9a9cff': '#7986cb', '#b99aff': '#b39ddb', '#c2c2c2': '#616161', '#cabdbf': '#a79b8e', '#cca6ac': '#ad1457', '#f691b2': '#d81b60',
+  '#cd74e6': '#8e24aa', '#a47ae2': '#9e69af' };
+const EV_COL: [string, string, string][] = [['1', '#7986cb', 'Lavanda'], ['2', '#33b679', 'Salvia'], ['3', '#8e24aa', 'Uva'], ['4', '#e67c73', 'Fenicottero'], ['5', '#f6bf26', 'Banana'],
+  ['6', '#f4511e', 'Mandarino'], ['7', '#039be5', 'Pavone'], ['8', '#616161', 'Grafite'], ['9', '#3f51b5', 'Mirtillo'], ['10', '#0b8043', 'Basilico'], ['11', '#d50000', 'Pomodoro']];
+const calCol = (c: string) => { c = String(c || '').toLowerCase(); return CAL_NEW[c] || c || '#039be5'; };
+const splitId = (v: string) => { const i = String(v || '').lastIndexOf('|'); return i < 0 ? ['primary', String(v)] : [v.slice(0, i), v.slice(i + 1)]; };
+async function gCals(L: any, C: any) {
+  const r = await g(L, C, '/users/me/calendarList?maxResults=250'); if (!r.ok) throw new Error('elenco calendari ' + r.status);
+  return (r.j.items || []).filter((c: any) => !c.hidden && !c.deleted).map((c: any) => ({ id: c.id, title: c.summaryOverride || c.summary || c.id, color: calCol(c.backgroundColor),
+    w: c.accessRole === 'owner' || c.accessRole === 'writer', main: !!c.primary, primary: !!c.primary, google: true, acc: L.email || '', sel: c.selected !== false }));
+}
+async function gRead(L: any, C: any, b: any) {
+  const from = new Date(b.from || Date.now() - 60 * DAY), to = new Date(b.to || Date.now() + 180 * DAY);
+  if (!(+to > +from) || +to - +from > 500 * DAY) throw new Error('intervallo non valido');
+  const cals = await gCals(L, C), out: any[] = [];
+  await Promise.all(cals.filter((c: any) => c.sel).map(async (c: any) => {
+    let pageToken = '';
+    for (let i = 0; i < 10; i++) {
+      const q = new URLSearchParams({ singleEvents: 'true', maxResults: '2500', timeMin: from.toISOString(), timeMax: to.toISOString(), orderBy: 'startTime' }); if (pageToken) q.set('pageToken', pageToken);
+      const r = await g(L, C, `/calendars/${encodeURIComponent(c.id)}/events?${q}`); if (!r.ok) { c.err = r.status; return; }
+      for (const ev of r.j.items || []) {
+        if (ev.status === 'cancelled' || ev.extendedProperties?.private?.dcApp) continue; // gli appuntamenti dell'app li disegna già l'app
+        const ad = !ev.start?.dateTime, ec = ev.colorId && EV_COL.find(x => x[0] === ev.colorId);
+        out.push({ id: c.id + '|' + ev.id, calId: c.id, s: ad ? ev.start.date : ev.start.dateTime, e: ad ? ev.end.date : ev.end.dateTime, allDay: ad, t: ev.summary || '(senza titolo)',
+          loc: ev.location || '', notes: ev.description || '', rec: !!ev.recurringEventId, cal: c.title, colorKey: ec ? ec[0] : '', color: ec ? ec[1] : c.color, free: ev.transparency === 'transparent', link: ev.htmlLink || '' });
+      }
+      pageToken = r.j.nextPageToken || ''; if (!pageToken) break;
+    }
+  }));
+  return { calendars: cals, events: out, email: L.email || '' };
+}
+function gBody(x: any) {
+  const ev: any = {};
+  if (x.title != null) ev.summary = String(x.title).slice(0, 500);
+  if (x.loc != null) ev.location = String(x.loc); if (x.notes != null) ev.description = String(x.notes);
+  if (x.s && x.e) { if (x.allDay) { ev.start = { date: String(x.s).slice(0, 10), dateTime: null }; ev.end = { date: String(x.e).slice(0, 10), dateTime: null }; }
+    else { ev.start = { dateTime: new Date(x.s).toISOString(), date: null, timeZone: x.tz || 'Europe/Rome' }; ev.end = { dateTime: new Date(x.e).toISOString(), date: null, timeZone: x.tz || 'Europe/Rome' }; } }
+  if (x.colorKey !== undefined) ev.colorId = x.colorKey ? String(x.colorKey) : null;
+  return ev;
+}
+async function gSave(L: any, C: any, x: any) {
+  if (!x || typeof x !== 'object') throw new Error('evento mancante');
+  if (x.id) {
+    let [cid, eid] = splitId(x.id); let moved = false;
+    if (x.calId && x.calId !== cid) { // un altro calendario: Google sposta l'evento intero
+      const m = await g(L, C, `/calendars/${encodeURIComponent(cid)}/events/${encodeURIComponent(eid)}/move?destination=${encodeURIComponent(x.calId)}`, { method: 'POST' });
+      if (!m.ok) throw new Error('spostamento non riuscito (' + m.status + ')'); cid = x.calId; moved = true; }
+    const r = await g(L, C, `/calendars/${encodeURIComponent(cid)}/events/${encodeURIComponent(eid)}`, { method: 'PATCH', body: JSON.stringify(gBody(x)) });
+    if (!r.ok) throw new Error('Google ha risposto ' + r.status + (r.j?.error?.message ? ': ' + r.j.error.message : ''));
+    return { evId: cid + '|' + r.j.id, moved };
+  }
+  const cid = x.calId || 'primary', body = gBody(x); if (!body.start) throw new Error('date mancanti');
+  if (x.alarm) body.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: Math.max(0, Math.min(40320, +x.alarm || 0)) }] };
+  const r = await g(L, C, `/calendars/${encodeURIComponent(cid)}/events`, { method: 'POST', body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('Google ha risposto ' + r.status + (r.j?.error?.message ? ': ' + r.j.error.message : ''));
+  return { evId: cid + '|' + r.j.id };
+}
+async function gDel(L: any, C: any, b: any) {
+  const [cid, eid] = splitId(b.evId); const r = await g(L, C, `/calendars/${encodeURIComponent(cid)}/events/${encodeURIComponent(eid)}`, { method: 'DELETE' });
+  if (!r.ok && r.status !== 410 && r.status !== 404) throw new Error('Google ha risposto ' + r.status); return { ok: true };
 }
 
 /* ---------- token Google ---------- */
@@ -113,6 +180,7 @@ async function tick() {
   const C = await cfg(); if (!C.id) return { skip: 'non configurato' };
   const { data } = await db.from('gcal_links').select('*'); let ok = 0;
   for (const L of data || []) {
+    if (!(await isPro(L.pro_id))) continue; // per i clienti il calendario si legge al momento, niente "occupato"
     try { if (!L.channel_exp || Date.parse(L.channel_exp) < Date.now() + DAY) await watch(L, C); await sync(L, C); ok++; }
     catch (e) { console.error('gcal tick', L.pro_id, e); await db.from('gcal_links').update({ error: String((e as Error).message || e).slice(0, 200) }).eq('pro_id', L.pro_id); }
   }
@@ -137,7 +205,7 @@ Deno.serve(async req => {
     if (!L.refresh_token) return page('Collegamento incompleto', 'Google non ha dato l\'accesso permanente. Rimuovi l\'app da myaccount.google.com/permissions e ricollega.', back);
     const pr = await fetch(API + '/calendars/primary', { headers: { authorization: 'Bearer ' + j.access_token } }).then(x => x.json()).catch(() => ({}));
     L.email = pr.id || ''; await db.from('gcal_links').upsert(L, { onConflict: 'pro_id' });
-    try { await watch(L, C); await sync(L, C); await pushExisting(L); } catch (e) { console.error('primo sync', e); }
+    if (await isPro(s.p)) try { await watch(L, C); await sync(L, C); await pushExisting(L); } catch (e) { console.error('primo sync', e); }
     return page('Google Calendar collegato', 'Da ora agenda e calendario restano allineati nei due sensi.', back);
   }
   // notifica di Google
@@ -154,7 +222,7 @@ Deno.serve(async req => {
     try { return J(b.action === 'tick' ? await tick() : await push(b)); } catch (e) { console.error(b.action, e); return J({ error: String(e) }, 500); }
   }
   if (!b.action) return J({ ok: true, info: 'Google Calendar' });
-  const user = await userOf(req); if (!user) return J({ error: 'accedi come coach' }, 401);
+  const user: any = await userOf(req); if (!user) return J({ error: 'accedi di nuovo' }, 401);
   const C = await cfg(); const admin = !!C.admin_id && C.admin_id === user.id;
   if (b.action === 'status') {
     const { data: L } = await db.from('gcal_links').select('email,last_sync,error,channel_exp').eq('pro_id', user.id).maybeSingle();
@@ -174,6 +242,15 @@ Deno.serve(async req => {
     return J({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q });
   }
   const { data: L } = await db.from('gcal_links').select('*').eq('pro_id', user.id).maybeSingle(); if (!L) return J({ error: 'non collegato' }, 404);
+  if (b.action === 'g_read' || b.action === 'g_save' || b.action === 'g_del' || b.action === 'g_colors') {
+    try {
+      if (b.action === 'g_read') return J(await gRead(L, C, b));
+      if (b.action === 'g_save') return J(await gSave(L, C, b.ev));
+      if (b.action === 'g_del') return J(await gDel(L, C, b));
+      return J({ colors: EV_COL.map(([key, color, name]) => ({ key, color, name })) });
+    } catch (e) { const m = String((e as Error).message || e); return J({ error: /refresh/.test(m) ? 'Collegamento con Google scaduto: ricollega Google Calendar' : m }, 502); }
+  }
+  if (b.action === 'sync' && !user.pro) return J({ ok: true, n: 0 });
   if (b.action === 'sync') { try { if (!L.channel_exp || Date.parse(L.channel_exp) < Date.now() + DAY) await watch(L, C); const n = await sync(L, C); await pushExisting(L); return J({ ok: true, n }); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); } }
   if (b.action === 'disconnect') {
     try { if (L.channel_id) await g(L, C, '/channels/stop', { method: 'POST', body: JSON.stringify({ id: L.channel_id, resourceId: L.channel_res }) }); } catch (_) {}

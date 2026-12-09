@@ -62,15 +62,22 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
 </style>`);
 
   const S = { mode: localStorage.getItem('cvMode') || 'week', d: day0(new Date()), host: null, ev: [], cals: [], hide: new Set(JSON.parse(localStorage.getItem('cvHide') || '[]')), at: 0, loading: false };
-  const editable = () => !!(window.NATIVE && NATIVE.has('calEdit') && window.CALSYNC && CALSYNC.native && CALSYNC.native());
+  const natEd = () => !!(window.NATIVE && NATIVE.has('calEdit') && window.CALSYNC && CALSYNC.native && CALSYNC.native());
+  const gMode = () => !natEd() && !!(window.CALSYNC && CALSYNC.google && CALSYNC.google()); // Google Calendar collegato con un clic (computer e browser)
+  const editable = () => natEd() || gMode();
+  // stesse richieste per i due "motori": calendario del dispositivo (ponte nativo) o Google Calendar (funzione gcal)
+  const GA = { 'cal-read': 'g_read', 'cal-save': 'g_save', 'cal-del': 'g_del', 'cal-colors': 'g_colors' };
+  const BK = (type, p) => gMode() ? GCAL.fn(GA[type], p) : NATIVE.call(type, p);
+  const hasColor = () => gMode() || !!(window.NATIVE && NATIVE.has('calColor'));
 
   /* ---------- dati ---------- */
   async function load(force) {
     if (S.loading) return; if (!force && Date.now() - S.at < 60e3 && S.ev.length) return; S.loading = true;
     const { sb, me } = dc(); const L = [];
     try {
-      if (window.CALSYNC && CALSYNC.native && CALSYNC.native()) {
-        const r = await NATIVE.call('cal-read', { ask: false, days: 400, back: 120 });
+      if (natEd() || gMode() || (window.CALSYNC && CALSYNC.native && CALSYNC.native())) {
+        const gm = gMode(), w0 = addD(S.d, -75), w1 = addD(S.d, 120); if (gm) S.win = [w0, w1];
+        const r = gm ? await GCAL.fn('g_read', { from: w0.toISOString(), to: w1.toISOString() }) : await NATIVE.call('cal-read', { ask: false, days: 400, back: 120 });
         S.cals = (r.calendars || []).map(c => ({ ...c, color: col(c.color) || '#7a8699' }));
         const dt = (v, ad) => ad ? new Date(String(v).slice(0, 10) + 'T00:00:00') : new Date(v); // giorni interi: mezzanotte UTC → giorno locale
         (r.events || []).forEach(e => L.push({ k: 'dev', id: e.id, calId: e.calId, s: dt(e.s, e.allDay), e: dt(e.e, e.allDay), t: e.t, loc: e.loc, notes: e.notes, allDay: e.allDay, rec: e.rec, cal: e.cal, colorKey: e.colorKey || '', color: col(e.color) || (S.cals.find(c => c.id === e.calId) || {}).color || '#7a8699' }));
@@ -84,7 +91,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
         if (!isPro()) try { const r = await sb.from('shop_lists').select('data').eq('user_id', me.id).maybeSingle(); const T = r.data && r.data.data && r.data.data.trip; if (T && window.SHOP) window.SHOP.nextTrips(T, 60).forEach(s => L.push({ k: 'shop', s, e: new Date(+s + (+T.dur || 60) * 6e4), t: '🛒 Spesa', cal: 'Spesa', color: '#22a06b' })); } catch (e) {}
       }
     } catch (e) { toast('Calendario: ' + (e.message || e)); }
-    S.ev = L; S.at = Date.now(); S.loading = false;
+    S.ev = L; S.at = Date.now(); S.loading = false; S.g = gMode();
   }
   const calKey = e => e.k === 'dev' ? 'c:' + e.calId : e.k;
   const visible = () => S.ev.filter(e => !S.hide.has(calKey(e)));
@@ -129,8 +136,8 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     return `<div class="cvG" style="--n:${n}">${head}<div class="cvAD" style="--n:${n}"><small>tutto il g.</small>${ad}</div><div class="cvS" style="--n:${n}">${hours}${cols}</div></div>`;
   }
   function legend() {
-    const L = []; const seen = new Set(); S.ev.forEach(e => { const k = calKey(e); if (seen.has(k)) return; seen.add(k); L.push([k, e.k === 'dev' ? e.cal : e.cal, e.color]); });
-    S.cals.forEach(c => { const k = 'c:' + c.id; if (!seen.has(k)) { seen.add(k); L.push([k, c.title, c.color]); } });
+    const L = []; const seen = new Set(); S.ev.forEach(e => { const k = calKey(e); if (seen.has(k)) return; seen.add(k); L.push([k, e.cal, (e.k === 'dev' && (S.cals.find(c => c.id === e.calId) || {}).color) || e.color]); });
+    S.cals.forEach(c => { const k = 'c:' + c.id; if (c.sel !== false && !seen.has(k)) { seen.add(k); L.push([k, c.title, c.color]); } });
     return L.length ? `<div class="cvLg">${L.map(([k, t, c]) => `<label><input type="checkbox" data-cal="${esc(k)}" ${S.hide.has(k) ? '' : 'checked'}><i style="background:${c}"></i>${esc(t)}</label>`).join('')}</div>` : '';
   }
   function draw() {
@@ -138,10 +145,10 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     el.innerHTML = `<div class="cvW"><div class="cvT"><button type="button" data-nav="0">Oggi</button><button type="button" data-nav="-1" aria-label="Precedente">‹</button><button type="button" data-nav="1" aria-label="Successivo">›</button><span class="ttl">${esc(title())}</span>
       <span class="seg">${[['day', 'Giorno'], ['week', 'Settimana'], ['month', 'Mese']].map(([k, t]) => `<button type="button" data-mode="${k}" class="${S.mode === k ? 'on' : ''}">${t}</button>`).join('')}</span>${editable() ? '<button type="button" class="add" data-new>+ Evento</button>' : ''}</div>
       ${S.mode === 'month' ? month() : grid(S.mode === 'day' ? 1 : 7)}${legend()}</div>
-      ${!editable() && window.NATIVE && NATIVE.inApp() ? '<p class="note" style="margin:6px 2px 0">Aggiorna l\'app all\'ultima versione per aggiungere e modificare gli eventi da qui.</p>' : !editable() && !(window.NATIVE && NATIVE.inApp()) ? '<p class="note" style="margin:6px 2px 0">Gli eventi si aggiungono e modificano dall\'app sul telefono o tablet: finiscono anche in Google Calendar.</p>' : ''}`;
+      ${!editable() && window.NATIVE && NATIVE.inApp() ? '<p class="note" style="margin:6px 2px 0">Aggiorna l\'app all\'ultima versione per aggiungere e modificare gli eventi da qui.</p>' : !editable() && !(window.NATIVE && NATIVE.inApp()) ? '<p class="note" style="margin:6px 2px 0">Per creare, spostare e modificare gli eventi da qui collega Google Calendar (qui sopra), oppure usa l\'app sul telefono o tablet.</p>' : ''}`;
     const s2 = el.querySelector('.cvS'); if (s2) s2.scrollTop = keep != null ? keep : 7 * HH;
   }
-  async function render(force) { await load(force); draw(); }
+  async function render(force) { if (gMode() && (!S.g || !S.win || S.d < addD(S.win[0], 40) || S.d > addD(S.win[1], -45))) force = true; await load(force); draw(); }
 
   /* ---------- modifica ---------- */
   function editor(e, at) {
@@ -162,7 +169,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       <div class="r2"><label>Inizio<input type="date" name="d" value="${ymd(s)}" required></label><label class="tm">Ora<input type="time" name="h" value="${hm(s)}"></label></div>
       <div class="r2"><label>Fine<input type="date" name="d2" value="${ymd(e && e.allDay ? addD(en, -1) : en)}" required></label><label class="tm">Ora<input type="time" name="h2" value="${hm(en)}"></label></div>
       ${W.length ? `<label>Calendario<select name="cal" ${e && e.rec ? 'disabled' : ''}>${W.map(c => `<option value="${esc(c.id)}" ${c.id === cur ? 'selected' : ''}>● ${esc(c.title)}${c.acc && c.acc !== c.title ? ' · ' + esc(c.acc) : ''}${c.accType && !c.google ? ' (solo su questo telefono)' : ''}</option>`).join('')}</select></label>` : ''}
- ${window.NATIVE && NATIVE.has('calColor') ? '<div><b style="font-size:13px;color:var(--mut)">Colore</b><div class="cvPal" id="cvPal"><small class="note">…</small></div></div>' : ''}
+ ${hasColor() ? '<div><b style="font-size:13px;color:var(--mut)">Colore</b><div class="cvPal" id="cvPal"><small class="note">…</small></div></div>' : ''}
       <label>Luogo<input name="loc" value="${esc(e ? e.loc : '')}"></label>
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
       ${e ? '' : '<label>Promemoria<select name="al"><option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30" selected>30 minuti prima</option><option value="60">1 ora prima</option><option value="1440">1 giorno prima</option></select></label>'}
@@ -173,15 +180,15 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     tm(); f.ad.onchange = tm;
     let pick = e ? (e.colorKey || '') : '', pal = [];
     const paintPal = async () => { const el = o.querySelector('#cvPal'); if (!el) return; const cid = f.cal ? f.cal.value : (e && e.calId); const cc = (S.cals.find(c => c.id === cid) || {}).color || '#7a8699';
-      try { pal = (await NATIVE.call('cal-colors', { calId: cid })).colors || []; } catch (er) { pal = []; }
-      el.innerHTML = `<button type="button" data-pk="" class="${pick ? '' : 'on'}" style="background:${cc}" title="Colore del calendario">✓</button>` + pal.map(p => `<button type="button" data-pk="${esc(p.key)}" class="${pick === p.key ? 'on' : ''}" style="background:${col(p.color)}" title="Colore ${esc(p.key)}"></button>`).join('') + (pal.length ? '' : '<small class="note">Questo calendario usa solo il suo colore.</small>'); };
+      try { pal = (await BK('cal-colors', { calId: cid })).colors || []; } catch (er) { pal = []; }
+      el.innerHTML = `<button type="button" data-pk="" class="${pick ? '' : 'on'}" style="background:${cc}" title="Colore del calendario">✓</button>` + pal.map(p => `<button type="button" data-pk="${esc(p.key)}" class="${pick === p.key ? 'on' : ''}" style="background:${col(p.color)}" title="${esc(p.name || 'Colore ' + p.key)}"></button>`).join('') + (pal.length ? '' : '<small class="note">Questo calendario usa solo il suo colore.</small>'); };
     paintPal(); if (f.cal) f.cal.onchange = () => { pick = ''; paintPal(); };
     o.addEventListener('click', ev => { const b = ev.target.closest('[data-pk]'); if (!b) return; pick = b.dataset.pk; o.querySelectorAll('#cvPal [data-pk]').forEach(x => x.classList.toggle('on', x === b)); });
     f.d.onchange = () => { if (f.d2.value < f.d.value) f.d2.value = f.d.value; };
     o.onclick = async ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
       if (ev.target.closest('[data-del]')) { if (!confirm('Eliminare questo evento? Sparisce anche da Google Calendar.')) return;
-        try { await NATIVE.call('cal-del', { evId: e.id, inst: e.rec ? e.s.toISOString() : undefined }); o.remove(); toast('Evento eliminato'); after(); } catch (er) { toast('Non eliminato: ' + er.message); } }
+        try { await BK('cal-del', { evId: e.id, inst: e.rec ? e.s.toISOString() : undefined }); o.remove(); toast('Evento eliminato'); after(); } catch (er) { toast('Non eliminato: ' + er.message); } }
     };
     f.onsubmit = async ev => {
       ev.preventDefault(); const ad = f.ad.checked;
@@ -192,7 +199,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       if (o.querySelector('#cvPal')) { x.colorKey = pick; const p = pal.find(q => q.key === pick); if (p) x.color = col(p.color); }
       if (e) { x.id = e.id; if (e.rec) x.inst = e.s.toISOString(); else if (f.cal && f.cal.value !== e.calId) x.calId = f.cal.value; } else { if (f.cal) x.calId = f.cal.value; if (f.al && f.al.value) x.alarm = +f.al.value; }
       const b = f.querySelector('[type=submit]'); b.disabled = true;
-      try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? (r.moved ? 'Evento spostato nel calendario scelto' : 'Evento aggiornato') : ((S.cals.find(c => c.id === x.calId) || {}).google === false ? 'Evento aggiunto in un calendario solo del telefono: per vederlo su Google scegli il calendario Google' : 'Evento aggiunto: lo trovi anche in Google Calendar')); after(); }
+      try { const r = await BK('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? (r.moved ? 'Evento spostato nel calendario scelto' : 'Evento aggiornato') : ((S.cals.find(c => c.id === x.calId) || {}).google === false ? 'Evento aggiunto in un calendario solo del telefono: per vederlo su Google scegli il calendario Google' : 'Evento aggiunto: lo trovi anche in Google Calendar')); after(); }
       catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); }
     };
   }
@@ -200,7 +207,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   // allineamento con Google: chiede la sincronizzazione all'apertura (max una volta al minuto) e rilegge il calendario ogni 30 secondi mentre è a schermo
   let syncAt = 0;
   function gsync() { if (!(window.NATIVE && NATIVE.has('calSync')) || Date.now() - syncAt < 60e3) return; syncAt = Date.now(); NATIVE.call('cal-sync', {}).then(() => [5000, 15000].forEach(t => setTimeout(() => { if (S.host && S.host.isConnected && !document.hidden) render(true); }, t))).catch(() => {}); }
-  setInterval(() => { if (S.host && S.host.isConnected && !document.hidden && !document.querySelector('.cvO') && !D.on && !D.e && window.CALSYNC && CALSYNC.native && CALSYNC.native()) render(true); }, 30000);
+  setInterval(() => { if (S.host && S.host.isConnected && !document.hidden && !document.querySelector('.cvO') && !D.on && !D.e && (gMode() || window.CALSYNC && CALSYNC.native && CALSYNC.native())) render(true); }, 30000);
 
 
   /* ---------- tieni premuto e trascina (come Google Calendar) ---------- */
@@ -259,7 +266,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const x = { id: e.id, title: e.t, s: t.s.toISOString(), e: t.e.toISOString(), allDay: t.allDay, loc: e.loc || '', notes: e.notes || '' };
     if (t.allDay) { x.s = ymd(t.s) + 'T00:00:00.000Z'; x.e = ymd(t.e) + 'T00:00:00.000Z'; }
     if (e.rec) x.inst = old.s.toISOString();
-    try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); toast((e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato: ') + (t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s))); after(); }
+    try { const r = await BK('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); toast((e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato: ') + (t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s))); after(); }
     catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
   }
   document.addEventListener('touchstart', dStart, { passive: true });
@@ -274,7 +281,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   document.addEventListener('click', e => {
     if (Date.now() - D.quiet < 500) { e.preventDefault(); e.stopPropagation(); return; }
     const w = e.target.closest('.cvW'); if (!w || !S.host || !S.host.contains(w)) return;
-    const nv = e.target.closest('[data-nav]'); if (nv) { const k = +nv.dataset.nav; if (!k) S.d = day0(new Date()); else if (S.mode === 'month') S.d = new Date(S.d.getFullYear(), S.d.getMonth() + k, 1); else S.d = addD(S.d, k * (S.mode === 'week' ? 7 : 1)); return draw(); }
+    const nv = e.target.closest('[data-nav]'); if (nv) { const k = +nv.dataset.nav; if (!k) S.d = day0(new Date()); else if (S.mode === 'month') S.d = new Date(S.d.getFullYear(), S.d.getMonth() + k, 1); else S.d = addD(S.d, k * (S.mode === 'week' ? 7 : 1)); draw(); if (gMode()) render(); return; }
     const md = e.target.closest('[data-mode]'); if (md) { S.mode = md.dataset.mode; localStorage.setItem('cvMode', S.mode); return draw(); }
     if (e.target.closest('[data-new]')) return editor(null, S.mode === 'day' ? (() => { const x = new Date(S.d); x.setHours(9, 0, 0, 0); return x; })() : null);
     const ev = e.target.closest('[data-ev]'); if (ev) { const x = S.ev[+ev.dataset.ev]; if (x) editor(x); return; }
