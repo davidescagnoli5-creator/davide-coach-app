@@ -242,8 +242,8 @@ const TPL={
  forza:[['Analisi tecnica e test',4,1,'ana'],['Accumulo',6,1.03,'acc'],['Intensificazione',6,1.03,'int'],['Realizzazione',4,1.02,'real'],['Scarico e test massimali',2,1,'test'],['Nuovo blocco di accumulo',4,1.03,'acc']],
  salute:[['Analisi e abitudini',4,1,'ana'],['Basi solide',8,.95,'base'],['Progressione',8,.95,'hyp'],['Autonomia',6,1,'man']]};
 const SPLIT=d=>d<=2?'full body A/B':d===3?'full body su 3 giorni':d===4?'upper/lower':d===5?'upper/lower più un giorno push, pull, legs':'push, pull, legs due volte';
-function mapGen(I){const lbm=I.w*(1-I.f/100),bmr=370+21.6*lbm,act=Math.min(1.9,1.25+.05*I.days+Math.max(-.1,Math.min(.15,(I.steps-6000)/1000*.02))),tdee=Math.round(bmr*act/50)*50;
- const T=TPL[I.goal],ph=[];let w0=0;const r50=x=>Math.round(x/50)*50,r5=x=>Math.round(x/5)*5;
+function mapGen(I,TT){const lbm=I.w*(1-I.f/100),bmr=370+21.6*lbm,act=Math.min(1.9,1.25+.05*I.days+Math.max(-.1,Math.min(.15,(I.steps-6000)/1000*.02))),tdee=I.tdee>800?Math.round(I.tdee/50)*50:Math.round(bmr*act/50)*50;
+ const T=TT||TPL[I.goal],ph=[];let w0=0;const r50=x=>Math.round(x/50)*50,r5=x=>Math.round(x/5)*5;
  T.forEach((t,i)=>{const [name,len,kf,tr]=t,kcal=r50(tdee*kf),def=kf<1,pr=r5(I.w*(def?2.1:1.8)),fat=r5(I.w*(def?.8:.9)),cho=Math.max(80,r5((kcal-pr*4-fat*9)/4));
   const next=T[i+1],stepT=Math.max(I.steps,def?Math.min(12000,I.steps+2500):Math.max(7000,I.steps)),sets={ana:'10-12',hyp:I.lvl==='principiante'?'10-14':'14-18',man:'8-10',acc:'14-18',int:'10-12',real:'6-8',test:'4-6',base:'8-12'}[tr];
   const rpe={ana:'7',hyp:'7-9',man:'7-8',acc:'7-8',int:'8-9',real:'9',test:'massimale',base:'6-7'}[tr],reps={ana:'8-12',hyp:'6-12 sui fondamentali, 10-20 sui complementari',man:'6-10',acc:'6-10 al 65-75%',int:'3-6 al 78-87%',real:'1-3 al 88-95%',test:'1-3, singole pesanti',base:'8-15'}[tr];
@@ -333,7 +333,7 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
  const fb=(S.map.fb||{});
  $('mOut').innerHTML=`<div class="c" style="margin-top:16px"><div class="tlhd"><h2 style="margin:0">Timeline del percorso</h2><span class="note">${M.weeks} settimane, ${dOf(0)} → ${dOf(M.weeks)}. Tocca una barra per aprire la fase.</span></div>${gantt}</div>${plansCard()}
  <div class="ptabs scroll">${tabs}</div>
- <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}. ${nf(P.kcal)} kcal, proteine ${P.pr} g. Fabbisogno stimato ${nf(M.tdee)} kcal.</p>${phNote}</div>
+ <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}.${P.kcal?` ${nf(P.kcal)} kcal${P.pr?', proteine '+P.pr+' g':''}.`:''}${M.tdee?` Fabbisogno stimato ${nf(M.tdee)} kcal.`:''}</p>${phNote}</div>
   ${fut?'<span class="tag blk">Previsione: la confermo con i dati della fase prima</span>':`<span class="tag">${sta(P)}</span>`}</div></div>
  <div class="grid" style="margin-top:12px">${FR.map(f=>`<div class="c s6 mfr"><h3>${f[1]}</h3>${SEC.map(s=>`<details ${s[0]==='ob'||s[0]==='st'?'open':''}><summary>${s[1]}</summary>${mt(`${mSel}.${f[0]}.${s[0]}`,P.fr[f[0]][s[0]])}</details>`).join('')}
   <details><summary>Feedback e comunicazione${(fb[mSel+'.'+f[0]]||[]).length?` (${fb[mSel+'.'+f[0]].length})`:''}</summary><p class="note">Domande, dubbi, curiosità, richieste di modifica: tutto quello che riguarda questa fase.</p>
@@ -345,7 +345,7 @@ function mapInit(){if(!S.map)S.mapI=mapInputs();mapForm();$('mWrap').open=!S.map
 $('mGen').onclick=()=>{const I=mapRead();if(!(I.w>30&&I.f>2&&I.h>100)){toast('Controlla peso, massa grassa e altezza.');return}S.mapI=I;const ed=S.map&&S.map.goal===I.goal?S.map.ed:{};S.map=Object.assign(mapGen(I),{goal:I.goal,ed:ed||{},fb:(S.map||{}).fb||{}});mSel=null;save();dispatchEvent(new Event('dc-map'));$('mWrap').open=false;mapDraw();$('mOut').scrollIntoView({behavior:'smooth',block:'start'})};
 $('mEdit').onclick=()=>{mEdit=!mEdit;$('mEdit').textContent=mEdit?'Fine modifiche':'Modifica testi (coach)';$('mEdit').classList.toggle('dark',mEdit);mapDraw()};
 $('mOut').addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b){mSel=+b.dataset.ph;mapDraw()}});
-window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
+window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,secs:SEC,tpl:TPL,gen:mapGen,inputs:mapInputs,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
 $('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save();dispatchEvent(new Event('dc-map'))});
 $('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();dispatchEvent(new Event('dc-map'));mapDraw();
  const d=$('mOut').querySelector(`[data-fb="${f.dataset.fb}"]`);if(d)d.closest('details').open=true});
