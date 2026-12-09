@@ -43,7 +43,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     const { sb } = dc(); clearTimeout(tmr);
     if (S.slug && !/^[a-z0-9][a-z0-9-]{2,39}$/.test(S.slug)) { toast('Indirizzo: almeno 3 caratteri, solo lettere minuscole, numeri e trattini'); return false; }
     const r = await sb.from('showcase').upsert({ pro_id: S.pro_id, slug: S.slug || null, published: S.published && !!S.slug, data: S.data, updated_at: new Date().toISOString() }).select().single();
-    if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'Questo indirizzo è già usato da un altro coach: scegline un altro' : 'Non salvato: ' + r.error.message); return false; }
+    if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'Questo indirizzo è già usato da un altro coach: scegline un altro' : 'Non salvato: ' + (window.ERRIT ? ERRIT(r.error) : r.error.message)); return false; }
     S = Object.assign(S, { views: r.data.views }); dirty = false; if (!quiet) toast(S.published ? 'Salvato e pubblicato' : 'Salvato'); const pv = $('vtPv'); if (pv && S.published) pv.src = pubUrl() + '?pv=' + Date.now(); return true;
   }
   const later = () => { dirty = true; clearTimeout(tmr); tmr = setTimeout(() => save(true), 1500); };
@@ -52,7 +52,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     const r = await sb.storage.from('showcase').upload(path, blob, { contentType: 'image/jpeg', upsert: true }); if (r.error) throw r.error;
     return sb.storage.from('showcase').getPublicUrl(path).data.publicUrl;
   }
-  function shrink(f, max) { return new Promise((ok, ko) => { const im = new Image(); im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('immagine non valida')), 'image/jpeg', .86); }; im.onerror = () => ko(new Error('immagine non valida')); im.src = URL.createObjectURL(f); }); }
+  function shrink(f, max) { return new Promise((ok, ko) => { const im = new Image(); im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('immagine non valida')), 'image/jpeg', .86); }; im.onerror = () => ko(new Error('immagine non valida')); im.src = URL.createObjectURL(f); }); }
   const LINKS = [['ig', 'Instagram (nome utente o link)'], ['wa', 'WhatsApp (numero con prefisso, es. 393401234567)'], ['email', 'Email'], ['site', 'Sito'], ['yt', 'YouTube'], ['tt', 'TikTok']];
   function draw() {
     const box = $('vtBox'), D = S.data, nNew = LEADS.filter(l => !l.seen).length;
@@ -93,7 +93,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-vetrina'));
     document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === 'vetrina'));
     const box = $('vtBox'); if (!dc().me) return; if (!isPro()) { box.innerHTML = '<h1>Vetrina</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
-    if (!box.dataset.ok) box.innerHTML = '<p class="note">Carico…</p>'; else try { draw(); } catch (e) {} try { await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; } catch (e) { box.innerHTML = `<h1>Vetrina</h1><p class="sub">La sezione si attiva a breve (${esc(e.message || e)}).</p>`; }
+    if (!box.dataset.ok) box.innerHTML = '<p class="note">Carico…</p>'; else try { draw(); } catch (e) {} try { await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; } catch (e) { box.innerHTML = `<h1>Vetrina</h1><p class="sub">La sezione non si è caricata: ${esc(window.ERRIT ? ERRIT(e) : (e.message || e))}. Riprova tra poco.</p>`; }
   }
   const box = $('vtBox');
   box.addEventListener('input', e => { const t = e.target; if (!S) return;
@@ -105,7 +105,7 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     if (t.dataset.v === 'slug') { t.value = S.slug || ''; return; }
     if (t.dataset.v === 'published') { if (t.checked && !S.slug) { t.checked = false; return toast('Scegli prima l\'indirizzo della pagina'); } S.published = t.checked; if (await save()) draw(); return; }
     if (t.dataset.d === 'leads') { S.data.leads = t.checked; return later(); }
-    if (t.dataset.up && t.files[0]) { const k = t.dataset.up; t.disabled = true; try { const u = await upload(t.files[0], k.split(':')[0]); if (k.includes(':')) { const [a, i] = k.split(':'); S.data[a][+i].img = u; } else S.data[k] = u; await save(true); draw(); toast('Foto caricata'); } catch (er) { toast('Foto non caricata: ' + (er.message || er)); t.disabled = false; } } });
+    if (t.dataset.up && t.files[0]) { const k = t.dataset.up; t.disabled = true; try { const u = await upload(t.files[0], k.split(':')[0]); if (k.includes(':')) { const [a, i] = k.split(':'); S.data[a][+i].img = u; } else S.data[k] = u; await save(true); draw(); toast('Foto caricata'); } catch (er) { toast('Foto non caricata: ' + (window.ERRIT ? ERRIT(er) : (er.message || er))); t.disabled = false; } } });
   box.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || !S) return; const [a, x, y] = b.dataset.a.split(':'); const { sb } = dc();
     if (a === 'save') { if (await save()) draw(); return; }
     if (a === 'copy') { try { await navigator.clipboard.writeText(pubUrl()); toast('Link copiato'); } catch (er) { prompt('Copia il link', pubUrl()); } return; }

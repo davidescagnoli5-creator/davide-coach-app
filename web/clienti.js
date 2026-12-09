@@ -208,7 +208,7 @@
     }).querySelector('[data-up]').onchange = async ev => {
       const f = ev.target.files[0]; if (!f) return; const { sb, me } = dc();
       const blob = await shrink(f).catch(() => f); const path = `${cid}/${me.id}/avatar-${Date.now()}.jpg`;
-      const r = await sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg', upsert: true }); if (r.error) return toast('Caricamento non riuscito: ' + r.error.message);
+      const r = await sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg', upsert: true }); if (r.error) return toast('Caricamento non riuscito: ' + (window.ERRIT ? ERRIT(r.error) : r.error.message));
       const s = await sb.storage.from('files').createSignedUrl(path, 3600 * 6); if (s.data) X.url[path] = s.data.signedUrl;
       if (await saveMeta(cid, { av: 'f:' + path })) { document.querySelector('.clxOv')?.remove(); refresh(); toast('Immagine salvata'); }
     };
