@@ -231,7 +231,7 @@
     const top = X ? X.groups.filter(g => !g.parent_id) : []; const openP = sel ? (sel.parent_id || sel.id) : null;
     const B = (k, l, cls = '') => `<button type="button" data-clxf="${where}|${esc(k)}" class="${f === k ? 'on' : ''} ${cls}">${esc(l)}</button>`;
     return `<div class="clxBar" data-nochat>${B('all', 'Tutti')}${B('on', 'Attivi')}${B('off', 'Disattivati')}${X && X.tasks.some(t => !t.done_at) ? B('task', 'Con task aperti') : ''}
-      ${types().map(t => B('t:' + t, t)).join('')}${top.length ? '<span class="clxSep"></span>' : ''}${top.map(g => B('g:' + g.id, g.name)).join('')}
+      ${types().filter(t => !top.some(g => norm(g.name) === norm(t))).map(t => B('t:' + t, t)).join('')}${top.length ? '<span class="clxSep"></span>' : ''}${top.map(g => B('g:' + g.id, g.name)).join('')}
       ${openP ? kids(openP).map(k => B('g:' + k.id, '↳ ' + k.name, 'sub')).join('') : ''}${top.length ? B('nog', 'Senza gruppo') : ''}
       <span class="clxSep"></span><button type="button" class="tool" data-clx="groups">Gruppi…</button>${where === 'dash' ? '<button type="button" class="tool" data-clx="cols">Colonne…</button>' : ''}</div>`;
   }
