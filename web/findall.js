@@ -19,7 +19,7 @@
 .xb .fdBox,.plB .fdBox,.tr-bx .fdBox,.pshO .fdBox{position:sticky;top:-20px;z-index:3;background:var(--bg);padding:6px 0;margin-top:0}`;
   document.head.appendChild(css);
 
-  const SKIP = 'nav,header,footer,svg,select,datalist,[role=tablist],[role=menubar],[data-nosearch],.fdBox,.lkSl,.lkM,.caSeg,.ch-seg,.ch-role,.lkNav,.tabs,.bn,#bnav,.navb,.cal,.calG,.hyp,.lkStrip';
+  const SKIP = '.accS,[role=alertdialog],nav,header,footer,svg,select,datalist,[role=tablist],[role=menubar],[data-nosearch],.fdBox,.lkSl,.lkM,.caSeg,.ch-seg,.ch-role,.lkNav,.tabs,.bn,#bnav,.navb,.cal,.calG,.hyp,.lkStrip';
   const SRCH = /cerca|trova|filtra|search|ricerca/i;
   const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not(.fdQ),textarea,select,[contenteditable=""],[contenteditable=true]';
   const txt = el => (el.textContent || '').replace(/\s+/g, ' ').trim();

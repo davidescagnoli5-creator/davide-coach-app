@@ -9,8 +9,8 @@
    nell'app Android fino alla build 13 la pagina finisce sotto quella barra: lo script qui sotto ne stima l'altezza e alza
    finestre, fogli e barre fisse (classe sab su html). Dalla build 14 la parte nativa lascia la pagina sopra la barra. */
 :root{--sab:env(safe-area-inset-bottom,0px)}
-html.sab :is(.accS,.arO,.bzSh,.cvO,.pl-ov,.cpSh,.cpZoom,.dyO,.xo,.fbO,.flEd,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.shrO,.thO,.tr-ov,.nvBk,.qx-vw){bottom:var(--sab)!important}
-html.sab :is(.accS,.bzSh,.cvO,.pl-ov,.cpSh,.dyO,.xo,.fbO,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.thO,.tr-ov)>*{max-height:100%!important}
+html.sab :is(.accS,.nvMs,.nvE,.arO,.bzSh,.cvO,.pl-ov,.cpSh,.cpZoom,.dyO,.xo,.fbO,.flEd,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.shrO,.thO,.tr-ov,.nvBk,.qx-vw){bottom:var(--sab)!important}
+html.sab :is(.accS,.nvMs,.nvE,.bzSh,.cvO,.pl-ov,.cpSh,.dyO,.xo,.fbO,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.thO,.tr-ov)>*{max-height:100%!important}
 </style>
 <script>(function(){var n=window.__NATIVE_APP;if(!n||n.os!=='android'||n.safe)return;var d=document.documentElement;
 function f(){var l=innerWidth>innerHeight,v=Math.round(screen.height-innerHeight-28);if(!(v>=16&&v<=72))v=l?0:48;d.style.setProperty('--sab',v+'px');d.classList.toggle('sab',v>0)}
@@ -365,6 +365,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <script src="/forms2.js"></script>
 <script src="/extra.js"></script>
 <script src="/navpos.js"></script>
+<script src="/navedit.js"></script>
 <script src="/mapviews.js"></script>
 <script src="/mapsync.js"></script>
 <script src="/mapzoom.js"></script>

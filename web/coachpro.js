@@ -163,6 +163,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     bk.onclick = close; d.querySelector('[data-x]').onclick = close; document.body.append(bk, d);
   }
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('nvP') && !n.querySelector('.cpMd') && isPro()) n.insertAdjacentHTML('beforeend', modeHtml()); }))).observe(document.body, { childList: true });
+  /* scelte dell'utente su voci nascoste e ordine (navedit.js): w = 'side' barra laterale, 'tabs' barra in basso */
+  const vis = (a, w) => !!a && !a.hidden && !(window.NAVED && NAVED.off(a.dataset.k, w));
+  const srt = (ks, w) => window.NAVED ? NAVED.sort(ks, w) : ks;
   function closeSub() { document.querySelectorAll('.cpSub').forEach(x => x.remove()); }
   function groupNav() {
     const side = $('side'), tabs = $('tabs'); if (!side) return;
@@ -173,7 +176,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const cur = location.hash.slice(1); const cg = grpOf(cur);
     if (mode === 'fisa' && openG === null) openG = cg >= 0 ? cg : 0;
     GROUPS.forEach(([lab, ks], gi) => {
-      const items = ks.map(k => side.querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden); if (!items.length) return;
+      const items = srt(ks, 'side').map(k => side.querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'side')); if (!items.length) return;
       const open = mode === 'tutto' ? true : mode === 'fisa' ? gi === openG : (ks.includes(cur) || !closed.includes(gi));
       const h = document.createElement(mode === 'tutto' ? 'div' : 'button'); if (mode !== 'tutto') h.type = 'button';
       h.className = 'cpGH' + (open ? '' : ' cpC') + (mode === 'tutto' ? ' cpStatic' : ''); h.dataset.g = gi;
@@ -187,7 +190,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     tabs.querySelectorAll('a[data-k]').forEach(a => { if (!a.hidden) a.classList.add('cpHide'); });
     const acc = tabs.querySelector('.acc,.nvCfg');
     GROUPS.forEach(([lab, ks], gi) => {
-      const its = ks.map(k => tabs.querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden); if (!its.length) return;
+      const its = srt(ks, 'tabs').map(k => tabs.querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')); if (!its.length) return;
       const g = document.createElement('a'); g.className = 'cpTG' + (ks.includes(cur) ? ' on' : ''); g.href = '#' + its[0].dataset.k; g.dataset.gi = gi;
       g.innerHTML = (its[0].querySelector('svg') || { outerHTML: '' }).outerHTML + lab + (grpN(gi) ? `<span class="n">${grpN(gi)}</span>` : '');
       acc ? tabs.insertBefore(g, acc) : tabs.appendChild(g);
@@ -199,7 +202,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     closeSub(); const [lab, ks] = GROUPS[gi]; const t = $('tabs'); const cur = location.hash.slice(1);
     const r = document.createElement('div'); r.className = 'cpSub'; r.setAttribute('role', 'menu'); r.setAttribute('aria-label', lab);
     r.style.bottom = (innerHeight - t.getBoundingClientRect().top) + 'px';
-    r.innerHTML = ks.map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('');
+    r.innerHTML = srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('');
     r.onclick = e => { if (e.target.closest('a')) closeSub(); }; document.body.appendChild(r);
   }
   document.addEventListener('click', e => {
@@ -216,7 +219,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       if (mode === 'fisa') { if (horiz()) { if (document.querySelector('.cpSub') && openG === gi) { openG = -1; return closeSub(); } openG = gi; return subRow(gi); } openG = openG === gi ? -1 : gi; return groupNav(); }
       const [lab, ks] = GROUPS[gi]; const cur = location.hash.slice(1);
       const o = document.createElement('div'); o.className = 'cpSh';
-      o.innerHTML = `<div class="bx" role="dialog" aria-label="${lab}"><b>${lab}</b>${ks.map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}</div>`;
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="${lab}"><b>${lab}</b>${srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}</div>`;
       o.onclick = ev => { if (ev.target === o || ev.target.closest('a')) o.remove(); };
       document.body.appendChild(o);
     }
@@ -849,7 +852,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     nav: groupNav, dash, clientTab, tabs: PTABS, load: how => how === 'cache' ? prime(null, () => {}, false).then(() => D) : load(true),
     meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok),
-    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
+    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, navModes: () => ({ list: MODES, cur: mode }), nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });
   addEventListener('hashchange', () => { if (location.hash === '#progressi') clientProgress(); });
