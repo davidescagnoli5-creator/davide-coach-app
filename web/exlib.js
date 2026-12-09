@@ -36,6 +36,12 @@ st.textContent = `
 .xl-it b{display:block}
 .xl-it small{display:block;color:var(--mut);font-size:12.5px}
 .xl-it .ic{width:40px;height:40px;border-radius:10px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:18px}
+.xl-it .ic.th{width:84px;height:56px;position:relative;overflow:hidden;padding:0;border:0;cursor:pointer;color:inherit}
+.xl-it .ic.th img,.xl-it .ic.th video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.xl-it .ic.th i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:rgba(11,13,18,.62);color:#fff;font-style:normal;font-size:12px;display:grid;place-items:center;pointer-events:none}
+.xl-pv{margin:-2px 0 8px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;padding:8px;background:var(--bg)}
+.xl-pv .tr-vid{margin:0}
+.tr-ov #pQ{width:100%;box-sizing:border-box}
 .xl-it input[type=checkbox]{width:22px;height:22px;flex:none}
 .xl-tg{display:inline-block;background:var(--ice);color:var(--blu);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin:2px 4px 0 0}
 .xl-list{display:grid;gap:8px}
@@ -154,9 +160,12 @@ function draw(el) {
     if (t.id === 'xlNew') return editor(el, null);
     if (t.id === 'xlImp') return importDrive(el);
     if (t.id === 'trBase') return S.base && S.base().then(() => draw(el));
+    if (t.closest('.xl-pv')) return;
+    const xv = t.closest('[data-xv]'); if (xv && !ui.sel) { const e = EX.find(x => +x.id === +xv.dataset.xv); if (e) return togglePv(el, xv.closest('.xl-it'), e); }
     const it = t.closest('[data-ex]'); if (it) { if (ui.sel) { const cb = it.querySelector('[data-ck]'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); return; } return editor(el, EX.find(e => +e.id === +it.dataset.ex)); }
   };
   // trascina e rilascia: esercizi e categorie su una categoria
+  signAll(el);
   el.querySelectorAll('[data-ex]').forEach(x => { x.draggable = true; x.ondragstart = e => e.dataTransfer.setData('text/plain', 'ex:' + x.dataset.ex); });
   el.querySelectorAll('[data-dc]').forEach(x => {
     if (+x.dataset.dc) { x.draggable = true; x.ondragstart = e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', 'cat:' + x.dataset.dc); }; }
@@ -171,10 +180,28 @@ function draw(el) {
     };
   });
 }
+/* miniatura cliccabile: immagine di partenza del video (YouTube/Drive) o primo fotogramma del video caricato; il tocco apre l'anteprima senza scegliere l'esercizio */
+function thHtml(e) {
+  const im = thumb(e), vid = e.video_url || e.video_path || (e.videos || []).length;
+  if (im) return `<span class="ic th" data-xv="${e.id}" role="button" tabindex="0" aria-label="Guarda il video di ${esc(e.name)}" title="Guarda il video"><img src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">${vid ? '<i>▶</i>' : ''}</span>`;
+  if (e.video_path) return `<span class="ic th" data-xv="${e.id}" role="button" tabindex="0" aria-label="Guarda il video di ${esc(e.name)}" title="Guarda il video"><video muted playsinline preload="metadata" data-xsv="${esc(e.video_path)}"></video><i>▶</i></span>`;
+  return `<span class="ic">${vid ? '🎬' : '🏋️'}</span>`;
+}
+const SIG = {};
+async function signAll(el) {
+  const sb = S && S.sb; if (!sb) return;
+  el.querySelectorAll('[data-xsv],[data-vid^="media:"]').forEach(async v => { if (v.src) return; const p = v.dataset.xsv || v.dataset.vid.slice(6); try { if (!SIG[p]) { const { data } = await sb.storage.from('media').createSignedUrl(p, 21600); SIG[p] = data && data.signedUrl; } if (SIG[p]) v.src = SIG[p] + (v.dataset.xsv ? '#t=0.5' : ''); } catch (x) {} });
+}
+function togglePv(el, row, e) {
+  const nx = row.nextElementSibling; if (nx && nx.classList.contains('xl-pv')) { nx.remove(); return; }
+  el.querySelectorAll('.xl-pv').forEach(x => x.remove());
+  const d = document.createElement('div'); d.className = 'xl-pv'; d.innerHTML = media(e) || '<p class="note">Nessun video per questo esercizio.</p>';
+  row.after(d); signAll(d); const b = d.querySelector('[data-play]'); if (b) b.click();
+}
 function row(e) {
   const p = e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : '';
   const tags = [e.kind, e.muscle, e.pattern, e.level].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i);
-  return `<div class="xl-it" data-ex="${e.id}" role="button" tabindex="0">${ui.sel ? `<input type="checkbox" data-ck="${e.id}" ${ui.sel.has(+e.id) ? 'checked' : ''}>` : ''}<span class="ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(p || [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small><span>${tags.slice(0, 3).map(t => `<span class="xl-tg">${esc(t)}</span>`).join('')}${e.equipment ? `<span class="xl-tg" style="background:transparent;border:1px solid var(--line);color:var(--mut)">${esc(e.equipment)}</span>` : ''}${(e.links || []).length ? '<span class="xl-tg">🔗 ' + e.links.length + '</span>' : ''}${(e.alts || []).length ? '<span class="xl-tg">⇄ ' + e.alts.length + '</span>' : ''}</span></span></div>`;
+  return `<div class="xl-it" data-ex="${e.id}" role="button" tabindex="0">${ui.sel ? `<input type="checkbox" data-ck="${e.id}" ${ui.sel.has(+e.id) ? 'checked' : ''}>` : ''}${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(p || [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small><span>${tags.slice(0, 3).map(t => `<span class="xl-tg">${esc(t)}</span>`).join('')}${e.equipment ? `<span class="xl-tg" style="background:transparent;border:1px solid var(--line);color:var(--mut)">${esc(e.equipment)}</span>` : ''}${(e.links || []).length ? '<span class="xl-tg">🔗 ' + e.links.length + '</span>' : ''}${(e.alts || []).length ? '<span class="xl-tg">⇄ ' + e.alts.length + '</span>' : ''}</span></span></div>`;
 }
 
 /* ---------- categorie ---------- */
@@ -322,7 +349,7 @@ async function pick(ctx) {
       const EX = S.getEX(), L = filter(EX), F = facets(EX);
       o.querySelector('#pF').innerHTML = `<select data-pc><option value="">Categoria: tutte</option>${catOpts(ui.cat)}</select>` + FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('') + `<button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button>`;
       o.querySelector('#pC').textContent = L.length + ' esercizi' + (added ? ' · ' + added + ' aggiunti alla scheda' : '');
-      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<button type="button" class="xl-it" data-pk="${e.id}"><span class="ic">${e.video_url || e.video_path ? '🎬' : '🏋️'}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">${ctx.single ? 'Scegli' : '+ Aggiungi'}</span></button>`).join('') || '<p class="note">Nessun esercizio.</p>';
+      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<div class="xl-it" data-pk="${e.id}" role="button" tabindex="0">${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">${ctx.single ? 'Scegli' : '+ Aggiungi'}</span></div>`).join('') || '<p class="note">Nessun esercizio.</p>'; signAll(o.querySelector('#pL'));
     };
     paint();
     o.querySelector('#pQ').oninput = ev => { ui.q = ev.target.value; paint(); };
@@ -330,6 +357,8 @@ async function pick(ctx) {
     o.onclick = ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) { o.remove(); return res(null); }
       const tg = ev.target.closest('[data-tg]'); if (tg) { ui.f[tg.dataset.tg] = !ui.f[tg.dataset.tg]; return paint(); }
+      if (ev.target.closest('.xl-pv')) return;
+      const xv = ev.target.closest('[data-xv]'); if (xv) { const e = S.getEX().find(x => +x.id === +xv.dataset.xv); return e && togglePv(o, xv.closest('.xl-it'), e); }
       const p = ev.target.closest('[data-pk]'); if (p && ctx.single) { o.remove(); ctx.onPick && ctx.onPick(+p.dataset.pk); return res(+p.dataset.pk); } if (p) { added++; ctx.onPick && ctx.onPick(+p.dataset.pk); p.querySelector('.chip').textContent = '✓ Aggiunto'; o.querySelector('#pC').textContent = o.querySelector('#pC').textContent.replace(/ · .*$/, '') + ' · ' + added + ' aggiunti alla scheda'; }
     };
     setTimeout(() => o.querySelector('#pQ').focus(), 50);
@@ -368,5 +397,5 @@ function thumb(e) {
   const l = (e.links || []).find(l => l && l.image); return l ? l.image : '';
 }
 
-window.EXLIB = { mount, pick, media, linkCard, loadCats, preview, thumb };
+window.EXLIB = { mount, pick, media, linkCard, loadCats, preview, thumb, thHtml, signAll };
 })();

@@ -820,7 +820,7 @@
   async function assignWk(sel, done) {
     const { sb, me } = dc(), CP = window.COACHPRO; const r = await sb.from('workout_templates').select('*').eq('pro_id', me.id).order('folder').order('name');
     if (r.error) return toast('Modelli non disponibili: ' + r.error.message);
-    const t = await pickTpl('Assegna un programma o un workout', r.data || [], x => { const d = x.data || {}; return x.kind === 'program' ? `Programma · ${(d.workouts || []).length} workout${d.weeks > 1 ? ' · ' + d.weeks + ' settimane' : ''}` : `Workout · ${(d.items || []).length} esercizi`; });
+    const t = await pickTpl('Assegna un programma o un workout', (r.data || []).filter(x => !(x.data && x.data.cyc)), x => { const d = x.data || {}; return x.kind === 'program' ? `Programma · ${(d.workouts || []).length} workout${d.weeks > 1 ? ' · ' + d.weeks + ' settimane' : ''}` : `Workout · ${(d.items || []).length} esercizi`; });
     if (!t || !window.WTPL || !WTPL.assign || !CP) return; try { await CP.load(); } catch (e) {}
     WTPL.assign(t, { sendMsg: CP.sendMsg, pickClients: (ti, ok, o) => CP.pickClients(ti, async (ids, chat) => { await ok(ids, chat); done && done(ids); }, Object.assign({ sel: sel ? [sel] : [] }, o)) });
   }
