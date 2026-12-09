@@ -12,6 +12,8 @@
 .cpSh .bx a .ch-badge{margin-left:auto;background:#e53935}
 .nbKeep{font-size:12px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:30px}
 .nbKeep:hover{background:var(--ice)}
+[data-k].nbOff .ch-badge{display:none!important}
+[data-k="notifiche"] .ch-badge{background:var(--blu,#1a73e8)!important;color:#fff;box-shadow:0 0 0 1.5px #fff}
 </style>`);
 
   /* ---------- memoria visto ---------- */
@@ -55,14 +57,17 @@
         if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); } b.textContent = n;
       });
     },
-    // numero letto dalla barra laterale (sempre presente, anche quando la voce è nascosta in un gruppo)
-    count(k) {
+    // sezioni che il coach ha tolto dal numero rosso (Notifiche > Numero rosso); di base contano tutte
+    off: k => { const b = ((((dc().prof || {}).prefs || {}).notify || {}).badge || {}).sections || {}; return b[k] === false; },
+    // numero letto dalla barra laterale (sempre presente, anche quando la voce è nascosta in un gruppo); raw = anche se escluso
+    count(k, raw) {
+      if (!raw && NB.off(k)) return 0;
       const side = document.getElementById('side'); const a = side && side.querySelector(`a[data-k="${k}"]`); if (!a || a.hidden) return 0;
       return [...a.querySelectorAll('.ch-badge')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
     },
     total() {
       const side = document.getElementById('side'); if (!side) return 0; const seen = new Set();
-      return [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k)) return s; seen.add(k); return s + NB.count(k); }, 0);
+      return [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return s + NB.count(k); }, 0);
     }
   };
 
@@ -71,7 +76,9 @@
   NB.resync = () => { last = -1; tick(); };
   function tick() { clearTimeout(tT); tT = setTimeout(sync, 400); }
   function sync() {
+    document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
     const n = NB.total();
+    NB.set('notifiche', n);
     dispatchEvent(new CustomEvent('dc-nb', { detail: { total: n } }));
     if (n === last) return; last = n;
     try { if (navigator.setAppBadge) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}

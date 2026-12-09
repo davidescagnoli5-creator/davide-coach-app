@@ -64,6 +64,14 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 .cpSlots button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
 :is([id^="cp-"],#caCB,#cpCliP,.pshO,.caF) :is(input:not([type=checkbox]):not([type=file]):not([type=radio]):not([type=range]),select){border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg);font-size:16px;min-height:44px;width:100%;box-sizing:border-box}
 .cpRow :is(input,select){width:auto;flex:1 1 160px}
+.sgC{display:block}.sgH{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sgL{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.sgL .sgT{flex:0 0 150px;display:flex;gap:4px;align-items:center}.sgL .sgT .cpTag{margin:0}.sgL .g{flex:1 1 220px;min-width:0}@media(max-width:600px){.sgL .sgT{flex-basis:100%}}.sgL .g small{display:block;color:var(--mut);font-size:13px}.sgL .sgIt{font-size:12px!important}.sgL .ac{display:flex;gap:6px;flex-wrap:wrap}.sgL .ac button{font-size:13px;padding:6px 10px}
+.sgKs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.sgKs .chip.on{background:var(--blu);color:#fff;border-color:var(--blu)}.sgKs .chip b{margin-left:4px}
+.sgBar .caSeg{margin:0}.sgCH{font-size:17px;margin:16px 0 4px}
+.sgFs{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}.sgFs legend{font-weight:800;padding:0 6px}
+.sgK{display:grid;grid-template-columns:minmax(200px,1.4fr) minmax(150px,1fr) minmax(200px,1.2fr);gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}.sgK:last-child{border-bottom:0}
+.sgOn{display:flex;gap:8px;align-items:center;font-weight:600}.sgD{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut)}.sgD input{width:76px!important;min-height:38px!important}
+@media(max-width:700px){.sgK{grid-template-columns:1fr}}
 .cpZoom{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.85);display:grid;place-items:center;padding:16px}.cpZoom img{max-width:100%;max-height:100%;border-radius:12px}
 </style>`);
 
@@ -71,6 +79,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const SVG = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   const ST = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
   const NEW = {
+    notifiche: ['Notifiche', SVG(`<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9" ${ST}/><path d="M10.3 21a1.94 1.94 0 003.4 0" ${ST}/>`)],
     segnali: ['Segnali', SVG(`<path d="M12 3l9 16H3z" ${ST}/><path d="M12 10v4M12 17h.01" ${ST}/>`)],
     agenda: ['Agenda', SVG(`<rect x="3" y="5" width="18" height="16" rx="2" ${ST}/><path d="M3 10h18M8 3v4M16 3v4" ${ST}/>`)],
     esecuzioni: ['Esecuzioni', SVG(`<path d="M4 12h3l2-5 4 10 2-5h5" ${ST}/>`)],
@@ -97,7 +106,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- barra laterale a gruppi ---------------- */
   const GROUPS = [
-    ['Oggi', ['dashboard', 'segnali', 'agenda']],
+    ['Oggi', ['dashboard', 'notifiche', 'segnali', 'agenda']],
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
@@ -109,7 +118,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   let sigCount = 0;
   const grpOf = k => GROUPS.findIndex(g => g[1].includes(k));
   /* numero del gruppo = somma dei numeri delle sue voci (Segnali, Agenda, Messaggi, ...), così si vede da dove arrivano */
-  const grpN = gi => window.NB ? GROUPS[gi][1].reduce((s, k) => s + NB.count(k), 0) : 0;
+  /* Notifiche mostra il totale di tutte le sezioni: non entra nella somma del gruppo, altrimenti conterebbe due volte */
+  const grpN = gi => window.NB ? GROUPS[gi][1].reduce((s, k) => s + (k === 'notifiche' ? 0 : NB.count(k)), 0) : 0;
   function groupCounts() {
     const put = (el, n) => { if (!el) return; let b = el.querySelector(':scope > .n'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'n'; const i = el.querySelector(':scope > i'); i ? el.insertBefore(b, i) : el.appendChild(b); } if (b.textContent !== String(n)) b.textContent = n; };
     document.querySelectorAll('nav.side .cpGH[data-g]').forEach(h => put(h, grpN(+h.dataset.g)));
@@ -121,18 +131,21 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* Segnali critici e richieste in Agenda: contano solo quelli non ancora visti; spariscono quando apri la sezione */
   const monK = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
   const sigKey = s => `sig:${s.c.id}:${s.k}:${s.since || monK()}`;
+  /* Quali segnali fanno il numero rosso: lo sceglie il coach in Notifiche > Numero rosso (di base tutti) */
+  const nbPrefs = () => (((dc().prof || {}).prefs || {}).notify || {}).badge || {};
+  const sigBadge = () => { const b = nbPrefs(), cats = b.sigCats || {}, kinds = b.sigKinds || {}, min = +b.sigSev || 1; return signals().filter(s => s.sev >= min && cats[s.cat] !== false && kinds[s.k] !== false); };
   const apKey = a => 'ap:' + a.id;
   const reqs = () => D ? D.appts.filter(a => a.status === 'requested' && new Date(a.starts_at) > Date.now()) : [];
   function nbCoach() {
     if (!window.NB) return; if (!isPro() || !D) { NB.set('segnali', 0); NB.set('agenda', 0); return; }
-    const S3 = signals().filter(s => s.sev === 3);
+    const S3 = sigBadge();
     sigCount = S3.length;
     NB.set('segnali', S3.filter(s => !NB.seen(sigKey(s))).length);
     NB.set('agenda', reqs().filter(a => !NB.seen(apKey(a))).length);
   }
   function seeHere(k) {
     if (!window.NB || !D || location.hash !== '#' + k || document.hidden) return;
-    if (k === 'segnali') NB.see(signals().filter(s => s.sev === 3).map(sigKey), 'segnali');
+    if (k === 'segnali') NB.see(signals().map(sigKey), 'segnali');
     if (k === 'agenda') NB.see(reqs().map(apKey), 'agenda');
     nbCoach();
   }
@@ -226,7 +239,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (D && !force) return D; if (Dload) return Dload;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 45 * DAY));
     Dload = (async () => {
-      const [cl, cc, tasks, events, goals, photos, ss, appts, logs, msg, diary, wk, csubs, health, forms, fasg, groups, members, hours] = await Promise.all([
+      const [cl, cc, tasks, events, goals, photos, ss, appts, logs, msg, diary, wk, csubs, health, forms, fasg, groups, members, hours, mp, sp, wi, fdone] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at,info').eq('pro_id', me.id).order('name')),
         q(sb.from('coach_clients').select('*').eq('pro_id', me.id)),
         q(sb.from('client_tasks').select('*').eq('pro_id', me.id).order('created_at', { ascending: false })),
@@ -236,7 +249,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         q(sb.from('signal_state').select('*').eq('pro_id', me.id)),
         q(sb.from('appointments').select('*').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 60 * DAY).toISOString()).order('starts_at')),
         q(sb.from('workout_logs').select('id,client_id,workout_id,name,data,feeling,note,done_at,seen_at').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(500)),
-        q(sb.from('messages').select('client_id,sender,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1500)),
+        q(sb.from('messages').select('id,client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1500)),
         q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
         q(sb.from('workouts').select('id,client_id,name,archived,weeks,start_date,items').eq('pro_id', me.id)),
         q(sb.from('client_subs').select('*').eq('pro_id', me.id)),
@@ -245,9 +258,14 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         q(sb.from('form_assign').select('id,client_id,title,status,due_date,created_at').eq('pro_id', me.id).eq('status', 'todo')),
         q(sb.from('client_groups').select('id,name,parent_id').eq('pro_id', me.id).order('name')),
         q(sb.from('group_members').select('group_id,client_id')),
-        q(sb.from('pro_hours').select('*').eq('pro_id', me.id).maybeSingle())
+        q(sb.from('pro_hours').select('*').eq('pro_id', me.id).maybeSingle()),
+        // per i segnali: date dei piani (senza i pasti), pesate, questionari compilati da leggere
+        q(sb.from('meal_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks,weeks:plan->>weeks').eq('pro_id', me.id)),
+        q(sb.from('supp_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks').eq('pro_id', me.id)),
+        q(sb.from('weigh_ins').select('client_id,day,kg').gte('day', iso(new Date(Date.now() - 90 * DAY))).order('day', { ascending: false }).limit(2000)),
+        q(sb.from('form_assign').select('id,client_id,title,kind,done_at,seen_at').eq('pro_id', me.id).eq('status', 'done').is('seen_at', null).order('done_at', { ascending: false }).limit(200))
       ]);
-      D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], wk: wk || [], csubs: csubs || [], health: health || [], forms: forms || [], fasg: fasg || [], groups: groups || [], members: members || [], hours };
+      D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], wk: wk || [], csubs: csubs || [], health: health || [], forms: forms || [], fasg: fasg || [], groups: groups || [], members: members || [], hours, mp: mp || null, sp: sp || null, wi: wi || [], fdone: fdone || [] };
       if (!cl && D) { Dload = null; return D; } // rete assente: restano i dati che ci sono
       Dload = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('cp:' + me.id, D); nbCoach(); groupNav(); return D;
     })();
@@ -258,62 +276,82 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const sendMsg = async (cid, body) => { const { sb, me, prof } = dc(); return q(sb.from('messages').insert(isPro() ? { client_id: cid, pro_id: me.id, sender: me.id, body } : { client_id: me.id, pro_id: prof.pro_id, sender: me.id, body })); };
 
   /* ---------------- segnali ---------------- */
-  const SIG = { sparito: 'Cliente sparito', mai: 'Cliente mai partito', chat: 'Non risponde in chat', aderenza: 'Aderenza in calo', dolori: 'Dolori in allenamento', programma: 'Programma in scadenza', abbonamento: 'Abbonamento in scadenza', sonno: 'Sonno peggiorato', passi: 'Passi in calo', questionario: 'Questionario in ritardo' };
+  const SGN = () => window.SIGNALS;
+  const SIG = new Proxy({}, { get: (o, k) => ((SGN() && SGN().KINDS[k]) || {}).label || String(k) });
   const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
   const hv = (d, keys) => { for (const k of keys) { const v = d && (d[k] ?? (d.summary && d.summary[k])); const n = num(v); if (n != null) return n; } return null; };
-  function signals() {
-    if (!D) return []; const out = []; const now = Date.now(); const today = iso(new Date());
-    D.cl.forEach(c => {
-      if (meta(c.id).active === false) return;
-      const L = D.logs.filter(l => l.client_id === c.id), M = D.msg.filter(m => m.client_id === c.id);
-      const di = D.diary.filter(d => d.client_id === c.id).map(d => d.day).sort().pop();
-      const mine = M.filter(m => m.sender === c.id)[0];
-      const last = Math.max(L[0] ? +new Date(L[0].done_at) : 0, di ? +new Date(di) : 0, mine ? +new Date(mine.created_at) : 0);
-      const add = (k, sev, txt, since) => out.push({ c, k, sev, txt, since: since || 0 });
-      const age = (now - new Date(c.created_at)) / DAY;
-      if (!last && age > 5) add('mai', 3, `Iscritto ${ago(c.created_at)}: nessun allenamento, diario o messaggio`);
-      else if (last) { const d = (now - last) / DAY; if (d >= 7) add('sparito', d >= 14 ? 3 : 2, `Nessuna attività da ${Math.floor(d)} giorni`, last); }
-      if (M[0] && M[0].sender !== c.id) { const d = (now - new Date(M[0].created_at)) / DAY; if (d >= 3) add('chat', d >= 7 ? 3 : 2, `Il tuo ultimo messaggio è di ${Math.floor(d)} giorni fa, senza risposta`, +new Date(M[0].created_at)); }
-      const hasWk = D.wk.some(x => x.client_id === c.id && !x.archived);
-      const l14 = L.filter(l => now - new Date(l.done_at) < 14 * DAY).length;
-      if (hasWk && last && (now - last) / DAY < 7 && l14 < 2 && age > 14) add('aderenza', 2, `${l14} allenamenti negli ultimi 14 giorni`);
-      const pain = L.filter(l => now - new Date(l.done_at) < 14 * DAY && (/dolor|male |fastidi|infiamm|tendin|contrattur|strapp/i.test([l.note, ...(l.data || []).map(x => x.note)].join(' ')) || (l.feeling && l.feeling <= 1)));
-      if (pain.length) add('dolori', 3, `${pain.length === 1 ? 'Segnalato' : pain.length + ' volte'} in «${pain[0].name || 'allenamento'}» ${ago(pain[0].done_at)}`, +new Date(pain[0].done_at));
-      D.wk.filter(x => x.client_id === c.id && !x.archived && x.start_date && x.weeks > 0).forEach(x => {
-        const end = new Date(x.start_date).getTime() + x.weeks * 7 * DAY, d = (end - now) / DAY;
-        if (d <= 7 && d >= -7) add('programma', d < 0 ? 3 : 2, `«${x.name}» ${d < 0 ? 'finito ' + ago(end) : 'finisce il ' + fmtD(end)}`, end);
-      });
-      D.csubs.filter(s => s.client_id === c.id && s.status === 'active' && s.end_date).forEach(s => {
-        const d = (new Date(s.end_date) - now) / DAY; if (d <= 10) add('abbonamento', d < 0 ? 3 : 2, `«${s.name}» ${d < 0 ? 'scaduto il ' : 'scade il '}${fmtD(s.end_date)}`, +new Date(s.end_date));
-      });
-      const H = D.health.filter(h => h.client_id === c.id).sort((a, b) => a.day < b.day ? 1 : -1);
-      if (H.length >= 10) {
-        const avg = (arr, keys) => { const v = arr.map(h => hv(h.data, keys)).filter(x => x != null && x > 0); return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-        const SK = ['sleep_min', 'sleep', 'sleep_h', 'sonno', 'sleepMinutes', 'total_sleep'], PK = ['steps', 'passi', 'step_count'];
-        const s1 = avg(H.slice(0, 7), SK), s0 = avg(H.slice(7, 21), SK), p1 = avg(H.slice(0, 7), PK), p0 = avg(H.slice(7, 21), PK);
-        if (s1 && s0 && s1 < s0 * .9) add('sonno', s1 < s0 * .8 ? 3 : 2, `Ultima settimana ${Math.round((1 - s1 / s0) * 100)}% in meno rispetto alle due precedenti`);
-        if (p1 && p0 && p1 < p0 * .75) add('passi', 2, `Media ${Math.round(p1).toLocaleString('it-IT')} passi, prima ${Math.round(p0).toLocaleString('it-IT')}`);
-      }
-      const late = D.fasg.filter(f => f.client_id === c.id && f.due_date && f.due_date < today);
-      if (late.length) add('questionario', 1, `«${late[0].title}» da compilare entro il ${fmtD(late[0].due_date)}`);
-    });
-    return out.filter(s => { const st = D.ss.find(x => x.client_id === s.c.id && x.kind === s.k); if (!st) return true; if (st.status === 'ignored') return false; if (st.until && new Date(st.until) < now) return true; return st.status === 'done' && s.since > +new Date(st.updated_at); })
-      .sort((a, b) => b.sev - a.sev || a.c.name.localeCompare(b.c.name));
-  }
-  let sigF = 'all';
+  /* Calcolo in web/signals.js (uguale a quello degli avvisi fuori dall'app). Le scelte del coach sono in prefs.sigCfg. */
+  function signals() { return D && SGN() ? SGN().compute(D, (dc().prof || {}).prefs || {}) : []; }
+  const savePrefs = async patch => {
+    const d = dc(); if (!d.sb || !d.me || !d.prof) return false;
+    const prefs = Object.assign({}, d.prof.prefs || {}, patch); d.prof.prefs = prefs;
+    const r = await d.sb.from('profiles').update({ prefs }).eq('id', d.me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; } return true;
+  };
+  let sigF = 'all', sigCat = 'all', sigKind = 'all', sigView = localStorage.getItem('cpSigV') || 'cliente', sigCfgOpen = false;
+  const sigFiltered = () => signals().filter(s => (sigF === 'all' || String(s.sev) === sigF) && (sigCat === 'all' || s.cat === sigCat) && (sigKind === 'all' || s.k === sigKind));
+  const sigLine = (s, isNew, withName) => `<div class="sgL"><span class="sgT"><span class="cpSev c${s.sev}">${SGN().SEVL[s.sev]}</span>${isNew(s) ? '<span class="cpTag">nuovo</span>' : ''}</span>
+      <div class="g">${withName ? `<b>${esc(s.c.name)}</b> · ` : ''}<b>${esc(SIG[s.k])}</b><small>${esc(s.txt)}</small>${s.items.length ? `<small class="sgIt">${s.items.map(esc).join(' · ')}</small>` : ''}</div>
+      <div class="ac">${withName ? `<button class="btn" data-a="open:${s.c.id}">Scheda</button><button class="btn ghost" data-a="chat:${s.c.id}" title="Scrivi a ${esc(s.c.name)}">Scrivi</button>` : ''}<button class="chip" data-a="sig:${s.c.id}:${s.k}:done">Risolto</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:snoozed">Rimanda</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:ignored" title="Questo segnale per questo cliente non compare più">Non mi interessa</button>${isNew(s) ? `<button class="nbKeep" data-keep="${esc(sigKey(s))}" data-ks="segnali" title="Il numero resta sulla voce Segnali finché non riapri la sezione">Tieni come nuovo</button>` : ''}</div></div>`;
   async function drawSegnali(box) {
     await prime(box, () => drawSegnali(box)); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
-    const S = signals(), V = sigF === 'all' ? S : S.filter(s => String(s.sev) === sigF);
-    const SEV = { 3: 'Critico', 2: 'Medio', 1: 'Basso' };
-    const isNew = s => s.sev === 3 && window.NB && !NB.seen(sigKey(s));
-    box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, abbonamenti e dati dei wearable. Si aggiornano da soli.</p>
-      <div class="caSeg">${[['all', 'Tutti ' + S.length], ['3', 'Critici ' + S.filter(s => s.sev === 3).length], ['2', 'Medi ' + S.filter(s => s.sev === 2).length], ['1', 'Bassi ' + S.filter(s => s.sev === 1).length]].map(t => `<button type="button" data-sf="${t[0]}" class="${sigF === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
-      ${V.length ? `<div class="cpRow"><button class="btn ghost" data-a="sig-snoozeall">Rimanda tutti di 7 giorni</button></div>` : ''}
-      <div class="cpL">${V.map(s => `<div class="cpI"><span class="av">${esc(ini(s.c.name))}</span><div class="g"><b>${esc(s.c.name)}</b> <span class="cpSev c${s.sev}">${SEV[s.sev]}</span>${isNew(s) ? ' <span class="cpTag">nuovo</span>' : ''}<small><b>${SIG[s.k]}</b> · ${esc(s.txt)}</small></div>
-        <div class="ac"><button class="btn" data-a="open:${s.c.id}">Scheda</button><button class="btn ghost" data-a="chat:${s.c.id}">Scrivi</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:done">Risolto</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:snoozed">Rimanda</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:ignored">Non mi interessa</button>${s.sev === 3 ? `<button class="nbKeep" data-keep="${esc(sigKey(s))}" data-ks="segnali" title="Il numero resta sulla voce Segnali finché non riapri la sezione">Tieni come nuovo</button>` : ''}</div></div>`).join('') || '<p class="note">Nessun segnale. Tutti i clienti sono in carreggiata.</p>'}</div>
-      <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più. Il numero sulla voce Segnali conta i critici nuovi: si azzera quando apri questa pagina, tranne quelli che tieni come nuovi.</p>`;
+    if (!SGN()) { box.innerHTML = '<h1>Segnali</h1><p class="note">Carico…</p>'; return; }
+    const pk = sessionStorage.getItem('cpSigKind'); if (pk && SGN().KINDS[pk]) { sessionStorage.removeItem('cpSigKind'); sigKind = pk; sigCat = SGN().KINDS[pk].cat; sigF = 'all'; }
+    const All = signals(), V = sigFiltered(), G = SGN();
+    const bset = new Set(sigBadge().map(sigKey));
+    const isNew = s => window.NB && bset.has(sigKey(s)) && !NB.seen(sigKey(s));
+    const cnt = f => All.filter(f).length;
+    const kindsHere = G.ORDER.filter(k => sigCat === 'all' || G.KINDS[k].cat === sigCat).map(k => [k, cnt(s => s.k === k)]).filter(x => x[1]);
+    let list = '';
+    if (sigView === 'cliente') {
+      const by = new Map(); V.forEach(s => { if (!by.has(s.c.id)) by.set(s.c.id, []); by.get(s.c.id).push(s); });
+      list = [...by.values()].map(L => { const c = L[0].c; return `<div class="cpI sgC"><div class="sgH"><span class="av">${esc(ini(c.name))}</span><div class="g"><b>${esc(c.name)}</b><small>${L.length === 1 ? '1 segnale' : L.length + ' segnali'}</small></div><div class="ac"><button class="btn" data-a="open:${c.id}">Scheda</button><button class="btn ghost" data-a="chat:${c.id}" title="Scrivi a ${esc(c.name)}">Scrivi</button></div></div>${L.map(s => sigLine(s, isNew, false)).join('')}</div>`; }).join('');
+    } else {
+      list = G.CATS.filter(c => sigCat === 'all' || c[0] === sigCat).map(([ck, cl]) => {
+        const ks = G.ORDER.filter(k => G.KINDS[k].cat === ck).map(k => [k, V.filter(s => s.k === k)]).filter(x => x[1].length); if (!ks.length) return '';
+        return `<h2 class="sgCH">${esc(cl)}</h2>${ks.map(([k, L]) => `<div class="cpI sgC"><div class="sgH"><div class="g"><b>${esc(G.KINDS[k].label)}</b><small>${L.length === 1 ? '1 cliente' : L.length + ' clienti'}</small></div></div>${L.map(s => sigLine(s, isNew, true)).join('')}</div>`).join('')}`;
+      }).join('');
+    }
+    box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, piani, abbonamenti, pesate e dati dei wearable. Scegli tu quali segnali vedere, per quali clienti e con quale soglia.</p>
+      <div class="caSeg sgCats">${[['all', 'Tutti', All.length], ...G.CATS.map(c => [c[0], c[3], cnt(s => s.cat === c[0])])].map(t => `<button type="button" data-sc="${t[0]}" class="${sigCat === t[0] ? 'on' : ''}">${esc(t[1])} ${t[2]}</button>`).join('')}</div>
+      ${kindsHere.length > 1 ? `<div class="sgKs">${[['all', 'Tutte le sottocategorie', kindsHere.reduce((a, x) => a + x[1], 0)], ...kindsHere.map(([k, n]) => [k, G.KINDS[k].label, n])].map(t => `<button type="button" class="chip${sigKind === t[0] ? ' on' : ''}" data-sk="${t[0]}">${esc(t[1])} <b>${t[2]}</b></button>`).join('')}</div>` : ''}
+      <div class="cpRow sgBar"><div class="caSeg">${[['all', 'Ogni gravità'], ['3', 'Critici ' + cnt(s => s.sev === 3)], ['2', 'Medi ' + cnt(s => s.sev === 2)], ['1', 'Bassi ' + cnt(s => s.sev === 1)]].map(t => `<button type="button" data-sf="${t[0]}" class="${sigF === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+        <div class="caSeg">${[['cliente', 'Per cliente'], ['tipo', 'Per tipo']].map(t => `<button type="button" data-sv="${t[0]}" class="${sigView === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+        <span style="flex:1"></span><button class="btn ghost" data-a="sig-cfg">${sigCfgOpen ? 'Chiudi personalizzazione' : 'Personalizza segnali'}</button>${V.length ? '<button class="btn ghost" data-a="sig-snoozeall">Rimanda questi di 7 giorni</button>' : ''}</div>
+      ${sigCfgOpen ? sigCfgHtml() : ''}
+      <div class="cpL">${list || '<p class="note">Nessun segnale con questi filtri. Tutti i clienti sono in carreggiata.</p>'}</div>
+      <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più. Se un programma è diviso in più schede trovi una riga sola, con le schede elencate sotto. Il numero sulla voce Segnali conta i segnali nuovi che hai scelto in Notifiche &gt; Numero rosso e si azzera quando apri questa pagina, tranne quelli che tieni come nuovi.</p>`;
     seeHere('segnali');
   }
+  /* pannello Personalizza: sottocategorie accese, gravità, soglie, clienti tenuti d'occhio */
+  function sigCfgHtml() {
+    const G = SGN(), c = G.cfgOf((dc().prof || {}).prefs || {});
+    const cli = D.cl.filter(x => meta(x.id).active !== false);
+    const gl = D.groups || [];
+    return `<div class="cpBox sgCfg" id="sgCfg"><h3>Personalizza segnali</h3><p class="note">Spegni quello che non ti serve, cambia la gravità o la soglia in giorni. Le scelte valgono su tutti i tuoi dispositivi e per gli avvisi fuori dall'app.</p>
+      ${G.CATS.map(([ck, cl, cd]) => `<fieldset class="sgFs"><legend>${esc(cl)}</legend><small class="note">${esc(cd)}</small>${G.ORDER.filter(k => G.KINDS[k].cat === ck).map(k => { const K = G.KINDS[k]; return `<div class="sgK"><label class="sgOn"><input type="checkbox" data-cf="on" data-kk="${k}" ${c.off[k] ? '' : 'checked'}> ${esc(K.label)}</label>
+        <select data-cf="sev" data-kk="${k}" aria-label="Gravità di ${esc(K.label)}"><option value="">Gravità automatica</option>${[3, 2, 1].map(v => `<option value="${v}" ${+c.sev[k] === v ? 'selected' : ''}>Sempre ${G.SEVL[v].toLowerCase()}</option>`).join('')}</select>
+        ${K.days != null ? `<label class="sgD"><input type="number" min="0" max="120" data-cf="days" data-kk="${k}" value="${c.days[k] != null ? esc(c.days[k]) : K.days}" aria-label="Soglia in giorni"> ${esc(K.dlab)}</label>` : '<span class="note sgD">soglia automatica</span>'}</div>`; }).join('')}</fieldset>`).join('')}
+      <fieldset class="sgFs"><legend>Per quali clienti</legend>
+        <div class="cpRow">${[['all', 'Tutti i clienti attivi'], ['groups', 'Solo alcuni gruppi'], ['clients', 'Solo alcuni clienti']].map(([v, l]) => `<label class="chip"><input type="radio" name="sgScope" value="${v}" ${c.scope === v ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+        <div data-scope="groups" ${c.scope === 'groups' ? '' : 'hidden'}>${gl.length ? `<div class="cpChk">${gl.map(g => `<label><input type="checkbox" data-sg="${g.id}" ${c.groups.map(Number).includes(g.id) ? 'checked' : ''}> ${g.parent_id ? '↳ ' : ''}${esc(g.name)}</label>`).join('')}</div>` : '<p class="note">Non hai ancora gruppi di clienti.</p>'}</div>
+        <div data-scope="clients" ${c.scope === 'clients' ? '' : 'hidden'}><input type="search" placeholder="Cerca cliente" data-sgq><div class="cpChk">${cli.map(x => `<label data-n="${esc(x.name.toLowerCase())}"><input type="checkbox" data-scl="${x.id}" ${c.clients.includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('')}</div></div>
+        <details><summary>Escludi clienti da tutti i segnali (${c.excl.length})</summary><div class="cpChk">${cli.map(x => `<label><input type="checkbox" data-sex="${x.id}" ${c.excl.includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('')}</div></details>
+      </fieldset>
+      <div class="cpRow"><button class="btn" data-a="sig-cfg-save">Salva</button><button class="btn ghost" data-a="sig-cfg-reset">Torna alle scelte di base</button></div></div>`;
+  }
+  function readSigCfg() {
+    const b = $('sgCfg'); if (!b) return null; const c = { off: {}, sev: {}, days: {}, scope: 'all', groups: [], clients: [], excl: [] }; const G = SGN();
+    b.querySelectorAll('[data-cf="on"]').forEach(i => { if (!i.checked) c.off[i.dataset.kk] = true; });
+    b.querySelectorAll('[data-cf="sev"]').forEach(i => { if (i.value) c.sev[i.dataset.kk] = +i.value; });
+    b.querySelectorAll('[data-cf="days"]').forEach(i => { const v = parseInt(i.value, 10); if (isFinite(v) && v !== G.KINDS[i.dataset.kk].days) c.days[i.dataset.kk] = v; });
+    const sc = b.querySelector('[name="sgScope"]:checked'); c.scope = sc ? sc.value : 'all';
+    b.querySelectorAll('[data-sg]:checked').forEach(i => c.groups.push(+i.dataset.sg));
+    b.querySelectorAll('[data-scl]:checked').forEach(i => c.clients.push(i.dataset.scl));
+    b.querySelectorAll('[data-sex]:checked').forEach(i => c.excl.push(i.dataset.sex));
+    return c;
+  }
+  document.addEventListener('change', e => { const r = e.target.closest('#sgCfg [name="sgScope"]'); if (r) $('sgCfg').querySelectorAll('[data-scope]').forEach(d => d.hidden = d.dataset.scope !== r.value); });
+  document.addEventListener('input', e => { const s = e.target.closest('#sgCfg [data-sgq]'); if (s) { const v = s.value.trim().toLowerCase(); s.nextElementSibling.querySelectorAll('label').forEach(l => l.hidden = v && !l.dataset.n.includes(v)); } });
   async function setSig(cid, kind, status) {
     const { sb, me } = dc(); const until = status === 'ignored' ? null : new Date(Date.now() + 7 * DAY).toISOString();
     if (D) { const row = { pro_id: me.id, client_id: cid, kind, status, until }; const o = D.ss.find(x => x.client_id === cid && x.kind === kind); o ? Object.assign(o, row) : D.ss.push(row); }
@@ -695,6 +733,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (k === 'agenda') return drawAgenda(box);
     if (!isPro()) { box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
     if (!D && !box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>';
+    if (k === 'notifiche') { if (window.NOTIF) prime(box, () => NOTIF.draw(box)).then(() => NOTIF.draw(box)); return; }
     ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);
   }
   /* Dopo un tocco: la schermata si ridisegna subito con i dati già in memoria (con la modifica applicata),
@@ -739,6 +778,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const host = e.target.closest('[id^="cp-"],#caCl,#caDash,#cpCliP'); if (!host) return;
     const sl = e.target.closest('[data-slot]'); if (sl) { bookSel = +sl.dataset.slot; host.querySelectorAll('[data-slot]').forEach(x => x.classList.toggle('on', x === sl)); const bt = host.querySelector('[data-a="bk-send"]'); if (bt) bt.disabled = false; return; }
     const sf = e.target.closest('[data-sf]'); if (sf) { sigF = sf.dataset.sf; return drawSegnali(host); }
+    const sc = e.target.closest('[data-sc]'); if (sc) { sigCat = sc.dataset.sc; sigKind = 'all'; return drawSegnali(host); }
+    const sk = e.target.closest('[data-sk]'); if (sk) { sigKind = sk.dataset.sk; return drawSegnali(host); }
+    const sv = e.target.closest('[data-sv]'); if (sv) { sigView = sv.dataset.sv; try { localStorage.setItem('cpSigV', sigView); } catch (er) {} return drawSegnali(host); }
     const ef = e.target.closest('[data-ef]'); if (ef) { exF = ef.dataset.ef; return drawEsecuzioni(host); }
     const mt = e.target.closest('[data-mt]'); if (mt) { mTab = mt.dataset.mt; mEdit = null; return drawModelli(host); }
     const bt = e.target.closest('[data-a]'); if (!bt) return;
@@ -750,7 +792,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
       else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
       else if (a === 'sig') { const p = setSig(x, y, z2); toast(z2 === 'done' ? 'Segnato come risolto' : z2 === 'snoozed' ? 'Rimandato di 7 giorni' : 'Non lo vedrai più'); redraw(); await p; refresh(); }
-      else if (a === 'sig-snoozeall') { const S = signals().filter(s => sigF === 'all' || String(s.sev) === sigF); const P = S.map(s => setSig(s.c.id, s.k, 'snoozed')); toast('Rimandati di 7 giorni'); redraw(); await Promise.all(P); refresh(); }
+      else if (a === 'sig-cfg') { sigCfgOpen = !sigCfgOpen; drawSegnali(host); }
+      else if (a === 'sig-cfg-save' || a === 'sig-cfg-reset') { const c = a === 'sig-cfg-reset' ? {} : readSigCfg(); if (!c) return; if (await savePrefs({ sigCfg: c })) { toast(a === 'sig-cfg-reset' ? 'Segnali come all\'inizio' : 'Segnali salvati'); sigCfgOpen = a !== 'sig-cfg-save'; nbCoach(); drawSegnali(host); } }
+      else if (a === 'sig-snoozeall') { const S = sigFiltered(); const P = S.map(s => setSig(s.c.id, s.k, 'snoozed')); toast('Rimandati di 7 giorni'); redraw(); await Promise.all(P); refresh(); }
       else if (a === 'ex-seen') fast(D => { const l = D.logs.find(l => l.id === +x); if (l) l.seen_at = nowIso(); }, () => sb.from('workout_logs').update({ seen_at: nowIso() }).eq('id', +x));
       else if (a === 'ex-all') { const ids = D.logs.filter(l => !l.seen_at).map(l => l.id); fast(D => D.logs.forEach(l => { if (ids.includes(l.id)) l.seen_at = nowIso(); }), () => sb.from('workout_logs').update({ seen_at: nowIso() }).in('id', ids), 'Tutte segnate come lette'); }
       else if (a === 'm-from') fromClient(host);
@@ -804,7 +848,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   window.COACHPRO = {
     nav: groupNav, dash, clientTab, tabs: PTABS, load: how => how === 'cache' ? prime(null, () => {}, false).then(() => D) : load(true),
     meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
-    types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok)
+    types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok),
+    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });
   addEventListener('hashchange', () => { if (location.hash === '#progressi') clientProgress(); });
