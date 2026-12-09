@@ -32,7 +32,12 @@ function next(steps: Node[], pos: any[]): any[] | null { // passo successivo, ri
 async function cfg(k: string) { const { data } = await db.from('push_cfg').select('v').eq('k', k).maybeSingle(); return String(data?.v || ''); }
 async function aiText(system: string, user: string, maxTokens = 500): Promise<string> {
   const acc = Deno.env.get('CF_ACCOUNT_ID') || await cfg('cf_account_id'), tok = Deno.env.get('CF_AI_TOKEN') || await cfg('cf_ai_token');
-  if (!acc || !tok) throw new Error('AI non configurata');
+  if (!acc || !tok) { // senza chiavi qui: passa dall'AI dell'app su Vercel con la chiave condivisa (push_cfg flows_ai_key + flows_ai_url)
+    const key = await cfg('flows_ai_key'), url = await cfg('flows_ai_url') || 'https://app-salute-davide.vercel.app/api/coach';
+    if (!key) throw new Error('AI non configurata');
+    const r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(45000), headers: { 'content-type': 'application/json', 'x-flows-ai': key }, body: JSON.stringify({ system, user, maxTokens }) });
+    const j = await r.json().catch(() => ({})); const t = String(j?.text || '').trim(); if (!r.ok || !t) throw new Error('AI: ' + String(j?.error || r.status).slice(0, 120)); return t;
+  }
   const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/v1/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(40000), headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' },
     body: JSON.stringify({ model: Deno.env.get('CF_MODEL') || '@cf/google/gemma-4-26b-a4b-it', max_tokens: maxTokens, temperature: 0.6, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
   const j = await r.json().catch(() => ({}));
