@@ -1,4 +1,4 @@
--- Step 33: vetrina con collegamenti automatici.
+-- Step 35: vetrina con collegamenti automatici.
 -- 1) Recensioni Google: scheda Google scelta dal coach (place_id), collegamento al profilo Google Business
 --    (token solo lato server), recensioni copiate dal profilo e aggiornate ogni ora (funzione greviews).
 -- 2) Risultati dei clienti presi dai dati dell'app (peso, grasso, muscolo, foto progressi),

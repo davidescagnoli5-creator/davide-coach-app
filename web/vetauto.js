@@ -1,4 +1,4 @@
-/* Vetrina con collegamenti automatici (step 33).
+/* Vetrina con collegamenti automatici (step 35).
    Coach, dentro la sezione Vetrina:
    - Recensioni Google: trova la scheda Google dell'attività (media, totale e 5 recensioni scelte da Google, lette dal vivo)
      oppure collega il profilo Google Business (tutte le recensioni, aggiornate da sole ogni ora). Funzione Supabase "greviews".
