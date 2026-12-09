@@ -31,14 +31,14 @@
 .xb h2{margin:0 0 6px}.xb h3{margin:18px 0 8px;font-size:16px}.xb label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
 .xb input,.xb select,.xb textarea{width:100%;box-sizing:border-box}.xg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .xft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px;position:sticky;bottom:-20px;background:var(--bg);padding:10px 0}
-.xph{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.xph .pic{width:96px;height:96px;border-radius:50%;background:var(--blu) center/cover;color:#fff;display:grid;place-items:center;font-size:32px;font-weight:800;flex:none}
-.x3d{background:var(--ice);border-radius:14px;padding:12px;margin-top:12px}.x3d .st{font-size:13px;font-weight:600;color:var(--mut);margin-top:6px}.x3d .st.err{color:#c62828}.x3d .st.ok{color:#1b7f3a}
+.xph{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.xph .pic{width:96px;height:96px;border-radius:50%;background:var(--blu) center/cover;color:var(--tx-onacc,#fff);display:grid;place-items:center;font-size:32px;font-weight:800;flex:none}
+.x3d{background:var(--ice);border-radius:14px;padding:12px;margin-top:12px}.x3d .st{font-size:13px;font-weight:600;color:var(--mut);margin-top:6px}.x3d .st.err{color:var(--tx-err,#c62828)}.x3d .st.ok{color:var(--tx-ok,#1b7f3a)}
 .xl{display:grid;gap:8px}.xi{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer}
-.xi .grow{flex:1;min-width:0}.xi small{display:block;color:var(--mut);font-size:13px}.xi .ic{width:40px;height:40px;border-radius:50%;background:var(--blu) center/cover;color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
-.xtag{font-size:12px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--ice);color:var(--blu);white-space:nowrap}.xtag.ok{background:#e6f4ea;color:#1b7f3a}.xtag.new{background:var(--blu);color:#fff}
-.xseg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}.xseg button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:40px}.xseg button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
-.xq{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.xq .qt{font-weight:700}.xq .req{color:#c62828}
-.xopt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.xopt button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:40px}.xopt button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.xi .grow{flex:1;min-width:0}.xi small{display:block;color:var(--mut);font-size:13px}.xi .ic{width:40px;height:40px;border-radius:50%;background:var(--blu) center/cover;color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:800;flex:none}
+.xtag{font-size:12px;font-weight:800;border-radius:99px;padding:3px 9px;background:var(--ice);color:var(--blu);white-space:nowrap}.xtag.ok{background:#e6f4ea;color:var(--tx-ok,#1b7f3a)}.xtag.new{background:var(--blu);color:var(--tx-onacc,#fff)}
+.xseg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}.xseg button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:40px}.xseg button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+.xq{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.xq .qt{font-weight:700}.xq .req{color:var(--tx-err,#c62828)}
+.xopt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.xopt button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;color:inherit;min-height:40px}.xopt button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .xqe{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;display:grid;grid-template-columns:1fr 150px;gap:6px;align-items:center}.xqe .full{grid-column:1/-1}.xqe .row{display:flex;gap:6px;align-items:center;grid-column:1/-1;flex-wrap:wrap}
 .xans{white-space:pre-wrap;background:var(--ice2);border-radius:10px;padding:8px 10px;margin-top:6px}
 .xpost{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--bg);margin-bottom:12px}.xpost.unread{border-color:var(--blu);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu) 15%,transparent)}
@@ -354,7 +354,7 @@
   const badgeA = () => badge('anamnesi', isPro() ? A.asg.filter(x => x.status === 'done' && !x.seen_at).length : A.asg.filter(x => x.status !== 'done').length);
   const stTag = a => a.status === 'done' ? `<span class="xtag ${isPro() && !a.seen_at ? 'new' : 'ok'}">${isPro() && !a.seen_at ? 'Nuove risposte' : 'Completato'}</span>` : a.status === 'draft' ? '<span class="xtag">Iniziato</span>' : '<span class="xtag">Da compilare</span>';
   const clN = id => (A.clients.find(c => c.id === id) || {}).name || 'Cliente';
-  const needDb = () => A.err ? `<p class="note" style="color:#c62828">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
+  const needDb = () => A.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
   async function drawA() {
     const v = view(); if (!v) return; const { me } = dc();
     if (!me) { v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
@@ -420,7 +420,7 @@
             ${ct ? `<small class="note">${esc(ct)}.${cs.length ? ' Se non vale, la domanda non compare e non è richiesta.' : ''}</small>` : ''}</div>` : ''}
           <div class="row">${QX.answerable(x) ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-qr="${i}" ${x.req ? 'checked' : ''} style="width:auto"> Obbligatoria</label>` : ''}<span style="flex:1"></span><button type="button" class="chip" data-mv="${i}|-1" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" class="chip" data-mv="${i}|1" ${i < F.questions.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button><button type="button" class="chip" data-dup="${i}">Duplica</button><button type="button" class="chip" data-del="${i}">Elimina</button></div></div>`; }).join('')}
         <h3>Aggiungi una domanda</h3>${tiles()}
-        <div class="xft">${F.id ? '<button type="button" class="chip" id="fRm" style="color:#c62828">Elimina questionario</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-close>Annulla</button><button type="button" class="chip" id="fPv">Anteprima</button><button type="button" class="btn" id="fSv">Salva</button></div>`;
+        <div class="xft">${F.id ? '<button type="button" class="chip" id="fRm" style="color:var(--tx-err,#c62828)">Elimina questionario</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-close>Annulla</button><button type="button" class="chip" id="fPv">Anteprima</button><button type="button" class="btn" id="fSv">Salva</button></div>`;
       QX.hydrate(o); o.querySelector('.xb').scrollTop = sc; };
     const ij = v => String(v).split('|').map(Number);
     draw();
@@ -493,7 +493,7 @@
     const act = new Set(activeQs(a.questions, a.answers).map(x => x.id)); const AN = a.answers || {}; let n = 0;
     const o = overlay(`<h2>${esc(a.title)}</h2><p class="note">${esc(clN(a.client_id))} · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
       ${(a.questions || []).map(x => !QX.answerable(x) ? '' : `<div class="xq"><div class="qt">${++n}. ${QX.title(x)}</div>${QX.mediaHtml(QX.split(x.q).urls)}<div class="xans">${act.has(x.id) || !ansEmpty(AN[x.id]) ? ansTxt(x, AN[x.id], AN) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
-      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:#c62828">Ritira</button><span style="flex:1"></span>' : '<button type="button" class="chip" id="xUn" title="Torna tra i questionari da vedere, con il numero sulla voce">Segna da rivedere</button><span style="flex:1"></span>'}<button type="button" class="btn" data-close>Chiudi</button></div>`);
+      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:var(--tx-err,#c62828)">Ritira</button><span style="flex:1"></span>' : '<button type="button" class="chip" id="xUn" title="Torna tra i questionari da vedere, con il numero sulla voce">Segna da rivedere</button><span style="flex:1"></span>'}<button type="button" class="btn" data-close>Chiudi</button></div>`);
     QX.hydrate(o);
     const un = o.querySelector('#xUn'); if (un) un.onclick = async () => { o.remove(); const was = a.seen_at; a.seen_at = null; badgeA(); drawA(); toast('Segnato da rivedere'); const r = await dc().sb.from('form_assign').update({ seen_at: null }).eq('id', a.id); if (r.error) { a.seen_at = was; badgeA(); drawA(); toast('Non salvato: ' + r.error.message); } };
     const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { await dc().sb.from('form_assign').delete().eq('id', a.id); o.remove(); await loadA(); drawA(); };
@@ -554,14 +554,14 @@
     if (!isPro() && !prof.pro_id) { v.innerHTML = '<p class="sub">Collegati al tuo coach per vedere i suoi aggiornamenti.</p>'; return; }
     const seen = localStorage.getItem(seenKey()) || '';
     const gName = ids => !ids || !ids.length ? 'Tutti i clienti' : ids.map(id => (P.groups.find(g => g.id === id) || {}).name || 'gruppo').join(', ');
-    v.innerHTML = `${P.err ? `<p class="note" style="color:#c62828">Bacheca non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(P.err)}</p>` : ''}
+    v.innerHTML = `${P.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Bacheca non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(P.err)}</p>` : ''}
       ${isPro() ? `<div class="xpost"><h3>Nuovo aggiornamento</h3><input id="bT" placeholder="Titolo, es. Briefing di dicembre" style="margin-top:8px"><textarea id="bB" rows="5" placeholder="Scrivi il messaggio per i tuoi clienti" style="margin-top:8px"></textarea>
         <div class="xopt"><label class="chip" style="cursor:pointer;margin:0">📎 Allegati<input type="file" id="bF" multiple hidden></label><span class="note" id="bFn"></span></div>
         <label style="font-size:13px;font-weight:700;margin:10px 0 4px;display:block">Chi lo vede</label><div class="xopt" id="bG"><button type="button" data-all class="on">Tutti i clienti</button>${P.groups.map(g => `<button type="button" data-bg="${g.id}">${esc(g.name)}</button>`).join('')}</div>
         <div class="xopt" style="justify-content:space-between;align-items:center"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="bP" style="width:auto"> In evidenza</label><button type="button" class="btn" id="bGo">Pubblica</button></div></div>` : ''}
       ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(p.body)}</div>
         ${(p.files || []).length ? `<div class="xmed">${p.files.map(fileView).join('')}</div>` : ''}
-        ${!isPro() && p.created_at <= seen ? `<div class="xopt"><button type="button" data-unrb="${esc(p.created_at)}">Segna come non letto</button></div>` : ''}${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:#c62828">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
+        ${!isPro() && p.created_at <= seen ? `<div class="xopt"><button type="button" data-unrb="${esc(p.created_at)}">Segna come non letto</button></div>` : ''}${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:var(--tx-err,#c62828)">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
     hyd(v);
     let files = [];
     if (isPro()) {

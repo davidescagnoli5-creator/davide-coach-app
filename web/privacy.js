@@ -22,8 +22,8 @@
 .pvB label.pvC input{width:20px;height:20px;min-width:20px;margin-top:1px;accent-color:var(--blu)}
 .pvB label.pvC small{display:block;color:var(--mut);font-size:12.5px}
 .pvB .pvR{display:flex;gap:8px;flex-wrap:wrap}.pvB .pvR .btn{flex:1}
-.pvB .ghost{background:var(--ice);color:var(--ink)}.pvB .danger{background:var(--bg);color:#c62828;border:1.5px solid #f2c4c4}
-.pvB .req{color:#c62828;font-weight:700}.pvB hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.pvB .ghost{background:var(--ice);color:var(--ink)}.pvB .danger{background:var(--bg);color:var(--tx-err,#c62828);border:1.5px solid #f2c4c4}
+.pvB .req{color:var(--tx-err,#c62828);font-weight:700}.pvB hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .pvB .pvS{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:14px}.pvB .pvS small{color:var(--mut)}`;
   document.head.appendChild(st);
 

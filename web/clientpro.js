@@ -17,12 +17,12 @@
 #cpxProf .pxK small{display:block;font-size:12px;opacity:.7}
 #cpxProf .pxK b{font-size:19px;display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #cpxProf .pxK i{font-style:normal;font-size:12px;opacity:.75}
-#cpxProf .pxK i.up{color:#b4572c}#cpxProf .pxK i.dn{color:#1f7a54}
+#cpxProf .pxK i.up{color:var(--tx-warn,#b4572c)}#cpxProf .pxK i.dn{color:var(--tx-ok,#1f7a54)}
 #cpxProf .pxR{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
 #cpxProf .pxB{border:1px solid var(--line,#dde6ee);border-radius:14px;padding:12px 14px;background:var(--card,#fff)}
 #cpxProf .pxB h4{margin:0 0 6px;font-size:14px}
 #cpxProf .pxB p{margin:3px 0;font-size:14px}
-#cpxProf .pxW{border-color:#e2a33a;background:#fff8ea}
+#cpxProf .pxW{border-color:var(--tx-warn,#e2a33a);background:#fff8ea}
 #cpxProf .pxBar{display:flex;gap:4px;align-items:flex-end;height:38px;margin-top:6px}
 #cpxProf .pxBar span{flex:1;background:#7fb6e0;border-radius:4px 4px 0 0;min-height:3px}
 #cpxProf .pxBar span.z{background:var(--line,#dde6ee)}

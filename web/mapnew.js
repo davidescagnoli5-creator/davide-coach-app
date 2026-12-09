@@ -292,14 +292,14 @@
 .mnBr{display:flex;height:12px;border-radius:99px;overflow:hidden;gap:2px}.mnBr i{display:block;height:100%;background:var(--blu)}
 .mnBr i.man{background:var(--cry)}.mnBr i.ana,.mnBr i.test{background:var(--blk)}.mnBr i.base{background:#7cc3ff}
 .mnT{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mnT button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 14px;font-weight:700;cursor:pointer}
-.mnT button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.mnT button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .mnF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}.mnF label{font-size:13px;display:flex;flex-direction:column;gap:3px}
 .mnS{font-size:13px;color:var(--mut);margin:6px 0}.mnS b{color:var(--ink)}
 .mnP{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0;font-size:14px}.mnP small{color:var(--mut);display:block}
 .mnP .dots{display:flex;gap:4px;margin-top:4px}.mnP .dots span{font-size:11px;border-radius:99px;padding:1px 7px;background:var(--ice);color:var(--blu2)}.mnP .dots span.no{background:transparent;color:var(--mut);border:1px dashed var(--line)}
 .mnA{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
 .mnO textarea{width:100%;box-sizing:border-box;min-height:140px}.mnO input[type=text],.mnO input[type=url],.mnO input[type=password]{width:100%;box-sizing:border-box}
-.mnErr{color:#b3261e;font-size:14px;margin:8px 0}`;
+.mnErr{color:var(--tx-err,#b3261e);font-size:14px;margin:8px 0}`;
   document.head.appendChild(st);
 
   function ov(html) {

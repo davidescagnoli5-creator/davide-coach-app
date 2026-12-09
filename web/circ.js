@@ -28,7 +28,7 @@
 .crx .crT{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:20px;line-height:1.2}
 .crx .crT i{width:14px;height:14px;border-radius:50%;flex:none}
 .crx .crTag{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;margin:4px 4px 0 0;background:var(--ice,#e7f1fd);color:var(--blu2,#0b4fb0)}
-.crx .crTag.w{background:#fff1dc;color:#8a5200}.crx .crTag.r{background:#fde5e5;color:#9b1c1c}
+.crx .crTag.w{background:#fff1dc;color:var(--tx-warn,#8a5200)}.crx .crTag.r{background:#fde5e5;color:var(--tx-err,#9b1c1c)}
 .crx .crK{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .crx .crK div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
 .crx .crK small{display:block;font-size:12px;opacity:.75;line-height:1.3}.crx .crK b{font-size:17px;white-space:nowrap}
@@ -215,7 +215,7 @@
           ${kv('Allenamenti', T.best ? (T.bands.find(b => b.k === T.best) || {}).l.split(' (')[0] : '–', 'Fascia con la sensazione media migliore (almeno 3 sedute)')}
         </div>${T.total ? `<p class="note" style="margin:8px 0 0">${T.bands.filter(b => b.n).map(b => `${esc(b.l)}: ${b.n}${b.feel != null ? ' · ' + String(Math.round(b.feel * 10) / 10).replace('.', ',') + '/5' : ''}`).join(' · ')}</p>` : ''}</div>
       </div>
-      <div class="crChart"><div class="crRow" style="margin:0 6px 4px"><b style="flex:1">Notti, calendario e allenamenti</b>${[30, 60, 90, 180].map(d => `<button type="button" class="chip" data-crx="range:${d}" style="min-height:32px;padding:4px 12px;${o.range === d ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">${d} gg</button>`).join('')}</div>${chart(o, width)}</div>
+      <div class="crChart"><div class="crRow" style="margin:0 6px 4px"><b style="flex:1">Notti, calendario e allenamenti</b>${[30, 60, 90, 180].map(d => `<button type="button" class="chip" data-crx="range:${d}" style="min-height:32px;padding:4px 12px;${o.range === d ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">${d} gg</button>`).join('')}</div>${chart(o, width)}</div>
       <div class="crG" style="margin-top:12px">
         <div class="crB"><h4>Fonti dei dati</h4>${srcRows(o)}</div>
         <div class="crB"><h4>Suggerimenti per i piani</h4><p class="note" style="margin:0 0 4px">Nulla cambia finché non premi. Le modifiche ai piani restano nello storico versioni.</p>${sugHtml(o)}</div>

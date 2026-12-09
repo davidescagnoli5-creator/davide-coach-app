@@ -29,11 +29,11 @@
   async function draw(box, api) {
     box.innerHTML = '<p class="note">Carico i modelli…</p>';
     const err = await load();
-    if (T === null) { box.innerHTML = `<p class="note" style="color:#c62828">Modelli di allenamento non ancora attivi (manca l'aggiornamento del database step 17b). ${esc(err)}</p>`; return; }
+    if (T === null) { box.innerHTML = `<p class="note" style="color:var(--tx-err,#c62828)">Modelli di allenamento non ancora attivi (manca l'aggiornamento del database step 17b). ${esc(err)}</p>`; return; }
     let list = T.filter(t => kind === 'all' || t.kind === kind);
     if (qy.trim()) list = window.SMART ? SMART.filter(list, qy, t => [t.name, t.folder, t.level, ((t.data || {}).workouts || []).map(w => w.name).join(' '), itemsOf(t).map(i => EXN[i.ex] || '').join(' ')].join(' '), t => t.name) : list.filter(t => t.name.toLowerCase().includes(qy.toLowerCase()));
     const folders = [...new Set(list.map(t => t.folder || ''))];
-    box.innerHTML = `<style>.wtL{margin:4px 0 8px;padding-left:18px}.wtL li{margin:2px 0;font-size:14px}.wtL small{color:#5b6472}</style>
+    box.innerHTML = `<style>.wtL{margin:4px 0 8px;padding-left:18px}.wtL li{margin:2px 0;font-size:14px}.wtL small{color:var(--tx-mut,#5b6472)}</style>
       <div class="cpRow"><input id="wtQ" type="search" placeholder="Cerca un modello o un esercizio" value="${esc(qy)}" style="flex:1;min-width:200px">
         <select id="wtK" style="max-width:200px"><option value="all">Tutti</option><option value="program" ${kind === 'program' ? 'selected' : ''}>Programmi</option><option value="workout" ${kind === 'workout' ? 'selected' : ''}>Workout</option></select></div>
       <div class="cpRow"><button class="btn" data-w="from">+ Salva la scheda di un cliente come modello</button></div>

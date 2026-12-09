@@ -52,7 +52,7 @@
           <div class="cbS"><h3>🏋️ Allenamento</h3><div class="tr-row"><label style="flex:1 1 240px">Programma${tplSel(T.wk, 'wk.tpl', R.wk.tpl, 'Le schede attuali del cliente')}</label><label style="flex:1 1 240px">Progressione degli esercizi${progSel('exercise', 'wk.prog', R.wk.prog, 'Quella di ogni esercizio')}${mk('exercise', 'wk.prog')}</label></div></div>
           <label>Nota (solo per te)<input type="text" data-c="note" value="${esc(R.note || '')}" placeholder="es. per chi esce da un dimagrimento lungo"></label>
           <p class="note" id="cbD">${esc(describe(R, T))}</p>
-          <div class="tr-ft">${p ? '<button type="button" class="chip" id="cbDel" style="color:#c62828">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="cbS">Salva</button></div></div>`;
+          <div class="tr-ft">${p ? '<button type="button" class="chip" id="cbDel" style="color:var(--tx-err,#c62828)">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="cbS">Salva</button></div></div>`;
       };
       const set = (path, v) => { if (path === 'name') return C.name = v; if (path === 'note') return v ? R.note = v : delete R.note; if (path === 'weeks') return R.weeks = Math.max(1, Math.min(52, parseInt(v) || 8));
         if (path.startsWith('it:')) { const k = path.slice(3); if (v) R.supp.items[k] = v; else delete R.supp.items[k]; return; }

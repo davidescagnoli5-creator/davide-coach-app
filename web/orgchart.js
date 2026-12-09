@@ -21,7 +21,7 @@
 .orgTop select{max-width:280px}
 .orgV{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
 .orgV button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
-.orgV button.on{background:var(--blu);border-color:var(--blu);color:#fff}
+.orgV button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .orgStage{border:1px solid var(--line);border-radius:18px;background:var(--ice2);overflow:auto;max-height:76vh;padding:14px;box-shadow:0 3px 0 var(--line)}
 .orgStage svg{display:block;margin:0 auto}.orgStage svg text{font-family:inherit}
 .orgStage g[data-n]{cursor:default}.orgStage.ed g[data-n],.orgStage.ed [data-n]{cursor:pointer}

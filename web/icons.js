@@ -181,7 +181,7 @@ h1>svg.aicH{padding:.22em;border-radius:.4em}
 svg.aicR{width:22px;height:22px;flex:none;padding:9px;box-sizing:content-box;border-radius:12px;background:var(--bg,#fff);color:var(--blu,#1572E8);margin-right:10px;stroke-width:2;align-self:center}
 .hot>svg.aicK,.kpi>svg.aicK,button>svg.aicK{position:absolute;top:12px;right:12px;width:20px;height:20px;opacity:.85;margin:0}
 .hot:has(>svg.aicK),.kpi:has(>svg.aicK),button:has(>svg.aicK){position:relative}
-td>svg.aicA{width:18px;height:18px;padding:7px;border-radius:50%;background:var(--blu,#1572E8);color:#fff;vertical-align:middle;margin-right:10px;flex:none}
+td>svg.aicA{width:18px;height:18px;padding:7px;border-radius:50%;background:var(--blu,#1572E8);color:var(--tx-onacc,#fff);vertical-align:middle;margin-right:10px;flex:none}
 .tr-top{flex-wrap:wrap}.tr-top>.grow{min-width:min(220px,100%)}
 table.lkCards td:first-child:has(>svg.aicA){justify-content:flex-start;align-items:center}
 td>svg.aicA{min-width:18px;box-sizing:content-box}

@@ -44,7 +44,7 @@
   const css = document.createElement('style');
   css.textContent = `#dcBgL{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}#dcBgL img,.thFr img{position:absolute;max-width:none;max-height:none;user-select:none;-webkit-user-drag:none}
 .thI{display:grid;gap:10px}.thFr{position:relative;overflow:hidden;border-radius:14px;border:1px solid var(--line);background:var(--page,var(--bg));touch-action:none;cursor:grab;width:100%;max-height:300px;margin:0 auto}
-.thFr.drag{cursor:grabbing}.thFr .hint{position:absolute;left:8px;bottom:8px;font-size:12px;font-weight:600;background:rgba(11,13,18,.62);color:#fff;border-radius:8px;padding:3px 8px;pointer-events:none}
+.thFr.drag{cursor:grabbing}.thFr .hint{position:absolute;left:8px;bottom:8px;font-size:12px;font-weight:600;background:rgba(11,13,18,.62);color:var(--tx-onacc,#fff);border-radius:8px;padding:3px 8px;pointer-events:none}
 .thFr .mk{position:absolute;inset:14% 12% auto 30%;height:34%;border-radius:12px;background:var(--bg);box-shadow:0 6px 18px rgba(0,0,0,.18);pointer-events:none;opacity:.96}
 .thFr .mk.b{inset:auto 12% 12% 30%;height:28%}.thFr .mk.s{inset:0 auto 0 0;width:18%;height:auto;border-radius:0;background:var(--blk)}
 .thSl{display:grid;grid-template-columns:110px 1fr 52px;align-items:center;gap:8px;font-size:14px;font-weight:600}.thSl output{font-size:13px;color:var(--mut);text-align:right}

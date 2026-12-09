@@ -24,13 +24,13 @@
 .cvT{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line)}
 .cvT .ttl{font-weight:800;font-size:17px;flex:1;min-width:140px;text-transform:capitalize}
 .cvT button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:10px;padding:6px 11px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:38px}
-.cvT .seg{display:inline-flex;padding:0;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}.cvT .seg button{border:0;border-radius:0;min-height:36px}.cvT .seg button.on{background:var(--blu);color:#fff}
-.cvT .add{background:var(--blu);border-color:var(--blu);color:#fff}
+.cvT .seg{display:inline-flex;padding:0;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}.cvT .seg button{border:0;border-radius:0;min-height:36px}.cvT .seg button.on{background:var(--blu);color:var(--tx-onacc,#fff)}
+.cvT .add{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .cvM{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .cvM .hd{font-size:12px;font-weight:700;color:var(--mut);text-align:center;padding:6px 0;border-bottom:1px solid var(--line);text-transform:capitalize}
 .cvM .cvC{min-height:92px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px;cursor:pointer;min-width:0;overflow:hidden}
 .cvM .cvC:nth-child(7n){border-right:0}.cvM .cvC.out{background:color-mix(in srgb,var(--line) 30%,transparent)}.cvM .cvC.out .n{opacity:.45}
-.cvM .n{font-size:12.5px;font-weight:700;display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px}.cvM .cvC.cvTd .n{background:var(--blu);color:#fff}
+.cvM .n{font-size:12.5px;font-weight:700;display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px}.cvM .cvC.cvTd .n{background:var(--blu);color:var(--tx-onacc,#fff)}
 .cvChip{display:block;font-size:11.5px;line-height:1.25;border-radius:5px;padding:1px 5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border:0;width:100%;text-align:left;font-family:inherit}
 .cvChip.dot{background:none!important;color:inherit!important;padding-left:2px}.cvChip.dot i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:1px}
 .cvChip em{font-style:normal}.cvMore{font-size:11.5px;color:var(--mut);font-weight:700;margin-top:2px}
@@ -51,8 +51,8 @@
 .cvF h2{margin:0;font-size:19px}.cvF label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mut)}
 .cvF input,.cvF select,.cvF textarea{border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;font-size:16px;background:var(--bg);color:var(--ink,inherit);font-family:inherit;min-height:44px;box-sizing:border-box;width:100%}
 .cvF .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cvF .ck{display:flex;gap:8px;align-items:center;font-size:15px;color:inherit;font-weight:600}.cvF .ck input{width:auto;min-height:0}
-.cvPal{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.cvPal button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;color:#fff;font-size:13px;padding:0}.cvPal button.on{outline:3px solid var(--ink,#0b0d12);outline-offset:2px}.cvPal button:not(.on){font-size:0}
-.cvF .bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.cvF .del{margin-right:auto;color:#c62828;border-color:#f3c2c2}
+.cvPal{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.cvPal button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;color:var(--tx-onacc,#fff);font-size:13px;padding:0}.cvPal button.on{outline:3px solid var(--ink,#0b0d12);outline-offset:2px}.cvPal button:not(.on){font-size:0}
+.cvF .bt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.cvF .del{margin-right:auto;color:var(--tx-err,#c62828);border-color:var(--tx-err,#f3c2c2)}
 .cvE.cvDragSrc,.cvChip.cvDragSrc{opacity:.35}
 .cvGhost{position:fixed;z-index:1600;pointer-events:none;box-shadow:0 8px 24px rgba(11,13,18,.35);border-radius:6px;padding:2px 5px;font-size:11.5px;line-height:1.25;overflow:hidden;box-sizing:border-box;font-family:inherit;transform:scale(1.03)}
 .cvGhost b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

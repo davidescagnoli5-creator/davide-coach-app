@@ -22,14 +22,14 @@ st.textContent = `
 .ch-auth{max-width:440px}
 .ch-seg{display:inline-flex;background:var(--ice);border-radius:12px;padding:4px;margin-bottom:14px}
 .ch-seg button{border:0;background:transparent;padding:9px 12px;border-radius:9px;font-weight:700;min-height:40px;cursor:pointer;color:inherit}
-.ch-seg button.on{background:var(--blu);color:#fff}
+.ch-seg button.on{background:var(--blu);color:var(--tx-onacc,#fff)}
 .ch-role{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .ch-role button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 10px;text-align:left;cursor:pointer;color:inherit}
 .ch-role button b{display:block;font-size:15px}.ch-role button span{font-size:13px;opacity:.7}
 .ch-role button.on{border-color:var(--blu);box-shadow:0 0 0 3px color-mix(in srgb,var(--blu) 15%,transparent)}
 .ch-f label{display:block;margin:0 0 10px;font-weight:600;font-size:14px}
 .ch-f input{width:100%;margin-top:4px}
-.ch-err{color:#c62828;font-size:14px;min-height:20px;margin:6px 0}
+.ch-err{color:var(--tx-err,#c62828);font-size:14px;min-height:20px;margin:6px 0}
 .ch-ok{color:var(--blu);font-size:14px}
 .ch-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .ch-inv{background:var(--ice);border-radius:12px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -38,16 +38,16 @@ st.textContent = `
 .ch-list{border-right:1px solid var(--line);overflow-y:auto}
 .ch-list button{display:flex;width:100%;gap:10px;align-items:center;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;cursor:pointer;color:inherit;min-height:60px}
 .ch-list button.on{background:var(--ice)}
-.ch-av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+.ch-av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:800;flex:none}
 .ch-list .nm{font-weight:700}.ch-list .lm{font-size:13px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}.ch-list button>span[style]{flex:1}
-.ch-badge{margin-left:auto;background:var(--blu);color:#fff;border-radius:99px;font-size:12px;font-weight:800;padding:2px 8px}
+.ch-badge{margin-left:auto;background:var(--blu);color:var(--tx-onacc,#fff);border-radius:99px;font-size:12px;font-weight:800;padding:2px 8px}
 .ch-th{display:flex;flex-direction:column;min-width:0;min-height:0}
 .ch-wrap{grid-template-rows:minmax(0,1fr)}.ch-ms{min-height:0}.ch-list{min-height:0}
 .ch-mic#chMic{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #chS.hold textarea,#chS.hold #chClip,#chS.hold #chSend{display:none}#chS:not(.hold) .ch-hold{display:none}
 .ch-hold{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;min-height:46px;overflow:hidden}
 .ch-hold i{width:12px;height:12px;border-radius:50%;background:#e53935;animation:chp 1s infinite;flex:none}.ch-hold .hint{font-weight:500;font-size:13px;color:var(--mut);white-space:nowrap}
-#chS.hold #chMic{background:#e53935;border-color:#e53935;color:#fff;transform:scale(1.25)}
+#chS.hold #chMic{background:#e53935;border-color:var(--tx-err,#e53935);color:var(--tx-onacc,#fff);transform:scale(1.25)}
 .ch-lock{position:absolute;right:14px;bottom:70px;background:var(--bg);border:1.5px solid var(--line);border-radius:22px;padding:8px 10px;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.15);display:none}
 #chS.hold~.ch-lock{display:block}.ch-th{position:relative}
 .ch-va{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}.ch-va.on{border-color:var(--blu);color:var(--blu)}
@@ -57,7 +57,7 @@ st.textContent = `
 .ch-m{max-width:78%;padding:9px 12px;border-radius:16px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word;font-size:15px}
 .ch-m small{display:block;font-size:11px;opacity:.65;margin-top:3px;text-align:right}
 .ch-m.in{align-self:flex-start;background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:4px}
-.ch-m.out{align-self:flex-end;background:var(--blu);color:#fff;border-bottom-right-radius:4px}
+.ch-m.out{align-self:flex-end;background:var(--blu);color:var(--tx-onacc,#fff);border-bottom-right-radius:4px}
 .ch-day{align-self:center;font-size:12px;opacity:.6;margin:8px 0}
 .ch-in{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .ch-in textarea{flex:1;resize:none;border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;min-height:44px;max-height:140px}
@@ -71,7 +71,7 @@ st.textContent = `
 @keyframes chp{50%{opacity:.3}}
 .ch-m.au{padding:8px 10px;min-width:240px}
 .ch-au{display:flex;align-items:center;gap:8px}
-.ch-pl{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;background:var(--blu);color:#fff}
+.ch-pl{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;background:var(--blu);color:var(--tx-onacc,#fff)}
 .ch-m.out .ch-pl{background:var(--bg);color:var(--blu)}
 .ch-pl svg{width:16px;height:16px}
 .ch-bar{flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--blu) 18%,transparent);position:relative;cursor:pointer;min-width:90px}
@@ -94,9 +94,9 @@ st.textContent = `
 .pl-g input,.pl-m input,.pl-m textarea{width:100%;margin-top:3px;padding:8px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:14px}
 .pl-m{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;display:grid;grid-template-columns:1.4fr .8fr repeat(4,.8fr) 32px;gap:6px;align-items:end}
 .pl-m textarea{grid-column:1/-1;min-height:38px;resize:vertical}
-.pl-x{border:0;background:transparent;font-size:20px;cursor:pointer;color:#c62828;padding-bottom:6px}
+.pl-x{border:0;background:transparent;font-size:20px;cursor:pointer;color:var(--tx-err,#c62828);padding-bottom:6px}
 .pl-sum{font-size:13px;padding:8px 10px;border-radius:10px;background:var(--ice);margin:6px 0 12px}
-.pl-sum.bad{background:#fdecea;color:#8a1c1c}
+.pl-sum.bad{background:#fdecea;color:var(--tx-err,#8a1c1c)}
 @media(max-width:640px){.pl-g{grid-template-columns:1fr 1fr}.pl-m{grid-template-columns:1fr 1fr 1fr}.pl-m .pl-x{grid-column:3}}
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
 @media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
@@ -552,7 +552,7 @@ async function planEditor(cid, cname) {
   const wkHtml = () => !window.PROG ? '' : `<div style="border-top:1px solid var(--line);margin:12px 0;padding-top:12px"><b>Programma a settimane</b>
       <div class="pl-g" style="margin-top:8px"><label>Durata (settimane)<input data-w="n" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" data-w="start" value="${esc(P.start || '')}"></label><label style="grid-column:span 2">Progressione<select data-w="prog"><option value="">Nessuna: stesse calorie ogni settimana</option>${PROG.list().filter(x => x.kind === 'meal').map(x => `<option value="${x.id}" ${+P.prog === +x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option></select></label></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button type="button" class="chip" data-a="wm">− settimana</button><button type="button" class="chip" data-a="wp">+ settimana</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-a="wn" data-n="${n}">${n} settimane</button>`).join('')}${P.nweeks > 1 ? '<button type="button" class="chip" data-a="wr">Ricalcola</button>' : ''}${P.prog ? '<button type="button" class="chip" data-a="pged" title="Vedi e modifica i campi di questa progressione">Modifica progressione</button>' : ''}</div>
-      ${P.nweeks > 1 ? `<div style="overflow:auto"><table class="pl-wk" style="border-collapse:collapse;font-size:13px;width:100%"><tr><th style="text-align:left">Sett.</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.weeks.map((x, k) => `<tr style="${x.brk ? 'background:#fff7e8' : ''}"><td>${k + 1}${x.brk ? ' · pausa' : ''}</td><td>${x.kcal}</td>${['p', 'c', 'f'].map(m => `<td><input data-wc="${k}:${m}" value="${x[m]}" inputmode="numeric" style="width:70px;min-height:34px;padding:4px 6px"></td>`).join('')}</tr>`).join('')}</table></div>${P.prog && Math.max(...P.weeks.filter(w => !w.brk).map(w => w.kcal)) - Math.min(...P.weeks.filter(w => !w.brk).map(w => w.kcal)) <= 5 ? '<p class="note" style="color:#c62828"><b>Attenzione:</b> con questa progressione le settimane restano piatte (stesse kcal). Apri «Modifica progressione» e controlla gli incrementi settimanali.</p>' : ''}<p class="note">I pasti di ogni settimana si adattano in proporzione. Il cliente vede in automatico la settimana in corso.</p>` : ''}</div>`;
+      ${P.nweeks > 1 ? `<div style="overflow:auto"><table class="pl-wk" style="border-collapse:collapse;font-size:13px;width:100%"><tr><th style="text-align:left">Sett.</th><th>Kcal</th><th>P</th><th>C</th><th>F</th></tr>${P.weeks.map((x, k) => `<tr style="${x.brk ? 'background:#fff7e8' : ''}"><td>${k + 1}${x.brk ? ' · pausa' : ''}</td><td>${x.kcal}</td>${['p', 'c', 'f'].map(m => `<td><input data-wc="${k}:${m}" value="${x[m]}" inputmode="numeric" style="width:70px;min-height:34px;padding:4px 6px"></td>`).join('')}</tr>`).join('')}</table></div>${P.prog && Math.max(...P.weeks.filter(w => !w.brk).map(w => w.kcal)) - Math.min(...P.weeks.filter(w => !w.brk).map(w => w.kcal)) <= 5 ? '<p class="note" style="color:var(--tx-err,#c62828)"><b>Attenzione:</b> con questa progressione le settimane restano piatte (stesse kcal). Apri «Modifica progressione» e controlla gli incrementi settimanali.</p>' : ''}<p class="note">I pasti di ogni settimana si adattano in proporzione. Il cliente vede in automatico la settimana in corso.</p>` : ''}</div>`;
   const ov = document.createElement('div'); ov.className = 'pl-ov'; document.body.appendChild(ov);
   const num = v => Math.max(0, Math.round(+v || 0));
   const draw = () => {
@@ -564,7 +564,7 @@ async function planEditor(cid, cname) {
       <p class="note">${data ? 'Ultimo aggiornamento ' + new Date(data.updated_at).toLocaleString('it-IT') + '. ' : ''}Il cliente lo collega al ricettario con un tasto: ogni ricetta si adatta ai macro del pasto.</p>
       <div class="pl-g"><label>Proteine (g)<input data-k="p" value="${P.p}" inputmode="numeric"></label><label>Carboidrati (g)<input data-k="c" value="${P.c}" inputmode="numeric"></label><label>Grassi (g)<input data-k="f" value="${P.f}" inputmode="numeric"></label><label>Kcal giornata<input value="${P.kcal}" disabled></label></div>
       <div class="pl-opt" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px"><b>Cosa riceve il cliente</b>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="chip" data-a="mode" data-m="meals" style="${P.mode !== 'macros' ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">Piano con i pasti</button><button type="button" class="chip" data-a="mode" data-m="macros" style="${P.mode === 'macros' ? 'background:var(--blu);color:#fff;border-color:var(--blu)' : ''}">Solo i macro del giorno</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="chip" data-a="mode" data-m="meals" style="${P.mode !== 'macros' ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">Piano con i pasti</button><button type="button" class="chip" data-a="mode" data-m="macros" style="${P.mode === 'macros' ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">Solo i macro del giorno</button></div>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" data-o="show_kcal" ${P.show_kcal !== false ? 'checked' : ''} style="width:auto"> Il cliente vede le calorie</label>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px"><input type="checkbox" data-o="show_macros" ${P.show_macros !== false ? 'checked' : ''} style="width:auto"> Il cliente vede i grammi di proteine, carboidrati e grassi</label></div>
       ${P.mode === 'macros' ? '<p class="note">Il cliente vede solo i totali del giorno e compone i pasti da solo: nel Diario registra cosa mangia e tu lo vedi.</p>' : `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><b>Pasti</b><span style="display:flex;gap:8px"><button type="button" class="chip" data-a="split">Ripartisci macro sui pasti</button><button type="button" class="chip" data-a="add">+ Pasto</button></span></div>

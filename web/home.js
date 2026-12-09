@@ -9,12 +9,12 @@ st.textContent = `#hmBox{margin:4px 0 18px}#hmBox h2{font-size:18px;margin:0 0 1
 .hm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .hm-t{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--bg);color:inherit;text-decoration:none;min-height:92px;cursor:pointer;position:relative}
 .hm-t:hover{border-color:var(--blu)}.hm-t .i{font-size:22px;line-height:1}.hm-t b{font-size:15px;margin-top:4px}.hm-t small{color:var(--mut);font-size:13px;line-height:1.3}
-.hm-t.hot{border:2px solid var(--blu);background:var(--ice)}.hm-t .n{position:absolute;top:10px;right:10px;background:var(--blu);color:#fff;border-radius:99px;min-width:24px;height:24px;display:grid;place-items:center;font-size:13px;font-weight:800;padding:0 7px}
-.hm-new{display:flex;gap:12px;align-items:center;border-radius:16px;padding:14px 16px;background:var(--blu);color:#fff;margin-bottom:12px;cursor:pointer;text-decoration:none}
+.hm-t.hot{border:2px solid var(--blu);background:var(--ice)}.hm-t .n{position:absolute;top:10px;right:10px;background:var(--blu);color:var(--tx-onacc,#fff);border-radius:99px;min-width:24px;height:24px;display:grid;place-items:center;font-size:13px;font-weight:800;padding:0 7px}
+.hm-new{display:flex;gap:12px;align-items:center;border-radius:16px;padding:14px 16px;background:var(--blu);color:var(--tx-onacc,#fff);margin-bottom:12px;cursor:pointer;text-decoration:none}
 .hero.hmIn #hmBox{grid-column:1/-1;order:3;margin:6px 0 0}.hero.hmIn #stage{order:1}.hero.hmIn>[data-lay="oggiK"]{order:2}
 @media(max-width:600px){.hero.hmIn #hmBox{order:2}.hero.hmIn>[data-lay="oggiK"]{order:3}.hero.hmIn .cvb{height:min(52vh,420px)}.hero.hmIn .hm-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stbot.hmFold{display:none}.stbot.hmFold.hmOpen{display:flex}
-.hmAvB{position:absolute;right:12px;bottom:12px;z-index:5;border:0;border-radius:99px;padding:9px 14px;font-weight:800;background:rgba(255,255,255,.92);color:#0b0d12;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.hmAvB{position:absolute;right:12px;bottom:12px;z-index:5;border:0;border-radius:99px;padding:9px 14px;font-weight:800;background:color-mix(in srgb,var(--bg) 92%,transparent);color:var(--tx-body,var(--ink));cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .stbot.hmOpen~.hmAvB{position:static;margin:0 16px 16px;align-self:flex-start}
 .hm-new b{display:block;font-size:16px}.hm-new small{opacity:.9;font-size:13px}.hm-new .i{font-size:28px}`;
 document.head.appendChild(st);

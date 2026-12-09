@@ -39,7 +39,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 .bzDir{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .bzDir a{display:grid;gap:6px;border:1px solid var(--line);border-radius:16px;padding:14px;text-decoration:none;color:inherit;background:var(--bg)}
 .bzDir a.ft{border:2px solid var(--blu)}.bzDir img{width:64px;height:64px;border-radius:16px;object-fit:cover;background:var(--ice)}
-.bzDir small{color:var(--mut)}.bzBadge{justify-self:start;background:var(--blu);color:#fff;border-radius:999px;font-size:12px;font-weight:800;padding:3px 10px}
+.bzDir small{color:var(--mut)}.bzBadge{justify-self:start;background:var(--blu);color:var(--tx-onacc,#fff);border-radius:999px;font-size:12px;font-weight:800;padding:3px 10px}
 .bzSh{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:grid;place-items:center;padding:16px}
 .bzSh .bx{background:var(--bg);border-radius:20px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:grid;gap:12px}
 .bzAd table{width:100%;border-collapse:collapse;font-size:14px}.bzAd td,.bzAd th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}

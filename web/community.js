@@ -23,18 +23,18 @@
 #cmBox .cmS{border:1px solid var(--line);border-radius:18px;background:var(--bg);padding:8px;position:sticky;top:12px;display:grid;gap:2px;align-content:start}
 #cmBox .cmS .hd{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:4px 6px 8px;font-weight:800}
 #cmBox .cmS a{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:12px;color:inherit;text-decoration:none;cursor:pointer;min-height:44px;box-sizing:border-box}
-#cmBox .cmS a.cmSub{padding-left:28px}#cmBox .cmS a:hover{background:var(--ice)}#cmBox .cmS a.on{background:var(--blu);color:#fff}#cmBox .cmS a.on small{color:#fff}
+#cmBox .cmS a.cmSub{padding-left:28px}#cmBox .cmS a:hover{background:var(--ice)}#cmBox .cmS a.on{background:var(--blu);color:var(--tx-onacc,#fff)}#cmBox .cmS a.on small{color:var(--tx-onacc,#fff)}
 #cmBox .cmS a .ic{width:32px;height:32px;border-radius:10px;background:var(--ice);display:grid;place-items:center;font-size:17px;flex:none}#cmBox .cmS a.cmSub .ic{width:26px;height:26px;font-size:14px}
 #cmBox .cmS a .tx{flex:1;min-width:0;display:grid}#cmBox .cmS a .tx b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cmBox .cmS a small{color:var(--mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#cmBox .cmS a .nb{background:#22a06b;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:1px 7px}
+#cmBox .cmS a .nb{background:#22a06b;color:var(--tx-onacc,#fff);border-radius:999px;font-size:11px;font-weight:800;padding:1px 7px}
 #cmBox .cmS .tools{display:flex;gap:6px;flex-wrap:wrap;padding:8px 6px 4px;border-top:1px solid var(--line);margin-top:6px}
 #cmBox .cmSH{display:flex;gap:10px;align-items:center;margin-bottom:10px}#cmBox .cmSH .ic{font-size:26px}#cmBox .cmSH h2{margin:0;font-size:20px}#cmBox .cmSH p{margin:2px 0 0;color:var(--mut);font-size:13px}
 #cmBox .cmBack{display:none}
 #cmBox .cmInfo{background:var(--ice);border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:12px}
 #cmBox .cmCo{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:thin}
 #cmBox .cmCo button{flex:none;display:flex;gap:7px;align-items:center;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;min-height:40px}
-#cmBox .cmCo button.on{background:var(--blu);border-color:var(--blu);color:#fff}#cmBox .cmCo button .nb{background:#22a06b;color:#fff;border-radius:999px;font-size:11px;padding:1px 7px}
+#cmBox .cmCo button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}#cmBox .cmCo button .nb{background:#22a06b;color:var(--tx-onacc,#fff);border-radius:999px;font-size:11px;padding:1px 7px}
 #cmBox .cmCo button.add{border-style:dashed;color:var(--blu)}
 #cmBox .cmS a.lk .tx b{opacity:.8}#cmBox .cmS a.cmSub2{padding-left:46px}
 #cmBox .cmLock{border:1px solid var(--line);border-radius:18px;padding:22px 20px;background:var(--bg);display:grid;gap:10px;justify-items:start}
@@ -54,7 +54,7 @@
 #cmBox .cmK{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 #cmBox .cmK .k{font-size:14px;padding:6px 0}#cmBox .cmK .k b{margin-right:6px}#cmBox .cmK .k small{color:var(--mut);margin-left:6px}
 #cmBox .cmK form{display:flex;gap:6px;margin-top:6px}#cmBox .cmK input{flex:1}
-#cmBox .cmT{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}#cmBox .cmT button:not(.btn).on{background:var(--blu);color:#fff;border-color:var(--blu)}
+#cmBox .cmT{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}#cmBox .cmT button:not(.btn).on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 #cmBox textarea{width:100%;box-sizing:border-box}
 #cmBox .cmX{border:0;background:none;cursor:pointer;color:var(--mut);font-size:17px;min-width:34px;min-height:34px}
 .cmE .bx{max-height:88vh;overflow:auto}.cmE label{font-size:13px;color:var(--mut);display:grid;gap:4px}
@@ -151,7 +151,7 @@
     if (!r) h += item(null);
     else { h += item(r, false, 'Bacheca'); kids(r.id).forEach(c => { h += item(c, true); kids(c.id).forEach(g => { h += item(g, 2); }); }); }
     if (isPro()) { const np = pending().length;
-      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:#fff;border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}${pms !== null ? '<button class="chip" data-cm="pms">Pagamenti</button>' : ''}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`; }
+      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:var(--tx-onacc,#fff);border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}${pms !== null ? '<button class="chip" data-cm="pms">Pagamenti</button>' : ''}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`; }
     return h;
   }
   // spazio riservato: anteprima e modo per entrare
@@ -199,7 +199,7 @@
     const mine = (pid, e) => reacts.some(r => r.post_id === pid && r.user_id === me.id && r.emoji === e);
     const P = posts.filter(p => sKey(spOf(p)) === k).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.created_at < b.created_at ? 1 : -1));
     const info = S ? (S.mode === 'read' ? (isPro() ? 'Spazio di annunci: solo tu pubblichi' + (S.comments ? ', i clienti possono commentare.' : ', i clienti leggono soltanto.') : 'Qui pubblica solo il coach' + (S.can_comment ? ': puoi commentare.' : '.')) : (!S.can_write ? 'Puoi leggere ma non scrivere in questo spazio.' : '')) : (!canWrite() ? 'Puoi leggere ma non scrivere nella community.' : '');
-    const feed = `${err ? `<p class="note" style="color:#c62828">Community non ancora attiva: manca l'aggiornamento del database. ${esc(err)}</p>` : ''}
+    const feed = `${err ? `<p class="note" style="color:var(--tx-err,#c62828)">Community non ancora attiva: manca l'aggiornamento del database. ${esc(err)}</p>` : ''}
       <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${S ? esc(S.name) : 'Generale'}</h2><p>${esc(S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${posts.some(p => sKey(spOf(p)) === k && p.author !== me.id) ? '<button class="chip" data-cm="unr" title="La notifica torna finché non riapri lo spazio">Segna non letto</button>' : ''}${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
       ${info ? `<div class="cmInfo">${esc(info)}</div>` : ''}${S && isPro() && S.lock_preview ? `<div class="cmInfo">🔒 Riservato (${esc(lockTxt(S))}): chi non ha l'accesso vede titolo e anteprima, non i post.</div>` : ''}
       ${canWrite() ? `<div class="cmC"><textarea id="cmTxt" rows="3" placeholder="${isPro() ? 'Scrivi ai tuoi clienti: sfida della settimana, consiglio, domanda…' : 'Racconta un progresso, fai una domanda, condividi una ricetta…'}"></textarea>

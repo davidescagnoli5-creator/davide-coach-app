@@ -93,7 +93,7 @@
 .shC{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--bg);display:grid;gap:10px;align-content:start}
 .shSw{display:flex;gap:6px;flex-wrap:wrap}.shSw button{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-weight:700;cursor:pointer;flex:1 1 140px;text-align:left;min-height:44px;color:inherit}
 .shSw button small{display:block;font-weight:500;color:var(--mut);font-size:12.5px}.shSw button.on{border-color:var(--blu);background:var(--ice)}
-.shD{display:flex;gap:4px;flex-wrap:wrap}.shD button{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-width:44px;height:40px;font-weight:700;cursor:pointer;color:inherit}.shD button.on{background:var(--blu);border-color:var(--blu);color:#fff}
+.shD{display:flex;gap:4px;flex-wrap:wrap}.shD button{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-width:44px;height:40px;font-weight:700;cursor:pointer;color:inherit}.shD button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .shRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.shRow input{flex:1 1 160px;border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;font-size:16px;min-height:44px;background:var(--bg);color:inherit;box-sizing:border-box}
 .shRow input[type=time],.shRow input[type=number]{flex:0 0 auto;width:auto}
 .shG{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg)}.shG h3{margin:0;padding:10px 14px;font-size:14px;background:var(--ice);display:flex;justify-content:space-between}

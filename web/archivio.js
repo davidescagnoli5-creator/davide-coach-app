@@ -16,19 +16,19 @@
   #v-archivio .arK{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
   #v-archivio .arK button{border:1px solid var(--ice,#e7f1fd);background:#fff;border-radius:14px;padding:12px;text-align:left;cursor:pointer;color:inherit}
   #v-archivio .arK button.on{outline:2px solid var(--blu,#1572e8)}
-  #v-archivio .arK b{display:block;font-size:24px}#v-archivio .arK small{color:#5b6472}
+  #v-archivio .arK b{display:block;font-size:24px}#v-archivio .arK small{color:var(--tx-mut,#5b6472)}
   #v-archivio .arL{display:grid;gap:8px}
   #v-archivio .arI{display:flex;gap:12px;align-items:center;border:1px solid #e3e8ef;border-radius:14px;padding:12px;background:#fff;cursor:pointer;text-align:left;width:100%;color:inherit;font:inherit}
   #v-archivio .arD{width:12px;height:12px;border-radius:50%;flex:none}
-  #v-archivio .arI .g{flex:1;min-width:0}#v-archivio .arI small{display:block;color:#5b6472;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #v-archivio .arT{font-size:12px;border-radius:99px;padding:3px 9px;color:#fff;white-space:nowrap}
+  #v-archivio .arI .g{flex:1;min-width:0}#v-archivio .arI small{display:block;color:var(--tx-mut,#5b6472);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #v-archivio .arT{font-size:12px;border-radius:99px;padding:3px 9px;color:var(--tx-onacc,#fff);white-space:nowrap}
   .arO{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:90;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:16px}
-  .arO .bx{background:#fff;color:#0b0d12;border-radius:18px;max-width:860px;width:100%;padding:18px;margin:auto 0}
+  .arO .bx{background:var(--bg);color:var(--ink);border-radius:18px;max-width:860px;width:100%;padding:18px;margin:auto 0}
   .arO .arTb{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.arO .arTb button{border:0;background:#e7f1fd;border-radius:99px;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:600}
-  .arO .arTb button.on{background:#1572e8;color:#fff}.arO h3{margin:14px 0 6px;font-size:16px}.arO ul{margin:4px 0;padding-left:18px}.arO li{margin:3px 0}
-  .arO .arKv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.arO .arKv div{background:#f5f8fc;border-radius:10px;padding:8px}.arO .arKv small{display:block;color:#5b6472}
+  .arO .arTb button.on{background:#1572e8;color:var(--tx-onacc,#fff)}.arO h3{margin:14px 0 6px;font-size:16px}.arO ul{margin:4px 0;padding-left:18px}.arO li{margin:3px 0}
+  .arO .arKv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.arO .arKv div{background:#f5f8fc;border-radius:10px;padding:8px}.arO .arKv small{display:block;color:var(--tx-mut,#5b6472)}
   .arO table{border-collapse:collapse;width:100%;font-size:14px}.arO td,.arO th{border-bottom:1px solid #e3e8ef;padding:6px;text-align:left;vertical-align:top}
-  .arO .arEd{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.arO .arEd label{font-size:13px;color:#5b6472}
+  .arO .arEd{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.arO .arEd label{font-size:13px;color:var(--tx-mut,#5b6472)}
   </style>`);
 
   // sezione e voce di menu (Clienti > Archivio clienti)
@@ -67,7 +67,7 @@
     const box = $('arBox'); if (!box) return;
     if (!dc().me) return; if (!isPro()) { box.innerHTML = '<h1>Archivio clienti</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
     if (R === null) { box.innerHTML = '<h1>Archivio clienti</h1><p class="note">Carico…</p>'; await load(); }
-    if (err) { box.innerHTML = `<h1>Archivio clienti</h1><p class="note" style="color:#c62828">Archivio non ancora attivo (manca l'aggiornamento del database step 17b). ${esc(err)}</p>`; return; }
+    if (err) { box.innerHTML = `<h1>Archivio clienti</h1><p class="note" style="color:var(--tx-err,#c62828)">Archivio non ancora attivo (manca l'aggiornamento del database step 17b). ${esc(err)}</p>`; return; }
     let L = R.filter(FIL[F][1]);
     if (Q.trim()) L = window.SMART ? SMART.filter(L, Q, r => [r.name, r.email, r.percorso, r.semaforo, r.sintesi, (r.dossier.categoria || []).join(' ')].join(' '), r => r.name) : L.filter(r => r.name.toLowerCase().includes(Q.toLowerCase()));
     else L.sort(SORT[S][1]);
@@ -129,8 +129,8 @@
       ${inp('percorso', 'Percorso (es. Élite, Advance, Base)')}${inp('durata', 'Durata')}${inp('start_date', 'Inizio', 'date')}${inp('end_date', 'Fine', 'date')}
       ${inp('next_call', 'Prossima call', 'datetime-local')}${inp('last_check', 'Ultimo check', 'date')}${inp('fonte', 'Fonte')}${inp('ltv', 'Valore totale (€)', 'number')}
       <label>Probabilità di rinnovo<select data-e="renew_prob">${['', 'Alta', 'Media', 'Bassa'].map(v => `<option ${r.renew_prob === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
-      <label style="display:block;margin-top:8px;font-size:13px;color:#5b6472">Sintesi<textarea data-e="sintesi" rows="3" style="width:100%">${esc(r.sintesi || '')}</textarea></label>
-      <div class="caA" style="margin-top:10px">${n ? '' : '<button class="chip" data-x="del" style="color:#c62828">Elimina</button>'}<span style="flex:1"></span><button class="btn ghost" data-x="no">Annulla</button><button class="btn" data-x="ok">Salva</button></div></div>`;
+      <label style="display:block;margin-top:8px;font-size:13px;color:var(--tx-mut,#5b6472)">Sintesi<textarea data-e="sintesi" rows="3" style="width:100%">${esc(r.sintesi || '')}</textarea></label>
+      <div class="caA" style="margin-top:10px">${n ? '' : '<button class="chip" data-x="del" style="color:var(--tx-err,#c62828)">Elimina</button>'}<span style="flex:1"></span><button class="btn ghost" data-x="no">Annulla</button><button class="btn" data-x="ok">Salva</button></div></div>`;
     document.body.appendChild(o);
     o.onclick = async e => {
       if (e.target === o || (e.target.dataset && e.target.dataset.x === 'no')) return o.remove(); const a = e.target.dataset && e.target.dataset.x; if (!a) return;

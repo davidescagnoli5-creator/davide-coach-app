@@ -16,7 +16,7 @@ st.textContent = `
 .xl-side h3{font-size:14px;margin:4px 6px 8px;display:flex;align-items:center;gap:6px}
 .xl-side h3 span{flex:1}
 .xl-node{display:flex;align-items:center;gap:2px;border-radius:10px}
-.xl-node.on>.xl-nm{background:var(--blu);color:#fff}
+.xl-node.on>.xl-nm{background:var(--blu);color:var(--tx-onacc,#fff)}
 .xl-tw{width:26px;height:30px;border:0;background:none;cursor:pointer;color:var(--mut);font-size:12px;flex:none}
 .xl-nm{flex:1;text-align:left;border:0;background:none;cursor:pointer;padding:6px 8px;border-radius:10px;color:inherit;font:inherit;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xl-nm:hover{background:var(--ice)}
@@ -27,7 +27,7 @@ st.textContent = `
 .xl-drop{outline:2px dashed var(--blu)}
 .xl-f{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
 .xl-f select{min-height:40px;max-width:200px;font-size:14px}
-.xl-f .chip.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.xl-f .chip.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .xl-crumb{font-size:13px;color:var(--mut);margin:-4px 0 8px}
 .xl-crumb button{border:0;background:none;color:var(--blu);cursor:pointer;padding:0;font:inherit}
 .xl-it{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg);cursor:pointer;text-align:left;color:inherit;width:100%}
@@ -38,14 +38,14 @@ st.textContent = `
 .xl-it .ic{width:40px;height:40px;border-radius:10px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:18px}
 .xl-it .ic.th{width:84px;height:56px;position:relative;overflow:hidden;padding:0;border:0;cursor:pointer;color:inherit}
 .xl-it .ic.th img,.xl-it .ic.th video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.xl-it .ic.th i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:rgba(11,13,18,.62);color:#fff;font-style:normal;font-size:12px;display:grid;place-items:center;pointer-events:none}
+.xl-it .ic.th i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:rgba(11,13,18,.62);color:var(--tx-onacc,#fff);font-style:normal;font-size:12px;display:grid;place-items:center;pointer-events:none}
 .xl-pv{margin:-2px 0 8px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;padding:8px;background:var(--bg)}
 .xl-pv .tr-vid{margin:0}
 .tr-ov #pQ{width:100%;box-sizing:border-box}
 .xl-it input[type=checkbox]{width:22px;height:22px;flex:none}
 .xl-tg{display:inline-block;background:var(--ice);color:var(--blu);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin:2px 4px 0 0}
 .xl-list{display:grid;gap:8px}
-.xl-bulk{position:sticky;bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--blk);color:#fff;border-radius:14px;padding:10px 12px;margin-top:10px;z-index:5}
+.xl-bulk{position:sticky;bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--blk);color:var(--tx-onacc,#fff);border-radius:14px;padding:10px 12px;margin-top:10px;z-index:5}
 .xl-bulk select{min-height:38px;max-width:260px}
 .xl-lk{display:flex;gap:10px;align-items:stretch;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);text-decoration:none;color:inherit;max-width:520px;margin:6px 0}
 .xl-lk img{width:96px;height:96px;object-fit:contain;background:#fff;flex:none}
@@ -134,7 +134,7 @@ function draw(el) {
       ${crumb}<p class="note" style="margin:0 0 8px">${L.length} esercizi${L.length !== EX.length ? ' su ' + EX.length : ''}</p>
       <div class="xl-list">${L.slice(0, lim).map(e => row(e)).join('') || '<p class="note">Nessun esercizio con questi filtri.</p>'}</div>
       ${L.length > lim ? `<div class="tr-row"><button type="button" class="chip" id="xlMore">Mostra altri ${Math.min(150, L.length - lim)}</button></div>` : ''}
-      ${ui.sel ? `<div class="xl-bulk"><b>${ui.sel.size} selezionati</b><select id="xlMv"><option value="">Sposta in categoria…</option><option value="0">— Senza categoria</option>${catOpts()}</select><button type="button" class="chip" id="xlAll">Seleziona tutti i ${L.length}</button><button type="button" class="chip" id="xlDelS" style="color:#ffb4b4">Elimina</button></div>` : ''}
+      ${ui.sel ? `<div class="xl-bulk"><b>${ui.sel.size} selezionati</b><select id="xlMv"><option value="">Sposta in categoria…</option><option value="0">— Senza categoria</option>${catOpts()}</select><button type="button" class="chip" id="xlAll">Seleziona tutti i ${L.length}</button><button type="button" class="chip" id="xlDelS" style="color:var(--tx-err,#ffb4b4)">Elimina</button></div>` : ''}
     </section></div>`;
   const qi = el.querySelector('#xlQ');
   qi.oninput = () => { ui.q = qi.value; ui.more = 0; const p = qi.selectionStart; draw(el); const n = el.querySelector('#xlQ'); n.focus(); n.setSelectionRange(p, p); };
@@ -208,7 +208,7 @@ function row(e) {
 function catMenu(el, id) {
   const c = catById(id); if (!c) return;
   const o = S.overlay(`<h2>${esc(c.name)}</h2><p class="note">${pathOf(id).map(x => esc(x.name)).join(' › ')} · ${countIn(S.getEX(), id)} esercizi</p>
-    <div class="tr-row"><button type="button" class="btn" data-a="sub">+ Sottocategoria</button><button type="button" class="chip" data-a="ren">Rinomina / sposta</button><button type="button" class="chip" data-a="up">↑ Su</button><button type="button" class="chip" data-a="dn">↓ Giù</button><button type="button" class="chip" data-a="new">+ Esercizio qui</button><button type="button" class="chip" data-a="del" style="color:#c62828">Elimina</button></div>
+    <div class="tr-row"><button type="button" class="btn" data-a="sub">+ Sottocategoria</button><button type="button" class="chip" data-a="ren">Rinomina / sposta</button><button type="button" class="chip" data-a="up">↑ Su</button><button type="button" class="chip" data-a="dn">↓ Giù</button><button type="button" class="chip" data-a="new">+ Esercizio qui</button><button type="button" class="chip" data-a="del" style="color:var(--tx-err,#c62828)">Elimina</button></div>
     <div class="tr-ft"><button type="button" class="chip" data-x>Chiudi</button></div>`);
   o.onclick = async ev => {
     if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
@@ -277,7 +277,7 @@ function editor(el, e, catPre) {
     <label>Link utili (prodotti, articoli, video): si vede l'anteprima con immagine e titolo</label>
     <div id="eLk"></div><div class="tr-row"><input type="url" id="eLu" placeholder="Incolla un link, es. un prodotto Amazon" style="flex:1;min-width:200px"><button type="button" class="chip" id="eLa">+ Aggiungi link</button></div>
     <label>Esercizi alternativi (il cliente può scambiarlo se manca l'attrezzo)</label><input type="search" id="eAq" placeholder="Cerca un esercizio da collegare"><div class="tr-alt" id="eA" style="margin-top:6px"></div>
-    <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:#c62828">Elimina</button><button type="button" class="chip" id="eDup">Duplica</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
+    <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:var(--tx-err,#c62828)">Elimina</button><button type="button" class="chip" id="eDup">Duplica</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
   const drawL = () => { o.querySelector('#eLk').innerHTML = E.links.map((l, i) => `<div class="xl-lkr">${linkCard(l)}<button type="button" class="tr-x" data-rl="${i}" aria-label="Togli link">✕</button></div>`).join(''); };
   const drawA = () => { const t = norm(altQ); const on = E.alts.map(id => EX.find(x => +x.id === +id)).filter(Boolean); const tk = t.split(/\s+/).filter(Boolean); const cand = tk.length ? SMART.filter(EX.filter(x => (!e || x.id !== e.id) && !E.alts.includes(x.id)), altQ, x => hay(x), x => x.name).slice(0, 12) : []; o.querySelector('#eA').innerHTML = on.concat(cand).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Scrivi sopra per trovare gli esercizi da collegare.</span>'; };
   drawL(); drawA(); if (S.hydrate) S.hydrate(o);

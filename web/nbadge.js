@@ -7,13 +7,13 @@
   const dc = () => window.DC || {};
   document.head.insertAdjacentHTML('beforeend', `<style>
 .tabs a{position:relative}
-.tabs a .ch-badge,.cpSub a .ch-badge{position:absolute;top:2px;right:6px;margin:0;background:#e53935;color:#fff;font-size:10px;line-height:16px;padding:0 5px;border-radius:999px;font-weight:800}
+.tabs a .ch-badge,.cpSub a .ch-badge{position:absolute;top:2px;right:6px;margin:0;background:#e53935;color:var(--tx-onacc,#fff);font-size:10px;line-height:16px;padding:0 5px;border-radius:999px;font-weight:800}
 .cpSub a{position:relative}
 .cpSh .bx a .ch-badge{margin-left:auto;background:#e53935}
 .nbKeep{font-size:12px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:30px}
 .nbKeep:hover{background:var(--ice)}
 [data-k].nbOff .ch-badge{display:none!important}
-[data-k="notifiche"] .ch-badge{background:var(--blu,#1a73e8)!important;color:#fff;box-shadow:0 0 0 1.5px #fff}
+[data-k="notifiche"] .ch-badge{background:var(--blu,#1a73e8)!important;color:var(--tx-onacc,#fff);box-shadow:0 0 0 1.5px #fff}
 </style>`);
 
   /* ---------- memoria visto ---------- */

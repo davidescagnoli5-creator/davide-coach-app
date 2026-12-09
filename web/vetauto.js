@@ -31,9 +31,9 @@
 .vaBox h3{margin:0;font-size:15.5px}.vaBox p{margin:0}
 .vaList{display:grid;gap:8px}.vaRow{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);display:grid;gap:6px}
 .vaRow .vaH{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.vaRow .vaH b{flex:1 1 140px}
-.vaPill{font-size:12.5px;font-weight:700;border-radius:99px;padding:3px 10px;background:var(--line)}.vaPill.ok{background:#dff5e7;color:#13723a}.vaPill.wait{background:#fff4d6;color:#8a5a00}.vaPill.no{background:#fde4e4;color:#a42020}
+.vaPill{font-size:12.5px;font-weight:700;border-radius:99px;padding:3px 10px;background:var(--line)}.vaPill.ok{background:#dff5e7;color:#13723a}.vaPill.wait{background:#fff4d6;color:var(--tx-warn,#8a5a00)}.vaPill.no{background:#fde4e4;color:var(--tx-err,#a42020)}
 .vaRev{display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:start}.vaRev img,.vaRev .av{width:36px;height:36px;border-radius:50%;object-fit:cover;background:var(--line)}
-.vaRev small{color:var(--mut)}.vaSt{color:#f5a400;letter-spacing:1px}
+.vaRev small{color:var(--mut)}.vaSt{color:var(--tx-warn,#f5a400);letter-spacing:1px}
 .vaPh{display:flex;gap:8px;flex-wrap:wrap}.vaPh button{border:2px solid transparent;border-radius:10px;padding:0;background:none;cursor:pointer;position:relative}
 .vaPh img{width:76px;height:100px;object-fit:cover;border-radius:8px;display:block}.vaPh button.b{border-color:#f59e0b}.vaPh button.a{border-color:#16a34a}
 .vaPh button i{position:absolute;left:4px;top:4px;font-style:normal;font-size:11px;font-weight:800;background:#fff;border-radius:6px;padding:1px 5px}
@@ -80,7 +80,7 @@
         h += `<p class="note">Ora la vetrina mostra media, totale e le 5 recensioni che Google sceglie come più utili, sempre aggiornate. Per mostrarle <b>tutte</b>, nuove comprese, collega il profilo Google Business con l'account che lo gestisce.</p>
           ${G.oauth ? '<button type="button" class="btn" data-g="gbp">Collega il profilo Google Business</button>' : ''}`;
       }
-      if (g.error) h += `<p class="note" style="color:#a42020">${esc(g.error)}</p>`;
+      if (g.error) h += `<p class="note" style="color:var(--tx-err,#a42020)">${esc(g.error)}</p>`;
       let list = live?.reviews || [];
       if (g.last_sync) { const { sb, me } = dc(); const r = await sb.from('ext_reviews').select('author,author_photo,stars,body,created').eq('pro_id', me.id).order('created', { ascending: false }).limit(5); list = (r.data || []).map(x => ({ author: x.author, photo: x.author_photo, stars: x.stars, body: x.body, date: x.created })); }
       if (list.length) h += `<details><summary style="cursor:pointer;font-weight:700">Ultime recensioni (${list.length})</summary><div class="vaList" style="margin-top:8px">${revHtml(list)}</div></details>`;

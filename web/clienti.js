@@ -31,14 +31,14 @@
 
   document.head.insertAdjacentHTML('beforeend', `<style>
 .clxChat{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;color:var(--blu);background:var(--ice);vertical-align:middle;margin-left:6px;cursor:pointer;flex:none;line-height:0}
-.clxChat svg{width:15px;height:15px}.clxChat:hover{background:var(--blu);color:#fff}.clxChat:focus-visible{outline:3px solid var(--cry)}
-.av.clxE,.ch-av.clxE,.ic.clxE,.accM.clxE,.clxAv.clxE{color:#fff!important;background-image:none!important;font-size:1.05em;text-shadow:none}
+.clxChat svg{width:15px;height:15px}.clxChat:hover{background:var(--blu);color:var(--tx-onacc,#fff)}.clxChat:focus-visible{outline:3px solid var(--cry)}
+.av.clxE,.ch-av.clxE,.ic.clxE,.accM.clxE,.clxAv.clxE{color:var(--tx-onacc,#fff)!important;background-image:none!important;font-size:1.05em;text-shadow:none}
 .av.clxP,.ch-av.clxP,.ic.clxP,.accM.clxP,.clxAv.clxP{background-size:cover!important;background-position:center!important;color:transparent!important}
-.clxAv{width:34px;height:34px;border-radius:50%;background:var(--blu);color:#fff;display:inline-grid;place-items:center;font-weight:700;font-size:13px;flex:none;vertical-align:middle}
+.clxAv{width:34px;height:34px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:inline-grid;place-items:center;font-weight:700;font-size:13px;flex:none;vertical-align:middle}
 .clxNm{display:flex;align-items:center;gap:10px;min-width:0}.clxNm b{overflow:hidden;text-overflow:ellipsis}
 .clxBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 6px}
 .clxBar button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:7px 13px;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
-.clxBar button.on{background:var(--blu);border-color:var(--blu);color:#fff}.clxBar button.sub{font-size:13px;padding:5px 11px;border-style:dashed}
+.clxBar button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}.clxBar button.sub{font-size:13px;padding:5px 11px;border-style:dashed}
 .clxBar .clxSep{width:1px;height:22px;background:var(--line);margin:0 4px}
 .clxBar button.tool{border-color:transparent;background:var(--ice);color:var(--blu2)}
 .clxModes{display:inline-flex;gap:4px;background:var(--ice);border-radius:14px;padding:4px;margin:6px 0 10px}
@@ -47,10 +47,10 @@
 .clxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:8px 0 18px}
 .clxCard{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--bg);display:grid;gap:8px;align-content:start;box-shadow:0 2px 0 var(--line)}
 .clxCard:hover{border-color:var(--blu)}.clxCard:focus-visible{outline:3px solid var(--cry)}
-.clxCard .hd{display:flex;align-items:center;gap:10px}.clxCard .av{width:54px;height:54px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:800;font-size:18px;flex:none}
+.clxCard .hd{display:flex;align-items:center;gap:10px}.clxCard .av{width:54px;height:54px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:800;font-size:18px;flex:none}
 .clxCard b{font-size:15px;line-height:1.25}.clxCard small{color:var(--mut);font-size:13px;display:block}
 .clxTags{display:flex;flex-wrap:wrap;gap:4px}.clxTag{white-space:nowrap;display:inline-block;margin:1px 0;background:var(--ice);color:var(--blu2);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
-.clxTag.w{background:#fde8e8;color:#b42318}.clxTag.ok{background:#e3f6ee;color:#0f8a5f}
+.clxTag.w{background:#fde8e8;color:var(--tx-err,#b42318)}.clxTag.ok{background:#e3f6ee;color:var(--tx-ok,#0f8a5f)}
 .clxCell{cursor:pointer;border-radius:8px;padding:2px 4px;margin:-2px -4px;display:inline-block;min-width:22px}.clxCell:hover{background:var(--ice)}
 .clxCell.ed{border-bottom:1.5px dashed var(--line)}
 .clxOv{position:fixed;inset:0;z-index:9990;background:rgba(11,13,18,.45);display:flex;align-items:flex-end;justify-content:center}
@@ -59,7 +59,7 @@
 .clxDl h3{margin:0;font-size:18px}.clxDl label{display:grid;gap:4px;font-size:13px;color:var(--mut)}.clxDl .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
 .clxDl .act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px}
 .clxPre{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}
-.clxPre button{border:2px solid transparent;border-radius:50%;aspect-ratio:1;font-size:24px;cursor:pointer;display:grid;place-items:center;color:#fff;padding:0}
+.clxPre button{border:2px solid transparent;border-radius:50%;aspect-ratio:1;font-size:24px;cursor:pointer;display:grid;place-items:center;color:var(--tx-onacc,#fff);padding:0}
 .clxPre button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
 .clxCol{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}.clxCol span{flex:1}
 .clxCol button{border:0;background:var(--ice);border-radius:8px;width:30px;height:30px;cursor:pointer;color:var(--blu2);font-weight:800}
@@ -68,7 +68,7 @@
 .clxChk{display:grid;gap:4px;max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px}.clxChk label{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink)}
 .clxTk{display:grid;gap:8px;margin:8px 0 18px}.clxT{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg)}
 .clxT input[type=checkbox]{width:22px;height:22px;flex:none}.clxT .g{flex:1;min-width:0}.clxT small{display:block;color:var(--mut);font-size:13px}.clxT.done b{text-decoration:line-through;color:var(--mut)}
-.clxT .due{font-size:12px;font-weight:800;border-radius:999px;padding:3px 9px;background:var(--ice);color:var(--blu2);white-space:nowrap}.clxT .due.late{background:#fde8e8;color:#b42318}.clxT .due.today{background:#fff4e0;color:#b45309}
+.clxT .due{font-size:12px;font-weight:800;border-radius:999px;padding:3px 9px;background:var(--ice);color:var(--blu2);white-space:nowrap}.clxT .due.late{background:#fde8e8;color:var(--tx-err,#b42318)}.clxT .due.today{background:#fff4e0;color:var(--tx-warn,#b45309)}
 .clxT .x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:18px}
 </style>`);
 

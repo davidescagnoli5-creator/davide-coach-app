@@ -15,14 +15,14 @@
 #csBox .cc{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--bg);display:grid;gap:9px;align-content:start}
 #csBox .cc h3{margin:0;font-size:16px}#csBox small,#csBox .note{color:var(--mut)}
 #csBox .bt{display:flex;gap:6px;flex-wrap:wrap}#csBox .bt a,#csBox .bt button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:10px;padding:8px 12px;font-weight:700;text-decoration:none;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center}
-#csBox .bt a.p{background:var(--blu);border-color:var(--blu);color:#fff}
+#csBox .bt a.p{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 #csBox input[type=url]{border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;font-size:16px;min-height:44px;width:100%;box-sizing:border-box;background:var(--bg);color:inherit}
 #csBox label.o{display:flex;gap:8px;align-items:center;font-size:14px}#csBox label.o input{width:auto;min-height:0}
 #csBox details{font-size:14px}#csBox details summary{cursor:pointer;font-weight:700}#csBox details ol{margin:6px 0 0;padding-left:20px;display:grid;gap:3px}
 .csWk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .csD{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--bg);min-height:70px}.csD.csT{border-color:var(--blu);box-shadow:0 0 0 1px var(--blu)}
 .csD b{display:block;font-size:13px;margin-bottom:4px;text-transform:capitalize}.csE{font-size:12.5px;line-height:1.3;padding:3px 6px;border-radius:7px;margin-top:3px;background:var(--ice);overflow:hidden;text-overflow:ellipsis}
-.csE.me{background:#eef0f3}.csE.sh{background:#e9f8ef}.csE.ap{background:var(--blu);color:#fff}
+.csE.me{background:#eef0f3}.csE.sh{background:#e9f8ef}.csE.ap{background:var(--blu);color:var(--tx-onacc,#fff)}
 [data-slot].csBusy{opacity:.45;text-decoration:line-through}
 </style>`);
 
@@ -120,7 +120,7 @@
          <small>${isPro() ? 'Gli appuntamenti con i clienti' : 'Appuntamenti, spesa e quello che scegli qui sotto'} sono nel calendario del telefono (il tuo Google Calendar, se l'account è sul telefono), con i promemoria. ${isPro() ? 'I tuoi impegni compaiono nei giorni dell\'agenda come "occupato" e i clienti non possono prenotare in quegli orari.' : 'I tuoi impegni compaiono qui sotto e l\'app li usa per proporti l\'orario della spesa.'}</small>${opts}
          <div class="bt"><button type="button" data-cs="nsync">Aggiorna ora</button><button type="button" data-cs="noff">Scollega</button></div>`
       : `<small>Un tocco e basta: l'app legge i tuoi impegni${isPro() ? ' (i clienti non prenotano quando sei occupato)' : ''} e mette ${isPro() ? 'gli appuntamenti' : 'appuntamenti, spesa, pasti e integratori'} nel calendario del ${isPro() ? 'dispositivo' : 'telefono'}, con i promemoria. Ti viene chiesto solo il permesso.</small>
-         <div class="bt"><button type="button" data-cs="non" style="background:var(--blu);color:#fff;border-color:var(--blu)">Collega il calendario del telefono</button></div>`}</div>` : '';
+         <div class="bt"><button type="button" data-cs="non" style="background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)">Collega il calendario del telefono</button></div>`}</div>` : '';
     const oldApp = !nat() && window.NATIVE && NATIVE.inApp() ? '<p class="note">Aggiorna l\'app all\'ultima versione: il calendario del telefono si collega con un tocco, senza link.</p>' : '';
     box.innerHTML = `<h2>Il tuo calendario</h2>${oldApp}${natCard}${nat() ? '<details><summary>Altri modi: link per Google, Apple e Outlook</summary>' : ''}
       <div class="cg">
@@ -131,7 +131,7 @@
           <div class="bt"><button type="button" data-cs="regen">Rigenera link</button></div></div>
         <div class="cc"><h3>Il tuo calendario nell'app</h3><small>Incolla l'indirizzo iCal privato del tuo calendario: vedi qui i tuoi impegni${isPro() ? '' : ', l\'app ti propone l\'orario libero per la spesa e ti segnala gli orari di prenotazione che si sovrappongono'}.</small>
           <input type="url" id="csUrl" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value="${esc(f.import_url || '')}" autocomplete="off">
-          <div class="bt"><button type="button" data-cs="save" style="background:var(--blu);color:#fff;border-color:var(--blu)">${f.import_url ? 'Aggiorna' : 'Collega'}</button>${f.import_url ? '<button type="button" data-cs="sync">Ricarica impegni</button><button type="button" data-cs="off">Scollega</button>' : ''}</div>
+          <div class="bt"><button type="button" data-cs="save" style="background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)">${f.import_url ? 'Aggiorna' : 'Collega'}</button>${f.import_url ? '<button type="button" data-cs="sync">Ricarica impegni</button><button type="button" data-cs="off">Scollega</button>' : ''}</div>
           <small${on ? '' : ' id="csSt"'}>${f.import_url ? (EVerr ? '⚠ ' + esc(EVerr) : EV ? `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${EV.length} impegni nei prossimi 60 giorni` : 'Leggo il calendario…') : ''}</small>
           <details><summary>Dove trovo l'indirizzo iCal?</summary><ol>
             <li><b>Google Calendar</b> (da computer): Impostazioni → clicca il tuo calendario a sinistra → "Indirizzo segreto in formato iCal" → copia.</li>

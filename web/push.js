@@ -27,14 +27,14 @@
 .pshSw{display:flex;gap:10px;align-items:center;font-weight:600;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
 .pshFb{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}.pshFb summary{font-weight:600;cursor:pointer}.pshUp{text-align:center;display:block}
 .pshSw input{width:22px;height:22px;accent-color:var(--blu)}
-.pshT{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--blk);color:#fff;padding:10px 14px;border-radius:12px;z-index:70;font-size:14px;max-width:90vw}
+.pshT{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--blk);color:var(--tx-onacc,#fff);padding:10px 14px;border-radius:12px;z-index:70;font-size:14px;max-width:90vw}
 .pshAsk{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--bg);border:1.5px solid var(--line);box-shadow:0 8px 30px rgba(11,13,18,.18);border-radius:14px;padding:10px 12px;z-index:55;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:94vw;font-size:14px}
 .pshAsk span{flex:1 1 180px;font-weight:600}.pshAsk .btn{padding:7px 12px}.pshAsk .ghost{background:var(--ice);color:var(--ink)}
 .pshCats{display:grid;gap:8px}.pshCats .pshSw{font-weight:500;padding:9px 12px}
 .pshList{display:grid;gap:8px;max-height:46vh;overflow:auto}
 .pshIt{text-align:left;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);cursor:pointer;display:grid;gap:2px;width:100%}
 .pshIt.unread{border-color:var(--blu);background:var(--ice)}.pshIt b{font-size:14px}.pshIt span{color:var(--mut);font-size:13px}.pshIt small{color:var(--mut);font-size:12px}
-.pshBd{position:absolute;top:-4px;right:-4px;background:#d33;color:#fff;border-radius:999px;font-size:11px;font-weight:700;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.pshBd{position:absolute;top:-4px;right:-4px;background:#d33;color:var(--tx-onacc,#fff);border-radius:999px;font-size:11px;font-weight:700;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 [data-push]{position:relative}`;
   document.head.appendChild(css);
 

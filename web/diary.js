@@ -77,7 +77,7 @@
   const st = document.createElement('style');
   st.textContent = `#nDia .dyH{display:flex;align-items:center;gap:8px;margin:4px 0 12px;flex-wrap:wrap}#nDia .dyH b{font-size:18px;min-width:170px;text-align:center}
 #nDia .dyH button,#nDia .dyA button,.dyO .seg button,.dyO .pc button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 12px;font-weight:700;cursor:pointer;min-height:38px}
-#nDia .dyA button.ok{background:var(--blu);color:#fff;border-color:var(--blu)}
+#nDia .dyA button.ok{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 #nDia .dyT{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#nDia .dyT small{color:var(--mut);font-size:12px}#nDia .dyT b{font-size:18px}
 #nDia .dyT .bar{height:8px;border-radius:99px;background:var(--ice);overflow:hidden;margin-top:5px}#nDia .dyT .bar i{display:block;height:100%;background:var(--blu)}#nDia .dyT .bar i.ov{background:#e53935}
 #nDia .dyM{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--bg)}
@@ -90,7 +90,7 @@
 .dyO .bx{background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:16px 16px 24px}
 @media(min-width:700px){.dyO{align-items:center}.dyO .bx{border-radius:20px}}
 .dyO .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.dyO h2{margin:0;font-size:19px}.dyO .x{border:0;background:var(--ice);border-radius:99px;width:36px;height:36px;font-size:18px;cursor:pointer;color:inherit}
-.dyO .seg{display:flex;gap:6px;margin:10px 0}.dyO .seg button.on,.dyO .pc button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.dyO .seg{display:flex;gap:6px;margin:10px 0}.dyO .seg button.on,.dyO .pc button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .dyO input{width:100%;box-sizing:border-box}.dyO .it{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:8px 10px;margin-top:6px;cursor:pointer}
 .dyO .it img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none}.dyIc{width:40px;height:40px;border-radius:8px;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--ice);font-size:22px}
 .dyO .dyPh{display:flex;gap:12px;align-items:center;margin:8px 0}.dyO .dyPh img,.dyO .dyPh .dyIc{width:84px;height:84px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--line);font-size:42px}.dyO .dyPh small{color:var(--mut)}.dyO .it small{display:block;color:var(--mut)}
@@ -156,7 +156,7 @@
     host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
       <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= today ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>
       ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
-      ${err && ro ? `<p class="note" style="color:#c62828">Diario non ancora attivo: manca l'aggiornamento del database (supabase-step9.sql).</p>` : ''}
+      ${err && ro ? `<p class="note" style="color:var(--tx-err,#c62828)">Diario non ancora attivo: manca l'aggiornamento del database (supabase-step9.sql).</p>` : ''}
       ${!useDb && !ro ? '<p class="note">Senza account il diario resta su questo telefono. Entra da Messaggi per condividerlo con il coach.</p>' : ''}
       ${ro && !who ? '<p class="sub">Scegli un cliente per vedere cosa ha mangiato.</p>' : `
       ${pBan}

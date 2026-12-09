@@ -43,7 +43,7 @@
     if (!s.connected) return `<div class="hd"><b><span class="dot"></span>Google Calendar non collegato</b><button class="btn" data-gc="connect">Collega Google Calendar</button></div>
       <small>Gli appuntamenti dell'app finiscono nel tuo calendario Google e gli impegni di Google compaiono qui come "occupato", così i clienti non prenotano in quegli orari. Funziona nei due sensi.</small>`;
     return `<div class="hd"><b><span class="dot ${s.error ? 'err' : 'on'}"></span>Google Calendar collegato${s.email ? ' · ' + esc(s.email) : ''}</b><button class="chip" data-gc="sync">Sincronizza ora</button><button class="chip" data-gc="off">Scollega</button></div>
-      <small>${s.live ? 'Aggiornamenti in tempo reale attivi.' : 'Aggiornamento ogni 10 minuti.'} Ultima sincronizzazione: ${s.last_sync ? fmtDT(s.last_sync) : 'in corso'}.</small>${s.error ? `<small style="color:#c62828">${esc(s.error)}</small>` : ''}`;
+      <small>${s.live ? 'Aggiornamenti in tempo reale attivi.' : 'Aggiornamento ogni 10 minuti.'} Ultima sincronizzazione: ${s.last_sync ? fmtDT(s.last_sync) : 'in corso'}.</small>${s.error ? `<small style="color:var(--tx-err,#c62828)">${esc(s.error)}</small>` : ''}`;
   }
   function paintBusy(host) {
     host.querySelectorAll('.gcB').forEach(x => x.remove());

@@ -168,14 +168,14 @@
   st.textContent = `.stW .stH{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .stW .stK{display:flex;gap:6px;overflow-x:auto;padding:8px 0;position:sticky;top:0;z-index:3;background:var(--bg);scrollbar-width:none}.stW .stK::-webkit-scrollbar{display:none}
 .stW .stK button,.stW .stZ button,.stW .stN button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 13px;font-weight:700;cursor:pointer;min-height:36px;white-space:nowrap;flex:none}
-.stW .stK button.on,.stW .stZ button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.stW .stK button.on,.stW .stZ button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .stW .stZ{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.stW .stZ button{padding:5px 10px;min-height:32px;font-size:13px}
 .stW .stN{display:flex;align-items:center;gap:8px;margin:8px 0}.stW .stN b{min-width:190px;text-align:center;font-size:14px}.stW .stN button:disabled{opacity:.35}
 .stW .stHint{margin:0 0 6px;font-size:12px}
 .stW h3{margin:18px 0 8px;font-size:16px}.stW .stG{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .stW .stCh{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg)}.stW .stHyp{grid-column:1/-1}
 .stW .stT{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-height:44px}.stW .stL{width:100%;font-size:13px;color:var(--mut);font-weight:700}
-.stW .stT b{font-size:20px}.stW .stT small{color:var(--mut);font-size:12px}.stW .stT em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}.stW .stT em.up{color:#1b7a3a}.stW .stT em.dn{color:#c62828}
+.stW .stT b{font-size:20px}.stW .stT small{color:var(--mut);font-size:12px}.stW .stT em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}.stW .stT em.up{color:var(--tx-ok,#1b7a3a)}.stW .stT em.dn{color:var(--tx-err,#c62828)}
 .stW .stSel{font-size:14px}.stW .stSel b{font-size:18px;color:var(--blu)}
 .stW .stPick{width:auto;max-width:100%;margin:4px 0;padding:4px 8px;font-size:13px}
 .stW .stBars{position:relative;display:flex;align-items:flex-end;gap:2px;height:96px;margin:8px 0 4px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:pointer}

@@ -16,17 +16,17 @@
 #msBar select{width:auto;min-width:200px;min-height:40px}
 #msBar .msB{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer;min-height:40px;position:relative}
 #msBar .msB:hover{border-color:var(--blu)}
-#msBar .msB b.n{background:#e53935;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px}
+#msBar .msB b.n{background:#e53935;color:var(--tx-onacc,#fff);border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px}
 .msN{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--bg)}
 .msN.pro{border-left:4px solid var(--blu)}
 .msN small{color:var(--mut);display:block;font-size:12px;margin-bottom:4px}
 .msN .tg{display:inline-block;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;margin-right:6px;background:var(--ice);color:var(--blu2)}
-.msN .tg.ok{background:#e3f6e8;color:#1b7a3a}.msN .tg.no{background:#fde8e8;color:#b3261e}.msN .tg.wt{background:#fff4d6;color:#8a5a00}
+.msN .tg.ok{background:#e3f6e8;color:var(--tx-ok,#1b7a3a)}.msN .tg.no{background:#fde8e8;color:var(--tx-err,#b3261e)}.msN .tg.wt{background:#fff4d6;color:var(--tx-warn,#8a5a00)}
 .msN .rp{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--ice);font-size:14px}
 .msN .act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.msN .act textarea{flex-basis:100%}
 .msN .act button,.msF .row button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 12px;font-weight:700;cursor:pointer}
-.msN .act .ok{background:var(--blu);color:#fff;border-color:var(--blu)}
-.msF{margin-top:8px}.msF .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.msF .row button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.msN .act .ok{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+.msF{margin-top:8px}.msF .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.msF .row button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .msF textarea{width:100%;box-sizing:border-box}
 .msO{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:70;display:flex;align-items:center;justify-content:center;padding:12px}
 .msO .bx{background:var(--bg);color:var(--ink);border-radius:20px;max-width:680px;width:100%;max-height:90vh;overflow:auto;padding:18px 18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
@@ -126,7 +126,7 @@
     ${withPick ? `<select data-pf>${['gen', 'all', 'ali', 'int', 'vita'].map(k => `<option value="${k}" ${k === (fr || 'gen') ? 'selected' : ''}>${FRN[k]}</option>`).join('')}</select>` : ''}
     <div class="row" ${isPro() ? 'hidden' : ''}><button type="button" data-kind="comment" class="on">Commento</button><button type="button" data-kind="proposal">Proposta di modifica</button></div>
     <textarea rows="2" placeholder="${isPro() ? 'Scrivi al cliente su questa fase…' : 'Domande, dubbi o una proposta di modifica per il coach…'}"></textarea>
-    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ok" data-send style="background:var(--blu);color:#fff;border-color:var(--blu)">Invia</button></div></div>`;
+    <div class="row" style="justify-content:flex-end;margin-top:6px"><button type="button" class="ok" data-send style="background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)">Invia</button></div></div>`;
   async function wire(root, redraw) {
     root.querySelectorAll('.msF [data-kind]').forEach(b => b.onclick = () => { b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
     root.querySelectorAll('.msF [data-send]').forEach(b => b.onclick = async () => {
@@ -167,7 +167,7 @@
     out.querySelectorAll('details[data-msfr]').forEach(d => {
       const fr = d.dataset.msfr, sm = d.querySelector('summary'); const L = noteList(ph, fr);
       const nn = L.filter(unseen).length;
-      sm.innerHTML = `Commenti e proposte${L.length ? ` (${L.length})` : ''}${nn ? ' <b style="color:#e53935">●</b>' : ''}`;
+      sm.innerHTML = `Commenti e proposte${L.length ? ` (${L.length})` : ''}${nn ? ' <b style="color:var(--tx-err,#e53935)">●</b>' : ''}`;
       [...d.children].forEach(c => { if (c !== sm) c.remove(); });
       const box = document.createElement('div'); box.innerHTML = `<p class="note">${isPro() ? 'Commenti e proposte del cliente su questo fronte. Le proposte si approvano o no, con una risposta.' : 'Domande, dubbi o proposte di modifica: il coach le legge e risponde qui.'}</p>${L.map(noteHTML).join('')}${formHTML(ph, fr)}`;
       d.appendChild(box); wire(box, () => mapRedraw(ph, fr));
@@ -269,7 +269,7 @@
       ${!isPro() && who ? `<button type="button" class="msB" id="msLv">⭐ Livello ${lv.l} · ${stats(pts).total} punti</button>` : ''}
       ${isPro() && who ? '<button type="button" class="msB" id="msLv">⭐ Punti e badge</button>' : ''}
       ${!isPro() && !prof.pro_id ? '<span class="note">Collegati al tuo coach per condividere la mappa.</span>' : ''}
-      ${err ? `<span class="note" style="color:#c62828">Mappa condivisa non attiva: manca l'aggiornamento del database (supabase-step8.sql). ${esc(err)}</span>` : ''}`;
+      ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">Mappa condivisa non attiva: manca l'aggiornamento del database (supabase-step8.sql). ${esc(err)}</span>` : ''}`;
     const s = $('msWho'); if (s) s.onchange = () => pick(s.value);
     const n = $('msNotes'); if (n) n.onclick = panel;
     const l = $('msLv'); if (l) l.onclick = levelPanel;

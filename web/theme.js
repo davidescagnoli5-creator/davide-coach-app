@@ -1,9 +1,23 @@
 /* Aspetto: tema chiaro/scuro e colori personali (anche generati dall'AI). Caricato nell'<head> per evitare lampi di colore. */
 (function () {
-  const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff' };
+  const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff', txGreet: '', txHero: '', txHead: '', txBody: '', txMut: '', txAcc: '', txOnacc: '', txErr: '', txOk: '', txWarn: '' }; // tx*: colori dei testi scelti dal coach (vuoto = colore originale)
   const PRESETS = [['Blu cristallo', DEF], ['Smeraldo', { blu: '#0f9d6e', blk: '#0c1512', ice: '#e3f6ee', bg: '#ffffff' }], ['Viola', { blu: '#7b4dff', blk: '#120d1f', ice: '#efe9ff', bg: '#ffffff' }],
     ['Corallo', { blu: '#e8553f', blk: '#1a0f0d', ice: '#fdece8', bg: '#ffffff' }], ['Oro', { blu: '#c28a12', blk: '#14110a', ice: '#fbf3df', bg: '#fffdf8' }], ['Grafite', { blu: '#3d4a5c', blk: '#0e1014', ice: '#eceff3', bg: '#ffffff' }]];
   const hex = v => /^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toLowerCase() : null;
+  // contrasto WCAG: serve per avvisare quando un testo scelto si legge male sullo sfondo
+  const mix = (a, b, w) => { const n = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const A = n(a), B = n(b); return '#' + A.map((v, i) => Math.round(v * w + B[i] * (1 - w)).toString(16).padStart(2, '0')).join(''); };
+  const lum = h => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(parseInt(h.slice(1, 3), 16)) + 0.7152 * f(parseInt(h.slice(3, 5), 16)) + 0.0722 * f(parseInt(h.slice(5, 7), 16)); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // colori effettivi (testo e fondo) di ogni ruolo nei temi chiaro e scuro, con la palette t
+  function eff(t) {
+    const B = hex(t.blu) || DEF.blu, K = hex(t.blk) || DEF.blk, I = hex(t.ice) || DEF.ice, W = hex(t.bg) || DEF.bg;
+    const D = mix(K, '#000000', 0.88), inkL = mix(K, '#000000', 0.92), inkD = '#eef3fa', bluD = mix(B, '#ffffff', 0.75), blu2L = mix(B, '#000000', 0.7), blu2D = mix(B, '#ffffff', 0.5);
+    const base = { txBody: [inkL, inkD], txMut: ['#5b6472', '#a9b4c6'], txAcc: [blu2L, blu2D], txOnacc: ['#ffffff', '#ffffff'], txErr: ['#c62828', '#ffb4b4'], txOk: ['#1b7f3a', '#bfe5cb'], txWarn: ['#8a5a00', '#e2a33a'] };
+    base.txHead = base.txBody; base.txGreet = base.txBody; base.txHero = base.txMut;
+    const out = {};
+    for (const k in base) { const c = hex(t[k]); out[k] = { fg: c ? [c, c] : base[k], bg: k === 'txOnacc' ? [B, bluD] : [W, D] }; }
+    return out;
+  }
   const load = () => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('dcTheme') || '{}')); } catch (e) { return Object.assign({}, DEF); } };
   let T = load(), CUR = { B: DEF.blu, K: DEF.blk, same: true };
   // Ricolora un colore pensato per la palette originale (blu cristallo) verso la palette scelta: grafici, mappa, 3D.
@@ -30,10 +44,27 @@
     if (!document.documentElement.dataset.theme) delete document.documentElement.dataset.theme;
     const same = B === DEF.blu && K === DEF.blk && I === DEF.ice && W === DEF.bg;
     const D = `color-mix(in srgb,${K} 88%,black)`; // sfondo scuro
-    tag.textContent = same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
+    // colori dei testi: entrano solo se il coach li ha scelti; senza scelte restano quelli originali
+    const tx = k => hex(t[k]);
+    let txCss = '';
+    if (tx('txBody') || tx('txMut') || tx('txAcc') || tx('txHead') || tx('txGreet') || tx('txHero') || tx('txOnacc') || tx('txErr') || tx('txOk') || tx('txWarn')) {
+      const v = [];
+      if (tx('txBody')) v.push(`--ink:${tx('txBody')};--tx-body:${tx('txBody')}`);
+      if (tx('txMut')) v.push(`--mut:${tx('txMut')};--tx-mut:${tx('txMut')}`);
+      if (tx('txAcc')) v.push(`--blu2:${tx('txAcc')}`);
+      if (tx('txHead')) v.push(`--tx-head:${tx('txHead')}`);
+      if (tx('txGreet')) v.push(`--tx-greet:${tx('txGreet')}`);
+      if (tx('txHero')) v.push(`--tx-hero:${tx('txHero')}`);
+      if (tx('txOnacc')) v.push(`--tx-onacc:${tx('txOnacc')}`);
+      if (tx('txErr')) v.push(`--tx-err:${tx('txErr')}`);
+      if (tx('txOk')) v.push(`--tx-ok:${tx('txOk')}`);
+      if (tx('txWarn')) v.push(`--tx-warn:${tx('txWarn')}`);
+      txCss = `:root{${v.join(';')}}` + (tx('txAcc') ? `.lnk,.btn.ghost{color:${tx('txAcc')}}` : '');
+    }
+    tag.textContent = (same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
 --ink:light-dark(color-mix(in srgb,${K} 92%,black),#eef3fa);--line:light-dark(color-mix(in srgb,${B} 18%,${W}),color-mix(in srgb,${B} 24%,${D}));
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
---blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`;
+--blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`) + txCss;
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = K;
     CUR = { B, K, same }; if (window.BGIMG) window.BGIMG.show(t.img); try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
   }
@@ -51,19 +82,25 @@
     const st = document.createElement('style'); st.textContent = `.thO{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px}
 .thB{background:var(--bg);color:var(--ink);border-radius:20px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .thB h2{margin:0 0 4px}.thB h3{font-size:15px;margin:18px 0 8px}.thS{display:flex;gap:6px;flex-wrap:wrap}.thS button{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;gap:8px;align-items:center}
-.thS button.on{background:var(--blu);color:#fff;border-color:var(--blu)}.thS i{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.thS button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}.thS i{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}
 .thC{display:grid;grid-template-columns:1fr 1fr;gap:10px}.thC label{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:14px;font-weight:600}
 .thC input[type=color]{width:42px;height:36px;border:0;padding:0;background:none;cursor:pointer;flex:none}.thC small{display:block;font-weight:400;color:var(--mut);font-size:12px}
-.thA{display:flex;gap:8px}.thA input{flex:1}.thM{font-size:13px;font-weight:600;color:var(--mut);margin-top:6px}.thM.err{color:#c62828}
-.thF{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}`;
+.thA{display:flex;gap:8px}.thA input{flex:1}.thM{font-size:13px;font-weight:600;color:var(--mut);margin-top:6px}.thM.err{color:var(--tx-err,#c62828)}
+.thF{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
+.thT{display:grid;grid-template-columns:1fr 1fr;gap:10px}.thT .thTi{border:1px solid var(--line);border-radius:12px;padding:8px 10px}.thT .thTi>b{display:block;font-size:14px}.thT .thTi small{display:block;color:var(--mut);font-size:12px;margin-bottom:6px}
+.thT .thRow{display:flex;gap:6px;align-items:center}.thT input[type=color]{width:42px;height:36px;border:0;padding:0;background:none;cursor:pointer;flex:none}.thT input[type=text]{width:86px;flex:none}
+.thW{display:none;font-size:12px;font-weight:600;color:var(--tx-err,#c62828);margin-top:6px}.thW.on{display:block}.thW button{margin-left:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}`;
     const o = document.createElement('div'); o.className = 'thO'; o.appendChild(st);
     const box = document.createElement('div'); box.className = 'thB'; o.appendChild(box); document.body.appendChild(o);
     const C = [['blu', 'Colore principale', 'pulsanti, link, evidenze'], ['blk', 'Accento scuro', 'menu laterale, sfondo del tema scuro'], ['ice', 'Sfondo tenue', 'riquadri e schede'], ['bg', 'Sfondo', 'pagina nel tema chiaro']];
+    const TX = [['txGreet', 'Saluto in dashboard', 'il «Buongiorno» con il tuo nome'], ['txHero', 'Testi sulla dashboard', 'data e riquadri in evidenza'], ['txHead', 'Titoli', 'titoli di pagine e sezioni'], ['txBody', 'Testo principale', 'testi e paragrafi'], ['txMut', 'Testo secondario', 'note e didascalie'], ['txAcc', 'Testo in evidenza', 'link e pulsanti secondari'], ['txOnacc', 'Testo su pulsanti e menu', 'pulsanti pieni, menu, badge'], ['txErr', 'Testo errori', 'messaggi di errore'], ['txOk', 'Testo successo', 'conferme e valori positivi'], ['txWarn', 'Testo avvisi', 'avvisi e valori da controllare']];
     let draw = () => {
       box.innerHTML = `<h2>Aspetto</h2><p class="note" style="margin:0">Vale solo per il tuo account, su tutti i tuoi dispositivi.</p>
         <h3>Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <h3>Colori</h3><div class="thS">${PRESETS.map(([n, p], i) => `<button type="button" data-p="${i}" class="${p.blu === cur.blu && p.blk === cur.blk && p.ice === cur.ice && p.bg === cur.bg ? 'on' : ''}"><i style="background:${p.blu}"></i>${n}</button>`).join('')}</div>
         <div class="thC" style="margin-top:10px">${C.map(([k, n, d]) => `<label><input type="color" data-c="${k}" value="${esc(cur[k])}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>
+        <h3>Colori dei testi</h3><p class="note" style="margin:0 0 8px">Ogni testo può avere il suo colore. Se lasci «Automatico» resta il colore originale.</p>
+        <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
         <div id="thImgSlot"></div>
         <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
@@ -71,14 +108,34 @@
     // immagine di sfondo: l'editor (bgimg.js) resta lo stesso anche quando la finestra si ridisegna
     const imgHost = document.createElement('div');
     const msg = (t, err) => { const m = box.querySelector('#thMsg'); if (m) { m.className = 'thM' + (err ? ' err' : ''); m.textContent = t; } };
-    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); };
+    // salvaguardia di contrasto: avvisa e propone un colore leggibile, senza mai sostituire la scelta del coach
+    const refreshWarn = () => {
+      const E = eff(cur);
+      TX.forEach(([k]) => {
+        const w = box.querySelector(`[data-txw="${k}"]`); if (!w) return;
+        const themes = cur.mode === 'light' ? [0] : cur.mode === 'dark' ? [1] : [0, 1];
+        const min = Math.min(...themes.map(i => ratio(E[k].fg[i], E[k].bg[i])));
+        const need = (k === 'txGreet' || k === 'txHead') ? 3 : 4.5;
+        if (min >= need) { w.className = 'thW'; w.innerHTML = ''; return; }
+        const i = themes.reduce((a, b) => ratio(E[k].fg[a], E[k].bg[a]) <= ratio(E[k].fg[b], E[k].bg[b]) ? a : b);
+        const sug = ratio('#ffffff', E[k].bg[i]) >= ratio('#000000', E[k].bg[i]) ? '#ffffff' : '#000000';
+        w.className = 'thW on'; w.innerHTML = `Contrasto basso (${min.toFixed(1).replace('.', ',')}:1) su questo sfondo: il testo potrebbe non leggersi.<button type="button" data-txfix="${k}" data-v="${sug}">Usa ${sug === '#ffffff' ? 'bianco' : 'nero'}</button>`;
+      });
+    };
+    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); refreshWarn(); };
     if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
     draw();
     const live = () => apply(cur);
-    box.addEventListener('input', e => { const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); } });
+    box.addEventListener('input', e => {
+      const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); refreshWarn(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); return; }
+      const txk = e.target.dataset.tx; if (txk) { cur[txk] = e.target.value; live(); refreshWarn(); const h = box.querySelector(`[data-txh="${txk}"]`); if (h) h.value = e.target.value; return; }
+      const hx = e.target.dataset.txh; if (hx) { const v = e.target.value.trim(); const norm = v && v[0] !== '#' ? '#' + v : v; if (hex(norm)) { cur[hx] = hex(norm); live(); refreshWarn(); const c = box.querySelector(`[data-tx="${hx}"]`); if (c) c.value = hex(norm); } }
+    });
     const close = () => o.remove();
     box.addEventListener('click', async e => {
       const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.txfix) { cur[t.dataset.txfix] = t.dataset.v; live(); draw(); }
+      if (t.dataset.txauto) { cur[t.dataset.txauto] = ''; live(); draw(); }
       if (t.dataset.m) { cur.mode = t.dataset.m; live(); draw(); }
       if (t.dataset.p) { Object.assign(cur, PRESETS[+t.dataset.p][1], { mode: cur.mode }); live(); draw(); }
       if (t.id === 'thR') { Object.assign(cur, DEF, { mode: cur.mode }); live(); draw(); } // l'immagine resta: si toglie con Rimuovi immagine

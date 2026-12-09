@@ -19,16 +19,16 @@
 .caK{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0 18px}
 .caK button{all:unset;cursor:pointer;background:var(--ice);border-radius:14px;padding:12px 14px;display:grid;gap:2px}
 .caK button:focus-visible{outline:3px solid var(--cry)}.caK b{font-size:26px;line-height:1.1}.caK small{color:var(--mut);font-size:13px}
-.caK button.hot{background:var(--blu);color:#fff}.caK button.hot small{color:#fff;opacity:.85}
+.caK button.hot{background:var(--blu);color:var(--tx-onacc,#fff)}.caK button.hot small{color:var(--tx-onacc,#fff);opacity:.85}
 .caL{display:grid;gap:8px;margin:8px 0 18px}.caI{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer}
-.caI .av,.caH .av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.caI .av,.caH .av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:700;flex:none}
 .caI .g{flex:1}.caI small{display:block;color:var(--mut);font-size:13px}.caI .go{color:var(--blu);font-weight:600;font-size:14px;white-space:nowrap}
 .caT{width:100%;border-collapse:collapse;font-size:14px}.caT th{text-align:left;color:var(--mut);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 .caT td{padding:9px 8px;border-bottom:1px solid var(--line)}.caT tr[data-c]{cursor:pointer}.caT tr[data-c]:hover td{background:var(--ice)}
 .caOk{color:var(--ok);font-weight:700}.caNo{color:var(--mut)}.caW{color:var(--warn);font-weight:600}
 .caBan{background:var(--ice);border-radius:14px;padding:12px 14px;margin:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.caBan span{flex:1 1 220px}
 .caSeg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}.caSeg button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer}
-.caSeg button.on{background:var(--blu);border-color:var(--blu);color:#fff}
+.caSeg button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .caH{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.caH .av{width:52px;height:52px;font-size:19px}.caH h1{margin:0}
 .caA{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.caA .btn{font-size:14px;padding:8px 14px}
 .caG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.caG .c h3{margin:0 0 6px;font-size:16px}
@@ -40,7 +40,7 @@
 .caSrch{max-width:320px;margin:6px 0 10px}
 .acc{flex-wrap:wrap}.acc .t{flex:1 1 120px}
 .side{overflow-y:auto;overscroll-behavior:contain}.side .acc{position:sticky;bottom:-22px;background:var(--blk);margin-bottom:-22px;padding-bottom:22px;z-index:2}
-.caIn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--blk);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:14px}.caIn span{flex:1 1 220px}.caIn a{background:var(--blu);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none}
+.caIn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--blk);color:var(--tx-onacc,#fff);border-radius:14px;padding:12px 14px;margin-bottom:14px}.caIn span{flex:1 1 220px}.caIn a{background:var(--blu);color:var(--tx-onacc,#fff);border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none}
 @media(max-width:700px){.caT .hide{display:none}}
 </style>`);
 
@@ -170,8 +170,8 @@
       ...noMeal.slice(0, 5).map(x => ({ t: `Crea il piano alimentare di ${x.c.name || 'cliente'}`, s: 'nessun piano assegnato', a: `meal:${x.c.id}`, av: x.c.name })),
       ...noWk.slice(0, 5).map(x => ({ t: `Crea la scheda di ${x.c.name || 'cliente'}`, s: 'nessuna scheda di allenamento', a: `wk:${x.c.id}`, av: x.c.name }))
     ];
-    box.innerHTML = `<h1>${h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}${prof.name ? ', ' + esc(prof.name.split(' ')[0]) : ''}</h1>
-      <p class="sub">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'} · ${week} allenamenti completati negli ultimi 7 giorni</p>
+    box.innerHTML = `<h1 class="dc-greet">${h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}${prof.name ? ', ' + esc(prof.name.split(' ')[0]) : ''}</h1>
+      <p class="sub dc-greet-sub">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'} · ${week} allenamenti completati negli ultimi 7 giorni</p>
       <div id="caFb"></div>
       <div id="cpDashX" data-sec="cp" data-sec-l="Segnali, agenda e foto"></div>
       ${tr && !tr.ok ? `<div class="caBan"><span>${esc(tr.t)}.</span><a class="btn" href="#abbonamento">Vedi abbonamento</a></div>` : ''}
@@ -313,7 +313,7 @@
       <label>Durata<select data-f="period">${PERIODS.map(p => `<option ${o.period === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label><label style="align-self:end;flex-direction:row;display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="active" ${o.active ? 'checked' : ''}> Visibile ai clienti</label>
       <label style="grid-column:1/-1">Link di pagamento online (facoltativo: Stripe Payment Link, PayPal.me, Satispay)<input data-f="pay_url" value="${esc(o.pay_url || '')}" placeholder="https://buy.stripe.com/…" inputmode="url"></label>
       <label style="grid-column:1/-1">Cosa include (una voce per riga)<textarea data-f="features" rows="4">${esc(o.features)}</textarea></label></div>
-      <div class="caA"><button class="btn" data-a="osave:${o.id || 'new'}">Salva</button><button class="btn ghost" data-a="ocancel">Annulla</button>${o.id ? `<button class="btn ghost" data-a="odel:${o.id}" style="color:#c62828">Elimina</button>` : ''}</div></div>`;
+      <div class="caA"><button class="btn" data-a="osave:${o.id || 'new'}">Salva</button><button class="btn ghost" data-a="ocancel">Annulla</button>${o.id ? `<button class="btn ghost" data-a="odel:${o.id}" style="color:var(--tx-err,#c62828)">Elimina</button>` : ''}</div></div>`;
   }
   function csubForm(cid) {
     const c = D.cl.find(x => x.id === cid); if (!c) return;
