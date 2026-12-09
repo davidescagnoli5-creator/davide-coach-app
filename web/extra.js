@@ -267,60 +267,42 @@
   window.openAI = openAI;
 
   /* ===================== ANAMNESI E QUESTIONARI ===================== */
-  const TYPES = { text: 'Testo breve', long: 'Testo lungo', number: 'Numero', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', yesno: 'Sì / No', date: 'Data' };
+  /* Tipi di domanda, condizioni (anche multiple), domande ripetute per voce, scale e media: web/forms2.js (window.QX) */
+  const QX = window.QX;
+  const TYPES = Object.fromEntries(Object.entries(QX.TYPES).map(([k, v]) => [k, v.l]));
   const Qx = (t, qq, opts, req, cond) => { const x = { id: uid(), t, q: qq, opts: opts || [], req: !!req }; if (cond) x.cond = cond; return x; };
-  /* Domande condizionali: x.cond = { qid, op, val } — la domanda compare solo se la risposta alla domanda
-     sorgente (una precedente) soddisfa la condizione. Senza cond la domanda è sempre visibile (vecchi
-     questionari invariati). Sorgente senza risposta = condizione falsa. Le catene sono supportate: se la
-     sorgente è a sua volta condizionale e non attiva, anche la dipendente resta nascosta. */
-  const condOps = t => t === 'multi' ? ['has', 'hasnt'] : t === 'number' || t === 'scale' ? ['eq', 'gt', 'gte', 'lt', 'lte'] : t === 'date' ? ['eq', 'gt', 'lt'] : t === 'text' || t === 'long' ? ['txt', 'eq', 'neq'] : ['eq', 'neq'];
-  const opLab = (op, t) => ({ eq: 'è', neq: 'non è', has: 'contiene', hasnt: 'non contiene', txt: 'contiene il testo', gt: t === 'date' ? 'è dopo il' : 'è maggiore di', gte: 'è almeno', lt: t === 'date' ? 'è prima del' : 'è minore di', lte: 'è al massimo' })[op] || op;
-  const srcOpts = s => s.t === 'yesno' ? ['Sì', 'No'] : s.t === 'scale' ? ['1', '2', '3', '4', '5'] : (s.t === 'choice' || s.t === 'multi') ? (s.opts || []) : null;
-  const num = v => parseFloat(String(v ?? '').replace(',', '.'));
-  const ansEmpty = v => v == null || (Array.isArray(v) ? !v.length : String(v).trim() === '');
-  function evalCond(c, s, v) {
-    if (!c || !s || ansEmpty(v)) return false;
-    if (s.t === 'multi') { const l = Array.isArray(v) ? v : [v]; return c.op === 'hasnt' ? !l.includes(c.val) : l.includes(c.val); }
-    if (s.t === 'number' || s.t === 'scale') { const a = num(v), b = num(c.val); if (isNaN(a) || isNaN(b)) return false; return c.op === 'gt' ? a > b : c.op === 'gte' ? a >= b : c.op === 'lt' ? a < b : c.op === 'lte' ? a <= b : a === b; }
-    if (s.t === 'date') return c.op === 'gt' ? String(v) > c.val : c.op === 'lt' ? String(v) < c.val : String(v) === c.val;
-    if (c.op === 'txt') return String(v).toLowerCase().includes(String(c.val).toLowerCase());
-    return c.op === 'neq' ? String(v) !== String(c.val) : String(v) === String(c.val);
-  }
-  function qActive(x, ans, byId, seen) {
-    if (!x.cond) return true;
-    seen = seen || new Set(); if (seen.has(x.id)) return false; seen.add(x.id);
-    const s = byId[x.cond.qid]; if (!s) return true; // sorgente mancante (dati vecchi/manomessi): meglio mostrare la domanda
-    return qActive(s, ans, byId, seen) && evalCond(x.cond, s, (ans || {})[s.id]);
-  }
-  const activeQs = (qs, ans) => { const byId = {}; (qs || []).forEach(x => byId[x.id] = x); return (qs || []).filter(x => qActive(x, ans || {}, byId)); };
-  const condTxt = (x, qs) => { if (!x.cond) return ''; const s = (qs || []).find(y => y.id === x.cond.qid); if (!s) return ''; const vv = s.t === 'date' ? fmtD(x.cond.val) : x.cond.val; return `Mostra solo se a «${s.q || 'domanda precedente'}» risponde ${opLab(x.cond.op, s.t)} «${vv}»`; };
-  function cleanConds(qs) { // rimuove condizioni invalide: sorgente assente/non precedente, operatore o valore non più validi. Ritorna quante ne ha rimosse.
-    let n = 0; (qs || []).forEach((x, i) => { if (!x.cond) return; const si = qs.findIndex(y => y.id === x.cond.qid); const s = qs[si];
-      const so = s ? srcOpts(s) : null;
-      if (!s || si >= i || !condOps(s.t).includes(x.cond.op) || ansEmpty(x.cond.val) || (so && !so.includes(String(x.cond.val))) || ((s.t === 'number' || s.t === 'scale') && isNaN(num(x.cond.val)))) { delete x.cond; n++; } });
-    return n;
-  }
+  const condOps = s => QX.condOps(typeof s === 'string' ? { t: s } : s);
+  const opLab = QX.opLab, srcOpts = QX.srcOpts, ansEmpty = QX.empty, activeQs = QX.active, condTxt = QX.condTxt, cleanConds = QX.cleanConds;
   /* Import/export questionari in JSON (per migrazioni, es. da CoachPlus): schema in docs/questionari-import.md.
      cond.src può essere: indice 0-based della domanda sorgente, il suo id nel file, o il suo testo esatto. */
-  const TIPO_IT = { 'testo breve': 'text', 'testo': 'text', 'testo lungo': 'long', 'numero': 'number', 'scelta singola': 'choice', 'scelta multipla': 'multi', 'scala': 'scale', 'scala 1-5': 'scale', 'sì / no': 'yesno', 'sì/no': 'yesno', 'si/no': 'yesno', 'data': 'date' };
-  const OP_IT = { '=': 'eq', '==': 'eq', 'è': 'eq', 'uguale': 'eq', '!=': 'neq', 'non è': 'neq', 'diverso': 'neq', 'contiene': 'has', 'non contiene': 'hasnt', '>': 'gt', 'maggiore': 'gt', '>=': 'gte', 'almeno': 'gte', '<': 'lt', 'minore': 'lt', '<=': 'lte', 'al massimo': 'lte', 'testo': 'txt' };
+  const TIPO_IT = { 'scala numerica': 'rating', 'stelle': 'stars', 'faccine': 'emoji', 'torta': 'alloc', 'classifica': 'rank', 'tabella': 'matrix', 'ora': 'time', 'file': 'file', 'foto': 'file', 'firma': 'sign', 'info': 'info', 'scelta con immagini': 'imgchoice', 'testo breve': 'text', 'testo': 'text', 'testo lungo': 'long', 'numero': 'number', 'scelta singola': 'choice', 'scelta multipla': 'multi', 'scala': 'scale', 'scala 1-5': 'scale', 'sì / no': 'yesno', 'sì/no': 'yesno', 'si/no': 'yesno', 'data': 'date' };
+  const OP_IT = { '=': 'eq', '==': 'eq', 'è': 'eq', 'uguale': 'eq', '!=': 'neq', 'non è': 'neq', 'diverso': 'neq', 'contiene': 'has', 'non contiene': 'hasnt', '>': 'gt', 'maggiore': 'gt', '>=': 'gte', 'almeno': 'gte', '<': 'lt', 'minore': 'lt', '<=': 'lte', 'al massimo': 'lte', 'testo': 'txt', 'risposto': 'filled', 'qualsiasi': 'filled' };
+  const XF = ['help', 'media', 'min', 'max', 'lmin', 'lmax', 'disp', 'unit', 'step', 'cols', 'imgs', 'many', 'accept', 'attach', 'logic'];
   function formToJson(f) {
-    return { title: f.title, kind: f.kind, intro: f.intro || '', questions: (f.questions || []).map(x => { const o = { q: x.q, t: x.t, opts: x.opts || [], req: !!x.req };
-      if (x.cond) { const si = f.questions.findIndex(y => y.id === x.cond.qid); if (si >= 0) o.cond = { src: si, op: x.cond.op, val: x.cond.val }; } return o; }) };
+    const qs = f.questions || []; const ix = id => qs.findIndex(y => y.id === id);
+    return { title: f.title, kind: f.kind, intro: f.intro || '', questions: qs.map(x => { const o = { q: x.q, t: x.t, opts: x.opts || [], req: !!x.req };
+      XF.forEach(k => { if (x[k] != null) o[k] = x[k]; });
+      const cs = QX.conds(x).filter(c => ix(c.qid) >= 0).map(c => ({ src: ix(c.qid), op: c.op, val: c.val }));
+      if (cs.length) { o.cond = cs[0]; if (cs.length > 1) o.conds = cs; }
+      if (x.per && ix(x.per.qid) >= 0) o.per = { src: ix(x.per.qid), ex: x.per.ex || [] };
+      return o; }) };
   }
   function jsonToForm(o) {
     if (!o || typeof o !== 'object') throw new Error('definizione non valida');
     const raw = o.questions || o.domande || []; if (!Array.isArray(raw) || !raw.length) throw new Error('nessuna domanda nella definizione');
     const idMap = {}; const all = raw.map(r => { const t0 = String(r.t || r.tipo || 'text').toLowerCase(); const t = TYPES[t0] ? t0 : (TIPO_IT[t0] || 'text');
       const x = Qx(t, String(r.q || r.domanda || r.testo || '').trim(), (r.opts || r.opzioni || []).map(String), !!(r.req ?? r.obbligatoria));
+      XF.forEach(k => { if (r[k] != null) x[k] = r[k]; });
       if (r.id) idMap[r.id] = x.id; return x; });
-    const qs = all.filter(x => x.q); if (!qs.length) throw new Error('nessuna domanda con testo nella definizione');
+    const qs = all.filter(x => x.q || x.t === 'info'); if (!qs.length) throw new Error('nessuna domanda con testo nella definizione');
     let dropped = 0;
-    raw.forEach((r, i) => { const c = r.cond || r.condizione; if (!c) return; const x = all[i]; if (!x || !x.q) { dropped++; return; }
-      let sid = null; if (typeof c.src === 'number') sid = (all[c.src] || {}).id; else if (c.qid && idMap[c.qid]) sid = idMap[c.qid]; else if (c.src && idMap[c.src]) sid = idMap[c.src];
-      else if (c.src) { const s = qs.find(y => y.q === String(c.src)); sid = s && s.id; }
-      if (!sid) { dropped++; return; }
-      x.cond = { qid: sid, op: OP_IT[String(c.op || 'eq').toLowerCase()] || c.op || 'eq', val: c.val != null ? String(c.val) : '' }; });
+    const srcId = c => { if (typeof c.src === 'number') return (all[c.src] || {}).id; if (c.qid && idMap[c.qid]) return idMap[c.qid]; if (c.src && idMap[c.src]) return idMap[c.src]; if (c.src) { const s = qs.find(y => y.q === String(c.src)); return s && s.id; } return null; };
+    raw.forEach((r, i) => { const x = all[i]; const list = r.conds || r.condizioni || (r.cond || r.condizione ? [r.cond || r.condizione] : []);
+      if (!x || (!x.q && x.t !== 'info')) { dropped += list.length; return; }
+      delete x.cond; const cs = [];
+      list.forEach(c => { const sid = srcId(c); if (!sid) { dropped++; return; } cs.push({ qid: sid, op: OP_IT[String(c.op || 'eq').toLowerCase()] || c.op || 'eq', val: c.val != null ? String(c.val) : '' }); });
+      QX.setConds(x, cs); if (cs.length > 1 && r.logic) x.logic = r.logic === 'any' ? 'any' : 'all';
+      if (r.per) { const sid = srcId(r.per); if (sid) x.per = { qid: sid, ex: (r.per.ex || []).map(String) }; else dropped++; } });
     dropped += cleanConds(qs);
     return { form: { title: String(o.title || o.titolo || 'Questionario importato').trim(), kind: ['anamnesi', 'questionario', 'check'].includes(o.kind || o.tipo) ? (o.kind || o.tipo) : 'questionario', intro: String(o.intro || o.introduzione || ''), questions: qs }, dropped };
   }
@@ -421,33 +403,59 @@
   function formEditor(f) {
     const F = JSON.parse(JSON.stringify(f || {})); F.questions = F.questions || [];
     const o = overlay(`<h2>${F.id ? 'Modifica questionario' : 'Nuovo questionario'}</h2><div id="xFe"></div>`, '');
-    const draw = () => {
+    const condRow = (x, i, c, j) => { const prev = F.questions.slice(0, i); const cs = F.questions.find(y => y.id === c.qid); const so = cs ? srcOpts(cs) : null;
+      const cval = !cs || c.op === 'filled' ? '' : so ? `<select data-cv="${i}|${j}" style="width:auto;max-width:200px">${so.map(p => `<option value="${esc(p)}" ${String(c.val) === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : `<input data-cv="${i}|${j}" style="width:140px" ${cs.t === 'number' ? 'inputmode="decimal"' : cs.t === 'date' ? 'type="date"' : cs.t === 'time' ? 'type="time"' : ''} value="${esc(c.val)}" placeholder="valore">`;
+      return `<div class="qx-cr"><select data-cs="${i}|${j}" style="width:auto;max-width:240px">${prev.map((p, k) => QX.answerable(p) ? `<option value="${p.id}" ${c.qid === p.id ? 'selected' : ''}>${k + 1}. ${esc((QX.split(p.q).text || p.q || 'Domanda ' + (k + 1)).slice(0, 40))}</option>` : '').join('')}</select>${cs ? `<select data-co="${i}|${j}" style="width:auto">${condOps(cs).map(op => `<option value="${op}" ${c.op === op ? 'selected' : ''}>${opLab(op, cs.t)}</option>`).join('')}</select>${cval}` : ''}<button type="button" class="chip" data-crm="${i}|${j}" aria-label="Togli condizione">✕</button></div>`; };
+    const tiles = () => { const g = {}; Object.keys(QX.TYPES).forEach(t => (g[QX.TYPES[t].g] = g[QX.TYPES[t].g] || []).push(t));
+      return `<div class="qx-tp">${Object.values(g).flat().map(t => `<button type="button" data-add="${t}"><i>${QX.TYPES[t].i}</i><b>${QX.TYPES[t].l}</b><small>${QX.TYPES[t].d}</small></button>`).join('')}</div>`; };
+    const draw = () => { const sc = o.querySelector('.xb').scrollTop;
       o.querySelector('#xFe').innerHTML = `<div class="xg"><label>Titolo<input id="fT" value="${esc(F.title)}" placeholder="es. Anamnesi iniziale"></label><label>Tipo<select id="fK">${['anamnesi', 'questionario', 'check'].map(k => `<option value="${k}" ${F.kind === k ? 'selected' : ''}>${{ anamnesi: 'Anamnesi', questionario: 'Questionario', check: 'Check periodico' }[k]}</option>`).join('')}</select></label></div>
-        <label>Introduzione per il cliente<textarea id="fI" rows="2">${esc(F.intro)}</textarea></label><h3>Domande</h3>
-        ${F.questions.map((x, i) => { const prev = F.questions.slice(0, i); const cs = x.cond ? F.questions.find(y => y.id === x.cond.qid) : null; const so = cs ? srcOpts(cs) : null;
-          const cval = !cs ? '' : so ? `<select data-cv="${i}" style="width:auto">${so.map(p => `<option value="${esc(p)}" ${String(x.cond.val) === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : `<input data-cv="${i}" style="width:150px" ${cs.t === 'number' ? 'inputmode="decimal"' : cs.t === 'date' ? 'type="date"' : ''} value="${esc(x.cond.val)}" placeholder="valore">`;
-          return `<div class="xqe"><input data-qq="${i}" value="${esc(x.q)}" placeholder="Domanda ${i + 1}"><select data-qt="${i}">${Object.keys(TYPES).map(t => `<option value="${t}" ${x.t === t ? 'selected' : ''}>${TYPES[t]}</option>`).join('')}</select>
-          ${x.t === 'choice' || x.t === 'multi' ? `<input class="full" data-qo="${i}" value="${esc((x.opts || []).join(', '))}" placeholder="Opzioni separate da virgola">` : ''}
-          ${i ? `<div class="row" style="border-top:1px dashed var(--line);padding-top:8px"><span style="font-size:13px;font-weight:700">Visibilità:</span><select data-cs="${i}" style="width:auto;max-width:260px"><option value="">Sempre visibile</option>${prev.map((p, j) => `<option value="${p.id}" ${x.cond && x.cond.qid === p.id ? 'selected' : ''}>Solo se: ${j + 1}. ${esc((p.q || 'Domanda ' + (j + 1)).slice(0, 42))}</option>`).join('')}</select>${cs ? `<select data-co="${i}" style="width:auto">${condOps(cs.t).map(op => `<option value="${op}" ${x.cond.op === op ? 'selected' : ''}>${opLab(op, cs.t)}</option>`).join('')}</select>${cval}` : ''}${cs ? `<small class="note" style="flex-basis:100%">${esc(condTxt(x, F.questions))}. Se la condizione non è soddisfatta, la domanda non compare e non è richiesta.</small>` : ''}</div>` : ''}
-          <div class="row"><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-qr="${i}" ${x.req ? 'checked' : ''} style="width:auto"> Obbligatoria</label><span style="flex:1"></span><button type="button" class="chip" data-mv="${i}|-1" ${i ? '' : 'disabled'}>↑</button><button type="button" class="chip" data-mv="${i}|1" ${i < F.questions.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="chip" data-del="${i}">Elimina</button></div></div>`; }).join('')}
-        <button type="button" class="chip" id="fAdd">+ Domanda</button>
-        <div class="xft">${F.id ? '<button type="button" class="chip" id="fRm" style="color:#c62828">Elimina questionario</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-close>Annulla</button><button type="button" class="btn" id="fSv">Salva</button></div>`;
-    };
-    const sync = () => { const g = s => o.querySelector(s); F.title = g('#fT').value; F.kind = g('#fK').value; F.intro = g('#fI').value;
-      o.querySelectorAll('[data-qq]').forEach(x => F.questions[+x.dataset.qq].q = x.value); o.querySelectorAll('[data-qo]').forEach(x => F.questions[+x.dataset.qo].opts = x.value.split(',').map(s => s.trim()).filter(Boolean)); o.querySelectorAll('[data-qr]').forEach(x => F.questions[+x.dataset.qr].req = x.checked);
-      o.querySelectorAll('[data-cs]').forEach(sel => { const i = +sel.dataset.cs, qq = F.questions[i]; if (!sel.value) { delete qq.cond; return; } const co = o.querySelector(`[data-co="${i}"]`), cv = o.querySelector(`[data-cv="${i}"]`);
-        qq.cond = { qid: sel.value, op: co ? co.value : 'eq', val: cv ? cv.value : '' }; }); };
+        <label>Introduzione per il cliente<textarea id="fI" rows="2">${esc(F.intro)}</textarea></label><h3>Domande <small class="note" style="font-weight:400">${F.questions.length}</small></h3>
+        ${F.questions.map((x, i) => { const cs = QX.conds(x); const ct = condTxt(x, F.questions);
+          return `<div class="xqe" data-qe="${i}"><textarea data-qq="${i}" rows="${Math.min(4, Math.max(1, Math.ceil((x.q || '').length / 60)))}" placeholder="${x.t === 'info' ? 'Testo da mostrare' : 'Domanda ' + (i + 1)}" style="resize:vertical">${esc(x.q)}</textarea>${QX.typeSelect(x, i)}
+          ${QX.editorExtra(x, i, F.questions)}
+          ${i ? `<div class="row" style="border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:6px"><span style="font-size:13px;font-weight:700">Visibilità: ${cs.length ? '' : '<span class="note" style="font-weight:400">sempre visibile</span>'}</span>
+            ${cs.map((c, j) => condRow(x, i, c, j)).join('')}
+            <div class="qx-cr">${cs.length > 1 ? `<select data-lg="${i}" style="width:auto"><option value="all" ${x.logic !== 'any' ? 'selected' : ''}>Devono valere tutte</option><option value="any" ${x.logic === 'any' ? 'selected' : ''}>Basta una</option></select>` : ''}<button type="button" class="chip" data-cadd="${i}">+ ${cs.length ? 'Altra condizione' : 'Mostra solo se…'}</button></div>
+            ${ct ? `<small class="note">${esc(ct)}.${cs.length ? ' Se non vale, la domanda non compare e non è richiesta.' : ''}</small>` : ''}</div>` : ''}
+          <div class="row">${QX.answerable(x) ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-qr="${i}" ${x.req ? 'checked' : ''} style="width:auto"> Obbligatoria</label>` : ''}<span style="flex:1"></span><button type="button" class="chip" data-mv="${i}|-1" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" class="chip" data-mv="${i}|1" ${i < F.questions.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button><button type="button" class="chip" data-dup="${i}">Duplica</button><button type="button" class="chip" data-del="${i}">Elimina</button></div></div>`; }).join('')}
+        <h3>Aggiungi una domanda</h3>${tiles()}
+        <div class="xft">${F.id ? '<button type="button" class="chip" id="fRm" style="color:#c62828">Elimina questionario</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-close>Annulla</button><button type="button" class="chip" id="fPv">Anteprima</button><button type="button" class="btn" id="fSv">Salva</button></div>`;
+      QX.hydrate(o); o.querySelector('.xb').scrollTop = sc; };
+    const ij = v => String(v).split('|').map(Number);
     draw();
-    o.addEventListener('change', e => { const d = e.target.dataset;
-      if (d.qt != null) { sync(); F.questions[+d.qt].t = e.target.value; cleanConds(F.questions); draw(); return; }
-      if (d.cs != null) { sync(); const qq = F.questions[+d.cs]; if (qq.cond) { const s = F.questions.find(y => y.id === qq.cond.qid); qq.cond.op = condOps(s.t)[0]; const so = srcOpts(s); qq.cond.val = so ? (so[0] || '') : ''; } draw(); return; }
-      if (d.co != null) { sync(); draw(); } });
-    o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t || t.dataset.close != null) return;
-      if (t.id === 'fAdd') { sync(); F.questions.push(Qx('text', '')); draw(); return; }
-      if (t.dataset.del != null) { sync(); F.questions.splice(+t.dataset.del, 1); const n = cleanConds(F.questions); draw(); if (n) toast(`Condizione rimossa da ${n} ${n > 1 ? 'domande' : 'domanda'}: la domanda sorgente non esiste più`); return; }
-      if (t.dataset.mv) { sync(); const [i, d] = t.dataset.mv.split('|').map(Number); const x = F.questions.splice(i, 1)[0]; F.questions.splice(i + d, 0, x); const n = cleanConds(F.questions); draw(); if (n) toast(`Condizione rimossa da ${n} ${n > 1 ? 'domande' : 'domanda'}: la sorgente deve stare prima`); return; }
+    o.addEventListener('input', e => { const t = e.target, d = t.dataset;
+      if (t.id === 'fT') F.title = t.value; else if (t.id === 'fI') F.intro = t.value;
+      else if (d.qq != null) F.questions[+d.qq].q = t.value;
+      else if (d.qf2 && t.tagName !== 'SELECT' && t.type !== 'checkbox') { const [i, k] = d.qf2.split('|'); QX.editorSet(F.questions[+i], k, t); }
+      else if (d.cv) { const [i, j] = ij(d.cv); const x = F.questions[i]; const cs = QX.conds(x); cs[j].val = t.value; QX.setConds(x, cs); } });
+    o.addEventListener('change', async e => { const t = e.target, d = t.dataset;
+      if (t.id === 'fK') { F.kind = t.value; return; }
+      if (d.qt != null) { const x = F.questions[+d.qt]; x.t = t.value; if (x.t === 'rating' && x.max == null) { const r = QX.numOpts(x); x.min = r ? r[0] : 1; x.max = r ? r[1] : 10; } cleanConds(F.questions); return draw(); }
+      if (d.qf2) { const [i, k] = d.qf2.split('|'); QX.editorSet(F.questions[+i], k, t); if (t.tagName === 'SELECT' || t.type === 'checkbox' || ['opts', 'imgopts', 'min', 'max', 'media'].includes(k)) { cleanConds(F.questions); draw(); } return; }
+      if (d.qr != null) { F.questions[+d.qr].req = t.checked; return; }
+      if (d.qper != null) { const x = F.questions[+d.qper]; if (t.value) x.per = { qid: t.value, ex: [] }; else delete x.per; return draw(); }
+      if (d.lg != null) { F.questions[+d.lg].logic = t.value; return draw(); }
+      if (d.cs) { const [i, j] = ij(d.cs); const x = F.questions[i]; const cs = QX.conds(x); const s = F.questions.find(y => y.id === t.value); const so = s ? srcOpts(s) : null; cs[j] = { qid: t.value, op: s ? condOps(s)[0] : 'eq', val: so ? (so[0] || '') : '' }; QX.setConds(x, cs); return draw(); }
+      if (d.co) { const [i, j] = ij(d.co); const x = F.questions[i]; const cs = QX.conds(x); cs[j].op = t.value; QX.setConds(x, cs); return draw(); }
+      if (d.cv) return draw();
+      if (d.qmup != null) { const fl = t.files[0]; if (!fl) return; const { sb, me } = dc(); const path = `${me.id}/forms/${Date.now()}_${safe(fl.name)}`;
+        toast('Carico…'); const up = await sb.storage.from('media').upload(path, fl, { contentType: fl.type || 'application/octet-stream' });
+        if (up.error) { toast('Non caricato: ' + up.error.message); return; } const x = F.questions[+d.qmup]; x.media = [...(x.media || []), 'media:' + path]; toast('Caricato'); return draw(); } });
+    o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t || t.dataset.close != null || t.dataset.qxv) return; const d = t.dataset;
+      if (d.add) { const x = Qx(d.add, ''); if (['choice', 'multi', 'alloc', 'rank'].includes(d.add)) x.opts = ['Opzione 1', 'Opzione 2', 'Opzione 3']; if (d.add === 'matrix') { x.opts = ['Riga 1', 'Riga 2']; x.cols = ['Mai', 'A volte', 'Spesso']; } if (d.add === 'imgchoice') { x.opts = ['Opzione 1', 'Opzione 2']; x.imgs = ['', '']; } if (d.add === 'rating') { x.min = 1; x.max = 10; x.disp = 'num'; }
+        F.questions.push(x); draw(); const el = o.querySelector(`[data-qe="${F.questions.length - 1}"]`); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => el.querySelector('textarea').focus(), 300); } return; }
+      if (d.cadd != null) { const i = +d.cadd; const x = F.questions[i]; const prev = [...F.questions.slice(0, i)].reverse(); const src = prev.find(y => QX.answerable(y) && srcOpts(y)) || prev.find(QX.answerable); if (!src) return;
+        const so = srcOpts(src); const cs = QX.conds(x); cs.push({ qid: src.id, op: so ? condOps(src)[0] : 'filled', val: so ? (so[0] || '') : '' }); QX.setConds(x, cs); return draw(); }
+      if (d.crm) { const [i, j] = ij(d.crm); const x = F.questions[i]; const cs = QX.conds(x); cs.splice(j, 1); QX.setConds(x, cs); return draw(); }
+      if (d.qex != null) { const x = F.questions[+d.qex]; const ex = x.per.ex = x.per.ex || []; const k = ex.indexOf(d.v); k < 0 ? ex.push(d.v) : ex.splice(k, 1); return draw(); }
+      if (d.qmrm != null) { const x = F.questions[+d.qmrm]; x.media = (x.media || []).filter(u => u !== d.v); return draw(); }
+      if (d.dup != null) { const i = +d.dup; const x = JSON.parse(JSON.stringify(F.questions[i])); x.id = uid(); F.questions.splice(i + 1, 0, x); return draw(); }
+      if (d.del != null) { F.questions.splice(+d.del, 1); const n = cleanConds(F.questions); draw(); if (n) toast(`Condizione rimossa da ${n} ${n > 1 ? 'domande' : 'domanda'}: la domanda sorgente non esiste più`); return; }
+      if (d.mv) { const [i, dd] = ij(d.mv); const x = F.questions.splice(i, 1)[0]; F.questions.splice(i + dd, 0, x); const n = cleanConds(F.questions); draw(); if (n) toast(`Condizione rimossa da ${n} ${n > 1 ? 'domande' : 'domanda'}: la sorgente deve stare prima`); return; }
+      if (t.id === 'fPv') { cleanConds(F.questions); return fillForm({ id: 0, title: F.title || 'Anteprima', intro: F.intro, questions: F.questions.filter(x => x.q.trim() || x.t === 'info'), answers: {}, status: 'preview' }); }
       if (t.id === 'fRm') { if (!confirm('Eliminare il questionario? Quelli già assegnati restano ai clienti.')) return; await dc().sb.from('forms').delete().eq('id', F.id); o.remove(); await loadA(); return drawA(); }
-      if (t.id === 'fSv') { sync(); F.questions = F.questions.filter(x => x.q.trim()); const nc = cleanConds(F.questions); if (!F.title.trim() || !F.questions.length) { toast('Serve un titolo e almeno una domanda'); return; }
+      if (t.id === 'fSv') { F.questions = F.questions.filter(x => x.q.trim() || (x.t === 'info' && (x.media || []).length)); const nc = cleanConds(F.questions); if (!F.title.trim() || !F.questions.length) { toast('Serve un titolo e almeno una domanda'); return; }
         const row = { title: F.title.trim(), kind: F.kind, intro: F.intro, questions: F.questions, updated_at: new Date().toISOString() };
         try { const { sb, me } = dc(); if (F.id) await q(sb.from('forms').update(row).eq('id', F.id)); else await q(sb.from('forms').insert({ ...row, pro_id: me.id })); o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast(nc ? `Questionario salvato (${nc} ${nc > 1 ? 'condizioni incomplete rimosse' : 'condizione incompleta rimossa'})` : 'Questionario salvato'); }
         catch (x) { toast('Non salvato: ' + (x.message || x)); } } });
@@ -469,7 +477,7 @@
           o.remove(); await loadA(); drawA(); toast(ids.length > 1 ? `Assegnato a ${ids.length} clienti` : 'Assegnato'); }
         catch (x) { t.disabled = false; toast('Non assegnato: ' + (x.message || x)); } } });
   }
-  const ansTxt = (x, v) => v == null || v === '' || (Array.isArray(v) && !v.length) ? '<span class="note">nessuna risposta</span>' : esc(Array.isArray(v) ? v.join(', ') : x.t === 'scale' ? v + '/5' : x.t === 'date' ? fmtD(v) : v);
+  const ansTxt = (x, v, all) => QX.fmt(x, v, all);
   async function clientSheet(cid) {
     const c = A.clients.find(x => x.id === cid) || {}; const mine = A.asg.filter(a => a.client_id === cid);
     const o = overlay(`<div class="xph"><div class="pic" id="xCp">${esc(ini(c.name))}</div><div><h2>${esc(c.name || 'Cliente')}</h2>${c.glb_path ? '<span class="xtag ok">Avatar 3D creato</span>' : ''}</div></div>
@@ -482,41 +490,43 @@
       if (t.id === 'xAsg') { o.remove(); assignDlg(A.forms.find(f => f.id === +o.querySelector('#xPick').value), cid); } });
   }
   async function answers(a) {
-    const act = new Set(activeQs(a.questions, a.answers).map(x => x.id));
+    const act = new Set(activeQs(a.questions, a.answers).map(x => x.id)); const AN = a.answers || {}; let n = 0;
     const o = overlay(`<h2>${esc(a.title)}</h2><p class="note">${esc(clN(a.client_id))} · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
-      ${(a.questions || []).map((x, i) => `<div class="xq"><div class="qt">${i + 1}. ${esc(x.q)}</div><div class="xans">${act.has(x.id) || !ansEmpty((a.answers || {})[x.id]) ? ansTxt(x, (a.answers || {})[x.id]) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
+      ${(a.questions || []).map(x => !QX.answerable(x) ? '' : `<div class="xq"><div class="qt">${++n}. ${QX.title(x)}</div>${QX.mediaHtml(QX.split(x.q).urls)}<div class="xans">${act.has(x.id) || !ansEmpty(AN[x.id]) ? ansTxt(x, AN[x.id], AN) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
       <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:#c62828">Ritira</button><span style="flex:1"></span>' : ''}<button type="button" class="btn" data-close>Chiudi</button></div>`);
+    QX.hydrate(o);
     const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { await dc().sb.from('form_assign').delete().eq('id', a.id); o.remove(); await loadA(); drawA(); };
     if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
   }
+  /* compilazione: anche anteprima del professionista (status 'preview', niente salvataggi) */
   function fillForm(a) {
-    const ro = a.status === 'done'; const ans = Object.assign({}, a.answers || {});
-    const o = overlay(`<h2>${esc(a.title)}</h2>${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
-      <div class="xft"><button type="button" class="chip" data-close>${ro ? 'Chiudi' : 'Chiudi'}</button>${ro ? '' : '<button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
-    const inp = (x) => { const v = ans[x.id];
-      if (ro) return `<div class="xans">${ansTxt(x, v)}</div>`;
-      if (x.t === 'long') return `<textarea data-xa="${x.id}" rows="3">${esc(v)}</textarea>`;
-      if (x.t === 'choice' || x.t === 'yesno' || x.t === 'scale') { const op = x.t === 'yesno' ? ['Sì', 'No'] : x.t === 'scale' ? ['1', '2', '3', '4', '5'] : x.opts; return `<div class="xopt">${op.map(p => `<button type="button" data-one="${x.id}" data-v="${esc(p)}" class="${String(v) === p ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>${x.t === 'scale' ? '<small class="note">1 = per niente · 5 = moltissimo</small>' : ''}`; }
-      if (x.t === 'multi') return `<div class="xopt">${x.opts.map(p => `<button type="button" data-many="${x.id}" data-v="${esc(p)}" class="${(v || []).includes(p) ? 'on' : ''}">${esc(p)}</button>`).join('')}</div>`;
-      return `<input data-xa="${x.id}" type="${x.t === 'number' ? 'text' : x.t === 'date' ? 'date' : 'text'}" ${x.t === 'number' ? 'inputmode="decimal"' : ''} value="${esc(v)}">`; };
-    const QS = a.questions || [];
+    const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
+    const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
+      <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
+    const QS = a.questions || []; const byId = QX.byIdOf(QS);
     const shown = ro ? QS.filter(x => activeQs(QS, ans).includes(x) || !ansEmpty(ans[x.id])) : QS;
-    o.querySelector('#xFF').innerHTML = (ro ? '' : '<p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden;margin-bottom:10px"><div id="xBar" style="height:100%;background:var(--blu);width:0%"></div></div>') +
-      shown.map(x => `<div class="xq" data-qid="${x.id}"><div class="qt"><span class="qn"></span>. ${esc(x.q)}${x.req && !ro ? ' <span class="req">*</span>' : ''}</div>${inp(x)}</div>`).join('');
-    const refresh = () => { const act = activeQs(QS, ans); const ids = new Set(act.map(x => x.id)); let n = 0, done = 0;
-      o.querySelectorAll('[data-qid]').forEach(el => { const on = ro || ids.has(el.dataset.qid); el.style.display = on ? '' : 'none'; if (on) el.querySelector('.qn').textContent = ++n; });
-      act.forEach(x => { if (!ansEmpty(ans[x.id])) done++; });
-      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar'); if (p) p.textContent = `Hai risposto a ${done} di ${act.length} domande`; if (b) b.style.width = (act.length ? Math.round(done / act.length * 100) : 0) + '%'; };
+    o.querySelector('#xFF').innerHTML = (ro ? '' : '<p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden;margin-bottom:10px"><div id="xBar" style="height:100%;background:linear-gradient(90deg,var(--cry),var(--blu));width:0%;transition:width .3s"></div></div>') +
+      shown.map(x => `<div class="xq" data-qid="${esc(x.id)}"><div class="qt">${QX.answerable(x) ? '<span class="qn"></span>. ' : ''}${QX.title(x)}${x.req && !ro && QX.answerable(x) ? ' <span class="req">*</span>' : ''}${x.per ? ' <span class="qx-tag">una risposta per ogni voce</span>' : ''}</div><div class="qx-b">${QX.body(x, ans, byId, ro)}</div></div>`).join('');
+    QX.hydrate(o);
+    let B = null;
+    const refresh = () => { const act = activeQs(QS, ans); const ids = new Set(act.map(x => x.id)); let n = 0, done = 0, tot = 0;
+      if (B) B.refreshPer();
+      o.querySelectorAll('[data-qid]').forEach(el => { const on = ro || ids.has(el.dataset.qid); el.style.display = on ? '' : 'none'; const qn = el.querySelector('.qn'); if (on && qn) qn.textContent = ++n; });
+      act.filter(QX.answerable).forEach(x => { tot++; if (QX.answered(x, ans[x.id], ans, byId)) done++; });
+      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar'); if (p) p.textContent = `Hai risposto a ${done} di ${tot} domande`; if (b) b.style.width = (tot ? Math.round(done / tot * 100) : 0) + '%'; };
+    if (!ro) {
+      const upload = async f => { const { sb, me, prof } = dc(); if (pv) return { path: '', name: f.name, type: f.type };
+        const path = `${me.id}/${prof.pro_id || a.pro_id}/forms/${a.id}/${Date.now()}_${safe(f.name)}`;
+        const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if (up.error) throw up.error; return { path, name: f.name, type: f.type || '' }; };
+      B = QX.bind(o.querySelector('#xFF'), ans, { qs: QS, onChange: refresh, upload, toast });
+    }
     refresh();
-    const payload = () => { const out = {}; activeQs(QS, ans).forEach(x => { if (ans[x.id] !== undefined) out[x.id] = ans[x.id]; }); return out; }; // le risposte delle domande disattivate non vengono salvate
-    o.addEventListener('input', e => { const x = e.target; if (x.dataset.xa) { ans[x.dataset.xa] = x.value; refresh(); } });
+    const payload = () => QX.payload(QS, ans); // le risposte delle domande disattivate non vengono salvate
     const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: payload(), status }).eq('id', a.id)); };
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
-      if (t.dataset.one) { ans[t.dataset.one] = t.dataset.v; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); refresh(); return; }
-      if (t.dataset.many) { const l = ans[t.dataset.many] = ans[t.dataset.many] || []; const i = l.indexOf(t.dataset.v); i < 0 ? l.push(t.dataset.v) : l.splice(i, 1); t.classList.toggle('on'); refresh(); return; }
       if (t.id === 'xDr') { try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
-      if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && ansEmpty(ans[x.id]));
-        if (miss.length) { const el = o.querySelector(`[data-qid="${miss[0].id}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Rispondi alle domande con *'); return; }
+      if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && !QX.answered(x, ans[x.id], ans, byId));
+        if (miss.length) { const el = o.querySelector(`[data-qid="${CSS.escape(miss[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(miss[0].t === 'alloc' ? 'Distribuisci esattamente il 100%' : miss[0].per ? 'Rispondi per ogni voce che hai scelto' : 'Rispondi alle domande con *'); return; }
         t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); o.remove(); badgeA(); drawA(); toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
   }
 
