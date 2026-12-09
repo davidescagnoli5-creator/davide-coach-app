@@ -34,7 +34,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 .cpMd{display:grid;gap:8px;margin:12px 0 10px}.cpMd button{display:grid;text-align:left;gap:2px;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:10px 12px;cursor:pointer;min-height:44px}
 .cpMd button span{font-weight:700}.cpMd button small{color:var(--mut);font-size:12px;font-weight:400}.cpMd button.on{border-color:var(--blu);background:var(--ice)}
 .cpSh{position:fixed;inset:0;z-index:65;background:rgba(11,13,18,.45);display:flex;align-items:flex-end;justify-content:center}
-.cpSh .bx{background:var(--bg);width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom));display:grid;gap:6px}
+.cpSh .bx{background:var(--bg);width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + var(--sab));display:grid;gap:6px}
 .cpSh .bx b{padding:0 6px 4px}.cpSh .bx a{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600;min-height:44px}
 .cpSh .bx a svg{width:22px;height:22px}.cpSh .bx a.on{background:var(--blu);color:#fff}.cpSh .bx a:not(.on):hover{background:var(--ice)}
 @media(min-width:760px){.cpSh{align-items:center}.cpSh .bx{border-radius:18px}}

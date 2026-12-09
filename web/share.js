@@ -15,7 +15,7 @@
 .shrS{display:flex;gap:6px;flex-wrap:wrap}.shrS button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;min-height:40px}.shrS button.on{border-color:var(--blu);background:var(--ice)}
 .shrB label.o{display:flex;gap:8px;align-items:center;font-size:14px}.shrB label.o input{width:auto;min-height:0}
 .shrF{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
-.shrT{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:85;background:var(--blk,#0b0d12);color:#fff;border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 24px);animation:shrUp .25s ease-out}
+.shrT{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab));z-index:85;background:var(--blk,#0b0d12);color:#fff;border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 24px);animation:shrUp .25s ease-out}
 .shrT b{display:block}.shrT small{opacity:.8}.shrT button{border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer}.shrT .y{background:var(--blu);color:#fff}.shrT .n{background:transparent;color:#fff;opacity:.7}
 @keyframes shrUp{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(max-width:640px){.shrB{grid-template-columns:1fr}.shrB img{max-width:260px;margin:0 auto}}

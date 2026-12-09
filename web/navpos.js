@@ -13,7 +13,7 @@
 .nvH{position:fixed;z-index:12;display:none;align-items:center;justify-content:center;background:var(--blk);color:#fff;border:0;box-shadow:0 4px 18px rgba(0,0,0,.28);cursor:pointer;touch-action:none}
 .nvH::before{content:'';background:color-mix(in srgb,var(--blk) 38%,white);border-radius:3px}
 body.nv-h .nvH{display:flex}
-body.nv-h.nv-b .nvH{left:50%;bottom:0;transform:translateX(-50%);width:84px;height:26px;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+body.nv-h.nv-b .nvH{left:50%;bottom:0;transform:translateX(-50%);width:84px;height:26px;border-radius:14px 14px 0 0;padding-bottom:var(--sab)}
 body.nv-h.nv-b .nvH::before{width:36px;height:4px}
 body.nv-h.nv-l .nvH{left:0;top:50%;transform:translateY(-50%);width:26px;height:84px;border-radius:0 14px 14px 0}
 body.nv-h.nv-r .nvH{right:0;top:50%;transform:translateY(-50%);width:26px;height:84px;border-radius:14px 0 0 14px}
@@ -35,7 +35,7 @@ nav.side .nvCfg{margin-top:6px}
  body.nv-h.nv-b .tabs{transform:translateY(110%)}
 }
 @media(max-width:900px){
- body.nv-l .tabs,body.nv-r .tabs{top:0;bottom:0;left:auto;right:auto;width:78px;flex-direction:column;overflow-x:hidden;overflow-y:auto;padding:calc(8px + env(safe-area-inset-top)) 4px calc(8px + env(safe-area-inset-bottom))}
+ body.nv-l .tabs,body.nv-r .tabs{top:0;bottom:0;left:auto;right:auto;width:78px;flex-direction:column;overflow-x:hidden;overflow-y:auto;padding:calc(8px + env(safe-area-inset-top)) 4px calc(8px + var(--sab))}
  body.nv-l .tabs{left:0} body.nv-r .tabs{right:0}
  body.nv-l .tabs a,body.nv-r .tabs a{flex:0 0 auto;min-height:56px;text-align:center;line-height:1.15}
  body.nv-l:not(.nv-h) main{padding-left:92px} body.nv-r:not(.nv-h) main{padding-right:92px}

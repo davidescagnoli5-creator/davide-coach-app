@@ -3,6 +3,7 @@ import { useRef, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
@@ -20,9 +21,16 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 13;
+const NATIVE_BUILD = 14;
 
-export default function App() {
+// La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
+// con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
+export default function Root() {
+  return <SafeAreaProvider><App /></SafeAreaProvider>;
+}
+
+function App() {
+  const ins = useSafeAreaInsets();
   const web = useRef<WebView>(null);
   const send = useCallback((msg: object) => {
     web.current?.injectJavaScript(`window.__nativeHealth&&window.__nativeHealth(${JSON.stringify(msg)});true;`);
@@ -134,13 +142,13 @@ export default function App() {
   }, [send]);
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { paddingTop: Math.max(ins.top, Platform.OS === 'android' ? 24 : 20) }]}>
       <StatusBar style="light" />
       <WV
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
@@ -159,8 +167,9 @@ export default function App() {
         }}
         style={styles.web}
       />
+      {ins.bottom > 0 && <View style={{ height: ins.bottom, backgroundColor: '#ffffff' }} />}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ wrap: { flex: 1, backgroundColor: '#0b0d12', paddingTop: Platform.OS === 'android' ? 28 : 48 }, web: { flex: 1, backgroundColor: '#ffffff' } });
+const styles = StyleSheet.create({ wrap: { flex: 1, backgroundColor: '#0b0d12' }, web: { flex: 1, backgroundColor: '#ffffff' } });
