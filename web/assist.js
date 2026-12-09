@@ -66,6 +66,7 @@
 .asV[hidden]{display:none}.asV .big{width:150px;height:150px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.9);cursor:pointer;transition:transform .2s}
 .asV.l .big{animation:asL 1.4s ease-in-out infinite}.asV.s .big{animation:asS .5s ease-in-out infinite alternate}.asV.t .big{opacity:.75}
 @keyframes asL{50%{box-shadow:0 0 0 18px rgba(95,180,255,.25)}}@keyframes asS{to{transform:scale(1.05);box-shadow:0 0 0 10px rgba(255,255,255,.18)}}
+#asFab.vox{box-shadow:0 0 0 4px #22c55e,0 6px 18px rgba(0,0,0,.25)!important;animation:asVx 1.6s ease-in-out infinite}#asFab.voxS{animation:asS .5s ease-in-out infinite alternate}@keyframes asVx{50%{box-shadow:0 0 0 9px rgba(34,197,94,.35),0 6px 18px rgba(0,0,0,.25)}}.asV .vh{max-width:320px;opacity:.75;font-size:12.5px;line-height:1.35}
 .asV p{margin:0;max-width:340px;font-size:15px;line-height:1.4;min-height:42px;opacity:.95}.asV .stt{font-weight:800;font-size:18px}
 .asV .r{display:flex;gap:10px}.asV .r button{border:1.5px solid rgba(255,255,255,.8);background:transparent;color:#fff;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
 .asS{position:absolute;inset:0;background:var(--bg,#fff);z-index:4;padding:18px;overflow:auto;display:flex;flex-direction:column;gap:12px}
@@ -134,7 +135,7 @@
     <div class="asT"></div><div class="asM" aria-live="polite"></div>
     <div class="asCtx" hidden><span></span><button type="button" data-a="noctx" title="Non usare questa parte" aria-label="Togli il riferimento">✕</button></div>
     <form class="asF"><button type="button" class="asB" data-a="mic" title="Messaggio vocale" aria-label="Messaggio vocale">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
-    <div class="asV" hidden><div class="stt"></div><img class="big" alt="" title="Tocca per interrompere e parlare"><p class="lv"></p><div class="r"><button type="button" data-a="vend">Chiudi la chat vocale</button></div></div>
+    <div class="asV" hidden><div class="stt"></div><img class="big" alt="" title="Tocca per interrompere e parlare"><p class="lv"></p><div class="r"><button type="button" data-a="vmin" title="Continua ad ascoltarti mentre usi l'app">Riduci</button><button type="button" data-a="vend">Chiudi la chat vocale</button></div><small class="vh"></small></div>
     <div class="asS" hidden></div>`;
   document.body.appendChild(pn);
   const M = pn.querySelector('.asM'), TA = pn.querySelector('textarea');
@@ -180,9 +181,10 @@
     if (k === 'mic') voiceMsg(a);
     if (k === 'voice') voiceStart();
     if (k === 'vend') voiceStop();
+    if (k === 'vmin') closePanel();
     if (k === 'set') settings();
   });
-  pn.querySelector('.asV .big').onclick = () => { if (V.on) { try { speechSynthesis.cancel(); } catch (e) {} V.speaking = false; listen(); } };
+  pn.querySelector('.asV .big').onclick = () => { if (V.on && V.speaking) { hush(); bargeOff(); vState('l', 'Ti ascolto', ''); listen(); } };
   pn.querySelector('form').onsubmit = e => { e.preventDefault(); const x = TA.value.trim(); if (!x) return; TA.value = ''; TA.style.height = ''; ask(x); };
   TA.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); pn.querySelector('form').requestSubmit(); } });
   TA.addEventListener('input', () => { TA.style.height = 'auto'; TA.style.height = Math.min(140, TA.scrollHeight) + 'px'; });
@@ -484,70 +486,174 @@
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return String(j.text || '').trim();
   }
 
-  /* ---------------- voce: chat vocale a turni rapidi ---------------- */
-  // Ascolto: riconoscimento vocale del browser (gratis, immediato) dove esiste; altrimenti registrazione con rilevamento
-  // della pausa + trascrizione Whisper. Risposta letta con la sintesi vocale del dispositivo (gratis).
+  /* ---------------- voce: chat vocale sempre in ascolto ---------------- */
+  // Modi, dal migliore: app Android build 15+ ('nat': servizio nativo, ascolta anche con l'app in background o lo schermo
+  // spento, voce del telefono, interruzione appena parli); app Android build 14 ('stt': riconoscimento del telefono);
+  // browser col riconoscimento vocale ('sr', Chrome/Edge/Safari); altrimenti registrazione con rilevamento della pausa
+  // + trascrizione ('vad'). Mentre l'assistente parla, nei modi 'sr' e 'vad' un secondo ascolto lo zittisce appena parli.
+  // Mentre pensa continua ad ascoltare: quello che dici nel frattempo viene messo in coda.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const V = { on: false, rec: null, speaking: false, pending: null, stream: null };
+  const NA = () => window.__NATIVE_APP || {};
+  const natVoice = () => !!(NA().voice && window.ReactNativeWebView);
+  const natStt = () => !!(NA().stt && window.ReactNativeWebView);
+  const natPost = m => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  const V = { on: false, rec: null, speaking: false, pending: null, stream: null, mode: '', q: [], sayId: 0, barge: null, spoken: '' };
   const vEl = () => pn.querySelector('.asV');
-  const vState = (k, txt, live) => { const e = vEl(); e.classList.remove('l', 's', 't'); if (k) e.classList.add(k); e.querySelector('.stt').textContent = txt || ''; if (live != null) e.querySelector('.lv').textContent = live; };
+  const vState = (k, txt, live) => { const e = vEl(); e.classList.remove('l', 's', 't'); if (k) e.classList.add(k); e.querySelector('.stt').textContent = txt || ''; if (live != null) e.querySelector('.lv').textContent = live; fab.classList.toggle('vox', V.on); fab.classList.toggle('voxS', V.on && k === 's'); if (V.mode === 'nat' && V.on) natPost({ t: 'vx-status', text: txt || '' }); };
+  const live = x => { vEl().querySelector('.lv').textContent = x; };
   function voiceStart() {
-    if (!SR && !canRec) return toast('Il microfono non è disponibile su questo dispositivo');
-    if (!task()) newTask(); V.on = true; vEl().hidden = false; pn.querySelector('[data-a=voice]').classList.add('on'); paintHead();
+    const mode = natVoice() ? 'nat' : natStt() ? 'stt' : (SR && !V.noSR) ? 'sr' : canRec ? 'vad' : '';
+    if (!mode) return toast('Il microfono non è disponibile su questo dispositivo');
+    if (!task()) newTask(); V.on = true; V.mode = mode; V.q = []; vEl().hidden = false; pn.querySelector('[data-a=voice]').classList.add('on'); paintHead();
+    const mob = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+    vEl().querySelector('.vh').textContent = mode === 'nat' ? 'Puoi uscire dall\'app o spegnere lo schermo: continuo ad ascoltarti. Per fermarmi usa Stop nella notifica.' : mode === 'stt' ? 'Aggiorna l\'app Android per farmi ascoltare anche quando sei in altre app.' : mob ? 'Nel browser del telefono ti sento solo con questa pagina aperta: per usarmi da altre app serve l\'app Android.' : 'Puoi cambiare scheda o programma: ti sento finché questa pagina resta aperta. Parla pure sopra di me per interrompermi.';
+    if (mode === 'nat') { vState('t', 'Accendo il microfono…', ''); natPost({ t: 'vx-start', name: who().nome }); return; }
     try { speechSynthesis.getVoices(); } catch (e) {}
     listen();
   }
-  function voiceStop() { V.on = false; V.pending = null; try { V.rec && V.rec.abort && V.rec.abort(); } catch (e) {} try { V.rec && V.rec.stop && V.rec.stop(); } catch (e) {} V.rec = null; try { speechSynthesis.cancel(); } catch (e) {} if (V.stream) { V.stream.getTracks().forEach(x => x.stop()); V.stream = null; } vEl().hidden = true; pn.querySelector('[data-a=voice]').classList.remove('on'); }
-  const YES = /^(sì|si|conferma|confermo|vai|ok|okay|procedi|applica|certo|fallo|esatto)(?=$|[\s,.!;:])/i, NO = /^(no|annulla|lascia|stop|aspetta|non farlo)(?=$|[\s,.!;:])/i;
+  function voiceStop(fromNative) {
+    if (!V.on && !fromNative) return; V.on = false; V.pending = null; V.q = []; V.sayId++;
+    if (V.mode === 'nat' && !fromNative) natPost({ t: 'vx-stop' });
+    if (V.mode === 'stt') { clearTimeout(V.sttIdle); natPost({ t: 'stt-abort' }); }
+    stopRec(); bargeOff(); try { speechSynthesis.cancel(); } catch (e) {} V.speaking = false;
+    if (V.stream) { V.stream.getTracks().forEach(x => x.stop()); V.stream = null; }
+    vEl().hidden = true; pn.querySelector('[data-a=voice]').classList.remove('on'); fab.classList.remove('vox', 'voxS');
+  }
+  function stopRec() { const r = V.rec; V.rec = null; if (!r) return; try { r.onend = null; r.onstop = null; } catch (e) {} try { r.abort ? r.abort() : r.stop(); } catch (e) {} if (r._kill) r._kill(); }
+  const YES = /^(sì|si|conferma|confermo|vai|ok|okay|procedi|applica|certo|fallo|esatto)(?=$|[\s,.!;:])/i, NO = /^(no|annulla|lascia|aspetta|non farlo)(?=$|[\s,.!;:])/i;
+  const HUSH = /^(stop|basta|zitto|zitta|fermati|silenzio|ok basta)(?=$|[\s,.!;:])/i;
   function heard(txt) {
     txt = String(txt || '').trim(); if (!V.on) return; if (!txt) return listen();
-    const t = task(); const pend = V.pending || (t && [...t.msgs].reverse().find(m => m.card && m.st === 'wait'));
+    if (HUSH.test(txt) && txt.split(/\s+/).length <= 3) { hush(); vState('l', 'Ti ascolto', ''); return listen(); }
+    const t = task();
+    if (t && t.busy) { V.q.push(txt); vState('t', 'Penso…', 'Me lo segno: ' + txt); return listen(); } // continua ad ascoltare mentre lavora
+    const pend = V.pending || (t && [...t.msgs].reverse().find(m => m.card && m.st === 'wait'));
     if (pend && YES.test(txt)) { vState('t', 'Applico…', txt); return decide(t, pend, true); }
     if (pend && NO.test(txt)) { vState('t', '', txt); return decide(t, pend, false); }
     vState('t', 'Penso…', txt); ask(txt, { voice: true });
+    listen();
   }
+  function flushQ() { if (!V.q.length) return false; const t = task(); if (t && t.busy) return false; const x = V.q.splice(0).join('. '); heard(x); return true; }
   function listen() {
-    if (!V.on) return; if (V.speaking) return;
-    const t = task(); if (t && t.busy) { vState('t', 'Penso…'); return; }
-    vState('l', 'Ti ascolto', '');
-    if (SR && !V.noSR) {
-      const r = new SR(); V.rec = r; r.lang = 'it-IT'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-      let fin = '', got = false;
-      r.onresult = e => { let it = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else it += e.results[i][0].transcript; } got = true; vEl().querySelector('.lv').textContent = (fin + ' ' + it).trim(); };
-      r.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; // altri errori (rete, permesso, servizio assente): passo alla registrazione con trascrizione
-        V.rec = null; V.noSR = true; if (canRec) return vadListen(); vState('', 'Microfono non disponibile', 'Consenti il microfono per usare la chat vocale.'); };
-      r.onend = () => { if (V.rec !== r) return; V.rec = null; if (!V.on) return; const x = (fin || (got ? vEl().querySelector('.lv').textContent : '')).trim(); if (x) heard(x); else setTimeout(listen, 150); };
-      let started = false; r.onstart = () => { started = true; };
-      setTimeout(() => { if (!started && V.rec === r) { V.rec = null; V.noSR = true; try { r.abort(); } catch (e) {} if (canRec) vadListen(); } }, 2500); // riconoscimento che non parte (alcune app/WebView): registrazione
-      try { r.start(); } catch (e) { V.rec = null; V.noSR = true; if (canRec) vadListen(); }
-    } else vadListen();
+    if (!V.on || V.speaking) return;
+    if (flushQ()) return;
+    const t = task(); if (!(t && t.busy)) vState('l', 'Ti ascolto', null);
+    if (V.mode === 'nat') return; // il telefono ascolta da solo, sempre
+    if (V.rec) return;
+    if (V.mode === 'stt') return sttListen();
+    if (V.mode === 'sr' && SR && !V.noSR) return srListen();
+    vadListen();
+  }
+  function srListen() {
+    const r = new SR(); V.rec = r; r.lang = 'it-IT'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    let fin = '', it = '', started = false;
+    r.onstart = () => { started = true; };
+    r.onresult = e => { it = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else it += e.results[i][0].transcript; } if (!V.speaking) live((fin + ' ' + it).trim()); };
+    r.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { V.rec = null; if (canRec) { V.noSR = true; V.mode = 'vad'; return vadListen(); } return vState('', 'Microfono non consentito', 'Consenti il microfono per usare la chat vocale.'); }
+      V.rec = null; V.noSR = true; V.mode = canRec ? 'vad' : ''; if (canRec) vadListen(); };
+    r.onend = () => { if (V.rec !== r) return; V.rec = null; if (!V.on) return; const x = (fin || it).trim(); if (x) heard(x); else setTimeout(listen, 120); };
+    setTimeout(() => { if (!started && V.rec === r) { V.rec = null; V.noSR = true; V.mode = 'vad'; try { r.abort(); } catch (e) {} if (canRec) vadListen(); } }, 2500); // riconoscimento che non parte: registrazione
+    try { r.start(); } catch (e) { V.rec = null; V.noSR = true; V.mode = 'vad'; if (canRec) vadListen(); }
+  }
+  // app Android build 14: riconoscimento vocale del telefono attraverso il ponte della dettatura
+  function sttListen() { V.rec = { stt: true, acc: '', part: '', abort: () => natPost({ t: 'stt-abort' }) }; natPost({ t: 'stt-start', lang: 'it-IT' }); }
+  const prevStt = window.__nativeStt;
+  window.__nativeStt = m => {
+    const r = V.rec; if (!(V.on && V.mode === 'stt' && r && r.stt)) return prevStt && prevStt(m);
+    const endTurn = () => { clearTimeout(V.sttIdle); V.rec = null; natPost({ t: 'stt-stop' }); const x = (r.acc + ' ' + r.part).trim(); if (x) heard(x); else setTimeout(listen, 150); };
+    if (m.ev === 'result') { if (m.final) { r.acc += ' ' + m.text; r.part = ''; } else r.part = m.text; live((r.acc + ' ' + r.part).trim()); clearTimeout(V.sttIdle); V.sttIdle = setTimeout(endTurn, m.final ? 700 : 1600); }
+    else if (m.ev === 'end') { if (V.rec === r) endTurn(); }
+    else if (m.ev === 'error') { if (V.rec !== r) return; if (/no-speech|speech-timeout|aborted/.test(m.error || '')) return endTurn(); V.rec = null; vState('', 'Microfono non disponibile', m.message || m.error); }
+  };
+  // misura del volume del microfono con callback audio (non rallentata quando la scheda è in secondo piano)
+  async function meter(onLevel) {
+    if (!V.stream) V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {});
+    const src = ac.createMediaStreamSource(V.stream); const sp = ac.createScriptProcessor(2048, 1, 1); const g = ac.createGain(); g.gain.value = 0;
+    sp.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; onLevel(Math.sqrt(s / d.length), d.length / ac.sampleRate * 1000); };
+    src.connect(sp); sp.connect(g); g.connect(ac.destination);
+    return () => { try { sp.onaudioprocess = null; src.disconnect(); sp.disconnect(); } catch (e) {} ac.close().catch(() => {}); };
   }
   async function vadListen() {
     try {
-      if (!V.stream) V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      const ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaStreamSource(V.stream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
-      const buf = new Float32Array(an.fftSize); const mr = new MediaRecorder(V.stream); const ch = []; V.rec = mr;
-      let spoke = false, lastV = Date.now(), t0 = Date.now(), base = 0.012;
+      const mr = new MediaRecorder(V.stream || (V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })));
+      const ch = []; V.rec = mr; let spoke = false, quiet = 0, el = 0, base = 0.012, done = false;
+      const fin = () => { if (done) return; done = true; try { mr.stop(); } catch (e) {} };
+      const kill = await meter((rms, ms) => { el += ms; if (el < 400) { base = Math.max(base, rms * 1.8); return; }
+        if (rms > Math.max(0.02, base)) { spoke = true; quiet = 0; live('…'); } else quiet += ms;
+        if ((spoke && quiet > 1100) || el > (window.__asVadMax || 30000) || !V.on || V.speaking) fin(); });
+      mr._kill = kill;
       mr.ondataavailable = e => e.data.size && ch.push(e.data);
-      const iv = setInterval(() => { an.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; const rms = Math.sqrt(s / buf.length);
-        if (Date.now() - t0 < 400) { base = Math.max(base, rms * 1.8); return; }
-        if (rms > Math.max(0.02, base)) { spoke = true; lastV = Date.now(); vEl().querySelector('.lv').textContent = '…'; }
-        if ((spoke && Date.now() - lastV > 1100) || Date.now() - t0 > (window.__asVadMax || 30000) || !V.on) { clearInterval(iv); try { mr.stop(); } catch (e) {} } }, 90);
-      mr.onstop = async () => { ac.close().catch(() => {}); if (V.rec === mr) V.rec = null; if (!V.on) return; if (!spoke) return listen();
-        vState('t', 'Trascrivo…'); try { heard(await transcribe(new Blob(ch, { type: mr.mimeType || 'audio/webm' }))); } catch (e) { vState('', 'Non ho capito', String(e.message || e)); setTimeout(listen, 1200); } };
+      mr.onstop = async () => { kill(); if (V.rec === mr) V.rec = null; if (!V.on) return; if (!spoke) return setTimeout(listen, 60);
+        const t = task(); if (!(t && t.busy)) vState('t', 'Trascrivo…');
+        try { heard(await transcribe(new Blob(ch, { type: mr.mimeType || 'audio/webm' }))); } catch (e) { vState('', 'Non ho capito', String(e.message || e)); setTimeout(listen, 1200); } };
       mr.start(250);
-    } catch (e) { vState('', 'Microfono non disponibile', String(e.message || e)); }
+    } catch (e) { V.rec = null; vState('', 'Microfono non disponibile', String(e.message || e)); }
+  }
+  /* --- interruzione mentre l'assistente parla (browser) --- */
+  const words = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 1);
+  function isEcho(txt) { const w = words(txt); if (!w.length) return true; const said = new Set(words(V.spoken)); const hit = w.filter(x => said.has(x)).length; return hit / w.length >= 0.6; }
+  function bargeOff() { const b = V.barge; V.barge = null; if (!b) return; try { b.r && (b.r.onend = null, b.r.onresult = null, b.r.abort()); } catch (e) {} b.kill && b.kill(); clearTimeout(b.idle); }
+  async function bargeOn() {
+    bargeOff(); if (!V.on || V.mode === 'nat' || V.mode === 'stt') return;
+    const b = V.barge = { id: V.sayId };
+    if (V.mode === 'sr' && SR && !V.noSR) { // ascolto parallelo: scarto quello che coincide con le parole dell'assistente (eco)
+      const r = b.r = new SR(); r.lang = 'it-IT'; r.interimResults = true; r.continuous = true;
+      let got = '';
+      r.onresult = e => { if (V.barge !== b) return; let all = ''; for (let i = 0; i < e.results.length; i++) { const x = e.results[i][0].transcript; if (!isEcho(x)) all += ' ' + x; } all = all.trim();
+        if (!all) return; if (HUSH.test(all) && words(all).length <= 3) { if (V.speaking) hush(); got = ''; bargeOff(); vState('l', 'Ti ascolto', ''); return listen(); }
+        if (V.speaking && words(all).length >= 2) { hush(); vState('l', 'Ti ascolto', all); } if (!V.speaking) { got = all; live(all); clearTimeout(b.idle); b.idle = setTimeout(() => { if (V.barge === b) { bargeOff(); heard(got); } }, 1000); } };
+      r.onend = () => { if (V.barge !== b) return; if (V.speaking) { try { r.start(); } catch (e) {} return; } V.barge = null; clearTimeout(b.idle); if (got) heard(got); else listen(); };
+      try { r.start(); } catch (e) { V.barge = null; }
+      return;
+    }
+    if (!canRec) return;
+    try { // senza riconoscimento: volume del microfono (con cancellazione dell'eco) sopra la voce dell'assistente
+      let el = 0, floor = 0, hot = 0;
+      b.kill = await meter((rms, ms) => { if (V.barge !== b || !V.speaking) return; el += ms; if (el < 700) { floor = Math.max(floor, rms); return; }
+        const thr = Math.max(0.045, floor * 2.4); if (rms > thr) hot += ms; else { hot = Math.max(0, hot - ms); floor = Math.max(floor * 0.995, rms * 0.9); }
+        if (hot >= 220) { bargeOff(); hush(); vState('l', 'Ti ascolto', ''); listen(); } });
+      if (V.barge !== b) b.kill();
+    } catch (e) {}
+  }
+  function hush() {
+    if (!V.speaking) return; V.speaking = false; V.sayId++;
+    if (V.mode === 'nat') natPost({ t: 'vx-hush' }); else try { speechSynthesis.cancel(); } catch (e) {}
   }
   function itVoice() { const vs = speechSynthesis.getVoices(); return vs.find(v => /^it/i.test(v.lang) && /google|natural|neural|premium|enhanced|online/i.test(v.name)) || vs.find(v => /^it/i.test(v.lang)); }
   function speak(text, done) {
+    if (natVoice() && !V.on) { natPost({ t: 'vx-say', text }); done && done(); return; } // voce del telefono anche per "Ascolta"
     if (!('speechSynthesis' in window) || !text) { done && done(); return; }
     speechSynthesis.cancel(); const clean = String(text).replace(/[*#_`>•]/g, '').replace(/\s+/g, ' ').trim();
     const parts = clean.match(/[^.!?;]+[.!?;]*/g) || [clean]; const v = itVoice(); let n = parts.length;
+    if (!v && !speechSynthesis.getVoices().length && window.ReactNativeWebView) { done && done(); return; } // WebView senza voci: non aspetto
     let fin = false; const end = () => { if (fin) return; fin = true; clearTimeout(wd); done && done(); };
     const wd = setTimeout(end, 4000 + clean.split(/\s+/).length * 550); // alcuni dispositivi non segnalano la fine della lettura
     parts.forEach(p => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = 'it-IT'; if (v) u.voice = v; u.rate = 1.07; u.onend = u.onerror = () => { if (--n === 0) end(); }; speechSynthesis.speak(u); });
   }
-  function sayThenListen(text) { if (!V.on) return; V.speaking = true; vState('s', who().nome + ' parla', text); speak(text, () => { V.speaking = false; if (V.on) setTimeout(listen, 250); }); if (!('speechSynthesis' in window)) { V.speaking = false; listen(); } }
+  function sayThenListen(text) {
+    if (!V.on) return; stopRec(); V.speaking = true; V.spoken = text; const id = ++V.sayId;
+    vState('s', who().nome + ' parla', text);
+    if (V.mode === 'nat') { natPost({ t: 'vx-say', text }); return; } // fine lettura e interruzioni arrivano da __nativeVoice
+    speak(text, () => { if (id !== V.sayId) return; V.speaking = false; bargeOffIfIdle(); if (V.on) setTimeout(() => { if (!V.barge) listen(); }, 200); });
+    if (!('speechSynthesis' in window)) { V.speaking = false; return listen(); }
+    bargeOn();
+  }
+  function bargeOffIfIdle() { const b = V.barge; if (b && b.r) return; bargeOff(); } // l'ascolto parallelo con testo resta vivo fino alla fine della frase
+  // eventi del servizio vocale dell'app Android
+  window.__nativeVoice = m => {
+    if (!m) return;
+    if (!V.on || V.mode !== 'nat') { if (m.ev === 'final' || m.ev === 'started') natPost({ t: 'vx-stop' }); return; } // servizio rimasto acceso dopo un ricaricamento
+    if (m.ev === 'started' || m.ev === 'ready') { if (!V.speaking && !(task() || {}).busy) vState('l', 'Ti ascolto', null); }
+    else if (m.ev === 'partial') { if (!V.speaking) live(m.text || ''); }
+    else if (m.ev === 'final') heard(m.text);
+    else if (m.ev === 'bargein') { V.speaking = false; V.sayId++; vState('l', 'Ti ascolto', ''); flushQ(); }
+    else if (m.ev === 'spoken') { if (!V.speaking) return; V.speaking = false; listen(); }
+    else if (m.ev === 'error') { vState('', 'Microfono', m.message || 'non disponibile'); toast(who().nome + ': ' + (m.message || 'microfono non disponibile')); }
+    else if (m.ev === 'stopped') voiceStop(true);
+  };
+  // telefono senza app: tornando sulla pagina il microfono riparte (i browser lo spengono quando la pagina è nascosta)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && V.on && V.mode !== 'nat' && !V.rec && !V.speaking) listen(); });
 
   /* ---------------- nome e immagine dell'assistente ---------------- */
   function settings() {
