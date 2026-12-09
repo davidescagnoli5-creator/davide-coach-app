@@ -35,6 +35,7 @@
     ['fatica', 'sal', 'Fatica o sensazioni negative', 14, 'giorni osservati'],
     ['sonno', 'sal', 'Sonno peggiorato', null, ''],
     ['passi', 'sal', 'Passi in calo', null, ''],
+    ['ritmo', 'sal', 'Ritmo sonno-veglia spostato o irregolare', 21, 'giorni osservati (jet lag sociale oltre 2 h o orari molto variabili)'],
     ['peso', 'sal', 'Peso in variazione rapida', 14, 'giorni osservati (oltre il 3%)']
   ];
   const K = {}; KINDS.forEach(([k, c, l, d, dl]) => { K[k] = { k, cat: c, label: l, days: d, dlab: dl }; });
@@ -45,6 +46,7 @@
   const iso = d => { d = new Date(d); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const ago = (d, now) => { if (!d) return 'mai'; const n = Math.floor((now - new Date(d)) / DAY); return n <= 0 ? 'oggi' : n === 1 ? 'ieri' : n + ' giorni fa'; };
   const fmtD = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  const mins = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; };
   const PAIN = /dolor|male |fastidi|infiamm|tendin|contrattur|strapp/i;
   const planEnd = p => { if (!p) return null; const s = p.start, w = num(p.nweeks) || num(p.weeks); if (!s || !w) return null; const t = new Date(s + 'T00:00:00').getTime(); return isFinite(t) ? t + w * 7 * DAY : null; };
 
@@ -126,9 +128,19 @@
       const H = (D.health || []).filter(h => h.client_id === c.id).sort((a, b) => a.day < b.day ? 1 : -1);
       if (H.length >= 10) {
         const avg = (arr, keys) => { const v = arr.map(h => hv(h.data, keys)).filter(x => x != null && x > 0); return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-        const SK = ['sleep_min', 'sleep', 'sleep_h', 'sonno', 'sleepMinutes', 'total_sleep'], PK = ['steps', 'passi', 'step_count'];
+        const SK = ['sleepMin', 'sleep_min', 'sleep', 'sleep_h', 'sonno', 'sleepMinutes', 'total_sleep'], PK = ['steps', 'passi', 'step_count'];
         const s1 = avg(H.slice(0, 7), SK), s0 = avg(H.slice(7, 21), SK), p1 = avg(H.slice(0, 7), PK), p0 = avg(H.slice(7, 21), PK);
         if (s1 && s0 && s1 < s0 * .9) add('sonno', s1 < s0 * .8 ? 3 : 2, `Ultima settimana ${Math.round((1 - s1 / s0) * 100)}% in meno rispetto alle due precedenti`);
+        // ritmo: metà del sonno nelle notti prima dei giorni liberi (sab, dom) contro quelle prima dei giorni di lavoro
+        const rd = dOf(cfg, 'ritmo'), NI = H.filter(h => (now - new Date(h.day + 'T12:00:00')) / DAY <= rd).map(h => { const d = h.data || {}, a = mins(d.bedStart), b = mins(d.bedEnd); if (a == null || b == null) return null; const on = a >= 720 ? a - 1440 : a; let du = b - on; if (du <= 0) du += 1440; if (du < 120 || du > 960) return null; const wd = new Date(h.day + 'T12:00:00').getDay(); return { mid: on + du / 2, free: wd === 0 || wd === 6 }; }).filter(Boolean);
+        const Wn = NI.filter(n => !n.free).map(n => n.mid), Fn = NI.filter(n => n.free).map(n => n.mid);
+        if (Wn.length >= 5 && Fn.length >= 3) {
+          const md = a => { const x = a.slice().sort((p, q) => p - q), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
+          const sdv = a => { const m = a.reduce((p, q) => p + q, 0) / a.length; return Math.sqrt(a.reduce((p, q) => p + (q - m) * (q - m), 0) / (a.length - 1)); };
+          const sjl = Math.abs(md(Fn) - md(Wn)), sv = Math.sqrt(((Wn.length - 1) * sdv(Wn) ** 2 + (Fn.length - 1) * sdv(Fn) ** 2) / (Wn.length + Fn.length - 2));
+          const hm = m => Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + String(Math.round(m % 60)).padStart(2, '0') : '');
+          if (sjl >= 120 || sv > 90) add('ritmo', sjl >= 180 || sv > 120 ? 3 : 2, [sjl >= 120 ? `Nel weekend la metà del sonno si sposta di ${hm(sjl)}` : '', sv > 90 ? `orari che cambiano in media di ${hm(sv)} da una notte all'altra` : ''].filter(Boolean).join(', '));
+        }
         if (p1 && p0 && p1 < p0 * .75) add('passi', 2, `Media ${Math.round(p1).toLocaleString('it-IT')} passi, prima ${Math.round(p0).toLocaleString('it-IT')}`);
       }
     });
