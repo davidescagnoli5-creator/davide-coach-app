@@ -10,7 +10,7 @@ const URL_SB = Deno.env.get('SUPABASE_URL')!;
 const sb = createClient(URL_SB, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS' };
 const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
-const BUCKETS = ['voice', 'files', 'media', 'community', 'feedback', 'showcase', 'health']; // health: referti (thread funzioni competitor)
+const BUCKETS = ['voice', 'files', 'media', 'community', 'feedback', 'showcase', 'health', 'results']; // health: referti (thread funzioni competitor); results: foto approvate per la vetrina
 
 // stesso hash di my_export: sha256 esadecimale dell'id
 async function hash(s: string) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
