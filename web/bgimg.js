@@ -51,22 +51,23 @@
 .thSl input[type=range]{width:100%}.thI .note{margin:0;font-size:12.5px}`;
   document.head.appendChild(css);
   let layer = null, lImg = null, cfg = null, tok = 0;
+  const bgEv = () => { try { dispatchEvent(new Event('dc-bg')); } catch (e) {} }; // txtcol.js ricalcola il contrasto delle scritte
   function ensure() {
     if (layer || !document.body) return layer;
     layer = document.createElement('div'); layer.id = 'dcBgL'; layer.setAttribute('aria-hidden', 'true');
-    layer.hidden = true; lImg = document.createElement('img'); lImg.alt = ''; lImg.decoding = 'async'; layer.appendChild(lImg);
+    layer.hidden = true; lImg = document.createElement('img'); lImg.alt = ''; lImg.decoding = 'async'; lImg.onload = bgEv; layer.appendChild(lImg);
     document.body.prepend(layer); return layer;
   }
   async function show(c) {
     cfg = c && c.path ? c : null; const my = ++tok;
     if (!document.body) return addEventListener('DOMContentLoaded', () => show(cfg), { once: true });
-    if (!cfg) { if (layer) layer.hidden = true; document.documentElement.classList.remove('dcBgOn'); return; }
+    if (!cfg) { if (layer) layer.hidden = true; document.documentElement.classList.remove('dcBgOn'); bgEv(); return; }
     ensure();
     const u = await urlFor(cfg.path).catch(() => null); if (my !== tok) return;
     if (!u) { layer.hidden = true; return; }
     const d = await dims(u).catch(() => null); if (my !== tok) return; if (!d) { layer.hidden = true; return; }
     if (lImg.getAttribute('src') !== u) lImg.src = u;
-    place(lImg, innerWidth, innerHeight, d, cfg); layer.hidden = false; document.documentElement.classList.add('dcBgOn');
+    place(lImg, innerWidth, innerHeight, d, cfg); layer.hidden = false; document.documentElement.classList.add('dcBgOn'); bgEv();
   }
   addEventListener('resize', () => { if (cfg) show(cfg); });
   // nuovo dispositivo: il file arriva da Supabase solo dopo l'accesso

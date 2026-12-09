@@ -22,7 +22,7 @@
     else if (L < 0.3 && H > 185 && H < 245) out = toHex(hk + (H - 218), sk, L); // grigi-blu scuri → accento scuro
     return memo[key] = out;
   }
-  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T };
+  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T, set: patch => save(Object.assign({}, T, patch), true) };
   const tag = document.createElement('style'); tag.id = 'dcThemeVars'; document.head.appendChild(tag);
   function apply(t) {
     const B = hex(t.blu) || DEF.blu, K = hex(t.blk) || DEF.blk, I = hex(t.ice) || DEF.ice, W = hex(t.bg) || DEF.bg;
@@ -35,7 +35,7 @@
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
 --blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`;
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = K;
-    CUR = { B, K, same }; if (window.BGIMG) window.BGIMG.show(t.img); try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
+    CUR = { B, K, same }; if (window.BGIMG) window.BGIMG.show(t.img); if (window.TXT) window.TXT.apply(t); try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
   }
   apply(T);
   function save(t, remote) {
@@ -64,15 +64,20 @@
         <h3>Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <h3>Colori</h3><div class="thS">${PRESETS.map(([n, p], i) => `<button type="button" data-p="${i}" class="${p.blu === cur.blu && p.blk === cur.blk && p.ice === cur.ice && p.bg === cur.bg ? 'on' : ''}"><i style="background:${p.blu}"></i>${n}</button>`).join('')}</div>
         <div class="thC" style="margin-top:10px">${C.map(([k, n, d]) => `<label><input type="color" data-c="${k}" value="${esc(cur[k])}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>
-        <div id="thImgSlot"></div>
+        <div id="thImgSlot"></div><div id="thTxtSlot"></div>
         <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
     // immagine di sfondo: l'editor (bgimg.js) resta lo stesso anche quando la finestra si ridisegna
     const imgHost = document.createElement('div');
     const msg = (t, err) => { const m = box.querySelector('#thMsg'); if (m) { m.className = 'thM' + (err ? ' err' : ''); m.textContent = t; } };
-    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); };
+    const txtHost = document.createElement('div'); let txtDraw = null;
+    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const st = box.querySelector('#thTxtSlot'); if (st) { st.replaceWith(txtHost); if (txtDraw) txtDraw(); } };
     if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
+    // colori delle scritte (txtcol.js); "singola scritta" salva quello che c'è e chiude la finestra per scegliere sulla pagina
+    const commit = async () => { if (window.BGIMG) await window.BGIMG.commit(cur, start.img); save(cur, true); };
+    if (window.TXT) txtDraw = window.TXT.editor(txtHost, cur, () => apply(cur), async () => {
+      try { await commit(); close(); window.TXT.pick(); } catch (x) { msg('Non salvato: ' + (x.message || x), true); } });
     draw();
     const live = () => apply(cur);
     box.addEventListener('input', e => { const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); } });
@@ -85,8 +90,8 @@
       if (t.id === 'thX') { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); }
       if (t.id === 'thOk') {
         t.disabled = true; const lb = t.textContent;
-        try { if (window.BGIMG) { if (cur.img && /^pend:/.test(cur.img.path)) { t.textContent = 'Carico l\'immagine…'; } await window.BGIMG.commit(cur, start.img); }
-          save(cur, true); close(); }
+        try { if (cur.img && /^pend:/.test(cur.img.path)) t.textContent = 'Carico l\'immagine…';
+          await commit(); close(); }
         catch (x) { msg('Immagine non salvata: ' + (x.message || x) + '. Riprova tra poco.', true); t.disabled = false; t.textContent = lb; }
       }
       if (t.id === 'thG') {
