@@ -77,10 +77,15 @@
     guard();
     if (window.COACHPRO) window.COACHPRO.nav();
   }
+  /* Accesso appena fatto: il modulo di login sta in Messaggi, quindi senza questo il professionista
+     (coach o collaboratore) resterebbe sull'elenco chat dei clienti invece di aprire la Dashboard. */
+  let wasOut = !!window.DC && !window.DC.me, fresh = false; // la chat può aver già detto "fuori" prima che questo file venisse caricato
+  addEventListener('dc-auth', () => { const { me } = dc(); if (!me) { wasOut = true; fresh = false; } else if (wasOut) { wasOut = false; fresh = true; } });
   function guard() {
     const k = location.hash.slice(1); const { me } = dc();
     if (!me) return; // prima dell'accesso non si sposta nulla
-    if (isPro() && (!k || CLIENT_ONLY.includes(k))) location.replace('#dashboard');
+    const justIn = fresh && dc().prof; if (justIn) fresh = false;
+    if (isPro() && (!k || CLIENT_ONLY.includes(k) || (justIn && k === 'messaggi'))) location.replace('#dashboard');
     else if (!isPro() && PRO_ONLY.includes(k)) location.replace('#oggi');
   }
   addEventListener('hashchange', () => { guard(); show(); });
