@@ -86,6 +86,18 @@
 .mvCtl input{flex:1 1 160px;accent-color:var(--blu)}
 .mvCtl button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:40px;font-weight:700;cursor:pointer}
 .mvTip{font-size:12px;color:var(--mut);padding:0 12px 10px;background:var(--bg)}
+.mvDir{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;overflow:hidden}.mvDir button{border:0!important;border-radius:0!important;min-height:40px;padding:6px 12px;background:var(--bg);font-weight:700;cursor:pointer;color:inherit}.mvDir button.on{background:var(--blu);color:#fff}
+.mvPh{position:absolute;inset:10px;z-index:8;background:color-mix(in srgb,var(--bg) 96%,transparent);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;touch-action:pan-y;user-select:text;animation:mvIn .18s ease-out}
+@keyframes mvIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.mvPh .hd{display:flex;gap:8px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid var(--line)}.mvPh .hd div{flex:1;min-width:0}.mvPh .hd h3{margin:0;font-size:18px}.mvPh .hd small{color:var(--mut);display:block;margin-top:2px}
+.mvPh .hd button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;min-width:40px;min-height:40px;font-weight:800;cursor:pointer}
+.mvPh .bd{overflow:auto;padding:10px 14px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;align-content:start}
+.mvPh .fr{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--bg)}.mvPh .fr h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:6px}.mvPh .fr h4 i{width:10px;height:10px;border-radius:3px}
+.mvPh details{border-top:1px solid var(--line);padding:6px 0}.mvPh details:first-of-type{border-top:0}.mvPh summary{cursor:pointer;font-weight:700;font-size:13px}.mvPh .tx{white-space:pre-wrap;font-size:13.5px;line-height:1.45;margin-top:4px}
+.mvPh .tg{display:inline-block;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--ice);color:var(--blu2);margin-left:6px}
+.mvPh .ft{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)}.mvPh .ft button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:6px 12px;min-height:40px;font-weight:700;cursor:pointer}.mvPh .ft .pri{background:var(--blu);color:#fff;border-color:var(--blu)}
+.mvPh .meta{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;font-size:13px}.mvPh .meta span{background:var(--ice);border-radius:10px;padding:6px 10px}
+@media(max-width:700px){.mvPh{position:fixed;inset:calc(8px + env(safe-area-inset-top,0px)) 8px calc(70px + var(--sab,0px)) 8px;z-index:90}.mvPh .bd{grid-template-columns:1fr}.mvPh .hd h3{font-size:16px}.mvPh .hd small{font-size:12px}}
 .mvB{overflow:auto;-webkit-overflow-scrolling:touch;background:var(--ice2)}
 .mvB svg{display:block;min-width:960px;width:100%;height:auto}
 .mvB .rg{cursor:pointer}.mvB .rg:hover .bl{filter:brightness(1.04)}
@@ -191,13 +203,41 @@
       out.slice(0, 3).forEach((l, k) => { if (k) y += size * 1.2; g.fillText(l, 40, y + 18); }); });
     const tx = new T.CanvasTexture(c); tx.anisotropy = 4; return tx;
   }
+  /* verso di scorrimento del 3D: salvato sul dispositivo e nel profilo */
+  function dirGet() { const p = window.DC && window.DC.prof && window.DC.prof.prefs; const v = p && p.map3dDir != null ? p.map3dDir : +localStorage.getItem('map3dDir'); return v === -1 ? -1 : 1; }
+  function dirSet(v) { localStorage.setItem('map3dDir', String(v)); const dc = window.DC; if (dc && dc.sb && dc.me && dc.prof) { dc.prof.prefs = Object.assign({}, dc.prof.prefs || {}, { map3dDir: v }); dc.sb.from('profiles').update({ prefs: dc.prof.prefs }).eq('id', dc.me.id).then(() => {}, () => {}); } }
+  /* dettaglio della fase dentro la vista 3D: fronti, obiettivi, struttura, consigli, previsione, tappe */
+  function phClose() { const p = document.querySelector('.mvPh'); if (p) p.remove(); }
+  function phPanel(D, wrap, i, goTo) {
+    phClose(); const A = window.MAPAPI, M = A.get(); if (!M || !M.phases[i]) return;
+    const P = M.phases[i], FR = A.fronts || [], SEC = A.secs || [['ob', 'Obiettivi'], ['st', 'Struttura'], ['co', 'Consigli pratici'], ['pr', 'Previsione strategica']];
+    const FC = { all: '#1572e8', ali: '#5fb4ff', int: '#56657e', vita: '#7cc3ff' };
+    const txt = (f, s) => { const e = (M.ed || {})[`${i}.${f}.${s}`]; return e != null ? e : ((P.fr || {})[f] || {})[s] || ''; };
+    const st = D.stat(P), stL = st === 'done' ? 'Completata' : st === 'now' ? 'In corso' : 'Prevista';
+    const fb = M.fb || {}, tp = D.tp.filter(t => t.w >= P.w0 && t.w <= P.w1);
+    const el = document.createElement('div'); el.className = 'mvPh'; el.setAttribute('data-nosearch', ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Fase ' + P.n + ': ' + P.name);
+    el.innerHTML = `<div class="hd"><div><h3>Fase ${P.n}: ${esc(P.name)}<span class="tg">${stL}</span></h3><small>${D.dOf(P.w0)} → ${D.dOf(P.w1)} · ${P.w1 - P.w0} settimane${st === 'fut' && i > 0 ? ' · previsione, si conferma con i dati della fase prima' : ''}</small></div>
+      <button type="button" data-pv aria-label="Fase precedente" ${i ? '' : 'disabled'}>◀</button><button type="button" data-nx aria-label="Fase successiva" ${i < M.phases.length - 1 ? '' : 'disabled'}>▶</button><button type="button" data-cl aria-label="Chiudi">✕</button></div>
+      <div class="bd"><div class="meta">${P.kcal ? `<span>${Math.round(P.kcal)} kcal</span>` : ''}${P.pr ? `<span>Proteine ${P.pr} g</span>` : ''}${FR.map(f => P.lab && P.lab[f[0]] ? `<span>${esc(f[1].split(' ')[0])}: ${esc(P.lab[f[0]])}</span>` : '').join('')}</div>
+      ${FR.map(f => { const n = (fb[i + '.' + f[0]] || []).length; return `<div class="fr"><h4><i style="background:${FC[f[0]] || '#1572e8'}"></i>${esc(f[1])}</h4>${SEC.map(s => { const t = txt(f[0], s[0]); return t ? `<details ${s[0] === 'ob' || s[0] === 'st' ? 'open' : ''}><summary>${esc(s[1])}</summary><div class="tx">${esc(t)}</div></details>` : ''; }).join('') || '<p class="note" style="margin:4px 0">Ancora da scrivere.</p>'}${n ? `<p class="note" style="margin:6px 0 0">${n} messaggi in Feedback e comunicazione</p>` : ''}</div>`; }).join('')}
+      ${tp.length ? `<div class="fr" style="grid-column:1/-1"><h4>Tappe di questa fase</h4>${tp.map(t => `<div class="tx">Settimana ${t.w + 1} (${D.dOf(t.w)}): ${esc(t.l)}</div>`).join('')}</div>` : ''}</div>
+      <div class="ft"><button type="button" class="pri" data-go>Cammina fino all'inizio della fase</button><button type="button" data-fb>Commenti e modifiche</button></div>`;
+    wrap.appendChild(el);
+    ['wheel', 'touchstart', 'touchmove', 'mousedown', 'click'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+    el.querySelector('[data-cl]').onclick = phClose;
+    el.querySelector('[data-pv]').onclick = () => phPanel(D, wrap, i - 1, goTo);
+    el.querySelector('[data-nx]').onclick = () => phPanel(D, wrap, i + 1, goTo);
+    el.querySelector('[data-go]').onclick = () => { phClose(); goTo(P.w0 - .5); };
+    el.querySelector('[data-fb]').onclick = () => { phClose(); openPh(i); };
+    el.querySelector('[data-cl]').focus({ preventScroll: true });
+  }
   function walk(D) {
     stop3();
     const T = window.THREE;
     if (!T) { box.innerHTML = '<p class="note" style="padding:16px">La vista 3D non è disponibile in questo browser.</p>'; return; }
     box.innerHTML = `<div class="mv3"><canvas aria-label="Percorso 3D: scorri per camminare lungo le fasi"></canvas><div class="mvHud"><div id="mvH1"></div><div id="mvH2"></div></div></div>
-      <div class="mvCtl"><button type="button" data-g="-1" aria-label="Fase precedente">◀ Fase</button><input type="range" min="0" max="1000" value="0" aria-label="Posizione nel percorso"><button type="button" data-g="1" aria-label="Fase successiva">Fase ▶</button><button type="button" data-g="now">Vai a oggi</button></div>
-      <div class="mvTip">Scorri con il dito in su o con la rotella per camminare avanti, in giù per tornare indietro. Tocca un cartello per aprire la fase.</div>`;
+      <div class="mvCtl"><button type="button" data-g="-1" aria-label="Fase precedente">◀ Fase</button><input type="range" min="0" max="1000" value="0" aria-label="Posizione nel percorso"><button type="button" data-g="1" aria-label="Fase successiva">Fase ▶</button><button type="button" data-g="now">Vai a oggi</button><span class="mvDir" role="group" aria-label="Verso per andare avanti"><button type="button" data-dir="1">Avanti scorrendo giù</button><button type="button" data-dir="-1">Avanti scorrendo su</button></span></div>
+      <div class="mvTip"></div>`;
     const wrap = box.querySelector('.mv3'), cv = wrap.querySelector('canvas'), rng = box.querySelector('input[type=range]');
     let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<p class="note" style="padding:16px">Vista 3D non disponibile (WebGL spento).</p>'; return; }
     R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -318,18 +358,25 @@
     const clamp = w => Math.max(-1.5, Math.min(N + .2, w));
     const setT = w => { tW = clamp(w); rng.value = Math.round((tW + 1.5) / (N + 1.7) * 1000); };
     setT(tW);
-    const onWheel = e => { e.preventDefault(); setT(tW + e.deltaY * .006); };
+    // verso scelto dall'utente: 1 = avanti scorrendo giù (rotella verso di sé, dito che sale), -1 = avanti scorrendo su
+    let dir = dirGet();
+    const tip = box.querySelector('.mvTip');
+    const dirPaint = () => { box.querySelectorAll('[data-dir]').forEach(b => { const on = +b.dataset.dir === dir; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      tip.textContent = (dir === 1 ? 'Scorri giù (rotella verso di te, dito verso l\'alto) per andare avanti, su per tornare indietro.' : 'Scorri su (rotella in avanti, dito verso il basso) per andare avanti, giù per tornare indietro.') + ' Tocca un cartello per aprire la fase qui dentro.'; };
+    box.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { dir = +b.dataset.dir; dirSet(dir); dirPaint(); });
+    dirPaint();
+    const onWheel = e => { e.preventDefault(); setT(tW + dir * e.deltaY * .006); };
     let ty = null, tx0 = null, moved = 0;
     const onTs = e => { ty = e.touches[0].clientY; tx0 = e.touches[0].clientX; moved = 0; };
-    const onTm = e => { if (ty == null || e.touches.length > 1) return; e.preventDefault(); const y = e.touches[0].clientY, d = ty - y; ty = y; moved += Math.abs(d); setT(tW + d * .025); };
+    const onTm = e => { if (ty == null || e.touches.length > 1) return; e.preventDefault(); const y = e.touches[0].clientY, d = ty - y; ty = y; moved += Math.abs(d); setT(tW + dir * d * .025); };
     const onTe = () => { ty = null; };
     let md = null; const onMd = e => { md = { y: e.clientY, x: e.clientX, m: 0 }; cv.style.cursor = 'grabbing'; };
-    const onMm = e => { if (!md) return; const d = md.y - e.clientY; md.m += Math.abs(d); md.y = e.clientY; setT(tW + d * .02); };
+    const onMm = e => { if (!md) return; const d = md.y - e.clientY; md.m += Math.abs(d); md.y = e.clientY; setT(tW + dir * d * .02); };
     const onMu = () => { md && setTimeout(() => md = null, 0); cv.style.cursor = 'grab'; };
     const ray = new T.Raycaster(), v2 = new T.Vector2();
-    const pick = (x, y) => { const r = cv.getBoundingClientRect(); v2.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1); ray.setFromCamera(v2, cam); const h = ray.intersectObjects(clickable)[0]; if (h && h.distance < 60) openPh(h.object.userData.ph); };
+    const pick = (x, y) => { const r = cv.getBoundingClientRect(); v2.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1); ray.setFromCamera(v2, cam); const h = ray.intersectObjects(clickable)[0]; if (h && h.distance < 60) phPanel(D, wrap, h.object.userData.ph, w => setT(w)); };
     const onClick = e => { if (md && md.m > 6) return; pick(e.clientX, e.clientY); };
-    const onKey = e => { if (location.hash !== '#mappa') return; if (e.key === 'ArrowUp') { setT(tW + .5); e.preventDefault(); } if (e.key === 'ArrowDown') { setT(tW - .5); e.preventDefault(); } };
+    const onKey = e => { if (location.hash !== '#mappa') return; if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return; if (e.key === 'Escape') { phClose(); return; } if (e.key === 'ArrowUp') { setT(tW - dir * .5); e.preventDefault(); } if (e.key === 'ArrowDown') { setT(tW + dir * .5); e.preventDefault(); } };
     cv.addEventListener('wheel', onWheel, { passive: false }); cv.addEventListener('touchstart', onTs, { passive: true }); cv.addEventListener('touchmove', onTm, { passive: false }); cv.addEventListener('touchend', onTe);
     cv.addEventListener('mousedown', onMd); addEventListener('mousemove', onMm); addEventListener('mouseup', onMu); cv.addEventListener('click', onClick); addEventListener('keydown', onKey);
     rng.oninput = () => { tW = rng.value / 1000 * (N + 1.7) - 1.5; };
