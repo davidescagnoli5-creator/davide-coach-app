@@ -35,7 +35,13 @@ f();addEventListener('orientationchange',function(){setTimeout(f,500)})})();</sc
 --blk:light-dark(#0b0d12,#000000);--ok:light-dark(#0f8a5f,#4fd39b);--warn:light-dark(#b45309,#f5b04a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+/* Stacco tra finestrelle e sfondo: la pagina ha un velo di ghiaccio, le finestrelle restano chiare e hanno un'ombra blu sotto (rilievo).
+   --page segue il tema scelto (theme.js cambia --bg e --ice). Ombre: --sh1 finestrelle, --sh0 voci dentro una finestrella, --sh2 al passaggio del mouse. */
+:root{--page:light-dark(color-mix(in srgb,var(--ice) 52%,var(--bg)),color-mix(in srgb,#000 45%,var(--bg)));
+--sh0:0 1px 2px light-dark(rgba(11,13,18,.07),rgba(0,0,0,.5)),0 3px 8px -2px light-dark(rgba(21,90,190,.12),rgba(0,0,0,.45));
+--sh1:0 1px 2px light-dark(rgba(11,13,18,.08),rgba(0,0,0,.55)),0 4px 10px -2px light-dark(rgba(21,90,190,.10),rgba(0,0,0,.45)),0 14px 30px -10px light-dark(rgba(21,90,190,.30),rgba(0,0,0,.7));
+--sh2:0 2px 4px light-dark(rgba(11,13,18,.08),rgba(0,0,0,.55)),0 8px 16px -4px light-dark(rgba(21,90,190,.16),rgba(0,0,0,.5)),0 22px 40px -12px light-dark(rgba(21,90,190,.38),rgba(0,0,0,.75))}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--cry);outline-offset:2px}
@@ -113,10 +119,13 @@ details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 .tag{font-size:13px;padding:3px 9px;border-radius:99px;background:var(--ice);color:var(--blu2);white-space:nowrap;font-weight:600}
 .tag.blk{background:var(--blk);color:#fff}
 .btn{border:0;background:var(--blu);color:#fff;border-radius:12px;padding:11px 18px;font-weight:700;min-height:44px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;vertical-align:middle}p+a.btn{margin-top:8px}
 .btn.ghost{background:transparent;color:var(--blu);border:1.5px solid var(--blu)}
 .btn.dark{background:var(--blk)}
 input[type=number],input[type=text],select,textarea{border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg);font-size:16px;min-height:44px;width:100%}
 input[type=range]{width:100%;accent-color:var(--blu)}
+/* campi senza type o di altri tipi: stesso aspetto, ma con specificità zero così le classi dei moduli restano valide */
+:where(input:not([type]),input[type=search],input[type=email],input[type=tel],input[type=url],input[type=password],input[type=date],input[type=time],input[type=datetime-local]){border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg);font-size:16px;min-height:44px;width:100%}
 .chk{width:26px;height:26px;border-radius:8px;border:2px solid var(--blu);display:grid;place-content:center;background:transparent;flex:none;padding:0}
 .chk.on{background:var(--blu)}
 .chk.on::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg) translate(1px,-1px)}
@@ -158,9 +167,15 @@ table.cl td.n{text-align:right;white-space:nowrap}
  .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px calc(6px + var(--sab));z-index:9;overflow-x:auto}
  .tabs a{flex:1 0 64px;color:color-mix(in srgb,var(--blk) 34%,white);text-decoration:none;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
  .tabs a svg{width:21px;height:21px}.tabs a.on{color:#fff;background:var(--blu)}
+ /* etichette lunghe (Comunicazione, Programmi) su telefono: più piccole e tagliate dentro la propria casella, mai sopra la vicina */
+ .tabs a{overflow:hidden;white-space:nowrap}
+ main h1{padding-right:50px}
+ .tabs a{position:relative}.tabs a .ch-badge{position:absolute;top:2px;right:8px;font-size:10px;padding:0 5px;line-height:16px;margin:0}
+ main .demo{max-width:calc(100% - 52px)}
  .s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
 @media(max-width:600px){.hero{grid-template-columns:1fr}.mac{grid-template-columns:repeat(2,minmax(0,1fr))}.m{max-width:90%}
- table.cl .hide{display:none}}
+ table.cl .hide{display:none}
+ body .tabs a,body.nv-b .tabs a{font-size:9.5px;letter-spacing:-.3px;padding-left:0;padding-right:0;overflow:hidden;white-space:nowrap}}
 .hsel tr[data-hd]{cursor:pointer}.hsel tr.on td{background:var(--ice)}
 .hdet{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px}.hdet>b{text-transform:capitalize}
 .hdet h4{margin:14px 0 6px;font-size:14px;color:var(--blu2)}.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}

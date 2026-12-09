@@ -37,7 +37,7 @@
 .cvG{display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr));position:relative}
 .cvG .dh{font-size:12px;text-align:center;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;text-transform:capitalize;line-height:1.2}.cvG .dh b{display:block;font-size:18px}.cvG .dh.cvTd b{color:var(--blu)}
 .cvAD{grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr));border-bottom:1px solid var(--line);min-height:6px}
-.cvAD>div{padding:2px;min-width:0}.cvAD small{font-size:10.5px;color:var(--mut);padding:4px 2px}
+.cvAD>div{padding:2px;min-width:0}.cvAD small{font-size:10.5px;color:var(--mut);padding:4px 2px 12px;display:block;line-height:1.15;align-self:center}
 .cvS{max-height:min(62vh,640px);overflow-y:auto;grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
 .cvH{position:relative}.cvH div{height:${HH}px;font-size:10.5px;color:var(--mut);text-align:right;padding-right:6px;transform:translateY(-7px)}
 .cvD{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 ${HH - 1}px,var(--line) ${HH - 1}px ${HH}px);cursor:cell}

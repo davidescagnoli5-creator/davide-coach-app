@@ -37,7 +37,7 @@ nav.side .nvCfg{margin-top:6px}
 @media(max-width:900px){
  body.nv-l .tabs,body.nv-r .tabs{top:0;bottom:0;left:auto;right:auto;width:78px;flex-direction:column;overflow-x:hidden;overflow-y:auto;padding:calc(8px + env(safe-area-inset-top)) 4px calc(8px + var(--sab))}
  body.nv-l .tabs{left:0} body.nv-r .tabs{right:0}
- body.nv-l .tabs a,body.nv-r .tabs a{flex:0 0 auto;min-height:56px;text-align:center;line-height:1.15}
+ body.nv-l .tabs a,body.nv-r .tabs a{flex:0 0 auto;min-height:56px;text-align:center;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
  body.nv-l:not(.nv-h) main{padding-left:92px} body.nv-r:not(.nv-h) main{padding-right:92px}
  body.nv-l:not(.nv-h) .accM{right:12px} body.nv-r:not(.nv-h) .accM{right:90px}
  body:not(.nv-b) main,body.nv-h main{padding-bottom:40px}
