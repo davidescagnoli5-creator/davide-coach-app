@@ -1,0 +1,580 @@
+/* Assistente digitale del professionista (window.ASSIST).
+   Icona con l'immagine dell'assistente in ogni sezione (titoli, macro/meso/microcicli, finestre aperte, editor automazioni)
+   e pulsante fisso. Legge la schermata che il coach sta guardando (testo, controlli, dati del cliente in vista),
+   risponde e propone azioni: le modifiche ai dati partono solo dopo "Applica" del coach.
+   Più compiti insieme (schede), lavora mentre il coach usa l'app, vocali e chat vocale.
+   Nome e immagine: profiles.ai.asst = { nome, img } (ogni professionista sceglie i suoi). Server: /api/coach mode 'assist'. */
+(() => {
+  const dc = () => window.DC || {};
+  const isPro = () => ((dc().prof || {}).role === 'pro');
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4200); } };
+  const DEF_IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb4ff"/><stop offset="1" stop-color="#0b4fb0"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><path d="M32 14l4.5 11.5L48 30l-11.5 4.5L32 46l-4.5-11.5L16 30l11.5-4.5z" fill="#fff"/><circle cx="47" cy="17" r="3.5" fill="#fff" opacity=".85"/></svg>');
+  const who = () => { const a = ((dc().prof || {}).ai || {}).asst || {}; return { nome: String(a.nome || '').trim() || 'Assistente', img: a.img || DEF_IMG }; };
+  const SECT = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', messaggi: 'Messaggi', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappe strategiche', anamnesi: 'Questionari', community: 'Community', bacheca: 'Bacheca', abbonamento: 'Abbonamento', coach: 'Assistente', progressi: 'Progressi', checkin: 'Check-in', dispositivi: 'Dispositivi', idee: 'Idee', automazioni: 'Automazioni', segnali: 'Segnali', agenda: 'Agenda', esecuzioni: 'Esecuzioni', modelli: 'Modelli', notifiche: 'Notifiche', vetrina: 'Vetrina' };
+  const DLG = '[role=dialog],.tr-ov,.plO,.flEd,.pshO,.dyO,.arO,.shrO,.accS,.xo,.cpSh,.pl-ov,.layO,.msO,.pvO,.fbO,.cvO,.bzSh,.thO,.qx-vw,.lkSo,.cpZoom';
+  const MINE = '#asPn,#asFab,.asI';
+  const SENS = /salv|elimin|invi|archiv|applic|confer|cancell|attiv|pubblic|assegn|rimuov|togli|^\s*(sì|si|ok)(?=$|\s)|disattiv|pausa|avvia|paga|esci|logout|svuota|ripristin|importa|sostitu|crea/i;
+
+  /* ---------------- stile ---------------- */
+  const st = document.createElement('style');
+  st.textContent = `
+#asFab{position:fixed;right:16px;bottom:calc(var(--sab,0px) + 96px);width:58px;height:58px;border-radius:50%;border:3px solid #fff;padding:0;background:var(--blu,#1572e8);box-shadow:0 8px 24px rgba(11,79,176,.35),0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:2147480000;overflow:visible}
+#asFab img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+#asFab.busy::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:3px solid transparent;border-top-color:var(--cry,#5fb4ff);border-right-color:var(--blu,#1572e8);animation:asSp 1s linear infinite}
+#asFab .n{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#d93025;color:#fff;font:700 11px/20px system-ui;text-align:center;padding:0 5px;border:2px solid #fff}
+#asFab[hidden],.asOff #asFab{display:none}
+@keyframes asSp{to{transform:rotate(360deg)}}
+.asI{display:inline-grid;place-items:center;vertical-align:middle;width:30px;height:30px;min-width:30px;border-radius:50%;border:2px solid var(--blu,#1572e8);padding:0;margin:0 0 0 10px;background:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(21,114,232,.25);overflow:hidden;flex:none;position:relative}
+.asI img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.asI:hover{transform:scale(1.08)}.asI.asIn{width:26px;height:26px;min-width:26px;margin-left:8px;vertical-align:-6px}h1 .asI{width:36px;height:36px;min-width:36px}
+#asPn{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--bg,#fff);color:var(--ink,#0b0d12);z-index:2147481000;display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(11,13,18,.22);transform:translateX(105%);transition:transform .22s ease;padding-bottom:var(--sab,0px);font-size:15px}
+#asPn.on{transform:none}
+.asH{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 14px;border-bottom:1px solid var(--line,#d6e3f5)}
+.asH .av{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--blu,#1572e8);flex:none}
+.asH .g{flex:1;min-width:0}.asH b{display:block;font-size:17px}.asH small{display:block;color:var(--mut,#566173);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asB{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line,#d6e3f5);background:var(--bg,#fff);color:var(--ink,#0b0d12);display:grid;place-items:center;cursor:pointer;font-size:17px;flex:none}
+.asB svg{width:20px;height:20px}.asB.on{background:var(--blu,#1572e8);border-color:var(--blu,#1572e8);color:#fff}
+.asT{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line,#d6e3f5);scrollbar-width:none}
+.asT button{flex:none;border:1.5px solid var(--line,#d6e3f5);background:var(--bg,#fff);color:inherit;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.asT button.on{background:var(--ice,#e7f1fd);border-color:var(--blu,#1572e8);font-weight:700}
+.asT button.busy::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid var(--blu,#1572e8);border-top-color:transparent;margin-right:6px;animation:asSp .8s linear infinite;vertical-align:-1px}
+.asT button.new::after{content:"";position:absolute;top:4px;right:5px;width:7px;height:7px;border-radius:50%;background:#d93025}
+.asM{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--ice2,#f4f8fe)}
+.asMs{max-width:88%;padding:9px 12px;border-radius:16px;line-height:1.42;white-space:pre-wrap;word-wrap:break-word}
+.asMs.u{align-self:flex-end;background:var(--blu,#1572e8);color:#fff;border-bottom-right-radius:5px}
+.asMs.a{align-self:flex-start;background:var(--bg,#fff);border:1px solid var(--line,#d6e3f5);border-bottom-left-radius:5px}
+.asMs.s{align-self:center;background:none;color:var(--mut,#566173);font-size:12.5px;padding:2px 8px;text-align:center}
+.asMs .say{display:block;border:0;background:none;color:var(--blu,#1572e8);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0 0}
+.asCard{align-self:stretch;background:var(--bg,#fff);border:1.5px solid var(--blu,#1572e8);border-radius:14px;padding:10px 12px}
+.asCard b{display:block;margin-bottom:6px}.asCard ol{margin:0 0 8px;padding-left:20px}.asCard li{margin:3px 0}
+.asCard .d{display:block;color:var(--mut,#566173);font-size:12.5px}.asCard .d del{color:#c62828}.asCard .d ins{color:#1b7f3a;text-decoration:none;font-weight:600}
+.asCard .r{display:flex;gap:8px;flex-wrap:wrap}.asCard .r button{flex:1;min-height:42px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--blu,#1572e8)}
+.asCard .ok{background:var(--blu,#1572e8);color:#fff}.asCard .no{background:var(--bg,#fff);color:var(--blu,#1572e8)}
+.asCard.done{border-color:var(--line,#d6e3f5);opacity:.8}.asCard .res{font-size:13px;margin-top:6px}.asCard .res.err{color:#c62828}
+.asCtx{display:flex;align-items:center;gap:6px;padding:6px 12px 0;font-size:12.5px;color:var(--mut,#566173)}
+.asCtx span{background:var(--ice,#e7f1fd);color:var(--ink,#0b0d12);border-radius:999px;padding:3px 10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asCtx button{border:0;background:none;color:var(--mut,#566173);cursor:pointer;font-size:14px}
+.asF{display:flex;gap:8px;align-items:flex-end;padding:8px 12px 12px}
+.asF textarea{flex:1;min-height:44px;max-height:140px;resize:none;border:1.5px solid var(--line,#d6e3f5);border-radius:22px;padding:11px 14px;font:inherit;background:var(--bg,#fff);color:inherit}
+.asF .snd{background:var(--blu,#1572e8);border-color:var(--blu,#1572e8);color:#fff}
+.asF .rec{background:#c62828;border-color:#c62828;color:#fff;animation:asP 1.2s infinite}
+@keyframes asP{50%{box-shadow:0 0 0 7px rgba(198,40,40,.18)}}
+.asV{position:absolute;inset:0;background:linear-gradient(170deg,#0b1a33,#0b4fb0);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;z-index:3}
+.asV[hidden]{display:none}.asV .big{width:150px;height:150px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.9);cursor:pointer;transition:transform .2s}
+.asV.l .big{animation:asL 1.4s ease-in-out infinite}.asV.s .big{animation:asS .5s ease-in-out infinite alternate}.asV.t .big{opacity:.75}
+@keyframes asL{50%{box-shadow:0 0 0 18px rgba(95,180,255,.25)}}@keyframes asS{to{transform:scale(1.05);box-shadow:0 0 0 10px rgba(255,255,255,.18)}}
+.asV p{margin:0;max-width:340px;font-size:15px;line-height:1.4;min-height:42px;opacity:.95}.asV .stt{font-weight:800;font-size:18px}
+.asV .r{display:flex;gap:10px}.asV .r button{border:1.5px solid rgba(255,255,255,.8);background:transparent;color:#fff;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+.asS{position:absolute;inset:0;background:var(--bg,#fff);z-index:4;padding:18px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.asS[hidden]{display:none}.asS label{display:flex;flex-direction:column;gap:6px;font-weight:700}.asS input[type=text]{min-height:44px;border:1.5px solid var(--line,#d6e3f5);border-radius:12px;padding:0 12px;font:inherit}
+.asS .pv{display:flex;gap:14px;align-items:center}.asS .pv img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--blu,#1572e8)}
+.asS .r{display:flex;gap:8px;margin-top:auto}.asS .r button{flex:1;min-height:46px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--blu,#1572e8);background:var(--bg,#fff);color:var(--blu,#1572e8)}.asS .r .ok{background:var(--blu,#1572e8);color:#fff}
+.asS .note{color:var(--mut,#566173);font-size:13px;font-weight:400;margin:0}
+@media (max-width:600px){#asPn{width:100vw}}
+@media print{#asFab,#asPn,.asI{display:none!important}}`;
+  document.head.appendChild(st);
+
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>';
+  const WAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>';
+  const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+
+  /* ---------------- compiti (più insieme, salvati sul dispositivo) ---------------- */
+  let T = [], cur = null, open = false, booted = false;
+  const KEY = () => 'asT:' + ((dc().me || {}).id || 'x');
+  const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(T.slice(-10).map(t => ({ id: t.id, title: t.title, msgs: t.msgs.slice(-40).map(m => m.card ? { r: 's', x: (m.st === 'ok' ? 'Applicato: ' : m.st === 'no' ? 'Annullato: ' : 'Proposta non confermata: ') + (m.desc || []).map(h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join('; ').slice(0, 400) } : { r: m.r, x: m.x }), at: t.at })))); } catch (e) {} };
+  const load = () => { try { T = (JSON.parse(localStorage.getItem(KEY()) || '[]') || []).map(t => ({ ...t, busy: 0, unread: false })); } catch (e) { T = []; } };
+  const newTask = () => { const t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: 'Nuovo compito', msgs: [], at: Date.now(), busy: 0, unread: false }; T.push(t); if (T.length > 10) T.shift(); cur = t.id; save(); return t; };
+  const task = id => T.find(t => t.id === (id || cur));
+
+  /* ---------------- pulsante fisso e icone nelle sezioni ---------------- */
+  const fab = document.createElement('button'); fab.id = 'asFab'; fab.type = 'button'; fab.hidden = true;
+  fab.onclick = () => openPanel(null);
+  document.body.appendChild(fab);
+  const paintFab = () => {
+    const w = who(), busy = T.some(t => t.busy), un = T.filter(t => t.unread).length;
+    fab.title = w.nome + ': chiedimi qualcosa su questa schermata'; fab.setAttribute('aria-label', fab.title);
+    fab.innerHTML = `<img src="${esc(w.img)}" alt="">${un ? `<span class="n">${un}</span>` : ''}`;
+    fab.classList.toggle('busy', busy); fab.hidden = !isPro() || open;
+    document.querySelectorAll('.asI img').forEach(i => { if (i.getAttribute('src') !== w.img) i.src = w.img; });
+    document.querySelectorAll('.asI').forEach(b => { b.title = 'Chiedi a ' + w.nome; b.setAttribute('aria-label', b.title); });
+  };
+  const SPOTS = [
+    ['.view h1', el => el.closest('.view')],
+    ['details.cyM > summary', el => el.parentElement],
+    ['details.cyMi > summary', el => el.parentElement],
+    ['.plWk .g > b', el => el.closest('.tr-ov,[role=dialog]') || el.closest('.plWk')],
+    ['.tr-ov h2, .plO h2, .dyO h2, .xo h2, .pshO h2, [role=dialog] > h2, [role=dialog] .bx > h2', el => el.closest(DLG)],
+    ['.flTop', el => el.closest('.flEd')]
+  ];
+  function spots() {
+    if (!isPro()) return;
+    const w = who();
+    for (const [sel, scopeOf] of SPOTS) document.querySelectorAll(sel).forEach(el => {
+      if (el.closest(MINE) || el.querySelector(':scope > .asI, :scope > .g > b > .asI')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'asI'; b.title = 'Chiedi a ' + w.nome; b.setAttribute('aria-label', b.title);
+      b.innerHTML = `<img src="${esc(w.img)}" alt="">`;
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openPanel(scopeOf(el) || null, el); });
+      if (el.matches('.flTop')) el.insertBefore(b, el.querySelector('[data-x=act]') || null);
+      else if (el.tagName === 'SUMMARY') { const gb = el.querySelector(':scope > .g > b'), fx = [...el.children].find(c => c.tagName === 'SPAN' && c.style.flex); if (gb) { b.classList.add('asIn'); gb.appendChild(b); } else if (fx) el.insertBefore(b, fx); else el.appendChild(b); }
+      else el.appendChild(b);
+    });
+  }
+  let moT = null;
+  new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(spots, 350); }).observe(document.body, { childList: true, subtree: true });
+
+  /* ---------------- pannello ---------------- */
+  const pn = document.createElement('aside'); pn.id = 'asPn'; pn.setAttribute('aria-label', 'Assistente');
+  pn.innerHTML = `<div class="asH"><img class="av" alt=""><div class="g"><b></b><small></small></div>
+    <button type="button" class="asB" data-a="voice" title="Chat vocale con risposta immediata" aria-label="Chat vocale">${WAVE}</button>
+    <button type="button" class="asB" data-a="set" title="Nome e immagine dell'assistente" aria-label="Impostazioni assistente">⚙</button>
+    <button type="button" class="asB" data-a="close" title="Chiudi (continua a lavorare)" aria-label="Chiudi">✕</button></div>
+    <div class="asT"></div><div class="asM" aria-live="polite"></div>
+    <div class="asCtx" hidden><span></span><button type="button" data-a="noctx" title="Non usare questa parte" aria-label="Togli il riferimento">✕</button></div>
+    <form class="asF"><button type="button" class="asB" data-a="mic" title="Messaggio vocale" aria-label="Messaggio vocale">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
+    <div class="asV" hidden><div class="stt"></div><img class="big" alt="" title="Tocca per interrompere e parlare"><p class="lv"></p><div class="r"><button type="button" data-a="vend">Chiudi la chat vocale</button></div></div>
+    <div class="asS" hidden></div>`;
+  document.body.appendChild(pn);
+  const M = pn.querySelector('.asM'), TA = pn.querySelector('textarea');
+  let scope = null, scopeHead = null; // parte della schermata su cui il coach ha toccato l'icona
+
+  function openPanel(sc, head) {
+    if (!isPro()) return; if (!booted) boot();
+    scope = sc && !sc.matches('.view') ? sc : null; scopeHead = head || null;
+    if (!task()) newTask();
+    open = true; pn.classList.add('on'); paintAll(); paintFab();
+    setTimeout(() => TA.focus({ preventScroll: true }), 230);
+  }
+  function closePanel() { open = false; pn.classList.remove('on'); paintFab(); }
+  const scopeLabel = () => { if (!scope || !scope.isConnected) return ''; const h = scopeHead && scopeHead.isConnected ? scopeHead : scope.querySelector('summary,h2,h1,b'); return (h ? h.innerText : scope.innerText).replace(/\s+/g, ' ').trim().slice(0, 70); };
+  function sectionName() { const v = document.querySelector('.view.on'); const k = v ? v.id.slice(2) : ''; const d = topDialog(); const h = d && d.querySelector('h2,h3,b'); return (SECT[k] || k || 'App') + (d && h ? ' › ' + h.innerText.replace(/\s+/g, ' ').trim().slice(0, 50) : ''); }
+  function paintHead() { const w = who(); pn.querySelector('.av').src = w.img; pn.querySelector('.asH b').textContent = w.nome; const t = task(); pn.querySelector('.asH small').textContent = t && t.busy ? 'Sta lavorando…' : 'Vede: ' + sectionName(); pn.querySelector('.asV .big').src = w.img; }
+  function paintTabs() {
+    pn.querySelector('.asT').innerHTML = T.map(t => `<button type="button" data-t="${t.id}" class="${t.id === cur ? 'on' : ''}${t.busy ? ' busy' : ''}${t.unread ? ' new' : ''}" title="${esc(t.title)}">${esc(t.title)}</button>`).join('') + '<button type="button" data-a="new" title="Nuovo compito in parallelo">+ Nuovo</button>';
+  }
+  function paintCtx() { const c = pn.querySelector('.asCtx'), l = scopeLabel(); c.hidden = !l; c.querySelector('span').textContent = l ? 'Su: ' + l : ''; }
+  function paintMsgs() {
+    const t = task(); if (!t) return;
+    M.innerHTML = t.msgs.length ? '' : `<div class="asMs a">Ciao, sono ${esc(who().nome)}. Vedo quello che hai sullo schermo: chiedimi qualcosa o dimmi cosa cambiare (anche a voce). Le modifiche le applico solo dopo la tua conferma. Puoi aprire altri compiti con "+ Nuovo" e chiudere il pannello: continuo a lavorare.</div>`;
+    t.msgs.forEach((m, i) => M.appendChild(msgEl(t, m, i)));
+    if (t.busy) { const d = document.createElement('div'); d.className = 'asMs s'; d.textContent = t.step || 'Sto guardando la schermata…'; M.appendChild(d); }
+    M.scrollTop = M.scrollHeight;
+  }
+  function msgEl(t, m, i) {
+    if (m.card) return cardEl(t, m);
+    const d = document.createElement('div'); d.className = 'asMs ' + (m.r === 'u' ? 'u' : m.r === 's' ? 's' : 'a'); d.textContent = m.x;
+    if (m.r === 'a' && 'speechSynthesis' in window) { const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.textContent = '▶ Ascolta'; b.onclick = () => speak(m.x); d.appendChild(b); }
+    return d;
+  }
+  function paintAll() { if (!open) return; const t = task(); if (t && t.unread) { t.unread = false; } paintHead(); paintTabs(); paintCtx(); paintMsgs(); paintFab(); }
+
+  pn.addEventListener('click', e => {
+    const a = e.target.closest('[data-a]'), tb = e.target.closest('[data-t]');
+    if (tb) { cur = tb.dataset.t; paintAll(); return; }
+    if (!a) return; const k = a.dataset.a;
+    if (k === 'close') closePanel();
+    if (k === 'new') { newTask(); scope = null; paintAll(); TA.focus(); }
+    if (k === 'noctx') { scope = null; paintCtx(); }
+    if (k === 'mic') voiceMsg(a);
+    if (k === 'voice') voiceStart();
+    if (k === 'vend') voiceStop();
+    if (k === 'set') settings();
+  });
+  pn.querySelector('.asV .big').onclick = () => { if (V.on) { try { speechSynthesis.cancel(); } catch (e) {} V.speaking = false; listen(); } };
+  pn.querySelector('form').onsubmit = e => { e.preventDefault(); const x = TA.value.trim(); if (!x) return; TA.value = ''; TA.style.height = ''; ask(x); };
+  TA.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); pn.querySelector('form').requestSubmit(); } });
+  TA.addEventListener('input', () => { TA.style.height = 'auto'; TA.style.height = Math.min(140, TA.scrollHeight) + 'px'; });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && open && !pn.querySelector('.asS:not([hidden]),.asV:not([hidden])')) closePanel(); });
+  addEventListener('hashchange', () => { if (open) setTimeout(paintHead, 300); });
+
+  /* ---------------- cosa vede il coach ---------------- */
+  const visible = el => { if (!el || !el.isConnected || el.closest(MINE)) return false; const r = el.getClientRects(); if (!r.length) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity !== 0; };
+  const zOf = el => { let z = 0; for (let x = el; x && x !== document.body; x = x.parentElement) { const v = parseInt(getComputedStyle(x).zIndex); if (!isNaN(v)) z = Math.max(z, v); } return z; };
+  function topDialog() {
+    let best = null, bz = -1;
+    document.querySelectorAll(DLG).forEach(d => { if (!visible(d)) return; if (d.parentElement && d.parentElement.closest(DLG) && visible(d.parentElement.closest(DLG))) return; const z = zOf(d); if (z >= bz) { bz = z; best = d; } });
+    return best;
+  }
+  const clean = s => String(s || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  const labelOf = el => {
+    const l = el.getAttribute('aria-label') || el.title || '';
+    let t = '';
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) { const lb = el.closest('label') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)); t = lb ? clean(lb.innerText).split('\n')[0] : ''; t = t || el.placeholder || el.name || ''; }
+    else t = clean(el.innerText).replace(/\n/g, ' ');
+    return (l && t && !t.includes(l) ? l + ' · ' + t : l || t).slice(0, 70);
+  };
+  function controls(root, refs, max) {
+    const out = [];
+    root.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[data-nd],[contenteditable=true]').forEach(el => {
+      if (out.length >= max || !visible(el) || el.disabled) return;
+      if (el.closest('summary') && el.tagName !== 'SUMMARY' && !/^(BUTTON|INPUT|SELECT)$/.test(el.tagName)) return;
+      const n = refs.size + 1; refs.set(n, el);
+      const tg = el.tagName.toLowerCase(), ty = tg === 'input' ? (el.type || 'text') : tg;
+      let s = `[${n}] ${ty === 'summary' ? 'apri/chiudi' : ty} "${labelOf(el)}"`;
+      if (tg === 'select') s += ' = "' + ((el.selectedOptions[0] || {}).text || '') + '" opzioni: ' + [...el.options].slice(0, 12).map(o => o.text.trim()).filter(Boolean).join(' | ');
+      else if (ty === 'checkbox' || ty === 'radio') s += el.checked ? ' (spuntato)' : ' (non spuntato)';
+      else if (/input|textarea/.test(tg)) s += ' = "' + String(el.value || '').slice(0, 80) + '"';
+      out.push(s);
+    });
+    return out;
+  }
+  function snapshot() {
+    const refs = new Map(), d = topDialog(), v = document.querySelector('.view.on');
+    const els = [...(d ? controls(d, refs, 110) : []), ...(v ? controls(v, refs, d ? 50 : 140) : [])];
+    let focus = '';
+    if (scope && scope.isConnected) { focus = clean(scope.innerText); if (scope.tagName === 'DETAILS' && !scope.open) focus = clean(scope.textContent); }
+    return { refs, d, screen: { section: sectionName(), focus: focus.slice(0, 3000), dialog: d ? clean(d.innerText).slice(0, 5000) : '', text: v ? clean(v.innerText).slice(0, 7000) : '', els } };
+  }
+
+  /* ---------------- dati modificabili (Supabase, con i permessi del coach) ---------------- */
+  const C = { cl: null, at: 0, ex: null, exAt: 0, ok: {} };
+  // il coach stesso è in elenco (c0): può avere il suo programma; i clienti sono c1, c2, …
+  async function clients() { const { sb, me, prof } = dc(); if (C.cl && Date.now() - C.at < 300e3) return C.cl; try { const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); C.cl = [{ id: me.id, name: (prof && prof.name) || 'Io', self: true }, ...(r.data || []).filter(x => x.name && x.id !== me.id)]; C.at = Date.now(); } catch (e) { C.cl = C.cl || [{ id: me.id, name: 'Io', self: true }]; } return C.cl; }
+  async function exLib(force) { const { sb, me } = dc(); if (C.ex && !force && Date.now() - C.exAt < 120e3) return C.ex; try { const r = await sb.from('exercises').select('id,name').eq('pro_id', me.id); C.ex = r.data || []; C.exAt = Date.now(); } catch (e) { C.ex = C.ex || []; } return C.ex; }
+  async function consent(id) { if (id in C.ok) return C.ok[id]; const { sb } = dc(); try { const r = await sb.rpc('ai_allowed', { p_client: id }); C.ok[id] = r.error ? false : r.data === true; } catch (e) { C.ok[id] = false; } return C.ok[id]; }
+  function pickClient(CL, snap) {
+    const ids = new Map(CL.map((c, i) => [c.id, c]));
+    const sels = [...document.querySelectorAll('select')].filter(s => visible(s) && ids.has(s.value));
+    if (snap.d) { const s = sels.find(x => snap.d.contains(x)); if (s) return ids.get(s.value); }
+    const byName = txt => { const t = String(txt || '').toLowerCase(); let b = null; CL.forEach(c => { const n = c.name.toLowerCase(); if (n.length > 3 && t.includes(n) && (!b || n.length > b.name.length)) b = c; }); return b; };
+    return byName(snap.screen.focus) || (sels[0] && ids.get(sels[0].value)) || byName(snap.screen.dialog) || byName(snap.screen.section) || byName((document.querySelector('.view.on h2') || {}).innerText) || byName(snap.screen.text.slice(0, 600)) || null;
+  }
+  const exName = (EX, id) => (EX.find(e => +e.id === +id) || {}).name || '';
+  async function gather(snap, t) {
+    const { sb, me } = dc(); const CL = await clients(); const keyOf = id => 'c' + CL.findIndex(c => c.id === id);
+    const pc = pickClient(CL, snap); const okPc = pc ? (pc.self || await consent(pc.id)) : false;
+    // pseudonimi: i nomi dei clienti non vanno all'AI, salvo il cliente in vista se ha dato il consenso AI
+    const map = CL.map((c, i) => [c, c.self || (pc && c.id === pc.id && okPc) ? c.name : 'Cliente ' + i]).filter(([c, a]) => a !== c.name);
+    const pairs = []; map.forEach(([c, a]) => { pairs.push([c.name, a]); const f = c.name.split(/\s+/)[0]; if (f.length >= 4 && CL.filter(x => x.name.split(/\s+/)[0] === f).length === 1) pairs.push([f, a]); });
+    pairs.sort((a, b) => b[0].length - a[0].length);
+    const rx = pairs.length ? new RegExp('(^|[^\\p{L}])(' + pairs.map(p => p[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=$|[^\\p{L}])', 'giu') : null;
+    const low = new Map(pairs.map(p => [p[0].toLowerCase(), p[1]]));
+    const ps = s => rx ? String(s).replace(rx, (m, pre, n) => pre + (low.get(n.toLowerCase()) || n)) : String(s);
+    const back = new Map(map.map(([c, a]) => [a, c.name])); const ba = [...back.keys()].sort((a, b) => b.length - a.length);
+    const unps = s => { let x = String(s || ''); ba.forEach(a => { x = x.replace(new RegExp(a.replace(/ /g, '\\s') + '(?!\\d)', 'g'), back.get(a)); }); return x; };
+    const deep = (o, f) => typeof o === 'string' ? f(o) : Array.isArray(o) ? o.map(x => deep(x, f)) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, deep(v, f)])) : o;
+    t.ps = ps; t.unps = unps; t.psd = o => deep(o, ps); t.unpsd = o => deep(o, unps); t.keys = new Map(CL.map((c, i) => ['c' + i, c.id]));
+    const data = { clienti: CL.slice(0, 80).map((c, i) => ({ key: 'c' + i, nome: c.self ? c.name + ' (sei tu, il professionista)' : ps(c.name) })) };
+    const recs = new Map(); let size = 0; const fits = o => { const n = JSON.stringify(o).length; if (size + n > 24000) return false; size += n; return true; };
+    if (pc) {
+      data.cliente_in_vista = keyOf(pc.id) + (pc.self ? ' (il programma del professionista stesso)' : okPc ? '' : ' (pseudonimo: senza consenso AI non mando il nome)');
+      const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
+      const [w, m, s] = await Promise.all([
+        sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
+        sb.from('meal_plans').select('plan').eq('client_id', pc.id).maybeSingle(), sb.from('supp_plans').select('plan').eq('client_id', pc.id).maybeSingle()]).catch(() => [{}, {}, {}]);
+      const EX = await exLib();
+      const wk = (w.data || []).filter(x => !x.archived).map(x => ({ key: 'w' + x.id, client: keyOf(pc.id), name: x.name, note: x.note || '', weeks: x.weeks || 1, start_date: x.start_date, items: (x.items || []).map(i => { const o = { name: exName(EX, i.ex) || 'esercizio ' + i.ex, ex: i.ex }; ['sets', 'reps', 'rest', 'load', 'rpe', 'pct', 'note'].forEach(k => { if (i[k] !== '' && i[k] != null) o[k] = i[k]; }); if (Array.isArray(i.weeks)) o.weeks = i.weeks.map(z => { const y = {}; ['sets', 'reps', 'load', 'rpe', 'pct', 'rest', 'deload', 'note'].forEach(k => { if (z[k] !== '' && z[k] != null && z[k] !== false) y[k] = z[k]; }); return y; }); return o; }) }));
+      const order = sec === 'nutrizione' || sec === 'integrazione' ? ['meal', 'supp', 'wk'] : ['wk', 'meal', 'supp'];
+      for (const k of order) {
+        if (k === 'wk' && wk.length) { const inc = []; wk.forEach(x => { if (fits(x)) { inc.push(x); recs.set(x.key, { table: 'workouts', id: +x.key.slice(1), view: x, orig: (w.data || []).find(y => 'w' + y.id === x.key) }); } }); data.workouts = inc; if (inc.length < wk.length) data.workouts_nota = `altri ${wk.length - inc.length} allenamenti non inclusi per spazio`; }
+        if (k === 'meal' && m.data && m.data.plan) { const x = { key: 'meal:' + keyOf(pc.id), plan: m.data.plan }; if (fits(x)) { data.piano_alimentare = x; recs.set(x.key, { table: 'meal_plans', client_id: pc.id, view: x }); } else data.piano_alimentare = 'troppo grande: modificalo dalla schermata'; }
+        if (k === 'supp' && s.data && s.data.plan) { const x = { key: 'supp:' + keyOf(pc.id), plan: s.data.plan }; if (fits(x)) { data.integrazione = x; recs.set(x.key, { table: 'supp_plans', client_id: pc.id, view: x }); } else data.integrazione = 'troppo grande: modificalo dalla schermata'; }
+      }
+      if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
+    }
+    const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();
+    if (fe) { const f = fe.get(); data.flusso_aperto = { key: 'flow', name: f.name, trigger: f.trigger, steps: f.steps, tipi_passo: FLOWS.kinds ? FLOWS.kinds() : undefined }; }
+    t.recs = recs; t.pc = pc;
+    return t.psd(data);
+  }
+
+  /* ---------------- richiesta all'AI (in parallelo, anche a pannello chiuso) ---------------- */
+  async function call(t, body) {
+    const { sb } = dc(); const { data } = await sb.auth.getSession();
+    const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, ...body }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
+  }
+  function push(t, m) { t.msgs.push(m); save(); if (t.id === cur && open) paintMsgs(); }
+  function setBusy(t, n, step) { t.busy = n; t.step = step || ''; paintFab(); if (open) { paintTabs(); paintHead(); if (t.id === cur) paintMsgs(); } }
+  async function ask(text, opts = {}) {
+    if (!booted) boot();
+    let t = task(); if (!t) t = newTask();
+    if (t.busy) { t = newTask(); toast('Il compito precedente è ancora in corso: apro un nuovo compito'); }
+    if (t.title === 'Nuovo compito') t.title = text.replace(/\s+/g, ' ').slice(0, 34);
+    push(t, { r: 'u', x: text }); if (open) paintTabs();
+    await run(t, { voice: !!opts.voice || V.on });
+  }
+  async function run(t, { voice, done, step = 0 }) {
+    setBusy(t, 1, step ? 'Continuo il compito…' : 'Sto guardando la schermata…');
+    try {
+      const snap = snapshot(); t.refs = snap.refs;
+      const data = await gather(snap, t);
+      const screen = t.psd(snap.screen);
+      const messages = t.msgs.filter(m => !m.card && m.r !== 's').slice(-12).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: t.ps(m.x) }));
+      setBusy(t, 1, 'Sto pensando…');
+      const j = await call(t, { screen, data, messages, voice, done: done ? t.ps(done) : undefined });
+      const reply = t.unps(j.reply || '');
+      const acts = (j.actions || []).map(a => t.unpsd(a));
+      setBusy(t, 0);
+      if (reply) push(t, { r: 'a', x: reply });
+      if (acts.length) {
+        const need = acts.some(a => needsOk(t, a));
+        if (need) { const c = { card: true, acts, more: j.more, step, voice, st: 'wait' }; c.desc = acts.map(a => describe(t, a)); t.msgs.push(c); save(); if (t.id === cur && open) paintMsgs(); notify(t, reply || 'Ho preparato delle modifiche da confermare'); if (V.on && t.id === cur) V.pending = c; }
+        else { const res = await execAll(t, acts); if (j.more && step < 5 && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply); }
+      } else notify(t, reply || '');
+      if (V.on && t.id === cur && reply) sayThenListen(reply); else if (V.on && t.id === cur) listen();
+    } catch (e) {
+      setBusy(t, 0); push(t, { r: 's', x: 'Non riuscito: ' + (e.message || e) });
+      if (V.on && t.id === cur) sayThenListen('Non ci sono riuscito, riprova.');
+    }
+  }
+  function notify(t, txt) { if (!open || t.id !== cur) { t.unread = true; paintFab(); if (open) paintTabs(); if (txt) toast(who().nome + ': ' + txt.replace(/\s+/g, ' ').slice(0, 110)); } }
+
+  /* ---------------- conferma e applicazione ---------------- */
+  function needsOk(t, a) {
+    if (a.t === 'go') return false;
+    if (a.t === 'ui' && a.do === 'click') { const el = t.refs && t.refs.get(+a.ref); if (!el) return true; const l = labelOf(el) + ' ' + (el.type || ''); return SENS.test(l) || el.type === 'submit' || /^(checkbox|radio)$/.test(el.type); }
+    return true;
+  }
+  const show = v => { const s = typeof v === 'string' ? v : v && typeof v === 'object' && v.name ? v.name : JSON.stringify(v); return s == null ? '–' : s.length > 60 ? s.slice(0, 57) + '…' : s; };
+  function getPath(o, p) { return p.split('/').slice(1).reduce((x, k) => x == null ? undefined : x[k.replace(/~1/g, '/').replace(/~0/g, '~')], o); }
+  function describe(t, a) {
+    const L = esc(a.label || '');
+    if (a.t === 'ui') { const el = t.refs && t.refs.get(+a.ref); const n = el ? esc(labelOf(el)) : 'elemento non più visibile'; return a.do === 'set' ? `${L || 'Scrivo'} <span class="d">«${n}» → <ins>${esc(show(a.value))}</ins></span>` : `${L || 'Tocco'} <span class="d">tocco «${n}»</span>`; }
+    if (a.t === 'patch') { const R = t.recs && t.recs.get(a.key); const ops = Array.isArray(a.ops) ? a.ops : [];
+      return `${L || 'Modifico ' + esc(a.key)}${ops.slice(0, 8).map(o => { const old = R ? getPath(R.view, String(o.path || '')) : undefined; const nm = R && R.view && /^\/items\/\d+/.test(o.path || '') ? (getPath(R.view, String(o.path).split('/').slice(0, 3).join('/')) || {}).name : ''; return `<span class="d">${esc(nm ? nm + ' · ' : '')}${esc(String(o.path || '').replace(/^\//, ''))}: ${o.op === 'remove' ? `<del>${esc(show(old))}</del> tolto` : o.op === 'add' ? `<ins>+ ${esc(show(o.value && o.value.name ? o.value.name : o.value))}</ins>` : `<del>${esc(show(old))}</del> → <ins>${esc(show(o.value))}</ins>`}</span>`; }).join('')}${ops.length > 8 ? `<span class="d">e altre ${ops.length - 8} modifiche</span>` : ''}`; }
+    if (a.t === 'new_workout') return `${L || 'Nuovo allenamento'} <span class="d"><ins>+ ${esc(a.name || 'Allenamento')}</ins>${a.copy_of ? ' (copia di ' + esc(((t.recs.get(a.copy_of) || {}).view || {}).name || a.copy_of) + ')' : ''}</span>`;
+    if (a.t === 'archive_workout') return `${L || 'Tolgo un allenamento'} <span class="d"><del>${esc(((t.recs.get(a.key) || {}).view || {}).name || a.key)}</del> (resta nello storico)</span>`;
+    if (a.t === 'msg') return `${L || 'Messaggio in chat'} <span class="d">a ${esc(nameOfKey(t, a.client))}: «${esc(String(a.text || '').slice(0, 160))}»</span>`;
+    if (a.t === 'flow') return `${L || 'Riscrivo il flusso aperto'} <span class="d">${(a.steps || []).length} passi: poi premi Salva nell'editor</span>`;
+    if (a.t === 'go') return `${L || 'Apro'} <span class="d">${esc(SECT[a.section] || a.section)}</span>`;
+    return esc(a.label || a.t);
+  }
+  const nameOfKey = (t, k) => { const id = t.keys && t.keys.get(k); return ((C.cl || []).find(c => c.id === id) || {}).name || k; };
+  function cardEl(t, c) {
+    const d = document.createElement('div'); d.className = 'asCard' + (c.st !== 'wait' ? ' done' : '');
+    d.innerHTML = `<b>${c.st === 'wait' ? 'Confermi queste modifiche?' : c.st === 'ok' ? 'Applicate' : c.st === 'no' ? 'Annullate' : 'Modifiche'}</b>${c.acts ? `<ol>${(c.desc || c.acts.map(a => describe(t, a))).map(h => `<li>${h}</li>`).join('')}</ol>` : ''}${c.st === 'wait' ? '<div class="r"><button type="button" class="no">Annulla</button><button type="button" class="ok">Applica</button></div>' : ''}${c.res ? `<div class="res${c.err ? ' err' : ''}">${esc(c.res)}</div>` : ''}`;
+    if (c.st === 'wait') { d.querySelector('.ok').onclick = () => decide(t, c, true); d.querySelector('.no').onclick = () => decide(t, c, false); }
+    return d;
+  }
+  async function decide(t, c, yes) {
+    if (c.st !== 'wait') return; V.pending = null;
+    if (!yes) { c.st = 'no'; save(); paintMsgs(); if (V.on) sayThenListen('Va bene, lascio tutto com\'era.'); return; }
+    c.st = 'run'; c.res = 'Applico…'; paintMsgs();
+    const r = await execAll(t, c.acts); c.st = r.ok ? 'ok' : 'err'; c.res = r.txt; c.err = !r.ok; delete c.acts_live; save(); if (t.id === cur && open) paintMsgs();
+    if (r.ok && c.more && (c.step || 0) < 5) return run(t, { voice: c.voice, done: r.txt, step: (c.step || 0) + 1 });
+    if (V.on) sayThenListen(r.ok ? 'Fatto.' : 'Qualcosa non è andato: ' + r.txt);
+    if (!r.ok && /schermata è cambiata/.test(r.txt)) push(t, { r: 's', x: 'Riscrivimi la richiesta e la rifaccio sulla schermata attuale.' });
+  }
+  function setVal(el, v) {
+    if (el.tagName === 'SELECT') { const s = String(v).toLowerCase().trim(); const o = [...el.options].find(o => o.value === String(v)) || [...el.options].find(o => o.text.trim().toLowerCase() === s) || [...el.options].find(o => o.text.toLowerCase().includes(s)); if (!o) throw new Error(`opzione «${v}» non trovata`); el.value = o.value; }
+    else if (el.type === 'checkbox' || el.type === 'radio') { const want = v === true || /^(1|true|sì|si|on|spunta)/i.test(String(v)); if (el.checked !== want) el.click(); return; }
+    else if (el.isContentEditable) el.textContent = String(v);
+    else { const P = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(P, 'value').set.call(el, String(v)); }
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function applyOps(obj, ops) {
+    const o = JSON.parse(JSON.stringify(obj));
+    for (const op of ops || []) {
+      const parts = String(op.path || '').split('/').slice(1).map(k => k.replace(/~1/g, '/').replace(/~0/g, '~')); if (!parts.length) throw new Error('percorso vuoto');
+      const last = parts.pop(); let x = o; for (const k of parts) { if (x[k] == null) x[k] = /^\d+$/.test(last) ? [] : {}; x = x[k]; }
+      if (Array.isArray(x)) { const i = last === '-' ? x.length : +last; if (isNaN(i)) throw new Error('indice non valido ' + op.path);
+        if (op.op === 'remove') { if (i >= x.length) throw new Error('elemento inesistente ' + op.path); x.splice(i, 1); } else if (op.op === 'add') x.splice(Math.min(i, x.length), 0, op.value); else { if (i >= x.length) throw new Error('elemento inesistente ' + op.path); x[i] = op.value; } }
+      else { if (op.op === 'remove') delete x[last]; else x[last] = op.value; }
+    }
+    return o;
+  }
+  async function exId(name) {
+    const { sb, me } = dc(); const EX = await exLib(); const n = String(name || '').trim(); if (!n) return null; const l = n.toLowerCase();
+    const f = EX.find(e => e.name.toLowerCase() === l) || EX.find(e => e.name.toLowerCase().startsWith(l)) || EX.find(e => l.length > 4 && e.name.toLowerCase().includes(l));
+    if (f) return +f.id;
+    const r = await sb.from('exercises').insert({ pro_id: me.id, name: n.slice(0, 120) }).select('id,name').single(); if (r.error) throw new Error('esercizio «' + n + '» non creato: ' + r.error.message);
+    EX.push(r.data); return +r.data.id;
+  }
+  async function toItems(list, weeks, origItems) {
+    const out = [];
+    for (const v of list || []) {
+      const base = (origItems || []).find(i => v.ex != null && +i.ex === +v.ex && (!v.name || true)) || {};
+      let ex = v.ex != null ? +v.ex : null; const EX = await exLib();
+      if (v.name && (!ex || exName(EX, ex).toLowerCase() !== String(v.name).toLowerCase())) ex = await exId(v.name);
+      const it = { ...base, ex, sets: +v.sets || +base.sets || 3, reps: String(v.reps ?? base.reps ?? '10'), rest: v.rest != null ? +v.rest || 0 : (base.rest ?? 90), load: v.load ?? base.load ?? '', rpe: v.rpe ?? base.rpe ?? '', note: v.note ?? base.note ?? '' };
+      if (v.pct != null) it.pct = v.pct;
+      const W = Math.max(1, +weeks || 1);
+      if (W > 1) { // microcicli: tengo i valori originali e segno "a mano" solo quelli cambiati dall'AI
+        const BW = Array.isArray(base.weeks) ? base.weeks : [], VW = Array.isArray(v.weeks) ? v.weeks : [], F = ['sets', 'reps', 'load', 'rpe', 'pct', 'rest', 'deload', 'note'];
+        const wk = [];
+        for (let k = 0; k < W; k++) { const b0 = BW[k], z = VW[k] || (VW.length ? null : null);
+          if (b0 && !z) { wk.push({ ...b0 }); continue; }
+          const src = z || VW[VW.length - 1] || wk[k - 1] || { sets: it.sets, reps: it.reps, load: it.load, rpe: it.rpe };
+          const o = { ...(b0 || { sets: it.sets, reps: it.reps, load: '', rpe: '', rest: '', deload: false }) }; let ch = !b0;
+          F.forEach(f => { if (src[f] !== undefined && String(src[f]) !== String(o[f] ?? '')) { o[f] = f === 'sets' ? +src[f] || 1 : f === 'deload' ? !!src[f] : f === 'reps' || f === 'note' ? String(src[f]) : src[f] === '' ? '' : +src[f]; ch = true; } });
+          if (ch) o.man = true; wk.push(o); }
+        it.weeks = wk; } else it.weeks = null;
+      out.push(it);
+    }
+    return out;
+  }
+  async function execAll(t, acts) {
+    const { sb, me } = dc(); const done = []; let db = false;
+    try {
+      for (const a of acts) {
+        if (a.t === 'go') { const k = String(a.section || '').replace(/^#/, ''); if (k) { location.hash = k; await sleep(700); } done.push('aperta ' + (SECT[k] || k)); continue; }
+        if (a.t === 'ui') {
+          const el = t.refs && t.refs.get(+a.ref); if (!el || !el.isConnected) throw new Error('la schermata è cambiata: «' + (a.label || 'elemento ' + a.ref) + '» non c\'è più');
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          if (a.do === 'set') { setVal(el, a.value); done.push(`«${labelOf(el)}» = ${show(a.value)}`); } else { el.click(); done.push('toccato «' + labelOf(el) + '»'); }
+          await sleep(450); continue;
+        }
+        if (a.t === 'patch') {
+          const R = t.recs && t.recs.get(a.key); if (!R) throw new Error('record ' + a.key + ' non trovato');
+          const nv = applyOps(R.view, a.ops); db = true;
+          if (R.table === 'workouts') {
+            const weeks = Math.max(1, Math.min(52, +nv.weeks || 1));
+            const row = { name: String(nv.name || R.orig.name).slice(0, 200), note: nv.note ?? R.orig.note, weeks, items: await toItems(nv.items, weeks, R.orig.items), updated_at: new Date().toISOString() };
+            if (nv.start_date) row.start_date = nv.start_date;
+            const r = await sb.from('workouts').update(row).eq('id', R.id).eq('pro_id', me.id).select('id').single(); if (r.error) throw new Error(r.error.message);
+            done.push('allenamento «' + row.name + '» aggiornato');
+          } else {
+            const col = R.table === 'maps' ? 'data' : 'plan'; const val = nv[col]; if (val == null) throw new Error('dati mancanti');
+            const r = await sb.from(R.table).update({ [col]: val, updated_at: new Date().toISOString() }).eq('client_id', R.client_id).select('client_id').single(); if (r.error) throw new Error(r.error.message);
+            done.push({ meal_plans: 'piano alimentare', supp_plans: 'integrazione', maps: 'mappa' }[R.table] + ' aggiornato');
+          }
+          R.view = nv; continue;
+        }
+        if (a.t === 'new_workout') {
+          const cid = t.keys.get(a.client) || (t.pc && t.pc.id); if (!cid) throw new Error('cliente non indicato');
+          const src = a.copy_of && t.recs.get(a.copy_of); const o = src ? src.orig : null;
+          const peers = [...t.recs.values()].filter(r => r.table === 'workouts');
+          const weeks = o ? o.weeks || 1 : (peers[0] && peers[0].orig.weeks) || 1;
+          const items = a.items && a.items.length ? await toItems(a.items, weeks, o && o.items) : o ? o.items : [];
+          const row = { pro_id: me.id, client_id: cid, name: String(a.name || (o ? o.name + ' (copia)' : 'Allenamento')).slice(0, 200), note: o ? o.note || '' : '', items, weeks, pos: 100 + Date.now() % 1000 };
+          const sd = o ? o.start_date : peers[0] && peers[0].orig.start_date; if (sd) row.start_date = sd;
+          const r = await sb.from('workouts').insert(row).select('id').single(); if (r.error) throw new Error(r.error.message); db = true; done.push('aggiunto l\'allenamento «' + row.name + '»'); continue;
+        }
+        if (a.t === 'archive_workout') { const R = t.recs.get(a.key); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
+        if (a.t === 'msg') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato'); const body = String(a.text || '').trim().slice(0, 4000); if (!body) throw new Error('messaggio vuoto'); const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }); if (r.error) throw new Error(r.error.message); done.push('messaggio inviato a ' + nameOfKey(t, a.client)); continue; }
+        if (a.t === 'flow') { const fe = window.FLOWS && FLOWS.editor && FLOWS.editor(); if (!fe) throw new Error('l\'editor automazioni non è aperto'); fe.set({ name: a.name, trigger: a.trigger, steps: a.steps }); done.push('flusso riscritto nell\'editor: controlla e premi Salva'); continue; }
+        done.push('azione sconosciuta ' + a.t);
+      }
+      if (db) refresh(t);
+      return { ok: true, txt: done.join('; ') || 'nessuna modifica' };
+    } catch (e) { if (db) refresh(t); return { ok: false, txt: (done.length ? 'Fatto: ' + done.join('; ') + '. ' : '') + 'Fermato: ' + (e.message || e) }; }
+  }
+  function refresh(t) {
+    const cid = t && t.pc;
+    dispatchEvent(new CustomEvent('dc-plan', { detail: cid ? { client_id: cid.id } : {} }));
+    const s = $('trC'); if (s && s.isConnected) s.dispatchEvent(new Event('change'));
+    dispatchEvent(new CustomEvent('dc-assist', { detail: { changed: true } }));
+  }
+
+  /* ---------------- voce: messaggio vocale ---------------- */
+  const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  let RM = null;
+  async function voiceMsg(btn) {
+    if (!canRec) return toast('Il microfono non è disponibile su questo dispositivo');
+    if (RM) { RM.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = []; const mr = new MediaRecorder(stream); RM = mr; const t0 = Date.now();
+      btn.classList.add('rec'); btn.title = 'Tocca per inviare il vocale'; TA.placeholder = 'Registro… tocca di nuovo il microfono per inviare';
+      const tick = setInterval(() => { TA.placeholder = 'Registro ' + Math.round((Date.now() - t0) / 1000) + ' s… tocca il microfono per inviare'; if (Date.now() - t0 > 120e3) mr.stop(); }, 500);
+      mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+      mr.onstop = async () => { clearInterval(tick); RM = null; stream.getTracks().forEach(x => x.stop()); btn.classList.remove('rec'); btn.title = 'Messaggio vocale'; TA.placeholder = 'Trascrivo il vocale…';
+        try { const txt = await transcribe(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); TA.placeholder = 'Chiedi o ordina qualcosa…'; if (txt && !/^\[audio non comprensibile\]$/.test(txt)) ask('🎤 ' + txt); else toast('Non ho capito il vocale, riprova'); }
+        catch (e) { TA.placeholder = 'Chiedi o ordina qualcosa…'; toast('Vocale non trascritto: ' + (e.message || e)); } };
+      mr.start();
+    } catch (e) { toast('Microfono non disponibile: ' + (e.message || e)); }
+  }
+  async function transcribe(blob) {
+    const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
+    const { sb } = dc(); const { data } = await sb.auth.getSession();
+    const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ audio: b64, mime: blob.type }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return String(j.text || '').trim();
+  }
+
+  /* ---------------- voce: chat vocale a turni rapidi ---------------- */
+  // Ascolto: riconoscimento vocale del browser (gratis, immediato) dove esiste; altrimenti registrazione con rilevamento
+  // della pausa + trascrizione Whisper. Risposta letta con la sintesi vocale del dispositivo (gratis).
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const V = { on: false, rec: null, speaking: false, pending: null, stream: null };
+  const vEl = () => pn.querySelector('.asV');
+  const vState = (k, txt, live) => { const e = vEl(); e.classList.remove('l', 's', 't'); if (k) e.classList.add(k); e.querySelector('.stt').textContent = txt || ''; if (live != null) e.querySelector('.lv').textContent = live; };
+  function voiceStart() {
+    if (!SR && !canRec) return toast('Il microfono non è disponibile su questo dispositivo');
+    if (!task()) newTask(); V.on = true; vEl().hidden = false; pn.querySelector('[data-a=voice]').classList.add('on'); paintHead();
+    try { speechSynthesis.getVoices(); } catch (e) {}
+    listen();
+  }
+  function voiceStop() { V.on = false; V.pending = null; try { V.rec && V.rec.abort && V.rec.abort(); } catch (e) {} try { V.rec && V.rec.stop && V.rec.stop(); } catch (e) {} V.rec = null; try { speechSynthesis.cancel(); } catch (e) {} if (V.stream) { V.stream.getTracks().forEach(x => x.stop()); V.stream = null; } vEl().hidden = true; pn.querySelector('[data-a=voice]').classList.remove('on'); }
+  const YES = /^(sì|si|conferma|confermo|vai|ok|okay|procedi|applica|certo|fallo|esatto)(?=$|[\s,.!;:])/i, NO = /^(no|annulla|lascia|stop|aspetta|non farlo)(?=$|[\s,.!;:])/i;
+  function heard(txt) {
+    txt = String(txt || '').trim(); if (!V.on) return; if (!txt) return listen();
+    const t = task(); const pend = V.pending || (t && [...t.msgs].reverse().find(m => m.card && m.st === 'wait'));
+    if (pend && YES.test(txt)) { vState('t', 'Applico…', txt); return decide(t, pend, true); }
+    if (pend && NO.test(txt)) { vState('t', '', txt); return decide(t, pend, false); }
+    vState('t', 'Penso…', txt); ask(txt, { voice: true });
+  }
+  function listen() {
+    if (!V.on) return; if (V.speaking) return;
+    const t = task(); if (t && t.busy) { vState('t', 'Penso…'); return; }
+    vState('l', 'Ti ascolto', '');
+    if (SR && !V.noSR) {
+      const r = new SR(); V.rec = r; r.lang = 'it-IT'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+      let fin = '', got = false;
+      r.onresult = e => { let it = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else it += e.results[i][0].transcript; } got = true; vEl().querySelector('.lv').textContent = (fin + ' ' + it).trim(); };
+      r.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; // altri errori (rete, permesso, servizio assente): passo alla registrazione con trascrizione
+        V.rec = null; V.noSR = true; if (canRec) return vadListen(); vState('', 'Microfono non disponibile', 'Consenti il microfono per usare la chat vocale.'); };
+      r.onend = () => { if (V.rec !== r) return; V.rec = null; if (!V.on) return; const x = (fin || (got ? vEl().querySelector('.lv').textContent : '')).trim(); if (x) heard(x); else setTimeout(listen, 150); };
+      let started = false; r.onstart = () => { started = true; };
+      setTimeout(() => { if (!started && V.rec === r) { V.rec = null; V.noSR = true; try { r.abort(); } catch (e) {} if (canRec) vadListen(); } }, 2500); // riconoscimento che non parte (alcune app/WebView): registrazione
+      try { r.start(); } catch (e) { V.rec = null; V.noSR = true; if (canRec) vadListen(); }
+    } else vadListen();
+  }
+  async function vadListen() {
+    try {
+      if (!V.stream) V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaStreamSource(V.stream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+      const buf = new Float32Array(an.fftSize); const mr = new MediaRecorder(V.stream); const ch = []; V.rec = mr;
+      let spoke = false, lastV = Date.now(), t0 = Date.now(), base = 0.012;
+      mr.ondataavailable = e => e.data.size && ch.push(e.data);
+      const iv = setInterval(() => { an.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; const rms = Math.sqrt(s / buf.length);
+        if (Date.now() - t0 < 400) { base = Math.max(base, rms * 1.8); return; }
+        if (rms > Math.max(0.02, base)) { spoke = true; lastV = Date.now(); vEl().querySelector('.lv').textContent = '…'; }
+        if ((spoke && Date.now() - lastV > 1100) || Date.now() - t0 > (window.__asVadMax || 30000) || !V.on) { clearInterval(iv); try { mr.stop(); } catch (e) {} } }, 90);
+      mr.onstop = async () => { ac.close().catch(() => {}); if (V.rec === mr) V.rec = null; if (!V.on) return; if (!spoke) return listen();
+        vState('t', 'Trascrivo…'); try { heard(await transcribe(new Blob(ch, { type: mr.mimeType || 'audio/webm' }))); } catch (e) { vState('', 'Non ho capito', String(e.message || e)); setTimeout(listen, 1200); } };
+      mr.start(250);
+    } catch (e) { vState('', 'Microfono non disponibile', String(e.message || e)); }
+  }
+  function itVoice() { const vs = speechSynthesis.getVoices(); return vs.find(v => /^it/i.test(v.lang) && /google|natural|neural|premium|enhanced|online/i.test(v.name)) || vs.find(v => /^it/i.test(v.lang)); }
+  function speak(text, done) {
+    if (!('speechSynthesis' in window) || !text) { done && done(); return; }
+    speechSynthesis.cancel(); const clean = String(text).replace(/[*#_`>•]/g, '').replace(/\s+/g, ' ').trim();
+    const parts = clean.match(/[^.!?;]+[.!?;]*/g) || [clean]; const v = itVoice(); let n = parts.length;
+    let fin = false; const end = () => { if (fin) return; fin = true; clearTimeout(wd); done && done(); };
+    const wd = setTimeout(end, 4000 + clean.split(/\s+/).length * 550); // alcuni dispositivi non segnalano la fine della lettura
+    parts.forEach(p => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = 'it-IT'; if (v) u.voice = v; u.rate = 1.07; u.onend = u.onerror = () => { if (--n === 0) end(); }; speechSynthesis.speak(u); });
+  }
+  function sayThenListen(text) { if (!V.on) return; V.speaking = true; vState('s', who().nome + ' parla', text); speak(text, () => { V.speaking = false; if (V.on) setTimeout(listen, 250); }); if (!('speechSynthesis' in window)) { V.speaking = false; listen(); } }
+
+  /* ---------------- nome e immagine dell'assistente ---------------- */
+  function settings() {
+    const s = pn.querySelector('.asS'), w = who(); let img = ((dc().prof || {}).ai || {}).asst ? w.img : '';
+    s.hidden = false;
+    s.innerHTML = `<b style="font-size:18px">Il tuo assistente</b><p class="note">Ogni professionista sceglie nome e immagine del suo assistente. I clienti non lo vedono: lavora solo per te.</p>
+      <label>Nome<input type="text" maxlength="40" value="${esc(w.nome === 'Assistente' && !img ? '' : w.nome)}" placeholder="es. Dave"></label>
+      <div class="pv"><img alt="" src="${esc(img || DEF_IMG)}"><div style="display:flex;flex-direction:column;gap:8px"><label class="chip" style="cursor:pointer;font-weight:700">Scegli immagine<input type="file" accept="image/*" hidden></label><button type="button" class="chip" data-rm>Immagine predefinita</button></div></div>
+      <div class="r"><button type="button" data-x>Annulla</button><button type="button" class="ok" data-s>Salva</button></div>`;
+    s.querySelector('input[type=file]').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { img = await squash(f); s.querySelector('.pv img').src = img; } catch (x) { toast('Immagine non letta'); } };
+    s.querySelector('[data-rm]').onclick = () => { img = ''; s.querySelector('.pv img').src = DEF_IMG; };
+    s.querySelector('[data-x]').onclick = () => { s.hidden = true; };
+    s.querySelector('[data-s]').onclick = async () => {
+      const { sb, me, prof } = dc(); const nome = s.querySelector('input[type=text]').value.trim();
+      try { const r = await sb.from('profiles').select('ai').eq('id', me.id).single(); const ai = Object.assign({}, (r.data && r.data.ai) || {}); ai.asst = { nome, img }; const u = await sb.from('profiles').update({ ai }).eq('id', me.id); if (u.error) throw u.error; prof.ai = ai; s.hidden = true; toast('Assistente aggiornato'); paintAll(); paintFab(); }
+      catch (x) { toast('Non salvato: ' + (x.message || x)); }
+    };
+  }
+  function squash(file) { // quadrato 320 px, JPEG: resta nel profilo senza bucket
+    return new Promise((ok, ko) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const n = Math.min(im.width, im.height), c = document.createElement('canvas'); c.width = c.height = 320; c.getContext('2d').drawImage(im, (im.width - n) / 2, Math.max(0, (im.height - n) * 0.2), n, n, 0, 0, 320, 320); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = ko; im.src = u; });
+  }
+
+  /* ---------------- avvio ---------------- */
+  function boot() { if (booted) return; booted = true; load(); if (T.length) cur = T[T.length - 1].id; }
+  addEventListener('dc-auth', () => { booted = false; T = []; cur = null; if (isPro()) { boot(); spots(); } else { document.querySelectorAll('.asI').forEach(b => b.remove()); closePanel(); } paintFab(); });
+  if (window.DC && isPro()) { boot(); spots(); }
+  paintFab();
+
+  window.ASSIST = { open: openPanel, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _tasks: () => T };
+})();
