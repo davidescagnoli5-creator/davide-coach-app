@@ -12,7 +12,7 @@
   let TPL = null;
   async function tpls(force) {
     if (TPL && !force) return TPL; const { sb, me } = dc(); if (!sb || !me) return { plan: [], supp: [], wk: [] };
-    const [n, w] = await Promise.all([sb.from('nutrition_templates').select('id,kind,name,folder,data').eq('pro_id', me.id).in('kind', ['plan', 'supp']).order('name'), sb.from('workout_templates').select('id,kind,name,folder,data').eq('pro_id', me.id).order('name')]);
+    const [n, w] = await Promise.all([sb.from('nutrition_templates').select('id,kind,name,folder,data').eq('pro_id', me.id).in('kind', ['plan', 'supp']).order('name'), sb.from('workout_templates').select('id,kind,name,folder,data').eq('pro_id', me.id).order('name')]); if (w && w.data) w.data = w.data.filter(x => !(x.data && x.data.cyc));
     const N = n.data || []; TPL = { plan: N.filter(t => t.kind === 'plan'), supp: N.filter(t => t.kind === 'supp'), wk: w.data || [] }; return TPL;
   }
   const tName = (L, id) => { const t = (L || []).find(x => +x.id === +id); return t ? t.name : 'modello scelto'; };

@@ -182,6 +182,7 @@
     const b = W[0]; if (w.kcal > b.kcal + 5) return 'Reverse diet / surplus'; if (w.kcal < b.kcal - 5) return 'Deficit'; return 'Mantenimento';
   }
   function exPhase(w, k) {
+    if (w && w.cycle && w.cycle.meso) { const mc = (w.cycle.micro || [])[Math.max(k | 0, 0)]; return mc && mc.deload ? 'Scarico' : w.cycle.meso.name; }
     const wk = ((w && w.items) || []).map(i => i.weeks && i.weeks[Math.max(k | 0, 0)]).filter(Boolean); if (!wk.length) return '';
     if (wk.some(x => x.deload)) return 'Scarico';
     const rpes = wk.map(x => +x.rpe).filter(x => x > 0);
@@ -365,5 +366,5 @@
     });
   }
 
-  window.PROG = { KINDS, PRESETS, pick, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
+  window.PROG = { selWk: (key, k) => { SEL[key] = k; }, KINDS, PRESETS, pick, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
 })();

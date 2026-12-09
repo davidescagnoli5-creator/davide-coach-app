@@ -12,7 +12,7 @@
     const { sb, me } = dc();
     const r = await sb.from('workout_templates').select('*').eq('pro_id', me.id).order('folder').order('name');
     if (r.error) { T = null; return r.error.message; }
-    T = r.data || [];
+    T = (r.data || []).filter(t => !(t.data && t.data.cyc)); // le strutture di periodizzazione vivono in Allenamento > Periodizzazione
     const ids = [...new Set(T.flatMap(t => itemsOf(t).map(i => i.ex)))].filter(Boolean).filter(id => !EXN[id]);
     for (let i = 0; i < ids.length; i += 300) { const e = await sb.from('exercises').select('id,name').in('id', ids.slice(i, i + 300)); (e.data || []).forEach(x => EXN[x.id] = x.name); }
     return '';
