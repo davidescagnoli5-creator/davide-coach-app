@@ -223,6 +223,11 @@
     return out;
   }
   function snapshot() {
+    // le parti con data-noai (es. dati dei dispositivi nel ritmo circadiano) non vanno all'AI: nascoste solo mentre leggo la schermata
+    const hid = [...document.querySelectorAll('[data-noai]')].filter(x => x.style.display !== 'none').map(x => { x.style.display = 'none'; return x; });
+    try { return snap0(); } finally { hid.forEach(x => { x.style.display = ''; }); }
+  }
+  function snap0() {
     const refs = new Map(), d = topDialog(), v = document.querySelector('.view.on');
     const els = [...(d ? controls(d, refs, 110) : []), ...(v ? controls(v, refs, d ? 50 : 140) : [])];
     let focus = '';
@@ -274,6 +279,8 @@
         if (k === 'meal' && m.data && m.data.plan) { const x = { key: 'meal:' + keyOf(pc.id), plan: m.data.plan }; if (fits(x)) { data.piano_alimentare = x; recs.set(x.key, { table: 'meal_plans', client_id: pc.id, view: x }); } else data.piano_alimentare = 'troppo grande: modificalo dalla schermata'; }
         if (k === 'supp' && s.data && s.data.plan) { const x = { key: 'supp:' + keyOf(pc.id), plan: s.data.plan }; if (fits(x)) { data.integrazione = x; recs.set(x.key, { table: 'supp_plans', client_id: pc.id, view: x }); } else data.integrazione = 'troppo grande: modificalo dalla schermata'; }
       }
+      // ritmo circadiano: solo tipo, ritmo e indicazioni (niente valori dei dispositivi), solo con consenso AI del cliente
+      if (okPc && !pc.self && window.CIRC && CIRC.aiSummary) { try { const x = await CIRC.aiSummary(pc.id); if (x && fits(x)) data.ritmo_circadiano = x; } catch (e) {} }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();
