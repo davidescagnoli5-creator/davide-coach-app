@@ -2,7 +2,9 @@
    Spazi e sottospazi creati dal coach (tabella com_spaces, step 19): chi li vede (tutti, gruppi, clienti scelti), visibili o nascosti,
    scrivono tutti o solo il coach, commenti sì/no, bloccati (leggono ma non scrivono), blocco totale di un cliente (coach_clients.com_ban).
    Lo spazio "Generale" tiene i post di prima (space_id vuoto) con la scelta del gruppo come prima.
-   Partecipazione a scelta (profiles.prefs.community). Post con foto/video (bucket 'community'), commenti, reazioni, post fissati. */
+   Partecipazione a scelta (profiles.prefs.community). Post con foto/video (bucket 'community'), commenti, reazioni, post fissati.
+   Step 34 (supabase/community_access.sql): ogni spazio principale è una community a sé (barra in alto); spazi o community riservati
+   visibili in anteprima bloccata, sbloccabili pagando (link del coach + conferma) o chiedendo l'accesso (com_access), o con un pacchetto attivo. */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,6 +32,16 @@
 #cmBox .cmSH{display:flex;gap:10px;align-items:center;margin-bottom:10px}#cmBox .cmSH .ic{font-size:26px}#cmBox .cmSH h2{margin:0;font-size:20px}#cmBox .cmSH p{margin:2px 0 0;color:var(--mut);font-size:13px}
 #cmBox .cmBack{display:none}
 #cmBox .cmInfo{background:var(--ice);border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+#cmBox .cmCo{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:thin}
+#cmBox .cmCo button{flex:none;display:flex;gap:7px;align-items:center;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;min-height:40px}
+#cmBox .cmCo button.on{background:var(--blu);border-color:var(--blu);color:#fff}#cmBox .cmCo button .nb{background:#22a06b;color:#fff;border-radius:999px;font-size:11px;padding:1px 7px}
+#cmBox .cmCo button.add{border-style:dashed;color:var(--blu)}
+#cmBox .cmS a.lk .tx b{opacity:.8}#cmBox .cmS a.cmSub2{padding-left:46px}
+#cmBox .cmLock{border:1px solid var(--line);border-radius:18px;padding:22px 20px;background:var(--bg);display:grid;gap:10px;justify-items:start}
+#cmBox .cmLock .big{width:54px;height:54px;border-radius:16px;background:var(--ice);display:grid;place-items:center;font-size:26px}
+#cmBox .cmLock h3{margin:0;font-size:18px}#cmBox .cmLock p{margin:0;line-height:1.45}#cmBox .cmLock .pr{font-size:24px;font-weight:800}
+#cmBox .cmLock .acts{display:flex;gap:8px;flex-wrap:wrap}#cmBox .cmLock a.btn{text-decoration:none}#cmBox .cmLock textarea{min-height:70px}
+.cmE .rq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:8px 10px}.cmE .rq .who{flex:1;min-width:160px}.cmE .rq small{display:block;color:var(--mut)}
 #cmBox .cmC{border:1px solid var(--line);border-radius:18px;padding:14px 16px;background:var(--bg);margin-bottom:12px}
 #cmBox .cmC.new{border-left:4px solid var(--blu)}#cmBox .cmC.pin{border-color:var(--blu)}
 #cmBox .cmH{display:flex;gap:10px;align-items:center;margin-bottom:8px}#cmBox .cmH .av{width:38px;height:38px;border-radius:50%;background:var(--ice);display:grid;place-items:center;font-weight:800;color:var(--blu2);flex:none}
@@ -53,7 +65,7 @@
 @media(max-width:899px){#cmBox .cmW{grid-template-columns:1fr}#cmBox .cmW.feed .cmS{display:none}#cmBox .cmW.list .cmF{display:none}#cmBox .cmS{position:static}#cmBox .cmBack{display:inline-flex}}`;
   document.head.appendChild(st);
 
-  let me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, err = '', chan = null, files = [], grp = null, started = null;
+  let me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, acc = null, offers = [], err = '', chan = null, files = [], grp = null, started = null;
   let cur = null, mView = 'list';
   const owner = () => isPro() ? me.id : prof.pro_id;
   const on = () => isPro() || !!((prof.prefs || {}).community);
@@ -83,36 +95,81 @@
         sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'), sb.from('coach_clients').select('client_id,com_ban').eq('pro_id', me.id)]);
       groups = g.data || []; spaces = s.error ? null : (s.data || []).map(x => Object.assign(x, { can_write: true, can_comment: true })); clients = c.data || [];
       bans = {}; (cc.data || []).forEach(x => { if (x.com_ban) bans[x.client_id] = true; });
+      // step 34: richieste d'accesso e pacchetti (se il database non è aggiornato acc resta null e le opzioni d'accesso non compaiono)
+      const [a, o] = await Promise.all([sb.from('com_access').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }), sb.from('sub_offers').select('id,name,price,period,active').eq('pro_id', me.id).order('pos')]);
+      acc = a.error ? null : (a.data || []); offers = o.error ? [] : (o.data || []);
     } else {
       try { const g = await sb.rpc('my_groups'); groups = Array.isArray(g.data) ? g.data : []; } catch (e) { groups = []; }
-      try { const s = await sb.rpc('my_spaces'); spaces = s.error || !Array.isArray(s.data) ? null : s.data; } catch (e) { spaces = null; }
+      spaces = null;
+      try { const s = await sb.rpc('my_spaces2'); if (!s.error && Array.isArray(s.data)) spaces = s.data; } catch (e) {}
+      if (spaces === null) try { const s = await sb.rpc('my_spaces'); spaces = s.error || !Array.isArray(s.data) ? null : s.data; } catch (e) { spaces = null; }
       // blocco totale: il cliente lo deduce dal fatto che non può scrivere in nessuno spazio aperto
-      bans = {}; const open = (spaces || []).filter(x => x.mode === 'open'); if (open.length && open.every(x => !x.can_write)) bans.me = true;
+      bans = {}; const open = (spaces || []).filter(x => x.mode === 'open' && !x.locked); if (open.length && open.every(x => !x.can_write)) bans.me = true;
     }
     if (cur != null && !space(cur)) cur = null;
+    if (cur == null && !showGen() && roots().length) cur = roots()[0].id;
     badge();
   }
   const gName = id => id == null ? 'Tutti' : ((groups.find(g => g.id === id) || {}).name || 'Gruppo');
   const ini = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const roots = () => (spaces || []).filter(s => !s.parent_id || !space(s.parent_id));
   const kids = id => (spaces || []).filter(s => s.parent_id === id);
+  const rootOf = id => { let x = space(id), n = 0; while (x && x.parent_id && space(x.parent_id) && n++ < 10) x = space(x.parent_id); return x ? x.id : null; };
+  const levelOf = id => { let x = space(id), n = 0; while (x && x.parent_id && space(x.parent_id) && n < 10) { x = space(x.parent_id); n++; } return n; };
+  const inComm = (sid, rid) => sid != null && rootOf(sid) === rid;
+  // lo spazio "Generale" (post senza spazio) resta solo se non ci sono community o se ha dei post
+  const showGen = () => !roots().length || posts.some(p => p.space_id == null);
+  const eur = v => v == null || v === '' ? '' : Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+  const lockTxt = s => s.unlock === 'pay' ? (s.price != null ? eur(s.price) : 'a pagamento') : s.unlock === 'request' ? 'su richiesta' : 'riservato';
+  const pending = () => (acc || []).filter(a => a.status === 'pending');
   function spTags(s) {
-    if (!isPro()) return s.mode === 'read' ? 'Solo il coach scrive' : (s.can_write ? '' : 'Puoi solo leggere');
+    if (!isPro()) return s.locked ? '🔒 ' + (lockTxt(space(s.lock_id) || s)) : s.mode === 'read' ? 'Solo il coach scrive' : (s.can_write ? '' : 'Puoi solo leggere');
     const t = []; if (s.visible === false) t.push('nascosto'); if (s.mode === 'read') t.push('solo tu scrivi');
-    t.push(!s.audience || s.audience === 'all' ? 'tutti' : s.audience === 'groups' ? (s.groups || []).map(gName).join(', ') || 'nessun gruppo' : (s.clients || []).length + ' clienti');
+    t.push(!s.audience || s.audience === 'all' ? 'tutti' : s.audience === 'groups' ? (s.groups || []).map(gName).join(', ') || 'nessun gruppo' : (s.clients || []).length ? (s.clients || []).length + ' clienti' : 'solo chi ha l\'accesso');
+    if (s.lock_preview) t.unshift('🔒 ' + lockTxt(s)); if ((s.offers || []).length) t.push('con pacchetto');
     const nb = (s.blocked_users || []).length + (s.blocked_groups || []).length; if (nb) t.push('bloccati ' + nb); return t.join(' · ');
   }
   function lastTxt(k) { const p = posts.find(x => sKey(spOf(x)) === k); return p ? (p.author_name || '') + ': ' + (p.body || '📷').slice(0, 40) : ''; }
-  function item(s, sub) {
+  function item(s, sub, label) {
     const k = sKey(s ? s.id : null), n = unread(k), tg = s ? spTags(s) : '', lt = lastTxt(k);
-    const small = isPro() && s ? tg : (lt || tg || (s ? s.descr : 'Post di tutta la community'));
-    return `<a data-sp="${k}" class="${sub ? 'cmSub' : ''} ${sKey(cur) === k ? 'on' : ''}" role="button" tabindex="0"><span class="ic">${s ? esc(s.icon || '💬') : '💬'}</span><span class="tx"><b>${s ? esc(s.name) : 'Generale'}</b><small>${esc(small)}</small></span>${n ? `<span class="nb">${n}</span>` : ''}</a>`;
+    const small = s && (isPro() || s.locked) ? tg : (lt || tg || (s ? s.descr : 'Post di tutta la community'));
+    return `<a data-sp="${k}" class="${sub === 2 ? 'cmSub cmSub2' : sub ? 'cmSub' : ''} ${s && s.locked ? 'lk' : ''} ${sKey(cur) === k ? 'on' : ''}" role="button" tabindex="0"><span class="ic">${s ? esc(s.icon || '💬') : '💬'}</span><span class="tx"><b>${esc(label || (s ? s.name : 'Generale'))}</b><small>${esc(small)}</small></span>${n ? `<span class="nb">${n}</span>` : ''}</a>`;
+  }
+  // barra delle community: ogni spazio principale è una community a sé
+  function commBar() {
+    const R = roots(); if (!R.length && !isPro()) return '';
+    const cr = cur == null ? null : rootOf(cur);
+    const unC = rid => rid == null ? unread('g') : (spaces || []).filter(x => inComm(x.id, rid)).reduce((a, x) => a + unread(sKey(x.id)), 0);
+    const tab = r => { const k = r ? String(r.id) : 'g', n = unC(r ? r.id : null); return `<button type="button" role="tab" aria-selected="${(r ? r.id : null) === cr}" data-co="${k}" class="${(r ? r.id : null) === cr ? 'on' : ''}"><span>${r ? esc(r.icon || '💬') : '💬'}</span>${esc(r ? r.name : 'Generale')}${r && r.locked ? ' 🔒' : ''}${n ? `<span class="nb">${n}</span>` : ''}</button>`; };
+    return `<div class="cmCo" role="tablist" aria-label="Community">${showGen() ? tab(null) : ''}${R.map(tab).join('')}${isPro() && spaces !== null ? '<button type="button" class="add" data-cm="newc">+ Community</button>' : ''}</div>`;
   }
   function listHtml() {
-    let h = `<div class="hd"><span>Spazi</span></div>` + item(null);
-    roots().forEach(s => { h += item(s); kids(s.id).forEach(c => { h += item(c, true); }); });
-    if (isPro()) h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `<button class="btn ghost" data-cm="new">+ Spazio</button>${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`;
+    const cr = cur == null ? null : rootOf(cur), r = cr == null ? null : space(cr);
+    let h = `<div class="hd"><span>${r ? esc(r.name) : 'Spazi'}</span></div>`;
+    if (!r) h += item(null);
+    else { h += item(r, false, 'Bacheca'); kids(r.id).forEach(c => { h += item(c, true); kids(c.id).forEach(g => { h += item(g, 2); }); }); }
+    if (isPro()) { const np = pending().length;
+      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:#fff;border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`; }
     return h;
+  }
+  // spazio riservato: anteprima e modo per entrare
+  function lockHtml(S) {
+    const L = space(S.lock_id) || S, own = L.id === S.id, req = L.my_req, on = (L.offer_names || []).filter(Boolean);
+    const ask = L.unlock === 'request' || (L.unlock === 'pay' && !L.pay_url);
+    return `<div class="cmLock"><span class="big">🔒</span><h3>${own ? (L.parent_id ? 'Spazio riservato' : 'Community riservata') : `Fa parte di «${esc(L.name)}», riservata`}</h3>
+      ${L.teaser ? `<p>${esc(L.teaser)}</p>` : `<p class="note">Vedi il titolo, ma i contenuti e la conversazione sono per chi ha l'accesso.</p>`}
+      ${on.length ? `<p>Incluso ${on.length > 1 ? 'nei pacchetti' : 'nel pacchetto'} <b>${on.map(esc).join(', ')}</b>.</p><div class="acts"><a class="btn ghost" href="#abbonamento">Vedi i pacchetti</a></div>` : ''}
+      ${req === 'pending' ? `<div class="cmInfo" style="margin:0">${L.req_kind === 'pay' ? 'Hai segnalato il pagamento: il coach lo controlla e ti attiva l\'accesso.' : 'Richiesta inviata: il coach la valuta e ti risponde in chat.'}</div><div class="acts"><button class="chip" data-cm="cancel:${L.id}">Annulla la richiesta</button></div>`
+      : L.unlock === 'pay' ? `${L.price != null ? `<span class="pr">${eur(L.price)}</span>` : ''}${L.pay_url ? `<p class="note">Paghi dal link del coach, poi premi «Ho pagato»: il coach conferma e ti apre l'accesso.</p><div class="acts"><a class="btn" data-cm="pay:${L.id}" href="${esc(payLink(L))}" target="_blank" rel="noopener">Paga${L.price != null ? ' ' + eur(L.price) : ''}</a><button class="btn ghost" data-cm="paid:${L.id}">Ho pagato</button></div>` : '<p class="note">Il coach ti dirà come pagare: invia la richiesta.</p>'}`
+      : L.unlock === 'request' ? `${L.contact ? `<p>${esc(L.contact)}</p>` : ''}` : (on.length ? '' : '<p class="note">L\'accesso lo dà il coach.</p>')}
+      ${req !== 'pending' && ask ? `<textarea id="cmAskT" rows="2" maxlength="900" placeholder="Scrivi al coach perché vuoi entrare (facoltativo)"></textarea><div class="acts"><button class="btn" data-cm="ask:${L.id}">Chiedi l'accesso</button></div>` : ''}
+      ${req === 'rejected' ? '<p class="note">La richiesta precedente non è stata approvata. Puoi riprovare o scrivere al coach in chat.</p>' : ''}</div>`;
+  }
+  // link di pagamento: a Stripe passiamo chi paga e per cosa (client_reference_id), utile per lo sblocco automatico futuro
+  function payLink(L) {
+    let u = String(L.pay_url || ''); if (!/^https:\/\//i.test(u)) return '#';
+    if (/(^|\.)stripe\.com\//i.test(u.replace(/^https:\/\//i, '')) && !/client_reference_id=/.test(u)) u += (u.includes('?') ? '&' : '?') + 'client_reference_id=' + encodeURIComponent('sp' + L.id + '_' + me.id);
+    return u;
   }
 
   function draw() {
@@ -129,7 +186,7 @@
     const info = S ? (S.mode === 'read' ? (isPro() ? 'Spazio di annunci: solo tu pubblichi' + (S.comments ? ', i clienti possono commentare.' : ', i clienti leggono soltanto.') : 'Qui pubblica solo il coach' + (S.can_comment ? ': puoi commentare.' : '.')) : (!S.can_write ? 'Puoi leggere ma non scrivere in questo spazio.' : '')) : (!canWrite() ? 'Puoi leggere ma non scrivere nella community.' : '');
     const feed = `${err ? `<p class="note" style="color:#c62828">Community non ancora attiva: manca l'aggiornamento del database. ${esc(err)}</p>` : ''}
       <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${S ? esc(S.name) : 'Generale'}</h2><p>${esc(S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${posts.some(p => sKey(spOf(p)) === k && p.author !== me.id) ? '<button class="chip" data-cm="unr" title="La notifica torna finché non riapri lo spazio">Segna non letto</button>' : ''}${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
-      ${info ? `<div class="cmInfo">${esc(info)}</div>` : ''}
+      ${info ? `<div class="cmInfo">${esc(info)}</div>` : ''}${S && isPro() && S.lock_preview ? `<div class="cmInfo">🔒 Riservato (${esc(lockTxt(S))}): chi non ha l'accesso vede titolo e anteprima, non i post.</div>` : ''}
       ${canWrite() ? `<div class="cmC"><textarea id="cmTxt" rows="3" placeholder="${isPro() ? 'Scrivi ai tuoi clienti: sfida della settimana, consiglio, domanda…' : 'Racconta un progresso, fai una domanda, condividi una ricetta…'}"></textarea>
         <div class="cmT"><label class="chip" style="cursor:pointer;margin:0">📷 Foto o video<input type="file" id="cmF" accept="image/*,video/*" hidden></label><span class="note" id="cmFn">${esc(files.map(f => f.name).join(', '))}</span></div>
         ${cur == null && groups.length ? `<div class="cmT"><span class="note">Chi lo vede:</span><button type="button" data-g="" class="${grp == null ? 'on' : ''}">${isPro() ? 'Tutti' : 'Tutta la community'}</button>${groups.map(g => `<button type="button" data-g="${g.id}" class="${grp === g.id ? 'on' : ''}">${g.parent_id ? '↳ ' : ''}${esc(g.name)}</button>`).join('')}</div>` : ''}
@@ -142,7 +199,8 @@
           <div class="cmR">${EMO.map(e => { const n = reacts.filter(r => r.post_id === p.id && r.emoji === e).length; return `<button type="button" data-e="${e}" class="${mine(p.id, e) ? 'on' : ''}">${e}${n ? ' ' + n : ''}</button>`; }).join('')}</div>
           <div class="cmK">${K.map(c => `<div class="k"><b>${esc(c.author_name || 'Utente')}</b>${esc(c.body)}<small>${fmt(c.created_at)}</small>${c.author === me.id || isPro() ? ` <button type="button" data-rc="${c.id}" style="border:0;background:none;cursor:pointer;color:var(--mut)" aria-label="Elimina commento">×</button>` : ''}</div>`).join('')}
           ${canComment(p) ? '<form data-c><input placeholder="Scrivi un commento" aria-label="Commento"><button class="btn lt" type="submit">Invia</button></form>' : ''}</div></article>`; }).join('') || `<p class="note">${canWrite() ? 'Ancora nessun post. Inizia tu.' : 'Ancora nessun post qui.'}</p>`}`;
-    box.innerHTML = hasSp ? `<div class="cmW ${mView}"><nav class="cmS" aria-label="Spazi della community">${listHtml()}</nav><div class="cmF">${feed}</div></div>` : feed;
+    const lockedFeed = S && S.locked && !isPro() ? `<div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${esc(S.icon)}</span><div style="flex:1"><h2>${esc(S.name)}</h2><p>${esc(S.descr)}</p></div></div>${lockHtml(S)}` : '';
+    box.innerHTML = hasSp ? `${commBar()}<div class="cmW ${mView}"><nav class="cmS" aria-label="Spazi della community">${listHtml()}</nav><div class="cmF">${lockedFeed || feed}</div></div>` : feed;
     box.querySelectorAll('[data-m]').forEach(async el => { const u = await signed(el.dataset.m); if (u) { el.src = u; if (el.tagName === 'IMG') el.onclick = () => window.open(u, '_blank'); } });
     const fi = $('cmF'); if (fi) fi.onchange = e => { files = [...e.target.files].slice(0, 1); $('cmFn').textContent = files.map(f => f.name).join(', '); };
     box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { grp = b.dataset.g ? +b.dataset.g : null; box.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -150,11 +208,20 @@
     const go = $('cmGo'); if (go) go.onclick = publish;
   }
   function openSpace(k) { keepC.delete(String(k)); cur = k === 'g' ? null : +k; mView = 'feed'; files = []; draw(); markSeen(); if (innerWidth < 900) scrollTo({ top: 0 }); }
+  // cambio community: su telefono mostra prima l'elenco dei suoi spazi
+  function openComm(k) { keepC.delete(String(k)); cur = k === 'g' ? null : +k; mView = innerWidth < 900 && (k === 'g' ? false : kids(+k).length) ? 'list' : 'feed'; files = []; draw(); markSeen(); }
   box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-sp]')) { e.preventDefault(); openSpace(e.target.dataset.sp); } });
   box.addEventListener('click', async e => {
     const sp = e.target.closest('[data-sp]'); if (sp) { openSpace(sp.dataset.sp); return; }
+    const co = e.target.closest('[data-co]'); if (co) { openComm(co.dataset.co); return; }
     const cm = e.target.closest('[data-cm]'); if (cm) { const [a, id] = cm.dataset.cm.split(':');
-      if (a === 'list') { mView = 'list'; draw(); } if (a === 'unr') markUnread(); if (a === 'new') editSpace({}); if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); return; }
+      if (a === 'pay') return; // il link si apre da solo
+      e.preventDefault();
+      if (a === 'list') { mView = 'list'; draw(); } if (a === 'unr') markUnread(); if (a === 'new') editSpace({ parent_id: cur == null ? null : rootOf(cur) }); if (a === 'newc') editSpace({ parent_id: null, _comm: true });
+      if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); if (a === 'reqs') requests();
+      if (a === 'ask' || a === 'paid') askAccess(+id, a === 'paid' ? 'pay' : (space(+id) || {}).unlock === 'pay' ? 'pay' : 'request', cm);
+      if (a === 'cancel') { cm.disabled = true; const r = await dc().sb.from('com_access').delete().eq('space_id', +id).eq('client_id', me.id); if (r.error) { cm.disabled = false; return toast(r.error.message); } await load(); draw(); toast('Richiesta annullata'); }
+      return; }
     const art = e.target.closest('[data-p]'); if (!art) return; const pid = +art.dataset.p, sb = dc().sb;
     const em = e.target.closest('[data-e]');
     if (em) { const x = em.dataset.e, had = reacts.some(r => r.post_id === pid && r.user_id === me.id && r.emoji === x);
@@ -189,6 +256,40 @@
     } catch (x) { b.disabled = false; b.textContent = 'Pubblica'; toast('Non pubblicato: ' + (x.message || x)); }
   }
 
+  /* ---------------- cliente: chiedere l'accesso a uno spazio riservato ---------------- */
+  async function askAccess(id, kind, btn) {
+    const L = space(id); if (!L) return; const sb = dc().sb, t = $('cmAskT'), note = t ? t.value.trim().slice(0, 900) : '';
+    if (btn) btn.disabled = true;
+    if (L.my_req) await sb.from('com_access').delete().eq('space_id', id).eq('client_id', me.id); // richiesta rifiutata: si riprova
+    const r = await sb.from('com_access').insert({ space_id: id, client_id: me.id, pro_id: prof.pro_id, kind, note });
+    if (r.error) { if (btn) btn.disabled = false; return toast('Richiesta non inviata: ' + (/row-level|duplicate/.test(r.error.message) ? 'non è possibile chiedere l\'accesso a questo spazio' : r.error.message)); }
+    const body = kind === 'pay' ? `Ho pagato${L.price != null ? ' ' + eur(L.price) : ''} per entrare in «${L.name}» della community: puoi attivarmi l'accesso?` : `Vorrei entrare in «${L.name}» della community.`;
+    await sb.from('messages').insert({ client_id: me.id, pro_id: prof.pro_id, sender: me.id, body: body + (note ? '\n' + note : '') });
+    await load(); draw(); toast(kind === 'pay' ? 'Segnalato al coach: ti attiva l\'accesso appena controlla il pagamento' : 'Richiesta inviata al coach');
+  }
+  /* ---------------- coach: richieste e accessi agli spazi riservati ---------------- */
+  function requests() {
+    const sb = dc().sb, cN = id => (clients.find(c => c.id === id) || {}).name || 'Cliente', sN = id => { const x = space(id); return x ? x.icon + ' ' + x.name : 'Spazio'; };
+    const KIND = { pay: 'dice di aver pagato', request: 'chiede di entrare', manual: 'aggiunto da te' };
+    const res = (spaces || []).filter(x => x.lock_preview || (x.audience !== 'all'));
+    const body = () => { const P = pending(), A = (acc || []).filter(a => a.status === 'active');
+      return `<b>Accessi agli spazi riservati</b>
+      <fieldset><legend>Da approvare (${P.length})</legend>${P.map(a => `<div class="rq"><span class="who"><b>${esc(cN(a.client_id))}</b> ${KIND[a.kind]} · ${esc(sN(a.space_id))}${(space(a.space_id) || {}).unlock === 'pay' && a.kind === 'pay' && space(a.space_id).price != null ? ' · ' + eur(space(a.space_id).price) : ''}<small>${fmt(a.created_at)}${a.note ? ' · «' + esc(a.note) + '»' : ''}</small></span><button class="btn" data-ok="${a.id}">Approva</button><button class="btn ghost" data-ko="${a.id}">Rifiuta</button></div>`).join('') || '<span class="note">Nessuna richiesta in attesa.</span>'}</fieldset>
+      <fieldset><legend>Hanno l'accesso (${A.length})</legend>${A.map(a => `<div class="rq"><span class="who"><b>${esc(cN(a.client_id))}</b> · ${esc(sN(a.space_id))}<small>${KIND[a.kind]}${a.decided_at ? ' · dal ' + fmt(a.decided_at) : ''}</small></span><button class="btn ghost" data-rv="${a.id}">Togli l'accesso</button></div>`).join('') || '<span class="note">Nessuno per ora. Chi ha un pacchetto incluso entra da solo e non compare qui.</span>'}</fieldset>
+      ${res.length ? `<fieldset><legend>Dai l'accesso a mano</legend><label>Spazio<select data-f="as">${res.map(x => `<option value="${x.id}">${esc(x.icon + ' ' + x.name)}</option>`).join('')}</select></label><label>Cliente<select data-f="ac">${clients.map(c => `<option value="${c.id}">${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><button class="btn ghost" data-add>Dai l'accesso</button></fieldset>` : ''}
+      <div class="caA"><button class="btn ghost" data-x="no">Chiudi</button></div>`; };
+    const o = modal(body(), async (e, o) => {
+      const t = e.target, id = +(t.dataset.ok || t.dataset.ko || t.dataset.rv || 0); let r = null, msg = '', a = (acc || []).find(x => x.id === id);
+      if (t.dataset.ok) { r = await sb.from('com_access').update({ status: 'active', decided_at: new Date().toISOString() }).eq('id', id); msg = 'Accesso attivato'; if (!r.error && a) await sb.from('messages').insert({ client_id: a.client_id, pro_id: me.id, sender: me.id, body: `Ti ho dato l'accesso a «${(space(a.space_id) || {}).name || 'spazio'}» nella community.` }); }
+      else if (t.dataset.ko) { r = await sb.from('com_access').update({ status: 'rejected', decided_at: new Date().toISOString() }).eq('id', id); msg = 'Richiesta rifiutata'; }
+      else if (t.dataset.rv) { if (!confirm('Togliere l\'accesso? Il cliente vedrà di nuovo lo spazio bloccato.')) return; r = await sb.from('com_access').delete().eq('id', id); msg = 'Accesso tolto'; }
+      else if (t.dataset.add !== undefined) { const sid = +o.querySelector('[data-f="as"]').value, cid = o.querySelector('[data-f="ac"]').value; if (!sid || !cid) return;
+        r = await sb.from('com_access').upsert({ space_id: sid, client_id: cid, pro_id: me.id, kind: 'manual', status: 'active', decided_at: new Date().toISOString() }, { onConflict: 'space_id,client_id' }); msg = 'Accesso dato'; }
+      if (!r) return; if (r.error) return toast('Non salvato: ' + r.error.message);
+      await load(); o.querySelector('.bx').innerHTML = body(); draw(); toast(msg);
+    });
+  }
+
   /* ---------------- coach: spazi, community libera, blocchi ---------------- */
   function modal(html, onClick) {
     const o = document.createElement('div'); o.className = 'pshO cmE'; o.innerHTML = `<div class="bx" role="dialog">${html}</div>`; document.body.appendChild(o);
@@ -196,15 +297,34 @@
   }
   const ckList = (name, items, sel) => `<div class="lst">${items.map(i => `<label class="ck"><input type="checkbox" name="${name}" value="${esc(i.id)}" ${sel.includes(i.id) ? 'checked' : ''}> ${i.parent_id ? '↳ ' : ''}${esc(i.name)}</label>`).join('') || '<span class="note">Nessuno</span>'}</div>`;
   function editSpace(s) {
-    s = Object.assign({ name: '', icon: '💬', descr: '', parent_id: null, audience: 'all', groups: [], clients: [], mode: 'open', comments: true, visible: true, blocked_users: [], blocked_groups: [], sort: (spaces || []).length }, s || {});
-    const par = roots().filter(x => x.id !== s.id);
-    modal(`<b>${s.id ? 'Modifica spazio' : 'Nuovo spazio'}</b>
-      <div class="row"><label>Icona<input data-f="icon" value="${esc(s.icon)}" maxlength="4"></label><label>Nome<input data-f="name" value="${esc(s.name)}" maxlength="80" placeholder="es. Ricette, Gruppo agonisti"></label></div>
+    s = Object.assign({ name: '', icon: '💬', descr: '', parent_id: null, audience: 'all', groups: [], clients: [], mode: 'open', comments: true, visible: true, blocked_users: [], blocked_groups: [], sort: (spaces || []).length,
+      lock_preview: false, unlock: 'none', price: null, pay_url: '', contact: '', teaser: '', offers: [] }, s || {});
+    const isComm = s.id ? !s.parent_id : (s._comm || !s.parent_id), accOk = acc !== null;
+    const aud = s.id && s.audience === 'clients' && !(s.clients || []).length ? 'none' : s.audience;
+    // "Dentro a": le community e i loro spazi (al massimo community → spazio → sottospazio)
+    const par = [], hgt = id => kids(id).length ? 1 + Math.max(...kids(id).map(k => hgt(k.id))) : 0;
+    roots().filter(x => x.id !== s.id).forEach(r => { par.push([r, '']); kids(r.id).filter(x => x.id !== s.id).forEach(k => par.push([k, '↳ '])); });
+    modal(`<b>${s.id ? (isComm ? 'Modifica community' : 'Modifica spazio') : (isComm ? 'Nuova community' : 'Nuovo spazio')}</b>
+      ${isComm && !s.id ? '<p class="note" style="margin:0">Una community è separata dalle altre: ha la sua bacheca e i suoi spazi. Es. una libera per tutti e una privata per chi ha un pacchetto.</p>' : ''}
+      <div class="row"><label>Icona<input data-f="icon" value="${esc(s.icon)}" maxlength="4"></label><label>Nome<input data-f="name" value="${esc(s.name)}" maxlength="80" placeholder="${isComm ? 'es. Community libera, Community privata' : 'es. Ricette, Dirette riservate'}"></label></div>
       <label>Descrizione<input data-f="descr" value="${esc(s.descr)}" maxlength="500"></label>
-      <label>Dentro a<select data-f="parent_id"><option value="">Nessuno (spazio principale)</option>${par.map(p => `<option value="${p.id}" ${p.id === s.parent_id ? 'selected' : ''}>${esc(p.icon + ' ' + p.name)}</option>`).join('')}</select></label>
-      <fieldset><legend>Chi lo vede</legend>${[['all', 'Tutti i clienti nella community'], ['groups', 'Solo alcuni gruppi'], ['clients', 'Solo alcuni clienti']].map(([v, l]) => `<label class="ck"><input type="radio" name="aud" value="${v}" ${s.audience === v ? 'checked' : ''}> ${l}</label>`).join('')}
-        <div data-aud="groups" ${s.audience === 'groups' ? '' : 'hidden'}>${ckList('g', groups, s.groups || [])}</div><div data-aud="clients" ${s.audience === 'clients' ? '' : 'hidden'}>${ckList('c', clients, s.clients || [])}</div>
-        <label class="ck"><input type="checkbox" data-f="visible" ${s.visible ? 'checked' : ''}> Visibile ai clienti (togli la spunta per prepararlo in privato)</label>${s.parent_id ? '<span class="note">Se lo spazio principale è nascosto o ristretto, vale anche per questo.</span>' : ''}</fieldset>
+      <label>Dentro a<select data-f="parent_id"><option value="">Nessuno: è una community a sé</option>${par.map(([p, pre]) => `<option value="${p.id}" ${p.id === s.parent_id ? 'selected' : ''}>${pre}${esc(p.icon + ' ' + p.name)}</option>`).join('')}</select></label>
+      <fieldset><legend>Chi ha accesso</legend>${[['all', 'Tutti i clienti nella community'], ['groups', 'Solo alcuni gruppi'], ['clients', 'Solo alcuni clienti']].concat(accOk ? [['none', 'Solo chi ottiene l\'accesso (pagamento, richiesta o pacchetto)']] : []).map(([v, l]) => `<label class="ck"><input type="radio" name="aud" value="${v}" ${aud === v ? 'checked' : ''}> ${l}</label>`).join('')}
+        <div data-aud="groups" ${aud === 'groups' ? '' : 'hidden'}>${ckList('g', groups, s.groups || [])}</div><div data-aud="clients" ${aud === 'clients' ? '' : 'hidden'}>${ckList('c', clients, s.clients || [])}</div>
+        <label class="ck"><input type="checkbox" data-f="visible" ${s.visible ? 'checked' : ''}> Visibile ai clienti (togli la spunta per prepararlo in privato)</label>${s.parent_id ? '<span class="note">Se la community o lo spazio che lo contiene è nascosto o riservato, vale anche per questo.</span>' : ''}</fieldset>
+      ${accOk ? `<fieldset><legend>Chi non ha accesso</legend>
+        <label class="ck"><input type="radio" name="lp" value="0" ${s.lock_preview ? '' : 'checked'}> Non vede ${isComm ? 'questa community' : 'questo spazio'}</label>
+        <label class="ck"><input type="radio" name="lp" value="1" ${s.lock_preview ? 'checked' : ''}> Lo vede bloccato: titolo e anteprima, non i contenuti né la conversazione</label>
+        <div data-lp ${s.lock_preview ? '' : 'hidden'} style="display:grid;gap:8px">
+          <label>Anteprima (cosa trova chi entra)<textarea data-f="teaser" rows="2" maxlength="1000" placeholder="es. Dirette settimanali, schede extra e Q&A con me.">${esc(s.teaser)}</textarea></label>
+          <span class="note">Come si entra</span>
+          ${[['pay', 'Pagando una somma'], ['request', 'Chiedendo a te: approvi tu chi entra'], ['none', 'Nessuna richiesta: l\'accesso lo dai solo tu']].map(([v, l]) => `<label class="ck"><input type="radio" name="un" value="${v}" ${s.unlock === v ? 'checked' : ''}> ${l}</label>`).join('')}
+          <div data-un="pay" ${s.unlock === 'pay' ? '' : 'hidden'} style="display:grid;gap:8px"><div class="row" style="grid-template-columns:110px 1fr"><label>Prezzo €<input data-f="price" type="number" min="0" step="0.01" value="${s.price == null ? '' : esc(s.price)}"></label><label>Link di pagamento<input data-f="pay_url" value="${esc(s.pay_url)}" maxlength="500" placeholder="https://buy.stripe.com/… o https://paypal.me/…"></label></div>
+            <span class="note">Il cliente paga dal tuo link (Stripe, PayPal…) e preme «Ho pagato»: ti arriva in Accessi e in chat, controlli e approvi. Senza link il cliente ti chiede come pagare.</span></div>
+          <div data-un="request" ${s.unlock === 'request' ? '' : 'hidden'}><label>Contatto o istruzioni per chi chiede<input data-f="contact" value="${esc(s.contact)}" maxlength="300" placeholder="es. Scrivimi perché vuoi entrare, oppure WhatsApp 333…"></label></div>
+        </div>
+        ${offers.length ? `<span class="note">Entra subito chi ha attivo uno di questi pacchetti</span>${ckList('of', offers.map(x => ({ id: x.id, name: x.name + (x.active ? '' : ' (nascosto)') })), s.offers || [])}` : '<span class="note">Quando crei dei pacchetti in Abbonamento potrai includere questo accesso in un pacchetto.</span>'}
+      </fieldset>` : ''}
       <fieldset><legend>Chi scrive</legend><label class="ck"><input type="radio" name="mode" value="open" ${s.mode === 'open' ? 'checked' : ''}> Tutti (comunicazione attiva)</label><label class="ck"><input type="radio" name="mode" value="read" ${s.mode === 'read' ? 'checked' : ''}> Solo io (annunci, sola lettura)</label>
         <label class="ck"><input type="checkbox" data-f="comments" ${s.comments ? 'checked' : ''}> I clienti possono commentare</label></fieldset>
       <fieldset><legend>Bloccati: leggono ma non scrivono né commentano</legend><span class="note">Clienti</span>${ckList('bu', clients, s.blocked_users || [])}<span class="note">Gruppi</span>${ckList('bg', groups, s.blocked_groups || [])}</fieldset>
@@ -212,21 +332,31 @@
       <div class="caA"><button class="btn" data-x="ok">Salva</button>${s.id ? '<button class="btn ghost" data-x="del">Elimina</button>' : ''}<button class="btn ghost" data-x="no">Annulla</button></div>`, async (e, o) => {
       const x = e.target.dataset && e.target.dataset.x;
       if (e.target.name === 'aud') o.querySelectorAll('[data-aud]').forEach(d => d.hidden = d.dataset.aud !== e.target.value);
+      if (e.target.name === 'lp') o.querySelector('[data-lp]').hidden = e.target.value !== '1';
+      if (e.target.name === 'un') o.querySelectorAll('[data-un]').forEach(d => d.hidden = d.dataset.un !== e.target.value);
       const sb = dc().sb;
-      if (x === 'del') { if (!confirm(`Eliminare «${s.name}», i suoi sottospazi e tutti i loro post?`)) return; const r = await sb.from('com_spaces').delete().eq('id', s.id); if (r.error) return toast(r.error.message); o.remove(); cur = null; await load(); draw(); toast('Spazio eliminato'); }
+      if (x === 'del') { if (!confirm(`Eliminare «${s.name}», ${isComm ? 'tutti i suoi spazi' : 'i suoi sottospazi'} e tutti i loro post?`)) return; const r = await sb.from('com_spaces').delete().eq('id', s.id); if (r.error) return toast(r.error.message); o.remove(); cur = null; await load(); draw(); toast(isComm ? 'Community eliminata' : 'Spazio eliminato'); }
       if (x !== 'ok') return;
       const v = f => o.querySelector(`[data-f="${f}"]`); const ck = n => [...o.querySelectorAll(`input[name="${n}"]:checked`)].map(i => i.value);
+      let au = (o.querySelector('input[name=aud]:checked') || {}).value || 'all';
       const row = { name: v('name').value.trim(), icon: v('icon').value.trim() || '💬', descr: v('descr').value.trim(), parent_id: v('parent_id').value ? +v('parent_id').value : null,
-        audience: (o.querySelector('input[name=aud]:checked') || {}).value || 'all', groups: ck('g').map(Number), clients: ck('c'), mode: (o.querySelector('input[name=mode]:checked') || {}).value || 'open',
+        audience: au === 'none' ? 'clients' : au, groups: ck('g').map(Number), clients: au === 'none' ? [] : ck('c'), mode: (o.querySelector('input[name=mode]:checked') || {}).value || 'open',
         comments: v('comments').checked, visible: v('visible').checked, blocked_users: ck('bu'), blocked_groups: ck('bg').map(Number), sort: +v('sort').value || 0, updated_at: new Date().toISOString() };
-      if (!row.name) return toast('Dai un nome allo spazio');
+      if (accOk) {
+        const un = (o.querySelector('input[name=un]:checked') || {}).value || 'none', pr = v('price').value.trim(), pu = v('pay_url').value.trim();
+        Object.assign(row, { lock_preview: (o.querySelector('input[name=lp]:checked') || {}).value === '1', unlock: un, price: pr === '' ? null : Math.round(+pr * 100) / 100, pay_url: pu, contact: v('contact').value.trim(), teaser: v('teaser').value.trim(), offers: ck('of').map(Number) });
+        if (pr !== '' && !(isFinite(+pr) && +pr >= 0)) return toast('Prezzo non valido');
+        if (pu && !/^https:\/\/\S+$/i.test(pu)) return toast('Il link di pagamento deve iniziare con https://');
+        if (row.lock_preview && un === 'pay' && row.price == null && !pu) return toast('Metti il prezzo o il link di pagamento');
+      }
+      if (!row.name) return toast(isComm && !row.parent_id ? 'Dai un nome alla community' : 'Dai un nome allo spazio');
       if (row.audience === 'groups' && !row.groups.length) return toast('Scegli almeno un gruppo');
-      if (row.audience === 'clients' && !row.clients.length) return toast('Scegli almeno un cliente');
-      if (s.id && kids(s.id).length && row.parent_id) return toast('Questo spazio ha dei sottospazi: non può stare dentro un altro');
+      if (au === 'clients' && !row.clients.length) return toast('Scegli almeno un cliente');
+      if (row.parent_id && s.id && levelOf(row.parent_id) + 1 + hgt(s.id) > 2) return toast('Troppi livelli: al massimo community → spazio → sottospazio');
       e.target.disabled = true;
       const r = s.id ? await sb.from('com_spaces').update(row).eq('id', s.id).select().single() : await sb.from('com_spaces').insert(Object.assign({ pro_id: me.id }, row)).select().single();
       if (r.error) { e.target.disabled = false; return toast('Non salvato: ' + r.error.message); }
-      o.remove(); await load(); cur = r.data.id; mView = 'feed'; draw(); toast('Spazio salvato');
+      o.remove(); await load(); cur = r.data.id; mView = 'feed'; draw(); toast(row.parent_id ? 'Spazio salvato' : 'Community salvata');
     });
   }
   async function makeFree() {
@@ -271,6 +401,12 @@
     chan = sb.channel('com-' + me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'com_posts', filter: `pro_id=eq.${owner()}` }, async ({ new: n }) => { if (n.author === me.id) return; await load(); if (!posts.some(p => p.id === n.id)) return; const s = n.space_id != null ? space(n.space_id) : null; toast(`${n.author_name || 'Nuovo post'} ha pubblicato in ${s ? s.name : 'community'}`); if (location.hash === '#community') { draw(); markSeen(); } })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'com_comments' }, async ({ new: n }) => { if (n.author === me.id || !posts.some(p => p.id === n.post_id)) return; coms.push(n); if (posts.some(p => p.id === n.post_id && p.author === me.id)) toast(`${n.author_name || 'Qualcuno'} ha commentato il tuo post`); if (location.hash === '#community') draw(); })
+      // accessi agli spazi riservati: al coach arrivano le richieste, al cliente l'esito
+      .on('postgres_changes', isPro() ? { event: 'INSERT', schema: 'public', table: 'com_access', filter: `pro_id=eq.${me.id}` } : { event: '*', schema: 'public', table: 'com_access', filter: `client_id=eq.${me.id}` }, async ({ new: n }) => {
+        const was = isPro() ? null : JSON.stringify((spaces || []).map(x => [x.id, x.locked])); await load();
+        if (isPro()) { if (n && n.status === 'pending') toast(`${(clients.find(c => c.id === n.client_id) || {}).name || 'Un cliente'} chiede l'accesso a «${(space(n.space_id) || {}).name || 'uno spazio'}»`); }
+        else if (n && n.status === 'active' && was !== JSON.stringify((spaces || []).map(x => [x.id, x.locked]))) toast(`Accesso attivato: «${(space(n.space_id) || {}).name || 'spazio'}»`);
+        if (location.hash === '#community') draw(); })
       .subscribe();
   }
   async function start() {
