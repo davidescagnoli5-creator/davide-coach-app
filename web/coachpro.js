@@ -108,6 +108,36 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   let mode = localStorage.getItem('cpNavM') || 'gruppi', openG = null;
   let sigCount = 0;
   const grpOf = k => GROUPS.findIndex(g => g[1].includes(k));
+  /* numero del gruppo = somma dei numeri delle sue voci (Segnali, Agenda, Messaggi, ...), così si vede da dove arrivano */
+  const grpN = gi => window.NB ? GROUPS[gi][1].reduce((s, k) => s + NB.count(k), 0) : 0;
+  function groupCounts() {
+    const put = (el, n) => { if (!el) return; let b = el.querySelector(':scope > .n'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'n'; const i = el.querySelector(':scope > i'); i ? el.insertBefore(b, i) : el.appendChild(b); } if (b.textContent !== String(n)) b.textContent = n; };
+    document.querySelectorAll('nav.side .cpGH[data-g]').forEach(h => put(h, grpN(+h.dataset.g)));
+    document.querySelectorAll('.tabs .cpTG[data-gi]').forEach(g => put(g, grpN(+g.dataset.gi)));
+    // voci copiate nei menu aperti (fisarmonica, foglio del gruppo, riga sopra la barra)
+    document.querySelectorAll('.tabs a.cpTI, .cpSub a, .cpSh .bx a').forEach(c => { const k = (c.getAttribute('href') || '').slice(1), n = window.NB ? NB.count(k) : 0; let b = c.querySelector('.ch-badge'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge'; c.appendChild(b); } if (b.textContent !== String(n)) b.textContent = n; });
+  }
+  addEventListener('dc-nb', groupCounts);
+  /* Segnali critici e richieste in Agenda: contano solo quelli non ancora visti; spariscono quando apri la sezione */
+  const monK = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+  const sigKey = s => `sig:${s.c.id}:${s.k}:${s.since || monK()}`;
+  const apKey = a => 'ap:' + a.id;
+  const reqs = () => D ? D.appts.filter(a => a.status === 'requested' && new Date(a.starts_at) > Date.now()) : [];
+  function nbCoach() {
+    if (!window.NB) return; if (!isPro() || !D) { NB.set('segnali', 0); NB.set('agenda', 0); return; }
+    const S3 = signals().filter(s => s.sev === 3);
+    sigCount = S3.length;
+    NB.set('segnali', S3.filter(s => !NB.seen(sigKey(s))).length);
+    NB.set('agenda', reqs().filter(a => !NB.seen(apKey(a))).length);
+  }
+  function seeHere(k) {
+    if (!window.NB || !D || location.hash !== '#' + k || document.hidden) return;
+    if (k === 'segnali') NB.see(signals().filter(s => s.sev === 3).map(sigKey), 'segnali');
+    if (k === 'agenda') NB.see(reqs().map(apKey), 'agenda');
+    nbCoach();
+  }
+  document.addEventListener('visibilitychange', () => { const k = location.hash.slice(1); if (k === 'segnali' || k === 'agenda') seeHere(k); });
+  addEventListener('dc-auth', () => { if (!isPro()) nbCoach(); });
   function setMode(m) {
     mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {}
     const d = dc(); if (d.sb && d.me && d.prof) { const prefs = Object.assign({}, d.prof.prefs || {}, { navMode: m }); d.prof.prefs = prefs; d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(() => {}, () => {}); }
@@ -134,7 +164,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       const open = mode === 'tutto' ? true : mode === 'fisa' ? gi === openG : (ks.includes(cur) || !closed.includes(gi));
       const h = document.createElement(mode === 'tutto' ? 'div' : 'button'); if (mode !== 'tutto') h.type = 'button';
       h.className = 'cpGH' + (open ? '' : ' cpC') + (mode === 'tutto' ? ' cpStatic' : ''); h.dataset.g = gi;
-      h.innerHTML = `<span>${lab}</span>${gi === 0 && sigCount ? `<span class="n">${sigCount}</span>` : ''}${mode === 'tutto' ? '' : '<i>▾</i>'}`; if (mode !== 'tutto') h.setAttribute('aria-expanded', open);
+      h.innerHTML = `<span>${lab}</span>${grpN(gi) ? `<span class="n">${grpN(gi)}</span>` : ''}${mode === 'tutto' ? '' : '<i>▾</i>'}`; if (mode !== 'tutto') h.setAttribute('aria-expanded', open);
       side.insertBefore(h, items[0]);
       let ref = h; items.forEach(a => { ref.after(a); ref = a; if (!open) a.classList.add('cpHide'); });
     });
@@ -146,7 +176,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     GROUPS.forEach(([lab, ks], gi) => {
       const its = ks.map(k => tabs.querySelector(`a[data-k="${k}"]`)).filter(a => a && !a.hidden); if (!its.length) return;
       const g = document.createElement('a'); g.className = 'cpTG' + (ks.includes(cur) ? ' on' : ''); g.href = '#' + its[0].dataset.k; g.dataset.gi = gi;
-      g.innerHTML = (its[0].querySelector('svg') || { outerHTML: '' }).outerHTML + lab + (gi === 0 && sigCount ? `<span class="n">${sigCount}</span>` : '');
+      g.innerHTML = (its[0].querySelector('svg') || { outerHTML: '' }).outerHTML + lab + (grpN(gi) ? `<span class="n">${grpN(gi)}</span>` : '');
       acc ? tabs.insertBefore(g, acc) : tabs.appendChild(g);
       if (mode === 'fisa' && gi === openG && !horiz()) its.forEach(a => { const c = document.createElement('a'); c.className = 'cpTI' + (a.dataset.k === cur ? ' on' : ''); c.href = '#' + a.dataset.k; c.innerHTML = a.innerHTML; acc ? tabs.insertBefore(c, acc) : tabs.appendChild(c); });
     });
@@ -186,7 +216,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
      Dopo una modifica (refresh) invece si aspettano i dati nuovi, lasciando a schermo quelli di prima. */
   async function prime(box, again, fresh = true) {
     if (noBg) return; const { me } = dc(); if (!me) return;
-    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('cp:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) { D = c; sigCount = signals().filter(s => s.sev === 3).length; groupNav(); } }
+    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('cp:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) { D = c; nbCoach(); groupNav(); } }
     if (!D) { if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
     if (!fresh) return;
     const was = D, k = location.hash;
@@ -219,7 +249,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       ]);
       D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], wk: wk || [], csubs: csubs || [], health: health || [], forms: forms || [], fasg: fasg || [], groups: groups || [], members: members || [], hours };
       if (!cl && D) { Dload = null; return D; } // rete assente: restano i dati che ci sono
-      Dload = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('cp:' + me.id, D); sigCount = signals().filter(s => s.sev === 3).length; groupNav(); return D;
+      Dload = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('cp:' + me.id, D); nbCoach(); groupNav(); return D;
     })();
     return Dload;
   }
@@ -275,12 +305,14 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     await prime(box, () => drawSegnali(box)); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
     const S = signals(), V = sigF === 'all' ? S : S.filter(s => String(s.sev) === sigF);
     const SEV = { 3: 'Critico', 2: 'Medio', 1: 'Basso' };
+    const isNew = s => s.sev === 3 && window.NB && !NB.seen(sigKey(s));
     box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, abbonamenti e dati dei wearable. Si aggiornano da soli.</p>
       <div class="caSeg">${[['all', 'Tutti ' + S.length], ['3', 'Critici ' + S.filter(s => s.sev === 3).length], ['2', 'Medi ' + S.filter(s => s.sev === 2).length], ['1', 'Bassi ' + S.filter(s => s.sev === 1).length]].map(t => `<button type="button" data-sf="${t[0]}" class="${sigF === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       ${V.length ? `<div class="cpRow"><button class="btn ghost" data-a="sig-snoozeall">Rimanda tutti di 7 giorni</button></div>` : ''}
-      <div class="cpL">${V.map(s => `<div class="cpI"><span class="av">${esc(ini(s.c.name))}</span><div class="g"><b>${esc(s.c.name)}</b> <span class="cpSev c${s.sev}">${SEV[s.sev]}</span><small><b>${SIG[s.k]}</b> · ${esc(s.txt)}</small></div>
-        <div class="ac"><button class="btn" data-a="open:${s.c.id}">Scheda</button><button class="btn ghost" data-a="chat:${s.c.id}">Scrivi</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:done">Risolto</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:snoozed">Rimanda</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:ignored">Non mi interessa</button></div></div>`).join('') || '<p class="note">Nessun segnale. Tutti i clienti sono in carreggiata.</p>'}</div>
-      <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più.</p>`;
+      <div class="cpL">${V.map(s => `<div class="cpI"><span class="av">${esc(ini(s.c.name))}</span><div class="g"><b>${esc(s.c.name)}</b> <span class="cpSev c${s.sev}">${SEV[s.sev]}</span>${isNew(s) ? ' <span class="cpTag">nuovo</span>' : ''}<small><b>${SIG[s.k]}</b> · ${esc(s.txt)}</small></div>
+        <div class="ac"><button class="btn" data-a="open:${s.c.id}">Scheda</button><button class="btn ghost" data-a="chat:${s.c.id}">Scrivi</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:done">Risolto</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:snoozed">Rimanda</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:ignored">Non mi interessa</button>${s.sev === 3 ? `<button class="nbKeep" data-keep="${esc(sigKey(s))}" data-ks="segnali" title="Il numero resta sulla voce Segnali finché non riapri la sezione">Tieni come nuovo</button>` : ''}</div></div>`).join('') || '<p class="note">Nessun segnale. Tutti i clienti sono in carreggiata.</p>'}</div>
+      <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più. Il numero sulla voce Segnali conta i critici nuovi: si azzera quando apri questa pagina, tranne quelli che tieni come nuovi.</p>`;
+    seeHere('segnali');
   }
   async function setSig(cid, kind, status) {
     const { sb, me } = dc(); const until = status === 'ignored' ? null : new Date(Date.now() + 7 * DAY).toISOString();
@@ -505,7 +537,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const H = D.hours || { booking: false, slot_min: 60, hours: {}, absences: [], kinds: 'Visita, Consulenza online, Allenamento' };
     box.innerHTML = `<h1>Agenda</h1><p class="sub">Visite, consulenze e allenamenti. Se attivi le prenotazioni online, i clienti prenotano da soli negli orari liberi e tu confermi.</p>
       <div class="cpRow"><button class="btn" data-a="ap-new">+ Nuovo appuntamento</button><button class="btn ghost" data-a="ap-ics">Scarica per Google/Apple Calendar</button></div>
-      ${R.length ? `<h2 style="font-size:18px">Richieste da confermare</h2><div class="cpL">${R.map(a => apItem(a, true)).join('')}</div>` : ''}
+      ${R.length ? `<h2 style="font-size:18px">Richieste da confermare</h2><div class="cpL">${R.map(a => apItem(a, true).replace('<div class="ac">', `<div class="ac">${window.NB && !NB.seen(apKey(a)) ? '<span class="cpTag">nuova</span>' : ''}<button class="nbKeep" data-keep="${apKey(a)}" data-ks="agenda">Tieni come nuova</button>`)).join('')}</div>` : ''}
       <div class="cpRow"><button class="chip" data-a="ap-w:-1">‹</button><b>${m.toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })} – ${new Date(e - DAY).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}</b><button class="chip" data-a="ap-w:1">›</button>${agW ? '<button class="chip" data-a="ap-w:0">Oggi</button>' : ''}</div>
       <div class="cpWk">${[...Array(7)].map((_, i) => { const d = new Date(m.getTime() + i * DAY); const L = A.filter(a => iso(new Date(a.starts_at)) === iso(d));
         return `<div class="cpDay" data-day="${iso(d)}"><h3>${d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'short' })}${iso(d) === iso(new Date()) ? ' <span class="cpTag">oggi</span>' : ''}</h3>${L.length ? `<div class="cpL" style="margin:0">${L.map(a => apItem(a, true)).join('')}</div>` : '<p class="note" style="margin:0">Libero</p>'}</div>`; }).join('')}</div>
@@ -514,6 +546,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         ${DAYS.map((d, i) => `<label>${d}<input data-f="h${i + 1}" placeholder="09:00-13:00, 15:00-19:00" value="${esc(((H.hours || {})[i + 1] || []).map(x => x.join('-')).join(', '))}"></label>`).join('')}
         <label class="w">Assenze (una per riga: dal-al, es. 2026-12-24 2026-12-27)<textarea data-f="abs" rows="2">${esc((H.absences || []).map(x => x.from + ' ' + x.to).join('\n'))}</textarea></label></div>
         <button class="btn ghost" data-a="ap-hours">Salva orari</button></div>`;
+    seeHere('agenda');
   }
   function apForm(a) {
     const kinds = ((D.hours && D.hours.kinds) || 'Visita, Consulenza online, Allenamento').split(',').map(s => s.trim()).filter(Boolean);
@@ -696,6 +729,11 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const r = await sb.from('client_tasks').update({ done_at: v }).eq('id', +t.dataset.task);
     if (r.error) { if (x) x.done_at = old; t.checked = !t.checked; return toast('Non salvato: ' + r.error.message); }
   });
+  document.addEventListener('click', e => {
+    const kb = e.target.closest('.nbKeep[data-keep][data-ks]'); if (!kb || !window.NB) return;
+    if (kb.dataset.ks !== 'segnali' && kb.dataset.ks !== 'agenda') return;
+    e.stopPropagation(); NB.keepNew(kb.dataset.keep, kb.dataset.ks); nbCoach(); kb.textContent = 'Resta come nuovo'; kb.disabled = true; toast('Il numero resta finché non riapri la sezione');
+  }, true);
   document.addEventListener('click', async e => {
     const z = e.target.closest('img[data-zoom]'); if (z) { const o = document.createElement('div'); o.className = 'cpZoom'; o.innerHTML = `<img src="${esc(z.src)}" alt="${esc(z.alt)}">`; o.onclick = () => o.remove(); document.body.appendChild(o); return; }
     const host = e.target.closest('[id^="cp-"],#caCl,#caDash,#cpCliP'); if (!host) return;

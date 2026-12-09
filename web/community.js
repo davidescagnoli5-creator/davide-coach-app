@@ -128,7 +128,7 @@
     const P = posts.filter(p => sKey(spOf(p)) === k).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.created_at < b.created_at ? 1 : -1));
     const info = S ? (S.mode === 'read' ? (isPro() ? 'Spazio di annunci: solo tu pubblichi' + (S.comments ? ', i clienti possono commentare.' : ', i clienti leggono soltanto.') : 'Qui pubblica solo il coach' + (S.can_comment ? ': puoi commentare.' : '.')) : (!S.can_write ? 'Puoi leggere ma non scrivere in questo spazio.' : '')) : (!canWrite() ? 'Puoi leggere ma non scrivere nella community.' : '');
     const feed = `${err ? `<p class="note" style="color:#c62828">Community non ancora attiva: manca l'aggiornamento del database. ${esc(err)}</p>` : ''}
-      <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${S ? esc(S.name) : 'Generale'}</h2><p>${esc(S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
+      <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${S ? esc(S.name) : 'Generale'}</h2><p>${esc(S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${posts.some(p => sKey(spOf(p)) === k && p.author !== me.id) ? '<button class="chip" data-cm="unr" title="La notifica torna finché non riapri lo spazio">Segna non letto</button>' : ''}${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
       ${info ? `<div class="cmInfo">${esc(info)}</div>` : ''}
       ${canWrite() ? `<div class="cmC"><textarea id="cmTxt" rows="3" placeholder="${isPro() ? 'Scrivi ai tuoi clienti: sfida della settimana, consiglio, domanda…' : 'Racconta un progresso, fai una domanda, condividi una ricetta…'}"></textarea>
         <div class="cmT"><label class="chip" style="cursor:pointer;margin:0">📷 Foto o video<input type="file" id="cmF" accept="image/*,video/*" hidden></label><span class="note" id="cmFn">${esc(files.map(f => f.name).join(', '))}</span></div>
@@ -149,12 +149,12 @@
     const off = $('cmOff'); if (off) off.onclick = () => setOn(false);
     const go = $('cmGo'); if (go) go.onclick = publish;
   }
-  function openSpace(k) { cur = k === 'g' ? null : +k; mView = 'feed'; files = []; draw(); markSeen(); if (innerWidth < 900) scrollTo({ top: 0 }); }
+  function openSpace(k) { keepC.delete(String(k)); cur = k === 'g' ? null : +k; mView = 'feed'; files = []; draw(); markSeen(); if (innerWidth < 900) scrollTo({ top: 0 }); }
   box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-sp]')) { e.preventDefault(); openSpace(e.target.dataset.sp); } });
   box.addEventListener('click', async e => {
     const sp = e.target.closest('[data-sp]'); if (sp) { openSpace(sp.dataset.sp); return; }
     const cm = e.target.closest('[data-cm]'); if (cm) { const [a, id] = cm.dataset.cm.split(':');
-      if (a === 'list') { mView = 'list'; draw(); } if (a === 'new') editSpace({}); if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); return; }
+      if (a === 'list') { mView = 'list'; draw(); } if (a === 'unr') markUnread(); if (a === 'new') editSpace({}); if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); return; }
     const art = e.target.closest('[data-p]'); if (!art) return; const pid = +art.dataset.p, sb = dc().sb;
     const em = e.target.closest('[data-e]');
     if (em) { const x = em.dataset.e, had = reacts.some(r => r.post_id === pid && r.user_id === me.id && r.emoji === x);
@@ -253,9 +253,18 @@
     prof.prefs = prefs; if (v) { await load(); toast('Benvenuto nella community'); } else { posts = []; toast('Sei uscito dalla community'); }
     badge(); draw(); sub();
   }
+  // "segna non letto": l'ultimo post degli altri in questo spazio torna da leggere, finché non riapri lo spazio
+  const keepC = new Set();
+  addEventListener('hashchange', () => { if (location.hash === '#community') keepC.clear(); });
+  function markUnread() {
+    const k = sKey(cur), L = posts.filter(p => sKey(spOf(p)) === k && p.author !== me.id); if (!L.length) return;
+    const m = L.reduce((a, p) => p.created_at > a ? p.created_at : a, '');
+    const s = seenGet(); s[k] = new Date(Date.parse(m) - 1).toISOString(); try { localStorage.setItem('comSeen2:' + me.id, JSON.stringify(s)); } catch (e) {}
+    keepC.add(k); if (innerWidth < 900) mView = 'list'; badge(); draw(); toast('Segnato come non letto');
+  }
   function markSeen() {
-    if (!me) return; const k = sKey(cur); const m = posts.filter(p => sKey(spOf(p)) === k).reduce((a, p) => p.created_at > a ? p.created_at : a, ''); if (!m) return;
-    setTimeout(() => { if (location.hash === '#community' && sKey(cur) === k && (mView === 'feed' || innerWidth >= 900)) { const s = seenGet(); s[k] = m; localStorage.setItem('comSeen2:' + me.id, JSON.stringify(s)); badge(); box.querySelectorAll(`[data-sp="${k}"] .nb`).forEach(x => x.remove()); } }, 3000);
+    if (!me) return; const k = sKey(cur); if (keepC.has(k)) return; const m = posts.filter(p => sKey(spOf(p)) === k).reduce((a, p) => p.created_at > a ? p.created_at : a, ''); if (!m) return;
+    setTimeout(() => { if (location.hash === '#community' && sKey(cur) === k && !keepC.has(k) && (mView === 'feed' || innerWidth >= 900 || !((spaces || []).length > 0 || isPro()))) { const s = seenGet(); s[k] = m; localStorage.setItem('comSeen2:' + me.id, JSON.stringify(s)); badge(); box.querySelectorAll(`[data-sp="${k}"] .nb`).forEach(x => x.remove()); } }, 3000);
   }
   function sub() {
     const sb = dc().sb; if (chan) { sb.removeChannel(chan); chan = null; } if (!owner() || !on()) return;

@@ -493,8 +493,9 @@
     const act = new Set(activeQs(a.questions, a.answers).map(x => x.id)); const AN = a.answers || {}; let n = 0;
     const o = overlay(`<h2>${esc(a.title)}</h2><p class="note">${esc(clN(a.client_id))} · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
       ${(a.questions || []).map(x => !QX.answerable(x) ? '' : `<div class="xq"><div class="qt">${++n}. ${QX.title(x)}</div>${QX.mediaHtml(QX.split(x.q).urls)}<div class="xans">${act.has(x.id) || !ansEmpty(AN[x.id]) ? ansTxt(x, AN[x.id], AN) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
-      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:#c62828">Ritira</button><span style="flex:1"></span>' : ''}<button type="button" class="btn" data-close>Chiudi</button></div>`);
+      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:#c62828">Ritira</button><span style="flex:1"></span>' : '<button type="button" class="chip" id="xUn" title="Torna tra i questionari da vedere, con il numero sulla voce">Segna da rivedere</button><span style="flex:1"></span>'}<button type="button" class="btn" data-close>Chiudi</button></div>`);
     QX.hydrate(o);
+    const un = o.querySelector('#xUn'); if (un) un.onclick = async () => { o.remove(); const was = a.seen_at; a.seen_at = null; badgeA(); drawA(); toast('Segnato da rivedere'); const r = await dc().sb.from('form_assign').update({ seen_at: null }).eq('id', a.id); if (r.error) { a.seen_at = was; badgeA(); drawA(); toast('Non salvato: ' + r.error.message); } };
     const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { await dc().sb.from('form_assign').delete().eq('id', a.id); o.remove(); await loadA(); drawA(); };
     if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
   }
@@ -560,7 +561,7 @@
         <div class="xopt" style="justify-content:space-between;align-items:center"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="bP" style="width:auto"> In evidenza</label><button type="button" class="btn" id="bGo">Pubblica</button></div></div>` : ''}
       ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(p.body)}</div>
         ${(p.files || []).length ? `<div class="xmed">${p.files.map(fileView).join('')}</div>` : ''}
-        ${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:#c62828">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
+        ${!isPro() && p.created_at <= seen ? `<div class="xopt"><button type="button" data-unrb="${esc(p.created_at)}">Segna come non letto</button></div>` : ''}${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:#c62828">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
     hyd(v);
     let files = [];
     if (isPro()) {
@@ -597,7 +598,15 @@
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) done(); });
     o.querySelector('#xNewsGo').onclick = () => { done(); o.remove(); location.hash = '#bacheca'; };
   }
-  function markSeen() { if (!isPro() && P.posts[0]) { const m = P.posts.reduce((a, p) => p.created_at > a ? p.created_at : a, ''); setTimeout(() => { localStorage.setItem(seenKey(), m); badgeB(); }, 4000); } }
+  let keepB = false; // "segna come non letto": resta finché non riapri la bacheca
+  addEventListener('hashchange', () => { if (location.hash === '#bacheca') keepB = false; });
+  function markSeen() { if (!isPro() && P.posts[0] && !keepB) { const m = P.posts.reduce((a, p) => p.created_at > a ? p.created_at : a, ''); setTimeout(() => { if (keepB || location.hash !== '#bacheca') return; localStorage.setItem(seenKey(), m); badgeB(); drawB(); }, 4000); } }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-unrb]'); if (!b) return;
+    // il segno "visto" torna a un attimo prima di questo aggiornamento: lui e i successivi sono di nuovo da leggere
+    const t = new Date(Date.parse(b.dataset.unrb) - 1).toISOString(); keepB = true;
+    try { localStorage.setItem(seenKey(), t); } catch (x) {} badgeB(); drawB(); toast('Segnato come non letto');
+  });
 
   /* ===================== AVVIO ===================== */
   let chan = null, cur = null;
