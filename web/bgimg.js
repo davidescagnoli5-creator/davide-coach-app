@@ -15,9 +15,13 @@
   const delB = p => idb('readwrite', s => s.delete(p)).catch(() => null);
 
   const sb = () => window.DC && window.DC.sb && window.DC.me ? window.DC : null;
-  async function urlFor(path) {
-    if (!path) return null;
-    if (URLS[path]) return URLS[path];
+  const LOADING = {};
+  function urlFor(path) {
+    if (!path) return Promise.resolve(null);
+    if (URLS[path]) return Promise.resolve(URLS[path]);
+    return LOADING[path] || (LOADING[path] = load(path).finally(() => { delete LOADING[path]; }));
+  }
+  async function load(path) {
     if (pend && pend.path === path) return URLS[path] = URL.createObjectURL(pend.blob);
     let b = await getB(path);
     if (!b && !/^(local|pend):/.test(path) && sb()) {
@@ -50,7 +54,7 @@
   function ensure() {
     if (layer || !document.body) return layer;
     layer = document.createElement('div'); layer.id = 'dcBgL'; layer.setAttribute('aria-hidden', 'true');
-    lImg = document.createElement('img'); lImg.alt = ''; lImg.decoding = 'async'; layer.appendChild(lImg);
+    layer.hidden = true; lImg = document.createElement('img'); lImg.alt = ''; lImg.decoding = 'async'; layer.appendChild(lImg);
     document.body.prepend(layer); return layer;
   }
   async function show(c) {
@@ -60,7 +64,7 @@
     ensure();
     const u = await urlFor(cfg.path).catch(() => null); if (my !== tok) return;
     if (!u) { layer.hidden = true; return; }
-    const d = await dims(u).catch(() => null); if (my !== tok || !d) return;
+    const d = await dims(u).catch(() => null); if (my !== tok) return; if (!d) { layer.hidden = true; return; }
     if (lImg.getAttribute('src') !== u) lImg.src = u;
     place(lImg, innerWidth, innerHeight, d, cfg); layer.hidden = false; document.documentElement.classList.add('dcBgOn');
   }
@@ -78,8 +82,9 @@
     if (!isHeicName(file)) img = await decode(file).catch(() => null);
     if (!img) {
       const H = await loadHeic().catch(e => { if (isHeicName(file)) throw e; return null; });
-      if (!H || !(await H.isHeic(file).catch(() => isHeicName(file)))) throw new Error('questo file non è un\'immagine che il browser sa aprire');
-      img = await decode(await H.heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 }));
+      const conv = H && (typeof H === 'function' ? H : H.heicTo), isH = H && (H.isHeic || (typeof H.heicTo === 'object' && H.heicTo.isHeic));
+      if (!conv || !(isHeicName(file) || (isH && await isH(file).catch(() => false)))) throw new Error('questo file non è un\'immagine che il browser sa aprire');
+      img = await decode(await conv({ blob: file, type: 'image/jpeg', quality: 0.92 }));
     }
     let w = img.naturalWidth || 1920, h = img.naturalHeight || 1080;
     const k = Math.min(1, MAXSIDE / Math.max(w, h), Math.sqrt(MAXPX / (w * h)));
@@ -101,7 +106,7 @@
     const draw = () => {
       const c = cur.img;
       host.innerHTML = `<h3>Immagine di sfondo</h3><div class="thI">${c ? `
-        <div class="thFr" id="thFr"><i class="mk s"></i><img alt="" draggable="false"><i class="mk"></i><i class="mk b"></i><span class="hint">Trascina per spostare · rotella o due dita per lo zoom</span></div>
+        <div class="thFr" id="thFr">${innerWidth > 900 ? '<i class="mk s"></i>' : ''}<img alt="" draggable="false"><i class="mk"></i><i class="mk b"></i><span class="hint">Trascina per spostare · rotella o due dita per lo zoom</span></div>
         <label class="thSl">Zoom<input type="range" id="thZ" min="20" max="400" step="1" value="${Math.round((c.z || 1) * 100)}"><output id="thZo">${Math.round((c.z || 1) * 100)}%</output></label>
         <label class="thSl">Trasparenza<input type="range" id="thT" min="0" max="95" step="1" value="${Math.round((c.t ?? 0.6) * 100)}"><output id="thTo">${Math.round((c.t ?? 0.6) * 100)}%</output></label>
         <p class="note">Più trasparenza = più colore di sfondo e meno immagine. Le finestrelle restano piene, quindi sempre leggibili.</p>
@@ -115,7 +120,7 @@
     async function frame() {
       fr = host.querySelector('#thFr'); fImg = fr.querySelector('img');
       const u = await urlFor(cur.img.path); if (!u || !fr.isConnected) return;
-      fd = await dims(u); fImg.src = u; size(); sync();
+      fd = await dims(u).catch(() => null); if (!fd) return onMsg('Questa immagine non si apre più: scegline un\'altra.', true); fImg.src = u; size(); sync();
     }
     const size = () => { const W = fr.clientWidth || 300; fr.style.height = Math.min(300, W * innerHeight / innerWidth) + 'px'; };
     let raf = 0;
