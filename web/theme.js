@@ -22,7 +22,7 @@
     else if (L < 0.3 && H > 185 && H < 245) out = toHex(hk + (H - 218), sk, L); // grigi-blu scuri → accento scuro
     return memo[key] = out;
   }
-  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K };
+  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T };
   const tag = document.createElement('style'); tag.id = 'dcThemeVars'; document.head.appendChild(tag);
   function apply(t) {
     const B = hex(t.blu) || DEF.blu, K = hex(t.blk) || DEF.blk, I = hex(t.ice) || DEF.ice, W = hex(t.bg) || DEF.bg;
@@ -35,7 +35,7 @@
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
 --blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`;
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = K;
-    CUR = { B, K, same }; try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
+    CUR = { B, K, same }; if (window.BGIMG) window.BGIMG.show(t.img); try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
   }
   apply(T);
   function save(t, remote) {
@@ -47,7 +47,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function open() {
     document.querySelectorAll('.accS').forEach(x => x.remove());
-    const start = Object.assign({}, T); let cur = Object.assign({}, T);
+    const start = JSON.parse(JSON.stringify(T)); let cur = JSON.parse(JSON.stringify(T));
     const st = document.createElement('style'); st.textContent = `.thO{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px}
 .thB{background:var(--bg);color:var(--ink);border-radius:20px;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .thB h2{margin:0 0 4px}.thB h3{font-size:15px;margin:18px 0 8px}.thS{display:flex;gap:6px;flex-wrap:wrap}.thS button{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;gap:8px;align-items:center}
@@ -59,14 +59,20 @@
     const o = document.createElement('div'); o.className = 'thO'; o.appendChild(st);
     const box = document.createElement('div'); box.className = 'thB'; o.appendChild(box); document.body.appendChild(o);
     const C = [['blu', 'Colore principale', 'pulsanti, link, evidenze'], ['blk', 'Accento scuro', 'menu laterale, sfondo del tema scuro'], ['ice', 'Sfondo tenue', 'riquadri e schede'], ['bg', 'Sfondo', 'pagina nel tema chiaro']];
-    const draw = () => {
+    let draw = () => {
       box.innerHTML = `<h2>Aspetto</h2><p class="note" style="margin:0">Vale solo per il tuo account, su tutti i tuoi dispositivi.</p>
         <h3>Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <h3>Colori</h3><div class="thS">${PRESETS.map(([n, p], i) => `<button type="button" data-p="${i}" class="${p.blu === cur.blu && p.blk === cur.blk && p.ice === cur.ice && p.bg === cur.bg ? 'on' : ''}"><i style="background:${p.blu}"></i>${n}</button>`).join('')}</div>
         <div class="thC" style="margin-top:10px">${C.map(([k, n, d]) => `<label><input type="color" data-c="${k}" value="${esc(cur[k])}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>
+        <div id="thImgSlot"></div>
         <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
+    // immagine di sfondo: l'editor (bgimg.js) resta lo stesso anche quando la finestra si ridisegna
+    const imgHost = document.createElement('div');
+    const msg = (t, err) => { const m = box.querySelector('#thMsg'); if (m) { m.className = 'thM' + (err ? ' err' : ''); m.textContent = t; } };
+    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); };
+    if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
     draw();
     const live = () => apply(cur);
     box.addEventListener('input', e => { const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); } });
@@ -75,9 +81,14 @@
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.m) { cur.mode = t.dataset.m; live(); draw(); }
       if (t.dataset.p) { Object.assign(cur, PRESETS[+t.dataset.p][1], { mode: cur.mode }); live(); draw(); }
-      if (t.id === 'thR') { cur = Object.assign({}, DEF, { mode: cur.mode }); live(); draw(); }
-      if (t.id === 'thX') { apply(start); close(); }
-      if (t.id === 'thOk') { save(cur, true); close(); }
+      if (t.id === 'thR') { Object.assign(cur, DEF, { mode: cur.mode }); live(); draw(); } // l'immagine resta: si toglie con Rimuovi immagine
+      if (t.id === 'thX') { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); }
+      if (t.id === 'thOk') {
+        t.disabled = true; const lb = t.textContent;
+        try { if (window.BGIMG) { if (cur.img && /^pend:/.test(cur.img.path)) { t.textContent = 'Carico l\'immagine…'; } await window.BGIMG.commit(cur, start.img); }
+          save(cur, true); close(); }
+        catch (x) { msg('Immagine non salvata: ' + (x.message || x) + '. Riprova tra poco.', true); t.disabled = false; t.textContent = lb; }
+      }
       if (t.id === 'thG') {
         const p = box.querySelector('#thP').value.trim(); const m = box.querySelector('#thMsg'); if (!p) { m.textContent = 'Descrivi lo stile che vuoi.'; return; }
         t.disabled = true; m.className = 'thM'; m.textContent = 'Creo la palette…';
@@ -90,13 +101,13 @@
         } catch (x) { const m2 = box.querySelector('#thMsg'); m2.className = 'thM err'; m2.textContent = 'Non riuscito: ' + (x.message || x); t.disabled = false; }
       }
     });
-    o.addEventListener('click', e => { if (e.target === o) { apply(start); close(); } });
+    o.addEventListener('click', e => { if (e.target === o) { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); } });
   }
   window.openTheme = open;
   // pulsante "Aspetto" nel menu account (mobile) e nella barra laterale
   const add = () => {
-    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = 'Aspetto: tema e colori'; b.onclick = open; const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); });
-    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema e colori'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨'; b.onclick = open; a.insertBefore(b, a.querySelector('button,a.lk')); });
+    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = 'Aspetto: tema, colori e sfondo'; b.onclick = open; const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); });
+    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema, colori e sfondo'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨'; b.onclick = open; a.insertBefore(b, a.querySelector('button,a.lk')); });
   };
   const boot = () => { add(); new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) boot(); else addEventListener('DOMContentLoaded', boot);
