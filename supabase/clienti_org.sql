@@ -1,4 +1,4 @@
--- Step 31: clienti a gruppi, avatar scelto dal coach, colonne personalizzate, task assegnabili ai collaboratori, organigramma.
+-- Step 32: clienti a gruppi, avatar scelto dal coach, colonne personalizzate, task assegnabili ai collaboratori, organigramma.
 -- Nessun DROP di tabelle o colonne, si può rilanciare.
 
 -- ---------- scheda cliente: avatar scelto dal coach e campi personalizzati ----------

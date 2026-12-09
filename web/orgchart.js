@@ -1,7 +1,7 @@
 /* Organigramma (studio, aziende clienti, gruppi): nella sezione Collaboratori.
    Lo modifica solo l'amministratore (il titolare che l'ha creato); i collaboratori dello studio lo vedono in sola lettura
    se è "visibile al team". Viste: cascata verticale, cascata orizzontale, a cerchio, ad anelli, a piramide, a colonne,
-   riquadri annidati, elenco ad albero. Tabelle org_charts e org_nodes (supabase/clienti_org.sql, step 31). */
+   riquadri annidati, elenco ad albero. Tabelle org_charts e org_nodes (supabase/clienti_org.sql, step 32). */
 (() => {
   const $ = id => document.getElementById(id);
   const dc = () => window.DC || {};
@@ -145,7 +145,7 @@
     const { me } = dc(); if (!me || !isPro()) { box.innerHTML = ''; return; }
     if (!S) box.innerHTML = '<h2>Organigramma</h2><p class="note">Carico…</p>';
     S = await load();
-    if (S.off) { box.innerHTML = '<h2>Organigramma</h2><p class="note">Si attiva con l\'aggiornamento del database (step 31).</p>'; return; }
+    if (S.off) { box.innerHTML = '<h2>Organigramma</h2><p class="note">Si attiva con l\'aggiornamento del database (step 32).</p>'; return; }
     paint();
   }
   function paint() {

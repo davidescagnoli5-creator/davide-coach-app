@@ -3,7 +3,7 @@
    vista elenco / griglia / tabella / task, task con scadenza assegnabili ai collaboratori.
    Lato cliente: avatar a scelta nel proprio profilo (profiles.prefs.av).
    Tabelle: profiles, coach_clients (av, fields), client_groups, group_members, client_tasks (assignee_id, client_name, note),
-   team_members. SQL: supabase/clienti_org.sql (step 31). Ganci: window.CLX usato da coachapp.js. */
+   team_members. SQL: supabase/clienti_org.sql (step 32). Ganci: window.CLX usato da coachapp.js. */
 (() => {
   const $ = id => document.getElementById(id);
   const dc = () => window.DC || {};
@@ -113,7 +113,7 @@
     const CP = window.COACHPRO && window.COACHPRO.data && window.COACHPRO.data(); if (CP && CP.cc) { const e2 = CP.cc.find(x => x.client_id === cid); const r2 = { client_id: cid, ctype: row.ctype, active: row.active, notes: row.notes }; e2 ? Object.assign(e2, r2) : CP.cc.push(r2); }
     ver++; return true;
   }
-  const needSql = () => toast('Serve l\'aggiornamento del database (step 31): poi funziona.');
+  const needSql = () => toast('Serve l\'aggiornamento del database (step 32): poi funziona.');
 
   /* ---------------- avatar ---------------- */
   function avOf(cid) { // cosa mostrare per un cliente, lato coach
@@ -402,7 +402,7 @@
     return `<div class="clxBar" data-nochat>${B('tf', 'open', 'Da fare')}${B('tf', 'late', 'Scaduti' + (late ? ' ' + late : ''))}${B('tf', 'week', 'Entro 7 giorni')}${B('tf', 'done', 'Fatti')}
       ${X.team.length ? '<span class="clxSep"></span>' + B('ta', 'all', 'Tutti') + B('ta', 'me', 'Miei') + X.team.map(m => B('ta', m.member_id, m.name || 'Collaboratore')).join('') : ''}
       ${fc ? `<span class="clxSep"></span><button type="button" class="on" data-clxt="tc|">${esc(fc.name)} ✕</button>` : ''}<span class="clxSep"></span><button type="button" class="tool" data-clx="task-new">Nuovo task</button></div>
-      ${!X.sql31 ? '<p class="note">Per assegnare i task ai collaboratori e aggiungere le note serve l\'aggiornamento del database (step 31).</p>' : ''}
+      ${!X.sql31 ? '<p class="note">Per assegnare i task ai collaboratori e aggiungere le note serve l\'aggiornamento del database (step 32).</p>' : ''}
       <div class="clxTk">${T.length ? T.map(t => { const c = cById(t.client_id); return `<div class="clxT ${t.done_at ? 'done' : ''}"><input type="checkbox" data-clxdone="${t.id}" ${t.done_at ? 'checked' : ''} aria-label="Fatto">
         ${c ? avSpan(c, 'clxAv') : ''}<div class="g"><b>${esc(t.title)}</b><small>${c ? `<span data-cid="${esc(c.id)}">${esc(c.name)}</span>` : esc(t.client_name || 'Cliente')}${X.team.length ? ' · a ' + esc(who(t.assignee_id)) : ''}${t.note ? ' · ' + esc(t.note) : ''}</small></div>
         ${c ? chatBtn(c.id) : ''}${dueTag(t)}<button type="button" class="x" data-clxed="${t.id}" aria-label="Modifica" title="Modifica">✎</button><button type="button" class="x" data-clxdel="${t.id}" aria-label="Elimina" title="Elimina">✕</button></div>`; }).join('') : `<p class="note">${st.tf === 'done' ? 'Nessun task fatto.' : 'Niente da fare con questo filtro.'}</p>`}</div>
