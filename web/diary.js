@@ -48,10 +48,22 @@
   }
   const ingL = x => Array.isArray(x.ingredients) ? x.ingredients : (x.ingredients && x.ingredients.items) || [];
   const cfTag = x => x.kind === 'recipe' ? (x.coach ? 'Ricetta del coach' : 'Mia ricetta') : (x.coach ? 'Alimento del coach' : 'Mio alimento');
+  // alimenti classici dalle tabelle CREA (tabella food_ref): macro e micronutrienti per 100 g di parte edibile
+  const refCache = {};
+  async function refSearch(q) {
+    const d = dc(); if (!d.sb) return null; const W = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 1).slice(0, 4).map(w => w.length > 4 ? w.slice(0, -1) : w); if (!W.length) return [];
+    const key = W.join(' '); if (refCache[key]) return refCache[key];
+    let qq = d.sb.from('food_ref').select('code,name,cat,kcal,p,c,f,micro,por'); W.forEach(w => { qq = qq.ilike('name', '%' + w + '%'); });
+    const r = await qq.limit(60); if (r.error) return null;
+    let L = (r.data || []).map(x => ({ name: x.name, kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0, micro: x.micro || {}, src: 'crea', code: 'crea:' + x.code, tag: 'CREA' + (x.cat ? ' · ' + x.cat : '') }));
+    const w0 = W[0]; L.sort((a, b) => (b.name.toLowerCase().startsWith(w0) - a.name.toLowerCase().startsWith(w0)) || (/crud/i.test(b.name) - /crud/i.test(a.name)) || a.name.length - b.name.length);
+    return (refCache[key] = L.slice(0, 25));
+  }
   async function searchAll(s, withOff) {
     const q = s.trim(), cf = (q ? SMART.filter(await loadCF(), q, x => x.name + ' ' + (x.brand || ''), x => x.name) : await loadCF()).slice(0, q ? 20 : 40).map(x => Object.assign({}, x, { tag: cfTag(x) }));
-    const loc = (q ? SMART.filter(BASE, q, x => x.name, x => x.name) : BASE).slice(0, q ? 12 : 20);
-    return cf.concat(loc);
+    let ref = q.length >= 2 ? await refSearch(q).catch(() => null) : []; // senza database (offline) restano i valori medi di BASE
+    const loc = ref === null || (!q) ? (q ? SMART.filter(BASE, q, x => x.name, x => x.name) : BASE).slice(0, q ? 12 : 20) : [];
+    return cf.concat(ref || [], loc);
   }
   // icona per gli alimenti senza foto (valori medi, creati a mano)
   const ICO = [[/pollo|tacchino|manzo|bresaola|prosciutto|carne|hamburger/, '🍗'], [/salmone|merluzzo|tonno|pesce|gamber/, '🐟'], [/uov|albume/, '🥚'], [/yogurt|latte|ricotta|mozzarella|parmigiano|formagg|fiocchi di latte/, '🧀'],
@@ -336,7 +348,7 @@
   addEventListener('dc-diary', refresh);
   addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
   window.DIARY = { day: () => day, rows: () => rows, who: () => who };
-  window.FOODS = { open: () => picker(null, 'my'), list: () => loadCF(), MICRO, BASE,
+  window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });
 })();

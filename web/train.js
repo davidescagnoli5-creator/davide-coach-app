@@ -386,7 +386,7 @@ function wEditor(w, draft, tv0) {
     ${W.items.length > 1 ? `<div class="tr-row"><button type="button" class="chip" id="wAll">${openE.size ? 'Chiudi tutti gli esercizi' : 'Apri tutti gli esercizi'}</button></div>` : ''}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutti i microcicli dalla progressione</button></div>' : ''}
     <div class="tr-row"><button type="button" class="btn" id="wA">+ Aggiungi esercizio dalla libreria</button><button type="button" class="btn ghost" id="wI" title="Copia un esercizio o un allenamento intero da un'altra scheda o da un modello">Importa esercizio o allenamento</button></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
-    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
+    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:#c62828">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn ghost" id="wTp" title="Copia questa scheda tra i tuoi modelli di allenamento">Salva come modello</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
     bx.querySelector('#wI').onclick = async () => { sync(); if (!window.CYC) return toast('Importazione non disponibile'); const its = await CYC.importItems({ sb, me, EX, weeks: W.weeks, exclude: w && w.id }); if (!its || !its.length) return; its.forEach(x => { openE.add(W.items.length); W.items.push(x); calc(x, true); }); toast(its.length === 1 ? 'Esercizio importato' : its.length + ' esercizi importati'); drawW(); };
     bx.querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.c.split(':').map(Number); const v = parseC(x.value); if (!v) { toast('Formato: 4x8-10 @80 75% R8'); return drawW(); } W.items[r].weeks[k] = { ...W.items[r].weeks[k], ...v, man: true }; });
     const setW = nw => { sync(); nw = Math.max(1, Math.min(52, nw | 0)); W.weeks = nw; W.items.forEach(i => calc(i, true)); drawW(); };
@@ -443,6 +443,12 @@ function wEditor(w, draft, tv0) {
           ov.remove(); o.remove(); drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: w.client_id, kind: 'workout' } }));
         } catch (x) { b.disabled = false; toast('Non riuscito: ' + (x.message || x)); } });
       return; }
+    if (t.id === 'wTp') { sync(); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
+      const r = window.PLANS && PLANS.askTpl ? await PLANS.askTpl('Salva come modello di allenamento', W.name.trim(), '') : (n => n ? { name: n, folder: '' } : null)(prompt('Nome del modello', W.name.trim())); if (!r) return;
+      const items = JSON.parse(JSON.stringify(W.items)), wk = Math.max(1, +W.weeks || 1);
+      const row = { pro_id: me.id, kind: wk > 1 ? 'program' : 'workout', name: r.name.slice(0, 200), folder: r.folder || '', data: wk > 1 ? { weeks: wk, note: W.note || '', workouts: [{ name: W.name.trim() || r.name, items }] } : { items } };
+      t.disabled = true; const x = await sb.from('workout_templates').insert(row); t.disabled = false;
+      if (x.error) return toast('Modello non salvato: ' + x.error.message); return toast(`Modello «${r.name}» salvato: lo trovi in Modelli → Allenamento`); }
     if (t.id === 'wC') { sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
       W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
       const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };

@@ -149,7 +149,7 @@ table.lkCards .hide{display:flex!important}
   new MutationObserver(() => { if (tq) return; tq = requestAnimationFrame(() => { tq = 0; if (document.querySelector('table.caT:not([data-lk])')) tables(); }); }).observe(document.body, { childList: true, subtree: true });
 
   /* ---------- liste di scelta lunghe: ricerca invece dello scorrimento ----------
-     Ogni <select> con più di 7 voci apre un foglio con la casella di ricerca (salvo data-nosearch). */
+     Ogni <select> con più di 5 voci apre un foglio con la casella di ricerca (salvo data-nosearch). */
   const lkS = document.createElement('style');
   lkS.textContent = `.lkSo{position:fixed;inset:0;z-index:9999;background:rgba(11,13,18,.45);display:flex;align-items:flex-end;justify-content:center}
 .lkSb{background:var(--bg);color:var(--ink);width:min(560px,100%);max-height:86vh;border-radius:22px 22px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
@@ -173,7 +173,7 @@ table.lkCards .hide{display:flex!important}
     o.onclick = e => { if (e.target === o) return o.remove(); const b = e.target.closest('button[data-v]'); if (!b) return; o.remove();
       if (sel.value !== b.dataset.v) { sel.value = b.dataset.v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
   }
-  const big = s => s && s.tagName === 'SELECT' && !s.multiple && !s.disabled && !s.hasAttribute('data-nosearch') && s.options.length > 7;
+  const big = s => s && s.tagName === 'SELECT' && !s.multiple && !s.disabled && !s.hasAttribute('data-nosearch') && s.options.length > 5;
   let tS = null;
   document.addEventListener('touchstart', e => { const s = e.target.closest && e.target.closest('select'); tS = big(s) ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true, capture: true });
   document.addEventListener('touchend', e => { if (!tS) return; const t = e.changedTouches[0], m = Math.abs(t.clientX - tS.x) + Math.abs(t.clientY - tS.y), s = tS.s; tS = null; if (m < 12 && e.cancelable) { e.preventDefault(); sheet(s); } }, { passive: false, capture: true });
