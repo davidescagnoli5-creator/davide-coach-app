@@ -40,7 +40,7 @@
 #cmBox .cmLock{border:1px solid var(--line);border-radius:18px;padding:22px 20px;background:var(--bg);display:grid;gap:10px;justify-items:start}
 #cmBox .cmLock .big{width:54px;height:54px;border-radius:16px;background:var(--ice);display:grid;place-items:center;font-size:26px}
 #cmBox .cmLock h3{margin:0;font-size:18px}#cmBox .cmLock p{margin:0;line-height:1.45}#cmBox .cmLock .pr{font-size:24px;font-weight:800}
-#cmBox .cmLock .acts{display:flex;gap:8px;flex-wrap:wrap}#cmBox .cmLock a.btn{text-decoration:none}#cmBox .cmLock textarea{min-height:70px}
+#cmBox .cmLock .acts{display:flex;gap:8px;flex-wrap:wrap}#cmBox .cmLock a.btn{text-decoration:none}#cmBox .cmPm{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}#cmBox .cmPm:has(input:checked){border-color:var(--blu);background:var(--ice)}#cmBox .cmPm input{width:20px;height:20px;accent-color:var(--blu);margin-top:1px;flex:none}#cmBox .cmPm small{color:var(--mut);line-height:1.5}#cmBox .cmLock textarea{min-height:70px}
 .cmE .rq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:8px 10px}.cmE .rq .who{flex:1;min-width:160px}.cmE .rq small{display:block;color:var(--mut)}
 #cmBox .cmC{border:1px solid var(--line);border-radius:18px;padding:14px 16px;background:var(--bg);margin-bottom:12px}
 #cmBox .cmC.new{border-left:4px solid var(--blu)}#cmBox .cmC.pin{border-color:var(--blu)}
@@ -65,7 +65,7 @@
 @media(max-width:899px){#cmBox .cmW{grid-template-columns:1fr}#cmBox .cmW.feed .cmS{display:none}#cmBox .cmW.list .cmF{display:none}#cmBox .cmS{position:static}#cmBox .cmBack{display:inline-flex}}`;
   document.head.appendChild(st);
 
-  let me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, acc = null, offers = [], err = '', chan = null, files = [], grp = null, started = null;
+  let me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, acc = null, offers = [], pms = null, err = '', chan = null, files = [], grp = null, started = null;
   let cur = null, mView = 'list';
   const owner = () => isPro() ? me.id : prof.pro_id;
   const on = () => isPro() || !!((prof.prefs || {}).community);
@@ -98,11 +98,13 @@
       // step 34: richieste d'accesso e pacchetti (se il database non è aggiornato acc resta null e le opzioni d'accesso non compaiono)
       const [a, o] = await Promise.all([sb.from('com_access').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }), sb.from('sub_offers').select('id,name,price,period,active').eq('pro_id', me.id).order('pos')]);
       acc = a.error ? null : (a.data || []); offers = o.error ? [] : (o.data || []);
+      const pm = await sb.from('pay_methods').select('*').eq('pro_id', me.id).order('sort').order('id'); pms = pm.error ? null : (pm.data || []);
     } else {
       try { const g = await sb.rpc('my_groups'); groups = Array.isArray(g.data) ? g.data : []; } catch (e) { groups = []; }
       spaces = null;
       try { const s = await sb.rpc('my_spaces2'); if (!s.error && Array.isArray(s.data)) spaces = s.data; } catch (e) {}
       if (spaces === null) try { const s = await sb.rpc('my_spaces'); spaces = s.error || !Array.isArray(s.data) ? null : s.data; } catch (e) { spaces = null; }
+      if ((spaces || []).some(x => x.locked && x.unlock === 'pay')) { const pm = await sb.from('pay_methods').select('*').eq('pro_id', prof.pro_id).eq('active', true).order('sort').order('id'); pms = pm.error ? null : (pm.data || []); }
       // blocco totale: il cliente lo deduce dal fatto che non può scrivere in nessuno spazio aperto
       bans = {}; const open = (spaces || []).filter(x => x.mode === 'open' && !x.locked); if (open.length && open.every(x => !x.can_write)) bans.me = true;
     }
@@ -149,21 +151,34 @@
     if (!r) h += item(null);
     else { h += item(r, false, 'Bacheca'); kids(r.id).forEach(c => { h += item(c, true); kids(c.id).forEach(g => { h += item(g, 2); }); }); }
     if (isPro()) { const np = pending().length;
-      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:#fff;border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`; }
+      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:#fff;border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}${pms !== null ? '<button class="chip" data-cm="pms">Pagamenti</button>' : ''}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`; }
     return h;
   }
   // spazio riservato: anteprima e modo per entrare
   function lockHtml(S) {
     const L = space(S.lock_id) || S, own = L.id === S.id, req = L.my_req, on = (L.offer_names || []).filter(Boolean);
-    const ask = L.unlock === 'request' || (L.unlock === 'pay' && !L.pay_url);
+    const M = (pms || []).filter(m => m.active !== false), canPay = L.unlock === 'pay' && (L.pay_url || M.length);
+    const ask = L.unlock === 'request' || (L.unlock === 'pay' && !canPay);
     return `<div class="cmLock"><span class="big">🔒</span><h3>${own ? (L.parent_id ? 'Spazio riservato' : 'Community riservata') : `Fa parte di «${esc(L.name)}», riservata`}</h3>
       ${L.teaser ? `<p>${esc(L.teaser)}</p>` : `<p class="note">Vedi il titolo, ma i contenuti e la conversazione sono per chi ha l'accesso.</p>`}
       ${on.length ? `<p>Incluso ${on.length > 1 ? 'nei pacchetti' : 'nel pacchetto'} <b>${on.map(esc).join(', ')}</b>.</p><div class="acts"><a class="btn ghost" href="#abbonamento">Vedi i pacchetti</a></div>` : ''}
       ${req === 'pending' ? `<div class="cmInfo" style="margin:0">${L.req_kind === 'pay' ? 'Hai segnalato il pagamento: il coach lo controlla e ti attiva l\'accesso.' : 'Richiesta inviata: il coach la valuta e ti risponde in chat.'}</div><div class="acts"><button class="chip" data-cm="cancel:${L.id}">Annulla la richiesta</button></div>`
-      : L.unlock === 'pay' ? `${L.price != null ? `<span class="pr">${eur(L.price)}</span>` : ''}${L.pay_url ? `<p class="note">Paghi dal link del coach, poi premi «Ho pagato»: il coach conferma e ti apre l'accesso.</p><div class="acts"><a class="btn" data-cm="pay:${L.id}" href="${esc(payLink(L))}" target="_blank" rel="noopener">Paga${L.price != null ? ' ' + eur(L.price) : ''}</a><button class="btn ghost" data-cm="paid:${L.id}">Ho pagato</button></div>` : '<p class="note">Il coach ti dirà come pagare: invia la richiesta.</p>'}`
+      : L.unlock === 'pay' ? `${L.price != null ? `<span class="pr">${eur(L.price)}</span>` : ''}${canPay ? payHtml(L, M) : '<p class="note">Il coach ti dirà come pagare: invia la richiesta.</p>'}`
       : L.unlock === 'request' ? `${L.contact ? `<p>${esc(L.contact)}</p>` : ''}` : (on.length ? '' : '<p class="note">L\'accesso lo dà il coach.</p>')}
       ${req !== 'pending' && ask ? `<textarea id="cmAskT" rows="2" maxlength="900" placeholder="Scrivi al coach perché vuoi entrare (facoltativo)"></textarea><div class="acts"><button class="btn" data-cm="ask:${L.id}">Chiedi l'accesso</button></div>` : ''}
       ${req === 'rejected' ? '<p class="note">La richiesta precedente non è stata approvata. Puoi riprovare o scrivere al coach in chat.</p>' : ''}</div>`;
+  }
+  // modi di pagare scelti dal coach: link dello spazio + i suoi metodi (link di qualsiasi provider, bonifico, altro)
+  function payHtml(L, M) {
+    const caus = m => m.notes || `${L.name} - ${prof.name || ''}`.trim();
+    const opts = (L.pay_url ? [{ id: 'sp', label: 'Pagamento online', kind: 'link', url: payLink(L) }] : []).concat(M);
+    return `<p class="note">Paga con uno di questi metodi, poi premi «Ho pagato»: il coach controlla e ti apre l'accesso.</p>
+      <div style="display:grid;gap:8px;width:100%">${opts.map((m, i) => `<label class="cmPm"><input type="radio" name="cmPm" value="${esc(m.label)}" ${i ? '' : 'checked'}><span style="flex:1;display:grid;gap:3px"><b>${esc(m.label)}</b>
+        ${m.kind === 'link' && m.url ? `<a class="btn" style="justify-self:start;font-size:14px;padding:7px 14px" data-cm="pay:${L.id}" href="${esc(m.id === 'sp' ? m.url : m.url)}" target="_blank" rel="noopener">Apri e paga${L.price != null ? ' ' + eur(L.price) : ''}</a>${m.notes ? `<small>${esc(m.notes)}</small>` : ''}` : ''}
+        ${m.kind === 'bank' ? `<small>${m.holder ? 'Intestato a <b>' + esc(m.holder) + '</b><br>' : ''}IBAN <b style="user-select:all">${esc(m.iban)}</b> <button type="button" class="chip" style="min-height:28px;padding:2px 9px" data-copy="${esc(m.iban)}">Copia</button>${m.bank ? '<br>' + esc(m.bank) : ''}<br>Causale: <b>${esc(caus(m))}</b></small>` : ''}
+        ${m.kind === 'other' && m.notes ? `<small>${esc(m.notes)}</small>` : ''}</span></label>`).join('')}</div>
+      <textarea id="cmAskT" rows="2" maxlength="900" placeholder="Nota per il coach (facoltativa), es. data del bonifico"></textarea>
+      <div class="acts"><button class="btn" data-cm="paid:${L.id}">Ho pagato</button></div>`;
   }
   // link di pagamento: a Stripe passiamo chi paga e per cosa (client_reference_id), utile per lo sblocco automatico futuro
   function payLink(L) {
@@ -214,11 +229,12 @@
   box.addEventListener('click', async e => {
     const sp = e.target.closest('[data-sp]'); if (sp) { openSpace(sp.dataset.sp); return; }
     const co = e.target.closest('[data-co]'); if (co) { openComm(co.dataset.co); return; }
+    const cp = e.target.closest('[data-copy]'); if (cp) { e.preventDefault(); try { await navigator.clipboard.writeText(cp.dataset.copy); toast('Copiato'); } catch (x) { toast(cp.dataset.copy); } return; }
     const cm = e.target.closest('[data-cm]'); if (cm) { const [a, id] = cm.dataset.cm.split(':');
       if (a === 'pay') return; // il link si apre da solo
       e.preventDefault();
       if (a === 'list') { mView = 'list'; draw(); } if (a === 'unr') markUnread(); if (a === 'new') editSpace({ parent_id: cur == null ? null : rootOf(cur) }); if (a === 'newc') editSpace({ parent_id: null, _comm: true });
-      if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); if (a === 'reqs') requests();
+      if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); if (a === 'reqs') requests(); if (a === 'pms') payMethods();
       if (a === 'ask' || a === 'paid') askAccess(+id, a === 'paid' ? 'pay' : (space(+id) || {}).unlock === 'pay' ? 'pay' : 'request', cm);
       if (a === 'cancel') { cm.disabled = true; const r = await dc().sb.from('com_access').delete().eq('space_id', +id).eq('client_id', me.id); if (r.error) { cm.disabled = false; return toast(r.error.message); } await load(); draw(); toast('Richiesta annullata'); }
       return; }
@@ -258,13 +274,15 @@
 
   /* ---------------- cliente: chiedere l'accesso a uno spazio riservato ---------------- */
   async function askAccess(id, kind, btn) {
-    const L = space(id); if (!L) return; const sb = dc().sb, t = $('cmAskT'), note = t ? t.value.trim().slice(0, 900) : '';
+    const L = space(id); if (!L) return; const sb = dc().sb, t = $('cmAskT'), pm = box.querySelector('input[name=cmPm]:checked');
+    const note = ((kind === 'pay' && pm ? 'Metodo: ' + pm.value + (t && t.value.trim() ? ' · ' : '') : '') + (t ? t.value.trim() : '')).slice(0, 900);
     if (btn) btn.disabled = true;
     if (L.my_req) await sb.from('com_access').delete().eq('space_id', id).eq('client_id', me.id); // richiesta rifiutata: si riprova
     const r = await sb.from('com_access').insert({ space_id: id, client_id: me.id, pro_id: prof.pro_id, kind, note });
     if (r.error) { if (btn) btn.disabled = false; return toast('Richiesta non inviata: ' + (/row-level|duplicate/.test(r.error.message) ? 'non è possibile chiedere l\'accesso a questo spazio' : r.error.message)); }
-    const body = kind === 'pay' ? `Ho pagato${L.price != null ? ' ' + eur(L.price) : ''} per entrare in «${L.name}» della community: puoi attivarmi l'accesso?` : `Vorrei entrare in «${L.name}» della community.`;
-    await sb.from('messages').insert({ client_id: me.id, pro_id: prof.pro_id, sender: me.id, body: body + (note ? '\n' + note : '') });
+    const body = kind === 'pay' ? `Ho pagato${L.price != null ? ' ' + eur(L.price) : ''}${pm ? ' con ' + pm.value : ''} per entrare in «${L.name}» della community: puoi attivarmi l'accesso?` : `Vorrei entrare in «${L.name}» della community.`;
+    const extra = t ? t.value.trim() : '';
+    await sb.from('messages').insert({ client_id: me.id, pro_id: prof.pro_id, sender: me.id, body: body + (kind === 'pay' ? (extra ? '\n' + extra : '') : (note ? '\n' + note : '')) });
     await load(); draw(); toast(kind === 'pay' ? 'Segnalato al coach: ti attiva l\'accesso appena controlla il pagamento' : 'Richiesta inviata al coach');
   }
   /* ---------------- coach: richieste e accessi agli spazi riservati ---------------- */
@@ -288,6 +306,45 @@
       if (!r) return; if (r.error) return toast('Non salvato: ' + r.error.message);
       await load(); o.querySelector('.bx').innerHTML = body(); draw(); toast(msg);
     });
+  }
+
+  /* ---------------- coach: i suoi metodi di pagamento (qualsiasi provider, bonifico, altro) ---------------- */
+  function payMethods() {
+    const sb = dc().sb, KN = { link: 'Link di pagamento', bank: 'Bonifico bancario', other: 'Altro (istruzioni)' };
+    let ed = null;
+    const form = m => `<fieldset><legend>${m.id ? 'Modifica metodo' : 'Nuovo metodo'}</legend>
+      <label>Tipo<select data-f="kind">${Object.entries(KN).map(([k, l]) => `<option value="${k}" ${m.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Nome che vede il cliente<input data-f="label" maxlength="80" value="${esc(m.label || '')}" placeholder="es. Carta (Stripe), Whop, PayPal, Bonifico, Contanti in studio"></label>
+      <label data-k="link">Link (https://…)<input data-f="url" maxlength="500" value="${esc(m.url || '')}" placeholder="https://whop.com/… , https://buy.stripe.com/… , https://paypal.me/…"></label>
+      <label data-k="bank">Intestatario<input data-f="holder" maxlength="120" value="${esc(m.holder || '')}"></label>
+      <label data-k="bank">IBAN<input data-f="iban" maxlength="40" value="${esc(m.iban || '')}" placeholder="IT00 X000 0000 0000 0000 0000 000"></label>
+      <label data-k="bank">Banca (facoltativo)<input data-f="bank" maxlength="120" value="${esc(m.bank || '')}"></label>
+      <label><span data-n>${m.kind === 'bank' ? 'Causale (vuota = nome dello spazio e del cliente)' : m.kind === 'other' ? 'Istruzioni per il cliente' : 'Nota (facoltativa)'}</span><textarea data-f="notes" rows="2" maxlength="600">${esc(m.notes || '')}</textarea></label>
+      <label class="ck"><input type="checkbox" data-f="active" ${m.active !== false ? 'checked' : ''}> Attivo (lo vedono i clienti)</label>
+      <div class="caA" style="margin:4px 0 0"><button class="btn" data-pm="save">Salva</button>${m.id ? '<button class="btn ghost" data-pm="del">Elimina</button>' : ''}<button class="btn ghost" data-pm="cancel">Annulla</button></div></fieldset>`;
+    const body = () => `<b>I tuoi metodi di pagamento</b><p class="note" style="margin:0">Li vedono i clienti quando devono pagare uno spazio riservato. Aggiungi quelli che usi: link di qualsiasi servizio (Stripe, Whop, PayPal, Satispay, SumUp…), bonifico, contanti o altro. Il pagamento arriva a te; nell'app confermi tu l'accesso.</p>
+      ${(pms || []).map(m => `<div class="rq"><span class="who"><b>${esc(m.label)}</b>${m.active ? '' : ' (disattivato)'}<small>${KN[m.kind]}${m.kind === 'bank' && m.iban ? ' · ' + esc(m.iban) : m.url ? ' · ' + esc(m.url) : ''}</small></span><button class="btn ghost" data-pm="ed:${m.id}">Modifica</button></div>`).join('') || '<span class="note">Nessun metodo ancora.</span>'}
+      ${ed ? form(ed) : '<button class="btn ghost" data-pm="new" style="justify-self:start">+ Aggiungi metodo</button>'}
+      <div class="caA"><button class="btn ghost" data-x="no">Chiudi</button></div>`;
+    const sync = o => { const k = o.querySelector('[data-f="kind"]'); if (!k) return; o.querySelectorAll('[data-k]').forEach(x => x.hidden = x.dataset.k !== k.value);
+      o.querySelector('[data-n]').textContent = k.value === 'bank' ? 'Causale (vuota = nome dello spazio e del cliente)' : k.value === 'other' ? 'Istruzioni per il cliente' : 'Nota (facoltativa)'; };
+    const redraw = o => { o.querySelector('.bx').innerHTML = body(); sync(o); };
+    const o = modal(body(), async (e, o) => {
+      const a = e.target.dataset && e.target.dataset.pm; if (!a) return;
+      if (a === 'new') { ed = { kind: 'link', active: true }; return redraw(o); } if (a === 'cancel') { ed = null; return redraw(o); }
+      if (a.startsWith('ed:')) { ed = Object.assign({}, pms.find(m => m.id === +a.slice(3))); return redraw(o); }
+      let r;
+      if (a === 'del') { if (!confirm('Eliminare questo metodo di pagamento?')) return; r = await sb.from('pay_methods').delete().eq('id', ed.id); }
+      if (a === 'save') { const v = f => o.querySelector(`[data-f="${f}"]`);
+        const row = { kind: v('kind').value, label: v('label').value.trim(), url: v('url').value.trim(), holder: v('holder').value.trim(), iban: v('iban').value.replace(/\s+/g, ' ').trim().toUpperCase(), bank: v('bank').value.trim(), notes: v('notes').value.trim(), active: v('active').checked };
+        if (row.kind !== 'link') row.url = ''; if (row.kind !== 'bank') { row.holder = ''; row.iban = ''; row.bank = ''; }
+        if (!row.label) return toast('Dai un nome al metodo'); if (row.kind === 'link' && !/^https:\/\/\S+$/i.test(row.url)) return toast('Il link deve iniziare con https://');
+        if (row.kind === 'bank' && row.iban.replace(/\s/g, '').length < 15) return toast('IBAN non valido'); if (row.kind === 'other' && !row.notes) return toast('Scrivi le istruzioni per il cliente');
+        r = ed.id ? await sb.from('pay_methods').update(row).eq('id', ed.id) : await sb.from('pay_methods').insert(Object.assign({ pro_id: me.id, sort: (pms || []).length }, row)); }
+      if (!r) return; if (r.error) return toast('Non salvato: ' + r.error.message);
+      ed = null; const pm = await sb.from('pay_methods').select('*').eq('pro_id', me.id).order('sort').order('id'); pms = pm.data || []; redraw(o); toast(a === 'del' ? 'Metodo eliminato' : 'Metodo salvato');
+    });
+    o.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.f === 'kind') sync(o); });
   }
 
   /* ---------------- coach: spazi, community libera, blocchi ---------------- */
@@ -319,8 +376,8 @@
           <label>Anteprima (cosa trova chi entra)<textarea data-f="teaser" rows="2" maxlength="1000" placeholder="es. Dirette settimanali, schede extra e Q&A con me.">${esc(s.teaser)}</textarea></label>
           <span class="note">Come si entra</span>
           ${[['pay', 'Pagando una somma'], ['request', 'Chiedendo a te: approvi tu chi entra'], ['none', 'Nessuna richiesta: l\'accesso lo dai solo tu']].map(([v, l]) => `<label class="ck"><input type="radio" name="un" value="${v}" ${s.unlock === v ? 'checked' : ''}> ${l}</label>`).join('')}
-          <div data-un="pay" ${s.unlock === 'pay' ? '' : 'hidden'} style="display:grid;gap:8px"><div class="row" style="grid-template-columns:110px 1fr"><label>Prezzo €<input data-f="price" type="number" min="0" step="0.01" value="${s.price == null ? '' : esc(s.price)}"></label><label>Link di pagamento<input data-f="pay_url" value="${esc(s.pay_url)}" maxlength="500" placeholder="https://buy.stripe.com/… o https://paypal.me/…"></label></div>
-            <span class="note">Il cliente paga dal tuo link (Stripe, PayPal…) e preme «Ho pagato»: ti arriva in Accessi e in chat, controlli e approvi. Senza link il cliente ti chiede come pagare.</span></div>
+          <div data-un="pay" ${s.unlock === 'pay' ? '' : 'hidden'} style="display:grid;gap:8px"><div class="row" style="grid-template-columns:110px 1fr"><label>Prezzo €<input data-f="price" type="number" min="0" step="0.01" value="${s.price == null ? '' : esc(s.price)}"></label><label>Link di pagamento solo per questo (facoltativo)<input data-f="pay_url" value="${esc(s.pay_url)}" maxlength="500" placeholder="https://… (Stripe, Whop, PayPal, Satispay, qualsiasi)"></label></div>
+            <span class="note">Il cliente vede questo link e ${pms && pms.filter(m => m.active).length ? 'i tuoi metodi di pagamento (' + pms.filter(m => m.active).map(m => esc(m.label)).join(', ') + ')' : 'i metodi che aggiungi in Pagamenti (bonifico, link, altro)'}, paga e preme «Ho pagato»: ti arriva in Accessi e in chat, controlli e approvi.</span></div>
           <div data-un="request" ${s.unlock === 'request' ? '' : 'hidden'}><label>Contatto o istruzioni per chi chiede<input data-f="contact" value="${esc(s.contact)}" maxlength="300" placeholder="es. Scrivimi perché vuoi entrare, oppure WhatsApp 333…"></label></div>
         </div>
         ${offers.length ? `<span class="note">Entra subito chi ha attivo uno di questi pacchetti</span>${ckList('of', offers.map(x => ({ id: x.id, name: x.name + (x.active ? '' : ' (nascosto)') })), s.offers || [])}` : '<span class="note">Quando crei dei pacchetti in Abbonamento potrai includere questo accesso in un pacchetto.</span>'}
@@ -347,7 +404,7 @@
         Object.assign(row, { lock_preview: (o.querySelector('input[name=lp]:checked') || {}).value === '1', unlock: un, price: pr === '' ? null : Math.round(+pr * 100) / 100, pay_url: pu, contact: v('contact').value.trim(), teaser: v('teaser').value.trim(), offers: ck('of').map(Number) });
         if (pr !== '' && !(isFinite(+pr) && +pr >= 0)) return toast('Prezzo non valido');
         if (pu && !/^https:\/\/\S+$/i.test(pu)) return toast('Il link di pagamento deve iniziare con https://');
-        if (row.lock_preview && un === 'pay' && row.price == null && !pu) return toast('Metti il prezzo o il link di pagamento');
+        if (row.lock_preview && un === 'pay' && row.price == null) return toast('Metti il prezzo');
       }
       if (!row.name) return toast(isComm && !row.parent_id ? 'Dai un nome alla community' : 'Dai un nome allo spazio');
       if (row.audience === 'groups' && !row.groups.length) return toast('Scegli almeno un gruppo');
