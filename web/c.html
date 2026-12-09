@@ -29,6 +29,11 @@ h2{font-size:clamp(24px,3.2vw,32px);margin:0 0 18px;letter-spacing:-.01em}
 .card{border:1px solid var(--line);border-radius:20px;padding:20px;background:#fff;display:flex;flex-direction:column;gap:8px}
 .card .pr{font-size:26px;font-weight:900;color:var(--c)}.card h3{margin:0;font-size:19px}.card p{margin:0;color:var(--mut);white-space:pre-wrap}
 .res{border-radius:20px;overflow:hidden;border:1px solid var(--line);background:var(--ice)}.res img{width:100%;aspect-ratio:4/3;object-fit:cover}.res p{margin:0;padding:14px 16px;font-weight:700}
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line)}.ba img{aspect-ratio:3/4!important}.ba span{position:relative}.ba em{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-style:normal;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px}
+.res .n{padding:14px 16px 0;font-size:22px;font-weight:900;color:var(--c);line-height:1.25}.res .n small{display:block;font-size:14px;color:var(--mut);font-weight:600;margin-top:4px}.res .who{color:var(--mut);font-weight:600;font-size:14px;padding:4px 16px 14px}.res .n+.who{padding-top:6px}
+.gsum{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 18px}.gsum .big{font-size:40px;font-weight:900;line-height:1}.st5{color:#f5a400;letter-spacing:2px;font-size:20px}.gsum small{color:var(--mut)}
+.grev{border:1px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:8px;background:#fff}.grev .h{display:flex;gap:10px;align-items:center}.grev .h img,.grev .h i{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--ice);flex:0 0 auto}
+.grev .h b{display:block}.grev .h small{color:var(--mut)}.grev p{margin:0;white-space:pre-wrap}.grev .rp{background:var(--ice);border-radius:12px;padding:10px 12px;font-size:15px}.gnote{color:var(--mut);font-size:14px;margin-top:14px}.gmore{margin-top:16px}
 .rev{background:var(--ice);border-radius:20px;padding:20px}.rev p{margin:0 0 10px;font-size:17px;white-space:pre-wrap}.rev b{color:var(--c)}
 form{display:grid;gap:12px;max-width:560px}
 input,textarea{font:inherit;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;min-height:50px;background:#fff}
@@ -56,6 +61,44 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
     const ig = L.ig ? (safeUrl(L.ig) || 'https://instagram.com/' + L.ig.replace(/^@/, '')) : '', wa = L.wa ? 'https://wa.me/' + L.wa.replace(/[^\d]/g, '') : '', tt = L.tt ? (safeUrl(L.tt) || 'https://tiktok.com/@' + L.tt.replace(/^@/, '')) : '';
     return [[ig, 'Instagram'], [wa, 'WhatsApp'], [L.email ? 'mailto:' + L.email : '', 'Email'], [safeUrl(L.site || ''), 'Sito'], [safeUrl(L.yt || ''), 'YouTube'], [tt, 'TikTok']].filter(x => x[0]);
   }
+  // risultati collegati ai dati dell'app (solo quelli approvati dal cliente; i numeri sono sempre gli ultimi)
+  const num = v => Number(v).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v));
+  function autoResults() {
+    rpc('showcase_results_get', { p_slug: slug }).then(L => {
+      if (!Array.isArray(L) || !L.length) return;
+      const html = L.map(r => { const n = r.n || {}, big = [], sm = [];
+        if (n.weight) { big.push(`${sgn(n.weight.to - n.weight.from)} kg`); sm.push(`peso da ${num(n.weight.from)} a ${num(n.weight.to)} kg`); }
+        if (n.fat) { big.push(`${sgn(n.fat.to - n.fat.from)} punti di grasso`); sm.push(`grasso da ${num(n.fat.from)}% a ${num(n.fat.to)}%`); }
+        if (n.muscle) { big.push(`${sgn(n.muscle.to - n.muscle.from)} kg di muscolo`); }
+        if (n.weeks) sm.push(`in ${n.weeks} ${n.weeks == 1 ? 'settimana' : 'settimane'}`);
+        const ph = r.before || r.after ? `<div class="ba">${r.before ? `<span><img src="${esc(safeUrl(r.before))}" alt="Prima" loading="lazy"><em>Prima</em></span>` : '<span></span>'}${r.after ? `<span><img src="${esc(safeUrl(r.after))}" alt="Dopo" loading="lazy"><em>Dopo</em></span>` : ''}</div>` : '';
+        return `<div class="res">${ph}${big.length ? `<div class="n">${esc(big.join(' · '))}<small>${esc(sm.join(', '))}</small></div>` : ''}${r.caption ? `<p>${esc(r.caption)}</p>` : ''}<div class="who">${esc(r.name || 'Cliente')} · misurato nell'app, pubblicato con il suo consenso</div></div>`; }).join('');
+      const g = document.getElementById('risG'); if (!g) return; g.insertAdjacentHTML('afterbegin', html); document.getElementById('ris').hidden = false;
+    }).catch(() => {});
+  }
+  // recensioni Google: si chiedono solo quando la sezione sta per comparire (ogni lettura dal vivo ha un costo)
+  function googleWhenVisible() {
+    const sen = document.getElementById('gSen'); if (!sen) return; let done = false;
+    const go = () => { if (done) return; done = true; io && io.disconnect(); google(); };
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) go(); }, { rootMargin: '700px 0px' }) : null;
+    io ? io.observe(sen) : go();
+  }
+  function google() {
+    fetch(`${SB}/functions/v1/greviews?s=${encodeURIComponent(slug)}`, { headers: { apikey: KEY, authorization: 'Bearer ' + KEY } }).then(r => r.ok ? r.json() : null).then(G => {
+      if (!G || G.src === 'none' || !(G.reviews || []).length && !G.total) return;
+      const st = n => '★★★★★'.slice(0, Math.round(n || 0)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n || 0));
+      const when = d => d ? new Date(d).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }) : '';
+      const all = G.reviews || [], first = all.slice(0, 6), url = safeUrl(G.url || '');
+      const card = r => { const au = safeUrl(r.author_url || ''), ph = safeUrl(r.photo || '');
+        return `<div class="grev"><div class="h">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" loading="lazy">` : '<i></i>'}<div>${au ? `<a href="${esc(au)}" target="_blank" rel="noopener"><b>${esc(r.author)}</b></a>` : `<b>${esc(r.author)}</b>`}<small><span class="st5" style="font-size:15px">${st(r.stars)}</span> ${esc(r.when || when(r.date))}</small></div></div>${r.body ? `<p>${esc(r.body)}</p>` : ''}${r.reply ? `<div class="rp"><b>Risposta del titolare</b><br>${esc(r.reply)}</div>` : ''}</div>`; };
+      document.getElementById('goo').innerHTML = `<div class="gsum">${G.rating ? `<span class="big">${num(G.rating)}</span><span><span class="st5">${st(G.rating)}</span><br><small>${G.total || all.length} recensioni su Google</small></span>` : ''}${url ? `<a class="b p" href="${esc(url)}" target="_blank" rel="noopener" style="margin-left:auto">Leggile su Google</a>` : ''}</div>
+        <div class="grid" id="gGrid">${first.map(card).join('')}</div>${all.length > first.length ? '<button class="b p gmore" type="button" id="gMore">Mostra altre recensioni</button>' : ''}
+        <div class="gnote">Recensioni pubblicate su Google${G.src === 'places' ? ', le più pertinenti secondo Google' : ', dalla più recente'}. Google non verifica le recensioni.</div><div style="height:28px"></div>`;
+      const m = document.getElementById('gMore'); if (m) m.onclick = () => { document.getElementById('gGrid').innerHTML = all.map(card).join(''); m.remove(); };
+      document.getElementById('rec').hidden = false;
+    }).catch(() => {});
+  }
   rpc('showcase_get', { p_slug: slug }).then(V => {
     if (!V) { app.innerHTML = '<div class="st"><div><h1>Pagina non trovata</h1><p>Il link potrebbe essere sbagliato o la vetrina non è più pubblicata.</p></div></div>'; return; }
     const D = V.data || {}, name = V.name || '', color = /^#[0-9a-f]{6}$/i.test(D.color || '') ? D.color : '#0b5cff';
@@ -72,12 +115,13 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
       ${D.bio ? `<section><h2>Chi sono</h2><div class="txt">${esc(D.bio)}</div></section>` : ''}
       ${D.method ? `<section><h2>Come lavoriamo</h2><div class="txt">${esc(D.method)}</div></section>` : ''}
       ${svc.length ? `<section><h2>Percorsi</h2><div class="grid">${svc.map(s => `<div class="card"><h3>${esc(s.n)}</h3>${s.price ? `<div class="pr">${esc(s.price)}</div>` : ''}${s.d ? `<p>${esc(s.d)}</p>` : ''}<a class="b p" href="${esc(primary)}" style="margin-top:auto">Voglio questo</a></div>`).join('')}</div></section>` : ''}
-      ${res.length ? `<section><h2>Risultati</h2><div class="grid">${res.map(r => `<div class="res">${r.img ? `<img src="${esc(safeUrl(r.img))}" alt="" loading="lazy">` : ''}${r.t ? `<p>${esc(r.t)}</p>` : ''}</div>`).join('')}</div></section>` : ''}
-      ${rev.length ? `<section><h2>Cosa dicono</h2><div class="grid">${rev.map(r => `<div class="rev"><p>“${esc(r.t)}”</p><b>${esc(r.n || '')}</b></div>`).join('')}</div></section>` : ''}
+      <section id="ris" ${res.length ? '' : 'hidden'}><h2>Risultati</h2><div class="grid" id="risG">${res.map(r => `<div class="res">${r.img ? `<img src="${esc(safeUrl(r.img))}" alt="" loading="lazy">` : ''}${r.t ? `<p>${esc(r.t)}</p>` : ''}</div>`).join('')}</div></section>
+      <div id="gSen" style="height:1px"></div><section id="rec" ${rev.length ? '' : 'hidden'}><h2>Cosa dicono</h2><div id="goo"></div><div class="grid">${rev.map(r => `<div class="rev"><p>“${esc(r.t)}”</p><b>${esc(r.n || '')}</b></div>`).join('')}</div></section>
       ${lead || L.length ? `<section id="contatti"><h2>Contatti</h2>${lead ? `<form id="lf"><input name="n" placeholder="Nome e cognome" required minlength="2" maxlength="80" autocomplete="name"><input name="c" placeholder="Email o telefono" required minlength="5" maxlength="120" autocomplete="email"><textarea name="m" placeholder="Obiettivo, domande, quando ti trovo… (non scrivere qui dati sulla salute: li raccoglie il coach dopo)" maxlength="1000"></textarea><button class="b p" type="submit">Richiedi informazioni</button><small style="color:var(--mut)">Nome, contatto e messaggio vanno solo a ${esc(name || 'il coach')}, che li usa solo per risponderti. Dettagli e diritti nell'<a href="/privacy.html#vetrina" target="_blank" rel="noopener">informativa privacy</a>.</small></form>` : ''}
         ${L.length ? `<div class="soc" style="margin-top:20px">${L.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join('')}</div>` : ''}</section>` : ''}
       </main><footer>${esc(name)} · pagina creata con l'app salute · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></footer>
       <div class="bar"><a class="b p" href="${esc(primary)}">${esc(D.cta || 'Inizia il percorso')}</a></div>`;
+    autoResults(); googleWhenVisible();
     const f = document.getElementById('lf');
     if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Invio…';
       const ok = await rpc('showcase_lead', { p_slug: slug, p_name: f.n.value, p_contact: f.c.value, p_msg: f.m.value }).catch(() => null);
