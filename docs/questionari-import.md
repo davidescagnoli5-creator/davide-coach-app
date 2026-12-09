@@ -64,3 +64,16 @@ All'importazione gli `id` vengono rigenerati, le condizioni vengono rimappate e 
 2. Convertirla nello schema sopra (le logiche «mostra se…» diventano `cond`).
 3. Importare da **Questionari → Importa da JSON**, verificare il conteggio domande/condizioni, aprire il questionario in **Modifica** per controllare le regole in linguaggio semplice.
 4. Assegnare a un profilo di prova e compilare come cliente per la verifica finale prima dell'invio ai clienti reali.
+
+## Campi nuovi (dicembre 2026, web/forms2.js)
+
+Tipi in più per `t`: `rating` (scala numerica, `min`, `max`, `lmin`, `lmax`, `disp` = `num` | `bar` | `slider`, `step`, `unit`), `stars` (`max` 5 o 10), `emoji`, `imgchoice` (`opts` + `imgs` con un link per opzione, `many` per più risposte), `alloc` (torta: il cliente ripartisce il 100% tra le `opts`), `rank` (classifica delle `opts`), `matrix` (righe = `opts`, colonne = `cols`), `time`, `file` (`accept` = `img` | `video` | `any`), `sign` (firma), `info` (solo testo e media, senza risposta).
+
+Campi facoltativi per ogni domanda:
+- `help`: spiegazione sotto la domanda.
+- `media`: link a foto o video (Drive, YouTube, immagini). Anche i link scritti nel testo della domanda vengono mostrati come anteprima e aperti dentro l'app.
+- `attach: true`: il cliente può allegare foto o file alla risposta (salvati in `answers["<id>:f"]`).
+- `conds`: più condizioni, con `logic` = `all` (tutte) o `any` (basta una). `cond` resta valido per una sola condizione. Operatore nuovo `filled` = "ha risposto qualcosa".
+- `per: {"src": <indice>, "ex": ["voce esclusa"]}`: la domanda si ripete per ogni voce scelta nella domanda indicata; la risposta diventa `{voce: valore}`.
+
+Le scelte singole fatte di numeri consecutivi (es. 1…10) vengono mostrate in automatico come scala che si riempie.
