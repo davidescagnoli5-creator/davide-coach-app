@@ -5,6 +5,7 @@ import { generateText } from 'ai';
 import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
+import { assist, SAMPLE } from './_assist.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
@@ -18,6 +19,11 @@ export default async function handler(req, res) {
   if (req.method === 'GET' && /[?&]ping=chat/.test(req.url || '')) { // prova della chat del Coach AI con una domanda fissa
     const t0 = Date.now();
     try { const r = await gemini({ system: VOICE, parts: [{ text: 'Posso prendere la creatina la sera?' }], maxTokens: 1200 }); return res.json({ ok: true, ms: Date.now() - t0, model: r.model, finish: r.finish, usage: r.usage, text: r.text }); }
+    catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
+  if (req.method === 'GET' && /[?&]ping=assist/.test(req.url || '')) { // prova dell'assistente del professionista su una schermata finta
+    const t0 = Date.now();
+    try { const r = await assist(SAMPLE, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
@@ -39,6 +45,12 @@ export default async function handler(req, res) {
       const j = JSON.parse(String(r.text).replace(/^```json|```$/g, '').trim());
       return res.json(j);
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
+  }
+  if (b.mode === 'assist') { // assistente del professionista: icona AI in ogni sezione
+    const Ca = await coachAi(tokenOf(req), user);
+    if (!user || !Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
+    try { return res.json(await assist(b, Ca)); }
+    catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   let system, messages;
   // voce del coach: il suo profilo AI se l'ha compilato, altrimenti lo stile di base

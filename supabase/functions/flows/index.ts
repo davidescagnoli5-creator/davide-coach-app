@@ -3,6 +3,9 @@
 // POST { action: 'run' } con il token del coach: fa partire subito i passi in attesa dei suoi flussi (dopo un avvio manuale).
 // Nodo: { t: 'wait', days, hours } | { t: 'msg', text } | { t: 'form', form_id } | { t: 'task', text, due_days }
 //       | { t: 'tag', ctype } | { t: 'note', text } | { t: 'if', cond: {...}, yes: [...], no: [...] }
+//       | { t: 'voice', audio (base64), mime, dur } vocale registrato dal coach, inviato come messaggio vocale
+//       | { t: 'ai', prompt, fallback, mode: 'send'|'task' } messaggio scritto dall'AI sui dati del cliente (solo con il suo consenso AI)
+// Condizioni in più: { type: 'msg_contains', value, days } | { type: 'ai_decide', question, days }. Attesa: { at: 'HH:MM' } per partire a quell'ora (Roma).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
@@ -25,6 +28,44 @@ function next(steps: Node[], pos: any[]): any[] | null { // passo successivo, ri
   return null;
 }
 
+/* ---------- AI (Cloudflare Workers AI): chiavi in env CF_ACCOUNT_ID/CF_AI_TOKEN o in push_cfg cf_account_id/cf_ai_token ---------- */
+async function cfg(k: string) { const { data } = await db.from('push_cfg').select('v').eq('k', k).maybeSingle(); return String(data?.v || ''); }
+async function aiText(system: string, user: string, maxTokens = 500): Promise<string> {
+  const acc = Deno.env.get('CF_ACCOUNT_ID') || await cfg('cf_account_id'), tok = Deno.env.get('CF_AI_TOKEN') || await cfg('cf_ai_token');
+  if (!acc || !tok) throw new Error('AI non configurata');
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/v1/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(40000), headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: Deno.env.get('CF_MODEL') || '@cf/google/gemma-4-26b-a4b-it', max_tokens: maxTokens, temperature: 0.6, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+  const j = await r.json().catch(() => ({}));
+  const t = String(j?.choices?.[0]?.message?.content || '').trim(); if (!r.ok || !t) throw new Error('AI: ' + String(j?.errors?.[0]?.message || j?.error?.message || r.status).slice(0, 120)); return t;
+}
+// stesso criterio di ai_allowed: ultimi consensi 'ai' e 'health' del cliente
+async function aiConsent(cid: string) {
+  const { data } = await db.from('consents').select('kind,granted,created_at').eq('user_id', cid).in('kind', ['ai', 'health']).order('created_at', { ascending: false });
+  const last = (k: string) => (data || []).find((x: any) => x.kind === k)?.granted === true; return last('ai') && last('health');
+}
+async function coachVoice(pro: string) {
+  const { data } = await db.from('profiles').select('name,ai').eq('id', pro).maybeSingle(); const ai = data?.ai || {};
+  const parts = [['metodo', 'Metodo'], ['tono', 'Tono di voce'], ['sempre', 'Cosa fare sempre'], ['mai', 'Cosa non fare mai'], ['limiti', 'Limiti']].filter(([k]) => String(ai[k] || '').trim()).map(([k, l]) => `${l}: ${String(ai[k]).slice(0, 1500)}`);
+  return `Scrivi come ${data?.name || 'il coach'}, coach di nutrizione e allenamento, in italiano, al tu. ${parts.join('\n')}`;
+}
+async function clientFacts(cid: string, days: number) {
+  const since = new Date(Date.now() - days * DAY).toISOString();
+  const [{ data: m }, { count: wl }, { count: fd }, { data: p }] = await Promise.all([
+    db.from('messages').select('sender,body,transcript,created_at').eq('client_id', cid).gte('created_at', since).order('created_at', { ascending: false }).limit(20),
+    db.from('workout_logs').select('id', { count: 'exact', head: true }).eq('client_id', cid).gte('done_at', since),
+    db.from('food_diary').select('client_id', { count: 'exact', head: true }).eq('client_id', cid).gte('day', since.slice(0, 10)),
+    db.from('profiles').select('info').eq('id', cid).maybeSingle()]);
+  const chat = (m || []).reverse().map((x: any) => `${x.sender === cid ? 'CLIENTE' : 'COACH'}: ${String(x.body || x.transcript || '[vocale]').slice(0, 300)}`).join('\n');
+  return `Ultimi ${days} giorni: ${wl || 0} allenamenti fatti, ${fd || 0} giorni di diario. Obiettivo: ${String(p?.info?.obiettivo || '–').slice(0, 200)}.\nChat recente:\n${chat || '(nessun messaggio)'}`;
+}
+function nextAt(hhmm: string, from: number) { // prossima occorrenza di HH:MM ora di Roma dopo "from"
+  const [h, mi] = String(hhmm).split(':').map(Number); if (isNaN(h)) return from;
+  for (let d = 0; d < 3; d++) { const base = new Date(from + d * DAY); const ymd = base.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+    const off = (new Date(base.toLocaleString('en-US', { timeZone: 'Europe/Rome' })).getTime() - new Date(base.toLocaleString('en-US', { timeZone: 'UTC' })).getTime());
+    const t = Date.parse(`${ymd}T${String(h).padStart(2, '0')}:${String(mi || 0).padStart(2, '0')}:00Z`) - off; if (t > from) return t; }
+  return from;
+}
+
 async function name(id: string) { const { data } = await db.from('profiles').select('name').eq('id', id).maybeSingle(); return (data?.name || '').split(' ')[0] || ''; }
 async function cond(c: any, run: any): Promise<boolean> {
   const cid = run.client_id, since = new Date(Date.now() - (+c.days || 7) * DAY).toISOString();
@@ -34,6 +75,10 @@ async function cond(c: any, run: any): Promise<boolean> {
   if (c.type === 'form_done') { let q = db.from('form_assign').select('id', { count: 'exact', head: true }).eq('client_id', cid).eq('status', 'done').gte('done_at', since); if (c.form_id) q = q.eq('form_id', +c.form_id); const { count } = await q; return (count || 0) > 0; }
   if (c.type === 'ctype') { const { data } = await db.from('coach_clients').select('ctype').eq('client_id', cid).maybeSingle(); return (data?.ctype || '').toLowerCase() === String(c.value || '').toLowerCase(); }
   if (c.type === 'sub_active') { const { count } = await db.from('client_subs').select('id', { count: 'exact', head: true }).eq('client_id', cid).eq('status', 'active'); return (count || 0) > 0; }
+  if (c.type === 'msg_contains') { const { data } = await db.from('messages').select('body,transcript').eq('client_id', cid).eq('sender', cid).gte('created_at', since).limit(200);
+    const words = String(c.value || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean); return words.length > 0 && (data || []).some((m: any) => { const t = String(m.body || m.transcript || '').toLowerCase(); return words.some(w => t.includes(w)); }); }
+  if (c.type === 'ai_decide') { if (!String(c.question || '').trim() || !(await aiConsent(cid))) return false;
+    try { const a = await aiText('Sei l\'assistente di un coach. Leggi i dati del cliente e rispondi alla domanda del coach solo con SI o NO.', `${await clientFacts(cid, +c.days || 7)}\n\nDomanda: ${String(c.question).slice(0, 300)}\nRispondi solo SI o NO.`, 5); return /^\s*s[iì]/i.test(a); } catch (_) { return false; } }
   if (c.type === 'has_plan') { const { count } = await db.from('meal_plans').select('client_id', { count: 'exact', head: true }).eq('client_id', cid); return (count || 0) > 0; }
   return false;
 }
@@ -46,6 +91,23 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
   if (n.t === 'task') { const r = await db.from('client_tasks').insert({ pro_id: pro, client_id: cid, title: (await fill(n.text)).slice(0, 200) || 'Azione da automazione', due: n.due_days != null && n.due_days !== '' ? isoD(Date.now() + +n.due_days * DAY) : null }); return r.error ? 'errore: ' + r.error.message : 'azione creata per il coach'; }
   if (n.t === 'note') { const r = await db.from('client_events').insert({ pro_id: pro, client_id: cid, kind: 'Automazione', title: (await fill(n.text)).slice(0, 200) || f.name }); return r.error ? 'errore: ' + r.error.message : 'nota aggiunta'; }
   if (n.t === 'tag') { const r = await db.from('coach_clients').upsert({ client_id: cid, pro_id: pro, ctype: String(n.ctype || '').slice(0, 60), updated_at: new Date().toISOString() }, { onConflict: 'client_id' }); return r.error ? 'errore: ' + r.error.message : 'tipologia: ' + (n.ctype || '–'); }
+  if (n.t === 'voice') {
+    if (!n.audio) return 'vocale mancante';
+    const bin = Uint8Array.from(atob(String(n.audio)), ch => ch.charCodeAt(0)); const mime = String(n.mime || 'audio/webm').split(';')[0]; const ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /mpeg|mp3/.test(mime) ? 'mp3' : 'webm';
+    const path = `${cid}/${pro}/flow-${f.id}-${Date.now()}.${ext}`;
+    const up = await db.storage.from('voice').upload(path, bin, { contentType: mime, upsert: false }); if (up.error) return 'errore vocale: ' + up.error.message;
+    const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, kind: 'audio', audio_path: path, duration: +n.dur || null, body: '' });
+    return r.error ? 'errore: ' + r.error.message : 'vocale inviato';
+  }
+  if (n.t === 'ai') {
+    let body = '', how = 'testo di riserva';
+    if (await aiConsent(cid)) { try { body = await aiText(await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${String(n.prompt || '').slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { how = 'AI non disponibile, testo di riserva'; } }
+    else how = 'senza consenso AI del cliente: testo di riserva';
+    if (!body) body = (await fill(n.fallback || '')).trim();
+    if (!body) return 'messaggio AI non inviato (' + how + ' vuoto)';
+    if (n.mode === 'task') { const r = await db.from('client_tasks').insert({ pro_id: pro, client_id: cid, title: ('Rivedi e invia: ' + body).slice(0, 200), note: body.slice(0, 4000), due: isoD(Date.now()) }); return r.error ? 'errore: ' + r.error.message : 'bozza per il coach (' + how + ')'; }
+    const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body: body.slice(0, 4000) }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato (' + how + ')';
+  }
   return 'passo sconosciuto';
 }
 
@@ -58,7 +120,7 @@ async function advance(run: any, f: Flow) {
     if (n.t === 'wait') {
       const ms = ((+n.days || 0) * DAY) + ((+n.hours || 0) * 3600e3);
       // l'attesa sposta il cliente al passo dopo e lo "sveglia" più tardi
-      wake = Date.now() + Math.max(ms, 60e3); log.push({ at: new Date().toISOString(), p: pos, r: `attesa ${n.days || 0} g ${n.hours || 0} h` }); pos = next(f.steps, pos); break;
+      wake = Date.now() + Math.max(ms, 60e3); if (n.at) wake = nextAt(n.at, ms ? wake : Date.now()); log.push({ at: new Date().toISOString(), p: pos, r: `attesa ${n.days || 0} g ${n.hours || 0} h` }); pos = next(f.steps, pos); break;
     }
     if (n.t === 'if') { const ok = await cond(n.cond || {}, run); log.push({ at: new Date().toISOString(), p: pos, r: ok ? 'condizione: sì' : 'condizione: no' });
       const br = ok ? 'yes' : 'no'; pos = (n[br] || []).length ? [...pos, br, 0] : next(f.steps, pos); continue; }
