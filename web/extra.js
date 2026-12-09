@@ -217,11 +217,11 @@
     o.querySelector('#xGen').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
       try { const img = await resizeImg(f, 1024); await gen3D(img, t => s3(t)); s3('Avatar 3D pronto: lo trovi in Oggi, ruotabile con il dito.', 'ok'); }
-      catch (x) { s3(`Generazione non riuscita: ${x.message || x}. In alternativa crealo a mano su huggingface.co/spaces/${SPACE} e carica qui il file .glb.`, 'err'); }
+      catch (x) { s3(`Generazione non riuscita: ${window.ERRIT ? ERRIT(x) : (x.message || x)}. In alternativa crealo a mano su huggingface.co/spaces/${SPACE} e carica qui il file .glb.`, 'err'); }
     };
     o.querySelector('#xGlb').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-      try { s3('Carico il modello…'); const w = await saveGLB(await f.arrayBuffer()); s3('Avatar 3D salvato. ' + (w || 'Lo trovi in Oggi.'), 'ok'); } catch (x) { s3('Non salvato: ' + (x.message || x), 'err'); }
+      try { s3('Carico il modello…'); const w = await saveGLB(await f.arrayBuffer()); s3('Avatar 3D salvato. ' + (w || 'Lo trovi in Oggi.'), 'ok'); } catch (x) { s3('Non salvato: ' + (window.ERRIT ? ERRIT(x) : (x.message || x)), 'err'); }
     };
     o.querySelector('#xSv').onclick = async () => {
       o.querySelectorAll('[data-pf]').forEach(x => { const v = x.value.trim(); if (v) info[x.dataset.pf] = x.type === 'number' ? +v.replace(',', '.') : v; else delete info[x.dataset.pf]; });

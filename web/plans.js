@@ -734,7 +734,7 @@
       if (t.dataset.upi != null && t.files && t.files[0]) { sync(); const it = P.items[+t.dataset.upi], fl = t.files[0]; if (fl.size > 8e6) return toast('Foto troppo grande (max 8 MB)');
         const { sb, me } = dc(), ext = (fl.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg', path = `${me.id}/supp/${Date.now()}.${ext}`;
         toast('Carico la foto…'); const up = await sb.storage.from('showcase').upload(path, fl, { contentType: fl.type || 'image/jpeg', upsert: false });
-        if (up.error) return toast('Foto non caricata: ' + up.error.message); it.img = sb.storage.from('showcase').getPublicUrl(path).data.publicUrl; draw(); return toast('Foto caricata'); }
+        if (up.error) return toast('Foto non caricata: ' + (window.ERRIT ? ERRIT(up.error) : up.error.message)); it.img = sb.storage.from('showcase').getPublicUrl(path).data.publicUrl; draw(); return toast('Foto caricata'); }
       if (t.id === 'spW' || t.id === 'spS') { sync(); draw(); }
     });
     bx.addEventListener('click', async e => {
