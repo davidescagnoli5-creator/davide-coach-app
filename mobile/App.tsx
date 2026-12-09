@@ -8,6 +8,7 @@ import { connect, read, source } from './health';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import Voicex from './modules/voicex';
 import { shareFile, shareText, readEvents, pushEvents, saveEvent, deleteEvent, eventColors, syncNow } from './native';
 
 // Notifiche push: token Expo (Expo Push API) su Android e iOS; su Android, se manca il progetto EAS,
@@ -21,7 +22,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 14;
+const NATIVE_BUILD = 15;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -61,6 +62,24 @@ function App() {
       ExpoSpeechRecognitionModule.start({ lang: lang || 'it-IT', interimResults: true, continuous: true, addsPunctuation: true });
     } catch (e: any) { stt({ ev: 'error', error: 'start', message: String(e?.message || e) }); }
   }, [stt]);
+
+  // Chat vocale dell'assistente (build 15): ascolto continuo anche in background, voce del telefono, interruzione.
+  const vx = useCallback((msg: object) => {
+    web.current?.injectJavaScript(`window.__nativeVoice&&window.__nativeVoice(${JSON.stringify(msg)});true;`);
+  }, []);
+  useEffect(() => {
+    if (!Voicex) return;
+    const sub = Voicex.addListener('onVoice', e => vx(e));
+    return () => sub.remove();
+  }, [vx]);
+  const vxStart = useCallback(async (name: string) => {
+    try {
+      const p = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!p.granted) { vx({ ev: 'error', message: 'Permesso microfono negato: consentilo nelle impostazioni dell\'app.' }); vx({ ev: 'stopped' }); return; }
+      await Notifications.requestPermissionsAsync().catch(() => null); // la notifica fissa mostra lo stato e il tasto Stop
+      await Voicex!.start(name || 'Assistente');
+    } catch (e: any) { vx({ ev: 'error', message: String(e?.message || e) }); vx({ ev: 'stopped' }); }
+  }, [vx]);
 
   // Push: il token (Expo, o FCM su Android senza progetto EAS) va alla pagina, che lo salva in push_subs;
   // un tocco sulla notifica apre la sezione giusta (data.url).
@@ -120,10 +139,15 @@ function App() {
     if (m?.t === 'stt-start') sttStart(m.lang);
     if (m?.t === 'stt-stop') { try { ExpoSpeechRecognitionModule.stop(); } catch {} }
     if (m?.t === 'stt-abort') { try { ExpoSpeechRecognitionModule.abort(); } catch {} }
+    if (m?.t === 'vx-start' && Voicex) vxStart(m.name);
+    if (m?.t === 'vx-say' && Voicex) Voicex.say(String(m.text || ''));
+    if (m?.t === 'vx-hush' && Voicex) Voicex.hush();
+    if (m?.t === 'vx-stop' && Voicex) Voicex.stop();
+    if (m?.t === 'vx-status' && Voicex) Voicex.status(String(m.text || ''));
     if (m?.t === 'push-on') pushOn();
     if (m?.t === 'push-off') { Notifications.setBadgeCountAsync(0).catch(() => {}); }
     if (m?.t === 'badge') { Notifications.setBadgeCountAsync(Number(m.n) || 0).catch(() => {}); if (!m.n) Notifications.dismissAllNotificationsAsync().catch(() => {}); }
-  }, [sync, sttStart, pushOn, bridge]);
+  }, [sync, sttStart, pushOn, bridge, vxStart]);
 
   // Tasto indietro di Android: torna indietro dentro l'app (finestre, schede, sezioni). Non chiude mai l'app.
   useEffect(() => {
@@ -148,7 +172,7 @@ function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
