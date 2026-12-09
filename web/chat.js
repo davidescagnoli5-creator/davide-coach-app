@@ -99,7 +99,7 @@ st.textContent = `
 .pl-sum.bad{background:#fdecea;color:#8a1c1c}
 @media(max-width:640px){.pl-g{grid-template-columns:1fr 1fr}.pl-m{grid-template-columns:1fr 1fr 1fr}.pl-m .pl-x{grid-column:3}}
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
-@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - env(safe-area-inset-bottom));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
+@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
 `;
 document.head.appendChild(st);
 

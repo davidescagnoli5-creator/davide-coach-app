@@ -21,7 +21,7 @@
   const css = document.createElement('style'); css.textContent = `
 .pshO{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
 @media(min-width:760px){.pshO{align-items:center}.pshO .bx{border-radius:18px!important}}
-.pshO .bx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.pshO .bx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + var(--sab));display:grid;gap:12px}
 .pshO p{margin:0;color:var(--mut);font-size:14px}.pshO .btn{width:100%}.pshO .ghost{background:var(--ice);color:var(--ink)}
 .pshO .pshM{color:var(--ink);background:var(--ice);border-radius:10px;padding:8px 10px}
 .pshSw{display:flex;gap:10px;align-items:center;font-weight:600;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
