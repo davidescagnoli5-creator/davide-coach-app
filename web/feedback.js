@@ -1,7 +1,11 @@
 /* Idee e segnalazioni (sezione #idee, per clienti e coach): Proposte, Implementazioni (nuove funzioni), Correzioni e bug.
    Ogni segnalazione può avere testo, foto, video con audio, note vocali registrate e file audio, e dentro ha una conversazione
    tra chi l'ha aperta e l'amministratore (push_cfg.admin_id). Notifiche push: nuova segnalazione e messaggi dell'utente → amministratore;
-   stato, risposta e messaggi dell'amministratore → autore. Tabelle feedback, feedback_msgs; allegati nel bucket privato "feedback". */
+   stato, risposta e messaggi dell'amministratore → autore. Tabelle feedback, feedback_msgs; allegati nel bucket privato "feedback".
+   Bacheca pubblica (supabase/feedback_board.sql): tutti vedono in tempo reale feedback_pub (titolo, testo, categoria, area, lato
+   cliente/professionista, stato, voti, commenti; nome solo se l'autore non ha scelto l'anonimato), votano +1/-1 (feedback_votes),
+   commentano (feedback_comments → copia feedback_pub_comments). Classifica totale e per categoria/area/lato: in pagina e con
+   window.FEEDBACK.ranking({kind, area, side, open, limit}) → rpc feedback_ranking, pensata anche per l'assistente AI. */
 (() => {
   const $ = id => document.getElementById(id);
   const box = $('fbBox'); if (!box) return;
@@ -14,7 +18,20 @@
   const STL = Object.fromEntries(ST);
   const MAXF = 50 * 1024 * 1024, MAXN = 6;
   const fmt = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const AREAS = [['allenamento', 'Allenamento'], ['nutrizione', 'Nutrizione e diario'], ['integrazione', 'Integrazione'], ['chat', 'Chat e messaggi'],
+    ['community', 'Community e bacheca'], ['mappa', 'Mappa strategica'], ['notifiche', 'Notifiche'], ['wearable', 'Wearable e bilance'], ['agenda', 'Agenda e calendario'],
+    ['progressi', 'Progressi e statistiche'], ['questionari', 'Questionari e check-in'], ['coachai', 'Coach AI'], ['clienti', 'Gestione clienti (coach)'],
+    ['abbonamenti', 'Abbonamenti e pagamenti'], ['account', 'Account e privacy'], ['grafica', 'Grafica e facilità d\'uso'], ['velocita', 'Velocità e stabilità'],
+    ['app', 'App sul telefono'], ['altro', 'Altro']];
+  const AL = Object.fromEntries(AREAS);
+  const PAGE2AREA = { allenamento: 'allenamento', esecuzioni: 'allenamento', nutrizione: 'nutrizione', piani: 'nutrizione', integrazione: 'integrazione', messaggi: 'chat',
+    community: 'community', bacheca: 'community', mappa: 'mappa', notifiche: 'notifiche', segnali: 'notifiche', dispositivi: 'wearable', agenda: 'agenda', progressi: 'progressi',
+    anamnesi: 'questionari', checkin: 'questionari', coach: 'coachai', clienti: 'clienti', archivio: 'clienti', abbonamento: 'abbonamenti', collaboratori: 'clienti' };
   let tab = localStorage.getItem('fbTab') || 'all', rows = [], msgs = {}, admin = false, err = '', msgErr = false, stF = 'open', lastPage = '', urls = {};
+  let mode = localStorage.getItem('fbMode') || 'board', sort = localStorage.getItem('fbSort') || 'top', side = localStorage.getItem('fbSide') || '', area = 'all', q = '';
+  let pub = [], myVotes = {}, myComs = new Set(), boardErr = '', chan = null, live = null;
+  const mySide = () => ((dc().prof || {}).role === 'pro' ? 'pro' : 'client');
+  const SIDEL = { client: 'Cliente', pro: 'Professionista' };
   const seen = id => +(localStorage.getItem('fbSeen:' + ((dc().me || {}).id) + ':' + id) || 0);
   const unread = x => (msgs[x.id] || []).filter(m => m.sender !== (dc().me || {}).id && Date.parse(m.created_at) > seen(x.id)).length;
 
@@ -32,7 +49,48 @@
     const m = await sb.from('feedback_msgs').select('*').order('created_at').limit(5000); msgErr = !!m.error;
     (m.data || []).forEach(x => (msgs[x.feedback_id] = msgs[x.feedback_id] || []).push(x));
     await sign(rows.flatMap(x => (x.files || []).map(f => f.path)).concat((m.data || []).flatMap(x => (x.files || []).map(f => f.path))));
+    await loadBoard();
   }
+  async function loadBoard() {
+    const { sb, me } = dc(); if (!me || !sb) return;
+    const [p, v, c] = await Promise.all([sb.from('feedback_pub').select('*').limit(3000), sb.from('feedback_votes').select('feedback_id,v').eq('user_id', me.id).limit(5000), sb.from('feedback_comments').select('id').limit(5000)]);
+    boardErr = p.error ? p.error.message : ''; pub = p.data || [];
+    myVotes = {}; (v.data || []).forEach(x => myVotes[x.feedback_id] = x.v); myComs = new Set((c.data || []).map(x => x.id));
+    if (!chan && !p.error) {
+      chan = sb.channel('fb-board-' + me.id)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'feedback_pub' }, ({ eventType, new: n, old: o }) => {
+          if (eventType === 'DELETE') pub = pub.filter(x => x.id !== (o || {}).id);
+          else { const i = pub.findIndex(x => x.id === n.id); if (i < 0) pub.push(n); else pub[i] = n; }
+          refresh();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'feedback_pub_comments' }, ({ eventType, new: n, old: o }) => { if (live && live.onCom) live.onCom(eventType, n, o); })
+        .subscribe();
+    }
+  }
+  // ridisegna solo l'elenco (non tocca la ricerca mentre scrivi) e l'eventuale scheda aperta
+  function refresh() { if (location.hash === '#idee' && mode === 'board' && box.querySelector('.fbL')) drawList(); if (live && live.paint) live.paint(); if (simHook) simHook(); }
+  let simHook = null;
+
+  /* ---------- somiglianza testuale (nessun servizio esterno: istantanea e gratuita) ---------- */
+  const STOP = new Set(('il lo la i gli le un uno una di da in con su per tra fra e ed o ma che non si mi ti ci vi è sono essere avere ho hai ha hanno del della dei delle dello degli al alla ai alle allo agli dal dalla dai nel nella nei nelle sul sulla sui come più poi anche se quando dove questo questa questi quello quella mio mia miei tuo tua suo sua loro vorrei voglio vorremmo poter potere possibile possibilità fare fatto app sezione funzione funzioni cosa cose molto ogni tutto tutti tutte qualcosa sempre già ancora ora solo quindi perché cioè essere stato stata può possono deve devono avere bisogno nuova nuovo').split(' '));
+  const tok = t => [...new Set(String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.length > 6 ? w.slice(0, 6) : w.length > 4 ? w.slice(0, w.length - 1) : w))];
+  function similar(title, body, kind, ar) {
+    const A = tok(title + ' ' + body), At = tok(title); if (!A.length) return [];
+    return pub.map(x => { const B = tok(x.title + ' ' + (x.body || '')), Bt = tok(x.title); const com = A.filter(w => B.includes(w)).length; if (!com) return null;
+      let sc = com / Math.sqrt(A.length * B.length) + 0.25 * At.filter(w => Bt.includes(w)).length / Math.max(1, Math.min(At.length, Bt.length));
+      if (kind && x.kind === kind) sc += 0.05; if (ar && x.area === ar) sc += 0.08; return { x, sc }; })
+      .filter(r => r && r.sc >= 0.3).sort((a, b) => b.sc - a.sc).slice(0, 5);
+  }
+
+  /* ---------- voti ---------- */
+  async function vote(id, v) {
+    const { sb, me } = dc(), cur = myVotes[id] || 0, nv = cur === v ? 0 : v, p = pub.find(x => x.id === id);
+    const apply = (from, to) => { if (!p) return; if (from === 1) p.up--; if (from === -1) p.down--; if (to === 1) p.up++; if (to === -1) p.down++; p.score = p.up - p.down; };
+    apply(cur, nv); if (nv) myVotes[id] = nv; else delete myVotes[id]; refresh();
+    const r = nv ? await sb.from('feedback_votes').upsert({ feedback_id: id, user_id: me.id, v: nv }, { onConflict: 'feedback_id,user_id' }) : await sb.from('feedback_votes').delete().eq('feedback_id', id).eq('user_id', me.id);
+    if (r.error) { apply(nv, cur); if (cur) myVotes[id] = cur; else delete myVotes[id]; refresh(); toast('Voto non salvato: ' + r.error.message); }
+  }
+  const voter = x => { const m = myVotes[x.id] || 0; return `<div class="fbV" data-noic><button type="button" data-vote="1" data-id="${x.id}" class="${m === 1 ? 'on' : ''}" aria-label="Voto positivo" title="Mi serve (${x.up})">▲</button><b title="${x.up} positivi, ${x.down} negativi">${x.score}</b><button type="button" data-vote="-1" data-id="${x.id}" class="${m === -1 ? 'on dn' : ''}" aria-label="Voto negativo" title="Non mi serve (${x.down})">▼</button></div>`; };
 
   /* ---------- allegati ---------- */
   const media = L => (L || []).length ? `<div class="fbF">${L.map(f => { const u = urls[f.path]; if (!u) return `<span class="fbX">${esc(f.name || 'allegato')}</span>`; const t = f.type || '';
@@ -82,16 +140,56 @@
   }
 
   /* ---------- elenco ---------- */
+  const rankSort = (a, b) => b.score - a.score || b.up - a.up || b.comments - a.comments || Date.parse(a.created_at) - Date.parse(b.created_at);
+  function boardRows() {
+    const qt = tok(q);
+    const base = pub.filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area));
+    const bySide = base.filter(x => side === 'all' || x.side === side);
+    const L = bySide.filter(x => !qt.length || (B => qt.every(w => B.some(b => b.startsWith(w) || w.startsWith(b))))(tok(x.title + ' ' + (x.body || '') + ' ' + (AL[x.area] || ''))));
+    const ranked = bySide.slice().sort(rankSort); const pos = new Map(ranked.map((x, i) => [x.id, i + 1]));
+    L.sort(sort === 'top' ? rankSort : (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    return { base, L, pos };
+  }
+  function drawBoard() {
+    if (!side) side = mySide();
+    const sideCnt = k => pub.filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area) && (k === 'all' || x.side === k)).length;
+    const kCnt = k => pub.filter(x => (k === 'all' || x.kind === k) && (side === 'all' || x.side === side)).length;
+    const aCnt = a => pub.filter(x => (tab === 'all' || x.kind === tab) && (side === 'all' || x.side === side) && (x.area || 'altro') === a).length;
+    return `<div class="fbK">${[['all', 'Tutte']].concat(K).map(k => `<button type="button" data-k="${k[0]}" class="${tab === k[0] ? 'on' : ''}">${k[1]}${kCnt(k[0]) ? ` <span>${kCnt(k[0])}</span>` : ''}</button>`).join('')}</div>
+      <div class="fbSd" role="tablist">${[['client', 'Richieste dei clienti'], ['pro', 'Richieste dei professionisti'], ['all', 'Tutte e due']].map(k => `<button type="button" data-side="${k[0]}" class="${side === k[0] ? 'on' : ''}">${k[1]} <span>${sideCnt(k[0])}</span>${k[0] === mySide() ? ' <em>il tuo lato</em>' : ''}</button>`).join('')}</div>
+      <div class="fbBar"><select id="fbArea" style="width:auto;max-width:100%"><option value="all">Tutte le aree</option>${AREAS.map(a => `<option value="${a[0]}" ${area === a[0] ? 'selected' : ''}>${a[1]}${aCnt(a[0]) ? ' (' + aCnt(a[0]) + ')' : ''}</option>`).join('')}</select>
+        <div class="fbSo" data-noic><button type="button" data-sort="top" class="${sort === 'top' ? 'on' : ''}">Classifica</button><button type="button" data-sort="new" class="${sort === 'new' ? 'on' : ''}">Più recenti</button></div>
+        <input id="fbQ" type="search" placeholder="Cerca tra le richieste" value="${esc(q)}" style="flex:1;min-width:160px"></div>
+      <p class="note fbHint">${sort === 'top' ? 'In testa le più votate: ▲ se ti serve, ▼ se non ti serve. Tocca una richiesta per leggere e commentare.' : 'Le ultime arrivate, aggiornate in tempo reale.'}</p>
+      <div class="fbL"></div>`;
+  }
+  function drawList() {
+    const el = box.querySelector('.fbL'); if (!el) return;
+    if (boardErr) { el.innerHTML = '<p class="note" style="color:#c62828">La bacheca pubblica si attiva con il prossimo aggiornamento del database.</p>'; return; }
+    const { L, pos } = boardRows(), me = dc().me, mine = new Set(rows.filter(r => r.user_id === me.id).map(r => r.id));
+    el.innerHTML = L.map(x => `<div class="fbC fbC2 st-${x.status}">${voter(x)}<button type="button" class="fbIn" data-pub="${x.id}">
+      <div class="fbH">${sort === 'top' && pos.get(x.id) ? `<span class="fbRk${pos.get(x.id) <= 3 ? ' top' : ''}">${pos.get(x.id)}°</span>` : ''}<span class="fbT k-${x.kind}">${KL[x.kind]}</span><span class="fbAr">${esc(AL[x.area] || 'Altro')}</span>${x.status !== 'new' ? `<span class="fbS">${STL[x.status] || x.status}</span>` : ''}</div>
+      <b class="fbTi">${esc(x.title)}</b>${x.body ? `<span class="fbB">${esc(x.body.length > 160 ? x.body.slice(0, 159) + '…' : x.body)}</span>` : ''}
+      <small class="fbM">${SIDEL[x.side]} · ${x.author ? esc(x.author) : 'Anonimo'}${mine.has(x.id) ? ' (tu)' : ''} · ${x.up} ▲ ${x.down} ▼ · ${x.comments} ${x.comments === 1 ? 'commento' : 'commenti'} · ${new Date(x.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</small></button></div>`).join('')
+      || `<p class="note">${q ? 'Nessuna richiesta trovata con queste parole.' : 'Ancora nessuna richiesta qui. Scrivi la prima.'}</p>`;
+  }
   function draw() {
     const { me } = dc();
     if (!me) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="sub">Entra con il tuo account per mandare proposte, richieste di nuove funzioni o segnalare un errore.</p>`; return; }
     if (err) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="note" style="color:#c62828">Sezione non ancora attiva: manca l'aggiornamento del database.</p>`; return; }
+    const top = `<div class="fbMo" data-noic><button type="button" data-mode="board" class="${mode === 'board' ? 'on' : ''}">Bacheca e classifica</button><button type="button" data-mode="mine" class="${mode === 'mine' ? 'on' : ''}">${admin ? 'Gestione' : 'Le mie richieste'}</button></div>`;
+    if (mode === 'board') {
+      box.innerHTML = `<h1>Idee e segnalazioni</h1>
+        <p class="sub">Tutte le richieste di clienti e professionisti, in tempo reale. Prima di scriverne una nuova cerca se c'è già: votarla conta più di un doppione. Puoi commentare e votare ▲ o ▼ ogni richiesta.</p>
+        ${top}<div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button></div>${drawBoard()}`;
+      drawList(); const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 }); return;
+    }
     const L = rows.filter(x => (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
     const cnt = k => rows.filter(x => (k === 'all' || x.kind === k) && (!admin || !['done', 'rejected'].includes(x.status))).length;
-    box.innerHTML = `<h1>Idee e segnalazioni</h1>
-      <p class="sub">${admin ? 'Tutte le segnalazioni di clienti e coach. Apri una segnalazione per rispondere, chiedere chiarimenti o cambiare lo stato: chi ha scritto riceve una notifica.' : 'Scrivi qui proposte, funzioni che vorresti o errori che trovi, anche con foto, video o un messaggio vocale. Arrivano subito a Davide, e dentro ogni segnalazione potete scrivervi.'}</p>
+    box.innerHTML = `<h1>Idee e segnalazioni</h1>${top}
+      <p class="sub">${admin ? 'Tutte le segnalazioni di clienti e coach. Apri una segnalazione per rispondere, chiedere chiarimenti o cambiare lo stato: chi ha scritto riceve una notifica.' : 'Le richieste che hai mandato tu. Qui vedi gli allegati e la conversazione privata con Davide: quella non la vede nessun altro.'}</p>
       <div class="fbK">${[['all', 'Tutte']].concat(K).map(k => `<button type="button" data-k="${k[0]}" class="${tab === k[0] ? 'on' : ''}">${k[1]}${cnt(k[0]) ? ` <span>${cnt(k[0])}</span>` : ''}</button>`).join('')}</div>
-      <div class="fbBar"><button type="button" class="btn" data-new>+ ${tab === 'bug' ? 'Segnala un errore' : tab === 'feature' ? 'Chiedi una funzione' : tab === 'idea' ? 'Nuova proposta' : 'Nuova segnalazione'}</button>
+      <div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button>
         ${admin ? `<select id="fbSt" style="width:auto">${[['open', 'Da gestire'], ['all', 'Tutti gli stati']].concat(ST).map(s => `<option value="${s[0]}" ${stF === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>` : ''}</div>
       <div class="fbL">${L.map(card).join('') || `<p class="note">${admin ? 'Niente da gestire qui.' : 'Non hai ancora mandato niente in questa categoria.'}</p>`}</div>`;
     const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 });
@@ -101,7 +199,7 @@
     const M = msgs[x.id] || [], u = unread(x), nf = (x.files || []).length;
     return `<button type="button" class="fbC st-${x.status}${u ? ' fbU' : ''}" data-open="${x.id}">${head(x)}
       <b class="fbTi">${esc(x.title)}</b>${x.body ? `<span class="fbB">${esc(x.body.length > 180 ? x.body.slice(0, 179) + '…' : x.body)}</span>` : ''}
-      <small class="fbM">${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'}) · ` : ''}${nf ? nf + (nf === 1 ? ' allegato · ' : ' allegati · ') : ''}${M.length ? M.length + (M.length === 1 ? ' messaggio' : ' messaggi') : 'nessun messaggio'}${u ? ` · <b>${u} ${u === 1 ? 'nuovo' : 'nuovi'}</b>` : ''}</small></button>`;
+      <small class="fbM">${x.shared ? (x.anon ? 'In bacheca, anonima · ' : 'In bacheca col nome · ') : 'Privata · '}${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'}) · ` : ''}${nf ? nf + (nf === 1 ? ' allegato · ' : ' allegati · ') : ''}${M.length ? M.length + (M.length === 1 ? ' messaggio' : ' messaggi') : 'nessun messaggio'}${u ? ` · <b>${u} ${u === 1 ? 'nuovo' : 'nuovi'}</b>` : ''}</small></button>`;
   }
 
   /* ---------- dettaglio con conversazione ---------- */
@@ -117,7 +215,9 @@
         ${head(x)}<b class="fbTi">${esc(x.title)}</b>${x.body ? `<p>${esc(x.body).replace(/\n/g, '<br>')}</p>` : ''}${media(x.files)}
         <small class="fbM">${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'})` : ''}${x.page ? `${admin ? ' · ' : ''}sezione ${esc(x.page)}` : ''}${admin && x.device ? ' · ' + esc(x.device) : ''}</small>
         ${x.reply ? `<div class="fbR"><small>Risposta di Davide${x.replied_at ? ' · ' + fmt(x.replied_at) : ''}</small>${esc(x.reply).replace(/\n/g, '<br>')}</div>` : ''}
-        ${admin ? `<div class="fbA"><label>Stato</label><select data-st>${ST.map(s => `<option value="${s[0]}" ${x.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>` : ''}
+        ${admin ? `<div class="fbA"><label>Stato</label><select data-st>${ST.map(s => `<option value="${s[0]}" ${x.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>
+          <button type="button" class="chip" data-share>${x.shared ? 'Togli dalla bacheca' : 'Pubblica in bacheca (anonima)'}</button></div>` : ''}
+        ${x.shared ? `<p class="note">In bacheca${x.anon ? ', senza nome' : ', col nome'}: titolo e testo li vedono tutti, allegati e conversazione no. <button type="button" class="lnk" data-board>Apri in bacheca</button></p>` : `<p class="note">Privata: la vedete solo tu e ${admin ? 'chi l\'ha scritta' : 'Davide'}.</p>`}
         <h3 class="fbCh">Conversazione</h3>
         <div class="fbTh">${M.map(m => { const own = m.sender === me.id; return `<div class="fbMsg ${own ? 'me' : ''}"><small>${own ? 'Tu' : m.sender === x.user_id ? esc(x.name || 'Utente') : 'Davide'} · ${fmt(m.created_at)}</small>${m.body ? `<div>${esc(m.body).replace(/\n/g, '<br>')}</div>` : ''}${media(m.files)}</div>`; }).join('') || `<p class="note">${admin ? 'Scrivi per chiedere chiarimenti o per dire come la risolvi.' : 'Qui puoi aggiungere dettagli e rispondere alle domande di Davide.'}</p>`}</div>
         ${msgErr ? '<p class="note">La conversazione si attiva con il prossimo aggiornamento del database.</p>' : `<div class="fbW"><textarea id="fbMsg" rows="3" placeholder="${admin ? 'Scrivi a ' + esc(x.name || 'chi l\'ha inviata') : 'Aggiungi un dettaglio o rispondi'}"></textarea><div id="fbAtt"></div>
@@ -132,6 +232,8 @@
       x.status = e.target.value; toast('Stato aggiornato' + (mine ? '' : ': chi l\'ha scritta riceve una notifica')); paint(); });
     o.addEventListener('click', async e => {
       if (e.target === o || e.target.closest('[data-x]')) return close();
+      if (e.target.closest('[data-board]')) { o.remove(); return boardDetail(x.id); }
+      if (e.target.closest('[data-share]')) { const sh = !x.shared, r = await dc().sb.from('feedback').update(sh && !x.shared && x.anon == null ? { shared: sh, anon: true } : { shared: sh }).eq('id', x.id); if (r.error) return toast(r.error.message); x.shared = sh; await loadBoard(); toast(sh ? 'Pubblicata in bacheca' : 'Tolta dalla bacheca'); return paint(); }
       if (e.target.closest('[data-del]')) { if (!confirm('Ritirare questa segnalazione?')) return; const r = await dc().sb.from('feedback').delete().eq('id', x.id); if (r.error) return toast(r.error.message); rows = rows.filter(y => y !== x); return close(); }
       const s = e.target.closest('[data-send]'); if (!s) return;
       const body = o.querySelector('#fbMsg').value.trim(); if (P && P.busy()) return toast('Ferma prima la registrazione');
@@ -145,53 +247,138 @@
     });
   }
 
+  /* ---------- scheda pubblica: voti, commenti, scelte dell'autore e dell'amministratore ---------- */
+  async function boardDetail(id) {
+    id = +id; const me = dc().me, sb = dc().sb; let com = [], loaded = false;
+    const o = document.createElement('div'); o.className = 'fbO'; document.body.appendChild(o);
+    const close = () => { o.remove(); live = null; if (location.hash === '#idee') draw(); };
+    const own = () => rows.find(r => r.id === id && r.user_id === me.id);
+    const paint = () => {
+      const x = pub.find(y => y.id === id);
+      if (!x) { o.innerHTML = `<div class="bx"><div class="hd"><h2>Richiesta</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div><p class="note">Questa richiesta non è più in bacheca (ritirata o unita a un'altra uguale).</p></div>`; return; }
+      const mine = own(), m = myVotes[id] || 0, keep = (o.querySelector('#fbCo') || {}).value || '', anonC = (o.querySelector('#fbCoA') || {}).checked;
+      o.innerHTML = `<div class="bx"><div class="hd"><h2>${esc(KL[x.kind])}</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
+        <div class="fbH"><span class="fbT k-${x.kind}">${KL[x.kind]}</span><span class="fbAr">${esc(AL[x.area] || 'Altro')}</span><span class="fbS">${STL[x.status] || x.status}</span><small>${fmt(x.created_at)}</small></div>
+        <b class="fbTi">${esc(x.title)}</b>${x.body ? `<p>${esc(x.body).replace(/\n/g, '<br>')}</p>` : ''}
+        <small class="fbM">${SIDEL[x.side]} · ${x.author ? esc(x.author) : 'Anonimo'}${mine ? ' (tu)' : ''}</small>
+        <div class="fbVB" data-noic><button type="button" data-vote="1" data-id="${id}" class="${m === 1 ? 'on' : ''}">▲ Mi serve · ${x.up}</button><button type="button" data-vote="-1" data-id="${id}" class="${m === -1 ? 'on dn' : ''}">▼ Non mi serve · ${x.down}</button><span>Punteggio <b>${x.score}</b></span></div>
+        ${mine ? `<div class="fbA"><label>Il tuo nome su questa richiesta</label><div class="fbSo" data-noic><button type="button" data-anon="0" class="${x.author ? 'on' : ''}">Visibile</button><button type="button" data-anon="1" class="${x.author ? '' : 'on'}">Anonimo</button></div></div>
+          <button type="button" class="lnk" data-priv>Allegati e chat privata con Davide</button>` : ''}
+        ${admin ? `<div class="fbA"><label>Stato</label><select data-st>${ST.map(s => `<option value="${s[0]}" ${x.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>
+          <button type="button" class="lnk" data-priv>Dettagli privati</button></div>
+          <div class="fbA"><label>È un doppione di</label><select data-dup style="max-width:60%"><option value="">scegli…</option>${pub.filter(y => y.id !== id).sort(rankSort).map(y => `<option value="${y.id}">${esc(y.title.slice(0, 70))} (${y.score})</option>`).join('')}</select><button type="button" class="chip" data-merge>Unisci</button></div>` : ''}
+        <h3 class="fbCh">Commenti${x.comments ? ' (' + x.comments + ')' : ''}</h3>
+        <div class="fbTh">${!loaded ? '<p class="note">Carico…</p>' : com.map(c => `<div class="fbMsg${myComs.has(c.id) ? ' me' : ''}"><small>${c.author ? esc(c.author) : 'Anonimo'} · ${SIDEL[c.side] || ''} · ${fmt(c.created_at)}${myComs.has(c.id) || admin ? ` · <button type="button" class="lnk" data-cdel="${c.id}">elimina</button>` : ''}</small><div>${esc(c.body).replace(/\n/g, '<br>')}</div></div>`).join('') || '<p class="note">Nessun commento. Aggiungi un dettaglio, un esempio o come la useresti.</p>'}</div>
+        <div class="fbW"><textarea id="fbCo" rows="2" maxlength="2000" placeholder="Scrivi un commento visibile a tutti (niente dati di salute personali)">${esc(keep)}</textarea>
+          <label class="fbCk"><input type="checkbox" id="fbCoA" ${anonC ? 'checked' : ''}> Commenta senza nome</label>
+          <button type="button" class="btn" data-csend style="width:100%;margin-top:8px">Pubblica il commento</button></div></div>`;
+    };
+    const fetchC = async () => { const r = await sb.from('feedback_pub_comments').select('*').eq('feedback_id', id).order('created_at').limit(1000); com = r.data || []; loaded = true; const x = pub.find(y => y.id === id); if (x && !r.error) x.comments = com.length; paint(); };
+    live = { paint, onCom: (ev, n, old) => { if (ev === 'DELETE') com = com.filter(c => c.id !== (old || {}).id); else if (n && n.feedback_id === id && !com.some(c => c.id === n.id)) com.push(n); paint(); } };
+    paint(); fetchC();
+    o.addEventListener('change', async e => { if (!e.target.matches('[data-st]')) return;
+      const r = await sb.from('feedback').update({ status: e.target.value, updated_at: new Date().toISOString() }).eq('id', id); if (r.error) return toast(r.error.message);
+      const x = pub.find(y => y.id === id); if (x) x.status = e.target.value; const w = rows.find(y => y.id === id); if (w) w.status = e.target.value; toast('Stato aggiornato, lo vedono tutti'); paint(); });
+    o.addEventListener('click', async e => {
+      if (e.target === o || e.target.closest('[data-x]')) return close();
+      const vb = e.target.closest('[data-vote]'); if (vb) return vote(id, +vb.dataset.vote);
+      if (e.target.closest('[data-priv]')) { o.remove(); live = null; return detail(id); }
+      const an = e.target.closest('[data-anon]'); if (an) { const r = await sb.rpc('feedback_set_anon', { f: id, a: an.dataset.anon === '1' }); if (r.error) return toast(r.error.message); const w = own(); if (w) w.anon = an.dataset.anon === '1'; const x = pub.find(y => y.id === id); if (x) x.author = an.dataset.anon === '1' ? null : ((dc().prof || {}).name || x.author); toast(an.dataset.anon === '1' ? 'Ora la richiesta è anonima' : 'Ora si vede il tuo nome'); return paint(); }
+      if (e.target.closest('[data-merge]')) { const to = +o.querySelector('[data-dup]').value; if (!to) return toast('Scegli la richiesta originale'); if (!confirm('Unire questa richiesta all\'altra? I voti passano all\'originale e questa sparisce dalla bacheca.')) return;
+        const r = await sb.rpc('feedback_merge', { dup: id, orig: to }); if (r.error) return toast(r.error.message); pub = pub.filter(y => y.id !== id); toast('Unita'); o.remove(); live = null; return boardDetail(to); }
+      const cd = e.target.closest('[data-cdel]'); if (cd) { if (!confirm('Eliminare il commento?')) return; const r = await sb.from('feedback_comments').delete().eq('id', +cd.dataset.cdel); if (r.error) return toast(r.error.message); com = com.filter(c => c.id !== +cd.dataset.cdel); return paint(); }
+      const cs = e.target.closest('[data-csend]'); if (!cs) return;
+      const ta = o.querySelector('#fbCo'), body = ta.value.trim(); if (!body) return ta.focus();
+      cs.disabled = true; const r = await sb.from('feedback_comments').insert({ feedback_id: id, user_id: me.id, body, anon: o.querySelector('#fbCoA').checked }).select('id').single(); cs.disabled = false;
+      if (r.error) return toast('Commento non pubblicato: ' + r.error.message);
+      myComs.add(r.data.id); ta.value = ''; await fetchC(); toast('Commento pubblicato');
+    });
+  }
+
   /* ---------- nuova segnalazione ---------- */
   function form() {
-    const { sb, me, prof } = dc(); let kind = tab === 'all' ? 'idea' : tab, prio = null, P = null, keep = { t: '', b: '' };
+    const { sb, me, prof } = dc(); let kind = tab === 'all' ? 'feature' : tab, prio = null, P = null, keep = { t: '', b: '' }, ar = area !== 'all' ? area : (PAGE2AREA[lastPage] || ''), anon = true;
     const o = document.createElement('div'); o.className = 'fbO'; document.body.appendChild(o);
-    const close = () => o.remove();
+    const close = () => { o.remove(); simHook = null; };
+    const sims = () => { const el = o.querySelector('#fbSim'); if (!el) return; const t = o.querySelector('#fbTi').value, b = o.querySelector('#fbBo').value; const L = (t + b).trim().length >= 4 ? similar(t, b, kind, ar) : [];
+      el.innerHTML = L.length ? `<div class="fbSim"><b>Forse c'è già: se è la stessa cosa votala invece di crearne una nuova</b>${L.map(({ x }) => `<div class="fbSi">${voter(x)}<button type="button" class="lnk" data-sopen="${x.id}"><span>${esc(x.title)}</span><small>${KL[x.kind]} · ${esc(AL[x.area] || 'Altro')} · ${STL[x.status]} · ${x.comments} commenti</small></button></div>`).join('')}</div>` : ''; };
+    let tmr = 0; simHook = sims;
     const paint = () => {
       const old = P ? P.files : [];
-      o.innerHTML = `<div class="bx"><div class="hd"><h2>Nuova segnalazione</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
+      o.innerHTML = `<div class="bx"><div class="hd"><h2>Nuova richiesta</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
         <div class="fbK">${K.map(k => `<button type="button" data-fk="${k[0]}" class="${kind === k[0] ? 'on' : ''}">${k[1]}</button>`).join('')}</div>
         <p class="note" style="margin:4px 0 0">${K.find(k => k[0] === kind)[2]}.</p>
+        <label>Area dell'app</label><select id="fbAr"><option value="">scegli…</option>${AREAS.map(a => `<option value="${a[0]}" ${ar === a[0] ? 'selected' : ''}>${a[1]}</option>`).join('')}</select>
         <label>Titolo</label><input id="fbTi" maxlength="140" value="${esc(keep.t)}" placeholder="${kind === 'bug' ? 'Es. il diario non salva la cena' : kind === 'feature' ? 'Es. promemoria per bere acqua' : 'Es. grafici più grandi su tablet'}">
         <label>${kind === 'bug' ? 'Cosa succede e cosa ti aspettavi' : 'Spiega come preferisci'}</label><textarea id="fbBo" rows="5" placeholder="${kind === 'bug' ? 'Cosa stavi facendo, cosa è successo, su quale telefono o computer' : 'Scrivi, oppure aggiungi foto, un video o una nota vocale qui sotto'}">${esc(keep.b)}</textarea>
+        <div id="fbSim"></div>
+        <label>Il tuo nome</label><div class="fbSo" data-noic><button type="button" data-an="0" class="${anon ? '' : 'on'}">Visibile a tutti</button><button type="button" data-an="1" class="${anon ? 'on' : ''}">Anonimo</button></div>
+        <p class="note" style="margin:6px 0 0">${anon ? 'Gli altri vedono solo "Anonimo" e se sei cliente o professionista.' : 'Gli altri vedono il tuo nome.'} Puoi cambiarlo quando vuoi.</p>
         ${kind === 'bug' ? `<label>Quanto ti blocca?</label><div class="fbK">${['bassa', 'media', 'alta'].map(p => `<button type="button" data-pr="${p}" class="${prio === p ? 'on' : ''}">${p === 'bassa' ? 'Poco' : p === 'media' ? 'Abbastanza' : 'Non riesco a usare l\'app'}</button>`).join('')}</div>` : ''}
-        <label>Allegati (facoltativi): foto, video con audio, nota vocale, file audio</label><div id="fbAtt"></div>
-        <button type="button" class="btn" id="fbGo" style="width:100%;margin-top:14px">Invia a Davide</button></div>`;
-      P = picker(o.querySelector('#fbAtt'), old);
+        <label>Allegati (facoltativi, li vede solo Davide): foto, video con audio, nota vocale, file audio</label><div id="fbAtt"></div>
+        <p class="note fbPriv">Titolo e descrizione li vedono tutti i clienti e i professionisti dell'app, che possono votarla e commentarla. Non scrivere dati di salute o nomi di altre persone: quelli mettili negli allegati o nella chat privata con Davide.</p>
+        <button type="button" class="btn" id="fbGo" style="width:100%;margin-top:10px">Pubblica la richiesta</button></div>`;
+      P = picker(o.querySelector('#fbAtt'), old); sims();
     };
     paint();
+    o.addEventListener('input', e => { if (e.target.id === 'fbTi' || e.target.id === 'fbBo') { clearTimeout(tmr); tmr = setTimeout(sims, 180); } });
+    o.addEventListener('change', e => { if (e.target.id === 'fbAr') { ar = e.target.value; sims(); } });
     o.addEventListener('click', async e => {
       if (e.target === o || e.target.closest('[data-x]')) return close();
       const fk = e.target.closest('[data-fk]'); if (fk) { if (P.busy()) return toast('Ferma prima la registrazione'); keep = { t: o.querySelector('#fbTi').value, b: o.querySelector('#fbBo').value }; kind = fk.dataset.fk; prio = null; return paint(); }
+      const an = e.target.closest('[data-an]'); if (an) { keep = { t: o.querySelector('#fbTi').value, b: o.querySelector('#fbBo').value }; anon = an.dataset.an === '1'; if (P.busy()) return toast('Ferma prima la registrazione'); return paint(); }
+      const vb = e.target.closest('[data-vote]'); if (vb) { await vote(+vb.dataset.id, +vb.dataset.vote); return toast(myVotes[+vb.dataset.id] === 1 ? 'Votata: conta come una richiesta in più' : 'Voto aggiornato'); }
+      const so = e.target.closest('[data-sopen]'); if (so) { if (P.busy()) return toast('Ferma prima la registrazione'); if ((o.querySelector('#fbTi').value + o.querySelector('#fbBo').value).trim() && !confirm('Lasci la richiesta che stavi scrivendo?')) return; close(); return boardDetail(so.dataset.sopen); }
       const pr = e.target.closest('[data-pr]'); if (pr) { prio = pr.dataset.pr; o.querySelectorAll('[data-pr]').forEach(x => x.classList.toggle('on', x === pr)); return; }
       if (e.target.id !== 'fbGo') return;
       const title = o.querySelector('#fbTi').value.trim(), body = o.querySelector('#fbBo').value.trim(); if (!title) return o.querySelector('#fbTi').focus();
+      if (!ar) { toast('Scegli l\'area dell\'app'); return o.querySelector('#fbAr').focus(); }
       if (P.busy()) return toast('Ferma prima la registrazione');
       const go = e.target; go.disabled = true; go.textContent = 'Invio…';
       const up = await upload(P.files, t => go.textContent = t);
       const N = window.__NATIVE_APP, dev = (N ? 'app ' + (N.platform || 'telefono') + ' build ' + (N.build || '?') + ' · ' : '') + (/(iPhone|iPad|Android[^;)]*|Windows NT|Mac OS X|Linux)/.exec(navigator.userAgent) || [''])[0] + ' · ' + innerWidth + 'px';
-      const r = await sb.from('feedback').insert({ user_id: me.id, role: prof && prof.role, name: prof && prof.name, kind, status: 'new', title, body: body || null, prio, files: up, page: lastPage || null, device: dev }).select('*').single();
-      if (r.error) { go.disabled = false; go.textContent = 'Invia a Davide'; return toast('Non inviata: ' + r.error.message); }
-      close(); toast(up.length < P.files.length ? 'Inviata, ma qualche allegato non è stato caricato' : 'Inviata. Davide riceve subito una notifica.');
-      tab = kind; localStorage.setItem('fbTab', tab); await load(); draw();
+      const r = await sb.from('feedback').insert({ user_id: me.id, role: prof && prof.role, name: prof && prof.name, kind, status: 'new', title, body: body || null, prio, files: up, page: lastPage || null, device: dev, shared: true, anon, area: ar }).select('*').single();
+      if (r.error) { go.disabled = false; go.textContent = 'Pubblica la richiesta'; return toast('Non inviata: ' + r.error.message); }
+      close(); toast(up.length < P.files.length ? 'Pubblicata, ma qualche allegato non è stato caricato' : 'Pubblicata in bacheca. Davide riceve subito una notifica.');
+      tab = kind; localStorage.setItem('fbTab', tab); mode = 'board'; localStorage.setItem('fbMode', mode); side = mySide(); sort = 'new'; localStorage.setItem('fbSort', sort); await load(); draw();
     });
   }
 
   box.addEventListener('click', e => {
+    const vb = e.target.closest('[data-vote]'); if (vb) return vote(+vb.dataset.id, +vb.dataset.vote);
+    const md = e.target.closest('[data-mode]'); if (md) { mode = md.dataset.mode; localStorage.setItem('fbMode', mode); return draw(); }
+    const sd = e.target.closest('[data-side]'); if (sd) { side = sd.dataset.side; localStorage.setItem('fbSide', side); return draw(); }
+    const so = e.target.closest('[data-sort]'); if (so) { sort = so.dataset.sort; localStorage.setItem('fbSort', sort); return draw(); }
+    const pb = e.target.closest('[data-pub]'); if (pb) return boardDetail(pb.dataset.pub);
     const k = e.target.closest('[data-k]'); if (k) { tab = k.dataset.k; localStorage.setItem('fbTab', tab); return draw(); }
     if (e.target.closest('[data-new]')) return form();
     const c = e.target.closest('[data-open]'); if (c) return detail(c.dataset.open);
   });
-  box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; draw(); } });
+  box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; draw(); } if (e.target.id === 'fbArea') { area = e.target.value; draw(); } });
+  box.addEventListener('input', e => { if (e.target.id === 'fbQ') { q = e.target.value; drawList(); } });
 
   const st = document.createElement('style');
   st.textContent = `.fbK{display:flex;gap:6px;overflow-x:auto;padding:6px 0;scrollbar-width:none}.fbK::-webkit-scrollbar{display:none}
 .fbK button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 13px;font-weight:700;cursor:pointer;min-height:38px;white-space:nowrap;flex:none}
 .fbK button.on{background:var(--blu);color:#fff;border-color:var(--blu)}.fbK button span{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:var(--ice);color:var(--blk);font-size:12px;margin-left:2px}
 .fbBar{display:flex;gap:8px;align-items:center;margin:8px 0 12px;flex-wrap:wrap}
+.fbMo,.fbSo{display:inline-flex;border:1.5px solid var(--line);border-radius:99px;padding:3px;gap:2px;background:var(--bg);margin:6px 0}.fbMo button,.fbSo button{border:0;background:none;color:inherit;font:inherit;font-weight:700;padding:7px 13px;border-radius:99px;cursor:pointer;min-height:34px}
+.fbMo button.on,.fbSo button.on{background:var(--blk);color:#fff}
+.fbSd{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}.fbSd button{flex:none;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:7px 12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.fbSd button.on{border-color:var(--blu);background:var(--ice);color:var(--blu2)}.fbSd span{font-weight:800}.fbSd em{font-style:normal;font-size:11px;color:var(--mut);font-weight:600}
+.fbHint{margin:0 0 8px}#fbQ{border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;font:inherit;background:var(--bg);color:inherit;min-height:40px}
+.fbC.fbC2{display:flex;gap:12px;align-items:flex-start;padding:12px}.fbIn{flex:1;min-width:0;text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+.fbV{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px}.fbV button{border:1.5px solid var(--line);background:var(--bg);color:var(--mut);width:40px;height:32px;border-radius:10px;cursor:pointer;font-size:13px}
+.fbV button.on{background:var(--blu);border-color:var(--blu);color:#fff}.fbV button.on.dn{background:var(--blk);border-color:var(--blk)}.fbV b{font-size:17px}
+.fbRk{font-weight:800;font-size:12px;padding:3px 8px;border-radius:99px;background:var(--blk);color:#fff}.fbRk.top{background:linear-gradient(135deg,#5fb4ff,#1572e8)}
+.fbAr{font-size:12px;font-weight:700;border-radius:99px;padding:3px 9px;border:1px dashed var(--line)}
+.fbVB{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.fbVB button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:9px 14px;font-weight:700;cursor:pointer}
+.fbVB button.on{background:var(--blu);border-color:var(--blu);color:#fff}.fbVB button.on.dn{background:var(--blk);border-color:var(--blk)}.fbVB span{color:var(--mut);font-size:14px}
+.fbSim{margin-top:10px;border:1.5px solid var(--blu);background:var(--ice);border-radius:14px;padding:10px}.fbSim>b{display:block;font-size:13px;margin-bottom:6px;color:var(--blu2)}
+.fbSi{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.fbSi .fbV{flex-direction:row;min-width:0}.fbSi .fbV button{width:34px;height:28px}.fbSi .fbV b{font-size:14px;min-width:18px;text-align:center}
+.fbSi .lnk{text-align:left;flex:1;min-width:0}.fbSi .lnk span{display:block;font-weight:700}.fbSi .lnk small{display:block;color:var(--mut);font-size:12px}
+.fbCk{display:flex!important;gap:6px;align-items:center;font-weight:600!important;margin:6px 0 0!important}.fbCk input{width:auto!important}
+.fbPriv{background:var(--ice2,var(--ice));border-radius:10px;padding:8px 10px}
 .fbL{display:grid;gap:10px}.fbC{display:block;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--bg)}.fbC.st-done,.fbC.st-rejected{opacity:.75}.fbC.fbU{border-color:var(--blu);box-shadow:0 0 0 1px var(--blu)}
 .fbH{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.fbH small{margin-left:auto;color:var(--mut);font-size:12px}
 .fbT,.fbS,.fbP{font-size:12px;font-weight:700;border-radius:99px;padding:3px 9px;background:var(--ice)}.fbT.k-bug{background:#fde3e3;color:#a11}.fbT.k-feature{background:var(--blu);color:#fff}
@@ -203,7 +390,7 @@
 .fbA{display:flex;gap:8px;align-items:center;margin-top:10px}.fbA label{font-weight:700;font-size:13px;margin:0}.fbA select{width:auto}
 .fbCh{font-size:15px;margin:16px 0 6px}.fbTh{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:2px}
 .fbMsg{align-self:flex-start;max-width:88%;background:var(--ice);border-radius:14px 14px 14px 4px;padding:8px 11px;font-size:14px}.fbMsg.me{align-self:flex-end;background:var(--blu);color:#fff;border-radius:14px 14px 4px 14px}
-.fbMsg small{display:block;font-size:11px;opacity:.75;margin-bottom:2px}.fbMsg.me .fbX{color:#fff}
+.fbMsg small{display:block;font-size:11px;opacity:.75;margin-bottom:2px}.fbMsg small .lnk{color:inherit;text-decoration:underline;font-size:11px;padding:0;background:none;border:0;cursor:pointer}.fbMsg.me .fbX{color:#fff}
 .fbW{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
 .fbAt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.fbAt .chip{cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-weight:700}.fbAt .chip.rec{background:#e53935;color:#fff;border-color:#e53935}
 .fbPv{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.fbPi{position:relative}.fbPi img,.fbPi video{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;background:#000}.fbPi audio{width:220px;display:block}
@@ -217,5 +404,10 @@
 
   const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; };
   addEventListener('hashchange', show); addEventListener('dc-auth', show); show();
-  window.FEEDBACK = { open: form };
+  // classifica per l'assistente AI e per altre sezioni: totale (nessun filtro) o per categoria/area/lato
+  async function ranking(o) { o = o || {}; const { sb } = dc(); if (!sb) return [];
+    const r = await sb.rpc('feedback_ranking', { p_kind: o.kind || null, p_area: o.area || null, p_side: o.side || null, p_open: !!o.open, p_limit: o.limit || 50 });
+    return (r.data || []).map(x => Object.assign(x, { kind_label: KL[x.kind], area_label: AL[x.area] || 'Altro', side_label: SIDEL[x.side], status_label: STL[x.status] })); }
+  async function rankingText(o) { const L = await ranking(o); return L.map(x => `${x.pos}. [${x.kind_label} · ${x.area_label} · ${x.side_label} · ${x.status_label}] ${x.title} — punteggio ${x.score} (${x.up} positivi, ${x.down} negativi, ${x.comments} commenti)`).join('\n'); }
+  window.FEEDBACK = { open: form, ranking, rankingText, areas: AREAS, kinds: K };
 })();
