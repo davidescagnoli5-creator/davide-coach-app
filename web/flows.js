@@ -33,7 +33,9 @@
     task: ['Azione per te', '✅', 'Ti crea un\'azione da fare sulla scheda del cliente.'],
     note: ['Nota in scheda', '📝', 'Scrive un evento nello storico del cliente.'],
     tag: ['Cambia tipologia', '🏷️', 'Imposta la tipologia del cliente.'],
-    if: ['Condizione', '🔀', 'Divide il percorso in Sì e No.']
+    if: ['Condizione', '🔀', 'Divide il percorso in Sì e No.'],
+    voice: ['Messaggio vocale', '🎙️', 'Manda al cliente un vocale registrato da te.'],
+    ai: ['Messaggio scritto dall\'AI', '✨', 'L\'AI scrive un messaggio personale sui dati del cliente seguendo le tue istruzioni.']
   };
   const COND = {
     workout_in: ['ha fatto almeno N allenamenti negli ultimi X giorni', 1],
@@ -42,12 +44,16 @@
     form_done: ['ha compilato un questionario negli ultimi X giorni'],
     ctype: ['ha la tipologia…'],
     sub_active: ['ha un abbonamento attivo'],
-    has_plan: ['ha un piano alimentare']
+    has_plan: ['ha un piano alimentare'],
+    msg_contains: ['ha scritto in chat una di queste parole negli ultimi X giorni'],
+    ai_decide: ['secondo l\'AI, leggendo gli ultimi X giorni…']
   };
   const NEW = {
     msg: () => ({ t: 'msg', text: 'Ciao {nome}, ' }), wait: () => ({ t: 'wait', days: 1, hours: 0 }), form: () => ({ t: 'form', form_id: (DD().forms[0] || {}).id || '' }),
     task: () => ({ t: 'task', text: 'Chiamare {nome}', due_days: 1 }), note: () => ({ t: 'note', text: '' }), tag: () => ({ t: 'tag', ctype: '' }),
-    if: () => ({ t: 'if', cond: { type: 'replied', days: 3 }, yes: [], no: [] })
+    if: () => ({ t: 'if', cond: { type: 'replied', days: 3 }, yes: [], no: [] }),
+    voice: () => ({ t: 'voice', audio: '', mime: '', dur: 0 }),
+    ai: () => ({ t: 'ai', prompt: 'Scrivi a {nome} due righe sui suoi allenamenti di questa settimana e chiedigli come si sente.', fallback: 'Ciao {nome}, come sta andando questa settimana?', mode: 'send' })
   };
   const firstForm = () => (DD().forms[0] || {}).id || '';
   const EX = [
@@ -148,7 +154,9 @@
   function nodeTxt(n) {
     const D = DD();
     if (n.t === 'msg') return n.text || '(vuoto)';
-    if (n.t === 'wait') return [n.days ? n.days + (n.days == 1 ? ' giorno' : ' giorni') : '', n.hours ? n.hours + (n.hours == 1 ? ' ora' : ' ore') : ''].filter(Boolean).join(' e ') || 'subito';
+    if (n.t === 'wait') return ([n.days ? n.days + (n.days == 1 ? ' giorno' : ' giorni') : '', n.hours ? n.hours + (n.hours == 1 ? ' ora' : ' ore') : ''].filter(Boolean).join(' e ') || (n.at ? '' : 'subito')) + (n.at ? (n.days || n.hours ? ', poi ' : '') + 'alle ' + n.at : '');
+    if (n.t === 'voice') return n.audio ? `Vocale di ${Math.round(+n.dur || 0)} s` : 'Registra il vocale';
+    if (n.t === 'ai') return (n.mode === 'task' ? 'Bozza per te: ' : '') + (n.prompt || '(scrivi le istruzioni)');
     if (n.t === 'form') return (D.forms.find(f => f.id == n.form_id) || {}).title || 'Scegli il questionario';
     if (n.t === 'task') return (n.text || '') + (n.due_days !== '' && n.due_days != null ? ` · entro ${n.due_days} g` : '');
     if (n.t === 'note') return n.text || '(vuota)';
@@ -158,6 +166,8 @@
   }
   function condTxt(c) {
     const b = (COND[c.type] || ['?'])[0];
+    if (c.type === 'ai_decide') return 'Secondo l\'AI: ' + (c.question || '(scrivi la domanda)');
+    if (c.type === 'msg_contains') return `Il cliente ha scritto «${c.value || '…'}» negli ultimi ${c.days || 7} giorni?`;
     return 'Il cliente ' + b.replace(/\bN\b/, c.min || 1).replace(/\bX\b/, c.days || 7).replace('…', ' «' + (c.value || '') + '»') + (c.type === 'form_done' && c.form_id ? ` («${(DD().forms.find(f => f.id == c.form_id) || {}).title || ''}»)` : '') + '?';
   }
   function trigTxt(t) { const T = TRIG[t.type] || TRIG.manual; return T[1].replace(/\bN\b/, t.days || T[2]) + (t.type === 'form_done' && t.form_id ? ` Solo «${(DD().forms.find(f => f.id == t.form_id) || {}).title || ''}».` : ''); }
@@ -188,7 +198,14 @@
     const n = nodeOf(f.steps, ed.sel); if (!n) return '';
     let fl = '';
     if (n.t === 'msg') fl = `<label>Testo del messaggio<textarea data-nf="text">${esc(n.text)}</textarea></label><p class="note" style="margin:0">{nome} diventa il nome del cliente.</p>`;
-    if (n.t === 'wait') fl = `<div class="cpF" style="margin:0"><label>Giorni<input type="number" min="0" max="365" data-nf="days" value="${+n.days || 0}"></label><label>Ore<input type="number" min="0" max="23" data-nf="hours" value="${+n.hours || 0}"></label></div><p class="note" style="margin:0">Il motore controlla ogni 10 minuti: l'attesa può durare qualche minuto in più.</p>`;
+    if (n.t === 'wait') fl = `<div class="cpF" style="margin:0"><label>Giorni<input type="number" min="0" max="365" data-nf="days" value="${+n.days || 0}"></label><label>Ore<input type="number" min="0" max="23" data-nf="hours" value="${+n.hours || 0}"></label></div><label>All'ora (facoltativo)<input type="time" data-nf="at" value="${esc(n.at || '')}"></label><p class="note" style="margin:0">Con l'ora, dopo l'attesa parte alla prima occorrenza di quell'ora (ora italiana). Il motore controlla ogni 10 minuti: può partire qualche minuto dopo.</p>`;
+    if (n.t === 'voice') fl = `<p class="note" style="margin:0">Registra la tua voce (massimo 90 secondi) o carica un file audio: ogni cliente che arriva qui riceve il vocale in chat.</p>
+      <div class="cpRow" style="margin:0"><button class="chip" data-x="vrec">${REC ? '■ Ferma e salva' : '● ' + (n.audio ? 'Registra di nuovo' : 'Registra')}</button><label class="chip" style="cursor:pointer">Carica file<input type="file" accept="audio/*" data-vf hidden></label></div>
+      ${n.audio ? `<audio controls preload="none" src="data:${esc(String(n.mime || 'audio/webm').split(';')[0])};base64,${n.audio}" style="width:100%"></audio>` : ''}<span class="note flVst" style="margin:0"></span>`;
+    if (n.t === 'ai') fl = `<label>Cosa deve scrivere l'AI<textarea data-nf="prompt" placeholder="es. Fai i complimenti per gli allenamenti fatti e ricordagli il diario">${esc(n.prompt)}</textarea></label>
+      <label>Cosa fare con il testo<select data-nf="mode"><option value="send" ${n.mode !== 'task' ? 'selected' : ''}>Invialo subito al cliente</option><option value="task" ${n.mode === 'task' ? 'selected' : ''}>Mettilo nelle mie azioni da rivedere</option></select></label>
+      <label>Testo di riserva<textarea data-nf="fallback" placeholder="Usato se il cliente non ha dato il consenso AI o se l'AI non risponde">${esc(n.fallback)}</textarea></label>
+      <p class="note" style="margin:0">L'AI legge chat, allenamenti e diario degli ultimi 14 giorni e scrive con il tuo tono (La mia AI). Solo per i clienti che hanno dato il consenso all'AI; per gli altri parte il testo di riserva. {nome} diventa il nome.</p>`;
     if (n.t === 'form') fl = D.forms.length ? `<label>Questionario<select data-nf="form_id">${D.forms.map(x => `<option value="${x.id}" ${x.id == n.form_id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>` : '<p class="note">Crea prima un questionario nella sezione Questionari.</p>';
     if (n.t === 'task') fl = `<label>Cosa devi fare<input data-nf="text" value="${esc(n.text)}" maxlength="200"></label><label>Scadenza tra (giorni)<input type="number" min="0" max="60" data-nf="due_days" value="${n.due_days ?? ''}"></label>`;
     if (n.t === 'note') fl = `<label>Testo della nota<input data-nf="text" value="${esc(n.text)}" maxlength="200"></label>`;
@@ -196,6 +213,8 @@
     if (n.t === 'if') { const c = n.cond || (n.cond = { type: 'replied', days: 3 });
       fl = `<label>Il cliente…<select data-cf="type">${Object.keys(COND).map(k => `<option value="${k}" ${k === c.type ? 'selected' : ''}>${COND[k][0]}</option>`).join('')}</select></label>
         <div class="cpF" style="margin:0">${COND[c.type][1] ? `<label>Almeno (N)<input type="number" min="1" max="30" data-cf="min" value="${c.min || 1}"></label>` : ''}${/X/.test(COND[c.type][0]) ? `<label>Ultimi giorni (X)<input type="number" min="1" max="120" data-cf="days" value="${c.days || 7}"></label>` : ''}</div>
+        ${c.type === 'msg_contains' ? `<label>Parole o frasi, separate da virgola<input data-cf="value" value="${esc(c.value)}" maxlength="200" placeholder="es. dolore, stanco, non riesco"></label>` : ''}
+        ${c.type === 'ai_decide' ? `<label>Domanda per l'AI (risponde sì o no)<input data-cf="question" value="${esc(c.question)}" maxlength="300" placeholder="es. Il cliente sembra demotivato o in difficoltà?"></label><p class="note" style="margin:0">Legge chat, allenamenti e diario del periodo. Senza consenso AI del cliente va nel ramo No.</p>` : ''}
         ${c.type === 'ctype' ? `<label>Tipologia<input data-cf="value" value="${esc(c.value)}" maxlength="60"></label>` : ''}
         ${c.type === 'form_done' ? `<label>Quale questionario<select data-cf="form_id"><option value="">Qualsiasi</option>${D.forms.map(x => `<option value="${x.id}" ${x.id == c.form_id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>` : ''}
         <p class="note" style="margin:0">Se è vero il cliente prosegue nel ramo Sì, altrimenti nel ramo No. Poi i due rami si riuniscono.</p>`; }
@@ -229,7 +248,7 @@
     ed = { f: clone(f), sel: null, add: null, z: 1, x: 0, y: 0, el: o, dirty: !f.id };
     ed.f.trigger = ed.f.trigger || { type: 'manual' }; ed.f.steps = ed.f.steps || [];
     o.innerHTML = `<div class="flTop"><button class="chip" data-x="back" aria-label="Chiudi l'editor">‹ Flussi</button><input data-f="name" value="${esc(ed.f.name)}" maxlength="120" aria-label="Nome del flusso"><span class="note flDirty"></span><button class="btn ghost" data-x="act"></button><button class="btn" data-x="save">Salva</button></div>
-      <div class="flBar"><span>Tocca un blocco per modificarlo, il + per aggiungere un passo. Trascina per spostarti; zoom con i tasti in basso, Ctrl+rotellina o due dita.</span>${ed.f.id ? `<button class="chip" data-x="runs" style="margin-left:auto">Clienti nel flusso</button>` : ''}</div>
+      <div class="flBar"><span>Tocca un blocco per modificarlo, il + per aggiungere un passo. Trascina per spostarti; zoom con i tasti in basso, Ctrl+rotellina o due dita. Con l'icona del tuo assistente in alto puoi costruire o cambiare il flusso a parole.</span>${ed.f.id ? `<button class="chip" data-x="runs" style="margin-left:auto">Clienti nel flusso</button>` : ''}</div>
       <div class="flCv"><div class="flIn"></div><div class="flZ"><button data-x="zo" aria-label="Riduci">−</button><button data-x="fit" class="flZv" aria-label="Adatta allo schermo">100%</button><button data-x="zi" aria-label="Ingrandisci">+</button></div><div class="flPh"></div></div>`;
     document.body.appendChild(o); paint(); requestAnimationFrame(fit);
     const cv = o.querySelector('.flCv'); const set = () => { ed.dirty = true; o.querySelector('.flDirty').textContent = 'Modifiche non salvate'; };
@@ -237,6 +256,7 @@
     o.addEventListener('input', e => {
       const t = e.target;
       if (t.dataset.f === 'name') { ed.f.name = t.value; set(); return; }
+      if (t.dataset.vf != null) { const fl = t.files && t.files[0]; if (!fl) return; if (fl.size > 1100000) return toast('File troppo grande: massimo 1 MB (circa 90 secondi)'); const n = nodeOf(ed.f.steps, ed.sel); const rd = new FileReader(); rd.onload = () => { n.audio = String(rd.result).split(',')[1]; n.mime = fl.type || 'audio/mpeg'; const a = new Audio(rd.result); a.onloadedmetadata = () => { n.dur = Math.round(a.duration || 0); repaintCanvas(); }; set(); paint(); }; rd.readAsDataURL(fl); return; }
       if (t.dataset.nf != null) { const n = nodeOf(ed.f.steps, ed.sel); const k = t.dataset.nf; n[k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : (k === 'form_id' ? +t.value : t.value); set(); repaintCanvas(); }
       if (t.dataset.tf != null) { const k = t.dataset.tf; if (k === 'type') ed.f.trigger = { type: t.value, days: TRIG[t.value][2] || undefined }; else ed.f.trigger[k] = t.value === '' ? undefined : +t.value; set(); if (k === 'type') paint(); else repaintCanvas(); }
       if (t.dataset.cf != null) { const n = nodeOf(ed.f.steps, ed.sel); const k = t.dataset.cf; if (k === 'type') n.cond = { type: t.value, days: n.cond.days || 7 }; else n.cond[k] = t.type === 'number' || k === 'form_id' ? (t.value === '' ? undefined : +t.value) : t.value; set(); if (k === 'type') paint(); else repaintCanvas(); }
@@ -265,6 +285,7 @@
         catch (er) { toast('Non salvato: ' + (er.message || er)); } x.disabled = false;
       }
       if (k === 'runs') showRuns();
+      if (k === 'vrec') recVoice(nodeOf(ed.f.steps, ed.sel), set);
       if (k === 'back') { if (ed.dirty && !confirmLeave()) return; o.remove(); ed = null; }
     });
     o.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-nd]')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') { if (ed.sel || ed.add) { ed.sel = ed.add = null; paint(); } } });
@@ -281,12 +302,26 @@
     cv.addEventListener('wheel', e => { if (e.target.closest('.flPn')) return; e.preventDefault(); const r = cv.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey || e.altKey) zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top); else { ed.x -= e.deltaX; ed.y -= e.deltaY; applyZ(); } }, { passive: false });
   }
+  let REC = null; // registrazione del vocale di un passo
+  async function recVoice(n, set) {
+    if (REC) { REC.stop(); return; }
+    if (!(navigator.mediaDevices && window.MediaRecorder)) return toast('Il microfono non è disponibile qui: carica un file audio');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); const mr = new MediaRecorder(stream); const ch = []; const t0 = Date.now(); REC = mr; paint();
+      const st = () => { const e = ed && ed.el.querySelector('.flVst'); if (e) e.textContent = REC ? 'Registro… ' + Math.round((Date.now() - t0) / 1000) + ' s' : ''; };
+      const iv = setInterval(() => { st(); if (Date.now() - t0 > 90e3) mr.stop(); }, 300);
+      mr.ondataavailable = e => e.data.size && ch.push(e.data);
+      mr.onstop = () => { clearInterval(iv); REC = null; stream.getTracks().forEach(x => x.stop()); const b = new Blob(ch, { type: mr.mimeType || 'audio/webm' }); const rd = new FileReader();
+        rd.onload = () => { n.audio = String(rd.result).split(',')[1]; n.mime = b.type; n.dur = Math.round((Date.now() - t0) / 1000); set(); if (ed) paint(); toast('Vocale salvato nel passo: ricordati di salvare il flusso'); }; rd.readAsDataURL(b); };
+      mr.start();
+    } catch (e) { REC = null; toast('Microfono non disponibile: ' + (e.message || e)); }
+  }
   const confirmBox = () => window.confirm('Eliminare la condizione con tutti i passi dei due rami?');
   const confirmLeave = () => window.confirm('Ci sono modifiche non salvate. Uscire comunque?');
   function check(f) {
     if (!String(f.name || '').trim()) return 'Dai un nome al flusso';
     let bad = '';
-    const walk = L => L.forEach(n => { if (bad) return; if (n.t === 'msg' && !String(n.text || '').trim()) bad = 'C\'è un messaggio vuoto'; if (n.t === 'form' && !n.form_id) bad = 'Scegli il questionario da inviare'; if (n.t === 'task' && !String(n.text || '').trim()) bad = 'C\'è un\'azione senza testo'; if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } });
+    const walk = L => L.forEach(n => { if (bad) return; if (n.t === 'msg' && !String(n.text || '').trim()) bad = 'C\'è un messaggio vuoto'; if (n.t === 'form' && !n.form_id) bad = 'Scegli il questionario da inviare'; if (n.t === 'task' && !String(n.text || '').trim()) bad = 'C\'è un\'azione senza testo'; if (n.t === 'voice' && !n.audio) bad = 'C\'è un messaggio vocale da registrare'; if (n.t === 'ai' && !String(n.prompt || '').trim()) bad = 'Scrivi le istruzioni del messaggio AI'; if (n.t === 'if' && n.cond && n.cond.type === 'ai_decide' && !String(n.cond.question || '').trim()) bad = 'Scrivi la domanda per l\'AI nella condizione'; if (n.t === 'if' && n.cond && n.cond.type === 'msg_contains' && !String(n.cond.value || '').trim()) bad = 'Scrivi le parole da cercare nella condizione'; if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } });
     walk(f.steps); if (!bad && !f.steps.length) bad = 'Aggiungi almeno un passo con il +'; return bad;
   }
   function stepLabel(steps, pos) { try { const n = nodeOf(steps, pos); return n ? NODE[n.t][0] + ': ' + nodeTxt(n).slice(0, 50) : 'fine'; } catch (e) { return '–'; } }
@@ -317,7 +352,20 @@
     } catch (er) { toast('Non riuscito: ' + (er.message || er)); }
   });
 
-  window.FLOWS = { draw, _ex: EX, _cond: condTxt };
+  // per l'assistente: legge e riscrive il flusso aperto (il coach poi salva)
+  const OKN = new Set(Object.keys(NODE));
+  const sane = L => (Array.isArray(L) ? L : []).filter(n => n && OKN.has(n.t)).map(n => { const x = clone(n); if (x.t === 'if') { x.cond = x.cond && COND[x.cond.type] ? x.cond : { type: 'replied', days: 3 }; x.yes = sane(x.yes); x.no = sane(x.no); } if (x.t === 'voice') { x.audio = x.audio || ''; } return x; });
+  function editor() {
+    if (!ed || !ed.el || !ed.el.isConnected) return null;
+    return { get: () => { const f = clone(ed.f); const strip = L => L.forEach(n => { if (n.t === 'voice' && n.audio) n.audio = '(registrato)'; if (n.t === 'if') { strip(n.yes || []); strip(n.no || []); } }); strip(f.steps || []); return { name: f.name, trigger: f.trigger, steps: f.steps }; },
+      set: x => { const keepAudio = []; const walk = L => L.forEach(n => { if (n.t === 'voice' && n.audio) keepAudio.push(n); if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } }); walk(ed.f.steps);
+        if (x.name) ed.f.name = String(x.name).slice(0, 120); if (x.trigger && TRIG[x.trigger.type]) ed.f.trigger = x.trigger;
+        if (Array.isArray(x.steps)) { ed.f.steps = sane(x.steps); let i = 0; const fill = L => L.forEach(n => { if (n.t === 'voice' && (!n.audio || n.audio === '(registrato)') && keepAudio[i]) Object.assign(n, { audio: keepAudio[i].audio, mime: keepAudio[i].mime, dur: keepAudio[i++].dur }); else if (n.t === 'voice' && n.audio === '(registrato)') n.audio = ''; if (n.t === 'if') { fill(n.yes); fill(n.no); } }); fill(ed.f.steps); }
+        ed.sel = null; ed.add = null; ed.dirty = true; const dd = ed.el.querySelector('.flDirty'); if (dd) dd.textContent = 'Modifiche non salvate'; const inp = ed.el.querySelector('[data-f=name]'); if (inp) inp.value = ed.f.name; paint(); requestAnimationFrame(fit); } };
+  }
+  const kinds = () => ({ passi: Object.fromEntries(Object.entries(NODE).map(([k, v]) => [k, v[0] + ': ' + v[2]])), forma: { msg: '{t:"msg",text}', wait: '{t:"wait",days,hours,at:"HH:MM" facoltativo}', form: '{t:"form",form_id}', task: '{t:"task",text,due_days}', note: '{t:"note",text}', tag: '{t:"tag",ctype}', if: '{t:"if",cond:{type,days,min,value,question,form_id},yes:[],no:[]}', voice: '{t:"voice"} (il coach registra poi la voce)', ai: '{t:"ai",prompt,fallback,mode:"send"|"task"}' },
+    condizioni: Object.fromEntries(Object.entries(COND).map(([k, v]) => [k, v[0]])), inneschi: Object.fromEntries(Object.entries(TRIG).map(([k, v]) => [k, v[0] + ': ' + v[1]])), questionari: DD().forms.map(f => ({ id: f.id, title: f.title })), segnaposto: '{nome} = nome del cliente' });
+  window.FLOWS = { draw, editor, kinds, _ex: EX, _cond: condTxt };
   // coachpro può aver disegnato Automazioni prima che questo file fosse caricato
   const fb = $('flBox'); if (fb && !fb.childElementCount) draw(fb);
 })();

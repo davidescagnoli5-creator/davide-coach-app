@@ -151,10 +151,10 @@
     [/telefono|whatsapp/, 'phone'],
     [/invit|codice/, 'qr-code'],
     [/note|nota del coach|nota/, 'notebook-pen'],
-    [/da fare|compiti|azioni|cose da fare|da compilare|da vedere/, 'list-checks'],
+    [/da fare|compiti|azioni|cose da fare|da compilare|da vedere|\btask\b/, 'list-checks'],
     [/completat|fatti|svolti/, 'circle-check'],
     [/tutti|tutte/, 'layout-grid'],
-    [/finestre|riquadri/, 'layout-grid'],
+    [/finestre|riquadri|griglia/, 'layout-grid'],
     [/tabella/, 'table'],
     [/elenco|compatta|lista/, 'list'],
     [/per momento|orario/, 'clock'],
@@ -374,7 +374,7 @@ td>svg.aicA{min-width:18px;box-sizing:content-box}
     return m;
   }
   function photos(root) {
-    if (!PH.map) return;
+    if (!PH.map || (window.CLX && window.CLX.on())) return; // clienti.js gestisce foto e avatar scelti
     root.querySelectorAll('.av:not(.aicP)').forEach(a => {
       const box = a.parentElement; if (!box) return;
       const b = box.querySelector('b,h1,strong'); const nm = norm(b ? b.textContent : '');
