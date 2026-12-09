@@ -262,7 +262,7 @@
       try { const { data } = await sb.auth.getSession(); const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'chat', aiPreview: read(), messages: [{ role: 'user', content: qq }] }) });
         const j = await r.json().catch(() => ({})); A2.textContent = j.text || ('Non riuscito: ' + (j.error || r.status)); } catch (x) { A2.textContent = 'Non riuscito: ' + (x.message || x); }
     };
-    o.querySelector('#aiS').onclick = async () => { try { await q(sb.from('profiles').update({ ai: read() }).eq('id', me.id)); toast('La tua AI è aggiornata'); o.remove(); } catch (x) { toast('Non salvato: ' + (x.message || x) + (/ai|column/.test(x.message || '') ? ' (manca l\'aggiornamento del database step 7)' : '')); } };
+    o.querySelector('#aiS').onclick = async () => { try { const nai = read(); if (ai.asst) nai.asst = ai.asst; await q(sb.from('profiles').update({ ai: nai }).eq('id', me.id)); if (dc().prof) dc().prof.ai = nai; toast('La tua AI è aggiornata'); o.remove(); } catch (x) { toast('Non salvato: ' + (x.message || x) + (/ai|column/.test(x.message || '') ? ' (manca l\'aggiornamento del database step 7)' : '')); } };
   }
   window.openAI = openAI;
 
