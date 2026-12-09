@@ -1,4 +1,5 @@
 -- Step 19: spazi della community stile "community di WhatsApp". Nessun DROP, si può rilanciare.
+-- Nota: lo step 34 (community_access.sql) ridefinisce space_see; se rilanci questo file, rilancia poi anche quello.
 -- Il coach crea spazi e sottospazi (es. Community libera → Ricette, Progressi; Gruppo Agonisti → Annunci),
 -- sceglie chi li vede (tutti, gruppi di clienti, clienti scelti), se sono visibili, se scrivono tutti o solo lui,
 -- se si può commentare, e chi è bloccato (legge ma non scrive). Blocco totale di un cliente: coach_clients.com_ban.
@@ -47,9 +48,9 @@ create or replace function public.com_banned() returns boolean language sql stab
 $$;
 -- catena spazio → genitori (massimo 10 livelli)
 create or replace function public.space_chain(sid bigint) returns setof public.com_spaces language sql stable security definer set search_path = public as $$
-  with recursive ch as (select s.*, 0 as d from public.com_spaces s where s.id = sid
-    union all select p.*, ch.d + 1 from public.com_spaces p join ch on p.id = ch.parent_id where ch.d < 10)
-  select id, pro_id, parent_id, name, icon, descr, audience, groups, clients, mode, comments, visible, blocked_users, blocked_groups, sort, created_at, updated_at from ch;
+  with recursive ch as (select s.id, s.parent_id, 0 as d from public.com_spaces s where s.id = sid
+    union all select p.id, p.parent_id, ch.d + 1 from public.com_spaces p join ch on p.id = ch.parent_id where ch.d < 10)
+  select s.* from public.com_spaces s where s.id in (select id from ch);
 $$;
 create or replace function public.space_see(sid bigint) returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.com_spaces s where s.id = sid and s.pro_id = auth.uid())
