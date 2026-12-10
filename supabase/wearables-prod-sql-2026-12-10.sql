@@ -16,6 +16,14 @@ create table if not exists public.wearable_daily (
   temp_dev numeric,
   readiness numeric,
   spo2 numeric,
+  weight_kg numeric,
+  calories numeric,
+  total_calories numeric,
+  active_calories numeric,
+  latency_min numeric,
+  movement_30_sec text,
+  dist_km numeric,
+  workouts int,
   steps int,
   rem_min int,
   deep_min int,
@@ -37,6 +45,14 @@ alter table public.wearable_daily
   add column if not exists readiness numeric,
   add column if not exists resting_hr numeric,
   add column if not exists temp_dev numeric,
+  add column if not exists weight_kg numeric,
+  add column if not exists calories numeric,
+  add column if not exists total_calories numeric,
+  add column if not exists active_calories numeric,
+  add column if not exists latency_min numeric,
+  add column if not exists movement_30_sec text,
+  add column if not exists dist_km numeric,
+  add column if not exists workouts int,
   add column if not exists rem_min int,
   add column if not exists deep_min int,
   add column if not exists light_min int,
@@ -80,7 +96,9 @@ alter table public.wearable_connections
   add column if not exists access_token text,
   add column if not exists refresh_token text,
   add column if not exists expires_at timestamptz,
-  add column if not exists last_sync timestamptz;
+  add column if not exists last_sync timestamptz,
+  add column if not exists last_error text,
+  add column if not exists meta jsonb;
 
 do $$ begin
   if exists (
