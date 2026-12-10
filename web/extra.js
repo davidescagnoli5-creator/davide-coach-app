@@ -141,17 +141,32 @@
     return g.blob();
   }
   const toData = b => new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = ko; fr.readAsDataURL(b); });
+  // La foto a figura intera la crea il server (/api/avatar3d, action fullbody): dal browser le
+  // chiamate dirette agli Space Hugging Face falliscono (fetch bloccata verso hf.space).
   async function normalize(blob, G, say) {
     const key = 'avNorm:' + blob.size; const c = localStorage.getItem(key);
     if (c) return (await fetch(c)).blob();
-    const errs = [];
-    for (const sp of NORM_SPACES) {
-      try { say && say(); const out = await hfNorm(sp, blob, G); const d = await toData(out);
-        try { Object.keys(localStorage).filter(k => k.startsWith('avNorm:')).forEach(k => localStorage.removeItem(k)); localStorage.setItem(key, d); } catch (e) {}
-        window.setAvatarPhoto && window.setAvatarPhoto(d); return out; }
-      catch (e) { errs.push(sp.split('/')[1] + ': ' + errTxt(e).slice(0, 100)); console.warn('avatar foto', sp, e); }
-    }
-    const err = new Error(errs.some(x => /quota|GPU|exceeded/i.test(x)) ? 'quota' : errs.join(' · ')); err.list = errs; throw err;
+    say && say();
+    const { sb } = dc(); const { data } = await sb.auth.getSession();
+    const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+    const outfitEl = document.querySelector('[data-avout].on, .avOut .on');
+    const outfit = outfitEl && outfitEl.dataset && outfitEl.dataset.avout === 'intimo' ? 'intimo' : 'vestiti';
+    const kgEl = document.getElementById('wkL'); const kgM = kgEl && /([\d.,]+)\s*kg/.exec(kgEl.textContent || ''); const kg = kgM ? kgM[1].replace(',', '.') : null;
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 240000);
+    let j;
+    try {
+      const r = await fetch('/api/avatar3d', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ action: 'fullbody', image: b64, outfit, kg }) });
+      j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.image) throw new Error(j.error || (r.status === 504 ? 'il generatore ha impiegato troppo tempo: riprova' : 'generatore non raggiungibile (errore ' + r.status + ')'));
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('il generatore ha impiegato troppo tempo: riprova tra qualche minuto');
+      if (/Failed to fetch|NetworkError/i.test(errTxt(e))) throw new Error('connessione interrotta durante la generazione: controlla la rete e riprova');
+      throw e;
+    } finally { clearTimeout(to); }
+    const out = await (await fetch('data:image/webp;base64,' + j.image)).blob();
+    const d = await toData(out);
+    try { Object.keys(localStorage).filter(k => k.startsWith('avNorm:')).forEach(k => localStorage.removeItem(k)); localStorage.setItem(key, d); } catch (e) {}
+    window.setAvatarPhoto && window.setAvatarPhoto(d); return out;
   }
   async function gen3D(blob, say) {
     // GDPR: la foto va a un servizio esterno (Hugging Face, fuori dall'UE): serve il consenso esplicito, una volta
@@ -162,11 +177,10 @@
     const tick = setInterval(() => say(`${fase}… ${Math.round((Date.now() - t0) / 1000)} s (di solito 1-3 minuti, tieni aperta l'app)`), 1000);
     const errs = [];
     try {
-      let G = null; try { G = await import('/gradio.js'); } catch (e) { errs.push('libreria: ' + errTxt(e)); }
-      if (!G) throw new Error('il generatore non si è caricato: controlla la connessione e riprova');
       fase = 'Preparo la foto a figura intera, in piedi (canotta blu, pantaloncini neri)';
-      try { blob = await normalize(blob, G); fase = 'Foto a figura intera pronta, creo il modello 3D'; }
-      catch (e) { throw new Error(/quota|GPU|exceeded/i.test(errTxt(e) + (e.list || []).join(' ')) ? 'la GPU gratuita di oggi è finita per questa connessione: riprova domani, oppure da un\'altra rete (es. Wi-Fi invece dei dati)' : 'non sono riuscito a creare la foto a figura intera (' + errTxt(e).slice(0, 160) + '). Non creo il 3D dalla foto originale perché verrebbe a mezzo busto'); }
+      try { blob = await normalize(blob); fase = 'Foto a figura intera pronta, creo il modello 3D'; }
+      catch (e) { console.warn('avatar foto a figura intera:', e); throw new Error(errTxt(e) + ' Non creo il 3D dalla foto originale perché verrebbe a mezzo busto.'); }
+      let G = null; try { G = await import('/gradio.js'); } catch (e) { errs.push('libreria: ' + errTxt(e)); }
       if (G) for (const sp of SPACES) {
         try { const buf = await hfMake(sp, blob, G); fase = 'Salvo il modello'; const m = await saveGLB(buf); if (m) throw new Error(m); return; }
         catch (e) { errs.push(sp.split('/')[0] + ': ' + errTxt(e).slice(0, 120)); console.warn('avatar', sp, e); fase = 'Provo un altro generatore'; }

@@ -43,6 +43,65 @@ export async function make(imgBlob, log = () => {}, space = SPACES[0]) {
 
 const why = e => { const m = String((e && (e.message || e.error || e.title)) || e || ''); return /quota|exceeded|GPU/i.test(m) ? 'quota GPU gratuita esaurita per oggi: riprova domani' : m.slice(0, 220) || 'errore sconosciuto'; };
 
+/* ---------- passo "foto a figura intera" lato server ----------
+   Dal browser le chiamate dirette agli Space falliscono (fetch bloccata verso hf.space),
+   quindi la generazione avviene qui con @gradio/client e cascata di Space verificati RUNNING.
+   Verifica 2026-12-10: FLUX.1-Kontext-Dev ok (35 s); i due Qwen rispondono RuntimeError
+   (quota GPU anonima degli Space), restano in cascata come riserva. */
+const NORM_SPACES = (process.env.AVATAR_NORM_SPACES || 'black-forest-labs/FLUX.1-Kontext-Dev,multimodalart/Qwen-Image-Edit-Fast,linoyts/Qwen-Image-Edit-2511-Fast').split(',').map(x => x.trim()).filter(Boolean);
+const withTimeout = (p, ms, label) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('tempo scaduto (' + label + ')')), ms))]);
+const isNetErr = e => /fetch|network|ECONN|socket|tempo scaduto|timeout/i.test(String((e && (e.message || e)) || ''));
+
+export function normPrompt(outfit, kg) {
+  const base = 'Full body photo of this same person, keep the exact face, skin tone, hair and body proportions. Standing upright, facing the camera, head to bare feet fully visible, arms relaxed slightly away from the body, legs slightly apart.';
+  const dress = outfit === 'intimo'
+    ? 'Wearing only plain black athletic briefs, barefoot, for a body-composition progress photo.'
+    : 'Wearing a tight fitted royal blue sleeveless athletic tank top and black athletic shorts, barefoot.';
+  const w = kg && isFinite(+kg) ? ` Body proportions consistent with about ${Math.round(+kg)} kg.` : '';
+  return `${base} ${dress}${w} Plain light grey studio background, soft even lighting, sharp focus, photorealistic, no props, no text.`;
+}
+
+async function normOnce(space, blob, prompt) {
+  const app = await withTimeout(connect(space), 30000, 'connessione');
+  const eps = (await app.view_api()).named_endpoints || {}; const ks = Object.keys(eps);
+  const name = ks.find(k => k === '/infer') || ks.find(k => /infer|edit|generate/.test(k));
+  if (!name) throw new Error('interfaccia cambiata');
+  const img = handle_file(blob);
+  const args = (eps[name].parameters || []).map(p => {
+    const c = String(p.component || '').toLowerCase(), n = String(p.parameter_name || p.label || '').toLowerCase();
+    if (c === 'image') return img; if (c === 'gallery') return [{ image: img, caption: null }];
+    if (n === 'prompt') return prompt; if (n === 'seed') return Math.floor(Math.random() * 100000);
+    if (n === 'randomize_seed' || n === 'rewrite_prompt') return false;
+    if (n === 'width') return 768; if (n === 'height') return 1152;
+    if (n === 'num_inference_steps' || n === 'steps') return 28;
+    return p.parameter_has_default ? p.parameter_default : null;
+  });
+  const r = await withTimeout(app.predict(name, args), 120000, 'generazione');
+  const all = (r.data || []).flat(2).map(x => x && x.image ? x.image : x).filter(x => x && typeof x === 'object' && x.url);
+  const f = all[0]; if (!f) throw new Error('nessuna immagine ricevuta');
+  const g = await withTimeout(fetch(f.url, HF() ? { headers: { authorization: 'Bearer ' + HF() } } : {}), 30000, 'download');
+  if (!g.ok) throw new Error('download non riuscito (' + g.status + ')');
+  return Buffer.from(await g.arrayBuffer());
+}
+
+export async function fullbody(blob, outfit, kg, log = () => {}) {
+  const prompt = normPrompt(outfit, kg); const errs = [];
+  for (const sp of NORM_SPACES) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { const out = await normOnce(sp, blob, prompt); log(sp + ' ok'); return { image: out, space: sp }; }
+      catch (e) {
+        const m = why(e); errs.push(sp.split('/')[1] + ': ' + m); log(sp + ' ' + m);
+        if (!isNetErr(e) || attempt === 1) break; // un solo retry, solo su errori di rete/timeout
+      }
+    }
+  }
+  const quota = errs.some(x => /quota|GPU|exceeded/i.test(x));
+  const err = new Error(quota
+    ? 'I generatori gratuiti sono al limite in questo momento: riprova tra qualche minuto, oppure domani se la quota giornaliera è finita.'
+    : 'Non sono riuscito a creare la foto a figura intera: i generatori gratuiti non rispondono. Riprova tra qualche minuto.');
+  err.detail = errs.join(' · '); throw err;
+}
+
 export default async function handler(req, res) {
   if (req.method === 'GET' && req.query && req.query.find) { // cerca Space 3D gratuiti attivi (nessun uso di GPU)
     const l = await fetch(`https://huggingface.co/api/spaces?search=${encodeURIComponent(req.query.find)}&sort=likes&direction=-1&limit=40`).then(r => r.json()).catch(() => []);
@@ -91,6 +150,14 @@ export default async function handler(req, res) {
   if (!user) return res.status(401).json({ error: 'accesso richiesto' });
   const b = await body(req);
   if (!b.image || String(b.image).length > 4_000_000) return res.status(400).json({ error: 'foto mancante o troppo grande' });
+  if (b.action === 'fullbody') { // passo 1: foto a figura intera, restituita al client (nessun salvataggio)
+    try {
+      const t0 = Date.now();
+      const blob = new Blob([Buffer.from(String(b.image), 'base64')], { type: 'image/jpeg' });
+      const r = await fullbody(blob, b.outfit === 'intimo' ? 'intimo' : 'vestiti', b.kg);
+      return res.json({ ok: true, image: r.image.toString('base64'), space: r.space, s: Math.round((Date.now() - t0) / 1000) });
+    } catch (e) { console.error('avatar fullbody:', e.detail || e.message); return res.status(502).json({ error: String(e.message || e).slice(0, 300) }); }
+  }
   if (!b.path || !String(b.path).startsWith(user.id + '/')) return res.status(400).json({ error: 'percorso non valido' });
   try {
     const blob = new Blob([Buffer.from(String(b.image), 'base64')], { type: 'image/jpeg' });
