@@ -98,7 +98,7 @@
         <li>Dove: database in Unione Europea (Francoforte). Nessuna pubblicità, nessuna profilazione, nessuna vendita di dati.</li>
         <li>Chi li vede: tu e il tuo coach. Nessun altro cliente.</li>
         <li>Puoi scaricarli o cancellare l'account quando vuoi da Account → Privacy e dati.</li></ul></div>`}
-      <label class="pvC"><input type="checkbox" data-k="privacy"><span>Ho letto l'<a href="/privacy.html" target="_blank" rel="noopener">informativa privacy e i termini d'uso</a> <span class="req">*</span></span></label>
+      <label class="pvC"><input type="checkbox" data-k="privacy"><span>Ho letto l'<a href="/privacy" target="_blank" rel="noopener">informativa privacy</a> e i <a href="/terms" target="_blank" rel="noopener">termini di servizio</a> <span class="req">*</span></span></label>
       <label class="pvC"><input type="checkbox" data-k="age18"><span>Ho almeno 18 anni <span class="req">*</span></span></label>
       ${pro ? `<label class="pvC"><input type="checkbox" data-k="dpa"><span>Accetto l'<a href="/privacy.html#accordo" target="_blank" rel="noopener">accordo sul trattamento dei dati dei miei clienti</a> (art. 28 GDPR) <span class="req">*</span></span></label>`
       : `<label class="pvC"><input type="checkbox" data-k="health"><span>Acconsento al trattamento dei miei <b>dati relativi alla salute</b> per il percorso di coaching <span class="req">*</span><small>Art. 9 GDPR. Senza questo consenso il coach non può seguirti nell'app. Puoi revocarlo in ogni momento.</small></span></label>
@@ -130,7 +130,7 @@
 
   // AI solo nei piani a pagamento (rpc ai_plan_ok): admin e suoi clienti, pro con abbonamento attivo e AI nel piano, loro clienti
   let PLAN_OK = null;
-  const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento: per i professionisti Pro, Studio, Team o modulo AI su Start; per i clienti autonomi nel piano Plus (prova gratuita 14 giorni).';
+  const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento (Pro, Studio, Team o modulo AI su Start).';
   async function planOk() {
     if (PLAN_OK !== null) return PLAN_OK;
     const { sb, me } = dc(); if (!sb || !me) return false;
@@ -215,7 +215,7 @@
     const o = document.createElement('div'); o.className = 'pvO';
     o.innerHTML = `<div class="pvB" role="dialog" aria-label="Privacy e dati">
       <h2>Privacy e dati</h2>
-      <p>${MISSING ? 'Il registro dei consensi sarà attivo dopo l\'aggiornamento del database.' : `Informativa accettata il ${esc(when('privacy') || '—')} (versione ${esc(STATE && STATE.privacy ? STATE.privacy.version : '—')}). <a href="/privacy.html" target="_blank" rel="noopener">Leggi l'informativa</a>`}</p>
+      <p>${MISSING ? 'Il registro dei consensi sarà attivo dopo l\'aggiornamento del database.' : `Informativa accettata il ${esc(when('privacy') || '—')} (versione ${esc(STATE && STATE.privacy ? STATE.privacy.version : '—')}). <a href="/privacy" target="_blank" rel="noopener">Leggi l'informativa</a> · <a href="/terms" target="_blank" rel="noopener">Termini di servizio</a>`}</p>
       ${pro ? `<p>Le funzioni AI (bozze, generatore, trascrizioni) sui dati di un cliente partono solo se quel cliente ha dato il consenso all'AI. Il tuo accordo sul trattamento dei dati è registrato il ${esc(when('dpa') || '—')}.</p>`
         : row('health', 'Dati relativi alla salute', 'Obbligatorio per essere seguito dal coach nell\'app. Se lo revochi non potrai più usare l\'app finché non lo ridai.')
           + row('ai', 'Intelligenza artificiale sui miei dati', 'Messaggio del mattino, Coach AI, trascrizione vocali, bozze del coach. Cloudflare Workers AI, senza il tuo nome, niente addestramento.')
