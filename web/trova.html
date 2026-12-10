@@ -61,8 +61,8 @@ footer{color:var(--mut);font-size:14px;text-align:center;padding:0 0 40px}
       const L = await r.json();
       $('st').textContent = L.length ? (L.length === 1 ? '1 coach' : L.length + ' coach') : 'Nessun coach con questi filtri. Prova senza città o con "online".';
       $('list').innerHTML = L.map(c => `<a class="card${c.featured ? ' ft' : ''}" href="/c/${encodeURIComponent(c.slug)}">${c.featured ? '<span class="badge">Consigliato</span>' : ''}
-        ${c.photo && /^(https:|data:image\/)/.test(c.photo) ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : ''}
-        <b>${esc(c.title || c.name || 'Coach')}</b>${c.tagline ? `<small>${esc(c.tagline)}</small>` : ''}
+        ${(() => { const ent = c.account_type === 'enterprise' && c.company; const im = ent ? (c.company.logo || c.photo) : c.photo; const nm = ent ? (c.company.name || c.name || 'Azienda') : (c.title || c.name || 'Coach');
+          return `${im && /^(https:|data:image\/)/.test(im) ? `<img src="${esc(im)}" alt="" loading="lazy">` : ''}<b>${esc(nm)}</b>${ent ? '<small><b>Azienda</b> · team di professionisti</small>' : ''}${c.tagline ? `<small>${esc(c.tagline)}</small>` : ''}`; })()}
         <small>${[c.city, c.online ? 'anche online' : ''].filter(Boolean).map(esc).join(' · ')}</small>
         ${c.stars ? `<small>★ ${esc(c.stars.avg)} · ${esc(c.stars.n)} recensioni</small>` : ''}
         <div class="tags">${(c.specs || []).map(s => `<span>${esc(MOD[s] || s)}</span>`).join('')}</div></a>`).join('');

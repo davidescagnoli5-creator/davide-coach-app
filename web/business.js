@@ -55,7 +55,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   async function loadPrices() {
     if (PRICES) return PRICES; const { sb } = dc();
     const r = await sb.from('price_list').select('k,v'); const m = {}; (r.data || []).forEach(x => m[x.k] = x.v);
-    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: m.client_plans || { trial_days: 14, plans: [] } }; return PRICES;
+    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: m.client_plans || { trial_days: 14, plans: [] }, enterprise: m.enterprise || { base_month: 149, base_year: 1490, seat_month: 19.9, seat_year: 199, features: [] } }; return PRICES;
   }
   async function load(force) {
     const { sb, me } = dc(); if (!sb || !me) { P = null; return null; }
@@ -66,6 +66,9 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   const mods = () => (P && P.owner ? ['training', 'nutrition'] : (P && Array.isArray(P.modules) ? P.modules : ['training', 'nutrition']));
   const PLAN = window.PLAN = {
     has: m => mods().includes(m), get data() { return P; }, get owner() { return !!(P && P.owner); },
+    get accountType() { return (P && P.account_type) || 'singolo'; },
+    get enterprise() { return PLAN.accountType === 'enterprise'; },
+    get company() { return (P && P.company) || null; },
     get mode() { return P && P.mode ? P.mode : (dc().prof && dc().prof.pro_id ? 'coach' : 'solo'); },
     get cplan() { return (P && P.cplan) || (PLAN.mode === 'coach' ? 'coach' : 'none'); },
     get solo() { return !isPro() && PLAN.mode === 'solo'; },
@@ -197,7 +200,17 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 
   /* ---------------- prezzi ---------------- */
   function priceOf(sel, team) {
-    const T = (PRICES.tiers || []).find(t => t.id === sel.tier) || PRICES.tiers[0] || {}; const X = PRICES.extras || {};
+    const X = PRICES.extras || {};
+    if (sel.accountType === 'enterprise') {
+      const E = PRICES.enterprise || {}; const seats = (team || []).filter(t => t.status === 'active').length;
+      const rows = [['Canone azienda', E.base_month || 0]]; let m = E.base_month || 0;
+      if (seats) { rows.push([seats + (seats === 1 ? ' collaboratore attivo' : ' collaboratori attivi'), seats * (E.seat_month || 0)]); m += seats * (E.seat_month || 0); }
+      if (sel.addons.includes('featured')) { rows.push(['In evidenza', X.featured]); m += X.featured || 0; }
+      const once = sel.addons.includes('launch') ? (X.launch || 0) : 0;
+      const year = (E.base_year || m * 10) + seats * (E.seat_year || 0) + (sel.addons.includes('featured') ? (X.featured || 0) * (X.year_months || 10) : 0);
+      return { T: { id: 'enterprise', name: 'Enterprise', clients: 0, seats, ai: 0, brand: true }, rows, month: Math.round(m * 100) / 100, year: Math.round(year * 100) / 100, once, enterprise: true, seats };
+    }
+    const T = (PRICES.tiers || []).find(t => t.id === sel.tier) || PRICES.tiers[0] || {};
     const two = sel.modules.length > 1; let m = two ? (T.both == null ? T.one * 2 : T.both) : T.one; const rows = [[two ? 'Allenamento + Nutrizione' : MOD[sel.modules[0]], m]];
     if (sel.addons.includes('ai') && T.ai) { rows.push(['Assistente AI', T.ai]); m += T.ai; }
     if (sel.addons.includes('brand') && !T.brand) { rows.push(['App con il tuo logo', X.brand]); m += X.brand || 0; }
@@ -218,9 +231,12 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   function chooser() {
     if (document.querySelector('.bzSh')) return;
     const o = document.createElement('div'); o.className = 'bzSh';
-    let pick = ['training'];
+    let pick = ['training']; let atype = (P && P.account_type) || 'singolo';
     const draw = () => {
-      o.innerHTML = `<div class="bx" role="dialog" aria-label="Di cosa ti occupi"><h2 style="margin:0">Di cosa ti occupi?</h2>
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="Di cosa ti occupi"><h2 style="margin:0">Chi sei?</h2>
+        <div class="bzT">${[['singolo', 'Professionista singolo', 'La vetrina presenta te: nome, foto, bio, recensioni e i tuoi servizi'], ['enterprise', 'Azienda / studio', 'La vetrina presenta la tua azienda, con brand, servizi e il team dei professionisti']].map(x => `<button type="button" data-at="${x[0]}" class="${atype === x[0] ? 'on' : ''}"><b>${x[1]}</b><small>${x[2]}</small></button>`).join('')}</div>
+        ${atype === 'enterprise' ? `<label>Nome dell'azienda<input id="bzCoName" maxlength="80" value="${esc((P && P.company && P.company.name) || '')}" placeholder="es. Studio Forma"></label><p class="note">Logo, descrizione e sito li completi da Abbonamento e Vetrina. I costi enterprise li vedi in Abbonamento.</p>` : ''}
+        <h2 style="margin:0">Di cosa ti occupi?</h2>
         <p class="note">Ti mostro solo le sezioni che ti servono. Puoi cambiarlo quando vuoi da Abbonamento.</p>
         <div class="bzT">${[['training', 'Allenamento', 'Schede, esercizi, esecuzioni'], ['nutrition', 'Nutrizione', 'Piani alimentari, integrazione, diario'], ['both', 'Entrambi', 'Tutte le sezioni']].map(x => {
           const on = x[0] === 'both' ? pick.length === 2 : pick.length === 1 && pick[0] === x[0];
@@ -231,12 +247,16 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     };
     draw(); document.body.appendChild(o);
     o.addEventListener('click', async e => {
+      const ab = e.target.closest('[data-at]'); if (ab) { atype = ab.dataset.at; return draw(); }
       const b = e.target.closest('[data-pk]'); if (!b) return; const k = b.dataset.pk;
       if (k !== 'save') { pick = k === 'both' ? ['training', 'nutrition'] : [k]; return draw(); }
       const decl = pick.includes('nutrition') ? readDecl(o) : null;
       if (pick.includes('nutrition') && !decl && !(P.sub && P.sub.nut_decl)) { $('bzChErr').textContent = 'Scegli una delle voci per attivare Nutrizione.'; return; }
       b.disabled = true;
-      const r = await dc().sb.rpc('set_my_plan', { p_modules: pick, p_tier: (P.sub && P.sub.tier) || 'start', p_addons: (P.sub && P.sub.addons) || [], p_decl: decl });
+      const co = atype === 'enterprise' ? { name: (o.querySelector('#bzCoName') || {}).value || '' } : {};
+      const ra = await dc().sb.rpc('set_account_type', { p_type: atype, p_company: co });
+      if (ra.error) { b.disabled = false; $('bzChErr').textContent = errTxt(ra.error); return; }
+      const r = await dc().sb.rpc('set_my_plan', { p_modules: pick, p_tier: atype === 'enterprise' ? 'team' : (P.sub && P.sub.tier) || 'start', p_addons: (P.sub && P.sub.addons) || [], p_decl: decl });
       if (r.error) { b.disabled = false; $('bzChErr').textContent = errTxt(r.error); return; }
       P = r.data; o.remove(); apply(); toast('Fatto: vedi solo le sezioni che usi.');
     });
@@ -251,41 +271,73 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (P.owner) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p><span class="bzOk">Account proprietario</span>: tutto incluso e gratuito, moduli Allenamento e Nutrizione, assistente AI senza limiti, logo e collaboratori.</p><div class="bzA"><a class="btn" href="#owner">Apri l\'Area Owner</a></div>'; return; }
     if (P.team) { box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p>Fai parte dello studio di <b>${esc(P.team.owner)}</b>. ${P.team.billing === 'self' ? 'Il tuo posto lo paghi tu: ' + eur((PRICES.extras || {}).seat_self) + ' al mese.' : 'Il tuo posto lo paga lo studio.'}</p><p class="note">Moduli attivi: ${mods().map(m => MOD[m]).join(' e ')}. Li decide lo studio.</p><a class="btn ghost" href="#collaboratori">Vedi studio</a>`; return; }
     if (!TEAM) { const t = await sb.rpc('team_list'); TEAM = t.error ? [] : (t.data || []); }
-    if (!SEL) SEL = { modules: (S.modules || ['training', 'nutrition']).slice(), tier: S.tier || 'start', addons: (S.addons || []).slice() };
+    if (!SEL) SEL = { modules: (S.modules || ['training', 'nutrition']).slice(), tier: S.tier || 'start', addons: (S.addons || []).slice(), accountType: P.account_type || 'singolo', company: Object.assign({ name: '', logo: '', desc: '', site: '' }, P.company || {}) };
     const pr = priceOf(SEL, TEAM), T = pr.T, X = PRICES.extras || {};
     const left = S.trial_end ? Math.ceil((new Date(S.trial_end) - Date.now()) / 864e5) : 0;
     const st = S.status === 'active' ? `<span class="bzOk">Attivo${S.current_end ? ' fino al ' + fmtD(S.current_end) : ''}</span>` : S.status === 'expired' ? '<span class="bzW">Scaduto</span>' : left > 0 ? `Prova gratuita: ${left === 1 ? 'manca 1 giorno' : 'mancano ' + left + ' giorni'}` : '<span class="bzW">Prova terminata</span>';
     const over = T.clients && S.clients > T.clients;
+    const E = PRICES.enterprise || {}; const ent = SEL.accountType === 'enterprise';
+    const acctCard = `<h3 style="font-size:15px;margin:6px 0 0">Tipo di account</h3>
+      <div class="bzT">
+        <button type="button" data-bz="atype:singolo" class="${!ent ? 'on' : ''}"><b>Professionista singolo</b><small>La vetrina presenta te: nome, foto, bio, recensioni, servizi</small><span class="pr">da ${eur(((PRICES.tiers.find(t => t.id === 'start') || {}).one) || 0)}/mese</span></button>
+        <button type="button" data-bz="atype:enterprise" class="${ent ? 'on' : ''}"><b>Azienda / Enterprise</b><small>Vetrina aziendale: brand, servizi, team, recensioni aggregate, lead smistati</small><span class="pr">${eur(E.base_month)}/mese + ${eur(E.seat_month)} a collaboratore</span></button>
+      </div>
+      ${ent ? `<div class="bzM"><div class="hd"><b>Dati azienda</b><span class="bzTag">vetrina aziendale</span></div>
+        <div class="bzRow"><img class="bzLogo" id="bzCoI" src="${esc(SEL.company.logo)}" alt="" ${SEL.company.logo ? '' : 'hidden'}><label>Logo azienda<input type="file" id="bzCoF" accept="image/png,image/jpeg,image/webp"></label></div>
+        <label>Nome azienda<input id="bzCoN" maxlength="80" value="${esc(SEL.company.name)}" placeholder="es. Studio Forma"></label>
+        <label>Descrizione azienda<textarea id="bzCoD" rows="3" maxlength="2000" placeholder="Chi siete, cosa fate, per chi">${esc(SEL.company.desc)}</textarea></label>
+        <label>Sito o contatto<input id="bzCoS" maxlength="200" value="${esc(SEL.company.site)}" placeholder="es. studioforma.it"></label>
+        <p class="note">Nella vetrina aziendale compaiono i collaboratori attivi con la loro scheda. Li gestisci da <a href="#collaboratori">Collaboratori</a>.</p></div>` : ''}`;
+    const tierBlock = ent ? `<h3 style="font-size:15px;margin:6px 0 0">Canone azienda</h3>
+      <div class="bzM"><div class="hd"><b>Enterprise</b><span class="bzTag">${pr.seats} ${pr.seats === 1 ? 'collaboratore attivo' : 'collaboratori attivi'}</span></div>
+      <p class="note">${(E.features || []).map(esc).join(' · ')}</p>
+      <p class="note">Canone ${eur(E.base_month)} al mese (${eur(E.base_year)} all'anno) + ${eur(E.seat_month)} al mese per collaboratore attivo (${eur(E.seat_year)} all'anno). Assistente AI e app con il logo inclusi.</p></div>` : `<h3 style="font-size:15px;margin:6px 0 0">Clienti</h3>
+      <div class="bzT">${PRICES.tiers.map(t => `<button type="button" data-bz="tier:${t.id}" class="${SEL.tier === t.id ? 'on' : ''}"><b>${esc(t.name)}</b><small>fino a ${t.clients} clienti${t.seats ? ' · ' + t.seats + (t.seats === 1 ? ' collaboratore' : ' collaboratori') : ''}</small><span class="pr">${t.one ? eur(SEL.modules.length > 1 ? (t.both == null ? t.one * 2 : t.both) : t.one) : (SEL.modules.length > 1 ? 'un solo modulo' : 'gratis')}</span></button>`).join('')}</div>
+      ${over ? `<p class="bzW">Hai ${S.clients} clienti: la fascia ${esc(T.name)} ne copre ${T.clients}.</p>` : ''}`;
     box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2>
-      <p>${st} · ${S.clients || 0} clienti attivi</p>
+      <p>${st} · ${S.clients || 0} clienti attivi${ent ? ' · <span class="bzTag">Azienda</span>' : ''}</p>
+      ${acctCard}
       <h3 style="font-size:15px;margin:6px 0 0">Moduli</h3>
       <div class="bzT">${Object.entries(MOD).map(([k, l]) => `<button type="button" data-bz="mod:${k}" class="${SEL.modules.includes(k) ? 'on' : ''}" aria-pressed="${SEL.modules.includes(k)}"><b>${l}</b><small>${k === 'training' ? 'Schede, esercizi, esecuzioni, modelli' : 'Piani alimentari, integrazione, diario, ricettario'}</small></button>`).join('')}</div>
       ${SEL.modules.includes('nutrition') && !S.nut_decl ? declHtml(null) : ''}
       <p class="note">Presi insieme costano circa il 20% in meno. Il modulo che non prendi sparisce, per te e per i tuoi clienti.</p>
-      <h3 style="font-size:15px;margin:6px 0 0">Clienti</h3>
-      <div class="bzT">${PRICES.tiers.map(t => `<button type="button" data-bz="tier:${t.id}" class="${SEL.tier === t.id ? 'on' : ''}"><b>${esc(t.name)}</b><small>fino a ${t.clients} clienti${t.seats ? ' · ' + t.seats + (t.seats === 1 ? ' collaboratore' : ' collaboratori') : ''}</small><span class="pr">${t.one ? eur(SEL.modules.length > 1 ? (t.both == null ? t.one * 2 : t.both) : t.one) : (SEL.modules.length > 1 ? 'un solo modulo' : 'gratis')}</span></button>`).join('')}</div>
-      ${over ? `<p class="bzW">Hai ${S.clients} clienti: la fascia ${esc(T.name)} ne copre ${T.clients}.</p>` : ''}
+      ${tierBlock}
       <h3 style="font-size:15px;margin:6px 0 0">Extra</h3>
       <label class="bzCk"><input type="checkbox" data-bz="add:ai" ${SEL.addons.includes('ai') || T.ai === 0 ? 'checked' : ''} ${T.ai === 0 || T.ai == null ? 'disabled' : ''}> Assistente AI per i tuoi clienti ${T.ai === 0 ? '(incluso)' : T.ai == null ? '(non nel piano gratis)' : eur(T.ai) + ' al mese'}</label>
       <label class="bzCk"><input type="checkbox" data-bz="add:brand" ${SEL.addons.includes('brand') || T.brand ? 'checked' : ''} ${T.brand ? 'disabled' : ''}> App con il tuo logo ${T.brand ? '(inclusa)' : eur(X.brand) + ' al mese'}</label>
       <label class="bzCk"><input type="checkbox" data-bz="add:featured" ${SEL.addons.includes('featured') ? 'checked' : ''}> In evidenza in "Trova il tuo coach" ${eur(X.featured)} al mese${S.featured_until && new Date(S.featured_until) > new Date() ? ' · <span class="bzOk">attivo fino al ' + fmtD(S.featured_until) + '</span>' : ''}</label>
       <label class="bzCk"><input type="checkbox" data-bz="add:launch" ${SEL.addons.includes('launch') ? 'checked' : ''}> Pacchetto lancio: 30 giorni in evidenza, 3 storie Instagram, richiesta recensioni ${eur(X.launch)} una volta</label>
-      <label class="bzCk"><input type="checkbox" data-bz="add:year" ${SEL.addons.includes('year') ? 'checked' : ''}> Pagamento annuale: ${X.year_months || 10} mesi su 12</label>
+      <label class="bzCk"><input type="checkbox" data-bz="add:year" ${SEL.addons.includes('year') ? 'checked' : ''}> Pagamento annuale: ${ent ? eur(E.base_year) + ' canone + ' + eur(E.seat_year) + ' a collaboratore' : (X.year_months || 10) + ' mesi su 12'}</label>
       <div class="bzTot"><b>${eur(SEL.addons.includes('year') ? pr.year : pr.month)}</b><span>${SEL.addons.includes('year') ? "all'anno" : 'al mese'}${pr.once ? ' + ' + eur(pr.once) + ' una volta' : ''}${pr.rows.length > 1 ? ' · ' + pr.rows.map(r => esc(r[0]) + ' ' + eur(r[1])).join(' + ') : ''}</span></div>
       <div class="ch-err" id="bzPlErr" role="alert"></div>
       <div class="bzA"><button class="btn" type="button" data-bz="save">${S.requested_at ? 'Aggiorna la richiesta' : 'Scegli questo piano'}</button></div>
       <p class="note">I pagamenti online non sono ancora attivi: la scelta cambia subito i moduli che vedi, l'attivazione a pagamento te la conferma Davide.${S.requested_at ? ' Ultima richiesta: ' + fmtD(S.requested_at) + '.' : ''}</p>`;
+    const cf = $('bzCoF'); if (cf) cf.onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(f); });
+      const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); const sc = Math.min(256 / img.width, 256 / img.height);
+      x.drawImage(img, (256 - img.width * sc) / 2, (256 - img.height * sc) / 2, img.width * sc, img.height * sc);
+      SEL.company.logo = c.toDataURL('image/png'); const im = $('bzCoI'); im.src = SEL.company.logo; im.hidden = false;
+    };
   }
   async function planClick(e, box) {
     const b = e.target.closest('[data-bz]'); if (!b || !box.contains(b)) return; const [a, v] = b.dataset.bz.split(':');
     if (a === 'mod') { const i = SEL.modules.indexOf(v); if (i >= 0) { if (SEL.modules.length > 1) SEL.modules.splice(i, 1); } else SEL.modules.push(v); SEL.modules.sort((x, y) => x === 'training' ? -1 : 1); return planBox(box); }
     if (a === 'tier') { SEL.tier = v; return planBox(box); }
+    if (a === 'atype') { SEL.accountType = v; if (v === 'enterprise') SEL.tier = 'team'; return planBox(box); }
     if (a === 'add') { SEL.addons = b.checked ? [...new Set([...SEL.addons, v])] : SEL.addons.filter(x => x !== v); return planBox(box); }
     if (a === 'save') {
       const decl = SEL.modules.includes('nutrition') && !(P.sub && P.sub.nut_decl) ? readDecl(box) : null;
       if (SEL.modules.includes('nutrition') && !decl && !(P.sub && P.sub.nut_decl)) { $('bzPlErr').textContent = 'Per Nutrizione scegli una delle voci della dichiarazione.'; return; }
       if (SEL.tier === 'free' && SEL.modules.length > 1) { $('bzPlErr').textContent = 'Il piano gratis ha un solo modulo.'; return; }
-      b.disabled = true; const r = await dc().sb.rpc('set_my_plan', { p_modules: SEL.modules, p_tier: SEL.tier, p_addons: SEL.addons, p_decl: decl });
+      const typeChanged = (SEL.accountType || 'singolo') !== (P.account_type || 'singolo');
+      if (typeChanged && !(await bzConfirm(SEL.accountType === 'enterprise' ? 'Passare ad account Azienda?' : 'Tornare a professionista singolo?', SEL.accountType === 'enterprise' ? 'La tua vetrina pubblica diventa aziendale: brand azienda in testa, servizi e team dei professionisti. I tuoi clienti e i tuoi dati non cambiano.' : 'La vetrina pubblica torna personale e il team non compare più. I collaboratori restano nel tuo studio e i dati non cambiano.', 'Conferma'))) return;
+      const co = { name: ($('bzCoN') || {}).value != null ? $('bzCoN').value.trim() : SEL.company.name, logo: SEL.company.logo || '', desc: ($('bzCoD') || {}).value != null ? $('bzCoD').value.trim() : SEL.company.desc, site: ($('bzCoS') || {}).value != null ? $('bzCoS').value.trim() : SEL.company.site };
+      if (SEL.accountType === 'enterprise' && co.name.length < 2) { $('bzPlErr').textContent = 'Per l\'account azienda serve il nome dell\'azienda.'; return; }
+      b.disabled = true;
+      const ra = await dc().sb.rpc('set_account_type', { p_type: SEL.accountType || 'singolo', p_company: co });
+      if (ra.error) { b.disabled = false; $('bzPlErr').textContent = errTxt(ra.error); return; }
+      const r = await dc().sb.rpc('set_my_plan', { p_modules: SEL.modules, p_tier: SEL.accountType === 'enterprise' ? 'team' : SEL.tier, p_addons: SEL.addons, p_decl: decl });
       if (r.error) { b.disabled = false; $('bzPlErr').textContent = errTxt(r.error); return; }
       P = r.data; SEL = null; apply(); toast('Piano salvato: le sezioni sono già aggiornate.'); planBox(box);
     }
@@ -337,6 +389,9 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       <h2 style="margin-top:10px">Admin: listino</h2>
       <div style="overflow-x:auto"><table><tr><th>Fascia</th><th>Clienti</th><th>Un modulo €</th><th>Entrambi €</th><th>AI €</th><th>Collaboratori</th></tr>${PRICES.tiers.map((t, i) => `<tr><td>${esc(t.name)}</td>${['clients', 'one', 'both', 'ai', 'seats'].map(f => `<td><input type="number" step="0.1" min="0" data-tp="${i}:${f}" value="${t[f] == null ? '' : t[f]}"></td>`).join('')}</tr>`).join('')}</table></div>
       <div class="bzRow">${[['seat_owner', 'Posto pagato dallo studio €'], ['seat_self', 'Collaboratore che paga lui €'], ['brand', 'Logo €'], ['featured', 'In evidenza €'], ['launch', 'Pacchetto lancio €'], ['year_months', 'Mesi pagati con l\'annuale']].map(x => `<label>${x[1]}<input type="number" step="0.1" min="0" data-xp="${x[0]}" value="${X[x[0]] == null ? '' : X[x[0]]}"></label>`).join('')}</div>
+      <h2 style="margin-top:10px">Admin: listino Enterprise / Azienda</h2>
+      <div class="bzRow">${[['base_month', 'Canone azienda €/mese'], ['base_year', 'Canone azienda €/anno'], ['seat_month', 'Collaboratore attivo €/mese'], ['seat_year', 'Collaboratore attivo €/anno']].map(x => `<label>${x[1]}<input type="number" step="0.01" min="0" data-ep="${x[0]}" value="${(PRICES.enterprise || {})[x[0]] == null ? '' : PRICES.enterprise[x[0]]}"></label>`).join('')}</div>
+      <p class="note">Proposta di partenza: canone 149 €/mese (1.490 €/anno) + 19,90 €/mese per collaboratore attivo (199 €/anno). Modificabile qui.</p>
       <h2 style="margin-top:10px">Admin: listino clienti autonomi</h2>
       <div style="overflow-x:auto"><table><tr><th>Piano cliente</th><th>Mensile €</th><th>Annuale €</th><th>AI</th></tr>${((PRICES.client || {}).plans || []).map((pl, i) => `<tr><td>${esc(pl.name)}</td><td><input type="number" step="0.01" min="0" data-cp="${i}:month" value="${pl.month == null ? '' : pl.month}"></td><td><input type="number" step="0.01" min="0" data-cp="${i}:year" value="${pl.year == null ? '' : pl.year}"></td><td>${pl.ai ? 'sì' : 'no'}</td></tr>`).join('')}</table></div>
       <div class="bzRow"><label>Giorni di prova gratuita<input type="number" step="1" min="0" data-cp="trial" value="${(PRICES.client || {}).trial_days == null ? 14 : PRICES.client.trial_days}"></label></div>
@@ -348,7 +403,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
         const extras = Object.assign({}, X); box.querySelectorAll('[data-xp]').forEach(i => extras[i.dataset.xp] = Number(i.value || 0));
         const cplans = ((PRICES.client || {}).plans || []).map(pl => Object.assign({}, pl)); let ctrial = (PRICES.client || {}).trial_days;
         box.querySelectorAll('[data-cp]').forEach(i => { const [n, f] = i.dataset.cp.split(':'); if (n === 'trial') ctrial = Number(i.value || 0); else if (cplans[+n]) cplans[+n][f] = i.value === '' ? null : Number(i.value); });
-        const r1 = await sb.from('price_list').upsert([{ k: 'tiers', v: tiers, updated_at: new Date().toISOString() }, { k: 'extras', v: extras, updated_at: new Date().toISOString() }, { k: 'client_plans', v: { trial_days: ctrial, plans: cplans }, updated_at: new Date().toISOString() }]);
+        const ent = Object.assign({}, PRICES.enterprise || {}); box.querySelectorAll('[data-ep]').forEach(i => ent[i.dataset.ep] = Number(i.value || 0));
+        const r1 = await sb.from('price_list').upsert([{ k: 'tiers', v: tiers, updated_at: new Date().toISOString() }, { k: 'extras', v: extras, updated_at: new Date().toISOString() }, { k: 'enterprise', v: ent, updated_at: new Date().toISOString() }, { k: 'client_plans', v: { trial_days: ctrial, plans: cplans }, updated_at: new Date().toISOString() }]);
         if (r1.error) return toast(errTxt(r1.error)); PRICES = null; toast('Listino salvato'); return adminBox(box);
       }
       const r2 = await sb.rpc('admin_set_pro', { p_pro: id, p_action: act, p_days: 30 }); if (r2.error) return toast(errTxt(r2.error)); toast('Fatto'); adminBox(box);
@@ -557,14 +613,16 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const kpi = (v, l, sub) => `<div class="bzKpi"><b>${v}</b><small>${l}${sub ? '<br>' + sub : ''}</small></div>`;
     const dPct = B.revenue_prev > 0 ? Math.round((B.revenue - B.revenue_prev) / B.revenue_prev * 100) : null;
     const bill = `<div class="bzRow" style="align-items:center"><div class="bzTabs">${[[30, 'Mese'], [90, 'Trimestre'], [365, 'Anno']].map(([d, l]) => `<button type="button" data-ow="days:${d}" class="${ownDays === d ? 'on' : ''}">${l}</button>`).join('')}</div><span style="flex:1"></span><small class="note">Aggiornato alle ${new Date(B.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · si aggiorna da solo ogni minuto</small><button type="button" class="chip" data-ow="refresh">Aggiorna ora</button></div>
-      <div class="bzKpis">${kpi(eur(B.mrr), 'MRR (ricavo mensile ricorrente)', B.active_subs + ' abbonamenti attivi')}${kpi(eur(B.revenue), 'Entrate nel periodo', dPct == null ? 'periodo precedente: ' + eur(B.revenue_prev) : (dPct >= 0 ? '+' : '') + dPct + '% vs periodo precedente')}${kpi(B.new_pros + B.new_clients, 'Nuovi iscritti nel periodo', B.new_pros + ' professionisti · ' + B.new_clients + ' clienti')}${kpi(B.churn, 'Disdette/scaduti nel periodo', B.expiring_7d + ' in scadenza entro 7 giorni')}${kpi(B.trial_subs, 'Prove gratuite in corso')}${kpi(eur(B.client_packages.monthly_equiv), 'Pacchetti coach→clienti (equivalente mensile)', B.client_packages.active + ' pacchetti attivi')}${B.clients ? kpi(eur(B.mrr_clients || 0), 'MRR clienti autonomi', B.clients.solo + ' autonomi · ' + B.clients.with_coach + ' con coach') : ''}</div>
+      <div class="bzKpis">${kpi(eur(B.mrr), 'MRR (ricavo mensile ricorrente)', B.active_subs + ' abbonamenti attivi')}${kpi(eur(B.revenue), 'Entrate nel periodo', dPct == null ? 'periodo precedente: ' + eur(B.revenue_prev) : (dPct >= 0 ? '+' : '') + dPct + '% vs periodo precedente')}${kpi(B.new_pros + B.new_clients, 'Nuovi iscritti nel periodo', B.new_pros + ' professionisti · ' + B.new_clients + ' clienti')}${kpi(B.churn, 'Disdette/scaduti nel periodo', B.expiring_7d + ' in scadenza entro 7 giorni')}${kpi(B.trial_subs, 'Prove gratuite in corso')}${kpi(eur(B.client_packages.monthly_equiv), 'Pacchetti coach→clienti (equivalente mensile)', B.client_packages.active + ' pacchetti attivi')}${B.clients ? kpi(eur(B.mrr_clients || 0), 'MRR clienti autonomi', B.clients.solo + ' autonomi · ' + B.clients.with_coach + ' con coach') : ''}${kpi(eur(B.mrr_singoli || 0), 'MRR professionisti singoli')}${kpi(eur(B.mrr_enterprise || 0), 'MRR Enterprise / Aziende', ((B.enterprise || {}).active || 0) + ' aziende attive · ' + ((B.enterprise || {}).collaborators || 0) + ' collaboratori')}</div>
       ${B.clients ? `<div class="bzC"><h3>Abbonamenti clienti autonomi</h3><p class="note">${B.clients.with_coach} clienti con coach · ${B.clients.solo} autonomi${B.clients.pending ? ' · ' + B.clients.pending + ' richieste da attivare' : ''}${B.clients.grace ? ' · ' + B.clients.grace + ' in periodo di grazia' : ''}. MRR totale ${eur(B.mrr)} = professionisti ${eur(B.mrr_pros || 0)} + clienti ${eur(B.mrr_clients || 0)}.</p>${(B.clients.by_plan || []).length ? `<div style="overflow-x:auto"><table><tr><th>Piano cliente</th><th>Abbonamenti</th><th>Di cui in prova</th><th>MRR</th></tr>${B.clients.by_plan.map(t => `<tr><td>${esc(t.plan)}</td><td>${t.n}</td><td>${t.trial}</td><td>${eur(t.mrr)}</td></tr>`).join('')}</table></div>` : '<p class="note">Nessun abbonamento cliente autonomo attivo.</p>'}</div>` : ''}
+      <div class="bzC"><h3>Singoli ed Enterprise</h3><p class="note">MRR professionisti ${eur(B.mrr_pros || 0)} = singoli ${eur(B.mrr_singoli || 0)} + enterprise ${eur(B.mrr_enterprise || 0)}. Account azienda registrati: ${(B.enterprise || {}).accounts || 0} · attivi ${(B.enterprise || {}).active || 0} · collaboratori attivi nelle aziende: ${(B.enterprise || {}).collaborators || 0}.</p></div>
       <div class="bzC"><h3>Abbonamenti attivi per piano</h3>${B.by_tier.length ? `<div style="overflow-x:auto"><table><tr><th>Piano</th><th>Abbonamenti</th><th>MRR</th></tr>${B.by_tier.map(t => `<tr><td>${esc(t.tier)}</td><td>${t.n}</td><td>${eur(t.mrr)}</td></tr>`).join('')}</table></div>` : '<p class="note">Nessun abbonamento a pagamento attivo: il MRR parte con le prime attivazioni.</p>'}</div>
       <div class="bzC"><h3>Pagamenti recenti</h3>${B.payments.length ? `<div style="overflow-x:auto"><table><tr><th>Data</th><th>Professionista</th><th>Importo</th><th>Stato</th><th>Dettaglio</th></tr>${B.payments.map(p => `<tr><td>${fmtD(p.paid_at)}</td><td>${esc(p.pro_name || '–')}</td><td>${eur(p.amount)}</td><td>${esc(p.status)}${p.source === 'stripe' ? ' · Stripe' : ''}</td><td><small>${esc(p.note || '')}</small></td></tr>`).join('')}</table></div>` : '<p class="note">Nessun pagamento registrato. Le attivazioni manuali (+30 giorni) registrano qui il pagamento di listino; per i pagamenti automatici serve collegare Stripe (chiavi da inserire nei secret, non in chat).</p>'}</div>`;
     const stSel = `<select data-owf="st"><option value="">Tutti gli stati</option>${['active', 'trial', 'expired', 'canceled'].map(x => `<option value="${x}">${ST_LAB[x]}</option>`).join('')}</select>`;
-    const pros = `<div class="bzRow"><input data-owf="q" placeholder="Cerca nome o email" style="flex:2 1 200px">${stSel}<select data-owf="tier"><option value="">Tutti i piani</option>${['free', 'start', 'pro', 'studio', 'team'].map(x => `<option value="${x}">${x}</option>`).join('')}</select></div>
-      <div style="overflow-x:auto"><table><tr><th>Professionista</th><th>Registrato</th><th>Ultimo accesso</th><th>Piano</th><th>Stato</th><th>Clienti</th><th></th></tr>
-      ${U.pros.map(p => `<tr data-owr="${esc(((p.name || '') + ' ' + (p.email || '')).toLowerCase())}" data-ows="${esc(p.status || '')}" data-owt="${esc(p.tier || '')}"><td><b>${esc(p.name || '–')}</b>${p.owner ? ' <span class="bzTag">owner</span>' : ''}<br><small>${esc(p.email || '')}</small>${p.team_of ? '<br><small>studio di ' + esc(p.team_of) + '</small>' : ''}</td>
+    const pros = `<div class="bzRow"><input data-owf="q" placeholder="Cerca nome o email" style="flex:2 1 200px">${stSel}<select data-owf="tier"><option value="">Tutti i piani</option>${['free', 'start', 'pro', 'studio', 'team'].map(x => `<option value="${x}">${x}</option>`).join('')}</select><select data-owf="atype"><option value="">Singoli e aziende</option><option value="singolo">Professionisti singoli</option><option value="enterprise">Enterprise / Aziende</option></select></div>
+      <div style="overflow-x:auto"><table><tr><th>Professionista</th><th>Tipo</th><th>Registrato</th><th>Ultimo accesso</th><th>Piano</th><th>Stato</th><th>Clienti</th><th></th></tr>
+      ${U.pros.map(p => `<tr data-owr="${esc(((p.name || '') + ' ' + (p.email || '') + ' ' + (p.company_name || '')).toLowerCase())}" data-ows="${esc(p.status || '')}" data-owt="${esc(p.tier || '')}" data-owa="${esc(p.account_type || 'singolo')}"><td><b>${esc(p.name || '–')}</b>${p.owner ? ' <span class="bzTag">owner</span>' : ''}<br><small>${esc(p.email || '')}</small>${p.team_of ? '<br><small>studio di ' + esc(p.team_of) + '</small>' : ''}</td>
+        <td>${(p.account_type || 'singolo') === 'enterprise' ? '<span class="bzTag">Azienda</span><br><small>' + esc(p.company_name || '') + '<br>' + (p.seats || 0) + ((p.seats || 0) === 1 ? ' collaboratore' : ' collaboratori') + '</small>' : '<span class="bzTag off">Singolo</span>'}</td>
         <td>${fmtD(p.created_at)}</td><td>${p.last_sign_in_at ? fmtD(p.last_sign_in_at) : 'mai'}</td>
         <td>${esc(p.tier || '–')} · ${(p.modules || []).map(m => MOD[m] || m).join(' + ')}${p.monthly ? '<br><small>' + eur(p.monthly) + '/mese</small>' : ''}</td>
         <td>${ST_LAB[p.status] || esc(p.status || '–')}${p.current_end ? '<br><small>fino al ' + fmtD(p.current_end) + '</small>' : p.trial_end ? '<br><small>prova fino al ' + fmtD(p.trial_end) + '</small>' : ''}${p.requested_at ? '<br><small>richiesta ' + fmtD(p.requested_at) + '</small>' : ''}</td>
@@ -582,8 +640,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       <div class="bzTabs">${[['bill', 'Fatturazione'], ['pros', 'Professionisti (' + U.pros.length + ')'], ['clients', 'Clienti (' + U.clients.length + ')']].map(([k, l]) => `<button type="button" data-ow="tab:${k}" class="${ownTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="bzC bzAd" style="display:grid;gap:12px">${ownTab === 'bill' ? bill : ownTab === 'pros' ? pros : clients}</div>`;
     box.querySelectorAll('[data-owf]').forEach(el => el.oninput = el.onchange = () => {
-      const q = (box.querySelector('[data-owf="q"]') || {}).value || '', st = (box.querySelector('[data-owf="st"]') || {}).value || '', ti = (box.querySelector('[data-owf="tier"]') || {}).value || '', md = (box.querySelector('[data-owf="mode"]') || {}).value || '', cp = (box.querySelector('[data-owf="cplan"]') || {}).value || '';
-      box.querySelectorAll('[data-owr]').forEach(r => { r.style.display = (!q || r.dataset.owr.includes(q.trim().toLowerCase())) && (!st || r.dataset.ows === st) && (!ti || r.dataset.owt === ti) && (!md || r.dataset.owm === md) && (!cp || r.dataset.owp === cp) ? '' : 'none'; }); });
+      const q = (box.querySelector('[data-owf="q"]') || {}).value || '', st = (box.querySelector('[data-owf="st"]') || {}).value || '', ti = (box.querySelector('[data-owf="tier"]') || {}).value || '', md = (box.querySelector('[data-owf="mode"]') || {}).value || '', cp = (box.querySelector('[data-owf="cplan"]') || {}).value || '', at = (box.querySelector('[data-owf="atype"]') || {}).value || '';
+      box.querySelectorAll('[data-owr]').forEach(r => { r.style.display = (!q || r.dataset.owr.includes(q.trim().toLowerCase())) && (!st || r.dataset.ows === st) && (!ti || r.dataset.owt === ti) && (!md || r.dataset.owm === md) && (!cp || r.dataset.owp === cp) && (!at || r.dataset.owa === at) ? '' : 'none'; }); });
     box.onclick = async e => { const b = e.target.closest('[data-ow]'); if (!b) return; const [a, v] = b.dataset.ow.split(':'); const { sb } = dc();
       if (a === 'tab') { ownTab = v; return ownRender(); }
       if (a === 'days') { ownDays = +v; return drawOwner(); }
@@ -593,15 +651,17 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   }
 
   /* ---------------- Trova il tuo coach (in app) ---------------- */
-  const dirCard = c => `<a href="/c/${encodeURIComponent(c.slug)}" class="${c.featured ? 'ft' : ''}" target="_blank" rel="noopener">${c.featured ? '<span class="bzBadge">Consigliato</span>' : ''}
-    ${c.photo ? `<img src="${esc(c.photo)}" alt="">` : ''}<b>${esc(c.title || c.name || 'Coach')}</b><small>${esc(c.tagline || '')}</small>
+  const dirCard = c => { const ent = c.account_type === 'enterprise' && c.company; const nm = ent ? (c.company.name || c.name || 'Azienda') : (c.title || c.name || 'Coach'); const im = ent ? (c.company.logo || c.photo) : c.photo;
+    return `<a href="/c/${encodeURIComponent(c.slug)}" class="${c.featured ? 'ft' : ''}" target="_blank" rel="noopener">${c.featured ? '<span class="bzBadge">Consigliato</span>' : ''}${ent ? '<span class="bzTag">Azienda</span>' : ''}
+    ${im ? `<img src="${esc(im)}" alt="">` : ''}<b>${esc(nm)}</b><small>${esc(c.tagline || '')}</small>${ent ? `<small>Team di professionisti · titolare ${esc(c.name || '')}</small>` : ''}`; };
+  const dirCard2 = c => dirCard(c) + `
     <small>${[c.city, c.online ? 'anche online' : ''].filter(Boolean).map(esc).join(' · ')}${(c.specs || []).length ? ' · ' + c.specs.map(x => MOD[x] || x).join(' e ') : ''}</small>
     ${c.stars ? `<small>★ ${esc(c.stars.avg)} (${esc(c.stars.n)} recensioni)</small>` : ''}</a>`;
   async function drawFind() {
     const box = $('bzFind'); const { sb } = dc(); if (!sb) return;
     box.innerHTML = `<h1>Trova il tuo coach</h1><p class="sub">Professionisti che usano l'app. Apri la vetrina e chiedi informazioni; quando ti iscrivi con il suo codice, il coach vede i tuoi dati.</p>
       <div class="bzC"><div class="bzRow"><label>Città<input id="bzFC" placeholder="es. Milano, oppure online"></label><label>Cerchi<select id="bzFS"><option value="">Tutto</option><option value="training">Allenamento</option><option value="nutrition">Nutrizione</option></select></label><button class="btn" type="button" id="bzFGo">Cerca</button></div></div><div class="bzDir" id="bzFL"><p class="note">Carico…</p></div>`;
-    const go = async () => { const r = await sb.rpc('coach_directory', { p_city: $('bzFC').value.trim() || null, p_spec: $('bzFS').value || null }); const L = r.data || []; $('bzFL').innerHTML = L.length ? L.map(dirCard).join('') : '<p class="note">Nessun coach trovato con questi filtri.</p>'; };
+    const go = async () => { const r = await sb.rpc('coach_directory', { p_city: $('bzFC').value.trim() || null, p_spec: $('bzFS').value || null }); const L = r.data || []; $('bzFL').innerHTML = L.length ? L.map(dirCard2).join('') : '<p class="note">Nessun coach trovato con questi filtri.</p>'; };
     $('bzFGo').onclick = go; $('bzFC').onkeydown = e => { if (e.key === 'Enter') go(); }; go();
   }
 

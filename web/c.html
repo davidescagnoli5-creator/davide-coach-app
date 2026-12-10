@@ -36,7 +36,15 @@ h2{font-size:clamp(24px,3.2vw,32px);margin:0 0 18px;letter-spacing:-.01em}
 .grev .h b{display:block}.grev .h small{color:var(--mut)}.grev p{margin:0;white-space:pre-wrap}.grev .rp{background:var(--ice);border-radius:12px;padding:10px 12px;font-size:15px}.gnote{color:var(--mut);font-size:14px;margin-top:14px}.gmore{margin-top:16px}
 .rev{background:var(--ice);border-radius:20px;padding:20px}.rev p{margin:0 0 10px;font-size:17px;white-space:pre-wrap}.rev b{color:var(--c)}
 form{display:grid;gap:12px;max-width:560px}
-input,textarea{font:inherit;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;min-height:50px;background:#fff}
+input,textarea,select{font:inherit;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;min-height:50px;background:#fff}
+.team{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.tm{border:1px solid var(--line);border-radius:20px;padding:20px;background:#fff;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.tm img{width:88px;height:88px;border-radius:24px;object-fit:cover;background:var(--ice)}
+.tm h3{margin:0;font-size:19px}.tm .role{color:var(--c);font-weight:800}.tm small{color:var(--mut)}
+.tm .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}.tm .b{min-height:44px;padding:10px 16px;font-size:15px}
+.hero .lg{width:150px;height:150px;border-radius:32px;object-fit:contain;border:4px solid #fff;background:#fff;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.hero .own{opacity:.85;font-weight:700;margin-top:6px}
+.stars{display:inline-flex;gap:6px;align-items:center;background:rgba(255,255,255,.16);border-radius:999px;padding:5px 12px;font-weight:800;margin-top:12px}
 textarea{min-height:110px;resize:vertical}
 .soc{display:flex;gap:10px;flex-wrap:wrap}.soc a{border:1.5px solid var(--line);border-radius:12px;padding:10px 16px;text-decoration:none;font-weight:700;color:var(--ink)}
 .ok{background:#e9f8ef;border-radius:14px;padding:14px 16px;font-weight:700}
@@ -103,34 +111,43 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
   function render(V, preview) {
     if (!V) { app.innerHTML = '<div class="st"><div><h1>Pagina non trovata</h1><p>Il link potrebbe essere sbagliato o la vetrina non è più pubblicata.</p></div></div>'; return; }
     const D = V.data || {}, name = V.name || '', color = /^#[0-9a-f]{6}$/i.test(D.color || '') ? D.color : '#0b5cff';
+    const ENT = V.account_type === 'enterprise' && V.company; const CO = V.company || {}; const TEAM = ENT ? (V.team || []) : [];
+    const brandName = ENT ? (CO.name || name) : name;
+    const st5 = n => '★★★★★'.slice(0, Math.round(n || 0)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n || 0));
+    const specLab = { training: 'Allenamento', nutrition: 'Nutrizione' };
     document.documentElement.style.setProperty('--c', color); document.querySelector('meta[name=theme-color]').content = color;
-    document.title = (D.title || name || 'Coach') + (D.tagline ? ' · ' + D.tagline : '');
+    document.title = (ENT ? (CO.name || D.title || name) : (D.title || name || 'Coach')) + (D.tagline ? ' · ' + D.tagline : '');
     const md = document.querySelector('meta[name=description]'); if (D.tagline || D.bio) md.content = (D.tagline || D.bio).slice(0, 160);
     const join = V.code ? `/?coach=${encodeURIComponent(V.code)}&ruolo=cliente` : '';
     const L = links(D.links || {}), lead = D.leads !== false, svc = (D.services || []).filter(s => s.n), res = (D.results || []).filter(r => r.img || r.t), rev = (D.reviews || []).filter(r => r.t);
     const primary = lead ? '#contatti' : join || (L[0] || [''])[0] || '#';
+    const teamHtml = ENT && TEAM.length ? `<section><h2>Il team</h2><div class="team">${TEAM.map(m => `<div class="tm">${m.photo ? `<img src="${esc(safeUrl(m.photo))}" alt="${esc(m.name)}" loading="lazy">` : ''}<h3>${esc(m.name)}</h3><span class="role">${esc(m.role || 'Professionista')}</span>${(m.specs || []).length ? `<small>${m.specs.map(x => specLab[x] || x).join(' · ')}</small>` : ''}${m.stars ? `<small><span class="st5" style="font-size:15px">${st5(m.stars.avg)}</span> ${esc(m.stars.avg)} (${esc(m.stars.n)} recensioni)</small>` : ''}<div class="acts">${m.slug && !m.owner ? `<a class="b p" href="/c/${encodeURIComponent(m.slug)}">La sua scheda</a>` : ''}${lead ? `<button class="b" type="button" data-tm="${esc(m.slug || '')}" data-tn="${esc(m.name)}">Scrivigli</button>` : ''}</div></div>`).join('')}</div></section>` : '';
+    const memberSel = ENT && TEAM.filter(m => !m.owner).length ? `<select name="who" aria-label="Con chi vuoi parlare"><option value="">Con l'azienda (primo disponibile)</option>${TEAM.filter(m => !m.owner).map(m => `<option value="${esc(m.slug || '')}">${esc(m.name)} · ${esc(m.role || 'Professionista')}</option>`).join('')}</select>` : '';
     app.innerHTML = `<header class="hero">${D.cover ? `<div class="cv" style="background-image:url('${esc(safeUrl(D.cover))}')"></div>` : ''}<div class="wrap in">
-        ${D.photo ? `<img class="ph" src="${esc(safeUrl(D.photo))}" alt="${esc(name)}">` : ''}<div><h1>${esc(D.title || name)}</h1>${D.tagline ? `<p>${esc(D.tagline)}</p>` : ''}
+        ${ENT ? (CO.logo ? `<img class="lg" src="${esc(safeUrl(CO.logo))}" alt="${esc(brandName)}">` : (D.photo ? `<img class="ph" src="${esc(safeUrl(D.photo))}" alt="${esc(brandName)}">` : '')) : (D.photo ? `<img class="ph" src="${esc(safeUrl(D.photo))}" alt="${esc(name)}">` : '')}<div><h1>${esc(ENT ? brandName : (D.title || name))}</h1>${ENT && D.title ? `<p>${esc(D.title)}</p>` : ''}${D.tagline ? `<p>${esc(D.tagline)}</p>` : ''}${ENT && name ? `<p class="own">Titolare: ${esc(name)}</p>` : ''}${ENT && V.stars ? `<span class="stars"><span class="st5" style="font-size:16px">${st5(V.stars.avg)}</span> ${esc(V.stars.avg)} · ${esc(V.stars.n)} recensioni del team</span>` : ''}
         <div class="cta"><a class="b w" href="${esc(primary)}">${esc(D.cta || 'Inizia il percorso')}</a>${join ? `<a class="b o" href="${esc(join)}">Ho già il codice: entra nell'app</a>` : ''}</div></div></div></header>
       <main class="wrap">
-      ${D.bio ? `<section><h2>Chi sono</h2><div class="txt">${esc(D.bio)}</div></section>` : ''}
+      ${ENT && CO.desc ? `<section><h2>Chi siamo</h2><div class="txt">${esc(CO.desc)}</div>${CO.site ? `<p><a href="${esc(safeUrl(/^https?:\/\//.test(CO.site) ? CO.site : 'https://' + CO.site))}" target="_blank" rel="noopener">${esc(CO.site)}</a></p>` : ''}</section>` : ''}
+      ${D.bio ? `<section><h2>${ENT ? 'Il titolare' : 'Chi sono'}</h2><div class="txt">${esc(D.bio)}</div></section>` : ''}
       ${D.method ? `<section><h2>Come lavoriamo</h2><div class="txt">${esc(D.method)}</div></section>` : ''}
-      ${svc.length ? `<section><h2>Percorsi</h2><div class="grid">${svc.map(s => `<div class="card"><h3>${esc(s.n)}</h3>${s.price ? `<div class="pr">${esc(s.price)}</div>` : ''}${s.d ? `<p>${esc(s.d)}</p>` : ''}<a class="b p" href="${esc(primary)}" style="margin-top:auto">Voglio questo</a></div>`).join('')}</div></section>` : ''}
+      ${teamHtml}
+      ${svc.length ? `<section><h2>${ENT ? 'Servizi' : 'Percorsi'}</h2><div class="grid">${svc.map(s => `<div class="card"><h3>${esc(s.n)}</h3>${s.price ? `<div class="pr">${esc(s.price)}</div>` : ''}${s.d ? `<p>${esc(s.d)}</p>` : ''}<a class="b p" href="${esc(primary)}" style="margin-top:auto">Voglio questo</a></div>`).join('')}</div></section>` : ''}
       <section id="ris" ${res.length ? '' : 'hidden'}><h2>Risultati</h2><div class="grid" id="risG">${res.map(r => `<div class="res">${r.img ? `<img src="${esc(safeUrl(r.img))}" alt="" loading="lazy">` : ''}${r.t ? `<p>${esc(r.t)}</p>` : ''}</div>`).join('')}</div></section>
-      <div id="gSen" style="height:1px"></div><section id="rec" ${rev.length ? '' : 'hidden'}><h2>Cosa dicono</h2><div id="goo"></div><div class="grid">${rev.map(r => `<div class="rev"><p>“${esc(r.t)}”</p><b>${esc(r.n || '')}</b></div>`).join('')}</div></section>
-      ${lead || L.length ? `<section id="contatti"><h2>Contatti</h2>${lead ? `<form id="lf"><input name="n" placeholder="Nome e cognome" required minlength="2" maxlength="80" autocomplete="name"><input name="c" placeholder="Email o telefono" required minlength="5" maxlength="120" autocomplete="email"><textarea name="m" placeholder="Obiettivo, domande, quando ti trovo… (non scrivere qui dati sulla salute: li raccoglie il coach dopo)" maxlength="1000"></textarea><button class="b p" type="submit">Richiedi informazioni</button><small style="color:var(--mut)">Nome, contatto e messaggio vanno solo a ${esc(name || 'il coach')}, che li usa solo per risponderti. Dettagli e diritti nell'<a href="/privacy.html#vetrina" target="_blank" rel="noopener">informativa privacy</a>.</small></form>` : ''}
+      <div id="gSen" style="height:1px"></div><section id="rec" ${rev.length ? '' : 'hidden'}><h2>${ENT ? 'Recensioni' : 'Cosa dicono'}</h2>${ENT ? '<p style="color:var(--mut)">Le recensioni Google dell\'azienda e quelle verificate dei professionisti del team.</p>' : ''}<div id="goo"></div><div class="grid">${rev.map(r => `<div class="rev"><p>“${esc(r.t)}”</p><b>${esc(r.n || '')}</b></div>`).join('')}</div></section>
+      ${lead || L.length ? `<section id="contatti"><h2>Contatti</h2>${lead ? `<form id="lf">${memberSel}<input name="n" placeholder="Nome e cognome" required minlength="2" maxlength="80" autocomplete="name"><input name="c" placeholder="Email o telefono" required minlength="5" maxlength="120" autocomplete="email"><textarea name="m" placeholder="Obiettivo, domande, quando ti trovo… (non scrivere qui dati sulla salute: li raccoglie il coach dopo)" maxlength="1000"></textarea><button class="b p" type="submit">Richiedi informazioni</button><small style="color:var(--mut)">Nome, contatto e messaggio vanno solo a ${esc(ENT ? brandName : (name || 'il coach'))}${ENT ? ' e al professionista che scegli' : ''}, che li usa solo per risponderti. Dettagli e diritti nell'<a href="/privacy.html#vetrina" target="_blank" rel="noopener">informativa privacy</a>.</small></form>` : ''}
         ${L.length ? `<div class="soc" style="margin-top:20px">${L.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`).join('')}</div>` : ''}</section>` : ''}
-      </main><footer>${esc(name)} · pagina creata con l'app salute · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></footer>
+      </main><footer>${esc(brandName)} · pagina creata con l'app salute · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a></footer>
       <div class="bar"><a class="b p" href="${esc(primary)}">${esc(D.cta || 'Inizia il percorso')}</a></div>`;
     autoResults(); googleWhenVisible();
     const f = document.getElementById('lf');
     if (f && preview) f.onsubmit = e => { e.preventDefault(); f.outerHTML = '<div class="ok">Anteprima: nella pagina pubblica questo modulo invia la richiesta al coach.</div>'; };
     else if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Invio…';
-      const ok = await rpc('showcase_lead', { p_slug: slug, p_name: f.n.value, p_contact: f.c.value, p_msg: f.m.value }).catch(() => null);
-      if (ok) f.outerHTML = `<div class="ok">Richiesta inviata. ${esc(name || 'Il coach')} ti ricontatta a breve.</div>`; else { b.disabled = false; b.textContent = 'Richiedi informazioni'; alert('Invio non riuscito: controlla nome e contatto e riprova.'); } };
+      const ok = await rpc('showcase_lead', { p_slug: slug, p_name: f.n.value, p_contact: f.c.value, p_msg: f.m.value, p_member: (f.who && f.who.value) || null }).catch(() => null);
+      if (ok) f.outerHTML = `<div class="ok">Richiesta inviata. ${esc(ENT ? brandName : (name || 'Il coach'))} ti ricontatta a breve.</div>`; else { b.disabled = false; b.textContent = 'Richiedi informazioni'; alert('Invio non riuscito: controlla nome e contatto e riprova.'); } };
+    app.querySelectorAll('[data-tm]').forEach(btn => btn.onclick = () => { const f2 = document.getElementById('lf'); if (!f2) return; if (f2.who) f2.who.value = btn.dataset.tm || ''; f2.scrollIntoView({ behavior: 'smooth' }); const n = f2.querySelector('input[name="n"]'); if (n) setTimeout(() => n.focus(), 400); });
   }
   if (PV) { app.innerHTML = '<div class="st"><p>Anteprima…</p></div>';
-    addEventListener('message', e => { if (e.origin !== location.origin) return; const d = e.data; if (d && d.type === 'vt-preview') render({ data: d.data || {}, name: d.name || '', code: d.code || '' }, true); });
+    addEventListener('message', e => { if (e.origin !== location.origin) return; const d = e.data; if (d && d.type === 'vt-preview') render({ data: d.data || {}, name: d.name || '', code: d.code || '', account_type: d.account_type || 'singolo', company: d.company || null, team: d.team || [], stars: d.stars || null }, true); });
     try { parent.postMessage({ type: 'vt-preview-ready' }, location.origin); } catch (e) {}
   } else rpc('showcase_get', { p_slug: slug }).then(V => render(V, false)).catch(() => { app.innerHTML = '<div class="st"><p>Pagina non raggiungibile. Riprova tra poco.</p></div>'; });
 })();
