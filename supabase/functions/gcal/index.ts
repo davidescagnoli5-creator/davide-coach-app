@@ -130,8 +130,15 @@ async function delBusy(L: any, c: any, evId: string) {
 const evTime = (t: any) => t?.dateTime || (t?.date ? t.date + 'T00:00:00Z' : null);
 async function applyEvent(L: any, ev: any, c: any = { id: 'primary', primary: true, backgroundColor: '' }) {
   const own = ev.extendedProperties?.private?.dcApp;
-  if (own) { // appuntamento nato nell'app (vive sul calendario primario)
-    const { data: a } = await db.from('appointments').select('*').eq('id', +own).eq('pro_id', L.pro_id).maybeSingle(); if (!a) return;
+  if (own) { // appuntamento nato nell'app (vive sul calendario dell'app)
+    const { data: a } = await db.from('appointments').select('*').eq('id', +own).eq('pro_id', L.pro_id).maybeSingle();
+    // appuntamento annullato o inesistente: la copia Google è orfana e va eliminata, non lasciata in sola lettura
+    if (!a || a.status === 'cancelled') {
+      if (ev.status !== 'cancelled') await g(L, await cfg(), `/calendars/${enc(c.id)}/events/${enc(ev.id)}`, { method: 'DELETE' }).catch(() => {});
+      await delBusy(L, c, ev.id);
+      if (a && a.gcal_id) await db.from('appointments').update({ gcal_id: null, gcal_etag: 'deleted:' + Date.now() }).eq('id', a.id);
+      return;
+    }
     if (a.gcal_etag === ev.etag) return;
     if (ev.status === 'cancelled') { if (a.status !== 'cancelled') await db.from('appointments').update({ status: 'cancelled', gcal_etag: ev.etag }).eq('id', a.id); return; }
     const s = evTime(ev.start), e = evTime(ev.end); if (!s || !e) return;
@@ -197,7 +204,9 @@ async function evAction(L: any, C: any, b: any) {
     await refresh(); return J({ ok: true, event: norm(r.j, c) });
   }
   if (b.action === 'event_delete') {
-    if (!writable(c)) return J({ error: 'questo calendario è in sola lettura' }, 403);
+    // il calendario dell'app (quello dove vivono gli appuntamenti) è nostro: l'eliminazione si tenta anche se
+    // calendarList lo dichiara reader; se Google rifiuta davvero, l'errore Google viene riportato com'è
+    if (!writable(c) && c.id !== L.calendar_id) return J({ error: 'questo calendario è in sola lettura' }, 403);
     const series = b.scope === 'series' && b.recurringEventId;
     const target = series ? b.recurringEventId : b.eventId; if (!target) return J({ error: 'evento non indicato' }, 400);
     let r = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`, { method: 'DELETE' });
@@ -223,7 +232,14 @@ async function push(b: any) {
   const C = await cfg(); const { data: L } = await db.from('gcal_links').select('*').eq('pro_id', b.pro_id).maybeSingle(); if (!L || !C.id) return { skip: true };
   if (b.op === 'DELETE') { if (b.gcal_id) await g(L, C, `/calendars/${cal(L)}/events/${encodeURIComponent(b.gcal_id)}`, { method: 'DELETE' }); return { deleted: true }; }
   const { data: a } = await db.from('appointments').select('*').eq('id', b.id).maybeSingle(); if (!a) return { skip: true };
-  if (a.status === 'cancelled') { if (a.gcal_id) { await g(L, C, `/calendars/${cal(L)}/events/${encodeURIComponent(a.gcal_id)}`, { method: 'DELETE' }); await db.from('appointments').update({ gcal_id: null, gcal_etag: 'deleted:' + Date.now() }).eq('id', a.id); } return { deleted: true }; }
+  if (a.status === 'cancelled') {
+    if (a.gcal_id) { await g(L, C, `/calendars/${cal(L)}/events/${encodeURIComponent(a.gcal_id)}`, { method: 'DELETE' }); }
+    else { // copia Google senza gcal_id registrato (vecchie versioni): cercala per marcatore dcApp e eliminala
+      const q = new URLSearchParams({ privateExtendedProperty: 'dcApp=' + a.id, showDeleted: 'false', maxResults: '10' });
+      const r = await g(L, C, `/calendars/${cal(L)}/events?${q}`);
+      for (const ev of (r.j?.items || [])) await g(L, C, `/calendars/${cal(L)}/events/${encodeURIComponent(ev.id)}`, { method: 'DELETE' });
+    }
+    await db.from('appointments').update({ gcal_id: null, gcal_etag: 'deleted:' + Date.now() }).eq('id', a.id); return { deleted: true }; }
   let who = ''; if (a.client_id) { const { data: p } = await db.from('profiles').select('name').eq('id', a.client_id).maybeSingle(); who = p?.name || ''; }
   const ev = { summary: (a.status === 'requested' ? 'Richiesta: ' : '') + (a.title || a.kind) + (who ? ' · ' + who : ''), location: a.place || '', description: (a.note ? a.note + '\n\n' : '') + 'Dall\'agenda dell\'app coach.',
     start: { dateTime: a.starts_at }, end: { dateTime: a.ends_at }, status: a.status === 'requested' ? 'tentative' : 'confirmed', extendedProperties: { private: { dcApp: String(a.id) } } };
@@ -272,7 +288,7 @@ async function tick() {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
-  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r2', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
+  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r3', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
   // ritorno dal consenso Google
   if (req.method === 'GET' && (url.searchParams.get('code') || url.searchParams.get('error'))) {
     const C = await cfg(); const st = url.searchParams.get('state') || ''; const [raw, sig] = st.split('.');

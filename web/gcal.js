@@ -50,10 +50,21 @@
   }
   function paintBusy(host) {
     host.querySelectorAll('.gcB').forEach(x => x.remove());
+    const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     host.querySelectorAll('.cpDay[data-day]').forEach(d => {
-      const day = d.dataset.day; const L = busy.filter(b => iso(new Date(b.starts_at)) === day || (b.all_day && b.starts_at.slice(0, 10) <= day && b.ends_at.slice(0, 10) > day)); if (!L.length) return;
+      const day = d.dataset.day;
+      // niente doppioni: stessa copia da dispositivo (dev:) e da Google → una sola, vince Google;
+      // e niente copia Google di un appuntamento già mostrato come card dell'app (cpI) nello stesso giorno
+      const seen = new Map();
+      busy.filter(b => iso(new Date(b.starts_at)) === day || (b.all_day && b.starts_at.slice(0, 10) <= day && b.ends_at.slice(0, 10) > day)).forEach(b => {
+        const k = norm(b.summary) + '|' + b.starts_at + '|' + b.ends_at;
+        const o = seen.get(k); if (!o || (String(o.gid).startsWith('dev:') && !String(b.gid).startsWith('dev:'))) seen.set(k, b);
+      });
+      const ap = [...d.querySelectorAll('.cpI')].map(x => { const t = x.querySelector('.av'); const b = x.querySelector('b'); return { hm: t ? t.textContent.trim() : '', ti: norm(b ? b.textContent.split(' · ')[0] : '') }; }).filter(x => x.hm && x.ti);
+      const L = [...seen.values()].filter(b => !ap.some(a => a.hm === fmtT(b.starts_at) && (norm(b.summary).startsWith(a.ti) || a.ti.startsWith(norm(b.summary).split(' · ')[0]))));
+      if (!L.length) return;
       const free = d.querySelector(':scope > p.note'); if (free && /Libero/.test(free.textContent)) free.remove();
-      d.insertAdjacentHTML('beforeend', L.map(b => `<div class="gcB" ${b.color ? `style="border-left:6px solid ${esc(b.color)}"` : ''}><span class="t">${b.all_day ? 'Tutto il giorno' : fmtT(b.starts_at) + '–' + fmtT(b.ends_at)}</span><div><b>${esc(b.summary)}</b><br><small>${String(b.gid).startsWith('dev:') ? 'Dal tuo calendario' : 'Da Google Calendar'} · occupato${b.location ? ' · ' + esc(b.location) : ''}</small></div></div>`).join(''));
+      d.insertAdjacentHTML('beforeend', L.map(b => `<div class="gcB" data-dck="gc:${esc(b.gid)}" ${b.color ? `style="border-left:6px solid ${esc(b.color)}"` : ''}><span class="t">${b.all_day ? 'Tutto il giorno' : fmtT(b.starts_at) + '–' + fmtT(b.ends_at)}</span><div><b>${esc(b.summary)}</b><br><small>${String(b.gid).startsWith('dev:') ? 'Dal tuo calendario' : 'Da Google Calendar'} · occupato${b.location ? ' · ' + esc(b.location) : ''}</small></div></div>`).join(''));
     });
   }
   async function decorate(force) {

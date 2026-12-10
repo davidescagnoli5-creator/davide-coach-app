@@ -86,15 +86,24 @@
   }
   const when = ts => { try { return new Date(ts).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
 
+  // upsert iscrizione: se il database non ha ancora le colonne nuove (last_seen_at/platform) ripiega senza, niente toast
+  let noLS = false; try { noLS = localStorage.getItem('pushNoLS') === '1'; } catch (e) {}
+  async function upSub(sb, row) {
+    const slim = r => { const x = { ...r }; delete x.last_seen_at; delete x.platform; return x; };
+    let r = await sb.from('push_subs').upsert(noLS ? slim(row) : row, { onConflict: 'endpoint' });
+    if (r.error && /last_seen_at|platform|schema cache/i.test(r.error.message || '')) { noLS = true; try { localStorage.setItem('pushNoLS', '1'); } catch (e) {} r = await sb.from('push_subs').upsert(slim(row), { onConflict: 'endpoint' }); }
+    return r;
+  }
+
   // salva l'iscrizione di questo dispositivo; se l'indirizzo era di un altro account sullo stesso browser, ne crea uno nuovo
   async function saveSub(sub) {
     const { sb, me } = dc(); const j = sub.toJSON();
     const row = { user_id: me.id, kind: 'web', endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 180), platform: 'web', last_seen_at: new Date().toISOString() };
-    let r = await sb.from('push_subs').upsert(row, { onConflict: 'endpoint' });
+    let r = await upSub(sb, row);
     if (r.error) {
       await sub.unsubscribe().catch(() => {});
       const s2 = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
-      const j2 = s2.toJSON(); r = await sb.from('push_subs').upsert({ ...row, endpoint: j2.endpoint, p256dh: j2.keys.p256dh, auth: j2.keys.auth }, { onConflict: 'endpoint' });
+      const j2 = s2.toJSON(); r = await upSub(sb, { ...row, endpoint: j2.endpoint, p256dh: j2.keys.p256dh, auth: j2.keys.auth });
     }
     return !r.error ? true : (toast('Iscrizione non salvata: ' + r.error.message), false);
   }
@@ -120,7 +129,7 @@
     const { sb, me } = dc(); if (!m) return;
     if (m.error) { if (nativeWait) nativeWait.rej(new Error(m.error)); nativeWait = null; return; }
     if (m.token && sb && me) {
-      const r = await sb.from('push_subs').upsert({ user_id: me.id, kind: m.kind || 'expo', endpoint: m.token, ua: m.ua || 'app', platform: m.platform || '', last_seen_at: new Date().toISOString() }, { onConflict: 'endpoint' });
+      const r = await upSub(sb, { user_id: me.id, kind: m.kind || 'expo', endpoint: m.token, ua: m.ua || 'app', platform: m.platform || '', last_seen_at: new Date().toISOString() });
       if (nativeWait) { r.error ? nativeWait.rej(new Error(r.error.message)) : nativeWait.res(true); nativeWait = null; }
     }
   };

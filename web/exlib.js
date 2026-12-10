@@ -38,7 +38,7 @@ st.textContent = `
 .xl-it .ic{width:40px;height:40px;border-radius:10px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:18px}
 .xl-it .ic.th{width:84px;height:56px;position:relative;overflow:hidden;padding:0;border:0;cursor:pointer;color:inherit}
 .xl-it .ic.th img,.xl-it .ic.th video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
-.xvV,.xvY,.xvY img,.xvY iframe{width:100%;height:100%;object-fit:cover;display:block;border:0;pointer-events:none}.xvY{position:relative}.xvY iframe{position:absolute;inset:0}
+.xvV,.xvY,.xvY img,.xvY iframe,.xvD,.xvD img,.xvD video{width:100%;height:100%;object-fit:cover;display:block;border:0;pointer-events:none}.xvY,.xvD{position:relative}.xvY iframe,.xvD video{position:absolute;inset:0}
 .xl-it .ic.th i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:rgba(11,13,18,.62);color:var(--tx-onacc,#fff);font-style:normal;font-size:12px;display:grid;place-items:center;pointer-events:none}
 .xl-pv{margin:-2px 0 8px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;padding:8px;background:var(--bg)}
 .xl-pv .tr-vid{margin:0}
@@ -193,28 +193,52 @@ function thHtml(e) {
 function prevHtml(e, cls) {
   if (!e) return '';
   const c = cls || '';
-  if (e.video_path) { const po = thumb(e); return `<video class="${c} xvV" muted loop playsinline preload="none" data-xsv="${esc(e.video_path)}"${po ? ` poster="${esc(po)}"` : ''} aria-hidden="true"></video>`; }
+  if (e.video_path) { const po = thumb(e); return `<video class="${c} xvV" muted loop playsinline preload="metadata" data-xsv="${esc(e.video_path)}"${po ? ` poster="${esc(po)}"` : ''} aria-hidden="true"></video>`; }
   const urls = [e.video_url, ...(e.videos || [])].filter(Boolean);
   for (const u of urls) { const y = ytId(u); if (y) return `<span class="${c} xvY" data-yt="${y}" aria-hidden="true"><img src="https://i.ytimg.com/vi/${y}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`; }
+  for (const u of urls) { const d = drId(u); if (d) return `<span class="${c} xvD" data-dr="${d}" aria-hidden="true"><img src="https://drive.google.com/thumbnail?id=${d}&sz=w400" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`; }
   const im = thumb(e);
   if (im) return `<img class="${c}" src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">${urls.length ? '<i>▶</i>' : ''}`;
   return '';
 }
-/* Riproduce solo le anteprime visibili (IntersectionObserver), pausa fuori schermo; max 4 embed YouTube insieme. */
-let xvIO = null, xvYtOn = 0;
+/* Riproduce solo le anteprime visibili (IntersectionObserver), pausa fuori schermo; max 4 embed YouTube e 2 video Drive insieme.
+   Un osservatore globale aggancia anche le anteprime aggiunte dopo (schede, pannelli, overlay) senza dipendere da chi le disegna. */
+let xvIO = null;
+const ytOn = () => document.querySelectorAll('.xvY iframe').length;
+const drOn = () => document.querySelectorAll('.xvD video').length;
+function playV(el) {
+  signAll(el.parentElement || el);
+  const go = () => { if (el.dataset.xvOn) el.play().catch(() => {}); };
+  if (el.src) { if (el.readyState >= 2) go(); else el.addEventListener('canplay', go, { once: true }); return; }
+  const t = setInterval(() => { if (el.src) { clearInterval(t); el.addEventListener('canplay', go, { once: true }); el.load(); if (el.readyState >= 2) go(); } }, 250);
+  setTimeout(() => clearInterval(t), 8000);
+}
 function live(root) {
   const scope = root && root.querySelectorAll ? root : document;
-  if (!('IntersectionObserver' in window)) { scope.querySelectorAll('.xvV').forEach(v => { signAll(v.parentElement || v); v.play && v.play().catch(() => {}); }); return; }
+  if (!('IntersectionObserver' in window)) { scope.querySelectorAll('.xvV').forEach(v => { v.dataset.xvOn = '1'; playV(v); }); return; }
   if (!xvIO) xvIO = new IntersectionObserver(es => es.forEach(en => {
     const el = en.target;
-    if (el.classList.contains('xvV')) { if (en.isIntersecting) { signAll(el.parentElement || el); const go = () => el.play().catch(() => {}); if (el.src) go(); else { const t = setInterval(() => { if (el.src) { clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 6000); } } else el.pause(); return; }
+    if (el.classList.contains('xvV')) { if (en.isIntersecting) { el.dataset.xvOn = '1'; playV(el); } else { delete el.dataset.xvOn; el.pause(); } return; }
     if (el.classList.contains('xvY')) {
-      if (en.isIntersecting && !el.querySelector('iframe') && xvYtOn < 4) { const f = document.createElement('iframe'); f.src = `https://www.youtube-nocookie.com/embed/${el.dataset.yt}?autoplay=1&mute=1&loop=1&playlist=${el.dataset.yt}&controls=0&playsinline=1&rel=0`; f.allow = 'autoplay; encrypted-media'; f.title = 'Anteprima video'; f.setAttribute('aria-hidden', 'true'); el.appendChild(f); xvYtOn++; }
-      else if (!en.isIntersecting && el.querySelector('iframe')) { el.querySelector('iframe').remove(); xvYtOn = Math.max(0, xvYtOn - 1); }
+      if (en.isIntersecting && !el.querySelector('iframe') && ytOn() < 4) { const f = document.createElement('iframe'); f.src = `https://www.youtube-nocookie.com/embed/${el.dataset.yt}?autoplay=1&mute=1&loop=1&playlist=${el.dataset.yt}&controls=0&playsinline=1&rel=0`; f.allow = 'autoplay; encrypted-media'; f.title = 'Anteprima video'; f.setAttribute('aria-hidden', 'true'); el.appendChild(f); }
+      else if (!en.isIntersecting && el.querySelector('iframe')) el.querySelector('iframe').remove();
+      return;
+    }
+    if (el.classList.contains('xvD')) { // video su Drive: anteprima in movimento dal file condiviso; se Drive non lo serve, resta la copertina
+      if (en.isIntersecting && !el.querySelector('video') && drOn() < 2) {
+        const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-hidden', 'true');
+        v.src = `https://drive.google.com/uc?export=download&id=${el.dataset.dr}`;
+        v.addEventListener('canplay', () => v.play().catch(() => {}), { once: true });
+        v.addEventListener('error', () => v.remove(), { once: true });
+        el.appendChild(v);
+      } else if (!en.isIntersecting && el.querySelector('video')) el.querySelector('video').remove();
     }
   }), { rootMargin: '120px', threshold: 0.15 });
-  scope.querySelectorAll('.xvV,.xvY').forEach(el => xvIO.observe(el));
+  scope.querySelectorAll('.xvV,.xvY,.xvD').forEach(el => xvIO.observe(el));
 }
+let xvMoT = null;
+const xvMo = new MutationObserver(() => { clearTimeout(xvMoT); xvMoT = setTimeout(() => live(document), 300); });
+if (document.body) xvMo.observe(document.body, { childList: true, subtree: true }); else addEventListener('DOMContentLoaded', () => xvMo.observe(document.body, { childList: true, subtree: true }));
 /* Player grande al tocco sul quadrato: controlli e audio attivabile, chiudibile. */
 function openPlayer(e) {
   if (!e) return;
@@ -225,7 +249,7 @@ function openPlayer(e) {
 }
 const SIG = {};
 async function signAll(el) {
-  const sb = S && S.sb; if (!sb) return;
+  const sb = (S && S.sb) || (window.DC && window.DC.sb); if (!sb || !el || !el.querySelectorAll) return;
   el.querySelectorAll('[data-xsv],[data-vid^="media:"]').forEach(async v => { if (v.src) return; const p = v.dataset.xsv || v.dataset.vid.slice(6); try { if (!SIG[p]) { const { data } = await sb.storage.from('media').createSignedUrl(p, 21600); SIG[p] = data && data.signedUrl; } if (SIG[p]) v.src = SIG[p] + (v.dataset.xsv ? '#t=0.5' : ''); } catch (x) {} });
 }
 function togglePv(el, row, e) {
@@ -237,7 +261,7 @@ function togglePv(el, row, e) {
 function row(e) {
   const p = e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : '';
   const tags = [e.kind, e.muscle, e.pattern, e.level].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i);
-  return `<div class="xl-it" data-ex="${e.id}" role="button" tabindex="0">${ui.sel ? `<input type="checkbox" data-ck="${e.id}" ${ui.sel.has(+e.id) ? 'checked' : ''}>` : ''}${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(p || [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small><span>${tags.slice(0, 3).map(t => `<span class="xl-tg">${esc(t)}</span>`).join('')}${e.equipment ? `<span class="xl-tg" style="background:transparent;border:1px solid var(--line);color:var(--mut)">${esc(e.equipment)}</span>` : ''}${(e.links || []).length ? '<span class="xl-tg">🔗 ' + e.links.length + '</span>' : ''}${(e.alts || []).length ? '<span class="xl-tg">⇄ ' + e.alts.length + '</span>' : ''}</span></span></div>`;
+  return `<div class="xl-it" data-ex="${e.id}" data-dck="ex:${e.id}" role="button" tabindex="0">${ui.sel ? `<input type="checkbox" data-ck="${e.id}" ${ui.sel.has(+e.id) ? 'checked' : ''}>` : ''}${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(p || [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small><span>${tags.slice(0, 3).map(t => `<span class="xl-tg">${esc(t)}</span>`).join('')}${e.equipment ? `<span class="xl-tg" style="background:transparent;border:1px solid var(--line);color:var(--mut)">${esc(e.equipment)}</span>` : ''}${(e.links || []).length ? '<span class="xl-tg">🔗 ' + e.links.length + '</span>' : ''}${(e.alts || []).length ? '<span class="xl-tg">⇄ ' + e.alts.length + '</span>' : ''}</span></span></div>`;
 }
 
 /* ---------- categorie ---------- */

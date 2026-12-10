@@ -71,9 +71,16 @@
   apply(T);
   function save(t, remote) {
     T = Object.assign({}, DEF, t); localStorage.setItem('dcTheme', JSON.stringify(T)); apply(T);
-    const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { theme: T }); dc.prof.prefs = prefs; dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id).then(() => {}, () => {}); }
+    const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { theme: T }); dc.prof.prefs = prefs;
+      const put = n => dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id).then(r => { if (r && r.error && n < 2) setTimeout(() => put(n + 1), 1500); }, () => { if (n < 2) setTimeout(() => put(n + 1), 1500); });
+      put(0); }
   }
-  addEventListener('dc-auth', () => { const p = window.DC && window.DC.prof; if (p && p.prefs && p.prefs.theme && JSON.stringify(p.prefs.theme) !== JSON.stringify(T)) save(p.prefs.theme, false); });
+  // al login il tema del server vince sui colori generali, ma i colori per elemento locali non si perdono:
+  // si uniscono (locale vince sulle singole chiavi) e se il server è indietro lo si aggiorna
+  addEventListener('dc-auth', () => { const p = window.DC && window.DC.prof; if (!p || !p.prefs || !p.prefs.theme) { if (T.el && Object.keys(T.el).length) save(T, true); return; }
+    const srv = p.prefs.theme, merged = Object.assign({}, srv, { el: Object.assign({}, srv.el || {}, T.el || {}) });
+    if (JSON.stringify(merged) === JSON.stringify(T)) return;
+    save(merged, JSON.stringify(merged) !== JSON.stringify(srv)); });
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // default professionista per le equivalenze alimentari (livello 1 della cascata): profiles.prefs.altRef + copia locale

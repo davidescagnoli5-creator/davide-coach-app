@@ -23,6 +23,15 @@
     return n;
   }
   function keyOf(el) {
+    // chiave stabile per le card rigenerate a ogni render (Agenda, schede, libreria): data-dck è l'identità
+    // dell'elemento (id appuntamento/evento/esercizio), non cambia con ordine, filtri o ricaricamenti
+    if (el.dataset && el.dataset.dck) return 'dck:' + el.dataset.dck;
+    const anc = el.closest && el.closest('[data-dck]');
+    if (anc && anc !== el) {
+      const cls = (el.className && typeof el.className === 'string') ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
+      const own = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+      return 'dck:' + anc.dataset.dck + '>' + el.tagName.toLowerCase() + (cls ? '.' + cls : '') + '|' + own;
+    }
     const seg = [];
     let n = el;
     while (n && n !== document.body && seg.length < 8) {
