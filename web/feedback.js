@@ -35,6 +35,39 @@
   const seen = id => +(localStorage.getItem('fbSeen:' + ((dc().me || {}).id) + ':' + id) || 0);
   const unread = x => (msgs[x.id] || []).filter(m => m.sender !== (dc().me || {}).id && Date.parse(m.created_at) > seen(x.id)).length;
 
+  /* ---------- numeretto sul menu "Idee e segnalazioni" ----------
+     Conta le segnalazioni che chiedono attenzione: per l'amministratore quelle nuove mai aperte e quelle
+     con messaggi non letti; per l'autore quelle con risposte non lette o stato cambiato da vedere.
+     Si aggiorna in tempo reale (feedback + feedback_msgs) e si azzera aprendo la sezione o la segnalazione. */
+  const fbNewK = x => 'fbnew:' + x.id, fbStK = x => 'fbst:' + x.id + ':' + x.status;
+  const needsAttn = x => {
+    if (unread(x) > 0) return true;
+    if (!window.NB) return false;
+    return admin ? !NB.seen(fbNewK(x)) : !NB.seen(fbStK(x));
+  };
+  const badgeCount = () => rows.filter(needsAttn).length;
+  function paintBadge() { if (window.NB) NB.set('idee', badgeCount()); }
+  function markSectionSeen() {
+    if (!window.NB || location.hash !== '#idee') return;
+    NB.see(rows.map(x => admin ? fbNewK(x) : fbStK(x)), 'idee'); paintBadge();
+  }
+  let fbChan = null;
+  async function badgeLoad() {
+    const { sb, me } = dc(); if (!sb || !me) return;
+    const a = await sb.rpc('is_admin'); admin = !a.error && a.data === true;
+    const r = await sb.from('feedback').select('id,user_id,status,kind,title,created_at,name,role').order('created_at', { ascending: false }).limit(500);
+    if (r.error) return;
+    if (!rows.length || location.hash !== '#idee') { const keep = rows; rows = (r.data || []).map(x => { const old = keep.find(y => y.id === x.id); return old && old.body !== undefined ? Object.assign(old, x) : x; }); }
+    const m = await sb.from('feedback_msgs').select('feedback_id,sender,created_at').order('created_at').limit(5000);
+    if (!m.error) { const keepM = msgs; msgs = {}; (m.data || []).forEach(x => (msgs[x.feedback_id] = msgs[x.feedback_id] || []).push(x)); Object.keys(keepM).forEach(id => { if (keepM[id].some(y => y.body !== undefined)) msgs[id] = keepM[id]; }); }
+    paintBadge();
+    if (!fbChan) fbChan = sb.channel('fb-badge-' + me.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'feedback' }, () => { badgeLoad(); if (location.hash === '#idee') load().then(draw); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'feedback_msgs' }, () => { badgeLoad(); if (location.hash === '#idee') load().then(draw); })
+      .subscribe();
+  }
+  addEventListener('dc-auth', () => badgeLoad());
+
   addEventListener('hashchange', e => { try { const o = new URL(e.oldURL).hash; if (o && o !== '#idee') lastPage = o.slice(1); } catch (er) {} });
 
   async function sign(paths) {
@@ -49,6 +82,7 @@
     const m = await sb.from('feedback_msgs').select('*').order('created_at').limit(5000); msgErr = !!m.error;
     (m.data || []).forEach(x => (msgs[x.feedback_id] = msgs[x.feedback_id] || []).push(x));
     await sign(rows.flatMap(x => (x.files || []).map(f => f.path)).concat((m.data || []).flatMap(x => (x.files || []).map(f => f.path))));
+    paintBadge();
     await loadBoard();
   }
   async function loadBoard() {
@@ -211,6 +245,7 @@
     let P = null;
     const paint = () => {
       const M = msgs[x.id] || []; if (M.length) localStorage.setItem('fbSeen:' + me.id + ':' + x.id, Date.parse(M[M.length - 1].created_at));
+      if (window.NB) { NB.see([fbNewK(x), fbStK(x)], 'idee'); paintBadge(); }
       o.innerHTML = `<div class="bx"><div class="hd"><h2>${esc(KL[x.kind])}</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
         ${head(x)}<b class="fbTi">${esc(x.title)}</b>${x.body ? `<p>${esc(x.body).replace(/\n/g, '<br>')}</p>` : ''}${media(x.files)}
         <small class="fbM">${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'})` : ''}${x.page ? `${admin ? ' · ' : ''}sezione ${esc(x.page)}` : ''}${admin && x.device ? ' · ' + esc(x.device) : ''}</small>
@@ -402,12 +437,12 @@
 .fbO label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.fbO .fbAt label{margin:0;font-size:14px}.fbO input,.fbO textarea{width:100%;box-sizing:border-box}`;
   document.head.appendChild(st);
 
-  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; };
+  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; paintBadge(); setTimeout(markSectionSeen, 1500); };
   addEventListener('hashchange', show); addEventListener('dc-auth', show); show();
   // classifica per l'assistente AI e per altre sezioni: totale (nessun filtro) o per categoria/area/lato
   async function ranking(o) { o = o || {}; const { sb } = dc(); if (!sb) return [];
     const r = await sb.rpc('feedback_ranking', { p_kind: o.kind || null, p_area: o.area || null, p_side: o.side || null, p_open: !!o.open, p_limit: o.limit || 50 });
     return (r.data || []).map(x => Object.assign(x, { kind_label: KL[x.kind], area_label: AL[x.area] || 'Altro', side_label: SIDEL[x.side], status_label: STL[x.status] })); }
   async function rankingText(o) { const L = await ranking(o); return L.map(x => `${x.pos}. [${x.kind_label} · ${x.area_label} · ${x.side_label} · ${x.status_label}] ${x.title} — punteggio ${x.score} (${x.up} positivi, ${x.down} negativi, ${x.comments} commenti)`).join('\n'); }
-  window.FEEDBACK = { open: form, ranking, rankingText, areas: AREAS, kinds: K };
+  window.FEEDBACK = { open: form, ranking, rankingText, areas: AREAS, kinds: K, ready: true, badgeCount, unreadList: () => rows.filter(needsAttn).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), at: x.created_at, name: x.name || '' })), refreshBadge: badgeLoad };
 })();

@@ -212,16 +212,9 @@
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
       ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
-    fbBanner();
     if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
   }
-  function fbBanner() { // finché Firebase non è collegato, il coach lo vede in cima alla dashboard
-    const el = $('caFb'); if (!el || !window.DCPUSH) return;
-    fetch(window.DCPUSH.fnUrl).then(r => r.json()).then(d => {
-      if (d.fcm && d.gs) return;
-      el.innerHTML = `<div class="caBan"><span><b>Notifiche nell'app Android:</b> carica i due file di Firebase (google-services.json e la chiave dell'account di servizio).</span><button type="button" class="btn" data-a="fb">Carica i file di Firebase</button></div>`;
-    }).catch(() => {});
-  }
+  // le notifiche push funzionano con Web Push standard su telefono, tablet e desktop: nessun servizio esterno da collegare
   const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';
   const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : ''}"><b>${n}</b><small>${l}</small></button>`;
   const item = (av, t, s, a, go = 'Apri') => { const cid = String(a).split(':')[1] || ''; return `<button type="button" class="caI" data-a="${a}"><span class="av"${/^[0-9a-f-]{36}$/i.test(cid) ? ` data-cid="${cid}"` : ''}>${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`; };

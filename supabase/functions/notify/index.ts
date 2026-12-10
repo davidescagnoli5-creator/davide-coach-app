@@ -21,6 +21,7 @@ const providers = (C: Record<string, string>) => ({ email: !!C.resend_key, tg: !
 const CH_DEF = { push: true, email: false, tg: false, wa: false };
 const chOf = (p: any, c: string) => Object.assign({}, CH_DEF, (p.ch || {})[c] || {});
 const SIGCH: Record<string, string> = { op: 'sig_op', ad: 'sig_ad', com: 'sig_com', sal: 'sig_sal' };
+const PAIN = /(dolore|fastidio|infortun|fitta|bruciore|strappo|gonfiore|formicol|intorpid|mi fa male|fa male)/i;
 const LAB: Record<string, string> = { sig_op: 'segnali operativi', sig_ad: 'segnali di aderenza', sig_com: 'segnali di comunicazione', sig_sal: 'segnali di salute', messaggi: 'messaggi', questionari: 'questionari compilati', allenamenti: 'allenamenti completati', agenda: 'richieste di appuntamento', mappe: 'novità su mappe e community' };
 const URL_OF: Record<string, string> = { messaggi: '/#messaggi', questionari: '/#anamnesi', allenamenti: '/#allenamento', agenda: '/#agenda', mappe: '/#mappa' };
 
@@ -125,7 +126,16 @@ async function events(pro: string, since: string) {
   const r4 = await sb.from('appointments').select('id,client_id,created_at').eq('pro_id', pro).eq('status', 'requested').gt('created_at', since).limit(100);
   (r4.data || []).forEach((a: any) => out.push({ cat: 'agenda', k: 'ap:' + a.id, who: nm(a.client_id), at: a.created_at }));
   const r5 = await sb.from('map_notes').select('id,client_id,author,created_at').eq('pro_id', pro).neq('author', pro).gt('created_at', since).limit(100);
-  (r5.data || []).forEach((n: any) => out.push({ cat: 'mappe', k: 'map:' + n.id, who: nm(n.client_id), at: n.created_at }));
+  (r5.data || []).forEach((n: any) => out.push({ cat: 'risposte', k: 'map:' + n.id, who: nm(n.client_id), at: n.created_at }));
+  const r6 = await sb.from('exercise_notes').select('id,client_id,sender,body,created_at').eq('pro_id', pro).neq('sender', pro).gt('created_at', since).limit(100);
+  (r6.data || []).forEach((n: any) => out.push({ cat: PAIN.test(String(n.body || '')) ? 'dolore' : 'risposte', k: 'en:' + n.id, who: nm(n.client_id), at: n.created_at }));
+  const r7 = await sb.from('profiles').select('id,name,created_at').eq('pro_id', pro).eq('role', 'client').gt('created_at', since).limit(50);
+  (r7.data || []).forEach((c: any) => out.push({ cat: 'clienti_nuovi', k: 'nc:' + c.id, who: c.name || 'Un cliente', at: c.created_at }));
+  const r8 = await sb.from('client_subs').select('id,client_id,created_at,updated_at').eq('pro_id', pro).gt('updated_at', since).limit(50);
+  (r8.data || []).forEach((s: any) => out.push({ cat: 'pagamenti', k: 'sub:' + s.id + ':' + (s.updated_at || ''), who: nm(s.client_id), at: s.updated_at || s.created_at }));
+  const r9 = await sb.from('feedback').select('id,user_id,created_at').gt('created_at', since).limit(50);
+  const { data: adm } = await sb.from('push_cfg').select('v').eq('k', 'admin_id').maybeSingle();
+  if (adm && adm.v === pro) (r9.data || []).filter((f: any) => f.user_id !== pro).forEach((f: any) => out.push({ cat: 'idee', k: 'fb:' + f.id, who: nm(f.user_id), at: f.created_at }));
   return out;
 }
 
@@ -133,7 +143,7 @@ async function events(pro: string, since: string) {
 function phrase(cat: string, list: { who: string; label?: string }[], names: boolean) {
   const n = list.length;
   if (cat.startsWith('sig_')) return names ? `${n} ${LAB[cat]}: ${list.slice(0, 5).map(x => `${x.who} (${(x.label || '').toLowerCase()})`).join(', ')}${n > 5 ? ` e altri ${n - 5}` : ''}` : `${n} ${n === 1 ? LAB[cat].replace('segnali', 'segnale') : LAB[cat]}`;
-  const base: Record<string, string> = { messaggi: n === 1 ? '1 nuovo messaggio' : `${n} nuovi messaggi`, questionari: n === 1 ? '1 questionario compilato' : `${n} questionari compilati`, allenamenti: n === 1 ? '1 allenamento completato' : `${n} allenamenti completati`, agenda: n === 1 ? '1 richiesta di appuntamento' : `${n} richieste di appuntamento`, mappe: n === 1 ? '1 novità sulle mappe' : `${n} novità sulle mappe` };
+  const base: Record<string, string> = { messaggi: n === 1 ? '1 nuovo messaggio' : `${n} nuovi messaggi`, questionari: n === 1 ? '1 questionario compilato' : `${n} questionari compilati`, allenamenti: n === 1 ? '1 allenamento completato' : `${n} allenamenti completati`, agenda: n === 1 ? '1 richiesta di appuntamento' : `${n} richieste di appuntamento`, risposte: n === 1 ? '1 risposta da un cliente' : `${n} risposte dai clienti`, dolore: n === 1 ? '1 segnalazione di disagio' : `${n} segnalazioni di disagio`, idee: n === 1 ? '1 nuova segnalazione' : `${n} nuove segnalazioni`, clienti_nuovi: n === 1 ? '1 nuovo cliente' : `${n} nuovi clienti`, pagamenti: n === 1 ? '1 aggiornamento abbonamenti' : `${n} aggiornamenti abbonamenti` };
   const who = [...new Set(list.map(x => x.who))];
   return base[cat] + (names ? ` da ${who.slice(0, 4).join(', ')}${who.length > 4 ? ' e altri' : ''}` : '');
 }
@@ -198,7 +208,7 @@ async function tick() {
     const byCat: Record<string, any[]> = {};
     newSig.forEach((s: any) => { const c = SIGCH[s.cat]; (byCat[c] = byCat[c] || []).push({ who: s.c.name, label: S.KINDS[s.k].label, k: S.key(s) }); });
     ev.forEach(e => { (byCat[e.cat] = byCat[e.cat] || []).push(e); });
-    const allow = (c: string) => c.startsWith('sig_') || c === 'questionari' || c === 'agenda';
+    const allow = (c: string) => c.startsWith('sig_') || ['questionari', 'agenda', 'dolore', 'idee', 'clienti_nuovi', 'pagamenti'].includes(c);
     let r: any = null;
     if ((w.mode === 'subito' || w.mode === 'entrambi') && Object.keys(byCat).length) {
       r = await deliver(pr.id, p, st, byCat, { title: 'Davide Coach: novità dai clienti', allowPushFor: allow, L });

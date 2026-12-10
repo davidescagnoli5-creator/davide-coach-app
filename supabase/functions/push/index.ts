@@ -1,6 +1,8 @@
 // Edge Function "push" (verify_jwt: false). La chiamano i trigger del database (push_event) e il job giornaliero (notifications_daily).
 // Per ogni evento: crea la riga nel centro notifiche (public.notifications) e invia la push (Web Push VAPID, Expo Push, FCM Android)
-// rispettando profiles.prefs.push (generale) e profiles.prefs.pushCats (categorie: piani, checkin, messaggi, promemoria, community).
+// rispettando profiles.prefs.push (generale, attiva di default) e profiles.prefs.pushCats (catalogo completo:
+// messaggi, idee, clienti_nuovi, questionari, allenamenti, risposte, dolore, agenda, pagamenti, wearable, ai,
+// piani, promemoria, community, sistema; le vecchie chiavi checkin/messaggi restano lette come ripiego).
 // I testi push sono generici: nessun dettaglio sanitario, i contenuti si leggono solo dentro l'app. Un evento si invia una volta sola (push_log + notifications.ref).
 // Chiavi VAPID: variabili d'ambiente VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT (Supabase secrets) oppure tabella push_cfg (k=vapid_public/vapid_private/vapid_subject).
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -27,7 +29,7 @@ const names: Record<string, any> = {};
 async function prof(id: string) { if (!id) return null; if (names[id]) return names[id]; const { data } = await sb.from('profiles').select('id,name,role,pro_id,prefs').eq('id', id).maybeSingle(); return (names[id] = data); }
 const first = (n?: string) => String(n || '').trim().split(' ')[0] || '';
 
-type Msg = { to: string[]; cat: string; type: string; title: string; body: string; url: string; tag: string; ref: string };
+type Msg = { to: string[]; cat: string; type: string; title: string; body: string; url: string; tag: string; ref: string; force?: boolean };
 async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'messages') {
     const to = r.sender === r.client_id ? r.pro_id : r.client_id, s = await prof(r.sender);
@@ -68,21 +70,21 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'form_assign') {
     if (op === 'UPDATE') { // questionario completato → coach
       if (r.status !== 'done') return null; const c = await prof(r.client_id);
-      return { to: [r.pro_id], cat: 'checkin', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', url: '/#clienti', tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
+      return { to: [r.pro_id], cat: 'questionari', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', url: '/#anamnesi', tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
     }
-    return { to: [r.client_id], cat: 'checkin', type: 'form_new', title: r.kind === 'check' ? 'Nuovo check-in dal coach' : 'Nuovo questionario dal coach', body: 'Bastano pochi minuti: lo trovi in app.', url: '/#anamnesi', tag: 'form-' + r.id, ref: 'form:' + r.id };
+    return { to: [r.client_id], cat: 'questionari', type: 'form_new', title: r.kind === 'check' ? 'Nuovo check-in dal coach' : 'Nuovo questionario dal coach', body: 'Bastano pochi minuti: lo trovi in app.', url: '/#anamnesi', tag: 'form-' + r.id, ref: 'form:' + r.id };
   }
   if (t === 'workout_logs') {
     const c = await prof(r.client_id);
     const notes = [r.note || '', ...((Array.isArray(r.data) ? r.data : []).map((x: any) => x && x.note || ''))].join(' ');
     const pain = PAIN.test(notes) || (r.feeling != null && Number(r.feeling) <= 2);
-    return { to: [r.pro_id], cat: 'checkin', type: pain ? 'pain_signal' : 'workout_done', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha completato un allenamento`, body: pain ? 'Apri la scheda del cliente per i dettagli.' : 'Apri la scheda del cliente per vedere com’è andata.', url: '/#clienti', tag: 'wl-' + r.id, ref: 'wl:' + r.id };
+    return { to: [r.pro_id], cat: pain ? 'dolore' : 'allenamenti', type: pain ? 'pain_signal' : 'workout_done', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha completato un allenamento`, body: pain ? 'Apri la scheda del cliente per i dettagli.' : 'Apri la scheda del cliente per vedere com’è andata.', url: '/#allenamento', tag: 'wl-' + r.id, ref: 'wl:' + r.id };
   }
   if (t === 'exercise_notes') {
     const fromPro = r.sender === r.pro_id;
     if (fromPro) return { to: [r.client_id], cat: 'messaggi', type: 'exercise_note', title: 'Il coach ha risposto su un esercizio', body: 'Apri Allenamento per leggerla.', url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
     const c = await prof(r.client_id); const pain = PAIN.test(String(r.body || ''));
-    return { to: [r.pro_id], cat: 'checkin', type: pain ? 'pain_signal' : 'exercise_note', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha scritto su un esercizio`, body: 'Apri la scheda del cliente per i dettagli.', url: '/#clienti', tag: 'en-' + r.id, ref: 'en:' + r.id };
+    return { to: [r.pro_id], cat: pain ? 'dolore' : 'risposte', type: pain ? 'pain_signal' : 'exercise_note', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha scritto su un esercizio`, body: 'Apri la scheda del cliente per i dettagli.', url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
   }
   if (t === 'workouts') {
     const future = r.start_date && new Date(r.start_date + 'T00:00:00') > new Date(new Date().toDateString());
@@ -100,15 +102,40 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
     const ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', done: 'fatta', rejected: 'non prevista' };
     if (op === 'INSERT') { const C = await cfg(); if (!C.admin_id || C.admin_id === r.user_id) return null; const u = await prof(r.user_id);
-      return { to: [C.admin_id], cat: 'sistema', type: 'feedback', title: `Nuova segnalazione da ${first(u?.name) || 'un utente'}`, body: 'Apri la sezione Idee per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
-    return { to: [r.user_id], cat: 'sistema', type: 'feedback', title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: 'Apri la sezione Idee per i dettagli.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':' + r.status };
+      return { to: [C.admin_id], cat: 'idee', type: 'feedback', title: `Nuova segnalazione da ${first(u?.name) || 'un utente'}`, body: 'Apri la sezione Idee per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
+    return { to: [r.user_id], cat: 'idee', type: 'feedback', title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: 'Apri la sezione Idee per i dettagli.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':' + r.status };
   }
   if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
     const fromAdmin = r.sender === C.admin_id, to = fromAdmin ? f.user_id : C.admin_id; if (!to || to === r.sender) return null;
-    return { to: [to], cat: 'sistema', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
+    return { to: [to], cat: 'idee', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
   }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], cat: 'sistema', type: 'points', title: `Il coach ti ha dato +${r.pts} punti`, body: 'Li trovi sulla tua mappa.', url: '/#mappa', tag: 'pt-' + r.id, ref: 'pt:' + r.id };
+  if (t === 'appointments') {
+    const when = r.starts_at ? new Date(r.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }) : '';
+    if (op === 'INSERT' && r.status === 'requested') { const c = await prof(r.client_id);
+      return { to: [r.pro_id], cat: 'agenda', type: 'appt_request', title: `${first(c?.name) || 'Un cliente'} chiede un appuntamento`, body: when ? 'Per ' + when + ': apri Agenda per confermare.' : 'Apri Agenda per confermare.', url: '/#agenda', tag: 'ap-' + r.id, ref: 'ap:' + r.id }; }
+    if (op === 'UPDATE' && (r.status === 'confirmed' || r.status === 'cancelled')) return { to: [r.client_id], cat: 'agenda', type: 'appt_status', title: r.status === 'confirmed' ? 'Appuntamento confermato' : 'Appuntamento annullato', body: when ? 'Appuntamento di ' + when + '.' : 'Apri Agenda per i dettagli.', url: '/#agenda', tag: 'ap-' + r.id, ref: 'apst:' + r.id + ':' + r.status };
+    if (op === 'INSERT' && r.status === 'confirmed') return { to: [r.client_id], cat: 'agenda', type: 'appt_status', title: 'Nuovo appuntamento con il coach', body: when ? 'Appuntamento di ' + when + '.' : 'Apri Agenda per i dettagli.', url: '/#agenda', tag: 'ap-' + r.id, ref: 'ap:' + r.id };
+    return null;
+  }
+  if (t === 'profiles') { // nuovo cliente collegato al coach
+    if (r.role !== 'client' || !r.pro_id) return null;
+    return { to: [r.pro_id], cat: 'clienti_nuovi', type: 'new_client', title: `${first(r.name) || 'Un cliente'} si è collegato a te`, body: 'Lo trovi in Clienti: prepara questionario e scheda.', url: '/#clienti', tag: 'nc-' + r.id, ref: 'nc:' + r.id };
+  }
+  if (t === 'client_subs') { // abbonamenti e pagamenti dei clienti
+    const c = await prof(r.client_id);
+    return { to: [r.pro_id], cat: 'pagamenti', type: 'payment', title: `${first(c?.name) || 'Un cliente'}: abbonamento aggiornato`, body: 'Apri Abbonamento per i dettagli.', url: '/#abbonamento', tag: 'sub-' + r.id, ref: 'sub:' + r.id + ':' + (r.updated_at || op) };
+  }
+  if (t === 'automation_runs') { // generazione/automazione AI eseguita (ogni riga è un'esecuzione completata)
+    return { to: [r.pro_id || r.user_id].filter(Boolean), cat: 'ai', type: 'ai_done', title: 'Automazione completata', body: 'Apri Automazioni per vedere il risultato.', url: '/#automazioni', tag: 'air-' + r.id, ref: 'air:' + r.id };
+  }
+  if (t === 'health_days' || t === 'wearable_metrics') { // nuovi dati wearable/salute (una notifica al giorno per cliente)
+    const uid = r.client_id || r.user_id; if (!uid) return null;
+    const day = String(r.day || r.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const c = await prof(uid); const to = [uid]; if (c && c.pro_id) to.push(c.pro_id);
+    return { to, cat: 'wearable', type: 'wearable', title: 'Nuovi dati dal dispositivo', body: 'Sonno, recupero e attività aggiornati in app.', url: '/#progressi', tag: 'wr-' + uid, ref: 'wr:' + uid + ':' + day };
+  }
   return null;
 }
 
@@ -127,15 +154,19 @@ async function fcmToken(sa: any) {
 }
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
-const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', workout_done: 'allenamenti', pain_signal: 'allenamenti', exercise_note: 'allenamenti', map_note: 'mappe', com_post: 'mappe', com_comment: 'mappe', board: 'mappe' };
-async function deliver(m: Msg) {
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
+const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
+async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
   if (C.vapid_public && C.vapid_private) webpush.setVapidDetails(C.vapid_subject || 'mailto:noreply@example.com', C.vapid_public, C.vapid_private);
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return out;
   const { data: ps } = await sb.from('profiles').select('id,prefs').in('id', to);
   const on = (ps || []).filter((p: any) => {
+    if (m.force) return true; // prova richiesta dall'utente: parte sempre se c'è un'iscrizione
     const pr = p.prefs || {}; if (pr.push === false) return false;
-    const cats = pr.pushCats || {}; if (cats[m.cat] === false) return false;
+    const cats = pr.pushCats || {};
+    if (cats[m.cat] === false) return false;
+    if (cats[m.cat] === undefined && LEGACY_CAT[m.cat] && cats[LEGACY_CAT[m.cat]] === false) return false;
     // scelte del coach in Notifiche > Come e quando (prefs.notify.ch): push spenta per quel tipo di avviso
     const nc = (pr.notify || {}).ch || {}, k = NOTIFY_CAT[m.type]; return !(k && nc[k] && nc[k].push === false);
   }).map((p: any) => p.id); if (!on.length) return out;
@@ -227,11 +258,11 @@ Deno.serve(async req => {
     if (b.test && typeof b.test === 'string') { // prova: notifica a chi l'ha chiesta (centro + push), solo con token valido
       const tok = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); const { data } = await sb.auth.getUser(tok);
       if (!data?.user || data.user.id !== b.test) return J({ ok: false, error: 'non autorizzato' }, 401);
-      return J({ ok: true, sent: await notify({ to: [b.test], cat: 'sistema', type: 'test', title: 'Notifiche attive', body: 'Da ora ricevi qui gli avvisi di Davide Coach.', url: '/#oggi', tag: 'test', ref: 'test:' + Date.now() }) });
+      return J({ ok: true, sent: await notify({ to: [b.test], cat: 'sistema', type: 'test', title: 'Notifiche attive', body: 'Da ora ricevi qui gli avvisi di Davide Coach.', url: '/#oggi', tag: 'test', ref: 'test:' + Date.now(), force: true }) });
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
     if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
-    const ALLOWED = ['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','meal_plans','supp_plans','exercise_notes','notifications'];
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics'];
     if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
       const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();
@@ -240,11 +271,14 @@ Deno.serve(async req => {
       return J({ ok: true, sent: await deliver({ to: [row.user_id], cat: row.category, type: row.type, title: row.title, body: row.body, url: row.url, tag: 'n-' + row.id, ref: row.ref || '' }) });
     }
     const byClient = t === 'meal_plans' || t === 'supp_plans'; // PK = client_id
-    const { data: row } = byClient
+    const byDay = t === 'health_days' || t === 'wearable_metrics'; // niente id: ultima riga del cliente
+    const { data: row } = byDay
+      ? (await sb.from(t).select('*').eq('client_id', cid || id).order('day', { ascending: false }).limit(1)).data?.[0]
+      : byClient
       ? await sb.from(t).select('*').eq('client_id', cid || id).maybeSingle()
       : await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
-    const key = `${t}:${byClient ? row.client_id : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || ''}`;
+    const key = `${t}:${byClient || byDay ? row.client_id : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || row.day || ''}`;
     const { error: dup } = await sb.from('push_log').insert({ k: key }); if (dup) return J({ ok: true, skip: 'già inviata' });
     if (byClient && op === 'UPDATE') { // il coach può salvare più volte di fila: una sola notifica ogni 15 minuti
       const since = new Date(Date.now() - 15 * 60e3).toISOString();

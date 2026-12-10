@@ -31,7 +31,9 @@
     community: ['Community', 'Post e commenti nuovi'],
     bacheca: ['Bacheca', 'Avvisi in bacheca'],
     automazioni: ['Automazioni', 'Automazioni con avvisi'],
-    idee: ['Idee', 'Risposte e segnalazioni']
+    coach: ['Coach AI', 'Generazioni AI completate'],
+    abbonamento: ['Abbonamento', 'Pagamenti e abbonamenti'],
+    idee: ['Idee e segnalazioni', 'Nuove segnalazioni e risposte']
   };
   // categorie degli avvisi fuori dall'app
   const CH = [
@@ -39,11 +41,21 @@
     ['sig_ad', 'Segnali di aderenza', 'Clienti spariti o mai partiti, allenamenti, diario, check e pesate'],
     ['sig_com', 'Segnali di comunicazione', 'Chat ferme e clienti che aspettano una tua risposta'],
     ['sig_sal', 'Segnali di salute e benessere', 'Dolori, fatica, sonno, passi, peso'],
-    ['messaggi', 'Messaggi dei clienti', 'Ogni nuovo messaggio, vocale o allegato'],
-    ['questionari', 'Questionari compilati', 'Quando un cliente invia un questionario o un check'],
-    ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento o scrive su un esercizio'],
-    ['agenda', 'Richieste di appuntamento', 'Quando un cliente chiede un appuntamento'],
-    ['mappe', 'Mappe, community e bacheca', 'Commenti, proposte e post']
+    ['messaggi', 'Messaggi dei clienti', 'Ogni nuovo messaggio, vocale o allegato in chat'],
+    ['idee', 'Idee e segnalazioni', 'Nuove segnalazioni e messaggi sulle segnalazioni'],
+    ['clienti_nuovi', 'Nuovi clienti', 'Quando un cliente si collega al tuo codice coach'],
+    ['questionari', 'Questionari e check-in compilati', 'Quando un cliente invia un questionario o un check'],
+    ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento'],
+    ['risposte', 'Risposte e commenti dei clienti', 'Note sugli esercizi, commenti sulle mappe, risposte'],
+    ['dolore', 'Dolore e malessere', 'Segnalazioni di dolore, fastidio o malessere dai clienti'],
+    ['agenda', 'Appuntamenti', 'Richieste, conferme e modifiche degli appuntamenti'],
+    ['pagamenti', 'Pagamenti e abbonamenti', 'Nuovi abbonamenti, rinnovi e pagamenti dei clienti'],
+    ['wearable', 'Wearable e dati di salute', 'Nuovi dati dai dispositivi collegati dei clienti'],
+    ['ai', 'Generazioni AI completate', 'Quando una generazione o automazione AI finisce'],
+    ['piani', 'Piani e progressioni', 'Avvisi sui piani dei clienti'],
+    ['promemoria', 'Promemoria e scadenze', 'Scadenze e promemoria programmati'],
+    ['community', 'Community e bacheca', 'Post, commenti e avvisi in bacheca'],
+    ['sistema', 'Aggiornamenti di sistema', 'Novità e avvisi generali dell\'app']
   ];
   const CHN = [['push', 'Push'], ['email', 'Email'], ['tg', 'Telegram'], ['wa', 'WhatsApp']];
   const DEF_CH = { push: true, email: false, tg: false, wa: false };
@@ -104,6 +116,8 @@
     }
     if (k === 'anamnesi') return (d.fdone || []).slice(0, 20).map(f => `<div class="ntIt"><div class="g"><b>${esc(nm(f.client_id))}</b><small>${esc(f.title)} · ${f.done_at ? ago(f.done_at) : ''}</small></div><a class="chip" href="#anamnesi">Apri</a></div>`).join('');
     if (k === 'allenamento' || k === 'esecuzioni') return (d.logs || []).filter(l => !l.seen_at).slice(0, 20).map(l => `<div class="ntIt"><div class="g"><b>${esc(nm(l.client_id))}</b><small>${esc(l.name || 'Allenamento')} · ${ago(l.done_at)}</small></div><button class="chip" data-nlog="${l.client_id}:${l.id}">Apri</button></div>`).join('');
+    if (k === 'idee') { const L = window.FEEDBACK && FEEDBACK.unreadList ? FEEDBACK.unreadList() : []; return L.slice(0, 20).map(x => `<div class="ntIt"><div class="g"><b>${esc(x.title || 'Segnalazione')}</b><small>${x.name ? esc(x.name) + ' · ' : ''}${ago(x.at)}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}</small></div><a class="chip" href="#idee">Apri</a></div>`).join(''); }
+    if (k === 'clienti') { const L = (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !(window.NB && NB.seen('cl:' + c.id))); return L.slice(0, 20).map(c => `<div class="ntIt"><div class="g"><b>${esc(c.name || 'Nuovo cliente')}</b><small>collegato ${ago(c.created_at)}</small></div><a class="chip" href="#clienti">Apri</a></div>`).join(''); }
     return '';
   }
   function drawVedere(box) {

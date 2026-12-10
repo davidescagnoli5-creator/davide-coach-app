@@ -71,6 +71,48 @@
     }
   };
 
+  /* ---------- contatore dal centro notifiche ----------
+     Le sezioni senza un contatore proprio (clienti, mappa, piani, abbonamento, dispositivi, ...)
+     prendono il numero dalle notifiche non lette con la loro destinazione: così ogni voce di menu
+     con elementi non letti mostra il numeretto, aggiornato in tempo reale, e si azzera aprendo la sezione. */
+  const LIVE = new Set(['messaggi', 'community', 'anamnesi', 'bacheca', 'segnali', 'agenda']);
+  const genSecs = () => {
+    const pro = ((dc().prof || {}).role) === 'pro';
+    const base = ['mappa', 'piani', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'abbonamento', 'dispositivi', 'archivio', 'automazioni', 'vetrina', 'modelli', 'oggi'];
+    if (!pro) base.push('allenamento', 'clienti');
+    if (!(window.FEEDBACK && window.FEEDBACK.ready)) base.push('idee');
+    return base;
+  };
+  let genT = null;
+  NB.notifySync = () => { clearTimeout(genT); genT = setTimeout(genSync, 250); };
+  async function genSync() {
+    const { sb, me } = dc(); if (!sb || !me) return;
+    const { data, error } = await sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(500);
+    if (error) return;
+    const cnt = {};
+    (data || []).forEach(n => { const k = String(n.url || '').split('#')[1]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
+    genSecs().forEach(k => { if (!LIVE.has(k)) NB.set(k, cnt[k] || 0); });
+    tick();
+  }
+  // aprire una sezione segna lette le sue notifiche: il numeretto si azzera
+  NB.readSection = async k => {
+    const { sb, me } = dc(); if (!sb || !me || !k) return;
+    if (LIVE.has(k)) return;
+    const { data } = await sb.from('notifications').select('id').eq('user_id', me.id).is('read_at', null).like('url', '/#' + k + '%').limit(500);
+    const ids = (data || []).map(x => x.id); if (!ids.length) return;
+    await sb.rpc('notifications_read', { ids }).then(() => {}, () => {});
+    NB.notifySync();
+  };
+  let rtNb = null;
+  addEventListener('dc-auth', () => {
+    const { sb, me } = dc(); if (!sb || !me) return;
+    NB.notifySync();
+    if (!rtNb) rtNb = sb.channel('nb-notif-' + me.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, () => NB.notifySync())
+      .subscribe();
+  });
+  addEventListener('hashchange', () => { const k = location.hash.slice(1); setTimeout(() => { if (location.hash === '#' + k && !document.hidden) NB.readSection(k); }, 900); });
+
   /* ---------- numero sull'icona dell'app ---------- */
   let last = -1, tT = null;
   NB.resync = () => { last = -1; tick(); };

@@ -142,14 +142,18 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     sigCount = S3.length;
     NB.set('segnali', S3.filter(s => !NB.seen(sigKey(s))).length);
     NB.set('agenda', reqs().filter(a => !NB.seen(apKey(a))).length);
+    NB.set('allenamento', (D.logs || []).filter(l => !l.seen_at).length);
+    NB.set('clienti', (D.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !NB.seen('cl:' + c.id)).length);
   }
   function seeHere(k) {
     if (!window.NB || !D || location.hash !== '#' + k || document.hidden) return;
     if (k === 'segnali') NB.see(signals().map(sigKey), 'segnali');
     if (k === 'agenda') NB.see(reqs().map(apKey), 'agenda');
+    if (k === 'clienti') NB.see((D.cl || []).map(c => 'cl:' + c.id), 'clienti');
     nbCoach();
   }
-  document.addEventListener('visibilitychange', () => { const k = location.hash.slice(1); if (k === 'segnali' || k === 'agenda') seeHere(k); });
+  document.addEventListener('visibilitychange', () => { const k = location.hash.slice(1); if (k === 'segnali' || k === 'agenda' || k === 'clienti') seeHere(k); });
+  addEventListener('hashchange', () => { if (location.hash === '#clienti') setTimeout(() => seeHere('clienti'), 1200); });
   addEventListener('dc-auth', () => { if (!isPro()) nbCoach(); });
   function setMode(m) {
     mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {}
