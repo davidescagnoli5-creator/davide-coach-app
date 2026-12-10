@@ -586,15 +586,23 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <button class="btn ghost" data-a="ap-hours">Salva orari</button></div>`;
     seeHere('agenda');
   }
+  const romeParts = d => { const p = {}; new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).forEach(x => p[x.type] = x.value); return p; };
+  const romeWall = d => { const p = romeParts(d); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
+  const romeToUtc = (date, time) => { // ora di parete Europe/Rome → istante UTC (gestisce ora legale)
+    const guess = new Date(`${date}T${time}:00Z`); const p = romeParts(guess);
+    const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+    return new Date(guess.getTime() + (guess.getTime() - asUtc));
+  };
   function apForm(a) {
     const kinds = ((D.hours && D.hours.kinds) || 'Visita, Consulenza online, Allenamento').split(',').map(s => s.trim()).filter(Boolean);
     const st = a ? new Date(a.starts_at) : (() => { const d = new Date(Date.now() + DAY); d.setMinutes(0, 0, 0); d.setHours(10); return d; })();
+    const wall = romeWall(st);
     const dur = a ? Math.round((new Date(a.ends_at) - st) / 6e4) : ((D.hours && D.hours.slot_min) || 60);
     const o = document.createElement('div'); o.className = 'pshO';
     o.innerHTML = `<div class="bx" role="dialog" aria-label="Appuntamento"><b>${a ? 'Modifica appuntamento' : 'Nuovo appuntamento'}</b><div class="cpF">
       <label>Cliente<select data-f="c"><option value="">Nessuno (impegno personale)</option>${D.cl.map(c => `<option value="${c.id}" ${a && a.client_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
       <label>Tipo<select data-f="k">${kinds.map(k => `<option ${a && a.kind === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
-      <label>Giorno<input type="date" data-f="d" value="${iso(st)}"></label><label>Ora<input type="time" data-f="t" value="${st.toTimeString().slice(0, 5)}"></label>
+      <label>Giorno<input type="date" data-f="d" value="${wall.date}"></label><label>Ora (Italia)<input type="time" data-f="t" value="${wall.time}"></label>
       <label>Durata (min)<input type="number" min="5" step="5" data-f="m" value="${dur}"></label><label>Luogo o link<input data-f="p" value="${esc(a ? a.place : '')}"></label>
       <label class="w">Titolo<input data-f="ti" value="${esc(a ? a.title : '')}" placeholder="es. Visita di controllo"></label><label class="w">Note<input data-f="n" value="${esc(a ? a.note : '')}"></label></div>
       <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="chat" checked> Avvisa il cliente in chat</label>
@@ -602,7 +610,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     document.body.appendChild(o); const f = k => o.querySelector(`[data-f="${k}"]`);
     o.onclick = async e => {
       if (e.target === o || e.target.dataset.x === 'no') return o.remove(); if (e.target.dataset.x !== 'ok') return;
-      const { sb, me } = dc(); const s = new Date(f('d').value + 'T' + f('t').value); if (isNaN(s)) return toast('Data o ora non valide');
+      const { sb, me } = dc(); const s = romeToUtc(f('d').value, f('t').value); if (isNaN(s)) return toast('Data o ora non valide');
       const row = { pro_id: me.id, client_id: f('c').value || null, kind: f('k').value, title: f('ti').value.trim(), place: f('p').value.trim(), note: f('n').value.trim(), starts_at: s.toISOString(), ends_at: new Date(s.getTime() + (+f('m').value || 60) * 6e4).toISOString(), status: 'confirmed' };
       const r = a ? await sb.from('appointments').update(row).eq('id', a.id) : await sb.from('appointments').insert(row);
       if (r.error) return toast('Non salvato: ' + r.error.message);
@@ -820,11 +828,15 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       else if (a === 'ap-w') { agW = x === '0' ? 0 : agW + +x; drawAgenda(host); }
       else if (a === 'ap-ics') ics(D.appts.filter(p => p.status !== 'cancelled' && new Date(p.ends_at) > Date.now() - 7 * DAY));
       else if (a === 'ap-ok') { const p = D.appts.find(q2 => q2.id === +x); const ok = await fast(() => { p.status = 'confirmed'; }, () => sb.from('appointments').update({ status: 'confirmed' }).eq('id', +x), 'Confermato'); if (ok && p.client_id) sendMsg(p.client_id, `📅 Confermato: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. A presto!`); }
-      else if (a === 'ap-cancel') { if (!confirm('Annullare l\'appuntamento?')) return; const p = isPro() ? D.appts.find(q2 => q2.id === +x) : null;
-        const r = await sb.from('appointments').update({ status: 'cancelled' }).eq('id', +x); if (r.error) return toast(r.error.message);
-        if (isPro() && p && p.client_id) await sendMsg(p.client_id, `📅 ${p.status === 'requested' ? 'Non riesco a confermare' : 'Annullato'}: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. Scrivimi e troviamo un altro orario.`);
-        if (!isPro()) await sendMsg(null, `📅 Ho annullato l'appuntamento del ${fmtDT((await q(sb.from('appointments').select('starts_at').eq('id', +x).single()) || {}).starts_at || Date.now())}.`);
-        toast('Annullato'); isPro() ? refresh() : drawAgendaClient(host); }
+      else if (a === 'ap-cancel') { const p = isPro() ? D.appts.find(q2 => q2.id === +x) : null;
+        const o = document.createElement('div'); o.className = 'pshO';
+        o.innerHTML = `<div class="bx" role="dialog" aria-label="Annulla appuntamento"><b>Annullare l'appuntamento?</b><p class="note" style="margin:8px 0">${p ? esc(p.title || p.kind) + ' · ' + esc(fmtDT(p.starts_at)) : ''}</p><div class="caA"><button class="btn" data-x="ok">Sì, annulla</button><button class="btn ghost" data-x="no">No</button></div></div>`;
+        document.body.appendChild(o);
+        o.onclick = async e => { if (e.target === o || e.target.dataset.x === 'no') return o.remove(); if (e.target.dataset.x !== 'ok') return; o.remove();
+          const r = await sb.from('appointments').update({ status: 'cancelled' }).eq('id', +x); if (r.error) return toast(r.error.message);
+          if (isPro() && p && p.client_id) await sendMsg(p.client_id, `📅 ${p.status === 'requested' ? 'Non riesco a confermare' : 'Annullato'}: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. Scrivimi e troviamo un altro orario.`);
+          if (!isPro()) await sendMsg(null, `📅 Ho annullato l'appuntamento del ${fmtDT((await q(sb.from('appointments').select('starts_at').eq('id', +x).single()) || {}).starts_at || Date.now())}.`);
+          toast('Annullato'); isPro() ? refresh() : drawAgendaClient(host); }; }
       else if (a === 'ap-hours') { const F = $('cpHours'); const g = k => F.querySelector(`[data-f="${k}"]`); const hours = {};
         for (let i = 1; i <= 7; i++) { const v = g('h' + i).value.trim(); if (!v) continue; const L = v.split(',').map(s => s.trim().split('-').map(t => t.trim())).filter(p => p.length === 2 && /^\d{1,2}:\d{2}$/.test(p[0]) && /^\d{1,2}:\d{2}$/.test(p[1])).map(p => p.map(t => t.padStart(5, '0')));
           if (!L.length) return toast(`Orari di ${DAYS[i - 1]} non validi: usa 09:00-13:00`); hours[i] = L; }

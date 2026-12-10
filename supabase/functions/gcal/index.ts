@@ -73,14 +73,27 @@ async function calRows(L: any) { try { const { data, error } = await db.from('gc
 /* ---------- Google → app (per calendario, con i suoi colori) ---------- */
 async function syncCalendar(L: any, C: any, c: any, row?: any) {
   let token0 = row?.sync_token || (c.primary ? L.sync_token : '') || '', pageToken = '', next = token0, full = !token0, n = 0;
+  const nowIso = new Date().toISOString();
+  const flush = async (rows: any[], dels: string[]) => { // scritture a blocchi: niente centinaia di upsert sequenziali (WORKER_RESOURCE_LIMIT)
+    for (let i = 0; i < rows.length; i += 100) { const r = await db.from('gcal_busy').upsert(rows.slice(i, i + 100), { onConflict: 'pro_id,calendar_id,gid' }); if (r.error) throw new Error('scrittura impegni ' + r.error.message); }
+    for (let i = 0; i < dels.length; i += 100) await db.from('gcal_busy').delete().eq('pro_id', L.pro_id).eq('calendar_id', c.id).in('gid', dels.slice(i, i + 100));
+  };
   for (let i = 0; i < 20; i++) {
     const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '250' });
-    if (full) q.set('timeMin', new Date(Date.now() - 30 * DAY).toISOString()); else q.set('syncToken', token0);
+    if (full) { q.set('timeMin', new Date(Date.now() - 30 * DAY).toISOString()); q.set('timeMax', new Date(Date.now() + 180 * DAY).toISOString()); } else q.set('syncToken', token0);
     if (pageToken) q.set('pageToken', pageToken);
     const r = await g(L, C, `/calendars/${enc(c.id)}/events?${q}`);
     if (r.status === 410) { await delBusyCal(L, c.id); token0 = ''; next = ''; full = true; pageToken = ''; continue; }
     if (!r.ok) throw new Error('lettura eventi ' + c.summary + ' ' + r.status + ' ' + JSON.stringify(r.j).slice(0, 160));
-    for (const ev of r.j.items || []) { await applyEvent(L, ev, c); n++; }
+    const rows: any[] = [], dels: string[] = [];
+    for (const ev of r.j.items || []) {
+      n++;
+      if (ev.extendedProperties?.private?.dcApp) { await applyEvent(L, ev, c); continue; } // appuntamenti dell'app: rari, percorso singolo
+      if (ev.status === 'cancelled' || ev.transparency === 'transparent') { dels.push(ev.id); continue; }
+      const s = evTime(ev.start), e = evTime(ev.end); if (!s || !e) continue;
+      rows.push({ pro_id: L.pro_id, calendar_id: c.id, gid: ev.id, starts_at: s, ends_at: e, summary: String(ev.summary || 'Occupato').slice(0, 200), all_day: !ev.start?.dateTime, color_id: ev.colorId || '', color: c.backgroundColor || '', etag: ev.etag || '', recurring_event_id: ev.recurringEventId || '', location: String(ev.location || '').slice(0, 300), description: String(ev.description || '').slice(0, 2000), updated_at: nowIso });
+    }
+    await flush(rows, dels);
     pageToken = r.j.nextPageToken || ''; if (r.j.nextSyncToken) next = r.j.nextSyncToken; if (!pageToken) break;
   }
   try { await db.from('gcal_calendars').update({ sync_token: next }).eq('pro_id', L.pro_id).eq('calendar_id', c.id); } catch (_) {}
@@ -91,7 +104,7 @@ async function syncAll(L: any, C: any) {
   const list = await calList(L, C); await saveCalendars(L, list);
   const rows = await calRows(L); const byId = new Map(rows.map((r: any) => [r.calendar_id, r]));
   let n = 0, errs = 0;
-  for (const c of list.filter(x => x.selected)) { try { n += await syncCalendar(L, C, c, byId.get(c.id)); } catch (e) { errs++; console.error('sync calendario', c.id, e); } }
+  for (const c of list.filter(x => x.selected)) { try { n += await syncCalendar(L, C, c, byId.get(c.id)); await db.from('gcal_links').update({ last_sync: new Date().toISOString() }).eq('pro_id', L.pro_id); } catch (e) { errs++; console.error('sync calendario', c.id, e); } }
   await db.from('gcal_links').update({ last_sync: new Date().toISOString(), error: errs ? 'Alcuni calendari non si sono aggiornati: riprovo tra poco' : '' }).eq('pro_id', L.pro_id);
   return n;
 }
@@ -239,7 +252,7 @@ async function watchAll(L: any, C: any) {
   }
 }
 async function pushExisting(L: any) { // appuntamenti futuri già in agenda al momento del collegamento
-  const { data } = await db.from('appointments').select('id').eq('pro_id', L.pro_id).neq('status', 'cancelled').is('gcal_id', null).gte('ends_at', new Date().toISOString()).limit(200);
+  const { data } = await db.from('appointments').select('id').eq('pro_id', L.pro_id).neq('status', 'cancelled').is('gcal_id', null).gte('ends_at', new Date().toISOString()).limit(25); // a blocchi: il resto arriva ai tick successivi
   for (const a of data || []) await push({ op: 'UPDATE', id: a.id, pro_id: L.pro_id });
 }
 
@@ -271,8 +284,11 @@ Deno.serve(async req => {
     if (!L.refresh_token) return page('Collegamento incompleto', 'Google non ha dato l\'accesso permanente. Rimuovi l\'app da myaccount.google.com/permissions e ricollega.', back);
     const pr = await fetch(API + '/calendars/primary', { headers: { authorization: 'Bearer ' + j.access_token } }).then(x => x.json()).catch(() => ({}));
     L.email = pr.id || ''; await db.from('gcal_links').upsert(L, { onConflict: 'pro_id' });
-    try { await watch(L, C); await watchAll(L, C); await sync(L, C); await pushExisting(L); } catch (e) { console.error('primo sync', e); }
-    return page('Google Calendar collegato', 'Da ora agenda e calendario restano allineati nei due sensi.', back);
+    // Callback leggero: la prima sincronizzazione completa gira in background (o al primo tick),
+    // così il ritorno dal consenso non esplode per limiti di risorse.
+    const firstSync = (async () => { try { await watch(L, C); await watchAll(L, C); await sync(L, C); await pushExisting(L); } catch (e) { console.error('primo sync', e); } })();
+    try { (globalThis as any).EdgeRuntime?.waitUntil(firstSync); } catch (_) { await firstSync; }
+    return page('Google Calendar collegato', 'Da ora agenda e calendario restano allineati nei due sensi. La prima sincronizzazione può richiedere qualche minuto.', back);
   }
   // notifica di Google
   const chId = req.headers.get('x-goog-channel-id');
