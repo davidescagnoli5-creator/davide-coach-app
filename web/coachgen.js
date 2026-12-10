@@ -27,13 +27,23 @@
   const KL = { auto: 'Automatico', meal: 'Piano alimentare', workout: 'Allenamento', supp: 'Integrazione' };
   const SUG = { auto: ['Come sta andando questo cliente negli allenamenti?'], meal: ['Piano alimentare per ricomposizione, 4 pasti, allenamento alle 18', 'Abbassa i carboidrati della cena di 30 g e spostali a pranzo'], workout: ['Programma 3 giorni full body in palestra, 60 minuti', 'Scheda 4 giorni upper/lower con focus glutei'], supp: ['Protocollo base per un atleta che si allena 4 volte a settimana'] };
 
-  function bubble(role, html, text) {
-    const d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a');
+  function bubble(role, html, text, cls) {
+    const d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a') + (cls ? ' ' + cls : '');
     if (role !== 'user') { const w = document.createElement('span'); w.className = 'who'; w.textContent = 'Assistente del coach'; d.appendChild(w); }
     const s = document.createElement('span'); s.textContent = text || ''; d.appendChild(s);
     if (html) { const c = document.createElement('div'); c.innerHTML = html; d.appendChild(c); }
     msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
   }
+  // messaggio guida dell'assistente: visibile di default; ogni professionista può spegnerlo da Aspetto (profiles.prefs.cgGuide)
+  const guideOn = () => { const p = dc().prof && dc().prof.prefs && dc().prof.prefs.cgGuide; return typeof p === 'boolean' ? p : localStorage.getItem('cgGuide') !== '0'; };
+  const guideText = () => `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}`;
+  function syncGuide() {
+    if (!on) return;
+    const old = msgs.querySelector('.cg-guide'); if (old) old.remove();
+    if (guideOn() && CL.length) { const d = bubble('a', '', guideText(), 'cg-guide'); msgs.prepend(d); }
+  }
+  addEventListener('dc-cgguide', syncGuide);
+  addEventListener('dc-auth', syncGuide);
   const clName = id => (CL.find(c => c.id === id) || {}).name || 'cliente';
   const exName = id => (EX.find(e => +e.id === +id) || {}).name || '';
 
@@ -51,7 +61,9 @@
     if (!CL.find(c => c.id === cur)) cur = CL[0] ? CL[0].id : '';
     drawBar();
     msgs.innerHTML = ''; if ($('cgDock')) $('cgDock').hidden = true;
-    bubble('a', '', CL.length ? `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}` : 'Non hai ancora clienti collegati: invia il link invito da Messaggi.');
+    if (!CL.length) bubble('a', '', 'Non hai ancora clienti collegati: invia il link invito da Messaggi.');
+    else if (guideOn()) bubble('a', '', guideText(), 'cg-guide');
+    else if (!EX.length) bubble('a', '', 'Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).');
     ta.placeholder = 'es. piano per dimagrire, 1.900 kcal, niente lattosio';
   }
   function drawBar() {
@@ -83,7 +95,16 @@
     return {
       nome: 'il cliente (nome non inviato)',
       dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); ['telefono', 'citta', 'email', 'nome', 'cognome', 'indirizzo', 'cp_id', 'codice_fiscale'].forEach(k => delete i[k]); /* GDPR: niente identificativi all'AI */ if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
-      anamnesi_e_questionari: ((fa && fa.data) || []).map(f => ({ titolo: f.title, data: f.done_at, risposte: (f.questions || []).map(x => ({ domanda: x.q, risposta: (f.answers || {})[x.id] ?? null })) })),
+      anamnesi_e_questionari: ((fa && fa.data) || []).map(f => { const byId = {}; (f.questions || []).forEach(x => byId[x.id] = x);
+        const act = (x, seen) => { if (!x.cond) return true; seen = seen || new Set(); if (seen.has(x.id)) return false; seen.add(x.id); const s = byId[x.cond.qid]; if (!s) return true; const v = (f.answers || {})[s.id];
+          if (v == null || (Array.isArray(v) ? !v.length : String(v).trim() === '')) return false;
+          const ok = s.t === 'multi' ? (x.cond.op === 'hasnt' ? !(Array.isArray(v) ? v : [v]).includes(x.cond.val) : (Array.isArray(v) ? v : [v]).includes(x.cond.val))
+            : (s.t === 'number' || s.t === 'scale') ? (() => { const a = parseFloat(String(v).replace(',', '.')), b = parseFloat(String(x.cond.val).replace(',', '.')); return x.cond.op === 'gt' ? a > b : x.cond.op === 'gte' ? a >= b : x.cond.op === 'lt' ? a < b : x.cond.op === 'lte' ? a <= b : a === b; })()
+            : x.cond.op === 'txt' ? String(v).toLowerCase().includes(String(x.cond.val).toLowerCase()) : x.cond.op === 'neq' ? String(v) !== String(x.cond.val) : x.cond.op === 'gt' ? String(v) > x.cond.val : x.cond.op === 'lt' ? String(v) < x.cond.val : String(v) === String(x.cond.val);
+          return act(s, seen) && ok; };
+        const ids = window.QX ? new Set(window.QX.active(f.questions, f.answers).map(x => x.id)) : null; // condizioni multiple e domande ripetute per voce (forms2.js)
+        return { titolo: f.title, data: f.done_at, risposte: (f.questions || []).filter(x => x.t !== 'info').map(x => { const v = (f.answers || {})[x.id];
+          return { domanda: x.q, risposta: (ids ? ids.has(x.id) : act(x)) ? (x.t === 'sign' ? (v ? 'firmato' : null) : x.t === 'file' ? (v || []).map(y => y.name) : (v ?? null)) : 'non applicabile (domanda condizionale non attivata)' }; }) }; }),
       piano_alimentare_attuale: mp.data ? mpSum(mp.data.plan) : null,
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
       allenamenti_completati: (lg.data || []).map(l => ({ scheda: l.name, data: String(l.done_at || '').slice(0, 10), sensazione_1_5: l.feeling, nota: l.note, esercizi: (l.data || []).map(x => `${x.name}${x.swapped ? ' (alternativa)' : ''}: ${(x.sets || []).filter(s => s.done).map(s => `${s.load || 0}x${s.reps || 0}`).join(', ')}${x.note ? ' · nota: ' + x.note : ''}`) })),
