@@ -1,6 +1,6 @@
 /* Aspetto: tema chiaro/scuro e colori personali (anche generati dall'AI). Caricato nell'<head> per evitare lampi di colore. */
 (function () {
-  const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff', txGreet: '', txHero: '', txHead: '', txBody: '', txMut: '', txAcc: '', txOnacc: '', txErr: '', txOk: '', txWarn: '' }; // tx*: colori dei testi scelti dal coach (vuoto = colore originale)
+  const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff', txGreet: '', txHero: '', txHead: '', txBody: '', txMut: '', txAcc: '', txOnacc: '', txErr: '', txOk: '', txWarn: '', el: {} }; // tx*: colori dei testi scelti dal coach (vuoto = colore originale); el: colori per singolo elemento (tasto destro / pressione lunga)
   const PRESETS = [['Blu cristallo', DEF], ['Smeraldo', { blu: '#0f9d6e', blk: '#0c1512', ice: '#e3f6ee', bg: '#ffffff' }], ['Viola', { blu: '#7b4dff', blk: '#120d1f', ice: '#efe9ff', bg: '#ffffff' }],
     ['Corallo', { blu: '#e8553f', blk: '#1a0f0d', ice: '#fdece8', bg: '#ffffff' }], ['Oro', { blu: '#c28a12', blk: '#14110a', ice: '#fbf3df', bg: '#fffdf8' }], ['Grafite', { blu: '#3d4a5c', blk: '#0e1014', ice: '#eceff3', bg: '#ffffff' }]];
   const hex = v => /^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toLowerCase() : null;
@@ -36,7 +36,7 @@
     else if (L < 0.3 && H > 185 && H < 245) out = toHex(hk + (H - 218), sk, L); // grigi-blu scuri → accento scuro
     return memo[key] = out;
   }
-  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T };
+  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T, els: () => (T && T.el) || {}, setEl: (k, v) => { T.el = T.el || {}; if (v && (v.fg || v.bg)) T.el[k] = v; else delete T.el[k]; save(T, true); } };
   const tag = document.createElement('style'); tag.id = 'dcThemeVars'; document.head.appendChild(tag);
   function apply(t) {
     const B = hex(t.blu) || DEF.blu, K = hex(t.blk) || DEF.blk, I = hex(t.ice) || DEF.ice, W = hex(t.bg) || DEF.bg;
