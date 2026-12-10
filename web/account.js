@@ -12,7 +12,7 @@
 @media(max-width:900px){.accM{display:grid;position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:20;width:42px;height:42px;border-radius:50%;border:2px solid #fff;background:var(--blu);color:var(--tx-onacc,#fff);font-weight:700;place-items:center;box-shadow:0 4px 14px rgba(11,13,18,.25);cursor:pointer;font-size:15px}
 .accM.out{background:var(--blk)}}
 .accS{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.accS .bx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + var(--sab));display:grid;gap:12px}
+.accS .bx,.accS .qx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + var(--sab));display:grid;gap:12px}
 .accS .row{display:flex;gap:12px;align-items:center}.accS .av{width:48px;height:48px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:700;font-size:18px}
 .accS .btn{width:100%}.accS .ghost{background:var(--ice);color:var(--ink)}.accS .danger{background:var(--bg);color:var(--tx-err,#c62828);border:1.5px solid #f2c4c4}
 .accS p{margin:0;color:var(--mut);font-size:14px}`;
@@ -24,7 +24,8 @@
     return new Promise(res => {
       closeSheet();
       const o = document.createElement('div'); o.className = 'accS';
-      o.innerHTML = `<div class="bx" role="alertdialog" aria-label="${esc(title)}"><b>${esc(title)}</b><p>${esc(body)}</p>
+      // .qx e non .bx: i pulsanti aggiunti da altri moduli al foglio account (profilo, AI, notifiche, tema) non devono finire nella conferma
+      o.innerHTML = `<div class="qx" role="alertdialog" data-nosearch aria-label="${esc(title)}"><b>${esc(title)}</b><p>${esc(body)}</p>
         <button type="button" class="btn danger" data-a="ok">${esc(okLabel)}</button>
         <button type="button" class="btn ghost" data-a="no">Annulla</button></div>`;
       document.body.appendChild(o);
