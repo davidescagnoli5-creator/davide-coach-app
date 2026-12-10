@@ -15,8 +15,7 @@
 .fdBox .fdX{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mut);font-size:20px;width:34px;height:34px;border-radius:50%;cursor:pointer;display:none}
 .fdBox.on .fdX{display:block}
 .fdN{display:block;color:var(--mut);font-size:13px;margin:-4px 2px 10px}
-.fdH{display:none!important}
-.xb .fdBox,.plB .fdBox,.tr-bx .fdBox,.pshO .fdBox{position:sticky;top:-20px;z-index:3;background:var(--bg);padding:6px 0;margin-top:0}`;
+.fdH{display:none!important}`;
   document.head.appendChild(css);
 
   const SKIP = 'nav,header,footer,svg,select,datalist,[role=tablist],[role=menubar],[data-nosearch],.fdBox,.lkSl,.lkM,.caSeg,.ch-seg,.ch-role,.lkNav,.tabs,.bn,#bnav,.navb,.cal,.calG,.hyp,.lkStrip';
@@ -132,6 +131,20 @@
     return out;
   }
 
+  // punto di inserimento nel flusso: sale finché il genitore è un contenitore a blocco/griglia/colonna,
+  // così la casella sta sopra l'elenco a piena larghezza e non diventa un elemento flex che restringe il contenuto
+  function flowAnchor(anchor, scope) {
+    let a = anchor;
+    for (let up = 0; up < 6 && a.parentElement && a.parentElement !== document.body; up++) {
+      const cs = getComputedStyle(a.parentElement);
+      if (cs.display === 'flex' && cs.flexDirection === 'row' && cs.flexWrap === 'nowrap') { if (scope && a.parentElement === scope) return null; a = a.parentElement; continue; }
+      return a;
+    }
+    return a.parentElement ? a : null;
+  }
+  // editor con campi da compilare (piani, ricette, schede): niente casella iniettata, la ricerca è già dell'editor
+  const isEditor = dlg => [...dlg.querySelectorAll(FIELD)].filter(i => !isSearchInput(i) && visible(i)).length >= 3;
+
   let busy = false;
   function scan() {
     busy = true;
@@ -143,20 +156,21 @@
         const dlg = dialogOf(g);
         if (dlg) {
           if (seenDlg.has(dlg)) continue; seenDlg.add(dlg);
-          if (dlg.querySelector(':scope .fdBox') || existingSearch(g, dlg)) continue;
+          if (dlg.querySelector(':scope .fdBox') || existingSearch(g, dlg) || isEditor(dlg)) continue;
           const gs = all.filter(x => dialogOf(x) === dlg);
           const n = gs.reduce((a, x) => a + items(x).length, 0); if (n < MIN_DLG) continue;
-          const first = gs[0], hd = heading(first), anchor = hd || (first.tagName === 'TBODY' ? first.closest('table') : first);
+          const first = gs[0], hd = heading(first), anchor0 = hd || (first.tagName === 'TBODY' ? first.closest('table') : first);
+          const anchor = flowAnchor(anchor0, dlg); if (!anchor) continue;
           makeBox(anchor.parentElement, anchor, dlg, gs);
         } else {
           if (items(g).length < MIN_PAGE) continue;
-          const anchor = g.tagName === 'TBODY' ? g.closest('table') : g;
-          const prev = anchor.previousElementSibling; if (prev && prev.classList.contains('fdN') && prev.previousElementSibling && prev.previousElementSibling._fd) continue;
+          const anchor0 = g.tagName === 'TBODY' ? g.closest('table') : g;
+          const prev = anchor0.previousElementSibling; if (prev && prev.classList.contains('fdN') && prev.previousElementSibling && prev.previousElementSibling._fd) continue;
           if (g.firstElementChild && g.firstElementChild.classList.contains('fdBox')) continue;
-          if (existingSearch(anchor, null)) continue;
+          if (existingSearch(anchor0, null)) continue;
           const oy = getComputedStyle(g).overflowY; // elenco che scorre da solo (es. conversazioni): la ricerca sta dentro, in alto
-          if (g === anchor && /auto|scroll/.test(oy) && g.scrollHeight > g.clientHeight + 4) { const st = makeBox(g, g.firstChild, null, [g]); st.box.classList.add('in'); st.note.classList.add('in'); }
-          else makeBox(anchor.parentElement, anchor, null, [g]);
+          if (g === anchor0 && /auto|scroll/.test(oy) && g.scrollHeight > g.clientHeight + 4) { const st = makeBox(g, g.firstChild, null, [g]); st.box.classList.add('in'); st.note.classList.add('in'); }
+          else { const anchor = flowAnchor(anchor0, null); if (anchor) makeBox(anchor.parentElement, anchor, null, [g]); }
         }
       }
     } finally { setTimeout(() => { busy = false; }, 0); }
