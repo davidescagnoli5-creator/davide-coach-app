@@ -44,7 +44,7 @@ let pass = 0; const ok = (n, c) => { assert(c, n); pass++; console.log('✓', n)
 /* gcal r4: potatura */
 {
   const s = R('supabase/functions/gcal/index.ts');
-  ok('marker r4', s.includes("gcal-2026-12-10-r4"));
+  ok('marker r5', s.includes("gcal-2026-12-10-r5"));
   ok('potatura calendari rimossi in syncAll', s.includes('await pruneGoneCalendars(L, list)'));
   ok('potatura full sync su gid non visti', s.includes('if (full) seen.add(ev.id)') && s.includes('!seen.has(r.gid) && String(r.starts_at) <= winMax'));
   // funzionale: pruneGoneCalendars con db finto

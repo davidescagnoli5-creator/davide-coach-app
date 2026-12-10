@@ -64,7 +64,7 @@ async function calList(L: any, C: any) {
     const r = await g(L, C, `/users/me/calendarList?${q}`); if (!r.ok) throw new Error('elenco calendari ' + r.status);
     out.push(...(r.j.items || [])); pageToken = r.j.nextPageToken || ''; if (!pageToken) break;
   }
-  return out.map(c => ({ id: c.id, summary: c.summaryOverride || c.summary || c.id, description: c.description || '', backgroundColor: c.backgroundColor || '#7a8699', foregroundColor: c.foregroundColor || '#ffffff', colorId: c.colorId || '', primary: !!c.primary, accessRole: c.accessRole || 'reader', selected: c.selected !== false, timeZone: c.timeZone || TZ }));
+  return out.map(c => ({ id: c.id, summary: c.summaryOverride || c.summary || c.id, description: c.description || '', backgroundColor: c.backgroundColor || '#7a8699', foregroundColor: c.foregroundColor || '#ffffff', colorId: c.colorId || '', primary: !!c.primary, accessRole: c.accessRole || 'reader', writable: c.accessRole === 'owner' || c.accessRole === 'writer' || !!c.primary, selected: c.selected !== false, timeZone: c.timeZone || TZ }));
 }
 async function colorsOf(L: any, C: any) { const r = await g(L, C, '/colors'); return r.ok ? r.j : { calendar: {}, event: {} }; }
 const writable = (c: any) => c.accessRole === 'owner' || c.accessRole === 'writer';
@@ -210,10 +210,18 @@ async function evAction(L: any, C: any, b: any) {
     await refresh(); return J({ ok: true, event: norm(r.j, c) });
   }
   if (b.action === 'event_patch') {
-    if (!writable(c)) return J({ error: 'questo calendario è in sola lettura' }, 403);
+    // come per l'eliminazione: il calendario dell'app è nostro, la scrittura si tenta anche se calendarList lo dichiara reader
+    if (!writable(c) && c.id !== L.calendar_id) return J({ error: 'questo calendario è in sola lettura' }, 403);
     const series = b.scope === 'series' && b.recurringEventId;
     const target = series ? b.recurringEventId : b.eventId; if (!target) return J({ error: 'evento non indicato' }, 400);
-    const body = buildEv(b.event || {}, true);
+    let body = buildEv(b.event || {}, true);
+    if (b.event && (b.event.shiftMs != null || b.event.endShiftMs != null)) { // trascinamento di una serie: sposta inizio/fine dell'evento madre dello stesso delta
+      const gr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`);
+      if (!gr.ok) return J({ error: 'Google: ' + (gr.j?.error?.message || gr.status) }, 502);
+      const sh = +b.event.shiftMs || 0, esh = +b.event.endShiftMs || 0;
+      const shiftT = (t: any, ms: number) => t && t.date ? { date: new Date(Date.parse(t.date + 'T00:00:00Z') + ms).toISOString().slice(0, 10) } : { dateTime: new Date(Date.parse(t.dateTime) + ms).toISOString(), timeZone: t.timeZone || TZ };
+      body = { start: shiftT(gr.j.start, sh), end: shiftT(gr.j.end, sh + esh) };
+    }
     let r = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`, { method: 'PATCH', body: JSON.stringify(body) });
     if (!r.ok && !series && b.recurringEventId && b.originalStartTime) { // occorrenza singola: creo l'eccezione
       const orig = /^\d{4}-\d{2}-\d{2}$/.test(b.originalStartTime) ? { date: b.originalStartTime } : { dateTime: b.originalStartTime };
@@ -307,7 +315,7 @@ async function tick() {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
-  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r4', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
+  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r5', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
   // ritorno dal consenso Google
   if (req.method === 'GET' && (url.searchParams.get('code') || url.searchParams.get('error'))) {
     const C = await cfg(); const st = url.searchParams.get('state') || ''; const [raw, sig] = st.split('.');
@@ -374,10 +382,10 @@ Deno.serve(async req => {
   }
   const { data: L } = await db.from('gcal_links').select('*').eq('pro_id', user.id).maybeSingle(); if (!L) return J({ error: 'non collegato' }, 404);
   if (b.action === 'sync') { try { if (!L.channel_exp || Date.parse(L.channel_exp) < Date.now() + DAY) await watch(L, C); await watchAll(L, C); const n = await sync(L, C); await pushExisting(L); return J({ ok: true, n }); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); } }
-  if (b.action === 'calendars') { try { const list = await calList(L, C); await saveCalendars(L, list); const colors = await colorsOf(L, C); return J({ ok: true, calendars: list, colors, primaryId: (list.find(x => x.primary) || {}).id || 'primary' }); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); } }
+  if (b.action === 'calendars') { try { const list = await calList(L, C); list.forEach((c: any) => { if (c.id === L.calendar_id) c.writable = true; }); await saveCalendars(L, list); const colors = await colorsOf(L, C); return J({ ok: true, calendars: list, colors, primaryId: (list.find(x => x.primary) || {}).id || 'primary' }); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); } }
   if (b.action === 'events') {
     try {
-      const list = await calList(L, C); await saveCalendars(L, list);
+      const list = await calList(L, C); list.forEach((c: any) => { if (c.id === L.calendar_id) c.writable = true; }); await saveCalendars(L, list);
       const want = Array.isArray(b.calendarIds) && b.calendarIds.length ? new Set(b.calendarIds) : null;
       const timeMin = b.timeMin || new Date(Date.now() - 30 * DAY).toISOString(), timeMax = b.timeMax || new Date(Date.now() + 180 * DAY).toISOString();
       const events: any[] = [];

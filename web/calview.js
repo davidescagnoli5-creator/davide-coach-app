@@ -43,7 +43,10 @@
 .cvS{max-height:min(62vh,640px);overflow-y:auto;grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
 .cvH{position:relative}.cvH div{height:${HH}px;font-size:10.5px;color:var(--mut);text-align:right;padding-right:6px;transform:translateY(-7px)}
 .cvD{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 ${HH - 1}px,var(--line) ${HH - 1}px ${HH}px);cursor:cell}
-.cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+.cvE.cvMov,.cvChip.cvMov{cursor:grab}
+.cvE.cvPress,.cvChip.cvPress{transform:scale(1.05);box-shadow:0 6px 18px rgba(11,13,18,.35);z-index:6}
+body.cvDragging,body.cvDragging *{cursor:grabbing!important}
 .cvE{position:absolute;border-radius:6px;padding:2px 5px;font-size:11.5px;line-height:1.25;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,.6);box-sizing:border-box;text-align:left;font-family:inherit}
 .cvE::after{content:'';position:absolute;left:30%;right:30%;bottom:1px;height:3px;border-radius:2px;background:rgba(255,255,255,.55);cursor:ns-resize}
 .cvE small{color:inherit!important}.cvE b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cvE small{opacity:.9}
@@ -67,6 +70,8 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   const S = { mode: localStorage.getItem('cvMode') || 'week', d: day0(new Date()), host: null, ev: [], cals: [], gcals: [], gcolors: { event: {}, calendar: {} }, gon: false, hide: new Set(JSON.parse(localStorage.getItem('cvHide') || '[]')), at: 0, loading: false };
   const natEdit = () => !!(window.NATIVE && NATIVE.has('calEdit') && window.CALSYNC && CALSYNC.native && CALSYNC.native());
   const editable = () => natEdit() || (isPro() && S.gon); // Google via API: modificabile anche da web e tablet, senza app Android
+  // scrivibile: il server manda writable (include il calendario dell'app); in mancanza, owner/writer o calendario principale
+  const gWritable = c => !!c && (c.writable != null ? !!c.writable : (c.accessRole === 'owner' || c.accessRole === 'writer' || !!c.primary));
 
   /* ---------- dati ---------- */
   async function load(force) {
@@ -77,7 +82,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       const apptGcal = new Set();
       if (sb && me) {
         const ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,place,gcal_id').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', f).lt('starts_at', t)).data || [];
-        ap.forEach(a => { if (a.gcal_id) apptGcal.add(a.gcal_id); L.push({ k: 'app', id: a.id, s: new Date(a.starts_at), e: new Date(a.ends_at), t: (a.title || a.kind || 'Appuntamento') + (a.status === 'requested' ? ' (da confermare)' : ''), loc: a.place || '', cal: 'Appuntamenti app', color: '#1572e8' }); });
+        ap.forEach(a => { if (a.gcal_id) apptGcal.add(a.gcal_id); L.push({ k: 'app', id: a.id, gcalId: a.gcal_id || '', s: new Date(a.starts_at), e: new Date(a.ends_at), t: (a.title || a.kind || 'Appuntamento') + (a.status === 'requested' ? ' (da confermare)' : ''), loc: a.place || '', cal: 'Appuntamenti app', color: '#1572e8' }); });
         if (!isPro()) try { const r = await sb.from('shop_lists').select('data').eq('user_id', me.id).maybeSingle(); const T = r.data && r.data.data && r.data.data.trip; if (T && window.SHOP) window.SHOP.nextTrips(T, 60).forEach(s => L.push({ k: 'shop', s, e: new Date(+s + (+T.dur || 60) * 6e4), t: '🛒 Spesa', cal: 'Spesa', color: '#22a06b' })); } catch (e) {}
       }
       // Google via API (solo coach): tutti i calendari selezionati, colori identici a Google
@@ -98,7 +103,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
               const c = byId.get(ev.calendarId) || {}; const pc = ev.colorId && pal[ev.colorId];
               L.push({ k: 'g', id: ev.id, calId: ev.calendarId, s: ev.allDay ? new Date(String(ev.start).slice(0, 10) + 'T00:00:00') : new Date(ev.start), e: ev.allDay ? new Date(String(ev.end).slice(0, 10) + 'T00:00:00') : new Date(ev.end),
                 t: ev.summary || '(senza titolo)', loc: ev.location || '', notes: ev.description || '', allDay: ev.allDay, rec: !!ev.recurringEventId, recId: ev.recurringEventId || '', origStart: ev.originalStartTime || '', dcApp: ev.dcApp || '',
-                colorId: ev.colorId || '', cal: c.summary || 'Google Calendar', writable: c.accessRole === 'owner' || c.accessRole === 'writer', attendees: ev.attendees || [],
+                colorId: ev.colorId || '', cal: c.summary || 'Google Calendar', writable: gWritable(c), attendees: ev.attendees || [],
                 color: col(pc && pc.background) || col(c.backgroundColor) || '#7a8699', fg: col(pc && pc.foreground) || col(c.foregroundColor) || '' });
             });
           }
@@ -131,7 +136,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     if (S.mode === 'day') return S.d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
     const a = monday(S.d), b = addD(a, 6); return `${a.getDate()}${a.getMonth() !== b.getMonth() ? ' ' + a.toLocaleDateString('it-IT', { month: 'short' }) : ''} – ${b.getDate()} ${b.toLocaleDateString('it-IT', { month: 'short', year: 'numeric' })}`;
   }
-  const chip = (e, dot) => `<button type="button" class="cvChip${dot ? ' dot' : ''}" data-ev="${S.ev.indexOf(e)}" data-dck="ev:${e.k}:${esc(e.calId || '')}:${esc(e.id || '')}:${e.s.toISOString()}" style="background:${e.color};color:${e.fg || ink(e.color)}" title="${esc(e.t)}">${dot ? `<i style="background:${e.color}"></i>${e.allDay ? '' : '<em>' + hm(e.s) + ' </em>'}` : ''}${esc(e.t)}</button>`;
+  const chip = (e, dot) => `<button type="button" class="cvChip${dot ? ' dot' : ''}${canMove(e) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e)}" data-dck="ev:${e.k}:${esc(e.calId || '')}:${esc(e.id || '')}:${e.s.toISOString()}" style="background:${e.color};color:${e.fg || ink(e.color)}" title="${esc(e.t)}">${dot ? `<i style="background:${e.color}"></i>${e.allDay ? '' : '<em>' + hm(e.s) + ' </em>'}` : ''}${esc(e.t)}</button>`;
   function month() {
     const first = new Date(S.d.getFullYear(), S.d.getMonth(), 1), start = monday(first), td = ymd(new Date()), V = visible();
     let h = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'].map(x => `<div class="hd">${x}</div>`).join('');
@@ -159,7 +164,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       const L = V.filter(e => !e.allDay && e.s < d1 && e.e > d0).map(e => ({ ...e, _o: e, s: e.s < d0 ? d0 : e.s, e: e.e > d1 ? d1 : e.e }));
       const now = ymd(d) === td ? `<div class="cvNow" style="top:${(new Date() - d0) / 36e5 * HH}px"></div>` : '';
       return `<div class="cvD" data-col="${ymd(d)}" style="height:${24 * HH}px">${now}${lanes(L).map(([e, c, k]) => { const top = (e.s - d0) / 36e5 * HH, h = Math.max(MINV / 36e5 * HH - 2, (e.e - e.s) / 36e5 * HH - 2);
-        return `<button type="button" class="cvE" data-ev="${S.ev.indexOf(e._o)}" data-dck="ev:${e._o.k}:${esc(e._o.calId || '')}:${esc(e._o.id || '')}:${e._o.s.toISOString()}" style="top:${top}px;height:${h}px;left:calc(${c / k * 100}% + 1px);width:calc(${100 / k}% - 3px);background:${e.color};color:${e.fg || ink(e.color)}"><b>${esc(e.t)}</b>${h > 30 ? `<small>${hm(e._o.s)}–${hm(e._o.e)}</small>` : ''}</button>`; }).join('')}</div>`;
+        return `<button type="button" class="cvE${canMove(e._o) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e._o)}" data-dck="ev:${e._o.k}:${esc(e._o.calId || '')}:${esc(e._o.id || '')}:${e._o.s.toISOString()}" style="top:${top}px;height:${h}px;left:calc(${c / k * 100}% + 1px);width:calc(${100 / k}% - 3px);background:${e.color};color:${e.fg || ink(e.color)}"><b>${esc(e.t)}</b>${h > 30 ? `<small>${hm(e._o.s)}–${hm(e._o.e)}</small>` : ''}</button>`; }).join('')}</div>`;
     }).join('');
     return `<div class="cvG" style="--n:${n}">${head}<div class="cvAD" style="--n:${n}"><small>tutto il g.</small>${ad}</div><div class="cvS" style="--n:${n}">${hours}${cols}</div></div>`;
   }
@@ -212,7 +217,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   }
   function gEditor(e, at, adNew) { // evento Google: stesso editor, salvataggio via API (va su Google Calendar)
     const s = e ? e.s : at || (() => { const x = new Date(); x.setMinutes(0, 0, 0); x.setHours(x.getHours() + 1); return x; })(), en = e ? e.e : new Date(+s + 3600e3);
-    const W = S.gcals.filter(c => c.accessRole === 'owner' || c.accessRole === 'writer');
+    const W = S.gcals.filter(gWritable);
     const cur = e ? e.calId : ((W.find(c => c.primary) || W[0] || {}).id || '');
     const pal = (S.gcolors && S.gcolors.event) || {};
     const o = document.createElement('div'); o.className = 'cvO';
@@ -333,37 +338,81 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   /* ---------- tieni premuto e trascina (come Google Calendar) ---------- */
   // Tieni premuto ~0,4 s su un evento del calendario del dispositivo, trascinalo su un altro giorno/ora e rilascia:
   // l'evento si sposta (stessa durata), Google Calendar si aggiorna da solo. Passi da 15 minuti.
-  const D = { t: null, e: null, src: null, x0: 0, y0: 0, on: false, gh: null, off: 0, tgt: null, quiet: 0, scr: null, mode: 'move', newEnd: null };
-  const canMove = e => !!e && ((e.k === 'dev' && natEdit() && (S.cals.find(c => c.id === e.calId) || { w: true }).w !== false) || (e.k === 'g' && S.gon && e.writable));
-  const pt = ev => { const t = ev.touches ? (ev.touches[0] || ev.changedTouches[0]) : ev; return { x: t.clientX, y: t.clientY }; };
+  const D = { t: null, tp: null, e: null, src: null, x0: 0, y0: 0, lx: 0, ly: 0, on: false, gh: null, off: 0, tgt: null, quiet: 0, scr: null, mode: 'move', newEnd: null, pid: null, touch: false, scroll: false, scrolled: 0 };
+  const canMove = e => !!e && ((e.k === 'dev' && natEdit() && (S.cals.find(c => c.id === e.calId) || { w: true }).w !== false) || (e.k === 'g' && S.gon && e.writable) || (e.k === 'app' && isPro()));
+  const pt = ev => ({ x: ev.clientX, y: ev.clientY });
+  const LONGPRESS = 330, LONGPRESS_RESIZE = 220, MOVE_MOUSE = 5, MOVE_TOUCH = 14;
   function dStart(ev) {
-    if (ev.button > 0) return; const b = ev.target.closest && ev.target.closest('.cvW [data-ev]'); if (!b || !S.host || !S.host.contains(b)) return;
+    if (D.pid != null || (ev.pointerType === 'mouse' && ev.button > 0)) return;
+    const b = ev.target.closest && ev.target.closest('.cvW [data-ev]'); if (!b || !S.host || !S.host.contains(b)) return;
     const e = S.ev[+b.dataset.ev]; if (!canMove(e)) return;
     const p = pt(ev); const r = b.getBoundingClientRect();
-    const resize = b.classList.contains('cvE') && !e.allDay && p.y > r.bottom - 10; // bordo basso: allunga/accorcia
-    Object.assign(D, { e, src: b, x0: p.x, y0: p.y, on: false, mode: resize ? 'resize' : 'move', newEnd: null });
-    clearTimeout(D.t); D.t = setTimeout(() => dGo(p), resize ? 160 : 420);
+    const resize = b.classList.contains('cvE') && !e.allDay && r.height >= 20 && p.y > r.bottom - 14; // bordo basso: allunga/accorcia
+    Object.assign(D, { e, src: b, x0: p.x, y0: p.y, lx: p.x, ly: p.y, on: false, mode: resize ? 'resize' : 'move', newEnd: null, pid: ev.pointerId, touch: ev.pointerType === 'touch', scroll: false, scrolled: 0 });
+    try { b.setPointerCapture(ev.pointerId); } catch (er) {}
+    clearTimeout(D.t); clearTimeout(D.tp);
+    if (D.touch) { // touch: tieni premuto per sollevare l'evento (come Google Calendar); uno swipe rapido scorre la griglia
+      D.tp = setTimeout(() => { if (D.src) D.src.classList.add('cvPress'); }, 150);
+      D.t = setTimeout(() => dGo(pt(ev)), resize ? LONGPRESS_RESIZE : LONGPRESS);
+    }
   }
   function dGo(p) {
-    const b = D.src; if (!b || !b.isConnected) return; D.on = true; document.body.classList.add('cvDragging');
+    const b = D.src; if (!b || !b.isConnected || D.on) return; D.on = true; document.body.classList.add('cvDragging');
     if (navigator.vibrate) try { navigator.vibrate(25); } catch (er) {}
     const r = b.getBoundingClientRect(); D.off = p.y - r.top;
     const g = document.createElement('div'); g.className = 'cvGhost'; g.style.cssText = `left:${r.left}px;top:${r.top}px;width:${Math.max(r.width, 90)}px;height:${b.classList.contains('cvE') ? r.height : 22}px;background:${D.e.color};color:${ink(D.e.color)}`;
-    g.innerHTML = `<b>${esc(D.e.t)}</b><small></small>`; document.body.appendChild(g); D.gh = g; b.classList.add('cvDragSrc'); dMove(null, p);
+    g.innerHTML = `<b>${esc(D.e.t)}</b><small></small>`; document.body.appendChild(g); D.gh = g; b.classList.add('cvDragSrc'); b.classList.remove('cvPress'); dMove(null, p);
   }
-  function dEnd(cancel) {
-    clearTimeout(D.t); clearInterval(D.scr); D.scr = null; const was = D.on; D.on = false; document.body.classList.remove('cvDragging');
-    if (D.gh) D.gh.remove(); D.gh = null; if (D.src) D.src.classList.remove('cvDragSrc'); document.querySelectorAll('.cvDrop').forEach(x => x.classList.remove('cvDrop'));
-    const e = D.e, t = D.tgt, mode = D.mode, ne = D.newEnd; D.e = D.src = D.tgt = null; D.mode = 'move'; D.newEnd = null; if (!was) return; D.quiet = Date.now();
-    if (cancel || !e) return;
-    if (mode === 'resize') { if (ne && +ne !== +e.e) resizeTo(e, ne); return; }
-    if (!t || (+t.s === +e.s && !!t.allDay === !!e.allDay)) return;
-    moveTo(e, t);
+  function dCleanup() {
+    clearTimeout(D.t); clearTimeout(D.tp); clearInterval(D.scr); D.scr = null; D.on = false; document.body.classList.remove('cvDragging');
+    if (D.gh) D.gh.remove(); D.gh = null; if (D.src) D.src.classList.remove('cvDragSrc', 'cvPress'); document.querySelectorAll('.cvDrop').forEach(x => x.classList.remove('cvDrop'));
   }
-  async function resizeTo(e, ne) {
+  async function dEnd(cancel) {
+    const was = D.on, scrolled = D.scrolled; dCleanup();
+    const e = D.e, t = D.tgt, mode = D.mode, ne = D.newEnd; D.e = D.src = D.tgt = null; D.mode = 'move'; D.newEnd = null; D.pid = null; D.scroll = false; D.scrolled = 0;
+    if (!was) { if (scrolled > 6) D.quiet = Date.now(); return; }
+    D.quiet = Date.now();
+    if (cancel || !e) { draw(); return; }
+    if (mode === 'resize') {
+      if (!ne || +ne === +e.e) { draw(); return; }
+      const scope = await scopeAsk(e); if (!scope) { draw(); return; }
+      resizeTo(e, ne, scope); return;
+    }
+    if (!t || (+t.s === +e.s && !!t.allDay === !!e.allDay)) { draw(); return; }
+    const scope = await scopeAsk(e); if (!scope) { draw(); return; }
+    moveTo(e, t, scope);
+  }
+  // evento ricorrente Google: "solo questo evento o tutta la serie?" (come Google Calendar)
+  function scopeAsk(e) {
+    if (!(e.k === 'g' && e.rec)) return Promise.resolve('instance');
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'cvO'; o.style.zIndex = '9999';
+      o.innerHTML = `<div class="cvF"><h2>Evento ripetuto</h2><p style="margin:0">Vuoi spostare solo questo evento o tutta la serie?</p><div class="bt"><button type="button" class="btn ghost" data-cx>Annulla</button><button type="button" class="btn ghost" data-one>Solo questo evento</button><button type="button" class="btn" data-all>Tutta la serie</button></div></div>`;
+      document.body.appendChild(o);
+      o.onclick = ev => { if (ev.target.closest('[data-all]')) { o.remove(); res('series'); } else if (ev.target.closest('[data-one]')) { o.remove(); res('instance'); } else if (ev.target === o || ev.target.closest('[data-cx]')) { o.remove(); res(null); } };
+    });
+  }
+  async function gcalCalOf(gid) { // calendario Google di un appuntamento dell'app (per spostare anche la copia Google)
+    try { const { sb, me } = dc(); const r = await sb.from('gcal_busy').select('calendar_id').eq('pro_id', me.id).eq('gid', gid).maybeSingle(); return (r.data && r.data.calendar_id) || 'primary'; } catch (er) { return 'primary'; }
+  }
+  async function appSave(e, ns, ne2) { // appuntamento dell'app: aggiorna la riga e, se c'è, la copia su Google
+    const { sb } = dc();
+    if (e.gcalId && S.gon) await GCAL.patch(await gcalCalOf(e.gcalId), e.gcalId, { allDay: false, start: ns.toISOString(), end: ne2.toISOString(), timeZone: 'Europe/Rome' });
+    const r = await sb.from('appointments').update({ starts_at: ns.toISOString(), ends_at: ne2.toISOString() }).eq('id', e.id);
+    if (r.error) throw new Error(r.error.message);
+  }
+  async function resizeTo(e, ne, scope) {
     const old = e.e; e.e = ne; draw();
     if (e.k === 'g') {
-      try { await GCAL.patch(e.calId, e.id, { allDay: false, start: e.s.toISOString(), end: ne.toISOString(), timeZone: 'Europe/Rome' }, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); toast('Durata aggiornata su Google: fino alle ' + hm(ne)); after(); }
+      try {
+        if (scope === 'series') await GCAL.patch(e.calId, e.id, { endShiftMs: +ne - +old }, { scope: 'series', recurringEventId: e.recId });
+        else await GCAL.patch(e.calId, e.id, { allDay: false, start: e.s.toISOString(), end: ne.toISOString(), timeZone: 'Europe/Rome' }, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
+        toast('Durata aggiornata su Google: fino alle ' + hm(ne)); after();
+      } catch (er) { e.e = old; draw(); toast('Durata non aggiornata: ' + (er.message || er)); }
+      return;
+    }
+    if (e.k === 'app') {
+      try { await appSave(e, e.s, ne); toast('Durata aggiornata: fino alle ' + hm(ne)); after(); }
       catch (er) { e.e = old; draw(); toast('Durata non aggiornata: ' + (er.message || er)); }
       return;
     }
@@ -386,7 +435,17 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   }
   function dMove(ev, p0) {
     if (!D.e) return; const p = p0 || pt(ev);
-    if (!D.on) { if (Math.abs(p.x - D.x0) > 9 || Math.abs(p.y - D.y0) > 9) { clearTimeout(D.t); D.e = D.src = null; } return; }
+    if (!D.on) {
+      const dx = p.x - D.x0, dy = p.y - D.y0, dist = Math.hypot(dx, dy);
+      if (!D.touch) { if (dist > MOVE_MOUSE) dGo(p); return; } // mouse/penna: trascina subito, come Google Calendar
+      if (D.scroll) { // swipe rapido prima del long-press: scorri la griglia (o la pagina in vista Mese)
+        const sc = S.host && S.host.querySelector('.cvS'); const dyy = D.ly - p.y; D.scrolled += Math.abs(dyy);
+        if (sc) sc.scrollTop += dyy; else window.scrollBy(0, dyy);
+        D.lx = p.x; D.ly = p.y; return;
+      }
+      if (dist > MOVE_TOUCH) { clearTimeout(D.t); clearTimeout(D.tp); if (D.src) D.src.classList.remove('cvPress'); D.scroll = true; D.lx = p.x; D.ly = p.y; }
+      return;
+    }
     if (ev && ev.cancelable) ev.preventDefault();
     if (D.mode === 'resize') { // nuovo orario di fine dal bordo basso, passi da 15 minuti
       const cd = D.src.closest('[data-col]'); if (!cd) return; const r = cd.getBoundingClientRect();
@@ -404,26 +463,33 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const sc = S.host && S.host.querySelector('.cvS'); clearInterval(D.scr); D.scr = null;
     if (sc) { const r = sc.getBoundingClientRect(), v = p.y < r.top + 36 ? -10 : p.y > r.bottom - 36 ? 10 : 0; if (v) D.scr = setInterval(() => { sc.scrollTop += v; const t2 = target(p); if (t2) { D.tgt = t2; if (t2.y != null) g.style.top = t2.y + 'px'; } }, 30); }
   }
-  async function moveTo(e, t) {
+  async function moveTo(e, t, scope) {
     const old = { s: e.s, e: e.e, allDay: e.allDay }; e.s = t.s; e.e = t.e; e.allDay = t.allDay; draw(); // subito a schermo, poi sul calendario vero
-    if (e.k === 'g') { // spostamento su Google via API (singola occorrenza se ricorrente)
-      const p = t.allDay ? { allDay: true, startDate: ymd(t.s), endDate: ymd(t.e) } : { allDay: false, start: t.s.toISOString(), end: t.e.toISOString(), timeZone: 'Europe/Rome' };
-      try { await GCAL.patch(e.calId, e.id, p, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); toast((e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato su Google: ') + (t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s))); after(); }
+    const when = t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s);
+    if (e.k === 'g') { // spostamento su Google via API
+      try {
+        if (scope === 'series') await GCAL.patch(e.calId, e.id, { shiftMs: +t.s - +old.s }, { scope: 'series', recurringEventId: e.recId });
+        else { const p = t.allDay ? { allDay: true, startDate: ymd(t.s), endDate: ymd(t.e) } : { allDay: false, start: t.s.toISOString(), end: t.e.toISOString(), timeZone: 'Europe/Rome' };
+          await GCAL.patch(e.calId, e.id, p, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); }
+        toast((scope === 'series' ? 'Spostata tutta la serie su Google: ' : e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato su Google: ') + when); after();
+      } catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
+      return;
+    }
+    if (e.k === 'app') {
+      try { await appSave(e, t.s, t.e); toast('Appuntamento spostato: ' + when); after(); }
       catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
       return;
     }
     const x = { id: e.id, title: e.t, s: t.s.toISOString(), e: t.e.toISOString(), allDay: t.allDay, loc: e.loc || '', notes: e.notes || '' };
     if (t.allDay) { x.s = ymd(t.s) + 'T00:00:00.000Z'; x.e = ymd(t.e) + 'T00:00:00.000Z'; }
     if (e.rec) x.inst = old.s.toISOString();
-    try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); toast((e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato: ') + (t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s))); after(); }
+    try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); toast((e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato: ') + when); after(); }
     catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
   }
-  document.addEventListener('touchstart', dStart, { passive: true });
-  document.addEventListener('touchmove', ev => dMove(ev), { passive: false });
-  document.addEventListener('touchend', () => dEnd(false)); document.addEventListener('touchcancel', () => dEnd(true));
-  document.addEventListener('mousedown', ev => { if (!('ontouchstart' in window) || !ev.sourceCapabilities || !ev.sourceCapabilities.firesTouchEvents) dStart(ev); });
-  document.addEventListener('mousemove', ev => { if (D.e && !ev.sourceCapabilities?.firesTouchEvents) dMove(ev); });
-  document.addEventListener('mouseup', ev => { if (D.e && !ev.sourceCapabilities?.firesTouchEvents) dEnd(false); });
+  document.addEventListener('pointerdown', dStart);
+  document.addEventListener('pointermove', ev => { if (D.pid != null && ev.pointerId === D.pid) dMove(ev); });
+  document.addEventListener('pointerup', ev => { if (D.pid != null && ev.pointerId === D.pid) dEnd(false); });
+  document.addEventListener('pointercancel', ev => { if (D.pid != null && ev.pointerId === D.pid) dEnd(true); });
   document.addEventListener('contextmenu', ev => { if (D.on || (D.e && ev.target.closest('.cvW'))) ev.preventDefault(); });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && D.on) dEnd(true); });
 
