@@ -1,6 +1,8 @@
 // Edge Function "wearables" (verify_jwt: false): collegamento wearable lato server.
-// POST { action: 'status' | 'connect_pat' | 'auth_url' | 'sync' | 'disconnect' | 'delete_data' } dal browser (token Supabase dell'utente)
-// GET  ?code=&state=   ritorno dal consenso OAuth del provider (state firmato HMAC con wear_key)
+// POST { action: 'status' | 'oauth_start' | 'sync' | 'disconnect' | 'delete_data' } dal browser (token Supabase dell'utente verificato dentro la funzione)
+// GET  /oauth/callback/<provider>?code=&state=   ritorno dal consenso OAuth (state firmato HMAC con wear_key, nonce + scadenza 10 min)
+//      -> scambia il codice, salva i token cifrati, importa i dati e rimanda il browser all'app (#dispositivi con wear=ok|error)
+// POST { action: 'connect_pat' } resta solo lato server per eventuali connessioni PAT preesistenti: l'interfaccia non offre più l'incolla token.
 // POST { action: 'tick' } con header x-wear-key da pg_cron ogni 15 minuti: sincronizza tutte le connessioni attive
 // GET  ?verification_token=&challenge=  verifica webhook Oura; POST webhook Oura: sincronizza l'utente dell'evento
 // Token cifrati AES-256-GCM in wearable_tokens (chiave wear_enc_key in push_cfg): mai restituiti al browser.
@@ -18,20 +20,51 @@ const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, 
 const DAY = 864e5;
 const page = (title: string, body: string, back = '') => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui;padding:32px;max-width:520px;margin:auto"><h2>${title}</h2><p>${body}</p>${back ? `<p><a href="${back}">Torna all'app</a></p><script>setTimeout(()=>location.href=${JSON.stringify(back)},1200)</script>` : ''}</body>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 
-const P: Record<string, any> = {
-  oura: { name: 'Oura Ring', auth: 'https://cloud.ouraring.com/oauth/authorize', token: 'https://api.ouraring.com/oauth/token', scope: 'email personal daily heartrate workout session spo2 tag ring_configuration' },
-  fitbit: { name: 'Fitbit', auth: 'https://www.fitbit.com/oauth2/authorize', token: 'https://api.fitbit.com/oauth2/token', scope: 'activity heartrate sleep profile oxygen_saturation respiratory_rate temperature', basic: true },
+/* OAUTH-START */
+// Configurazione OAuth2 dei provider + costruzione URL di autorizzazione + state firmato HMAC.
+// Flusso app-to-app: il tap "Collega" naviga (stessa scheda) all'URL di autorizzazione del provider;
+// su mobile con l'app del provider installata, l'URL universale (Oura) apre il consenso dentro l'app,
+// poi il provider rimanda il browser alla callback della funzione, che ritorna all'app collegata.
+const PROVIDERS = {
+  oura: { name: 'Oura Ring', auth: 'https://developer.ouraring.com/authorize', token: 'https://api.ouraring.com/oauth/token', scope: 'email personal daily heartrate workout tag session spo2' },
+  fitbit: { name: 'Fitbit', auth: 'https://www.fitbit.com/oauth2/authorize', token: 'https://api.fitbit.com/oauth2/token', scope: 'activity heartrate sleep profile oxygen_saturation respiratory_rate temperature', basic: true, clientIdInBody: true },
   withings: { name: 'Withings', auth: 'https://account.withings.com/oauth2_user/authorize2', token: 'https://wbsapi.withings.net/v2/oauth2', scope: 'user.info,user.metrics,user.activity' },
   polar: { name: 'Polar', auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', basic: true },
   whoop: { name: 'Whoop', auth: 'https://api.prod.whoop.com/oauth/oauth2/auth', token: 'https://api.prod.whoop.com/oauth/oauth2/token', scope: 'offline read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile' },
 };
+const redirectUri = (fnBase, p) => fnBase + '/oauth/callback/' + p;
+function buildAuthorizeUrl(p, clientId, fnBase, state) {
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(fnBase, p), scope: PROVIDERS[p].scope, state });
+  return PROVIDERS[p].auth + '?' + q;
+}
+const b64uEnc = s => btoa(unescape(encodeURIComponent(s))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+const b64uDec = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+async function hmacB64u(key, msg) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+}
+async function makeState(key, userId, p, role, now = Date.now()) {
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+  const payload = b64uEnc(JSON.stringify({ u: userId, p, n: nonce, r: role === 'pro' ? 'pro' : 'client', exp: now + 10 * 60000 }));
+  return payload + '.' + await hmacB64u(key, payload);
+}
+async function verifyState(key, state, now = Date.now()) {
+  const [payload, sig] = String(state || '').split('.');
+  if (!payload || !sig || sig !== await hmacB64u(key, payload)) return null;
+  let S; try { S = JSON.parse(b64uDec(payload)); } catch { return null; }
+  if (!S.u || !PROVIDERS[S.p] || !S.n || S.exp < now) return null;
+  return S;
+}
+/* OAUTH-END */
+
+const P: Record<string, any> = PROVIDERS;
 
 async function cfg() {
   const { data } = await db.from('push_cfg').select('k,v').like('k', 'wear%');
   const C: Record<string, string> = {}; (data || []).forEach((r: any) => C[r.k] = r.v);
   for (const p of Object.keys(P)) {
-    C[p + '_id'] = Deno.env.get('WEAR_' + p.toUpperCase() + '_ID') || C['wear_' + p + '_id'] || '';
-    C[p + '_secret'] = Deno.env.get('WEAR_' + p.toUpperCase() + '_SECRET') || C['wear_' + p + '_secret'] || '';
+    C[p + '_id'] = Deno.env.get(p.toUpperCase() + '_CLIENT_ID') || Deno.env.get('WEAR_' + p.toUpperCase() + '_ID') || C['wear_' + p + '_id'] || '';
+    C[p + '_secret'] = Deno.env.get(p.toUpperCase() + '_CLIENT_SECRET') || Deno.env.get('WEAR_' + p.toUpperCase() + '_SECRET') || C['wear_' + p + '_secret'] || '';
   }
   return C;
 }
@@ -90,9 +123,9 @@ async function tokenReq(p: string, C: any, params: Record<string, string>) {
     const j = await r.json(); if (j.status !== 0) throw new Error('Withings token ' + j.status + ' ' + (j.error || ''));
     return j.body;
   }
-  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'DavideCoach/1.0' };
   const body: Record<string, string> = { ...params };
-  if (P[p].basic) headers.Authorization = 'Basic ' + btoa(C[p + '_id'] + ':' + C[p + '_secret']);
+  if (P[p].basic) { headers.Authorization = 'Basic ' + btoa(C[p + '_id'] + ':' + C[p + '_secret']); if (P[p].clientIdInBody) body.client_id = C[p + '_id']; }
   else { body.client_id = C[p + '_id']; body.client_secret = C[p + '_secret']; }
   const r = await fetch(P[p].token, { method: 'POST', headers, body: new URLSearchParams(body) });
   const t = await r.text(); if (!r.ok) throw new Error(P[p].name + ' token ' + r.status + ' ' + t.slice(0, 160));
@@ -103,12 +136,14 @@ async function accessToken(conn: any, C: any) {
   if (conn.auth_type === 'pat' || conn.provider === 'polar') return t.a; // PAT e Polar non scadono
   if (t.e && Date.now() < t.e) return t.a;
   if (!t.r) return t.a;
-  const nt = await tokenReq(conn.provider, C, { grant_type: 'refresh_token', refresh_token: t.r });
+  let nt: any;
+  try { nt = await tokenReq(conn.provider, C, { grant_type: 'refresh_token', refresh_token: t.r }); }
+  catch { const e: any = new Error('refresh token fallito: da ricollegare'); e.code = 401; throw e; }
   const o = { a: nt.access_token, r: nt.refresh_token || t.r, e: Date.now() + ((nt.expires_in || 3600) - 120) * 1000 };
   await saveTok(conn, C, o); return o.a;
 }
 async function getJ(url: string, tok: string, init: RequestInit = {}) {
-  const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + tok, ...(init.headers || {}) } });
+  const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + tok, 'User-Agent': 'DavideCoach/1.0', ...(init.headers || {}) } });
   if (r.status === 401) { const e: any = new Error('unauthorized'); e.code = 401; throw e; }
   if (!r.ok) throw new Error(url.split('?')[0].split('/').slice(-1)[0] + ' ' + r.status);
   return r.json();
@@ -347,26 +382,28 @@ Deno.serve(async (req) => {
       if (u.searchParams.get('verification_token') === (C.wear_oura_webhook_token || '')) return J({ challenge: u.searchParams.get('challenge') });
       return J({ error: 'token di verifica non valido' }, 401);
     }
-    // ritorno dal consenso OAuth
-    if (req.method === 'GET' && u.searchParams.get('code')) {
-      const back = (m: string) => page('Dispositivi', m, APP + '/#dispositivi');
-      const st = u.searchParams.get('state') || '';
-      const [payload, sig] = st.split('.');
-      if (!payload || sig !== await hmac(C.wear_key || '', payload)) return back('Sessione scaduta: riprova a collegare il dispositivo.');
-      const S = JSON.parse(unb64u(payload));
-      if (S.exp < Date.now() || !P[S.p]) return back('Sessione scaduta: riprova a collegare il dispositivo.');
-      if (u.searchParams.get('error')) return back(P[S.p].name + ': accesso negato.');
-      const t = await tokenReq(S.p, C, { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: FN });
-      const tokObj: any = { a: t.access_token, r: t.refresh_token || null, e: Date.now() + ((t.expires_in || 3600) - 120) * 1000 };
-      let externalId = String(t.user_id || t.userid || '');
-      if (S.p === 'polar') { // registrazione utente AccessLink (member-id = nostro id utente)
-        const r = await fetch('https://www.polaraccesslink.com/v3/users', { method: 'POST', headers: { Authorization: 'Bearer ' + t.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ 'member-id': S.u }) });
-        const j = await r.json().catch(() => ({})); externalId = String(j['polar-user-id'] || ''); tokObj.pid = externalId;
-      }
-      if (S.p === 'oura') { try { const me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', t.access_token); externalId = String(me.id || ''); } catch { /* facoltativo */ } }
-      const conn = await saveConn(S.u, S.p, 'oauth', tokObj, C, externalId);
-      await syncSafe(conn, C);
-      return back(P[S.p].name + ' collegato. I dati si aggiornano da soli ogni 15 minuti.');
+    // ritorno dal consenso OAuth: GET /oauth/callback/<provider>?code=&state= (o ?error=&state= se l'utente nega)
+    const cbSeg = u.pathname.split('/oauth/callback/')[1];
+    if (req.method === 'GET' && (cbSeg || u.searchParams.get('code') || (u.searchParams.get('state') && u.searchParams.get('error')))) {
+      const backTo = (role: string, ok: boolean, p: string) =>
+        new Response(null, { status: 302, headers: { location: `${APP}/?ruolo=${role === 'pro' ? 'pro' : 'client'}&wear=${ok ? 'ok' : 'error'}&provider=${encodeURIComponent(p || '')}#dispositivi` } });
+      const S = await verifyState(C.wear_key || '', u.searchParams.get('state') || '');
+      if (!S) return backTo('client', false, cbSeg || '');
+      if (cbSeg && cbSeg !== S.p) return backTo(S.r, false, S.p);
+      if (u.searchParams.get('error') || !u.searchParams.get('code')) return backTo(S.r, false, S.p);
+      try {
+        const t = await tokenReq(S.p, C, { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: redirectUri(FN, S.p) });
+        const tokObj: any = { a: t.access_token, r: t.refresh_token || null, e: Date.now() + ((t.expires_in || 3600) - 120) * 1000 };
+        let externalId = String(t.user_id || t.userid || '');
+        if (S.p === 'polar') { // registrazione utente AccessLink (member-id = nostro id utente)
+          const r = await fetch('https://www.polaraccesslink.com/v3/users', { method: 'POST', headers: { Authorization: 'Bearer ' + t.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ 'member-id': S.u }) });
+          const j = await r.json().catch(() => ({})); externalId = String(j['polar-user-id'] || ''); tokObj.pid = externalId;
+        }
+        if (S.p === 'oura') { try { const me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', t.access_token); externalId = String(me.id || ''); } catch { /* facoltativo */ } }
+        const conn = await saveConn(S.u, S.p, 'oauth', tokObj, C, externalId);
+        await syncSafe(conn, C); // import iniziale (60 giorni)
+        return backTo(S.r, true, S.p);
+      } catch (e: any) { console.error('[wearables callback]', S.p, e.message); return backTo(S.r, false, S.p); }
     }
 
     const b: any = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
@@ -393,7 +430,7 @@ Deno.serve(async (req) => {
     if (b.action === 'status') {
       const { data: conns } = await db.from('wearable_connections').select('provider,auth_type,status,last_sync_at,last_error').eq('user_id', user.id);
       const mine: Record<string, any> = {}; (conns || []).forEach((c: any) => mine[c.provider] = c);
-      return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C, k), pat: k === 'oura', connection: mine[k] || null })) });
+      return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C, k), connection: mine[k] || null })) });
     }
     if (!P[p]) return J({ error: 'dispositivo sconosciuto' }, 400);
 
@@ -407,18 +444,21 @@ Deno.serve(async (req) => {
       const r = await syncSafe(conn, C);
       return J({ ok: r.ok, sync: r, error: r.ok ? undefined : r.error });
     }
-    if (b.action === 'auth_url') {
-      if (!configured(C, p)) return J({ error: P[p].name + ' non è ancora attivato: manca la registrazione dell\u2019app sul portale sviluppatore.' }, 400);
-      const payload = b64u(JSON.stringify({ u: user.id, p, exp: Date.now() + 10 * 60000 }));
-      const state = payload + '.' + await hmac(C.wear_key || '', payload);
-      const q = new URLSearchParams({ response_type: 'code', client_id: C[p + '_id'], redirect_uri: FN, scope: P[p].scope, state });
-      return J({ url: P[p].auth + '?' + q });
+    if (b.action === 'auth_url' || b.action === 'oauth_start') {
+      if (!configured(C, p)) return J({ error: P[p].name + ' è in attivazione: riprova a breve.' }, 400);
+      const state = await makeState(C.wear_key || '', user.id, p, b.role);
+      return J({ url: buildAuthorizeUrl(p, C[p + '_id'], FN, state), redirect_uri: redirectUri(FN, p) });
     }
     if (b.action === 'sync' || b.action === 'disconnect' || b.action === 'delete_data') {
       const { data: conn } = await db.from('wearable_connections').select('*').eq('user_id', user.id).eq('provider', p).maybeSingle();
       if (!conn) return J({ error: P[p].name + ' non è collegato.' }, 400);
       if (b.action === 'sync') { const r = await syncSafe(conn, C); return J(r, r.ok ? 200 : 502); }
-      if (b.action === 'disconnect') { // revoca locale: token cancellato, dati storici restano con la fonte
+      if (b.action === 'disconnect') { // revoca presso il provider (best-effort) + cancellazione locale del token; i dati storici restano con la fonte
+        try {
+          const t = await loadTok(conn, C);
+          if (t && t.a && p === 'oura') await fetch('https://api.ouraring.com/oauth/revoke?access_token=' + encodeURIComponent(t.a), { headers: { 'User-Agent': 'DavideCoach/1.0' } });
+          if (t && t.a && p === 'fitbit') await fetch('https://api.fitbit.com/oauth2/revoke', { method: 'POST', headers: { Authorization: 'Basic ' + btoa(C.fitbit_id + ':' + C.fitbit_secret), 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: t.a }) });
+        } catch { /* la revoca locale vale comunque */ }
         await db.from('wearable_tokens').delete().eq('connection_id', conn.id);
         await db.from('wearable_connections').update({ status: 'revoked', last_error: '', updated_at: new Date().toISOString() }).eq('id', conn.id);
         return J({ ok: true });

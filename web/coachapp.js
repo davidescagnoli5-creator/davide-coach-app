@@ -46,11 +46,11 @@
 
   /* ---------------- menu per ruolo ---------------- */
   const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee'];
-  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'abbonamento', 'collaboratori', 'idee'];
+  const PRO = ['dashboard', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti' };
-  const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
-  const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'dispositivi'];
+  const PRO_ONLY = ['dashboard', 'clienti', 'archivio', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
+  const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin'];
   function setLabel(a, txt) {
     const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
     if (!a.dataset.lab && t) a.dataset.lab = t.textContent;
@@ -77,15 +77,10 @@
     guard();
     if (window.COACHPRO) window.COACHPRO.nav();
   }
-  /* Accesso appena fatto: il modulo di login sta in Messaggi, quindi senza questo il professionista
-     (coach o collaboratore) resterebbe sull'elenco chat dei clienti invece di aprire la Dashboard. */
-  let wasOut = !!window.DC && !window.DC.me, fresh = false; // la chat può aver già detto "fuori" prima che questo file venisse caricato
-  addEventListener('dc-auth', () => { const { me } = dc(); if (!me) { wasOut = true; fresh = false; } else if (wasOut) { wasOut = false; fresh = true; } });
   function guard() {
     const k = location.hash.slice(1); const { me } = dc();
     if (!me) return; // prima dell'accesso non si sposta nulla
-    const justIn = fresh && dc().prof; if (justIn) fresh = false;
-    if (isPro() && (!k || CLIENT_ONLY.includes(k) || (justIn && k === 'messaggi'))) location.replace('#dashboard');
+    if (isPro() && (!k || CLIENT_ONLY.includes(k))) location.replace('#dashboard');
     else if (!isPro() && PRO_ONLY.includes(k)) location.replace('#oggi');
   }
   addEventListener('hashchange', () => { guard(); show(); });
@@ -131,31 +126,6 @@
     return loading;
   }
   const by = (arr, k = 'client_id') => arr.reduce((m, x) => ((m[x[k]] = m[x[k]] || []).push(x), m), {});
-
-  // Anteprima "Vedi come cliente": sola lettura, con i dati che il professionista già può leggere (RLS invariate).
-  async function asClient(cid) {
-    const c = D.cl.find(z => z.id === cid); if (!c) return; const i = info(c); const { sb, me } = dc();
-    const o = document.createElement('div'); o.className = 'plO';
-    o.innerHTML = `<div class="plB" style="max-width:760px"><div class="plHd"><h2>👁 Come vede l'app ${esc(c.name || 'il cliente')}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><p class="note">Anteprima in sola lettura: nessun dato viene modificato. Mostra piano, schede, diario, ultimi messaggi e abbonamento dal punto di vista del cliente.</p><div id="caAsC"><p class="note">Carico…</p></div></div>`;
-    document.body.appendChild(o);
-    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-plx]')) o.remove(); });
-    const P = i.meal && i.meal.plan, S = i.supp && i.supp.plan;
-    const meals = P ? (P.meals || []).map(m => `<li><b>${esc(m.n || m.name || 'Pasto')}</b>${(m.foods || []).length ? ': ' + m.foods.map(f => esc(f.name || f.n || '') + (f.g ? ' ' + esc(f.g) + ' g' : '')).join(', ') : ''}</li>`).join('') : '';
-    const supps = S ? ((S.items || []).map(x => `<li><b>${esc(x.name)}</b>${x.dose ? ' · ' + esc(x.dose) : ''}${x.timing ? ' · ' + esc(x.timing) : ''}</li>`).join('')) : '';
-    let msgs = [], diary = [];
-    try { const r = await sb.from('messages').select('sender,kind,body,transcript,created_at').eq('client_id', cid).order('created_at', { ascending: false }).limit(8); msgs = r.data || []; } catch (e) {}
-    try { const r = await sb.from('food_diary').select('day').eq('client_id', cid).order('day', { ascending: false }).limit(14); diary = [...new Set((r.data || []).map(x => x.day))]; } catch (e) {}
-    const box = o.querySelector('#caAsC'); if (!box) return;
-    box.innerHTML = `
-      <div class="caG">
-        <div class="c"><h3>🍽️ Piano alimentare</h3>${P ? `<p>${esc(P.name || 'Piano attuale')} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}</p>${meals ? '<ul>' + meals + '</ul>' : ''}` : '<p class="note">Il cliente non vede nessun piano alimentare.</p>'}</div>
-        <div class="c"><h3>💊 Integrazione</h3>${S ? (supps ? '<ul>' + supps + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Il cliente non vede nessun protocollo.</p>'}</div>
-        <div class="c"><h3>📋 Schede allenamento</h3>${i.wk.length ? i.wk.map(w => `<p><b>${esc(w.name)}</b> · ${(w.items || []).length} esercizi</p>`).join('') : '<p class="note">Il cliente non vede nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo allenamento completato: ' + esc(i.logs[0].name || '') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p></div>
-        <div class="c"><h3>📔 Diario alimentare</h3><p>Compilato ${i.diaryDays} giorni su 7.${diary.length ? '<br>Ultimi giorni: ' + diary.slice(0, 7).map(d => fmtD(d)).join(', ') : ''}</p></div>
-        <div class="c"><h3>💬 Ultimi messaggi in chat</h3>${msgs.length ? msgs.slice().reverse().map(m => `<p><b>${m.sender === me.id ? 'Tu (coach)' : esc((c.name || 'Cliente').split(' ')[0])}:</b> ${esc(m.kind === 'audio' ? '🎙️ ' + (m.transcript || 'vocale') : (m.body || ''))} <small class="note">${ago(m.created_at)}</small></p>`).join('') : '<p class="note">Nessun messaggio.</p>'}</div>
-        <div class="c"><h3>⭐ Abbonamento</h3>${i.sub ? `<p>${esc(i.sub.name || 'Pacchetto attivo')} · stato: ${esc(i.sub.status || '')}${i.sub.current_end ? ' · fino al ' + fmtD(i.sub.current_end) : ''}</p>` : '<p class="note">Nessun pacchetto attivo: il cliente vede l\u2019invito ad attivare un percorso.</p>'}<p class="note">Modalità: ${c.mode === 'solo' ? 'autonomo (senza coach)' : 'con il tuo coach'}.</p></div>
-      </div>`;
-  }
   function info(c) {
     const me = dc().me; const M = by(D.msg)[c.id] || [];
     return {
@@ -211,13 +181,20 @@
       <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px">Da fare</h2>
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
-      ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
+      ${clientTable(C)}</div>`;
+    fbBanner();
     if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
   }
-  // le notifiche push funzionano con Web Push standard su telefono, tablet e desktop: nessun servizio esterno da collegare
+  function fbBanner() { // finché Firebase non è collegato, il coach lo vede in cima alla dashboard
+    const el = $('caFb'); if (!el || !window.DCPUSH) return;
+    fetch(window.DCPUSH.fnUrl).then(r => r.json()).then(d => {
+      if (d.fcm && d.gs) return;
+      el.innerHTML = `<div class="caBan"><span><b>Notifiche nell'app Android:</b> carica i due file di Firebase (google-services.json e la chiave dell'account di servizio).</span><button type="button" class="btn" data-a="fb">Carica i file di Firebase</button></div>`;
+    }).catch(() => {});
+  }
   const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';
   const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : ''}"><b>${n}</b><small>${l}</small></button>`;
-  const item = (av, t, s, a, go = 'Apri') => { const cid = String(a).split(':')[1] || ''; return `<button type="button" class="caI" data-a="${a}"><span class="av"${/^[0-9a-f-]{36}$/i.test(cid) ? ` data-cid="${cid}"` : ''}>${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`; };
+  const item = (av, t, s, a, go = 'Apri') => `<button type="button" class="caI" data-a="${a}"><span class="av">${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`;
   function clientTable(C) {
     if (!C.length) return `<p class="note">Nessun cliente ancora. ${invite()}</p>`;
     return `<div class="c" style="overflow-x:auto;padding:6px 8px"><table class="caT"><tr><th>Cliente</th><th>Ultimo allenamento</th><th class="hide">Diario 7 gg</th><th class="hide">Ultimo messaggio</th><th>Piano</th><th>Scheda</th><th class="hide">Abbonamento</th></tr>
@@ -226,7 +203,7 @@
   }
   function invite() {
     const { prof } = dc(); if (!prof || !prof.code) return '';
-    return `Invia ai clienti il tuo link: <code>${esc(location.origin + '/?coach=' + prof.code)}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button>`;
+    return `Invia ai clienti il tuo link: <code>${esc(location.origin + '/?coach=' + prof.code)}</code> <button type="button" class="chip" data-a="copy">Copia link</button>`;
   }
 
   /* ---------------- Clienti ---------------- */
@@ -244,20 +221,18 @@
       const CP = window.COACHPRO; if (CP && !CP.ready()) await CP.load('cache');
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
-      const CX = window.CLX;
-      const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
-      const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+      const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
       box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
         <p class="note">${invite()}</p>${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
-        ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
-        ${CX ? CX.body(C, listHtml) : listHtml}`;
+        ${CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
+        <div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CP && CP.openTasks(c.id) ? CP.openTasks(c.id) + ' azioni da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
       return;
     }
     const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
-      <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
-      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">👁 Vedi come cliente</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}</div>
+      <div class="caH"><span class="av">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}</p></div></div>
+      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button></div>
       <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div id="caCB"></div>`;
     const b = $('caCB');
@@ -381,13 +356,11 @@
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
     else if (a === 'csub') csubForm(x);
-    else if (a === 'asclient') asClient(x);
     else if (a === 'na') window.PLANS && window.PLANS.assignFrom(x);
     else if (a === 'np') window.PLANS ? window.PLANS.newPlan(x) : (x === 'meal' ? window.mealEditor : window.suppEditor);
     else if (a === 'foods') window.FOODS && window.FOODS.open();
     else if (a === 'fb') window.DCPUSH && window.DCPUSH.firebase();
     else if (a === 'copy') { const { prof } = dc(); try { await navigator.clipboard.writeText(location.origin + '/?coach=' + prof.code); toast('Link copiato'); } catch (er) { toast('Copia non riuscita'); } }
-    else if (a === 'regen') { if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Il vecchio link smette di funzionare: tocca di nuovo'; return; } const r = await dc().sb.rpc('regen_my_code'); if (r.error) return toast(r.error.message); dc().prof.code = r.data; toast('Nuovo codice: ' + r.data); drawSub(); }
     else if (a === 'offer') { editOffer = x === 'new' ? 'new' : +x; drawSub().then(() => { const f = $('caOF'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
     else if (a === 'ocancel') { editOffer = null; drawSub(); }
     else if (a === 'osave' || a === 'odel') {
@@ -424,5 +397,5 @@
   addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();

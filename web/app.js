@@ -143,7 +143,7 @@ $('ckf').addEventListener('submit',e=>{e.preventDefault();$('ckMsg').textContent
 /* DISPOSITIVI: collegamenti reali (OAuth su server) + import CSV bilance */
 const APPURL='https://app-salute-davide.vercel.app';
 const DV=[
- {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,pat:1,portal:'cloud.ouraring.com'},
+ {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,portal:'cloud.ouraring.com'},
  {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'dev.fitbit.com'},
  {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno, SpO2, temperatura',api:1,portal:'developer-dashboard.whoop.com'},
  {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, viscerale, sonno, attività',api:1,portal:'developer.withings.com/dashboard'},
@@ -190,23 +190,20 @@ async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me)return;
  applyLive();devs()}
 addEventListener('dc-auth',()=>loadWear());
 const fmtSync=t=>t?new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'mai';
-function patForm(d){return `<div class="patbox"><p class="note"><b>Collega il tuo Oura in un minuto, senza registrare nessuna app:</b></p>
-<ol class="note" style="margin:6px 0 10px;padding-left:18px">
-<li>Apri <a href="https://cloud.ouraring.com/personal-access-tokens" target="_blank" rel="noopener">cloud.ouraring.com/personal-access-tokens</a> e accedi con il tuo account Oura.</li>
-<li>Tocca <b>Create New Personal Access Token</b>, dai un nome (es. Davide Coach) e conferma.</li>
-<li>Copia il token e incollalo qui sotto, poi tocca Collega.</li></ol>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><input type="password" id="pat-${d.k}" placeholder="Incolla il token Oura" autocomplete="off" style="flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">
-<button class="btn" data-pat="${d.k}" type="button">Collega</button></div>
-<p class="note" style="margin-top:8px">Il token viene cifrato sul server e non si vede più dopo il salvataggio. Puoi revocarlo quando vuoi dalla stessa pagina Oura.</p></div>`}
+function wearReturn(){const q=new URLSearchParams(location.search);const w=q.get('wear');if(!w)return;
+ const p=q.get('provider')||'',nm=(DV.find(d=>d.k===p)||{}).n||p;
+ q.delete('wear');q.delete('provider');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+'#dispositivi');
+ if(w==='ok'){toast(`${nm} collegato. I dati si aggiornano da soli ogni 15 minuti.`);loadWear()}
+ else toast(`Collegamento ${nm} non riuscito. Riprova da Collega.`)}
+addEventListener('dc-auth',()=>wearReturn());
 function devs(){$('devs').innerHTML=DV.map(d=>{let act='',body=`<p class="note">${d.note||''}</p>`;const st=WS[d.k]||{};const wp=WEAR.prov[d.k];
  if(d.api&&WEAR.on){const c=wp&&wp.connection;
   if(c&&c.status==='connected'){act=`<button class="btn ghost" data-sync="${d.k}" type="button">Sincronizza ora</button> <button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
    body=`<p class="note"><b>Collegato</b> · ultima sincronizzazione: ${fmtSync(c.last_sync_at)}. Si aggiorna da solo ogni 15 minuti. <button class="lnk" data-del="${d.k}" type="button">Cancella i dati importati</button></p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'<p class="note">Nessun dato ancora: apri l\'app del dispositivo per sincronizzarlo, poi Sincronizza ora.</p>')}
-  else if(c&&c.status==='error'){act=`<button class="btn" data-sync="${d.k}" type="button">Riprova</button> <button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
-   body=`<p class="note"><b>Da ricollegare:</b> ${esc(c.last_error||'autorizzazione scaduta.')}</p>`+(d.pat?patForm(d):'')+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
-  else if(d.pat){act='';body=patForm(d)+(wp&&wp.configured?`<p class="note">Oppure <button class="lnk" data-oauth="${d.k}" type="button">collega con l'accesso Oura (OAuth)</button>.</p>`:'')}
-  else if(wp&&wp.configured){act=`<button class="btn" data-oauth="${d.k}" type="button">Collega</button>`;body='<p class="note">Si apre la pagina di accesso di '+esc(d.n)+': autorizzi una volta e i dati arrivano da soli ogni 15 minuti.</p>'}
-  else{act='<span class="tag">Da attivare</span>';body=`<p class="note">Manca la registrazione dell'app su ${esc(d.portal)} (Client ID e Secret lato server). Appena è registrata, qui compare il pulsante Collega.</p>`}}
+  else if(c&&c.status==='error'){act=(wp&&wp.configured?`<button class="btn" data-oauth="${d.k}" type="button">Ricollega</button> `:`<button class="btn" data-sync="${d.k}" type="button">Riprova</button> `)+`<button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
+   body=`<p class="note"><b>Da ricollegare:</b> ${esc(c.last_error||'autorizzazione scaduta.')}</p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
+  else if(wp&&wp.configured){act=`<button class="btn" data-oauth="${d.k}" type="button">Collega con ${esc(d.n.split(' (')[0])}</button>`;body='<p class="note">Un tocco e si apre l\'app '+esc(d.n.split(' (')[0])+' (o la sua pagina di accesso): autorizzi una volta e torni qui già collegato. I dati arrivano da soli ogni 15 minuti.</p>'}
+  else{act='<span class="tag">In attivazione</span>';body='<p class="note">Collegamento in attivazione: sarà disponibile a breve, senza dover configurare niente.</p>'}}
  else if(d.api){if(!LIVE){act=`<a class="btn ghost" href="${APPURL}/#dispositivi" target="_blank" rel="noopener">Apri app online</a>`;body=`<p class="note">Collegamento reale: accedi con il tuo account e si fa da questa pagina, qui sono solo i dati salvati.</p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
   else if(!st.configured){act='<span class="tag">Da attivare</span>';body=`<p class="note">Manca la registrazione dell'app su ${d.portal}. Bastano Client ID e Client Secret su Vercel.</p>`}
   else if(!st.connected)act=`<a class="btn" href="/api/wear?a=connect&p=${d.k}">Collega</a>`;
@@ -223,11 +220,9 @@ window.__nativeHealth=m=>{if(!m)return;if(m.t==='days'){S.wd.phone=m.days||[];S.
 if(window.__NATIVE_APP&&S.hcOn)setTimeout(()=>nat({t:'health-sync'}),800);
 $('devs').addEventListener('click',e=>{const hd=e.target.closest('[data-hd]');if(hd){hSel=hd.dataset.hd;devs();return}if(e.target.closest('[data-hc]')){e.target.closest('[data-hc]').textContent='Attendo i permessi…';nat({t:'health-connect'})}if(e.target.closest('[data-hcs]')){e.target.closest('[data-hcs]').textContent='Aggiorno…';nat({t:'health-sync'})}});
 $('devs').addEventListener('click',async e=>{const u=e.target.closest('[data-up]'),o=e.target.closest('[data-off]');
- const pat=e.target.closest('[data-pat]'),oa=e.target.closest('[data-oauth]'),sy=e.target.closest('[data-sync]'),of2=e.target.closest('[data-off2]'),del=e.target.closest('[data-del]');
+ const oa=e.target.closest('[data-oauth]'),sy=e.target.closest('[data-sync]'),of2=e.target.closest('[data-off2]'),del=e.target.closest('[data-del]');
  const nm=k=>(DV.find(d=>d.k===k)||{}).n||k;
- if(pat){const k=pat.dataset.pat,inp=$('pat-'+k),token=inp?inp.value.trim():'';if(!token){toast('Incolla prima il token Oura.');return}pat.disabled=true;pat.textContent='Collego…';
-  try{const j=await wearCall('connect_pat',{provider:k,token});toast(j.ok?`${nm(k)} collegato: ${j.sync.days} giorni importati.`:`${nm(k)} collegato, prima sincronizzazione da riprovare.`);await loadWear()}catch(err){toast(err.message);pat.disabled=false;pat.textContent='Collega'}return}
- if(oa){const k=oa.dataset.oauth;oa.disabled=true;oa.textContent='Apro l\'accesso…';try{const j=await wearCall('auth_url',{provider:k});location.href=j.url}catch(err){toast(err.message);oa.disabled=false;oa.textContent='Collega'}return}
+ if(oa){const k=oa.dataset.oauth;oa.disabled=true;oa.textContent='Apro l\'app…';try{const role=(window.DC&&window.DC.prof&&window.DC.prof.role)==='pro'?'pro':'client';const j=await wearCall('oauth_start',{provider:k,role});location.href=j.url}catch(err){toast(err.message);oa.disabled=false;oa.textContent='Collega'}return}
  if(sy){const k=sy.dataset.sync;sy.disabled=true;sy.textContent='Sincronizzo…';try{const j=await wearCall('sync',{provider:k});toast(`${nm(k)}: ${j.days} giorni aggiornati.`);await loadWear()}catch(err){toast(err.message);await loadWear()}return}
  if(of2){const k=of2.dataset.off2;try{await wearCall('disconnect',{provider:k});toast(`${nm(k)} scollegato. I dati importati restano.`);await loadWear()}catch(err){toast(err.message)}return}
  if(del){const k=del.dataset.del;if(!confirm(`Cancello tutti i dati importati da ${nm(k)}?`))return;try{await wearCall('delete_data',{provider:k});delete S.wd[k];save();toast(`Dati ${nm(k)} cancellati.`);await loadWear()}catch(err){toast(err.message)}return}
@@ -289,8 +284,8 @@ const TPL={
  forza:[['Analisi tecnica e test',4,1,'ana'],['Accumulo',6,1.03,'acc'],['Intensificazione',6,1.03,'int'],['Realizzazione',4,1.02,'real'],['Scarico e test massimali',2,1,'test'],['Nuovo blocco di accumulo',4,1.03,'acc']],
  salute:[['Analisi e abitudini',4,1,'ana'],['Basi solide',8,.95,'base'],['Progressione',8,.95,'hyp'],['Autonomia',6,1,'man']]};
 const SPLIT=d=>d<=2?'full body A/B':d===3?'full body su 3 giorni':d===4?'upper/lower':d===5?'upper/lower più un giorno push, pull, legs':'push, pull, legs due volte';
-function mapGen(I,TT){const lbm=I.w*(1-I.f/100),bmr=370+21.6*lbm,act=Math.min(1.9,1.25+.05*I.days+Math.max(-.1,Math.min(.15,(I.steps-6000)/1000*.02))),tdee=I.tdee>800?Math.round(I.tdee/50)*50:Math.round(bmr*act/50)*50;
- const T=TT||TPL[I.goal],ph=[];let w0=0;const r50=x=>Math.round(x/50)*50,r5=x=>Math.round(x/5)*5;
+function mapGen(I){const lbm=I.w*(1-I.f/100),bmr=370+21.6*lbm,act=Math.min(1.9,1.25+.05*I.days+Math.max(-.1,Math.min(.15,(I.steps-6000)/1000*.02))),tdee=Math.round(bmr*act/50)*50;
+ const T=TPL[I.goal],ph=[];let w0=0;const r50=x=>Math.round(x/50)*50,r5=x=>Math.round(x/5)*5;
  T.forEach((t,i)=>{const [name,len,kf,tr]=t,kcal=r50(tdee*kf),def=kf<1,pr=r5(I.w*(def?2.1:1.8)),fat=r5(I.w*(def?.8:.9)),cho=Math.max(80,r5((kcal-pr*4-fat*9)/4));
   const next=T[i+1],stepT=Math.max(I.steps,def?Math.min(12000,I.steps+2500):Math.max(7000,I.steps)),sets={ana:'10-12',hyp:I.lvl==='principiante'?'10-14':'14-18',man:'8-10',acc:'14-18',int:'10-12',real:'6-8',test:'4-6',base:'8-12'}[tr];
   const rpe={ana:'7',hyp:'7-9',man:'7-8',acc:'7-8',int:'8-9',real:'9',test:'massimale',base:'6-7'}[tr],reps={ana:'8-12',hyp:'6-12 sui fondamentali, 10-20 sui complementari',man:'6-10',acc:'6-10 al 65-75%',int:'3-6 al 78-87%',real:'1-3 al 88-95%',test:'1-3, singole pesanti',base:'8-15'}[tr];
@@ -380,7 +375,7 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
  const fb=(S.map.fb||{});
  $('mOut').innerHTML=`<div class="c" style="margin-top:16px"><div class="tlhd"><h2 style="margin:0">Timeline del percorso</h2><span class="note">${M.weeks} settimane, ${dOf(0)} → ${dOf(M.weeks)}. Tocca una barra per aprire la fase.</span></div>${gantt}</div>${plansCard()}
  <div class="ptabs scroll">${tabs}</div>
- <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}.${P.kcal?` ${nf(P.kcal)} kcal${P.pr?', proteine '+P.pr+' g':''}.`:''}${M.tdee?` Fabbisogno stimato ${nf(M.tdee)} kcal.`:''}</p>${phNote}</div>
+ <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}. ${nf(P.kcal)} kcal, proteine ${P.pr} g. Fabbisogno stimato ${nf(M.tdee)} kcal.</p>${phNote}</div>
   ${fut?'<span class="tag blk">Previsione: la confermo con i dati della fase prima</span>':`<span class="tag">${sta(P)}</span>`}</div></div>
  <div class="grid" style="margin-top:12px">${FR.map(f=>`<div class="c s6 mfr"><h3>${f[1]}</h3>${SEC.map(s=>`<details ${s[0]==='ob'||s[0]==='st'?'open':''}><summary>${s[1]}</summary>${mt(`${mSel}.${f[0]}.${s[0]}`,P.fr[f[0]][s[0]])}</details>`).join('')}
   <details><summary>Feedback e comunicazione${(fb[mSel+'.'+f[0]]||[]).length?` (${fb[mSel+'.'+f[0]].length})`:''}</summary><p class="note">Domande, dubbi, curiosità, richieste di modifica: tutto quello che riguarda questa fase.</p>
@@ -392,7 +387,7 @@ function mapInit(){if(!S.map)S.mapI=mapInputs();mapForm();$('mWrap').open=!S.map
 $('mGen').onclick=()=>{const I=mapRead();if(!(I.w>30&&I.f>2&&I.h>100)){toast('Controlla peso, massa grassa e altezza.');return}S.mapI=I;const ed=S.map&&S.map.goal===I.goal?S.map.ed:{};S.map=Object.assign(mapGen(I),{goal:I.goal,ed:ed||{},fb:(S.map||{}).fb||{}});mSel=null;save();dispatchEvent(new Event('dc-map'));$('mWrap').open=false;mapDraw();$('mOut').scrollIntoView({behavior:'smooth',block:'start'})};
 $('mEdit').onclick=()=>{mEdit=!mEdit;$('mEdit').textContent=mEdit?'Fine modifiche':'Modifica testi (coach)';$('mEdit').classList.toggle('dark',mEdit);mapDraw()};
 $('mOut').addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b){mSel=+b.dataset.ph;mapDraw()}});
-window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,secs:SEC,tpl:TPL,gen:mapGen,inputs:mapInputs,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
+window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
 $('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save();dispatchEvent(new Event('dc-map'))});
 $('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();dispatchEvent(new Event('dc-map'));mapDraw();
  const d=$('mOut').querySelector(`[data-fb="${f.dataset.fb}"]`);if(d)d.closest('details').open=true});

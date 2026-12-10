@@ -110,4 +110,54 @@ assert(sql.includes('is_my_client(user_id)'), 'coach legge le metriche dei suoi 
 assert(sql.includes("'*/15 * * * *'"), 'sync ogni 15 minuti');
 assert(sql.includes('wear_enc_key'), 'chiave di cifratura');
 
-console.log('test-wearables: OK (Oura, Fitbit, Withings, Polar, Whoop, dedup, campi assenti, guardie, SQL)');
+// --- OAuth app-to-app: state firmato, URL di autorizzazione, callback ---
+const om = fn.match(/\/\* OAUTH-START \*\/([\s\S]*?)\/\* OAUTH-END \*\//);
+assert(om, 'blocco OAuth non trovato');
+const { PROVIDERS, redirectUri, buildAuthorizeUrl, makeState, verifyState } = eval(om[1] + '; ({ PROVIDERS, redirectUri, buildAuthorizeUrl, makeState, verifyState })');
+const FN = 'https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables';
+for (const p of ['oura', 'fitbit', 'withings', 'polar', 'whoop']) {
+  assert.equal(redirectUri(FN, p), FN + '/oauth/callback/' + p, 'redirect URI ' + p);
+  const url = buildAuthorizeUrl(p, 'CID-' + p, FN, 'STATE123456789');
+  const u = new URL(url);
+  assert.equal(u.searchParams.get('response_type'), 'code', p + ' response_type');
+  assert.equal(u.searchParams.get('client_id'), 'CID-' + p, p + ' client_id');
+  assert.equal(u.searchParams.get('redirect_uri'), FN + '/oauth/callback/' + p, p + ' redirect_uri in URL');
+  assert.equal(u.searchParams.get('state'), 'STATE123456789', p + ' state in URL');
+  assert.ok(u.searchParams.get('scope').length > 3, p + ' scope presente');
+}
+assert.ok(buildAuthorizeUrl('oura', 'X', FN, 'S').startsWith('https://developer.ouraring.com/authorize?'), 'Oura: URL universale che apre l\'app');
+assert.ok(PROVIDERS.oura.scope.includes('daily') && PROVIDERS.oura.scope.includes('spo2') && PROVIDERS.oura.scope.includes('heartrate'), 'Oura scope per la sync');
+assert.ok(PROVIDERS.whoop.scope.includes('offline'), 'Whoop: scope offline per i refresh token');
+assert.equal(PROVIDERS.fitbit.token, 'https://api.fitbit.com/oauth2/token');
+assert.equal(PROVIDERS.withings.token, 'https://wbsapi.withings.net/v2/oauth2');
+assert.equal(PROVIDERS.polar.token, 'https://polarremote.com/v2/oauth2/token');
+assert.equal(PROVIDERS.whoop.token, 'https://api.prod.whoop.com/oauth/oauth2/token');
+const st1 = await makeState('chiave-test', 'user-123', 'oura', 'pro', 1000000);
+assert.ok(st1.length >= 8, 'state Whoop-compatibile (>= 8 caratteri)');
+const okSt = await verifyState('chiave-test', st1, 1000000 + 60000);
+assert.equal(okSt.u, 'user-123'); assert.equal(okSt.p, 'oura'); assert.equal(okSt.r, 'pro'); assert.ok(okSt.n, 'nonce nello state');
+assert.equal(await verifyState('chiave-test', st1, 1000000 + 11 * 60000), null, 'state scaduto rifiutato');
+assert.equal(await verifyState('chiave-test', st1.slice(0, -3) + 'AAA', 1000000), null, 'state manomesso rifiutato');
+assert.equal(await verifyState('altra-chiave', st1, 1000000), null, 'chiave sbagliata rifiutata');
+assert.equal(await verifyState('chiave-test', 'garbage', 1000000), null, 'state malformato rifiutato');
+const st2 = await makeState('chiave-test', 'user-123', 'oura', 'pro', 1000000);
+assert.notEqual(st1, st2, 'nonce diverso a ogni state');
+assert(fn.includes("'/oauth/callback/'"), 'callback su /oauth/callback/<provider>');
+assert(fn.includes("wear=${ok ? 'ok' : 'error'}"), 'ritorno all\'app con esito wear');
+assert(fn.includes("b.action === 'oauth_start'"), 'azione oauth_start');
+assert(fn.includes("p.toUpperCase() + '_CLIENT_ID'"), 'secret OURA_CLIENT_ID ecc. supportati');
+assert(fn.includes('da ricollegare'), 'refresh fallito -> da ricollegare');
+
+// --- interfaccia: niente incolla token, Collega app-to-app, Dispositivi anche per il professionista ---
+const appJs = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const coachAppJs = readFileSync(new URL('../web/coachapp.js', import.meta.url), 'utf8');
+assert(!appJs.includes('Incolla il token'), 'UI senza incolla token');
+assert(!appJs.includes('personal-access-tokens'), 'UI senza pagina token Oura');
+assert(appJs.includes('Collega con '), 'pulsante Collega con <provider>');
+assert(appJs.includes("wearCall('oauth_start'"), 'il pulsante chiama oauth_start');
+assert(appJs.includes('In attivazione'), 'stato In attivazione senza secret');
+assert(appJs.includes('wearReturn'), 'gestione ritorno wear=ok/error');
+assert(/const PRO = \[[^\]]*'dispositivi'/.test(coachAppJs), 'Dispositivi nel menu professionista');
+assert(!/CLIENT_ONLY = \[[^\]]*'dispositivi'/.test(coachAppJs), 'Dispositivi non più solo cliente');
+
+console.log('test-wearables: OK (Oura, Fitbit, Withings, Polar, Whoop, dedup, campi assenti, guardie, SQL, OAuth app-to-app, UI)');
