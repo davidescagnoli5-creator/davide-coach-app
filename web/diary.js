@@ -614,7 +614,7 @@
         const tick = async () => { if (!alive) return; try { const c = await det.detect(video); if (c[0] && c[0].rawValue) return onCode(c[0].rawValue.replace(/\D/g, '')); } catch (e) {} raf = requestAnimationFrame(tick); };
         tick(); return;
       }
-      if (!window.ZXB) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = '/zxing.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+      if (!window.ZXB) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = '/zxing.js'; s.onerror = ko; s.onload = () => { const t = setInterval(() => { if (window.ZXB) { clearInterval(t); ok(); } }, 50); setTimeout(() => { clearInterval(t); window.ZXB ? ok() : ko(new Error('zxing non caricato')); }, 15000); }; document.head.appendChild(s); });
       const r = new window.ZXB.BrowserMultiFormatReader();
       zx = await r.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res && alive) onCode(String(res.getText()).replace(/\D/g, '')); });
     } catch (e) { say(/Permission|NotAllowed/i.test(String(e && (e.name || e.message))) ? 'Serve il permesso della fotocamera: attivalo nelle impostazioni dell\'app, oppure scrivi il codice sotto.' : 'Fotocamera non disponibile: scrivi il codice sotto.'); }

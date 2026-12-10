@@ -211,8 +211,8 @@
     const o = overlay(`<h2>Il mio profilo</h2>
       <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">La vede il tuo coach.</p></div></div>
       <label>Nome e cognome<input id="xNm" value="${esc(prof.name)}"></label>
-      <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Oggi.</p>
-        <div class="xopt" style="margin:0"><label class="btn" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Oggi</a>' : ''}</div>
+      <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Dashboard.</p>
+        <div class="xopt" style="margin:0"><label class="btn" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Dashboard</a>' : ''}</div>
         <div class="st" id="x3s"></div></div>
       ${FIELDS.map(([h, fs]) => `<h3>${h}</h3><div class="xg">${fs.map(([k, lab, t]) => fieldInput(k, lab, t, info[k])).join('')}</div>`).join('')}
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button><button type="button" class="btn" id="xSv">Salva</button></div>`);
@@ -230,12 +230,12 @@
     };
     o.querySelector('#xGen').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-      try { const img = await resizeImg(f, 1024); await gen3D(img, t => s3(t)); s3('Avatar 3D pronto: lo trovi in Oggi, ruotabile con il dito.', 'ok'); }
+      try { const img = await resizeImg(f, 1024); await gen3D(img, t => s3(t)); s3('Avatar 3D pronto: lo trovi in Dashboard, ruotabile con il dito.', 'ok'); }
       catch (x) { s3(`Generazione non riuscita: ${window.ERRIT ? ERRIT(x) : (x.message || x)}. In alternativa crealo a mano su huggingface.co/spaces/${SPACE} e carica qui il file .glb.`, 'err'); }
     };
     o.querySelector('#xGlb').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-      try { s3('Carico il modello…'); const w = await saveGLB(await f.arrayBuffer()); s3('Avatar 3D salvato. ' + (w || 'Lo trovi in Oggi.'), 'ok'); } catch (x) { s3('Non salvato: ' + (window.ERRIT ? ERRIT(x) : (x.message || x)), 'err'); }
+      try { s3('Carico il modello…'); const w = await saveGLB(await f.arrayBuffer()); s3('Avatar 3D salvato. ' + (w || 'Lo trovi in Dashboard.'), 'ok'); } catch (x) { s3('Non salvato: ' + (window.ERRIT ? ERRIT(x) : (x.message || x)), 'err'); }
     };
     o.querySelector('#xSv').onclick = async () => {
       o.querySelectorAll('[data-pf]').forEach(x => { const v = x.value.trim(); if (v) info[x.dataset.pf] = x.type === 'number' ? +v.replace(',', '.') : v; else delete info[x.dataset.pf]; });
@@ -282,7 +282,31 @@
 
   /* ===================== ANAMNESI E QUESTIONARI ===================== */
   /* Tipi di domanda, condizioni (anche multiple), domande ripetute per voce, scale e media: web/forms2.js (window.QX) */
-  const QX = window.QX;
+  const QX = window.QX || (() => {
+    /* Fail-soft: forms2.js mancante non deve mai uccidere extra.js (Bacheca, profilo).
+       Le funzioni questionari degradano in modo visibile, il resto continua a funzionare. */
+    console.warn('forms2.js (window.QX) non caricato: questionari in modalità ridotta');
+    const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
+    const NOTE = '<p class="note" style="border:1.5px solid var(--tx-err,#c62828);border-radius:10px;padding:10px">⚠ Modulo questionari non caricato: funzioni ridotte (niente condizioni né tipi avanzati). Ricarica la pagina; se il problema persiste, segnalalo.</p>';
+    return {
+      __missing: true,
+      TYPES: { text: { l: 'Testo breve', g: 'Base', i: 'T', d: 'Risposta libera' }, long: { l: 'Testo lungo', g: 'Base', i: '¶', d: 'Risposta estesa' }, number: { l: 'Numero', g: 'Base', i: '#', d: 'Valore numerico' }, yesno: { l: 'Sì / No', g: 'Scelta', i: '✓', d: 'Due opzioni' }, choice: { l: 'Scelta singola', g: 'Scelta', i: '◉', d: 'Una opzione' }, multi: { l: 'Scelta multipla', g: 'Scelta', i: '☑', d: 'Più opzioni' }, scale: { l: 'Scala 1-5', g: 'Scala', i: '★', d: 'Valutazione' }, rating: { l: 'Scala numerica', g: 'Scala', i: '↕', d: 'Intervallo' }, date: { l: 'Data', g: 'Base', i: '📅', d: 'Giorno' }, info: { l: 'Testo informativo', g: 'Base', i: 'i', d: 'Solo da leggere' } },
+      empty, condOps: () => ['eq', 'filled'], opLab: op => op, srcOpts: () => null,
+      conds: x => Array.isArray(x.conds) ? x.conds : (x.cond ? [x.cond] : []),
+      setConds: (x, cs) => { x.conds = cs; x.cond = cs[0] || undefined; },
+      active: qs => qs || [], condTxt: () => '', cleanConds: () => {},
+      answerable: x => x.t !== 'info', answered: (x, v) => !empty(v),
+      split: q => ({ text: q || '', urls: [] }), title: x => esc(x.q || ''), mediaHtml: () => '',
+      fmt: (x, v) => esc(Array.isArray(v) ? v.join(', ') : String(v ?? '')),
+      byIdOf: qs => Object.fromEntries((qs || []).map(x => [x.id, x])),
+      numOpts: () => [1, 10], editorExtra: () => '', editorSet: () => {},
+      typeSelect: (x, i) => `<select data-qt="${i}" style="width:auto;max-width:220px">${Object.entries({ text: 'Testo breve', long: 'Testo lungo', number: 'Numero', yesno: 'Sì / No', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', rating: 'Scala numerica', date: 'Data', info: 'Testo informativo' }).map(([k, l]) => `<option value="${k}" ${x.t === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`,
+      body: (x, ans, byId, ro) => x.t === 'info' ? '' : (ro ? `<div class="xans">${esc(Array.isArray(ans[x.id]) ? ans[x.id].join(', ') : String(ans[x.id] ?? ''))}</div>` : `<textarea data-qxfb="${esc(x.id)}" rows="2" style="resize:vertical" placeholder="Risposta">${esc(Array.isArray(ans[x.id]) ? ans[x.id].join(', ') : String(ans[x.id] ?? ''))}</textarea>`),
+      bind: (root, ans, opt) => { root.querySelectorAll('[data-qxfb]').forEach(el => el.addEventListener('input', () => { ans[el.dataset.qxfb] = el.value; opt && opt.onChange && opt.onChange(); })); return {}; },
+      payload: (qs, ans) => Object.fromEntries((qs || []).map(x => x.id).filter(id => !empty(ans[id])).map(id => [id, ans[id]])),
+      hydrate: o => { if (o && !o.querySelector('.qx-missing-note')) { const d = document.createElement('div'); d.className = 'qx-missing-note'; d.innerHTML = NOTE; const box = o.querySelector('.xb') || o; box.insertBefore(d, box.firstChild); } },
+    };
+  })();
   const TYPES = Object.fromEntries(Object.entries(QX.TYPES).map(([k, v]) => [k, v.l]));
   const Qx = (t, qq, opts, req, cond) => { const x = { id: uid(), t, q: qq, opts: opts || [], req: !!req }; if (cond) x.cond = cond; return x; };
   const condOps = s => QX.condOps(typeof s === 'string' ? { t: s } : s);

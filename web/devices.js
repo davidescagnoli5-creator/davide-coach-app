@@ -1,0 +1,349 @@
+/* DISPOSITIVI: collegamenti reali (OAuth su server) + import CSV bilance */
+const APPURL='https://app-salute-davide.vercel.app';
+const DV=[
+ {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,portal:'cloud.ouraring.com'},
+ {k:'phone',ic:'SAL',n:'Salute — Health Connect / Apple Salute',d:'L\'app Salute del telefono: Health Connect su Android, Apple Salute su iPhone. Raccoglie Oura, Garmin, Whoop, Withings, Samsung, Xiaomi e Zepp, Renpho, Eufy, Polar, Fitbit, Apple Watch e ogni bilancia che scrive in Salute',nat:1},
+ {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'dev.fitbit.com'},
+ {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno, SpO2, temperatura',api:1,portal:'developer-dashboard.whoop.com'},
+ {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, viscerale, sonno, attività',api:1,portal:'developer.withings.com/dashboard'},
+ {k:'polar',ic:'PO',n:'Polar',d:'Allenamenti, FC, sonno, Nightly Recharge',api:1,portal:'admin.polaraccesslink.com'},
+ {k:'garmin',ic:'GA',n:'Garmin',d:'Attività, FC, sonno, Body Battery, bilancia Index',note:'Garmin concede l\'accesso ai dati solo alle app approvate nel suo programma partner (Garmin Health API): il collegamento si attiva dopo l\'approvazione. Nel frattempo i dati Garmin arrivano dal telefono (Health Connect / Apple Salute) con l\'app nativa.'},
+ {k:'csv',ic:'CSV',n:'Qualsiasi bilancia impedenziometrica',d:'Renpho, Xiaomi e Zepp Life, Eufy, Tanita, Omron, Huawei, Garmin Index',note:'Dall\'app della bilancia esporta lo storico in CSV e caricalo qui: peso, grasso, muscolo, acqua e viscerale entrano nei Progressi e nell\'avatar.'}];
+let LIVE=false,WS={};
+/* Render immediato e a prova di errore: le schede esistono da subito, anche se app.js/S non sono
+   ancora pronti o la rete non risponde. Nessun errore deve lasciare la pagina su "Controllo i collegamenti…". */
+const dEl=id=>document.getElementById(id);
+const dEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function paintStatic(err){try{const dd=dEl('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';const h=dEl('devs');if(h)h.innerHTML=staticCardsHtml(err)}catch(e){}}
+const sOk=()=>{try{return typeof S!=='undefined'&&!!S&&typeof S==='object'}catch(e){return false}};
+const ensureS=()=>{if(!sOk())return false;S.wd=S.wd||{};S.csv=Array.isArray(S.csv)?S.csv:[];return true};
+window.__DEVICES_OK=true;
+paintStatic();
+ensureS();
+const fmtMin=m=>m==null?'':`${Math.floor(m/60)} h ${String(Math.round(m%60)).padStart(2,'0')} min`;
+const hmFmt=fmtMin;
+const nf=(v,d=0)=>v==null?'':Number(v).toLocaleString('it-IT',{maximumFractionDigits:d,minimumFractionDigits:d});
+/* fetch con timeout: nessuna chiamata di rete deve bloccare il rendering di Dispositivi/Dati salute */
+async function fetchT(url,opts={},ms=8000){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);try{return await fetch(url,{...opts,signal:ac.signal})}finally{clearTimeout(t)}}
+/* PURE-START */
+/* Normalizzazione robusta: status della funzione wearables (forma repo e forma produzione), righe wearable_daily/health_days -> modello giorno HDAYS */
+function buildHyp(p,step,t0){const st=step||5,mp={'1':'d','2':'l','3':'r','4':'a'},sg=[];String(p||'').split('').forEach((c,i)=>{const cd=mp[c]||'l',l=sg[sg.length-1];if(l&&l[2]===cd)l[1]+=st;else sg.push([i*st,st,cd])});return sg.length?{t0:t0||null,s:sg}:null}
+function hhmm(v){if(v==null)return null;const s=String(v);const m=s.match(/(\d{1,2}):(\d{2})/);if(m)return m[1].padStart(2,'0')+':'+m[2];const n=+v;if(isFinite(n)&&n>=0&&n<1440)return String(Math.floor(n/60)).padStart(2,'0')+':'+String(Math.round(n%60)).padStart(2,'0');return null}
+function normProvider(k){k=String(k||'').toLowerCase();if(k.includes('oura'))return 'oura';if(k.includes('fitbit'))return 'fitbit';if(k.includes('whoop'))return 'whoop';if(k.includes('withings'))return 'withings';if(k.includes('polar'))return 'polar';if(k.includes('garmin'))return 'garmin';if(k.includes('health')||k.includes('phone')||k.includes('salute'))return 'phone';return null}
+/* Estrazione numerica robusta: i dati reali possono annidare i valori (readiness:{score:93},
+   heart:{restingHeartRate:50}, metrics:[{metric,value}]) o usare alias non canonici
+   (restingHeartRate, hrRest, fcRiposo, score Oura). deepMap appiattisce per nome normalizzato. */
+const nk=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function numOf(v){if(v==null||v==='')return null;if(typeof v==='object'){for(const k of ['score','value','avg','average','v','amount'])if(v[k]!=null)return numOf(v[k]);return null}const n=+String(v).replace(',','.');return isFinite(n)?n:null}
+function deepMap(r){const m={};const walk=(o,d)=>{if(!o||typeof o!=='object'||d>3)return;
+ if(Array.isArray(o)){o.forEach(x=>{if(x&&typeof x==='object'){const mk=x.metric||x.name||x.key||x.type;if(mk!=null&&x.value!=null){const k=nk(mk);if(m[k]==null)m[k]=numOf(x.value)}walk(x,d+1)}});return}
+ Object.keys(o).forEach(k=>{if(k==='hyp'||k==='hypnogram'||k==='contributors')return;const v=o[k];const key=nk(k);if(m[key]==null){const n=numOf(v);if(n!=null)m[key]=n}if(v&&typeof v==='object')walk(v,d+1)})};walk(r,0);return m}
+/* Veglia/efficienza coerenti tra Statistiche e anteprima: veglia dai segmenti wake dell'ipnogramma,
+   altrimenti tempo a letto − sonno; efficienza = sonno/a letto quando manca o è 100 con veglia presente. */
+function deriveSleep(o){if(!o)return o;const toMin=t=>{if(!t)return null;const m=String(t).match(/(\d{1,2}):(\d{2})/);return m?(+m[1])*60+(+m[2]):null};
+ if(o.inBedMin==null){const a=toMin(o.bedStart),b=toMin(o.bedEnd);if(a!=null&&b!=null){let d=b-a;if(d<=0)d+=1440;if(d>0&&d<1440)o.inBedMin=d}}
+ let hypAwake=null;if(o.hyp&&Array.isArray(o.hyp.s))hypAwake=o.hyp.s.filter(x=>x[2]==='a').reduce((a,x)=>a+(+x[1]||0),0);
+ if(hypAwake!=null&&hypAwake>0&&(o.awakeMin==null||o.awakeMin===0))o.awakeMin=Math.round(hypAwake);
+ if((o.awakeMin==null||o.awakeMin===0)&&o.inBedMin!=null&&o.sleepMin!=null&&o.inBedMin>o.sleepMin)o.awakeMin=Math.round(o.inBedMin-o.sleepMin);
+ if(o.inBedMin!=null&&o.sleepMin!=null&&o.inBedMin>0){const eff=Math.round(o.sleepMin/o.inBedMin*100);if(o.sleepEff==null||(o.sleepEff>=100&&o.inBedMin>o.sleepMin))o.sleepEff=eff}
+ return o}
+function dailyToDay(r){if(!r)return null;const src=(r.data&&typeof r.data==='object')?r.data:r;const day=String(r.day||src.day||r.date||src.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+ const g=(...ks)=>{for(const k of ks){const v=src[k]!=null?src[k]:r[k];if(v!=null&&v!=='')return v}return null};
+ const num=(...ks)=>{for(const k of ks){const n=numOf(src[k]!=null?src[k]:r[k]);if(n!=null)return n}return null};
+ const o={day};
+ const put=(k,v)=>{if(v!=null)o[k]=v};
+ put('sleepMin',num('sleepMin','sleep_min','sleep_minutes','total_sleep_min'));put('inBedMin',num('inBedMin','in_bed_min','time_in_bed_min','timeInBed'));put('sleepScore',num('sleepScore','sleep_score'));
+ put('remMin',num('remMin','rem_min','rem'));put('deepMin',num('deepMin','deep_min','deep'));put('lightMin',num('lightMin','light_min','light'));put('awakeMin',num('awakeMin','awake_min','awake'));
+ put('sleepEff',num('sleepEff','sleep_eff','efficiency','sleep_efficiency'));put('latencyMin',num('latencyMin','latency_min','latency'));
+ put('readiness',num('readiness','readiness_score','readinessScore','readyScore','ready_score','readiness_value','recoveryScore'));put('recovery',num('recovery','recovery_score','recoveryScore'));
+ put('hrv',num('hrv','hrv_ms','average_hrv','hrv_rmssd','rmssd'));put('rhr',num('rhr','restingHr','resting_hr','resting_heart_rate','restingHeartRate','hrRest','fcRiposo','resting_hr_bpm','lowest_heart_rate','lowest_hr','heart_rate_resting'));
+ put('sleepHrLow',num('sleepHrLow','sleep_hr_low'));put('sleepHrAvg',num('sleepHrAvg','sleep_hr_avg','average_heart_rate'));
+ put('hrAvg',num('hrAvg','hr_avg'));put('hrMin',num('hrMin','hr_min'));put('hrMax',num('hrMax','hr_max'));
+ put('spo2',num('spo2','spo2_avg','spo2_percentage'));put('resp',num('resp','respRate','respiratory_rate','average_breath','resp_rate'));
+ put('skinTemp',num('skinTemp','tempDev','temp_dev','temperature_deviation','skin_temp'));put('bodyTemp',num('bodyTemp','body_temp'));
+ put('steps',num('steps'));put('floors',num('floors','floors_climbed'));put('activeMin',num('activeMin','active_min'));put('activeKcal',num('activeKcal','active_kcal','active_calories'));put('totalKcal',num('totalKcal','total_kcal','total_calories','calories'));
+ put('distKm',num('distKm','dist_km','distance_km'));put('strain',num('strain'));put('stressMin',num('stressMin','stress_min'));put('recoveryMin',num('recoveryMin','recovery_min'));
+ put('weight',num('weight','weight_kg'));put('fat',num('fat','fatPct','body_fat','fat_pct'));put('lean',num('lean','leanKg','lean_kg'));put('muscle',num('muscle','muscleKg','muscle_kg'));put('water',num('water','waterPct'));put('visceral',num('visceral'));put('bone',num('bone','boneKg'));put('bmr',num('bmr'));put('vo2max',num('vo2max'));
+ const bs=hhmm(g('bedStart','bed_start','bedtime_start','sleep_start','start_time'));if(bs)o.bedStart=bs;
+ const be=hhmm(g('bedEnd','bed_end','bedtime_end','sleep_end','end_time'));if(be)o.bedEnd=be;
+ const wk=g('workouts','workout');if(wk!=null)o.workouts=typeof wk==='string'?wk:(Array.isArray(wk)?wk.map(w=>typeof w==='string'?w:((w.activity||w.name||w.sport||'Allenamento')+((w.minutes||w.min||w.duration_min)?' '+(w.minutes||w.min||w.duration_min)+' min':'')+((w.kcal||w.calories)?' · '+(w.kcal||w.calories)+' kcal':''))).join('; '):String(wk));
+ put('exMin',num('exMin','ex_min','workout_min'));put('exKcal',num('exKcal','ex_kcal','workout_kcal'));
+ const hyp=g('hyp','hypnogram','sleep_phases','phases');
+ if(hyp&&typeof hyp==='object'&&Array.isArray(hyp.s)&&hyp.s.length)o.hyp=hyp;
+ else{const p30=g('sleep_phase_30_sec','sleepPhase30Sec');const p5=g('sleep_phase_5_min','sleepPhase5Min','phase_5_min');const step=num('sleep_phase_step','phase_step');
+  if(p30)o.hyp=buildHyp(p30,step||0.5,g('bedtime_start','bed_start','sleep_start')||(o.bedStart?day+'T'+o.bedStart+':00':null));
+  else if(p5)o.hyp=buildHyp(p5,step||5,g('bedtime_start','bed_start','sleep_start')||(o.bedStart?day+'T'+o.bedStart+':00':null));}
+ /* fallback profondo: chiavi annidate o alias non elencati sopra (dati reali health_days/wearable_daily) */
+ const dm=deepMap(r);const fb=(key,...names)=>{if(o[key]==null){for(const n of names)if(dm[n]!=null){o[key]=dm[n];break}}};
+ fb('readiness','readiness','readinessscore','readyscore','readinessvalue','recoveryscore');
+ fb('rhr','rhr','restinghr','restingheartrate','hrrest','fcriposo','restinghrbpm','lowestheartrate','lowesthr','heartrateresting','restingbpm','hrresting','bpmriposo');
+ fb('hrv','hrv','hrvms','averagehrv','hrvrmssd','rmssd');
+ fb('resp','resp','resprate','respiratoryrate','averagebreath','breathingrate','respirations');
+ fb('skinTemp','skintemp','tempdev','temperaturedeviation','tempdeviation','skintemperature');
+ fb('spo2','spo2','spo2avg','spo2percentage','oxygensaturation','bloodoxygen');
+ if(dm.score!=null){const c=src.contributors||r.contributors;const ck=c&&typeof c==='object'?Object.keys(c).map(nk):[];
+  const isSleepScore=ck.some(k=>['deepsleep','remsleep','totalsleep','efficiency','latency','timing','restfulness'].includes(k));
+  const isReadyScore=ck.some(k=>['hrvbalance','restingheartrate','bodytemperature','previousdayactivity','previousnightsleep','activitybalance','sleepbalance','recoveryindex'].includes(k));
+  if(isSleepScore&&o.sleepScore==null)o.sleepScore=dm.score;
+  else if(o.readiness==null&&(isReadyScore||o.sleepScore==null))o.readiness=dm.score;}
+ deriveSleep(o);
+ const prov=normProvider(g('provider','source','_src','src'))||(g('fromOura')?'oura':null);
+ return {day:day,provider:prov||'oura',data:o,updated_at:r.updated_at||src.updated_at||null}}
+function mergeDayLists(lists){const by={};lists.forEach(L=>(L||[]).forEach(d=>{if(!d||!d.day)return;const o=by[d.day]=by[d.day]||{day:d.day};Object.keys(d).forEach(k=>{if(k!=='day'&&d[k]!=null)o[k]=d[k]})}));
+ return Object.values(by).sort((a,b)=>a.day<b.day?-1:1)}
+function normalizeStatus(st){const out={};if(!st||typeof st!=='object')return out;
+ const one=(k,x)=>{if(!x||typeof x!=='object')return;const key=normProvider(x.provider||x.name||k)||k;if(!key)return;
+  const conn=x.connection||x.conn||null;
+  const connStatus=conn&&conn.status?String(conn.status):null;
+  const connected=x.connected===true||x.is_connected===true||connStatus==='connected'||x.status==='connected';
+  const configured=x.configured===true||x.oauth===true||x.oauth_configured===true||connected||!!conn;
+  const last=(conn&&(conn.last_sync_at||conn.lastSyncAt||conn.last_sync))||x.last_sync_at||x.lastSyncAt||x.last_sync||x.synced_at||null;
+  const err=(conn&&(conn.last_error||conn.error))||x.last_error||x.error||'';
+  let connection=null;
+  if(connected)connection={status:'connected',last_sync_at:last,last_error:''};
+  else if(connStatus&&connStatus!=='disconnected'&&connStatus!=='revoked')connection={status:'error',last_sync_at:last,last_error:String(err||'autorizzazione scaduta')};
+  else if(!conn&&err)connection={status:'error',last_sync_at:last,last_error:String(err)};
+  out[key]={configured:configured,connection:connection}};
+ if(Array.isArray(st))st.forEach(x=>one(x&&x.provider,x));
+ else if(Array.isArray(st.providers))st.providers.forEach(x=>one(x&&x.provider,x));
+ else if(st.providers&&typeof st.providers==='object')Object.keys(st.providers).forEach(k=>one(k,st.providers[k]));
+ else if(Array.isArray(st.connections))st.connections.forEach(x=>one(x&&x.provider,x));
+ else Object.keys(st).forEach(k=>{if(st[k]&&typeof st[k]==='object')one(k,st[k])});
+ return out}
+function wearReturnParse(search){const q={};String(search||'').replace(/^\?/,'').split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0)q[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1))});if(!q.wear)return null;return{w:q.wear,p:q.provider||'',ok:q.wear==='ok'||q.wear==='connected'}}
+function syncDaysOf(j){if(!j||typeof j!=='object')return null;if(j.synced_days!=null)return +j.synced_days;if(j.days!=null)return +j.days;if(j.count!=null)return +j.count;if(Array.isArray(j.rows))return j.rows.length;return null}
+function staticCardsHtml(err){const chips='<div class="devChips" style="grid-column:1/-1">'+DV.map(d=>`<button class="btn ghost" type="button" data-goto="dev-${d.k}">${dEsc(d.n.split(' (')[0])}</button>`).join('')+'</div>';
+ const cards=DV.map(d=>`<div class="c s6" id="dev-${d.k}"><div class="dev"><div class="ic">${d.ic}</div><div class="grow"><b>${dEsc(d.n)}</b><div class="src">${dEsc(d.d)}</div></div></div><p class="note">${err?'Caricamento interrotto: tocca Ricarica.':'Carico i collegamenti…'}</p></div>`).join('');
+ return chips+cards+(err?`<p class="note" style="grid-column:1/-1">Qualcosa non si è caricato (${dEsc(String(err.message||err))}). <button class="btn" type="button" onclick="location.reload()">Ricarica</button></p>`:'')}
+const METKEY={readinessscore:'readiness',readyscore:'readiness',readinessvalue:'readiness',recoveryscore:'recovery',restinghr:'rhr',restingheartrate:'rhr',hrrest:'rhr',fcriposo:'rhr',lowestheartrate:'rhr',hrvms:'hrv',averagehrv:'hrv',rmssd:'hrv',resprate:'resp',respiratoryrate:'resp',averagebreath:'resp',tempdev:'skinTemp',temperaturedeviation:'skinTemp',sleepmin:'sleepMin',remmin:'remMin',deepmin:'deepMin',lightmin:'lightMin',awakemin:'awakeMin',inbedmin:'inBedMin',sleepscore:'sleepScore',sleepeff:'sleepEff',efficiency:'sleepEff',sleephrlow:'sleepHrLow',sleephravg:'sleepHrAvg',hravg:'hrAvg',hrmin:'hrMin',hrmax:'hrMax',activekcal:'activeKcal',totalkcal:'totalKcal',activemin:'activeMin',distkm:'distKm',stressmin:'stressMin',recoverymin:'recoveryMin',exmin:'exMin',exkcal:'exKcal',bodytemp:'bodyTemp',latencymin:'latencyMin'};
+function metricsToDays(rows){const by={};rows.forEach(r=>{const o=by[r.day]=by[r.day]||{day:r.day,_wk:[]};
+ if(r.metric==='workout'){o._wk.push(r)}else if(r.metric==='hyp5'&&r.raw&&r.raw.p){o._hyp=r.raw}else if(r.metric==='bedStartMin'){o.bedStart=String(Math.floor(r.value/60)).padStart(2,'0')+':'+String(r.value%60).padStart(2,'0')}
+ else if(r.metric==='bedEndMin'){o.bedEnd=String(Math.floor(r.value/60)).padStart(2,'0')+':'+String(r.value%60).padStart(2,'0')}
+ else if(r.value!=null)o[METKEY[nk(r.metric)]||r.metric]=+r.value});
+ return Object.values(by).sort((a,b)=>a.day<b.day?-1:1).map(o=>{if(o._wk.length){o.exMin=o._wk.reduce((a,r)=>a+(+r.value||0),0)||undefined;o.exKcal=o._wk.reduce((a,r)=>a+((r.raw&&r.raw.kcal)||0),0)||undefined;o.workouts=o._wk.map(r=>((r.raw&&r.raw.activity)||'Allenamento')+(r.value?' '+r.value+' min':'')+(r.raw&&r.raw.kcal?' · '+r.raw.kcal+' kcal':'')).join('; ')}if(o._hyp){o.hyp=buildHyp(o._hyp.p,o._hyp.step||5,o._hyp.t0||(o.bedStart?o.day+'T'+o.bedStart+':00':o.day+'T00:00:00'));delete o._hyp}delete o._wk;return o})}
+/* Fusione multi-sorgente per le viste coach (Statistiche pro, anteprima cliente):
+   health_days grezzo (chiavi originali conservate) + normalizzazione alias (readiness_score->readiness,
+   restingHr->rhr, respRate->resp, tempDev->skinTemp), poi wearable_metrics, poi wearable_daily
+   (sorgente server più fresca: vince per chiave). Ritorna mappa giorno -> dati canonici. */
+function mergeHealthRows(hdRows,dailyRows,metRows){const H={};
+ const putDay=(day,obj)=>{if(!day||!obj)return;const o=H[day]=H[day]||{day};Object.keys(obj).forEach(k=>{if(k!=='day'&&obj[k]!=null)o[k]=obj[k]})};
+ (hdRows||[]).forEach(r=>{if(!r)return;const day=String(r.day||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return;putDay(day,(r.data&&typeof r.data==='object')?r.data:{});const m=dailyToDay(r);if(m)putDay(day,m.data)});
+ if(metRows&&metRows.length)metricsToDays(metRows).forEach(d=>putDay(d.day,d));
+ (dailyRows||[]).forEach(r=>{const m=dailyToDay(r);if(m)putDay(m.day,m.data)});
+ /* i valori grezzi non numerici (oggetti annidati) non devono oscurare quelli normalizzati:
+    readiness/rhr oggetti vengono risolti qui se la normalizzazione non li ha già prodotti */
+ Object.values(H).forEach(o=>{['readiness','rhr','hrv','resp','skinTemp','spo2'].forEach(k=>{if(o[k]!=null&&typeof o[k]==='object'){const n=numOf(o[k]);if(n!=null)o[k]=n;else delete o[k]}});deriveSleep(o)});
+ return H}
+/* PURE-END */
+if(typeof window!=='undefined')window.WEARDAYS={dailyToDay,mergeDayLists,metricsToDays,mergeHealthRows};
+const COLS=[['sleepMin','Sonno',v=>fmtMin(v)],['inBedMin','A letto',v=>fmtMin(v)],['sleepScore','Punteggio sonno',v=>v],['readiness','Readiness',v=>v],['recovery','Recovery',v=>v+'%'],['hrv','HRV',v=>v+' ms'],['rhr','FC riposo',v=>v+' bpm'],['strain','Strain',v=>nf(v,1)],['steps','Passi',v=>nf(v)],['spo2','SpO2',v=>nf(v,1)+' %'],['activeMin','Minuti attivi',v=>v],['weight','Peso',v=>nf(v,1)+' kg'],['fat','Grasso',v=>nf(v,1)+' %'],['muscle','Muscolo',v=>nf(v,1)+' kg'],['water','Acqua',v=>nf(v,1)+(v>30&&v<80?' %':' kg')],['visceral','Viscerale',v=>nf(v)]];
+const fx=(v,d=0,u='')=>v==null?null:nf(v,d)+u,pc=(a,b)=>a&&b?' · '+Math.round(a/b*100)+'%':'';
+const DET=[['Sonno',d=>[['Sonno effettivo',d.sleepMin!=null&&fmtMin(d.sleepMin)],['Tempo a letto',d.inBedMin!=null&&fmtMin(d.inBedMin)],['Orari',d.bedStart&&d.bedStart+' → '+d.bedEnd],['Veglia',d.awakeMin!=null&&d.awakeMin+' min'],['REM',d.remMin!=null&&fmtMin(d.remMin)+pc(d.remMin,d.sleepMin)],['Leggero',d.lightMin!=null&&fmtMin(d.lightMin)+pc(d.lightMin,d.sleepMin)],['Profondo',d.deepMin!=null&&fmtMin(d.deepMin)+pc(d.deepMin,d.sleepMin)],['Efficienza',fx(d.sleepEff,0,' %')],['FC minima notte',fx(d.sleepHrLow,0,' bpm')],['FC media notte',fx(d.sleepHrAvg,0,' bpm')]]],
+ ['Cuore e parametri vitali',d=>[['HRV',fx(d.hrv,0,' ms')],['FC a riposo',fx(d.rhr,0,' bpm')],['FC media / min / max',d.hrAvg!=null&&`${nf(d.hrAvg)} / ${nf(d.hrMin)} / ${nf(d.hrMax)} bpm`],['Ossigeno (SpO2)',fx(d.spo2,1,' %')],['Respirazione',fx(d.resp,1,' atti/min')],['Temperatura cutanea',d.skinTemp!=null&&(d.skinTemp>=0?'+':'−')+nf(Math.abs(d.skinTemp),2)+' °C vs media'],['Temperatura corporea',fx(d.bodyTemp,1,' °C')],['VO2max',fx(d.vo2max,1,' ml/kg/min')],['Pressione',d.bpSys!=null&&`${nf(d.bpSys)}/${nf(d.bpDia)} mmHg`],['Glicemia',fx(d.glucose,0,' mg/dl')]]],
+ ['Attività',d=>[['Passi',fx(d.steps)],['Distanza',fx(d.distKm,2,' km')],['Calorie attive',fx(d.activeKcal,0,' kcal')],['Calorie totali',fx(d.totalKcal,0,' kcal')],['Piani saliti',fx(d.floors)],['Dislivello',fx(d.elevM,0,' m')],['Allenamenti',d.workouts],['Minuti di allenamento',fx(d.exMin,0,' min')],['Calorie allenamento',fx(d.exKcal,0,' kcal')]]],
+ ['Corpo e alimentazione',d=>[['Peso',fx(d.weight,1,' kg')],['Grasso',fx(d.fat,1,' %')],['Massa magra',fx(d.lean,1,' kg')],['Acqua',fx(d.water,1,' kg')],['Massa ossea',fx(d.bone,1,' kg')],['Altezza',fx(d.height,0,' cm')],['Metabolismo basale',fx(d.bmr,0,' kcal')],['Acqua bevuta',fx(d.hydrL,2,' L')],['Calorie mangiate',fx(d.kcalIn,0,' kcal')],['Proteine / carbo / grassi',d.protIn!=null&&`${nf(d.protIn)} / ${nf(d.carbIn)} / ${nf(d.fatIn)} g`]]]];
+function dayDet(d){if(!d)return '';const st=d.hyp&&window.HYPSVG?window.HYPSVG(d.hyp):d.sleepMin&&(d.remMin||d.deepMin||d.lightMin)?`<div class="hbar" title="Fasi del sonno">${[['awakeMin','#f3e9e2','Veglia'],['remMin',rc('#9fd4ff'),'REM'],['lightMin',rc('#3d9be9'),'Leggero'],['deepMin',rc('#1d4f86'),'Profondo']].filter(x=>d[x[0]]).map(x=>`<i style="flex:${d[x[0]]};background:${x[1]}" title="${x[2]} ${d[x[0]]} min"></i>`).join('')}</div><div class="hleg">${[['#f3e9e2','Veglia'],[rc('#9fd4ff'),'REM'],[rc('#3d9be9'),'Leggero'],[rc('#1d4f86'),'Profondo']].map(x=>`<span><i style="background:${x[0]}"></i>${x[1]}</span>`).join('')}</div>`:'';
+ return `<div class="hdet"><b>${esc(new Date(d.day+'T12:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))}</b>${st}${DET.map(([h,f])=>{const r=f(d).filter(x=>x[1]);return r.length?`<h4>${h}</h4><div class="hgrid">${r.map(x=>`<div><small>${x[0]}</small><span>${esc(x[1])}</span></div>`).join('')}</div>`:''}).join('')}</div>`}
+let hSel=null;
+function tbl(days,n=14,compact){const ds=days.slice(-n).reverse(),cs=COLS.filter(c=>ds.some(d=>d[c[0]]!=null));if(!ds.length)return '<p class="note">Nessun dato negli ultimi 30 giorni. Apri l\'app del dispositivo per sincronizzare, poi Aggiorna.</p>';
+ const rich=ds.some(d=>d.inBedMin!=null||d.hrAvg!=null||d.activeKcal!=null),sel=rich?(ds.find(d=>d.day===hSel)||ds.find(d=>d.sleepMin)||ds[0]):null;
+ const inner=`<div class="scroll"><table class="dt${rich?' hsel':''}"><tr><th>Giorno</th>${cs.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr>${ds.map(d=>`<tr${rich?` data-hd="${d.day}" class="${sel&&sel.day===d.day?'on':''}"`:''}><td>${esc(new Date(d.day+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'}))}</td>${cs.map(c=>`<td class="n">${d[c[0]]==null?'':esc(c[2](d[c[0]]))}</td>`).join('')}</tr>`).join('')}</table></div>${rich?'<p class="note" style="margin:6px 0 0">Tocca un giorno per vedere tutti i dettagli.</p>'+dayDet(sel):''}`;return compact?`<details class="devData"><summary>Vedi dati ultimi ${n} giorni</summary>${inner}</details>`:inner}
+/* Collegamenti server-side (Edge Function wearables): token cifrati sul server, sync automatica ogni 15 minuti.
+   Senza accesso (anteprima) resta il vecchio flusso a cookie di /api/wear. */
+const WEARFN='https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables';
+let WEAR={on:false,prov:{},busy:{}};
+async function wearToken(D,force){const sb=D.sb;let s=null;try{const{data}=await sb.auth.getSession();s=data&&data.session}catch(e){}
+ const exp=s&&s.expires_at?s.expires_at*1000:0;
+ if(force||!s||!s.access_token||exp<Date.now()+30000){try{const r=await sb.auth.refreshSession();if(r&&r.data&&r.data.session)s=r.data.session}catch(e){}}
+ return s&&s.access_token?s.access_token:null}
+async function wearCall(action,extra={}){const D=window.DC;if(!D||!D.sb)throw new Error('accesso richiesto');
+ let tok=await wearToken(D,false);if(!tok)throw new Error('accesso richiesto');
+ const doCall=t=>fetchT(WEARFN,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+t,apikey:D.sb.supabaseKey||''},body:JSON.stringify({action,...extra})},12000);
+ let r=await doCall(tok);
+ if(r.status===401){tok=await wearToken(D,true);if(tok)r=await doCall(tok)}
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('errore '+r.status));return j}
+async function sbRows(q){try{const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:[],error:{message:'timeout'}}),12000))]);return r&&!r.error?(r.data||[]):[]}catch(e){return []}}
+async function loadDaily(D,from){/* wearable_daily: colonna proprietario di produzione patient_id (scritta dalla Edge Function); fallback difensivi, RLS limita comunque alle proprie righe */
+ let rows=await sbRows(D.sb.from('wearable_daily').select('*').eq('patient_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500));
+ if(!rows.length)rows=await sbRows(D.sb.from('wearable_daily').select('*').eq('user_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500));
+ if(!rows.length)rows=await sbRows(D.sb.from('wearable_daily').select('*').eq('client_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500));
+ if(!rows.length)rows=await sbRows(D.sb.from('wearable_daily').select('*').gte('day',from).order('day',{ascending:true}).limit(500));
+ return rows}
+let wearLoading=false,wearLoaded=false,wearState='loading';
+/* Mai "Carico i collegamenti…" all'infinito: se lo stato non si risolve in 10 s le schede
+   passano in stato "non verificato" con pulsante Ricarica (e Collega per Oura). */
+function armWearTimeout(){if(wearState==='ok')return;clearTimeout(armWearTimeout.t);armWearTimeout.t=setTimeout(()=>{if(wearState==='loading'){wearState='error';try{devs()}catch(e){console.error('[devices]',e)}}},10000)}
+async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){try{devs()}catch(e){}return}
+ wearLoading=true;armWearTimeout();
+ try{
+  const from=new Date(Date.now()-90*864e5).toISOString().slice(0,10);
+  /* lo stato si applica e ridisegna appena arriva, senza aspettare le query dati */
+  const stP=wearCall('status').then(v=>{WEAR.on=true;WEAR.prov=normalizeStatus(v);wearState='ok';wearLoaded=true;try{devs()}catch(e){console.error('[devices]',e)}return v},e=>{wearState='error';try{devs()}catch(x){}throw e});
+  const [stR,metP,dailyP,hdP]=await Promise.allSettled([
+   stP,
+   sbRows(D.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(5000)),
+   loadDaily(D,from),
+   sbRows(D.sb.from('health_days').select('day,data,updated_at').eq('client_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500))
+  ]);
+  const byProv={};
+  const addDays=(prov,days)=>{if(!days||!days.length)return;byProv[prov]=mergeDayLists([byProv[prov]||[],days])};
+  if(metP.status==='fulfilled'&&metP.value.length){const byP={};metP.value.forEach(r=>(byP[r.provider]=byP[r.provider]||[]).push(r));Object.keys(byP).forEach(k=>addDays(normProvider(k)||k,metricsToDays(byP[k])))}
+  let lastDailySync=null;
+  if(dailyP.status==='fulfilled'){const byP={};dailyP.value.forEach(r=>{const m=dailyToDay(r);if(!m)return;(byP[m.provider]=byP[m.provider]||[]).push(m.data);if(m.updated_at&&(!lastDailySync||m.updated_at>lastDailySync))lastDailySync=m.updated_at});Object.keys(byP).forEach(k=>addDays(k,byP[k]))}
+  if(hdP.status==='fulfilled'){const byP={};hdP.value.forEach(r=>{const m=dailyToDay(r);if(!m)return;(byP[m.provider]=byP[m.provider]||[]).push(m.data);if(r.updated_at&&(!lastDailySync||r.updated_at>lastDailySync))lastDailySync=r.updated_at});Object.keys(byP).forEach(k=>addDays(k,byP[k]))}
+  try{
+   if(ensureS())Object.keys(byProv).forEach(k=>{S.wd[k]=byProv[k]});
+   /* se lo status non è leggibile, lo stato di collegamento si ricava dai dati reali presenti */
+   Object.keys(byProv).forEach(k=>{if(byProv[k].length&&!(WEAR.prov[k]&&WEAR.prov[k].connection))WEAR.prov[k]={configured:true,connection:{status:'connected',last_sync_at:lastDailySync,last_error:''}}});
+   if(Object.keys(byProv).length){WEAR.on=true;if(wearState!=='ok')wearState='ok';wearLoaded=true}
+   if(ensureS())save();
+  }catch(e){console.error('[devices] dati',e)}
+ }catch(e){console.error('[devices]',e);if(wearState==='loading')wearState='error'}
+ finally{wearLoading=false;try{applyLive()}catch(e){console.error('[devices]',e)}try{devs()}catch(e){console.error('[devices]',e)}}}
+function loadWearSoon(){let n=0;armWearTimeout();const t=()=>{const D=window.DC;if(D&&D.sb&&D.me){loadWear();return}if(++n<150)setTimeout(t,400);else if(wearState==='loading'){wearState='error';try{devs()}catch(e){}}};t()}
+addEventListener('dc-auth',()=>loadWearSoon());
+addEventListener('hashchange',()=>{if(location.hash==='#dispositivi'||location.hash==='#oggi')loadWearSoon()});
+try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!wearLoaded)loadWearSoon()})}catch(e){}
+const fmtSync=t=>t?new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'mai';
+function wearReturn(){const r=wearReturnParse(location.search);if(!r)return;
+ const p=r.p,nm=(DV.find(d=>d.k===p)||{}).n||p;
+ const q=new URLSearchParams(location.search);q.delete('wear');q.delete('provider');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+'#dispositivi');
+ if(r.ok){toast(`${nm} collegato. I dati si aggiornano da soli ogni 15 minuti.`);loadWear()}
+ else toast(`Collegamento ${nm} non riuscito. Riprova da Collega.`)}
+addEventListener('dc-auth',()=>wearReturn());
+function devs(){const host=dEl('devs');if(!host)return;if(!ensureS()){paintStatic(new Error('stato app non pronto'));return}const chips='<div class="devChips" style="grid-column:1/-1">'+DV.map(d=>`<button class="btn ghost" type="button" data-goto="dev-${d.k}">${esc(d.n.split(' (')[0])}</button>`).join('')+'</div>';host.innerHTML=chips+DV.map(d=>{try{let act='',body=`<p class="note">${d.note||''}</p>`;const st=WS[d.k]||{};const wp=WEAR.prov[d.k];
+ if(d.api&&WEAR.on){const c=wp&&wp.connection;
+  if(c&&c.status==='connected'){act=`<button class="btn ghost" data-sync="${d.k}" type="button">Sincronizza ora</button> <button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
+   body=`<p class="note"><b>Collegato</b> · ultima sincronizzazione: ${fmtSync(c.last_sync_at)}. Si aggiorna da solo ogni 15 minuti. <button class="lnk" data-del="${d.k}" type="button">Cancella i dati importati</button></p>`+(S.wd[d.k]?tbl(S.wd[d.k],14,1):'<p class="note">Nessun dato ancora: apri l\'app del dispositivo per sincronizzarlo, poi Sincronizza ora.</p>')}
+  else if(c&&c.status==='error'){act=(wp&&wp.configured?`<button class="btn" data-oauth="${d.k}" type="button">Ricollega</button> `:`<button class="btn" data-sync="${d.k}" type="button">Riprova</button> `)+`<button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
+   body=`<p class="note"><b>Da ricollegare:</b> ${esc(c.last_error||'autorizzazione scaduta.')}</p>`+(S.wd[d.k]?tbl(S.wd[d.k],14,1):'')}
+  else if(wp&&wp.configured){act=`<button class="btn" data-oauth="${d.k}" type="button">Collega con ${esc(d.n.split(' (')[0])}</button>`;body='<p class="note">Un tocco e si apre l\'app '+esc(d.n.split(' (')[0])+' (o la sua pagina di accesso): autorizzi una volta e torni qui già collegato. I dati arrivano da soli ogni 15 minuti.</p>'+((S.wd[d.k]||[]).length?tbl(S.wd[d.k],14,1):'<p class="note">Nessun dato ancora: tocca Collega e autorizza, poi i dati compaiono qui e in Dati salute nella home.</p>')}
+  else{act='<span class="tag">In attivazione</span>';body='<p class="note">Collegamento in attivazione: sarà disponibile a breve, senza dover configurare niente.</p>'+((S.wd[d.k]||[]).length?tbl(S.wd[d.k],14,1):'')}}
+ else if(d.api&&wearState==='error'){act=`<button class="btn ghost" data-reload type="button">Ricarica</button>`+(d.k==='oura'?` <button class="btn" data-oauth="${d.k}" type="button">Collega con Oura Ring</button>`:'');body='<p class="note">Non sono riuscito a verificare lo stato del collegamento (rete lenta o sessione scaduta). Tocca Ricarica; se resta così, esci e rientra con il tuo account.</p>'+((S.wd[d.k]||[]).length?tbl(S.wd[d.k],14,1):'')}
+ else if(d.api&&wearState==='loading'){act='<button class="btn ghost" data-reload type="button">Ricarica</button>';body='<p class="note">Verifico lo stato del collegamento… Se resta così per più di qualche secondo, tocca Ricarica.</p>'+((S.wd[d.k]||[]).length?tbl(S.wd[d.k],14,1):'')}
+ else if(d.api){if(!st.configured){act='<span class="tag">Da attivare</span>';body=`<p class="note">Collegamento in attivazione per ${esc(d.n.split(' (')[0])}: sarà disponibile a breve, senza dover configurare niente.</p>`+((S.wd[d.k]||[]).length?tbl(S.wd[d.k],14,1):'')}
+  else if(!st.connected){act=`<a class="btn" href="/api/wear?a=connect&p=${d.k}">Collega</a>`;body=((S.wd[d.k]||[]).length?tbl(S.wd[d.k],14,1):'<p class="note">Nessun dato ancora: tocca Collega e autorizza, poi i dati compaiono qui e in Dati salute nella home.</p>')}
+  else{act=`<button class="btn ghost" data-up="${d.k}">Aggiorna</button> <button class="btn ghost" data-off="${d.k}">Scollega</button>`;body=S.wd[d.k]?tbl(S.wd[d.k],14,1):'<p class="note">Carico i dati…</p>'}}
+ else if(d.nat){const N=window.__NATIVE_APP;if(N){act=S.hcOn?`<button class="btn ghost" data-hcs>Aggiorna</button> <button class="btn ghost" data-off="phone">Scollega</button>`:`<button class="btn" data-hc>Collega</button>`;body=S.wd.phone?tbl(S.wd.phone):`<p class="note">Un tocco su Collega e scegli cosa condividere da ${esc(N.source)}. Ogni dispositivo che scrive lì entra da solo.</p>`}
+  else{act='<button class="btn" data-salute type="button">Collega Salute</button>';body='<p class="note">Health Connect (Android) e Apple Salute (iPhone) vivono sul telefono: il browser non può leggerli direttamente, il collegamento si attiva dall\'app Davide Coach sul telefono e poi i dati arrivano qui da soli. Se hai già collegato Oura qui sopra, i dati Oura sono già coperti.</p><div id="saluteSteps" hidden><p class="note"><b>Come collegare:</b> 1) Apri Davide Coach sul telefono (app installata). 2) Vai in Dispositivi e tocca Collega su questa scheda. 3) Consenti la lettura di sonno, frequenza cardiaca, passi, allenamenti e peso. Da quel momento ogni dispositivo che scrive in Salute (Garmin, Samsung, Apple Watch, bilance…) entra automaticamente in Dati salute. In alternativa, per le bilance puoi caricare il CSV nella scheda qui sotto.</p></div>'+((S.wd.phone||[]).length?tbl(S.wd.phone):'<p class="note">Nessun dato da Salute ancora.</p>')}}
+ else if(d.k==='csv'){act=`<label class="btn" for="csvIn">Carica CSV</label><input type="file" id="csvIn" accept=".csv,.txt,text/csv" hidden>`;if(S.csv.length)body+=`<p class="note"><b>${S.csv.length} misurazioni importate</b>, ultima il ${esc(new Date(S.csv[S.csv.length-1].day+'T12:00').toLocaleDateString('it-IT'))}. <button class="lnk" data-off="csv">Cancella</button></p>`+tbl(S.csv)}
+ else act='<span class="tag">App nativa</span>';
+ return `<div class="c s6" id="dev-${d.k}"><div class="dev"><div class="ic">${d.ic}</div><div class="grow"><b>${d.n}</b><div class="src">${d.d}</div></div><div class="act">${act}</div></div>${body}</div>`}catch(e){return `<div class="c s6" id="dev-${d.k}"><div class="dev"><div class="ic">${d.ic}</div><div class="grow"><b>${d.n}</b><div class="src">${d.d}</div></div></div><p class="note">Scheda non caricata (${esc(String(e.message||e))}). Ricarica la pagina: le altre schede restano disponibili.</p></div>`}}).join('')+
+ '<p class="note s12" style="grid-column:1/-1">I dati restano tuoi: i token dei dispositivi sono cifrati sul server e non tornano mai al browser. Ogni dato mostra la sua fonte; scollegando un dispositivo i dati già importati restano, finché non li cancelli tu.</p>'}
+async function pull(k){try{const r=await fetchT(`/api/wear?a=data&p=${k}&days=60`,{},10000),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);S.wd[k]=j.days;save();applyLive()}catch(e){toast(`${(DV.find(d=>d.k===k)||{}).n}: ${e.message}`);if(/collega|non collegato/.test(e.message)){WS[k].connected=false}}devs()}
+const nat=m=>{try{window.ReactNativeWebView.postMessage(JSON.stringify(m))}catch(e){}};
+window.__nativeHealth=m=>{if(!m||!ensureS())return;if(m.t==='days'){S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(m.ask!==false)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='error'){toast(m.msg)}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
+if(window.__NATIVE_APP&&sOk()&&S.hcOn)setTimeout(()=>nat({t:'health-sync'}),800);
+function initDevices(){
+ const host=dEl('devs');if(!host)return;
+ if(host._devBound)return;host._devBound=true;
+ host.addEventListener('click',e=>{const rl=e.target.closest('[data-reload]');if(rl){location.reload();return}const gt=e.target.closest('[data-goto]');if(gt){const t=document.getElementById(gt.dataset.goto);if(t)t.scrollIntoView({behavior:'smooth',block:'start'});return}const sal=e.target.closest('[data-salute]');if(sal){const st=$('saluteSteps');if(st){st.hidden=!st.hidden;sal.textContent=st.hidden?'Collega Salute':'Chiudi la guida'}return}const hd=e.target.closest('[data-hd]');if(hd){hSel=hd.dataset.hd;devs();return}if(e.target.closest('[data-hc]')){e.target.closest('[data-hc]').textContent='Attendo i permessi…';nat({t:'health-connect'})}if(e.target.closest('[data-hcs]')){e.target.closest('[data-hcs]').textContent='Aggiorno…';nat({t:'health-sync'})}});
+ host.addEventListener('click',async e=>{const u=e.target.closest('[data-up]'),o=e.target.closest('[data-off]');
+ const oa=e.target.closest('[data-oauth]'),sy=e.target.closest('[data-sync]'),of2=e.target.closest('[data-off2]'),del=e.target.closest('[data-del]');
+ const nm=k=>(DV.find(d=>d.k===k)||{}).n||k;
+ if(oa){const k=oa.dataset.oauth;oa.disabled=true;oa.textContent='Apro l\'app…';try{const role=(window.DC&&window.DC.prof&&window.DC.prof.role)==='pro'?'pro':'client';let url=null,lastErr=null;
+   for(const act of ['connect','oauth_start','auth_url','authorize']){try{const j=await wearCall(act,{provider:k,role});url=j.url||j.authorize_url||j.auth_url||j.redirect_url||j.location||null;if(url)break}catch(err){lastErr=err}}
+   if(url)location.href=url;else throw lastErr||new Error('Collegamento non disponibile ora')}catch(err){toast(err.message);oa.disabled=false;oa.textContent='Collega'}return}
+ if(sy){const k=sy.dataset.sync;sy.disabled=true;sy.textContent='Sincronizzo…';let done=false,lastErr=null;
+  for(const act of ['sync','sync_all']){try{const j=await wearCall(act,{provider:k});const n=syncDaysOf(j);toast(n!=null?`${nm(k)}: ${n} giorni aggiornati.`:`${nm(k)}: sincronizzazione avviata.`);done=true;break}catch(err){lastErr=err;if(!/400|404|unknown|action/i.test(String(err.message||err)))break}}
+  if(!done)toast(lastErr?lastErr.message:'Sincronizzazione non riuscita.');await loadWear();return}
+ if(of2){const k=of2.dataset.off2;try{await wearCall('disconnect',{provider:k});toast(`${nm(k)} scollegato. I dati importati restano.`);await loadWear()}catch(err){toast(err.message)}return}
+ if(del){const k=del.dataset.del;if(!confirm(`Cancello tutti i dati importati da ${nm(k)}?`))return;try{await wearCall('delete_data',{provider:k});delete S.wd[k];save();toast(`Dati ${nm(k)} cancellati.`);await loadWear()}catch(err){toast(err.message)}return}
+ if(u){u.textContent='Aggiorno…';pull(u.dataset.up)}
+ if(o){const k=o.dataset.off;if(k==='csv'){S.csv=[]}else if(k==='phone'){S.hcOn=0;delete S.wd.phone}else{await fetch(`/api/wear?a=disconnect&p=${k}`).catch(()=>{});WS[k].connected=false;delete S.wd[k]}save();applyLive();devs()}});
+ host.addEventListener('change',async e=>{if(e.target.id!=='csvIn')return;const f=e.target.files[0];if(!f)return;const rows=parseCSV(await f.text());
+ if(!rows.length){toast('Non trovo colonne di data e peso in questo file. Mandami il CSV e adatto l\'import.');return}
+ const m={};S.csv.concat(rows).forEach(r=>m[r.day]=Object.assign(m[r.day]||{},r));S.csv=Object.values(m).sort((a,b)=>a.day<b.day?-1:1);save();toast(`${rows.length} misurazioni importate.`);applyLive();devs()});
+ /* Avvio: le schede si disegnano subito, prima di qualunque rete; gli aggiornamenti arrivano dopo e ridisegnano. */
+ const dd=dEl('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';
+ const mm=new URLSearchParams(location.search).get('m');if(mm){toast(mm);history.replaceState(null,'',location.pathname+location.hash)}
+ armWearTimeout();
+ try{devs()}catch(e){console.error('[devices]',e)}try{applyLive()}catch(e){console.error('[devices]',e)}
+ (async()=>{try{const r=await fetchT('/api/wear?a=status',{cache:'no-store'},8000);const j=await r.json().catch(()=>null);if(j&&j.oura){LIVE=true;WS=j}}catch(e){}
+  try{devs()}catch(e){console.error('[devices]',e)}
+  if(LIVE)DV.forEach(d=>{if(d.api&&(WS[d.k]||{}).connected)pull(d.k)});
+  loadWearSoon()})();
+}
+function parseCSV(t){const L=t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());if(L.length<2)return[];
+ const dl=[';','\t',','].map(c=>[c,L[0].split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+ const sp=s=>{const o=[];let q=false,cur='';for(const ch of s){if(ch==='"'){q=!q}else if(ch===dl&&!q){o.push(cur);cur=''}else cur+=ch}o.push(cur);return o.map(x=>x.trim())};
+ const H=sp(L[0]).map(h=>h.toLowerCase());const find=(ok,no=[])=>H.findIndex(h=>ok.some(w=>h.includes(w))&&!no.some(w=>h.includes(w)));
+ const iD=find(['data','date','time','ora','giorno','tempo']),iW=find(['peso','weight','kg','lb'],['grass','fat','free','magra','lean','muscl','muscol','bone','oss','water','acqua','protein','viscer','bmi']);
+ let iF=find(['% grasso','grasso corporeo','body fat','bodyfat','bfr','fat rate','fat%','fat (%','fat(%','percent'],['free','viscer','subcut']);if(iF<0)iF=find(['grasso','fat'],['free','magra','viscer','subcut','mass','kg']);
+ const iM=find(['muscl','muscol','skeletal'],['%','rate']),iA=find(['acqua','water','hydra','bw'],['kg']),iV=find(['viscer']);
+ if(iD<0||iW<0)return[];const lb=/lb/.test(H[iW]);
+ const num=s=>{if(s==null)return null;const v=parseFloat(String(s).replace(/[^\d,.\-]/g,'').replace(/\.(?=\d{3}\b)/,'').replace(',','.'));return isNaN(v)?null:v};
+ const dt=s=>{s=String(s||'').trim();let m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);if(m){let a=+m[1],b=+m[2];const y=m[3].length===2?'20'+m[3]:m[3];if(b>12&&a<=12)[a,b]=[b,a];return `${y}-${String(b).padStart(2,'0')}-${String(a).padStart(2,'0')}`}
+  const d=new Date(s);return isNaN(d)?null:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+ return L.slice(1).map(sp).map(c=>{const day=dt(c[iD]);let w=num(c[iW]);if(!day||!w)return null;if(lb)w=w*.4536;const o={day,weight:Math.round(w*10)/10};
+  const f=num(c[iF]);if(iF>=0&&f>2&&f<70)o.fat=f;const mu=num(c[iM]);if(iM>=0&&mu)o.muscle=lb?Math.round(mu*4.536)/10:mu;const a=num(c[iA]);if(iA>=0&&a)o.water=a;const v=num(c[iV]);if(iV>=0&&v!=null)o.visceral=v;return o}).filter(Boolean)}
+function toast(m){const t=dEl('toast');if(!t)return;t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,6000)}
+// copia dei dati salute su Supabase (health_days) così il coach li vede nelle statistiche del cliente
+let hdT=null;window.HDSYNC=()=>{clearTimeout(hdT);hdT=setTimeout(async()=>{const D=window.DC;if(!D||!D.me||!D.sb||!D.prof||D.prof.role!=='client')return;
+ const L=window.HDAYS().slice(-90).map(x=>{const o=Object.assign({},x);delete o._src;delete o.day;return{client_id:D.me.id,day:x.day,data:o,updated_at:new Date().toISOString()}});if(!L.length)return;
+ let H={};try{H=JSON.parse(localStorage.getItem('hdSent')||'{}')}catch(e){}const k=x=>JSON.stringify(x.data);const todo=L.filter(x=>H[x.day]!==k(x).length+':'+k(x).slice(-40));if(!todo.length)return;
+ for(let i=0;i<todo.length;i+=30){const r=await D.sb.from('health_days').upsert(todo.slice(i,i+30),{onConflict:'client_id,day'});if(r.error){console.warn('health_days',r.error.message);return}}
+ todo.forEach(x=>H[x.day]=k(x).length+':'+k(x).slice(-40));localStorage.setItem('hdSent',JSON.stringify(H))},1500)};
+addEventListener('dc-auth',()=>window.HDSYNC());
+window.HDAYS=()=>{if(!sOk())return[];const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
+let hSelDay=null;window.hPick=d=>{hSelDay=d;renderHealth()};
+function hSer(days,k){return days.filter(d=>d[k]!=null).map(d=>({day:d.day,v:+d[k]}))}
+function hSerK(days,ks){return days.filter(d=>ks.some(k=>d[k]!=null)).map(d=>({day:d.day,v:+ks.map(k=>d[k]).find(v=>v!=null)}))}
+function hLine(ser,unit,color){if(!ser.length)return '';const W=340,H=92,pad=8;if(ser.length===1){const x=ser[0];return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0"><line x1="${pad}" x2="${W-pad}" y1="${H/2}" y2="${H/2}" stroke="currentColor" opacity=".15"/><circle cx="${W/2}" cy="${H/2}" r="4" fill="${color}"><title>${x.day}: ${x.v}${unit||''}</title></circle><text x="${W/2}" y="${H/2-10}" font-size="11" text-anchor="middle" fill="currentColor">${x.v}${unit||''}</text><text x="${W/2}" y="${H-3}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${x.day}</text></svg>`}const vs=ser.map(x=>x.v);let mn=Math.min(...vs),mx=Math.max(...vs);if(mn===mx){mn-=1;mx+=1}const X=i=>pad+i*(W-2*pad)/(ser.length-1),Y=v=>H-16-(v-mn)*(H-30)/(mx-mn);const pts=ser.map((x,i)=>X(i).toFixed(1)+','+Y(x.v).toFixed(1)).join(' ');const dots=ser.map((x,i)=>`<circle cx="${X(i).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="2.4" fill="${color}"><title>${x.day}: ${x.v}${unit||''}</title></circle>`).join('');return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/>${dots}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${mx}${unit||''}</text><text x="${pad}" y="${H-3}" font-size="10" fill="currentColor" opacity=".6">${mn}${unit||''}</text><text x="${W-pad}" y="${H-3}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${ser[ser.length-1].day.slice(5)}</text></svg>`}
+function hBars(ser,unit,color,fmt){if(!ser.length)return '';const W=340,H=92,pad=8;const mx=Math.max(...ser.map(x=>x.v))||1;const bw=(W-2*pad)/ser.length;const bars=ser.map((x,i)=>{const h=Math.max(2,(H-26)*x.v/mx);return `<rect x="${(pad+i*bw+1).toFixed(1)}" y="${(H-16-h).toFixed(1)}" width="${Math.max(2,bw-2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${color}"><title>${x.day}: ${fmt?fmt(x.v):x.v}${unit||''}</title></rect>`}).join('');const last=ser[ser.length-1];return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0">${bars}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${fmt?fmt(mx):mx}${unit||''}</text><text x="${W-pad}" y="${H-3}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${last.day.slice(5)} · ${fmt?fmt(last.v):last.v}${unit||''}</text></svg>`}
+function hStack(days){const ns=days.filter(d=>d.sleepMin!=null&&(d.remMin!=null||d.deepMin!=null)).slice(-14);if(!ns.length)return '';const W=340,H=100,pad=8;const mx=Math.max(...ns.map(d=>(d.deepMin||0)+(d.lightMin||0)+(d.remMin||0)+(d.awakeMin||0)))||1;const bw=(W-2*pad)/ns.length;const cols=[['deepMin',rc('#1d4f86'),'Profondo'],['lightMin',rc('#3d9be9'),'Leggero'],['remMin',rc('#9fd4ff'),'REM'],['awakeMin','#e8c7b0','Veglia']];const bars=ns.map((d,i)=>{let y=H-16;return cols.map(([k,c,nm])=>{const v=d[k]||0;if(!v)return '';const h=(H-28)*v/mx;y-=h;return `<rect x="${(pad+i*bw+1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2,bw-2).toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"><title>${d.day} ${nm}: ${Math.round(v)} min</title></rect>`}).join('')}).join('');return `<p class="note" style="margin:8px 0 0"><b>Composizione delle fasi</b> (ultime ${ns.length} notti)</p><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:2px 0">${bars}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${Math.round(mx)} min</text><text x="${W-pad}" y="${H-3}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${ns[ns.length-1].day.slice(5)}</text></svg><p class="note">${cols.map(([,c,nm])=>`<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${c};margin:0 4px 0 8px"></span>${nm}`).join('')}</p>`}
+function hCat(title,head,inner,open){return `<details class="hcat"${open?' open':''}><summary><b>${title}</b>${head?` <span class="note">${head}</span>`:''}</summary>${inner||'<p class="note">Nessun dato in questa categoria: collega Oura o Salute da Dispositivi.</p>'}</details>`}
+function hRow(label,ser,unit,color,fmt){if(!ser.length)return '';const last=ser[ser.length-1];return `<div style="margin:6px 0"><p class="note" style="margin:0"><b>${label}:</b> ${fmt?fmt(last.v):last.v}${unit||''} <span style="opacity:.6">(${last.day})</span></p>${hLine(ser.slice(-30),unit,color)}</div>`}
+function renderHealth(){const el=document.getElementById('hsBody');if(!el)return;try{renderHealthIn(el)}catch(e){el.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+'). Ricarica la pagina: i dati restano in Dispositivi e Statistiche.</p>'}}
+function renderHealthIn(el){const days=HDAYS();
+ if(!days.length){el.innerHTML='<p class="note">Nessun dato ancora: collega Oura Ring o l\'app Salute e i dati compaiono qui, organizzati per categoria.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="location.hash=\'#dispositivi\'">Collega Oura</button><button class="btn ghost" type="button" onclick="location.hash=\'#dispositivi\'">Collega Salute</button></div>';return}
+ const last=days[days.length-1];const sel=days.find(d=>d.day===hSelDay)||last;
+ const tiles=[];const T=(l,v)=>{if(v!=null&&v!=='')tiles.push(`<div class="kpi"><span>${l}</span><b>${v}</b></div>`)};
+ T('Sonno',last.sleepMin!=null?hmFmt(last.sleepMin):null);
+ T('Fasi sonno',(last.remMin!=null||last.deepMin!=null)?`REM ${Math.round(last.remMin||0)}m · Prof. ${Math.round(last.deepMin||0)}m`:null);
+ T('Readiness',last.readiness!=null?Math.round(last.readiness):null);
+ T('Recovery',last.recovery!=null?Math.round(last.recovery):null);
+ T('HRV',last.hrv!=null?Math.round(last.hrv)+' ms':null);
+ T('FC riposo',last.rhr!=null?Math.round(last.rhr)+' bpm':null);
+ T('SpO2',last.spo2!=null?last.spo2+'%':null);
+ T('Temperatura',last.skinTemp!=null?last.skinTemp+'°C':null);
+ T('Passi',last.steps!=null?Number(last.steps).toLocaleString('it-IT'):null);
+ T('Allenamenti',last.workouts||null);
+ T('Peso',last.weight!=null?last.weight+' kg':null);
+ const srcs=Object.keys(S.wd).filter(k=>(S.wd[k]||[]).length).map(k=>{const d=DV.find(x=>x.k===k);const c=WEAR.prov[k]&&WEAR.prov[k].connection;return (d?d.n.split(' (')[0]:k)+(c&&c.last_sync_at?' · sync '+fmtSync(c.last_sync_at):'')});
+ const nights=days.filter(d=>d.sleepMin!=null);
+ const chips=nights.slice(-7).map(d=>`<button class="btn ghost" type="button" style="padding:4px 10px${d.day===sel.day?';font-weight:700':''}" onclick="hPick('${d.day}')">${d.day.slice(5)}</button>`).join(' ');
+ const bedSer=days.filter(d=>d.bedStart).map(d=>{const[h,m]=d.bedStart.split(':').map(Number);let v=h*60+m;if(v<720)v+=1440;return{day:d.day,v}});
+ const sonnoIn=(nights.length?`<p class="note" style="margin:6px 0 2px">Notte del <b>${sel.day}</b>${sel._src?' · '+esc(sel._src):''} — tocca un giorno per cambiare notte:</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0">${chips}</div>${dayDet(sel)}<p class="note" style="margin:10px 0 0"><b>Durata del sonno</b> (ultime ${Math.min(30,nights.length)} notti)</p>${hBars(hSer(days,'sleepMin').slice(-30),'',rc('#3d9be9'),v=>hmFmt(v))}${hStack(days)}${bedSer.length>=3?`<p class="note" style="margin:8px 0 0"><b>Orario di addormentamento</b> (regolarità)</p>${hLine(bedSer.slice(-30),'',rc('#9fd4ff'))}`:''}`:'');
+ const hrvS=hSer(days,'hrv');const base=hrvS.length>=4?Math.round(hrvS.slice(-8,-1).reduce((a,x)=>a+x.v,0)/Math.min(7,hrvS.length-1)):null;
+ const recIn=[hRow('Readiness',hSer(days,'readiness'),'%',rc('#39c98e')),hRow('Recovery',hSer(days,'recovery'),'%',rc('#39c98e')),hRow('HRV',hrvS,' ms',rc('#3d9be9'))+(base!=null&&hrvS.length?`<p class="note">Baseline HRV 7 giorni: ${base} ms · ultimo: ${hrvS[hrvS.length-1].v} ms</p>`:''),hRow('FC a riposo',hSer(days,'rhr'),' bpm',rc('#e06c75')),hRow('Temperatura (deviazione)',hSer(days,'skinTemp'),'°C',rc('#e8a13d')),hRow('SpO2',hSer(days,'spo2'),'%',rc('#3d9be9')),hRow('Respirazione',hSer(days,'resp'),' atti/min',rc('#9fd4ff')),hRow('Stress',hSer(days,'stressMin'),' min',rc('#e06c75')),hRow('Recupero',hSer(days,'recoveryMin'),' min',rc('#39c98e'))].join('');
+ const cuoreIn=[['HRV','hrv',' ms'],['FC a riposo','rhr',' bpm'],['FC media','hrAvg',' bpm'],['FC minima','hrMin',' bpm'],['FC massima','hrMax',' bpm'],['FC notte (min)','sleepHrLow',' bpm'],['FC notte (media)','sleepHrAvg',' bpm'],['SpO2','spo2','%'],['Respirazione','resp',' atti/min'],['Temperatura','skinTemp','°C'],['VO2max','vo2max',''],['Pressione sistolica','sbp',' mmHg'],['Pressione diastolica','dbp',' mmHg'],['Glicemia','glucose',' mg/dL']].map(([l,k,u])=>hRow(l,hSer(days,k),u,rc('#e06c75'))).join('');
+ const wkDays=days.filter(d=>d.workouts).slice(-5).reverse();
+ const attIn=[`<p class="note" style="margin:6px 0 0"><b>Passi</b> (ultimi 30 giorni)</p>${hBars(hSer(days,'steps').slice(-30),'',rc('#39c98e'),v=>Number(v).toLocaleString('it-IT'))}`,hRow('Minuti attivi',hSer(days,'activeMin'),' min',rc('#39c98e')),hRow('Calorie attive',hSer(days,'activeKcal'),' kcal',rc('#e8a13d')),hRow('Calorie totali',hSer(days,'totalKcal'),' kcal',rc('#e8a13d')),hRow('Distanza',hSer(days,'distKm'),' km',rc('#3d9be9')),hRow('Strain',hSer(days,'strain'),'%',rc('#e06c75')),wkDays.length?`<p class="note" style="margin:8px 0 0"><b>Allenamenti recenti</b></p>`+wkDays.map(d=>`<p class="note">${d.day}: ${esc(d.workouts)}${d.exMin?' · '+Math.round(d.exMin)+' min':''}${d.exKcal?' · '+Math.round(d.exKcal)+' kcal':''}</p>`).join(''):''].join('');
+ const corpoIn=[['Peso',['weight'],' kg'],['Grasso corporeo',['fat','fatPct'],'%'],['Massa magra',['lean','leanKg'],' kg'],['Muscolo',['muscle','muscleKg'],' kg'],['Acqua',['water','waterPct'],'%'],['Grasso viscerale',['visceral'],''],['Massa ossea',['bone','boneKg'],' kg']].map(([l,ks,u])=>hRow(l,hSerK(days,ks),u,rc('#3d9be9'))).join('');
+ el.innerHTML=`<div class="kpis">${tiles.join('')}</div>
+ <p class="note">Fonti: ${esc(srcs.join(' · ')||'—')} · ultimo dato ${last.day}</p>
+ ${hCat('Sonno',sel.sleepMin!=null?hmFmt(sel.sleepMin)+(sel.sleepEff!=null?' · efficienza '+Math.round(sel.sleepEff)+'%':''):'',sonnoIn,true)}
+ ${hCat('Recupero',last.readiness!=null?'Readiness '+Math.round(last.readiness):(last.hrv!=null?'HRV '+Math.round(last.hrv)+' ms':''),recIn,false)}
+ ${hCat('Cuore e parametri vitali',last.rhr!=null?'FC riposo '+Math.round(last.rhr)+' bpm':'',cuoreIn,false)}
+ ${hCat('Attività',last.steps!=null?Number(last.steps).toLocaleString('it-IT')+' passi':'',attIn,false)}
+ ${hCat('Corpo',last.weight!=null?last.weight+' kg':'',corpoIn,false)}
+ <p class="note" style="margin-top:10px"><b>Ultimi 14 giorni</b></p>${tbl(days)}
+ <div style="margin-top:8px"><button class="btn ghost" type="button" onclick="location.hash='#dispositivi'">Apri Dispositivi</button></div>`}
+
+function applyLive(){if(!ensureS())return;if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
+ const days=Object.values(W).sort((a,b)=>a.day<b.day?-1:1),last=k=>{for(let i=days.length-1;i>=0;i--)if(days[i][k]!=null)return days[i];return null};
+ const avg=(k,n)=>{const v=days.slice(-n-1,-1).map(d=>d[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+ const hasW=Object.keys(S.wd).some(k=>k!=='withings'&&(S.wd[k]||[]).length);
+ if(hasW){const r=last('readiness')||last('recovery'),v=r?(r.readiness??r.recovery):null,K2=[];
+  const add=(k,lab,f,dlt)=>{const d=last(k);if(!d)return;const a=avg(k,7),df=a!=null?d[k]-a:null;K2.push([lab,f(d[k]),df==null?'':dlt(df),df==null?'':(df>=0)===(k!=='rhr')?'up':'dn'])};
+  add('sleepMin','Sonno',fmtMin,x=>(x>=0?'+':'−')+Math.abs(Math.round(x))+' min vs 7 gg');add('hrv','HRV notturna',v=>v+' ms',x=>(x>=0?'+':'−')+Math.abs(Math.round(x))+' vs media');add('rhr','Frequenza a riposo',v=>v+' bpm',x=>(x>=0?'+':'−')+Math.abs(Math.round(x)));
+  add('strain','Strain',v=>nf(v,1),x=>(x>=0?'+':'−')+nf(Math.abs(x),1));add('steps','Passi',v=>nf(v),x=>(x>=0?'+':'−')+nf(Math.abs(Math.round(x))));add('weight','Peso',v=>nf(v,1)+' kg',x=>(x>=0?'+':'−')+nf(Math.abs(x),1));
+  if(K2.length)$('kpis').innerHTML=K2.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${esc(k[1])}</b> <em class="${k[3]}">${esc(k[2])}</em></div>`).join('');
+  if(v!=null){ring(v,r.readiness!=null?'readiness Oura':'recovery Whoop');$('oH').textContent=`Oggi recupero ${v>=70?'buono':v>=50?'nella media':'basso'}`}
+  $('oDemo').hidden=true;$('oSrc').textContent='Fonti: '+DV.filter(d=>(S.wd[d.k]||[]).length).map(d=>d.n).concat(S.csv.length?['bilancia (CSV)']:[]).join(', ')+'. Dati reali.'}
+ const sc=days.filter(d=>d.weight);if(sc.length){const wk={};let lf=null;sc.forEach(d=>{const dt=new Date(d.day+'T12:00'),mo=new Date(dt-((dt.getDay()+6)%7)*864e5).toISOString().slice(0,10);if(d.fat)lf=d.fat;wk[mo]=[d.weight,d.fat||lf||(S.pr[S.pr.length-1]||[0,20])[1],d.water,d.visceral]});
+  S.pr=Object.keys(wk).sort().slice(-16).map(k=>wk[k]);S.prReal=1;save();$('pDemo').hidden=true;$('pSub').textContent=`${S.pr.length} settimane dalla bilancia, ultima misurazione della settimana.`;draw();dispatchEvent(new Event('pr'))}renderHealth()}
+try{initDevices()}catch(e){console.error('[devices]',e);paintStatic(e)}
+

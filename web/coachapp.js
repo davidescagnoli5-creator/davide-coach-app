@@ -48,9 +48,9 @@
   const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee'];
   const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
-  const LAB_CLI = { agenda: 'Appuntamenti' };
+  const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
   const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
-  const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin'];
+  const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'dispositivi'];
   function setLabel(a, txt) {
     const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
     if (!a.dataset.lab && t) a.dataset.lab = t.textContent;
@@ -231,12 +231,15 @@
 
   /* ---------------- Clienti ---------------- */
   let selC = null, cTab = 'sum', srch = '', cF = 'all';
-  const homes = {};
+  const homes = {}, borrowed = {};
   function borrow(id, into) { // sposta diario/statistiche dentro la scheda cliente
-    const n = $(id); if (!n) return; if (!homes[id]) homes[id] = { p: n.parentNode, next: n.nextSibling };
+    /* il riferimento resta salvato: i re-render della scheda (innerHTML) scollegano il nodo
+       dal documento e getElementById non lo troverebbe più (area Statistiche vuota al rientro) */
+    const n = $(id) || borrowed[id]; if (!n) return; borrowed[id] = n;
+    if (!homes[id] && n.parentNode) homes[id] = { p: n.parentNode, next: n.nextSibling };
     into.appendChild(n); n.hidden = false;
   }
-  function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id); if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
+  function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id) || borrowed[id]; if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
   async function drawClients() {
     const box = $('caCl'); await prime(box, drawClients, !selC);
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
@@ -255,6 +258,7 @@
       return;
     }
     const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
+    giveBack(); // diario/statistiche tornano a casa prima del re-render, così non vengono distrutti
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
       <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">👁 Vedi come cliente</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}</div>
@@ -374,6 +378,7 @@
     else if (a === 'cl') { selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     else if (a === 'back') { selC = null; giveBack(); show(); }
     else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
+    else if (a === 'preview') window.CLIENTPREVIEW && window.CLIENTPREVIEW(x, name(x));
     else if (a === 'cb') window.COMBO && COMBO.apply(null);
     else if (a === 'meal') window.mealEditor && window.mealEditor(x, name(x));
     else if (a === 'supp') window.suppEditor && window.suppEditor(x, name(x));

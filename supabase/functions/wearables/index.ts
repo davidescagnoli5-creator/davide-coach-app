@@ -1,12 +1,13 @@
 // Edge Function "wearables" (verify_jwt: false): collegamento wearable lato server.
 // POST { action: 'status' | 'oauth_start' | 'sync' | 'disconnect' | 'delete_data' } dal browser (token Supabase dell'utente verificato dentro la funzione)
-// GET  /oauth/callback/<provider>?code=&state=   ritorno dal consenso OAuth (state firmato HMAC con wear_key, nonce + scadenza 10 min)
+// GET  ?provider=<provider>&code=&state=   ritorno dal consenso OAuth (state firmato HMAC con wear_key, nonce + scadenza 10 min)
+//      (forma legacy /oauth/callback/<provider> accettata per i consensi già in volo)
 //      -> scambia il codice, salva i token cifrati, importa i dati e rimanda il browser all'app (#dispositivi con wear=ok|error)
 // POST { action: 'connect_pat' } resta solo lato server per eventuali connessioni PAT preesistenti: l'interfaccia non offre più l'incolla token.
 // POST { action: 'tick' } con header x-wear-key da pg_cron ogni 15 minuti: sincronizza tutte le connessioni attive
 // GET  ?verification_token=&challenge=  verifica webhook Oura; POST webhook Oura: sincronizza l'utente dell'evento
 // Token cifrati AES-256-GCM in wearable_tokens (chiave wear_enc_key in push_cfg): mai restituiti al browser.
-// Credenziali app OAuth in push_cfg: wear_<provider>_id / wear_<provider>_secret (o env WEAR_<PROVIDER>_ID/_SECRET).
+// Credenziali app OAuth: env <PROVIDER>_CLIENT_ID/_SECRET (secret della Edge Function), fallback push_cfg wear_<provider>_id / wear_<provider>_secret.
 // Le metriche normalizzate vanno in wearable_metrics; il riassunto giornaliero aggiorna health_days (il coach lo legge).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -32,7 +33,8 @@ const PROVIDERS = {
   polar: { name: 'Polar', auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', basic: true },
   whoop: { name: 'Whoop', auth: 'https://api.prod.whoop.com/oauth/oauth2/auth', token: 'https://api.prod.whoop.com/oauth/oauth2/token', scope: 'offline read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile' },
 };
-const redirectUri = (fnBase, p) => fnBase + '/oauth/callback/' + p;
+const redirectUri = (fnBase, p) => fnBase + '?provider=' + p;
+const redirectUriPath = (fnBase, p) => fnBase + '/oauth/callback/' + p;
 function buildAuthorizeUrl(p, clientId, fnBase, state) {
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(fnBase, p), scope: PROVIDERS[p].scope, state });
   return PROVIDERS[p].auth + '?' + q;
@@ -180,6 +182,7 @@ function mapOura(x) { const { rows, days, D, put } = mkRows();
     if (s.lowest_heart_rate != null) { put(day, 'rhr', s.lowest_heart_rate, 'bpm', ts); put(day, 'sleepHrLow', s.lowest_heart_rate, 'bpm', ts); }
     if (s.average_heart_rate != null) put(day, 'sleepHrAvg', Math.round(s.average_heart_rate), 'bpm', ts);
     if (s.average_breath != null) put(day, 'resp', r1(s.average_breath), 'atti/min', ts);
+    const ph = s.sleep_phase_30_sec || s.sleep_phase_5_min; if (ph) put(day, 'hyp5', String(ph).length, '', ts, { p: String(ph), step: s.sleep_phase_30_sec ? 0.5 : 5, t0: s.bedtime_start || null });
     o.bedStart = hm(s.bedtime_start); o.bedEnd = hm(s.bedtime_end); if (hmin(s.bedtime_start) != null) put(day, 'bedStartMin', hmin(s.bedtime_start), 'min', ts); if (hmin(s.bedtime_end) != null) put(day, 'bedEndMin', hmin(s.bedtime_end), 'min', ts); });
   const hrByDay = {}; (x.heartrate || []).forEach(h => { if (h.bpm == null || !h.timestamp) return; const day = dstr(h.timestamp); (hrByDay[day] = hrByDay[day] || []).push(h.bpm); });
   Object.keys(hrByDay).forEach(day => { const v = hrByDay[day]; put(day, 'hrAvg', Math.round(v.reduce((a, b) => a + b, 0) / v.length), 'bpm'); put(day, 'hrMin', Math.min(...v), 'bpm'); put(day, 'hrMax', Math.max(...v), 'bpm'); });
@@ -382,17 +385,19 @@ Deno.serve(async (req) => {
       if (u.searchParams.get('verification_token') === (C.wear_oura_webhook_token || '')) return J({ challenge: u.searchParams.get('challenge') });
       return J({ error: 'token di verifica non valido' }, 401);
     }
-    // ritorno dal consenso OAuth: GET /oauth/callback/<provider>?code=&state= (o ?error=&state= se l'utente nega)
+    // ritorno dal consenso OAuth: GET ?provider=<provider>&code=&state= (forma registrata in produzione;
+    // la forma legacy /oauth/callback/<provider> resta accettata, con redirect_uri coerente in scambio token)
     const cbSeg = u.pathname.split('/oauth/callback/')[1];
+    const cbProv = cbSeg || u.searchParams.get('provider') || '';
     if (req.method === 'GET' && (cbSeg || u.searchParams.get('code') || (u.searchParams.get('state') && u.searchParams.get('error')))) {
       const backTo = (role: string, ok: boolean, p: string) =>
         new Response(null, { status: 302, headers: { location: `${APP}/?ruolo=${role === 'pro' ? 'pro' : 'client'}&wear=${ok ? 'ok' : 'error'}&provider=${encodeURIComponent(p || '')}#dispositivi` } });
       const S = await verifyState(C.wear_key || '', u.searchParams.get('state') || '');
-      if (!S) return backTo('client', false, cbSeg || '');
-      if (cbSeg && cbSeg !== S.p) return backTo(S.r, false, S.p);
+      if (!S) return backTo('client', false, cbProv || '');
+      if (cbProv && cbProv !== S.p) return backTo(S.r, false, S.p);
       if (u.searchParams.get('error') || !u.searchParams.get('code')) return backTo(S.r, false, S.p);
       try {
-        const t = await tokenReq(S.p, C, { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: redirectUri(FN, S.p) });
+        const t = await tokenReq(S.p, C, { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: cbSeg ? redirectUriPath(FN, S.p) : redirectUri(FN, S.p) });
         const tokObj: any = { a: t.access_token, r: t.refresh_token || null, e: Date.now() + ((t.expires_in || 3600) - 120) * 1000 };
         let externalId = String(t.user_id || t.userid || '');
         if (S.p === 'polar') { // registrazione utente AccessLink (member-id = nostro id utente)
@@ -430,7 +435,8 @@ Deno.serve(async (req) => {
     if (b.action === 'status') {
       const { data: conns } = await db.from('wearable_connections').select('provider,auth_type,status,last_sync_at,last_error').eq('user_id', user.id);
       const mine: Record<string, any> = {}; (conns || []).forEach((c: any) => mine[c.provider] = c);
-      return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C, k), connection: mine[k] || null })) });
+      // oauth/connected: campi di compatibilità letti dal frontend pubblicato (oauth = credenziali presenti)
+      return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C, k), oauth: configured(C, k), connected: !!(mine[k] && mine[k].status === 'connected'), connection: mine[k] || null })) });
     }
     if (!P[p]) return J({ error: 'dispositivo sconosciuto' }, 400);
 

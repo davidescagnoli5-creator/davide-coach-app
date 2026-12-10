@@ -17,6 +17,7 @@ function f(){var l=innerWidth>innerHeight,v=Math.round(screen.height-innerHeight
 f();addEventListener('orientationchange',function(){setTimeout(f,500)})})();</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#1572e8">
+<meta name="dc-build" content="20261210r7">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -111,7 +112,7 @@ details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;g
 .gbar{display:flex;gap:8px;flex-wrap:wrap}.gbar .btn{text-decoration:none;font-size:14px;min-height:40px}
 .gth{display:flex;gap:6px;overflow-x:auto}.gth button{flex:none;width:44px;height:56px;border-radius:8px;border:1.5px solid color-mix(in srgb,var(--cry) 35%,transparent);background:color-mix(in srgb,var(--blu) 14%,var(--blk)) center/cover no-repeat;padding:0;color:var(--tx-onacc,color-mix(in srgb,var(--cry) 60%,gray));font-size:11px}.gth button.on{border-color:var(--cry);box-shadow:0 0 0 2px var(--blu)}
 #m3d{display:flex;flex-direction:column;gap:8px}
-.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.devChips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 4px}.devChips .btn{padding:5px 12px}.hcat{border-top:1px solid var(--line);padding:9px 0}.hcat summary{cursor:pointer;font-size:15px}.devData summary{cursor:pointer;color:var(--acc);font-weight:600;padding:6px 0}.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .kpi{background:var(--bg);border-radius:14px;padding:14px;border:1px solid var(--line)}
 .kpi small{display:block;color:var(--mut);font-size:13px}
 .kpi b{font-size:24px;white-space:nowrap}
@@ -187,10 +188,11 @@ table.cl td.n{text-align:right;white-space:nowrap}
 .hgrid div{background:var(--ice);border-radius:10px;padding:8px 10px}.hgrid small{display:block;color:var(--mut);font-size:12px}.hgrid span{font-weight:700}
 .hbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 6px}.hleg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.hleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 </style>
-<script src="/theme.js"></script>
-<script src="/bgimg.js"></script>
-<script src="/swr.js"></script>
-<script src="/nbadge.js"></script>
+<script src="/theme.js?v=20261210r7"></script>
+<script src="/bgimg.js?v=20261210r7"></script>
+<script src="/swr.js?v=20261210r7"></script>
+<script src="/nbadge.js?v=20261210r7"></script>
+<script src="/errit.js?v=20261210r7"></script>
 </head>
 <body>
 <div class="app">
@@ -218,6 +220,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
       <p class="src" id="oSrc" style="margin-top:10px">Fonti di esempio: Oura (sonno, HRV), Whoop (strain), Apple Watch (passi), bilancia Withings (peso).</p>
     </div>
   </div>
+  <div class="grid" style="margin-top:14px"><div class="c s12" data-sec="salute" data-sec-l="Dati salute"><h2>Dati salute</h2><div id="hsBody"><p class="note">Carico i dati dai dispositivi…</p></div></div></div>
   <div class="grid" data-sec="grid" data-sec-l="Da fare e nota del coach" data-lay="oggiG" data-lay-l="Riquadri">
     <div class="c s7" data-sec="todo" data-sec-l="Da fare oggi"><h2>Da fare oggi</h2><div id="todo"></div></div>
     <div class="c ice s5" data-sec="nota" data-sec-l="Nota del coach"><h2>Nota del coach</h2>
@@ -312,7 +315,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <section class="view" id="v-dispositivi">
   <span class="demo" id="dDemo">Controllo i collegamenti…</span>
   <h1>Dispositivi collegati</h1>
-  <p class="sub">Wearable e bilance scrivono nel tuo profilo: Oggi, Progressi e avatar si aggiornano da soli.</p>
+  <p class="sub">Wearable e bilance scrivono nel tuo profilo: Dashboard, Progressi e avatar si aggiornano da soli.</p>
   <div class="grid" id="devs"></div>
 </section>
 
@@ -363,71 +366,97 @@ table.cl td.n{text-align:right;white-space:nowrap}
 </div>
 <nav class="tabs" id="tabs"></nav>
 <div id="toast" role="status" hidden></div>
-<script src="/errit.js"></script>
 
-<script src="/vendor/three.min.js"></script>
-<script src="/vendor/GLTFLoader.js"></script>
-<script src="/wav.js"></script>
-<script src="/search.js"></script>
-<script src="/look.js"></script>
-<script src="/elcolor.js"></script>
-<script src="/findall.js"></script>
-<script src="/prog.js"></script>
-<script src="/hypno.js"></script>
-<script src="/app.js"></script>
-<script src="/supabase.js"></script>
-<script src="/account.js"></script>
-<script src="/update.js"></script>
-<script src="/exlib.js"></script>
-<script src="/train.js"></script>
-<script src="/cycles.js"></script>
-<script src="/chat.js?v=6"></script>
-<script src="/supp.js"></script>
-<script src="/coachvoice.js"></script>
-<script src="/coachgen.js"></script>
-<script src="/byok.js"></script>
-<script src="/forms2.js"></script>
-<script src="/extra.js"></script>
-<script src="/navpos.js"></script>
-<script src="/mapviews.js"></script>
-<script src="/mapsync.js"></script>
-<script src="/mapnew.js"></script>
-<script src="/mapzoom.js"></script>
-<script src="/community.js"></script>
-<script src="/diary.js"></script>
-<script src="/stats.js"></script>
-<script src="/morning.js"></script>
-<script src="/push.js"></script>
-<script src="/archivio.js"></script>
-<script src="/home.js"></script>
-<script src="/coachapp.js"></script>
-<script src="/invites.js"></script>
-<script src="/wtpl.js"></script>
-<script src="/signals.js"></script>
-<script src="/coachpro.js"></script>
-<script src="/notif.js"></script>
-<script src="/flows.js"></script>
-<script src="/gcal.js"></script>
-<script src="/plans.js"></script>
-<script src="/clientpro.js"></script>
-<script src="/combo.js"></script>
-<script src="/layout.js"></script>
-<script src="/back.js"></script>
-<script src="/feedback.js"></script>
-<script src="/native.js"></script>
-<script src="/calsync.js"></script>
-<script src="/calview.js"></script>
-<script src="/shop.js"></script>
-<script src="/share.js"></script>
-<script src="/privacy.js"></script>
-<script src="/vetrina.js"></script>
-<script src="/vetauto.js"></script>
-<script src="/business.js?v=6"></script>
-<script src="/clienti.js"></script>
-<script src="/orgchart.js"></script>
-<script src="/icons.js"></script>
-<script src="/assist.js"></script>
-<script src="/circcore.js"></script>
-<script src="/circ.js"></script>
+<script src="/vendor/three.1.js?v=20261210r7"></script>
+<script src="/vendor/three.2.js?v=20261210r7"></script>
+<script src="/vendor/three.3.js?v=20261210r7"></script>
+<script src="/vendor/three.4.js?v=20261210r7"></script>
+<script src="/vendor/three.5.js?v=20261210r7"></script>
+<script src="/vendor/three.6.js?v=20261210r7"></script>
+<script src="/vendor/three.7.js?v=20261210r7"></script>
+<script src="/vendor/three.8.js?v=20261210r7"></script>
+<script src="/vendor/three.9.js?v=20261210r7"></script>
+<script src="/vendor/three.10.js?v=20261210r7"></script>
+<script src="/vendor/three.11.js?v=20261210r7"></script>
+<script src="/vendor/three.12.js?v=20261210r7"></script>
+<script src="/vendor/three.13.js?v=20261210r7"></script>
+<script src="/vendor/three.14.js?v=20261210r7"></script>
+<script src="/vendor/three.min.js?v=20261210r7"></script>
+<script src="/vendor/GLTFLoader.js?v=20261210r7"></script>
+<script src="/wav.js?v=20261210r7"></script>
+<script src="/search.js?v=20261210r7"></script>
+<script src="/look.js?v=20261210r7"></script>
+<script src="/elcolor.js?v=20261210r7"></script>
+<script src="/findall.js?v=20261210r7"></script>
+<script src="/prog.js?v=20261210r7"></script>
+<script src="/hypno.js?v=20261210r7"></script>
+<script src="/app.js?v=20261210r7"></script>
+<script src="/devices.js?v=20261210r7"></script>
+<script>/* Watchdog Dispositivi: se devices.js non si è avviato (asset mancante/errore), mostra comunque schede e ricarica guidata invece di restare su "Controllo i collegamenti…". */
+setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getElementById('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';var h=document.getElementById('devs');if(h&&!h.innerHTML)h.innerHTML='<p class="note" style="grid-column:1/-1">La sezione Dispositivi non si è caricata. <button class="btn" type="button" onclick="location.reload()">Ricarica</button></p>';}catch(e){}},5000);</script>
+<script src="/supabase.1.js?v=20261210r7"></script>
+<script src="/supabase.2.js?v=20261210r7"></script>
+<script src="/supabase.3.js?v=20261210r7"></script>
+<script src="/supabase.4.js?v=20261210r7"></script>
+<script src="/supabase.5.js?v=20261210r7"></script>
+<script src="/supabase.js?v=20261210r7"></script>
+<script src="/account.js?v=20261210r7"></script>
+<script src="/update.js?v=20261210r7"></script>
+<script src="/exlib.js?v=20261210r7"></script>
+<script src="/train.js?v=20261210r7"></script>
+<script src="/cycles.js?v=20261210r7"></script>
+<script src="/chat.js?v=20261210r7"></script>
+<script src="/supp.js?v=20261210r7"></script>
+<script src="/coachvoice.js?v=20261210r7"></script>
+<script src="/coachgen.js?v=20261210r7"></script>
+<script src="/byok.js?v=20261210r7"></script>
+<script src="/forms2.js?v=20261210r7"></script>
+<script src="/extra.js?v=20261210r7"></script>
+<script src="/navpos.js?v=20261210r7"></script>
+<script src="/mapviews.js?v=20261210r7"></script>
+<script src="/mapsync.js?v=20261210r7"></script>
+<script src="/mapnew.js?v=20261210r7"></script>
+<script src="/mapzoom.js?v=20261210r7"></script>
+<script src="/community.js?v=20261210r7"></script>
+<script src="/diary.js?v=20261210r7"></script>
+<script src="/stats.js?v=20261210r7"></script>
+<script src="/morning.js?v=20261210r7"></script>
+<script src="/push.js?v=20261210r7"></script>
+<script src="/archivio.js?v=20261210r7"></script>
+<script src="/home.js?v=20261210r7"></script>
+<script src="/coachapp.js?v=20261210r7"></script>
+<script src="/preview.js?v=20261210r7"></script>
+<script src="/invites.js?v=20261210r7"></script>
+<script src="/wtpl.js?v=20261210r7"></script>
+<script src="/signals.js?v=20261210r7"></script>
+<script src="/coachpro.js?v=20261210r7"></script>
+<script src="/notif.js?v=20261210r7"></script>
+<script src="/flows.js?v=20261210r7"></script>
+<script src="/gcal.js?v=20261210r7"></script>
+<script src="/plans.1.js?v=20261210r7"></script>
+<script src="/plans.2.js?v=20261210r7"></script>
+<script src="/plans.3.js?v=20261210r7"></script>
+<script src="/plans.4.js?v=20261210r7"></script>
+<script src="/plans.js?v=20261210r7"></script>
+<script src="/clientpro.js?v=20261210r7"></script>
+<script src="/combo.js?v=20261210r7"></script>
+<script src="/layout.js?v=20261210r7"></script>
+<script src="/back.js?v=20261210r7"></script>
+<script src="/feedback.js?v=20261210r7"></script>
+<script src="/native.js?v=20261210r7"></script>
+<script src="/calsync.js?v=20261210r7"></script>
+<script src="/calview.js?v=20261210r7"></script>
+<script src="/shop.js?v=20261210r7"></script>
+<script src="/share.js?v=20261210r7"></script>
+<script src="/privacy.js?v=20261210r7"></script>
+<script src="/vetrina.js?v=20261210r7"></script>
+<script src="/vetauto.js?v=20261210r7"></script>
+<script src="/business.js?v=20261210r7"></script>
+<script src="/clienti.js?v=20261210r7"></script>
+<script src="/orgchart.js?v=20261210r7"></script>
+<script src="/icons.js?v=20261210r7"></script>
+<script src="/assist.js?v=20261210r7"></script>
+<script src="/circcore.js?v=20261210r7"></script>
+<script src="/circ.js?v=20261210r7"></script>
 </body>
 </html>
