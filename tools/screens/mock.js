@@ -17,7 +17,7 @@ function fx(role) {
   return {
     profiles: role === 'pro' ? [pro, ...clients] : [Object.assign({}, clients[0], { id: CL(0) }), pro],
     forms, form_assign: [{ id: 1, form_id: 1, client_id: CL(0), pro_id: PRO, status: 'done', created_at: day(5), done_at: day(3), answers: {} }, { id: 2, form_id: 2, client_id: CL(1), pro_id: PRO, status: 'sent', created_at: day(2) }],
-    meal_plans: names.map((_, i) => mealPlan(CL(i))), workouts: names.slice(0, 5).map((_, i) => workout(CL(i), i)),
+    meal_plans: names.map((_, i) => i === 0 && process.env.PLAN ? Object.assign(mealPlan(CL(0)), { plan: JSON.parse(require('fs').readFileSync(process.env.PLAN, 'utf8')), updated_at: new Date().toISOString() }) : mealPlan(CL(i))), workouts: names.slice(0, 5).map((_, i) => workout(CL(i), i)),
     messages: names.map((n, i) => ({ id: i + 1, client_id: CL(i), pro_id: PRO, sender: CL(i), body: 'Ciao coach, ho una domanda sul piano di questa settimana, posso spostare il pasto libero?', created_at: day(i / 3) })),
     supp_plans: [{ id: 1, client_id: CL(0), pro_id: PRO, title: 'Integrazione Giornaliera Base + Vit. D + Supporto Vascolare + Supporto per il sonno', active: true, created_at: day(15), items: [{ name: 'Vitamina D3', dose: '2000 UI', timing: 'Colazione' }, { name: 'Magnesio bisglicinato', dose: '300 mg', timing: 'Sera' }] }],
     exercises: [{ id: 1, name: 'Panca piana con bilanciere', cat: 'Petto' }, { id: 2, name: 'Squat', cat: 'Gambe' }],
