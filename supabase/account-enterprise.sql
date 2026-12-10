@@ -132,7 +132,7 @@ begin
   select * into me from public.profiles where id = auth.uid();
   if not found then return null; end if;
   pid := case when me.role = 'pro' then me.id else me.pro_id end;
-  isown := coalesce(me.is_owner, false); -- SOLO il proprietario in persona: mai ereditato dal coach (blindatura Area Owner 2026-12-10)
+  isown := coalesce(me.is_owner, false) or coalesce((select is_owner from public.profiles where id = pid), false);
   eff := case when me.role = 'client' then public.client_effective(me.id) else null end;
   if pid is null then return jsonb_build_object('role', me.role, 'owner', isown, 'modules', to_jsonb(array['training','nutrition']),
     'mode', eff->>'mode', 'cplan', eff->>'plan', 'cai', coalesce((eff->>'ai')::boolean, false), 'coach', null, 'csub', eff->'sub',
@@ -383,8 +383,12 @@ begin
     from public.pro_subs s join public.profiles pp on pp.id = s.pro_id
     where s.status = 'active' and (s.current_end is null or s.current_end > now()) and coalesce(pp.account_type, 'singolo') = 'enterprise';
   smrr := pmrr - emrr;
+  -- MRR clienti: solo autonomi paganti (esclusi i clienti con coach attivo: accesso incluso)
   select coalesce(sum(case when cs.period = 'anno' then public.client_price(cs.plan, 'anno') / 12.0 else public.client_price(cs.plan, 'mese') end), 0) into cmrr
-    from public.client_app_subs cs where cs.status = 'active' and (cs.current_end is null or cs.current_end > now());
+    from public.client_app_subs cs
+    join public.profiles cp on cp.id = cs.client_id
+    where cs.status = 'active' and (cs.current_end is null or cs.current_end > now())
+      and not (cp.pro_id is not null and exists (select 1 from public.coach_links l where l.client_id = cs.client_id and l.status = 'active'));
   return jsonb_build_object(
     'days', d, 'at', now(),
     'mrr', pmrr + cmrr, 'mrr_pros', pmrr, 'mrr_clients', cmrr,
@@ -404,10 +408,17 @@ begin
     'clients', jsonb_build_object(
       'with_coach', (select count(*) from public.profiles where role = 'client' and pro_id is not null),
       'solo', (select count(*) from public.profiles where role = 'client' and pro_id is null),
+      'coach_included', (select count(*) from public.client_app_subs cs join public.profiles cp on cp.id = cs.client_id
+        where cs.status = 'active' and (cs.current_end is null or cs.current_end > now())
+          and cp.pro_id is not null and exists (select 1 from public.coach_links l where l.client_id = cs.client_id and l.status = 'active')),
       'by_plan', (select coalesce(jsonb_agg(x order by x->>'plan'), '[]') from (
         select jsonb_build_object('plan', cs.plan, 'n', count(*), 'trial', count(*) filter (where cs.status = 'trial'),
           'mrr', coalesce(sum(case when cs.status = 'active' then (case when cs.period = 'anno' then public.client_price(cs.plan, 'anno') / 12.0 else public.client_price(cs.plan, 'mese') end) else 0 end), 0)) x
-        from public.client_app_subs cs where cs.status in ('trial', 'active') and (cs.current_end is null or cs.current_end > now()) group by cs.plan) q3),
+        from public.client_app_subs cs
+        join public.profiles cp on cp.id = cs.client_id
+        where cs.status in ('trial', 'active') and (cs.current_end is null or cs.current_end > now())
+          and not (cp.pro_id is not null and exists (select 1 from public.coach_links l where l.client_id = cs.client_id and l.status = 'active'))
+        group by cs.plan) q3),
       'pending', (select count(*) from public.client_app_subs where status = 'pending'),
       'grace', (select count(*) from public.client_app_subs where grace_until > now() and status not in ('trial', 'active'))),
     'revenue', (select coalesce(sum(amount_cents), 0) / 100.0 from public.payments where status = 'paid' and paid_at >= t0),
@@ -421,8 +432,13 @@ begin
         'currency', pay.currency, 'status', pay.status, 'source', pay.source, 'paid_at', pay.paid_at, 'note', pay.note) x
       from public.payments pay order by pay.paid_at desc limit 20) q2),
     'client_packages', jsonb_build_object(
-      'active', (select count(*) from public.client_subs where status = 'active'),
-      'monthly_equiv', (select coalesce(sum(price * case period when 'mese' then 1 when 'trimestre' then 1.0/3 when 'semestre' then 1.0/6 when 'anno' then 1.0/12 else 0 end), 0) from public.client_subs where status = 'active' and price is not null)));
+      'active', (select count(*) from public.client_subs where lower(btrim(status)) = 'active'),
+      'monthly_equiv', (select coalesce(sum(price * case lower(btrim(period)) when 'mese' then 1 when 'trimestre' then 1.0/3 when 'semestre' then 1.0/6 when 'anno' then 1.0/12 else 0 end), 0)
+                        from public.client_subs where lower(btrim(status)) = 'active' and price is not null),
+      'one_time_n', (select count(*) from public.client_subs where lower(btrim(status)) = 'active' and lower(btrim(period)) = 'una tantum'),
+      'one_time_total', (select coalesce(sum(price), 0) from public.client_subs where lower(btrim(status)) = 'active' and lower(btrim(period)) = 'una tantum' and price is not null),
+      'pending', (select count(*) from public.client_subs where lower(btrim(status)) = 'pending'),
+      'paused', (select count(*) from public.client_subs where lower(btrim(status)) = 'paused')));
 end $$;
 revoke execute on function public.owner_billing(int) from public, anon;
 grant execute on function public.owner_billing(int) to authenticated;
