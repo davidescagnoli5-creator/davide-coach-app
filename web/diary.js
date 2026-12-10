@@ -37,7 +37,7 @@
     CF = cfLocal().map(x => Object.assign(x, { mine: true, local: true })); return CF;
   }
   async function saveCF(x) {
-    const d = dc(), base = { kind: x.kind, name: x.name, brand: x.brand || null, kcal: R1(x.kcal), p: R1(x.p), c: R1(x.c), f: R1(x.f), micro: x.micro || {}, serving: x.serving || null, ingredients: x.ingredients || null, note: x.note || null };
+    const d = dc(), base = { kind: x.kind, name: String(x.name || '').trim().slice(0, 120), brand: x.brand || '', kcal: R1(x.kcal), p: R1(x.p), c: R1(x.c), f: R1(x.f), micro: x.micro || {}, serving: x.serving || null, ingredients: x.ingredients ?? [], note: x.note || '' };
     const media = { img: x.img || null, video: x.video || null, src_url: x.src_url || null, src: x.src || null };
     if (d.me && d.sb && !cfErr) {
       const run = row => x.id && !x.local ? d.sb.from('custom_foods').update(row).eq('id', x.id).select('*').single() : d.sb.from('custom_foods').insert(Object.assign({ owner: d.me.id }, row)).select('*').single();
@@ -457,7 +457,7 @@
       }
       g('#ffBk').onclick = back;
       if (g('#ffDel')) g('#ffDel').onclick = async () => { if (!confirm('Eliminare "' + x.name + '"?')) return; await delCF(x); toast('Eliminato'); back(); };
-      g('#ffOk').onclick = async () => { keep(); if (!x.name.trim()) { toast('Dai un nome alla ' + (rec ? 'ricetta' : 'voce')); return g('#ffN').focus(); } const v = id => { const e = g(id); return e && e.value !== '' ? +e.value : null; };
+      g('#ffOk').onclick = async () => { keep(); if (!x.name.trim()) { toast('Dai un nome alla ' + (rec ? 'ricetta' : 'voce')); return g('#ffN').focus(); } if (x.name.trim().length > 120) { toast('Nome troppo lungo: massimo 120 caratteri'); return g('#ffN').focus(); } const v = id => { const e = g(id); return e && e.value !== '' ? +e.value : null; };
         if (rec) { if (x.pending.length) { toast('Completa gli ingredienti importati (collegali a un alimento o toglili) prima di salvare'); const p = g('#ffPend'); if (p) p.scrollIntoView({ block: 'center' }); return; }
           const T = tot(), W = x.cooked || T.g;
           if (!x.ingredients.some(i => +i.g > 0) || !W) { toast('Aggiungi almeno un ingrediente con i grammi: senza ingredienti la ricetta non si salva'); const q2 = g('#ffQ'); if (q2) { q2.focus(); q2.scrollIntoView({ block: 'center' }); } return; }
@@ -494,7 +494,7 @@
       const x0 = { kind: 'recipe', name: r.title || '', img: r.cover || '', video: r.video || url, src_url: url, src: r.platform || 'link', note: r.prep || '', ingredients: [], pending: (r.ingredients || []).map(i => ({ text: i.text })), micro: {} };
       if (r.blocked) { M.innerHTML = `<p class="note" style="color:var(--tx-err,#c62828)">${esc(r.error || 'La piattaforma blocca la lettura automatica.')}</p><p class="note">Apro la scheda con il link sorgente salvato: carica tu la copertina e inserisci gli ingredienti${cap ? '' : ', oppure incolla la descrizione qui sopra e riprova'}.</p><button type="button" class="btn" id="imOpen" style="width:100%">Apri la scheda da completare</button>`;
         g('#imOpen').onclick = () => foodForm(o, x0, back); return; }
-      toast(x0.pending.length ? 'Scheda precompilata: completa gli ingredienti importati' : 'Presi titolo e copertina: aggiungi tu gli ingredienti');
+      toast(x0.pending.length ? 'Scheda precompilata: completa gli ingredienti importati' : (cap || r.caption) ? 'Titolo e copertina presi, ma nella descrizione non ho riconosciuto ingredienti: aggiungili a mano (servono per salvare)' : 'Presi titolo e copertina: aggiungi tu gli ingredienti');
       foodForm(o, x0, back); };
   }
 

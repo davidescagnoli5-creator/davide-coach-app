@@ -99,7 +99,8 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
       document.getElementById('rec').hidden = false;
     }).catch(() => {});
   }
-  rpc('showcase_get', { p_slug: slug }).then(V => {
+  const PV = new URLSearchParams(location.search).has('pv'); // anteprima dall'editor vetrina: i dati arrivano dal pannello, anche non salvati
+  function render(V, preview) {
     if (!V) { app.innerHTML = '<div class="st"><div><h1>Pagina non trovata</h1><p>Il link potrebbe essere sbagliato o la vetrina non è più pubblicata.</p></div></div>'; return; }
     const D = V.data || {}, name = V.name || '', color = /^#[0-9a-f]{6}$/i.test(D.color || '') ? D.color : '#0b5cff';
     document.documentElement.style.setProperty('--c', color); document.querySelector('meta[name=theme-color]').content = color;
@@ -123,10 +124,15 @@ footer{padding:30px 0 50px;color:var(--mut);font-size:14px;text-align:center}
       <div class="bar"><a class="b p" href="${esc(primary)}">${esc(D.cta || 'Inizia il percorso')}</a></div>`;
     autoResults(); googleWhenVisible();
     const f = document.getElementById('lf');
-    if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Invio…';
+    if (f && preview) f.onsubmit = e => { e.preventDefault(); f.outerHTML = '<div class="ok">Anteprima: nella pagina pubblica questo modulo invia la richiesta al coach.</div>'; };
+    else if (f) f.onsubmit = async e => { e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Invio…';
       const ok = await rpc('showcase_lead', { p_slug: slug, p_name: f.n.value, p_contact: f.c.value, p_msg: f.m.value }).catch(() => null);
       if (ok) f.outerHTML = `<div class="ok">Richiesta inviata. ${esc(name || 'Il coach')} ti ricontatta a breve.</div>`; else { b.disabled = false; b.textContent = 'Richiedi informazioni'; alert('Invio non riuscito: controlla nome e contatto e riprova.'); } };
-  }).catch(() => { app.innerHTML = '<div class="st"><p>Pagina non raggiungibile. Riprova tra poco.</p></div>'; });
+  }
+  if (PV) { app.innerHTML = '<div class="st"><p>Anteprima…</p></div>';
+    addEventListener('message', e => { if (e.origin !== location.origin) return; const d = e.data; if (d && d.type === 'vt-preview') render({ data: d.data || {}, name: d.name || '', code: d.code || '' }, true); });
+    try { parent.postMessage({ type: 'vt-preview-ready' }, location.origin); } catch (e) {}
+  } else rpc('showcase_get', { p_slug: slug }).then(V => render(V, false)).catch(() => { app.innerHTML = '<div class="st"><p>Pagina non raggiungibile. Riprova tra poco.</p></div>'; });
 })();
 </script>
 </body>

@@ -1,8 +1,6 @@
 /* Automazioni costruibili dal coach, con vista a mappa (step 18: supabase/flows.sql + Edge Function "flows").
    Un flusso = innesco + passi in colonna (attesa, messaggio, questionario, azione per il coach, nota, tipologia,
-   condizione con rami Sì/No). Il passo Messaggio può essere di testo o vocale (mode:'voice', audio su storage
-   voice/flows/<pro_id>/…, text = trascrizione facoltativa; step 29: supabase/flows-voice.sql).
-   Si apre dentro Automazioni (coachpro.js chiama FLOWS.draw); gli esempi fissi restano. */
+   condizione con rami Sì/No). Si apre dentro Automazioni (coachpro.js chiama FLOWS.draw); gli esempi fissi restano. */
 (() => {
   const $ = id => document.getElementById(id);
   const dc = () => window.DC || {};
@@ -57,9 +55,6 @@
     voice: () => ({ t: 'voice', audio: '', mime: '', dur: 0 }),
     ai: () => ({ t: 'ai', prompt: 'Scrivi a {nome} due righe sui suoi allenamenti di questa settimana e chiedigli come si sente.', fallback: 'Ciao {nome}, come sta andando questa settimana?', mode: 'send' })
   };
-  const msgMode = n => (n && n.mode === 'voice' ? 'voice' : 'text'); // mode assente = testo (flussi esistenti)
-  const voiceExt = mime => /mp4|aac|m4a/.test(mime || '') ? 'm4a' : /ogg/.test(mime || '') ? 'ogg' : /mpeg|mp3/.test(mime || '') ? 'mp3' : /wav/.test(mime || '') ? 'wav' : 'webm';
-  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   const firstForm = () => (DD().forms[0] || {}).id || '';
   const EX = [
     ['Accoglienza nuovo cliente', 'Benvenuto, anamnesi, promemoria se non la compila, e un\'azione per te.', () => ({ type: 'new_client' }), () => [
@@ -81,6 +76,7 @@
 
   document.head.insertAdjacentHTML('beforeend', `<style>
 #flBox .flC{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg)}
+.flPn .chip.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 #flBox .flC .g{flex:1;min-width:180px;display:grid;gap:2px}#flBox .flC small{color:var(--mut)}
 .flOn{display:inline-block;width:8px;height:8px;border-radius:50%;background:#9aa3ad;margin-right:6px}.flOn.on{background:#22a06b}
 .flEd{position:fixed;inset:0;z-index:70;background:var(--bg);display:grid;grid-template-rows:auto auto minmax(0,1fr)}
@@ -158,7 +154,7 @@
 
   function nodeTxt(n) {
     const D = DD();
-    if (n.t === 'msg') { if (msgMode(n) === 'voice') return n.audio ? `🎙️ Vocale · ${Math.round(+n.dur || 0)}s` + (String(n.text || '').trim() ? '\n' + n.text : '') : '🎙️ Registra il vocale'; return n.text || '(vuoto)'; }
+    if (n.t === 'msg') return n.mode === 'voice' ? (n.audio ? `🎙️ Vocale di ${Math.round(+n.dur || 0)} s` + (String(n.text || '').trim() ? ' · ' + n.text : '') : '🎙️ Registra il vocale') : (n.text || '(vuoto)');
     if (n.t === 'wait') return ([n.days ? n.days + (n.days == 1 ? ' giorno' : ' giorni') : '', n.hours ? n.hours + (n.hours == 1 ? ' ora' : ' ore') : ''].filter(Boolean).join(' e ') || (n.at ? '' : 'subito')) + (n.at ? (n.days || n.hours ? ', poi ' : '') + 'alle ' + n.at : '');
     if (n.t === 'voice') return n.audio ? `Vocale di ${Math.round(+n.dur || 0)} s` : 'Registra il vocale';
     if (n.t === 'ai') return (n.mode === 'task' ? 'Bozza per te: ' : '') + (n.prompt || '(scrivi le istruzioni)');
@@ -202,12 +198,12 @@
     if (!ed.sel) return '';
     const n = nodeOf(f.steps, ed.sel); if (!n) return '';
     let fl = '';
-    if (n.t === 'msg') { const mv = msgMode(n) === 'voice';
-      fl = `<div class="cpRow" style="margin:0"><button class="chip" data-x="mmode:text" ${mv ? '' : 'disabled'}>💬 Testo</button><button class="chip" data-x="mmode:voice" ${mv ? 'disabled' : ''}>🎙️ Vocale</button></div>` + (mv
+    if (n.t === 'msg') { const vm = n.mode === 'voice';
+      fl = `<div class="cpRow" style="margin:0" role="group" aria-label="Tipo di messaggio"><button class="chip ${vm ? '' : 'on'}" data-x="mtext" aria-pressed="${!vm}">💬 Testo</button><button class="chip ${vm ? 'on' : ''}" data-x="mvoice" aria-pressed="${vm}">🎙️ Vocale</button></div>` + (vm
         ? `<p class="note" style="margin:0">Registra la tua voce (massimo 90 secondi) o carica un file audio: ogni cliente che arriva qui riceve il vocale in chat.</p>
-      <div class="cpRow" style="margin:0"><button class="chip" data-x="mvrec">${REC ? '■ Ferma e salva' : '● ' + (n.audio ? 'Registra di nuovo' : 'Registra')}</button><label class="chip" style="cursor:pointer">${n.audio ? 'Sostituisci con un file' : 'Carica audio'}<input type="file" accept="audio/*" data-mvf hidden></label>${n.audio ? '<button class="chip" data-x="mvrm">Rimuovi vocale</button>' : ''}</div>
-      ${n.audio ? `<audio class="flMvAu" controls preload="none" data-path="${esc(n.audio)}" style="width:100%"></audio><p class="note" style="margin:0">Vocale di ${Math.round(+n.dur || 0)} s salvato.</p>` : '<p class="note" style="margin:0">Nessun vocale ancora: registra o carica un audio, altrimenti il flusso non si attiva.</p>'}<span class="note flVst" style="margin:0"></span>
-      <label>Testo di accompagnamento (facoltativo, mostrato come trascrizione)<textarea data-nf="text">${esc(n.text)}</textarea></label><p class="note" style="margin:0">{nome} diventa il nome del cliente.</p>`
+      <div class="cpRow" style="margin:0"><button class="chip" data-x="mvrec">${REC ? '■ Ferma e salva' : '● ' + (n.audio ? 'Registra di nuovo' : 'Registra')}</button><label class="chip" style="cursor:pointer">Carica file<input type="file" accept="audio/*" data-mvf hidden></label>${n.audio ? '<button class="chip" data-x="mvrm">Elimina vocale</button>' : ''}</div>
+      ${n.audio ? '<audio controls preload="none" data-mvau style="width:100%"></audio>' : ''}<span class="note flVst" style="margin:0"></span>
+      <label>Testo di accompagnamento (facoltativo)<textarea data-nf="text" placeholder="es. Ciao {nome}, ascolta questo vocale">${esc(n.text)}</textarea></label><p class="note" style="margin:0">Compare sotto il vocale in chat. {nome} diventa il nome del cliente.</p>`
         : `<label>Testo del messaggio<textarea data-nf="text">${esc(n.text)}</textarea></label><p class="note" style="margin:0">{nome} diventa il nome del cliente.</p>`); }
     if (n.t === 'wait') fl = `<div class="cpF" style="margin:0"><label>Giorni<input type="number" min="0" max="365" data-nf="days" value="${+n.days || 0}"></label><label>Ore<input type="number" min="0" max="23" data-nf="hours" value="${+n.hours || 0}"></label></div><label>All'ora (facoltativo)<input type="time" data-nf="at" value="${esc(n.at || '')}"></label><p class="note" style="margin:0">Con l'ora, dopo l'attesa parte alla prima occorrenza di quell'ora (ora italiana). Il motore controlla ogni 10 minuti: può partire qualche minuto dopo.</p>`;
     if (n.t === 'voice') fl = `<p class="note" style="margin:0">Registra la tua voce (massimo 90 secondi) o carica un file audio: ogni cliente che arriva qui riceve il vocale in chat.</p>
@@ -239,13 +235,10 @@
     o.querySelector('.flIn').innerHTML = `<div class="flL"><div class="flN trig ${ed.sel === 'trig' ? 'sel' : ''}" data-nd='"trig"' tabindex="0" role="button"><b>⚡ ${esc((TRIG[f.trigger.type] || TRIG.manual)[0])}</b><p>${esc(trigTxt(f.trigger))}</p></div>${listHtml(f.steps, [])}<div class="flK"></div><div class="flN end">Fine</div></div>`;
     applyZ();
   }
-  async function fillMsgAudio() { // anteprima del vocale del passo Messaggio: URL firmato dal bucket voice
-    const a = ed && ed.el.querySelector('.flMvAu[data-path]'); if (!a || a.src) return; const { sb } = dc(); if (!sb) return;
-    const { data } = await sb.storage.from('voice').createSignedUrl(a.dataset.path, 60 * 60 * 6); if (data && data.signedUrl && a.isConnected) a.src = data.signedUrl;
-  }
   function paint() {
     const o = ed.el, f = ed.f; paintCanvas();
-    o.querySelector('.flPh').innerHTML = panelHtml(); fillMsgAudio();
+    o.querySelector('.flPh').innerHTML = panelHtml();
+    const mva = o.querySelector('[data-mvau]'); if (mva && ed.sel && ed.sel !== 'trig') { const mn = nodeOf(f.steps, ed.sel); if (mn && mn.audio) dc().sb.storage.from('voice').createSignedUrl(mn.audio, 3600).then(r => { if (r.data && r.data.signedUrl && mva.isConnected) mva.src = r.data.signedUrl; }).catch(() => {}); }
     o.querySelector('[data-x=act]').textContent = f.active ? 'Attivo · Metti in pausa' : 'Spento · Attiva';
     o.querySelector('[data-x=act]').className = f.active ? 'btn' : 'btn ghost';
     o.querySelector('.flDirty').textContent = ed.dirty ? 'Modifiche non salvate' : (f.id ? 'Salvato' : 'Nuovo');
@@ -271,8 +264,8 @@
     o.addEventListener('input', e => {
       const t = e.target;
       if (t.dataset.f === 'name') { ed.f.name = t.value; set(); return; }
+      if (t.dataset.mvf != null) { const fl = t.files && t.files[0]; if (!fl) return; if (fl.size > 10485760) return toast('File troppo grande: massimo 10 MB'); const n = nodeOf(ed.f.steps, ed.sel); const a = new Audio(URL.createObjectURL(fl)); a.onloadedmetadata = async () => { await mvUpload(n, fl, fl.type || 'audio/mpeg', Math.round(a.duration || 0), set); }; a.onerror = async () => { await mvUpload(n, fl, fl.type || 'audio/mpeg', 0, set); }; return; }
       if (t.dataset.vf != null) { const fl = t.files && t.files[0]; if (!fl) return; if (fl.size > 1100000) return toast('File troppo grande: massimo 1 MB (circa 90 secondi)'); const n = nodeOf(ed.f.steps, ed.sel); const rd = new FileReader(); rd.onload = () => { n.audio = String(rd.result).split(',')[1]; n.mime = fl.type || 'audio/mpeg'; const a = new Audio(rd.result); a.onloadedmetadata = () => { n.dur = Math.round(a.duration || 0); repaintCanvas(); }; set(); paint(); }; rd.readAsDataURL(fl); return; }
-      if (t.dataset.mvf != null) { const fl = t.files && t.files[0]; if (!fl) return; const n = nodeOf(ed.f.steps, ed.sel); const a = new Audio(URL.createObjectURL(fl)); a.onloadedmetadata = () => uploadMsgAudio(n, fl, fl.type || 'audio/mpeg', Math.round(a.duration || 0), set); a.onerror = () => uploadMsgAudio(n, fl, fl.type || 'audio/mpeg', 0, set); return; }
       if (t.dataset.nf != null) { const n = nodeOf(ed.f.steps, ed.sel); const k = t.dataset.nf; n[k] = t.type === 'number' ? (t.value === '' ? '' : +t.value) : (k === 'form_id' ? +t.value : t.value); set(); repaintCanvas(); }
       if (t.dataset.tf != null) { const k = t.dataset.tf; if (k === 'type') ed.f.trigger = { type: t.value, days: TRIG[t.value][2] || undefined }; else ed.f.trigger[k] = t.value === '' ? undefined : +t.value; set(); if (k === 'type') paint(); else repaintCanvas(); }
       if (t.dataset.cf != null) { const n = nodeOf(ed.f.steps, ed.sel); const k = t.dataset.cf; if (k === 'type') n.cond = { type: t.value, days: n.cond.days || 7 }; else n.cond[k] = t.type === 'number' || k === 'form_id' ? (t.value === '' ? undefined : +t.value) : t.value; set(); if (k === 'type') paint(); else repaintCanvas(); }
@@ -301,10 +294,10 @@
         catch (er) { toast('Non salvato: ' + (er.message || er)); } x.disabled = false;
       }
       if (k === 'runs') showRuns();
-      if (k === 'vrec') recVoice(nodeOf(ed.f.steps, ed.sel), set);
+      if (k === 'mtext' || k === 'mvoice') { const n = nodeOf(ed.f.steps, ed.sel); n.mode = k === 'mvoice' ? 'voice' : 'text'; set(); paint(); }
       if (k === 'mvrec') recMsgVoice(nodeOf(ed.f.steps, ed.sel), set);
-      if (k.startsWith('mmode:')) { const n = nodeOf(ed.f.steps, ed.sel); n.mode = k.slice(6); set(); paint(); }
-      if (k === 'mvrm') { const n = nodeOf(ed.f.steps, ed.sel); const old = n.audio; n.audio = ''; n.dur = 0; n.mime = ''; set(); paint(); if (old) { const { sb } = dc(); if (sb) sb.storage.from('voice').remove([old]).then(() => {}, () => {}); } }
+      if (k === 'mvrm') { const n = nodeOf(ed.f.steps, ed.sel); if (n.audio) dc().sb.storage.from('voice').remove([n.audio]).catch(() => {}); n.audio = ''; n.dur = 0; n.mime = ''; set(); paint(); }
+      if (k === 'vrec') recVoice(nodeOf(ed.f.steps, ed.sel), set);
       if (k === 'back') { if (ed.dirty && !confirmLeave()) return; o.remove(); ed = null; }
     });
     o.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-nd]')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') { if (ed.sel || ed.add) { ed.sel = ed.add = null; paint(); } } });
@@ -335,28 +328,24 @@
       mr.start();
     } catch (e) { REC = null; toast('Microfono non disponibile: ' + (e.message || e)); }
   }
-  // vocale del passo Messaggio: l'audio va su storage (bucket voice, flows/<pro_id>/…), nel nodo resta solo il percorso
-  async function uploadMsgAudio(n, blob, mime, dur, set) {
-    const { sb, me } = dc(); if (!sb || !me) return toast('Sessione non pronta: riprova');
-    if (blob.size > 9e6) return toast('File troppo grande: massimo 9 MB');
-    const m = String(mime || 'audio/webm').split(';')[0]; const path = `flows/${me.id}/${uuid()}.${voiceExt(m)}`;
-    const st = () => ed && ed.el.querySelector('.flVst'); if (st()) st().textContent = 'Carico il vocale…';
+  async function mvUpload(n, blob, mime, dur, set) {
+    const { sb, me } = dc(); const m = String(mime || 'audio/webm').split(';')[0];
+    const ext = /mp4|m4a|aac/.test(m) ? 'm4a' : /ogg/.test(m) ? 'ogg' : /mpeg|mp3/.test(m) ? 'mp3' : /wav/.test(m) ? 'wav' : 'webm';
+    const path = `flows/${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const up = await sb.storage.from('voice').upload(path, blob, { contentType: m === 'audio/m4a' ? 'audio/mp4' : m, upsert: false });
-    if (up.error) { if (st()) st().textContent = ''; return toast('Vocale non caricato: ' + up.error.message); }
-    const old = n.audio; n.audio = path; n.mime = m; n.dur = Math.round(+dur || 0); set(); if (ed) paint(); toast('Vocale salvato nel passo: ricordati di salvare il flusso');
-    if (old && old !== path) sb.storage.from('voice').remove([old]).then(() => {}, () => {});
+    if (up.error) return toast('Vocale non caricato: ' + up.error.message);
+    if (n.audio) sb.storage.from('voice').remove([n.audio]).catch(() => {});
+    n.audio = path; n.mime = m; n.dur = Math.round(+dur || 0); set(); if (ed) paint(); toast('Vocale salvato nel passo: ricordati di salvare il flusso');
   }
   async function recMsgVoice(n, set) {
     if (REC) { REC.stop(); return; }
     if (!(navigator.mediaDevices && window.MediaRecorder)) return toast('Il microfono non è disponibile qui: carica un file audio');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-      const mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); const ch = []; const t0 = Date.now(); REC = mr; paint();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); const mr = new MediaRecorder(stream); const ch = []; const t0 = Date.now(); REC = mr; paint();
       const st = () => { const e = ed && ed.el.querySelector('.flVst'); if (e) e.textContent = REC ? 'Registro… ' + Math.round((Date.now() - t0) / 1000) + ' s' : ''; };
       const iv = setInterval(() => { st(); if (Date.now() - t0 > 90e3) mr.stop(); }, 300);
       mr.ondataavailable = e => e.data.size && ch.push(e.data);
-      mr.onstop = () => { clearInterval(iv); REC = null; stream.getTracks().forEach(x => x.stop()); const b = new Blob(ch, { type: mr.mimeType || type || 'audio/webm' }); uploadMsgAudio(n, b, b.type, Math.round((Date.now() - t0) / 1000), set); };
+      mr.onstop = () => { clearInterval(iv); REC = null; stream.getTracks().forEach(x => x.stop()); const b = new Blob(ch, { type: mr.mimeType || 'audio/webm' }); mvUpload(n, b, b.type, (Date.now() - t0) / 1000, set); };
       mr.start();
     } catch (e) { REC = null; toast('Microfono non disponibile: ' + (e.message || e)); }
   }
@@ -365,7 +354,7 @@
   function check(f) {
     if (!String(f.name || '').trim()) return 'Dai un nome al flusso';
     let bad = '';
-    const walk = L => L.forEach(n => { if (bad) return; if (n.t === 'msg' && msgMode(n) === 'voice' && !n.audio) bad = 'C\'è un messaggio vocale senza audio: registralo o carica un file'; if (n.t === 'msg' && msgMode(n) !== 'voice' && !String(n.text || '').trim()) bad = 'C\'è un messaggio vuoto'; if (n.t === 'form' && !n.form_id) bad = 'Scegli il questionario da inviare'; if (n.t === 'task' && !String(n.text || '').trim()) bad = 'C\'è un\'azione senza testo'; if (n.t === 'voice' && !n.audio) bad = 'C\'è un messaggio vocale da registrare'; if (n.t === 'ai' && !String(n.prompt || '').trim()) bad = 'Scrivi le istruzioni del messaggio AI'; if (n.t === 'if' && n.cond && n.cond.type === 'ai_decide' && !String(n.cond.question || '').trim()) bad = 'Scrivi la domanda per l\'AI nella condizione'; if (n.t === 'if' && n.cond && n.cond.type === 'msg_contains' && !String(n.cond.value || '').trim()) bad = 'Scrivi le parole da cercare nella condizione'; if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } });
+    const walk = L => L.forEach(n => { if (bad) return; if (n.t === 'msg' && n.mode === 'voice' && !n.audio) bad = 'C\'è un messaggio vocale da registrare'; if (n.t === 'msg' && n.mode !== 'voice' && !String(n.text || '').trim()) bad = 'C\'è un messaggio vuoto'; if (n.t === 'form' && !n.form_id) bad = 'Scegli il questionario da inviare'; if (n.t === 'task' && !String(n.text || '').trim()) bad = 'C\'è un\'azione senza testo'; if (n.t === 'voice' && !n.audio) bad = 'C\'è un messaggio vocale da registrare'; if (n.t === 'ai' && !String(n.prompt || '').trim()) bad = 'Scrivi le istruzioni del messaggio AI'; if (n.t === 'if' && n.cond && n.cond.type === 'ai_decide' && !String(n.cond.question || '').trim()) bad = 'Scrivi la domanda per l\'AI nella condizione'; if (n.t === 'if' && n.cond && n.cond.type === 'msg_contains' && !String(n.cond.value || '').trim()) bad = 'Scrivi le parole da cercare nella condizione'; if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } });
     walk(f.steps); if (!bad && !f.steps.length) bad = 'Aggiungi almeno un passo con il +'; return bad;
   }
   function stepLabel(steps, pos) { try { const n = nodeOf(steps, pos); return n ? NODE[n.t][0] + ': ' + nodeTxt(n).slice(0, 50) : 'fine'; } catch (e) { return '–'; } }
@@ -398,16 +387,16 @@
 
   // per l'assistente: legge e riscrive il flusso aperto (il coach poi salva)
   const OKN = new Set(Object.keys(NODE));
-  const sane = L => (Array.isArray(L) ? L : []).filter(n => n && OKN.has(n.t)).map(n => { const x = clone(n); if (x.t === 'if') { x.cond = x.cond && COND[x.cond.type] ? x.cond : { type: 'replied', days: 3 }; x.yes = sane(x.yes); x.no = sane(x.no); } if (x.t === 'voice') { x.audio = x.audio || ''; } if (x.t === 'msg') { x.mode = msgMode(x); if (x.mode === 'voice') { x.audio = x.audio || ''; x.dur = +x.dur || 0; } } return x; });
+  const sane = L => (Array.isArray(L) ? L : []).filter(n => n && OKN.has(n.t)).map(n => { const x = clone(n); if (x.t === 'if') { x.cond = x.cond && COND[x.cond.type] ? x.cond : { type: 'replied', days: 3 }; x.yes = sane(x.yes); x.no = sane(x.no); } if (x.t === 'voice') { x.audio = x.audio || ''; } if (x.t === 'msg' && x.mode === 'voice') { x.audio = x.audio || ''; x.dur = +x.dur || 0; } return x; });
   function editor() {
     if (!ed || !ed.el || !ed.el.isConnected) return null;
     return { get: () => { const f = clone(ed.f); const strip = L => L.forEach(n => { if (n.t === 'voice' && n.audio) n.audio = '(registrato)'; if (n.t === 'if') { strip(n.yes || []); strip(n.no || []); } }); strip(f.steps || []); return { name: f.name, trigger: f.trigger, steps: f.steps }; },
-      set: x => { const keepAudio = []; const walk = L => L.forEach(n => { if (n.t === 'voice' && n.audio) keepAudio.push(n); if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } }); walk(ed.f.steps);
+      set: x => { const keepAudio = []; const walk = L => L.forEach(n => { if ((n.t === 'voice' || (n.t === 'msg' && n.mode === 'voice')) && n.audio) keepAudio.push(n); if (n.t === 'if') { walk(n.yes || []); walk(n.no || []); } }); walk(ed.f.steps);
         if (x.name) ed.f.name = String(x.name).slice(0, 120); if (x.trigger && TRIG[x.trigger.type]) ed.f.trigger = x.trigger;
-        if (Array.isArray(x.steps)) { ed.f.steps = sane(x.steps); let i = 0; const fill = L => L.forEach(n => { if (n.t === 'voice' && (!n.audio || n.audio === '(registrato)') && keepAudio[i]) Object.assign(n, { audio: keepAudio[i].audio, mime: keepAudio[i].mime, dur: keepAudio[i++].dur }); else if (n.t === 'voice' && n.audio === '(registrato)') n.audio = ''; if (n.t === 'if') { fill(n.yes); fill(n.no); } }); fill(ed.f.steps); }
+        if (Array.isArray(x.steps)) { ed.f.steps = sane(x.steps); let i = 0; const fill = L => L.forEach(n => { const isV = n.t === 'voice' || (n.t === 'msg' && n.mode === 'voice'); if (isV && (!n.audio || n.audio === '(registrato)') && keepAudio[i]) Object.assign(n, { audio: keepAudio[i].audio, mime: keepAudio[i].mime, dur: keepAudio[i++].dur }); else if (isV && n.audio === '(registrato)') n.audio = ''; if (n.t === 'if') { fill(n.yes); fill(n.no); } }); fill(ed.f.steps); }
         ed.sel = null; ed.add = null; ed.dirty = true; const dd = ed.el.querySelector('.flDirty'); if (dd) dd.textContent = 'Modifiche non salvate'; const inp = ed.el.querySelector('[data-f=name]'); if (inp) inp.value = ed.f.name; paint(); requestAnimationFrame(fit); } };
   }
-  const kinds = () => ({ passi: Object.fromEntries(Object.entries(NODE).map(([k, v]) => [k, v[0] + ': ' + v[2]])), forma: { msg: '{t:"msg",text,mode:"text"|"voice"} (voice: il coach registra poi la voce; text = trascrizione facoltativa)', wait: '{t:"wait",days,hours,at:"HH:MM" facoltativo}', form: '{t:"form",form_id}', task: '{t:"task",text,due_days}', note: '{t:"note",text}', tag: '{t:"tag",ctype}', if: '{t:"if",cond:{type,days,min,value,question,form_id},yes:[],no:[]}', voice: '{t:"voice"} (il coach registra poi la voce)', ai: '{t:"ai",prompt,fallback,mode:"send"|"task"}' },
+  const kinds = () => ({ passi: Object.fromEntries(Object.entries(NODE).map(([k, v]) => [k, v[0] + ': ' + v[2]])), forma: { msg: '{t:"msg",text} oppure vocale {t:"msg",mode:"voice",text:"testo di accompagnamento facoltativo"} (il coach registra poi la voce)', wait: '{t:"wait",days,hours,at:"HH:MM" facoltativo}', form: '{t:"form",form_id}', task: '{t:"task",text,due_days}', note: '{t:"note",text}', tag: '{t:"tag",ctype}', if: '{t:"if",cond:{type,days,min,value,question,form_id},yes:[],no:[]}', voice: '{t:"voice"} (il coach registra poi la voce)', ai: '{t:"ai",prompt,fallback,mode:"send"|"task"}' },
     condizioni: Object.fromEntries(Object.entries(COND).map(([k, v]) => [k, v[0]])), inneschi: Object.fromEntries(Object.entries(TRIG).map(([k, v]) => [k, v[0] + ': ' + v[1]])), questionari: DD().forms.map(f => ({ id: f.id, title: f.title })), segnaposto: '{nome} = nome del cliente' });
   window.FLOWS = { draw, editor, kinds, _ex: EX, _cond: condTxt };
   // coachpro può aver disegnato Automazioni prima che questo file fosse caricato

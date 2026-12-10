@@ -373,11 +373,11 @@
     const q = o.querySelector('#plVQ'), B = o.querySelector('#plVB'), N = o.querySelector('#plVN');
     const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const match = t => { const Q = norm(q.value).split(/\s+/).filter(Boolean); if (!Q.length) return true; const T = norm(t), W = T.split(/[^a-z0-9]+/).filter(Boolean);
-      return Q.every(w => T.includes(w) || W.some(x => x.startsWith(w) || w.startsWith(x) || (w.length >= 4 && x.length >= 4 && x.slice(0, 3) === w.slice(0, 3)))) || (window.SMART && SMART.score(q.value, t) > 0); };
+      return Q.every(w => { const sw = w.length > 3 ? w.replace(/[aeiou]$/, '') : w; return T.includes(w) || W.some(x => x.startsWith(w) || (sw.length >= 3 && x.startsWith(sw)) || (x.length >= 3 && w.startsWith(x))); }); };
     q.oninput = () => { const s = q.value.trim();
       if (!s) { B.querySelectorAll('.plF,.plA,.plW,.plM,h3').forEach(r => r.style.display = ''); N.textContent = ''; return; }
       let shown = 0;
-      B.querySelectorAll('.plF,.plA,.plW').forEach(r => { const ok = match(r.textContent); r.style.display = ok ? '' : 'none'; if (ok) shown++; });
+      B.querySelectorAll('.plF,.plA,.plW').forEach(r => { const gEl = r.querySelector('.g'); const nm = gEl ? [...gEl.childNodes].filter(n => n.nodeName !== 'SMALL').map(n => n.textContent).join(' ') : r.textContent; const ok = match(nm); r.style.display = ok ? '' : 'none'; if (ok) shown++; });
       B.querySelectorAll('.plM').forEach(m => { const h = m.querySelector('h4'), nameOk = h && match(h.textContent); const any = [...m.querySelectorAll('.plF,.plA')].some(r => r.style.display !== 'none');
         m.style.display = (nameOk || any) ? '' : 'none'; if (nameOk && !any) m.querySelectorAll('.plF,.plA').forEach(r => r.style.display = ''); });
       B.querySelectorAll('h3').forEach(h => { let n = h.nextElementSibling, any = false; while (n && n.tagName !== 'H3') { if (n.classList && n.classList.contains('plM') && n.style.display !== 'none') any = true; n = n.nextElementSibling; } h.style.display = any ? '' : 'none'; });
@@ -496,7 +496,7 @@
     let qMeal = 0, qText = '', qSeq = 0, qTm = null;
     const normS = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const matchQ = (q, text) => { const Q = normS(q).split(/\s+/).filter(Boolean); if (!Q.length) return false; const T = normS(text), W = T.split(/[^a-z0-9]+/).filter(Boolean);
-      return Q.every(w => T.includes(w) || W.some(x => x.startsWith(w) || w.startsWith(x) || (w.length >= 4 && x.length >= 4 && x.slice(0, 3) === w.slice(0, 3)))) || (window.SMART && SMART.score(q, text) > 0); };
+      return Q.every(w => { const sw = w.length > 3 ? w.replace(/[aeiou]$/, '') : w; return T.includes(w) || W.some(x => x.startsWith(w) || (sw.length >= 3 && x.startsWith(sw)) || (x.length >= 3 && w.startsWith(x))); }); };
     const planHits = q => { const out = [];
       const days = P.days ? P.days.map((d, k) => ({ d, k })) : [{ d: { meals: P.meals, n: '' }, k: 0 }];
       days.forEach(({ d, k }) => { const meals = (k === dIx ? P.meals : d.meals) || [];
@@ -788,7 +788,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     let sqText = '', sqSeq = 0, sqTm = null;
     const normS2 = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const matchQ2 = (q, text) => { const Q = normS2(q).split(/\s+/).filter(Boolean); if (!Q.length) return false; const T = normS2(text), W = T.split(/[^a-z0-9]+/).filter(Boolean);
-      return Q.every(w => T.includes(w) || W.some(x => x.startsWith(w) || w.startsWith(x) || (w.length >= 4 && x.length >= 4 && x.slice(0, 3) === w.slice(0, 3)))) || (window.SMART && SMART.score(q, text) > 0); };
+      return Q.every(w => { const sw = w.length > 3 ? w.replace(/[aeiou]$/, '') : w; return T.includes(w) || W.some(x => x.startsWith(w) || (sw.length >= 3 && x.startsWith(sw)) || (x.length >= 3 && w.startsWith(x))); }); };
     const runSQ = async () => { const el = bx.querySelector('#spQR'); if (!el) return; const q = sqText.trim(); if (!q) { el.innerHTML = ''; return; }
       const hits = P.items.map((x, k) => ({ x, k })).filter(({ x }) => matchQ2(q, x.name + ' ' + (x.brand || '') + ' ' + (x.variant || '')));
       el.innerHTML = `<div class="plQSec">Nel protocollo · ${hits.length} ${hits.length === 1 ? 'corrispondenza' : 'corrispondenze'}</div>`
@@ -918,7 +918,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   function recPick(title, cb) {
     const o = overlay(`<div class="plHd"><h2>${esc(title)}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><input id="rpQ" placeholder="Cerca per nome: es. pancake, colazione salata, tiramisù" autocomplete="off" style="width:100%;box-sizing:border-box"><div id="rpR"><p class="note">Carico le ricette…</p></div>`), bx = o.querySelector('.plB');
     let L = []; const q = bx.querySelector('#rpQ');
-    const show = () => { const s = q.value.trim(); const F = s ? (window.SMART ? SMART.filter(L, s, x => x.name + ' ' + x.sub, x => x.name) : L.filter(x => (x.name + ' ' + x.sub).toLowerCase().includes(s.toLowerCase()))) : L;
+    const show = () => { const s = q.value.trim(); const F = s ? (window.SMART ? SMART.filter(L, s, x => x.name, x => x.name) : L.filter(x => (x.name + ' ' + x.sub).toLowerCase().includes(s.toLowerCase()))) : L;
       const groups = [...new Set(F.map(x => x.src))];
       bx.querySelector('#rpR').innerHTML = groups.map(g => `<h3 style="font-size:14px;margin:10px 0 4px">${esc(g)}</h3>` + F.filter(x => x.src === g).slice(0, 80).map(x => `<button type="button" class="plR" data-rk="${esc(x.key)}">${x.cf && window.FOODS && FOODS.pic ? `<span data-rv2="${esc(x.key)}" title="Guarda foto e video">${FOODS.pic(x.cf)}</span>` : '<span class="ic">🍲</span>'}<span class="g"><b>${esc(x.name)}</b><small>${R(x.tot.kcal)} kcal · P ${R1(x.tot.p)} · C ${R1(x.tot.c)} · G ${R1(x.tot.f)}${x.sub ? ' · ' + esc(x.sub) : ''}</small></span><span class="chip">+ Inserisci</span></button>`).join('')).join('') || '<p class="note">Nessuna ricetta trovata.</p>';
       if (window.FOODS && FOODS.live) FOODS.live(bx); };

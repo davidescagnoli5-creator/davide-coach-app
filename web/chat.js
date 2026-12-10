@@ -272,7 +272,8 @@ function msgsHtml() {
   let last = '', h = '';
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; }
     const out = m.sender === me.id;
-    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (OPEN[m.id] ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
+    const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
     h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
@@ -389,7 +390,7 @@ async function msClick(e) {
   if (b.dataset.play) return playMsg(b.dataset.play);
   if (b.dataset.seek) { const r = b.getBoundingClientRect(); return playMsg(b.dataset.seek, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); }
   if (b.dataset.speed) { SPEED = SPEEDS[(SPEEDS.indexOf(SPEED) + 1) % SPEEDS.length]; try { localStorage.setItem('chSpeed', SPEED); } catch (x) {} PLAY.a.playbackRate = SPEED; root.querySelectorAll('.ch-sp').forEach(x => x.textContent = SPEED + 'x'); return; }
-  if (b.dataset.tx) { const m = msgById(b.dataset.tx); if (!m) return; if (m.transcript) { OPEN[m.id] = !OPEN[m.id]; return render(true); } OPEN[m.id] = true; await transcribe(m); return; }
+  if (b.dataset.tx) { const m = msgById(b.dataset.tx); if (!m) return; if (m.transcript) { OPEN[m.id] = !(OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id)); return render(true); } OPEN[m.id] = true; await transcribe(m); return; }
   if (b.dataset.del) return delMsg(b.dataset.del);
 }
 async function transcribe(m) {

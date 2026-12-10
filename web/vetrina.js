@@ -44,9 +44,12 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
     if (S.slug && !/^[a-z0-9][a-z0-9-]{2,39}$/.test(S.slug)) { toast('Indirizzo: almeno 3 caratteri, solo lettere minuscole, numeri e trattini'); return false; }
     const r = await sb.from('showcase').upsert({ pro_id: S.pro_id, slug: S.slug || null, published: S.published && !!S.slug, data: S.data, updated_at: new Date().toISOString() }).select().single();
     if (r.error) { toast(/duplicate|unique/i.test(r.error.message) ? 'Questo indirizzo è già usato da un altro coach: scegline un altro' : 'Non salvato: ' + (window.ERRIT ? ERRIT(r.error) : r.error.message)); return false; }
-    S = Object.assign(S, { views: r.data.views }); dirty = false; if (!quiet) toast(S.published ? 'Salvato e pubblicato' : 'Salvato'); const pv = $('vtPv'); if (pv && S.published) pv.src = pubUrl() + '?pv=' + Date.now(); return true;
+    S = Object.assign(S, { views: r.data.views }); dirty = false; if (!quiet) toast(S.published ? 'Salvato e pubblicato' : 'Salvato'); postPreview(); return true;
   }
-  const later = () => { dirty = true; clearTimeout(tmr); tmr = setTimeout(() => save(true), 1500); };
+  const later = () => { dirty = true; clearTimeout(tmr); tmr = setTimeout(() => save(true), 1500); clearTimeout(pvTmr); pvTmr = setTimeout(postPreview, 250); };
+  let pvTmr = null;
+  const postPreview = () => { const pv = $('vtPv'); if (!pv || !pv.contentWindow || !S) return; try { pv.contentWindow.postMessage({ type: 'vt-preview', data: JSON.parse(JSON.stringify(S.data)), name: (dc().prof || {}).name || '', code: (dc().prof || {}).code || '' }, location.origin); } catch (e) {} };
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'vt-preview-ready') postPreview(); });
   async function upload(file, kind) {
     const { sb, me } = dc(); const blob = await shrink(file, kind === 'cover' ? 1800 : 1200); const path = `${me.id}/${kind}-${Date.now()}.jpg`;
     const r = await sb.storage.from('showcase').upload(path, blob, { contentType: 'image/jpeg', upsert: true }); if (r.error) throw r.error;
@@ -84,7 +87,8 @@ iframe.vtPv{width:100%;height:760px;border:1px solid var(--line);border-radius:1
         <div class="vtC"><h2>Richieste ricevute${nNew ? ` <span class="cpTag">${nNew} nuove</span>` : ''}</h2><div class="vtL">${LEADS.map(l => `<div class="vtLe ${l.seen ? '' : 'new'}"><b>${esc(l.name)}</b><small>${new Date(l.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc(l.contact)}</small>${l.msg ? `<div>${esc(l.msg)}</div>` : ''}
           <div class="vtRow">${contactLinks(l)}${l.seen ? '' : `<button type="button" class="chip" data-a="seen:${l.id}">Segna come letta</button>`}<button type="button" class="chip" data-a="dl:${l.id}">Elimina</button></div></div>`).join('') || '<p class="note" style="margin:0">Nessuna richiesta per ora.</p>'}</div></div>
       </div></div>
-      ${S.published && S.slug ? `<div class="vtC"><h2>Anteprima</h2><iframe class="vtPv" id="vtPv" src="${esc(pubUrl())}?pv=1" title="Anteprima vetrina"></iframe></div>` : ''}`;
+      <div class="vtC"><h2>Anteprima</h2><p class="note" style="margin:0">Esattamente come la vedono i clienti: si aggiorna mentre scrivi, anche prima del salvataggio.${S.published && S.slug ? '' : ' La pagina non è ancora pubblica: qui vedi come apparirà quando la pubblichi.'}</p><iframe class="vtPv" id="vtPv" src="${S.slug ? esc(pubUrl()) : '/c.html'}?pv=1" title="Anteprima vetrina"></iframe></div>`;
+    const pvEl = $('vtPv'); if (pvEl) pvEl.onload = postPreview;
     document.dispatchEvent(new Event('vt-drawn')); // collegamenti automatici (vetauto.js)
   }
   function contactLinks(l) { const c = l.contact.trim(); if (/@/.test(c)) return `<a class="chip" href="mailto:${esc(c)}">Scrivi email</a>`; const n = c.replace(/[^\d+]/g, ''); if (n.length >= 8) return `<a class="chip" href="https://wa.me/${esc(n.replace(/^\+/, '').replace(/^(3\d{9})$/, '39$1'))}" target="_blank" rel="noopener">WhatsApp</a><a class="chip" href="tel:${esc(n)}">Chiama</a>`; return ''; }

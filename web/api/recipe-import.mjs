@@ -15,15 +15,26 @@ async function get(u, ms, json) {
 const unesc = s => String(s || '').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).trim();
 const meta = (h, p) => { const m = h.match(new RegExp('<meta[^>]+(?:property|name)=["\']' + p + '["\'][^>]+content=["\']([^"\']*)["\']', 'i')) || h.match(new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:property|name)=["\']' + p + '["\']', 'i')); return m ? unesc(m[1]) : ''; };
 
+// titolo dalla descrizione: prima riga utile, senza hashtag, tagliata alla prima frase se è lunga
+function titleFromCaption(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n').map(s => s.replace(/^[•\-*·▪️✅👉\s]+/, '').replace(/#\w+/g, '').trim()).filter(Boolean);
+  let t = lines.find(s => !/^(ingredienti|ingredients|procedimento|preparazione)/i.test(s)) || '';
+  if (t.length > 80) { const m = t.match(/^(.{10,80}?)([.!?|]|$)/); t = (m ? m[1] : t.slice(0, 80)).trim(); }
+  return t.slice(0, 90);
+}
 // estrae ingredienti e procedimento dal testo della caption, senza inventare nulla
 function parseCaption(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').map(s => s.replace(/^[•\-*·▪️✅👉\s]+/, '').trim()).filter(Boolean);
+  let raw = String(text || '').replace(/\r/g, '');
+  // descrizioni su una riga sola: separa gli elenchi con · • ; e le frasi con quantità
+  if (raw.split('\n').filter(s => s.trim()).length <= 2) raw = raw.replace(/\s*[·•▪️]\s*/g, '\n').replace(/;\s+/g, '\n');
+  const lines = raw.split('\n').map(s => s.replace(/^[•\-*·▪️✅👉\s]+/, '').trim()).filter(Boolean);
   const isIngHead = s => /^(ingredienti|ingredients|occorrente|cosa (ti )?serve|per \d+ (persone|porzioni))/i.test(s);
   const isPrepHead = s => /^(procedimento|preparazione|istruzioni|come si fa|passaggi|preparation|instructions|method)/i.test(s);
-  const hasQty = s => /(\d+(?:[.,]\d+)?\s*(g|gr|grammi|kg|ml|cl|l|litri|cucchiai|cucchiaini|cucchiaio|cucchiaino|tazza|tazze|bicchiere|fette|pezzi|uova|uovo|spicchi|foglie|pizzico|q\.?b\.?)\b)|^(\d+\s*(x|×)?\s*[a-zàèéìòù])/i.test(s) && s.length < 90;
+  const QTY = /(\d+(?:[.,]\d+)?\s*(g|gr|grammi|kg|ml|cl|l|litri|cucchiai|cucchiaini|cucchiaio|cucchiaino|tazza|tazze|bicchiere|fette|pezzi|uova|uovo|spicchi|foglie|pizzico|q\.?b\.?)\b)|^(\d+\s*(x|×)?\s*[a-zàèéìòù])/i;
+  const hasQty = s => (QTY.test(s) || /^[a-zàèéìòù][^.!?]*\b\d+(?:[.,]\d+)?\s*$/i.test(s)) && s.length < 120;
   const ing = [], prep = []; let mode = '';
   for (const s of lines) {
-    if (isIngHead(s)) { mode = 'ing'; continue; }
+    if (isIngHead(s)) { mode = 'ing'; const rest = s.replace(/^[^:]*:/, '').trim(); if (rest && rest !== s) rest.split(/,\s+/).forEach(x => { if (x.length < 120) ing.push(x.trim()); }); continue; }
     if (isPrepHead(s)) { mode = 'prep'; continue; }
     if (/^#/.test(s) || /^(seguimi|salva|condividi|link in bio|iscriviti)/i.test(s)) continue;
     if (mode === 'ing') { if (s.length < 120) ing.push(s); continue; }
@@ -81,7 +92,8 @@ export default async function handler(req, res) {
       if (pg && pg.ok && !/login|accounts\/login/i.test(pg.url || '')) {
         out.cover = meta(pg.text, 'og:image');
         out.caption = meta(pg.text, 'og:description');
-        out.title = meta(pg.text, 'og:title').replace(/\s*•.*$/, '').slice(0, 90);
+        const ogt = meta(pg.text, 'og:title'); const qm = ogt.match(/:\s*["“]([\s\S]+?)["”]\s*$/); // "nome on Instagram: "caption…"" → la caption, non il titolo
+        out.title = titleFromCaption(qm ? qm[1] : out.caption) || ogt.replace(/\s*•.*$/, '').slice(0, 90);
         out.video = url;
         if (!out.caption && !out.cover) { out.ok = false; out.blocked = true; }
       } else { out.ok = false; out.blocked = true; }
@@ -101,9 +113,11 @@ export default async function handler(req, res) {
   } catch (e) { out.ok = false; out.blocked = true; out.error = 'Recupero non riuscito: ' + String(e && e.message || e).slice(0, 120); }
   // descrizione incollata a mano dall'utente: ha la precedenza per ingredienti e procedimento (utile quando la piattaforma blocca)
   const pasted = String(b.caption || '').slice(0, 8000).trim();
-  if (pasted) { const p = parseCaption(pasted); out.ingredients = p.ingredients; out.prep = p.prep || out.prep; out.caption = out.caption || pasted; if (!out.title) out.title = pasted.split('\n')[0].replace(/#\w+/g, '').slice(0, 90); if (out.blocked) { out.ok = true; out.blocked = false; out.video = out.video || url; delete out.error; } }
+  if (pasted) { const p = parseCaption(pasted); out.ingredients = p.ingredients; out.prep = p.prep || out.prep; out.caption = out.caption || pasted; const pt = titleFromCaption(pasted); if (pt && (!out.title || out.title.length > 90 || platform !== 'youtube')) out.title = pt; if (out.blocked) { out.ok = true; out.blocked = false; out.video = out.video || url; delete out.error; } }
   if (out.ok && !out.ingredients.length && out.caption) { const p = parseCaption(out.caption); out.ingredients = p.ingredients; out.prep = out.prep || p.prep; }
   if (out.ok && out.caption && !out.prep) out.prep = parseCaption(out.caption).prep;
-  out.title = (out.title || '').replace(/#\w+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  out.title = (out.title || '').replace(/#\w+/g, '').replace(/\s+/g, ' ').trim();
+  if (out.title.length > 90) out.title = titleFromCaption(out.caption || out.title) || out.title.slice(0, 90);
+  out.title = out.title.slice(0, 120);
   return res.status(200).json(out);
 }
