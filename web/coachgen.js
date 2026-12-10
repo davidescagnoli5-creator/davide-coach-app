@@ -82,14 +82,15 @@
 
   async function clientData(id) {
     const { sb, me } = dc();
-    const [mp, wk, lg, nt, ms, pf, fa] = await Promise.all([
+    const [mp, wk, lg, nt, ms, pf, fa, hd] = await Promise.all([
       sb.from('meal_plans').select('plan,updated_at').eq('client_id', id).maybeSingle(),
       sb.from('workouts').select('name,note,items,archived').eq('client_id', id).eq('pro_id', me.id),
       sb.from('workout_logs').select('name,data,feeling,note,done_at').eq('client_id', id).order('done_at', { ascending: false }).limit(12),
       sb.from('exercise_notes').select('sender,body,exercise_id,created_at').eq('client_id', id).order('created_at', { ascending: false }).limit(15),
       sb.from('messages').select('sender,body,kind,transcript,file_name,created_at').eq('client_id', id).order('created_at', { ascending: false }).limit(40),
       sb.from('profiles').select('info').eq('id', id).maybeSingle(),
-      sb.from('form_assign').select('title,questions,answers,done_at').eq('client_id', id).eq('status', 'done').order('done_at', { ascending: false }).limit(5)
+      sb.from('form_assign').select('title,questions,answers,done_at').eq('client_id', id).eq('status', 'done').order('done_at', { ascending: false }).limit(5),
+      sb.from('health_days').select('day,data').eq('client_id', id).order('day', { ascending: false }).limit(14)
     ]);
     return {
       nome: 'il cliente (nome non inviato)',
@@ -108,6 +109,9 @@
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
       allenamenti_completati: (lg.data || []).map(l => ({ scheda: l.name, data: String(l.done_at || '').slice(0, 10), sensazione_1_5: l.feeling, nota: l.note, esercizi: (l.data || []).map(x => `${x.name}${x.swapped ? ' (alternativa)' : ''}: ${(x.sets || []).filter(s => s.done).map(s => `${s.load || 0}x${s.reps || 0}`).join(', ')}${x.note ? ' · nota: ' + x.note : ''}`) })),
       note_sugli_esercizi: (nt.data || []).map(n => `${n.sender === me.id ? 'coach' : 'cliente'} su ${exName(n.exercise_id)}: ${n.body || '(allegato)'}`),
+      wearable_e_salute: (() => { const ds = ((hd && hd.data) || []).map(x => ({ day: x.day, ...(x.data || {}) })).filter(d => d.readiness != null || d.recovery != null || d.sleepMin != null || d.hrv != null || d.steps != null); if (!ds.length) return null;
+        const avg = k => { const v = ds.slice(0, 7).map(d => d[k]).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null; };
+        const L = ds[0]; return { fonte: L._src || 'dispositivo', aggiornato: L._upd || L.day, ultima_notte: { giorno: L.day, readiness: L.readiness ?? null, recovery: L.recovery ?? null, sonno_min: L.sleepMin ?? null, efficienza_sonno: L.sleepEff ?? null, hrv_ms: L.hrv ?? null, fc_riposo: L.rhr ?? null, spo2: L.spo2 ?? null, passi: L.steps ?? null }, medie_7_giorni: { sonno_min: avg('sleepMin'), hrv_ms: avg('hrv'), fc_riposo: avg('rhr'), passi: avg('steps'), readiness: avg('readiness') } }; })(),
       chat_recente: (ms.data || []).reverse().map(m => `${m.sender === me.id ? 'coach' : 'cliente'}: ${m.kind === 'audio' ? '[vocale] ' + (m.transcript || '(non trascritto)') : m.kind === 'file' ? '[allegato ' + (m.file_name || '') + '] ' + (m.body || '') : m.body}`)
     };
   }

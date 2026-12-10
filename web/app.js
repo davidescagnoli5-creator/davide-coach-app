@@ -143,19 +143,20 @@ $('ckf').addEventListener('submit',e=>{e.preventDefault();$('ckMsg').textContent
 /* DISPOSITIVI: collegamenti reali (OAuth su server) + import CSV bilance */
 const APPURL='https://app-salute-davide.vercel.app';
 const DV=[
- {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno, HRV, FC a riposo, readiness, passi, temperatura',api:1,portal:'developer.ouraring.com/applications'},
- {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno',api:1,portal:'developer-dashboard.whoop.com'},
- {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, grasso viscerale',api:1,portal:'developer.withings.com/dashboard'},
- {k:'csv',ic:'CSV',n:'Qualsiasi bilancia impedenziometrica',d:'Renpho, Xiaomi e Zepp Life, Eufy, Tanita, Omron, Huawei, Garmin Index',note:'Dall\'app della bilancia esporta lo storico in CSV e caricalo qui: peso, grasso, muscolo, acqua e viscerale entrano nei Progressi e nell\'avatar.'},
+ {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,pat:1,portal:'cloud.ouraring.com'},
+ {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'dev.fitbit.com'},
+ {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno, SpO2, temperatura',api:1,portal:'developer-dashboard.whoop.com'},
+ {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, viscerale, sonno, attività',api:1,portal:'developer.withings.com/dashboard'},
+ {k:'polar',ic:'PO',n:'Polar',d:'Allenamenti, FC, sonno, Nightly Recharge',api:1,portal:'admin.polaraccesslink.com'},
+ {k:'garmin',ic:'GA',n:'Garmin',d:'Attività, FC, sonno, Body Battery, bilancia Index',note:'Garmin concede l\'accesso ai dati solo alle app approvate nel suo programma partner (Garmin Health API): il collegamento si attiva dopo l\'approvazione. Nel frattempo i dati Garmin arrivano dal telefono (Health Connect / Apple Salute) con l\'app nativa.'},
  {k:'phone',ic:'TEL',n:'Dati salute del telefono',d:'Health Connect su Android, Apple Salute su iPhone: Oura, Garmin, Whoop, Withings, Samsung, Xiaomi e Zepp, Renpho, Eufy, Polar, Fitbit, Apple Watch',nat:1},
- {k:'apple',ic:'AW',n:'Apple Watch e Apple Salute',d:'Passi, FC, allenamenti, VO2max, e ogni bilancia che scrive in Salute',note:'Apple Salute non ha API web: si collega dall\'app iPhone nativa (versione App Store).'},
- {k:'hc',ic:'HC',n:'Android: Health Connect',d:'Samsung Health, Fitbit, Xiaomi, Huawei, Amazfit, Polar',note:'Health Connect vive sul telefono: si collega dall\'app Android nativa.'},
- {k:'garmin',ic:'GA',n:'Garmin',d:'Attività, FC, sonno, Body Battery, bilancia Index',note:'API gratuita, ma Garmin deve approvare l\'app (Connect Developer Program).'},
- {k:'polar',ic:'PO',n:'Polar',d:'Allenamenti, FC, sonno, Nightly Recharge',note:'API AccessLink gratuita: è la prossima da attivare, stessa procedura di Oura.'}];
+ {k:'apple',ic:'AW',n:'Apple Watch e Apple Salute',d:'Passi, FC, allenamenti, VO2max, e ogni bilancia che scrive in Salute',note:'Apple Salute non ha API web e il browser non può leggerla: si collega dall\'app iPhone nativa (versione App Store). Qui la voce è predisposta.'},
+ {k:'hc',ic:'HC',n:'Android: Health Connect',d:'Samsung Health, Fitbit, Xiaomi, Huawei, Amazfit, Polar',note:'Health Connect vive sul telefono e il browser non può leggerlo: si collega dall\'app Android nativa. Qui la voce è predisposta.'},
+ {k:'csv',ic:'CSV',n:'Qualsiasi bilancia impedenziometrica',d:'Renpho, Xiaomi e Zepp Life, Eufy, Tanita, Omron, Huawei, Garmin Index',note:'Dall\'app della bilancia esporta lo storico in CSV e caricalo qui: peso, grasso, muscolo, acqua e viscerale entrano nei Progressi e nell\'avatar.'}];
 let LIVE=false,WS={};S.wd=S.wd||{};S.csv=S.csv||[];
 const fmtMin=m=>m==null?'':`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;
 const nf=(v,d=0)=>v==null?'':Number(v).toLocaleString('it-IT',{maximumFractionDigits:d,minimumFractionDigits:d});
-const COLS=[['sleepMin','Sonno',v=>fmtMin(v)],['inBedMin','A letto',v=>fmtMin(v)],['sleepScore','Punteggio sonno',v=>v],['readiness','Readiness',v=>v],['recovery','Recovery',v=>v+'%'],['hrv','HRV',v=>v+' ms'],['rhr','FC riposo',v=>v+' bpm'],['strain','Strain',v=>nf(v,1)],['steps','Passi',v=>nf(v)],['weight','Peso',v=>nf(v,1)+' kg'],['fat','Grasso',v=>nf(v,1)+' %'],['muscle','Muscolo',v=>nf(v,1)+' kg'],['water','Acqua',v=>nf(v,1)+(v>30&&v<80?' %':' kg')],['visceral','Viscerale',v=>nf(v)]];
+const COLS=[['sleepMin','Sonno',v=>fmtMin(v)],['inBedMin','A letto',v=>fmtMin(v)],['sleepScore','Punteggio sonno',v=>v],['readiness','Readiness',v=>v],['recovery','Recovery',v=>v+'%'],['hrv','HRV',v=>v+' ms'],['rhr','FC riposo',v=>v+' bpm'],['strain','Strain',v=>nf(v,1)],['steps','Passi',v=>nf(v)],['spo2','SpO2',v=>nf(v,1)+' %'],['activeMin','Minuti attivi',v=>v],['weight','Peso',v=>nf(v,1)+' kg'],['fat','Grasso',v=>nf(v,1)+' %'],['muscle','Muscolo',v=>nf(v,1)+' kg'],['water','Acqua',v=>nf(v,1)+(v>30&&v<80?' %':' kg')],['visceral','Viscerale',v=>nf(v)]];
 const fx=(v,d=0,u='')=>v==null?null:nf(v,d)+u,pc=(a,b)=>a&&b?' · '+Math.round(a/b*100)+'%':'';
 const DET=[['Sonno',d=>[['Sonno effettivo',d.sleepMin!=null&&fmtMin(d.sleepMin)],['Tempo a letto',d.inBedMin!=null&&fmtMin(d.inBedMin)],['Orari',d.bedStart&&d.bedStart+' → '+d.bedEnd],['Veglia',d.awakeMin!=null&&d.awakeMin+' min'],['REM',d.remMin!=null&&fmtMin(d.remMin)+pc(d.remMin,d.sleepMin)],['Leggero',d.lightMin!=null&&fmtMin(d.lightMin)+pc(d.lightMin,d.sleepMin)],['Profondo',d.deepMin!=null&&fmtMin(d.deepMin)+pc(d.deepMin,d.sleepMin)],['Efficienza',fx(d.sleepEff,0,' %')],['FC minima notte',fx(d.sleepHrLow,0,' bpm')],['FC media notte',fx(d.sleepHrAvg,0,' bpm')]]],
  ['Cuore e parametri vitali',d=>[['HRV',fx(d.hrv,0,' ms')],['FC a riposo',fx(d.rhr,0,' bpm')],['FC media / min / max',d.hrAvg!=null&&`${nf(d.hrAvg)} / ${nf(d.hrMin)} / ${nf(d.hrMax)} bpm`],['Ossigeno (SpO2)',fx(d.spo2,1,' %')],['Respirazione',fx(d.resp,1,' atti/min')],['Temperatura cutanea',d.skinTemp!=null&&(d.skinTemp>=0?'+':'−')+nf(Math.abs(d.skinTemp),2)+' °C vs media'],['Temperatura corporea',fx(d.bodyTemp,1,' °C')],['VO2max',fx(d.vo2max,1,' ml/kg/min')],['Pressione',d.bpSys!=null&&`${nf(d.bpSys)}/${nf(d.bpDia)} mmHg`],['Glicemia',fx(d.glucose,0,' mg/dl')]]],
@@ -167,8 +168,46 @@ let hSel=null;
 function tbl(days){const ds=days.slice(-7).reverse(),cs=COLS.filter(c=>ds.some(d=>d[c[0]]!=null));if(!ds.length)return '<p class="note">Nessun dato negli ultimi 30 giorni. Apri l\'app del dispositivo per sincronizzare, poi Aggiorna.</p>';
  const rich=ds.some(d=>d.inBedMin!=null||d.hrAvg!=null||d.activeKcal!=null),sel=rich?(ds.find(d=>d.day===hSel)||ds.find(d=>d.sleepMin)||ds[0]):null;
  return `<div class="scroll"><table class="dt${rich?' hsel':''}"><tr><th>Giorno</th>${cs.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr>${ds.map(d=>`<tr${rich?` data-hd="${d.day}" class="${sel&&sel.day===d.day?'on':''}"`:''}><td>${esc(new Date(d.day+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'}))}</td>${cs.map(c=>`<td class="n">${d[c[0]]==null?'':esc(c[2](d[c[0]]))}</td>`).join('')}</tr>`).join('')}</table></div>${rich?'<p class="note" style="margin:6px 0 0">Tocca un giorno per vedere tutti i dettagli.</p>'+dayDet(sel):''}`}
-function devs(){$('devs').innerHTML=DV.map(d=>{let act='',body=`<p class="note">${d.note||''}</p>`;const st=WS[d.k]||{};
- if(d.api){if(!LIVE){act=`<a class="btn ghost" href="${APPURL}/#dispositivi" target="_blank" rel="noopener">Apri app online</a>`;body=`<p class="note">Collegamento reale via OAuth: si fa dalla versione online dell'app, qui sono solo i dati salvati.</p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
+/* Collegamenti server-side (Edge Function wearables): token cifrati sul server, sync automatica ogni 15 minuti.
+   Senza accesso (anteprima) resta il vecchio flusso a cookie di /api/wear. */
+const WEARFN='https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables';
+let WEAR={on:false,prov:{},busy:{}};
+async function wearCall(action,extra={}){const D=window.DC;if(!D||!D.sb)throw new Error('accesso richiesto');
+ const{data}=await D.sb.auth.getSession();const tok=data.session&&data.session.access_token;if(!tok)throw new Error('accesso richiesto');
+ const r=await fetch(WEARFN,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok,apikey:D.sb.supabaseKey||''},body:JSON.stringify({action,...extra})});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('errore '+r.status));return j}
+function metricsToDays(rows){const by={};rows.forEach(r=>{const o=by[r.day]=by[r.day]||{day:r.day,_wk:[]};
+ if(r.metric==='workout'){o._wk.push(r)}else if(r.metric==='bedStartMin'){o.bedStart=String(Math.floor(r.value/60)).padStart(2,'0')+':'+String(r.value%60).padStart(2,'0')}
+ else if(r.metric==='bedEndMin'){o.bedEnd=String(Math.floor(r.value/60)).padStart(2,'0')+':'+String(r.value%60).padStart(2,'0')}
+ else if(r.value!=null)o[r.metric]=+r.value});
+ return Object.values(by).sort((a,b)=>a.day<b.day?-1:1).map(o=>{if(o._wk.length){o.exMin=o._wk.reduce((a,r)=>a+(+r.value||0),0)||undefined;o.exKcal=o._wk.reduce((a,r)=>a+((r.raw&&r.raw.kcal)||0),0)||undefined;o.workouts=o._wk.map(r=>((r.raw&&r.raw.activity)||'Allenamento')+(r.value?' '+r.value+' min':'')+(r.raw&&r.raw.kcal?' · '+r.raw.kcal+' kcal':'')).join('; ')}delete o._wk;return o})}
+async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me)return;
+ try{const st=await wearCall('status');WEAR.on=true;WEAR.prov={};st.providers.forEach(x=>WEAR.prov[x.provider]=x);
+  const from=new Date(Date.now()-60*864e5).toISOString().slice(0,10);
+  const{data,error}=await D.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(5000);
+  if(!error&&data){const byP={};data.forEach(r=>(byP[r.provider]=byP[r.provider]||[]).push(r));Object.keys(byP).forEach(k=>S.wd[k]=metricsToDays(byP[k]));save()}
+ }catch(e){/* funzione non ancora attiva: resta il flusso precedente */}
+ applyLive();devs()}
+addEventListener('dc-auth',()=>loadWear());
+const fmtSync=t=>t?new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'mai';
+function patForm(d){return `<div class="patbox"><p class="note"><b>Collega il tuo Oura in un minuto, senza registrare nessuna app:</b></p>
+<ol class="note" style="margin:6px 0 10px;padding-left:18px">
+<li>Apri <a href="https://cloud.ouraring.com/personal-access-tokens" target="_blank" rel="noopener">cloud.ouraring.com/personal-access-tokens</a> e accedi con il tuo account Oura.</li>
+<li>Tocca <b>Create New Personal Access Token</b>, dai un nome (es. Davide Coach) e conferma.</li>
+<li>Copia il token e incollalo qui sotto, poi tocca Collega.</li></ol>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><input type="password" id="pat-${d.k}" placeholder="Incolla il token Oura" autocomplete="off" style="flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">
+<button class="btn" data-pat="${d.k}" type="button">Collega</button></div>
+<p class="note" style="margin-top:8px">Il token viene cifrato sul server e non si vede più dopo il salvataggio. Puoi revocarlo quando vuoi dalla stessa pagina Oura.</p></div>`}
+function devs(){$('devs').innerHTML=DV.map(d=>{let act='',body=`<p class="note">${d.note||''}</p>`;const st=WS[d.k]||{};const wp=WEAR.prov[d.k];
+ if(d.api&&WEAR.on){const c=wp&&wp.connection;
+  if(c&&c.status==='connected'){act=`<button class="btn ghost" data-sync="${d.k}" type="button">Sincronizza ora</button> <button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
+   body=`<p class="note"><b>Collegato</b> · ultima sincronizzazione: ${fmtSync(c.last_sync_at)}. Si aggiorna da solo ogni 15 minuti. <button class="lnk" data-del="${d.k}" type="button">Cancella i dati importati</button></p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'<p class="note">Nessun dato ancora: apri l\'app del dispositivo per sincronizzarlo, poi Sincronizza ora.</p>')}
+  else if(c&&c.status==='error'){act=`<button class="btn" data-sync="${d.k}" type="button">Riprova</button> <button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
+   body=`<p class="note"><b>Da ricollegare:</b> ${esc(c.last_error||'autorizzazione scaduta.')}</p>`+(d.pat?patForm(d):'')+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
+  else if(d.pat){act='';body=patForm(d)+(wp&&wp.configured?`<p class="note">Oppure <button class="lnk" data-oauth="${d.k}" type="button">collega con l'accesso Oura (OAuth)</button>.</p>`:'')}
+  else if(wp&&wp.configured){act=`<button class="btn" data-oauth="${d.k}" type="button">Collega</button>`;body='<p class="note">Si apre la pagina di accesso di '+esc(d.n)+': autorizzi una volta e i dati arrivano da soli ogni 15 minuti.</p>'}
+  else{act='<span class="tag">Da attivare</span>';body=`<p class="note">Manca la registrazione dell'app su ${esc(d.portal)} (Client ID e Secret lato server). Appena è registrata, qui compare il pulsante Collega.</p>`}}
+ else if(d.api){if(!LIVE){act=`<a class="btn ghost" href="${APPURL}/#dispositivi" target="_blank" rel="noopener">Apri app online</a>`;body=`<p class="note">Collegamento reale: accedi con il tuo account e si fa da questa pagina, qui sono solo i dati salvati.</p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
   else if(!st.configured){act='<span class="tag">Da attivare</span>';body=`<p class="note">Manca la registrazione dell'app su ${d.portal}. Bastano Client ID e Client Secret su Vercel.</p>`}
   else if(!st.connected)act=`<a class="btn" href="/api/wear?a=connect&p=${d.k}">Collega</a>`;
   else{act=`<button class="btn ghost" data-up="${d.k}">Aggiorna</button> <button class="btn ghost" data-off="${d.k}">Scollega</button>`;body=S.wd[d.k]?tbl(S.wd[d.k]):'<p class="note">Carico i dati…</p>'}}
@@ -177,13 +216,21 @@ function devs(){$('devs').innerHTML=DV.map(d=>{let act='',body=`<p class="note">
  else if(d.k==='csv'){act=`<label class="btn" for="csvIn">Carica CSV</label><input type="file" id="csvIn" accept=".csv,.txt,text/csv" hidden>`;if(S.csv.length)body+=`<p class="note"><b>${S.csv.length} misurazioni importate</b>, ultima il ${esc(new Date(S.csv[S.csv.length-1].day+'T12:00').toLocaleDateString('it-IT'))}. <button class="lnk" data-off="csv">Cancella</button></p>`+tbl(S.csv)}
  else act='<span class="tag">App nativa</span>';
  return `<div class="c s6"><div class="dev"><div class="ic">${d.ic}</div><div class="grow"><b>${d.n}</b><div class="src">${d.d}</div></div><div class="act">${act}</div></div>${body}</div>`}).join('')+
- '<p class="note s12" style="grid-column:1/-1">I dati restano tuoi: i token dei dispositivi sono cifrati nel tuo browser, l\'app non li salva su altri server. I dati Oura non vengono passati al coach AI, come chiedono i termini di Oura.</p>'}
+ '<p class="note s12" style="grid-column:1/-1">I dati restano tuoi: i token dei dispositivi sono cifrati sul server e non tornano mai al browser. Ogni dato mostra la sua fonte; scollegando un dispositivo i dati già importati restano, finché non li cancelli tu.</p>'}
 async function pull(k){try{const r=await fetch(`/api/wear?a=data&p=${k}&days=60`),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);S.wd[k]=j.days;save();applyLive()}catch(e){toast(`${(DV.find(d=>d.k===k)||{}).n}: ${e.message}`);if(/collega|non collegato/.test(e.message)){WS[k].connected=false}}devs()}
 const nat=m=>{try{window.ReactNativeWebView.postMessage(JSON.stringify(m))}catch(e){}};
 window.__nativeHealth=m=>{if(!m)return;if(m.t==='days'){S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(m.ask!==false)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='error'){toast(m.msg)}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
 if(window.__NATIVE_APP&&S.hcOn)setTimeout(()=>nat({t:'health-sync'}),800);
 $('devs').addEventListener('click',e=>{const hd=e.target.closest('[data-hd]');if(hd){hSel=hd.dataset.hd;devs();return}if(e.target.closest('[data-hc]')){e.target.closest('[data-hc]').textContent='Attendo i permessi…';nat({t:'health-connect'})}if(e.target.closest('[data-hcs]')){e.target.closest('[data-hcs]').textContent='Aggiorno…';nat({t:'health-sync'})}});
 $('devs').addEventListener('click',async e=>{const u=e.target.closest('[data-up]'),o=e.target.closest('[data-off]');
+ const pat=e.target.closest('[data-pat]'),oa=e.target.closest('[data-oauth]'),sy=e.target.closest('[data-sync]'),of2=e.target.closest('[data-off2]'),del=e.target.closest('[data-del]');
+ const nm=k=>(DV.find(d=>d.k===k)||{}).n||k;
+ if(pat){const k=pat.dataset.pat,inp=$('pat-'+k),token=inp?inp.value.trim():'';if(!token){toast('Incolla prima il token Oura.');return}pat.disabled=true;pat.textContent='Collego…';
+  try{const j=await wearCall('connect_pat',{provider:k,token});toast(j.ok?`${nm(k)} collegato: ${j.sync.days} giorni importati.`:`${nm(k)} collegato, prima sincronizzazione da riprovare.`);await loadWear()}catch(err){toast(err.message);pat.disabled=false;pat.textContent='Collega'}return}
+ if(oa){const k=oa.dataset.oauth;oa.disabled=true;oa.textContent='Apro l\'accesso…';try{const j=await wearCall('auth_url',{provider:k});location.href=j.url}catch(err){toast(err.message);oa.disabled=false;oa.textContent='Collega'}return}
+ if(sy){const k=sy.dataset.sync;sy.disabled=true;sy.textContent='Sincronizzo…';try{const j=await wearCall('sync',{provider:k});toast(`${nm(k)}: ${j.days} giorni aggiornati.`);await loadWear()}catch(err){toast(err.message);await loadWear()}return}
+ if(of2){const k=of2.dataset.off2;try{await wearCall('disconnect',{provider:k});toast(`${nm(k)} scollegato. I dati importati restano.`);await loadWear()}catch(err){toast(err.message)}return}
+ if(del){const k=del.dataset.del;if(!confirm(`Cancello tutti i dati importati da ${nm(k)}?`))return;try{await wearCall('delete_data',{provider:k});delete S.wd[k];save();toast(`Dati ${nm(k)} cancellati.`);await loadWear()}catch(err){toast(err.message)}return}
  if(u){u.textContent='Aggiorno…';pull(u.dataset.up)}
  if(o){const k=o.dataset.off;if(k==='csv'){S.csv=[]}else if(k==='phone'){S.hcOn=0;delete S.wd.phone}else{await fetch(`/api/wear?a=disconnect&p=${k}`).catch(()=>{});WS[k].connected=false;delete S.wd[k]}save();applyLive();devs()}});
 $('devs').addEventListener('change',async e=>{if(e.target.id!=='csvIn')return;const f=e.target.files[0];if(!f)return;const rows=parseCSV(await f.text());
@@ -227,9 +274,9 @@ function applyLive(){if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.w
  const sc=days.filter(d=>d.weight);if(sc.length){const wk={};let lf=null;sc.forEach(d=>{const dt=new Date(d.day+'T12:00'),mo=new Date(dt-((dt.getDay()+6)%7)*864e5).toISOString().slice(0,10);if(d.fat)lf=d.fat;wk[mo]=[d.weight,d.fat||lf||(S.pr[S.pr.length-1]||[0,20])[1],d.water,d.visceral]});
   S.pr=Object.keys(wk).sort().slice(-16).map(k=>wk[k]);S.prReal=1;save();$('pDemo').hidden=true;$('pSub').textContent=`${S.pr.length} settimane dalla bilancia, ultima misurazione della settimana.`;draw();dispatchEvent(new Event('pr'))}}
 (async()=>{try{const r=await fetch('/api/wear?a=status',{cache:'no-store'});const j=await r.json();if(j&&j.oura){LIVE=true;WS=j}}catch(e){}
- $('dDemo').textContent=LIVE?'Collegamenti reali':'Anteprima: i collegamenti reali si fanno dall\'app online';
+ $('dDemo').textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';
  const m=new URLSearchParams(location.search).get('m');if(m){toast(m);history.replaceState(null,'',location.pathname+location.hash)}
- devs();applyLive();if(LIVE)DV.forEach(d=>{if(d.api&&(WS[d.k]||{}).connected)pull(d.k)})})();
+ devs();applyLive();if(LIVE)DV.forEach(d=>{if(d.api&&(WS[d.k]||{}).connected)pull(d.k)});loadWear()})();
 
 /* MAPPA STRATEGICA: periodizzazione per fasi su 4 fronti, stessa struttura delle pagine cliente di Davide */
 const FR=[['all','Allenamento'],['ali','Alimentazione'],['int','Integrazione'],['vita','Stile di vita e approccio']];
@@ -362,6 +409,11 @@ Stile: diretto, concreto, niente giri di parole. Dai numeri precisi (grammi, kg,
 Metodo: evidenze scientifiche prima delle mode (es. creatina monoidrato 3-5 g al giorno tutti i giorni, l'orario conta poco). Proteine 1,6-2,2 g/kg. Progressione dei carichi su RPE. Sonno e passi contano quanto la scheda. Usa i dati del cliente qui sotto quando sono pertinenti e citali.
 Limiti: non fai diagnosi, non modifichi farmaci. Su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici chiaramente di sentire il medico e che avvisi Davide. Se una domanda richiede di cambiare il piano, proponi la modifica e scrivi che Davide la conferma.
 Dati del cliente (Marco, 34 anni, obiettivo ricomposizione): peso 80,2 kg, massa grassa 15,8% (da 18,9% in 12 settimane), recupero Oura 78/100, HRV 68 ms (+9 sulla media), sonno 7h42, strain ieri 14,2, passi ieri 9.870. Piano: 2.450 kcal, 180 g proteine, 270 g carboidrati, 72 g grassi nei giorni di allenamento. Oggi: Spinta A, panca 3x6 a 82,5 kg. Integrazione: creatina 5 g, D3 2.000 UI, omega 3 2 g, whey al bisogno, caffeina 200 mg pre-allenamento.`;
+function wearSummary(){try{const W=window.HDAYS?window.HDAYS():[];const ds=W.filter(d=>d.readiness!=null||d.recovery!=null||d.sleepMin!=null||d.hrv!=null);if(!ds.length)return '';
+ const last=ds[ds.length-1],avg=(k,n)=>{const v=ds.slice(-n).map(d=>d[k]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null};
+ const f=(k,u)=>last[k]!=null?last[k]+u:null;const bits=[['readiness',f('readiness','/100')],['recovery',f('recovery','%')],['sonno',last.sleepMin!=null?fmtMin(last.sleepMin):null],['HRV',f('hrv',' ms')],['FC a riposo',f('rhr',' bpm')],['SpO2',f('spo2','%')],['passi',f('steps','')]].filter(x=>x[1]!=null).map(x=>x[0]+' '+x[1]);
+ const src=[...new Set(ds.map(d=>d._src).filter(Boolean))].join(', ');
+ return '\nDati wearable reali del cliente (fonte: '+(src||'dispositivo')+', ultimo giorno '+last.day+'): '+bits.join(', ')+'. Medie 7 giorni: sonno '+(avg('sleepMin',7)!=null?fmtMin(Math.round(avg('sleepMin',7))):'n.d.')+', HRV '+(avg('hrv',7)??'n.d.')+' ms, FC a riposo '+(avg('rhr',7)??'n.d.')+' bpm, passi '+(avg('steps',7)??'n.d.')+'. Usali nelle risposte quando sono pertinenti.'}catch(e){return ''}}
 const msgs=$('msgs');let hist=[];let sample=null;
 function add(r,t){const d=document.createElement('div');d.className='m '+(r==='user'?'u':'a');if(r!=='user'){const w=document.createElement('span');w.className='who';w.textContent='Coach AI · metodo Davide';d.appendChild(w)}const s=document.createElement('span');s.textContent=t;d.appendChild(s);msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return s}
 add('assistant','Ciao Marco. Ho davanti i dati di stanotte: recupero 78, HRV sopra media. Oggi si spinge. Chiedimi quello che vuoi su allenamento, alimentazione o integratori.');
@@ -372,7 +424,7 @@ const FB='In questo prototipo la risposta dal vivo non è disponibile. Nella ver
 let busy=false;
 async function ask(){const q=$('ci').value.trim();if(!q||busy)return;if(window.PRIVACY&&!(await window.PRIVACY.aiOk())&&!(await window.PRIVACY.ensure('ai'))){$('aiNote').textContent=(await window.PRIVACY.planOk())?'Il Coach AI resta spento finché non dai il consenso all\'uso dell\'AI (Account → Privacy e dati).':window.PRIVACY.NO_PLAN;return}busy=true;$('ci').value='';add('user',q);hist.push({role:'user',content:q});const out=add('assistant','Sto pensando…');
  try{if(!sample)sample=await window.claude?.use?.('sample').catch(()=>null);
-  if(!sample){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);let au={};try{const D=window.DC;if(D&&D.sb){const{data}=await D.sb.auth.getSession();if(data.session)au={authorization:'Bearer '+data.session.access_token}}}catch(x){}const r=await fetch('/api/coach',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json',...au},body:JSON.stringify({mode:'chat',context:SYS,messages:hist})}).catch(x=>{throw{code:'api',msg:x&&x.name==='AbortError'?'nessuna risposta in 45 secondi':'rete non raggiungibile'}}).finally(()=>clearTimeout(to));const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:'api',msg:j.error};out.textContent=j.text;hist.push({role:'assistant',content:j.text});busy=false;msgs.scrollTop=msgs.scrollHeight;return}
+  if(!sample){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),45000);let au={};try{const D=window.DC;if(D&&D.sb){const{data}=await D.sb.auth.getSession();if(data.session)au={authorization:'Bearer '+data.session.access_token}}}catch(x){}const r=await fetch('/api/coach',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json',...au},body:JSON.stringify({mode:'chat',context:SYS+wearSummary(),messages:hist})}).catch(x=>{throw{code:'api',msg:x&&x.name==='AbortError'?'nessuna risposta in 45 secondi':'rete non raggiungibile'}}).finally(()=>clearTimeout(to));const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:'api',msg:j.error};out.textContent=j.text;hist.push({role:'assistant',content:j.text});busy=false;msgs.scrollTop=msgs.scrollHeight;return}
   const m=[{role:'user',content:SYS+'\n\nPrima domanda del cliente:\n'+hist[0].content},...hist.slice(1)];
   const r=await sample(m,{cache:false,onText:({text})=>{out.textContent=text;msgs.scrollTop=msgs.scrollHeight}});
   out.textContent=r.text;hist.push({role:'assistant',content:r.text})}

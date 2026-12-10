@@ -7,7 +7,7 @@
   const DAY = 864e5;
   const fmtS = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '';
   const CLIN = [['pat', 'Anamnesi patologica', 'Patologie attuali o passate, interventi, infortuni'], ['ali', 'Anamnesi alimentare', 'Abitudini, intolleranze, disturbi digestivi, rapporto col cibo'], ['per', 'Anamnesi personale', 'Lavoro, stress, sonno, fumo, alcol, ciclo'], ['fam', 'Anamnesi familiare', 'Diabete, cardiopatie, tiroide, altro in famiglia'], ['ter', 'Terapie e farmaci', 'Farmaci, dosaggi, integratori prescritti dal medico'], ['all', 'Allergeni', 'Allergie alimentari e non, reazioni']];
-  const MET = [['weight', 'Peso', 'kg', d => d.weight], ['fat', 'Massa grassa', '%', d => d.fat], ['muscle', 'Massa muscolare', 'kg', d => d.muscle], ['waist', 'Vita', 'cm', d => d.circ && d.circ.waist], ['hips', 'Fianchi', 'cm', d => d.circ && d.circ.hips], ['abd', 'Addome', 'cm', d => d.circ && d.circ.abdominal], ['steps', 'Passi', '', d => d.steps], ['hr', 'FC a riposo', 'bpm', d => d.circ && d.circ.heart_rate], ['hrv', 'HRV', 'ms', d => d.hrv], ['sleep', 'Sonno', 'h', d => d.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null]];
+  const MET = [['weight', 'Peso', 'kg', d => d.weight], ['fat', 'Massa grassa', '%', d => d.fat], ['muscle', 'Massa muscolare', 'kg', d => d.muscle], ['waist', 'Vita', 'cm', d => d.circ && d.circ.waist], ['hips', 'Fianchi', 'cm', d => d.circ && d.circ.hips], ['abd', 'Addome', 'cm', d => d.circ && d.circ.abdominal], ['steps', 'Passi', '', d => d.steps], ['hr', 'FC a riposo', 'bpm', d => d.circ && d.circ.heart_rate], ['hrv', 'HRV', 'ms', d => d.hrv], ['sleep', 'Sonno', 'h', d => d.sleepMin ? Math.round(d.sleepMin / 6) / 10 : null], ['readiness', 'Readiness', '', d => d.readiness], ['recovery', 'Recovery', '%', d => d.recovery], ['spo2', 'SpO2', '%', d => d.spo2]];
   const cache = {};
 
   const css = document.createElement('style');
@@ -73,9 +73,9 @@
     const top = [['Età', eta ? eta + ' anni' : '–'], ['Altezza', cm ? cm + ' cm' : '–'], ['Peso', kg ? fmtN(kg, 'kg') : '–'], ['BMI', bmi ? fmtN(bmi) : '–']];
     if (num(i.cp_bmr)) top.push(['BMR', Math.round(i.cp_bmr) + ' kcal']);
     if (num(i.cp_tdee)) top.push(['TDEE', Math.round(i.cp_tdee) + ' kcal']);
-    const mets = MET.map(m => [m, metric(o, m)]).filter(x => x[1].length && x[0][0] !== 'weight').slice(0, 6);
+    const mets = MET.map(m => [m, metric(o, m)]).filter(x => x[1].length && x[0][0] !== 'weight').slice(0, 8);
     const card = (l, v, sub) => `<div class="pxK"><small>${esc(l)}</small><b>${v}</b>${sub || ''}</div>`;
-    const delta = (m, S) => { if (S.length < 2) return S[0] ? `<i>${fmtS(S[0].day)}</i>` : ''; const d = S[0].v - S[1].v; const good = ['muscle', 'steps', 'hrv', 'sleep'].includes(m[0]) ? d > 0 : d < 0; return `<i class="${d === 0 ? '' : good ? 'dn' : 'up'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmtN(Math.abs(d), m[2])} dal ${fmtS(S[1].day)}</i>`; };
+    const delta = (m, S) => { if (S.length < 2) return S[0] ? `<i>${fmtS(S[0].day)}</i>` : ''; const d = S[0].v - S[1].v; const good = ['muscle', 'steps', 'hrv', 'sleep', 'readiness', 'recovery', 'spo2'].includes(m[0]) ? d > 0 : d < 0; return `<i class="${d === 0 ? '' : good ? 'dn' : 'up'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmtN(Math.abs(d), m[2])} dal ${fmtS(S[1].day)}</i>`; };
     const wDelta = wS.length ? delta(MET[0], wS) : '';
     // allenamenti: ultime 4 settimane
     const now = Date.now(), wk = [3, 2, 1, 0].map(k => o.L.filter(l => { const t = now - new Date(l.done_at); return t >= k * 7 * DAY && t < (k + 1) * 7 * DAY; }).length);
@@ -86,6 +86,7 @@
     return `<div class="pxH"><h3>Profilo</h3><button type="button" class="chip" data-cpx="clin">🩺 Dati clinici</button><button type="button" class="chip" data-cpx="re">↻ Aggiorna</button></div>
       <div class="pxG">${top.map((t, k) => card(t[0], esc(t[1]), k === 2 ? wDelta : '')).join('')}</div>
       ${mets.length ? `<div class="pxG" style="margin-top:10px">${mets.map(([m, S]) => card(m[1], fmtN(S[0].v, m[2]), delta(m, S))).join('')}</div>` : ''}
+      ${(() => { const h = (o.H || []).find(x => x.data && x.data._src); return h ? `<p class="note" style="margin:8px 0 0">Dati dispositivi: fonte ${esc(h.data._src)}${h.data._upd ? ' · aggiornati ' + esc(new Date(h.data._upd).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : ''; })()}
       <div class="pxR">
         ${alert ? `<div class="pxB pxW"><h4>⚠️ Da tenere presente</h4>${alert}</div>` : ''}
         <div class="pxB"><h4>Allenamenti</h4><p><b>${n7}</b> negli ultimi 7 giorni · <b>${n30}</b> negli ultimi 30</p>${feel ? `<p class="note" style="margin:2px 0">Sensazione media ${fmtN(feel)}/5</p>` : ''}<div class="pxBar" title="Allenamenti per settimana, ultime 4">${wk.map(n => `<span class="${n ? '' : 'z'}" style="height:${Math.max(8, n / mx * 100)}%" title="${n}"></span>`).join('')}</div></div>

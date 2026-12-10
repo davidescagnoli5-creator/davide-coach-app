@@ -1,0 +1,431 @@
+// Edge Function "wearables" (verify_jwt: false): collegamento wearable lato server.
+// POST { action: 'status' | 'connect_pat' | 'auth_url' | 'sync' | 'disconnect' | 'delete_data' } dal browser (token Supabase dell'utente)
+// GET  ?code=&state=   ritorno dal consenso OAuth del provider (state firmato HMAC con wear_key)
+// POST { action: 'tick' } con header x-wear-key da pg_cron ogni 15 minuti: sincronizza tutte le connessioni attive
+// GET  ?verification_token=&challenge=  verifica webhook Oura; POST webhook Oura: sincronizza l'utente dell'evento
+// Token cifrati AES-256-GCM in wearable_tokens (chiave wear_enc_key in push_cfg): mai restituiti al browser.
+// Credenziali app OAuth in push_cfg: wear_<provider>_id / wear_<provider>_secret (o env WEAR_<PROVIDER>_ID/_SECRET).
+// Le metriche normalizzate vanno in wearable_metrics; il riassunto giornaliero aggiorna health_days (il coach lo legge).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const URL_SB = Deno.env.get('SUPABASE_URL')!;
+const db = createClient(URL_SB, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
+const FN = 'https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables';
+const APP = 'https://app-salute-davide.vercel.app';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, x-wear-key', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
+const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
+const DAY = 864e5;
+const page = (title: string, body: string, back = '') => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui;padding:32px;max-width:520px;margin:auto"><h2>${title}</h2><p>${body}</p>${back ? `<p><a href="${back}">Torna all'app</a></p><script>setTimeout(()=>location.href=${JSON.stringify(back)},1200)</script>` : ''}</body>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+
+const P: Record<string, any> = {
+  oura: { name: 'Oura Ring', auth: 'https://cloud.ouraring.com/oauth/authorize', token: 'https://api.ouraring.com/oauth/token', scope: 'email personal daily heartrate workout session spo2 tag ring_configuration' },
+  fitbit: { name: 'Fitbit', auth: 'https://www.fitbit.com/oauth2/authorize', token: 'https://api.fitbit.com/oauth2/token', scope: 'activity heartrate sleep profile oxygen_saturation respiratory_rate temperature', basic: true },
+  withings: { name: 'Withings', auth: 'https://account.withings.com/oauth2_user/authorize2', token: 'https://wbsapi.withings.net/v2/oauth2', scope: 'user.info,user.metrics,user.activity' },
+  polar: { name: 'Polar', auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', basic: true },
+  whoop: { name: 'Whoop', auth: 'https://api.prod.whoop.com/oauth/oauth2/auth', token: 'https://api.prod.whoop.com/oauth/oauth2/token', scope: 'offline read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile' },
+};
+
+async function cfg() {
+  const { data } = await db.from('push_cfg').select('k,v').like('k', 'wear%');
+  const C: Record<string, string> = {}; (data || []).forEach((r: any) => C[r.k] = r.v);
+  for (const p of Object.keys(P)) {
+    C[p + '_id'] = Deno.env.get('WEAR_' + p.toUpperCase() + '_ID') || C['wear_' + p + '_id'] || '';
+    C[p + '_secret'] = Deno.env.get('WEAR_' + p.toUpperCase() + '_SECRET') || C['wear_' + p + '_secret'] || '';
+  }
+  return C;
+}
+const configured = (C: any, p: string) => !!(C[p + '_id'] && C[p + '_secret']);
+
+/* ---------- cifratura token ---------- */
+async function encKey(C: any) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('wear|' + (C.wear_enc_key || '')));
+  return crypto.subtle.importKey('raw', h, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+const unb64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function enc(C: any, obj: unknown) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await encKey(C), new TextEncoder().encode(JSON.stringify(obj))));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64(out);
+}
+async function dec(C: any, s: string) {
+  try { const b = unb64(s); const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await encKey(C), b.slice(12)); return JSON.parse(new TextDecoder().decode(pt)); }
+  catch { return null; }
+}
+async function hmac(key: string, msg: string) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' } as any)[c]);
+}
+const b64u = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' } as any)[c]);
+const unb64u = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+
+async function userOf(req: Request) {
+  const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''); if (!tok) return null;
+  const u = createClient(URL_SB, ANON, { global: { headers: { Authorization: 'Bearer ' + tok } }, auth: { persistSession: false } });
+  const { data } = await u.auth.getUser(tok); return data?.user || null;
+}
+
+/* ---------- connessioni e token ---------- */
+async function saveConn(userId: string, p: string, authType: string, tokObj: any, C: any, externalId = '') {
+  const { data: conn, error } = await db.from('wearable_connections').upsert(
+    { user_id: userId, provider: p, auth_type: authType, status: 'connected', external_id: externalId || '', last_error: '', updated_at: new Date().toISOString() },
+    { onConflict: 'user_id,provider' }).select().single();
+  if (error) throw new Error('salvataggio connessione: ' + error.message);
+  const { error: e2 } = await db.from('wearable_tokens').upsert({ connection_id: conn.id, ciphertext: await enc(C, tokObj), updated_at: new Date().toISOString() }, { onConflict: 'connection_id' });
+  if (e2) throw new Error('salvataggio token: ' + e2.message);
+  return conn;
+}
+async function loadTok(conn: any, C: any) {
+  const { data } = await db.from('wearable_tokens').select('ciphertext').eq('connection_id', conn.id).maybeSingle();
+  return data ? dec(C, data.ciphertext) : null;
+}
+async function saveTok(conn: any, C: any, tokObj: any) {
+  await db.from('wearable_tokens').upsert({ connection_id: conn.id, ciphertext: await enc(C, tokObj), updated_at: new Date().toISOString() }, { onConflict: 'connection_id' });
+}
+
+async function tokenReq(p: string, C: any, params: Record<string, string>) {
+  if (p === 'withings') {
+    const r = await fetch(P[p].token, { method: 'POST', body: new URLSearchParams({ action: 'requesttoken', client_id: C[p + '_id'], client_secret: C[p + '_secret'], ...params }) });
+    const j = await r.json(); if (j.status !== 0) throw new Error('Withings token ' + j.status + ' ' + (j.error || ''));
+    return j.body;
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  const body: Record<string, string> = { ...params };
+  if (P[p].basic) headers.Authorization = 'Basic ' + btoa(C[p + '_id'] + ':' + C[p + '_secret']);
+  else { body.client_id = C[p + '_id']; body.client_secret = C[p + '_secret']; }
+  const r = await fetch(P[p].token, { method: 'POST', headers, body: new URLSearchParams(body) });
+  const t = await r.text(); if (!r.ok) throw new Error(P[p].name + ' token ' + r.status + ' ' + t.slice(0, 160));
+  return JSON.parse(t);
+}
+async function accessToken(conn: any, C: any) {
+  const t = await loadTok(conn, C); if (!t || !t.a) return null;
+  if (conn.auth_type === 'pat' || conn.provider === 'polar') return t.a; // PAT e Polar non scadono
+  if (t.e && Date.now() < t.e) return t.a;
+  if (!t.r) return t.a;
+  const nt = await tokenReq(conn.provider, C, { grant_type: 'refresh_token', refresh_token: t.r });
+  const o = { a: nt.access_token, r: nt.refresh_token || t.r, e: Date.now() + ((nt.expires_in || 3600) - 120) * 1000 };
+  await saveTok(conn, C, o); return o.a;
+}
+async function getJ(url: string, tok: string, init: RequestInit = {}) {
+  const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + tok, ...(init.headers || {}) } });
+  if (r.status === 401) { const e: any = new Error('unauthorized'); e.code = 401; throw e; }
+  if (!r.ok) throw new Error(url.split('?')[0].split('/').slice(-1)[0] + ' ' + r.status);
+  return r.json();
+}
+
+/* MAPPERS-START */
+// Mapper puri: payload grezzi delle API -> righe wearable_metrics + riassunto giornaliero (chiavi del modello giorno dell'app).
+// Nessun dato inventato: un campo assente nel payload non produce nessuna riga.
+const dstr = d => (d instanceof Date ? d : new Date(d)).toISOString().slice(0, 10);
+const noon = day => day + 'T12:00:00.000Z';
+const hm = iso => { if (!iso) return null; const m = String(iso).match(/T(\d{2}):(\d{2})/); return m ? m[1] + ':' + m[2] : null; };
+const hmin = iso => { const t = hm(iso); return t ? (+t.slice(0, 2)) * 60 + (+t.slice(3, 5)) : null; };
+const r1 = v => v == null ? null : Math.round(v * 10) / 10;
+function mkRows() { const rows = [], days = {}; const D = day => (days[day] = days[day] || { day });
+  const put = (day, metric, value, unit, ts, raw) => { if (value == null || value === '' || (typeof value === 'number' && !isFinite(value))) return; rows.push({ metric, value: typeof value === 'number' ? value : null, unit: unit || '', ts: ts || noon(day), day, raw: raw || null }); if (metric !== 'workout') D(day)[metric] = value; };
+  return { rows, days, D, put }; }
+
+function mapOura(x) { const { rows, days, D, put } = mkRows();
+  (x.daily_sleep || []).forEach(s => put(s.day, 'sleepScore', s.score, ''));
+  (x.daily_readiness || []).forEach(s => { put(s.day, 'readiness', s.score, ''); if (s.temperature_deviation != null) put(s.day, 'skinTemp', r1(s.temperature_deviation * 100) / 100, '°C'); if (s.temperature_trend_deviation != null) put(s.day, 'tempTrend', r1(s.temperature_trend_deviation * 100) / 100, '°C'); });
+  (x.daily_activity || []).forEach(s => { put(s.day, 'steps', s.steps, ''); put(s.day, 'activeKcal', s.active_calories, 'kcal'); put(s.day, 'totalKcal', s.total_calories, 'kcal'); if (s.equivalent_walking_distance != null) put(s.day, 'distKm', r1(s.equivalent_walking_distance / 1000), 'km'); const am = ((s.high_activity_time || 0) + (s.medium_activity_time || 0)); if (am) put(s.day, 'activeMin', Math.round(am / 60), 'min'); if (s.sedentary_time != null) put(s.day, 'sedentaryMin', Math.round(s.sedentary_time / 60), 'min'); });
+  (x.daily_spo2 || []).forEach(s => { const a = s.spo2_percentage && s.spo2_percentage.average; if (a != null) put(s.day, 'spo2', r1(a), '%'); });
+  (x.daily_stress || []).forEach(s => { if (s.stress_high != null) put(s.day, 'stressMin', Math.round(s.stress_high / 60), 'min'); if (s.recovery_high != null) put(s.day, 'recoveryMin', Math.round(s.recovery_high / 60), 'min'); });
+  (x.sleep || []).filter(s => s.type === 'long_sleep' || !s.type).forEach(s => { const day = s.day, ts = s.bedtime_end || noon(day), o = D(day);
+    if (s.total_sleep_duration != null) put(day, 'sleepMin', Math.round(s.total_sleep_duration / 60), 'min', ts);
+    if (s.time_in_bed != null) put(day, 'inBedMin', Math.round(s.time_in_bed / 60), 'min', ts);
+    if (s.efficiency != null) put(day, 'sleepEff', s.efficiency, '%', ts);
+    if (s.latency != null) put(day, 'latencyMin', Math.round(s.latency / 60), 'min', ts);
+    if (s.rem_sleep_duration != null) put(day, 'remMin', Math.round(s.rem_sleep_duration / 60), 'min', ts);
+    if (s.deep_sleep_duration != null) put(day, 'deepMin', Math.round(s.deep_sleep_duration / 60), 'min', ts);
+    if (s.light_sleep_duration != null) put(day, 'lightMin', Math.round(s.light_sleep_duration / 60), 'min', ts);
+    if (s.awake_time != null) put(day, 'awakeMin', Math.round(s.awake_time / 60), 'min', ts);
+    if (s.average_hrv != null) put(day, 'hrv', Math.round(s.average_hrv), 'ms', ts);
+    if (s.lowest_heart_rate != null) { put(day, 'rhr', s.lowest_heart_rate, 'bpm', ts); put(day, 'sleepHrLow', s.lowest_heart_rate, 'bpm', ts); }
+    if (s.average_heart_rate != null) put(day, 'sleepHrAvg', Math.round(s.average_heart_rate), 'bpm', ts);
+    if (s.average_breath != null) put(day, 'resp', r1(s.average_breath), 'atti/min', ts);
+    o.bedStart = hm(s.bedtime_start); o.bedEnd = hm(s.bedtime_end); if (hmin(s.bedtime_start) != null) put(day, 'bedStartMin', hmin(s.bedtime_start), 'min', ts); if (hmin(s.bedtime_end) != null) put(day, 'bedEndMin', hmin(s.bedtime_end), 'min', ts); });
+  const hrByDay = {}; (x.heartrate || []).forEach(h => { if (h.bpm == null || !h.timestamp) return; const day = dstr(h.timestamp); (hrByDay[day] = hrByDay[day] || []).push(h.bpm); });
+  Object.keys(hrByDay).forEach(day => { const v = hrByDay[day]; put(day, 'hrAvg', Math.round(v.reduce((a, b) => a + b, 0) / v.length), 'bpm'); put(day, 'hrMin', Math.min(...v), 'bpm'); put(day, 'hrMax', Math.max(...v), 'bpm'); });
+  (x.workout || []).forEach(w => { if (!w.start_datetime) return; const day = dstr(w.start_datetime); const min = w.end_datetime ? Math.round((new Date(w.end_datetime) - new Date(w.start_datetime)) / 60000) : null;
+    put(day, 'workout', min, 'min', w.start_datetime, { activity: w.activity || '', kcal: w.calories != null ? Math.round(w.calories) : null, intensity: w.intensity || '', end: w.end_datetime || null }); });
+  return { rows, days }; }
+
+function mapFitbit(x) { const { rows, days, D, put } = mkRows();
+  (x.sleep || []).filter(s => s.isMainSleep !== false).forEach(s => { const day = s.dateOfSleep, ts = s.endTime || noon(day), o = D(day), lv = (s.levels && s.levels.summary) || {};
+    put(day, 'sleepMin', s.minutesAsleep, 'min', ts); if (s.timeInBed != null) put(day, 'inBedMin', s.timeInBed, 'min', ts);
+    if (s.efficiency != null) put(day, 'sleepEff', s.efficiency, '%', ts);
+    if (lv.deep) put(day, 'deepMin', lv.deep.minutes, 'min', ts); if (lv.light) put(day, 'lightMin', lv.light.minutes, 'min', ts);
+    if (lv.rem) put(day, 'remMin', lv.rem.minutes, 'min', ts); if (lv.wake) put(day, 'awakeMin', lv.wake.minutes, 'min', ts);
+    o.bedStart = hm(s.startTime); o.bedEnd = hm(s.endTime); if (hmin(s.startTime) != null) put(day, 'bedStartMin', hmin(s.startTime), 'min', ts); if (hmin(s.endTime) != null) put(day, 'bedEndMin', hmin(s.endTime), 'min', ts); });
+  (x.heart || []).forEach(h => { const v = h.value && h.value.restingHeartRate; if (v != null) put(h.dateTime, 'rhr', v, 'bpm'); });
+  (x.steps || []).forEach(s => put(s.dateTime, 'steps', +s.value, ''));
+  (x.calories || []).forEach(s => put(s.dateTime, 'totalKcal', +s.value, 'kcal'));
+  (x.activeMin || []).forEach(s => put(s.dateTime, 'activeMin', +s.value, 'min'));
+  (x.spo2 || []).forEach(s => { const a = s.value && s.value.avg; if (a != null) put(s.dateTime, 'spo2', r1(a), '%'); });
+  (x.hrv || []).forEach(s => { const a = s.value && s.value.dailyRmssd; if (a != null) put(s.dateTime, 'hrv', Math.round(a), 'ms'); });
+  (x.workouts || []).forEach(w => { if (!w.startTime) return; const day = dstr(w.startTime); put(day, 'workout', w.duration != null ? Math.round(w.duration / 60000) : null, 'min', w.startTime, { activity: w.activityName || '', kcal: w.calories != null ? Math.round(w.calories) : null, end: w.endTime || null }); });
+  return { rows, days }; }
+
+function mapWithings(x) { const { rows, days, D, put } = mkRows();
+  const M = { 1: ['weight', 'kg'], 6: ['fat', '%'], 76: ['muscle', 'kg'], 77: ['water', 'kg'], 88: ['bone', 'kg'], 170: ['visceral', ''], 5: ['lean', 'kg'], 10: ['bpSys', 'mmHg'], 9: ['bpDia', 'mmHg'], 11: ['rhr', 'bpm'], 54: ['spo2', '%'], 71: ['bodyTemp', '°C'], 73: ['skinTemp', '°C'] };
+  (x.measuregrps || []).slice().sort((a, b) => a.date - b.date).forEach(g => { const ts = new Date(g.date * 1000).toISOString(), day = dstr(ts);
+    (g.measures || []).forEach(m => { const k = M[m.type]; if (k) put(day, k[0], r1(m.value * Math.pow(10, m.unit)), k[1], ts); }); });
+  (x.activity || []).forEach(a => { const day = a.date; put(day, 'steps', a.steps, ''); if (a.calories != null) put(day, 'totalKcal', Math.round(a.calories), 'kcal'); if (a.distance != null) put(day, 'distKm', r1(a.distance / 1000), 'km'); const am = (a.intense || 0) + (a.moderate || 0); if (am) put(day, 'activeMin', Math.round(am / 60), 'min'); });
+  (x.sleepSummary || []).forEach(s => { const day = s.date, d = s.data || {}, ts = s.enddate ? new Date(s.enddate * 1000).toISOString() : noon(day), o = D(day);
+    if (d.totalsleep != null) put(day, 'sleepMin', Math.round(d.totalsleep / 60), 'min', ts);
+    if (d.lightsleep != null) put(day, 'lightMin', Math.round(d.lightsleep / 60), 'min', ts);
+    if (d.deepsleep != null) put(day, 'deepMin', Math.round(d.deepsleep / 60), 'min', ts);
+    if (d.remsleep != null) put(day, 'remMin', Math.round(d.remsleep / 60), 'min', ts);
+    if (d.wakeupduration != null) put(day, 'awakeMin', Math.round(d.wakeupduration / 60), 'min', ts);
+    if (d.hr_min != null) { put(day, 'sleepHrLow', d.hr_min, 'bpm', ts); put(day, 'rhr', d.hr_min, 'bpm', ts); }
+    if (d.hr_average != null) put(day, 'sleepHrAvg', d.hr_average, 'bpm', ts);
+    if (d.rr_average != null) put(day, 'resp', r1(d.rr_average), 'atti/min', ts);
+    if (d.sleep_score != null) put(day, 'sleepScore', d.sleep_score, '', ts);
+    if (s.startdate) { o.bedStart = hm(new Date(s.startdate * 1000).toISOString()); put(day, 'bedStartMin', hmin(new Date(s.startdate * 1000).toISOString()), 'min', ts); } if (s.enddate) { o.bedEnd = hm(new Date(s.enddate * 1000).toISOString()); put(day, 'bedEndMin', hmin(new Date(s.enddate * 1000).toISOString()), 'min', ts); } });
+  return { rows, days }; }
+
+function mapPolar(x) { const { rows, days, D, put } = mkRows();
+  const sec = v => { if (v == null) return null; if (typeof v === 'number') return Math.round(v / 60); const m = String(v).match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?/); return m ? Math.round((+(m[1] || 0)) * 60 + (+(m[2] || 0)) + (+(m[3] || 0)) / 60) : null; };
+  (x.sleep || []).forEach(s => { const day = s.date, ts = s.sleep_end_time || noon(day), o = D(day);
+    const tot = sec(s.light_sleep) != null || sec(s.deep_sleep) != null || sec(s.rem_sleep) != null ? (sec(s.light_sleep) || 0) + (sec(s.deep_sleep) || 0) + (sec(s.rem_sleep) || 0) : null;
+    if (tot) put(day, 'sleepMin', tot, 'min', ts);
+    if (sec(s.light_sleep) != null) put(day, 'lightMin', sec(s.light_sleep), 'min', ts);
+    if (sec(s.deep_sleep) != null) put(day, 'deepMin', sec(s.deep_sleep), 'min', ts);
+    if (sec(s.rem_sleep) != null) put(day, 'remMin', sec(s.rem_sleep), 'min', ts);
+    if (s.sleep_score != null) put(day, 'sleepScore', s.sleep_score, '', ts);
+    o.bedStart = hm(s.sleep_start_time); o.bedEnd = hm(s.sleep_end_time); if (hmin(s.sleep_start_time) != null) put(day, 'bedStartMin', hmin(s.sleep_start_time), 'min', ts); if (hmin(s.sleep_end_time) != null) put(day, 'bedEndMin', hmin(s.sleep_end_time), 'min', ts); });
+  (x.recharge || []).forEach(s => { const day = s.date; if (s.hrv_avg != null) put(day, 'hrv', Math.round(s.hrv_avg), 'ms'); if (s.breathing_rate_avg != null) put(day, 'resp', r1(s.breathing_rate_avg), 'atti/min'); if (s.ans_charge != null) put(day, 'ansCharge', r1(s.ans_charge), ''); });
+  (x.physical || []).forEach(s => { const day = s.date || dstr(new Date()); if (s.weight != null) put(day, 'weight', r1(s.weight), 'kg'); if (s.height != null) put(day, 'height', Math.round(s.height * 100) / 100, 'cm'); });
+  (x.exercises || []).forEach(w => { if (!w.start_time) return; const day = dstr(w.start_time); put(day, 'workout', sec(w.duration), 'min', w.start_time, { activity: w.sport || '', kcal: w.calories != null ? Math.round(w.calories) : null, end: null }); });
+  return { rows, days }; }
+
+function mapWhoop(x) { const { rows, days, D, put } = mkRows();
+  (x.recovery || []).forEach(r => { const s = r.score || {}, day = dstr(r.created_at || r.updated_at || new Date());
+    if (s.recovery_score != null) put(day, 'recovery', s.recovery_score, '%');
+    if (s.hrv_rmssd_milli != null) put(day, 'hrv', Math.round(s.hrv_rmssd_milli), 'ms');
+    if (s.resting_heart_rate != null) put(day, 'rhr', s.resting_heart_rate, 'bpm');
+    if (s.spo2_percentage != null) put(day, 'spo2', r1(s.spo2_percentage), '%');
+    if (s.skin_temp_celsius != null) put(day, 'bodyTemp', r1(s.skin_temp_celsius), '°C'); });
+  (x.sleep || []).filter(s => !s.nap).forEach(s => { const sc = s.score || {}, st = sc.stage_summary || {}, day = dstr(s.end), ts = s.end, o = D(day);
+    const ms = (st.total_light_sleep_time_milli || 0) + (st.total_slow_wave_sleep_time_milli || 0) + (st.total_rem_sleep_time_milli || 0);
+    if (ms) put(day, 'sleepMin', Math.round(ms / 60000), 'min', ts);
+    if (st.total_light_sleep_time_milli != null) put(day, 'lightMin', Math.round(st.total_light_sleep_time_milli / 60000), 'min', ts);
+    if (st.total_slow_wave_sleep_time_milli != null) put(day, 'deepMin', Math.round(st.total_slow_wave_sleep_time_milli / 60000), 'min', ts);
+    if (st.total_rem_sleep_time_milli != null) put(day, 'remMin', Math.round(st.total_rem_sleep_time_milli / 60000), 'min', ts);
+    if (st.total_awake_time_milli != null) put(day, 'awakeMin', Math.round(st.total_awake_time_milli / 60000), 'min', ts);
+    if (sc.sleep_efficiency_percentage != null) put(day, 'sleepEff', Math.round(sc.sleep_efficiency_percentage), '%', ts);
+    if (sc.sleep_performance_percentage != null) put(day, 'sleepScore', Math.round(sc.sleep_performance_percentage), '', ts);
+    if (sc.respiratory_rate != null) put(day, 'resp', r1(sc.respiratory_rate), 'atti/min', ts);
+    o.bedStart = hm(s.start); o.bedEnd = hm(s.end); if (hmin(s.start) != null) put(day, 'bedStartMin', hmin(s.start), 'min', ts); if (hmin(s.end) != null) put(day, 'bedEndMin', hmin(s.end), 'min', ts); });
+  (x.cycles || []).forEach(c => { const s = c.score || {}, day = dstr(c.start); if (s.strain != null) put(day, 'strain', r1(s.strain), ''); if (s.kilojoule != null) put(day, 'totalKcal', Math.round(s.kilojoule / 4.184), 'kcal'); if (s.average_heart_rate != null) put(day, 'hrAvg', s.average_heart_rate, 'bpm'); if (s.max_heart_rate != null) put(day, 'hrMax', s.max_heart_rate, 'bpm'); });
+  (x.workouts || []).forEach(w => { if (!w.start) return; const day = dstr(w.start), s = w.score || {}; put(day, 'workout', w.end ? Math.round((new Date(w.end) - new Date(w.start)) / 60000) : null, 'min', w.start, { activity: w.sport_name || '', kcal: s.kilojoule != null ? Math.round(s.kilojoule / 4.184) : null, end: w.end || null }); });
+  return { rows, days }; }
+
+// riassunto giornaliero finale: aggiunge conteggi allenamenti e stringa leggibile
+function finishDays(days, rows) { const wk = {}; rows.filter(r => r.metric === 'workout').forEach(r => (wk[r.day] = wk[r.day] || []).push(r));
+  Object.keys(wk).forEach(day => { const o = days[day] || (days[day] = { day }); const list = wk[day];
+    o.exMin = list.reduce((a, r) => a + (r.value || 0), 0) || null; o.exKcal = list.reduce((a, r) => a + ((r.raw && r.raw.kcal) || 0), 0) || null;
+    o.workouts = list.map(r => ((r.raw && r.raw.activity) || 'Allenamento') + (r.value ? ' ' + r.value + ' min' : '') + (r.raw && r.raw.kcal ? ' · ' + r.raw.kcal + ' kcal' : '')).join('; ');
+    if (o.exMin == null) delete o.exMin; if (o.exKcal == null) delete o.exKcal; });
+  return days; }
+/* MAPPERS-END */
+
+/* ---------- lettura dati dai provider ---------- */
+async function pullOura(tok: string, start: Date, end: Date) {
+  const B = 'https://api.ouraring.com/v2/usercollection/';
+  const q = `?start_date=${dstr(start)}&end_date=${dstr(new Date(end.getTime() + DAY))}`;
+  const col = async (e: string, extra = '') => { try { const j = await getJ(B + e + q + extra, tok); return j.data || []; } catch (err: any) { if (err.code) throw err; return []; } };
+  const [daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workout] = await Promise.all(
+    ['daily_sleep', 'daily_readiness', 'daily_activity', 'daily_spo2', 'daily_stress', 'sleep', 'workout'].map(e => col(e)));
+  let heartrate: any[] = [];
+  try { const j = await getJ(B + `heartrate?start_datetime=${start.toISOString()}&end_datetime=${end.toISOString()}`, tok); heartrate = j.data || []; } catch (e: any) { if (e.code) throw e; }
+  return mapOura({ daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workout, heartrate });
+}
+async function pullFitbit(tok: string, start: Date, end: Date) {
+  const B = 'https://api.fitbit.com', s = dstr(start), e = dstr(end);
+  const g = async (u: string, k: string) => { try { const j = await getJ(B + u, tok); return j[k] || []; } catch (err: any) { if (err.code) throw err; return []; } };
+  const [sleep, heart, steps, calories, spo2, hrv, actList] = await Promise.all([
+    g(`/1.2/user/-/sleep/date/${s}/${e}.json`, 'sleep'),
+    g(`/1/user/-/activities/heart/date/${s}/${e}.json`, 'activities-heart'),
+    g(`/1/user/-/activities/steps/date/${s}/${e}.json`, 'activities-steps'),
+    g(`/1/user/-/activities/calories/date/${s}/${e}.json`, 'activities-calories'),
+    g(`/1/user/-/spo2/date/${s}/${e}.json`, 'spo2'),
+    g(`/1/user/-/hrv/date/${s}/${e}.json`, 'hrv'),
+    g(`/1/user/-/activities/list.json?afterDate=${s}&sort=asc&limit=100&offset=0`, 'activities'),
+  ]);
+  const va = await g(`/1/user/-/activities/minutesVeryActive/date/${s}/${e}.json`, 'activities-minutesVeryActive');
+  const fa = await g(`/1/user/-/activities/minutesFairlyActive/date/${s}/${e}.json`, 'activities-minutesFairlyActive');
+  const am: Record<string, number> = {}; [...va, ...fa].forEach(x => am[x.dateTime] = (am[x.dateTime] || 0) + (+x.value || 0));
+  return mapFitbit({ sleep, heart, steps, calories, spo2, hrv, workouts: actList, activeMin: Object.keys(am).map(k => ({ dateTime: k, value: am[k] })) });
+}
+async function pullWithings(tok: string, start: Date, end: Date) {
+  const post = async (url: string, body: Record<string, string>) => {
+    const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: new URLSearchParams(body) });
+    const j = await r.json(); if (j.status === 401) { const e: any = new Error('unauthorized'); e.code = 401; throw e; }
+    if (j.status !== 0) throw new Error('withings ' + j.status); return j.body || {}; };
+  const sd = String(Math.floor(start.getTime() / 1000)), ed = String(Math.floor(end.getTime() / 1000));
+  const meas = await post('https://wbsapi.withings.net/measure', { action: 'getmeas', meastypes: '1,5,6,8,9,10,11,54,71,73,76,77,88,170', category: '1', startdate: sd, enddate: ed });
+  let activity: any[] = [], sleepSummary: any[] = [];
+  try { activity = (await post('https://wbsapi.withings.net/v2/measure', { action: 'getactivity', startdateymd: dstr(start), enddateymd: dstr(end) })).activities || []; } catch { /* attività facoltativa */ }
+  try { sleepSummary = (await post('https://wbsapi.withings.net/v2/sleep', { action: 'getsummary', startdateymd: dstr(start), enddateymd: dstr(end) })).series || []; } catch { /* sonno facoltativo */ }
+  return mapWithings({ measuregrps: meas.measuregrps || [], activity, sleepSummary });
+}
+async function pullPolar(tok: string, start: Date, end: Date, conn: any) {
+  const B = 'https://www.polaraccesslink.com/v3';
+  let pid = conn.external_id;
+  if (!pid) { const t = await loadTok(conn, await cfg()); pid = t && t.pid; }
+  if (!pid) throw new Error('utente Polar non registrato');
+  const g = async (u: string) => { try { return await getJ(B + u, tok); } catch (e: any) { if (e.code) throw e; return null; } };
+  const sl = await g(`/users/${pid}/sleep`), rc = await g(`/users/${pid}/nightly-recharge`), ph = await g(`/users/${pid}/physical-information`);
+  const inRange = (arr: any[]) => (arr || []).filter(x => { const d = x.date || dstr(x.start_time || x.created || start); return d >= dstr(start) && d <= dstr(end); });
+  let exercises: any[] = [];
+  try {
+    const r = await fetch(`${B}/users/${pid}/exercise-transactions`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+    if (r.status === 201) { const tx = await r.json(); const list = await getJ(`${B}/users/${pid}/exercise-transactions/${tx['transaction-id']}`, tok);
+      for (const u of (list.exercises || [])) { const ex = await getJ(u, tok); if (ex) exercises.push(ex); }
+      await fetch(`${B}/users/${pid}/exercise-transactions/${tx['transaction-id']}`, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok } }); }
+  } catch { /* esercizi facoltativi */ }
+  return mapPolar({ sleep: inRange(sl && sl.nights), recharge: inRange(rc && rc.recharges), physical: inRange(ph && ph['physical-informations']), exercises: inRange(exercises) });
+}
+async function pullWhoop(tok: string, start: Date, end: Date) {
+  const B = 'https://api.prod.whoop.com/developer/v2/';
+  const q = `?limit=25&start=${start.toISOString()}&end=${end.toISOString()}`;
+  const col = async (e: string) => { try { const j = await getJ(B + e + q, tok); return j.records || []; } catch (err: any) { if (err.code) throw err; return []; } };
+  const [recovery, sleep, cycles, workouts] = await Promise.all(['recovery', 'activity/sleep', 'cycle', 'activity/workout'].map(col));
+  return mapWhoop({ recovery, sleep, cycles, workouts });
+}
+const PULL: Record<string, any> = { oura: pullOura, fitbit: pullFitbit, withings: pullWithings, polar: pullPolar, whoop: pullWhoop };
+
+/* ---------- sincronizzazione ---------- */
+async function syncConn(conn: any, C: any) {
+  const tok = await accessToken(conn, C);
+  if (!tok) throw new Error('token assente: ricollega ' + P[conn.provider].name);
+  const end = new Date();
+  const start = conn.last_sync_at ? new Date(Math.min(Date.parse(conn.last_sync_at) - 2 * DAY, Date.now() - 3 * DAY)) : new Date(Date.now() - 60 * DAY);
+  const { rows, days } = await PULL[conn.provider](tok, start, end, conn);
+  finishDays(days, rows);
+  const now = new Date().toISOString();
+  if (rows.length) {
+    const payload = rows.map(r => ({ user_id: conn.user_id, provider: conn.provider, metric: r.metric, value: r.value, unit: r.unit, ts: r.ts, day: r.day, source: P[conn.provider].name, raw: r.raw }));
+    for (let i = 0; i < payload.length; i += 200) {
+      const { error } = await db.from('wearable_metrics').upsert(payload.slice(i, i + 200), { onConflict: 'user_id,provider,metric,ts' });
+      if (error) throw new Error('salvataggio metriche: ' + error.message);
+    }
+  }
+  // riassunto giornaliero in health_days: unisce senza cancellare le chiavi di altre fonti (telefono, CSV)
+  for (const day of Object.keys(days)) {
+    const { data: ex } = await db.from('health_days').select('data').eq('client_id', conn.user_id).eq('day', day).maybeSingle();
+    const merged: any = { ...(ex?.data || {}), ...days[day] };
+    delete merged.day;
+    const srcs = new Set(String(merged._src || '').split(',').filter(Boolean)); srcs.add(P[conn.provider].name);
+    merged._src = [...srcs].join(','); merged._upd = now;
+    await db.from('health_days').upsert({ client_id: conn.user_id, day, data: merged, updated_at: now }, { onConflict: 'client_id,day' });
+  }
+  await db.from('wearable_connections').update({ status: 'connected', last_sync_at: now, last_error: '', updated_at: now }).eq('id', conn.id);
+  return { metrics: rows.length, days: Object.keys(days).length };
+}
+async function syncSafe(conn: any, C: any) {
+  try { return { provider: conn.provider, ok: true, ...(await syncConn(conn, C)) }; }
+  catch (e: any) {
+    const msg = e.code === 401 ? 'Autorizzazione scaduta o revocata: ricollega ' + P[conn.provider].name + '.' : String(e.message || e).slice(0, 200);
+    await db.from('wearable_connections').update({ status: 'error', last_error: msg, updated_at: new Date().toISOString() }).eq('id', conn.id);
+    return { provider: conn.provider, ok: false, error: msg };
+  }
+}
+
+/* ---------- handler ---------- */
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const u = new URL(req.url);
+  try {
+    const C = await cfg();
+
+    // verifica webhook Oura (GET con verification_token e challenge)
+    if (req.method === 'GET' && u.searchParams.get('challenge')) {
+      if (u.searchParams.get('verification_token') === (C.wear_oura_webhook_token || '')) return J({ challenge: u.searchParams.get('challenge') });
+      return J({ error: 'token di verifica non valido' }, 401);
+    }
+    // ritorno dal consenso OAuth
+    if (req.method === 'GET' && u.searchParams.get('code')) {
+      const back = (m: string) => page('Dispositivi', m, APP + '/#dispositivi');
+      const st = u.searchParams.get('state') || '';
+      const [payload, sig] = st.split('.');
+      if (!payload || sig !== await hmac(C.wear_key || '', payload)) return back('Sessione scaduta: riprova a collegare il dispositivo.');
+      const S = JSON.parse(unb64u(payload));
+      if (S.exp < Date.now() || !P[S.p]) return back('Sessione scaduta: riprova a collegare il dispositivo.');
+      if (u.searchParams.get('error')) return back(P[S.p].name + ': accesso negato.');
+      const t = await tokenReq(S.p, C, { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: FN });
+      const tokObj: any = { a: t.access_token, r: t.refresh_token || null, e: Date.now() + ((t.expires_in || 3600) - 120) * 1000 };
+      let externalId = String(t.user_id || t.userid || '');
+      if (S.p === 'polar') { // registrazione utente AccessLink (member-id = nostro id utente)
+        const r = await fetch('https://www.polaraccesslink.com/v3/users', { method: 'POST', headers: { Authorization: 'Bearer ' + t.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ 'member-id': S.u }) });
+        const j = await r.json().catch(() => ({})); externalId = String(j['polar-user-id'] || ''); tokObj.pid = externalId;
+      }
+      if (S.p === 'oura') { try { const me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', t.access_token); externalId = String(me.id || ''); } catch { /* facoltativo */ } }
+      const conn = await saveConn(S.u, S.p, 'oauth', tokObj, C, externalId);
+      await syncSafe(conn, C);
+      return back(P[S.p].name + ' collegato. I dati si aggiornano da soli ogni 15 minuti.');
+    }
+
+    const b: any = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+
+    // webhook Oura: sincronizza l'utente dell'evento (tempo reale, richiede app OAuth registrata)
+    if (b && b.event_type && b.user_id) {
+      const { data: conn } = await db.from('wearable_connections').select('*').eq('provider', 'oura').eq('external_id', String(b.user_id)).eq('status', 'connected').maybeSingle();
+      if (conn) await syncSafe(conn, C);
+      return J({ ok: true });
+    }
+    // tick da pg_cron
+    if (b.action === 'tick') {
+      if (req.headers.get('x-wear-key') !== (C.wear_key || 'x')) return J({ error: 'chiave non valida' }, 401);
+      const { data: conns } = await db.from('wearable_connections').select('*').eq('status', 'connected');
+      const out = [];
+      for (const conn of (conns || [])) out.push(await syncSafe(conn, C));
+      return J({ ok: true, synced: out });
+    }
+
+    const user = await userOf(req);
+    if (!user) return J({ error: 'accesso richiesto' }, 401);
+    const p = b.provider;
+
+    if (b.action === 'status') {
+      const { data: conns } = await db.from('wearable_connections').select('provider,auth_type,status,last_sync_at,last_error').eq('user_id', user.id);
+      const mine: Record<string, any> = {}; (conns || []).forEach((c: any) => mine[c.provider] = c);
+      return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C, k), pat: k === 'oura', connection: mine[k] || null })) });
+    }
+    if (!P[p]) return J({ error: 'dispositivo sconosciuto' }, 400);
+
+    if (b.action === 'connect_pat') {
+      if (p !== 'oura') return J({ error: 'il token personale è disponibile solo per Oura' }, 400);
+      const token = String(b.token || '').trim();
+      if (token.length < 10) return J({ error: 'Incolla il token generato su cloud.ouraring.com.' }, 400);
+      let me: any; try { me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', token); }
+      catch (e: any) { return J({ error: e.code === 401 ? 'Token Oura non valido: ricontrolla di averlo copiato tutto da cloud.ouraring.com.' : 'Oura non risponde: riprova tra poco.' }, 400); }
+      const conn = await saveConn(user.id, 'oura', 'pat', { a: token }, C, String(me.id || ''));
+      const r = await syncSafe(conn, C);
+      return J({ ok: r.ok, sync: r, error: r.ok ? undefined : r.error });
+    }
+    if (b.action === 'auth_url') {
+      if (!configured(C, p)) return J({ error: P[p].name + ' non è ancora attivato: manca la registrazione dell\u2019app sul portale sviluppatore.' }, 400);
+      const payload = b64u(JSON.stringify({ u: user.id, p, exp: Date.now() + 10 * 60000 }));
+      const state = payload + '.' + await hmac(C.wear_key || '', payload);
+      const q = new URLSearchParams({ response_type: 'code', client_id: C[p + '_id'], redirect_uri: FN, scope: P[p].scope, state });
+      return J({ url: P[p].auth + '?' + q });
+    }
+    if (b.action === 'sync' || b.action === 'disconnect' || b.action === 'delete_data') {
+      const { data: conn } = await db.from('wearable_connections').select('*').eq('user_id', user.id).eq('provider', p).maybeSingle();
+      if (!conn) return J({ error: P[p].name + ' non è collegato.' }, 400);
+      if (b.action === 'sync') { const r = await syncSafe(conn, C); return J(r, r.ok ? 200 : 502); }
+      if (b.action === 'disconnect') { // revoca locale: token cancellato, dati storici restano con la fonte
+        await db.from('wearable_tokens').delete().eq('connection_id', conn.id);
+        await db.from('wearable_connections').update({ status: 'revoked', last_error: '', updated_at: new Date().toISOString() }).eq('id', conn.id);
+        return J({ ok: true });
+      }
+      await db.from('wearable_metrics').delete().eq('user_id', user.id).eq('provider', p);
+      return J({ ok: true });
+    }
+    return J({ error: 'azione sconosciuta' }, 400);
+  } catch (e: any) { console.error('[wearables]', e.message); return J({ error: String(e.message || e).slice(0, 200) }, 500); }
+});
