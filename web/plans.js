@@ -697,10 +697,20 @@ ${setPos === 'bottom' ? setHtml() : ''}
   const bkey = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '');
   const domOf = b => (BRANDS.find(x => bkey(x[0]) === bkey(b)) || [])[1] || '';
   const findUrl = (name, brand) => 'https://www.google.com/search?q=' + encodeURIComponent((domOf(brand) ? 'site:' + domOf(brand) + ' ' : (brand ? brand + ' ' : '')) + name);
+  // catalogo base: integratori comuni sempre trovabili, anche prima che il coach li salvi in un protocollo
+  const BASE_SUPPS = [
+    { name: 'Zinco chelato (bisglicinato)', brand: '', dose: '15-25 mg di zinco elementare', timing: 'a stomaco pieno, lontano da calcio e ferro', base: 1 },
+    { name: 'Zinco picolinato', brand: '', dose: '15-25 mg di zinco elementare', timing: 'a stomaco pieno, lontano da calcio e ferro', base: 1 },
+    { name: 'Zinco + Vitamina C', brand: '', dose: '1 compressa', timing: 'al mattino', base: 1 },
+    { name: 'Zinco & Selenio', brand: '', dose: '1 compressa', timing: 'al mattino', base: 1 },
+    { name: 'Zinco gluconato', brand: '', dose: '15-25 mg di zinco elementare', timing: 'a stomaco pieno', base: 1 },
+  ];
   let CAT = null, catErr = '';
   async function loadCat(force) {
     if (CAT && !force) return CAT; const { sb } = dc(); const r = await sb.from('supp_catalog').select('*').order('name').limit(3000);
-    catErr = r.error ? r.error.message : ''; CAT = r.data || []; return CAT;
+    catErr = r.error ? r.error.message : ''; const mine = r.data || [];
+    const seen = new Set(mine.map(x => bkey(x.name) + '|' + bkey(x.brand)));
+    CAT = BASE_SUPPS.filter(x => !seen.has(bkey(x.name) + '|' + bkey(x.brand))).concat(mine); return CAT;
   }
   async function preview(url) {
     const { sb } = dc(); try { const r = await sb.functions.invoke('exlib', { body: { action: 'preview', url } }); if (r.error) throw r.error; return r.data || {}; } catch (e) { return {}; }
@@ -990,7 +1000,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (b.dataset.te) return openEd(t);
       if (b.dataset.tv) return view((meal ? 'Modello: ' : 'Modello di integrazione: ') + t.name, meal ? mealHtml(d) : suppHtml(d), [
         ['Duplica', async () => { const { sb, me } = dc(); const r = await sb.from('nutrition_templates').insert({ pro_id: me.id, kind: t.kind, name: t.name + ' (copia)', folder: t.folder || '', data: Object.assign(clone(t.data || {}), { name: t.name + ' (copia)' }) }); if (r.error) { toast(r.error.message); return false; } toast('Modello duplicato'); tplList(el, kind); }],
-        ['Elimina', async () => { if (!confirm('Eliminare il modello «' + t.name + '»? I piani già assegnati ai clienti restano.')) return false; const { sb } = dc(); const r = await sb.from('nutrition_templates').delete().eq('id', t.id); if (r.error) { toast(r.error.message); return false; } toast('Modello eliminato'); tplList(el, kind); }],
+        ['Elimina', async () => { if (!await plConfirm('Eliminare il modello «' + t.name + '»?', 'I piani già assegnati ai clienti restano. Non si può annullare.', 'Elimina')) return false; const { sb } = dc(); const r = await sb.from('nutrition_templates').delete().eq('id', t.id); if (r.error) { toast(r.error.message); return false; } toast('Modello eliminato'); tplList(el, kind); }],
         ['Modifica', () => openEd(t)]]);
       if (b.dataset.ta) return assign(t, meal);
     };

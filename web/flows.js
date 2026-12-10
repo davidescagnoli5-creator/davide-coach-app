@@ -7,6 +7,12 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 3200); } };
   async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
+    function flConfirm(msg, okLabel) { // conferma in-app: il confirm() nativo in alcune sessioni viene annullato in automatico
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB"><h2>Confermi?</h2><p>${esc(msg)}</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:#c62828">${esc(okLabel || 'Elimina')}</button></div></div>`; document.body.appendChild(o);
+      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.c === 'ok'); });
+    });
+  }
   async function w(p) { const r = await p; if (r.error) throw r.error; return r.data; }
   const CP = () => window.COACHPRO || {};
   const DD = () => (CP().data && CP().data()) || { cl: [], forms: [], groups: [], members: [] };
@@ -281,7 +287,7 @@
       if (k === 'zi') zoom(1.2); if (k === 'zo') zoom(1 / 1.2); if (k === 'fit') fit();
       if (k === 'rm' || k === 'up' || k === 'down' || k === 'copy') {
         const L = listOf(ed.f.steps, ed.sel.slice(0, -1)), i = ed.sel[ed.sel.length - 1];
-        if (k === 'rm') { if (L[i].t === 'if' && countNodes([L[i]]) > 1 && !confirmBox()) return; L.splice(i, 1); ed.sel = null; }
+        if (k === 'rm') { if (L[i].t === 'if' && countNodes([L[i]]) > 1 && !await confirmBox()) return; L.splice(i, 1); ed.sel = null; }
         if (k === 'up' && i > 0) { [L[i - 1], L[i]] = [L[i], L[i - 1]]; ed.sel = [...ed.sel.slice(0, -1), i - 1]; }
         if (k === 'down' && i < L.length - 1) { [L[i + 1], L[i]] = [L[i], L[i + 1]]; ed.sel = [...ed.sel.slice(0, -1), i + 1]; }
         if (k === 'copy') { L.splice(i + 1, 0, clone(L[i])); ed.sel = [...ed.sel.slice(0, -1), i + 1]; }
@@ -298,7 +304,7 @@
       if (k === 'mvrec') recMsgVoice(nodeOf(ed.f.steps, ed.sel), set);
       if (k === 'mvrm') { const n = nodeOf(ed.f.steps, ed.sel); if (n.audio) dc().sb.storage.from('voice').remove([n.audio]).catch(() => {}); n.audio = ''; n.dur = 0; n.mime = ''; set(); paint(); }
       if (k === 'vrec') recVoice(nodeOf(ed.f.steps, ed.sel), set);
-      if (k === 'back') { if (ed.dirty && !confirmLeave()) return; o.remove(); ed = null; }
+      if (k === 'back') { if (ed.dirty && !await confirmLeave()) return; o.remove(); ed = null; }
     });
     o.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-nd]')) { e.preventDefault(); e.target.click(); } if (e.key === 'Escape') { if (ed.sel || ed.add) { ed.sel = ed.add = null; paint(); } } });
     // pan + zoom
@@ -349,8 +355,8 @@
       mr.start();
     } catch (e) { REC = null; toast('Microfono non disponibile: ' + (e.message || e)); }
   }
-  const confirmBox = () => window.confirm('Eliminare la condizione con tutti i passi dei due rami?');
-  const confirmLeave = () => window.confirm('Ci sono modifiche non salvate. Uscire comunque?');
+  const confirmBox = () => flConfirm('Eliminare la condizione con tutti i passi dei due rami?');
+  const confirmLeave = () => flConfirm('Ci sono modifiche non salvate. Uscire comunque?', 'Esci');
   function check(f) {
     if (!String(f.name || '').trim()) return 'Dai un nome al flusso';
     let bad = '';
@@ -380,7 +386,7 @@
       if (k === 'edit' && f) openEditor(f);
       if (k === 'tog' && f) { if (!f.active) { const er = check(f); if (er) return toast(er); } await save(f, { active: !f.active }); toast(f.active ? 'Flusso in pausa' : 'Flusso attivo'); draw(box); }
       if (k === 'dup' && f) { await save({ name: (f.name + ' (copia)').slice(0, 120), trigger: f.trigger, steps: f.steps }, { active: false }); draw(box); }
-      if (k === 'del' && f) { if (!window.confirm(`Eliminare «${f.name}»? I clienti dentro il flusso si fermano.`)) return; await w(sb.from('flows').delete().eq('id', f.id)); draw(box); }
+      if (k === 'del' && f) { if (!await flConfirm(`Eliminare «${f.name}»? I clienti dentro il flusso si fermano e i vocali dei passi vengono rimossi.`)) return; await w(sb.from('flows').delete().eq('id', f.id)); const audios = []; (function walk(L) { (L || []).forEach(n => { if (!n) return; if ((n.t === 'msg' && n.mode === 'voice' && n.audio) || n.t === 'voice') { if (n.audio && String(n.audio).startsWith('flows/')) audios.push(n.audio); } walk(n.yes); walk(n.no); }); })(f.steps); if (audios.length) sb.storage.from('voice').remove(audios).catch(() => {}); toast('Flusso eliminato'); draw(box); }
       if (k === 'start' && f) { const er = check(f); if (er) return toast(er); startFor(f); }
     } catch (er) { toast('Non riuscito: ' + (er.message || er)); }
   });

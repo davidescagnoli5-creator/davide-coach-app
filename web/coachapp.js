@@ -131,6 +131,31 @@
     return loading;
   }
   const by = (arr, k = 'client_id') => arr.reduce((m, x) => ((m[x[k]] = m[x[k]] || []).push(x), m), {});
+
+  // Anteprima "Vedi come cliente": sola lettura, con i dati che il professionista già può leggere (RLS invariate).
+  async function asClient(cid) {
+    const c = D.cl.find(z => z.id === cid); if (!c) return; const i = info(c); const { sb, me } = dc();
+    const o = document.createElement('div'); o.className = 'plO';
+    o.innerHTML = `<div class="plB" style="max-width:760px"><div class="plHd"><h2>👁 Come vede l'app ${esc(c.name || 'il cliente')}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><p class="note">Anteprima in sola lettura: nessun dato viene modificato. Mostra piano, schede, diario, ultimi messaggi e abbonamento dal punto di vista del cliente.</p><div id="caAsC"><p class="note">Carico…</p></div></div>`;
+    document.body.appendChild(o);
+    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-plx]')) o.remove(); });
+    const P = i.meal && i.meal.plan, S = i.supp && i.supp.plan;
+    const meals = P ? (P.meals || []).map(m => `<li><b>${esc(m.n || m.name || 'Pasto')}</b>${(m.foods || []).length ? ': ' + m.foods.map(f => esc(f.name || f.n || '') + (f.g ? ' ' + esc(f.g) + ' g' : '')).join(', ') : ''}</li>`).join('') : '';
+    const supps = S ? ((S.items || []).map(x => `<li><b>${esc(x.name)}</b>${x.dose ? ' · ' + esc(x.dose) : ''}${x.timing ? ' · ' + esc(x.timing) : ''}</li>`).join('')) : '';
+    let msgs = [], diary = [];
+    try { const r = await sb.from('messages').select('sender,kind,body,transcript,created_at').eq('client_id', cid).order('created_at', { ascending: false }).limit(8); msgs = r.data || []; } catch (e) {}
+    try { const r = await sb.from('food_diary').select('day').eq('client_id', cid).order('day', { ascending: false }).limit(14); diary = [...new Set((r.data || []).map(x => x.day))]; } catch (e) {}
+    const box = o.querySelector('#caAsC'); if (!box) return;
+    box.innerHTML = `
+      <div class="caG">
+        <div class="c"><h3>🍽️ Piano alimentare</h3>${P ? `<p>${esc(P.name || 'Piano attuale')} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}</p>${meals ? '<ul>' + meals + '</ul>' : ''}` : '<p class="note">Il cliente non vede nessun piano alimentare.</p>'}</div>
+        <div class="c"><h3>💊 Integrazione</h3>${S ? (supps ? '<ul>' + supps + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Il cliente non vede nessun protocollo.</p>'}</div>
+        <div class="c"><h3>📋 Schede allenamento</h3>${i.wk.length ? i.wk.map(w => `<p><b>${esc(w.name)}</b> · ${(w.items || []).length} esercizi</p>`).join('') : '<p class="note">Il cliente non vede nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo allenamento completato: ' + esc(i.logs[0].name || '') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p></div>
+        <div class="c"><h3>📔 Diario alimentare</h3><p>Compilato ${i.diaryDays} giorni su 7.${diary.length ? '<br>Ultimi giorni: ' + diary.slice(0, 7).map(d => fmtD(d)).join(', ') : ''}</p></div>
+        <div class="c"><h3>💬 Ultimi messaggi in chat</h3>${msgs.length ? msgs.slice().reverse().map(m => `<p><b>${m.sender === me.id ? 'Tu (coach)' : esc((c.name || 'Cliente').split(' ')[0])}:</b> ${esc(m.kind === 'audio' ? '🎙️ ' + (m.transcript || 'vocale') : (m.body || ''))} <small class="note">${ago(m.created_at)}</small></p>`).join('') : '<p class="note">Nessun messaggio.</p>'}</div>
+        <div class="c"><h3>⭐ Abbonamento</h3>${i.sub ? `<p>${esc(i.sub.name || 'Pacchetto attivo')} · stato: ${esc(i.sub.status || '')}${i.sub.current_end ? ' · fino al ' + fmtD(i.sub.current_end) : ''}</p>` : '<p class="note">Nessun pacchetto attivo: il cliente vede l\u2019invito ad attivare un percorso.</p>'}<p class="note">Modalità: ${c.mode === 'solo' ? 'autonomo (senza coach)' : 'con il tuo coach'}.</p></div>
+      </div>`;
+  }
   function info(c) {
     const me = dc().me; const M = by(D.msg)[c.id] || [];
     return {
@@ -239,7 +264,7 @@
     const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
-      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}</div>
+      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">👁 Vedi come cliente</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}</div>
       <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div id="caCB"></div>`;
     const b = $('caCB');
@@ -363,6 +388,7 @@
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
     else if (a === 'csub') csubForm(x);
+    else if (a === 'asclient') asClient(x);
     else if (a === 'na') window.PLANS && window.PLANS.assignFrom(x);
     else if (a === 'np') window.PLANS ? window.PLANS.newPlan(x) : (x === 'meal' ? window.mealEditor : window.suppEditor);
     else if (a === 'foods') window.FOODS && window.FOODS.open();

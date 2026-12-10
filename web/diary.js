@@ -50,6 +50,12 @@
     }
     const L = cfLocal(); const row = Object.assign({}, base, media); row.id = x.id || 'l' + Date.now(); const i = L.findIndex(y => y.id === row.id); if (i >= 0) L[i] = row; else L.push(row); localStorage.setItem('myFoods', JSON.stringify(L)); await loadCF(true); return row;
   }
+    function dyConfirm(msg) { // conferma in-app: il confirm() nativo in alcune sessioni viene annullato in automatico
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB"><h2>Confermi?</h2><p>${esc(msg)}</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:#c62828">Elimina</button></div></div>`; document.body.appendChild(o);
+      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.c === 'ok'); });
+    });
+  }
   async function delCF(x) {
     const d = dc(); if (!x.local && d.sb) { const r = await d.sb.from('custom_foods').delete().eq('id', x.id); if (r.error) return toast(r.error.message); }
     else localStorage.setItem('myFoods', JSON.stringify(cfLocal().filter(y => y.id !== x.id)));
@@ -456,7 +462,7 @@
         q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (curL.length) addIng(curL[0]); } };
       }
       g('#ffBk').onclick = back;
-      if (g('#ffDel')) g('#ffDel').onclick = async () => { if (!confirm('Eliminare "' + x.name + '"?')) return; await delCF(x); toast('Eliminato'); back(); };
+      if (g('#ffDel')) g('#ffDel').onclick = async () => { if (!await dyConfirm('Eliminare "' + x.name + '"? Non si può annullare.')) return; await delCF(x); toast('Eliminato'); back(); };
       g('#ffOk').onclick = async () => { keep(); if (!x.name.trim()) { toast('Dai un nome alla ' + (rec ? 'ricetta' : 'voce')); return g('#ffN').focus(); } if (x.name.trim().length > 120) { toast('Nome troppo lungo: massimo 120 caratteri'); return g('#ffN').focus(); } const v = id => { const e = g(id); return e && e.value !== '' ? +e.value : null; };
         if (rec) { if (x.pending.length) { toast('Completa gli ingredienti importati (collegali a un alimento o toglili) prima di salvare'); const p = g('#ffPend'); if (p) p.scrollIntoView({ block: 'center' }); return; }
           const T = tot(), W = x.cooked || T.g;

@@ -368,11 +368,22 @@ PLAY.a.addEventListener('timeupdate', () => { PLAY.pos = PLAY.a.currentTime; pai
 PLAY.a.addEventListener('ended', () => { PLAY.on = false; PLAY.pos = 0; paintPlayer(); });
 PLAY.a.addEventListener('pause', () => { PLAY.on = false; paintPlayer(); });
 PLAY.a.addEventListener('play', () => { PLAY.on = true; paintPlayer(); });
+const normPath = p => String(p || '').replace(/^\/+/, '').replace(/^voice\//, '');
 async function urlFor(path) {
-  if (AU[path]) return AU[path];
-  const { data, error } = await sb.storage.from('voice').createSignedUrl(path, 60 * 60 * 6);
-  if (error) throw error; return (AU[path] = data.signedUrl);
+  const p = normPath(path); if (!p) throw new Error('percorso mancante');
+  if (AU[p]) return AU[p];
+  const { data, error } = await sb.storage.from('voice').createSignedUrl(p, 60 * 60 * 6);
+  if (!error && data && data.signedUrl) return (AU[p] = data.signedUrl);
+  // ripiego: scarica il file e riproducilo da blob (copre firme rifiutate o percorsi con prefisso)
+  const dl = await sb.storage.from('voice').download(p);
+  if (dl.error || !dl.data) throw (error || dl.error || new Error('vocale non disponibile'));
+  return (AU[p] = URL.createObjectURL(dl.data));
 }
+PLAY.a.addEventListener('error', async () => { // se l'URL firmato fallisce in riproduzione, ripiega sul download una volta
+  const m = msgById(PLAY.id); if (!m || PLAY.retried === m.id) return; PLAY.retried = m.id;
+  try { const dl = await sb.storage.from('voice').download(normPath(m.audio_path)); if (dl.error || !dl.data) throw dl.error; AU[normPath(m.audio_path)] = URL.createObjectURL(dl.data); PLAY.a.src = AU[normPath(m.audio_path)]; await PLAY.a.play(); }
+  catch (e) { alertBox('vocale non disponibile.'); }
+});
 async function playMsg(id, at) {
   const m = msgById(id); if (!m) return;
   if (PLAY.id !== m.id) {
@@ -412,7 +423,7 @@ async function transcribe(m) {
 }
 async function delMsg(id) {
   const m = msgById(id); if (!m || m.sender !== me.id) return;
-  if (!confirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : m.kind === 'file' ? 'Eliminare questo allegato?' : 'Eliminare questo messaggio?')) return;
+  if (!await chConfirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : m.kind === 'file' ? 'Eliminare questo allegato?' : 'Eliminare questo messaggio?')) return;
   const { error } = await sb.from('messages').delete().eq('id', m.id);
   if (error) { alertBox(error.message); return; }
   if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([m.audio_path]).catch(() => {});
@@ -616,6 +627,12 @@ function listHtml() {
   return peers.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}"><span class="ch-av">${esc(ini(p.name))}</span><span style="min-width:0"><span class="nm">${esc(p.name || 'Senza nome')}</span><br><span class="lm">${p.last ? esc((p.last.sender === me.id ? 'Tu: ' : '') + (p.last.kind === 'audio' ? '🎤 Messaggio vocale' : p.last.kind === 'file' ? '📎 ' + (p.last.file_name || 'Allegato') : p.last.body)) : 'Nuovo cliente'}</span></span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</button>`).join('') || '<div class="ch-empty">Nessun cliente ancora.</div>';
 }
 
+function chConfirm(msg) { // conferma in-app: il confirm() nativo in alcune sessioni viene annullato in automatico
+  return new Promise(res => {
+    const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB"><h2>Confermi?</h2><p>${esc(msg)}</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:#c62828">Elimina</button></div></div>`; document.body.appendChild(o);
+    o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.c === 'ok'); });
+  });
+}
 function alertBox(m) { const t = $('toast'); if (t) { t.textContent = 'Messaggio non inviato: ' + m; t.hidden = false; setTimeout(() => t.hidden = true, 4000); } }
 
 init();
