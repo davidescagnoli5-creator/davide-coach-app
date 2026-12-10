@@ -49,7 +49,7 @@ const why = e => { const m = String((e && (e.message || e.error || e.title)) || 
    Verifica 2026-12-10: FLUX.1-Kontext-Dev ok (35 s); i due Qwen rispondono RuntimeError
    (quota GPU anonima degli Space), restano in cascata come riserva. */
 const NORM_SPACES = (process.env.AVATAR_NORM_SPACES || 'black-forest-labs/FLUX.1-Kontext-Dev,multimodalart/Qwen-Image-Edit-Fast,linoyts/Qwen-Image-Edit-2511-Fast').split(',').map(x => x.trim()).filter(Boolean);
-const withTimeout = (p, ms, label) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('tempo scaduto (' + label + ')')), ms))]);
+const withTimeout = (p, ms, label) => { const q = Promise.resolve(p); q.catch(() => {}); return Promise.race([q, new Promise((_, ko) => setTimeout(() => ko(new Error('tempo scaduto (' + label + ')')), ms))]); };
 const isNetErr = e => /fetch|network|ECONN|socket|tempo scaduto|timeout/i.test(String((e && (e.message || e)) || ''));
 
 export function normPrompt(outfit, kg) {
@@ -76,7 +76,7 @@ async function normOnce(space, blob, prompt) {
     if (n === 'num_inference_steps' || n === 'steps') return 28;
     return p.parameter_has_default ? p.parameter_default : null;
   });
-  const r = await withTimeout(app.predict(name, args), 120000, 'generazione');
+  const r = await withTimeout(app.predict(name, args), 150000, 'generazione');
   const all = (r.data || []).flat(2).map(x => x && x.image ? x.image : x).filter(x => x && typeof x === 'object' && x.url);
   const f = all[0]; if (!f) throw new Error('nessuna immagine ricevuta');
   const g = await withTimeout(fetch(f.url, HF() ? { headers: { authorization: 'Bearer ' + HF() } } : {}), 30000, 'download');
@@ -85,8 +85,9 @@ async function normOnce(space, blob, prompt) {
 }
 
 export async function fullbody(blob, outfit, kg, log = () => {}) {
-  const prompt = normPrompt(outfit, kg); const errs = [];
+  const prompt = normPrompt(outfit, kg); const errs = []; const t0 = Date.now();
   for (const sp of NORM_SPACES) {
+    if (Date.now() - t0 > 240000) break; // resta dentro il limite della funzione (300 s)
     for (let attempt = 0; attempt < 2; attempt++) {
       try { const out = await normOnce(sp, blob, prompt); log(sp + ' ok'); return { image: out, space: sp }; }
       catch (e) {
