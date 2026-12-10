@@ -64,9 +64,13 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     loading = (async () => { try { const r = await sb.rpc('my_plan'); P = r.error ? { off: true } : (r.data || {}); } catch (e) { P = { off: true } } loading = null; return P; })();
     return loading;
   }
-  const mods = () => (P && P.owner ? ['training', 'nutrition'] : (P && Array.isArray(P.modules) ? P.modules : ['training', 'nutrition']));
+  const mods = () => (isOwner() ? ['training', 'nutrition'] : (P && Array.isArray(P.modules) ? P.modules : ['training', 'nutrition']));
+  // Area Owner: solo il proprietario in persona (account professionista di Davide).
+  // P.owner arriva da my_plan (solo is_owner del proprio profilo); qui si aggiunge il ruolo pro come seconda serratura:
+  // un cliente non deve mai vedere elementi owner, nemmeno se il suo coach è il proprietario.
+  const isOwner = () => !!(P && P.owner) && isPro();
   const PLAN = window.PLAN = {
-    has: m => mods().includes(m), get data() { return P; }, get owner() { return !!(P && P.owner); },
+    has: m => mods().includes(m), get data() { return P; }, get owner() { return isOwner(); },
     get accountType() { return (P && P.account_type) || 'singolo'; },
     get enterprise() { return PLAN.accountType === 'enterprise'; },
     get company() { return (P && P.company) || null; },
@@ -74,7 +78,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     get cplan() { return (P && P.cplan) || (PLAN.mode === 'coach' ? 'coach' : 'none'); },
     get solo() { return !isPro() && PLAN.mode === 'solo'; },
     get soloRO() { return PLAN.solo && ['grace', 'none'].includes(PLAN.cplan); },
-    ai: () => { if (P && P.owner) return true; if (!isPro()) return !!(P && P.cai); const S = (P && P.sub) || {}; return S.status === 'active' && (!S.current_end || new Date(S.current_end) > new Date()) && (['pro', 'studio', 'team'].includes(S.tier) || (S.addons || []).includes('ai')); },
+    ai: () => { if (isOwner()) return true; if (!isPro()) return !!(P && P.cai); const S = (P && P.sub) || {}; return S.status === 'active' && (!S.current_end || new Date(S.current_end) > new Date()) && (['pro', 'studio', 'team'].includes(S.tier) || (S.addons || []).includes('ai')); },
     reload: async () => { await load(true); apply(); return P; }
   };
 
@@ -91,6 +95,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     [$('side'), $('tabs')].forEach(nav => {
       if (!nav) return;
       Object.keys(LAB).forEach(k => {
+        if (k === 'owner' && P && !isOwner()) return; // non-owner: la voce Area Owner non esiste proprio
         if (nav.querySelector(`a[data-k="${k}"]`)) return;
         const a = document.createElement('a'); a.href = '#' + k; a.dataset.k = k; a.innerHTML = ICON[k] + LAB[k]; a.hidden = true;
         const ref = nav.querySelector(k === 'collaboratori' ? 'a[data-k="abbonamento"]' : 'a[data-k="idee"]');
@@ -106,7 +111,9 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       off.forEach(k => nav.querySelectorAll(`a[data-k="${k}"]`).forEach(a => a.hidden = true));
       nav.querySelectorAll('a[data-k="collaboratori"]').forEach(a => a.hidden = !(me && pro));
       nav.querySelectorAll('a[data-k="trova"]').forEach(a => a.hidden = !(me && !pro && prof && !prof.pro_id));
-      nav.querySelectorAll('a[data-k="owner"]').forEach(a => a.hidden = !(me && P && P.owner));
+      // Area Owner: per chi non è il proprietario la voce viene rimossa dal DOM (nessun riferimento visibile o disabilitato)
+      if (me && P && !isOwner()) nav.querySelectorAll('a[data-k="owner"]').forEach(a => a.remove());
+      else nav.querySelectorAll('a[data-k="owner"]').forEach(a => a.hidden = !(me && isOwner()));
       nav.querySelectorAll('a[data-k="checkin"]').forEach(a => a.hidden = !!(me && !pro && PLAN.solo));
     });
   }
@@ -116,6 +123,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     b.classList.toggle('noTrain', !!dc().me && !PLAN.has('training'));
     b.classList.toggle('soloRO', !!dc().me && PLAN.soloRO);
     soloBanner();
+    if (P && !isOwner()) { const s = $('v-owner'); if (s) s.remove(); } // sezione Area Owner assente per i non-owner
     addNav(); hideNav(); brandApply();
     if (window.COACHPRO && window.COACHPRO.nav && !window.COACHPRO.nav.bz) { const o = window.COACHPRO.nav; window.COACHPRO.nav = function () { hideNav(); return o.apply(this, arguments); }; window.COACHPRO.nav.bz = true; }
     if (window.COACHPRO && window.COACHPRO.nav) window.COACHPRO.nav();
@@ -123,6 +131,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   }
   function guard() {
     const k = location.hash.slice(1); if (!dc().me || !P) return;
+    // rotta #owner: chi non è il proprietario viene rimandato alla sua home senza vedere nulla dell'area
+    if (k === 'owner' && !isOwner()) { location.replace(isPro() ? '#dashboard' : '#oggi'); return; }
     const off = [...(PLAN.has('nutrition') ? [] : NUT_KEYS), ...(PLAN.has('training') ? [] : TRAIN_KEYS)];
     if (off.includes(k)) location.replace(isPro() ? '#dashboard' : '#oggi');
   }
@@ -269,7 +279,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const { sb } = dc(); await Promise.all([load(), loadPrices()]);
     if (!P || P.off) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p class="note">Il listino a moduli si attiva con il prossimo aggiornamento del database.</p>'; return; }
     const S = P.sub || {};
-    if (P.owner) { // l'owner vede e può cambiare il tipo di account come ogni professionista (resta tutto incluso e gratuito)
+    if (isOwner()) { // l'owner vede e può cambiare il tipo di account come ogni professionista (resta tutto incluso e gratuito)
       if (!SEL) SEL = { modules: ['training', 'nutrition'], tier: 'team', addons: [], accountType: P.account_type || 'singolo', company: Object.assign({ name: '', logo: '', desc: '', site: '' }, P.company || {}) };
       const E = PRICES.enterprise || {}; const ent = SEL.accountType === 'enterprise'; const changed = (SEL.accountType || 'singolo') !== (P.account_type || 'singolo');
       box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p><span class="bzOk">Account proprietario</span>: tutto incluso e gratuito, moduli Allenamento e Nutrizione, assistente AI senza limiti, logo e collaboratori.</p>
@@ -348,7 +358,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (a === 'atype') { SEL.accountType = v; if (v === 'enterprise') SEL.tier = 'team'; return planBox(box); }
     if (a === 'add') { SEL.addons = b.checked ? [...new Set([...SEL.addons, v])] : SEL.addons.filter(x => x !== v); return planBox(box); }
     if (a === 'save') {
-      if (P.owner) { // owner: cambia solo il tipo di account, il piano resta tutto incluso e gratuito
+      if (isOwner()) { // owner: cambia solo il tipo di account, il piano resta tutto incluso e gratuito
         const typeChanged = (SEL.accountType || 'singolo') !== (P.account_type || 'singolo');
         if (typeChanged && !(await bzConfirm(SEL.accountType === 'enterprise' ? 'Passare ad account Azienda?' : 'Tornare a professionista singolo?', SEL.accountType === 'enterprise' ? 'La tua vetrina pubblica diventa aziendale: brand azienda in testa, servizi e team dei professionisti. I tuoi clienti e i tuoi dati non cambiano.' : 'La vetrina pubblica torna personale e il team non compare più. I collaboratori restano nel tuo studio e i dati non cambiano.', 'Conferma'))) return;
         const co = { name: ($('bzCoN') || {}).value != null ? $('bzCoN').value.trim() : SEL.company.name, logo: SEL.company.logo || '', desc: ($('bzCoD') || {}).value != null ? $('bzCoD').value.trim() : SEL.company.desc, site: ($('bzCoS') || {}).value != null ? $('bzCoS').value.trim() : SEL.company.site };
@@ -413,7 +423,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 
   /* ---------------- Admin (Davide): professionisti e listino ---------------- */
   async function adminBox(box) {
-    const { sb } = dc(); const a = await sb.rpc('is_admin'); if (a.error || a.data !== true) { box.remove(); return; }
+    const { sb } = dc(); await load(); if (!isOwner()) { box.remove(); return; } // listino admin: solo proprietario, nessun riferimento per gli altri
+    const a = await sb.rpc('is_admin'); if (a.error || a.data !== true) { box.remove(); return; }
     await loadPrices(); const r = await sb.rpc('admin_pros'); const L = r.data || [];
     const X = PRICES.extras || {};
     box.innerHTML = `<h2>Area Owner</h2><p class="note">${L.length} professionisti registrati. Utenti, attivazioni e fatturazione stanno nell'area dedicata.</p><div class="bzA"><a class="btn" href="#owner">Apri l'Area Owner</a></div>
@@ -632,7 +643,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   const ST_LAB = { active: 'Attivo', trial: 'Prova', expired: 'Scaduto', canceled: 'Disdetto', pending: 'In attesa', paused: 'In pausa', ended: 'Terminato' };
   async function drawOwner() {
     const box = $('bzOwner'); if (!box) return; const { sb } = dc(); await load();
-    if (!P || !P.owner) { box.innerHTML = '<h1>Area Owner</h1><p class="sub">Questa area è riservata al proprietario.</p>'; return; }
+    if (!isOwner()) { box.innerHTML = ''; location.replace(isPro() ? '#dashboard' : '#oggi'); return; }
     if (!OWN) box.innerHTML = '<h1>Area Owner</h1><p class="note">Carico utenti e fatturazione…</p>';
     const [u, b] = await Promise.all([sb.rpc('owner_users'), sb.rpc('owner_billing', { p_days: ownDays })]);
     if (u.error) { box.innerHTML = `<h1>Area Owner</h1><p class="sub">Dati non disponibili: ${esc(errTxt(u.error))}. Se hai appena aggiornato il database, ricarica tra poco.</p>`; return; }
@@ -700,6 +711,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   /* ---------------- routing ---------------- */
   function show() {
     const k = location.hash.slice(1); if (k !== 'collaboratori' && k !== 'trova' && k !== 'owner') return;
+    if (k === 'owner' && P && !isOwner()) { location.replace(isPro() ? '#dashboard' : '#oggi'); return; }
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + k));
     document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === k));
     if (k === 'collaboratori') drawTeam(); else if (k === 'owner') drawOwner(); else drawFind();

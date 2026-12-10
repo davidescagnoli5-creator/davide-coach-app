@@ -49,7 +49,7 @@ begin
   select * into me from public.profiles where id = auth.uid();
   if not found then return null; end if;
   pid := case when me.role = 'pro' then me.id else me.pro_id end;
-  isown := coalesce(me.is_owner, false) or coalesce((select is_owner from public.profiles where id = pid), false);
+  isown := coalesce(me.is_owner, false); -- SOLO il proprietario in persona: mai ereditato dal coach (blindatura Area Owner 2026-12-10)
   if pid is null then return jsonb_build_object('role', me.role, 'owner', isown, 'modules', to_jsonb(array['training','nutrition'])); end if;
   select * into s from public.pro_subs where pro_id = pid;
   select * into t from public.team_members where member_id = pid and status = 'active' limit 1;

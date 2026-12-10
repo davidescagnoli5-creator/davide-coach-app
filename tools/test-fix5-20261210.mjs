@@ -43,7 +43,7 @@ const chat = R('web/chat.js'), bz = R('web/business.js');
 {
   ok('owner: card Tipo di account presente', bz.includes("l'owner vede e può cambiare il tipo di account") && bz.includes('data-bz="atype:enterprise"'));
   ok('owner: tipo attuale dichiarato, cambio solo a salvataggio confermato', bz.includes('Tipo attuale:') && bz.includes('Il cambio avviene solo quando salvi e confermi'));
-  ok('owner: salvataggio chiama solo set_account_type (niente set_my_plan)', /if \(P\.owner\) \{ \/\/ owner: cambia solo il tipo di account[\s\S]*?set_account_type[\s\S]*?return planBox\(box\);/.test(bz));
+  ok('owner: salvataggio chiama solo set_account_type (niente set_my_plan)', /if \(isOwner\(\)\) \{ \/\/ owner: cambia solo il tipo di account[\s\S]*?set_account_type[\s\S]*?return planBox\(box\);/.test(bz));
   ok('owner: conferma esplicita prima del cambio tipo', bz.includes("bzConfirm(SEL.accountType === 'enterprise' ? 'Passare ad account Azienda?'"));
   ok('owner: resta tutto incluso e gratuito', bz.includes('Account proprietario</span>: tutto incluso e gratuito'));
   ok('non-owner: card Tipo di account invariata', bz.includes('const acctCard =') && bz.includes('Canone azienda'));

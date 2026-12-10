@@ -19,7 +19,7 @@ let pass = 0; const ok = (n, c) => { assert(c, n); pass++; console.log('✓', n)
 /* business.js Area Owner */
 {
   const s = R('web/business.js');
-  ok('nav Area Owner solo owner', s.includes("a[data-k=\"owner\"]") && s.includes('!(me && P && P.owner)'));
+  ok('nav Area Owner solo owner (rimossa dal DOM per i non-owner, blindatura 2026-12-10)', s.includes("a[data-k=\"owner\"]") && s.includes('isOwner()') && s.includes('a.remove()'));
   ok('dashboard: KPI + periodo + refresh 60s + timestamp', s.includes('MRR (ricavo mensile ricorrente)') && s.includes('60000') && s.includes('Aggiornato alle'));
   ok('tab Professionisti/Clienti con ricerca e filtri', s.includes("['pros', 'Professionisti (") && s.includes('data-owf="st"') && s.includes('data-owf="tier"'));
   ok('azioni pro da Area Owner', s.includes("data-ow=\"activate:${p.id}\"") && s.includes("admin_set_pro"));
