@@ -4,17 +4,25 @@ Flusso: tap "Collega con <provider>" in Dispositivi -> Edge Function `wearables`
 
 ## Redirect URI da registrare (esatte, una per provider)
 
-- Oura: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables/oauth/callback/oura`
-- Fitbit: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables/oauth/callback/fitbit`
-- Withings: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables/oauth/callback/withings`
-- Polar: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables/oauth/callback/polar`
-- Whoop: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables/oauth/callback/whoop`
+Forma in produzione (usata da `oauth_start` e dallo scambio token): `?provider=<provider>` sulla URL della funzione. La forma legacy `/oauth/callback/<provider>` resta accettata dalla callback per i consensi già in volo, con `redirect_uri` coerente in scambio token.
+
+- Oura (registrate entrambe nell'app Oura "Davide Coach", 2026-12-10):
+  - `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables?provider=oura`
+  - `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables/oauth/callback/oura`
+- Fitbit: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables?provider=fitbit`
+- Withings: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables?provider=withings`
+- Polar: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables?provider=polar`
+- Whoop: `https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables?provider=whoop`
+
+## Risposta `status`
+
+Ogni provider: `provider`, `name`, `configured` (credenziali presenti), `oauth` (alias di `configured`, letto dal frontend pubblicato), `connected` (true se esiste una connessione con status `connected`), `connection` (riga connessione o null).
 
 ## Provider: endpoint, scope, portali
 
 | Provider | Authorize | Token | Scope richiesti | Portale app |
 |---|---|---|---|---|
-| Oura | `https://developer.ouraring.com/authorize` (URL universale: apre il consenso nell'app Oura; equivalente web `https://cloud.ouraring.com/oauth/authorize`) | `https://api.ouraring.com/oauth/token` | `email personal daily heartrate workout tag session spo2` | cloud.ouraring.com (My Applications) |
+| Oura | `https://developer.ouraring.com/authorize` (URL universale: apre il consenso nell'app Oura; equivalente web `https://cloud.ouraring.com/oauth/authorize`) | `https://api.ouraring.com/oauth/token` | richiesti in authorize: `email personal daily heartrate workout tag session spo2`; nell'app Oura registrata è attivo anche lo scope Ring Configuration (2026-12-10, non richiesto in authorize) | developer.ouraring.com (app "Davide Coach", stato Development max 10 utenti) |
 | Fitbit | `https://www.fitbit.com/oauth2/authorize` | `https://api.fitbit.com/oauth2/token` (Basic auth + client_id nel body) | `activity heartrate sleep profile oxygen_saturation respiratory_rate temperature` | dev.fitbit.com |
 | Withings | `https://account.withings.com/oauth2_user/authorize2` | `https://wbsapi.withings.net/v2/oauth2` (`action=requesttoken`) | `user.info,user.metrics,user.activity` | developer.withings.com/dashboard |
 | Polar | `https://flow.polar.com/oauth2/authorization` | `https://polarremote.com/v2/oauth2/token` (Basic auth) | `accesslink.read_all` | admin.polaraccesslink.com |
@@ -24,7 +32,7 @@ Garmin: richiede approvazione partner (Garmin Health API), non attivabile da sol
 
 ## Credenziali lato server (mai nel browser)
 
-Per ogni provider, Client ID e Secret vanno in uno di questi due posti (la funzione li cerca in quest'ordine):
+Per ogni provider, Client ID e Secret vanno in uno di questi due posti (la funzione li cerca in quest'ordine; in produzione Oura li ha in entrambi, sincronizzati):
 
 1. Secret della Edge Function: `OURA_CLIENT_ID` / `OURA_CLIENT_SECRET` (idem `FITBIT_*`, `WITHINGS_*`, `POLAR_*`, `WHOOP_*`).
 2. Tabella `push_cfg`: chiavi `wear_<provider>_id` / `wear_<provider>_secret`.

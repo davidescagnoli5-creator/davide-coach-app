@@ -75,7 +75,7 @@ let pass = 0; const ok = (n, c) => { assert(c, n); pass++; console.log('✓', n)
   ok('link per creare la chiave', f.includes('console.anthropic.com/settings/keys') && f.includes('platform.openai.com/api-keys') && f.includes('aistudio.google.com/apikey'));
   const th = R('web/theme.js');
   ok('sezione La tua AI in Aspetto per tutti gli utenti loggati', th.includes('<h3>La tua AI</h3>') && th.includes('window.BYOK.mount(byokHost)') && th.includes('thByokSlot'));
-  ok('script byok.js caricato', R('web/index.html').includes('<script src="/byok.js"></script>'));
+  ok('script byok.js caricato', /<script src="\/byok\.js(\?v=[\w.]+)?"><\/script>/.test(R('web/index.html')));
   const bz = R('web/business.js');
   ok('listino byok + add-on nel piano + admin', bz.includes("byok: m.byok || { pro_addon_month: 9.9") && bz.includes('add:byok') && bz.includes("['Collega la tua AI', bp]") && bz.includes('data-bp=') && bz.includes("{ k: 'byok', v: byok"));
 }

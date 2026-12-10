@@ -106,7 +106,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- barra laterale a gruppi ---------------- */
   const GROUPS = [
-    ['Oggi', ['dashboard', 'notifiche', 'segnali', 'agenda']],
+    ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda']],
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
