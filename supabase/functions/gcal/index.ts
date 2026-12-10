@@ -316,7 +316,7 @@ Deno.serve(async req => {
     const C = await cfg(); if (!C.gcal_key || req.headers.get('x-gcal-key') !== C.gcal_key) return J({ error: 'non autorizzato' }, 401);
     try { return J(b.action === 'tick' ? await tick() : await push(b)); } catch (e) { console.error(b.action, e); return J({ error: String(e) }, 500); }
   }
-  if (!b.action) return J({ ok: true, info: 'Google Calendar' });
+  if (!b.action) { if (req.method === 'GET') return J({ ok: true, info: 'Google Calendar' }); return J({ error: 'azione mancante nella richiesta' }, 400); }
   const uo = await userOf(req); if (!uo.user) return J({ error: 'accedi come coach (' + uo.err + ')' }, 401); const user = uo.user;
   const C = await cfg(); const admin = !!C.admin_id && C.admin_id === user.id;
   if (b.action === 'status') {

@@ -71,7 +71,7 @@
   document.addEventListener('click', async e => {
     const x = e.target.closest('[data-gc]'); if (!x) return; const a = x.dataset.gc; x.disabled = true;
     try {
-      if (a === 'connect') { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); location.href = r.url; return; }
+      if (a === 'connect') { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); if (!r || !r.url) throw new Error('il server non ha restituito il link di autorizzazione Google'); location.href = r.url; return; }
       if (a === 'setup') { await fn('setup', { client_id: $('gcId').value, client_secret: $('gcSec').value }); toast('Google Calendar attivato: ora puoi collegarlo'); }
       if (a === 'sync') { const r = await fn('sync'); toast('Sincronizzato' + (r && r.n != null ? ` (${r.n} novità)` : '')); }
       if (a === 'off') { if (!confirm('Scollegare Google Calendar? Gli eventi già creati su Google restano lì.')) { x.disabled = false; return; } await fn('disconnect'); busy = []; toast('Google Calendar scollegato'); }
@@ -84,7 +84,7 @@
   window.GCAL = {
     status: async force => { const s = await status(force); return s; },
     connected: async () => { const s = await status(); return !!(s && s.connected && s.configured); },
-    connect: async () => { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); location.href = r.url; },
+    connect: async () => { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); if (!r || !r.url) throw new Error('il server non ha restituito il link di autorizzazione Google'); location.href = r.url; },
     calendars: async force => { if (!force && CALC && Date.now() - CALat < 300e3) return CALC; const r = await fn('calendars'); CALC = r; CALat = Date.now(); return r; },
     events: async (from, to, force) => { const k = from + '|' + to; if (!force && EVC && EVC.k === k && Date.now() - EVat < 30e3) return EVC; const r = await fn('events', { timeMin: from, timeMax: to }); EVC = { k, events: r.events || [], calendars: r.calendars || [] }; EVat = Date.now(); if (r.calendars) { CALC = { calendars: r.calendars, colors: (CALC || {}).colors || { calendar: {}, event: {} } }; CALat = Date.now(); } return EVC; },
     create: async (calendarId, event) => { const r = await fn('event_create', { calendarId, event }); changed(); return r.event; },

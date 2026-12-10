@@ -70,7 +70,7 @@
       try {
         if (natOn()) { const r = await NATIVE.call('cal-read', { ask: false, days: 60 }); EVerr = r.denied ? 'Permesso calendario negato: attivalo dalle impostazioni del telefono' : ''; EVname = 'calendario del telefono'; EV = r.events || []; EVat = Date.now(); try { localStorage.setItem(evKey(), JSON.stringify({ at: EVat, ev: EV, name: EVname })); } catch (e) {} if (isPro()) busySync(EV); return EV; }
         const f = await feedRow(); if (!f || !f.import_url) { EV = []; EVerr = ''; return EV; }
-        const s = (await sb.auth.getSession()).data.session; const r = await fetch('/api/ical?a=imp', { headers: { authorization: 'Bearer ' + (s ? s.access_token : '') } });
+        const s = (await sb.auth.getSession()).data.session; const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000); let r; try { r = await fetch('/api/ical?a=imp', { headers: { authorization: 'Bearer ' + (s ? s.access_token : '') }, signal: ctl.signal }); } finally { clearTimeout(tm); }
         const j = await r.json(); EVerr = j.error || ''; EVname = j.name || ''; EV = (j.events || []); EVat = Date.now();
         try { localStorage.setItem(evKey(), JSON.stringify({ at: EVat, ev: EV, name: EVname })); } catch (e) {}
       } catch (e) { EVerr = 'Calendario non raggiungibile in questo momento'; EV = EV || []; }
