@@ -67,12 +67,26 @@ insert into public.price_list (k, v) values
 on conflict (k) do nothing;
 
 create or replace function public.client_price(p_plan text, p_period text) returns numeric
-language sql stable security definer set search_path = public as $$
-  select coalesce((select (case when p_period = 'anno' then x->>'year' else x->>'month' end)::numeric
-                   from public.price_list pl, jsonb_array_elements(pl.v->'plans') x
-                   where pl.k = 'client_plans' and x->>'id' = p_plan limit 1), 0)
-$$;
-revoke execute on function public.client_price(text, text) from public, anon, authenticated;
+language plpgsql stable security definer set search_path = public as $$
+declare val numeric; raw text;
+begin
+  begin
+    select case when p_period = 'anno' then x->>'year' else x->>'month' end into raw
+      from public.price_list pl, jsonb_array_elements(pl.v->'plans') x
+     where pl.k = 'client_plans' and x->>'id' = p_plan
+     limit 1;
+    val := nullif(btrim(coalesce(raw, '')), '')::numeric;
+  exception when others then
+    val := null;
+  end;
+  if val is not null then return val; end if;
+  return case p_plan
+           when 'base' then case when p_period = 'anno' then 49 else 4.99 end
+           when 'plus' then case when p_period = 'anno' then 99 else 9.99 end
+           else 0 end;
+end $$;
+revoke execute on function public.client_price(text, text) from public, anon;
+grant execute on function public.client_price(text, text) to authenticated;
 
 -- piano effettivo del cliente: coach | base | plus | grace | none (+ AI sì/no)
 create or replace function public.client_effective(p uuid) returns jsonb

@@ -11,7 +11,7 @@ const plans = readFileSync(new URL('../web/plans.js', import.meta.url), 'utf8');
 const capp = readFileSync(new URL('../web/coachapp.js', import.meta.url), 'utf8');
 
 // 1) Lettore vocale: percorso normalizzato + ripiego download + retry su errore di riproduzione
-const m = chat.match(/const normPath = p =>[^;]+;/);
+const m = chat.match(/const normPath = p => \{[\s\S]*?\};/) || chat.match(/const normPath = p =>[^;]+;/);
 assert(m, 'normPath non trovata in chat.js');
 const normPath = eval(m[0].replace('const normPath =', ''));
 assert(normPath('/voice/abc/def.webm') === 'abc/def.webm', 'normPath: slash + prefisso voice rimossi');

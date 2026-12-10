@@ -55,7 +55,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   async function loadPrices() {
     if (PRICES) return PRICES; const { sb } = dc();
     const r = await sb.from('price_list').select('k,v'); const m = {}; (r.data || []).forEach(x => m[x.k] = x.v);
-    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: m.client_plans || { trial_days: 14, plans: [] }, enterprise: m.enterprise || { base_month: 149, base_year: 1490, seat_month: 19.9, seat_year: 199, features: [] } }; return PRICES;
+    const cp = m.client_plans || {}; const cplans = (Array.isArray(cp.plans) && cp.plans.length) ? cp.plans : [{ id: 'base', name: 'Autonomo Base', month: 4.99, year: 49, ai: false }, { id: 'plus', name: 'Autonomo Plus', month: 9.99, year: 99, ai: true }]; // riserva sicura: i prezzi clienti non restano mai vuoti
+    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: { trial_days: cp.trial_days == null ? 14 : cp.trial_days, plans: cplans }, enterprise: m.enterprise || { base_month: 149, base_year: 1490, seat_month: 19.9, seat_year: 199, features: [] } }; return PRICES;
   }
   async function load(force) {
     const { sb, me } = dc(); if (!sb || !me) { P = null; return null; }
@@ -268,7 +269,27 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const { sb } = dc(); await Promise.all([load(), loadPrices()]);
     if (!P || P.off) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p class="note">Il listino a moduli si attiva con il prossimo aggiornamento del database.</p>'; return; }
     const S = P.sub || {};
-    if (P.owner) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p><span class="bzOk">Account proprietario</span>: tutto incluso e gratuito, moduli Allenamento e Nutrizione, assistente AI senza limiti, logo e collaboratori.</p><div class="bzA"><a class="btn" href="#owner">Apri l\'Area Owner</a></div>'; return; }
+    if (P.owner) { // l'owner vede e può cambiare il tipo di account come ogni professionista (resta tutto incluso e gratuito)
+      if (!SEL) SEL = { modules: ['training', 'nutrition'], tier: 'team', addons: [], accountType: P.account_type || 'singolo', company: Object.assign({ name: '', logo: '', desc: '', site: '' }, P.company || {}) };
+      const E = PRICES.enterprise || {}; const ent = SEL.accountType === 'enterprise'; const changed = (SEL.accountType || 'singolo') !== (P.account_type || 'singolo');
+      box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p><span class="bzOk">Account proprietario</span>: tutto incluso e gratuito, moduli Allenamento e Nutrizione, assistente AI senza limiti, logo e collaboratori.</p>
+      <h3 style="font-size:15px;margin:6px 0 0">Tipo di account</h3>
+      <div class="bzT">
+        <button type="button" data-bz="atype:singolo" class="${!ent ? 'on' : ''}"><b>Professionista singolo</b><small>La vetrina presenta te: nome, foto, bio, recensioni, servizi</small><span class="pr">per te: gratuito</span></button>
+        <button type="button" data-bz="atype:enterprise" class="${ent ? 'on' : ''}"><b>Azienda / Enterprise</b><small>Vetrina aziendale: brand, servizi, team, recensioni aggregate, lead smistati</small><span class="pr">listino ${eur(E.base_month)}/mese + ${eur(E.seat_month)} a collaboratore · per te: gratuito</span></button>
+      </div>
+      ${ent ? `<div class="bzM"><div class="hd"><b>Dati azienda</b><span class="bzTag">vetrina aziendale</span></div>
+        <div class="bzRow"><img class="bzLogo" id="bzCoI" src="${esc(SEL.company.logo)}" alt="" ${SEL.company.logo ? '' : 'hidden'}><label>Logo azienda<input type="file" id="bzCoF" accept="image/png,image/jpeg,image/webp"></label></div>
+        <label>Nome azienda<input id="bzCoN" maxlength="80" value="${esc(SEL.company.name)}" placeholder="es. Studio Forma"></label>
+        <label>Descrizione azienda<textarea id="bzCoD" rows="3" maxlength="2000" placeholder="Chi siete, cosa fate, per chi">${esc(SEL.company.desc)}</textarea></label>
+        <label>Sito o contatto<input id="bzCoS" maxlength="200" value="${esc(SEL.company.site)}" placeholder="es. studioforma.it"></label>
+        <p class="note">Nella vetrina aziendale compaiono i collaboratori attivi con la loro scheda. Li gestisci da <a href="#collaboratori">Collaboratori</a>.</p></div>` : ''}
+      <p class="note">Tipo attuale: <b>${(P.account_type || 'singolo') === 'enterprise' ? 'Azienda / Enterprise' : 'Professionista singolo'}</b>. Il cambio avviene solo quando salvi e confermi; clienti e dati non cambiano.</p>
+      <div class="ch-err" id="bzPlErr" role="alert"></div>
+      <div class="bzA"><button class="btn" type="button" data-bz="save">${changed ? 'Salva il tipo di account' : 'Salva'}</button><a class="btn ghost" href="#owner">Apri l'Area Owner</a></div>`;
+      const cf = $('bzCoF'); if (cf) cf.onchange = async e => { const f = e.target.files[0]; if (!f) return; const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(f); }); const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); const sc = Math.min(256 / img.width, 256 / img.height); x.drawImage(img, (256 - img.width * sc) / 2, (256 - img.height * sc) / 2, img.width * sc, img.height * sc); SEL.company.logo = c.toDataURL('image/png'); const im = $('bzCoI'); im.src = SEL.company.logo; im.hidden = false; };
+      return;
+    }
     if (P.team) { box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p>Fai parte dello studio di <b>${esc(P.team.owner)}</b>. ${P.team.billing === 'self' ? 'Il tuo posto lo paghi tu: ' + eur((PRICES.extras || {}).seat_self) + ' al mese.' : 'Il tuo posto lo paga lo studio.'}</p><p class="note">Moduli attivi: ${mods().map(m => MOD[m]).join(' e ')}. Li decide lo studio.</p><a class="btn ghost" href="#collaboratori">Vedi studio</a>`; return; }
     if (!TEAM) { const t = await sb.rpc('team_list'); TEAM = t.error ? [] : (t.data || []); }
     if (!SEL) SEL = { modules: (S.modules || ['training', 'nutrition']).slice(), tier: S.tier || 'start', addons: (S.addons || []).slice(), accountType: P.account_type || 'singolo', company: Object.assign({ name: '', logo: '', desc: '', site: '' }, P.company || {}) };
@@ -327,6 +348,16 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (a === 'atype') { SEL.accountType = v; if (v === 'enterprise') SEL.tier = 'team'; return planBox(box); }
     if (a === 'add') { SEL.addons = b.checked ? [...new Set([...SEL.addons, v])] : SEL.addons.filter(x => x !== v); return planBox(box); }
     if (a === 'save') {
+      if (P.owner) { // owner: cambia solo il tipo di account, il piano resta tutto incluso e gratuito
+        const typeChanged = (SEL.accountType || 'singolo') !== (P.account_type || 'singolo');
+        if (typeChanged && !(await bzConfirm(SEL.accountType === 'enterprise' ? 'Passare ad account Azienda?' : 'Tornare a professionista singolo?', SEL.accountType === 'enterprise' ? 'La tua vetrina pubblica diventa aziendale: brand azienda in testa, servizi e team dei professionisti. I tuoi clienti e i tuoi dati non cambiano.' : 'La vetrina pubblica torna personale e il team non compare più. I collaboratori restano nel tuo studio e i dati non cambiano.', 'Conferma'))) return;
+        const co = { name: ($('bzCoN') || {}).value != null ? $('bzCoN').value.trim() : SEL.company.name, logo: SEL.company.logo || '', desc: ($('bzCoD') || {}).value != null ? $('bzCoD').value.trim() : SEL.company.desc, site: ($('bzCoS') || {}).value != null ? $('bzCoS').value.trim() : SEL.company.site };
+        if (SEL.accountType === 'enterprise' && co.name.length < 2) { $('bzPlErr').textContent = 'Per l\'account azienda serve il nome dell\'azienda.'; return; }
+        b.disabled = true;
+        const ra = await dc().sb.rpc('set_account_type', { p_type: SEL.accountType || 'singolo', p_company: co });
+        if (ra.error) { b.disabled = false; $('bzPlErr').textContent = errTxt(ra.error); return; }
+        P = null; SEL = null; await load(); apply(); toast('Tipo di account salvato.'); return planBox(box);
+      }
       const decl = SEL.modules.includes('nutrition') && !(P.sub && P.sub.nut_decl) ? readDecl(box) : null;
       if (SEL.modules.includes('nutrition') && !decl && !(P.sub && P.sub.nut_decl)) { $('bzPlErr').textContent = 'Per Nutrizione scegli una delle voci della dichiarazione.'; return; }
       if (SEL.tier === 'free' && SEL.modules.length > 1) { $('bzPlErr').textContent = 'Il piano gratis ha un solo modulo.'; return; }
@@ -604,15 +635,16 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (!P || !P.owner) { box.innerHTML = '<h1>Area Owner</h1><p class="sub">Questa area è riservata al proprietario.</p>'; return; }
     if (!OWN) box.innerHTML = '<h1>Area Owner</h1><p class="note">Carico utenti e fatturazione…</p>';
     const [u, b] = await Promise.all([sb.rpc('owner_users'), sb.rpc('owner_billing', { p_days: ownDays })]);
-    if (u.error || b.error) { box.innerHTML = `<h1>Area Owner</h1><p class="sub">Dati non disponibili: ${esc(errTxt(u.error || b.error))}. Se hai appena aggiornato il database, ricarica tra poco.</p>`; return; }
-    OWN = { users: u.data, bill: b.data }; ownRender();
+    if (u.error) { box.innerHTML = `<h1>Area Owner</h1><p class="sub">Dati non disponibili: ${esc(errTxt(u.error))}. Se hai appena aggiornato il database, ricarica tra poco.</p>`; return; }
+    // se la fatturazione fallisce, gli utenti restano visibili e l'errore è segnalato nella sua scheda
+    OWN = { users: u.data, bill: b.error ? null : b.data, billErr: b.error ? errTxt(b.error) : '' }; ownRender();
     clearInterval(ownTmr); ownTmr = setInterval(() => { if (location.hash === '#owner') drawOwner(); else clearInterval(ownTmr); }, 60000);
   }
   function ownRender() {
     const box = $('bzOwner'); const U = OWN.users, B = OWN.bill;
     const kpi = (v, l, sub) => `<div class="bzKpi"><b>${v}</b><small>${l}${sub ? '<br>' + sub : ''}</small></div>`;
-    const dPct = B.revenue_prev > 0 ? Math.round((B.revenue - B.revenue_prev) / B.revenue_prev * 100) : null;
-    const bill = `<div class="bzRow" style="align-items:center"><div class="bzTabs">${[[30, 'Mese'], [90, 'Trimestre'], [365, 'Anno']].map(([d, l]) => `<button type="button" data-ow="days:${d}" class="${ownDays === d ? 'on' : ''}">${l}</button>`).join('')}</div><span style="flex:1"></span><small class="note">Aggiornato alle ${new Date(B.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · si aggiorna da solo ogni minuto</small><button type="button" class="chip" data-ow="refresh">Aggiorna ora</button></div>
+    const dPct = B && B.revenue_prev > 0 ? Math.round((B.revenue - B.revenue_prev) / B.revenue_prev * 100) : null;
+    const bill = !B ? `<div class="bzC"><h3>Fatturazione non disponibile</h3><p class="note">Il calcolo della fatturazione ha risposto con un errore: ${esc(OWN.billErr || '')}. Utenti e abbonamenti qui sotto restano aggiornati; riprova con Aggiorna ora tra poco.</p><div class="bzA"><button type="button" class="btn ghost" data-ow="refresh">Aggiorna ora</button></div></div>` : `<div class="bzRow" style="align-items:center"><div class="bzTabs">${[[30, 'Mese'], [90, 'Trimestre'], [365, 'Anno']].map(([d, l]) => `<button type="button" data-ow="days:${d}" class="${ownDays === d ? 'on' : ''}">${l}</button>`).join('')}</div><span style="flex:1"></span><small class="note">Aggiornato alle ${new Date(B.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · si aggiorna da solo ogni minuto</small><button type="button" class="chip" data-ow="refresh">Aggiorna ora</button></div>
       <div class="bzKpis">${kpi(eur(B.mrr), 'MRR (ricavo mensile ricorrente)', B.active_subs + ' abbonamenti attivi')}${kpi(eur(B.revenue), 'Entrate nel periodo', dPct == null ? 'periodo precedente: ' + eur(B.revenue_prev) : (dPct >= 0 ? '+' : '') + dPct + '% vs periodo precedente')}${kpi(B.new_pros + B.new_clients, 'Nuovi iscritti nel periodo', B.new_pros + ' professionisti · ' + B.new_clients + ' clienti')}${kpi(B.churn, 'Disdette/scaduti nel periodo', B.expiring_7d + ' in scadenza entro 7 giorni')}${kpi(B.trial_subs, 'Prove gratuite in corso')}${kpi(eur(B.client_packages.monthly_equiv), 'Pacchetti coach→clienti (equivalente mensile)', B.client_packages.active + ' pacchetti attivi')}${B.clients ? kpi(eur(B.mrr_clients || 0), 'MRR clienti autonomi', B.clients.solo + ' autonomi · ' + B.clients.with_coach + ' con coach') : ''}${kpi(eur(B.mrr_singoli || 0), 'MRR professionisti singoli')}${kpi(eur(B.mrr_enterprise || 0), 'MRR Enterprise / Aziende', ((B.enterprise || {}).active || 0) + ' aziende attive · ' + ((B.enterprise || {}).collaborators || 0) + ' collaboratori')}</div>
       ${B.clients ? `<div class="bzC"><h3>Abbonamenti clienti autonomi</h3><p class="note">${B.clients.with_coach} clienti con coach · ${B.clients.solo} autonomi${B.clients.pending ? ' · ' + B.clients.pending + ' richieste da attivare' : ''}${B.clients.grace ? ' · ' + B.clients.grace + ' in periodo di grazia' : ''}. MRR totale ${eur(B.mrr)} = professionisti ${eur(B.mrr_pros || 0)} + clienti ${eur(B.mrr_clients || 0)}.</p>${(B.clients.by_plan || []).length ? `<div style="overflow-x:auto"><table><tr><th>Piano cliente</th><th>Abbonamenti</th><th>Di cui in prova</th><th>MRR</th></tr>${B.clients.by_plan.map(t => `<tr><td>${esc(t.plan)}</td><td>${t.n}</td><td>${t.trial}</td><td>${eur(t.mrr)}</td></tr>`).join('')}</table></div>` : '<p class="note">Nessun abbonamento cliente autonomo attivo.</p>'}</div>` : ''}
       <div class="bzC"><h3>Singoli ed Enterprise</h3><p class="note">MRR professionisti ${eur(B.mrr_pros || 0)} = singoli ${eur(B.mrr_singoli || 0)} + enterprise ${eur(B.mrr_enterprise || 0)}. Account azienda registrati: ${(B.enterprise || {}).accounts || 0} · attivi ${(B.enterprise || {}).active || 0} · collaboratori attivi nelle aziende: ${(B.enterprise || {}).collaborators || 0}.</p></div>

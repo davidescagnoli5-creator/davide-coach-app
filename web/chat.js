@@ -388,28 +388,50 @@ PLAY.a.addEventListener('timeupdate', () => { PLAY.pos = PLAY.a.currentTime; pai
 PLAY.a.addEventListener('ended', () => { PLAY.on = false; PLAY.pos = 0; paintPlayer(); });
 PLAY.a.addEventListener('pause', () => { PLAY.on = false; paintPlayer(); });
 PLAY.a.addEventListener('play', () => { PLAY.on = true; paintPlayer(); });
-const normPath = p => String(p || '').replace(/^\/+/, '').replace(/^voice\//, '');
-async function urlFor(path) {
-  const p = normPath(path); if (!p) throw new Error('percorso mancante');
-  if (AU[p]) return AU[p];
+// Percorso storage del vocale: accetta percorso pulito, con prefisso bucket o URL completo
+// (firmato/pubblico) e restituisce la chiave dell'oggetto nel bucket voice.
+const normPath = p => { let s = String(p || '').trim(); try { s = decodeURIComponent(s); } catch (e) {} const u = s.match(/\/(?:object\/(?:sign|public|authenticated)\/)?voice\/(.+)$/); if (u) s = u[1].split('?')[0]; return s.replace(/^\/+/, '').replace(/^(voice\/)+/, ''); };
+// Percorsi candidati per un messaggio vocale: quello registrato più le varianti di cartella
+// cliente/coach (copre registrazioni storiche o copie con cartelle invertite). Le policy
+// storage restano il cancello: un candidato non accessibile viene semplicemente scartato.
+const audioCandidates = m => { const p = normPath(m && m.audio_path); if (!p) return []; const base = p.split('/').pop(); const out = [p]; if (m && m.client_id && m.pro_id && base) { out.push(`${m.client_id}/${m.pro_id}/${base}`); out.push(`${m.pro_id}/${m.client_id}/${base}`); } return [...new Set(out)]; };
+const chToast = t => { const x = $('toast'); if (x) { x.textContent = t; x.hidden = false; setTimeout(() => x.hidden = true, 4500); } };
+async function signedOk(p) { // firma e verifica che l'oggetto esista davvero (un URL firmato può nascere anche per un oggetto assente: la GET risponde 404)
   const { data, error } = await sb.storage.from('voice').createSignedUrl(p, 60 * 60 * 6);
-  if (!error && data && data.signedUrl) return (AU[p] = data.signedUrl);
-  // ripiego: scarica il file e riproducilo da blob (copre firme rifiutate o percorsi con prefisso)
-  const dl = await sb.storage.from('voice').download(p);
-  if (dl.error || !dl.data) throw (error || dl.error || new Error('vocale non disponibile'));
-  return (AU[p] = URL.createObjectURL(dl.data));
+  if (error || !data || !data.signedUrl) return null;
+  try { const r = await fetch(data.signedUrl, { headers: { Range: 'bytes=0-0' } }); if (r.status === 200 || r.status === 206) return data.signedUrl; } catch (e) {}
+  return null;
 }
-PLAY.a.addEventListener('error', async () => { // se l'URL firmato fallisce in riproduzione, ripiega sul download una volta
+async function resolveAudio(m, force) {
+  const key = normPath(m && m.audio_path); if (!key) throw new Error('percorso mancante');
+  if (!force && AU[key]) return AU[key];
+  const cands = audioCandidates(m);
+  for (const p of cands) { const u = await signedOk(p); if (u) return (AU[key] = u); }
+  for (const p of cands) { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data) return (AU[key] = URL.createObjectURL(dl.data)); }
+  // ultimo ripiego: elenco della cartella della conversazione, match sul nome file
+  if (m && m.client_id && m.pro_id) {
+    const base = key.split('/').pop();
+    for (const dir of [`${m.client_id}/${m.pro_id}`, `${m.pro_id}/${m.client_id}`]) {
+      const ls = await sb.storage.from('voice').list(dir, { limit: 200 }).catch(() => null);
+      const hit = ls && !ls.error && (ls.data || []).find(f => f.name === base);
+      if (hit) { const u = await signedOk(`${dir}/${hit.name}`); if (u) return (AU[key] = u); const dl = await sb.storage.from('voice').download(`${dir}/${hit.name}`); if (!dl.error && dl.data) return (AU[key] = URL.createObjectURL(dl.data)); }
+    }
+  }
+  throw new Error('vocale non disponibile');
+}
+async function urlFor(path, m) { return resolveAudio(m || { audio_path: path }, false); }
+PLAY.a.addEventListener('error', async () => { // URL scaduto o oggetto spostato: invalida la cache e risolvi di nuovo una volta
   const m = msgById(PLAY.id); if (!m || PLAY.retried === m.id) return; PLAY.retried = m.id;
-  try { const dl = await sb.storage.from('voice').download(normPath(m.audio_path)); if (dl.error || !dl.data) throw dl.error; AU[normPath(m.audio_path)] = URL.createObjectURL(dl.data); PLAY.a.src = AU[normPath(m.audio_path)]; await PLAY.a.play(); }
-  catch (e) { alertBox('vocale non disponibile.'); }
+  delete AU[normPath(m.audio_path)];
+  try { PLAY.a.src = await resolveAudio(m, true); await PLAY.a.play(); }
+  catch (e) { chToast('Vocale non disponibile: il file non è più presente.'); }
 });
 async function playMsg(id, at) {
   const m = msgById(id); if (!m) return;
   if (PLAY.id !== m.id) {
     const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0;
     if (old) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
-    try { PLAY.a.src = await urlFor(m.audio_path); } catch (e) { alertBox('vocale non disponibile.'); return; }
+    try { PLAY.a.src = await urlFor(m.audio_path, m); } catch (e) { chToast('Vocale non disponibile: il file non è più presente.'); return; }
   } else if (at == null && PLAY.on) { PLAY.a.pause(); return; }
   PLAY.a.playbackRate = SPEED; PLAY.a.defaultPlaybackRate = SPEED;
   if (at != null) { const t = at * (m.duration || 0); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }
@@ -431,7 +453,7 @@ async function transcribe(m) {
     const { data } = await sb.auth.getSession();
     let payload = { id: m.id };
     try { // il vocale si converte qui in WAV, che Gemini legge sempre
-      const blob = await (await fetch(await urlFor(m.audio_path))).blob();
+      const blob = await (await fetch(await urlFor(m.audio_path, m))).blob();
       const wv = await window.toWav(blob, 180, 8000); payload = { id: m.id, audio: wv.b64, mime: wv.mime };
     } catch (x) {}
     const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify(payload) });
@@ -446,7 +468,7 @@ async function delMsg(id) {
   if (!await chConfirm(m.kind === 'audio' ? 'Eliminare questo vocale?' : m.kind === 'file' ? 'Eliminare questo allegato?' : 'Eliminare questo messaggio?')) return;
   const { error } = await sb.from('messages').delete().eq('id', m.id);
   if (error) { alertBox(error.message); return; }
-  if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([m.audio_path]).catch(() => {});
+  if (m.kind === 'audio' && m.audio_path) sb.storage.from('voice').remove([normPath(m.audio_path)]).catch(() => {});
   if (m.kind === 'file' && m.file_path) sb.storage.from('files').remove([m.file_path]).catch(() => {});
   if (PLAY.id === m.id) { PLAY.a.pause(); PLAY.id = null; }
   dropMsg(m.id);
