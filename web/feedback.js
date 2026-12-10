@@ -118,7 +118,7 @@
 
   /* ---------- voti ---------- */
   async function vote(id, v) {
-    const { sb, me } = dc(), cur = myVotes[id] || 0, nv = cur === v ? 0 : v, p = pub.find(x => x.id === id);
+    const { sb, me } = dc(), cur = myVotes[id] || 0, nv = cur === v ? 0 : v, p = pub.find(x => x.id === id); if (!p) return toast('Segnalazione privata: pubblicala in bacheca per farla votare');
     const apply = (from, to) => { if (!p) return; if (from === 1) p.up--; if (from === -1) p.down--; if (to === 1) p.up++; if (to === -1) p.down++; p.score = p.up - p.down; };
     apply(cur, nv); if (nv) myVotes[id] = nv; else delete myVotes[id]; refresh();
     const r = nv ? await sb.from('feedback_votes').upsert({ feedback_id: id, user_id: me.id, v: nv }, { onConflict: 'feedback_id,user_id' }) : await sb.from('feedback_votes').delete().eq('feedback_id', id).eq('user_id', me.id);
@@ -174,10 +174,19 @@
   }
 
   /* ---------- elenco ---------- */
+  /* Bacheca dell'amministratore: conteggi e lista includono anche le segnalazioni private
+     (non pubblicate in feedback_pub), marcate "Privata", così Bacheca e Gestione coincidono.
+     Per gli altri utenti la bacheca resta solo pubblica: nessuna segnalazione privata esposta. */
+  function boardAll() {
+    if (!admin) return pub;
+    const inPub = new Set(pub.map(x => x.id));
+    const extra = rows.filter(x => !inPub.has(x.id)).map(x => ({ id: x.id, kind: x.kind, area: x.area || PAGE2AREA[x.page] || 'altro', side: x.role === 'pro' ? 'pro' : 'client', status: x.status, title: x.title, body: x.body, author: x.anon ? null : (x.name || null), up: 0, down: 0, score: 0, comments: 0, created_at: x.created_at, _priv: true }));
+    return pub.concat(extra);
+  }
   const rankSort = (a, b) => b.score - a.score || b.up - a.up || b.comments - a.comments || Date.parse(a.created_at) - Date.parse(b.created_at);
   function boardRows() {
     const qt = tok(q);
-    const base = pub.filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area));
+    const base = boardAll().filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area));
     const bySide = base.filter(x => side === 'all' || x.side === side);
     const L = bySide.filter(x => !qt.length || (B => qt.every(w => B.some(b => b.startsWith(w) || w.startsWith(b))))(tok(x.title + ' ' + (x.body || '') + ' ' + (AL[x.area] || ''))));
     const ranked = bySide.slice().sort(rankSort); const pos = new Map(ranked.map((x, i) => [x.id, i + 1]));
@@ -186,9 +195,9 @@
   }
   function drawBoard() {
     if (!side) side = mySide();
-    const sideCnt = k => pub.filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area) && (k === 'all' || x.side === k)).length;
-    const kCnt = k => pub.filter(x => (k === 'all' || x.kind === k) && (side === 'all' || x.side === side)).length;
-    const aCnt = a => pub.filter(x => (tab === 'all' || x.kind === tab) && (side === 'all' || x.side === side) && (x.area || 'altro') === a).length;
+    const sideCnt = k => boardAll().filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area) && (k === 'all' || x.side === k)).length;
+    const kCnt = k => boardAll().filter(x => (k === 'all' || x.kind === k) && (side === 'all' || x.side === side)).length;
+    const aCnt = a => boardAll().filter(x => (tab === 'all' || x.kind === tab) && (side === 'all' || x.side === side) && (x.area || 'altro') === a).length;
     return `<div class="fbK">${[['all', 'Tutte']].concat(K).map(k => `<button type="button" data-k="${k[0]}" class="${tab === k[0] ? 'on' : ''}">${k[1]}${kCnt(k[0]) ? ` <span>${kCnt(k[0])}</span>` : ''}</button>`).join('')}</div>
       <div class="fbSd" role="tablist">${[['client', 'Richieste dei clienti'], ['pro', 'Richieste dei professionisti'], ['all', 'Tutte e due']].map(k => `<button type="button" data-side="${k[0]}" class="${side === k[0] ? 'on' : ''}">${k[1]} <span>${sideCnt(k[0])}</span>${k[0] === mySide() ? ' <em>il tuo lato</em>' : ''}</button>`).join('')}</div>
       <div class="fbBar"><select id="fbArea" style="width:auto;max-width:100%"><option value="all">Tutte le aree</option>${AREAS.map(a => `<option value="${a[0]}" ${area === a[0] ? 'selected' : ''}>${a[1]}${aCnt(a[0]) ? ' (' + aCnt(a[0]) + ')' : ''}</option>`).join('')}</select>
@@ -201,8 +210,8 @@
     const el = box.querySelector('.fbL'); if (!el) return;
     if (boardErr) { el.innerHTML = '<p class="note" style="color:var(--tx-err,#c62828)">La bacheca pubblica si attiva con il prossimo aggiornamento del database.</p>'; return; }
     const { L, pos } = boardRows(), me = dc().me, mine = new Set(rows.filter(r => r.user_id === me.id).map(r => r.id));
-    el.innerHTML = L.map(x => `<div class="fbC fbC2 st-${x.status}">${voter(x)}<button type="button" class="fbIn" data-pub="${x.id}">
-      <div class="fbH">${sort === 'top' && pos.get(x.id) ? `<span class="fbRk${pos.get(x.id) <= 3 ? ' top' : ''}">${pos.get(x.id)}°</span>` : ''}<span class="fbT k-${x.kind}">${KL[x.kind]}</span><span class="fbAr">${esc(AL[x.area] || 'Altro')}</span>${x.status !== 'new' ? `<span class="fbS">${STL[x.status] || x.status}</span>` : ''}</div>
+    el.innerHTML = L.map(x => `<div class="fbC fbC2 st-${x.status}">${x._priv ? '<div class="fbV" data-noic><b title="Segnalazione privata: pubblicala in bacheca per farla votare">—</b></div>' : voter(x)}<button type="button" class="fbIn" ${x._priv ? `data-open="${x.id}"` : `data-pub="${x.id}"`}>
+      <div class="fbH">${sort === 'top' && pos.get(x.id) ? `<span class="fbRk${pos.get(x.id) <= 3 ? ' top' : ''}">${pos.get(x.id)}°</span>` : ''}<span class="fbT k-${x.kind}">${KL[x.kind]}</span><span class="fbAr">${esc(AL[x.area] || 'Altro')}</span>${x._priv ? '<span class="fbS">Privata · solo tu la vedi</span>' : ''}${x.status !== 'new' ? `<span class="fbS">${STL[x.status] || x.status}</span>` : ''}</div>
       <b class="fbTi">${esc(x.title)}</b>${x.body ? `<span class="fbB">${esc(x.body.length > 160 ? x.body.slice(0, 159) + '…' : x.body)}</span>` : ''}
       <small class="fbM">${SIDEL[x.side]} · ${x.author ? esc(x.author) : 'Anonimo'}${mine.has(x.id) ? ' (tu)' : ''} · ${x.up} ▲ ${x.down} ▼ · ${x.comments} ${x.comments === 1 ? 'commento' : 'commenti'} · ${new Date(x.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</small></button></div>`).join('')
       || `<p class="note">${q ? 'Nessuna richiesta trovata con queste parole.' : 'Ancora nessuna richiesta qui. Scrivi la prima.'}</p>`;

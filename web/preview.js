@@ -144,4 +144,7 @@
     }
   }
   window.CLIENTPREVIEW = open;
+  /* Riuso additivo: la stessa sezione Dati salute per categorie viene mostrata anche
+     nell'anteprima della scheda cliente (coachapp.js asClient), sola lettura. */
+  window.CLIENTPREVIEW_HEALTH = healthHtml;
 })();
