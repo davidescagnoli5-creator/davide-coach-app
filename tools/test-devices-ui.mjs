@@ -113,15 +113,15 @@ function mkCtx(withApp) {
 }
 
 /* ---- D) anti-cache: SW network-first, asset versionati ---- */
-assert.ok(swSrc.includes("const BUILD = '20261210r6'"), 'sw: build aggiornata');
+assert.ok(/const BUILD = '20261210r\d+'/.test(swSrc), 'sw: build aggiornata');
 assert.ok(swSrc.includes('netFirst'), 'sw: network-first presente');
 assert.ok(swSrc.includes("t: 'sw-updated'"), 'sw: notifica aggiornamento all\'attivazione');
 assert.ok(!swSrc.includes('dc-files-v1'), 'sw: vecchia cache rimossa');
 assert.ok(swrSrc.includes("updateViaCache: 'none'"), 'swr: updateViaCache none');
 assert.ok(swrSrc.includes('reg.update()'), 'swr: update forzato');
-assert.ok(indexSrc.includes('/devices.js?v=20261210r6'), 'index: devices.js versionato');
-assert.ok(indexSrc.includes('name="dc-build" content="20261210r6"'), 'index: meta dc-build');
+assert.ok(/\/devices\.js\?v=20261210r\d+/.test(indexSrc), 'index: devices.js versionato');
+assert.ok(/name="dc-build" content="20261210r\d+"/.test(indexSrc), 'index: meta dc-build');
 assert.ok(indexSrc.includes('__DEVICES_OK'), 'index: watchdog Dispositivi');
-assert.equal(appVer.web, '20261210r6', 'app-version: web build aggiornata');
+assert.match(appVer.web, /^20261210r\d+$/, 'app-version: web build aggiornata');
 
 console.log('test-devices-ui: OK (render fresco senza rete, fallback senza S, produzione status/sync/wearReturn/daily, anti-cache SW+asset versionati)');

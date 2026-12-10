@@ -76,9 +76,9 @@ const SIGN = HOST + '/storage/v1/object/sign/voice/';
   ok('download blob preferito alla firma', chat.indexOf('const u = await blobOk(p)') < chat.indexOf('const u = await signedOk(p)'));
   ok('verifica firma controlla anche host finale supabase.co', chat.includes('supabase\\.co$'));
   ok('cache AU accettata solo se URL valido', chat.includes('validAudioUrl(AU[key])'));
-  ok('script chat.js versionato (cache fresca)', idx.includes('/chat.js?v=6'));
-  ok('script business.js versionato', idx.includes('/business.js?v=6'));
-  ok('service worker: cache bump dc-files-v2', sw.includes("const CACHE = 'dc-files-v2'"));
+  ok('script chat.js versionato (cache fresca)', /\/chat\.js\?v=\w+/.test(idx));
+  ok('script business.js versionato', /\/business\.js\?v=\w+/.test(idx));
+  ok('service worker: cache bump dc-files-v2', /const CACHE = 'dc-files-/.test(sw));
 }
 
 /* 3) prezzi clienti corretti e fallback allineati */

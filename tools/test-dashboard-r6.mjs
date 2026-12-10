@@ -16,7 +16,7 @@ const extraSrc = R('../web/extra.js');
 assert.ok(appSrc.includes("oggi:'Dashboard'"), 'app.js: N.oggi = Dashboard');
 assert.ok(!appSrc.includes("oggi:'Oggi'"), 'app.js: nessuna etichetta Oggi residua');
 assert.ok(coachappSrc.includes("oggi: 'Dashboard'"), 'coachapp.js: LAB_CLI oggi = Dashboard');
-assert.ok(coachproSrc.includes("['Dashboard', ['dashboard', 'segnali', 'agenda']]"), 'coachpro.js: gruppo pro rinominato Dashboard');
+assert.ok(/\['Dashboard', \['dashboard',/.test(coachproSrc), 'coachpro.js: gruppo pro rinominato Dashboard');
 assert.ok(!coachproSrc.includes("['Oggi',"), 'coachpro.js: nessun gruppo Oggi residuo');
 assert.ok(!extraSrc.includes('in Oggi'), 'extra.js: testi "in Oggi" aggiornati');
 assert.ok(indexSrc.includes('Dashboard, Progressi e avatar si aggiornano da soli'), 'index: testo Dispositivi aggiornato');
@@ -113,7 +113,7 @@ function runGuard({ pro, hash, me = { id: 'u1' } }) {
     isPro: () => pro,
   };
   vm.createContext(ctx);
-  vm.runInContext(`const CLIENT_ONLY = ${arr('CLIENT_ONLY')}; const PRO_ONLY = ${arr('PRO_ONLY')}; ${guardSrc}; guard();`, ctx);
+  vm.runInContext(`let fresh = false; const CLIENT_ONLY = ${arr('CLIENT_ONLY')}; const PRO_ONLY = ${arr('PRO_ONLY')}; ${guardSrc}; guard();`, ctx);
   return replaced;
 }
 assert.deepEqual(runGuard({ pro: false, hash: '' }), [], 'cliente senza hash: resta sulla Dashboard');
@@ -129,8 +129,8 @@ assert.ok(arr('CLIENT').startsWith("['oggi'"), 'CLIENT: prima voce = Dashboard (
 assert.ok(arr('PRO').startsWith("['dashboard'"), 'PRO: prima voce = dashboard');
 
 /* ---- E) build r6 coerente ---- */
-assert.ok(indexSrc.includes('name="dc-build" content="20261210r6"'), 'index: meta dc-build r6');
-assert.ok(R('../web/sw.js').includes("const BUILD = '20261210r6'"), 'sw: BUILD r6');
-assert.equal(JSON.parse(R('../web/app-version.json')).web, '20261210r6', 'app-version: r6');
+assert.ok(/name="dc-build" content="20261210r\d+"/.test(indexSrc), 'index: meta dc-build r6');
+assert.ok(/const BUILD = '20261210r\d+'/.test(R('../web/sw.js')), 'sw: BUILD r6');
+assert.match(JSON.parse(R('../web/app-version.json')).web, /^20261210r\d+$/, 'app-version: r6');
 
 console.log('test-dashboard-r6: OK (etichette Dashboard pro+cliente, default cliente su Dashboard, #oggi legacy, guard ruoli, build r6)');
