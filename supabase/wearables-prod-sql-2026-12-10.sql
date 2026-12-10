@@ -120,3 +120,89 @@ insert into public.push_cfg (k, v) values
   ('wear_oura_id', '<OURA_CLIENT_ID da Supabase secrets>'),
   ('wear_oura_secret', '<OURA_CLIENT_SECRET da Supabase secrets>')
 on conflict (k) do update set v = excluded.v;
+
+-- ============================================================================
+-- 5) Trigger Oura -> health_days (definizioni estratte in sola lettura dal
+--    database di produzione il 2026-12-10 sera, pg_get_triggerdef /
+--    pg_get_functiondef). Nota: tra le 21:37 e le 21:38 WET lo schema è
+--    cambiato durante l'estrazione (funzioni oura_precedence() e
+--    sync_wearable_daily_to_health_days() sostituite); qui sotto è riportato
+--    lo stato attuale verificato alle 21:42 WET.
+-- ============================================================================
+
+-- Precedenza Oura in health_days: se esiste la riga Oura del giorno, i suoi
+-- valori vincono sull'import storico.
+create or replace function public.oura_precedence_health_days()
+ returns trigger
+ language plpgsql
+as $function$
+declare w public.wearable_daily;
+begin
+select * into w from public.wearable_daily where patient_id = NEW.client_id and day = NEW.day and provider = 'oura';
+if found then NEW.data := coalesce(NEW.data,'{}'::jsonb) || public.oura_day_json(w); end if;
+return NEW;
+end; $function$;
+
+create or replace trigger oura_precedence before insert or update on public.health_days
+  for each row execute function public.oura_precedence_health_days();
+
+-- Ogni riga Oura in wearable_daily viene riversata in health_days.
+create or replace function public.oura_push_health_days()
+ returns trigger
+ language plpgsql
+as $function$
+begin
+  if NEW.provider = 'oura' then
+    insert into public.health_days (client_id, day, data, updated_at) values (NEW.patient_id, NEW.day, public.oura_day_json(NEW), now())
+      on conflict (client_id, day) do update set data = public.health_days.data || excluded.data, updated_at = now();
+  end if;
+  return NEW;
+end; $function$;
+
+create or replace trigger oura_push_health_days after insert or update on public.wearable_daily
+  for each row execute function public.oura_push_health_days();
+
+-- public.oura_day_json(wearable_daily): definizione estratta in sola lettura
+-- dal database di produzione e riportata qui sotto (vedi sezione 6).
+
+-- Discrepanze rilevate all'estrazione 2026-12-10 21:35-21:48 WET rispetto
+-- alla Edge Function wearables in produzione:
+-- - wearable_daily NON ha la colonna temp_dev, che syncOura scrive quando
+--   Oura restituisce temperature_deviation: l'upsert rischia di fallire.
+-- - wearable_connections NON ha la colonna meta, che pat_connect scrive e
+--   il webhook Oura legge: quel percorso rischia di fallire.
+-- Le colonne temp_dev e meta sono incluse nelle sezioni 1) e 3) qui sopra.
+
+-- ============================================================================
+-- 6) oura_day_json + policy RLS (stato di produzione estratto in sola
+--    lettura il 2026-12-10 21:53-21:56 WET)
+-- ============================================================================
+
+create or replace function public.oura_day_json(w public.wearable_daily)
+ returns jsonb
+ language plpgsql
+ immutable
+as $function$
+begin
+  return jsonb_strip_nulls(jsonb_build_object(
+    'steps', w.steps, 'activeKcal', w.active_calories, 'totalKcal', w.total_calories, 'distKm', w.dist_km,
+    'sleepMin', w.sleep_min, 'remMin', w.rem_min, 'deepMin', w.deep_min, 'lightMin', w.light_min,
+    'awakeMin', w.awake_min, 'inBedMin', w.in_bed_min, 'efficiency', w.efficiency, 'latencyMin', w.latency_min,
+    'restingHr', w.resting_hr, 'hrv', w.hrv_ms, 'readiness', w.readiness, 'sleepScore', w.sleep_score,
+    'respRate', w.resp, 'tempDev', w.temp_dev, 'spo2', w.spo2, 'movement30', w.movement_30_sec, 'fromOura', true));
+end; $function$;
+
+-- ATTENZIONE: oura_day_json legge w.temp_dev, ma wearable_daily NON ha la
+-- colonna temp_dev nello stato estratto: in plpgsql il campo inesistente di
+-- un tipo composito viene risolto a runtime e può far fallire la funzione e
+-- i trigger oura_push_health_days / oura_precedence_health_days.
+
+-- Policy RLS effettive in produzione (RLS attiva su tutte e tre le tabelle;
+-- wearable_oauth_states: RLS attiva, nessuna policy -> API anon/authenticated
+-- negata di default, la Edge Function usa la service role):
+-- wearable_connections | "wearable: coach legge" | SELECT | authenticated | is_my_client(user_id)
+-- wearable_connections | "wearable: utente"      | SELECT | authenticated | (user_id = auth.uid())
+-- wearable_daily       | "wearable_daily: cliente"    | ALL    | authenticated | (patient_id = auth.uid()) / check (patient_id = auth.uid())
+-- wearable_daily       | "wearable_daily: coach legge" | SELECT | authenticated | is_my_client(patient_id)
+-- Nota: le policy di wearable_connections sono ancora su user_id (vecchia
+-- generazione di schema), non su patient_id.
