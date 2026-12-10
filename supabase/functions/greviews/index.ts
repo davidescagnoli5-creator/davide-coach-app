@@ -52,7 +52,7 @@ async function places(path: string, key: string, mask: string, init: RequestInit
 }
 async function liveReviews(placeId: string, key: string) {
   const p = await places('/places/' + encodeURIComponent(placeId) + '?languageCode=it', key, 'displayName,rating,userRatingCount,googleMapsUri,reviews');
-  return { src: 'places', name: p.displayName?.text || '', rating: p.rating ?? null, total: p.userRatingCount ?? 0, url: p.googleMapsUri || '',
+  return { src: 'places', name: p.displayName?.text || '', rating: p.rating ?? null, total: p.userRatingCount ?? 0, url: p.googleMapsUri || '', place_id: placeId, write_url: 'https://search.google.com/local/writereview?placeid=' + encodeURIComponent(placeId),
     reviews: (p.reviews || []).map((v: any) => ({ author: v.authorAttribution?.displayName || 'Utente Google', photo: v.authorAttribution?.photoUri || '', author_url: v.authorAttribution?.uri || '',
       stars: v.rating || 0, body: v.text?.text || v.originalText?.text || '', when: v.relativePublishTimeDescription || '', date: v.publishTime || null, url: v.googleMapsUri || '' })) };
 }
@@ -113,7 +113,7 @@ async function publicBlock(slug: string) {
   if (!G || !G.show) return { src: 'none' };
   if (G.gbp_loc && G.last_sync) {
     const { data: R } = await db.from('ext_reviews').select('author,author_photo,stars,body,reply,created').eq('pro_id', S.pro_id).eq('src', 'google').order('created', { ascending: false }).limit(60);
-    return { src: 'gbp', name: G.gbp_title || G.place_name || '', rating: G.rating, total: G.total, url: G.place_url || '', reviews: (R || []).map((r: any) => ({ author: r.author, photo: r.author_photo, stars: r.stars, body: r.body, reply: r.reply, date: r.created })) };
+    return { src: 'gbp', name: G.gbp_title || G.place_name || '', rating: G.rating, total: G.total, url: G.place_url || '', place_id: G.place_id || '', write_url: G.place_id ? 'https://search.google.com/local/writereview?placeid=' + encodeURIComponent(G.place_id) : '', reviews: (R || []).map((r: any) => ({ author: r.author, photo: r.author_photo, stars: r.stars, body: r.body, reply: r.reply, date: r.created })) };
   }
   if (G.place_id) { const C = await cfg(); if (!C.places) return { src: 'none' }; return await liveReviews(G.place_id, C.places); }
   return { src: 'none' };
@@ -204,6 +204,7 @@ Deno.serve(async req => {
       const q = new URLSearchParams({ client_id: C.id, redirect_uri: FN, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
       return J({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + q });
     }
+    if (b.a === 'show') { const { error } = await db.from('showcase_google').update({ show: b.show !== false, updated_at: new Date().toISOString() }).eq('pro_id', user.id); if (error) throw new Error(error.message); return J({ ok: true }); }
     if (b.a === 'sync') { const G = await mine(); if (!G?.gbp_loc) return J({ error: 'profilo Google non collegato' }, 404); try { return J({ ok: true, n: await syncPro(user.id, C) }); } catch (e) { return J({ error: gbpError(e) }, 502); } }
     if (b.a === 'disconnect') {
       const { data: T } = await db.from('showcase_gtok').select('refresh_token').eq('pro_id', user.id).maybeSingle();

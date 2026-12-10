@@ -41,6 +41,17 @@ function next(steps: Node[], pos: any[]): any[] | null { // passo successivo, ri
 
 /* ---------- AI (Cloudflare Workers AI): chiavi in env CF_ACCOUNT_ID/CF_AI_TOKEN o in push_cfg cf_account_id/cf_ai_token ---------- */
 async function cfg(k: string) { const { data } = await db.from('push_cfg').select('v').eq('k', k).maybeSingle(); return String(data?.v || ''); }
+async function aiPlanOk(pro: string): Promise<boolean> { // stessa regola di ai_plan_ok: owner/admin sempre, altrimenti piano attivo con AI
+  try {
+    const { data: P } = await db.from('profiles').select('is_owner').eq('id', pro).maybeSingle(); if (P?.is_owner) return true;
+    const adm = await cfg('admin_id'); if (adm && adm === pro) return true;
+    const { data: T } = await db.from('team_members').select('owner_id').eq('member_id', pro).eq('status', 'active').maybeSingle();
+    const pid = T?.owner_id || pro;
+    if (pid !== pro) { const { data: O } = await db.from('profiles').select('is_owner').eq('id', pid).maybeSingle(); if (O?.is_owner) return true; if (adm && adm === pid) return true; }
+    const { data: S } = await db.from('pro_subs').select('status,tier,addons,current_end').eq('pro_id', pid).maybeSingle();
+    return !!S && S.status === 'active' && (!S.current_end || new Date(S.current_end) > new Date()) && (['pro', 'studio', 'team'].includes(S.tier) || (S.addons || []).includes('ai'));
+  } catch (_) { return false; }
+}
 async function aiText(system: string, user: string, maxTokens = 500): Promise<string> {
   const acc = Deno.env.get('CF_ACCOUNT_ID') || await cfg('cf_account_id'), tok = Deno.env.get('CF_AI_TOKEN') || await cfg('cf_ai_token');
   if (!acc || !tok) { // senza chiavi qui: passa dall'AI dell'app su Vercel con la chiave condivisa (push_cfg flows_ai_key + flows_ai_url)
@@ -94,6 +105,7 @@ async function cond(c: any, run: any): Promise<boolean> {
   if (c.type === 'msg_contains') { const { data } = await db.from('messages').select('body,transcript').eq('client_id', cid).eq('sender', cid).gte('created_at', since).limit(200);
     const words = String(c.value || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean); return words.length > 0 && (data || []).some((m: any) => { const t = String(m.body || m.transcript || '').toLowerCase(); return words.some(w => t.includes(w)); }); }
   if (c.type === 'ai_decide') { if (!String(c.question || '').trim() || !(await aiConsent(cid))) return false;
+    if (!await aiPlanOk(run.pro_id)) return false;
     try { const a = await aiText('Sei l\'assistente di un coach. Leggi i dati del cliente e rispondi alla domanda del coach solo con SI o NO.', `${await clientFacts(cid, +c.days || 7)}\n\nDomanda: ${String(c.question).slice(0, 300)}\nRispondi solo SI o NO.`, 5); return /^\s*s[iì]/i.test(a); } catch (_) { return false; } }
   if (c.type === 'has_plan') { const { count } = await db.from('meal_plans').select('client_id', { count: 'exact', head: true }).eq('client_id', cid); return (count || 0) > 0; }
   return false;
@@ -128,7 +140,8 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
   }
   if (n.t === 'ai') {
     let body = '', how = 'testo di riserva';
-    if (await aiConsent(cid)) { try { body = await aiText(await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${String(n.prompt || '').slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { how = 'AI non disponibile, testo di riserva'; } }
+    if (!await aiPlanOk(pro)) { how = 'AI non nel piano del coach, testo di riserva'; }
+    else if (await aiConsent(cid)) { try { body = await aiText(await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${String(n.prompt || '').slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { how = 'AI non disponibile, testo di riserva'; } }
     else how = 'senza consenso AI del cliente: testo di riserva';
     if (!body) body = (await fill(n.fallback || '')).trim();
     if (!body) return 'messaggio AI non inviato (' + how + ' vuoto)';

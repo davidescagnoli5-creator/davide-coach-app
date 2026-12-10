@@ -60,17 +60,19 @@
     if (!G) { host.innerHTML = '<div class="vaBox"><p class="note">Carico il collegamento con Google…</p></div>'; try { await gLoad(); } catch (e) { host.innerHTML = `<div class="vaBox"><h3>Recensioni Google</h3><p class="note">Collegamento non disponibile (${esc(e.message)}).</p></div>`; return; } }
     const g = G.g; let h = '<div class="vaBox"><h3>Recensioni Google, collegate in automatico</h3>';
     if (!G.places && !g?.gbp_loc) {
-      h += G.admin ? `<p class="note">Per cercare le schede su Google serve la chiave API di Google Maps (Places API New). Incollala qui una volta: vale per tutti i professionisti.</p><div class="vtRow"><input id="vaKey" placeholder="AIza…" autocomplete="off"><button type="button" class="btn" data-g="key" style="flex:0 0 auto">Salva chiave</button></div>`
+      h += G.admin ? `<p class="note">Per cercare le schede su Google serve la chiave API di Google Maps (Places API New). Creala nella <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">console Google Cloud</a> (attiva "Places API (New)" e la fatturazione, poi Credenziali → Crea chiave API) e incollala qui una volta: vale per tutti i professionisti e resta solo sul server.</p><div class="vtRow"><input id="vaKey" placeholder="AIza…" autocomplete="off"><button type="button" class="btn" data-g="key" style="flex:0 0 auto">Salva chiave</button></div>`
         : '<p class="note">Il collegamento con Google si attiva a breve. Intanto puoi aggiungere le recensioni a mano qui sotto.</p>';
     } else if (!g?.place_id && !g?.gbp_loc) {
       h += `<p class="note">Cerca la tua attività come la trovi su Google Maps (nome e città). Media, numero di recensioni e le recensioni compaiono da sole nella vetrina.</p>
-        <div class="vtRow"><input id="vaQ" placeholder="Es. Studio Rossi Personal Trainer Milano"><button type="button" class="btn" data-g="find" style="flex:0 0 auto">Cerca</button></div><div id="vaRes" class="vaList"></div>`;
+        <div class="vtRow"><input id="vaQ" value="${esc((dc().prof || {}).name || '')}" placeholder="Es. Studio Rossi Personal Trainer Milano"><button type="button" class="btn" data-g="find" style="flex:0 0 auto">Cerca</button></div><div id="vaRes" class="vaList"></div>
+        <p class="note" style="margin:0">Oppure incolla il link della scheda su Google Maps o il suo Place ID:</p>
+        <div class="vtRow"><input id="vaPid" placeholder="https://maps.app.goo.gl/… oppure ChIJ…"><button type="button" class="chip" data-g="setid" style="flex:0 0 auto">Collega</button></div>`;
     } else {
       const live = G.live && !G.live.error ? G.live : null;
       const rating = g.last_sync ? g.rating : live?.rating, total = g.last_sync ? g.total : live?.total;
       h += `<div class="vaRow"><div class="vaH"><b>${esc(g.place_name || g.gbp_title || 'La tua attività')}</b>${rating ? `<span class="vaSt">${stars(rating)}</span><b style="flex:0 0 auto">${num(rating)} · ${total || 0} recensioni</b>` : ''}</div>
         ${g.place_addr ? `<small class="note">${esc(g.place_addr)}</small>` : ''}
-        <div class="vtRow" style="gap:6px"><label class="vaSw"><input type="checkbox" data-g="show" ${g.show ? 'checked' : ''}> Mostra nella vetrina</label>${G.places ? '<button type="button" class="chip" data-g="change" style="flex:0 0 auto">Cambia scheda</button>' : ''}<button type="button" class="chip" data-g="off" style="flex:0 0 auto">Scollega</button></div></div>`;
+        <div class="vtRow" style="gap:6px"><label class="vaSw"><input type="checkbox" data-g="show" ${g.show ? 'checked' : ''}> Mostra nella vetrina</label>${g.gbp_loc ? '' : '<button type="button" class="chip" data-g="refresh" style="flex:0 0 auto">Aggiorna ora</button>'}${G.places ? '<button type="button" class="chip" data-g="change" style="flex:0 0 auto">Cambia scheda</button>' : ''}<button type="button" class="chip" data-g="off" style="flex:0 0 auto">Scollega</button></div></div>`;
       if (g.gbp_loc) {
         h += `<p class="note"><b>Tutte le recensioni sono collegate</b> dal profilo Google Business${g.last_sync ? `: ${g.total ?? 0} recensioni, aggiornate il ${new Date(g.last_sync).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}. Le nuove arrivano da sole ogni ora.</p>
           <div class="vtRow" style="gap:6px"><button type="button" class="chip" data-g="sync" style="flex:0 0 auto">Aggiorna ora</button><button type="button" class="chip" data-g="disc" style="flex:0 0 auto">Scollega il profilo</button></div>`;
@@ -94,6 +96,9 @@
     if (k === 'key') { const v = ($('vaKey').value || '').trim(); if (await run({ a: 'setup', key: v }, 'Chiave salvata: ricerca su Google attiva')) { G = null; gDraw(); } return; }
     if (k === 'find') { const q = ($('vaQ').value || '').trim(); const r = await run({ a: 'find', q }); if (!r) return; $('vaRes').innerHTML = r.places.length ? r.places.map(p => `<div class="vaRow"><div class="vaH"><b>${esc(p.name)}</b>${p.rating ? `<span class="vaSt">${stars(p.rating)}</span><small>${num(p.rating)} · ${p.total}</small>` : '<small>nessuna recensione</small>'}<button type="button" class="chip" data-g="set" data-id="${esc(p.id)}" style="flex:0 0 auto">È questa</button></div><small class="note">${esc(p.addr)}</small></div>`).join('') : '<p class="note">Nessuna attività trovata: prova con nome e città come compaiono su Google Maps.</p>'; return; }
     if (k === 'set') { if (await run({ a: 'set', id: b.dataset.id }, 'Scheda Google collegata alla vetrina')) { G = null; gDraw(); } return; }
+    if (k === 'refresh') { G = null; gDraw(); return; }
+    if (k === 'setid') { const v = ($('vaPid').value || '').trim(); const m = v.match(/place_id[:=]([\w-]+)/) || v.match(/\b(ChI[\w-]{10,})\b/) || (/^[\w-]{10,300}$/.test(v) ? [null, v] : null);
+      if (!m) return toast('Nel link non trovo il Place ID: usa la ricerca per nome qui sopra, oppure incolla il Place ID (inizia con ChIJ)'); if (await run({ a: 'set', id: m[1] }, 'Scheda Google collegata alla vetrina')) { G = null; gDraw(); } return; }
     if (k === 'change') { G.g = Object.assign({}, G.g, { place_id: null, gbp_loc: null }); G.live = null; gDraw(); return; }
     if (k === 'off') { if (!confirm('Togliere le recensioni Google dalla vetrina?')) return; if (await run({ a: 'off' }, 'Recensioni Google scollegate')) { G = null; gDraw(); } return; }
     if (k === 'gbp') { const r = await run({ a: 'gbp_url', origin: location.origin }); if (r?.url) location.href = r.url; return; }

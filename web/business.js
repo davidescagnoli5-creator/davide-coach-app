@@ -43,6 +43,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 .bzSh{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:grid;place-items:center;padding:16px}
 .bzSh .bx{background:var(--bg);border-radius:20px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:grid;gap:12px}
 .bzAd table{width:100%;border-collapse:collapse;font-size:14px}.bzAd td,.bzAd th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.bzKpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.bzKpi{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}.bzKpi b{font-size:24px;display:block}.bzKpi small{color:var(--mut)}
+.bzTabs{display:flex;gap:6px;flex-wrap:wrap}.bzTabs button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;color:inherit}.bzTabs button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .bzAd input{min-height:36px!important;padding:5px 8px!important;width:90px!important}
 .brand img.bzL{width:28px;height:28px;border-radius:8px;object-fit:contain;background:#fff;margin-right:8px;vertical-align:middle}
 </style>`);
@@ -60,19 +62,22 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     loading = (async () => { try { const r = await sb.rpc('my_plan'); P = r.error ? { off: true } : (r.data || {}); } catch (e) { P = { off: true } } loading = null; return P; })();
     return loading;
   }
-  const mods = () => (P && Array.isArray(P.modules) ? P.modules : ['training', 'nutrition']);
+  const mods = () => (P && P.owner ? ['training', 'nutrition'] : (P && Array.isArray(P.modules) ? P.modules : ['training', 'nutrition']));
   const PLAN = window.PLAN = {
-    has: m => mods().includes(m), get data() { return P; }, reload: async () => { await load(true); apply(); return P; }
+    has: m => mods().includes(m), get data() { return P; }, get owner() { return !!(P && P.owner); },
+    ai: () => { if (P && P.owner) return true; const S = (P && P.sub) || {}; return S.status === 'active' && (!S.current_end || new Date(S.current_end) > new Date()) && (['pro', 'studio', 'team'].includes(S.tier) || (S.addons || []).includes('ai')); },
+    reload: async () => { await load(true); apply(); return P; }
   };
 
   /* ---------------- menu e sezioni ---------------- */
   const ICON = {
     collaboratori: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3 3 0 010 6M18 14c1.9.6 3 2.6 3 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    trova: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+    trova: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    owner: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
   };
-  const LAB = { collaboratori: 'Collaboratori', trova: 'Trova il tuo coach' };
+  const LAB = { collaboratori: 'Collaboratori', trova: 'Trova il tuo coach', owner: 'Area Owner' };
   const main = document.querySelector('main') || (document.querySelector('.view') || {}).parentNode;
-  if (main) main.insertAdjacentHTML('beforeend', '<section class="view" id="v-collaboratori"><div id="bzTeam" class="bzG"></div></section><section class="view" id="v-trova"><div id="bzFind" class="bzG"></div></section>');
+  if (main) main.insertAdjacentHTML('beforeend', '<section class="view" id="v-collaboratori"><div id="bzTeam" class="bzG"></div></section><section class="view" id="v-trova"><div id="bzFind" class="bzG"></div></section><section class="view" id="v-owner"><div id="bzOwner" class="bzG"></div></section>');
   function addNav() {
     [$('side'), $('tabs')].forEach(nav => {
       if (!nav) return;
@@ -92,6 +97,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       off.forEach(k => nav.querySelectorAll(`a[data-k="${k}"]`).forEach(a => a.hidden = true));
       nav.querySelectorAll('a[data-k="collaboratori"]').forEach(a => a.hidden = !(me && pro));
       nav.querySelectorAll('a[data-k="trova"]').forEach(a => a.hidden = !(me && !pro && prof && !prof.pro_id));
+      nav.querySelectorAll('a[data-k="owner"]').forEach(a => a.hidden = !(me && P && P.owner));
     });
   }
   function apply() {
@@ -187,7 +193,9 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   async function planBox(box) {
     const { sb } = dc(); await Promise.all([load(), loadPrices()]);
     if (!P || P.off) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p class="note">Il listino a moduli si attiva con il prossimo aggiornamento del database.</p>'; return; }
-    const S = P.sub || {}; if (P.team) { box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p>Fai parte dello studio di <b>${esc(P.team.owner)}</b>. ${P.team.billing === 'self' ? 'Il tuo posto lo paghi tu: ' + eur((PRICES.extras || {}).seat_self) + ' al mese.' : 'Il tuo posto lo paga lo studio.'}</p><p class="note">Moduli attivi: ${mods().map(m => MOD[m]).join(' e ')}. Li decide lo studio.</p><a class="btn ghost" href="#collaboratori">Vedi studio</a>`; return; }
+    const S = P.sub || {};
+    if (P.owner) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p><span class="bzOk">Account proprietario</span>: tutto incluso e gratuito, moduli Allenamento e Nutrizione, assistente AI senza limiti, logo e collaboratori.</p><div class="bzA"><a class="btn" href="#owner">Apri l\'Area Owner</a></div>'; return; }
+    if (P.team) { box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2><p>Fai parte dello studio di <b>${esc(P.team.owner)}</b>. ${P.team.billing === 'self' ? 'Il tuo posto lo paghi tu: ' + eur((PRICES.extras || {}).seat_self) + ' al mese.' : 'Il tuo posto lo paga lo studio.'}</p><p class="note">Moduli attivi: ${mods().map(m => MOD[m]).join(' e ')}. Li decide lo studio.</p><a class="btn ghost" href="#collaboratori">Vedi studio</a>`; return; }
     if (!TEAM) { const t = await sb.rpc('team_list'); TEAM = t.error ? [] : (t.data || []); }
     if (!SEL) SEL = { modules: (S.modules || ['training', 'nutrition']).slice(), tier: S.tier || 'start', addons: (S.addons || []).slice() };
     const pr = priceOf(SEL, TEAM), T = pr.T, X = PRICES.extras || {};
@@ -271,11 +279,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const { sb } = dc(); const a = await sb.rpc('is_admin'); if (a.error || a.data !== true) { box.remove(); return; }
     await loadPrices(); const r = await sb.rpc('admin_pros'); const L = r.data || [];
     const X = PRICES.extras || {};
-    box.innerHTML = `<h2>Admin: professionisti</h2>
-      <div style="overflow-x:auto"><table><tr><th>Professionista</th><th>Piano richiesto</th><th>Stato</th><th></th></tr>${L.map(p => `<tr><td><b>${esc(p.name || '–')}</b><br><small>${esc(p.email || '')}</small>${p.team_of ? '<br><small>studio di ' + esc(p.team_of) + '</small>' : ''}</td>
-        <td>${esc(p.tier || '')} · ${(p.modules || []).map(m => MOD[m] || m).join(' + ')}${(p.addons || []).length ? '<br><small>' + p.addons.map(esc).join(', ') + '</small>' : ''}<br><small>${p.clients} clienti · ${p.seats} collaboratori${p.nut_decl ? ' · nutrizione: ' + esc(p.nut_decl.kind) + (p.nut_decl.albo ? ' ' + esc(p.nut_decl.albo) : '') : ''}</small></td>
-        <td>${esc(p.status || '')}${p.current_end ? '<br><small>fino al ' + fmtD(p.current_end) + '</small>' : p.trial_end ? '<br><small>prova fino al ' + fmtD(p.trial_end) + '</small>' : ''}${p.featured_until && new Date(p.featured_until) > new Date() ? '<br><small>in evidenza fino al ' + fmtD(p.featured_until) + '</small>' : ''}</td>
-        <td><div class="bzA"><button class="btn ghost" data-ad="activate:${p.id}">+30 giorni</button><button class="btn ghost" data-ad="feature:${p.id}">In evidenza 30 g</button>${p.featured_until ? `<button class="btn ghost" data-ad="unfeature:${p.id}">Togli evidenza</button>` : ''}</div></td></tr>`).join('')}</table></div>
+    box.innerHTML = `<h2>Area Owner</h2><p class="note">${L.length} professionisti registrati. Utenti, attivazioni e fatturazione stanno nell'area dedicata.</p><div class="bzA"><a class="btn" href="#owner">Apri l'Area Owner</a></div>
       <h2 style="margin-top:10px">Admin: listino</h2>
       <div style="overflow-x:auto"><table><tr><th>Fascia</th><th>Clienti</th><th>Un modulo €</th><th>Entrambi €</th><th>AI €</th><th>Collaboratori</th></tr>${PRICES.tiers.map((t, i) => `<tr><td>${esc(t.name)}</td>${['clients', 'one', 'both', 'ai', 'seats'].map(f => `<td><input type="number" step="0.1" min="0" data-tp="${i}:${f}" value="${t[f] == null ? '' : t[f]}"></td>`).join('')}</tr>`).join('')}</table></div>
       <div class="bzRow">${[['seat_owner', 'Posto pagato dallo studio €'], ['seat_self', 'Collaboratore che paga lui €'], ['brand', 'Logo €'], ['featured', 'In evidenza €'], ['launch', 'Pacchetto lancio €'], ['year_months', 'Mesi pagati con l\'annuale']].map(x => `<label>${x[1]}<input type="number" step="0.1" min="0" data-xp="${x[0]}" value="${X[x[0]] == null ? '' : X[x[0]]}"></label>`).join('')}</div>
@@ -383,6 +387,52 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (r.error) { s.disabled = false; return toast(errTxt(r.error)); } toast('Cliente spostato'); if (window.COACHPRO && COACHPRO.load) COACHPRO.load(); drawTeam();
   }
 
+
+  /* ---------------- Area Owner: utenti e fatturazione ---------------- */
+  let OWN = null, ownTab = 'bill', ownDays = 30, ownTmr = null;
+  const ST_LAB = { active: 'Attivo', trial: 'Prova', expired: 'Scaduto', canceled: 'Disdetto', pending: 'In attesa', paused: 'In pausa', ended: 'Terminato' };
+  async function drawOwner() {
+    const box = $('bzOwner'); if (!box) return; const { sb } = dc(); await load();
+    if (!P || !P.owner) { box.innerHTML = '<h1>Area Owner</h1><p class="sub">Questa area è riservata al proprietario.</p>'; return; }
+    if (!OWN) box.innerHTML = '<h1>Area Owner</h1><p class="note">Carico utenti e fatturazione…</p>';
+    const [u, b] = await Promise.all([sb.rpc('owner_users'), sb.rpc('owner_billing', { p_days: ownDays })]);
+    if (u.error || b.error) { box.innerHTML = `<h1>Area Owner</h1><p class="sub">Dati non disponibili: ${esc(errTxt(u.error || b.error))}. Se hai appena aggiornato il database, ricarica tra poco.</p>`; return; }
+    OWN = { users: u.data, bill: b.data }; ownRender();
+    clearInterval(ownTmr); ownTmr = setInterval(() => { if (location.hash === '#owner') drawOwner(); else clearInterval(ownTmr); }, 60000);
+  }
+  function ownRender() {
+    const box = $('bzOwner'); const U = OWN.users, B = OWN.bill;
+    const kpi = (v, l, sub) => `<div class="bzKpi"><b>${v}</b><small>${l}${sub ? '<br>' + sub : ''}</small></div>`;
+    const dPct = B.revenue_prev > 0 ? Math.round((B.revenue - B.revenue_prev) / B.revenue_prev * 100) : null;
+    const bill = `<div class="bzRow" style="align-items:center"><div class="bzTabs">${[[30, 'Mese'], [90, 'Trimestre'], [365, 'Anno']].map(([d, l]) => `<button type="button" data-ow="days:${d}" class="${ownDays === d ? 'on' : ''}">${l}</button>`).join('')}</div><span style="flex:1"></span><small class="note">Aggiornato alle ${new Date(B.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · si aggiorna da solo ogni minuto</small><button type="button" class="chip" data-ow="refresh">Aggiorna ora</button></div>
+      <div class="bzKpis">${kpi(eur(B.mrr), 'MRR (ricavo mensile ricorrente)', B.active_subs + ' abbonamenti attivi')}${kpi(eur(B.revenue), 'Entrate nel periodo', dPct == null ? 'periodo precedente: ' + eur(B.revenue_prev) : (dPct >= 0 ? '+' : '') + dPct + '% vs periodo precedente')}${kpi(B.new_pros + B.new_clients, 'Nuovi iscritti nel periodo', B.new_pros + ' professionisti · ' + B.new_clients + ' clienti')}${kpi(B.churn, 'Disdette/scaduti nel periodo', B.expiring_7d + ' in scadenza entro 7 giorni')}${kpi(B.trial_subs, 'Prove gratuite in corso')}${kpi(eur(B.client_packages.monthly_equiv), 'Pacchetti coach→clienti (equivalente mensile)', B.client_packages.active + ' pacchetti attivi')}</div>
+      <div class="bzC"><h3>Abbonamenti attivi per piano</h3>${B.by_tier.length ? `<div style="overflow-x:auto"><table><tr><th>Piano</th><th>Abbonamenti</th><th>MRR</th></tr>${B.by_tier.map(t => `<tr><td>${esc(t.tier)}</td><td>${t.n}</td><td>${eur(t.mrr)}</td></tr>`).join('')}</table></div>` : '<p class="note">Nessun abbonamento a pagamento attivo: il MRR parte con le prime attivazioni.</p>'}</div>
+      <div class="bzC"><h3>Pagamenti recenti</h3>${B.payments.length ? `<div style="overflow-x:auto"><table><tr><th>Data</th><th>Professionista</th><th>Importo</th><th>Stato</th><th>Dettaglio</th></tr>${B.payments.map(p => `<tr><td>${fmtD(p.paid_at)}</td><td>${esc(p.pro_name || '–')}</td><td>${eur(p.amount)}</td><td>${esc(p.status)}${p.source === 'stripe' ? ' · Stripe' : ''}</td><td><small>${esc(p.note || '')}</small></td></tr>`).join('')}</table></div>` : '<p class="note">Nessun pagamento registrato. Le attivazioni manuali (+30 giorni) registrano qui il pagamento di listino; per i pagamenti automatici serve collegare Stripe (chiavi da inserire nei secret, non in chat).</p>'}</div>`;
+    const stSel = `<select data-owf="st"><option value="">Tutti gli stati</option>${['active', 'trial', 'expired', 'canceled'].map(x => `<option value="${x}">${ST_LAB[x]}</option>`).join('')}</select>`;
+    const pros = `<div class="bzRow"><input data-owf="q" placeholder="Cerca nome o email" style="flex:2 1 200px">${stSel}<select data-owf="tier"><option value="">Tutti i piani</option>${['free', 'start', 'pro', 'studio', 'team'].map(x => `<option value="${x}">${x}</option>`).join('')}</select></div>
+      <div style="overflow-x:auto"><table><tr><th>Professionista</th><th>Registrato</th><th>Ultimo accesso</th><th>Piano</th><th>Stato</th><th>Clienti</th><th></th></tr>
+      ${U.pros.map(p => `<tr data-owr="${esc(((p.name || '') + ' ' + (p.email || '')).toLowerCase())}" data-ows="${esc(p.status || '')}" data-owt="${esc(p.tier || '')}"><td><b>${esc(p.name || '–')}</b>${p.owner ? ' <span class="bzTag">owner</span>' : ''}<br><small>${esc(p.email || '')}</small>${p.team_of ? '<br><small>studio di ' + esc(p.team_of) + '</small>' : ''}</td>
+        <td>${fmtD(p.created_at)}</td><td>${p.last_sign_in_at ? fmtD(p.last_sign_in_at) : 'mai'}</td>
+        <td>${esc(p.tier || '–')} · ${(p.modules || []).map(m => MOD[m] || m).join(' + ')}${p.monthly ? '<br><small>' + eur(p.monthly) + '/mese</small>' : ''}</td>
+        <td>${ST_LAB[p.status] || esc(p.status || '–')}${p.current_end ? '<br><small>fino al ' + fmtD(p.current_end) + '</small>' : p.trial_end ? '<br><small>prova fino al ' + fmtD(p.trial_end) + '</small>' : ''}${p.requested_at ? '<br><small>richiesta ' + fmtD(p.requested_at) + '</small>' : ''}</td>
+        <td>${p.clients}</td><td>${p.owner ? '' : `<div class="bzA"><button class="btn ghost" data-ow="activate:${p.id}">+30 giorni</button><button class="btn ghost" data-ow="feature:${p.id}">In evidenza</button><button class="btn ghost" data-ow="expire:${p.id}">Scadi</button></div>`}</td></tr>`).join('')}</table></div>`;
+    const clients = `<div class="bzRow"><input data-owf="q" placeholder="Cerca nome o email" style="flex:2 1 200px"></div>
+      <div style="overflow-x:auto"><table><tr><th>Cliente</th><th>Registrato</th><th>Ultimo accesso</th><th>Professionista</th><th>Pacchetto</th></tr>
+      ${U.clients.map(c => `<tr data-owr="${esc(((c.name || '') + ' ' + (c.email || '')).toLowerCase())}"><td><b>${esc(c.name || '–')}</b><br><small>${esc(c.email || '')}</small></td><td>${fmtD(c.created_at)}</td><td>${c.last_sign_in_at ? fmtD(c.last_sign_in_at) : 'mai'}</td><td>${esc(c.pro_name || '–')}</td>
+        <td>${c.sub ? esc(c.sub.name || 'Pacchetto') + (c.sub.price ? ' · ' + eur(c.sub.price) + '/' + esc(c.sub.period) : '') + '<br><small>' + (ST_LAB[c.sub.status] || esc(c.sub.status)) + (c.sub.end_date ? ' fino al ' + fmtD(c.sub.end_date) : '') + '</small>' : '<small>nessun pacchetto</small>'}</td></tr>`).join('')}</table></div>`;
+    box.innerHTML = `<h1 style="margin-bottom:4px">Area Owner</h1><p class="sub" style="margin:0">Tutti gli utenti e la fatturazione dell'app, calcolati dal database a ogni apertura. Il tuo account ha tutto incluso e gratuito.</p>
+      <div class="bzTabs">${[['bill', 'Fatturazione'], ['pros', 'Professionisti (' + U.pros.length + ')'], ['clients', 'Clienti (' + U.clients.length + ')']].map(([k, l]) => `<button type="button" data-ow="tab:${k}" class="${ownTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="bzC bzAd" style="display:grid;gap:12px">${ownTab === 'bill' ? bill : ownTab === 'pros' ? pros : clients}</div>`;
+    box.querySelectorAll('[data-owf]').forEach(el => el.oninput = el.onchange = () => {
+      const q = (box.querySelector('[data-owf="q"]') || {}).value || '', st = (box.querySelector('[data-owf="st"]') || {}).value || '', ti = (box.querySelector('[data-owf="tier"]') || {}).value || '';
+      box.querySelectorAll('[data-owr]').forEach(r => { r.style.display = (!q || r.dataset.owr.includes(q.trim().toLowerCase())) && (!st || r.dataset.ows === st) && (!ti || r.dataset.owt === ti) ? '' : 'none'; }); });
+    box.onclick = async e => { const b = e.target.closest('[data-ow]'); if (!b) return; const [a, v] = b.dataset.ow.split(':'); const { sb } = dc();
+      if (a === 'tab') { ownTab = v; return ownRender(); }
+      if (a === 'days') { ownDays = +v; return drawOwner(); }
+      if (a === 'refresh') return drawOwner();
+      if (['activate', 'feature', 'expire'].includes(a)) { b.disabled = true; const r = await sb.rpc('admin_set_pro', { p_pro: v, p_action: a, p_days: 30 }); if (r.error) { b.disabled = false; return toast(errTxt(r.error)); } toast(a === 'activate' ? 'Attivato: pagamento di listino registrato' : 'Fatto'); return drawOwner(); } };
+  }
+
   /* ---------------- Trova il tuo coach (in app) ---------------- */
   const dirCard = c => `<a href="/c/${encodeURIComponent(c.slug)}" class="${c.featured ? 'ft' : ''}" target="_blank" rel="noopener">${c.featured ? '<span class="bzBadge">Consigliato</span>' : ''}
     ${c.photo ? `<img src="${esc(c.photo)}" alt="">` : ''}<b>${esc(c.title || c.name || 'Coach')}</b><small>${esc(c.tagline || '')}</small>
@@ -398,10 +448,10 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 
   /* ---------------- routing ---------------- */
   function show() {
-    const k = location.hash.slice(1); if (k !== 'collaboratori' && k !== 'trova') return;
+    const k = location.hash.slice(1); if (k !== 'collaboratori' && k !== 'trova' && k !== 'owner') return;
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + k));
     document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === k));
-    if (k === 'collaboratori') drawTeam(); else drawFind();
+    if (k === 'collaboratori') drawTeam(); else if (k === 'owner') drawOwner(); else drawFind();
   }
   addEventListener('hashchange', () => { guard(); show(); });
   addEventListener('dc-auth', async () => {
