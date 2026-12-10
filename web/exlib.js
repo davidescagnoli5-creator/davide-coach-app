@@ -38,6 +38,7 @@ st.textContent = `
 .xl-it .ic{width:40px;height:40px;border-radius:10px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:18px}
 .xl-it .ic.th{width:84px;height:56px;position:relative;overflow:hidden;padding:0;border:0;cursor:pointer;color:inherit}
 .xl-it .ic.th img,.xl-it .ic.th video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.xvV,.xvY,.xvY img,.xvY iframe{width:100%;height:100%;object-fit:cover;display:block;border:0;pointer-events:none}.xvY{position:relative}.xvY iframe{position:absolute;inset:0}
 .xl-it .ic.th i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:rgba(11,13,18,.62);color:var(--tx-onacc,#fff);font-style:normal;font-size:12px;display:grid;place-items:center;pointer-events:none}
 .xl-pv{margin:-2px 0 8px;border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;padding:8px;background:var(--bg)}
 .xl-pv .tr-vid{margin:0}
@@ -165,7 +166,7 @@ function draw(el) {
     const it = t.closest('[data-ex]'); if (it) { if (ui.sel) { const cb = it.querySelector('[data-ck]'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); return; } return editor(el, EX.find(e => +e.id === +it.dataset.ex)); }
   };
   // trascina e rilascia: esercizi e categorie su una categoria
-  signAll(el);
+  signAll(el); live(el);
   el.querySelectorAll('[data-ex]').forEach(x => { x.draggable = true; x.ondragstart = e => e.dataTransfer.setData('text/plain', 'ex:' + x.dataset.ex); });
   el.querySelectorAll('[data-dc]').forEach(x => {
     if (+x.dataset.dc) { x.draggable = true; x.ondragstart = e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', 'cat:' + x.dataset.dc); }; }
@@ -182,10 +183,45 @@ function draw(el) {
 }
 /* miniatura cliccabile: immagine di partenza del video (YouTube/Drive) o primo fotogramma del video caricato; il tocco apre l'anteprima senza scegliere l'esercizio */
 function thHtml(e) {
-  const im = thumb(e), vid = e.video_url || e.video_path || (e.videos || []).length;
-  if (im) return `<span class="ic th" data-xv="${e.id}" role="button" tabindex="0" aria-label="Guarda il video di ${esc(e.name)}" title="Guarda il video"><img src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">${vid ? '<i>▶</i>' : ''}</span>`;
-  if (e.video_path) return `<span class="ic th" data-xv="${e.id}" role="button" tabindex="0" aria-label="Guarda il video di ${esc(e.name)}" title="Guarda il video"><video muted playsinline preload="metadata" data-xsv="${esc(e.video_path)}"></video><i>▶</i></span>`;
+  const pv = prevHtml(e);
+  if (pv) return `<span class="ic th" data-xv="${e.id}" role="button" tabindex="0" aria-label="Guarda il video di ${esc(e.name)}" title="Guarda il video">${pv}</span>`;
+  const vid = e.video_url || e.video_path || (e.videos || []).length;
   return `<span class="ic">${vid ? '🎬' : '🏋️'}</span>`;
+}
+/* Anteprima video nel quadrato: video caricato = riproduzione muta in loop; YouTube = embed muto in loop caricato solo quando visibile;
+   Drive/altri link = immagine di copertina (il lettore Drive non parte in automatico), il tocco apre il player. Senza video: '' (resta l'immagine/icona). */
+function prevHtml(e, cls) {
+  if (!e) return '';
+  const c = cls || '';
+  if (e.video_path) { const po = thumb(e); return `<video class="${c} xvV" muted loop playsinline preload="none" data-xsv="${esc(e.video_path)}"${po ? ` poster="${esc(po)}"` : ''} aria-hidden="true"></video>`; }
+  const urls = [e.video_url, ...(e.videos || [])].filter(Boolean);
+  for (const u of urls) { const y = ytId(u); if (y) return `<span class="${c} xvY" data-yt="${y}" aria-hidden="true"><img src="https://i.ytimg.com/vi/${y}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`; }
+  const im = thumb(e);
+  if (im) return `<img class="${c}" src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">${urls.length ? '<i>▶</i>' : ''}`;
+  return '';
+}
+/* Riproduce solo le anteprime visibili (IntersectionObserver), pausa fuori schermo; max 4 embed YouTube insieme. */
+let xvIO = null, xvYtOn = 0;
+function live(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  if (!('IntersectionObserver' in window)) { scope.querySelectorAll('.xvV').forEach(v => { signAll(v.parentElement || v); v.play && v.play().catch(() => {}); }); return; }
+  if (!xvIO) xvIO = new IntersectionObserver(es => es.forEach(en => {
+    const el = en.target;
+    if (el.classList.contains('xvV')) { if (en.isIntersecting) { signAll(el.parentElement || el); const go = () => el.play().catch(() => {}); if (el.src) go(); else { const t = setInterval(() => { if (el.src) { clearInterval(t); go(); } }, 300); setTimeout(() => clearInterval(t), 6000); } } else el.pause(); return; }
+    if (el.classList.contains('xvY')) {
+      if (en.isIntersecting && !el.querySelector('iframe') && xvYtOn < 4) { const f = document.createElement('iframe'); f.src = `https://www.youtube-nocookie.com/embed/${el.dataset.yt}?autoplay=1&mute=1&loop=1&playlist=${el.dataset.yt}&controls=0&playsinline=1&rel=0`; f.allow = 'autoplay; encrypted-media'; f.title = 'Anteprima video'; f.setAttribute('aria-hidden', 'true'); el.appendChild(f); xvYtOn++; }
+      else if (!en.isIntersecting && el.querySelector('iframe')) { el.querySelector('iframe').remove(); xvYtOn = Math.max(0, xvYtOn - 1); }
+    }
+  }), { rootMargin: '120px', threshold: 0.15 });
+  scope.querySelectorAll('.xvV,.xvY').forEach(el => xvIO.observe(el));
+}
+/* Player grande al tocco sul quadrato: controlli e audio attivabile, chiudibile. */
+function openPlayer(e) {
+  if (!e) return;
+  const o = document.createElement('div'); o.className = 'xvOv';
+  o.innerHTML = `<style>.xvOv{position:fixed;inset:0;background:rgba(11,13,18,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px}.xvOv .xvB{background:var(--bg);color:var(--ink);border-radius:20px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.xvOv h2{margin:0 0 10px;font-size:18px}</style><div class="xvB"><h2>${esc(e.name)}</h2>${media(e) || '<p class="note">Questo esercizio non ha ancora un video.</p>'}<div style="display:flex;justify-content:flex-end;margin-top:12px"><button type="button" class="chip" data-x>Chiudi</button></div></div>`;
+  document.body.appendChild(o); signAll(o); const b = o.querySelector('[data-play]'); if (b) b.click();
+  o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-x]')) o.remove(); });
 }
 const SIG = {};
 async function signAll(el) {
@@ -349,7 +385,7 @@ async function pick(ctx) {
       const EX = S.getEX(), L = filter(EX), F = facets(EX);
       o.querySelector('#pF').innerHTML = `<select data-pc><option value="">Categoria: tutte</option>${catOpts(ui.cat)}</select>` + FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('') + `<button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button>`;
       o.querySelector('#pC').textContent = L.length + ' esercizi' + (added ? ' · ' + added + ' aggiunti alla scheda' : '');
-      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<div class="xl-it" data-pk="${e.id}" role="button" tabindex="0">${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">${ctx.single ? 'Scegli' : '+ Aggiungi'}</span></div>`).join('') || '<p class="note">Nessun esercizio.</p>'; signAll(o.querySelector('#pL'));
+      o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<div class="xl-it" data-pk="${e.id}" role="button" tabindex="0">${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">${ctx.single ? 'Scegli' : '+ Aggiungi'}</span></div>`).join('') || '<p class="note">Nessun esercizio.</p>'; signAll(o.querySelector('#pL')); live(o.querySelector('#pL'));
     };
     paint();
     o.querySelector('#pQ').oninput = ev => { ui.q = ev.target.value; paint(); };
@@ -397,5 +433,5 @@ function thumb(e) {
   const l = (e.links || []).find(l => l && l.image); return l ? l.image : '';
 }
 
-window.EXLIB = { mount, pick, media, linkCard, loadCats, preview, thumb, thHtml, signAll };
+window.EXLIB = { mount, pick, media, linkCard, loadCats, preview, thumb, thHtml, signAll, prevHtml, live, openPlayer };
 })();
