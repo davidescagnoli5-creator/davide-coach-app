@@ -77,13 +77,14 @@ async function calRows(L: any) { try { const { data, error } = await db.from('gc
 async function syncCalendar(L: any, C: any, c: any, row?: any) {
   let token0 = row?.sync_token || (c.primary ? L.sync_token : '') || '', pageToken = '', next = token0, full = !token0, n = 0;
   const nowIso = new Date().toISOString();
+  const seen = new Set<string>(); let winMax = ''; // r4: nel full sync ricordo cosa Google ha restituito, per potare il resto
   const flush = async (rows: any[], dels: string[]) => { // scritture a blocchi: niente centinaia di upsert sequenziali (WORKER_RESOURCE_LIMIT)
     for (let i = 0; i < rows.length; i += 100) { const r = await db.from('gcal_busy').upsert(rows.slice(i, i + 100), { onConflict: 'pro_id,calendar_id,gid' }); if (r.error) throw new Error('scrittura impegni ' + r.error.message); }
     for (let i = 0; i < dels.length; i += 100) await db.from('gcal_busy').delete().eq('pro_id', L.pro_id).eq('calendar_id', c.id).in('gid', dels.slice(i, i + 100));
   };
   for (let i = 0; i < 20; i++) {
     const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '250' });
-    if (full) { q.set('timeMin', new Date(Date.now() - 30 * DAY).toISOString()); q.set('timeMax', new Date(Date.now() + 180 * DAY).toISOString()); } else q.set('syncToken', token0);
+    if (full) { q.set('timeMin', new Date(Date.now() - 30 * DAY).toISOString()); winMax = new Date(Date.now() + 180 * DAY).toISOString(); q.set('timeMax', winMax); } else q.set('syncToken', token0);
     if (pageToken) q.set('pageToken', pageToken);
     const r = await g(L, C, `/calendars/${enc(c.id)}/events?${q}`);
     if (r.status === 410) { await delBusyCal(L, c.id); token0 = ''; next = ''; full = true; pageToken = ''; continue; }
@@ -91,6 +92,7 @@ async function syncCalendar(L: any, C: any, c: any, row?: any) {
     const rows: any[] = [], dels: string[] = [];
     for (const ev of r.j.items || []) {
       n++;
+      if (full) seen.add(ev.id);
       if (ev.extendedProperties?.private?.dcApp) { await applyEvent(L, ev, c); continue; } // appuntamenti dell'app: rari, percorso singolo
       if (ev.status === 'cancelled' || ev.transparency === 'transparent') { dels.push(ev.id); continue; }
       const s = evTime(ev.start), e = evTime(ev.end); if (!s || !e) continue;
@@ -99,12 +101,29 @@ async function syncCalendar(L: any, C: any, c: any, row?: any) {
     await flush(rows, dels);
     pageToken = r.j.nextPageToken || ''; if (r.j.nextSyncToken) next = r.j.nextSyncToken; if (!pageToken) break;
   }
-  try { await db.from('gcal_calendars').update({ sync_token: next }).eq('pro_id', L.pro_id).eq('calendar_id', c.id); } catch (_) {}
+    if (full && winMax) { // r4: pota le righe di questo calendario che il full sync non ha restituito (cancellate/spostate fuori finestra su Google)
+    try {
+      const stale: string[] = [];
+      for (let off = 0; off < 20000; off += 1000) { const { data, error } = await db.from('gcal_busy').select('gid,starts_at').eq('pro_id', L.pro_id).eq('calendar_id', c.id).range(off, off + 999); if (error || !data || !data.length) break; data.forEach((r: any) => { if (!seen.has(r.gid) && String(r.starts_at) <= winMax) stale.push(r.gid); }); if (data.length < 1000) break; }
+      for (let i = 0; i < stale.length; i += 100) await db.from('gcal_busy').delete().eq('pro_id', L.pro_id).eq('calendar_id', c.id).in('gid', stale.slice(i, i + 100));
+    } catch (e) { console.error('potatura full sync', c.id, e); }
+  }
+try { await db.from('gcal_calendars').update({ sync_token: next }).eq('pro_id', L.pro_id).eq('calendar_id', c.id); } catch (_) {}
   if (c.primary) { L.sync_token = next; await db.from('gcal_links').update({ sync_token: next }).eq('pro_id', L.pro_id); }
   return n;
 }
+async function pruneGoneCalendars(L: any, list: any[]) { // r4: righe busy di calendari rimossi da Google (o riaggiunti con altro id) non devono ricomparire in Agenda
+  if (!list.length) return; // elenco vuoto = lettura sospetta: non potare nulla
+  const keep = new Set(list.map(c => c.id));
+  try {
+    const gone = new Set<string>();
+    for (let off = 0; off < 20000; off += 1000) { const { data, error } = await db.from('gcal_busy').select('calendar_id,gid').eq('pro_id', L.pro_id).range(off, off + 999); if (error || !data || !data.length) break;
+      data.forEach((r: any) => { const cid = r.calendar_id || (String(r.gid || '').includes('|') ? String(r.gid).split('|')[0] : ''); if (cid && !keep.has(cid)) gone.add(cid); }); if (data.length < 1000) break; }
+    for (const cid of gone) await delBusyCal(L, cid);
+  } catch (e) { console.error('potatura calendari rimossi', e); }
+}
 async function syncAll(L: any, C: any) {
-  const list = await calList(L, C); await saveCalendars(L, list);
+  const list = await calList(L, C); await saveCalendars(L, list); await pruneGoneCalendars(L, list);
   const rows = await calRows(L); const byId = new Map(rows.map((r: any) => [r.calendar_id, r]));
   let n = 0, errs = 0;
   for (const c of list.filter(x => x.selected)) { try { n += await syncCalendar(L, C, c, byId.get(c.id)); await db.from('gcal_links').update({ last_sync: new Date().toISOString() }).eq('pro_id', L.pro_id); } catch (e) { errs++; console.error('sync calendario', c.id, e); } }
@@ -288,7 +307,7 @@ async function tick() {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
-  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r3', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
+  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r4', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
   // ritorno dal consenso Google
   if (req.method === 'GET' && (url.searchParams.get('code') || url.searchParams.get('error'))) {
     const C = await cfg(); const st = url.searchParams.get('state') || ''; const [raw, sig] = st.split('.');

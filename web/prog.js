@@ -257,12 +257,13 @@
     if (r.error) throw r.error; await load(true); return r.data;
   }
   /* gruppi: campo grp se presente (es. import), altrimenti dedotti da nome e regola */
+  const GRP_ALIAS = { 'Intensificazione Generalizzata Classica': 'Intensificazione Generalizzata' }; // stessa famiglia: "Classica" è nel nome delle varianti, il gruppo CoachPlus è uno solo
   function groupOf(p) {
     if (!p) return 'Altre';
-    if (p.grp) return p.grp;
+    if (p.grp) return GRP_ALIAS[p.grp] || p.grp;
     const r = p.rule || {}, nm = String(p.name || '');
     if (p.kind === 'exercise') {
-      if (Array.isArray(r.table) && r.table.length) { const f = nm.split(/\s[–—-]\s|·/)[0].trim(); return f && f.length < nm.length ? f : 'Tabelle settimana per settimana'; }
+      if (Array.isArray(r.table) && r.table.length) { const f = nm.split(/\s[–—-]\s|·/)[0].trim(); const g = f && f.length < nm.length ? f : 'Tabelle settimana per settimana'; return GRP_ALIAS[g] || g; }
       if (r.reps_wave) return 'Ondulate';
       if (r.sets_add || r.rpe_from != null) return 'Volume e intensificazione';
       if (+r.load_step) return 'Lineari';
