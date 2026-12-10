@@ -127,7 +127,7 @@
   new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(spots, 350); }).observe(document.body, { childList: true, subtree: true });
 
   /* ---------------- pannello ---------------- */
-  const pn = document.createElement('aside'); pn.id = 'asPn'; pn.setAttribute('aria-label', 'Assistente');
+  const pn = document.createElement('aside'); pn.id = 'asPn'; pn.setAttribute('aria-label', 'Assistente'); pn.setAttribute('data-nosearch', ''); // niente caselle "Cerca" iniettate (findall.js) nella chat: coprivano i messaggi
   pn.innerHTML = `<div class="asH"><img class="av" alt=""><div class="g"><b></b><small></small></div>
     <button type="button" class="asB" data-a="voice" title="Chat vocale con risposta immediata" aria-label="Chat vocale">${WAVE}</button>
     <button type="button" class="asB" data-a="set" title="Nome e immagine dell'assistente" aria-label="Impostazioni assistente">⚙</button>

@@ -69,6 +69,7 @@
   const keyOf = (scope, g) => (location.hash || '') + '|' + (scope ? txt(scope.querySelector('h1,h2,h3,b') || scope).slice(0, 60) : '') + '|' + (g ? sig(g) + '>' + sig(g.firstElementChild || g) : '');
   const heading = el => { const p = el.previousElementSibling; return p && /^(H2|H3|H4|H5|B|STRONG|SMALL|P|LABEL)$/.test(p.tagName) && !p.querySelector('input,button') && txt(p).length < 40 ? p : null; };
   const BOX = new Set();
+  const byScope = new WeakMap(), byGroup = new WeakMap(); // dedupe per identità: la casella può stare FUORI dall'elemento scope/elenco (inserita nel genitore), cercarla dentro non basta
   function prevHeading(el) { // titolo più vicino sopra l'elenco (es. "Clienti", "Messaggi"), per il testo della casella
     for (let p = el, up = 0; p && up < 5 && p !== document.body; p = p.parentElement, up++) {
       for (let s = p.previousElementSibling; s; s = s.previousElementSibling) {
@@ -89,6 +90,7 @@
     where.insertBefore(b, before); where.insertBefore(n, before);
     const st = { box: b, note: n, scope, groups, key: keyOf(scope, scope ? null : groups[0]), q: '' };
     b._fd = st; BOX.add(st);
+    if (scope) byScope.set(scope, st); else groups.forEach(g => byGroup.set(g, st));
     const inp = b.querySelector('input');
     const rc = recent.get(st.key); if (rc && Date.now() - rc.t < 4000 && rc.q) { inp.value = rc.q; st.q = rc.q; }
     inp.addEventListener('input', () => { st.q = inp.value; apply(st); });
@@ -149,7 +151,11 @@
   function scan() {
     busy = true;
     try {
-      for (const st of [...BOX]) if (!st.box.isConnected) BOX.delete(st); else apply(st);
+      for (const st of [...BOX]) {
+        const alive = st.scope ? st.scope.isConnected : st.groups.some(g => g.isConnected);
+        if (!st.box.isConnected || !alive) { st.box.remove(); st.note.remove(); BOX.delete(st); } // niente caselle orfane quando la sezione si ridisegna
+        else apply(st);
+      }
       const all = groupsIn(document.body);
       const hasDlg = all.some(g => dialogOf(g)); // con una finestra aperta: niente barre di pagina dietro il velo
       for (const st of BOX) st.box.style.display = hasDlg && !dialogOf(st.box) ? 'none' : '';
@@ -158,6 +164,7 @@
         const dlg = dialogOf(g);
         if (dlg) {
           if (seenDlg.has(dlg)) continue; seenDlg.add(dlg);
+          const ex = byScope.get(dlg); if (ex && ex.box.isConnected) continue; // una sola casella per finestra, anche se inserita fuori da dlg
           if (dlg.querySelector(':scope .fdBox') || existingSearch(g, dlg) || isEditor(dlg)) continue;
           const gs = all.filter(x => dialogOf(x) === dlg);
           const n = gs.reduce((a, x) => a + items(x).length, 0); if (n < MIN_DLG) continue;
@@ -166,6 +173,7 @@
           makeBox(anchor.parentElement, anchor, dlg, gs);
         } else {
           if (hasDlg) continue;
+          const exg = byGroup.get(g); if (exg && exg.box.isConnected) continue; // già servito: niente doppioni a ogni scan
           if (items(g).length < MIN_PAGE) continue;
           const anchor0 = g.tagName === 'TBODY' ? g.closest('table') : g;
           const prev = anchor0.previousElementSibling; if (prev && prev.classList.contains('fdN') && prev.previousElementSibling && prev.previousElementSibling._fd) continue;
@@ -190,7 +198,7 @@
   function audit() {
     return groupsIn(document.body).filter(g => items(g).length >= (dialogOf(g) ? MIN_DLG : MIN_PAGE)).map(g => {
       const dlg = dialogOf(g); const L = items(g);
-      const has = dlg ? !!dlg.querySelector('.fdBox') || existingSearch(g, dlg) : existingSearch(g.tagName === 'TBODY' ? g.closest('table') : g, null) || !!(((g.tagName === 'TBODY' ? g.closest('table') : g).previousElementSibling || {}).classList || { contains: () => false }).contains('fdN');
+      const has = dlg ? !!(byScope.get(dlg) && byScope.get(dlg).box.isConnected) || !!dlg.querySelector('.fdBox') || existingSearch(g, dlg) : !!(byGroup.get(g) && byGroup.get(g).box.isConnected) || existingSearch(g.tagName === 'TBODY' ? g.closest('table') : g, null) || !!(((g.tagName === 'TBODY' ? g.closest('table') : g).previousElementSibling || {}).classList || { contains: () => false }).contains('fdN');
       return { dlg: !!dlg, n: L.length, sig: sig(g) + ' > ' + sig(L[0]), first: txt(L[0]).slice(0, 40), search: has };
     });
   }
