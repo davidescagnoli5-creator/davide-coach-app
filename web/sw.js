@@ -2,7 +2,7 @@
    I file dell'app (pagina, script, icone, font) arrivano dalla cache del telefono e si aggiornano in sottofondo:
    quando una versione nuova è pronta la pagina viene avvisata (swr.js ricarica al momento giusto).
    Dati (Supabase) e funzioni /api non passano mai dalla cache. */
-const CACHE = 'dc-files-v1';
+const CACHE = 'dc-files-v2';
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
 let inflight = 0, changed = false, tmr = null;

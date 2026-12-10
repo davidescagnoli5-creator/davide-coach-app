@@ -396,25 +396,45 @@ const normPath = p => { let s = String(p || '').trim(); try { s = decodeURICompo
 // storage restano il cancello: un candidato non accessibile viene semplicemente scartato.
 const audioCandidates = m => { const p = normPath(m && m.audio_path); if (!p) return []; const base = p.split('/').pop(); const out = [p]; if (m && m.client_id && m.pro_id && base) { out.push(`${m.client_id}/${m.pro_id}/${base}`); out.push(`${m.pro_id}/${m.client_id}/${base}`); } return [...new Set(out)]; };
 const chToast = t => { const x = $('toast'); if (x) { x.textContent = t; x.hidden = false; setTimeout(() => x.hidden = true, 4500); } };
+// L'URL assegnato al player deve essere SEMPRE un blob: locale o l'URL firmato completo
+// dello storage Supabase: un percorso grezzo o relativo finirebbe sul dominio dell'app (404).
+const STORAGE_SIGN = CFG.url + '/storage/v1/object/sign/voice/';
+const validAudioUrl = u => typeof u === 'string' && (u.startsWith('blob:') || u.startsWith(STORAGE_SIGN));
+const fixSignedUrl = u => { // la libreria restituisce l'URL completo; se arrivasse solo il percorso, ricomponi l'host storage
+  const s = String(u || '');
+  if (s.startsWith(STORAGE_SIGN)) return s;
+  if (s.startsWith('/object/sign/voice/')) return CFG.url + '/storage/v1' + s;
+  if (s.startsWith('object/sign/voice/')) return CFG.url + '/storage/v1/' + s;
+  return null;
+};
+function setAudioSrc(u) { // unico punto di assegnazione: mai un percorso grezzo in src
+  if (!validAudioUrl(u)) throw new Error('URL vocale non valido');
+  PLAY.a.src = u; return u;
+}
 async function signedOk(p) { // firma e verifica che l'oggetto esista davvero (un URL firmato può nascere anche per un oggetto assente: la GET risponde 404)
   const { data, error } = await sb.storage.from('voice').createSignedUrl(p, 60 * 60 * 6);
   if (error || !data || !data.signedUrl) return null;
-  try { const r = await fetch(data.signedUrl, { headers: { Range: 'bytes=0-0' } }); if (r.status === 200 || r.status === 206) return data.signedUrl; } catch (e) {}
+  const u = fixSignedUrl(data.signedUrl); if (!u) return null;
+  try { const r = await fetch(u, { headers: { Range: 'bytes=0-0' } }); if ((r.status === 200 || r.status === 206) && /\.supabase\.co$/.test(new URL(r.url).hostname)) return u; } catch (e) {}
+  return null;
+}
+async function blobOk(p) { // download autenticato: il blob URL è sempre riproducibile e non dipende dall'host
+  try { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data && dl.data.size > 0) return URL.createObjectURL(dl.data); } catch (e) {}
   return null;
 }
 async function resolveAudio(m, force) {
   const key = normPath(m && m.audio_path); if (!key) throw new Error('percorso mancante');
-  if (!force && AU[key]) return AU[key];
+  if (!force && AU[key] && validAudioUrl(AU[key])) return AU[key];
   const cands = audioCandidates(m);
+  for (const p of cands) { const u = await blobOk(p); if (u) return (AU[key] = u); } // prima il download: blob sempre valido
   for (const p of cands) { const u = await signedOk(p); if (u) return (AU[key] = u); }
-  for (const p of cands) { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data) return (AU[key] = URL.createObjectURL(dl.data)); }
   // ultimo ripiego: elenco della cartella della conversazione, match sul nome file
   if (m && m.client_id && m.pro_id) {
     const base = key.split('/').pop();
     for (const dir of [`${m.client_id}/${m.pro_id}`, `${m.pro_id}/${m.client_id}`]) {
       const ls = await sb.storage.from('voice').list(dir, { limit: 200 }).catch(() => null);
       const hit = ls && !ls.error && (ls.data || []).find(f => f.name === base);
-      if (hit) { const u = await signedOk(`${dir}/${hit.name}`); if (u) return (AU[key] = u); const dl = await sb.storage.from('voice').download(`${dir}/${hit.name}`); if (!dl.error && dl.data) return (AU[key] = URL.createObjectURL(dl.data)); }
+      if (hit) { const u = (await blobOk(`${dir}/${hit.name}`)) || (await signedOk(`${dir}/${hit.name}`)); if (u) return (AU[key] = u); }
     }
   }
   throw new Error('vocale non disponibile');
@@ -423,15 +443,15 @@ async function urlFor(path, m) { return resolveAudio(m || { audio_path: path }, 
 PLAY.a.addEventListener('error', async () => { // URL scaduto o oggetto spostato: invalida la cache e risolvi di nuovo una volta
   const m = msgById(PLAY.id); if (!m || PLAY.retried === m.id) return; PLAY.retried = m.id;
   delete AU[normPath(m.audio_path)];
-  try { PLAY.a.src = await resolveAudio(m, true); await PLAY.a.play(); }
-  catch (e) { chToast('Vocale non disponibile: il file non è più presente.'); }
+  try { setAudioSrc(await resolveAudio(m, true)); await PLAY.a.play(); }
+  catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); }
 });
 async function playMsg(id, at) {
   const m = msgById(id); if (!m) return;
-  if (PLAY.id !== m.id) {
-    const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0;
-    if (old) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
-    try { PLAY.a.src = await urlFor(m.audio_path, m); } catch (e) { chToast('Vocale non disponibile: il file non è più presente.'); return; }
+  if (PLAY.id !== m.id || !PLAY.a.src || PLAY.failed === m.id) { // nuovo vocale, oppure stesso vocale senza sorgente valida: risolvi di nuovo
+    const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0; PLAY.failed = null; PLAY.retried = null;
+    if (old && old !== m.id) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
+    try { setAudioSrc(await urlFor(m.audio_path, m)); } catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); return; }
   } else if (at == null && PLAY.on) { PLAY.a.pause(); return; }
   PLAY.a.playbackRate = SPEED; PLAY.a.defaultPlaybackRate = SPEED;
   if (at != null) { const t = at * (m.duration || 0); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }
