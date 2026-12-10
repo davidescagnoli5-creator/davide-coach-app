@@ -151,6 +151,8 @@
     try {
       for (const st of [...BOX]) if (!st.box.isConnected) BOX.delete(st); else apply(st);
       const all = groupsIn(document.body);
+      const hasDlg = all.some(g => dialogOf(g)); // con una finestra aperta: niente barre di pagina dietro il velo
+      for (const st of BOX) st.box.style.display = hasDlg && !dialogOf(st.box) ? 'none' : '';
       const seenDlg = new Set();
       for (const g of all) {
         const dlg = dialogOf(g);
@@ -163,6 +165,7 @@
           const anchor = flowAnchor(anchor0, dlg); if (!anchor) continue;
           makeBox(anchor.parentElement, anchor, dlg, gs);
         } else {
+          if (hasDlg) continue;
           if (items(g).length < MIN_PAGE) continue;
           const anchor0 = g.tagName === 'TBODY' ? g.closest('table') : g;
           const prev = anchor0.previousElementSibling; if (prev && prev.classList.contains('fdN') && prev.previousElementSibling && prev.previousElementSibling._fd) continue;

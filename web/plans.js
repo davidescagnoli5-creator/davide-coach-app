@@ -108,6 +108,7 @@
 .plFlash{animation:plFlashK 2.6s ease;border-radius:10px}
 .plGrp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 2px 52px;font-size:13px;color:var(--mut)}
 .plGrp select{width:auto;min-height:34px}
+.plVSrch{display:flex;gap:8px;align-items:center;margin:4px 0 10px}.plVSrch input{flex:1;min-width:0}
 .plVr small{display:block;color:var(--mut);font-size:11px}
 .plW{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;display:flex;gap:10px;align-items:flex-start}
 .plW img,.plW .ic,.tr-th,.plSq{width:56px;height:42px;border-radius:8px;object-fit:cover;flex:none;background:var(--ice);display:inline-flex;align-items:center;justify-content:center;font-size:20px}
@@ -364,8 +365,23 @@
     if (!el._plOn) { el._plOn = 1; addEventListener('dc-plan', onPlan); }
   }
   function view(title, body, acts) {
-    const o = overlay(`<div class="plHd"><h2>${esc(title)}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>${body}
+    const o = overlay(`<div class="plHd"><h2>${esc(title)}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>
+      <div class="plVSrch"><input id="plVQ" placeholder="Cerca in questa vista: es. olio, omega" autocomplete="off" enterkeyhint="search" aria-label="Cerca in questa vista"><span id="plVN" class="note"></span></div>
+      <div id="plVB">${body}</div>
       <div class="plFt"><button type="button" class="chip" data-plx>Chiudi</button>${acts.map((a, k) => `<button type="button" class="${k === acts.length - 1 ? 'btn' : 'btn ghost'}" data-act="${k}">${esc(a[0])}</button>`).join('')}</div>`);
+    o.setAttribute('data-nosearch', ''); // una sola barra, quella in alto: niente barre iniettate
+    const q = o.querySelector('#plVQ'), B = o.querySelector('#plVB'), N = o.querySelector('#plVN');
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const match = t => { const Q = norm(q.value).split(/\s+/).filter(Boolean); if (!Q.length) return true; const T = norm(t), W = T.split(/[^a-z0-9]+/).filter(Boolean);
+      return Q.every(w => T.includes(w) || W.some(x => x.startsWith(w) || w.startsWith(x) || (w.length >= 4 && x.length >= 4 && x.slice(0, 3) === w.slice(0, 3)))) || (window.SMART && SMART.score(q.value, t) > 0); };
+    q.oninput = () => { const s = q.value.trim();
+      if (!s) { B.querySelectorAll('.plF,.plA,.plW,.plM,h3').forEach(r => r.style.display = ''); N.textContent = ''; return; }
+      let shown = 0;
+      B.querySelectorAll('.plF,.plA,.plW').forEach(r => { const ok = match(r.textContent); r.style.display = ok ? '' : 'none'; if (ok) shown++; });
+      B.querySelectorAll('.plM').forEach(m => { const h = m.querySelector('h4'), nameOk = h && match(h.textContent); const any = [...m.querySelectorAll('.plF,.plA')].some(r => r.style.display !== 'none');
+        m.style.display = (nameOk || any) ? '' : 'none'; if (nameOk && !any) m.querySelectorAll('.plF,.plA').forEach(r => r.style.display = ''); });
+      B.querySelectorAll('h3').forEach(h => { let n = h.nextElementSibling, any = false; while (n && n.tagName !== 'H3') { if (n.classList && n.classList.contains('plM') && n.style.display !== 'none') any = true; n = n.nextElementSibling; } h.style.display = any ? '' : 'none'; });
+      N.textContent = shown ? shown + (shown === 1 ? ' corrispondenza' : ' corrispondenze') : 'Nessuna corrispondenza in questa vista'; };
     o.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await acts[+b.dataset.act][1](); if (r === false) { b.disabled = false; return; } o.remove(); });
     return o;
   }
@@ -551,7 +567,7 @@
           <textarea class="plMt" data-i="${i}" data-f="note" placeholder="Indicazioni (facoltativo), es. verdura libera">${esc(cur(i).note || '')}</textarea></div>`}</div>`; }).join('')}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="chip" data-a="add">+ Pasto</button><button type="button" class="chip plSideB" data-a="side">📊 Riepilogo e micronutrienti</button><button type="button" class="chip" data-a="mall">${openM.size ? 'Chiudi tutti i pasti' : 'Apri tutti i pasti'}</button><button type="button" class="chip" data-a="split">Ripartisci i macro sui pasti senza alimenti</button><button type="button" class="chip" data-a="goal">Usa la somma dei pasti come obiettivo</button></div>`}
 ${setPos === 'bottom' ? setHtml() : ''}
-        <div class="plFt">${tpl ? `<span class="note" style="margin-right:auto">${tpl.baseCopy ? 'Modello di base: salvando crei la tua copia personale, il modello di base resta invariato.' : 'Salvalo come modello oppure come piano di uno o più clienti.'}</span>` : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Annulla</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il piano dei clienti che scegli">Salva come piano…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo piano tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div></div><aside class="plSide" id="plSide">${sideHtml()}</aside>`;
+        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Salvalo come modello oppure come piano di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Annulla</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il piano dei clienti che scegli">Salva come piano…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo piano tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div></div><aside class="plSide" id="plSide">${sideHtml()}</aside>`;
       bx.scrollTop = sc;
       if (qMeal >= P.meals.length) qMeal = 0;
       if (qText.trim()) runQ();
@@ -768,6 +784,21 @@ ${setPos === 'bottom' ? setHtml() : ''}
     suppRecalc(P, true);
     const o = overlay('', '', true), bx = o.querySelector('.plB');
     let sv = 0; const openS = new Set(P.items.length === 1 ? [0] : []);
+    // ricerca nell'editor: prima gli integratori presenti nel protocollo (vai alla riga), poi il catalogo
+    let sqText = '', sqSeq = 0, sqTm = null;
+    const normS2 = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const matchQ2 = (q, text) => { const Q = normS2(q).split(/\s+/).filter(Boolean); if (!Q.length) return false; const T = normS2(text), W = T.split(/[^a-z0-9]+/).filter(Boolean);
+      return Q.every(w => T.includes(w) || W.some(x => x.startsWith(w) || w.startsWith(x) || (w.length >= 4 && x.length >= 4 && x.slice(0, 3) === w.slice(0, 3)))) || (window.SMART && SMART.score(q, text) > 0); };
+    const runSQ = async () => { const el = bx.querySelector('#spQR'); if (!el) return; const q = sqText.trim(); if (!q) { el.innerHTML = ''; return; }
+      const hits = P.items.map((x, k) => ({ x, k })).filter(({ x }) => matchQ2(q, x.name + ' ' + (x.brand || '') + ' ' + (x.variant || '')));
+      el.innerHTML = `<div class="plQSec">Nel protocollo · ${hits.length} ${hits.length === 1 ? 'corrispondenza' : 'corrispondenze'}</div>`
+        + (hits.map(({ x, k }) => `<button type="button" class="plQIt" data-sq="${k}">${img(x.img, '💊')}<span class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${esc(x.dose || '')}${x.timing ? ' · ' + esc(x.timing) : ''}</small></span><span class="chip">Vai alla riga</span></button>`).join('') || '<p class="note">Nessun integratore del protocollo corrisponde.</p>')
+        + `<div class="plQSec">Aggiungi dal catalogo</div><div id="spQDb"><p class="note">Cerco…</p></div>`;
+      el.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => { sync(); const k = +b.dataset.sq; openS.add(k); draw(); const row = bx.querySelector(`[data-srow="${k}"]`); if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('plFlash'); setTimeout(() => row.classList.remove('plFlash'), 2600); } });
+      const my = ++sqSeq; const C = await loadCat().catch(() => []); if (my !== sqSeq || !bx.querySelector('#spQDb')) return;
+      const L = (C || []).filter(x => matchQ2(q, x.name + ' ' + (x.brand || ''))).slice(0, 10);
+      const db = bx.querySelector('#spQDb'); db.innerHTML = L.map((x, k) => `<button type="button" class="plQIt" data-cq="${k}">${img(x.img, '💊')}<span class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${esc(x.dose || '')}${x.timing ? ' · ' + esc(x.timing) : ''}</small></span><span class="chip">+ Aggiungi</span></button>`).join('') || '<p class="note">Niente nel catalogo: usa "+ Integratore" per i prodotti in commercio o l\'inserimento a mano.</p>';
+      db.querySelectorAll('[data-cq]').forEach(b => b.onclick = () => { sync(); add(L[+b.dataset.cq]); toast('Aggiunto: ' + L[+b.dataset.cq].name); }); };
     const sNav = () => { if (!(P.nweeks > 1) || !P.items.length) return ''; if (sv >= P.nweeks) sv = 0; const d = P.start ? new Date(new Date(P.start + 'T12:00').getTime() + sv * 7 * 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '';
       return `<div class="plWk"><button type="button" data-a="sv" data-d="-1" ${sv ? '' : 'disabled'} aria-label="Settimana prima">‹</button><div class="g"><b>Settimana ${sv + 1} di ${P.nweeks}</b><small>${d ? 'dal ' + d + ' · ' : ''}${sv ? 'tocca la dose per cambiarla' : 'dosi di partenza'}</small></div><button type="button" data-a="sv" data-d="1" ${sv < P.nweeks - 1 ? '' : 'disabled'} aria-label="Settimana dopo">›</button></div>`; };
     const opts = sel => !window.PROG ? '' : `<option value="">Stessa dose ogni settimana</option>${PROG.list().filter(p => p.kind === 'supp').map(p => `<option value="${p.id}" ${+sel === +p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option>`;
@@ -775,7 +806,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const sc = bx.scrollTop;
       bx.innerHTML = `<div class="plHd"><div><h2>${tpl ? 'Modello di integrazione' : 'Integrazione di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft && draft._note ? draft._note : ''}Scegli dal catalogo o dai prodotti in commercio, filtra per marca: foto e link arrivano al cliente.</p></div><button class="plX" data-a="x" aria-label="Chiudi">×</button></div>
         <label class="plLb">Nome del ${tpl ? 'modello' : 'protocollo (facoltativo)'}<input id="spNm" value="${esc(P.name || '')}" placeholder="Es. Fase ipocalorica"></label>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="spFo" value="${esc(tpl.folder || '')}" placeholder="Es. Energia"></label>` : ''}
-        ${sNav()}${P.items.map((i, k) => { const w = (sv && i.weeks && i.weeks[sv]) || i, op = openS.has(k); return `<div class="plSw${op ? ' on' : ''}"><div class="plSh" data-a="stog" data-k="${k}" role="button" tabindex="0" aria-expanded="${op}">${img(i.img, '💊')}<span class="g"><b>${esc(i.name || 'Integratore')}</b><small>${[i.brand, i.variant].filter(Boolean).map(esc).join(' · ')}</small></span><span class="k">${sv && i.weeks && i.weeks[sv] ? `<input data-c="${k}:${sv}" value="${esc(w.dose || '')}" aria-label="Dose della settimana ${sv + 1}">` : esc(w.dose || '')}<small>${esc(w.timing || i.timing || '')}</small></span><span class="ch">▾</span></div>${!op ? '' : `<div class="plS">${i.img ? `<img class="ph" src="${esc(i.img)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ph>💊</span>'">` : '<span class="ph">💊</span>'}
+        <div class="plSrch"><div class="plSrchRow"><input id="spQ" placeholder="Cerca nel protocollo o aggiungi dal catalogo: es. omega" autocomplete="off" enterkeyhint="search" value="${esc(sqText)}" aria-label="Cerca nel protocollo o aggiungi dal catalogo"></div><div id="spQR"></div></div>
+        ${sNav()}${P.items.map((i, k) => { const w = (sv && i.weeks && i.weeks[sv]) || i, op = openS.has(k); return `<div class="plSw${op ? ' on' : ''}" data-srow="${k}"><div class="plSh" data-a="stog" data-k="${k}" role="button" tabindex="0" aria-expanded="${op}">${img(i.img, '💊')}<span class="g"><b>${esc(i.name || 'Integratore')}</b><small>${[i.brand, i.variant].filter(Boolean).map(esc).join(' · ')}</small></span><span class="k">${sv && i.weeks && i.weeks[sv] ? `<input data-c="${k}:${sv}" value="${esc(w.dose || '')}" aria-label="Dose della settimana ${sv + 1}">` : esc(w.dose || '')}<small>${esc(w.timing || i.timing || '')}</small></span><span class="ch">▾</span></div>${!op ? '' : `<div class="plS">${i.img ? `<img class="ph" src="${esc(i.img)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ph>💊</span>'">` : '<span class="ph">💊</span>'}
           <div class="fl"><label class="full">Integratore<input data-k="${k}" data-f="name" value="${esc(i.name)}"></label><label>Marca<input data-k="${k}" data-f="brand" value="${esc(i.brand || '')}" list="spBl"></label><label>Dose<input data-k="${k}" data-f="dose" value="${esc(i.dose || '')}" placeholder="5 g"></label>
             <label class="full">Quando<input data-k="${k}" data-f="timing" value="${esc(i.timing || '')}" placeholder="ogni giorno, con un pasto"></label><label class="full">Perché (lo legge il cliente)<input data-k="${k}" data-f="why" value="${esc(i.why || '')}"></label>
             <label class="full">Link del prodotto<input data-k="${k}" data-f="link" value="${esc(i.link || '')}" placeholder="https://…"></label>
@@ -792,8 +824,9 @@ ${setPos === 'bottom' ? setHtml() : ''}
         <details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Durata e settimane${P.nweeks > 1 ? ': ' + P.nweeks : ''}</summary>
           <div class="plG"><label>Durata (settimane)<input id="spW" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" id="spS" value="${esc(P.start || '')}"></label></div>
           ${P.nweeks > 1 ? '<p class="note">Dose di ogni settimana: frecce in alto, poi la scrivi nel riquadro dell\'integratore.</p>' : ''}</details>
-        <div class="plFt">${tpl ? `<span class="note" style="margin-right:auto">${tpl.baseCopy ? 'Modello di base: salvando crei la tua copia personale, il modello di base resta invariato.' : 'Salvalo come modello oppure come protocollo di uno o più clienti.'}</span>` : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Annulla</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il protocollo dei clienti che scegli">Salva come protocollo…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo protocollo tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
+        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Salvalo come modello oppure come protocollo di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Annulla</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il protocollo dei clienti che scegli">Salva come protocollo…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo protocollo tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
       bx.scrollTop = sc;
+      if (sqText.trim()) runSQ();
     };
     const sync = () => {
       bx.querySelectorAll('[data-f]').forEach(x => { const i = P.items[+x.dataset.k]; if (i) i[x.dataset.f] = x.value.trim(); });
@@ -804,6 +837,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (k != null) { const old = P.items[k]; it.dose = it.dose || old.dose; it.timing = it.timing || old.timing; it.prog = old.prog; if (old.alts) it.alts = old.alts; P.items[k] = it; } else P.items.push(it); suppRecalc(P, true); draw();
       if (!it.img && it.link) fillImg(it, draw); };
     draw();
+    bx.addEventListener('input', e => { if (e.target.id === 'spQ') { sqText = e.target.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); } });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.dataset.pk) { sync(); const i = P.items[+t.dataset.pk]; if (t.value === 'new') { const d = await PROG.editor('supp', null); i.prog = d && d.id ? d.id : ''; } else i.prog = t.value; i.weeks = null; suppRecalc(P); return draw(); }
       if (t.dataset.c) { const [r, k] = t.dataset.c.split(':').map(Number); P.items[r].weeks[k] = Object.assign({}, P.items[r].weeks[k], { dose: t.value, man: true }); return; }
@@ -907,9 +941,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (r.error) { toast('Modello non salvato: ' + r.error.message); return false; }
     toast(tpl.id ? 'Modello aggiornato' : 'Modello salvato: lo trovi in Piani → Modelli'); dispatchEvent(new CustomEvent('dc-tpl', { detail: { kind } })); return true;
   }
-  async function loadTpl(kind) { const { sb, me } = dc(); let r = await sb.from('nutrition_templates').select('*').eq('kind', kind).or(`pro_id.eq.${me.id},scope.eq.base`).order('folder').order('name');
-    if (r.error) r = await sb.from('nutrition_templates').select('*').eq('pro_id', me.id).eq('kind', kind).order('folder').order('name'); // database senza scope (tpl-base.sql non ancora eseguito): solo i propri
-    return r.error ? null : r.data || []; }
+  async function loadTpl(kind) { const { sb, me } = dc(); const r = await sb.from('nutrition_templates').select('*').eq('pro_id', me.id).eq('kind', kind).order('folder').order('name'); return r.error ? null : r.data || []; }
   async function clients() { const { sb, me } = dc(); const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); return r.data || []; }
   // + Nuovo piano alimentare / di integrazione: per un cliente o come modello, da zero o da un modello
   async function newPlan(kind) {
@@ -937,29 +969,26 @@ ${setPos === 'bottom' ? setHtml() : ''}
   }
   // elenco dei modelli di piano alimentare / integrazione: apri, modifica, duplica, assegna, elimina
   async function tplList(el, kind) {
-    const meal = kind === 'meal', T = await loadTpl(meal ? 'plan' : 'supp'), me = dc().me;
+    const meal = kind === 'meal', T = await loadTpl(meal ? 'plan' : 'supp');
     if (T === null) { el.innerHTML = '<p class="note">I modelli non sono disponibili su questo database.</p>'; return; }
-    T.sort((a, b) => ((b.scope === 'base') - (a.scope === 'base')) || String(a.folder || '').localeCompare(String(b.folder || '')) || a.name.localeCompare(b.name));
-    const mine = t => me && t.pro_id === me.id, isBase = t => t.scope === 'base';
     const sub = t => { const d = t.data || {}; return meal ? `${d.mode === 'macros' ? 'solo macro' : (d.meals || []).length + ' pasti'}${d.kcal ? ' · ' + R(d.kcal) + ' kcal' : ''}${d.p ? ` · P ${R(d.p)} C ${R(d.c)} G ${R(d.f)}` : ''}${d.nweeks > 1 ? ' · ' + d.nweeks + ' settimane' : ''}` : `${(d.items || []).length} ${(d.items || []).length === 1 ? 'integratore' : 'integratori'}: ${(d.items || []).map(x => x.name).join(', ')}`; };
     const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const render = q => { const F = q ? T.filter(t => norm(t.name + ' ' + (t.folder || '') + ' ' + sub(t)).includes(norm(q))) : T;
       const folders = [...new Set(F.map(t => t.folder || ''))];
-      el.querySelector('#tlL').innerHTML = folders.map(f => `<h3 style="font-size:15px;margin:12px 0 4px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${F.filter(t => (t.folder || '') === f).map(t => `<div class="plC" style="cursor:default;flex-wrap:wrap"><span class="ic">${meal ? '🍽️' : '💊'}</span><span class="g" style="flex:1 1 200px"><b>${esc(t.name)}</b>${isBase(t) ? '<span class="plTag">Base</span>' : ''}<small>${esc(sub(t))}${isBase(t) && !mine(t) ? ' · modello di base: modificandolo crei la tua copia personale' : ''}</small></span>
+      el.querySelector('#tlL').innerHTML = folders.map(f => `<h3 style="font-size:15px;margin:12px 0 4px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${F.filter(t => (t.folder || '') === f).map(t => `<div class="plC" style="cursor:default;flex-wrap:wrap"><span class="ic">${meal ? '🍽️' : '💊'}</span><span class="g" style="flex:1 1 200px"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span>
         <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="chip" data-tv="${t.id}">Apri</button><button type="button" class="chip" data-te="${t.id}">Modifica</button><button type="button" class="btn" data-ta="${t.id}" style="min-height:36px;padding:6px 14px">Assegna</button></span></div>`).join('')}`).join('') || `<p class="note">${q ? 'Nessun modello corrisponde alla ricerca.' : 'Nessun modello ancora: creane uno da zero, oppure salva come modello il piano di un cliente.'}</p>`; };
     el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="btn" data-tn="1">+ Nuovo modello di ${meal ? 'piano alimentare' : 'integrazione'}</button><input id="tlQ" placeholder="Cerca un modello: nome, cartella, integratori" autocomplete="off" style="flex:1;min-width:200px" aria-label="Cerca un modello"></div><div id="tlL"></div>`;
     render('');
     el.querySelector('#tlQ').oninput = e => render(e.target.value.trim());
     const byId = id => T.find(t => t.id === +id);
-    const openEd = t => { const d = noted(Object.assign({ name: t.name }, clone(t.data || {})), ''); return (meal ? mealEditor : suppEditor)(null, '', d, mine(t) ? { id: t.id, folder: t.folder } : { folder: t.folder || '', baseCopy: true }); };
+    const openEd = t => { const d = noted(Object.assign({ name: t.name }, clone(t.data || {})), ''); return (meal ? mealEditor : suppEditor)(null, '', d, { id: t.id, folder: t.folder }); };
     el.onclick = async e => { const b = e.target.closest('[data-tn],[data-tv],[data-te],[data-ta]'); if (!b) return;
       if (b.dataset.tn) return (meal ? mealEditor : suppEditor)(null, '', noted(meal ? (() => { const d = Object.assign(PL_DEF(), { name: '' }); plSplit(d); return d; })() : { items: [], note: '' }, ''), { folder: '' });
       const t = byId(b.dataset.tv || b.dataset.te || b.dataset.ta); if (!t) return; const d = noted(Object.assign({ name: t.name }, clone(t.data || {})), '');
       if (b.dataset.te) return openEd(t);
       if (b.dataset.tv) return view((meal ? 'Modello: ' : 'Modello di integrazione: ') + t.name, meal ? mealHtml(d) : suppHtml(d), [
-        ['Duplica', async () => { const { sb, me } = dc(); const r = await sb.from('nutrition_templates').insert({ pro_id: me.id, kind: t.kind, name: t.name + ' (copia)', folder: t.folder || '', data: Object.assign(clone(t.data || {}), { name: t.name + ' (copia)' }) }); if (r.error) { toast(r.error.message); return false; } toast('Modello duplicato come tua copia personale'); tplList(el, kind); }],
-        ...(mine(t) ? [[isBase(t) ? 'Togli dai modelli di base' : 'Segna come modello di base', async () => { const { sb } = dc(); const r = await sb.from('nutrition_templates').update({ scope: isBase(t) ? 'personal' : 'base' }).eq('id', t.id); if (r.error) { toast('Non riuscito: esegui prima tpl-base.sql (' + r.error.message + ')'); return false; } toast(isBase(t) ? 'Modello tornato personale' : 'Modello di base: ora lo vedono tutti i professionisti'); tplList(el, kind); }],
-        ['Elimina', async () => { if (!confirm('Eliminare il modello «' + t.name + '»? I piani già assegnati ai clienti restano.')) return false; const { sb } = dc(); const r = await sb.from('nutrition_templates').delete().eq('id', t.id); if (r.error) { toast(r.error.message); return false; } toast('Modello eliminato'); tplList(el, kind); }]] : []),
+        ['Duplica', async () => { const { sb, me } = dc(); const r = await sb.from('nutrition_templates').insert({ pro_id: me.id, kind: t.kind, name: t.name + ' (copia)', folder: t.folder || '', data: Object.assign(clone(t.data || {}), { name: t.name + ' (copia)' }) }); if (r.error) { toast(r.error.message); return false; } toast('Modello duplicato'); tplList(el, kind); }],
+        ['Elimina', async () => { if (!confirm('Eliminare il modello «' + t.name + '»? I piani già assegnati ai clienti restano.')) return false; const { sb } = dc(); const r = await sb.from('nutrition_templates').delete().eq('id', t.id); if (r.error) { toast(r.error.message); return false; } toast('Modello eliminato'); tplList(el, kind); }],
         ['Modifica', () => openEd(t)]]);
       if (b.dataset.ta) return assign(t, meal);
     };
