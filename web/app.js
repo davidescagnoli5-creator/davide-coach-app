@@ -22,7 +22,7 @@ messaggi:'<path d="M3 6h18v11H8l-5 4zM7 10h10M7 13h6" fill="none" stroke="curren
 coach:'<path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2"/>',
 dispositivi:'<rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l2 2" stroke="currentColor" stroke-width="2" fill="none"/>',
 clienti:'<circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-4 4-6 7-6s6 2 7 6M16 4a3.5 3.5 0 010 7M18 14c2 1 3.5 3 4 6" fill="none" stroke="currentColor" stroke-width="2"/>'};
-const N={oggi:'Oggi',messaggi:'Messaggi',bacheca:'Bacheca',community:'Community',anamnesi:'Questionari',mappa:'Mappa strategica',allenamento:'Allenamento',nutrizione:'Nutrizione',integrazione:'Integrazione',progressi:'Progressi',checkin:'Check-in',coach:'Coach AI',dispositivi:'Dispositivi',clienti:'Clienti',dashboard:'Dashboard',piani:'Piani',abbonamento:'Abbonamento',idee:'Idee e segnalazioni'};
+const N={oggi:'Dashboard',messaggi:'Messaggi',bacheca:'Bacheca',community:'Community',anamnesi:'Questionari',mappa:'Mappa strategica',allenamento:'Allenamento',nutrizione:'Nutrizione',integrazione:'Integrazione',progressi:'Progressi',checkin:'Check-in',coach:'Coach AI',dispositivi:'Dispositivi',clienti:'Clienti',dashboard:'Dashboard',piani:'Piani',abbonamento:'Abbonamento',idee:'Idee e segnalazioni'};
 const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 const keys=Object.keys(N);
 const S=(()=>{try{return JSON.parse(localStorage.getItem('appsalute')||'{}')}catch(e){return{}}})();
@@ -30,6 +30,10 @@ const save=()=>{try{localStorage.setItem('appsalute',JSON.stringify(S))}catch(e)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const DEF=null;
+/* Stato e helper condivisi: app.js è racchiuso in un blocco, quindi S/save/esc/$ sarebbero
+   invisibili agli altri script (devices.js, morning.js...). Li espongo su window così i
+   riferimenti "nudi" S/esc/$/save/ring/draw/route funzionano ovunque. */
+window.S=S;window.save=save;window.esc=esc;window.$=$;window.route=route;window.ring=ring;window.draw=draw;
 
 $('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a><div class="who">Marco R. · piano Ricomposizione</div>`;
 $('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
@@ -37,8 +41,9 @@ $('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa',
 function route(){const k=keys.includes(location.hash.slice(1))?location.hash.slice(1):'oggi';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));
  document.querySelectorAll('[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
- if(k==='progressi')draw();if(k==='mappa'&&typeof loadPlansRT==='function')loadPlansRT(true);window.scrollTo(0,0)}
+ if(k==='progressi'){try{draw()}catch(e){}}if(k==='mappa'&&typeof loadPlansRT==='function')loadPlansRT(true);window.scrollTo(0,0)}
 addEventListener('hashchange',route);
+route(); // routing immediato: la pagina diretta (#dispositivi) si apre anche se codice successivo fallisce
 
 /* OGGI */
 const C=2*Math.PI*84;
@@ -115,7 +120,7 @@ meals();$('meals').addEventListener('click',e=>{const b=e.target.closest('[data-
 /* INTEGRAZIONE */
 const SU=[['Creatina monoidrato','5 g','ogni giorno, con un pasto',97],['Vitamina D3','2.000 UI','a colazione, rivedere con esami a marzo',90],['Omega 3 (EPA+DHA)','2 g','a cena',83],['Whey isolate','30 g','solo se non arrivi a 180 g di proteine',70],['Caffeina','200 mg','30 min prima dell\'allenamento, mai dopo le 16',100]];
 S.s=S.s||{};
-function supps(){$('supps').innerHTML='<h2>Oggi</h2>'+SU.map((s,i)=>`<div class="row"><button class="chk ${S.s[i]?'on':''}" data-s="${i}" aria-label="Preso"></button><div class="grow"><b>${s[0]}</b> <span class="tag">${s[1]}</span><div class="src">${s[2]}</div></div></div>`).join('')}
+function supps(){$('supps').innerHTML='<h2>Integrazione di oggi</h2>'+SU.map((s,i)=>`<div class="row"><button class="chk ${S.s[i]?'on':''}" data-s="${i}" aria-label="Preso"></button><div class="grow"><b>${s[0]}</b> <span class="tag">${s[1]}</span><div class="src">${s[2]}</div></div></div>`).join('')}
 supps();$('supps').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.s[b.dataset.s]=!S.s[b.dataset.s];save();supps()});
 $('adh').innerHTML=SU.map(s=>`<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between"><span>${s[0]}</span><b>${s[3]}%</b></div><div class="bar"><i style="width:${s[3]}%"></i></div></div>`).join('');
 
@@ -140,139 +145,6 @@ $('ckq').innerHTML=Q.map((q,i)=>`<label style="display:block;margin-bottom:12px"
 $('ckq').addEventListener('input',e=>{const t=e.target;if(t.dataset.q)$('qv'+t.dataset.q).textContent=t.value});
 $('ckf').addEventListener('submit',e=>{e.preventDefault();$('ckMsg').textContent='Inviato. Risposta del coach entro 24 ore.';S.todo[3]=true;save();todo()});
 
-/* DISPOSITIVI: collegamenti reali (OAuth su server) + import CSV bilance */
-const APPURL='https://app-salute-davide.vercel.app';
-const DV=[
- {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,portal:'cloud.ouraring.com'},
- {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'dev.fitbit.com'},
- {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno, SpO2, temperatura',api:1,portal:'developer-dashboard.whoop.com'},
- {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, viscerale, sonno, attività',api:1,portal:'developer.withings.com/dashboard'},
- {k:'polar',ic:'PO',n:'Polar',d:'Allenamenti, FC, sonno, Nightly Recharge',api:1,portal:'admin.polaraccesslink.com'},
- {k:'garmin',ic:'GA',n:'Garmin',d:'Attività, FC, sonno, Body Battery, bilancia Index',note:'Garmin concede l\'accesso ai dati solo alle app approvate nel suo programma partner (Garmin Health API): il collegamento si attiva dopo l\'approvazione. Nel frattempo i dati Garmin arrivano dal telefono (Health Connect / Apple Salute) con l\'app nativa.'},
- {k:'phone',ic:'TEL',n:'Dati salute del telefono',d:'Health Connect su Android, Apple Salute su iPhone: Oura, Garmin, Whoop, Withings, Samsung, Xiaomi e Zepp, Renpho, Eufy, Polar, Fitbit, Apple Watch',nat:1},
- {k:'apple',ic:'AW',n:'Apple Watch e Apple Salute',d:'Passi, FC, allenamenti, VO2max, e ogni bilancia che scrive in Salute',note:'Apple Salute non ha API web e il browser non può leggerla: si collega dall\'app iPhone nativa (versione App Store). Qui la voce è predisposta.'},
- {k:'hc',ic:'HC',n:'Android: Health Connect',d:'Samsung Health, Fitbit, Xiaomi, Huawei, Amazfit, Polar',note:'Health Connect vive sul telefono e il browser non può leggerlo: si collega dall\'app Android nativa. Qui la voce è predisposta.'},
- {k:'csv',ic:'CSV',n:'Qualsiasi bilancia impedenziometrica',d:'Renpho, Xiaomi e Zepp Life, Eufy, Tanita, Omron, Huawei, Garmin Index',note:'Dall\'app della bilancia esporta lo storico in CSV e caricalo qui: peso, grasso, muscolo, acqua e viscerale entrano nei Progressi e nell\'avatar.'}];
-let LIVE=false,WS={};S.wd=S.wd||{};S.csv=S.csv||[];
-const fmtMin=m=>m==null?'':`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;
-const nf=(v,d=0)=>v==null?'':Number(v).toLocaleString('it-IT',{maximumFractionDigits:d,minimumFractionDigits:d});
-const COLS=[['sleepMin','Sonno',v=>fmtMin(v)],['inBedMin','A letto',v=>fmtMin(v)],['sleepScore','Punteggio sonno',v=>v],['readiness','Readiness',v=>v],['recovery','Recovery',v=>v+'%'],['hrv','HRV',v=>v+' ms'],['rhr','FC riposo',v=>v+' bpm'],['strain','Strain',v=>nf(v,1)],['steps','Passi',v=>nf(v)],['spo2','SpO2',v=>nf(v,1)+' %'],['activeMin','Minuti attivi',v=>v],['weight','Peso',v=>nf(v,1)+' kg'],['fat','Grasso',v=>nf(v,1)+' %'],['muscle','Muscolo',v=>nf(v,1)+' kg'],['water','Acqua',v=>nf(v,1)+(v>30&&v<80?' %':' kg')],['visceral','Viscerale',v=>nf(v)]];
-const fx=(v,d=0,u='')=>v==null?null:nf(v,d)+u,pc=(a,b)=>a&&b?' · '+Math.round(a/b*100)+'%':'';
-const DET=[['Sonno',d=>[['Sonno effettivo',d.sleepMin!=null&&fmtMin(d.sleepMin)],['Tempo a letto',d.inBedMin!=null&&fmtMin(d.inBedMin)],['Orari',d.bedStart&&d.bedStart+' → '+d.bedEnd],['Veglia',d.awakeMin!=null&&d.awakeMin+' min'],['REM',d.remMin!=null&&fmtMin(d.remMin)+pc(d.remMin,d.sleepMin)],['Leggero',d.lightMin!=null&&fmtMin(d.lightMin)+pc(d.lightMin,d.sleepMin)],['Profondo',d.deepMin!=null&&fmtMin(d.deepMin)+pc(d.deepMin,d.sleepMin)],['Efficienza',fx(d.sleepEff,0,' %')],['FC minima notte',fx(d.sleepHrLow,0,' bpm')],['FC media notte',fx(d.sleepHrAvg,0,' bpm')]]],
- ['Cuore e parametri vitali',d=>[['HRV',fx(d.hrv,0,' ms')],['FC a riposo',fx(d.rhr,0,' bpm')],['FC media / min / max',d.hrAvg!=null&&`${nf(d.hrAvg)} / ${nf(d.hrMin)} / ${nf(d.hrMax)} bpm`],['Ossigeno (SpO2)',fx(d.spo2,1,' %')],['Respirazione',fx(d.resp,1,' atti/min')],['Temperatura cutanea',d.skinTemp!=null&&(d.skinTemp>=0?'+':'−')+nf(Math.abs(d.skinTemp),2)+' °C vs media'],['Temperatura corporea',fx(d.bodyTemp,1,' °C')],['VO2max',fx(d.vo2max,1,' ml/kg/min')],['Pressione',d.bpSys!=null&&`${nf(d.bpSys)}/${nf(d.bpDia)} mmHg`],['Glicemia',fx(d.glucose,0,' mg/dl')]]],
- ['Attività',d=>[['Passi',fx(d.steps)],['Distanza',fx(d.distKm,2,' km')],['Calorie attive',fx(d.activeKcal,0,' kcal')],['Calorie totali',fx(d.totalKcal,0,' kcal')],['Piani saliti',fx(d.floors)],['Dislivello',fx(d.elevM,0,' m')],['Allenamenti',d.workouts],['Minuti di allenamento',fx(d.exMin,0,' min')],['Calorie allenamento',fx(d.exKcal,0,' kcal')]]],
- ['Corpo e alimentazione',d=>[['Peso',fx(d.weight,1,' kg')],['Grasso',fx(d.fat,1,' %')],['Massa magra',fx(d.lean,1,' kg')],['Acqua',fx(d.water,1,' kg')],['Massa ossea',fx(d.bone,1,' kg')],['Altezza',fx(d.height,0,' cm')],['Metabolismo basale',fx(d.bmr,0,' kcal')],['Acqua bevuta',fx(d.hydrL,2,' L')],['Calorie mangiate',fx(d.kcalIn,0,' kcal')],['Proteine / carbo / grassi',d.protIn!=null&&`${nf(d.protIn)} / ${nf(d.carbIn)} / ${nf(d.fatIn)} g`]]]];
-function dayDet(d){if(!d)return '';const st=d.hyp&&window.HYPSVG?window.HYPSVG(d.hyp):d.sleepMin&&(d.remMin||d.deepMin||d.lightMin)?`<div class="hbar" title="Fasi del sonno">${[['awakeMin','#f3e9e2','Veglia'],['remMin',rc('#9fd4ff'),'REM'],['lightMin',rc('#3d9be9'),'Leggero'],['deepMin',rc('#1d4f86'),'Profondo']].filter(x=>d[x[0]]).map(x=>`<i style="flex:${d[x[0]]};background:${x[1]}" title="${x[2]} ${d[x[0]]} min"></i>`).join('')}</div><div class="hleg">${[['#f3e9e2','Veglia'],[rc('#9fd4ff'),'REM'],[rc('#3d9be9'),'Leggero'],[rc('#1d4f86'),'Profondo']].map(x=>`<span><i style="background:${x[0]}"></i>${x[1]}</span>`).join('')}</div>`:'';
- return `<div class="hdet"><b>${esc(new Date(d.day+'T12:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}))}</b>${st}${DET.map(([h,f])=>{const r=f(d).filter(x=>x[1]);return r.length?`<h4>${h}</h4><div class="hgrid">${r.map(x=>`<div><small>${x[0]}</small><span>${esc(x[1])}</span></div>`).join('')}</div>`:''}).join('')}</div>`}
-let hSel=null;
-function tbl(days){const ds=days.slice(-7).reverse(),cs=COLS.filter(c=>ds.some(d=>d[c[0]]!=null));if(!ds.length)return '<p class="note">Nessun dato negli ultimi 30 giorni. Apri l\'app del dispositivo per sincronizzare, poi Aggiorna.</p>';
- const rich=ds.some(d=>d.inBedMin!=null||d.hrAvg!=null||d.activeKcal!=null),sel=rich?(ds.find(d=>d.day===hSel)||ds.find(d=>d.sleepMin)||ds[0]):null;
- return `<div class="scroll"><table class="dt${rich?' hsel':''}"><tr><th>Giorno</th>${cs.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr>${ds.map(d=>`<tr${rich?` data-hd="${d.day}" class="${sel&&sel.day===d.day?'on':''}"`:''}><td>${esc(new Date(d.day+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'}))}</td>${cs.map(c=>`<td class="n">${d[c[0]]==null?'':esc(c[2](d[c[0]]))}</td>`).join('')}</tr>`).join('')}</table></div>${rich?'<p class="note" style="margin:6px 0 0">Tocca un giorno per vedere tutti i dettagli.</p>'+dayDet(sel):''}`}
-/* Collegamenti server-side (Edge Function wearables): token cifrati sul server, sync automatica ogni 15 minuti.
-   Senza accesso (anteprima) resta il vecchio flusso a cookie di /api/wear. */
-const WEARFN='https://cprxonxsgbtfdvszyais.supabase.co/functions/v1/wearables';
-let WEAR={on:false,prov:{},busy:{}};
-async function wearCall(action,extra={}){const D=window.DC;if(!D||!D.sb)throw new Error('accesso richiesto');
- const{data}=await D.sb.auth.getSession();const tok=data.session&&data.session.access_token;if(!tok)throw new Error('accesso richiesto');
- const r=await fetch(WEARFN,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok,apikey:D.sb.supabaseKey||''},body:JSON.stringify({action,...extra})});
- const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('errore '+r.status));return j}
-function metricsToDays(rows){const by={};rows.forEach(r=>{const o=by[r.day]=by[r.day]||{day:r.day,_wk:[]};
- if(r.metric==='workout'){o._wk.push(r)}else if(r.metric==='bedStartMin'){o.bedStart=String(Math.floor(r.value/60)).padStart(2,'0')+':'+String(r.value%60).padStart(2,'0')}
- else if(r.metric==='bedEndMin'){o.bedEnd=String(Math.floor(r.value/60)).padStart(2,'0')+':'+String(r.value%60).padStart(2,'0')}
- else if(r.value!=null)o[r.metric]=+r.value});
- return Object.values(by).sort((a,b)=>a.day<b.day?-1:1).map(o=>{if(o._wk.length){o.exMin=o._wk.reduce((a,r)=>a+(+r.value||0),0)||undefined;o.exKcal=o._wk.reduce((a,r)=>a+((r.raw&&r.raw.kcal)||0),0)||undefined;o.workouts=o._wk.map(r=>((r.raw&&r.raw.activity)||'Allenamento')+(r.value?' '+r.value+' min':'')+(r.raw&&r.raw.kcal?' · '+r.raw.kcal+' kcal':'')).join('; ')}delete o._wk;return o})}
-async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me)return;
- try{const st=await wearCall('status');WEAR.on=true;WEAR.prov={};st.providers.forEach(x=>WEAR.prov[x.provider]=x);
-  const from=new Date(Date.now()-60*864e5).toISOString().slice(0,10);
-  const{data,error}=await D.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(5000);
-  if(!error&&data){const byP={};data.forEach(r=>(byP[r.provider]=byP[r.provider]||[]).push(r));Object.keys(byP).forEach(k=>S.wd[k]=metricsToDays(byP[k]));save()}
- }catch(e){/* funzione non ancora attiva: resta il flusso precedente */}
- applyLive();devs()}
-addEventListener('dc-auth',()=>loadWear());
-const fmtSync=t=>t?new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'mai';
-function wearReturn(){const q=new URLSearchParams(location.search);const w=q.get('wear');if(!w)return;
- const p=q.get('provider')||'',nm=(DV.find(d=>d.k===p)||{}).n||p;
- q.delete('wear');q.delete('provider');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+'#dispositivi');
- if(w==='ok'){toast(`${nm} collegato. I dati si aggiornano da soli ogni 15 minuti.`);loadWear()}
- else toast(`Collegamento ${nm} non riuscito. Riprova da Collega.`)}
-addEventListener('dc-auth',()=>wearReturn());
-function devs(){$('devs').innerHTML=DV.map(d=>{let act='',body=`<p class="note">${d.note||''}</p>`;const st=WS[d.k]||{};const wp=WEAR.prov[d.k];
- if(d.api&&WEAR.on){const c=wp&&wp.connection;
-  if(c&&c.status==='connected'){act=`<button class="btn ghost" data-sync="${d.k}" type="button">Sincronizza ora</button> <button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
-   body=`<p class="note"><b>Collegato</b> · ultima sincronizzazione: ${fmtSync(c.last_sync_at)}. Si aggiorna da solo ogni 15 minuti. <button class="lnk" data-del="${d.k}" type="button">Cancella i dati importati</button></p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'<p class="note">Nessun dato ancora: apri l\'app del dispositivo per sincronizzarlo, poi Sincronizza ora.</p>')}
-  else if(c&&c.status==='error'){act=(wp&&wp.configured?`<button class="btn" data-oauth="${d.k}" type="button">Ricollega</button> `:`<button class="btn" data-sync="${d.k}" type="button">Riprova</button> `)+`<button class="btn ghost" data-off2="${d.k}" type="button">Scollega</button>`;
-   body=`<p class="note"><b>Da ricollegare:</b> ${esc(c.last_error||'autorizzazione scaduta.')}</p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
-  else if(wp&&wp.configured){act=`<button class="btn" data-oauth="${d.k}" type="button">Collega con ${esc(d.n.split(' (')[0])}</button>`;body='<p class="note">Un tocco e si apre l\'app '+esc(d.n.split(' (')[0])+' (o la sua pagina di accesso): autorizzi una volta e torni qui già collegato. I dati arrivano da soli ogni 15 minuti.</p>'}
-  else{act='<span class="tag">In attivazione</span>';body='<p class="note">Collegamento in attivazione: sarà disponibile a breve, senza dover configurare niente.</p>'}}
- else if(d.api){if(!LIVE){act=`<a class="btn ghost" href="${APPURL}/#dispositivi" target="_blank" rel="noopener">Apri app online</a>`;body=`<p class="note">Collegamento reale: accedi con il tuo account e si fa da questa pagina, qui sono solo i dati salvati.</p>`+(S.wd[d.k]?tbl(S.wd[d.k]):'')}
-  else if(!st.configured){act='<span class="tag">Da attivare</span>';body=`<p class="note">Manca la registrazione dell'app su ${d.portal}. Bastano Client ID e Client Secret su Vercel.</p>`}
-  else if(!st.connected)act=`<a class="btn" href="/api/wear?a=connect&p=${d.k}">Collega</a>`;
-  else{act=`<button class="btn ghost" data-up="${d.k}">Aggiorna</button> <button class="btn ghost" data-off="${d.k}">Scollega</button>`;body=S.wd[d.k]?tbl(S.wd[d.k]):'<p class="note">Carico i dati…</p>'}}
- else if(d.nat){const N=window.__NATIVE_APP;if(N){act=S.hcOn?`<button class="btn ghost" data-hcs>Aggiorna</button> <button class="btn ghost" data-off="phone">Scollega</button>`:`<button class="btn" data-hc>Collega</button>`;body=S.wd.phone?tbl(S.wd.phone):`<p class="note">Un tocco su Collega e scegli cosa condividere da ${esc(N.source)}. Ogni dispositivo che scrive lì entra da solo.</p>`}
-  else{act='<span class="tag">Dall\'app telefono</span>';body='<p class="note">Si attiva dall\'app Davide Coach per telefono: legge in automatico tutti i dispositivi collegati al telefono, senza configurare niente.</p>'+(S.wd.phone?tbl(S.wd.phone):'')}}
- else if(d.k==='csv'){act=`<label class="btn" for="csvIn">Carica CSV</label><input type="file" id="csvIn" accept=".csv,.txt,text/csv" hidden>`;if(S.csv.length)body+=`<p class="note"><b>${S.csv.length} misurazioni importate</b>, ultima il ${esc(new Date(S.csv[S.csv.length-1].day+'T12:00').toLocaleDateString('it-IT'))}. <button class="lnk" data-off="csv">Cancella</button></p>`+tbl(S.csv)}
- else act='<span class="tag">App nativa</span>';
- return `<div class="c s6"><div class="dev"><div class="ic">${d.ic}</div><div class="grow"><b>${d.n}</b><div class="src">${d.d}</div></div><div class="act">${act}</div></div>${body}</div>`}).join('')+
- '<p class="note s12" style="grid-column:1/-1">I dati restano tuoi: i token dei dispositivi sono cifrati sul server e non tornano mai al browser. Ogni dato mostra la sua fonte; scollegando un dispositivo i dati già importati restano, finché non li cancelli tu.</p>'}
-async function pull(k){try{const r=await fetch(`/api/wear?a=data&p=${k}&days=60`),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);S.wd[k]=j.days;save();applyLive()}catch(e){toast(`${(DV.find(d=>d.k===k)||{}).n}: ${e.message}`);if(/collega|non collegato/.test(e.message)){WS[k].connected=false}}devs()}
-const nat=m=>{try{window.ReactNativeWebView.postMessage(JSON.stringify(m))}catch(e){}};
-window.__nativeHealth=m=>{if(!m)return;if(m.t==='days'){S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(m.ask!==false)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='error'){toast(m.msg)}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
-if(window.__NATIVE_APP&&S.hcOn)setTimeout(()=>nat({t:'health-sync'}),800);
-$('devs').addEventListener('click',e=>{const hd=e.target.closest('[data-hd]');if(hd){hSel=hd.dataset.hd;devs();return}if(e.target.closest('[data-hc]')){e.target.closest('[data-hc]').textContent='Attendo i permessi…';nat({t:'health-connect'})}if(e.target.closest('[data-hcs]')){e.target.closest('[data-hcs]').textContent='Aggiorno…';nat({t:'health-sync'})}});
-$('devs').addEventListener('click',async e=>{const u=e.target.closest('[data-up]'),o=e.target.closest('[data-off]');
- const oa=e.target.closest('[data-oauth]'),sy=e.target.closest('[data-sync]'),of2=e.target.closest('[data-off2]'),del=e.target.closest('[data-del]');
- const nm=k=>(DV.find(d=>d.k===k)||{}).n||k;
- if(oa){const k=oa.dataset.oauth;oa.disabled=true;oa.textContent='Apro l\'app…';try{const role=(window.DC&&window.DC.prof&&window.DC.prof.role)==='pro'?'pro':'client';const j=await wearCall('oauth_start',{provider:k,role});location.href=j.url}catch(err){toast(err.message);oa.disabled=false;oa.textContent='Collega'}return}
- if(sy){const k=sy.dataset.sync;sy.disabled=true;sy.textContent='Sincronizzo…';try{const j=await wearCall('sync',{provider:k});toast(`${nm(k)}: ${j.days} giorni aggiornati.`);await loadWear()}catch(err){toast(err.message);await loadWear()}return}
- if(of2){const k=of2.dataset.off2;try{await wearCall('disconnect',{provider:k});toast(`${nm(k)} scollegato. I dati importati restano.`);await loadWear()}catch(err){toast(err.message)}return}
- if(del){const k=del.dataset.del;if(!confirm(`Cancello tutti i dati importati da ${nm(k)}?`))return;try{await wearCall('delete_data',{provider:k});delete S.wd[k];save();toast(`Dati ${nm(k)} cancellati.`);await loadWear()}catch(err){toast(err.message)}return}
- if(u){u.textContent='Aggiorno…';pull(u.dataset.up)}
- if(o){const k=o.dataset.off;if(k==='csv'){S.csv=[]}else if(k==='phone'){S.hcOn=0;delete S.wd.phone}else{await fetch(`/api/wear?a=disconnect&p=${k}`).catch(()=>{});WS[k].connected=false;delete S.wd[k]}save();applyLive();devs()}});
-$('devs').addEventListener('change',async e=>{if(e.target.id!=='csvIn')return;const f=e.target.files[0];if(!f)return;const rows=parseCSV(await f.text());
- if(!rows.length){toast('Non trovo colonne di data e peso in questo file. Mandami il CSV e adatto l\'import.');return}
- const m={};S.csv.concat(rows).forEach(r=>m[r.day]=Object.assign(m[r.day]||{},r));S.csv=Object.values(m).sort((a,b)=>a.day<b.day?-1:1);save();toast(`${rows.length} misurazioni importate.`);applyLive();devs()});
-function parseCSV(t){const L=t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());if(L.length<2)return[];
- const dl=[';','\t',','].map(c=>[c,L[0].split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
- const sp=s=>{const o=[];let q=false,cur='';for(const ch of s){if(ch==='"'){q=!q}else if(ch===dl&&!q){o.push(cur);cur=''}else cur+=ch}o.push(cur);return o.map(x=>x.trim())};
- const H=sp(L[0]).map(h=>h.toLowerCase());const find=(ok,no=[])=>H.findIndex(h=>ok.some(w=>h.includes(w))&&!no.some(w=>h.includes(w)));
- const iD=find(['data','date','time','ora','giorno','tempo']),iW=find(['peso','weight','kg','lb'],['grass','fat','free','magra','lean','muscl','muscol','bone','oss','water','acqua','protein','viscer','bmi']);
- let iF=find(['% grasso','grasso corporeo','body fat','bodyfat','bfr','fat rate','fat%','fat (%','fat(%','percent'],['free','viscer','subcut']);if(iF<0)iF=find(['grasso','fat'],['free','magra','viscer','subcut','mass','kg']);
- const iM=find(['muscl','muscol','skeletal'],['%','rate']),iA=find(['acqua','water','hydra','bw'],['kg']),iV=find(['viscer']);
- if(iD<0||iW<0)return[];const lb=/lb/.test(H[iW]);
- const num=s=>{if(s==null)return null;const v=parseFloat(String(s).replace(/[^\d,.\-]/g,'').replace(/\.(?=\d{3}\b)/,'').replace(',','.'));return isNaN(v)?null:v};
- const dt=s=>{s=String(s||'').trim();let m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-  m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);if(m){let a=+m[1],b=+m[2];const y=m[3].length===2?'20'+m[3]:m[3];if(b>12&&a<=12)[a,b]=[b,a];return `${y}-${String(b).padStart(2,'0')}-${String(a).padStart(2,'0')}`}
-  const d=new Date(s);return isNaN(d)?null:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
- return L.slice(1).map(sp).map(c=>{const day=dt(c[iD]);let w=num(c[iW]);if(!day||!w)return null;if(lb)w=w*.4536;const o={day,weight:Math.round(w*10)/10};
-  const f=num(c[iF]);if(iF>=0&&f>2&&f<70)o.fat=f;const mu=num(c[iM]);if(iM>=0&&mu)o.muscle=lb?Math.round(mu*4.536)/10:mu;const a=num(c[iA]);if(iA>=0&&a)o.water=a;const v=num(c[iV]);if(iV>=0&&v!=null)o.visceral=v;return o}).filter(Boolean)}
-function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,6000)}
-// copia dei dati salute su Supabase (health_days) così il coach li vede nelle statistiche del cliente
-let hdT=null;window.HDSYNC=()=>{clearTimeout(hdT);hdT=setTimeout(async()=>{const D=window.DC;if(!D||!D.me||!D.sb||!D.prof||D.prof.role!=='client')return;
- const L=window.HDAYS().slice(-90).map(x=>{const o=Object.assign({},x);delete o._src;delete o.day;return{client_id:D.me.id,day:x.day,data:o,updated_at:new Date().toISOString()}});if(!L.length)return;
- let H={};try{H=JSON.parse(localStorage.getItem('hdSent')||'{}')}catch(e){}const k=x=>JSON.stringify(x.data);const todo=L.filter(x=>H[x.day]!==k(x).length+':'+k(x).slice(-40));if(!todo.length)return;
- for(let i=0;i<todo.length;i+=30){const r=await D.sb.from('health_days').upsert(todo.slice(i,i+30),{onConflict:'client_id,day'});if(r.error){console.warn('health_days',r.error.message);return}}
- todo.forEach(x=>H[x.day]=k(x).length+':'+k(x).slice(-40));localStorage.setItem('hdSent',JSON.stringify(H))},1500)};
-addEventListener('dc-auth',()=>window.HDSYNC());
-window.HDAYS=()=>{const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
-/* applica i dati reali a Oggi, Progressi e avatar */
-function applyLive(){if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
- const days=Object.values(W).sort((a,b)=>a.day<b.day?-1:1),last=k=>{for(let i=days.length-1;i>=0;i--)if(days[i][k]!=null)return days[i];return null};
- const avg=(k,n)=>{const v=days.slice(-n-1,-1).map(d=>d[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
- const hasW=Object.keys(S.wd).some(k=>k!=='withings'&&(S.wd[k]||[]).length);
- if(hasW){const r=last('readiness')||last('recovery'),v=r?(r.readiness??r.recovery):null,K2=[];
-  const add=(k,lab,f,dlt)=>{const d=last(k);if(!d)return;const a=avg(k,7),df=a!=null?d[k]-a:null;K2.push([lab,f(d[k]),df==null?'':dlt(df),df==null?'':(df>=0)===(k!=='rhr')?'up':'dn'])};
-  add('sleepMin','Sonno',fmtMin,x=>(x>=0?'+':'−')+Math.abs(Math.round(x))+' min vs 7 gg');add('hrv','HRV notturna',v=>v+' ms',x=>(x>=0?'+':'−')+Math.abs(Math.round(x))+' vs media');add('rhr','Frequenza a riposo',v=>v+' bpm',x=>(x>=0?'+':'−')+Math.abs(Math.round(x)));
-  add('strain','Strain',v=>nf(v,1),x=>(x>=0?'+':'−')+nf(Math.abs(x),1));add('steps','Passi',v=>nf(v),x=>(x>=0?'+':'−')+nf(Math.abs(Math.round(x))));add('weight','Peso',v=>nf(v,1)+' kg',x=>(x>=0?'+':'−')+nf(Math.abs(x),1));
-  if(K2.length)$('kpis').innerHTML=K2.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${esc(k[1])}</b> <em class="${k[3]}">${esc(k[2])}</em></div>`).join('');
-  if(v!=null){ring(v,r.readiness!=null?'readiness Oura':'recovery Whoop');$('oH').textContent=`Oggi recupero ${v>=70?'buono':v>=50?'nella media':'basso'}`}
-  $('oDemo').hidden=true;$('oSrc').textContent='Fonti: '+DV.filter(d=>(S.wd[d.k]||[]).length).map(d=>d.n).concat(S.csv.length?['bilancia (CSV)']:[]).join(', ')+'. Dati reali.'}
- const sc=days.filter(d=>d.weight);if(sc.length){const wk={};let lf=null;sc.forEach(d=>{const dt=new Date(d.day+'T12:00'),mo=new Date(dt-((dt.getDay()+6)%7)*864e5).toISOString().slice(0,10);if(d.fat)lf=d.fat;wk[mo]=[d.weight,d.fat||lf||(S.pr[S.pr.length-1]||[0,20])[1],d.water,d.visceral]});
-  S.pr=Object.keys(wk).sort().slice(-16).map(k=>wk[k]);S.prReal=1;save();$('pDemo').hidden=true;$('pSub').textContent=`${S.pr.length} settimane dalla bilancia, ultima misurazione della settimana.`;draw();dispatchEvent(new Event('pr'))}}
-(async()=>{try{const r=await fetch('/api/wear?a=status',{cache:'no-store'});const j=await r.json();if(j&&j.oura){LIVE=true;WS=j}}catch(e){}
- $('dDemo').textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';
- const m=new URLSearchParams(location.search).get('m');if(m){toast(m);history.replaceState(null,'',location.pathname+location.hash)}
- devs();applyLive();if(LIVE)DV.forEach(d=>{if(d.api&&(WS[d.k]||{}).connected)pull(d.k)});loadWear()})();
-
 /* MAPPA STRATEGICA: periodizzazione per fasi su 4 fronti, stessa struttura delle pagine cliente di Davide */
 const FR=[['all','Allenamento'],['ali','Alimentazione'],['int','Integrazione'],['vita','Stile di vita e approccio']];
 const SEC=[['ob','Obiettivi'],['st','Struttura'],['co','Consigli pratici'],['pr','Previsione strategica']];
@@ -284,8 +156,8 @@ const TPL={
  forza:[['Analisi tecnica e test',4,1,'ana'],['Accumulo',6,1.03,'acc'],['Intensificazione',6,1.03,'int'],['Realizzazione',4,1.02,'real'],['Scarico e test massimali',2,1,'test'],['Nuovo blocco di accumulo',4,1.03,'acc']],
  salute:[['Analisi e abitudini',4,1,'ana'],['Basi solide',8,.95,'base'],['Progressione',8,.95,'hyp'],['Autonomia',6,1,'man']]};
 const SPLIT=d=>d<=2?'full body A/B':d===3?'full body su 3 giorni':d===4?'upper/lower':d===5?'upper/lower più un giorno push, pull, legs':'push, pull, legs due volte';
-function mapGen(I){const lbm=I.w*(1-I.f/100),bmr=370+21.6*lbm,act=Math.min(1.9,1.25+.05*I.days+Math.max(-.1,Math.min(.15,(I.steps-6000)/1000*.02))),tdee=Math.round(bmr*act/50)*50;
- const T=TPL[I.goal],ph=[];let w0=0;const r50=x=>Math.round(x/50)*50,r5=x=>Math.round(x/5)*5;
+function mapGen(I,TT){const lbm=I.w*(1-I.f/100),bmr=370+21.6*lbm,act=Math.min(1.9,1.25+.05*I.days+Math.max(-.1,Math.min(.15,(I.steps-6000)/1000*.02))),tdee=I.tdee>800?Math.round(I.tdee/50)*50:Math.round(bmr*act/50)*50;
+ const T=TT||TPL[I.goal],ph=[];let w0=0;const r50=x=>Math.round(x/50)*50,r5=x=>Math.round(x/5)*5;
  T.forEach((t,i)=>{const [name,len,kf,tr]=t,kcal=r50(tdee*kf),def=kf<1,pr=r5(I.w*(def?2.1:1.8)),fat=r5(I.w*(def?.8:.9)),cho=Math.max(80,r5((kcal-pr*4-fat*9)/4));
   const next=T[i+1],stepT=Math.max(I.steps,def?Math.min(12000,I.steps+2500):Math.max(7000,I.steps)),sets={ana:'10-12',hyp:I.lvl==='principiante'?'10-14':'14-18',man:'8-10',acc:'14-18',int:'10-12',real:'6-8',test:'4-6',base:'8-12'}[tr];
   const rpe={ana:'7',hyp:'7-9',man:'7-8',acc:'7-8',int:'8-9',real:'9',test:'massimale',base:'6-7'}[tr],reps={ana:'8-12',hyp:'6-12 sui fondamentali, 10-20 sui complementari',man:'6-10',acc:'6-10 al 65-75%',int:'3-6 al 78-87%',real:'1-3 al 88-95%',test:'1-3, singole pesanti',base:'8-15'}[tr];
@@ -375,7 +247,7 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
  const fb=(S.map.fb||{});
  $('mOut').innerHTML=`<div class="c" style="margin-top:16px"><div class="tlhd"><h2 style="margin:0">Timeline del percorso</h2><span class="note">${M.weeks} settimane, ${dOf(0)} → ${dOf(M.weeks)}. Tocca una barra per aprire la fase.</span></div>${gantt}</div>${plansCard()}
  <div class="ptabs scroll">${tabs}</div>
- <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}. ${nf(P.kcal)} kcal, proteine ${P.pr} g. Fabbisogno stimato ${nf(M.tdee)} kcal.</p>${phNote}</div>
+ <div class="c ice" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">Fase ${P.n}: ${esc(P.name)}</h2><p class="note" style="margin:4px 0 0">${dOf(P.w0)} → ${dOf(P.w1)}.${P.kcal?` ${nf(P.kcal)} kcal${P.pr?', proteine '+P.pr+' g':''}.`:''}${M.tdee?` Fabbisogno stimato ${nf(M.tdee)} kcal.`:''}</p>${phNote}</div>
   ${fut?'<span class="tag blk">Previsione: la confermo con i dati della fase prima</span>':`<span class="tag">${sta(P)}</span>`}</div></div>
  <div class="grid" style="margin-top:12px">${FR.map(f=>`<div class="c s6 mfr"><h3>${f[1]}</h3>${SEC.map(s=>`<details ${s[0]==='ob'||s[0]==='st'?'open':''}><summary>${s[1]}</summary>${mt(`${mSel}.${f[0]}.${s[0]}`,P.fr[f[0]][s[0]])}</details>`).join('')}
   <details><summary>Feedback e comunicazione${(fb[mSel+'.'+f[0]]||[]).length?` (${fb[mSel+'.'+f[0]].length})`:''}</summary><p class="note">Domande, dubbi, curiosità, richieste di modifica: tutto quello che riguarda questa fase.</p>
@@ -387,7 +259,7 @@ function mapInit(){if(!S.map)S.mapI=mapInputs();mapForm();$('mWrap').open=!S.map
 $('mGen').onclick=()=>{const I=mapRead();if(!(I.w>30&&I.f>2&&I.h>100)){toast('Controlla peso, massa grassa e altezza.');return}S.mapI=I;const ed=S.map&&S.map.goal===I.goal?S.map.ed:{};S.map=Object.assign(mapGen(I),{goal:I.goal,ed:ed||{},fb:(S.map||{}).fb||{}});mSel=null;save();dispatchEvent(new Event('dc-map'));$('mWrap').open=false;mapDraw();$('mOut').scrollIntoView({behavior:'smooth',block:'start'})};
 $('mEdit').onclick=()=>{mEdit=!mEdit;$('mEdit').textContent=mEdit?'Fine modifiche':'Modifica testi (coach)';$('mEdit').classList.toggle('dark',mEdit);mapDraw()};
 $('mOut').addEventListener('click',e=>{const b=e.target.closest('[data-ph]');if(b){mSel=+b.dataset.ph;mapDraw()}});
-window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
+window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,secs:SEC,tpl:TPL,gen:mapGen,inputs:mapInputs,sel:()=>mSel,open:i=>{mSel=i;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length)mSel=null;save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
 $('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save();dispatchEvent(new Event('dc-map'))});
 $('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();dispatchEvent(new Event('dc-map'));mapDraw();
  const d=$('mOut').querySelector(`[data-fb="${f.dataset.fb}"]`);if(d)d.closest('details').open=true});

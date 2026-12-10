@@ -7,14 +7,19 @@ const root = $('chat');
 if (!root) return;
 
 const q = new URLSearchParams(location.search);
-if (q.get('coach')) { try { localStorage.setItem('coachCode', q.get('coach').toUpperCase()); } catch (e) {} if (!location.hash) location.hash = '#messaggi'; }
+if (q.get('coach')) { try { localStorage.setItem('coachCode', q.get('coach').toUpperCase()); } catch (e) {} }
 const coachCode = () => { try { return localStorage.getItem('coachCode') || ''; } catch (e) { return ''; } };
 
 let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
-if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; if (!location.hash) location.hash = '#messaggi'; }
-if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; if (!location.hash) location.hash = '#messaggi'; }
+/* Atterraggio: i parametri coach/ruolo/primo preselezionano accesso/registrazione, ma non forzano
+   più Messaggi a ogni apertura. Chi ha già una sessione atterra sulla Dashboard; chi non è
+   collegato e arriva con quei parametri va al modulo di accesso in Messaggi, e dopo l'accesso
+   viene portato sulla Dashboard. Un hash esplicito (#messaggi incluso) è sempre rispettato. */
+let wantAuth = !!(q.get('coach') || q.get('ruolo') || q.has('primo')), forcedMsg = false;
+if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; }
+if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; }
 const firstTok = (q.get('primo') || '').trim(); let firstEmail = null;
-if (q.has('primo')) { mode = 'first'; if (!location.hash) location.hash = '#messaggi'; }
+if (q.has('primo')) { mode = 'first'; }
 
 const st = document.createElement('style');
 st.textContent = `
@@ -131,7 +136,7 @@ async function init() {
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
-  if (!me) { window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); return authView(); }
+  if (!me) { window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); if (wantAuth && !location.hash) { forcedMsg = true; location.hash = '#messaggi'; } return authView(); }
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
   const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
@@ -142,6 +147,8 @@ async function boot() {
   if (window.SWR) window.SWR.set('prof:' + who, p);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
+  /* Accesso appena completato dopo un atterraggio forzato in Messaggi: si va sulla Dashboard. */
+  if (forcedMsg && location.hash === '#messaggi') { forcedMsg = false; location.hash = prof.role === 'pro' ? '#dashboard' : '#oggi'; }
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
@@ -186,7 +193,7 @@ function authView() {
       } else {
         const coach = upRole === 'client' ? ($('chC').value || '').trim().toUpperCase() : '';
         if (coach) try { localStorage.setItem('coachCode', coach); } catch (e) {}
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { role: upRole, name: $('chN').value.trim(), coach }, emailRedirectTo: location.origin + '/#messaggi' } });
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { role: upRole, name: $('chN').value.trim(), coach }, emailRedirectTo: location.origin + '/#oggi' } });
         if (error) throw error;
         if (!data.session) { const r2 = await sb.auth.signInWithPassword({ email, password }); if (!r2.error) return; }
         if (!data.session) { err.className = 'ch-ok'; err.textContent = 'Account creato. Ti ho mandato una mail: apri il link per confermarla, poi torna qui e accedi.'; mode = 'in'; }

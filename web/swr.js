@@ -21,19 +21,29 @@
   window.SWR = { get, set, clear, same, busy };
   addEventListener('dc-auth', () => { const D = window.DC; if (D && !D.me) clear(); });
 
-  /* ---- service worker: file dell'app dalla cache, aggiornati in sottofondo ---- */
+  /* ---- service worker: file dell'app dalla rete (network-first in sw.js), cache solo offline ---- */
   if (!('serviceWorker' in navigator) || (location.protocol !== 'https:' && location.hostname !== 'localhost')) return;
-  const t0 = Date.now(); let touched = false, pending = false;
-  ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { touched = true; }, { once: true, capture: true }));
-  const apply = () => { // mai più di una ricarica al minuto, per sicurezza
-    const last = +localStorage.getItem('swReload') || 0; if (Date.now() - last < 60000) return;
-    localStorage.setItem('swReload', String(Date.now())); location.reload();
+  let pending = false;
+  const typing = () => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && String(a.value || '').length); };
+  const apply = build => { // una sola ricarica per build pubblicata, mai in loop
+    try {
+      if (build && sessionStorage.getItem('dcSwBuild') === build) return;
+      const last = +sessionStorage.getItem('dcSwReloadAt') || 0; if (Date.now() - last < 8000) return;
+      if (build) sessionStorage.setItem('dcSwBuild', build);
+      sessionStorage.setItem('dcSwReloadAt', String(Date.now()));
+    } catch (e) {}
+    location.reload();
   };
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.t !== 'sw-updated') return;
-    // nuova versione appena pubblicata: se l'app è stata aperta ora e non è stata ancora toccata ricarica subito, altrimenti alla prossima riapertura
-    if (!touched && Date.now() - t0 < 15000) apply(); else pending = true;
+    // nuova versione attiva: ricarica subito, salvo se l'utente sta scrivendo (allora alla prossima riapertura/focus)
+    if (typing()) pending = e.data.build || true; else apply(e.data.build);
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pending) apply(); });
-  addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pending) { const b = pending; pending = false; apply(b === true ? null : b); } });
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(reg => {
+      reg.update().catch(() => {});
+      setInterval(() => reg.update().catch(() => {}), 5 * 60 * 1000);
+    }).catch(() => {});
+  });
 })();

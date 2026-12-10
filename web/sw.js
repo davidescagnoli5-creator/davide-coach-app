@@ -1,27 +1,39 @@
-/* Service worker: notifiche push ad app chiusa, numero sull'icona e apertura istantanea.
-   I file dell'app (pagina, script, icone, font) arrivano dalla cache del telefono e si aggiornano in sottofondo:
-   quando una versione nuova è pronta la pagina viene avvisata (swr.js ricarica al momento giusto).
-   Dati (Supabase) e funzioni /api non passano mai dalla cache. */
-const CACHE = 'dc-files-v2';
+/* Service worker: notifiche push ad app chiusa, numero sull'icona e aggiornamenti affidabili.
+   Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
+   una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
+   Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
+const BUILD = '20261210r7';
+const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
-let inflight = 0, changed = false, tmr = null;
-function settle() {
-  if (--inflight > 0 || !changed) return;
-  clearTimeout(tmr); tmr = setTimeout(async () => { if (inflight || !changed) return; changed = false;
-    (await self.clients.matchAll({ type: 'window' })).forEach(c => c.postMessage({ t: 'sw-updated' })); }, 400);
-}
-async function refresh(req, key, old) {
-  inflight++;
+const NET_FIRST = /\.(js|css|html|json|webmanifest)$/;
+
+function keyFor(u) { return new Request(u.origin + u.pathname); } // la query (?v=) non crea copie diverse
+async function netFirst(req, u, timeoutMs) {
+  const key = keyFor(u);
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs || 4000);
   try {
-    const res = await fetch(req, { cache: 'no-cache' });
+    const res = await fetch(req.mode === 'navigate' ? new Request(u.origin + '/', { credentials: 'same-origin' }) : req, { cache: 'no-cache', signal: ac.signal });
     if (res && res.ok && res.type === 'basic') {
       const c = await caches.open(CACHE); await c.put(key, res.clone());
-      const a = old && old.headers.get('etag'), b = res.headers.get('etag');
-      if (a && b && a !== b) changed = true;
     }
     return res;
-  } finally { settle(); }
+  } catch (e) {
+    const hit = await caches.match(key, { ignoreSearch: true });
+    if (hit) return hit;
+    throw e;
+  } finally { clearTimeout(t); }
+}
+async function cacheFirst(req, u) {
+  const key = keyFor(u);
+  const hit = await caches.match(key, { ignoreSearch: true });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res && res.ok && res.type === 'basic') {
+    const c = await caches.open(CACHE); await c.put(key, res.clone());
+  }
+  return res;
 }
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET' || req.headers.has('range')) return;
@@ -30,13 +42,8 @@ self.addEventListener('fetch', e => {
     if (SKIP.test(u.pathname)) return;
     const nav = req.mode === 'navigate';
     if (nav && u.pathname !== '/' && u.pathname !== '/index.html') return; // altre pagine (vetrina, trova, ricettario): sempre dalla rete
-    const key = nav ? new Request(self.location.origin + '/') : req;
-    e.respondWith((async () => {
-      const old = await caches.match(key, { ignoreSearch: nav });
-      const fresh = refresh(nav ? new Request(self.location.origin + '/', { credentials: 'same-origin' }) : req, key, old);
-      if (old) { e.waitUntil(fresh.catch(() => {})); return old; }
-      return fresh;
-    })());
+    if (nav || NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, nav ? 5000 : 4000)); return; }
+    e.respondWith(cacheFirst(req, u));
     return;
   }
   if (CDN.test(req.url)) { // librerie e font con versione nel nome: basta la prima copia
@@ -46,19 +53,24 @@ self.addEventListener('fetch', e => {
     })());
   }
 });
-self.addEventListener('install', e => { // copia subito pagina e script, così già la prossima apertura è istantanea
+self.addEventListener('install', e => { // copia subito pagina e script freschi, così anche offline l'app parte con l'ultima versione
   self.skipWaiting();
   e.waitUntil((async () => { try {
     const c = await caches.open(CACHE); const r = await fetch('/', { cache: 'no-cache' }); if (!r.ok) return;
     const html = await r.clone().text(); await c.put(new Request(self.location.origin + '/'), r);
     const src = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-    await Promise.all(src.map(u => u[0] === '/' ? fetch(u, { cache: 'no-cache' }).then(x => x.ok && c.put(u, x)).catch(() => {})
-      : CDN.test(u) ? fetch(new Request(u, { mode: 'no-cors' })).then(x => (x.ok || x.type === 'opaque') && c.put(u, x)).catch(() => {}) : null));
+    await Promise.all(src.map(u => {
+      if (u[0] === '/') { const p = u.split('?')[0]; return fetch(u, { cache: 'no-cache' }).then(x => x.ok && c.put(new Request(self.location.origin + p), x)).catch(() => {}); }
+      if (CDN.test(u)) return fetch(new Request(u, { mode: 'no-cors' })).then(x => (x.ok || x.type === 'opaque') && c.put(u, x)).catch(() => {});
+      return null;
+    }));
   } catch (x) {} })());
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
   await self.clients.claim();
+  // nuova versione attiva: le pagine aperte si ricaricano una volta (swr.js decide il momento)
+  (await self.clients.matchAll({ type: 'window' })).forEach(c => c.postMessage({ t: 'sw-updated', build: BUILD }));
 })()));
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Davide Coach', body: e.data ? e.data.text() : '' }; }

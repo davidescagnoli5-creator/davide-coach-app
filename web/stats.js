@@ -33,18 +33,36 @@
 
   /* ---------- dati (condivisi tra le viste) ---------- */
   const cache = {};
+  const inflight = {};
   const hdLocal = () => { const m = {}; (window.HDAYS ? window.HDAYS() : []).forEach(x => { m[x.day] = x; }); return m; };
   async function data(uid, force) {
     const key = uid || 'local', c = cache[key]; if (c && !force && Date.now() - c.at < 60e3) return c;
+    if (inflight[key] && !force) return inflight[key];
+    const p = dataLoad(uid, force, key);
+    inflight[key] = p;
+    try { return await p; } finally { delete inflight[key]; }
+  }
+  async function dataLoad(uid, force, key) {
     const d = dc(), from = addD(iso(new Date()), -400), out = { at: Date.now(), H: {}, F: {}, T: {}, EX: {}, exN: {}, plan: null };
     const jobs = [];
+    let hdRows = [], dailyRows = [], metRows = [];
     if (uid && d.sb) {
-      if (isPro()) jobs.push(d.sb.from('health_days').select('day,data').eq('client_id', uid).gte('day', from).limit(1000).then(r => { (r.data || []).forEach(x => out.H[x.day] = x.data || {}); out.hErr = r.error && r.error.message; }));
+      if (isPro()) jobs.push(d.sb.from('health_days').select('day,data').eq('client_id', uid).gte('day', from).order('day', { ascending: true }).limit(1000).then(r => { hdRows = r.data || []; out.hErr = r.error && r.error.message; }));
+      /* Sorgenti wearable server-side: la readiness Oura vive in wearable_daily (sync Edge Function)
+         e le chiavi health_days possono usare alias (readiness_score, restingHr...). La fusione
+         WEARDAYS.mergeHealthRows normalizza e unisce le tre sorgenti come fa la home cliente. */
+      if (isPro()) jobs.push((async () => {
+        const q = col => d.sb.from('wearable_daily').select('*').eq(col, uid).gte('day', from).order('day', { ascending: true }).limit(500).then(r => r.error ? [] : (r.data || []), () => []);
+        dailyRows = await q('patient_id'); if (!dailyRows.length) dailyRows = await q('user_id'); if (!dailyRows.length) dailyRows = await q('client_id');
+      })());
+      if (isPro()) jobs.push(d.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id', uid).gte('day', from).order('day', { ascending: true }).limit(5000).then(r => { metRows = r.error ? [] : (r.data || []); }, () => {}));
       jobs.push(d.sb.from('food_diary').select('day,kcal,p,c,f,data').eq('client_id', uid).gte('day', from).limit(20000).then(r => { if (r.error) { out.fErr = r.error.message; return; } (r.data || []).forEach(x => putF(out.F, x)); }));
       jobs.push(d.sb.from('workout_logs').select('done_at,name,data').eq('client_id', uid).gte('done_at', from).limit(2000).then(r => { (r.data || []).forEach(l => putT(out, l)); }));
       if (isPro()) jobs.push(d.sb.from('meal_plans').select('plan').eq('client_id', uid).maybeSingle().then(r => { const P = r.data && r.data.plan; out.plan = P && window.NUTRI ? window.NUTRI.eff(P) : P; }));
     }
-    await Promise.all(jobs.map(j => Promise.resolve(j).catch(() => {})));
+    /* ogni query ha un tetto di 12 s: una richiesta appesa non deve lasciare la vista vuota */
+    await Promise.all(jobs.map(j => Promise.race([Promise.resolve(j).catch(() => {}), new Promise(res => setTimeout(res, 12000))])));
+    if (isPro()) out.H = window.WEARDAYS ? window.WEARDAYS.mergeHealthRows(hdRows, dailyRows, metRows) : hdRows.reduce((H, x) => (H[x.day] = x.data || {}, H), {});
     if (!isPro()) {
       out.H = hdLocal(); out.plan = window.NUTRI && window.NUTRI.plan();
       if (!uid || out.fErr) for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!/^diary:\d{4}-/.test(k)) continue; try { JSON.parse(localStorage.getItem(k)).forEach(r => putF(out.F, Object.assign({ day: k.slice(6) }, r))); } catch (e) {} }
@@ -90,9 +108,10 @@
       const tg = target(m), lo0 = sum || m[4] === 'f' || m[0] === 'steps', mn = Math.min(...have), mx = Math.max(...have, tg || -Infinity), lo = lo0 ? 0 : mn - (mx - mn) * .25 - Math.abs(mn) * .02, hi = mx + (mx - lo) * .04 || 1;
       const H = v => Math.max(3, (v - lo) / ((hi - lo) || 1) * 100);
       const selI = S.sel && S.sel[0] === m[0] ? S.sel[1] : null, sv = selI != null ? vals[selI] : null, sb = selI != null ? sp.B[selI] : null;
+      const lv = (() => { for (let i = vals.length - 1; i >= 0; i--) { if (vals[i] == null) continue; const dys = sp.B[i].days; for (let j = dys.length - 1; j >= 0; j--) { const vv = val(m, dys[j]); if (vv != null) return { v: vv, d: dys[j] }; } return { v: vals[i], d: sp.B[i].b > sp.last ? sp.last : sp.B[i].b }; } return null; })();
       const lbl = m[0] === '@micro' ? (MIC().find(z => z[0] === S.micro) || [0, 'Micronutriente'])[1] : m[0] === '@ex' ? 'Massimale stimato · ' + (S.ex || '') : m[1];
       const head = sb ? `<span class="stSel">${sp.wk ? 'Sett. ' + dlab(sb.a) : dlab(sb.a, { weekday: 'short', day: 'numeric', month: 'short' })}: <b>${sv == null ? 'nessun dato' : esc(f(sv))}</b></span>`
-        : `<b>${esc(f(cur))}</b><small>${m[0] === '@ex' ? 'il migliore del periodo' : sum ? 'totale del periodo' : 'media'}</small>${dl != null ? `<em class="${good}">${tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : esc(f(Math.abs(dl))).replace(/^[+−]/, ''))} vs periodo prima</em>` : ''}`;
+        : `<b>${esc(f(cur))}</b><small>${m[0] === '@ex' ? 'il migliore del periodo' : sum ? 'totale del periodo' : 'media'}</small>${lv ? `<small>ultimo ${esc(f(lv.v))} · ${esc(dlab(lv.d))}</small>` : ''}${dl != null ? `<em class="${good}">${tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : esc(f(Math.abs(dl))).replace(/^[+−]/, ''))} vs periodo prima</em>` : ''}`;
       const mid = sp.B[Math.floor(sp.B.length / 2)];
       return `<div class="stCh" data-sec="${esc(m[0])}" data-sec-l="${esc(m[0] === '@micro' ? 'Micronutrienti' : m[0] === '@ex' ? 'Massimale per esercizio' : m[1])}"><div class="stT"><span class="stL">${esc(lbl)}</span>${head}</div>
         ${m[0] === '@micro' ? `<select class="stPick" data-micro>${MIC().map(z => `<option value="${z[0]}" ${z[0] === S.micro ? 'selected' : ''}>${esc(z[1])}</option>`).join('')}</select>` : ''}
@@ -123,9 +142,20 @@
       host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0; }
     async function draw(force) {
       if (!host) return; const uid = uidOf();
-      if (isPro() && !uid && !o.cats) { host.innerHTML = head() + '<p class="sub">Scegli un cliente per vedere le sue statistiche.</p>'; return; }
-      if (!S.D || force || S.D._uid !== uid) { host.innerHTML = head() + '<p class="note">Carico…</p>'; S.D = await data(uid, force); S.D._uid = uid; }
-      host.innerHTML = head() + `<div class="stC">${charts()}</div>`; paintCharts();
+      try {
+        if (isPro() && !uid && !o.cats) { host.innerHTML = head() + '<p class="sub">Scegli un cliente per vedere le sue statistiche.</p>'; return; }
+        /* Rientro nella vista: i grafici si ridisegnano subito dai dati già in memoria,
+           l'aggiornamento arriva in sottofondo (mai area vuota in attesa della rete). */
+        if (S.D && S.D._uid === uid) {
+          host.innerHTML = head() + `<div class="stC">${charts()}</div>`; paintCharts();
+          if (force || Date.now() - S.D.at > 60e3) { const h0 = host; data(uid, true).then(D => { if (host !== h0 || uidOf() !== uid) return; S.D = D; S.D._uid = uid; host.innerHTML = head() + `<div class="stC">${charts()}</div>`; paintCharts(); }).catch(() => {}); }
+          return;
+        }
+        host.innerHTML = head() + '<p class="note">Carico…</p>'; S.D = await data(uid, force); S.D._uid = uid;
+        host.innerHTML = head() + `<div class="stC">${charts()}</div>`; paintCharts();
+      } catch (e) {
+        host.innerHTML = head() + `<p class="note">Statistiche non caricate (${esc(String(e.message || e))}). <button type="button" data-st-reload>Ricarica</button></p>`;
+      }
     }
     function head() {
       const chips = o.cats ? '' : `<div class="stK">${[['all', 'Tutte']].concat(cats()).map(c => `<button type="button" data-c="${c[0]}" class="${S.cat === c[0] ? 'on' : ''}">${c[1]}</button>`).join('')}</div>`;
@@ -139,6 +169,7 @@
     function bind(el) {
       if (el._stBound === o.key) return; el._stBound = o.key;
       el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+        if (b.dataset.stReload !== undefined) { draw(true); return; }
         if (b.dataset.c) { S.cat = b.dataset.c; localStorage.setItem('stCat' + o.key, S.cat); S.sel = null; el.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); paintCharts(); }
         else if (b.dataset.z) setN(+b.dataset.z);
         else if (b.dataset.o) { const sp = span(); setEnd(S.end + (b.dataset.o === '1' ? -1 : 1) * Math.max(1, Math.round(S.N / 2))); } });
