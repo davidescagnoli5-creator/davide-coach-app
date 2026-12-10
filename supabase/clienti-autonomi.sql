@@ -244,7 +244,7 @@ begin
   select * into me from public.profiles where id = auth.uid();
   if not found then return null; end if;
   pid := case when me.role = 'pro' then me.id else me.pro_id end;
-  isown := coalesce(me.is_owner, false) or coalesce((select is_owner from public.profiles where id = pid), false);
+  isown := coalesce(me.is_owner, false); -- SOLO il proprietario in persona: mai ereditato dal coach (blindatura Area Owner 2026-12-10)
   eff := case when me.role = 'client' then public.client_effective(me.id) else null end;
   if pid is null then return jsonb_build_object('role', me.role, 'owner', isown, 'modules', to_jsonb(array['training','nutrition']),
     'mode', eff->>'mode', 'cplan', eff->>'plan', 'cai', coalesce((eff->>'ai')::boolean, false), 'coach', null, 'csub', eff->'sub'); end if;
