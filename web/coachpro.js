@@ -469,8 +469,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       <div class="cpRow">${mTab === 'advice' ? '<button class="btn" data-a="m-new-advice">+ Nuova raccomandazione</button>' + (list.length ? '' : '<button class="btn ghost" data-a="m-seed">Aggiungi le 5 di base</button>') : `<button class="btn" data-a="m-from">+ Crea dal piano di un cliente</button>`}</div>
       ${mEdit ? editTpl(mEdit === 'new' ? { kind: 'advice', name: '', folder: '', data: { text: '' } } : T.find(t => t.id === mEdit)) : ''}
       ${folders.map(f => `<h2 style="font-size:16px;margin:14px 0 6px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h2><div class="cpL">${list.filter(t => t.folder === f).map(t => `<div class="cpI"><div class="g"><b>${esc(t.name)}</b><small>${tplDesc(t)}</small></div><div class="ac">
-        <button class="btn" data-a="m-use:${t.id}">${t.kind === 'advice' ? 'Invia' : 'Assegna'}</button><button class="chip" data-a="m-edit:${t.id}">Modifica</button><button class="chip" data-a="m-del:${t.id}">Elimina</button></div></div>`).join('')}</div>`).join('') || '<p class="note">Nessun modello ancora.</p>'}`;
+        <button class="btn" data-a="m-use:${t.id}">${t.kind === 'advice' ? 'Invia' : 'Assegna'}</button><button class="chip" data-a="m-view:${t.id}">Vedi</button><button class="chip" data-a="m-edit:${t.id}">Modifica</button><button class="chip" data-a="m-del:${t.id}">Elimina</button></div></div>`).join('')}</div>`).join('') || '<p class="note">Nessun modello ancora.</p>'}`;
     box._T = T;
+    if (!box._tplOn) { box._tplOn = 1; const on = () => { if (!box.isConnected) return removeEventListener('dc-tpl', on); drawModelli(box); }; addEventListener('dc-tpl', on); } // dopo il salvataggio dall'editor la lista si aggiorna
   }
   function tplDesc(t) {
     const d = t.data || {};
@@ -479,6 +480,36 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (t.kind === 'meal') return `Pasto · ${esc(d.name || '')}`;
     if (t.kind === 'supp') return `${(d.items || []).length} integratori: ${(d.items || []).map(x => esc(x.name)).join(', ')}`;
     return esc(String(d.text || '').slice(0, 140));
+  }
+  // Modelli: "Vedi" apre il modello intero (pasti, alimenti, integrazioni, obiettivi); "Modifica" entra nell'editor vero
+  const tplClone = v => JSON.parse(JSON.stringify(v || {}));
+  function tplPlanOf(t) { // forma piano per vista/editor, qualunque sia il tipo di modello
+    const d = tplClone(t.data);
+    if (t.kind === 'day') { const ms = d.meals || []; const s = ms.reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 }); return { name: t.name, meals: ms, p: Math.round(s.p), c: Math.round(s.c), f: Math.round(s.f), kcal: Math.round(s.p * 4 + s.c * 4 + s.f * 9) }; }
+    if (t.kind === 'meal') { const m = d; return { name: t.name, meals: [m], p: Math.round(+m.p || 0), c: Math.round(+m.c || 0), f: Math.round(+m.f || 0), kcal: Math.round(+m.kcal || (+m.p || 0) * 4 + (+m.c || 0) * 4 + (+m.f || 0) * 9) }; }
+    return Object.assign({ name: t.name }, d);
+  }
+  function tplEdit(t, host) { // entra nel modello e lo modifica dall'interno (stesso editor dei piani dei clienti)
+    const P = window.PLANS; if (!P) return toast('Editor non disponibile');
+    if (t.kind === 'advice') { mEdit = t.id; return drawModelli(host).then(() => { const f = $('cpMT'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+    const tpl = { id: t.id, folder: t.folder || '', kind: t.kind };
+    if (t.kind === 'supp') return P.suppEditor(null, '', tplPlanOf(t), tpl);
+    return P.mealEditor(null, '', tplPlanOf(t), tpl);
+  }
+  function tplView(t, host) { // vista intera in sola lettura, con Modifica e Assegna dall'interno
+    const P = window.PLANS, d = tplClone(t.data);
+    const body = t.kind === 'advice' ? `<div class="plNt" style="white-space:pre-wrap">${esc(d.text || '')}</div>`
+      : t.kind === 'supp' ? (P ? P.suppHtml(Object.assign({ name: t.name }, d)) : '')
+      : (P ? P.mealHtml(tplPlanOf(t)) : '');
+    const o = document.createElement('div'); o.className = 'plO';
+    o.innerHTML = `<div class="plB" role="dialog" aria-label="Modello ${esc(t.name)}"><div class="plHd"><h2>${esc(t.name)}</h2><button class="plX" data-x="no" aria-label="Chiudi">×</button></div>
+      <p class="note" style="margin:0 0 8px">${esc(tplDesc(t))}${t.folder ? ' · 📁 ' + esc(t.folder) : ''}</p>
+      <div id="cpTplV">${body || '<p class="note">Contenuto non disponibile.</p>'}</div>
+      <div class="plFt"><button type="button" class="chip" data-x="no">Chiudi</button><button type="button" class="btn ghost" data-x="use">${t.kind === 'advice' ? 'Invia' : 'Assegna'}</button><button type="button" class="btn" data-x="edit">Modifica</button></div></div>`;
+    document.body.appendChild(o);
+    o.onclick = e => { const x = e.target.closest('[data-x]'); if (e.target === o || (x && x.dataset.x === 'no')) return o.remove(); if (!x) return;
+      if (x.dataset.x === 'edit') { o.remove(); return tplEdit(t, host); }
+      if (x.dataset.x === 'use') { o.remove(); return useTpl(t); } };
   }
   function editTpl(t) {
     return `<div class="cpBox" id="cpMT"><h3>${t.id ? 'Modifica modello' : 'Nuova raccomandazione'}</h3><div class="cpF"><label>Nome<input data-f="name" value="${esc(t.name)}" maxlength="120"></label><label>Cartella<input data-f="folder" value="${esc(t.folder)}" placeholder="es. Competizioni" list="cpFold"></label>
@@ -810,7 +841,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       else if (a === 'm-from') fromClient(host);
       else if (a === 'm-new-advice') { mEdit = 'new'; drawModelli(host); }
       else if (a === 'm-seed') { for (const [n, t] of ADVICE) await sb.from('nutrition_templates').insert({ pro_id: me.id, kind: 'advice', name: n, data: { text: t } }); drawModelli(host); }
-      else if (a === 'm-edit') { mEdit = +x; drawModelli(host).then(() => { const f = $('cpMT'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+      else if (a === 'm-view') { const t = (host._T || []).find(t => t.id === +x); if (t) tplView(t, host); }
+      else if (a === 'm-edit') { const t = (host._T || []).find(t => t.id === +x); if (t) tplEdit(t, host); else { mEdit = +x; drawModelli(host).then(() => { const f = $('cpMT'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); } }
       else if (a === 'm-cancel') { mEdit = null; drawModelli(host); }
       else if (a === 'm-save') { const F = $('cpMT'); const g = k => (F.querySelector(`[data-f="${k}"]`) || {}).value; const name = (g('name') || '').trim(); if (!name) return toast('Scrivi un nome');
         const row = { name, folder: (g('folder') || '').trim(), updated_at: new Date().toISOString() }; if (x === 'new') Object.assign(row, { pro_id: me.id, kind: 'advice', data: { text: g('text') || '' } }); else if (g('text') != null) row.data = { text: g('text') };

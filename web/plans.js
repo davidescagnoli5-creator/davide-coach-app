@@ -675,7 +675,9 @@ ${setPos === 'bottom' ? setHtml() : ''}
         if (a === 'stpl') { const r = await askTpl('Salva come modello', P.name || (cname ? 'Piano di ' + cname : ''), ''); if (!r) return; const T = clone(P); delete T.start; delete T.need; T.name = r.name;
           b.disabled = true; await saveTpl({}, 'plan', T, r.folder); b.disabled = false; return; }
         if (tpl) { let fo = bx.querySelector('#plFo').value; if (!P.name) { const r = await askTpl('Nome del modello', '', fo); if (!r) return; P.name = r.name; fo = r.folder; const ni = bx.querySelector('[data-k="name"]'); if (ni) ni.value = P.name; }
-          b.disabled = true; const T = clone(P); delete T.start;
+          b.disabled = true; let T = clone(P); delete T.start;
+          if (tpl.kind === 'meal') T = Object.assign(clone(P.meals[0] || {}), { name: P.name }); // modello "singolo pasto": si salva il pasto, non il piano intero
+          else if (tpl.kind === 'day') T = { name: P.name, meals: clone(P.meals) }; // modello "giornata": restano i pasti della giornata
           if (!(await saveTpl(tpl, 'plan', T, fo))) { b.disabled = false; return; } o.remove(); return; }
         b.disabled = true;
         const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
@@ -976,7 +978,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const render = q => { const F = q ? T.filter(t => norm(t.name + ' ' + (t.folder || '') + ' ' + sub(t)).includes(norm(q))) : T;
       const folders = [...new Set(F.map(t => t.folder || ''))];
       el.querySelector('#tlL').innerHTML = folders.map(f => `<h3 style="font-size:15px;margin:12px 0 4px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${F.filter(t => (t.folder || '') === f).map(t => `<div class="plC" style="cursor:default;flex-wrap:wrap"><span class="ic">${meal ? '🍽️' : '💊'}</span><span class="g" style="flex:1 1 200px"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span>
-        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="chip" data-tv="${t.id}">Apri</button><button type="button" class="chip" data-te="${t.id}">Modifica</button><button type="button" class="btn" data-ta="${t.id}" style="min-height:36px;padding:6px 14px">Assegna</button></span></div>`).join('')}`).join('') || `<p class="note">${q ? 'Nessun modello corrisponde alla ricerca.' : 'Nessun modello ancora: creane uno da zero, oppure salva come modello il piano di un cliente.'}</p>`; };
+        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="chip" data-tv="${t.id}">Vedi</button><button type="button" class="chip" data-te="${t.id}">Modifica</button><button type="button" class="btn" data-ta="${t.id}" style="min-height:36px;padding:6px 14px">Assegna</button></span></div>`).join('')}`).join('') || `<p class="note">${q ? 'Nessun modello corrisponde alla ricerca.' : 'Nessun modello ancora: creane uno da zero, oppure salva come modello il piano di un cliente.'}</p>`; };
     el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="btn" data-tn="1">+ Nuovo modello di ${meal ? 'piano alimentare' : 'integrazione'}</button><input id="tlQ" placeholder="Cerca un modello: nome, cartella, integratori" autocomplete="off" style="flex:1;min-width:200px" aria-label="Cerca un modello"></div><div id="tlL"></div>`;
     render('');
     el.querySelector('#tlQ').oninput = e => render(e.target.value.trim());
@@ -1105,8 +1107,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
   });
 
   /* ---------- collegamenti con il resto dell'app ---------- */
-  window.mealEditor = (id, name, draft) => mealEditor(id, name, draft);
-  window.suppEditor = (id, name, draft) => suppEditor(id, name, draft);
+  window.mealEditor = (id, name, draft, tpl) => mealEditor(id, name, draft, tpl);
+  window.suppEditor = (id, name, draft, tpl) => suppEditor(id, name, draft, tpl);
   window.PLANS = { askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
