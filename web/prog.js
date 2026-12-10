@@ -240,14 +240,56 @@
   async function load(force) {
     const dc = window.DC; if (!dc || !dc.sb || !dc.me) return [];
     if (LIB && !force) return LIB;
-    const { data, error } = await dc.sb.from('progressions').select('*').eq('pro_id', dc.me.id).order('name');
-    LIB = error ? [] : (data || []); return LIB;
+    // le proprie + quelle di base (scope='base', visibili a tutti i professionisti); ripiego se la colonna scope non esiste ancora
+    let r = await dc.sb.from('progressions').select('*').or(`pro_id.eq.${dc.me.id},scope.eq.base`).order('name');
+    if (r.error) r = await dc.sb.from('progressions').select('*').eq('pro_id', dc.me.id).order('name');
+    LIB = r.error ? [] : (r.data || []); return LIB;
   }
   const byId = id => (LIB || []).find(p => +p.id === +id);
+  const isMine = p => !!(p && window.DC && window.DC.me && p.pro_id === window.DC.me.id);
   async function save(p) {
     const dc = window.DC; const row = { pro_id: dc.me.id, kind: p.kind, name: p.name, rule: p.rule };
-    const r = p.id ? await dc.sb.from('progressions').update(row).eq('id', p.id).select().single() : await dc.sb.from('progressions').insert(row).select().single();
+    if (p.grp) row.grp = p.grp; if (p.src) row.src = p.src; if (p.scope) row.scope = p.scope;
+    // una progressione di base di un altro professionista si modifica salvandone una copia personale
+    const own = p.id && isMine(p);
+    let r = own ? await dc.sb.from('progressions').update(row).eq('id', p.id).select().single() : await dc.sb.from('progressions').insert(row).select().single();
+    if (r.error && (row.grp || row.src || row.scope)) { delete row.grp; delete row.src; delete row.scope; r = own ? await dc.sb.from('progressions').update(row).eq('id', p.id).select().single() : await dc.sb.from('progressions').insert(row).select().single(); }
     if (r.error) throw r.error; await load(true); return r.data;
+  }
+  /* gruppi: campo grp se presente (es. import), altrimenti dedotti da nome e regola */
+  function groupOf(p) {
+    if (!p) return 'Altre';
+    if (p.grp) return p.grp;
+    const r = p.rule || {}, nm = String(p.name || '');
+    if (p.kind === 'exercise') {
+      if (Array.isArray(r.table) && r.table.length) { const f = nm.split(/\s[–—-]\s|·/)[0].trim(); return f && f.length < nm.length ? f : 'Tabelle settimana per settimana'; }
+      if (r.reps_wave) return 'Ondulate';
+      if (r.sets_add || r.rpe_from != null) return 'Volume e intensificazione';
+      if (+r.load_step) return 'Lineari';
+      if (/reverse/i.test(nm)) return 'Reverse';
+      if (/intensif|tecnica|drop|rest.?pause|myo/i.test(nm)) return 'Tecniche speciali';
+      return 'Altre';
+    }
+    if (p.kind === 'meal') { if (r.mode === 'meals' || (r.per_meal || []).length) return 'Per pasto'; if (/reverse/i.test(nm)) return 'Reverse diet'; return +r.kcal_step < 0 ? 'Dimagrimento' : 'Reverse e massa'; }
+    return 'Integrazione';
+  }
+  const sigOf = p => p.kind + '|' + String(p.name || '').trim().toLowerCase() + '|' + JSON.stringify(p.rule || {});
+  /* deduplica per la vista: stessa progressione (nome+regola) mostrata una volta sola, con conteggio copie */
+  function dedup(L) { const m = new Map(); (L || []).forEach(p => { const k = sigOf(p); if (m.has(k)) m.get(k)._dup = (m.get(k)._dup || 1) + 1; else m.set(k, Object.assign({}, p)); }); return [...m.values()]; }
+  function grouped(L) { const g = new Map(); dedup(L).forEach(p => { const k = groupOf(p); if (!g.has(k)) g.set(k, []); g.get(k).push(p); }); return [...g.entries()].sort((a, b) => a[0].localeCompare(b[0], 'it')); }
+  /* importa progressioni mancanti (es. da CoachPlus): scope personale, niente doppioni per nome+regola */
+  async function importList(rows) {
+    await load(true); const have = new Set((LIB || []).map(sigOf)); const out = { added: 0, skipped: 0, errors: [] };
+    for (const x of rows || []) { const p = { kind: x.kind || 'exercise', name: x.name, rule: x.rule || {}, grp: x.grp || '', src: x.src || 'import', scope: 'personal' }; if (!p.name) { out.skipped++; continue; } if (have.has(sigOf(p))) { out.skipped++; continue; } try { await save(p); have.add(sigOf(p)); out.added++; } catch (e) { out.errors.push(p.name + ': ' + (e.message || e)); } }
+    await load(true); return out;
+  }
+  /* rimuove le copie identiche non usate in nessuna scheda (le usate restano, le rimappa lo SQL di pulizia) */
+  async function cleanDupes() {
+    const dc = window.DC; await load(true);
+    const used = new Set(); try { const { data } = await dc.sb.from('workouts').select('items').eq('pro_id', dc.me.id); (data || []).forEach(w => (w.items || []).forEach(i => { if (i && i.prog) used.add(+i.prog); })); } catch (e) {}
+    const seen = new Map(); let removed = 0, kept = 0;
+    for (const p of (LIB || []).filter(isMine)) { const k = sigOf(p); if (!seen.has(k)) { seen.set(k, p.id); continue; } if (used.has(+p.id)) { kept++; continue; } const r = await dc.sb.from('progressions').delete().eq('id', p.id); if (!r.error) removed++; }
+    await load(true); return { removed, kept };
   }
   async function del(id) { const r = await window.DC.sb.from('progressions').delete().eq('id', id); if (r.error) throw r.error; await load(true); }
 
@@ -299,12 +341,15 @@
             <div class="tr-row">${f('meals', 'Solo in questi pasti (vuoto = tutti)', 'es. Colazione, Pranzo', 220)}${f('foods', 'Su quali alimenti', 'es. riso, avena, pane', 220)}</div><p class="note">Le proteine restano quelle del piano. Se indichi i pasti, la variazione va solo lì e il cliente vede nel pasto quanti grammi aggiungere e su quali alimenti.</p>`
           : `<p class="note">Da quale settimana cambia dose e momento. Prima della prima riga vale la dose del piano.</p>${(P.rule.steps || []).map((x, i) => `<div class="tr-row"><label style="flex:0 1 110px">Dalla settimana<input data-s="${i}" data-k="w" value="${esc(x.w)}" inputmode="numeric"></label><label style="flex:1 1 120px">Dose<input data-s="${i}" data-k="dose" value="${esc(x.dose)}"></label><label style="flex:2 1 180px">Quando<input data-s="${i}" data-k="timing" value="${esc(x.timing)}"></label><button type="button" class="tr-x" data-rm="${i}" aria-label="Togli">×</button></div>`).join('')}<div class="tr-row"><button type="button" class="chip" data-add>+ Passaggio</button></div>`;
         o.innerHTML = `<div class="tr-bx"><h2>${p ? 'Modifica progressione' : 'Nuova progressione'} · ${KINDS[kind]}</h2>
-          <label>Nome<input id="pgN" value="${esc(P.name)}" placeholder="es. Forza lineare 8 settimane"></label>${body}
+          <label>Nome<input id="pgN" value="${esc(P.name)}" placeholder="es. Forza lineare 8 settimane"></label>
+          <div class="tr-row"><label style="flex:2 1 200px">Gruppo (facoltativo)<input id="pgG" value="${esc(P.grp || '')}" placeholder="es. Lineari, Leg curl, Reverse"></label><label style="flex:1 1 200px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="pgBase" ${P.scope === 'base' ? 'checked' : ''} style="width:20px;height:20px"> Di base: visibile a tutti i professionisti</label></div>${body}
           <p class="note" id="pgD">${esc(describe(kind, P.rule))}</p>
           <div class="tr-ft">${p ? '<button type="button" class="chip" id="pgDel" style="color:var(--tx-err,#c62828)">Elimina</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="pgS">Salva</button></div></div>`;
       };
       const sync = () => {
         P.name = o.querySelector('#pgN').value.trim();
+        const gg = o.querySelector('#pgG'); if (gg) P.grp = gg.value.trim();
+        const bb = o.querySelector('#pgBase'); if (bb) P.scope = bb.checked ? 'base' : 'personal';
         o.querySelectorAll('[data-r]').forEach(x => { const v = x.value.trim(); if (v === '') delete P.rule[x.dataset.r]; else P.rule[x.dataset.r] = ['load_unit', 'unit', 'reps_wave', 'meals', 'foods'].includes(x.dataset.r) ? v : (n(v) ?? v); });
         o.querySelectorAll('[data-s]').forEach(x => { const st = P.rule.steps[+x.dataset.s]; st[x.dataset.k] = x.dataset.k === 'w' ? (parseInt(x.value) || 1) : x.value; });
         o.querySelectorAll('[data-pm]').forEach(x => { const [i, k] = x.dataset.pm.split(':'), m = P.rule.per_meal[+i]; if (m) m[k] = k === 'foods' ? x.value.trim() : (n(x.value) ?? (k === 'kcal' ? 0 : '')); });
@@ -343,12 +388,18 @@
       const o = document.createElement('div'); o.className = 'tr-ov'; document.body.appendChild(o);
       const it = (k, n, d, tag, ed) => `<div class="tr-it" data-row="${k}" data-s="${esc((n + ' ' + d).toLowerCase())}" style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0;background:var(--bg)"><button type="button" data-pq="${k}" style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit;padding:0"><span class="tr-ic">📈</span><span class="grow"><b>${esc(n)}</b><small>${esc(d)}</small></span>${tag ? `<span class="tag">${tag}</span>` : ''}</button><button type="button" class="chip" data-ed="${ed}" title="Vedi e modifica i campi di questa progressione">Modifica</button></div>`;
       const listHtml = () => { const L = (LIB || []).filter(p => p.kind === kind);
-        return L.map(p => it('s' + p.id, p.name, describe(kind, p.rule), '', 's' + p.id)).join('') + PR.filter(x => !L.some(p => p.name === x.name)).map(x => it('p' + PR.indexOf(x), x.name, describe(kind, x.rule), 'pronta', 'p' + PR.indexOf(x))).join(''); };
+        const grp = (g, rows) => `<div class="pkG" data-g="${esc(g.toLowerCase())}"><button type="button" class="pkGh" data-gt style="display:flex;align-items:center;gap:8px;width:100%;background:var(--ice);border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:10px 0 2px;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-align:left"><span class="grow">${esc(g)}</span><span class="tag">${rows.length}</span><span data-gc>▾</span></button><div class="pkGb">${rows.join('')}</div></div>`;
+        const saved = grouped(L).map(([g, rows]) => grp(g, rows.map(p => it('s' + p.id, p.name, describe(kind, p.rule) + (p._dup ? ` · ${p._dup} copie identiche` : ''), p.scope === 'base' ? 'di base' : '', 's' + p.id)))).join('');
+        const ready = PR.filter(x => !L.some(p => p.name === x.name));
+        return saved + (ready.length ? grp('Pronte da inserire', ready.map(x => it('p' + PR.indexOf(x), x.name, describe(kind, x.rule), 'pronta', 'p' + PR.indexOf(x)))) : ''); };
       o.innerHTML = `<div class="tr-bx"><h2>${esc(title || 'Inserisci una progressione')}</h2><input id="pkQ" type="text" placeholder="Cerca, es. reverse" style="margin-bottom:10px;width:100%;box-sizing:border-box;min-height:46px">
         <div class="tr-list" id="pkL">${listHtml()}</div>
         <p class="note">Tocca una progressione per inserirla, oppure «Modifica» per vedere e cambiare i suoi campi (incrementi, tetti, pause) con l'anteprima delle settimane.</p>
         <div class="tr-ft"><button type="button" class="chip" data-new>+ Crea una progressione nuova</button><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button></div></div>`;
-      const filt = () => { const q = o.querySelector('#pkQ').value.trim().toLowerCase(); o.querySelectorAll('[data-row]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; }); };
+      const filt = () => { const q = o.querySelector('#pkQ').value.trim().toLowerCase();
+        o.querySelectorAll('[data-row]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; });
+        o.querySelectorAll('.pkG').forEach(g => { const vis = [...g.querySelectorAll('[data-row]')].some(b => b.style.display !== 'none'); g.style.display = vis ? '' : 'none'; const body = g.querySelector('.pkGb'); if (body) body.style.display = q ? '' : (g.dataset.closed ? 'none' : ''); const c = g.querySelector('[data-gc]'); if (c) c.textContent = body && body.style.display === 'none' ? '▸' : '▾'; }); };
+      o.addEventListener('click', e => { const h = e.target.closest('[data-gt]'); if (!h) return; const g = h.closest('.pkG'); g.dataset.closed = g.dataset.closed ? '' : '1'; filt(); });
       o.querySelector('#pkQ').oninput = filt;
       o.addEventListener('click', async e => {
         if (e.target === o || e.target.closest('[data-x]')) { o.remove(); return done(null); }
@@ -366,5 +417,5 @@
     });
   }
 
-  window.PROG = { selWk: (key, k) => { SEL[key] = k; }, KINDS, PRESETS, pick, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
+  window.PROG = { selWk: (key, k) => { SEL[key] = k; }, KINDS, PRESETS, pick, groupOf, grouped, dedup, importList, cleanDupes, isMine, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
 })();
