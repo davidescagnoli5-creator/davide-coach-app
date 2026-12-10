@@ -110,6 +110,7 @@ async function cond(c: any, run: any): Promise<boolean> {
   if (c.type === 'has_plan') { const { count } = await db.from('meal_plans').select('client_id', { count: 'exact', head: true }).eq('client_id', cid); return (count || 0) > 0; }
   return false;
 }
+async function insAi(row: Record<string, unknown>) { const r = await db.from('messages').insert({ ...row, sender_type: 'ai' }); if (!r.error) return r; if (/sender_type/.test(r.error.message || '')) return db.from('messages').insert(row); return r; }
 async function exec(n: Node, run: any, f: Flow): Promise<string> {
   const cid = run.client_id, pro = f.pro_id;
   const fill = async (s: string) => String(s || '').replaceAll('{nome}', await name(cid));
@@ -118,12 +119,12 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
     if (plan === 'voice') {
       const dest = voiceDest(cid, pro, String(n.audio), Date.now(), Math.random().toString(36).slice(2, 8));
       const cp = await db.storage.from('voice').copy(String(n.audio), dest);
-      if (!cp.error) { const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, kind: 'audio', audio_path: dest, duration: +n.dur || null, body: '', transcript: body || null }); return r.error ? 'errore: ' + r.error.message : 'vocale inviato'; }
+      if (!cp.error) { const r = await insAi({ client_id: cid, pro_id: pro, sender: pro, kind: 'audio', audio_path: dest, duration: +n.dur || null, body: '', transcript: body || null }); return r.error ? 'errore: ' + r.error.message : 'vocale inviato'; }
       if (!body) return 'errore vocale: ' + cp.error.message; // senza testo di accompagnamento: niente fallback, errore nel log
-      const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'vocale non copiato (' + cp.error.message + '), inviato il testo di accompagnamento';
+      const r = await insAi({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'vocale non copiato (' + cp.error.message + '), inviato il testo di accompagnamento';
     }
     if (plan === 'none') return n.mode === 'voice' ? 'vocale mancante' : 'messaggio vuoto';
-    const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato';
+    const r = await insAi({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato';
   }
   if (n.t === 'form') { const { data: fm } = await db.from('forms').select('*').eq('id', +n.form_id).eq('pro_id', pro).maybeSingle(); if (!fm) return 'questionario non trovato';
     const r = await db.from('form_assign').insert({ form_id: fm.id, pro_id: pro, client_id: cid, title: fm.title, kind: fm.kind, intro: fm.intro || '', questions: fm.questions || [], due_date: isoD(Date.now() + 3 * DAY) }); return r.error ? 'errore: ' + r.error.message : 'questionario «' + fm.title + '» assegnato'; }
@@ -135,7 +136,7 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
     const bin = Uint8Array.from(atob(String(n.audio)), ch => ch.charCodeAt(0)); const mime = String(n.mime || 'audio/webm').split(';')[0]; const ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /mpeg|mp3/.test(mime) ? 'mp3' : 'webm';
     const path = `${cid}/${pro}/flow-${f.id}-${Date.now()}.${ext}`;
     const up = await db.storage.from('voice').upload(path, bin, { contentType: mime, upsert: false }); if (up.error) return 'errore vocale: ' + up.error.message;
-    const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, kind: 'audio', audio_path: path, duration: +n.dur || null, body: '' });
+    const r = await insAi({ client_id: cid, pro_id: pro, sender: pro, kind: 'audio', audio_path: path, duration: +n.dur || null, body: '' });
     return r.error ? 'errore: ' + r.error.message : 'vocale inviato';
   }
   if (n.t === 'ai') {
@@ -146,7 +147,7 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
     if (!body) body = (await fill(n.fallback || '')).trim();
     if (!body) return 'messaggio AI non inviato (' + how + ' vuoto)';
     if (n.mode === 'task') { const r = await db.from('client_tasks').insert({ pro_id: pro, client_id: cid, title: ('Rivedi e invia: ' + body).slice(0, 200), note: body.slice(0, 4000), due: isoD(Date.now()) }); return r.error ? 'errore: ' + r.error.message : 'bozza per il coach (' + how + ')'; }
-    const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body: body.slice(0, 4000) }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato (' + how + ')';
+    const r = await insAi({ client_id: cid, pro_id: pro, sender: pro, body: body.slice(0, 4000) }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato (' + how + ')';
   }
   return 'passo sconosciuto';
 }

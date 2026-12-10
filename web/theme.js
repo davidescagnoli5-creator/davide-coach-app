@@ -88,6 +88,10 @@
   window.ALTREF = { get: altRefCur };
   // messaggio guida dell'assistente del coach: di default visibile, spegnibile da Aspetto (profiles.prefs.cgGuide)
   const cgGuideCur = () => { const p = window.DC && DC.prof && DC.prof.prefs && DC.prof.prefs.cgGuide; return typeof p === 'boolean' ? p : localStorage.getItem('cgGuide') !== '0'; };
+  // chat trasparente: foto personale del coach, immagine del Coach AI, testo di benvenuto ({nome})
+  const chAv = (ai) => { const p = window.DC && DC.prof; if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || (p.showcase && p.showcase.photo) || ''; };
+  const chWelcome = () => { const p = window.DC && DC.prof; if (!p) return ''; return p.welcome_text || (p.prefs && p.prefs.welcome_text) || ''; };
+  const chAvBox = (ai) => { const u = chAv(ai); return `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:44px;height:44px;border-radius:50%;background:var(--blu);display:grid;place-items:center;overflow:hidden;flex:none;position:relative">${u ? `<img src="${esc(u)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}${ai ? '<span style="position:absolute;right:0;bottom:0;background:var(--blu);color:#fff;font-size:9px;font-weight:800;border-radius:99px;padding:1px 5px">AI</span>' : ''}</span><label style="font-size:14px;font-weight:600">${ai ? 'Immagine del Coach AI' : 'La tua foto personale'}<input type="file" accept="image/*" id="${ai ? 'thAvAi' : 'thAvCoach'}" style="display:block;margin-top:4px;font-weight:400"></label></div>`; };
   function open() {
     document.querySelectorAll('.accS').forEach(x => x.remove());
     const start = JSON.parse(JSON.stringify(T)); let cur = JSON.parse(JSON.stringify(T));
@@ -115,7 +119,12 @@
         <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
         <div id="thImgSlot"></div>
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Piani alimentari</h3><p class="note" style="margin:0 0 8px">Le equivalenze tra alimenti alternativi si calcolano per questo criterio: è il punto di partenza di ogni tuo piano. Nel piano, sul gruppo di un alimento e sulla singola variante puoi sempre scegliere diversamente.</p><label style="display:block;font-size:14px">Equivalenze calcolate per<select id="thAltRef" style="margin-top:4px">${[['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi']].map(([k, n]) => `<option value="${k}" ${altRefCur() === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="thM" id="thAltMsg"></div>` : ''}
-        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» che compare all'apertura dell'assistente. Se lo spegni, non appare più per te; gli altri professionisti non sono influenzati.</p><div class="thM" id="thCgMsg"></div>` : ''}
+        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» che compare all'apertura dell'assistente. Se lo spegni, non appare più per te; gli altri professionisti non sono influenzati.</p><div class="thM" id="thCgMsg"></div>
+        <h3>Chat con i clienti</h3><p class="note" style="margin:0 0 6px">I tuoi clienti vedono sempre chi scrive: i messaggi del Coach AI (automazioni e benvenuto) portano la sua immagine e l'etichetta «Coach AI»; i tuoi messaggi veri portano la tua foto e il tuo nome.</p>
+        ${chAvBox(false)}${chAvBox(true)}
+        <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Messaggio di benvenuto del Coach AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
+        <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Usa {nome} per il nome del cliente. Se lo lasci vuoto usiamo un testo standard.</p>
+        <button type="button" class="chip" id="thWelcomeSave" style="margin-top:6px">Salva benvenuto</button><div class="thM" id="thChatMsg"></div>` : ''}
         <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
@@ -152,6 +161,17 @@
         const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : (v ? 'Salvato: il messaggio guida è visibile.' : 'Salvato: il messaggio guida non apparirà più.'); }
       else if (m) m.textContent = 'Salvato su questo dispositivo.';
       try { dispatchEvent(new CustomEvent('dc-cgguide', { detail: v })); } catch (x) {} return; }
+      if (e.target.id === 'thAvCoach' || e.target.id === 'thAvAi') { const ai = e.target.id === 'thAvAi', f = e.target.files && e.target.files[0], m = box.querySelector('#thChatMsg'); if (!f) return;
+        const dc = window.DC; if (!dc || !dc.sb || !dc.me) { if (m) m.textContent = 'Accedi per caricare l\'immagine.'; return; }
+        if (m) m.textContent = 'Carico l\'immagine…';
+        try { const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'; const path = `avatars/${dc.me.id}-${ai ? 'ai' : 'coach'}-${Date.now()}.${ext}`;
+          const up = await dc.sb.storage.from('showcase').upload(path, f, { contentType: f.type || 'image/jpeg', upsert: true }); if (up.error) throw up.error;
+          const url = dc.sb.storage.from('showcase').getPublicUrl(path).data.publicUrl; const col = ai ? 'avatar_ai_url' : 'avatar_url';
+          let r = await dc.sb.from('profiles').update({ [col]: url }).eq('id', dc.me.id);
+          if (r.error) { const prefs = Object.assign({}, dc.prof.prefs || {}, { [col]: url }); dc.prof.prefs = prefs; r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (r.error) throw r.error; }
+          else dc.prof[col] = url;
+          if (m) m.textContent = ai ? 'Immagine del Coach AI salvata: i clienti la vedono sui messaggi automatici.' : 'Foto personale salvata: i clienti la vedono sui tuoi messaggi.';
+          draw(); } catch (x) { if (m) m.textContent = 'Immagine non salvata: ' + (x.message || x); } return; }
       if (e.target.id !== 'thAltRef') return; const v = e.target.value, m = box.querySelector('#thAltMsg');
       localStorage.setItem('altRefPro', v); const dc = window.DC;
       if (dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { altRef: v }); dc.prof.prefs = prefs;
@@ -164,6 +184,12 @@
       if (t.dataset.txauto) { cur[t.dataset.txauto] = ''; live(); draw(); }
       if (t.dataset.m) { cur.mode = t.dataset.m; live(); draw(); }
       if (t.dataset.p) { Object.assign(cur, PRESETS[+t.dataset.p][1], { mode: cur.mode }); live(); draw(); }
+      if (t.id === 'thWelcomeSave') { const m = box.querySelector('#thChatMsg'), ta = box.querySelector('#thWelcome'), dc = window.DC; const v = (ta.value || '').trim();
+        if (!dc || !dc.sb || !dc.me) { if (m) m.textContent = 'Accedi per salvare il benvenuto.'; return; }
+        let r = await dc.sb.from('profiles').update({ welcome_text: v || null }).eq('id', dc.me.id);
+        if (r.error) { const prefs = Object.assign({}, dc.prof.prefs || {}, { welcome_text: v }); dc.prof.prefs = prefs; r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); }
+        else dc.prof.welcome_text = v || null;
+        if (m) m.textContent = r.error ? 'Benvenuto non salvato: ' + r.error.message : 'Benvenuto salvato: parte al primo accesso dei nuovi clienti.'; return; }
       if (t.id === 'thR') { Object.assign(cur, DEF, { mode: cur.mode }); live(); draw(); } // l'immagine resta: si toglie con Rimuovi immagine
       if (t.id === 'thX') { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); }
       if (t.id === 'thOk') {

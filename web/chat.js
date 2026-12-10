@@ -59,6 +59,16 @@ st.textContent = `
 .ch-m.in{align-self:flex-start;background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:4px}
 .ch-m.out{align-self:flex-end;background:var(--blu);color:var(--tx-onacc,#fff);border-bottom-right-radius:4px}
 .ch-day{align-self:center;font-size:12px;opacity:.6;margin:8px 0}
+.ch-id{display:flex;align-items:center;gap:7px;align-self:flex-start;margin:8px 0 1px 2px;font-size:12.5px;font-weight:700}
+.ch-id .ch-av{width:24px;height:24px;font-size:11px;position:relative;overflow:visible}
+.ch-id .ch-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.ch-av .aib{position:absolute;right:-5px;bottom:-4px;background:var(--blu);color:var(--tx-onacc,#fff);font-size:8.5px;font-weight:800;border-radius:99px;padding:1px 4px;border:1.5px solid var(--bg)}
+.ch-id .who-ai{color:var(--blu)}
+.ch-m.ai{border-color:color-mix(in srgb,var(--blu) 45%,var(--line))}
+.ch-tag{display:inline-block;background:color-mix(in srgb,var(--blu) 16%,transparent);color:var(--blu);font-size:10.5px;font-weight:800;border-radius:99px;padding:1px 7px;margin-right:6px;vertical-align:1px}
+.ch-m.out .ch-tag{background:rgba(255,255,255,.25);color:inherit}
+.ch-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.ch-legend{padding:7px 14px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:var(--ice2)}
 .ch-in{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
 .ch-in textarea{flex:1;resize:none;border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;min-height:44px;max-height:140px}
 .ch-mic{width:46px;min-width:46px;height:46px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;display:grid;place-items:center;color:var(--blu)}
@@ -135,7 +145,7 @@ async function boot() {
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
-  if (prof.role === 'client' && peers[0]) { cur = peers[0].id; await loadMsgs(); }
+  if (prof.role === 'client' && peers[0]) { cur = peers[0].id; try { await sb.rpc('send_welcome_if_needed'); } catch (e) {} await loadMsgs(); }
   render();
 }
 
@@ -194,10 +204,18 @@ async function loadPeers() {
     peers.forEach(p => { const mm = (m || []).filter(x => x.client_id === p.id); p.last = mm[0]; p.unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; });
     peers.sort((a, b) => ((b.last && b.last.created_at) || b.created_at).localeCompare((a.last && a.last.created_at) || a.created_at));
   } else if (prof.pro_id) {
-    const { data } = await sb.from('profiles').select('id,name').eq('id', prof.pro_id).maybeSingle();
+    const { data } = await sb.from('profiles').select('*').eq('id', prof.pro_id).maybeSingle();
     peers = data ? [data] : [];
   } else peers = [];
 }
+
+// Trasparenza AI: ogni messaggio del coach porta sender_type ('coach' = scritto dal coach, 'ai' = Coach AI/automazioni/benvenuto)
+const senderKind = m => m.sender === m.client_id ? 'client' : (m.sender_type === 'ai' || m.kind === 'welcome' ? 'ai' : 'coach');
+const avUrl = (p, ai) => { if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || (p.showcase && p.showcase.photo) || ''; };
+const avHtml = (p, ai) => { const u = avUrl(p, ai); return `<span class="ch-av">${u ? `<img src="${esc(u)}" alt="">` : esc(ini(p && p.name))}${ai ? '<span class="aib">AI</span>' : ''}</span>`; };
+const proProf = () => prof.role === 'pro' ? prof : (peers.find(x => x.id === cur) || peers[0] || null);
+function idRow(m) { const k = senderKind(m); if (k === 'client') return ''; const pp = proProf(); return k === 'ai' ? `<div class="ch-id">${avHtml(pp, true)}<span class="who-ai">Coach AI</span></div>` : `<div class="ch-id">${avHtml(pp, false)}<span>${esc((pp && pp.name) || 'Il tuo coach')}</span></div>`; }
+async function insMsg(row) { const st = row.sender === row.pro_id ? 'coach' : 'client'; const r = await sb.from('messages').insert({ ...row, sender_type: st }).select().single(); if (!r.error) return r; if (/sender_type/.test(r.error.message || '')) return sb.from('messages').insert(row).select().single(); return r; }
 
 const pair = () => prof.role === 'pro' ? { client_id: cur, pro_id: me.id } : { client_id: me.id, pro_id: cur };
 
@@ -269,12 +287,14 @@ function badge() {
 
 function msgsHtml() {
   if (!msgs.length) return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`;
-  let last = '', h = '';
-  msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; }
-    const out = m.sender === me.id;
+  let last = '', h = '', lastK = '';
+  msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; lastK = ''; }
+    const out = m.sender === me.id, k = senderKind(m);
+    if (!out && k !== 'client' && k !== lastK) h += idRow(m); // chi sta scrivendo: Coach AI o coach vero, a ogni cambio di mittente
+    lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
-    h += `<div class="ch-m ${out ? 'out' : 'in'}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
 
@@ -297,8 +317,8 @@ function render(soft) {
     const solo = prof.role === 'client';
     body = `<div class="ch-wrap ${cur ? 'th' : ''} ${solo ? 'solo' : ''}" id="chW" style="${solo ? 'grid-template-columns:1fr' : ''}">
       ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
-      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button><span class="ch-av">${esc(ini(peer.name))}</span>${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button>' : '<button type="button" class="chip" id="chUn" style="margin-left:auto" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
-        <div class="ch-ms" id="chMs">${msgsHtml()}</div>
+      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button>' : '<button type="button" class="chip" id="chUn" style="margin-left:auto" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
+        ${solo ? '<div class="ch-legend">I messaggi con l\'etichetta <b>Coach AI</b> sono dell\'assistente automatico del tuo coach; quelli con il suo nome e la sua foto sono scritti personalmente da lui.</div>' : ''}<div class="ch-ms" id="chMs">${msgsHtml()}</div>
         <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli un cliente a sinistra.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
@@ -326,7 +346,7 @@ function render(soft) {
       // il messaggio compare subito; il salvataggio va in sottofondo e, se fallisce, il testo torna nella casella
       const row = { ...pair(), sender: me.id, body }, tmp = { ...row, id: 'tmp' + Date.now() + Math.random(), created_at: new Date().toISOString(), pending: true };
       const pe = peers.find(p => p.id === cur); msgs.push(tmp); if (pe) pe.last = tmp; render(true); t.focus();
-      const { data, error } = await sb.from('messages').insert(row).select().single();
+      const { data, error } = await insMsg(row);
       const i = msgs.indexOf(tmp);
       if (error) { if (i >= 0) msgs.splice(i, 1); if (!t.value) t.value = body; render(true); alertBox('Messaggio non inviato: ' + error.message); return; }
       if (i >= 0) { if (msgs.find(x => x.id === data.id)) msgs.splice(i, 1); else msgs[i] = data; }
@@ -530,7 +550,7 @@ async function finishRec() {
   const up = await sb.storage.from('voice').upload(path, blob, { contentType: mime === 'audio/m4a' ? 'audio/mp4' : mime, upsert: false });
   if (up.error) { $('chMic') && ($('chMic').disabled = false); alertBox(up.error.message); return; }
   AU[path] = URL.createObjectURL(blob);
-  const { data, error } = await sb.from('messages').insert({ ...p, sender: me.id, kind: 'audio', audio_path: path, duration: Math.round(dur * 10) / 10, body: '' }).select().single();
+  const { data, error } = await insMsg({ ...p, sender: me.id, kind: 'audio', audio_path: path, duration: Math.round(dur * 10) / 10, body: '' });
   $('chMic') && ($('chMic').disabled = false);
   if (error) { alertBox(error.message); return; }
   if (!msgs.find(x => x.id === data.id)) msgs.push(data);
@@ -614,7 +634,7 @@ async function planEditor(cid, cname) {
       if (er) { b.disabled = false; alertBox(er.message); return; }
       if ($('plN') && $('plN').checked) {
         const body = `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi. In Nutrizione → Ricettario premi "Connetti al tuo Piano Alimentare" e le ricette si adattano a ogni pasto.`;
-        const { data: d2 } = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }).select().single();
+        const { data: d2 } = await insMsg({ client_id: cid, pro_id: me.id, sender: me.id, body });
         if (d2 && cid === cur && !msgs.find(x => x.id === d2.id)) { msgs.push(d2); const pe = peers.find(x => x.id === cur); if (pe) pe.last = d2; render(true); }
       }
       ov.remove(); toastOk('Piano salvato'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid } }));
@@ -663,7 +683,7 @@ async function sendFile(f) {
   const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
   if (up.error) { $('chClip') && ($('chClip').disabled = false); alertBox(up.error.message); return; }
   FU[path] = URL.createObjectURL(f);
-  const { data, error } = await sb.from('messages').insert({ ...p, sender: me.id, kind: 'file', file_path: path, file_name: f.name, file_type: f.type || '', body: cap }).select().single();
+  const { data, error } = await insMsg({ ...p, sender: me.id, kind: 'file', file_path: path, file_name: f.name, file_type: f.type || '', body: cap });
   $('chClip') && ($('chClip').disabled = false);
   if (error) { alertBox(error.message); return; }
   if (cap) { $('chT').value = ''; }
