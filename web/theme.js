@@ -86,6 +86,8 @@
   // default professionista per le equivalenze alimentari (livello 1 della cascata): profiles.prefs.altRef + copia locale
   const altRefCur = () => { const p = window.DC && DC.prof && DC.prof.prefs && DC.prof.prefs.altRef; return ['kcal', 'p', 'c', 'f'].includes(p) ? p : (localStorage.getItem('altRefPro') || 'kcal'); };
   window.ALTREF = { get: altRefCur };
+  // messaggio guida dell'assistente del coach: di default visibile, spegnibile da Aspetto (profiles.prefs.cgGuide)
+  const cgGuideCur = () => { const p = window.DC && DC.prof && DC.prof.prefs && DC.prof.prefs.cgGuide; return typeof p === 'boolean' ? p : localStorage.getItem('cgGuide') !== '0'; };
   function open() {
     document.querySelectorAll('.accS').forEach(x => x.remove());
     const start = JSON.parse(JSON.stringify(T)); let cur = JSON.parse(JSON.stringify(T));
@@ -113,6 +115,7 @@
         <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
         <div id="thImgSlot"></div>
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Piani alimentari</h3><p class="note" style="margin:0 0 8px">Le equivalenze tra alimenti alternativi si calcolano per questo criterio: è il punto di partenza di ogni tuo piano. Nel piano, sul gruppo di un alimento e sulla singola variante puoi sempre scegliere diversamente.</p><label style="display:block;font-size:14px">Equivalenze calcolate per<select id="thAltRef" style="margin-top:4px">${[['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi']].map(([k, n]) => `<option value="${k}" ${altRefCur() === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="thM" id="thAltMsg"></div>` : ''}
+        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» che compare all'apertura dell'assistente. Se lo spegni, non appare più per te; gli altri professionisti non sono influenzati.</p><div class="thM" id="thCgMsg"></div>` : ''}
         <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
@@ -143,7 +146,13 @@
       const hx = e.target.dataset.txh; if (hx) { const v = e.target.value.trim(); const norm = v && v[0] !== '#' ? '#' + v : v; if (hex(norm)) { cur[hx] = hex(norm); live(); refreshWarn(); const c = box.querySelector(`[data-tx="${hx}"]`); if (c) c.value = hex(norm); } }
     });
     const close = () => o.remove();
-    box.addEventListener('change', async e => { if (e.target.id !== 'thAltRef') return; const v = e.target.value, m = box.querySelector('#thAltMsg');
+    box.addEventListener('change', async e => { if (e.target.id === 'thCgGuide') { const v = e.target.checked, m = box.querySelector('#thCgMsg');
+      localStorage.setItem('cgGuide', v ? '1' : '0'); const dc = window.DC;
+      if (dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { cgGuide: v }); dc.prof.prefs = prefs;
+        const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : (v ? 'Salvato: il messaggio guida è visibile.' : 'Salvato: il messaggio guida non apparirà più.'); }
+      else if (m) m.textContent = 'Salvato su questo dispositivo.';
+      try { dispatchEvent(new CustomEvent('dc-cgguide', { detail: v })); } catch (x) {} return; }
+      if (e.target.id !== 'thAltRef') return; const v = e.target.value, m = box.querySelector('#thAltMsg');
       localStorage.setItem('altRefPro', v); const dc = window.DC;
       if (dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { altRef: v }); dc.prof.prefs = prefs;
         const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : 'Salvato: vale per i nuovi piani e per le varianti senza scelta diversa.'; }

@@ -27,13 +27,23 @@
   const KL = { auto: 'Automatico', meal: 'Piano alimentare', workout: 'Allenamento', supp: 'Integrazione' };
   const SUG = { auto: ['Come sta andando questo cliente negli allenamenti?'], meal: ['Piano alimentare per ricomposizione, 4 pasti, allenamento alle 18', 'Abbassa i carboidrati della cena di 30 g e spostali a pranzo'], workout: ['Programma 3 giorni full body in palestra, 60 minuti', 'Scheda 4 giorni upper/lower con focus glutei'], supp: ['Protocollo base per un atleta che si allena 4 volte a settimana'] };
 
-  function bubble(role, html, text) {
-    const d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a');
+  function bubble(role, html, text, cls) {
+    const d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a') + (cls ? ' ' + cls : '');
     if (role !== 'user') { const w = document.createElement('span'); w.className = 'who'; w.textContent = 'Assistente del coach'; d.appendChild(w); }
     const s = document.createElement('span'); s.textContent = text || ''; d.appendChild(s);
     if (html) { const c = document.createElement('div'); c.innerHTML = html; d.appendChild(c); }
     msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
   }
+  // messaggio guida dell'assistente: visibile di default; ogni professionista può spegnerlo da Aspetto (profiles.prefs.cgGuide)
+  const guideOn = () => { const p = dc().prof && dc().prof.prefs && dc().prof.prefs.cgGuide; return typeof p === 'boolean' ? p : localStorage.getItem('cgGuide') !== '0'; };
+  const guideText = () => `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}`;
+  function syncGuide() {
+    if (!on) return;
+    const old = msgs.querySelector('.cg-guide'); if (old) old.remove();
+    if (guideOn() && CL.length) { const d = bubble('a', '', guideText(), 'cg-guide'); msgs.prepend(d); }
+  }
+  addEventListener('dc-cgguide', syncGuide);
+  addEventListener('dc-auth', syncGuide);
   const clName = id => (CL.find(c => c.id === id) || {}).name || 'cliente';
   const exName = id => (EX.find(e => +e.id === +id) || {}).name || '';
 
@@ -51,7 +61,9 @@
     if (!CL.find(c => c.id === cur)) cur = CL[0] ? CL[0].id : '';
     drawBar();
     msgs.innerHTML = ''; if ($('cgDock')) $('cgDock').hidden = true;
-    bubble('a', '', CL.length ? `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}` : 'Non hai ancora clienti collegati: invia il link invito da Messaggi.');
+    if (!CL.length) bubble('a', '', 'Non hai ancora clienti collegati: invia il link invito da Messaggi.');
+    else if (guideOn()) bubble('a', '', guideText(), 'cg-guide');
+    else if (!EX.length) bubble('a', '', 'Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).');
     ta.placeholder = 'es. piano per dimagrire, 1.900 kcal, niente lattosio';
   }
   function drawBar() {
