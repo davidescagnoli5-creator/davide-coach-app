@@ -30,10 +30,13 @@ const unb64u = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+'
 const page = (title: string, body: string, back = '') => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font-family:system-ui;padding:32px;max-width:520px;margin:auto"><h2>${title}</h2><p>${body}</p>${back ? `<p><a href="${back}">Torna all'app</a></p><script>setTimeout(()=>location.href=${JSON.stringify(back)},1200)</script>` : ''}</body>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 
 async function userOf(req: Request) {
-  const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''); if (!tok) return null;
-  const u = createClient(URL_SB, ANON, { global: { headers: { Authorization: 'Bearer ' + tok } }, auth: { persistSession: false } });
-  const { data } = await u.auth.getUser(tok); if (!data?.user) return null;
-  const { data: p } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle(); return p?.role === 'pro' ? data.user : null;
+  const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''); if (!tok) return { err: 'manca il token di sessione' };
+  const { data, error } = await db.auth.getUser(tok);
+  if (error || !data?.user) return { err: 'sessione non valida' + (error ? ': ' + error.message : '') };
+  const { data: p } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
+  const role = p?.role || '';
+  if (role === 'pro' || role === 'coach' || role === 'professional') return { user: data.user };
+  return { err: 'profilo non professionista (ruolo: ' + (role || 'nessun profilo') + ')' };
 }
 
 /* ---------- token Google ---------- */
@@ -314,7 +317,7 @@ Deno.serve(async req => {
     try { return J(b.action === 'tick' ? await tick() : await push(b)); } catch (e) { console.error(b.action, e); return J({ error: String(e) }, 500); }
   }
   if (!b.action) return J({ ok: true, info: 'Google Calendar' });
-  const user = await userOf(req); if (!user) return J({ error: 'accedi come coach' }, 401);
+  const uo = await userOf(req); if (!uo.user) return J({ error: 'accedi come coach (' + uo.err + ')' }, 401); const user = uo.user;
   const C = await cfg(); const admin = !!C.admin_id && C.admin_id === user.id;
   if (b.action === 'status') {
     const { data: L } = await db.from('gcal_links').select('email,last_sync,error,channel_exp').eq('pro_id', user.id).maybeSingle();
