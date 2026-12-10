@@ -1,0 +1,183 @@
+// Edge Function "ai" (verify_jwt: true): instrada le chiamate AI alla chiave personale dell'utente (BYOK).
+// La chiave sta in Supabase Vault e la legge solo questa funzione (rpc ai_secret_for, service role):
+// non torna mai al frontend e non finisce nei log.
+// POST { action: 'test' }                       -> prova la connessione dell'utente
+// POST { action: 'complete', system, messages, json?, maxTokens? }
+// POST { action: 'complete_for', user_id, ... } -> solo chiamate interne (service role, motore flows)
+// POST { action: 'transcribe', audio, mime }    -> trascrizione con la chiave dell'utente (Gemini/OpenAI/custom)
+// Esiti complete/transcribe: { route: 'byok', text, model, provider }
+//                            { route: 'fallback', reason }  -> il chiamante usa l'AI dell'app se il piano la include
+//                            { route: 'blocked', reason }   -> BYOK attivo ma non nel piano: niente ripiego silenzioso
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const URL_SB = Deno.env.get('SUPABASE_URL')!;
+const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
+const db = createClient(URL_SB, SERVICE, { auth: { persistSession: false } });
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS' };
+const J = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
+
+/* ---------- logica pura provider (testata in tools/test-ai-byok.mjs) ---------- */
+type Cfg = { provider: string; model: string; base_url: string; key: string };
+type Msg = { role: string; content: string };
+
+function buildCall(cfg: Cfg, system: string, messages: Msg[], json: boolean, maxTokens: number) {
+  const sys = (system || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '');
+  const msgs = messages.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') }));
+  if (cfg.provider === 'anthropic') {
+    return {
+      url: 'https://api.anthropic.com/v1/messages',
+      headers: { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: { model: cfg.model, max_tokens: maxTokens, ...(sys.trim() ? { system: sys } : {}), messages: msgs },
+    };
+  }
+  if (cfg.provider === 'gemini') {
+    const contents = msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
+      headers: { 'x-goog-api-key': cfg.key, 'content-type': 'application/json' },
+      body: { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) }, ...(sys.trim() ? { systemInstruction: { parts: [{ text: sys }] } } : {}) },
+    };
+  }
+  // openai e custom (compatibile OpenAI)
+  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : 'https://api.openai.com/v1';
+  return {
+    url: `${base}/chat/completions`,
+    headers: { authorization: 'Bearer ' + cfg.key, 'content-type': 'application/json' },
+    body: { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, ...(json ? { response_format: { type: 'json_object' } } : {}), messages: [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...msgs] },
+  };
+}
+
+function parseText(provider: string, j: any): string {
+  if (!j || typeof j !== 'object') return '';
+  if (provider === 'anthropic') return (Array.isArray(j.content) ? j.content : []).map((c: any) => c?.type === 'text' ? String(c.text || '') : '').join('').trim();
+  if (provider === 'gemini') return String((((j.candidates || [])[0] || {}).content || {}).parts?.map((p: any) => p.text || '').join('') || '').trim();
+  return String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
+}
+
+function cleanError(provider: string, status: number, bodyText: string): string {
+  const who = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', custom: 'il tuo endpoint AI' }[provider] || 'il tuo provider AI';
+  const b = String(bodyText || '').toLowerCase();
+  if (status === 401 || status === 403 || /invalid.*(api )?key|api key not valid|incorrect api key|unauthorized|authentication/.test(b))
+    return `Chiave non valida per ${who}: controllala in Aspetto → La tua AI.`;
+  if (status === 429 || /quota|rate limit|insufficient_quota|resource_exhausted|billing/.test(b))
+    return `Quota o limite raggiunto su ${who}: riprova più tardi o controlla il tuo account.`;
+  if (status === 404 || /model.*not found|not_found|does not exist/.test(b))
+    return `Modello non trovato su ${who}: controlla il nome del modello in Aspetto → La tua AI.`;
+  if (status >= 500) return `${who} non risponde in questo momento: riprova tra qualche minuto.`;
+  return `${who} ha rifiutato la richiesta (errore ${status || 'di rete'}): controlla chiave, modello e quota.`;
+}
+
+function routeDecision(sec: any): 'byok' | 'fallback' | 'blocked' {
+  if (!sec || !sec.connected || !sec.key) return 'fallback';
+  if (!sec.enabled) return 'fallback';
+  if (!sec.byok_ok) return 'blocked';
+  return 'byok';
+}
+/* ---------- fine logica pura ---------- */
+
+async function secretFor(uid: string) {
+  const { data, error } = await db.rpc('ai_secret_for', { p_user: uid });
+  if (error) throw new Error('configurazione AI non disponibile');
+  return data || {};
+}
+
+async function callProvider(cfg: Cfg, system: string, messages: Msg[], json: boolean, maxTokens: number) {
+  const c = buildCall(cfg, system, messages, json, maxTokens);
+  const t0 = Date.now();
+  let r: Response;
+  try {
+    r = await fetch(c.url, { method: 'POST', signal: AbortSignal.timeout(maxTokens > 4000 ? 100000 : 60000), headers: c.headers, body: JSON.stringify(c.body) });
+  } catch (e) {
+    throw new Error(cleanError(cfg.provider, 0, String((e as Error)?.message || e)));
+  }
+  const raw = await r.text().catch(() => '');
+  let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* corpo non JSON */ }
+  if (!r.ok) throw new Error(cleanError(cfg.provider, r.status, raw));
+  const text = parseText(cfg.provider, j);
+  if (!text) throw new Error(cleanError(cfg.provider, 502, 'risposta vuota'));
+  return { text, ms: Date.now() - t0 };
+}
+
+const ASK_TRANSCRIBE = 'Trascrivi parola per parola questo messaggio vocale (di solito in italiano). Rispondi solo con il testo trascritto, con punteggiatura normale, senza commenti. Se non si sente niente rispondi esattamente: [audio non comprensibile]';
+async function transcribeWith(cfg: Cfg, audioB64: string, mime: string) {
+  if (cfg.provider === 'gemini') {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+      method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'x-goog-api-key': cfg.key, 'content-type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ASK_TRANSCRIBE }, { inline_data: { mime_type: mime, data: audioB64 } }] }], generationConfig: { maxOutputTokens: 2048 } }),
+    });
+    const raw = await r.text().catch(() => ''); let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* noop */ }
+    if (!r.ok) throw new Error(cleanError('gemini', r.status, raw));
+    const text = parseText('gemini', j); if (!text) throw new Error(cleanError('gemini', 502, ''));
+    return text;
+  }
+  if (cfg.provider === 'openai' || cfg.provider === 'custom') {
+    const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : 'https://api.openai.com/v1';
+    const bin = Uint8Array.from(atob(audioB64), ch => ch.charCodeAt(0));
+    const ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : 'webm';
+    const fd = new FormData();
+    fd.append('file', new Blob([bin], { type: mime }), 'vocale.' + ext);
+    fd.append('model', cfg.provider === 'custom' ? 'whisper-1' : 'whisper-1');
+    fd.append('language', 'it');
+    const r = await fetch(`${base}/audio/transcriptions`, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { authorization: 'Bearer ' + cfg.key }, body: fd });
+    const raw = await r.text().catch(() => ''); let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* noop */ }
+    if (!r.ok) throw new Error(cleanError(cfg.provider, r.status, raw));
+    const text = String(j?.text || '').trim(); if (!text) throw new Error(cleanError(cfg.provider, 502, ''));
+    return text;
+  }
+  throw new Error('La trascrizione vocale non è disponibile con Claude (Anthropic): usa l\'AI dell\'app o collega Gemini/ChatGPT.');
+}
+
+function jwtRole(token: string): string {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))?.role || ''; } catch (_) { return ''; }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return J({ error: 'usa POST' }, 405);
+  const auth = req.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!token) return J({ error: 'accesso richiesto' }, 401);
+  let b: any = {}; try { b = await req.json(); } catch (_) { /* corpo vuoto */ }
+  const internal = jwtRole(token) === 'service_role';
+  let uid = '';
+  if (internal) {
+    uid = String(b.user_id || '');
+    if (!uid) return J({ error: 'user_id richiesto' }, 400);
+  } else {
+    const uc = createClient(URL_SB, ANON, { global: { headers: { Authorization: 'Bearer ' + token } }, auth: { persistSession: false } });
+    const { data: u } = await uc.auth.getUser();
+    uid = u?.user?.id || '';
+    if (!uid) return J({ error: 'accesso richiesto' }, 401);
+  }
+  const action = String(b.action || 'complete');
+  let sec: any;
+  try { sec = await secretFor(uid); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); }
+
+  if (action === 'test') {
+    if (!sec.connected || !sec.key) return J({ ok: false, error: 'Nessuna AI collegata: salva prima provider e chiave.' });
+    if (!sec.byok_ok) return J({ ok: false, error: 'Collegare la tua AI non è incluso nel tuo piano: attiva l\'add-on o passa a un piano che lo include.' });
+    try {
+      const r = await callProvider(sec as Cfg, '', [{ role: 'user', content: 'Rispondi solo: ok' }], false, 20);
+      return J({ ok: true, provider: sec.provider, model: sec.model, ms: r.ms });
+    } catch (e) { return J({ ok: false, provider: sec.provider, model: sec.model, error: String((e as Error).message || e) }); }
+  }
+
+  const route = routeDecision(sec);
+  if (route === 'blocked') return J({ route, reason: 'La tua AI è collegata ma la funzione non è più inclusa nel tuo piano: riattiva l\'add-on o passa a un piano che la include.' });
+  if (route === 'fallback') return J({ route, reason: sec.connected ? 'byok_off' : 'byok_none', app_ai_ok: !!sec.app_ai_ok });
+
+  try {
+    if (action === 'transcribe') {
+      const text = await transcribeWith(sec as Cfg, String(b.audio || ''), String(b.mime || 'audio/webm'));
+      return J({ route: 'byok', text, provider: sec.provider, model: sec.model });
+    }
+    const messages: Msg[] = (Array.isArray(b.messages) ? b.messages : []).slice(-30).map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 24000) }));
+    if (!messages.length) return J({ error: 'nessun messaggio' }, 400);
+    const r = await callProvider(sec as Cfg, String(b.system || '').slice(0, 30000), messages, !!b.json, Math.min(Math.max(+b.maxTokens || 1200, 16), 8192));
+    return J({ route: 'byok', text: r.text, provider: sec.provider, model: sec.model, ms: r.ms });
+  } catch (e) {
+    // errore del provider dell'utente: ripiego sull'AI dell'app solo se il piano la include (decide il chiamante)
+    return J({ route: 'fallback', reason: 'byok_error', byok_error: String((e as Error).message || e), app_ai_ok: !!sec.app_ai_ok });
+  }
+});

@@ -5,6 +5,7 @@ import { generateText } from 'ai';
 import { SB, hdr, tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI } from './_sb.mjs';
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
+import { aiComplete, aiGate } from './_byok.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const METHOD = `Metodo di Davide, coach italiano di nutrizione e allenamento: prima i dati, poi la mappa. Evidenze prima delle mode: proteine 1,6-2,2 g/kg, grassi almeno 0,7-0,8 g/kg, deficit moderato (circa 15-25%) per dimagrire, surplus piccolo (5-10%) per la massa, progressione doppia (range di ripetizioni, poi carico), RPE 7-9 sulle serie allenanti, 10-20 serie settimanali per gruppo muscolare, creatina 3-5 g al giorno, vitamina D solo se carente o poca esposizione, niente integratori inutili. Non fai diagnosi, non tocchi farmaci: con patologie, gravidanza, dolore o disturbi alimentari scrivi nel campo "attenzione" di sentire il medico.`;
@@ -49,7 +50,8 @@ export default async function handler(req, res) {
   const [me] = pr.ok ? await pr.json() : [];
   if (!me || me.role !== 'pro') return res.status(403).json({ error: 'funzione riservata al professionista' });
   const b = await body(req);
-  if (!(await planOk(token))) return res.status(403).json({ error: NO_PLAN }); // AI solo nei piani a pagamento (e per l'admin)
+  const gate = await aiGate(token); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
+  if (!gate.ok) return res.status(403).json({ error: gate.error });
   // GDPR: i dati del cliente vanno all'AI solo se il cliente ha dato il consenso
   if (!b.client_id || !(await aiAllowed(token, b.client_id))) return res.status(403).json({ error: NO_AI });
   const lib = (Array.isArray(b.library) ? b.library : []).slice(0, 400).map(e => ({ id: +e.id, name: String(e.name || '').slice(0, 80), muscle: String(e.muscle || '').slice(0, 40), equipment: String(e.equipment || '').slice(0, 40) }));
@@ -64,17 +66,19 @@ export default async function handler(req, res) {
   const system = `${aiText(me.ai, me.name) ? aiText(me.ai, me.name) + '\n\nRegole tecniche per le bozze:\n' : ''}${METHOD}\nSei l'assistente di ${me.name || 'Davide'} e prepari bozze che lui rivede prima di darle al cliente. Scrivi in italiano.\n${SCHEMA}`;
   const prompt = `Cosa preparare: ${kind}.\n\nDati del cliente (dall'app):\n${client}\n\nLibreria esercizi del coach (id, nome, muscolo, attrezzo):\n${lib.map(e => `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}`).join('\n') || '(vuota)'}\n\n${prev ? 'Proposta precedente da modificare:\n' + prev + '\n\n' : ''}${hist ? 'Richieste precedenti del coach:\n' + hist + '\n\n' : ''}Progressioni salvate dal coach (id | tipo | nome | regola):
 ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(nessuna)'}\n\nRichiesta del coach ora:\n${String(b.request || '').slice(0, 4000)}`;
-  if (hasGemini()) {
-    try {
-      let r = await gemini({ system, parts: [{ text: prompt }], json: true, maxTokens: 8192 }), o = null;
-      try { o = tidy(parse(r.text), lib, progs); } catch (e) { o = null; }
-      const want = { meal: 'meal', workout: 'workout', supp: 'supp' }[b.kind];
-      if (!o || (want && o.type !== want)) { // secondo tentativo: JSON non valido o risposta a parole quando serviva il piano
-        r = await gemini({ system, parts: [{ text: prompt + `\n\nIMPORTANTE: rispondi con il JSON completo e valido, type "${want || 'meal'}", pasti brevi (note di massimo 160 caratteri).` }], json: true, maxTokens: 8192 });
-        o = tidy(parse(r.text), lib, progs);
-      }
-      return res.json({ ...o, model: r.model }); }
-    catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
+  try {
+    let r = await aiComplete(token, { system, messages: [{ role: 'user', content: prompt }], json: true, maxTokens: 8192 }), o = null;
+    try { o = tidy(parse(r.text), lib, progs); } catch (e) { o = null; }
+    const want = { meal: 'meal', workout: 'workout', supp: 'supp' }[b.kind];
+    if (!o || (want && o.type !== want)) { // secondo tentativo: JSON non valido o risposta a parole quando serviva il piano
+      r = await aiComplete(token, { system, messages: [{ role: 'user', content: prompt + `\n\nIMPORTANTE: rispondi con il JSON completo e valido, type "${want || 'meal'}", pasti brevi (note di massimo 160 caratteri).` }], json: true, maxTokens: 8192 });
+      o = tidy(parse(r.text), lib, progs);
+    }
+    return res.json({ ...o, model: r.model }); }
+  catch (e) {
+    if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
+    if (e.code !== 'NO_APP_AI') return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) });
+    // NO_APP_AI: si prova il gateway qui sotto
   }
   let last = null;
   for (const model of MODELS) {

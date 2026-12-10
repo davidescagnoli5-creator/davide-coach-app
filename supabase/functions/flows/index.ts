@@ -65,6 +65,24 @@ async function aiText(system: string, user: string, maxTokens = 500): Promise<st
   const j = await r.json().catch(() => ({}));
   const t = String(j?.choices?.[0]?.message?.content || '').trim(); if (!r.ok || !t) throw new Error('AI: ' + String(j?.errors?.[0]?.message || j?.error?.message || r.status).slice(0, 120)); return t;
 }
+// AI personale del professionista (BYOK) tramite Edge Function "ai": route byok = sua chiave,
+// fallback = AI dell'app (solo se il piano la include), blocked = BYOK fuori piano
+async function byokText(pro: string, system: string, user: string, maxTokens = 500): Promise<{ text?: string; route: string; reason?: string }> {
+  try {
+    const r = await fetch(`${URL_SB}/functions/v1/ai`, { method: 'POST', signal: AbortSignal.timeout(70000), headers: { authorization: 'Bearer ' + Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, apikey: ANON, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'complete_for', user_id: pro, system, messages: [{ role: 'user', content: user }], maxTokens }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j?.route === 'byok' && j?.text) return { text: String(j.text), route: 'byok' };
+    if (r.ok && j?.route === 'blocked') return { route: 'blocked', reason: String(j.reason || '') };
+    return { route: 'fallback', reason: String(j?.byok_error || j?.reason || '') };
+  } catch (_) { return { route: 'fallback', reason: 'edge ai non raggiungibile' }; }
+}
+async function aiTextFor(pro: string, system: string, user: string, maxTokens = 500): Promise<string> {
+  const b = await byokText(pro, system, user, maxTokens);
+  if (b.text) return b.text;
+  if (b.route === 'blocked') throw new Error(b.reason || 'AI personale fuori piano');
+  if (!await aiPlanOk(pro)) throw new Error(b.reason || 'AI non nel piano del coach');
+  return aiText(system, user, maxTokens);
+}
 // stesso criterio di ai_allowed: ultimi consensi 'ai' e 'health' del cliente
 async function aiConsent(cid: string) {
   const { data } = await db.from('consents').select('kind,granted,created_at').eq('user_id', cid).in('kind', ['ai', 'health']).order('created_at', { ascending: false });
@@ -105,8 +123,11 @@ async function cond(c: any, run: any): Promise<boolean> {
   if (c.type === 'msg_contains') { const { data } = await db.from('messages').select('body,transcript').eq('client_id', cid).eq('sender', cid).gte('created_at', since).limit(200);
     const words = String(c.value || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean); return words.length > 0 && (data || []).some((m: any) => { const t = String(m.body || m.transcript || '').toLowerCase(); return words.some(w => t.includes(w)); }); }
   if (c.type === 'ai_decide') { if (!String(c.question || '').trim() || !(await aiConsent(cid))) return false;
-    if (!await aiPlanOk(run.pro_id)) return false;
-    try { const a = await aiText('Sei l\'assistente di un coach. Leggi i dati del cliente e rispondi alla domanda del coach solo con SI o NO.', `${await clientFacts(cid, +c.days || 7)}\n\nDomanda: ${String(c.question).slice(0, 300)}\nRispondi solo SI o NO.`, 5); return /^\s*s[iì]/i.test(a); } catch (_) { return false; } }
+    try { const sys = 'Sei l\'assistente di un coach. Leggi i dati del cliente e rispondi alla domanda del coach solo con SI o NO.', usr = `${await clientFacts(cid, +c.days || 7)}\n\nDomanda: ${String(c.question).slice(0, 300)}\nRispondi solo SI o NO.`;
+      const b = await byokText(run.pro_id, sys, usr, 5);
+      if (b.text) return /^\s*s[iì]/i.test(b.text);
+      if (b.route === 'blocked' || !await aiPlanOk(run.pro_id)) return false;
+      const a = await aiText(sys, usr, 5); return /^\s*s[iì]/i.test(a); } catch (_) { return false; } }
   if (c.type === 'has_plan') { const { count } = await db.from('meal_plans').select('client_id', { count: 'exact', head: true }).eq('client_id', cid); return (count || 0) > 0; }
   return false;
 }
@@ -141,8 +162,7 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
   }
   if (n.t === 'ai') {
     let body = '', how = 'testo di riserva';
-    if (!await aiPlanOk(pro)) { how = 'AI non nel piano del coach, testo di riserva'; }
-    else if (await aiConsent(cid)) { try { body = await aiText(await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${String(n.prompt || '').slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { how = 'AI non disponibile, testo di riserva'; } }
+    if (await aiConsent(cid)) { try { body = await aiTextFor(pro, await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${String(n.prompt || '').slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { const em = String((e as Error)?.message || e); if (em.includes('AI non nel piano')) { how = 'AI non nel piano del coach, testo di riserva'; } else { how = 'AI non disponibile (' + em.slice(0, 80) + '), testo di riserva'; } } }
     else how = 'senza consenso AI del cliente: testo di riserva';
     if (!body) body = (await fill(n.fallback || '')).trim();
     if (!body) return 'messaggio AI non inviato (' + how + ' vuoto)';

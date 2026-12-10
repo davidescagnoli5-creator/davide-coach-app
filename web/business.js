@@ -56,7 +56,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (PRICES) return PRICES; const { sb } = dc();
     const r = await sb.from('price_list').select('k,v'); const m = {}; (r.data || []).forEach(x => m[x.k] = x.v);
     const cp = m.client_plans || {}; const cplans = (Array.isArray(cp.plans) && cp.plans.length) ? cp.plans : [{ id: 'base', name: 'Autonomo Base', month: 4.99, year: 49, ai: false }, { id: 'plus', name: 'Autonomo Plus', month: 9.99, year: 99, ai: true }]; // riserva sicura: i prezzi clienti non restano mai vuoti
-    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: { trial_days: cp.trial_days == null ? 14 : cp.trial_days, plans: cplans }, enterprise: m.enterprise || { base_month: 149, base_year: 1490, seat_month: 19.9, seat_year: 199, features: [] } }; return PRICES;
+    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: { trial_days: cp.trial_days == null ? 14 : cp.trial_days, plans: cplans }, enterprise: m.enterprise || { base_month: 149, base_year: 1490, seat_month: 19.9, seat_year: 199, features: [] }, byok: m.byok || { pro_addon_month: 9.9, pro_addon_year: 99, client_addon_month: 4.99, client_addon_year: 49 } }; return PRICES;
   }
   async function load(force) {
     const { sb, me } = dc(); if (!sb || !me) { P = null; return null; }
@@ -214,6 +214,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const T = (PRICES.tiers || []).find(t => t.id === sel.tier) || PRICES.tiers[0] || {};
     const two = sel.modules.length > 1; let m = two ? (T.both == null ? T.one * 2 : T.both) : T.one; const rows = [[two ? 'Allenamento + Nutrizione' : MOD[sel.modules[0]], m]];
     if (sel.addons.includes('ai') && T.ai) { rows.push(['Assistente AI', T.ai]); m += T.ai; }
+    const byokIncl = ['pro', 'studio', 'team'].includes(T.id);
+    if (sel.addons.includes('byok') && !byokIncl) { const bp = (PRICES.byok || {}).pro_addon_month || 0; rows.push(['Collega la tua AI', bp]); m += bp; }
     if (sel.addons.includes('brand') && !T.brand) { rows.push(['App con il tuo logo', X.brand]); m += X.brand || 0; }
     if (sel.addons.includes('featured')) { rows.push(['In evidenza', X.featured]); m += X.featured || 0; }
     const paid = (team || []).filter(t => t.billing === 'owner' && t.status !== 'paused').length, extra = Math.max(0, paid - (T.seats || 0));
@@ -325,6 +327,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       ${tierBlock}
       <h3 style="font-size:15px;margin:6px 0 0">Extra</h3>
       <label class="bzCk"><input type="checkbox" data-bz="add:ai" ${SEL.addons.includes('ai') || T.ai === 0 ? 'checked' : ''} ${T.ai === 0 || T.ai == null ? 'disabled' : ''}> Assistente AI per i tuoi clienti ${T.ai === 0 ? '(incluso)' : T.ai == null ? '(non nel piano gratis)' : eur(T.ai) + ' al mese'}</label>
+      <label class="bzCk"><input type="checkbox" data-bz="add:byok" ${SEL.addons.includes('byok') || ['pro', 'studio', 'team'].includes(T.id) || ent ? 'checked' : ''} ${['pro', 'studio', 'team'].includes(T.id) || ent ? 'disabled' : ''}> Collega la tua AI (Claude, ChatGPT…) ${['pro', 'studio', 'team'].includes(T.id) || ent ? '(incluso)' : eur((PRICES.byok || {}).pro_addon_month) + ' al mese'}</label>
       <label class="bzCk"><input type="checkbox" data-bz="add:brand" ${SEL.addons.includes('brand') || T.brand ? 'checked' : ''} ${T.brand ? 'disabled' : ''}> App con il tuo logo ${T.brand ? '(inclusa)' : eur(X.brand) + ' al mese'}</label>
       <label class="bzCk"><input type="checkbox" data-bz="add:featured" ${SEL.addons.includes('featured') ? 'checked' : ''}> In evidenza in "Trova il tuo coach" ${eur(X.featured)} al mese${S.featured_until && new Date(S.featured_until) > new Date() ? ' · <span class="bzOk">attivo fino al ' + fmtD(S.featured_until) + '</span>' : ''}</label>
       <label class="bzCk"><input type="checkbox" data-bz="add:launch" ${SEL.addons.includes('launch') ? 'checked' : ''}> Pacchetto lancio: 30 giorni in evidenza, 3 storie Instagram, richiesta recensioni ${eur(X.launch)} una volta</label>
@@ -426,6 +429,9 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       <h2 style="margin-top:10px">Admin: listino clienti autonomi</h2>
       <div style="overflow-x:auto"><table><tr><th>Piano cliente</th><th>Mensile €</th><th>Annuale €</th><th>AI</th></tr>${((PRICES.client || {}).plans || []).map((pl, i) => `<tr><td>${esc(pl.name)}</td><td><input type="number" step="0.01" min="0" data-cp="${i}:month" value="${pl.month == null ? '' : pl.month}"></td><td><input type="number" step="0.01" min="0" data-cp="${i}:year" value="${pl.year == null ? '' : pl.year}"></td><td>${pl.ai ? 'sì' : 'no'}</td></tr>`).join('')}</table></div>
       <div class="bzRow"><label>Giorni di prova gratuita<input type="number" step="1" min="0" data-cp="trial" value="${(PRICES.client || {}).trial_days == null ? 14 : PRICES.client.trial_days}"></label></div>
+      <h2 style="margin-top:10px">Admin: listino Collega la tua AI</h2>
+      <div class="bzRow">${[['pro_addon_month', 'Add-on professionisti €/mese (Start)'], ['pro_addon_year', 'Add-on professionisti €/anno'], ['client_addon_month', 'Add-on clienti €/mese'], ['client_addon_year', 'Add-on clienti €/anno']].map(x => `<label>${x[1]}<input type="number" step="0.01" min="0" data-bp="${x[0]}" value="${(PRICES.byok || {})[x[0]] == null ? '' : PRICES.byok[x[0]]}"></label>`).join('')}</div>
+      <p class="note">Inclusa da Pro in su e per i clienti Plus. Proposta di partenza: professionisti Start 9,90 €/mese, clienti 4,99 €/mese.</p>
       <div class="bzA"><button class="btn" data-ad="prices">Salva listino</button></div>`;
     box.onclick = async e => {
       const b = e.target.closest('[data-ad]'); if (!b) return; const [act, id] = b.dataset.ad.split(':');
@@ -435,7 +441,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
         const cplans = ((PRICES.client || {}).plans || []).map(pl => Object.assign({}, pl)); let ctrial = (PRICES.client || {}).trial_days;
         box.querySelectorAll('[data-cp]').forEach(i => { const [n, f] = i.dataset.cp.split(':'); if (n === 'trial') ctrial = Number(i.value || 0); else if (cplans[+n]) cplans[+n][f] = i.value === '' ? null : Number(i.value); });
         const ent = Object.assign({}, PRICES.enterprise || {}); box.querySelectorAll('[data-ep]').forEach(i => ent[i.dataset.ep] = Number(i.value || 0));
-        const r1 = await sb.from('price_list').upsert([{ k: 'tiers', v: tiers, updated_at: new Date().toISOString() }, { k: 'extras', v: extras, updated_at: new Date().toISOString() }, { k: 'enterprise', v: ent, updated_at: new Date().toISOString() }, { k: 'client_plans', v: { trial_days: ctrial, plans: cplans }, updated_at: new Date().toISOString() }]);
+        const byok = Object.assign({}, PRICES.byok || {}); box.querySelectorAll('[data-bp]').forEach(i => byok[i.dataset.bp] = Number(i.value || 0));
+        const r1 = await sb.from('price_list').upsert([{ k: 'tiers', v: tiers, updated_at: new Date().toISOString() }, { k: 'extras', v: extras, updated_at: new Date().toISOString() }, { k: 'enterprise', v: ent, updated_at: new Date().toISOString() }, { k: 'client_plans', v: { trial_days: ctrial, plans: cplans }, updated_at: new Date().toISOString() }, { k: 'byok', v: byok, updated_at: new Date().toISOString() }]);
         if (r1.error) return toast(errTxt(r1.error)); PRICES = null; toast('Listino salvato'); return adminBox(box);
       }
       const r2 = await sb.rpc('admin_set_pro', { p_pro: id, p_action: act, p_days: 30 }); if (r2.error) return toast(errTxt(r2.error)); toast('Fatto'); adminBox(box);

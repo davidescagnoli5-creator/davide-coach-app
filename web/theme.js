@@ -125,11 +125,13 @@
         <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Messaggio di benvenuto del Coach AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
         <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Usa {nome} per il nome del cliente. Se lo lasci vuoto usiamo un testo standard.</p>
         <button type="button" class="chip" id="thWelcomeSave" style="margin-top:6px">Salva benvenuto</button><div class="thM" id="thChatMsg"></div>` : ''}
+        ${(window.DC && DC.me) ? `<h3>La tua AI</h3><div id="thByokSlot"></div>` : ''}
         <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
     // immagine di sfondo: l'editor (bgimg.js) resta lo stesso anche quando la finestra si ridisegna
     const imgHost = document.createElement('div');
+    const byokHost = document.createElement('div'); // "La tua AI" (byok.js): resta lo stesso anche quando la finestra si ridisegna
     const msg = (t, err) => { const m = box.querySelector('#thMsg'); if (m) { m.className = 'thM' + (err ? ' err' : ''); m.textContent = t; } };
     // salvaguardia di contrasto: avvisa e propone un colore leggibile, senza mai sostituire la scelta del coach
     const refreshWarn = () => {
@@ -145,9 +147,10 @@
         w.className = 'thW on'; w.innerHTML = `Contrasto basso (${min.toFixed(1).replace('.', ',')}:1) su questo sfondo: il testo potrebbe non leggersi.<button type="button" data-txfix="${k}" data-v="${sug}">Usa ${sug === '#ffffff' ? 'bianco' : 'nero'}</button>`;
       });
     };
-    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); refreshWarn(); };
+    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const bs = box.querySelector('#thByokSlot'); if (bs) bs.replaceWith(byokHost); refreshWarn(); };
     if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
     draw();
+    if (window.BYOK) window.BYOK.mount(byokHost);
     const live = () => apply(cur);
     box.addEventListener('input', e => {
       const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); refreshWarn(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); return; }

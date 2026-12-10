@@ -1,0 +1,77 @@
+// "Collega la tua AI" (BYOK): instrada ogni chiamata AI alla chiave personale dell'utente quando attiva.
+// La chiave non passa mai da qui: la legge solo la Edge Function Supabase "ai" (Vault, service role).
+// Ripiego sull'AI dell'app solo se il piano dell'utente la include; altrimenti errore pulito.
+// Se SQL/Edge Function BYOK non sono ancora attivi, il comportamento resta quello di prima (AI dell'app).
+import { SB, KEY, hdr, planOk } from './_sb.mjs';
+import { gemini, hasGemini } from './_gemini.mjs';
+
+export const NO_AI_ACCESS = 'Le funzioni AI sono incluse nei piani a pagamento, oppure collega la tua AI da Aspetto → La tua AI (add-on nel piano).';
+
+async function edge(token, payload, ms = 100000) {
+  const r = await fetch(`${SB}/functions/v1/ai`, {
+    method: 'POST', signal: AbortSignal.timeout(ms),
+    headers: { ...hdr(token), 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('edge ' + r.status);
+  return j;
+}
+
+export async function byokState(token) {
+  if (!token) return null;
+  try {
+    const r = await fetch(`${SB}/rest/v1/rpc/ai_my_connection`, { method: 'POST', headers: { ...hdr(token), 'content-type': 'application/json' }, body: '{}' });
+    if (!r.ok) return null; // SQL BYOK non ancora applicato: si comporta come prima
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+export async function aiGate(token) {
+  if (await planOk(token)) return { ok: true, via: 'app' };
+  const st = await byokState(token);
+  if (st && st.connected && st.enabled && st.byok_ok) return { ok: true, via: 'byok' };
+  return { ok: false, error: NO_AI_ACCESS };
+}
+
+function blocked(message) { const e = new Error(message); e.code = 'BYOK_BLOCKED'; return e; }
+function noApp() { const e = new Error('AI dell\'app non configurata'); e.code = 'NO_APP_AI'; return e; }
+
+async function appComplete({ system, messages, json = false, maxTokens = 1200 }) {
+  if (!hasGemini()) throw noApp();
+  const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
+  while (h.length && h[0].role === 'model') h.shift();
+  const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], json, maxTokens });
+  return { text: r.text, model: r.model, source: 'app' };
+}
+
+// messages: [{role:'user'|'assistant', content}] (ultimo = richiesta corrente)
+export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200 }) {
+  let byokError = '';
+  try {
+    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens });
+    if (j.route === 'byok' && j.text) return { text: j.text, model: 'byok/' + j.provider + '/' + j.model, source: 'byok' };
+    if (j.route === 'blocked') throw blocked(j.reason || NO_AI_ACCESS);
+    if (j.route === 'fallback' && j.byok_error) byokError = j.byok_error;
+  } catch (e) {
+    if (e.code === 'BYOK_BLOCKED') throw e;
+    // Edge BYOK non raggiungibile/non ancora attiva: si prosegue con l'AI dell'app come prima
+  }
+  if (await planOk(token)) return appComplete({ system, messages, json, maxTokens });
+  throw blocked(byokError || NO_AI_ACCESS);
+}
+
+// Trascrizione: testo con la chiave dell'utente, oppure null = usa il percorso AI dell'app del chiamante
+export async function aiTranscribe(token, buf, mime) {
+  let byokError = '';
+  try {
+    const j = await edge(token, { action: 'transcribe', audio: Buffer.from(buf).toString('base64'), mime }, 90000);
+    if (j.route === 'byok' && j.text) return j.text;
+    if (j.route === 'blocked') throw blocked(j.reason || NO_AI_ACCESS);
+    if (j.route === 'fallback' && j.byok_error) byokError = j.byok_error;
+  } catch (e) {
+    if (e.code === 'BYOK_BLOCKED') throw e;
+  }
+  if (await planOk(token)) return null;
+  throw blocked(byokError || NO_AI_ACCESS);
+}

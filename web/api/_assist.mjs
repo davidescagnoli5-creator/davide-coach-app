@@ -2,6 +2,7 @@
 // risponde e propone azioni che il browser del coach applica solo dopo la sua conferma.
 import { gemini } from './_gemini.mjs';
 import { aiText } from './_ai.mjs';
+import { aiComplete } from './_byok.mjs';
 
 const RULES = `Puoi agire nell'app. Rispondi SOLO con un oggetto JSON valido, senza testo fuori:
 {"reply":"testo per il professionista","actions":[ ...azioni... ],"more":false}
@@ -32,7 +33,7 @@ Regole:
 - Se manca un'informazione essenziale, chiedila in reply senza azioni.
 - I nomi "Cliente N" sono pseudonimi: usali così.`;
 
-export async function assist(b, C) {
+export async function assist(b, C, token) {
   const coach = (C && C.name) || 'il professionista';
   const nome = String(b.name || '').trim().slice(0, 40) || 'l\'assistente';
   const prof = (C && aiText(C.ai, C.name)) || '';
@@ -55,7 +56,9 @@ ${RULES}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, fra
   const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-16).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: String(m.content || '').slice(0, 3000) }));
   while (msgs.length && msgs[0].role === 'model') msgs.shift();
   const last = msgs.pop() || { text: b.done ? 'Continua il compito.' : 'Cosa vedi?' };
-  const r = await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: `${ctx}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }] });
+  const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }];
+  const r = token ? await aiComplete(token, { system: sys, messages, json: true, maxTokens: 2500 })
+    : await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: messages[messages.length - 1].content }] });
   return { ...parse(r.text), model: r.model };
 }
 

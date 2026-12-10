@@ -6,6 +6,7 @@ import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } fr
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, SAMPLE } from './_assist.mjs';
+import { aiComplete, aiGate } from './_byok.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
@@ -36,11 +37,12 @@ export default async function handler(req, res) {
   }
   const user = await userOf(tokenOf(req));
   const b = await body(req);
-  if (!(await planOk(tokenOf(req)))) return res.status(403).json({ error: NO_PLAN }); // AI solo nei piani a pagamento (e per l'admin)
+  const gate = await aiGate(tokenOf(req)); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
+  if (!gate.ok) return res.status(403).json({ error: gate.error });
   if (b.mode === 'palette') { // palette colori dell'app da una descrizione
     const p = String(b.prompt || '').slice(0, 200);
     try {
-      const r = await gemini({ json: true, maxTokens: 300, parts: [{ text: `Crea una palette per un'app di salute e allenamento ispirata a: "${p}". Rispondi solo con JSON {"name":"nome breve in italiano","blu":"#rrggbb colore principale per pulsanti, leggibile con testo bianco sopra","blk":"#rrggbb accento molto scuro (quasi nero) intonato","ice":"#rrggbb sfondo tenue molto chiaro intonato al principale","bg":"#rrggbb sfondo pagina quasi bianco"}` }] });
+      const r = await aiComplete(tokenOf(req), { json: true, maxTokens: 300, messages: [{ role: 'user', content: `Crea una palette per un'app di salute e allenamento ispirata a: "${p}". Rispondi solo con JSON {"name":"nome breve in italiano","blu":"#rrggbb colore principale per pulsanti, leggibile con testo bianco sopra","blk":"#rrggbb accento molto scuro (quasi nero) intonato","ice":"#rrggbb sfondo tenue molto chiaro intonato al principale","bg":"#rrggbb sfondo pagina quasi bianco"}` }] });
       const j = JSON.parse(String(r.text).replace(/^```json|```$/g, '').trim());
       return res.json(j);
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
@@ -48,7 +50,7 @@ export default async function handler(req, res) {
   if (b.mode === 'maptheme') { // tema grafico della mappa strategica da una descrizione
     const p = String(b.prompt || '').slice(0, 200);
     try {
-      const r = await gemini({ json: true, maxTokens: 500, parts: [{ text: `Crea un tema grafico per una mappa 3D di un percorso di allenamento (strada che attraversa un paesaggio con archi per le fasi) ispirato a: "${p}". Rispondi solo con JSON con colori #rrggbb: {"name":"nome breve in italiano","sky":["colore alto del cielo","colore orizzonte"],"fog":"nebbia, simile all'orizzonte","g1":"terreno chiaro","g2":"terreno scuro / vegetazione","road":"strada","done":"tratto completato, ben visibile","now":"punto attuale, molto acceso","fut":"tratto futuro, tenue","gate":"archi e strutture","glow":"luci e bagliori","sign":"fondo dei cartelli, scuro","signT":"testo evidenziato sui cartelli, chiaro","ink":"testo su carta","paper":"sfondo della mappa vista dall'alto","sun":"luce del sole","deco":"uno tra crystal, pylon, pine, tree","part":"uno tra snow, spark, leaves, fireflies","night":true o false,"metal":numero 0-1 quanto le strutture sono metalliche}` }] });
+      const r = await aiComplete(tokenOf(req), { json: true, maxTokens: 500, messages: [{ role: 'user', content: `Crea un tema grafico per una mappa 3D di un percorso di allenamento (strada che attraversa un paesaggio con archi per le fasi) ispirato a: "${p}". Rispondi solo con JSON con colori #rrggbb: {"name":"nome breve in italiano","sky":["colore alto del cielo","colore orizzonte"],"fog":"nebbia, simile all'orizzonte","g1":"terreno chiaro","g2":"terreno scuro / vegetazione","road":"strada","done":"tratto completato, ben visibile","now":"punto attuale, molto acceso","fut":"tratto futuro, tenue","gate":"archi e strutture","glow":"luci e bagliori","sign":"fondo dei cartelli, scuro","signT":"testo evidenziato sui cartelli, chiaro","ink":"testo su carta","paper":"sfondo della mappa vista dall'alto","sun":"luce del sole","deco":"uno tra crystal, pylon, pine, tree","part":"uno tra snow, spark, leaves, fireflies","night":true o false,"metal":numero 0-1 quanto le strutture sono metalliche}` }] });
       const j = JSON.parse(String(r.text).replace(/^```json|```$/g, '').trim());
       return res.json(j);
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
@@ -56,7 +58,7 @@ export default async function handler(req, res) {
   if (b.mode === 'assist') { // assistente del professionista: icona AI in ogni sezione
     const Ca = await coachAi(tokenOf(req), user);
     if (!user || !Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
-    try { return res.json(await assist(b, Ca)); }
+    try { return res.json(await assist(b, Ca, tokenOf(req))); }
     catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   let system, messages;
@@ -78,13 +80,13 @@ export default async function handler(req, res) {
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }
-  if (hasGemini()) {
-    try {
-      const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
-      while (h.length && h[0].role === 'model') h.shift();
-      const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], maxTokens: 1200 });
-      return res.json({ text: r.text, model: r.model });
-    } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
+  try {
+    const r = await aiComplete(tokenOf(req), { system, messages, maxTokens: 1200 });
+    return res.json({ text: r.text, model: r.model });
+  } catch (e) {
+    if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
+    if (e.code !== 'NO_APP_AI') return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) });
+    // NO_APP_AI: AI dell'app non configurata qui, si prova il gateway qui sotto
   }
   let last = null;
   for (const model of MODELS) {
