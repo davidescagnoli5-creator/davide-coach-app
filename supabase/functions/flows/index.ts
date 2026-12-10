@@ -1,7 +1,8 @@
 // Edge Function "flows" (verify_jwt: false): motore delle automazioni costruite dal coach.
 // POST { action: 'tick' } con header x-flows-key (pg_cron ogni 10 minuti): inneschi + avanzamento di tutti i flussi.
 // POST { action: 'run' } con il token del coach: fa partire subito i passi in attesa dei suoi flussi (dopo un avvio manuale).
-// Nodo: { t: 'wait', days, hours } | { t: 'msg', text } | { t: 'form', form_id } | { t: 'task', text, due_days }
+// Nodo: { t: 'wait', days, hours } | { t: 'msg', text, mode?: 'text'|'voice', audio?: percorso storage, dur? } | { t: 'form', form_id } | { t: 'task', text, due_days }
+//       msg con mode 'voice': l'audio sta in voice/flows/<pro_id>/… e viene copiato nella conversazione del cliente; text = trascrizione facoltativa
 //       | { t: 'tag', ctype } | { t: 'note', text } | { t: 'if', cond: {...}, yes: [...], no: [...] }
 //       | { t: 'voice', audio (base64), mime, dur } vocale registrato dal coach, inviato come messaggio vocale
 //       | { t: 'ai', prompt, fallback, mode: 'send'|'task' } messaggio scritto dall'AI sui dati del cliente (solo con il suo consenso AI)
@@ -18,6 +19,16 @@ const isoD = (t: number) => new Date(t).toISOString().slice(0, 10);
 const romeToday = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Rome' }));
 
 type Node = any; type Flow = { id: number; pro_id: string; name: string; trigger: any; steps: Node[]; activated_at: string | null };
+
+/* ---------- vocale del passo Messaggio: logica pura (testata in tools/test-flows-voice.mjs) ---------- */
+function voiceExtOf(pathOrMime: string): string { const s = String(pathOrMime || '').toLowerCase(); const m = s.match(/\.([a-z0-9]{2,5})$/); if (m) return m[1]; return /mp4|aac|m4a/.test(s) ? 'm4a' : /ogg/.test(s) ? 'ogg' : /mpeg|mp3/.test(s) ? 'mp3' : /wav/.test(s) ? 'wav' : 'webm'; }
+function voiceDest(cid: string, pro: string, src: string, now: number, rand: string): string { return `${cid}/${pro}/flow-${now}-${rand}.${voiceExtOf(src)}`; }
+// piano d'invio per un nodo msg: 'voice' copia l'audio, 'text' manda il testo, 'none' niente da mandare
+function msgVoicePlan(n: Node, filledText: string): 'voice' | 'text' | 'none' {
+  const hasText = !!String(filledText || '').trim();
+  if (n.mode === 'voice' && n.audio) return 'voice';
+  return hasText ? 'text' : 'none';
+}
 
 /* ---------- posizione dentro l'albero dei passi: [i] oppure [i, 'yes', j, ...] ---------- */
 function listAt(steps: Node[], pos: any[]): Node[] | null { let L = steps; for (let i = 0; i < pos.length - 1; i += 2) { const n = L[pos[i]]; if (!n || n.t !== 'if') return null; L = n[pos[i + 1]] || []; } return L; }
@@ -90,7 +101,18 @@ async function cond(c: any, run: any): Promise<boolean> {
 async function exec(n: Node, run: any, f: Flow): Promise<string> {
   const cid = run.client_id, pro = f.pro_id;
   const fill = async (s: string) => String(s || '').replaceAll('{nome}', await name(cid));
-  if (n.t === 'msg') { const body = (await fill(n.text)).trim(); if (!body) return 'messaggio vuoto'; const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato'; }
+  if (n.t === 'msg') {
+    const body = (await fill(n.text)).trim(); const plan = msgVoicePlan(n, body);
+    if (plan === 'voice') {
+      const dest = voiceDest(cid, pro, String(n.audio), Date.now(), Math.random().toString(36).slice(2, 8));
+      const cp = await db.storage.from('voice').copy(String(n.audio), dest);
+      if (!cp.error) { const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, kind: 'audio', audio_path: dest, duration: +n.dur || null, body: '', transcript: body || null }); return r.error ? 'errore: ' + r.error.message : 'vocale inviato'; }
+      if (!body) return 'errore vocale: ' + cp.error.message; // senza testo di accompagnamento: niente fallback, errore nel log
+      const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'vocale non copiato (' + cp.error.message + '), inviato il testo di accompagnamento';
+    }
+    if (plan === 'none') return n.mode === 'voice' ? 'vocale mancante' : 'messaggio vuoto';
+    const r = await db.from('messages').insert({ client_id: cid, pro_id: pro, sender: pro, body }); return r.error ? 'errore: ' + r.error.message : 'messaggio inviato';
+  }
   if (n.t === 'form') { const { data: fm } = await db.from('forms').select('*').eq('id', +n.form_id).eq('pro_id', pro).maybeSingle(); if (!fm) return 'questionario non trovato';
     const r = await db.from('form_assign').insert({ form_id: fm.id, pro_id: pro, client_id: cid, title: fm.title, kind: fm.kind, intro: fm.intro || '', questions: fm.questions || [], due_date: isoD(Date.now() + 3 * DAY) }); return r.error ? 'errore: ' + r.error.message : 'questionario «' + fm.title + '» assegnato'; }
   if (n.t === 'task') { const r = await db.from('client_tasks').insert({ pro_id: pro, client_id: cid, title: (await fill(n.text)).slice(0, 200) || 'Azione da automazione', due: n.due_days != null && n.due_days !== '' ? isoD(Date.now() + +n.due_days * DAY) : null }); return r.error ? 'errore: ' + r.error.message : 'azione creata per il coach'; }
