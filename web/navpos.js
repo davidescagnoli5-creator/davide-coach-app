@@ -18,8 +18,13 @@ body.nv-h.nv-b .nvH::before{width:36px;height:4px}
 body.nv-h.nv-l .nvH{left:0;top:50%;transform:translateY(-50%);width:26px;height:84px;border-radius:0 14px 14px 0}
 body.nv-h.nv-r .nvH{right:0;top:50%;transform:translateY(-50%);width:26px;height:84px;border-radius:14px 0 0 14px}
 body.nv-h.nv-l .nvH::before,body.nv-h.nv-r .nvH::before{width:4px;height:36px}
+/* Il pulsante "Barra" resta SEMPRE visibile: fisso sul bordo della barra, fuori dallo scorrimento delle voci.
+   Con "mostra tutto" le voci sono tante e la barra scorre: senza questo, il pulsante (ultimo in fila) finiva fuori vista. */
 .tabs .nvCfg{color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white))}
-nav.side .nvCfg{margin-top:6px}
+.tabs .nvCfg{position:sticky;right:0;bottom:0;z-index:3;flex:0 0 auto;min-width:64px;background:var(--blk);box-shadow:-10px 0 14px -8px rgba(0,0,0,.55),0 -8px 14px -10px rgba(0,0,0,.55);border-left:1px solid color-mix(in srgb,var(--blk) 78%,white)}
+nav.side{overflow-y:auto}
+nav.side .nvCfg{margin-top:6px;position:sticky;bottom:0;z-index:3;background:var(--blk);box-shadow:0 -10px 16px -10px rgba(0,0,0,.6)}
+.tabs{scrollbar-width:thin}
 .nvP{position:fixed;z-index:70;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:14px;width:min(300px,92vw);left:50%;top:50%;transform:translate(-50%,-50%)}
 .nvP b{display:block;margin-bottom:8px}.nvP .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .nvP button{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 6px;min-height:44px;font-weight:700;cursor:pointer}
@@ -29,7 +34,7 @@ nav.side .nvCfg{margin-top:6px}
 @media(min-width:901px){
  body.nv-r .app{grid-template-columns:minmax(0,1fr) 240px} body.nv-r nav.side{order:2}
  body.nv-b .app,body.nv-h .app{grid-template-columns:minmax(0,1fr)} body.nv-b nav.side,body.nv-h nav.side{display:none}
- body.nv-b .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px;z-index:9;overflow-x:auto;justify-content:center}
+ body.nv-b .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px;z-index:9;overflow-x:auto;justify-content:safe center}
  body.nv-b .tabs a{flex:0 0 84px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white));text-decoration:none;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
  body.nv-b .tabs a svg{width:21px;height:21px} body.nv-b .tabs a.on{color:var(--tx-onacc,#fff);background:var(--blu)}
  body.nv-h.nv-b .tabs{transform:translateY(110%)}
@@ -78,8 +83,8 @@ nav.side .nvCfg{margin-top:6px}
         if (n.querySelector('.nvCfg')) return;
         const a = document.createElement('a'); a.href = '#'; a.className = 'nvCfg'; a.setAttribute('role', 'button');
         a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/></svg>Barra';
-        a.title = 'Posizione della barra'; a.onclick = e => { e.preventDefault(); openCfg(); };
-        const who = n.querySelector('.who'); who ? n.insertBefore(a, who) : n.appendChild(a);
+        a.title = 'Modifica la barra: posizione e stile del menu'; a.setAttribute('aria-label', a.title); a.onclick = e => { e.preventDefault(); openCfg(); };
+        n.appendChild(a); // sempre in fondo: con position:sticky resta ancorato e visibile anche con la barra piena
       };
       add(); new MutationObserver(add).observe(n, { childList: true });
     });
@@ -91,7 +96,7 @@ nav.side .nvCfg{margin-top:6px}
     const d = document.createElement('div'); d.className = 'nvP'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Barra di navigazione');
     const p = pos();
     d.innerHTML = `<b>Dove vuoi la barra?</b><div class="g">${[['l', '◧ Sinistra'], ['b', '⬓ In basso'], ['r', '◨ Destra']].map(([k, t]) => `<button type="button" data-p="${k}" class="${k === p ? 'on' : ''}">${t}</button>`).join('')}</div>
-      <p>Per nasconderla trascinala verso il bordo. Per riaprirla tocca o trascina la linguetta che resta sul bordo.</p>
+      <p>Per nasconderla trascinala verso il bordo. Per riaprirla tocca o trascina la linguetta che resta sul bordo. Il pulsante "Barra" resta sempre visibile in fondo alla barra, anche con "mostra tutto".</p>
       <button type="button" class="w" data-h>Nascondi ora</button>`;
     const close = () => { bk.remove(); d.remove(); };
     bk.onclick = close;

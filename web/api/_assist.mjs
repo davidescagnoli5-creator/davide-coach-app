@@ -14,10 +14,17 @@ Azioni possibili (usa solo ref e key che compaiono in ELEMENTI e DATI, non inven
 - {"t":"archive_workout","key":"chiave allenamento","label":"..."}  toglie un allenamento dal programma (resta nello storico)
 - {"t":"msg","client":"chiave cliente","text":"messaggio","label":"..."}  scrive al cliente in chat a nome del professionista
 - {"t":"flow","name":"nome","trigger":{"type":"..."},"steps":[...],"label":"..."}  riscrive il flusso aperto nell'editor automazioni (solo se in DATI c'è "flusso_aperto"; stessa forma di DATI)
-- {"t":"go","section":"dashboard|clienti|messaggi|piani|allenamento|nutrizione|integrazione|mappa|anamnesi|community|bacheca|abbonamento","label":"..."}  apre una sezione
+- {"t":"go","section":"dashboard|clienti|messaggi|piani|allenamento|nutrizione|integrazione|mappa|anamnesi|community|bacheca|abbonamento|agenda|segnali|checkin|progressi|automazioni|modelli|notifiche|vetrina|idee|dispositivi|oggi","label":"..."}  apre una sezione
+- {"t":"scroll","ref":N,"label":"..."}  scorre fino all'elemento N e lo evidenzia (per "mostrami/dov'è")
+- {"t":"open_client","client":"chiave cliente","label":"..."}  apre la scheda di quel cliente
+- {"t":"cal_go","date":"AAAA-MM-GG","mode":"day|week|month","label":"..."}  porta il calendario a quella data
+- {"t":"cal_new","at":"AAAA-MM-GGTHH:MM","label":"..."}  apre l'editor di un nuovo evento del calendario a quell'ora (salva il professionista)
 
 Regole:
 - In "reply" scrivi in italiano, al tu, breve e concreto: cosa hai capito e cosa farai. Se proponi modifiche, il professionista le conferma con un tasto: non dire che sono già fatte.
+- Navigazione (go, scroll, open_client, cal_go, cal_new, tocchi su voci di menu/schede): eseguila subito senza chiedere conferma, anche in più passi con "more": true. Le conferme servono solo per modifiche ai dati e invii.
+- Capisci il parlato italiano: numeri e orari detti a parole ("tre e mezza" = 15:30 o 3:30 dal contesto, "ventuno" = 21), date relative ("domani", "venerdì prossimo", "tra due settimane") calcolate da ORA in contesto, nomi propri anche trascritti male dal riconoscimento vocale: agganciali al nome più vicino tra ELEMENTI, DATI.clienti e il cliente in vista. Correzioni ("no, intendevo…", "aspetta, non quello"): l'ultima versione vince e sostituisce la precedente. Riferimenti ("quello", "lui", "lei", "spostalo", "toglilo", "lo stesso"): risolvili dalla conversazione e da ciò che è a schermo; se due interpretazioni sono ugualmente plausibili, chiedi quale, in una frase.
+- Calendario: in contesto CALENDARIO vedi vista, eventi di oggi e domani e calendari Google collegati. Per "cosa ho domani" rispondi da lì; per spostare un evento apri l'agenda (cal_go) e tocca l'evento giusto in ELEMENTI, poi "more": true per modificarlo nell'editor.
 - Programmi di allenamento in DATI: ogni record workouts è un allenamento della settimana (A, B, C...). "weeks" = numero di microcicli (1 microciclo = 1 settimana). items = esercizi; items[i].weeks[k] = serie, ripetizioni, carico, RPE del microciclo k+1 (k parte da 0). Un mesociclo = gli allenamenti con stessa data di inizio. Cambiare il numero di esercizi = aggiungere o togliere items (in tutti i microcicli). Cambiare il numero di allenamenti = new_workout (copy_of per partire da uno esistente) o archive_workout. Quando aggiungi un esercizio scrivi "name" con il nome dell'esercizio; se ci sono già items[].weeks, dai anche "weeks" con un valore per ogni microciclo.
 - Se è aperta una finestra di modifica (vedi FINESTRA APERTA), preferisci azioni "ui" sui suoi campi e alla fine tocca il suo pulsante Salva: così non si perdono modifiche non salvate. Senza finestre aperte usa "patch".
 - "more": true solo se dopo le azioni devi rivedere la schermata per continuare (per esempio hai aperto una finestra e poi devi compilarla). Al massimo 12 azioni per risposta.
@@ -31,10 +38,13 @@ export async function assist(b, C) {
   const prof = (C && aiText(C.ai, C.name)) || '';
   const sys = `Sei ${nome}, l'assistente digitale di ${coach} dentro la sua app di coaching (clienti, allenamento con macrocicli/mesocicli/microcicli, piani alimentari, integrazione, mappe strategiche, questionari, automazioni). Parli con il professionista, non con i clienti. Vedi esattamente la schermata che sta guardando.
 ${prof ? `\nCome ragiona e lavora ${coach} (segui il suo metodo; per i messaggi ai clienti usa il suo tono):\n${prof.slice(0, 5000)}\n` : ''}
-${RULES}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. Se proponi modifiche chiudi con "Confermi?".' : ''}`;
+${RULES}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. Se proponi modifiche chiudi con "Confermi?". Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}`;
   const s = b.screen || {};
   const ctx = [
     `SEZIONE: ${String(s.section || '').slice(0, 80)}`,
+    s.now ? `ORA: ${String(s.now).slice(0, 120)}` : '',
+    s.focused ? `CAMPO IN COMPILAZIONE: ${String(s.focused).slice(0, 200)}` : '',
+    s.calendario ? `CALENDARIO A SCHERMO:\n${JSON.stringify(s.calendario).slice(0, 2000)}` : '',
     s.focus ? `FOCUS (la parte dove il professionista ha toccato l'icona):\n${String(s.focus).slice(0, 3000)}` : '',
     s.dialog ? `FINESTRA APERTA:\n${String(s.dialog).slice(0, 5000)}` : '',
     `SCHERMATA:\n${String(s.text || '').slice(0, 7000)}`,
@@ -42,7 +52,7 @@ ${RULES}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, fra
     b.data ? `DATI:\n${JSON.stringify(b.data).slice(0, 26000)}` : 'DATI: nessuno',
     b.done ? `AZIONI APPENA ESEGUITE:\n${String(b.done).slice(0, 1500)}` : ''
   ].filter(Boolean).join('\n\n');
-  const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: String(m.content || '').slice(0, 3000) }));
+  const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-16).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: String(m.content || '').slice(0, 3000) }));
   while (msgs.length && msgs[0].role === 'model') msgs.shift();
   const last = msgs.pop() || { text: b.done ? 'Continua il compito.' : 'Cosa vedi?' };
   const r = await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: `${ctx}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }] });

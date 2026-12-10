@@ -232,7 +232,11 @@
     const els = [...(d ? controls(d, refs, 110) : []), ...(v ? controls(v, refs, d ? 50 : 140) : [])];
     let focus = '';
     if (scope && scope.isConnected) { focus = clean(scope.innerText); if (scope.tagName === 'DETAILS' && !scope.open) focus = clean(scope.textContent); }
-    return { refs, d, screen: { section: sectionName(), focus: focus.slice(0, 3000), dialog: d ? clean(d.innerText).slice(0, 5000) : '', text: v ? clean(v.innerText).slice(0, 7000) : '', els } };
+    const ae = document.activeElement; // campo in cui il coach sta scrivendo ora
+    const focused = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && visible(ae) ? labelOf(ae) + ' = "' + String(ae.value || '').slice(0, 80) + '"' : '';
+    let calendario = null; try { if (window.CALVIEW && CALVIEW.summary && document.querySelector('.cvW')) calendario = CALVIEW.summary(); } catch (e) {}
+    const now = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (Europe/Rome)';
+    return { refs, d, screen: { section: sectionName(), now, hash: location.hash || '', focused, calendario, focus: focus.slice(0, 3000), dialog: d ? clean(d.innerText).slice(0, 5000) : '', text: v ? clean(v.innerText).slice(0, 7000) : '', els } };
   }
 
   /* ---------------- dati modificabili (Supabase, con i permessi del coach) ---------------- */
@@ -292,8 +296,11 @@
   /* ---------------- richiesta all'AI (in parallelo, anche a pannello chiuso) ---------------- */
   async function call(t, body) {
     const { sb } = dc(); const { data } = await sb.auth.getSession();
-    const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, ...body }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
+    const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), 45000); // mai bloccato in "Penso…"
+    try {
+      const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, ...body }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
+    } catch (e) { if (e.name === 'AbortError') throw new Error('ci sta mettendo troppo: riprova'); throw e; } finally { clearTimeout(wd); }
   }
   function push(t, m) { t.msgs.push(m); save(); if (t.id === cur && open) paintMsgs(); }
   function setBusy(t, n, step) { t.busy = n; t.step = step || ''; paintFab(); if (open) { paintTabs(); paintHead(); if (t.id === cur) paintMsgs(); } }
@@ -311,19 +318,23 @@
       const snap = snapshot(); t.refs = snap.refs;
       const data = await gather(snap, t);
       const screen = t.psd(snap.screen);
-      const messages = t.msgs.filter(m => !m.card && m.r !== 's').slice(-12).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: t.ps(m.x) }));
+      const messages = t.msgs.filter(m => !m.card && m.r !== 's').slice(-16).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: t.ps(m.x) }));
       setBusy(t, 1, 'Sto pensando…');
-      const j = await call(t, { screen, data, messages, voice, done: done ? t.ps(done) : undefined });
+      const fillT = voice && V.on ? setTimeout(() => { if (t.busy && !V.speaking) { V.filler = true; V.speaking = true; V.spoken = 'Un attimo, sto guardando.'; const fid = ++V.sayId; vState('s', who().nome + ' parla', 'Un attimo, sto guardando…'); speak('Un attimo, sto guardando.', () => { if (fid === V.sayId) { V.speaking = false; bargeOff(); if (V.on && !t.busy) listen(); } }); bargeOn(); } }, 2600) : null;
+      let j; try { j = await call(t, { screen, data, messages, voice, done: done ? t.ps(done) : undefined }); } finally { clearTimeout(fillT); }
       const reply = t.unps(j.reply || '');
       const acts = (j.actions || []).map(a => t.unpsd(a));
       setBusy(t, 0);
       if (reply) push(t, { r: 'a', x: reply });
+      let spoken = reply;
       if (acts.length) {
         const need = acts.some(a => needsOk(t, a));
         if (need) { const c = { card: true, acts, more: j.more, step, voice, st: 'wait' }; c.desc = acts.map(a => describe(t, a)); t.msgs.push(c); save(); if (t.id === cur && open) paintMsgs(); notify(t, reply || 'Ho preparato delle modifiche da confermare'); if (V.on && t.id === cur) V.pending = c; }
-        else { const res = await execAll(t, acts); if (j.more && step < 5 && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply); }
+        else { const res = await execAll(t, acts); if (j.more && step < 5 && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
+          // conferma vocale di dove siamo arrivati, verificata sulla schermata vera dopo le azioni
+          if (voice && res.ok && acts.some(a => ['go', 'open_client', 'cal_go', 'cal_new', 'scroll'].includes(a.t) || (a.t === 'ui' && a.do === 'click'))) { const here = sectionName(); const head = here.split('›')[0].trim().toLowerCase(); if (here && !reply.toLowerCase().includes(head)) spoken = (reply ? reply + ' ' : '') + 'Ora sei in ' + here + '.'; } }
       } else notify(t, reply || '');
-      if (V.on && t.id === cur && reply) sayThenListen(reply); else if (V.on && t.id === cur) listen();
+      if (V.on && t.id === cur && spoken) sayThenListen(spoken); else if (V.on && t.id === cur) listen();
     } catch (e) {
       setBusy(t, 0); push(t, { r: 's', x: 'Non riuscito: ' + (e.message || e) });
       if (V.on && t.id === cur) sayThenListen('Non ci sono riuscito, riprova.');
@@ -332,9 +343,14 @@
   function notify(t, txt) { if (!open || t.id !== cur) { t.unread = true; paintFab(); if (open) paintTabs(); if (txt) toast(who().nome + ': ' + txt.replace(/\s+/g, ' ').slice(0, 110)); } }
 
   /* ---------------- conferma e applicazione ---------------- */
+  const HARD = /salv|elimin|cancell|rimuov|togli|archiv|invi|pubblic|assegn|paga|esci|logout|svuota|applic|conferm|sostitu|importa|ripristin|disattiv|attiv|crea|aggiungi|nuov/i;
+  const NAVL = /apri|vai|vedi|mostra|scheda|dettagli|torna|indietro|precedente|successivo|oggi|giorno|settimana|mese|menu|sezione|elenco|lista/i;
   function needsOk(t, a) {
-    if (a.t === 'go') return false;
-    if (a.t === 'ui' && a.do === 'click') { const el = t.refs && t.refs.get(+a.ref); if (!el) return true; const l = labelOf(el) + ' ' + (el.type || ''); return SENS.test(l) || el.type === 'submit' || /^(checkbox|radio)$/.test(el.type); }
+    if (a.t === 'go' || a.t === 'scroll' || a.t === 'open_client' || a.t === 'cal_go' || a.t === 'cal_new') return false; // navigazione pura: subito, senza conferme
+    if (a.t === 'ui' && a.do === 'click') { const el = t.refs && t.refs.get(+a.ref); if (!el) return true; const l = labelOf(el) + ' ' + (el.type || '');
+      if (HARD.test(l) || el.type === 'submit' || /^(checkbox|radio)$/.test(el.type)) return true;
+      if (el.tagName === 'A' || NAVL.test(l) || el.closest('[data-nav],[data-mode],[data-t],[data-k],[data-ev],[data-day],[data-col]')) return false;
+      return SENS.test(l); }
     return true;
   }
   const show = v => { const s = typeof v === 'string' ? v : v && typeof v === 'object' && v.name ? v.name : JSON.stringify(v); return s == null ? '–' : s.length > 60 ? s.slice(0, 57) + '…' : s; };
@@ -349,6 +365,10 @@
     if (a.t === 'msg') return `${L || 'Messaggio in chat'} <span class="d">a ${esc(nameOfKey(t, a.client))}: «${esc(String(a.text || '').slice(0, 160))}»</span>`;
     if (a.t === 'flow') return `${L || 'Riscrivo il flusso aperto'} <span class="d">${(a.steps || []).length} passi: poi premi Salva nell'editor</span>`;
     if (a.t === 'go') return `${L || 'Apro'} <span class="d">${esc(SECT[a.section] || a.section)}</span>`;
+    if (a.t === 'scroll') { const el = t.refs && t.refs.get(+a.ref); return `${L || 'Ti mostro'} <span class="d">«${esc(el ? labelOf(el) : 'elemento')}»</span>`; }
+    if (a.t === 'open_client') return `${L || 'Apro la scheda di'} <span class="d">${esc(nameOfKey(t, a.client))}</span>`;
+    if (a.t === 'cal_go') return `${L || 'Calendario'} <span class="d">${esc(a.date || 'oggi')}${a.mode ? ' · ' + esc(a.mode) : ''}</span>`;
+    if (a.t === 'cal_new') return `${L || 'Nuovo evento'} <span class="d">apro l'editor${a.at ? ' per ' + esc(a.at) : ''}: salvi tu</span>`;
     return esc(a.label || a.t);
   }
   const nameOfKey = (t, k) => { const id = t.keys && t.keys.get(k); return ((C.cl || []).find(c => c.id === id) || {}).name || k; };
@@ -419,7 +439,21 @@
     const { sb, me } = dc(); const done = []; let db = false;
     try {
       for (const a of acts) {
-        if (a.t === 'go') { const k = String(a.section || '').replace(/^#/, ''); if (k) { location.hash = k; await sleep(700); } done.push('aperta ' + (SECT[k] || k)); continue; }
+        if (a.t === 'go') { const k = String(a.section || '').replace(/^#/, ''); if (k) { location.hash = k; await sleep(700);
+          const v = document.querySelector('.view.on'); if (!v || v.id !== 'v-' + k) { location.hash = k; await sleep(700); } } // verifica visiva: riprovo una volta se non siamo arrivati
+          done.push('aperta ' + (SECT[k] || k)); continue; }
+        if (a.t === 'scroll') { const el = t.refs && t.refs.get(+a.ref); if (!el || !el.isConnected) throw new Error('la schermata è cambiata: elemento non più visibile');
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' }); const old = el.style.outline; el.style.outline = '3px solid var(--blu,#1572e8)'; el.style.outlineOffset = '2px'; setTimeout(() => { el.style.outline = old; el.style.outlineOffset = ''; }, 1800);
+          done.push('mostrato «' + labelOf(el) + '»'); await sleep(400); continue; }
+        if (a.t === 'open_client') { const nm = nameOfKey(t, a.client); location.hash = 'clienti'; await sleep(900);
+          const v = document.querySelector('.view.on'); let hit = null;
+          if (v) { const cands = [...v.querySelectorAll('button,a,[role=button],[data-k],li,tr')].filter(x => visible(x) && x.innerText && x.innerText.toLowerCase().includes(nm.toLowerCase())); cands.sort((x, y) => x.innerText.length - y.innerText.length); hit = cands[0]; }
+          if (!hit) throw new Error('non trovo «' + nm + '» nell\'elenco clienti');
+          hit.scrollIntoView({ block: 'center' }); hit.click(); await sleep(700); done.push('scheda di ' + nm); continue; }
+        if (a.t === 'cal_go') { location.hash = 'agenda'; await sleep(800); if (!window.CALVIEW) throw new Error('calendario non disponibile');
+          const ttl = CALVIEW.goto(a.date, a.mode); await sleep(300); done.push('calendario: ' + ttl); continue; }
+        if (a.t === 'cal_new') { location.hash = 'agenda'; await sleep(800); if (!window.CALVIEW) throw new Error('calendario non disponibile');
+          CALVIEW.openNew(a.at); await sleep(300); done.push('editor nuovo evento aperto: controlla e salva'); continue; }
         if (a.t === 'ui') {
           const el = t.refs && t.refs.get(+a.ref); if (!el || !el.isConnected) throw new Error('la schermata è cambiata: «' + (a.label || 'elemento ' + a.ref) + '» non c\'è più');
           el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -504,7 +538,10 @@
   const natVoice = () => !!(NA().voice && window.ReactNativeWebView);
   const natStt = () => !!(NA().stt && window.ReactNativeWebView);
   const natPost = m => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
-  const V = { on: false, rec: null, speaking: false, pending: null, stream: null, mode: '', q: [], sayId: 0, barge: null, spoken: '' };
+  const V = { on: false, rec: null, speaking: false, pending: null, stream: null, mode: '', q: [], sayId: 0, barge: null, spoken: '', cont: '', contT: null, filler: false };
+  const INCOMP = /(^|\s)(e|ma|perché|perche|che|di|a|da|con|per|il|lo|la|i|gli|le|un|una|uno|poi|allora|quindi|cioè|cioe|anche|o|oppure|se|quando|mentre|nel|nella|sul|sulla|del|della|al|alla|in|su|tra|fra|dopo|prima|senza|verso)\s*$/i;
+  const incomplete = s => { const x = String(s || '').trim(); return x.length > 2 && (INCOMP.test(x) || /[,;:]$/.test(x)); };
+  const CORR = /^(no|aspetta|ferma|scusa|anzi)[, ]+(intendevo|volevo dire|dicevo|non)/i;
   const vEl = () => pn.querySelector('.asV');
   const vState = (k, txt, live) => { const e = vEl(); e.classList.remove('l', 's', 't'); if (k) e.classList.add(k); e.querySelector('.stt').textContent = txt || ''; if (live != null) e.querySelector('.lv').textContent = live; fab.classList.toggle('vox', V.on); fab.classList.toggle('voxS', V.on && k === 's'); if (V.mode === 'nat' && V.on) natPost({ t: 'vx-status', text: txt || '' }); };
   const live = x => { vEl().querySelector('.lv').textContent = x; };
@@ -528,15 +565,22 @@
   }
   function stopRec() { const r = V.rec; V.rec = null; if (!r) return; try { r.onend = null; r.onstop = null; } catch (e) {} try { r.abort ? r.abort() : r.stop(); } catch (e) {} if (r._kill) r._kill(); }
   const YES = /^(sì|si|conferma|confermo|vai|ok|okay|procedi|applica|certo|fallo|esatto)(?=$|[\s,.!;:])/i, NO = /^(no|annulla|lascia|aspetta|non farlo)(?=$|[\s,.!;:])/i;
-  const HUSH = /^(stop|basta|zitto|zitta|fermati|silenzio|ok basta)(?=$|[\s,.!;:])/i;
-  function heard(txt) {
+  const HUSH = /^(stop|basta|zitto|zitta|fermati|silenzio|ok basta|aspetta|un attimo|pausa|ferma)(?=$|[\s,.!;:])/i;
+  function heard(txt, force) {
     txt = String(txt || '').trim(); if (!V.on) return; if (!txt) return listen();
-    if (HUSH.test(txt) && txt.split(/\s+/).length <= 3) { hush(); vState('l', 'Ti ascolto', ''); return listen(); }
+    if (HUSH.test(txt) && txt.split(/\s+/).length <= 3 && !CORR.test(txt)) { hush(); V.cont = ''; vState('l', 'Ti ascolto', ''); return listen(); }
+    if (V.cont) { txt = V.cont + ' ' + txt; V.cont = ''; clearTimeout(V.contT); } // frase continuata dopo una pausa: la ricucio
     const t = task();
+    if (CORR.test(txt) && t && t.busy) { V.q = ['Correzione alla richiesta precedente: ' + txt]; vState('t', 'Penso…', 'Correggo: ' + txt); return listen(); }
     if (t && t.busy) { V.q.push(txt); vState('t', 'Penso…', 'Me lo segno: ' + txt); return listen(); } // continua ad ascoltare mentre lavora
     const pend = V.pending || (t && [...t.msgs].reverse().find(m => m.card && m.st === 'wait'));
     if (pend && YES.test(txt)) { vState('t', 'Applico…', txt); return decide(t, pend, true); }
-    if (pend && NO.test(txt)) { vState('t', '', txt); return decide(t, pend, false); }
+    if (pend && NO.test(txt) && !CORR.test(txt)) { vState('t', '', txt); return decide(t, pend, false); }
+    if (!force && !pend && incomplete(txt)) { // frase che sembra incompleta: aspetto la continuazione senza tagliarla
+      V.cont = txt; vState('l', 'Ti ascolto… continua pure', txt);
+      clearTimeout(V.contT); V.contT = setTimeout(() => { if (V.cont) { const c = V.cont; V.cont = ''; heard(c, true); } }, 7000);
+      return listen();
+    }
     vState('t', 'Penso…', txt); ask(txt, { voice: true });
     listen();
   }
@@ -552,23 +596,36 @@
     vadListen();
   }
   function srListen() {
-    const r = new SR(); V.rec = r; r.lang = 'it-IT'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-    let fin = '', it = '', started = false;
+    // continuo con endpointing nostro: una pausa breve non taglia la frase; se sembra incompleta aspetto di più
+    const r = new SR(); V.rec = r; r.lang = 'it-IT'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
+    let fin = '', it = '', started = false, done = false, idle = null; const t0 = Date.now();
+    const full = () => (fin + ' ' + it).trim().replace(/\s+/g, ' ');
+    const finish = () => { if (done) return; done = true; clearTimeout(idle); if (V.rec === r) V.rec = null; try { r.onend = null; r.stop(); } catch (e) {} if (!V.on) return; const x = full(); if (x) heard(x); else setTimeout(listen, 120); };
+    const arm = () => { clearTimeout(idle); const x = full(); idle = setTimeout(finish, incomplete(x) ? 1800 : 950); };
     r.onstart = () => { started = true; };
-    r.onresult = e => { it = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else it += e.results[i][0].transcript; } if (!V.speaking) live((fin + ' ' + it).trim()); };
-    r.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { V.rec = null; if (canRec) { V.noSR = true; V.mode = 'vad'; return vadListen(); } return vState('', 'Microfono non consentito', 'Consenti il microfono per usare la chat vocale.'); }
-      V.rec = null; V.noSR = true; V.mode = canRec ? 'vad' : ''; if (canRec) vadListen(); };
-    r.onend = () => { if (V.rec !== r) return; V.rec = null; if (!V.on) return; const x = (fin || it).trim(); if (x) heard(x); else setTimeout(listen, 120); };
-    setTimeout(() => { if (!started && V.rec === r) { V.rec = null; V.noSR = true; V.mode = 'vad'; try { r.abort(); } catch (e) {} if (canRec) vadListen(); } }, 2500); // riconoscimento che non parte: registrazione
-    try { r.start(); } catch (e) { V.rec = null; V.noSR = true; V.mode = 'vad'; if (canRec) vadListen(); }
+    r.onresult = e => { it = ''; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += ' ' + e.results[i][0].transcript; else it += e.results[i][0].transcript; } if (!V.speaking) live(full()); arm(); if (Date.now() - t0 > 60000) finish(); };
+    r.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { done = true; V.rec = null; if (canRec) { V.noSR = true; V.mode = 'vad'; return vadListen(); } return vState('', 'Microfono non consentito', 'Consenti il microfono per usare la chat vocale.'); }
+      if (full()) return finish(); done = true; V.rec = null; V.noSR = true; V.mode = canRec ? 'vad' : ''; if (canRec) vadListen(); };
+    r.onend = () => { if (done || V.rec !== r) return; finish(); };
+    setTimeout(() => { if (!started && V.rec === r) { done = true; V.rec = null; V.noSR = true; V.mode = 'vad'; try { r.abort(); } catch (e) {} if (canRec) vadListen(); } }, 2500); // riconoscimento che non parte: registrazione
+    try { r.start(); } catch (e) { done = true; V.rec = null; V.noSR = true; V.mode = 'vad'; if (canRec) vadListen(); }
   }
   // app Android build 14: riconoscimento vocale del telefono attraverso il ponte della dettatura
   function sttListen() { V.rec = { stt: true, acc: '', part: '', abort: () => natPost({ t: 'stt-abort' }) }; natPost({ t: 'stt-start', lang: 'it-IT' }); }
   const prevStt = window.__nativeStt;
   window.__nativeStt = m => {
+    // barge-in anche in modo stt: mentre parlo ascolto lo stesso; appena parli tu mi fermo e tengo le tue parole
+    if (V.on && V.mode === 'stt' && V.speaking && V.barge && V.barge.stt) {
+      if (m.ev === 'result') { const x = String(m.text || '').trim(); if (!x) return;
+        if (HUSH.test(x) && words(x).length <= 3) { hush(); bargeOff(); vState('l', 'Ti ascolto', ''); return listen(); }
+        if (!isEcho(x) && (words(x).length >= 2 || (words(x)[0] || '').length >= 3)) { hush(); V.barge = null; V.rec = { stt: true, acc: m.final ? ' ' + x : '', part: m.final ? '' : x, abort: () => natPost({ t: 'stt-abort' }) }; vState('l', 'Ti ascolto', x); clearTimeout(V.sttIdle); V.sttIdle = setTimeout(() => { const r2 = V.rec; if (r2 && r2.stt) { V.rec = null; natPost({ t: 'stt-stop' }); const y = (r2.acc + ' ' + r2.part).trim(); if (y) heard(y); else listen(); } }, 1600); }
+        return; }
+      if (m.ev === 'end') { try { natPost({ t: 'stt-start', lang: 'it-IT' }); } catch (e) {} }
+      return;
+    }
     const r = V.rec; if (!(V.on && V.mode === 'stt' && r && r.stt)) return prevStt && prevStt(m);
     const endTurn = () => { clearTimeout(V.sttIdle); V.rec = null; natPost({ t: 'stt-stop' }); const x = (r.acc + ' ' + r.part).trim(); if (x) heard(x); else setTimeout(listen, 150); };
-    if (m.ev === 'result') { if (m.final) { r.acc += ' ' + m.text; r.part = ''; } else r.part = m.text; live((r.acc + ' ' + r.part).trim()); clearTimeout(V.sttIdle); V.sttIdle = setTimeout(endTurn, m.final ? 700 : 1600); }
+    if (m.ev === 'result') { if (m.final) { r.acc += ' ' + m.text; r.part = ''; } else r.part = m.text; live((r.acc + ' ' + r.part).trim()); clearTimeout(V.sttIdle); const x = (r.acc + ' ' + r.part).trim(); V.sttIdle = setTimeout(endTurn, incomplete(x) ? 1900 : m.final ? 900 : 1700); }
     else if (m.ev === 'end') { if (V.rec === r) endTurn(); }
     else if (m.ev === 'error') { if (V.rec !== r) return; if (/no-speech|speech-timeout|aborted/.test(m.error || '')) return endTurn(); V.rec = null; vState('', 'Microfono non disponibile', m.message || m.error); }
   };
@@ -581,46 +638,52 @@
     src.connect(sp); sp.connect(g); g.connect(ac.destination);
     return () => { try { sp.onaudioprocess = null; src.disconnect(); sp.disconnect(); } catch (e) {} ac.close().catch(() => {}); };
   }
-  async function vadListen() {
+  async function vadListen(pre) { // pre: registrazione già partita durante l'interruzione (pre-roll: non perdi le prime parole)
     try {
-      const mr = new MediaRecorder(V.stream || (V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })));
-      const ch = []; V.rec = mr; let spoke = false, quiet = 0, el = 0, base = 0.012, done = false;
+      const mr = (pre && pre.mr) || new MediaRecorder(V.stream || (V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })));
+      const ch = (pre && pre.ch) || []; V.rec = mr; let spoke = !!(pre && ch.length), quiet = 0, el = 0, speechMs = spoke ? 400 : 0, base = 0.012, done = false;
       const fin = () => { if (done) return; done = true; try { mr.stop(); } catch (e) {} };
       const kill = await meter((rms, ms) => { el += ms; if (el < 400) { base = Math.max(base, rms * 1.8); return; }
-        if (rms > Math.max(0.02, base)) { spoke = true; quiet = 0; live('…'); } else quiet += ms;
-        if ((spoke && quiet > 1100) || el > (window.__asVadMax || 30000) || !V.on || V.speaking) fin(); });
+        if (rms > Math.max(0.02, base)) { spoke = true; speechMs += ms; quiet = 0; live('…'); } else quiet += ms;
+        const need = speechMs > 3500 ? 950 : 1450; // frasi lunghe: chiudo prima; frasi brevi: aspetto che tu finisca
+        if ((spoke && quiet > need) || el > (window.__asVadMax || 60000) || !V.on || V.speaking) fin(); });
       mr._kill = kill;
       mr.ondataavailable = e => e.data.size && ch.push(e.data);
       mr.onstop = async () => { kill(); if (V.rec === mr) V.rec = null; if (!V.on) return; if (!spoke) return setTimeout(listen, 60);
         const t = task(); if (!(t && t.busy)) vState('t', 'Trascrivo…');
         try { heard(await transcribe(new Blob(ch, { type: mr.mimeType || 'audio/webm' }))); } catch (e) { vState('', 'Non ho capito', String(e.message || e)); setTimeout(listen, 1200); } };
-      mr.start(250);
-    } catch (e) { V.rec = null; vState('', 'Microfono non disponibile', String(e.message || e)); }
+      if (!pre) mr.start(250);
+    } catch (e) { V.rec = null; vState('', 'Microfono non disponibile', String(e.message || e)); setTimeout(() => { if (V.on && !V.speaking) listen(); }, 2500); }
   }
   /* --- interruzione mentre l'assistente parla (browser) --- */
   const words = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 1);
-  function isEcho(txt) { const w = words(txt); if (!w.length) return true; const said = new Set(words(V.spoken)); const hit = w.filter(x => said.has(x)).length; return hit / w.length >= 0.6; }
-  function bargeOff() { const b = V.barge; V.barge = null; if (!b) return; try { b.r && (b.r.onend = null, b.r.onresult = null, b.r.abort()); } catch (e) {} b.kill && b.kill(); clearTimeout(b.idle); }
+  function isEcho(txt) { const w = words(txt); if (!w.length) return true; const said = new Set(words(V.spoken)); const hit = w.filter(x => said.has(x)).length; return hit / w.length >= 0.6 || (w.length <= 2 && hit === w.length); }
+  function bargeOff() { const b = V.barge; V.barge = null; if (!b) return; try { b.r && (b.r.onend = null, b.r.onresult = null, b.r.abort()); } catch (e) {} if (b.stt) natPost({ t: 'stt-abort' }); if (b.mr) { try { b.mr.onstop = null; b.mr.stop(); } catch (e) {} } b.kill && b.kill(); clearTimeout(b.idle); }
   async function bargeOn() {
-    bargeOff(); if (!V.on || V.mode === 'nat' || V.mode === 'stt') return;
+    bargeOff(); if (!V.on || V.mode === 'nat') return; // nat: il servizio Android interrompe da solo (vedi __nativeVoice)
+    if (V.mode === 'stt') { V.barge = { stt: true, id: V.sayId }; natPost({ t: 'stt-start', lang: 'it-IT' }); return; }
     const b = V.barge = { id: V.sayId };
     if (V.mode === 'sr' && SR && !V.noSR) { // ascolto parallelo: scarto quello che coincide con le parole dell'assistente (eco)
       const r = b.r = new SR(); r.lang = 'it-IT'; r.interimResults = true; r.continuous = true;
       let got = '';
       r.onresult = e => { if (V.barge !== b) return; let all = ''; for (let i = 0; i < e.results.length; i++) { const x = e.results[i][0].transcript; if (!isEcho(x)) all += ' ' + x; } all = all.trim();
         if (!all) return; if (HUSH.test(all) && words(all).length <= 3) { if (V.speaking) hush(); got = ''; bargeOff(); vState('l', 'Ti ascolto', ''); return listen(); }
-        if (V.speaking && words(all).length >= 2) { hush(); vState('l', 'Ti ascolto', all); } if (!V.speaking) { got = all; live(all); clearTimeout(b.idle); b.idle = setTimeout(() => { if (V.barge === b) { bargeOff(); heard(got); } }, 1000); } };
+        const w = words(all);
+        if (V.speaking && w.length && (w.length >= 2 || w[0].length >= 3)) { hush(); vState('l', 'Ti ascolto', all); } // anche una sola parola vera mi ferma
+        if (!V.speaking) { got = all; live(all); clearTimeout(b.idle); b.idle = setTimeout(() => { if (V.barge === b) { bargeOff(); heard(got); } }, incomplete(got) ? 1800 : 1000); } };
       r.onend = () => { if (V.barge !== b) return; if (V.speaking) { try { r.start(); } catch (e) {} return; } V.barge = null; clearTimeout(b.idle); if (got) heard(got); else listen(); };
       try { r.start(); } catch (e) { V.barge = null; }
       return;
     }
     if (!canRec) return;
-    try { // senza riconoscimento: volume del microfono (con cancellazione dell'eco) sopra la voce dell'assistente
+    try { // senza riconoscimento: registro già mentre parlo (pre-roll) e misuro il volume sopra la mia voce
+      const mr = new MediaRecorder(V.stream || (V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })));
+      const ch = []; b.mr = mr; b.ch = ch; mr.ondataavailable = e => e.data.size && ch.push(e.data); mr.start(250);
       let el = 0, floor = 0, hot = 0;
-      b.kill = await meter((rms, ms) => { if (V.barge !== b || !V.speaking) return; el += ms; if (el < 700) { floor = Math.max(floor, rms); return; }
-        const thr = Math.max(0.045, floor * 2.4); if (rms > thr) hot += ms; else { hot = Math.max(0, hot - ms); floor = Math.max(floor * 0.995, rms * 0.9); }
-        if (hot >= 220) { bargeOff(); hush(); vState('l', 'Ti ascolto', ''); listen(); } });
-      if (V.barge !== b) b.kill();
+      b.kill = await meter((rms, ms) => { if (V.barge !== b || !V.speaking) return; el += ms; if (el < 500) { floor = Math.max(floor, rms); return; }
+        const thr = Math.max(0.035, floor * 2.0); if (rms > thr) hot += ms; else { hot = Math.max(0, hot - ms); floor = Math.max(floor * 0.995, rms * 0.9); }
+        if (hot >= 160) { const pre = { mr, ch }; b.mr = null; b.kill && b.kill(); V.barge = null; hush(); vState('l', 'Ti ascolto', ''); vadListen(pre); } }); // continuo la stessa registrazione: le prime parole non si perdono
+      if (V.barge !== b) { b.kill && b.kill(); try { mr.stop(); } catch (e) {} }
     } catch (e) {}
   }
   function hush() {
@@ -652,8 +715,10 @@
     if (!m) return;
     if (!V.on || V.mode !== 'nat') { if (m.ev === 'final' || m.ev === 'started') natPost({ t: 'vx-stop' }); return; } // servizio rimasto acceso dopo un ricaricamento
     if (m.ev === 'started' || m.ev === 'ready') { if (!V.speaking && !(task() || {}).busy) vState('l', 'Ti ascolto', null); }
-    else if (m.ev === 'partial') { if (!V.speaking) live(m.text || ''); }
-    else if (m.ev === 'final') heard(m.text);
+    else if (m.ev === 'partial') { const x = String(m.text || '').trim();
+      if (V.speaking) { if (x && !isEcho(x) && (HUSH.test(x) || words(x).length >= 2 || (words(x)[0] || '').length >= 3)) { hush(); vState('l', 'Ti ascolto', x); } } // parli sopra di me: mi fermo subito, anche dal testo parziale
+      else live(x); }
+    else if (m.ev === 'final') { if (V.speaking) hush(); heard(m.text); }
     else if (m.ev === 'bargein') { V.speaking = false; V.sayId++; vState('l', 'Ti ascolto', ''); flushQ(); }
     else if (m.ev === 'spoken') { if (!V.speaking) return; V.speaking = false; listen(); }
     else if (m.ev === 'error') { vState('', 'Microfono', m.message || 'non disponibile'); toast(who().nome + ': ' + (m.message || 'microfono non disponibile')); }

@@ -217,10 +217,10 @@ object VoiceEngine {
           val n = rec.read(buf, 0, buf.size); if (n <= 0) continue
           var s = 0.0; for (k in 0 until n) { val v = buf[k].toDouble(); s += v * v }
           val rms = sqrt(s / n)
-          if (SystemClock.elapsedRealtime() - t0 < 700) { floor = max(floor, rms); continue } // eco residua della sua voce
-          val thr = max(1500.0, floor * 2.4)
+          if (SystemClock.elapsedRealtime() - t0 < 500) { floor = max(floor, rms); continue } // eco residua della sua voce
+          val thr = max(1200.0, floor * 2.0)
           if (rms > thr) hot++ else { hot = max(0, hot - 1); floor = max(floor * 0.998, rms * 0.9) }
-          if (hot >= 10) { h.post { if (speaking && active) { try { tts?.stop() } catch (_: Exception) {}; doneSpeaking(true) } }; break }
+          if (hot >= 8) { h.post { if (speaking && active) { try { tts?.stop() } catch (_: Exception) {}; doneSpeaking(true) } }; break } // ~160 ms sopra soglia: si ferma appena parli
         }
       } catch (_: Exception) {
       } finally {

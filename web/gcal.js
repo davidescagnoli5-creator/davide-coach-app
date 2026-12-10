@@ -28,7 +28,8 @@
   async function status(force) { if (ST && !force) return ST; try { ST = await fn('status'); } catch (e) { ST = { unreachable: true, msg: e.message }; } return ST; }
   async function loadBusy(force) {
     if (!force && Date.now() - busyAt < 60e3) return busy; const { sb, me } = dc();
-    const r = await sb.from('gcal_busy').select('gid,starts_at,ends_at,summary,all_day').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('starts_at').limit(500);
+    let r = await sb.from('gcal_busy').select('gid,calendar_id,starts_at,ends_at,summary,all_day,color,color_id,location').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('starts_at').limit(800);
+    if (r.error) r = await sb.from('gcal_busy').select('gid,starts_at,ends_at,summary,all_day').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('starts_at').limit(500); // prima di gcal2.sql
     busy = r.error ? [] : (r.data || []); busyAt = Date.now(); return busy;
   }
   function boxHtml(s) {
@@ -41,16 +42,16 @@
         <div class="hd"><button class="btn" data-gc="setup">Salva e attiva</button></div></div></details>`;
     }
     if (!s.connected) return `<div class="hd"><b><span class="dot"></span>Google Calendar non collegato</b><button class="btn" data-gc="connect">Collega Google Calendar</button></div>
-      <small>Gli appuntamenti dell'app finiscono nel tuo calendario Google e gli impegni di Google compaiono qui come "occupato", così i clienti non prenotano in quegli orari. Funziona nei due sensi.</small>`;
+      <small>Collegalo per avere il tuo Google Calendar dentro l'app: tutti i calendari con i loro colori, modificabili da qui (crea, sposta, cancella) con sincronizzazione nei due sensi. Gli appuntamenti dell'app finiscono nel calendario Google e i clienti non prenotano quando sei occupato.</small>`;
     return `<div class="hd"><b><span class="dot ${s.error ? 'err' : 'on'}"></span>Google Calendar collegato${s.email ? ' · ' + esc(s.email) : ''}</b><button class="chip" data-gc="sync">Sincronizza ora</button><button class="chip" data-gc="off">Scollega</button></div>
-      <small>${s.live ? 'Aggiornamenti in tempo reale attivi.' : 'Aggiornamento ogni 10 minuti.'} Ultima sincronizzazione: ${s.last_sync ? fmtDT(s.last_sync) : 'in corso'}.</small>${s.error ? `<small style="color:var(--tx-err,#c62828)">${esc(s.error)}</small>` : ''}`;
+      <small>Il calendario qui sotto è il tuo Google Calendar: tocchi un evento per modificarlo, trascini per spostarlo, tocchi un orario vuoto per crearne uno. ${s.live ? 'Aggiornamenti in tempo reale attivi.' : 'Aggiornamento ogni 10 minuti.'} Ultima sincronizzazione: ${s.last_sync ? fmtDT(s.last_sync) : 'in corso'}.</small>${s.error ? `<small style="color:var(--tx-err,#c62828)">${esc(s.error)}</small>` : ''}`;
   }
   function paintBusy(host) {
     host.querySelectorAll('.gcB').forEach(x => x.remove());
     host.querySelectorAll('.cpDay[data-day]').forEach(d => {
       const day = d.dataset.day; const L = busy.filter(b => iso(new Date(b.starts_at)) === day || (b.all_day && b.starts_at.slice(0, 10) <= day && b.ends_at.slice(0, 10) > day)); if (!L.length) return;
       const free = d.querySelector(':scope > p.note'); if (free && /Libero/.test(free.textContent)) free.remove();
-      d.insertAdjacentHTML('beforeend', L.map(b => `<div class="gcB"><span class="t">${b.all_day ? 'Tutto il giorno' : fmtT(b.starts_at) + '–' + fmtT(b.ends_at)}</span><div><b>${esc(b.summary)}</b><br><small>${String(b.gid).startsWith('dev:') ? 'Dal tuo calendario' : 'Da Google Calendar'} · occupato</small></div></div>`).join(''));
+      d.insertAdjacentHTML('beforeend', L.map(b => `<div class="gcB" ${b.color ? `style="border-left:6px solid ${esc(b.color)}"` : ''}><span class="t">${b.all_day ? 'Tutto il giorno' : fmtT(b.starts_at) + '–' + fmtT(b.ends_at)}</span><div><b>${esc(b.summary)}</b><br><small>${String(b.gid).startsWith('dev:') ? 'Dal tuo calendario' : 'Da Google Calendar'} · occupato${b.location ? ' · ' + esc(b.location) : ''}</small></div></div>`).join(''));
     });
   }
   async function decorate(force) {
@@ -59,10 +60,11 @@
     drawing = true;
     try {
       const s = await status(force); let b = host.querySelector('#gcBox');
-      const nat = window.NATIVE && NATIVE.has('cal'), quiet = !s || s.unreachable || !s.configured || (nat && !s.connected); // senza configurazione o nell'app: riquadro in fondo o nascosto
+      const nat = window.NATIVE && NATIVE.has('cal'), natEdit = window.NATIVE && NATIVE.has && NATIVE.has('calEdit');
+      const quiet = !s || s.unreachable || !s.configured; // il riquadro resta visibile: senza collegamento il calendario non è modificabile da web/tablet
       if (!b) { b = document.createElement('div'); b.id = 'gcBox'; } const anchor = host.querySelector('.cpRow');
       if (quiet) host.appendChild(b); else if (b.previousElementSibling !== anchor) (anchor || host.firstChild).after(b);
-      const h = boxHtml(s); b.innerHTML = h; b.hidden = !h || !!(nat && s && !s.connected); host.classList.toggle('gcOn', !!(s && s.connected));
+      const h = boxHtml(s); b.innerHTML = h; b.hidden = !h || !!(nat && natEdit && s && !s.connected && !s.configured); host.classList.toggle('gcOn', !!(s && s.connected));
       await loadBusy(force); paintBusy(host);
     } finally { drawing = false; }
   }
@@ -76,6 +78,23 @@
       ST = null; busyAt = 0; await decorate(true);
     } catch (er) { toast('Non riuscito: ' + (er.message || er)); x.disabled = false; }
   });
+  /* ---------- API per il calendario completo (calview.js): Google dentro l'app, nei due sensi ---------- */
+  let CALC = null, CALat = 0, EVC = null, EVat = 0;
+  const changed = () => { busyAt = 0; EVC = null; dispatchEvent(new Event('dc-gcal')); dispatchEvent(new Event('dc-busy')); };
+  window.GCAL = {
+    status: async force => { const s = await status(force); return s; },
+    connected: async () => { const s = await status(); return !!(s && s.connected && s.configured); },
+    connect: async () => { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); location.href = r.url; },
+    calendars: async force => { if (!force && CALC && Date.now() - CALat < 300e3) return CALC; const r = await fn('calendars'); CALC = r; CALat = Date.now(); return r; },
+    events: async (from, to, force) => { const k = from + '|' + to; if (!force && EVC && EVC.k === k && Date.now() - EVat < 30e3) return EVC; const r = await fn('events', { timeMin: from, timeMax: to }); EVC = { k, events: r.events || [], calendars: r.calendars || [] }; EVat = Date.now(); if (r.calendars) { CALC = { calendars: r.calendars, colors: (CALC || {}).colors || { calendar: {}, event: {} } }; CALat = Date.now(); } return EVC; },
+    create: async (calendarId, event) => { const r = await fn('event_create', { calendarId, event }); changed(); return r.event; },
+    patch: async (calendarId, eventId, event, opts) => { const r = await fn('event_patch', Object.assign({ calendarId, eventId, event }, opts || {})); changed(); return r.event; },
+    remove: async (calendarId, eventId, opts) => { const r = await fn('event_delete', Object.assign({ calendarId, eventId }, opts || {})); changed(); return r; },
+    move: async (calendarId, eventId, destinationId) => { const r = await fn('event_move', { calendarId, eventId, destinationId }); changed(); return r.event; },
+    sync: async () => { const r = await fn('sync'); ST = null; changed(); return r; }
+  };
+  addEventListener('dc-gcal', () => { if (location.hash === '#agenda') decorate(true); });
+
   // l'agenda viene ridisegnata da coachpro.js: rimetto il riquadro e gli impegni ogni volta
   const mo = new MutationObserver(() => { if (location.hash === '#agenda') decorate(false); });
   const attach = () => { const h = $('cp-agenda'); if (h && !h._gc) { h._gc = 1; mo.observe(h, { childList: true }); decorate(false); } };

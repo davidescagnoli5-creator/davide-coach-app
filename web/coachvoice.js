@@ -83,6 +83,7 @@
   let rec = null, sr = null;
 
   async function startRecord() {
+    if (tts) speechSynthesis.cancel(); // parli tu: la lettura si ferma subito
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { status('Microfono non disponibile: controlla i permessi.'); return; }
     const mt = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     const mr = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined);
