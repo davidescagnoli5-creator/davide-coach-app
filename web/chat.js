@@ -132,7 +132,7 @@ async function boot() {
   if (window.SWR) window.SWR.set('prof:' + who, p);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
-  if (prof.role === 'client' && !prof.pro_id && coachCode()) { try { await sb.rpc('join_coach', { code_in: coachCode() }); const r = await sb.from('profiles').select('*').eq('id', me.id).single(); prof = r.data; } catch (e) {} }
+  // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
   if (prof.role === 'client' && peers[0]) { cur = peers[0].id; await loadMsgs(); }
@@ -150,7 +150,7 @@ function authView() {
     <label>Email<input id="chE" type="email" required autocomplete="email"></label>
     <label>${mode === 'first' ? 'Scegli la password (almeno 8 caratteri)' : 'Password'}<input id="chP" type="password" required minlength="${mode === 'first' ? 8 : 6}" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}"></label>
     ${mode === 'first' ? '<label>Ripeti la password<input id="chP2" type="password" required minlength="8" autocomplete="new-password"></label>' : ''}
-    ${mode === 'up' && upRole === 'client' ? `<label>Codice del tuo coach<input id="chC" value="${esc(cc)}" placeholder="es. 4F9A2C" style="text-transform:uppercase"></label>` : ''}
+    ${mode === 'up' && upRole === 'client' ? `<label>Codice del tuo coach (se ce l'hai)<input id="chC" value="${esc(cc)}" placeholder="es. 4F9A2C" style="text-transform:uppercase"></label><p class="note" style="margin:4px 0 0">Senza codice entri in modalità autonoma: usi l'app da solo, con prova gratuita dei piani clienti. Potrai collegarti a un coach quando vuoi.</p>` : ''}
     <div class="ch-err" id="chErr" role="alert"></div>
     <button class="btn" style="width:100%" id="chGo">${mode === 'up' ? 'Crea account' : mode === 'first' ? 'Attiva e entra' : 'Entra'}</button>
     <p class="note" style="margin:8px 0 0;font-size:12.5px">${mode === 'in' ? '' : 'Serve avere almeno 18 anni. Al primo accesso ti chiediamo i consensi. '}<a href="/privacy.html" target="_blank" rel="noopener">Informativa privacy e termini</a></p>
@@ -291,7 +291,7 @@ function render(soft) {
   const link = prof.code ? `${location.origin}/?coach=${prof.code}` : '';
   let body;
   if (prof.role === 'client' && !prof.pro_id) {
-    body = `<div class="c ch-auth"><h2>Collegati al tuo coach</h2><p class="note">Inserisci il codice che ti ha dato il tuo coach.</p>
+    body = `<div class="c ch-auth"><h2>Collegati al tuo coach</h2><p class="note">Inserisci il codice che ti ha dato il tuo coach. Oppure continua in <a href="#abbonamento">modalità autonoma</a>: schede tue, diario e progressi senza coach.</p>
       <form class="ch-f" id="chJ"><label>Codice<input id="chJC" value="${esc(coachCode())}" required style="text-transform:uppercase"></label><div class="ch-err" id="chJE"></div><button class="btn">Collega</button></form></div>`;
   } else {
     const solo = prof.role === 'client';

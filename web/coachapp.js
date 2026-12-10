@@ -208,7 +208,7 @@
   }
   function invite() {
     const { prof } = dc(); if (!prof || !prof.code) return '';
-    return `Invia ai clienti il tuo link: <code>${esc(location.origin + '/?coach=' + prof.code)}</code> <button type="button" class="chip" data-a="copy">Copia link</button>`;
+    return `Invia ai clienti il tuo link: <code>${esc(location.origin + '/?coach=' + prof.code)}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button>`;
   }
 
   /* ---------------- Clienti ---------------- */
@@ -368,6 +368,7 @@
     else if (a === 'foods') window.FOODS && window.FOODS.open();
     else if (a === 'fb') window.DCPUSH && window.DCPUSH.firebase();
     else if (a === 'copy') { const { prof } = dc(); try { await navigator.clipboard.writeText(location.origin + '/?coach=' + prof.code); toast('Link copiato'); } catch (er) { toast('Copia non riuscita'); } }
+    else if (a === 'regen') { if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Il vecchio link smette di funzionare: tocca di nuovo'; return; } const r = await dc().sb.rpc('regen_my_code'); if (r.error) return toast(r.error.message); dc().prof.code = r.data; toast('Nuovo codice: ' + r.data); drawSub(); }
     else if (a === 'offer') { editOffer = x === 'new' ? 'new' : +x; drawSub().then(() => { const f = $('caOF'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
     else if (a === 'ocancel') { editOffer = null; drawSub(); }
     else if (a === 'osave' || a === 'odel') {

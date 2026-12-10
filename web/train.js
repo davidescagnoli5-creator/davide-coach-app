@@ -500,7 +500,18 @@ const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(1
 
 /* ===================== CLIENTE ===================== */
 async function loadClient() {
-  if (!prof.pro_id) { WK = []; EX = []; LOGS = []; return; }
+  if (!prof.pro_id) { // cliente autonomo: schede sue (pro_id = se stesso) ed esercizi suoi
+    [WK, EX, LOGS] = await Promise.all([
+      q(sb.from('workouts').select('*').eq('client_id', me.id).eq('archived', false).order('pos').order('created_at')),
+      allRows(() => sb.from('exercises').select('*').eq('pro_id', me.id).order('name').order('id')),
+      q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
+    ]);
+    NOTES = [];
+    const ids = new Set(); WK.forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
+    const missing = [...ids].filter(id => !EX.some(e => +e.id === id));
+    if (missing.length) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', missing)));
+    return;
+  }
   [WK, EX, LOGS] = await Promise.all([
     q(sb.from('workouts').select('*').eq('client_id', me.id).eq('archived', false).order('pos').order('created_at')),
     Promise.resolve([]),
@@ -539,10 +550,65 @@ function suggest(w, item) { // progressione doppia: tutte le serie al massimo de
   if (sets.length >= item.sets && sets.every(s => (+s.reps || 0) >= top) && item.step) return { load: Math.round((lastLoad + +item.step) * 10) / 10, why: `Ultima volta ${lastLoad} kg con tutte le serie a ${top}: si sale a ${Math.round((lastLoad + +item.step) * 10) / 10} kg.` };
   return { load: lastLoad || item.load, why: lastLoad ? `Ultima volta ${lastLoad} kg: resta su questo carico finché chiudi tutte le serie a ${top} ripetizioni.` : '' };
 }
+function soloEditor(w0) {
+  const names = [...new Set([...EX.map(e => e.name), ...(typeof BASE !== 'undefined' ? BASE.map(b => b[0]) : [])])].sort((a, b) => a.localeCompare(b));
+  let rows = w0 ? (w0.items || []).map(i => ({ name: (exById(i.ex) || {}).name || '', sets: i.sets || 3, reps: i.reps || '8-10', rest: i.rest || 90 })) : [{ name: '', sets: 3, reps: '8-10', rest: 90 }];
+  const o = overlay(`<h2>${w0 ? 'Modifica scheda' : 'Nuova scheda'}</h2><p class="note">Scegli gli esercizi dalla libreria (o scrivi un nome nuovo: lo aggiungo ai tuoi esercizi), serie, ripetizioni e recupero.</p>
+    <label>Nome scheda<input id="swN" maxlength="80" value="${esc(w0 ? w0.name : '')}" placeholder="es. Full body A"></label>
+    <datalist id="swEx">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div id="swRows"></div>
+    <div class="tr-row"><button type="button" class="chip" id="swAdd">+ Esercizio</button></div>
+    <p class="note" id="swErr" role="alert"></p>
+    <div class="tr-row"><button type="button" class="btn" id="swSave">Salva scheda</button><button type="button" class="chip" id="swX">Annulla</button></div>`);
+  const draw = () => { o.querySelector('#swRows').innerHTML = rows.map((r, i) => `<div class="tr-it2"><label style="grid-column:span 3">Esercizio<input list="swEx" data-r="${i}" data-f="name" value="${esc(r.name)}" placeholder="Nome esercizio"></label><label>Serie<input data-r="${i}" data-f="sets" value="${esc(r.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-r="${i}" data-f="reps" value="${esc(r.reps)}"></label><label>Recupero s<input data-r="${i}" data-f="rest" value="${esc(r.rest)}" inputmode="numeric"></label><button type="button" class="chip" data-rm="${i}">Togli</button></div>`).join(''); };
+  draw();
+  o.addEventListener('input', e => { const i = e.target.closest('[data-r]'); if (i) rows[+i.dataset.r][i.dataset.f] = i.value; });
+  o.onclick = async e => {
+    if (e.target.id === 'swX') return o.remove();
+    if (e.target.id === 'swAdd') { rows.push({ name: '', sets: 3, reps: '8-10', rest: 90 }); return draw(); }
+    const rm = e.target.closest('[data-rm]'); if (rm) { rows.splice(+rm.dataset.rm, 1); if (!rows.length) rows.push({ name: '', sets: 3, reps: '8-10', rest: 90 }); return draw(); }
+    if (e.target.id !== 'swSave') return;
+    const err = o.querySelector('#swErr'); const name = o.querySelector('#swN').value.trim();
+    const clean = rows.map(r => ({ name: String(r.name || '').trim(), sets: Math.max(1, Math.min(20, +r.sets || 3)), reps: String(r.reps || '8-10').trim() || '8-10', rest: Math.max(0, Math.min(600, +r.rest || 90)) })).filter(r => r.name);
+    if (!name) { err.textContent = 'Dai un nome alla scheda.'; return; }
+    if (!clean.length) { err.textContent = 'Aggiungi almeno un esercizio.'; return; }
+    e.target.disabled = true;
+    try {
+      const items = [];
+      for (const r of clean) {
+        let ex = EX.find(x => x.name.toLowerCase() === r.name.toLowerCase() && x.pro_id === me.id) || EX.find(x => x.name.toLowerCase() === r.name.toLowerCase());
+        if (!ex || ex.pro_id !== me.id) { const d = await q(sb.from('exercises').insert({ pro_id: me.id, name: r.name, muscle: (ex && ex.muscle) || '', equipment: (ex && ex.equipment) || '' }).select().single()); EX.push(d); ex = d; }
+        items.push({ ex: ex.id, sets: r.sets, reps: r.reps, rest: r.rest });
+      }
+      if (w0) await q(sb.from('workouts').update({ name, items, updated_at: new Date().toISOString() }).eq('id', w0.id).eq('pro_id', me.id));
+      else await q(sb.from('workouts').insert({ pro_id: me.id, client_id: me.id, name, items }));
+      o.remove(); await loadClient(); toast('Scheda salvata'); drawClient();
+    } catch (x) { e.target.disabled = false; err.textContent = 'Non salvata: ' + (x.message || x); }
+  };
+}
 function drawClient() {
   if (openW) return drawSession();
   if (!drawClient._r) { drawClient._r = 1; try { const so = JSON.parse(sessionStorage.getItem('trOpen') || 'null'); const w = so && WK.find(x => x.id === so.w); if (w) { openW = w; exK = Number.isInteger(so.k) ? so.k : null; drawSession(); setTimeout(() => scrollTo(0, so.y || 0), 80); return; } } catch (e) {} }
-  if (!prof.pro_id) { box.innerHTML = '<h1>Allenamento</h1><p class="sub">Collegati al tuo coach dalla sezione Messaggi per ricevere le schede.</p>'; return; }
+  const solo = !prof.pro_id;
+  if (solo) {
+    trBadge();
+    const own = WK.filter(w => w.pro_id === me.id), past = WK.filter(w => w.pro_id !== me.id);
+    box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub">Modalità autonoma: crei tu le tue schede dalla libreria esercizi e registri serie e carichi. I tuoi dati restano tuoi.</p>
+    <div class="tr-row"><button type="button" class="btn" data-solo-create data-sw="new">+ Crea la tua scheda</button></div>
+    <h2 style="font-size:18px;margin-top:18px">Le tue schede</h2>
+    ${own.length ? `<div class="tr-list">${own.map(w => `<div class="tr-it"><button type="button" class="grow" data-w="${w.id}" style="all:unset;cursor:pointer;flex:1"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi</small></button><button type="button" class="chip" data-solo-create data-sw="dup:${w.id}">Duplica</button><button type="button" class="chip" data-solo-create data-sw="del:${w.id}">Elimina</button></div>`).join('')}</div>` : '<p class="note">Nessuna scheda tua per ora: creane una dalla libreria.</p>'}
+    ${past.length ? `<h2 style="font-size:18px;margin-top:18px">Schede del percorso precedente</h2><div class="tr-list">${past.map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · puoi ancora eseguirla</small></span></button>`).join('')}</div>` : ''}
+    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico</h2><div class="tr-list">${LOGS.slice(0, 15).map(l => `<div class="tr-it" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(l.name)}</b><small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie</small></span></div>`).join('')}</div>` : ''}`;
+    box.onclick = async e => {
+      const sw = e.target.closest('[data-sw]');
+      if (sw) { const [a, id] = sw.dataset.sw.split(':');
+        if (a === 'new') return soloEditor(null);
+        if (a === 'dup') { const w = WK.find(x => x.id === +id); if (!w) return; const r = await sb.from('workouts').insert({ pro_id: me.id, client_id: me.id, name: w.name + ' (copia)', note: w.note || '', items: w.items || [] }); if (r.error) return toast('Non duplicata: ' + r.error.message); await loadClient(); toast('Scheda duplicata'); return drawClient(); }
+        if (a === 'del') { if (sw.dataset.sure !== '1') { sw.dataset.sure = '1'; sw.textContent = 'Tocca di nuovo per eliminare'; return; } const r = await sb.from('workouts').delete().eq('id', +id).eq('pro_id', me.id); if (r.error) return toast('Non eliminata: ' + r.error.message); await loadClient(); toast('Scheda eliminata'); return drawClient(); }
+        return; }
+      const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
+    return;
+  }
   trBadge();
   const RN = {}; NOTES.filter(x => x.sender && x.sender !== me.id && !x.read_at).forEach(x => { (RN[x.exercise_id] = RN[x.exercise_id] || []).push(x); });
   const wInfo = w => PROG.planInfo(w.start_date, w.weeks || 1);
@@ -621,9 +687,9 @@ function drawSession() {
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
         // chiusura immediata: l'allenamento compare subito, il salvataggio va in sottofondo; se fallisce la bozza torna com'era
-        const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }, wid = w.id, draft = localStorage.getItem(draftKey(wid));
+        const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note: S.note }, wid = w.id, draft = localStorage.getItem(draftKey(wid));
         const tmp = { ...row, id: 'tmp' + Date.now(), done_at: new Date().toISOString() };
-        LOGS.unshift(tmp); localStorage.removeItem(draftKey(wid)); openW = null; exK = null; sessionStorage.removeItem('trOpen'); toast('Allenamento completato: il coach lo vede adesso'); drawClient();
+        LOGS.unshift(tmp); localStorage.removeItem(draftKey(wid)); openW = null; exK = null; sessionStorage.removeItem('trOpen'); toast(prof.pro_id ? 'Allenamento completato: il coach lo vede adesso' : 'Allenamento completato'); drawClient();
         q(sb.from('workout_logs').insert(row).select().single()).then(d => { const k = LOGS.indexOf(tmp); if (k >= 0) LOGS[k] = d; drawClient(); if (window.SHARE) window.SHARE.offer(d, LOGS); })
           .catch(x => { const k = LOGS.indexOf(tmp); if (k >= 0) LOGS.splice(k, 1); if (draft) localStorage.setItem(draftKey(wid), draft); drawClient(); toast('Allenamento non salvato (' + (x.message || x) + '): riapri la scheda, i dati sono ancora lì'); });
       } catch (x) { t.disabled = false; toast('Non salvato: ' + (x.message || x)); }
@@ -640,7 +706,7 @@ function drawSession() {
       const f = list[n], it = ph[n];
       try {
         it.path = await upFile(me.id, prof.pro_id, f); delete it.up;
-        const nr = await sb.from('exercise_notes').insert({ client_id: me.id, pro_id: prof.pro_id, exercise_id: s.ex, sender: me.id, body: `Esecuzione · ${w.name}${w.weeks > 1 ? ' sett. ' + (w._wk + 1) : ''}`, file_path: it.path, file_name: f.name, file_type: f.type, workout_id: w.id }).select('id').single();
+        const nr = !prof.pro_id ? { data: null } : await sb.from('exercise_notes').insert({ client_id: me.id, pro_id: prof.pro_id, exercise_id: s.ex, sender: me.id, body: `Esecuzione · ${w.name}${w.weeks > 1 ? ' sett. ' + (w._wk + 1) : ''}`, file_path: it.path, file_name: f.name, file_type: f.type, workout_id: w.id }).select('id').single();
         if (nr.data) { it.note = nr.data.id; NOTES.push({ id: nr.data.id, exercise_id: s.ex, sender: me.id }); }
       } catch (err) { s.files.splice(s.files.indexOf(it), 1); toast('Non caricato ' + f.name + ': ' + (err.message || err)); }
       saveS(); if (openW && openW.id === w.id) drawSession();

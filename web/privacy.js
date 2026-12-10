@@ -130,7 +130,7 @@
 
   // AI solo nei piani a pagamento (rpc ai_plan_ok): admin e suoi clienti, pro con abbonamento attivo e AI nel piano, loro clienti
   let PLAN_OK = null;
-  const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento (Pro, Studio, Team o modulo AI su Start).';
+  const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento: per i professionisti Pro, Studio, Team o modulo AI su Start; per i clienti autonomi nel piano Plus (prova gratuita 14 giorni).';
   async function planOk() {
     if (PLAN_OK !== null) return PLAN_OK;
     const { sb, me } = dc(); if (!sb || !me) return false;

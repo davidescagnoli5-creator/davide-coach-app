@@ -18,6 +18,7 @@
 
   document.head.insertAdjacentHTML('beforeend', `<style>
 body.noNut :is([data-a^="meal:"],[data-a^="supp:"],.c[data-sec="pa"],.c[data-sec="in"],.caSeg button[data-t="dia"],.caSeg button[data-t="meal"],.caSeg button[data-t="supp"],[data-mt="plan"],[data-mt="day"],[data-mt="supp"],[data-mt="advice"],a[href="#nutrizione"],a[href="#integrazione"],a[href="#piani"],a[href="#adattivi"],[data-mod="nutrition"]){display:none!important}
+body.soloRO [data-solo-create]{display:none!important}
 body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allenamento"],a[href="#esecuzioni"],[data-mod="training"]){display:none!important}
 .bzG{display:grid;gap:14px}.bzC{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--bg);display:grid;gap:10px}
 .bzC h2{font-size:18px;margin:0}.bzC h3{font-size:16px;margin:0}.bzC p{margin:0}
@@ -54,7 +55,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   async function loadPrices() {
     if (PRICES) return PRICES; const { sb } = dc();
     const r = await sb.from('price_list').select('k,v'); const m = {}; (r.data || []).forEach(x => m[x.k] = x.v);
-    PRICES = { tiers: m.tiers || [], extras: m.extras || {} }; return PRICES;
+    PRICES = { tiers: m.tiers || [], extras: m.extras || {}, client: m.client_plans || { trial_days: 14, plans: [] } }; return PRICES;
   }
   async function load(force) {
     const { sb, me } = dc(); if (!sb || !me) { P = null; return null; }
@@ -65,7 +66,11 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   const mods = () => (P && P.owner ? ['training', 'nutrition'] : (P && Array.isArray(P.modules) ? P.modules : ['training', 'nutrition']));
   const PLAN = window.PLAN = {
     has: m => mods().includes(m), get data() { return P; }, get owner() { return !!(P && P.owner); },
-    ai: () => { if (P && P.owner) return true; const S = (P && P.sub) || {}; return S.status === 'active' && (!S.current_end || new Date(S.current_end) > new Date()) && (['pro', 'studio', 'team'].includes(S.tier) || (S.addons || []).includes('ai')); },
+    get mode() { return P && P.mode ? P.mode : (dc().prof && dc().prof.pro_id ? 'coach' : 'solo'); },
+    get cplan() { return (P && P.cplan) || (PLAN.mode === 'coach' ? 'coach' : 'none'); },
+    get solo() { return !isPro() && PLAN.mode === 'solo'; },
+    get soloRO() { return PLAN.solo && ['grace', 'none'].includes(PLAN.cplan); },
+    ai: () => { if (P && P.owner) return true; if (!isPro()) return !!(P && P.cai); const S = (P && P.sub) || {}; return S.status === 'active' && (!S.current_end || new Date(S.current_end) > new Date()) && (['pro', 'studio', 'team'].includes(S.tier) || (S.addons || []).includes('ai')); },
     reload: async () => { await load(true); apply(); return P; }
   };
 
@@ -98,12 +103,15 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       nav.querySelectorAll('a[data-k="collaboratori"]').forEach(a => a.hidden = !(me && pro));
       nav.querySelectorAll('a[data-k="trova"]').forEach(a => a.hidden = !(me && !pro && prof && !prof.pro_id));
       nav.querySelectorAll('a[data-k="owner"]').forEach(a => a.hidden = !(me && P && P.owner));
+      nav.querySelectorAll('a[data-k="checkin"]').forEach(a => a.hidden = !!(me && !pro && PLAN.solo));
     });
   }
   function apply() {
     const b = document.body; if (!b) return;
     b.classList.toggle('noNut', !!dc().me && !PLAN.has('nutrition'));
     b.classList.toggle('noTrain', !!dc().me && !PLAN.has('training'));
+    b.classList.toggle('soloRO', !!dc().me && PLAN.soloRO);
+    soloBanner();
     addNav(); hideNav(); brandApply();
     if (window.COACHPRO && window.COACHPRO.nav && !window.COACHPRO.nav.bz) { const o = window.COACHPRO.nav; window.COACHPRO.nav = function () { hideNav(); return o.apply(this, arguments); }; window.COACHPRO.nav.bz = true; }
     if (window.COACHPRO && window.COACHPRO.nav) window.COACHPRO.nav();
@@ -128,6 +136,52 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (man) { if (!man.dataset.orig) man.dataset.orig = man.getAttribute('href'); man.setAttribute('href', B && P.code ? '/api/brand?f=manifest&c=' + encodeURIComponent(P.code) : man.dataset.orig); }
     if (ati) { if (!ati.dataset.orig) ati.dataset.orig = ati.getAttribute('href'); ati.setAttribute('href', B && B.logo && P.code ? '/api/brand?f=icon&c=' + encodeURIComponent(P.code) : ati.dataset.orig); }
     if (B && B.name) document.title = B.name;
+  }
+
+  /* ---------------- cliente autonomo: banner e collegamento coach ---------------- */
+  function soloBanner() {
+    let el = $('bzSoloBan'); const { me } = dc();
+    const show = me && PLAN.solo && P;
+    if (!show) { if (el) el.remove(); return; }
+    const S = P.csub || {}; const cp = PLAN.cplan;
+    const txt = cp === 'trial' || cp === 'plus' || cp === 'base'
+      ? (S.status === 'trial' ? `Modalità autonoma · prova ${cp === 'plus' ? 'Plus' : 'Base'} fino al ${fmtD(S.trial_end)}` : `Modalità autonoma · piano ${cp === 'plus' ? 'Plus' : 'Base'} attivo${S.current_end ? ' fino al ' + fmtD(S.current_end) : ''}`)
+      : cp === 'grace' ? `Modalità autonoma · periodo di grazia fino al ${fmtD(S.grace_until)}: i tuoi dati restano leggibili, attiva un piano o collegati a un coach per continuare a creare`
+      : S.status === 'pending' ? 'Modalità autonoma · richiesta di attivazione inviata: te la conferma Davide'
+      : 'Modalità autonoma · nessun piano attivo: i tuoi dati restano leggibili, attiva un piano o collegati a un coach per continuare a creare';
+    if (!el) { el = document.createElement('div'); el.id = 'bzSoloBan'; el.className = 'c ice'; el.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px'; const m = document.querySelector('main'); if (m) m.prepend(el); }
+    el.innerHTML = `<b>${esc(txt)}</b><span style="margin-left:auto"><a class="chip" href="#abbonamento">Piani e coach</a></span>`;
+  }
+  function bzConfirm(title, body, okLabel) {
+    return new Promise(res => {
+      const o = document.createElement('div'); o.className = 'bzSh';
+      o.innerHTML = `<div class="bx" role="alertdialog" aria-label="${esc(title)}"><h2 style="margin:0">${esc(title)}</h2><p class="note" style="margin:0">${esc(body)}</p>
+        <button class="btn" type="button" data-cf="ok">${esc(okLabel)}</button><button class="btn ghost" type="button" data-cf="no">Annulla</button></div>`;
+      document.body.appendChild(o);
+      o.onclick = e => { const b = e.target.closest('[data-cf]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.cf === 'ok'); };
+    });
+  }
+  async function askLinkCoach(code) {
+    const { sb } = dc(); const c = String(code || '').trim().toUpperCase(); if (!c) return false;
+    const r = await sb.rpc('coach_by_code', { code_in: c });
+    if (r.error || !r.data) { toast('Codice non valido'); return false; }
+    const cur = P && P.coach && P.coach.name;
+    const ok = await bzConfirm(`Collegarti a ${r.data.name || 'questo coach'}?`,
+      cur ? `Da ora il tuo coach sarà ${r.data.name || 'il nuovo coach'}. ${cur} non potrà più vedere i tuoi dati; i tuoi dati restano tuoi e non perdi nulla.` : `Da ora ${r.data.name || 'il coach'} potrà vedere i tuoi dati in app (piani, diario, progressi) per seguirti nel percorso. Puoi scollegarti quando vuoi.`,
+      'Collegami');
+    if (!ok) return false;
+    const r2 = await sb.rpc('link_coach', { code_in: c });
+    if (r2.error) { toast(errTxt(r2.error)); return false; }
+    try { localStorage.removeItem('coachCode'); } catch (e) {}
+    toast(`Collegato a ${r.data.name || 'il tuo coach'}`); setTimeout(() => location.reload(), 600); return true;
+  }
+  async function pendingCoachLink() {
+    let code = null; try { code = localStorage.getItem('coachCode'); } catch (e) {}
+    if (!code || !dc().me || isPro()) return;
+    const r = await dc().sb.rpc('coach_by_code', { code_in: code });
+    if (r.error || !r.data) { try { localStorage.removeItem('coachCode'); } catch (e) {} return; }
+    if (dc().prof && dc().prof.pro_id === r.data.id) { try { localStorage.removeItem('coachCode'); } catch (e) {} return; }
+    await askLinkCoach(code);
   }
 
   /* ---------------- invito collaboratore dal link ---------------- */
@@ -283,17 +337,114 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       <h2 style="margin-top:10px">Admin: listino</h2>
       <div style="overflow-x:auto"><table><tr><th>Fascia</th><th>Clienti</th><th>Un modulo €</th><th>Entrambi €</th><th>AI €</th><th>Collaboratori</th></tr>${PRICES.tiers.map((t, i) => `<tr><td>${esc(t.name)}</td>${['clients', 'one', 'both', 'ai', 'seats'].map(f => `<td><input type="number" step="0.1" min="0" data-tp="${i}:${f}" value="${t[f] == null ? '' : t[f]}"></td>`).join('')}</tr>`).join('')}</table></div>
       <div class="bzRow">${[['seat_owner', 'Posto pagato dallo studio €'], ['seat_self', 'Collaboratore che paga lui €'], ['brand', 'Logo €'], ['featured', 'In evidenza €'], ['launch', 'Pacchetto lancio €'], ['year_months', 'Mesi pagati con l\'annuale']].map(x => `<label>${x[1]}<input type="number" step="0.1" min="0" data-xp="${x[0]}" value="${X[x[0]] == null ? '' : X[x[0]]}"></label>`).join('')}</div>
+      <h2 style="margin-top:10px">Admin: listino clienti autonomi</h2>
+      <div style="overflow-x:auto"><table><tr><th>Piano cliente</th><th>Mensile €</th><th>Annuale €</th><th>AI</th></tr>${((PRICES.client || {}).plans || []).map((pl, i) => `<tr><td>${esc(pl.name)}</td><td><input type="number" step="0.01" min="0" data-cp="${i}:month" value="${pl.month == null ? '' : pl.month}"></td><td><input type="number" step="0.01" min="0" data-cp="${i}:year" value="${pl.year == null ? '' : pl.year}"></td><td>${pl.ai ? 'sì' : 'no'}</td></tr>`).join('')}</table></div>
+      <div class="bzRow"><label>Giorni di prova gratuita<input type="number" step="1" min="0" data-cp="trial" value="${(PRICES.client || {}).trial_days == null ? 14 : PRICES.client.trial_days}"></label></div>
       <div class="bzA"><button class="btn" data-ad="prices">Salva listino</button></div>`;
     box.onclick = async e => {
       const b = e.target.closest('[data-ad]'); if (!b) return; const [act, id] = b.dataset.ad.split(':');
       if (act === 'prices') {
         const tiers = PRICES.tiers.map(t => Object.assign({}, t)); box.querySelectorAll('[data-tp]').forEach(i => { const [n, f] = i.dataset.tp.split(':'); tiers[+n][f] = i.value === '' ? null : Number(i.value); });
         const extras = Object.assign({}, X); box.querySelectorAll('[data-xp]').forEach(i => extras[i.dataset.xp] = Number(i.value || 0));
-        const r1 = await sb.from('price_list').upsert([{ k: 'tiers', v: tiers, updated_at: new Date().toISOString() }, { k: 'extras', v: extras, updated_at: new Date().toISOString() }]);
+        const cplans = ((PRICES.client || {}).plans || []).map(pl => Object.assign({}, pl)); let ctrial = (PRICES.client || {}).trial_days;
+        box.querySelectorAll('[data-cp]').forEach(i => { const [n, f] = i.dataset.cp.split(':'); if (n === 'trial') ctrial = Number(i.value || 0); else if (cplans[+n]) cplans[+n][f] = i.value === '' ? null : Number(i.value); });
+        const r1 = await sb.from('price_list').upsert([{ k: 'tiers', v: tiers, updated_at: new Date().toISOString() }, { k: 'extras', v: extras, updated_at: new Date().toISOString() }, { k: 'client_plans', v: { trial_days: ctrial, plans: cplans }, updated_at: new Date().toISOString() }]);
         if (r1.error) return toast(errTxt(r1.error)); PRICES = null; toast('Listino salvato'); return adminBox(box);
       }
       const r2 = await sb.rpc('admin_set_pro', { p_pro: id, p_action: act, p_days: 30 }); if (r2.error) return toast(errTxt(r2.error)); toast('Fatto'); adminBox(box);
     };
+  }
+
+  /* ---------------- codice coach del professionista ---------------- */
+  async function codeBox(box) {
+    const { me, prof } = dc(); await load();
+    const code = (prof && prof.code) || (P && P.code) || '';
+    const link = code ? location.origin + '/?coach=' + code : '';
+    box.innerHTML = `<h2>Il tuo codice coach</h2>
+      <p class="note">I clienti si collegano a te con questo codice o con il link: in registrazione, oppure da Abbonamento se usano già l'app (anche cambiando coach). Da quel momento vedi i loro dati; se si scollegano, perdi l'accesso e i dati restano loro.</p>
+      <div class="bzRow"><label>Codice<input readonly value="${esc(code)}" style="font-weight:800;letter-spacing:2px"></label><label>Link di invito<input readonly value="${esc(link)}"></label></div>
+      <div class="bzA"><button class="btn" type="button" data-cd="copy">Copia link</button><button class="btn ghost" type="button" data-cd="copycode">Copia codice</button><button class="btn ghost" type="button" data-cd="regen">Rigenera codice</button></div>
+      <p class="note">Rigenerando, il vecchio codice e il vecchio link smettono di funzionare subito. I clienti già collegati restano collegati.</p>`;
+    box.onclick = async e => {
+      const b = e.target.closest('[data-cd]'); if (!b) return; const { sb } = dc();
+      if (b.dataset.cd === 'copy' || b.dataset.cd === 'copycode') { try { await navigator.clipboard.writeText(b.dataset.cd === 'copy' ? link : code); toast('Copiato'); } catch (er) { toast(b.dataset.cd === 'copy' ? link : code); } return; }
+      if (b.dataset.cd === 'regen') {
+        if (!await bzConfirm('Rigenerare il codice?', 'Il vecchio codice e il vecchio link smettono di funzionare subito. I clienti già collegati restano collegati.', 'Rigenera')) return;
+        const r = await sb.rpc('regen_my_code'); if (r.error) return toast(errTxt(r.error));
+        if (dc().prof) dc().prof.code = r.data; toast('Nuovo codice: ' + r.data); codeBox(box);
+      }
+    };
+  }
+
+  /* ---------------- Abbonamento cliente: modalità, piani autonomi, coach ---------------- */
+  let cPer = 'mese';
+  async function clientBox(box) {
+    const { sb } = dc(); await Promise.all([load(true), loadPrices()]);
+    if (!P || P.off) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo percorso</h2><p class="note">Le modalità cliente si attivano con il prossimo aggiornamento del database.</p>'; return; }
+    const CP = PRICES.client || { trial_days: 14, plans: [] }; const S = P.csub || {}; const cp = PLAN.cplan;
+    const coachCard = `<div class="bzC" style="margin:0"><h3>Con il tuo coach</h3>
+      <p class="note">Accesso incluso tramite il professionista, nessun costo aggiuntivo in app per te. Funzioni secondo i moduli del tuo coach${P.coach && P.coach.name ? ': ' + esc(P.coach.name) : ''}. Chat, check-in e piani seguiti dal coach.</p>
+      ${PLAN.mode === 'coach' ? '<span class="bzOk">Modalità attiva</span>' : ''}</div>`;
+    const planCard = pl => {
+      const pr = cPer === 'anno' ? pl.year : pl.month; const cur = cp === pl.id;
+      const st = cur ? (S.status === 'trial' ? `<span class="bzOk">Prova attiva fino al ${fmtD(S.trial_end)}</span>` : `<span class="bzOk">Attivo${S.current_end ? ' fino al ' + fmtD(S.current_end) : ''}</span>`)
+        : S.status === 'pending' && S.plan === pl.id ? '<span class="bzW">Richiesta inviata: te la conferma Davide</span>' : '';
+      return `<div class="bzC" style="margin:0"><h3>${esc(pl.name)}</h3><div class="bzTot" style="padding:8px 12px"><b>${eur(pr)}</b><span>${cPer === 'anno' ? "all'anno" : 'al mese'}</span></div>
+        <ul style="margin:0;padding-left:18px">${(pl.features || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul>${st}
+        ${cur ? '' : `<div class="bzA"><button class="btn" type="button" data-cl="plan:${pl.id}">${S.trial_used ? 'Richiedi attivazione' : 'Prova gratis ' + (CP.trial_days || 14) + ' giorni'}</button></div>`}</div>`;
+    };
+    if (PLAN.mode === 'coach') {
+      box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo percorso</h2>
+        <p>Il tuo coach: <b>${esc((P.coach && P.coach.name) || '–')}</b> · modalità <b>con coach</b></p>
+        ${coachCard}
+        <h3 style="font-size:15px;margin:6px 0 0">Cambia coach</h3>
+        <div class="bzRow"><label>Codice del nuovo coach<input id="bzCC" maxlength="12" style="text-transform:uppercase" placeholder="es. 4F9A2C"></label><button class="btn" type="button" data-cl="link">Collegami</button></div>
+        <h3 style="font-size:15px;margin:6px 0 0">Usa l'app in autonomia</h3>
+        <p class="note">Se non continui il percorso, puoi usare l'app da solo a costo ridotto (Autonomo Base ${eur(((CP.plans || [])[0] || {}).month)}/mese, Plus ${eur(((CP.plans || [])[1] || {}).month)}/mese, prova gratuita ${CP.trial_days || 14} giorni). Scollegandoti, il coach non vedrà più i tuoi dati; i tuoi dati restano tuoi e hai 30 giorni di grazia per decidere.</p>
+        <div class="bzA"><button class="btn ghost" type="button" data-cl="unlink">Scollegati e passa ad autonomo</button></div>
+        <div class="ch-err" id="bzCE" role="alert"></div>`;
+    } else {
+      const stTxt = cp === 'grace' ? `<span class="bzW">Periodo di grazia fino al ${fmtD(S.grace_until)}</span>: i tuoi dati restano leggibili; attiva un piano o collegati a un coach per continuare a creare.`
+        : cp === 'none' ? (S.status === 'pending' ? '<span class="bzW">Richiesta di attivazione inviata</span>: te la conferma Davide.' : 'Nessun piano attivo: i tuoi dati restano leggibili. Attiva un piano per continuare a creare schede e usare le funzioni.')
+        : S.status === 'trial' ? `Prova gratuita attiva fino al ${fmtD(S.trial_end)}.` : `Piano attivo${S.current_end ? ' fino al ' + fmtD(S.current_end) : ''}.`;
+      box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo percorso</h2>
+        <p>Modalità <b>autonoma</b> (senza coach). ${stTxt}</p>
+        <h3 style="font-size:15px;margin:6px 0 0">Piani per chi usa l'app da solo</h3>
+        <div class="bzTabs"><button type="button" data-cl="per:mese" class="${cPer === 'mese' ? 'on' : ''}">Mensile</button><button type="button" data-cl="per:anno" class="${cPer === 'anno' ? 'on' : ''}">Annuale</button></div>
+        <div class="bzT" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${(CP.plans || []).map(planCard).join('')}</div>
+        <p class="note">Prova gratuita di ${CP.trial_days || 14} giorni su entrambi. I pagamenti online non sono ancora attivi: dopo la prova l'attivazione te la conferma Davide. Senza piano attivo puoi comunque leggere tutti i tuoi dati storici.</p>
+        ${coachCard}
+        <h3 style="font-size:15px;margin:6px 0 0">Hai un coach?</h3>
+        <div class="bzRow"><label>Codice del tuo coach<input id="bzCC" maxlength="12" style="text-transform:uppercase" placeholder="es. 4F9A2C"></label><button class="btn" type="button" data-cl="link">Collegami</button></div>
+        <p class="note">Oppure cerca un professionista in <a href="#trova">Trova il tuo coach</a>. Collegandoti, il coach potrà vedere i tuoi dati in app per seguirti; puoi scollegarti quando vuoi.</p>
+        <div class="ch-err" id="bzCE" role="alert"></div>`;
+    }
+    box.onclick = async e => {
+      const b = e.target.closest('[data-cl]'); if (!b) return; const [a, v] = b.dataset.cl.split(':');
+      if (a === 'per') { cPer = v; return clientBox(box); }
+      if (a === 'link') { const ok = await askLinkCoach(($('bzCC') || {}).value); if (!ok && $('bzCE')) $('bzCE').textContent = ''; return; }
+      if (a === 'unlink') {
+        if (!await bzConfirm('Passare alla modalità autonoma?', `Il tuo coach ${(P.coach && P.coach.name) || ''} non potrà più vedere i tuoi dati da questo momento. I tuoi dati restano tuoi, non perdi nulla: hai 30 giorni di grazia per collegarti a un altro coach o attivare un piano autonomo.`, 'Scollegati')) return;
+        const r = await sb.rpc('unlink_coach'); if (r.error) return toast(errTxt(r.error));
+        toast('Modalità autonoma attiva'); setTimeout(() => location.reload(), 600); return;
+      }
+      if (a === 'plan') {
+        b.disabled = true; const r = await sb.rpc('set_client_plan', { p_plan: v, p_period: cPer });
+        if (r.error) { b.disabled = false; if ($('bzCE')) $('bzCE').textContent = errTxt(r.error); return; }
+        toast(r.data && r.data.plan && r.data.plan !== 'none' ? 'Prova gratuita attivata' : 'Richiesta inviata'); await PLAN.reload(); clientBox(box);
+      }
+    };
+  }
+  let clObs = null;
+  function hookClientSub() {
+    const host = $('caSub'); if (!host || clObs) return;
+    clObs = new MutationObserver(() => {
+      if (isPro() || !dc().me || host.querySelector('#bzClient')) return;
+      const h = host.querySelector('h1'); if (!h) return;
+      const card = document.createElement('div'); card.id = 'bzClient'; card.className = 'c bzC'; card.style.marginBottom = '16px';
+      card.innerHTML = '<p class="note">Carico il tuo percorso…</p>'; h.after(card); clientBox(card);
+    });
+    clObs.observe(host, { childList: true, subtree: true });
   }
 
   /* inserisce i riquadri dentro Abbonamento (disegnato da coachapp.js) al posto del vecchio "Il tuo piano" */
@@ -307,7 +458,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       card.id = 'bzPlan'; card.classList.add('bzC'); card.innerHTML = '<p class="note">Carico il piano…</p>';
       card.addEventListener('click', e => planClick(e, card)); planBox(card);
       const br = document.createElement('div'); br.className = 'c bzC'; br.style.marginBottom = '16px'; card.after(br); brandBox(br);
-      const ad = document.createElement('div'); ad.className = 'c bzC bzAd'; ad.style.marginBottom = '16px'; br.after(ad); adminBox(ad);
+      const cd = document.createElement('div'); cd.className = 'c bzC'; cd.style.marginBottom = '16px'; br.after(cd); codeBox(cd);
+      const ad = document.createElement('div'); ad.className = 'c bzC bzAd'; ad.style.marginBottom = '16px'; cd.after(ad); adminBox(ad);
     });
     subObs.observe(host, { childList: true, subtree: true });
   }
@@ -405,7 +557,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const kpi = (v, l, sub) => `<div class="bzKpi"><b>${v}</b><small>${l}${sub ? '<br>' + sub : ''}</small></div>`;
     const dPct = B.revenue_prev > 0 ? Math.round((B.revenue - B.revenue_prev) / B.revenue_prev * 100) : null;
     const bill = `<div class="bzRow" style="align-items:center"><div class="bzTabs">${[[30, 'Mese'], [90, 'Trimestre'], [365, 'Anno']].map(([d, l]) => `<button type="button" data-ow="days:${d}" class="${ownDays === d ? 'on' : ''}">${l}</button>`).join('')}</div><span style="flex:1"></span><small class="note">Aggiornato alle ${new Date(B.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · si aggiorna da solo ogni minuto</small><button type="button" class="chip" data-ow="refresh">Aggiorna ora</button></div>
-      <div class="bzKpis">${kpi(eur(B.mrr), 'MRR (ricavo mensile ricorrente)', B.active_subs + ' abbonamenti attivi')}${kpi(eur(B.revenue), 'Entrate nel periodo', dPct == null ? 'periodo precedente: ' + eur(B.revenue_prev) : (dPct >= 0 ? '+' : '') + dPct + '% vs periodo precedente')}${kpi(B.new_pros + B.new_clients, 'Nuovi iscritti nel periodo', B.new_pros + ' professionisti · ' + B.new_clients + ' clienti')}${kpi(B.churn, 'Disdette/scaduti nel periodo', B.expiring_7d + ' in scadenza entro 7 giorni')}${kpi(B.trial_subs, 'Prove gratuite in corso')}${kpi(eur(B.client_packages.monthly_equiv), 'Pacchetti coach→clienti (equivalente mensile)', B.client_packages.active + ' pacchetti attivi')}</div>
+      <div class="bzKpis">${kpi(eur(B.mrr), 'MRR (ricavo mensile ricorrente)', B.active_subs + ' abbonamenti attivi')}${kpi(eur(B.revenue), 'Entrate nel periodo', dPct == null ? 'periodo precedente: ' + eur(B.revenue_prev) : (dPct >= 0 ? '+' : '') + dPct + '% vs periodo precedente')}${kpi(B.new_pros + B.new_clients, 'Nuovi iscritti nel periodo', B.new_pros + ' professionisti · ' + B.new_clients + ' clienti')}${kpi(B.churn, 'Disdette/scaduti nel periodo', B.expiring_7d + ' in scadenza entro 7 giorni')}${kpi(B.trial_subs, 'Prove gratuite in corso')}${kpi(eur(B.client_packages.monthly_equiv), 'Pacchetti coach→clienti (equivalente mensile)', B.client_packages.active + ' pacchetti attivi')}${B.clients ? kpi(eur(B.mrr_clients || 0), 'MRR clienti autonomi', B.clients.solo + ' autonomi · ' + B.clients.with_coach + ' con coach') : ''}</div>
+      ${B.clients ? `<div class="bzC"><h3>Abbonamenti clienti autonomi</h3><p class="note">${B.clients.with_coach} clienti con coach · ${B.clients.solo} autonomi${B.clients.pending ? ' · ' + B.clients.pending + ' richieste da attivare' : ''}${B.clients.grace ? ' · ' + B.clients.grace + ' in periodo di grazia' : ''}. MRR totale ${eur(B.mrr)} = professionisti ${eur(B.mrr_pros || 0)} + clienti ${eur(B.mrr_clients || 0)}.</p>${(B.clients.by_plan || []).length ? `<div style="overflow-x:auto"><table><tr><th>Piano cliente</th><th>Abbonamenti</th><th>Di cui in prova</th><th>MRR</th></tr>${B.clients.by_plan.map(t => `<tr><td>${esc(t.plan)}</td><td>${t.n}</td><td>${t.trial}</td><td>${eur(t.mrr)}</td></tr>`).join('')}</table></div>` : '<p class="note">Nessun abbonamento cliente autonomo attivo.</p>'}</div>` : ''}
       <div class="bzC"><h3>Abbonamenti attivi per piano</h3>${B.by_tier.length ? `<div style="overflow-x:auto"><table><tr><th>Piano</th><th>Abbonamenti</th><th>MRR</th></tr>${B.by_tier.map(t => `<tr><td>${esc(t.tier)}</td><td>${t.n}</td><td>${eur(t.mrr)}</td></tr>`).join('')}</table></div>` : '<p class="note">Nessun abbonamento a pagamento attivo: il MRR parte con le prime attivazioni.</p>'}</div>
       <div class="bzC"><h3>Pagamenti recenti</h3>${B.payments.length ? `<div style="overflow-x:auto"><table><tr><th>Data</th><th>Professionista</th><th>Importo</th><th>Stato</th><th>Dettaglio</th></tr>${B.payments.map(p => `<tr><td>${fmtD(p.paid_at)}</td><td>${esc(p.pro_name || '–')}</td><td>${eur(p.amount)}</td><td>${esc(p.status)}${p.source === 'stripe' ? ' · Stripe' : ''}</td><td><small>${esc(p.note || '')}</small></td></tr>`).join('')}</table></div>` : '<p class="note">Nessun pagamento registrato. Le attivazioni manuali (+30 giorni) registrano qui il pagamento di listino; per i pagamenti automatici serve collegare Stripe (chiavi da inserire nei secret, non in chat).</p>'}</div>`;
     const stSel = `<select data-owf="st"><option value="">Tutti gli stati</option>${['active', 'trial', 'expired', 'canceled'].map(x => `<option value="${x}">${ST_LAB[x]}</option>`).join('')}</select>`;
@@ -416,21 +569,27 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
         <td>${esc(p.tier || '–')} · ${(p.modules || []).map(m => MOD[m] || m).join(' + ')}${p.monthly ? '<br><small>' + eur(p.monthly) + '/mese</small>' : ''}</td>
         <td>${ST_LAB[p.status] || esc(p.status || '–')}${p.current_end ? '<br><small>fino al ' + fmtD(p.current_end) + '</small>' : p.trial_end ? '<br><small>prova fino al ' + fmtD(p.trial_end) + '</small>' : ''}${p.requested_at ? '<br><small>richiesta ' + fmtD(p.requested_at) + '</small>' : ''}</td>
         <td>${p.clients}</td><td>${p.owner ? '' : `<div class="bzA"><button class="btn ghost" data-ow="activate:${p.id}">+30 giorni</button><button class="btn ghost" data-ow="feature:${p.id}">In evidenza</button><button class="btn ghost" data-ow="expire:${p.id}">Scadi</button></div>`}</td></tr>`).join('')}</table></div>`;
-    const clients = `<div class="bzRow"><input data-owf="q" placeholder="Cerca nome o email" style="flex:2 1 200px"></div>
-      <div style="overflow-x:auto"><table><tr><th>Cliente</th><th>Registrato</th><th>Ultimo accesso</th><th>Professionista</th><th>Pacchetto</th></tr>
-      ${U.clients.map(c => `<tr data-owr="${esc(((c.name || '') + ' ' + (c.email || '')).toLowerCase())}"><td><b>${esc(c.name || '–')}</b><br><small>${esc(c.email || '')}</small></td><td>${fmtD(c.created_at)}</td><td>${c.last_sign_in_at ? fmtD(c.last_sign_in_at) : 'mai'}</td><td>${esc(c.pro_name || '–')}</td>
-        <td>${c.sub ? esc(c.sub.name || 'Pacchetto') + (c.sub.price ? ' · ' + eur(c.sub.price) + '/' + esc(c.sub.period) : '') + '<br><small>' + (ST_LAB[c.sub.status] || esc(c.sub.status)) + (c.sub.end_date ? ' fino al ' + fmtD(c.sub.end_date) : '') + '</small>' : '<small>nessun pacchetto</small>'}</td></tr>`).join('')}</table></div>`;
+    const nCoach = U.clients.filter(c => c.mode === 'coach').length, nSolo = U.clients.length - nCoach;
+    const CPL = { coach: 'Con coach', base: 'Autonomo Base', plus: 'Autonomo Plus', grace: 'Autonomo (grazia)', none: 'Autonomo (senza piano)' };
+    const clients = `<div class="bzRow"><input data-owf="q" placeholder="Cerca nome o email" style="flex:2 1 200px"><select data-owf="mode"><option value="">Tutti (${U.clients.length})</option><option value="coach">Con coach (${nCoach})</option><option value="solo">Autonomi (${nSolo})</option></select><select data-owf="cplan"><option value="">Tutti i piani</option>${['coach', 'base', 'plus', 'grace', 'none'].map(x => `<option value="${x}">${CPL[x]}</option>`).join('')}</select></div>
+      <div style="overflow-x:auto"><table><tr><th>Cliente</th><th>Registrato</th><th>Ultimo accesso</th><th>Modalità</th><th>Coach / Piano autonomo</th><th>Pacchetto coach</th><th></th></tr>
+      ${U.clients.map(c => `<tr data-owr="${esc(((c.name || '') + ' ' + (c.email || '')).toLowerCase())}" data-owm="${esc(c.mode || 'solo')}" data-owp="${esc(c.cplan || 'none')}"><td><b>${esc(c.name || '–')}</b><br><small>${esc(c.email || '')}</small></td><td>${fmtD(c.created_at)}</td><td>${c.last_sign_in_at ? fmtD(c.last_sign_in_at) : 'mai'}</td>
+        <td>${c.mode === 'coach' ? '<span class="bzTag">con coach</span>' : '<span class="bzTag off">autonomo</span>'}</td>
+        <td>${c.mode === 'coach' ? esc(c.pro_name || '–') : `<b>${CPL[c.cplan] || esc(c.cplan || '–')}</b>${c.csub ? '<br><small>' + (ST_LAB[c.csub.status] || esc(c.csub.status)) + (c.csub.status === 'trial' && c.csub.trial_end ? ' fino al ' + fmtD(c.csub.trial_end) : c.csub.current_end ? ' fino al ' + fmtD(c.csub.current_end) : '') + (c.csub.requested_at && c.csub.status === 'pending' ? ' · richiesta ' + fmtD(c.csub.requested_at) : '') + '</small>' : '<br><small>nessun piano</small>'}`}</td>
+        <td>${c.sub ? esc(c.sub.name || 'Pacchetto') + (c.sub.price ? ' · ' + eur(c.sub.price) + '/' + esc(c.sub.period) : '') + '<br><small>' + (ST_LAB[c.sub.status] || esc(c.sub.status)) + (c.sub.end_date ? ' fino al ' + fmtD(c.sub.end_date) : '') + '</small>' : '<small>nessun pacchetto</small>'}</td>
+        <td>${c.mode === 'coach' ? '' : `<div class="bzA"><button class="btn ghost" data-ow="cactivate:${c.id}">+30 giorni</button><button class="btn ghost" data-ow="cactivate365:${c.id}">+1 anno</button><button class="btn ghost" data-ow="cexpire:${c.id}">Scadi</button></div>`}</td></tr>`).join('')}</table></div>`;
     box.innerHTML = `<h1 style="margin-bottom:4px">Area Owner</h1><p class="sub" style="margin:0">Tutti gli utenti e la fatturazione dell'app, calcolati dal database a ogni apertura. Il tuo account ha tutto incluso e gratuito.</p>
       <div class="bzTabs">${[['bill', 'Fatturazione'], ['pros', 'Professionisti (' + U.pros.length + ')'], ['clients', 'Clienti (' + U.clients.length + ')']].map(([k, l]) => `<button type="button" data-ow="tab:${k}" class="${ownTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="bzC bzAd" style="display:grid;gap:12px">${ownTab === 'bill' ? bill : ownTab === 'pros' ? pros : clients}</div>`;
     box.querySelectorAll('[data-owf]').forEach(el => el.oninput = el.onchange = () => {
-      const q = (box.querySelector('[data-owf="q"]') || {}).value || '', st = (box.querySelector('[data-owf="st"]') || {}).value || '', ti = (box.querySelector('[data-owf="tier"]') || {}).value || '';
-      box.querySelectorAll('[data-owr]').forEach(r => { r.style.display = (!q || r.dataset.owr.includes(q.trim().toLowerCase())) && (!st || r.dataset.ows === st) && (!ti || r.dataset.owt === ti) ? '' : 'none'; }); });
+      const q = (box.querySelector('[data-owf="q"]') || {}).value || '', st = (box.querySelector('[data-owf="st"]') || {}).value || '', ti = (box.querySelector('[data-owf="tier"]') || {}).value || '', md = (box.querySelector('[data-owf="mode"]') || {}).value || '', cp = (box.querySelector('[data-owf="cplan"]') || {}).value || '';
+      box.querySelectorAll('[data-owr]').forEach(r => { r.style.display = (!q || r.dataset.owr.includes(q.trim().toLowerCase())) && (!st || r.dataset.ows === st) && (!ti || r.dataset.owt === ti) && (!md || r.dataset.owm === md) && (!cp || r.dataset.owp === cp) ? '' : 'none'; }); });
     box.onclick = async e => { const b = e.target.closest('[data-ow]'); if (!b) return; const [a, v] = b.dataset.ow.split(':'); const { sb } = dc();
       if (a === 'tab') { ownTab = v; return ownRender(); }
       if (a === 'days') { ownDays = +v; return drawOwner(); }
       if (a === 'refresh') return drawOwner();
-      if (['activate', 'feature', 'expire'].includes(a)) { b.disabled = true; const r = await sb.rpc('admin_set_pro', { p_pro: v, p_action: a, p_days: 30 }); if (r.error) { b.disabled = false; return toast(errTxt(r.error)); } toast(a === 'activate' ? 'Attivato: pagamento di listino registrato' : 'Fatto'); return drawOwner(); } };
+      if (['activate', 'feature', 'expire'].includes(a)) { b.disabled = true; const r = await sb.rpc('admin_set_pro', { p_pro: v, p_action: a, p_days: 30 }); if (r.error) { b.disabled = false; return toast(errTxt(r.error)); } toast(a === 'activate' ? 'Attivato: pagamento di listino registrato' : 'Fatto'); return drawOwner(); }
+      if (['cactivate', 'cactivate365', 'cexpire'].includes(a)) { b.disabled = true; const r = await sb.rpc('admin_set_client', { p_client: v, p_action: a === 'cexpire' ? 'expire' : 'activate', p_days: a === 'cactivate365' ? 365 : 30 }); if (r.error) { b.disabled = false; return toast(errTxt(r.error)); } toast(a === 'cexpire' ? 'Piano cliente scaduto' : 'Piano cliente attivato: pagamento di listino registrato'); return drawOwner(); } };
   }
 
   /* ---------------- Trova il tuo coach (in app) ---------------- */
@@ -457,8 +616,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
   addEventListener('dc-auth', async () => {
     P = null; SEL = null; TEAM = null; brandDone = '-';
     if (dc().me && isPro()) await pendingInvite();
-    await load(true); apply(); hookSub(); show();
+    await load(true); apply(); hookSub(); hookClientSub(); show(); if (dc().me && !isPro()) await pendingCoachLink();
     if (dc().me && isPro() && P && P.sub && P.sub.modules_set === false && !P.team) chooser();
   });
-  addNav(); hookSub();
+  addNav(); hookSub(); hookClientSub();
 })();
