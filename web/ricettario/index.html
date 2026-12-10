@@ -51,8 +51,8 @@
             .print-only { display: block !important; }
             body { background: white !important; }
             body.print-recipe > *:not(#recipe-modal) { display: none !important; }
-            body.print-recipe #recipe-modal { position: static !important; background: none !important; padding: 0 !important; backdrop-filter: none !important; }
-            body.print-recipe #recipe-modal-content { max-height: none !important; box-shadow: none !important; border: 0 !important; }
+            body.print-recipe #recipe-modal { display: block !important; position: static !important; background: none !important; padding: 0 !important; backdrop-filter: none !important; overflow: visible !important; }
+            body.print-recipe #recipe-modal-content { max-height: none !important; overflow: visible !important; box-shadow: none !important; border: 0 !important; }
         }
             body.embed header { position: static; }
         body.embed .brand-block { display: none; }

@@ -332,23 +332,83 @@ window.openRecipeModal = function (id, keep) {
     <div class="flex flex-wrap gap-2 no-print">
       <button onclick="toggleFav('${r.id}')" class="px-4 py-2.5 rounded-xl border text-sm font-bold ${isFav ? 'bg-rose-50 border-rose-200 text-rose-600' : 'border-slate-200 text-slate-700'}">${isFav ? 'Nei preferiti' : 'Aggiungi ai preferiti'}</button>
       <button onclick="missingToShop('${r.id}')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">Aggiungi mancanti alla lista spesa</button>
-      <button onclick="printRecipe()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">Stampa ricetta</button>
+      <button type="button" onclick="printRecipe()" style="cursor:pointer" class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">Stampa ricetta</button>
       ${r.custom ? `<button onclick="deleteCustom('${r.id}')" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-sm font-bold">Elimina ricetta</button>` : ''}
     </div>
   </div>`;
-  MD.view = { ings, adds };
+  MD.view = { ings, adds, est: E };
   $('recipe-modal').classList.remove('hidden'); icons();
 };
 window.mdMode = m => { MD.mode = m; openRecipeModal(MD.id, true); };
 window.mdServ = d => { MD.n = Math.max(1, Math.min(20, MD.n + d)); openRecipeModal(MD.id, true); };
 window.mdRecalc = () => { const v = id => Math.max(0, parseFloat($(id).value) || 0); MD.t = { p: v('md-p'), c: v('md-c'), f: v('md-f') }; openRecipeModal(MD.id, true); toast('Grammi ricalcolati'); };
-window.printRecipe = () => { document.body.classList.add('print-recipe'); window.print(); setTimeout(() => document.body.classList.remove('print-recipe'), 500); };
+/* ---------- STAMPA RICETTA ---------- */
+// Causa del vecchio difetto ("non si clicca, non fa niente"): window.print() chiamato
+// dentro l'iframe del ricettario incorporato nell'app in diversi browser mobili/PWA
+// non apre nulla, e la classe di stampa veniva tolta dopo 500 ms, prima che la
+// finestra di stampa potesse aprirsi. Ora la stampa usa un documento dedicato aperto
+// in una finestra nuova (gesto dell'utente: non viene bloccata); se la finestra è
+// bloccata, stampa la pagina dell'app (postMessage 'rc-print'); ultima risorsa:
+// stampa in pagina, con la classe rimossa a stampa finita (afterprint).
+function recipePrintHtml(r) {
+  const cur = MD.id === r.id && MD.view;
+  const sc = cur ? null : scaleFor(r);
+  const ings = cur ? MD.view.ings : sc.ings, adds = cur ? MD.view.adds : sc.add, E = cur ? MD.view.est : sc.est;
+  const li = i => `<li><span>${esc(i.name)}</span><b>${qtyLabel(i)}</b></li>`;
+  return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(r.title)} · Ricettario Davide Coach</title>
+<style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#0f172a;margin:32px;line-height:1.45}
+h1{font-size:24px;margin:0 0 4px}.meta{color:#64748b;font-size:13px;margin:0 0 16px}
+.mac{display:flex;gap:8px;margin:0 0 18px}.mac div{border:1px solid #e2e8f0;border-radius:12px;padding:8px 14px;text-align:center;font-size:12px;color:#64748b}.mac b{display:block;font-size:18px;color:#0f172a}
+h2{font-size:16px;margin:20px 0 8px}ul{list-style:none;margin:0;padding:0}ul li{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:14px}
+ul li span span{color:#94a3b8;font-weight:400}ol{margin:0;padding-left:22px}ol li{margin:6px 0;font-size:14px}
+.add{background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:12px 16px;margin-top:14px}.note{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:12px 16px;margin-top:14px;font-size:14px}
+.foot{color:#94a3b8;font-size:12px;margin-top:24px}@media print{body{margin:12mm}}</style></head><body>
+<h1>${r.emoji || '🍽️'} ${esc(r.title)}</h1>
+<p class="meta">${MEAL[r.meal] || ''} · ${r.style === 'fit' ? 'Linea Fit' : 'Classica'} · ${r.time} min · dosi per 1 porzione</p>
+<div class="mac"><div><b>${E.kcal}</b>kcal</div><div><b>${E.p} g</b>proteine</div><div><b>${E.c} g</b>carboidrati</div><div><b>${E.f} g</b>grassi</div></div>
+<h2>Ingredienti</h2><ul>${ings.map(li).join('')}</ul>
+${adds.length ? `<div class="add"><h2 style="margin-top:0">Integrazione coerente</h2><p style="font-size:14px;margin:4px 0 8px">Aggiungi accanto al piatto:</p><ul>${adds.map(li).join('')}</ul></div>` : ''}
+<h2>Procedimento</h2><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+${r.swapNote ? `<div class="note"><b>Consiglio di sostituzione (Fit ⇄ Classica)</b><br>${esc(r.swapNote)}</div>` : ''}
+${r.airfryerNote ? `<div class="note"><b>Opzione friggitrice ad aria</b><br>${esc(r.airfryerNote)}</div>` : ''}
+<p class="foot">Ricettario Davide Coach · valori stimati per porzione</p>
+<script>window.onload=function(){window.focus();window.print();};<\/script>
+</body></html>`;
+}
+window.printRecipe = function () {
+  const r = byId(MD.id); if (!r) return;
+  const html = recipePrintHtml(r);
+  let w = null;
+  try { w = window.open('', '_blank'); } catch (e) {}
+  if (w && w.document) { w.document.open(); w.document.write(html); w.document.close(); return; }
+  if (EMBED) { parent.postMessage({ t: 'rc-print', html }, '*'); toast('Apro la stampa della ricetta…'); return; }
+  document.body.classList.add('print-recipe');
+  const done = () => document.body.classList.remove('print-recipe');
+  window.addEventListener('afterprint', done, { once: true });
+  setTimeout(done, 60000);
+  window.print();
+};
 window.closeRecipeModal = () => $('recipe-modal').classList.add('hidden');
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeRecipeModal(); window.closeNewRecipeModal && closeNewRecipeModal(); } });
 $('recipe-modal').addEventListener('click', e => { if (e.target.id === 'recipe-modal') closeRecipeModal(); });
+/* ---------- DIARIO: la ricetta aggiunta al piano compare nel diario alimentare ---------- */
+// Causa del vecchio difetto: addToPlan scriveva solo nel piano locale del ricettario
+// (localStorage "nutrichef"), che il diario alimentare dell'app non legge mai.
+// Ora, quando il ricettario è incorporato nell'app, ogni aggiunta al piano viene
+// inviata alla pagina dell'app (postMessage), che la scrive nel diario del cliente
+// (tabella food_diary, giorno scelto della settimana corrente) con dosi e valori.
+function diaryPayload(r, d, s) {
+  const cur = MD.id === r.id && MD.view;
+  const sc = cur ? null : scaleFor(r);
+  const ings = cur ? MD.view.ings : sc.ings, adds = cur ? MD.view.adds : sc.add, E = cur ? MD.view.est : sc.est;
+  const list = ings.concat(adds).map(i => ({ name: i.name, g: Math.round(gramsOf(i)) }));
+  return { rcId: r.id, title: r.title, dayIdx: +d, slot: s, kcal: E.kcal, p: E.p, c: E.c, f: E.f, grams: list.reduce((a, i) => a + i.g, 0), ingredients: list };
+}
+function diaryAdd(r, d, s) { if (EMBED && r) parent.postMessage(Object.assign({ t: 'rc-diary-add' }, diaryPayload(r, d, s)), '*'); }
 window.addToPlan = function (id) {
   const d = $('m-day').value, s = $('m-slot').value; ST.plan[d] = ST.plan[d] || {}; ST.plan[d][s] = id; save(); renderPlanner(); renderShopping();
-  toast(`Aggiunta: ${DAYS[d]}, ${SLOTS.find(x => x[0] === s)[1].toLowerCase()}`);
+  diaryAdd(byId(id), d, s);
+  toast(`Aggiunta: ${DAYS[d]}, ${SLOTS.find(x => x[0] === s)[1].toLowerCase()}${EMBED ? ' — la trovi nel Diario' : ''}`);
 };
 window.missingToShop = function (id) {
   const r = byId(id), sc = scaleFor(r), src = (MD.id === id && MD.view) ? MD.view.ings.concat(MD.view.adds) : scaledIngredients(r, sc);
@@ -492,7 +552,7 @@ function renderPlanner() {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">${SLOTS.map(s => { const cur = day[s[0]] || ''; return `<label class="text-[11px] font-semibold text-slate-500">${s[1]}<select onchange="setPlan(${i},'${s[0]}',this.value)" class="mt-1 w-full p-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800"><option value="">—</option>${opts(s[0]).map(r => `<option value="${r.id}" ${r.id === cur ? 'selected' : ''}>${esc(r.title)}</option>`).join('')}</select>${cur && byId(cur) ? `<button onclick="openRecipeModal('${cur}')" class="mt-1 text-[11px] text-emerald-700 font-bold underline">Apri</button>` : ''}</label>`; }).join('')}</div></div>`;
   }).join('');
 }
-window.setPlan = function (d, s, id) { ST.plan[d] = ST.plan[d] || {}; if (id) ST.plan[d][s] = id; else delete ST.plan[d][s]; save(); renderPlanner(); renderShopping(); };
+window.setPlan = function (d, s, id) { ST.plan[d] = ST.plan[d] || {}; if (id) { ST.plan[d][s] = id; diaryAdd(byId(id), d, s); } else { delete ST.plan[d][s]; if (EMBED) parent.postMessage({ t: 'rc-diary-remove', dayIdx: +d, slot: s }, '*'); } save(); renderPlanner(); renderShopping(); };
 window.autoFillWeeklyPlan = function (kind) {
   const R = allRecipes(), pickR = (f, seed) => { const L = R.filter(f); return L.length ? L[(seed * 7 + 3) % L.length].id : ''; };
   for (let d = 0; d < 7; d++) {
@@ -505,9 +565,11 @@ window.autoFillWeeklyPlan = function (kind) {
       cena: pickR(r => r.meal === 'secondo' && st(r), d + 3)
     };
   }
-  save(); renderPlanner(); renderShopping(); toast(kind === 'fit' ? 'Settimana Fit compilata' : 'Settimana mista compilata: 3 giorni con un piatto classico');
+  save(); renderPlanner(); renderShopping();
+  if (EMBED) { const items = []; Object.keys(ST.plan).forEach(d => Object.keys(ST.plan[d]).forEach(s => { const r = byId(ST.plan[d][s]); if (r) items.push(diaryPayload(r, d, s)); })); if (items.length) parent.postMessage({ t: 'rc-diary-plan', items }, '*'); }
+  toast(kind === 'fit' ? 'Settimana Fit compilata' : 'Settimana mista compilata: 3 giorni con un piatto classico');
 };
-window.clearWeeklyPlan = function () { ST.plan = {}; save(); renderPlanner(); renderShopping(); };
+window.clearWeeklyPlan = function () { ST.plan = {}; save(); renderPlanner(); renderShopping(); if (EMBED) parent.postMessage({ t: 'rc-diary-plan-clear' }, '*'); };
 
 /* ---------- LISTA DELLA SPESA ---------- */
 function shoppingItems() {

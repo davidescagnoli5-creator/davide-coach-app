@@ -214,6 +214,8 @@
     const r = await d.sb.from('food_diary').select('*').eq('client_id', uid).eq('day', day).order('created_at');
     if (r.error) { err = r.error.message; useDb = isPro() ? true : false; rows = isPro() ? [] : JSON.parse(localStorage.getItem(lsKey(day)) || '[]'); return; }
     rows = r.data || [];
+    // righe salvate solo sul telefono (fallback quando l'inserimento nel database è fallito): restano visibili
+    try { const loc = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => /^l/.test(String(x.id)) && !rows.some(y => y.data && x.data && y.data.rcId && y.data.rcId === x.data.rcId && (y.meal || '') === (x.meal || ''))); if (loc.length) rows = rows.concat(loc).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); } catch (e) {}
   }
   async function add(e) {
     const row = Object.assign({ day, kind: 'food', grams: null, kcal: 0, p: 0, c: 0, f: 0, note: '', data: {} }, e);
@@ -234,8 +236,103 @@
   }
   async function del(id) {
     const before = rows; dirty = true; rows = rows.filter(x => String(x.id) !== String(id)); if (!useDb) localStorage.setItem(lsKey(day), JSON.stringify(rows)); draw();
-    if (useDb && !/^tmp/.test(String(id))) { const r = await dc().sb.from('food_diary').delete().eq('id', id); if (r.error) { rows = before; draw(); return toast('Non eliminato: ' + r.error.message); } }
+    if (/^l/.test(String(id))) { try { localStorage.setItem(lsKey(day), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => String(x.id) !== String(id)))); } catch (e) {} }
+    else if (useDb && !/^tmp/.test(String(id))) { const r = await dc().sb.from('food_diary').delete().eq('id', id); if (r.error) { rows = before; draw(); return toast('Non eliminato: ' + r.error.message); } }
   }
+
+  /* ---------- ricette dal ricettario: il piano settimanale scrive nel diario ---------- */
+  // Il ricettario (iframe in Nutrizione) invia 'rc-diary-add' quando il cliente fa
+  // "Aggiungi al piano settimanale": la ricetta viene scritta in food_diary nel
+  // giorno scelto della settimana corrente, con dosi e valori, e il diario si apre
+  // su quel giorno. Prima l'aggiunta restava nel localStorage del ricettario, che
+  // il diario non legge: per questo non compariva.
+  const RC_SLOTS = { colazione: 'Colazione', pranzo: 'Pranzo', spuntino: 'Spuntino', cena: 'Cena' };
+  const RC_DAYS = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+  function rcDateFor(dayIdx, base) {
+    const t = base ? new Date(base + 'T12:00') : new Date(); t.setHours(12, 0, 0, 0);
+    const mon = new Date(t.getTime() - ((t.getDay() + 6) % 7) * 864e5);
+    return iso(mon.getTime() + (+dayIdx || 0) * 864e5);
+  }
+  function rcMealFor(slot) {
+    const re = { colazione: /colazion/i, pranzo: /pranzo/i, spuntino: /spuntino|merenda/i, cena: /cena/i }[slot];
+    const hit = re && mealsOf(plan()).find(m => re.test(m.n || ''));
+    return hit ? hit.n : (RC_SLOTS[slot] || 'Pranzo');
+  }
+  const rcUid = () => { const d = dc(); return d.me && d.prof && d.prof.role === 'client' ? d.me.id : null; };
+  async function rcRowsOn(dateISO) {
+    const d = dc(), uid = rcUid();
+    if (uid && d.sb) { const r = await d.sb.from('food_diary').select('*').eq('client_id', uid).eq('day', dateISO).order('created_at'); if (!r.error) return { db: true, rows: r.data || [] }; }
+    try { return { db: false, rows: JSON.parse(localStorage.getItem(lsKey(dateISO)) || '[]') }; } catch (e) { return { db: false, rows: [] }; }
+  }
+  async function rcDeleteWhere(dateISO, pred) {
+    const cur = await rcRowsOn(dateISO), hit = cur.rows.filter(pred); if (!hit.length) return;
+    if (cur.db) { for (const x of hit) await dc().sb.from('food_diary').delete().eq('id', x.id); }
+    try { localStorage.setItem(lsKey(dateISO), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(dateISO)) || '[]').filter(x => !pred(x)))); } catch (e) {}
+    if (dateISO === day) rows = rows.filter(x => !pred(x));
+  }
+  async function rcWrite(dateISO, m) {
+    const d = dc(), meal = rcMealFor(m.slot);
+    const entry = { day: dateISO, meal, kind: 'food', name: String(m.title || 'Ricetta').slice(0, 200), grams: m.grams || null,
+      kcal: R1(m.kcal), p: R1(m.p), c: R1(m.c), f: R1(m.f), note: 'Dal ricettario',
+      data: { rcId: m.rcId, rcPlan: 1, slot: m.slot, ingredients: Array.isArray(m.ingredients) ? m.ingredients.slice(0, 40) : [] } };
+    await rcDeleteWhere(dateISO, x => x.data && x.data.rcId === m.rcId && (x.meal || '') === meal); // ri-aggiungere sostituisce, non duplica
+    const uid = rcUid();
+    if (uid && d.sb) {
+      const r = await d.sb.from('food_diary').insert(Object.assign({ client_id: uid, pro_id: d.prof.pro_id || null }, entry)).select('*').single();
+      if (!r.error) return { ok: true };
+      // inserimento fallito: resta sul telefono (load() unisce le righe locali), così compare comunque
+      try { const L = JSON.parse(localStorage.getItem(lsKey(dateISO)) || '[]'); L.push(Object.assign({ id: 'l' + Date.now() + Math.random(), created_at: new Date().toISOString() }, entry)); localStorage.setItem(lsKey(dateISO), JSON.stringify(L)); } catch (e) {}
+      return { ok: true, local: true, err: r.error.message };
+    }
+    try { const L = JSON.parse(localStorage.getItem(lsKey(dateISO)) || '[]'); L.push(Object.assign({ id: 'l' + Date.now() + Math.random(), created_at: new Date().toISOString() }, entry)); localStorage.setItem(lsKey(dateISO), JSON.stringify(L)); } catch (e) { return { ok: false }; }
+    return { ok: true, local: true };
+  }
+  async function rcShow(dateISO) {
+    day = dateISO; dirty = true;
+    if (window.NUTRI && window.NUTRI.show) window.NUTRI.show('dia'); // dispaccia dc-diary → refresh
+    await refresh();
+  }
+  async function rcAdd(m) {
+    if (isPro() || !m || !m.title) return;
+    const dateISO = rcDateFor(m.dayIdx), r = await rcWrite(dateISO, m);
+    if (!r.ok) return toast('Ricetta non salvata nel diario: riprova');
+    await rcShow(dateISO);
+    toast(`«${m.title}» è nel diario di ${RC_DAYS[+m.dayIdx] || 'oggi'}${r.local && rcUid() ? ' (salvata sul telefono)' : ''}`);
+  }
+  async function rcPlan(m) {
+    if (isPro() || !m || !Array.isArray(m.items) || !m.items.length) return;
+    let n = 0; for (const it of m.items) { const r = await rcWrite(rcDateFor(it.dayIdx), it); if (r.ok) n++; }
+    await rcShow(iso(new Date()));
+    toast(n ? `Menu della settimana nel diario: ${n} ricette` : 'Menu non salvato nel diario: riprova');
+  }
+  async function rcRemove(m) {
+    if (isPro() || !m) return;
+    const dateISO = rcDateFor(m.dayIdx);
+    await rcDeleteWhere(dateISO, x => x.data && x.data.rcPlan && x.data.slot === m.slot);
+    if (dateISO === day) await refresh();
+  }
+  async function rcClear() {
+    if (isPro()) return;
+    for (let i = 0; i < 7; i++) await rcDeleteWhere(rcDateFor(i), x => x.data && x.data.rcPlan);
+    await refresh();
+  }
+  function rcPrint(html) { // stampa richiesta dal ricettario quando la finestra nuova è bloccata
+    let w = null; try { w = window.open('', '_blank'); } catch (e) {}
+    if (w && w.document) { w.document.open(); w.document.write(html); w.document.close(); return; }
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(f);
+    const fw = f.contentWindow; fw.document.open(); fw.document.write(html); fw.document.close();
+    setTimeout(() => f.remove(), 60000);
+  }
+  addEventListener('message', e => {
+    if (e.origin !== location.origin) return;
+    const m = e.data; if (!m || typeof m !== 'object') return;
+    if (m.t === 'rc-diary-add') rcAdd(m);
+    else if (m.t === 'rc-diary-plan') rcPlan(m);
+    else if (m.t === 'rc-diary-remove') rcRemove(m);
+    else if (m.t === 'rc-diary-plan-clear') rcClear();
+    else if (m.t === 'rc-print' && typeof m.html === 'string') rcPrint(m.html);
+  });
 
   function draw() {
     const P = plan(), M = mealsOf(P), ro = isPro();
@@ -253,9 +350,9 @@
       : pDone ? `<p class="note">Questo piano si è concluso il ${new Date(new Date(pStart + 'T12:00').getTime() + pN * 7 * 864e5 - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}: i target mostrati sono quelli dell'ultima settimana.</p>` : '';
     const mealRows = n => rows.filter(r => (r.meal || '') === n);
     const extra = rows.filter(r => !M.some(m => m.n === r.meal));
-    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : 'Alimento'}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
+    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 5).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 5 ? '…' : ''}</small>` : ''}</div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
     host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
-      <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= today ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>
+      <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= iso(Date.now() + 7 * 864e5) ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>
       ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
       ${err && ro ? `<p class="note" style="color:var(--tx-err,#c62828)">Diario non ancora attivo: manca l'aggiornamento del database (supabase-step9.sql).</p>` : ''}
       ${!useDb && !ro ? '<p class="note">Senza account il diario resta su questo telefono. Entra da Messaggi per condividerlo con il coach.</p>' : ''}
@@ -539,7 +636,7 @@
   addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
   addEventListener('dc-diary', refresh);
   addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
-  window.DIARY = { day: () => day, rows: () => rows, who: () => who };
+  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });
