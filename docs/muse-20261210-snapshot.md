@@ -6,7 +6,7 @@ Contenuto: copia locale di Muse del 2026-12-10 sera applicata sopra `main`, senz
 ## Codice funzioni Supabase
 
 - `supabase/functions/wearables/index.ts`: versione repo/OAuth app-to-app presente nella copia locale.
-- `supabase/functions/wearables/production-2026-12-10.ts`: codice esatto della funzione `wearables` in produzione al momento dello snapshot, estratto in sola lettura dal dashboard Supabase e aggiunto su questo ramo appena l'estrazione è completa. Se contiene valori segreti letterali, sono sostituiti con `<redacted>`; restano nomi di variabili e riferimenti a secret/env.
+- `supabase/functions/wearables/production-2026-12-10.ts`: codice esatto della funzione `wearables` in produzione al momento dello snapshot, scaricato in sola lettura dal dashboard Supabase (ZIP ufficiale, copia byte-esatta: 307 righe, SHA-256 `6b06edde89075e755a7cc5d944b14806a2a9c8412da625931253d1024004e19f`; Verify JWT disattivato; ultimo deploy 2026-12-10 21:49 CET). Nessun valore segreto letterale nel codice: solo riferimenti a env e chiavi `push_cfg`.
 - Le altre funzioni presenti nella copia locale (`ai`, `notify`, `push`, `flows`, `gcal`, `account`, `greviews`, `exlib`) sono incluse nel ramo; quelle già identiche a `main` arrivano dalla base del ramo.
 
 ## SQL eseguiti il 2026-12-10
