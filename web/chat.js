@@ -98,6 +98,7 @@ st.textContent = `
 .ch-pl{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;background:var(--blu);color:var(--tx-onacc,#fff)}
 .ch-m.out .ch-pl{background:var(--bg);color:var(--blu)}
 .ch-pl svg{width:16px;height:16px}
+.ch-stop{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:#c0392b;color:#fff;display:grid;place-items:center;cursor:pointer}.ch-stop svg{width:18px;height:18px}.ch-stop[hidden]{display:none}
 .ch-bar{flex:1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--blu) 18%,transparent);position:relative;cursor:pointer;min-width:90px}
 .ch-m.out .ch-bar{background:rgba(255,255,255,.35)}
 .ch-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--blu);width:0}
@@ -372,7 +373,7 @@ function msgsHtml() {
     if (!out && k !== 'client' && k !== lastK) h += idRow(m); // chi sta scrivendo: Coach AI o coach vero, a ogni cambio di mittente
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
-    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
     h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
@@ -450,7 +451,7 @@ const fmt = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + Str
 const canRec = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 let rec = null;
 addEventListener('hashchange', () => { if (location.hash !== '#messaggi') seenTh = null; });
-const IC = { play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>' };
+const IC = { play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' };
 const SPEEDS = [1, 1.5, 2, 3];
 let SPEED = +(localStorage.getItem('chSpeed') || 1) || 1;
 const PLAY = { id: null, on: false, pos: 0, a: new Audio() };
@@ -461,6 +462,7 @@ function paintPlayer() {
   const m = msgById(PLAY.id); if (!m) return;
   const box = root.querySelector(`.ch-au[data-id="${m.id}"]`); if (!box) return;
   box.querySelector('.ch-pl').innerHTML = PLAY.on ? IC.pause : IC.play;
+  const stp = box.querySelector('.ch-stop'); if (stp) stp.hidden = !(PLAY.on || PLAY.pos);
   box.querySelector('.ch-bar i').style.width = Math.min(100, PLAY.pos / (m.duration || 1) * 100) + '%';
   box.querySelector('.ch-t').textContent = fmt(PLAY.on || PLAY.pos ? Math.max(0, (m.duration || 0) - PLAY.pos) : m.duration);
 }
@@ -538,7 +540,8 @@ async function playMsg(id, at) {
   try { await PLAY.a.play(); } catch (e) {}
 }
 async function msClick(e) {
-  const b = e.target.closest('[data-play],[data-seek],[data-speed],[data-tx],[data-del],[data-unr]'); if (!b) return;
+  const b = e.target.closest('[data-play],[data-stop],[data-seek],[data-speed],[data-tx],[data-del],[data-unr]'); if (!b) return;
+  if (b.dataset.stop) { PLAY.a.pause(); try { PLAY.a.currentTime = 0; } catch (x) {} PLAY.pos = 0; PLAY.on = false; paintPlayer(); return; }
   if (b.dataset.unr) { if (msgById(b.dataset.unr) && msgById(b.dataset.unr).read_at) markUnread(b.dataset.unr); return; }
   if (b.dataset.play) return playMsg(b.dataset.play);
   if (b.dataset.seek) { const r = b.getBoundingClientRect(); return playMsg(b.dataset.seek, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); }

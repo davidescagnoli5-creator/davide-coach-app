@@ -216,7 +216,7 @@
       <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">${prof.role === 'pro' ? 'La vedono i tuoi clienti in chat, sui messaggi scritti da te. L\'immagine del Coach AI si imposta in «La mia AI».' : 'La vede il tuo coach.'}</p></div></div>
       <label>Nome e cognome<input id="xNm" value="${esc(prof.name)}"></label>
       <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Dashboard.</p>
-        <div class="xopt" style="margin:0"><label class="btn" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Dashboard</a>' : ''}</div>
+        <div class="xopt" style="margin:0"><button type="button" class="btn" id="xClone">🧍 Clone 3D video (Gemini)</button><label class="chip" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Dashboard</a>' : ''}</div>
         <div class="st" id="x3s"></div></div>
       ${FIELDS.map(([h, fs]) => `<h3>${h}</h3><div class="xg">${fs.map(([k, lab, t]) => fieldInput(k, lab, t, info[k])).join('')}</div>`).join('')}
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button><button type="button" class="btn" id="xSv">Salva</button></div>`);
@@ -234,6 +234,7 @@
         const u = await signed(avBucket(prof), p); const pic = o.querySelector('#xPic'); pic.style.backgroundImage = `url("${u}")`; pic.textContent = ''; paintAv(); toast('Foto aggiornata');
       } catch (x) { toast('Foto non salvata: ' + (x.message || x)); }
     };
+    { const xc = o.querySelector('#xClone'); if (xc) xc.onclick = () => { o.remove(); location.hash = prof.role === 'pro' ? '#dashboard' : '#oggi'; setTimeout(() => window.CLONE3D && window.CLONE3D.open(), 400); }; }
     o.querySelector('#xGen').onchange = async ev => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
       try { const img = await resizeImg(f, 1024); await gen3D(img, t => s3(t)); s3('Avatar 3D pronto: lo trovi in Dashboard, ruotabile con il dito.', 'ok'); }

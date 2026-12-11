@@ -37,7 +37,7 @@ const DEF=null;
 window.S=S;window.save=save;window.esc=esc;window.$=$;window.route=route;window.ring=ring;window.draw=draw;
 
 $('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a>`;
-$('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','profilo','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
+$('tabs').innerHTML=['oggi','profilo','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
 
 const ALIAS={questionari:'anamnesi',questionario:'anamnesi',calendario:'agenda'}; // nomi naturali delle sezioni: la navigazione guidata e i link vecchi devono atterrare sulla sezione vera, non sul prototipo «Oggi»
 function route(){let raw=location.hash.slice(1).split('&')[0];const k0=ALIAS[raw]||raw;if(k0!==raw){try{history.replaceState(null,'','#'+k0+(location.hash.includes('&')?'&'+location.hash.split('&').slice(1).join('&'):''))}catch(e){}raw=k0}const k=keys.includes(raw)?raw:'oggi';

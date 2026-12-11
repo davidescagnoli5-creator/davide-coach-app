@@ -11,7 +11,8 @@
 .cv-bar button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
 .cv-bar button.on{background:var(--ice);border-color:var(--blu);color:var(--ink)}
 .cv-st{font-size:14px;color:var(--mut);font-weight:600}.cv-st.err{color:var(--tx-err,#c62828)}
-.m.a .cv-say{display:inline-flex;align-items:center;gap:4px;margin-top:8px;border:1.5px solid var(--line);background:var(--bg);border-radius:999px;color:var(--blu);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:6px 12px;min-height:36px}`;
+.m.a .cv-say{display:inline-flex;align-items:center;gap:4px;margin-top:8px;border:1.5px solid var(--line);background:var(--bg);border-radius:999px;color:var(--blu);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:6px 12px;min-height:36px}
+.cv-say.on{background:#c0392b;color:#fff;border-color:#c0392b;font-weight:700}`;
   document.head.appendChild(st);
 
   const tts = 'speechSynthesis' in window;
@@ -51,13 +52,21 @@
 
   /* ---- sintesi vocale ---- */
   function voice() { const vs = speechSynthesis.getVoices(); return vs.find(v => /^it/i.test(v.lang) && /google|natural|neural|premium|enhanced/i.test(v.name)) || vs.find(v => /^it/i.test(v.lang)); }
-  function speak(text) {
-    if (!tts || !text) return; speechSynthesis.cancel();
+  let speakBtn = null; // pulsante «Ascolta» in riproduzione: diventa «Ferma» (Davide 2026-12-11)
+  function paintSpeakBtn() { document.querySelectorAll('.cv-say').forEach(b => { const on = b === speakBtn; b.textContent = on ? '⏹ Ferma la lettura' : '▶ Ascolta'; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Ferma la lettura' : 'Ascolta la risposta'); }); }
+  function stopSpeak() { if (tts) speechSynthesis.cancel(); speakBtn = null; paintSpeakBtn(); }
+  function speak(text, btn) {
+    if (!tts || !text) return;
+    if (btn && btn === speakBtn) { stopSpeak(); return; } // tocco di nuovo: stop immediato
+    speechSynthesis.cancel();
     const clean = text.replace(/[*#_`>]/g, '').replace(/\s+/g, ' ').trim();
     // frasi brevi: alcuni browser interrompono le letture lunghe
     const parts = clean.match(/[^.!?]+[.!?]*/g) || [clean];
     const v = voice();
-    parts.forEach(p => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = 'it-IT'; if (v) u.voice = v; u.rate = 1.03; speechSynthesis.speak(u); });
+    speakBtn = btn || null; paintSpeakBtn();
+    parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = 'it-IT'; if (v) u.voice = v; u.rate = 1.03;
+      if (i === parts.length - 1) { u.onend = () => { if (speakBtn === btn) { speakBtn = null; paintSpeakBtn(); } }; u.onerror = u.onend; }
+      speechSynthesis.speak(u); });
   }
   if (tts) speechSynthesis.onvoiceschanged = () => {};
 
@@ -69,7 +78,7 @@
       if (!tts) return;
       const txt = bubbleText(m); if (!txt || /^Sto pensando/.test(txt)) return;
       if (m.classList.contains('cg-guide')) m.dataset.cvDone = 1; // la guida non viene mai letta da sola: solo con il pulsante Ascolta
-      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m)); m.appendChild(b); }
+      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m), b); m.appendChild(b); }
     });
   };
   new MutationObserver(() => {
@@ -80,7 +89,7 @@
       const s = last.querySelector('span:not(.who)'); const txt = s ? s.textContent.trim() : '';
       if (!txt || /^Sto pensando/.test(txt) || last.dataset.cvDone) return;
       last.dataset.cvDone = 1;
-      if (tts && autoSpeakDecision({ guide: last.classList.contains('cg-guide'), done: false, hasText: !!txt, wantSpeak, speakOn, userTurns })) speak(txt);
+      if (tts && autoSpeakDecision({ guide: last.classList.contains('cg-guide'), done: false, hasText: !!txt, wantSpeak, speakOn, userTurns })) speak(txt, last.querySelector('.cv-say'));
       wantSpeak = false;
     }, 700);
   }).observe(msgs, { childList: true, subtree: true, characterData: true });
