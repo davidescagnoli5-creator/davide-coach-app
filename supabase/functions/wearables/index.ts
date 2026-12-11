@@ -9,6 +9,9 @@
 // Token cifrati AES-256-GCM in wearable_tokens (chiave wear_enc_key in push_cfg): mai restituiti al browser.
 // Credenziali app OAuth: env <PROVIDER>_CLIENT_ID/_SECRET (secret della Edge Function), fallback push_cfg wear_<provider>_id / wear_<provider>_secret.
 // Le metriche normalizzate vanno in wearable_metrics; il riassunto giornaliero aggiorna health_days (il coach lo legge).
+// Provider "fitbit": dal 2026 la Fitbit Web API è spenta; i dati Fitbit/Pixel si leggono dalla Google Health API v4
+// (health.googleapis.com/v4, OAuth Google con refresh token offline). Chiave provider resta 'fitbit' per compatibilità
+// con connessioni, metriche e interfaccia esistenti.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
@@ -28,7 +31,7 @@ const page = (title: string, body: string, back = '') => new Response(`<!doctype
 // poi il provider rimanda il browser alla callback della funzione, che ritorna all'app collegata.
 const PROVIDERS = {
   oura: { name: 'Oura Ring', auth: 'https://developer.ouraring.com/authorize', token: 'https://api.ouraring.com/oauth/token', scope: 'email personal daily heartrate workout tag session spo2' },
-  fitbit: { name: 'Fitbit', auth: 'https://www.fitbit.com/oauth2/authorize', token: 'https://api.fitbit.com/oauth2/token', scope: 'activity heartrate sleep profile oxygen_saturation respiratory_rate temperature', basic: true, clientIdInBody: true },
+  fitbit: { name: 'Fitbit', auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly https://www.googleapis.com/auth/googlehealth.sleep.readonly https://www.googleapis.com/auth/userinfo.profile', extra: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' } },
   withings: { name: 'Withings', auth: 'https://account.withings.com/oauth2_user/authorize2', token: 'https://wbsapi.withings.net/v2/oauth2', scope: 'user.info,user.metrics,user.activity' },
   polar: { name: 'Polar', auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', basic: true },
   whoop: { name: 'Whoop', auth: 'https://api.prod.whoop.com/oauth/oauth2/auth', token: 'https://api.prod.whoop.com/oauth/oauth2/token', scope: 'offline read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile' },
@@ -37,6 +40,8 @@ const redirectUri = (fnBase, p) => fnBase + '?provider=' + p;
 const redirectUriPath = (fnBase, p) => fnBase + '/oauth/callback/' + p;
 function buildAuthorizeUrl(p, clientId, fnBase, state) {
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(fnBase, p), scope: PROVIDERS[p].scope, state });
+  // parametri extra per provider (es. Google: access_type=offline + prompt=consent per ottenere il refresh token)
+  const extra = PROVIDERS[p].extra || {}; Object.keys(extra).forEach(k => q.set(k, extra[k]));
   return PROVIDERS[p].auth + '?' + q;
 }
 const b64uEnc = s => btoa(unescape(encodeURIComponent(s))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
@@ -68,6 +73,9 @@ async function cfg() {
     C[p + '_id'] = Deno.env.get(p.toUpperCase() + '_CLIENT_ID') || Deno.env.get('WEAR_' + p.toUpperCase() + '_ID') || C['wear_' + p + '_id'] || '';
     C[p + '_secret'] = Deno.env.get(p.toUpperCase() + '_CLIENT_SECRET') || Deno.env.get('WEAR_' + p.toUpperCase() + '_SECRET') || C['wear_' + p + '_secret'] || '';
   }
+  // Fitbit via Google Health API: accetta anche i secret GOOGLE_HEALTH_CLIENT_ID/_SECRET (stesso client Google)
+  if (!C.fitbit_id) C.fitbit_id = Deno.env.get('GOOGLE_HEALTH_CLIENT_ID') || '';
+  if (!C.fitbit_secret) C.fitbit_secret = Deno.env.get('GOOGLE_HEALTH_CLIENT_SECRET') || '';
   return C;
 }
 const configured = (C: any, p: string) => !!(C[p + '_id'] && C[p + '_secret']);
@@ -190,22 +198,65 @@ function mapOura(x) { const { rows, days, D, put } = mkRows();
     put(day, 'workout', min, 'min', w.start_datetime, { activity: w.activity || '', kcal: w.calories != null ? Math.round(w.calories) : null, intensity: w.intensity || '', end: w.end_datetime || null }); });
   return { rows, days }; }
 
-function mapFitbit(x) { const { rows, days, D, put } = mkRows();
-  (x.sleep || []).filter(s => s.isMainSleep !== false).forEach(s => { const day = s.dateOfSleep, ts = s.endTime || noon(day), o = D(day), lv = (s.levels && s.levels.summary) || {};
-    put(day, 'sleepMin', s.minutesAsleep, 'min', ts); if (s.timeInBed != null) put(day, 'inBedMin', s.timeInBed, 'min', ts);
-    if (s.efficiency != null) put(day, 'sleepEff', s.efficiency, '%', ts);
-    if (lv.deep) put(day, 'deepMin', lv.deep.minutes, 'min', ts); if (lv.light) put(day, 'lightMin', lv.light.minutes, 'min', ts);
-    if (lv.rem) put(day, 'remMin', lv.rem.minutes, 'min', ts); if (lv.wake) put(day, 'awakeMin', lv.wake.minutes, 'min', ts);
-    o.bedStart = hm(s.startTime); o.bedEnd = hm(s.endTime); if (hmin(s.startTime) != null) put(day, 'bedStartMin', hmin(s.startTime), 'min', ts); if (hmin(s.endTime) != null) put(day, 'bedEndMin', hmin(s.endTime), 'min', ts); });
-  (x.heart || []).forEach(h => { const v = h.value && h.value.restingHeartRate; if (v != null) put(h.dateTime, 'rhr', v, 'bpm'); });
-  (x.steps || []).forEach(s => put(s.dateTime, 'steps', +s.value, ''));
-  (x.calories || []).forEach(s => put(s.dateTime, 'totalKcal', +s.value, 'kcal'));
-  (x.activeMin || []).forEach(s => put(s.dateTime, 'activeMin', +s.value, 'min'));
-  (x.spo2 || []).forEach(s => { const a = s.value && s.value.avg; if (a != null) put(s.dateTime, 'spo2', r1(a), '%'); });
-  (x.hrv || []).forEach(s => { const a = s.value && s.value.dailyRmssd; if (a != null) put(s.dateTime, 'hrv', Math.round(a), 'ms'); });
-  (x.workouts || []).forEach(w => { if (!w.startTime) return; const day = dstr(w.startTime); put(day, 'workout', w.duration != null ? Math.round(w.duration / 60000) : null, 'min', w.startTime, { activity: w.activityName || '', kcal: w.calories != null ? Math.round(w.calories) : null, end: w.endTime || null }); });
-  return { rows, days }; }
+// Mapper Google Health API v4 (provider 'fitbit'): payload dataPoints/dailyRollUp -> modello giorno dell'app.
+// Giorni e orari letto/sveglia usano il tempo civile (fuso dell'utente) restituito dall'API, non l'UTC.
+const gday = dt => !dt ? null : `${dt.year}-${String(dt.month).padStart(2, '0')}-${String(dt.day).padStart(2, '0')}`;
+const gcivil = c => { if (!c || !c.date) return null; const t = c.time || {}; const hh = t.hours || 0, mm = t.minutes || 0; return { day: gday(c.date), hm: String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), min: hh * 60 + mm }; };
+const gnum = v => v == null || v === '' ? null : +v;
+const r2 = v => v == null ? null : Math.round(v * 100) / 100;
 
+function mapGoogleHealth(x) { const { rows, days, D, put } = mkRows();
+  // totali giornalieri da dailyRollUp (finestre civili di 1 giorno, già riconciliati tra sorgenti)
+  (x.roll || []).forEach(r => { const day = r.day; if (!day) return;
+    if (r.steps != null) put(day, 'steps', Math.round(r.steps), '');
+    if (r.distMm != null) put(day, 'distKm', r1(r.distMm / 1e6), 'km');
+    if (r.totalKcal != null) put(day, 'totalKcal', Math.round(r.totalKcal), 'kcal');
+    if (r.activeKcal != null) put(day, 'activeKcal', Math.round(r.activeKcal), 'kcal');
+    if (r.activeMin != null) put(day, 'activeMin', Math.round(r.activeMin), 'min');
+    if (r.hrAvg != null) put(day, 'hrAvg', Math.round(r.hrAvg), 'bpm');
+    if (r.hrMin != null) put(day, 'hrMin', Math.round(r.hrMin), 'bpm');
+    if (r.hrMax != null) put(day, 'hrMax', Math.round(r.hrMax), 'bpm');
+    if (r.sedentarySec != null) put(day, 'sedentaryMin', Math.round(r.sedentarySec / 60), 'min'); });
+  // sonno principale: riepilogo + fasi; efficienza = minuti asleep / minuti nel periodo di sonno (come Oura)
+  (x.sleep || []).filter(s => { const md = s.metadata || {}; return !md.nap && md.mainSleep !== false; }).forEach(s => {
+    const iv = s.interval || {}, ce = gcivil(iv.civilEndTime), cs = gcivil(iv.civilStartTime);
+    const day = (ce && ce.day) || dstr(iv.endTime || new Date()), ts = iv.endTime || noon(day), o = D(day), sm = s.summary || {};
+    const asleep = gnum(sm.minutesAsleep), inBed = gnum(sm.minutesInSleepPeriod);
+    if (asleep != null) put(day, 'sleepMin', asleep, 'min', ts);
+    if (inBed != null) put(day, 'inBedMin', inBed, 'min', ts);
+    if (asleep != null && inBed) put(day, 'sleepEff', Math.round(asleep / inBed * 100), '%', ts);
+    if (gnum(sm.minutesToFallAsleep) != null) put(day, 'latencyMin', gnum(sm.minutesToFallAsleep), 'min', ts);
+    let awake = gnum(sm.minutesAwake);
+    (sm.stagesSummary || []).forEach(st => { const m = gnum(st.minutes); if (m == null) return;
+      if (st.type === 'LIGHT') put(day, 'lightMin', m, 'min', ts);
+      else if (st.type === 'DEEP') put(day, 'deepMin', m, 'min', ts);
+      else if (st.type === 'REM') put(day, 'remMin', m, 'min', ts);
+      else if (st.type === 'AWAKE' && awake == null) awake = m; });
+    if (awake != null) put(day, 'awakeMin', awake, 'min', ts);
+    if (cs) { o.bedStart = cs.hm; put(day, 'bedStartMin', cs.min, 'min', ts); }
+    if (ce) { o.bedEnd = ce.hm; put(day, 'bedEndMin', ce.min, 'min', ts); }
+    // ipnogramma a passi di 5 minuti dai segmenti di fase (stessa codifica dell'ipnogramma Oura: 1 profondo, 2 leggero, 3 REM, 4 veglia)
+    const stages = (s.stages || []).filter(sg => sg.startTime && sg.endTime);
+    if (stages.length && iv.startTime && iv.endTime) { const t0 = Date.parse(iv.startTime), t1 = Date.parse(iv.endTime), DG = { DEEP: '1', LIGHT: '2', REM: '3', AWAKE: '4', ASLEEP: '2', RESTLESS: '4' }; let p = '';
+      for (let t = t0 + 150000; t < t1 && p.length < 400; t += 300000) { const sg = stages.find(q => t >= Date.parse(q.startTime) && t < Date.parse(q.endTime)); p += (sg && DG[sg.type]) || '2'; }
+      if (p) put(day, 'hyp5', p.length, '', ts, { p, step: 5, t0: iv.startTime }); } });
+  // riassunti giornalieri (un valore per giorno, data nel fuso dell'utente)
+  (x.rhr || []).forEach(s => { const day = gday(s.date), v = gnum(s.beatsPerMinute); if (day && v != null) put(day, 'rhr', Math.round(v), 'bpm'); });
+  (x.hrv || []).forEach(s => { const day = gday(s.date); const v = s.averageHeartRateVariabilityMilliseconds != null ? s.averageHeartRateVariabilityMilliseconds : s.deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds; if (day && v != null) put(day, 'hrv', Math.round(v), 'ms'); });
+  (x.spo2 || []).forEach(s => { const day = gday(s.date); if (day && s.averagePercentage != null) put(day, 'spo2', r1(s.averagePercentage), '%'); });
+  (x.resp || []).forEach(s => { const day = gday(s.date); if (day && s.breathsPerMinute != null) put(day, 'resp', r1(s.breathsPerMinute), 'atti/min'); });
+  // temperatura cutanea notturna: scostamento dalla baseline 30 giorni (stessa semantica di skinTemp Oura)
+  (x.temp || []).forEach(s => { const day = gday(s.date); if (day && s.nightlyTemperatureCelsius != null && s.baselineTemperatureCelsius != null) put(day, 'skinTemp', r2(s.nightlyTemperatureCelsius - s.baselineTemperatureCelsius), '°C'); });
+  // allenamenti
+  (x.exercise || []).forEach(w => { const iv = w.interval || {}; if (!iv.startTime) return; const cs = gcivil(iv.civilStartTime), day = (cs && cs.day) || dstr(iv.startTime), ms = w.metricsSummary || {};
+    const min = w.activeDuration ? Math.round(parseFloat(w.activeDuration) / 60) : (iv.endTime ? Math.round((Date.parse(iv.endTime) - Date.parse(iv.startTime)) / 60000) : null);
+    put(day, 'workout', min, 'min', iv.startTime, { activity: w.displayName || w.exerciseType || '', kcal: ms.caloriesKcal != null ? Math.round(ms.caloriesKcal) : null, end: iv.endTime || null, distKm: ms.distanceMillimeters != null ? r1(ms.distanceMillimeters / 1e6) : null, avgHr: gnum(ms.averageHeartRateBeatsPerMinute), steps: gnum(ms.steps) }); });
+  // misure corporee (in ordine cronologico: l'ultima del giorno vince nel riassunto)
+  const byTime = (a, b) => String((a.sampleTime || {}).physicalTime || '').localeCompare(String((b.sampleTime || {}).physicalTime || ''));
+  (x.weight || []).slice().sort(byTime).forEach(s => { const st = s.sampleTime || {}, c = gcivil(st.civilTime), day = (c && c.day) || (st.physicalTime ? dstr(st.physicalTime) : null); if (day && s.weightGrams != null) put(day, 'weight', r1(s.weightGrams / 1000), 'kg', st.physicalTime || noon(day)); });
+  (x.bodyFat || []).slice().sort(byTime).forEach(s => { const st = s.sampleTime || {}, c = gcivil(st.civilTime), day = (c && c.day) || (st.physicalTime ? dstr(st.physicalTime) : null); if (day && s.percentage != null) put(day, 'fat', r1(s.percentage), '%', st.physicalTime || noon(day)); });
+  (x.height || []).slice().sort(byTime).forEach(s => { const st = s.sampleTime || {}, c = gcivil(st.civilTime), day = (c && c.day) || (st.physicalTime ? dstr(st.physicalTime) : null), v = gnum(s.heightMillimeters); if (day && v != null) put(day, 'height', r1(v / 10), 'cm', st.physicalTime || noon(day)); });
+  return { rows, days }; }
 function mapWithings(x) { const { rows, days, D, put } = mkRows();
   const M = { 1: ['weight', 'kg'], 6: ['fat', '%'], 76: ['muscle', 'kg'], 77: ['water', 'kg'], 88: ['bone', 'kg'], 170: ['visceral', ''], 5: ['lean', 'kg'], 10: ['bpSys', 'mmHg'], 9: ['bpDia', 'mmHg'], 11: ['rhr', 'bpm'], 54: ['spo2', '%'], 71: ['bodyTemp', '°C'], 73: ['skinTemp', '°C'] };
   (x.measuregrps || []).slice().sort((a, b) => a.date - b.date).forEach(g => { const ts = new Date(g.date * 1000).toISOString(), day = dstr(ts);
@@ -281,22 +332,66 @@ async function pullOura(tok: string, start: Date, end: Date) {
   try { const j = await getJ(B + `heartrate?start_datetime=${start.toISOString()}&end_datetime=${end.toISOString()}`, tok); heartrate = j.data || []; } catch (e: any) { if (e.code) throw e; }
   return mapOura({ daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workout, heartrate });
 }
-async function pullFitbit(tok: string, start: Date, end: Date) {
-  const B = 'https://api.fitbit.com', s = dstr(start), e = dstr(end);
-  const g = async (u: string, k: string) => { try { const j = await getJ(B + u, tok); return j[k] || []; } catch (err: any) { if (err.code) throw err; return []; } };
-  const [sleep, heart, steps, calories, spo2, hrv, actList] = await Promise.all([
-    g(`/1.2/user/-/sleep/date/${s}/${e}.json`, 'sleep'),
-    g(`/1/user/-/activities/heart/date/${s}/${e}.json`, 'activities-heart'),
-    g(`/1/user/-/activities/steps/date/${s}/${e}.json`, 'activities-steps'),
-    g(`/1/user/-/activities/calories/date/${s}/${e}.json`, 'activities-calories'),
-    g(`/1/user/-/spo2/date/${s}/${e}.json`, 'spo2'),
-    g(`/1/user/-/hrv/date/${s}/${e}.json`, 'hrv'),
-    g(`/1/user/-/activities/list.json?afterDate=${s}&sort=asc&limit=100&offset=0`, 'activities'),
+async function pullGoogleHealth(tok: string, start: Date, end: Date) {
+  // Google Health API v4: un'unica forma di risorsa per tutti i tipi di dato.
+  // Totali giornalieri via dailyRollUp (finestre civili di 1 giorno; intervallo max 14 giorni per
+  // total-calories/active-minutes/heart-rate, 90 per gli altri: si procede a blocchi di 14 giorni).
+  // Sonno/allenamenti/riassunti giornalieri/misure via list con filtro AIP-160 e paginazione.
+  // Un tipo che fallisce (es. scope non concesso: 403) non blocca gli altri; solo il 401 risale (da ricollegare).
+  const B = 'https://health.googleapis.com/v4/users/me/dataTypes/';
+  const s = dstr(start), e1 = dstr(new Date(end.getTime() + DAY));
+  const ymd = (day: string) => { const [y, m, d] = day.split('-').map(Number); return { year: y, month: m, day: d }; };
+  const postJ = async (url: string, body: unknown) => {
+    const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', 'User-Agent': 'DavideCoach/1.0' }, body: JSON.stringify(body) });
+    if (r.status === 401) { const e: any = new Error('unauthorized'); e.code = 401; throw e; }
+    if (!r.ok) throw new Error(url.split('/').slice(-2).join('/') + ' ' + r.status);
+    return r.json();
+  };
+  const safe = async <T,>(fn: () => Promise<T>, empty: T): Promise<T> => { try { return await fn(); } catch (err: any) { if (err.code) throw err; return empty; } };
+  // blocchi di 14 giorni civili [da, a) coperti dalla finestra di sync
+  const chunks: [string, string][] = [];
+  for (let t = Date.parse(s + 'T00:00:00Z'); t < Date.parse(e1 + 'T00:00:00Z'); t += 14 * DAY) chunks.push([dstr(new Date(t)), dstr(new Date(Math.min(t + 14 * DAY, Date.parse(e1 + 'T00:00:00Z'))))]);
+  const rollByDay: Record<string, any> = {};
+  const dailyRoll = async (type: string, pick: (v: any) => Record<string, number | null>) => {
+    for (const [c0, c1] of chunks) {
+      const j = await postJ(B + type + '/dataPoints:dailyRollUp', { range: { start: { date: ymd(c0) }, end: { date: ymd(c1) } }, windowSizeDays: 1, pageSize: 14 });
+      (j.rollupDataPoints || []).forEach((p: any) => { const day = p.civilStartTime && p.civilStartTime.date ? `${p.civilStartTime.date.year}-${String(p.civilStartTime.date.month).padStart(2, '0')}-${String(p.civilStartTime.date.day).padStart(2, '0')}` : null; if (!day) return; Object.assign(rollByDay[day] = rollByDay[day] || { day }, pick(p)); });
+    }
+  };
+  await Promise.all([
+    safe(() => dailyRoll('steps', p => ({ steps: p.steps ? +p.steps.countSum : null })), null),
+    safe(() => dailyRoll('distance', p => ({ distMm: p.distance ? +p.distance.millimetersSum : null })), null),
+    safe(() => dailyRoll('total-calories', p => ({ totalKcal: p.totalCalories ? p.totalCalories.kcalSum : null })), null),
+    safe(() => dailyRoll('active-energy-burned', p => ({ activeKcal: p.activeEnergyBurned ? p.activeEnergyBurned.kcalSum : null })), null),
+    safe(() => dailyRoll('active-minutes', p => ({ activeMin: p.activeMinutes ? (p.activeMinutes.activeMinutesRollupByActivityLevel || []).filter((a: any) => !/SEDENTARY/i.test(a.activityLevel || '')).reduce((acc: number, a: any) => acc + (+a.activeMinutesSum || 0), 0) : null })), null),
+    safe(() => dailyRoll('heart-rate', p => p.heartRate ? { hrAvg: p.heartRate.beatsPerMinuteAvg, hrMin: p.heartRate.beatsPerMinuteMin, hrMax: p.heartRate.beatsPerMinuteMax } : {}), null),
+    safe(() => dailyRoll('sedentary-period', p => ({ sedentarySec: p.sedentaryPeriod ? parseFloat(p.sedentaryPeriod.durationSum) : null })), null),
   ]);
-  const va = await g(`/1/user/-/activities/minutesVeryActive/date/${s}/${e}.json`, 'activities-minutesVeryActive');
-  const fa = await g(`/1/user/-/activities/minutesFairlyActive/date/${s}/${e}.json`, 'activities-minutesFairlyActive');
-  const am: Record<string, number> = {}; [...va, ...fa].forEach(x => am[x.dateTime] = (am[x.dateTime] || 0) + (+x.value || 0));
-  return mapFitbit({ sleep, heart, steps, calories, spo2, hrv, workouts: actList, activeMin: Object.keys(am).map(k => ({ dateTime: k, value: am[k] })) });
+  const list = async (type: string, field: string, filter: string, pageSize: number) => {
+    const out: any[] = []; let pageToken = '';
+    for (let i = 0; i < 30; i++) {
+      const q = new URLSearchParams({ filter, pageSize: String(pageSize) }); if (pageToken) q.set('pageToken', pageToken);
+      const j = await getJ(B + type + '/dataPoints?' + q, tok);
+      (j.dataPoints || []).forEach((dp: any) => { if (dp[field]) out.push(dp[field]); });
+      pageToken = j.nextPageToken || ''; if (!pageToken) break;
+    }
+    return out;
+  };
+  const dailyF = (snake: string) => `${snake}.date >= "${s}" AND ${snake}.date < "${e1}"`;
+  const sampleF = (snake: string) => `${snake}.sample_time.physical_time >= "${start.toISOString()}" AND ${snake}.sample_time.physical_time < "${new Date(end.getTime() + DAY).toISOString()}"`;
+  const [sleep, rhr, hrv, spo2, resp, temp, exercise, weight, bodyFat, height] = await Promise.all([
+    safe(() => list('sleep', 'sleep', `sleep.interval.civil_end_time >= "${s}" AND sleep.interval.civil_end_time < "${e1}"`, 25), []),
+    safe(() => list('daily-resting-heart-rate', 'dailyRestingHeartRate', dailyF('daily_resting_heart_rate'), 500), []),
+    safe(() => list('daily-heart-rate-variability', 'dailyHeartRateVariability', dailyF('daily_heart_rate_variability'), 500), []),
+    safe(() => list('daily-oxygen-saturation', 'dailyOxygenSaturation', dailyF('daily_oxygen_saturation'), 500), []),
+    safe(() => list('daily-respiratory-rate', 'dailyRespiratoryRate', dailyF('daily_respiratory_rate'), 500), []),
+    safe(() => list('daily-sleep-temperature-derivations', 'dailySleepTemperatureDerivations', dailyF('daily_sleep_temperature_derivations'), 500), []),
+    safe(() => list('exercise', 'exercise', `exercise.interval.end_time >= "${start.toISOString()}" AND exercise.interval.end_time < "${new Date(end.getTime() + DAY).toISOString()}"`, 25), []),
+    safe(() => list('weight', 'weight', sampleF('weight'), 1000), []),
+    safe(() => list('body-fat', 'bodyFat', sampleF('body_fat'), 1000), []),
+    safe(() => list('height', 'height', sampleF('height'), 100), []),
+  ]);
+  return mapGoogleHealth({ roll: Object.values(rollByDay), sleep, rhr, hrv, spo2, resp, temp, exercise, weight, bodyFat, height });
 }
 async function pullWithings(tok: string, start: Date, end: Date) {
   const post = async (url: string, body: Record<string, string>) => {
@@ -334,7 +429,7 @@ async function pullWhoop(tok: string, start: Date, end: Date) {
   const [recovery, sleep, cycles, workouts] = await Promise.all(['recovery', 'activity/sleep', 'cycle', 'activity/workout'].map(col));
   return mapWhoop({ recovery, sleep, cycles, workouts });
 }
-const PULL: Record<string, any> = { oura: pullOura, fitbit: pullFitbit, withings: pullWithings, polar: pullPolar, whoop: pullWhoop };
+const PULL: Record<string, any> = { oura: pullOura, fitbit: pullGoogleHealth, withings: pullWithings, polar: pullPolar, whoop: pullWhoop };
 
 /* ---------- sincronizzazione ---------- */
 async function syncConn(conn: any, C: any) {
@@ -405,6 +500,7 @@ Deno.serve(async (req) => {
           const j = await r.json().catch(() => ({})); externalId = String(j['polar-user-id'] || ''); tokObj.pid = externalId;
         }
         if (S.p === 'oura') { try { const me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', t.access_token); externalId = String(me.id || ''); } catch { /* facoltativo */ } }
+        if (S.p === 'fitbit') { try { const me = await getJ('https://www.googleapis.com/oauth2/v3/userinfo', t.access_token); externalId = String(me.sub || ''); } catch { /* facoltativo */ } }
         const conn = await saveConn(S.u, S.p, 'oauth', tokObj, C, externalId);
         await syncSafe(conn, C); // import iniziale (60 giorni)
         return backTo(S.r, true, S.p);
@@ -463,7 +559,7 @@ Deno.serve(async (req) => {
         try {
           const t = await loadTok(conn, C);
           if (t && t.a && p === 'oura') await fetch('https://api.ouraring.com/oauth/revoke?access_token=' + encodeURIComponent(t.a), { headers: { 'User-Agent': 'DavideCoach/1.0' } });
-          if (t && t.a && p === 'fitbit') await fetch('https://api.fitbit.com/oauth2/revoke', { method: 'POST', headers: { Authorization: 'Basic ' + btoa(C.fitbit_id + ':' + C.fitbit_secret), 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: t.a }) });
+          if (t && (t.r || t.a) && p === 'fitbit') await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: t.r || t.a }) });
         } catch { /* la revoca locale vale comunque */ }
         await db.from('wearable_tokens').delete().eq('connection_id', conn.id);
         await db.from('wearable_connections').update({ status: 'revoked', last_error: '', updated_at: new Date().toISOString() }).eq('id', conn.id);
