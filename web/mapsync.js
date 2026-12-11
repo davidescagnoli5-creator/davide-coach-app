@@ -83,7 +83,12 @@
     if (applying || !me || !who) return; const pid = ownerPro(); if (!pid) return;
     clearTimeout(pushT);
     pushT = setTimeout(async () => {
-      const m = API().get(); if (!m) return;
+      let m = API().get(); if (!m) return;
+      if (!isPro()) { // il cliente non genera/modifica la mappa: può solo aggiungere i suoi feedback
+        const cur = await dc().sb.from('maps').select('data').eq('client_id', who).maybeSingle();
+        if (!cur.data || !cur.data.data) return; // nessuna mappa del professionista: niente da scrivere
+        m = Object.assign({}, cur.data.data, { fb: m.fb || {} });
+      }
       const r = await dc().sb.from('maps').upsert({ client_id: who, pro_id: pid, data: m, updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }).select('updated_at').maybeSingle();
       if (r.error) { err = r.error.message; paintBar(); } else if (r.data) lastAt = r.data.updated_at;
     }, now ? 10 : 1200);
@@ -177,6 +182,7 @@
   // ridisegna il fronte lasciando aperto il riquadro
   function mapRedraw(ph, fr) { inject(); const d = [...out.querySelectorAll('.msF')].find(f => f.dataset.fr === fr); if (d) d.closest('details').open = true; }
   addEventListener('dc-mapdraw', () => { inject(); markSeen(); });
+  addEventListener('dc-auth', () => { loadBlock(); });
 
   // finestra: tutte le note della fase scelta (da Timeline, Percorso 3D e Plancia)
   function panel() {
@@ -233,6 +239,18 @@
   }
   window.DCPOINTS = { award: (kind, ref, p) => award([{ kind, ref: String(ref), pts: p }]) };
 
+  /* stato di blocco reale per l'ostacolo sulla mappa: requisiti in attesa (check-in/questionari) */
+  async function loadBlock() {
+    if (!me || isPro()) { window.MAPBLOCK = {}; return; }
+    try {
+      const r = await dc().sb.from('form_assign').select('kind,status').eq('client_id', me.id).neq('status', 'done').limit(20);
+      const pend = (r.data || []).filter(a => a.status !== 'done');
+      const kinds = [...new Set(pend.map(a => a.kind === 'check' ? 'il check-in' : 'il questionario'))];
+      window.MAPBLOCK = { pending: pend.length, pendingTxt: kinds.join(' e ') };
+    } catch (e) { window.MAPBLOCK = {}; }
+    try { if (API().get()) API().set(API().get(), true); } catch (e) {}
+  }
+
   async function levelPanel() {
     const uid = isPro() ? who : me.id; if (!uid) return;
     const P = isPro() ? (await loadPts(uid)) || [] : pts; const c = stats(P), lv = lvOf(c.total);
@@ -243,6 +261,12 @@
       <div class="msLv"><div class="ring" style="background:conic-gradient(var(--blu) ${pct}%,var(--ice) 0)"><span style="background:var(--bg);width:54px;height:54px;border-radius:50%;display:grid;place-items:center">${lv.l}</span></div>
       <div style="flex:1"><b style="font-size:18px">Livello ${lv.l} · ${lv.name}</b><div class="note">${c.total} punti${lv.to ? ` · ${lv.to - c.total} al livello ${lv.l + 1}` : ' · livello massimo'}</div><div class="bar"><i style="width:${pct}%"></i></div></div></div>
       <p class="note" style="margin:0">Allenamento registrato 20 · check-in 15 · settimana del percorso 10 · 4 settimane di fila 30 · commento o proposta 5 · post in community 5.</p>
+      <h3 style="margin:14px 0 4px;font-size:15px">Prossimi traguardi</h3>
+      <div class="msH">${(() => { const out = [];
+        if (lv.to) out.push(`<div><span>⭐ Livello ${lv.l + 1} · ${LVN[lv.l]}</span><b>${lv.to - c.total} punti</b></div>`);
+        const M = API().get(); if (M && M.phases) { const wk = Math.floor((Date.now() - new Date(M.start + 'T12:00')) / (7 * 864e5)); const nx = M.phases.find(p => wk < p.w1); if (nx && wk >= nx.w0) out.push(`<div><span>🗺️ Fine fase «${esc(nx.name)}»</span><b>${nx.w1 - wk} sett.</b></div>`); }
+        BADGES.filter(b => !b[2](c)).slice(0, 3).forEach(b => out.push(`<div><span>${b[0]} ${b[1]}</span><b>da sbloccare</b></div>`));
+        return out.join('') || '<div><span>Tutti i traguardi raggiunti: continua così.</span></div>'; })()}</div>
       <h3 style="margin:14px 0 4px;font-size:15px">Badge</h3><div class="msBd">${BADGES.map(b => `<div class="${b[2](c) ? '' : 'off'}"><b>${b[0]}</b>${b[1]}</div>`).join('')}</div>
       ${isPro() ? `<h3 style="margin:14px 0 4px;font-size:15px">Premia</h3><div class="msF"><input data-why placeholder="Motivo, es. ottima costanza a dicembre" style="width:100%;margin-bottom:6px"><div class="row">${[10, 25, 50, 100].map(v => `<button type="button" data-bon="${v}">+${v}</button>`).join('')}</div></div>` : ''}
       <div class="msH">${P.slice(0, 30).map(p => `<div><span>${KN[p.kind] || p.kind}${p.kind === 'bonus' && p.ref.includes('|') ? ': ' + esc(p.ref.split('|')[1]) : ''}</span><b>+${p.pts}</b></div>`).join('') || 'Ancora nessun punto.'}</div></div>`;

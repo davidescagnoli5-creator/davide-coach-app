@@ -180,6 +180,8 @@
       <g transform="translate(34 34)"><rect width="300" height="46" rx="10" fill="#0b0d12"/><text x="14" y="19" font-size="11" style="fill:var(--tx-onacc,#9fd4ff)" font-weight="700">MAPPA DEL PERCORSO · ${D.N} SETTIMANE</text><text x="14" y="36" font-size="15" style="fill:var(--tx-onacc,#fff)" font-weight="800">Scopo: ${esc(D.goal)}</text></g>
       ${(() => { const e = anc[anc.length - 1]; return `<path d="M${e.x} ${e.y} C${e.x + 40} ${e.y - 60} ${W - 120} 170 ${W - 70} 125" fill="none" stroke="#0b0d12" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>`; })()}${segs.map(d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#0b0d12" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>`).join('')}
       ${regions}${tiles.join('')}${ms}
+      ${(() => { const fi = D.M.phases.findIndex(p => D.stat(p) === 'fut'); if (fi < 1) return ''; const q = at(D.M.phases[fi].w0), blk = window.MAPBLOCK || {};
+        return `<g transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})"><g fill="#e5484d" stroke="#8f1d22" stroke-width="1.5">${[-14, 0, 14].map(x => `<rect x="${x - 6}" y="-16" width="12" height="9" rx="2"/>`).join('')}${[-7, 7].map(x => `<rect x="${x - 6}" y="-6" width="12" height="9" rx="2"/>`).join('')}${[-14, 0, 14].map(x => `<rect x="${x - 6}" y="4" width="12" height="9" rx="2"/>`).join('')}</g><text y="-24" text-anchor="middle" font-size="11.5" font-weight="800" fill="#c62828">Ostacolo</text><title>Ostacolo: la fase ${esc(D.M.phases[fi].name)} si sblocca il ${D.dOf(D.M.phases[fi].w0)}${blk.pending ? ' · completa prima: ' + esc(String(blk.pendingTxt || 'il check-in in attesa')) : ''}</title></g>`; })()}
       <g transform="translate(${W - 70} 95)"><circle r="30" fill="#0b0d12"/><path d="M-15 8 L-18 -10 L-8 -2 L0 -16 L8 -2 L18 -10 L15 8 Z" fill="#ffd166" stroke="#fff" stroke-width="1.5"/><text y="50" text-anchor="middle" font-size="12" font-weight="800" style="fill:var(--tx-body,#0b0d12)">Obiettivo</text><text y="65" text-anchor="middle" font-size="11" style="fill:var(--tx-mut,#5b6b82)">${D.dOf(D.N)}</text></g>
       <g transform="translate(${W - 90} ${H - 90})" opacity=".85"><circle r="34" fill="#fff" stroke="#0b0d12" stroke-width="1.5"/><path d="M0 -28 L6 0 L0 28 L-6 0 Z" fill="#1572e8"/><path d="M-28 0 L0 -6 L28 0 L0 6 Z" fill="#9fb0c8"/><text y="-36" text-anchor="middle" font-size="11" font-weight="800">N</text></g>
       ${started ? `<g class="pw" transform="translate(${me.x.toFixed(1)} ${me.y.toFixed(1)})" filter="url(#mvS)"><ellipse cy="4" rx="13" ry="5" fill="rgba(11,13,18,.25)"/><path d="M-10 2 Q0 -6 10 2 L6 -18 Q0 -24 -6 -18 Z" fill="#1572e8" stroke="#0b0d12" stroke-width="1.5"/><circle cy="-26" r="8" fill="#1572e8" stroke="#0b0d12" stroke-width="1.5"/><g transform="translate(0 -44)"><rect x="-30" y="-12" width="60" height="20" rx="10" fill="#0b0d12"/><text y="3" text-anchor="middle" font-size="11" font-weight="800" style="fill:var(--tx-onacc,#fff)">Sei qui</text></g></g>` : ''}
@@ -236,7 +238,7 @@
     const T = window.THREE;
     if (!T) { box.innerHTML = '<p class="note" style="padding:16px">La vista 3D non è disponibile in questo browser.</p>'; return; }
     box.innerHTML = `<div class="mv3"><canvas aria-label="Percorso 3D: scorri per camminare lungo le fasi"></canvas><div class="mvHud"><div id="mvH1"></div><div id="mvH2"></div></div></div>
-      <div class="mvCtl"><button type="button" data-g="-1" aria-label="Fase precedente">◀ Fase</button><input type="range" min="0" max="1000" value="0" aria-label="Posizione nel percorso"><button type="button" data-g="1" aria-label="Fase successiva">Fase ▶</button><button type="button" data-g="now">Vai a oggi</button><span class="mvDir" role="group" aria-label="Verso per andare avanti"><button type="button" data-dir="1">Avanti scorrendo giù</button><button type="button" data-dir="-1">Avanti scorrendo su</button></span></div>
+      <div class="mvCtl"><button type="button" data-g="-1" aria-label="Fase precedente">◀ Fase</button><input type="range" min="0" max="1000" value="0" aria-label="Posizione nel percorso"><button type="button" data-g="1" aria-label="Fase successiva">Fase ▶</button><button type="button" data-g="now">Vai a oggi</button><button type="button" data-top aria-pressed="false">🛰 Vista dall'alto</button><span class="mvDir" role="group" aria-label="Verso per andare avanti"><button type="button" data-dir="1">Avanti scorrendo giù</button><button type="button" data-dir="-1">Avanti scorrendo su</button></span></div>
       <div class="mvTip"></div>`;
     const wrap = box.querySelector('.mv3'), cv = wrap.querySelector('canvas'), rng = box.querySelector('input[type=range]');
     let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<p class="note" style="padding:16px">Vista 3D non disponibile (WebGL spento).</p>'; return; }
@@ -310,6 +312,16 @@
         const m = sign(t2, 3.4, 1.7, new T.Vector3(q.x, q.y + 2.3, q.z), face(q, w)); m.userData.ph = i; clickable.push(m);
       });
     });
+    // OSTACOLO: barriera sul percorso alla prima fase non ancora sbloccata (stato reale)
+    { const futP = D.M.phases.find(p => D.stat(p) === 'fut'), curP = D.M.phases.find(p => D.stat(p) === 'now');
+      if (futP) { const mid = P(futP.w0), t = curve.getTangentAt(Math.max(0, Math.min(1, U(futP.w0))));
+        const g = new T.Group(); g.position.set(mid.x, mid.y - .5, mid.z); g.rotation.y = Math.atan2(t.x, t.z);
+        const wallM = new T.MeshStandardMaterial({ color: C('#e5484d'), roughness: .6, emissive: C('#e5484d'), emissiveIntensity: .25 });
+        for (let r2 = 0; r2 < 3; r2++) for (let cx2 = -2; cx2 <= 2; cx2++) { const b = new T.Mesh(new T.BoxGeometry(1.25, .62, .5), wallM); b.position.set(cx2 * 1.3 + (r2 % 2 ? .6 : 0), .35 + r2 * .66, 0); b.castShadow = true; g.add(b); }
+        const blk = window.MAPBLOCK || {};
+        const txo = label(T, [['🧱 OSTACOLO', 34, '#ffb3b8', 1], [`Fase «${futP.name}» dal ${D.dOf(futP.w0)}`, 30, '#fff', 1], [blk.pending ? 'Completa prima: ' + String(blk.pendingTxt || 'il check-in in attesa') : (curP ? `Si sblocca completando «${curP.name}»` : 'Si sblocca alla data di inizio'), 24, '#ffd9db']], { bg: '#3a0d12', w: 640, h: 190 });
+        const sg = sign(txo, 5.2, 1.55, new T.Vector3(mid.x, mid.y + 4.6, mid.z), face(mid, futP.w0)); sg.userData.ph = D.M.phases.indexOf(futP); clickable.push(sg);
+        sc.add(g); } }
     // tappe: check-in (lanterne) e verifiche (cristalli che ruotano)
     D.tp.forEach(t => { const ok = t.w <= D.now, q = side(t.w, t.k === 'big' ? -4.2 : 2.8);
       if (t.k === 'big') { const m = new T.Mesh(new T.IcosahedronGeometry(.7, 1), new T.MeshStandardMaterial({ color: C(ok ? MT.done : '#ffffff'), emissive: C(ok ? MT.glow : MT.fut), emissiveIntensity: ok ? .7 : .15, metalness: .2, roughness: .15, flatShading: true }));
@@ -383,6 +395,8 @@
     box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g, ph = D.M.phases;
       if (g === 'now') return setT(D.now - 1.6);
       const cur = ph.findIndex(p => tW + .9 >= p.w0 && tW + .9 < p.w1); const i = Math.max(0, Math.min(ph.length - 1, (cur < 0 ? (tW < 0 ? -1 : ph.length) : cur) + +g)); setT(ph[i].w0 - .5); });
+    let topOn = false, lift = 0; const topBtn = box.querySelector('[data-top]');
+    if (topBtn) topBtn.onclick = () => { topOn = !topOn; topBtn.setAttribute('aria-pressed', topOn); topBtn.textContent = topOn ? '↩ Torna sul percorso' : "🛰 Vista dall'alto"; };
     const h1 = box.querySelector('#mvH1'), h2 = box.querySelector('#mvH2');
     const hud = () => { const w = cW + 1.1, p = D.M.phases.find(q => w >= q.w0 && w < q.w1) || (w < 0 ? D.M.phases[0] : D.M.phases[D.M.phases.length - 1]);
       h1.innerHTML = `<b>Fase ${p.n}: ${esc(p.name)}</b>Settimana ${Math.max(1, Math.min(N, Math.floor(w) + 1))} di ${N} · ${D.dOf(Math.max(0, w))}`;
@@ -394,7 +408,13 @@
       if (document.hidden || !wrap.isConnected) return;
       const dt = Math.min(.05, (t - last) / 1000 || .016); last = t;
       cW += (tW - cW) * Math.min(1, dt * 4);
-      const p = P(cW), a = P(cW + 1.4); cam.position.set(p.x, p.y + 1.7 + Math.sin(cW * 6) * .04, p.z); cam.lookAt(a.x, a.y + 1.4, a.z);
+      const p = P(cW), a = P(cW + 1.4);
+      lift += ((topOn ? 1 : 0) - lift) * Math.min(1, dt * 2.2);
+      if (lift < .01) { cam.position.set(p.x, p.y + 1.7 + Math.sin(cW * 6) * .04, p.z); cam.lookAt(a.x, a.y + 1.4, a.z); }
+      else { const e = lift * lift * (3 - 2 * lift), cx2 = P(N / 2), H = Math.max(46, N * STEP * .62);
+        cam.position.set(p.x + (cx2.x - p.x) * e, p.y + 1.7 + (H - 1.7) * e, p.z + (cx2.z + H * .42 - p.z) * e);
+        cam.lookAt(p.x + (cx2.x - p.x) * e, p.y + 1.4 - 1.4 * e, p.z + (cx2.z - p.z) * e); }
+      if (topBtn && lift > .5) h2.textContent = 'Vista dall\'alto: tutto il percorso in un colpo d\'occhio';
       sun.position.set(p.x + 18, p.y + 34, p.z + 12); sun.target.position.set(p.x, p.y, p.z - 10);
       parts.position.set(p.x, 0, p.z - 14); { const a2 = parts.geometry.attributes.position; for (let i = 0; i < a2.count; i++) { let y = a2.getY(i) - dt * (MT.part === 'snow' ? .9 : MT.part === 'leaves' ? .6 : -.25); if (y < -.5) y = 18; if (y > 18) y = -.4; a2.setY(i, y); if (MT.part === 'fireflies' || MT.part === 'spark') a2.setX(i, a2.getX(i) + Math.sin(t / 700 + i) * dt * .4); } a2.needsUpdate = true; }
       sc.traverse(o => { if (o.userData.beam) { const d = Math.hypot(o.position.x - p.x, o.position.z - p.z); o.material.opacity = .07 * Math.min(1, Math.max(0, (d - 18) / 25)); o.visible = d > 18; } if (o.userData.spin) o.rotation.y += dt * 1.2; if (o.userData.pulse) { const s = 1 + Math.sin(t / 300) * .12; o.scale.set(s, s, s); } if (o.userData.flag) { o.rotation.y = Math.sin(t / 500) * .25; const fp = o.geometry.attributes.position; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 2 + t / 250) * .12 * (fp.getX(i) + 1.3)); fp.needsUpdate = true; } });
