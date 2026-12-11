@@ -1,0 +1,415 @@
+/* PROGRESSI cliente (window.PROGRESSI): inserimento manuale di progressi e metriche in qualsiasi momento.
+   Fonte di verità delle voci manuali: tabella progress_entries (una voce al giorno, sorgente 'manual').
+   Le voci alimentano le viste esistenti: specchio in health_days (chiavi corpo + circ, lette da Profilo coach,
+   Statistiche e Dati salute) e S.man locale (fuso in HDAYS da devices.js: grafico Progressi, avatar, Dashboard).
+   I dati dei dispositivi restano distinti e non modificabili da qui; in caso di stesso giorno con valori diversi,
+   la voce manuale è quella mostrata nelle viste corpo, il valore del dispositivo resta visibile nello storico.
+   Senza la tabella (SQL non ancora eseguito): salvataggio locale dichiarato + specchio health_days, così il coach
+   vede comunque le metriche corporee. Le funzioni pure in testa girano anche in Node per i test. */
+(() => {
+  /* ---------- catalogo metriche (chiavi già usate dall'app) ---------- */
+  // [chiave, etichetta, unità, gruppo, min plausibile, max plausibile, decimali]
+  const BODY = [
+    ['weight', 'Peso', 'kg', 'corpo', 25, 350, 1],
+    ['fat', 'Massa grassa', '%', 'corpo', 2, 70, 1],
+    ['muscle', 'Massa muscolare', 'kg', 'corpo', 10, 120, 1],
+    ['water', 'Acqua corporea', '%', 'corpo', 20, 80, 1],
+    ['visceral', 'Grasso viscerale', '', 'corpo', 1, 60, 0],
+    ['bone', 'Massa ossea', 'kg', 'corpo', 0.5, 8, 1]
+  ];
+  const CIRC = [
+    ['waist', 'Vita', 'cm', 'circ', 30, 250, 1],
+    ['hips', 'Fianchi', 'cm', 'circ', 40, 250, 1],
+    ['abdominal', 'Addome', 'cm', 'circ', 30, 250, 1],
+    ['chest', 'Petto', 'cm', 'circ', 40, 250, 1],
+    ['arm', 'Braccio', 'cm', 'circ', 10, 80, 1],
+    ['thigh', 'Coscia', 'cm', 'circ', 20, 120, 1],
+    ['calf', 'Polpaccio', 'cm', 'circ', 15, 80, 1],
+    ['neck', 'Collo', 'cm', 'circ', 20, 70, 1]
+  ];
+  const ALL = BODY.concat(CIRC);
+  const byKey = k => ALL.find(m => m[0] === k) || null;
+  const leanOf = m => (m && m.weight != null && m.fat != null) ? Math.round(m.weight * (1 - m.fat / 100) * 10) / 10 : null;
+
+  const num = v => { if (v === null || v === undefined || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; };
+  const isoDay = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
+  /* valori del modulo -> voce {day, metrics, note} con errori bloccanti e avvisi non bloccanti.
+     vals: {day, note, weight, fat, ..., circ:{waist,...}, custom:[{n,v,u}], hasPhoto} */
+  function parseEntry(vals, today) {
+    const errors = [], warnings = [], metrics = {}, circ = {};
+    const day = String((vals && vals.day) || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(new Date(day + 'T12:00:00'))) errors.push('Scegli una data valida.');
+    else if (day > (today || isoDay(Date.now()))) errors.push('La data non può essere nel futuro.');
+    BODY.forEach(([k, l, u, g, mn, mx]) => {
+      const v = num(vals && vals[k]); if (v === null) return;
+      if (isNaN(v) || v <= 0) { errors.push(l + ': valore non valido.'); return; }
+      if (k === 'fat' && v >= 100) { errors.push('Massa grassa: deve essere sotto il 100%.'); return; }
+      metrics[k] = Math.round(v * 10) / 10;
+      if (v < mn || v > mx) warnings.push(l + ' ' + metrics[k] + (u ? ' ' + u : '') + ': fuori dall\'intervallo abituale, controlla il valore.');
+    });
+    CIRC.forEach(([k, l, u, g, mn, mx]) => {
+      const v = num(vals && vals.circ && vals.circ[k]); if (v === null) return;
+      if (isNaN(v) || v <= 0) { errors.push(l + ': valore non valido.'); return; }
+      circ[k] = Math.round(v * 10) / 10;
+      if (v < mn || v > mx) warnings.push(l + ' ' + circ[k] + ' cm: fuori dall\'intervallo abituale, controlla il valore.');
+    });
+    if (Object.keys(circ).length) metrics.circ = circ;
+    const custom = [];
+    ((vals && vals.custom) || []).forEach(c => {
+      const n = String((c && c.n) || '').trim(), v = num(c && c.v);
+      if (!n && (v === null)) return;
+      if (!n || v === null || isNaN(v)) { errors.push('Metrica libera: servono nome e valore numerico.'); return; }
+      custom.push({ n: n.slice(0, 60), v: Math.round(v * 100) / 100, u: String((c && c.u) || '').trim().slice(0, 12) });
+    });
+    if (custom.length) metrics.custom = custom;
+    const note = String((vals && vals.note) || '').trim().slice(0, 1000);
+    if (!Object.keys(metrics).length && !note && !(vals && vals.hasPhoto)) errors.push('Inserisci almeno una metrica, una nota o una foto.');
+    return { entry: errors.length ? null : { day, metrics, note, source: 'manual' }, errors, warnings };
+  }
+
+  /* avvisi di variazione rispetto alla voce precedente (non bloccanti) */
+  function jumpWarnings(entry, prev) {
+    const w = []; if (!entry || !prev) return w;
+    const days = Math.max(1, Math.round((new Date(entry.day + 'T12:00') - new Date(prev.day + 'T12:00')) / 864e5));
+    const m = entry.metrics || {}, p = prev.metrics || {};
+    if (m.weight != null && p.weight != null) { const d = Math.abs(m.weight - p.weight); if (d > 3 && days <= 7) w.push('Peso cambiato di ' + (Math.round(d * 10) / 10) + ' kg in ' + days + (days === 1 ? ' giorno' : ' giorni') + ': se è corretto, salva pure.'); }
+    if (m.fat != null && p.fat != null && Math.abs(m.fat - p.fat) > 3 && days <= 14) w.push('Massa grassa cambiata di oltre 3 punti in due settimane: ricontrolla la misurazione.');
+    return w;
+  }
+
+  /* voce manuale -> chiavi health_days (specchio per le viste esistenti) */
+  function toHealthData(entry) {
+    const m = (entry && entry.metrics) || {}, o = {}, man = [];
+    BODY.forEach(([k]) => { if (m[k] != null) { o[k] = m[k]; man.push(k); } });
+    const ln = leanOf(m); if (ln != null) { o.lean = ln; man.push('lean'); }
+    if (m.circ && Object.keys(m.circ).length) { o.circ = Object.assign({}, m.circ); man.push('circ'); }
+    if (man.length) o._man = man;
+    return o;
+  }
+  /* giorno locale S.man (stessa forma dei giorni dispositivo/CSV) */
+  function toManDay(entry) {
+    const o = toHealthData(entry); o.day = entry.day; o._src = 'manuale';
+    if (entry.note) o._note = entry.note;
+    const m = entry.metrics || {}; if (m.custom) o._custom = m.custom;
+    return o;
+  }
+  /* unisce/rimuove lo specchio manuale in un data health_days esistente senza toccare le chiavi dispositivo */
+  function mirrorInto(data, entry) {
+    const o = Object.assign({}, data || {});
+    (o._man || []).forEach(k => { delete o[k]; }); delete o._man;
+    if (!entry) return o;
+    return Object.assign(o, toHealthData(entry));
+  }
+
+  /* serie per il grafico di una metrica: voci manuali + giorni dispositivo (solo corpo/circ note) */
+  function metricVal(metrics, key) {
+    if (!metrics) return null;
+    if (key === 'lean') return leanOf(metrics);
+    const def = byKey(key); if (!def) return null;
+    const v = def[3] === 'circ' ? (metrics.circ && metrics.circ[key]) : metrics[key];
+    return v == null || isNaN(+v) ? null : +v;
+  }
+  function deviceVal(dayObj, key) {
+    if (!dayObj) return null;
+    if (key === 'lean') return dayObj.lean != null ? +dayObj.lean : leanOf(dayObj);
+    const def = byKey(key); if (!def) return null;
+    const v = def[3] === 'circ' ? (dayObj.circ && dayObj.circ[key]) : dayObj[key];
+    return v == null || isNaN(+v) ? null : +v;
+  }
+  function seriesFor(key, entries, deviceDays) {
+    const man = {}, out = [];
+    (entries || []).forEach(e => { const v = metricVal(e.metrics, key); if (v != null) { man[e.day] = v; out.push({ day: e.day, v, src: 'manual' }); } });
+    (deviceDays || []).forEach(d => { if (man[d.day] != null) return; const v = deviceVal(d, key); if (v != null) out.push({ day: d.day, v, src: 'device' }); });
+    return out.sort((a, b) => a.day < b.day ? -1 : 1);
+  }
+  /* storico unificato: voci manuali modificabili + giorni dispositivo di sola lettura */
+  function historyRows(entries, deviceDays) {
+    const rows = (entries || []).map(e => ({ day: e.day, src: 'manual', entry: e }));
+    const manDays = new Set(rows.map(r => r.day));
+    (deviceDays || []).forEach(d => {
+      const has = BODY.some(([k]) => deviceVal(d, k) != null) || CIRC.some(([k]) => deviceVal(d, k) != null);
+      if (has) rows.push({ day: d.day, src: 'device', dayObj: d, sameDayManual: manDays.has(d.day) });
+    });
+    return rows.sort((a, b) => a.day > b.day ? -1 : a.day < b.day ? 1 : (a.src === 'manual' ? -1 : 1));
+  }
+  const fmtV = (v, dec) => v == null ? '–' : (+v).toLocaleString('it-IT', { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
+  function summarize(metrics) {
+    const parts = [];
+    BODY.forEach(([k, l, u, g, mn, mx, dec]) => { if (metrics && metrics[k] != null) parts.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '')); });
+    const ln = leanOf(metrics || {}); if (ln != null) parts.push('Massa magra ' + fmtV(ln, 1) + ' kg (calcolata)');
+    CIRC.forEach(([k, l]) => { if (metrics && metrics.circ && metrics.circ[k] != null) parts.push(l + ' ' + fmtV(metrics.circ[k], 1) + ' cm'); });
+    ((metrics && metrics.custom) || []).forEach(c => parts.push(c.n + ' ' + fmtV(c.v, 2) + (c.u ? ' ' + c.u : '')));
+    return parts.join(' · ');
+  }
+
+  const api = { BODY, CIRC, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+  if (typeof window === 'undefined') return;
+
+  /* ================= interfaccia ================= */
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dc = () => window.DC || {};
+  const toast = m => (window.toast ? window.toast(m) : console.log(m));
+  const isClient = () => { const d = dc(); return !!(d.me && d.prof && d.prof.role === 'client'); };
+  const MISSING = e => e && /does not exist|42P01|schema cache|PGRST205/i.test((e.message || '') + (e.code || ''));
+  const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const PG = { entries: [], local: false, loaded: false, editing: null, metric: 'weight', delArm: null };
+
+  const css = document.createElement('style');
+  css.textContent = `.pgF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
+.pgF label{display:block;font-size:14px;font-weight:600}.pgF input,.pgF select,.pgF textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:inherit;margin-top:3px}
+.pgF .w{grid-column:1/-1}.pgH{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.pgWarn{background:#fff4e0;border:1px solid #e8b34b;color:#6b4a00;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:10px}
+.pgErr{background:#fde5e5;border:1px solid #e08a8a;color:#7c1d1d;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:10px}
+.pgRow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--card,var(--bg))}
+.pgRow .g{flex:1 1 220px;min-width:0}.pgRow small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.pgTag{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;background:var(--ice,#e7f1fd);color:var(--blu2,#0b4fb0);margin-left:6px;vertical-align:1px}
+.pgTag.dv{background:var(--bg);border:1px solid var(--line);color:var(--mut)}
+.pgChart svg{display:block;width:100%;height:auto}`;
+  document.head.appendChild(css);
+
+  function formHtml() {
+    const today = isoDay(Date.now());
+    const field = ([k, l, u]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="0.1" inputmode="decimal" data-pg="${k}" placeholder="—"></label>`;
+    const cfield = ([k, l]) => `<label>${l} (cm)<input type="number" step="0.1" inputmode="decimal" data-pgc="${k}" placeholder="—"></label>`;
+    return `<div class="pgF">
+      <label>Data<input type="date" id="pgDay" value="${today}" max="${today}"></label>
+      ${BODY.slice(0, 2).map(field).join('')}
+      </div>
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Altre metriche corporee</summary><div class="pgF">${BODY.slice(2).map(field).join('')}</div></details>
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Circonferenze</summary><div class="pgF">${CIRC.map(cfield).join('')}</div></details>
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Metrica libera (es. prestazione)</summary>
+        <div class="pgF"><label>Nome<input type="text" id="pgCn" placeholder="es. Panca piana 1RM"></label><label>Valore<input type="number" step="0.01" inputmode="decimal" id="pgCv" placeholder="—"></label><label>Unità<input type="text" id="pgCu" placeholder="kg"></label></div></details>
+      <div class="pgF"><label class="w">Nota (facoltativa)<textarea id="pgNote" rows="2" placeholder="Come ti senti, contesto della misurazione…"></textarea></label>
+      <label>Foto progressi (facoltativa)<input type="file" id="pgPhoto" accept="image/*"></label>
+      <label>Vista foto<select id="pgAngle"><option>fronte</option><option>lato</option><option>retro</option></select></label></div>
+      <div id="pgMsg"></div>
+      <div class="pgH"><button type="button" class="btn" id="pgSave">Salva progresso</button>
+      <button type="button" class="btn ghost" id="pgCancel" hidden>Annulla modifica</button>
+      <span class="note" id="pgState"></span></div>
+      <p class="note">Compila solo quello che hai: anche un solo dato va bene. Le voci manuali restano modificabili; i dati dei dispositivi non si toccano da qui.</p>`;
+  }
+
+  function collect() {
+    const vals = { day: ($('pgDay') || {}).value, note: ($('pgNote') || {}).value, circ: {}, hasPhoto: !!((($('pgPhoto') || {}).files || [])[0]) };
+    document.querySelectorAll('[data-pg]').forEach(i => { vals[i.dataset.pg] = i.value; });
+    document.querySelectorAll('[data-pgc]').forEach(i => { vals.circ[i.dataset.pgc] = i.value; });
+    const cn = (($('pgCn') || {}).value || '').trim();
+    if (cn || (($('pgCv') || {}).value || '') !== '') vals.custom = [{ n: cn, v: ($('pgCv') || {}).value, u: ($('pgCu') || {}).value }];
+    return vals;
+  }
+  function fillForm(e) {
+    $('pgDay').value = e.day; $('pgNote').value = e.note || '';
+    document.querySelectorAll('[data-pg]').forEach(i => { i.value = e.metrics[i.dataset.pg] != null ? e.metrics[i.dataset.pg] : ''; });
+    document.querySelectorAll('[data-pgc]').forEach(i => { i.value = (e.metrics.circ && e.metrics.circ[i.dataset.pgc]) != null ? e.metrics.circ[i.dataset.pgc] : ''; });
+    const c = (e.metrics.custom || [])[0];
+    $('pgCn').value = c ? c.n : ''; $('pgCv').value = c ? c.v : ''; $('pgCu').value = c ? c.u : '';
+    $('pgSave').textContent = 'Salva modifiche'; $('pgCancel').hidden = false;
+    document.querySelectorAll('#pgForm details').forEach(d => { d.open = true; });
+  }
+  function resetForm() {
+    PG.editing = null;
+    const f = $('pgForm'); if (!f) return;
+    f.querySelectorAll('input,textarea').forEach(i => { if (i.type !== 'file') i.value = ''; else i.value = ''; });
+    $('pgDay').value = isoDay(Date.now());
+    const last = PG.entries[0];
+    if (last) { const w = document.querySelector('[data-pg="weight"]'), fa = document.querySelector('[data-pg="fat"]'); if (w) w.placeholder = last.metrics.weight != null ? 'ultimo: ' + last.metrics.weight : '—'; if (fa) fa.placeholder = last.metrics.fat != null ? 'ultimo: ' + last.metrics.fat : '—'; }
+    $('pgSave').textContent = 'Salva progresso'; $('pgCancel').hidden = true; $('pgMsg').innerHTML = '';
+  }
+
+  /* ---------- persistenza ---------- */
+  const LS = 'progressManual';
+  function lsLoad() { try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch (e) { return []; } }
+  function lsSave(list) { try { localStorage.setItem(LS, JSON.stringify(list)); } catch (e) {} }
+
+  async function loadEntries() {
+    const d = dc(); if (!d.sb || !d.me) return;
+    const r = await d.sb.from('progress_entries').select('*').eq('client_id', d.me.id).order('day', { ascending: false }).limit(500);
+    if (r.error) {
+      if (MISSING(r.error)) { PG.local = true; PG.entries = lsLoad().sort((a, b) => a.day < b.day ? 1 : -1); }
+      else { PG.entries = lsLoad(); }
+    } else {
+      PG.local = false;
+      PG.entries = (r.data || []).map(x => ({ id: x.id, day: String(x.day).slice(0, 10), metrics: x.metrics || {}, note: x.note || '', source: x.source || 'manual' }));
+      lsSave(PG.entries);
+    }
+    PG.loaded = true; syncMan();
+  }
+  function syncMan() {
+    if (typeof S === 'undefined' || !S) return;
+    S.man = PG.entries.map(toManDay).sort((a, b) => a.day < b.day ? -1 : 1);
+    if (window.save) window.save();
+    if (window.applyLive) window.applyLive(); else if (window.draw) { try { window.draw(); } catch (e) {} }
+  }
+  async function mirrorDay(day) {
+    const d = dc(); if (!d.sb || !d.me) return;
+    try {
+      const entry = PG.entries.find(e => e.day === day) || null;
+      const cur = await d.sb.from('health_days').select('data').eq('client_id', d.me.id).eq('day', day).maybeSingle();
+      const data = mirrorInto(cur.data && cur.data.data, entry);
+      if (!Object.keys(data).length) return;
+      await d.sb.from('health_days').upsert({ client_id: d.me.id, day, data, updated_at: new Date().toISOString() }, { onConflict: 'client_id,day' });
+    } catch (e) { console.warn('[progressi] specchio health_days', e); }
+  }
+  function shrink(file) {
+    return new Promise((ok, ko) => { const im = new Image(); im.onload = () => { const s = Math.min(1, 1400 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('immagine non leggibile')), 'image/jpeg', .85); URL.revokeObjectURL(im.src); }; im.onerror = () => ko(new Error('immagine non leggibile')); im.src = URL.createObjectURL(file); });
+  }
+  async function uploadPhoto(entry) {
+    const d = dc(); const f = ((($('pgPhoto') || {}).files || [])[0]); if (!f || !d.sb || !d.me) return true;
+    try {
+      const blob = await shrink(f);
+      const proId = d.prof && d.prof.pro_id ? d.prof.pro_id : null;
+      const path = proId ? `${d.me.id}/${proId}/progress/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg` : `${d.me.id}/progress/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+      const up = await d.sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+      const r = await d.sb.from('progress_photos').insert({ client_id: d.me.id, pro_id: proId, path, angle: ($('pgAngle') || {}).value || 'fronte', taken_on: entry.day, weight: entry.metrics.weight != null ? entry.metrics.weight : null });
+      if (r.error) throw r.error;
+      return true;
+    } catch (e) { toast('Progresso salvato, foto non caricata: ' + (e.message || e)); return false; }
+  }
+
+  async function saveForm() {
+    const d = dc(); if (!d.me) { toast('Accedi per salvare i progressi.'); return; }
+    const vals = collect();
+    const { entry, errors, warnings } = parseEntry(vals);
+    const prev = PG.entries.find(e => e.day < (entry ? entry.day : vals.day)) || null;
+    const allWarn = warnings.concat(entry ? jumpWarnings(entry, prev) : []);
+    const msg = $('pgMsg');
+    if (errors.length) { msg.innerHTML = `<div class="pgErr">${errors.map(esc).join('<br>')}</div>`; return; }
+    msg.innerHTML = allWarn.length ? `<div class="pgWarn">${allWarn.map(esc).join('<br>')}</div>` : '';
+    const btn = $('pgSave'); btn.disabled = true; $('pgState').textContent = 'Salvo…';
+    try {
+      const editing = PG.editing;
+      const sameDay = PG.entries.find(e => e.day === entry.day && e.id !== editing);
+      const merged = sameDay && !editing ? { day: entry.day, metrics: Object.assign({}, sameDay.metrics, entry.metrics, { circ: Object.assign({}, sameDay.metrics.circ, entry.metrics.circ) }), note: entry.note || sameDay.note, source: 'manual', id: sameDay.id } : Object.assign({}, entry, editing ? { id: editing } : {});
+      if (!merged.metrics.circ || !Object.keys(merged.metrics.circ).length) delete merged.metrics.circ;
+      if (!PG.local && d.sb) {
+        const row = { client_id: d.me.id, pro_id: (d.prof && d.prof.pro_id) || null, day: merged.day, metrics: merged.metrics, note: merged.note, source: 'manual', updated_at: new Date().toISOString() };
+        const r = await d.sb.from('progress_entries').upsert(row, { onConflict: 'client_id,day,source' }).select().maybeSingle();
+        if (r.error) { if (MISSING(r.error)) PG.local = true; else throw r.error; }
+        else if (r.data) merged.id = r.data.id;
+      }
+      if (!merged.id) merged.id = 'loc-' + merged.day;
+      const idx = PG.entries.findIndex(e => e.day === merged.day);
+      if (idx >= 0) PG.entries[idx] = merged; else PG.entries.push(merged);
+      PG.entries.sort((a, b) => a.day < b.day ? 1 : -1);
+      lsSave(PG.entries); syncMan(); await mirrorDay(merged.day);
+      await uploadPhoto(merged);
+      toast(editing ? 'Progresso aggiornato' : 'Progresso salvato');
+      resetForm(); renderAll();
+      if (window.CP && CP.clientProgress) CP.clientProgress();
+    } catch (e) {
+      msg.innerHTML = `<div class="pgErr">Non salvato: ${esc(e.message || e)}</div>`;
+    } finally { btn.disabled = false; $('pgState').textContent = PG.local ? 'Salvataggio locale su questo dispositivo (sincronizzazione da attivare).' : ''; }
+  }
+
+  async function deleteEntry(id) {
+    const e = PG.entries.find(x => x.id === id); if (!e) return;
+    const d = dc();
+    if (!PG.local && d.sb && !String(id).startsWith('loc-')) { const r = await d.sb.from('progress_entries').delete().eq('id', id).eq('client_id', d.me.id); if (r.error) { toast('Non eliminato: ' + r.error.message); return; } }
+    PG.entries = PG.entries.filter(x => x.id !== id);
+    lsSave(PG.entries); syncMan(); await mirrorDay(e.day);
+    toast('Voce eliminata'); renderAll();
+  }
+
+  /* ---------- grafico e storico ---------- */
+  function deviceDays() {
+    if (typeof S === 'undefined' || !S) return window.HDAYS ? window.HDAYS() : [];
+    const W = {};
+    Object.keys(S.wd || {}).forEach(k => (S.wd[k] || []).forEach(d => { W[d.day] = Object.assign(W[d.day] || {}, d); }));
+    (S.csv || []).forEach(d => { W[d.day] = Object.assign(W[d.day] || {}, d); });
+    return Object.values(W).sort((a, b) => a.day < b.day ? -1 : 1);
+  }
+  function chartSvg(key, win) {
+    const pts = seriesFor(key, PG.entries, deviceDays());
+    if (!pts.length) return '<p class="note">Nessun dato per questa metrica: aggiungi un progresso o collega una bilancia.</p>';
+    const t0 = new Date(pts[0].day + 'T12:00').getTime(), t1 = new Date(pts[pts.length - 1].day + 'T12:00').getTime();
+    const min = 0, max = Math.max(1, (t1 - t0) / 864e5);
+    const w = win || [min, max];
+    const vis = pts.filter(p => { const x = (new Date(p.day + 'T12:00').getTime() - t0) / 864e5; return x >= w[0] - 1 && x <= w[1] + 1; });
+    const use = vis.length ? vis : pts;
+    const vs = use.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), pad = (hi - lo) * 0.15 || 1;
+    const W = 720, H = 220, pl = 44, pr = 12, pt = 12, pb = 26;
+    const X = p => pl + (W - pl - pr) * (((new Date(p.day + 'T12:00').getTime() - t0) / 864e5) - w[0]) / Math.max(1, w[1] - w[0]);
+    const Y = v => pt + (H - pt - pb) * (1 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)));
+    const dec = (byKey(key) || [0, 0, 0, 0, 0, 0, 1])[6];
+    let g = '';
+    for (let k = 0; k <= 3; k++) { const v = (hi + pad) - ((hi + pad) - (lo - pad)) * k / 3, yy = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${pl - 6}" y="${yy + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${fmtV(v, dec)}</text>`; }
+    const line = use.map(p => `${X(p).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+    const dots = use.map(p => `<circle cx="${X(p).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4" fill="${p.src === 'manual' ? 'var(--blu)' : 'var(--bg)'}" stroke="var(--blu)" stroke-width="2"><title>${fmtD(p.day)} · ${fmtV(p.v, dec)} · ${p.src === 'manual' ? 'Manuale' : 'Dispositivo'}</title></circle>`).join('');
+    const first = use[0], last = use[use.length - 1];
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento ${esc((byKey(key) || [])[1] || key)}">${g}<polyline points="${line}" fill="none" stroke="var(--blu)" stroke-width="2.5"/>${dots}<text x="${pl}" y="${H - 6}" font-size="12" fill="var(--mut)">${fmtD(first.day)}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="12" fill="var(--mut)">${fmtD(last.day)}</text></svg>
+    <p class="note"><span class="dot" style="background:var(--blu)"></span>Manuale <span class="dot" style="background:var(--bg);border:2px solid var(--blu);margin-left:10px"></span>Dispositivo · Ultimo: <b>${fmtV(last.v, dec)}${(byKey(key) || [])[2] ? ' ' + byKey(key)[2] : ''}</b> (${fmtD(last.day)})${use.length > 1 ? ' · variazione ' + (last.v - first.v >= 0 ? '+' : '') + fmtV(last.v - first.v, dec) : ''}</p>`;
+  }
+  function renderChart() {
+    const host = $('pgChart'); if (!host) return;
+    const pts = seriesFor(PG.metric, PG.entries, deviceDays());
+    const max = pts.length ? Math.max(1, (new Date(pts[pts.length - 1].day + 'T12:00') - new Date(pts[0].day + 'T12:00')) / 864e5) : 1;
+    if (window.CHARTZOOM && pts.length > 2) {
+      CHARTZOOM.reg('pgM', { min: 0, max, minSpan: 2, render: w => chartSvg(PG.metric, w) });
+      host.innerHTML = CHARTZOOM.wrap('pgM', chartSvg(PG.metric, CHARTZOOM.winOf('pgM')));
+      const cz = host.querySelector('.cz'); if (cz && CHARTZOOM.attach) CHARTZOOM.attach(cz);
+      if (CHARTZOOM.scan) CHARTZOOM.scan(host);
+    } else host.innerHTML = chartSvg(PG.metric, null);
+  }
+  function renderHist() {
+    const host = $('pgHist'); if (!host) return;
+    const rows = historyRows(PG.entries, deviceDays()).slice(0, 60);
+    if (!rows.length) { host.innerHTML = '<p class="note">Nessun progresso ancora. Aggiungi il primo con il modulo qui sopra.</p>'; return; }
+    host.innerHTML = rows.map(r => {
+      if (r.src === 'manual') {
+        const e = r.entry;
+        return `<div class="pgRow"><div class="g"><b>${fmtD(e.day)}</b><span class="pgTag">Manuale</span><small>${esc(summarize(e.metrics)) || '—'}${e.note ? '<br>' + esc(e.note) : ''}</small></div>
+        <div><button type="button" class="chip" data-pged="${e.id || ''}" data-pgday="${e.day}">Modifica</button>
+        <button type="button" class="chip" data-pgdel="${e.id || ''}" data-pgday="${e.day}">${PG.delArm === e.day ? 'Confermi eliminazione?' : 'Elimina'}</button></div></div>`;
+      }
+      const d = r.dayObj, parts = [];
+      BODY.forEach(([k, l, u, g, mn, mx, dec]) => { const v = deviceVal(d, k); if (v != null) parts.push(l + ' ' + fmtV(v, dec) + (u ? ' ' + u : '')); });
+      CIRC.forEach(([k, l]) => { const v = deviceVal(d, k); if (v != null) parts.push(l + ' ' + fmtV(v, 1) + ' cm'); });
+      return `<div class="pgRow"><div class="g"><b>${fmtD(r.day)}</b><span class="pgTag dv">Dispositivo</span><small>${esc(parts.join(' · '))}${r.sameDayManual ? '<br>Stesso giorno hai anche una voce manuale: nelle viste corpo vale quella.' : ''}</small></div></div>`;
+    }).join('');
+  }
+  function renderAll() { renderChart(); renderHist(); const st = $('pgState'); if (st) st.textContent = PG.local ? 'Salvataggio locale su questo dispositivo (sincronizzazione da attivare).' : ''; }
+
+  /* ---------- montaggio ---------- */
+  function mount() {
+    const host = $('v-progressi'); if (!host || !isClient()) return;
+    const form = $('pgForm'); if (form && !form.dataset.on) {
+      form.dataset.on = '1'; form.innerHTML = formHtml();
+      $('pgSave').onclick = saveForm;
+      $('pgCancel').onclick = () => { resetForm(); renderAll(); };
+      const old = $('addM'); if (old) old.onclick = saveForm;
+    }
+    const sel = $('pgMetric');
+    if (sel && !sel.dataset.on) {
+      sel.dataset.on = '1';
+      sel.innerHTML = ALL.concat([['lean', 'Massa magra (calcolata)', 'kg']]).map(([k, l, u]) => `<option value="${k}" ${k === PG.metric ? 'selected' : ''}>${l}${u ? ' (' + u + ')' : ''}</option>`).join('');
+      sel.onchange = () => { PG.metric = sel.value; renderChart(); };
+    }
+    const hist = $('pgHist');
+    if (hist && !hist.dataset.on) {
+      hist.dataset.on = '1';
+      hist.addEventListener('click', ev => {
+        const ed = ev.target.closest('[data-pged]'), del = ev.target.closest('[data-pgdel]');
+        if (ed) { const e = PG.entries.find(x => x.day === ed.dataset.pgday); if (e) { PG.editing = e.id || e.day; fillForm(e); $('pgForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+        if (del) { const day = del.dataset.pgday; if (PG.delArm === day) { PG.delArm = null; const e = PG.entries.find(x => x.day === day); if (e) deleteEntry(e.id || day); } else { PG.delArm = day; renderHist(); setTimeout(() => { if (PG.delArm === day) { PG.delArm = null; renderHist(); } }, 4000); } }
+      });
+    }
+    const add = $('pgAddTop');
+    if (add && !add.dataset.on) { add.dataset.on = '1'; add.onclick = () => { resetForm(); $('pgForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); const w = document.querySelector('[data-pg="weight"]'); if (w) w.focus(); }; }
+    if (!PG.loaded) loadEntries().then(() => { resetForm(); renderAll(); });
+    else renderAll();
+  }
+  function openNew() {
+    try { sessionStorage.setItem('pgNew', '1'); } catch (e) {}
+    if (location.hash !== '#progressi') location.hash = '#progressi';
+    setTimeout(() => { mount(); const b = $('pgAddTop'); if (b) b.click(); }, 60);
+  }
+  document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('[data-pgnew]'); if (a) { ev.preventDefault(); openNew(); } });
+  addEventListener('hashchange', () => { if (location.hash === '#progressi') { mount(); try { if (sessionStorage.getItem('pgNew')) { sessionStorage.removeItem('pgNew'); setTimeout(() => { const b = $('pgAddTop'); if (b) b.click(); }, 80); } } catch (e) {} } });
+  addEventListener('dc-auth', () => { PG.loaded = false; mount(); });
+  if (document.readyState !== 'loading') mount(); else addEventListener('DOMContentLoaded', mount);
+
+  window.PROGRESSI = { mount, openNew, saveForm, loadEntries, entries: () => PG.entries, core: api };
+})();
