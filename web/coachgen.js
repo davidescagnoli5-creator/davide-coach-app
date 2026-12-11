@@ -37,6 +37,20 @@
   // messaggio guida dell'assistente: visibile di default; ogni professionista può spegnerlo da Aspetto (profiles.prefs.cgGuide)
   const guideOn = () => { const p = dc().prof && dc().prof.prefs && dc().prof.prefs.cgGuide; return p === true; }; // default OFF (Davide 2026-12-11): la guida appare solo se il professionista la attiva in Aspetto o la chiede con il pulsante Guida
   const guideText = () => `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}`;
+  function showGuide() { // la guida compare solo su richiesta: mai letta ad alta voce da sola (classe cg-guide)
+    const old = msgs.querySelector('.cg-guide'); if (old) old.remove();
+    const d = bubble('a', '', guideText(), 'cg-guide'); msgs.prepend(d); d.scrollIntoView({ block: 'start' });
+  }
+  // pulsante Guida sempre visibile nel pannello dell'assistente, indipendente dal caricamento
+  // dei clienti: prima viveva solo nella barra creata da enter() e in verifica non si trovava
+  (function guideBtn() {
+    if ($('cgGuideBtn')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'cgGuideBtn'; b.textContent = '❓ Guida';
+    b.style.cssText = 'border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:40px;color:var(--blu);margin:0 0 10px';
+    b.title = 'Mostra la guida dell\'assistente'; b.setAttribute('aria-label', 'Mostra la guida dell\'assistente');
+    b.onclick = showGuide;
+    const chat = view.querySelector('.chat'); if (chat) chat.before(b); else view.appendChild(b);
+  })();
   function syncGuide() {
     if (!on) return;
     const old = msgs.querySelector('.cg-guide'); if (old) old.remove();
@@ -71,7 +85,7 @@
     $('cgBar').innerHTML = `<select id="cgC" aria-label="Cliente">${CL.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('') || '<option value="">Nessun cliente</option>'}</select>
       <div class="cg-seg" id="cgK">${Object.keys(KL).map(k => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${KL[k]}</button>`).join('')}</div>
       <div class="cg-seg" id="cgS" style="width:100%">${(SUG[kind] || []).map(s => `<button type="button" data-s="1">${esc(s)}</button>`).join('')}</div>`;
-    const gb = document.createElement('button'); gb.type = 'button'; gb.textContent = '❓ Guida'; gb.style.cssText = 'border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:40px;color:var(--blu)'; gb.title = 'Mostra la guida dell\'assistente'; gb.onclick = () => { const old = msgs.querySelector('.cg-guide'); if (old) old.remove(); const d = bubble('a', '', guideText(), 'cg-guide'); msgs.prepend(d); d.scrollIntoView({ block: 'start' }); }; $('cgBar').appendChild(gb);
+    // il pulsante Guida è quello persistente #cgGuideBtn (creato all'avvio, sempre visibile)
     $('cgC').onchange = e => { cur = e.target.value; };
     $('cgK').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; drawBar(); } };
     $('cgS').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ta.value = b.textContent; form.requestSubmit(); } };

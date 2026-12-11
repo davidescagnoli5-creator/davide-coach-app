@@ -40,7 +40,7 @@
       // parola intera uguale alla ricerca: punteggio pieno solo se è la parola principale
       // (prima parola o nome di una parola); un token breve in mezzo (es. «POL» in «MI POL GEL»)
       // vale meno del prefisso di una parola alimentare vera (es. «pollo» per «pol»)
-      if (w === qw) best = Math.max(best, wi === 0 || ws.length === 1 ? 100 : 70);
+      if (w === qw) best = Math.max(best, wi === 0 || ws.length === 1 ? 100 : 52); // token esatto in mezzo al nome (es. POL in MI POL GEL): vale meno di un prefisso alimentare
       else if (w.startsWith(qw)) best = Math.max(best, 90 - Math.min(12, w.length - qw.length) + (wi === 0 ? 5 : 0));
       else if (qw.length >= 3 && w.startsWith(qw.slice(0, -1)) && lev1(qw, w.slice(0, qw.length)) <= 1) best = Math.max(best, 55);
       else if (w.includes(qw)) best = Math.max(best, 60);
@@ -63,17 +63,23 @@
     const age = Math.max(0, (now - (rec.ts || 0)) / 864e5);
     return Math.min(30, (rec.n || 0) * 3) * Math.exp(-age / 30);
   }
-  // ordinamento ricerca: preferiti → più usati/recenti → pertinenza testuale → nome
+  // prodotto confezionato (database prodotti in commercio): marcato da plans.js (_pack) o con codice a barre
+  const isPack = x => !!(x && (x._pack || x.code || x.barcode || x.src === 'off' || x.kind === 'off'));
+  // ordinamento ricerca: alimenti generici pertinenti prima, confezionati dopo;
+  // dentro ogni gruppo: preferiti → pertinenza testuale → più usati/recenti → nome.
+  // Così «pol» mette Pollo/Petto di pollo davanti a MI POL GEL e Invio inserisce il generico.
   function rank(list, q, store, now) {
     now = now || Date.now();
     const fav = new Set((store && store.fav) || []), rec = (store && store.recent) || {};
     return (list || []).map(x => {
       const k = foodKey(x), ts = textScore(q, x.name, x.brand);
-      return { x, k, ts, fav: fav.has(k) ? 1 : 0, rs: recentScore(rec[k], now) };
+      return { x, k, ts, fav: fav.has(k) ? 1 : 0, rs: recentScore(rec[k], now), pk: isPack(x) ? 1 : 0 };
     }).filter(r => r.ts > 0)
-      .sort((a, b) => (b.fav - a.fav) || (b.rs - a.rs) || (b.ts - a.ts) || String(a.x.name).localeCompare(String(b.x.name), 'it'))
+      .sort((a, b) => (a.pk - b.pk) || (b.fav - a.fav) || (b.ts - a.ts) || (b.rs - a.rs) || String(a.x.name).localeCompare(String(b.x.name), 'it'))
       .map(r => r.x);
   }
+  // primo risultato da inserire con Invio: il primo generico pertinente, se esiste
+  const firstPick = (list, q, store, now) => { const r = rank(list, q, store, now); return r.find(x => !isPack(x)) || r[0] || null; };
 
   /* ---------- store personale del professionista ---------- */
   const blank = () => ({ fav: [], recent: {}, food: {}, meals: [] });
@@ -146,7 +152,7 @@
   function deleteMealPreset(id) { const s = store(); s.meals = (s.meals || []).filter(x => x.id !== id); persist(); }
   const instantiateMealPreset = p => { const m = clone(p.meal); if (!m.n) m.n = p.name; return m; };
 
-  const api = { norm, foodKey, textScore, rank, store, persist, isFav, toggleFav, noteUse, getFoodPreset, saveFoodPreset, clearFoodPreset, applyFoodPreset, mealPresets, saveMealPreset, updateMealPreset, deleteMealPreset, instantiateMealPreset };
+  const api = { norm, foodKey, textScore, rank, isPack, firstPick, store, persist, isFav, toggleFav, noteUse, getFoodPreset, saveFoodPreset, clearFoodPreset, applyFoodPreset, mealPresets, saveMealPreset, updateMealPreset, deleteMealPreset, instantiateMealPreset };
   if (typeof window !== 'undefined') window.FOODPRE = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

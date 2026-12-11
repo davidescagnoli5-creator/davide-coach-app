@@ -11,13 +11,46 @@
    l'overlay superiore (con la sua eventuale conferma «modifiche non salvate») invece di
    uscire dall'app. La freccia «‹ Indietro» in alto a sinistra mostra dove si torna. */
 (() => {
-  const NAMES = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappa strategica', messaggi: 'Messaggi', bacheca: 'Bacheca', community: 'Community', anamnesi: 'Questionari', progressi: 'Progressi', coach: 'Assistente del coach', checkin: 'Check-in', dispositivi: 'Dispositivi', profilo: 'Profilo', abbonamento: 'Abbonamento', idee: 'Idee e segnalazioni', agenda: 'Calendario', automazioni: 'Automazioni' };
-  const routeOf = () => (location.hash.slice(1).split('&')[0] || 'oggi');
+  const NAMES = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappa strategica', messaggi: 'Messaggi', bacheca: 'Bacheca', community: 'Community', anamnesi: 'Questionari', questionari: 'Questionari', progressi: 'Progressi', coach: 'Assistente del coach', checkin: 'Check-in', dispositivi: 'Dispositivi', profilo: 'Profilo', abbonamento: 'Abbonamento', idee: 'Idee e segnalazioni', agenda: 'Calendario', automazioni: 'Automazioni' };
+  const ALIAS = { questionari: 'anamnesi', questionario: 'anamnesi', calendario: 'agenda' };
+  const ROOTS = { dashboard: 1, oggi: 1 }; // livelli radice: la pillola indietro non compare mai
+  const routeOf = () => { const h = location.hash.slice(1).split('&')[0] || 'oggi'; return ALIAS[h] || h; };
   const labelOf = h => NAMES[h] || h || 'Indietro';
   let stack = []; // [{hash, label, y, fields}] — ultima = sezione corrente
   let traversing = false; // true mentre stiamo tornando indietro (hashchange da back)
+  let navJump = false; // true quando il cambio sezione arriva dalla barra di navigazione principale
   const providers = {}; // hash -> {get, set} stato extra (settimana mappa, pasto aperto…)
   const registerState = (hash, get, set) => { providers[hash] = { get, set }; };
+  const viewScroll = {}; // chiave -> y, per navigazioni interne alla stessa sezione (lista -> scheda -> lista)
+  let restoring = false, restoreTimers = [];
+  function cancelRestore() { restoring = false; restoreTimers.forEach(clearTimeout); restoreTimers = []; }
+  // ripristino scroll robusto: la lista può ridisegnarsi in modo asincrono (dati in arrivo),
+  // quindi si ritenta finché l'altezza della pagina consente la posizione salvata (max ~2 s);
+  // qualsiasi scorrimento manuale dell'utente annulla il ripristino
+  function scrollRestore(y) {
+    cancelRestore();
+    if (!y) { window.scrollTo(0, 0); return; }
+    restoring = true;
+    const t0 = Date.now();
+    const attempt = () => {
+      if (!restoring) return;
+      window.scrollTo(0, y);
+      const done = Math.abs((window.scrollY || 0) - y) < 4;
+      if (done || Date.now() - t0 > 2000) { restoring = false; return; }
+      restoreTimers.push(setTimeout(attempt, 120));
+    };
+    requestAnimationFrame(() => requestAnimationFrame(attempt));
+  }
+  ['wheel', 'touchmove', 'pointerdown'].forEach(ev => addEventListener(ev, () => { if (restoring) cancelRestore(); }, { passive: true }));
+  // scroll salvato in continuo sulla voce corrente: anche le aperture in-sezione (scheda
+  // cliente dentro #clienti) e i ridisegni async trovano la posizione giusta al ritorno
+  let scrollRaf = false;
+  addEventListener('scroll', () => {
+    if (restoring || scrollRaf) return; scrollRaf = true;
+    requestAnimationFrame(() => { scrollRaf = false; const t = stack[stack.length - 1]; if (t && !restoring) t.y = window.scrollY || 0; });
+  }, { passive: true });
+  const saveViewScroll = key => { viewScroll[key] = window.scrollY || 0; return viewScroll[key]; };
+  const restoreViewScroll = key => { if (viewScroll[key] != null) scrollRestore(viewScroll[key]); };
 
   function saveFields() {
     const out = {};
@@ -51,10 +84,16 @@
     const apply = () => {
       restoreFields(entry.fields);
       const p = providers[entry.hash]; if (p && p.set && entry.extra !== undefined) { try { p.set(entry.extra); } catch (e) {} }
-      window.scrollTo(0, entry.y || 0);
+      scrollRestore(entry.y || 0); // con retry: la vista può finire di disegnarsi dopo (dati async)
     };
     requestAnimationFrame(() => requestAnimationFrame(apply));
   }
+  // cambio sezione dalla barra principale (tab/sidebar): è un salto nuovo, non un passo
+  // della matriosca — lo stack riparte dalla sezione scelta e la pillola si nasconde
+  document.addEventListener('click', e => {
+    const a = e.target && e.target.closest && e.target.closest('#tabs a[data-k], #side a[data-k], nav a[data-k]');
+    if (a) navJump = true;
+  }, true);
   function goBack() {
     const ov = topOverlay();
     if (ov) { closeOverlay(ov); return; }
@@ -65,12 +104,18 @@
   addEventListener('hashchange', () => {
     const h = routeOf();
     const prev = stack[stack.length - 2];
-    if (traversing || (prev && prev.hash === h)) {
+    if (!traversing && (navJump || ROOTS[h])) {
+      // salto dalla barra principale o arrivo a un livello radice: stack nuovo, niente pillola
+      navJump = false;
+      stack = [{ hash: h, label: labelOf(h), y: 0 }];
+      cancelRestore(); window.scrollTo(0, 0);
+    } else if (traversing || (prev && prev.hash === h)) {
       // ritorno alla sezione precedente: pop e ripristino
       while (stack.length && stack[stack.length - 1].hash !== h) stack.pop();
-      traversing = false;
+      traversing = false; navJump = false;
       restore(stack[stack.length - 1]);
     } else {
+      navJump = false;
       push(h);
       window.scrollTo(0, 0);
     }
@@ -141,7 +186,8 @@
     const b = ensureBtn(); if (!b) return;
     const ov = topOverlay();
     const prev = stack[stack.length - 2];
-    const show = !!ov || !!prev;
+    const cur = stack[stack.length - 1];
+    const show = !!ov || (!!prev && !(cur && ROOTS[cur.hash])); // mai pillola ai livelli radice (Dashboard/Oggi)
     b.classList.toggle('on', show);
     if (!show) return;
     const dest = ov ? (stack[stack.length - 1] ? labelOf(stack[stack.length - 1].hash) : 'Indietro') : labelOf(prev.hash);
@@ -154,5 +200,5 @@
   stack.push({ hash: routeOf(), label: labelOf(routeOf()), y: 0 });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { watchOverlays(); paint(); });
   else { watchOverlays(); paint(); }
-  window.BACKNAV = { back: goBack, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, paint };
+  window.BACKNAV = { back: goBack, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, paint, saveViewScroll, restoreViewScroll, scrollRestore, _setStack: s => { stack = s; paint(); } };
 })();
