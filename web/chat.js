@@ -240,15 +240,32 @@ async function insMsg(row) { const st = row.sender === row.pro_id ? 'coach' : 'c
 
 const pair = () => prof.role === 'pro' ? { client_id: cur, pro_id: me.id } : { client_id: me.id, pro_id: cur };
 
+const MSG_PAGE = 150; // AK perf: ultimi messaggi subito, storico a richiesta
+let msgOlderDone = false;
 async function loadMsgs() {
   const p = pair();
-  const { data } = await sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).order('created_at').limit(500);
+  msgOlderDone = false;
+  const { data } = await sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).order('created_at', { ascending: false }).limit(MSG_PAGE);
+  if (data) data.reverse();
   const keep = msgs.filter(m => m.pending && m.client_id === p.client_id && m.pro_id === p.pro_id); // messaggi in invio: restano a schermo
   msgs = (data || []).concat(keep);
   const pe = peers.find(x => x.id === cur); if (pe) pe.unread = msgs.filter(m => m.sender !== me.id && !m.read_at && !m.pending).length;
   badge();
   markRead();
 }
+/* AK perf: carica i messaggi più vecchi della finestra corrente (paginazione) */
+async function loadOlderMsgs() {
+  if (msgOlderDone || !msgs.length) return 0;
+  const p = pair();
+  const first = msgs.find(m => !m.pending);
+  if (!first) return 0;
+  const { data } = await sb.from('messages').select('*').eq('client_id', p.client_id).eq('pro_id', p.pro_id).lt('created_at', first.created_at).order('created_at', { ascending: false }).limit(MSG_PAGE);
+  const older = (data || []).reverse();
+  if (older.length < MSG_PAGE) msgOlderDone = true;
+  if (older.length) { msgs = older.concat(msgs); }
+  return older.length;
+}
+window.loadOlderMsgs = loadOlderMsgs;
 
 // conversazioni segnate "non lette": restano col numero finché non le riapri
 const keepU = new Set();
