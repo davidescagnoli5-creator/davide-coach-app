@@ -584,7 +584,7 @@
           <button type="button" class="plMh" data-a="mtog" data-i="${i}" aria-expanded="${op}"><span class="t">${esc(m.t || '')}</span><span class="g"><b>${esc(m.n || 'Pasto')}</b><small>${F.length ? F.length + (F.length === 1 ? ' alimento' : ' alimenti') : 'senza alimenti'}${nO ? ' · ' + (nO + 1) + ' opzioni' : ''}</small></span><span class="k">${R(h.kcal)} kcal<small>P ${R(h.p)} · C ${R(h.c)} · G ${R(h.f)}</small></span><span class="ch">▾</span></button>
           ${!op ? '' : `<div class="plMb">
           <div class="plMe"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n || '')}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}" placeholder="facoltativa"></label>
-            ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${allVal(m) ? 'title="Scrivi il valore desiderato: i grammi degli alimenti si adattano in proporzione"' : ''}></label>`).join('')}
+            ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m.mxT && m.mxT[q] != null ? m.mxT[q] : m[q])}" inputmode="numeric" ${allVal(m) ? 'title="Scrivi il valore desiderato: i grammi degli alimenti si adattano in proporzione"' : ''}></label>`).join('')}
             <button type="button" class="plX" data-a="del" data-i="${i}" aria-label="Togli pasto" title="Togli pasto">×</button></div>
           <div class="plMx" data-mx="${i}">${mxHtml(m, i, true)}</div>
           ${(m.opts || []).length ? `<div class="plOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-a="opt" data-i="${i}" data-k="${k}" class="${(act[i] || 0) === k ? 'on' : ''}">Opzione ${LET(k)}${k && o.n ? ' · ' + esc(o.n) : ''}</button>`).join('')}<button type="button" data-a="oadd" data-i="${i}">+ Opzione</button></div>${act[i] ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><input data-on="${i}" value="${esc(cur(i).n || '')}" placeholder="Nome dell'opzione, es. Colazione salata" style="max-width:260px;min-height:34px"><small class="note" data-ot="${i}">${allVal(cur(i)) ? `${R(cur(i).kcal)} kcal · P ${R(cur(i).p)} · C ${R(cur(i).c)} · G ${R(cur(i).f)} (opzione A: ${R(m.kcal)} kcal)` : ''}</small><button type="button" class="chip" data-a="ofit" data-i="${i}">Adegua all'opzione A</button><button type="button" class="chip" data-a="odel" data-i="${i}">Togli opzione</button></div>` : ''}` : ''}
@@ -607,6 +607,9 @@ ${setPos === 'bottom' ? setHtml() : ''}
   const mxTouched = {}; // campi toccati per pasto (indice -> {kcal,p,c,f}) finché non si applica o si ridisegna
   const mxFields = i => { const v = {}; ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); v[q] = n ? num(n.value) : null; }); return v; };
   const mxTargets = (i, domOk = true) => { const m = P.meals[i], v = domOk ? mxFields(i) : {}, t = mxTouched[i] || {}, out = {};
+    // AS: l'obiettivo digitato vive sul pasto (m.mxT): sopravvive a rimozioni/aggiunte di
+    // alimenti (draw azzera mxTouched) e ad Annulla/Ripeti (lo snapshot di P lo include).
+    const pt = m.mxT || {}; ['kcal', 'p', 'c', 'f'].forEach(q => { if (pt[q] != null) out[q] = pt[q]; });
     ['kcal', 'p', 'c', 'f'].forEach(q => { if (t[q] && v[q] != null) out[q] = v[q]; });
     if (!Object.keys(out).length) ['kcal', 'p', 'c', 'f'].forEach(q => { if (v[q] != null && Math.abs(v[q] - R(m[q])) > (q === 'kcal' ? 1 : 0)) out[q] = v[q]; });
     return out; };
@@ -634,7 +637,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     F.forEach((x, j) => { if (isU(x)) x.q = r.qtys[j]; else x.g = r.qtys[j]; });
     F.forEach(x => (x.alts || []).forEach(y => eqAlt(x, y, effRef(x, y)))); // le varianti seguono la stessa equivalenza di sempre
     mealFromFoods(m); (m.opts || []).forEach(op => scaleOpt(op, m, ref())); // le opzioni si adeguano all'opzione A come già avviene
-    delete mxTouched[i]; draw();
+    delete mxTouched[i]; delete m.mxT; draw();
     toast(r.exact ? `Pasto adattato: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}` : `Pasto adattato il più possibile: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)} (scostamenti residui dai valori richiesti)`); };
 
     // storico annulla/ripeti + salvataggio automatico (snapshot dell'intero piano: pasti, grammi, macro, varianti, settimane)
@@ -648,6 +651,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
       if (!P.name) delete P.name;
     };
+    const stripMxT = T => { if (!T) return T; delete T.mxT; (T.meals || []).forEach(m => delete m.mxT); (T.days || []).forEach(d => (d.meals || []).forEach(m => delete m.mxT)); return T; };
     async function doSave(notify) {
       normalize();
       if (tpl) {
@@ -655,9 +659,9 @@ ${setPos === 'bottom' ? setHtml() : ''}
         const foEl = bx.querySelector('#plFo'); let T = clone(P); delete T.start;
         if (tpl.kind === 'meal') T = Object.assign(clone(P.meals[0] || {}), { name: P.name });
         else if (tpl.kind === 'day') T = { name: P.name, meals: clone(P.meals) };
-        if (!(await saveTpl(tpl, 'plan', T, foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
+        if (!(await saveTpl(tpl, 'plan', stripMxT(T), foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
       } else {
-        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: stripMxT(clone(P)), updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
         if (window.GHIST) { GHIST.recordPlan(sb, 'meal_plans', cid, me.id, prevSaved, clone(P), 'Piano alimentare' + (cname ? ' di ' + cname : '')); prevSaved = clone(P); }
         if (notify && bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
@@ -691,7 +695,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
         ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); if (n) n.value = R(m[q]); }); const hk = bx.querySelector(`.plMh[data-i="${i}"] .k`); if (hk && !wkM) hk.innerHTML = `${R(m.kcal)} kcal<small>P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small>`; delete mxTouched[i]; mxPaint(i); return paintTot(); }
       if (t.dataset.f === 'note' && t.dataset.i != null) { cur(+t.dataset.i).note = t.value; return; }
       if (t.dataset.f && t.dataset.i != null) { const i2 = +t.dataset.i, m = P.meals[i2]; if (['n', 't', 'note'].includes(t.dataset.f)) m[t.dataset.f] = t.value;
-        else if (allVal(m)) { (mxTouched[i2] = mxTouched[i2] || {})[t.dataset.f] = true; mxPaint(i2); } // con gli alimenti: anteprima in tempo reale, i grammi cambiano con "Adatta i grammi" o Invio
+        else if (allVal(m)) { (mxTouched[i2] = mxTouched[i2] || {})[t.dataset.f] = true; (m.mxT = m.mxT || {})[t.dataset.f] = num(t.value); mxPaint(i2); } // con gli alimenti: anteprima in tempo reale, i grammi cambiano con "Adatta i grammi" o Invio
         else { m[t.dataset.f] = num(t.value); if (t.dataset.f !== 'kcal') m.kcal = m.p * 4 + m.c * 4 + m.f * 9; const k = bx.querySelector(`[data-mm="${i2}:kcal"]`); if (k && t.dataset.f !== 'kcal') k.value = m.kcal; paintTot(); mxPaint(i2); } return; }
       if (t.dataset.k === 'name' || t.dataset.k === 'note') { P[t.dataset.k] = t.value; return; }
       if (t.dataset.k) { P[t.dataset.k] = num(t.value); const kc = t.closest('.plG').querySelector('[disabled]'); if (kc) kc.value = P.p * 4 + P.c * 4 + P.f * 9; paintTot(); }
