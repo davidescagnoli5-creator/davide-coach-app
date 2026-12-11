@@ -62,9 +62,13 @@
   const undoLabel = () => { for (let j = ix; j >= 0; j--) if (!stack[j].irreversible) return stack[j].label; return ''; };
   const redoLabel = () => { for (let j = ix + 1; j < stack.length; j++) if (!stack[j].irreversible) return stack[j].label; return ''; };
 
+  /* Annulla/Ripeti di default SOLO area professionisti (Davide, 2026-12-11):
+     lato cliente niente pulsanti e niente scorciatoie (resta l'undo nativo del testo). */
+  const undoOn = () => !!(window.DC && DC.prof && DC.prof.role === 'pro');
   /* ---- pulsanti globali sempre visibili ---- */
   let bar = null;
   function ensureBar() {
+    if (!undoOn()) { if (bar) { bar.remove(); bar = null; } return null; }
     if (bar && bar.isConnected) return bar;
     if (!document.body) return null;
     const st = document.createElement('style');
@@ -102,6 +106,7 @@
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = String(e.key || '').toLowerCase();
     if (k !== 'z' && k !== 'y') return;
+    if (!undoOn()) return; // cliente: nessuna scorciatoia Annulla/Ripeti
     if (window.PLANHIST && PLANHIST.hasPendingText && PLANHIST.hasPendingText(e.target)) return; // testo pendente: nativo
     if (window.PLANHIST && PLANHIST.activeEditor && PLANHIST.activeEditor()) return; // editor piano attivo: agisce il suo storico
     if (document.querySelector('.plHist')) return; // fallback: editor piano aperto
@@ -133,6 +138,7 @@
     return record(label || 'Modifica', () => apply(b), () => apply(a));
   }
 
+  addEventListener('dc-auth', paint);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
   window.GHIST = { record, recordIrreversible, undo, redo, canUndo, canRedo, undoLabel, redoLabel, recordPlan, recordRow, paint, LIMIT, _stack: () => stack, _ix: () => ix };
 })();

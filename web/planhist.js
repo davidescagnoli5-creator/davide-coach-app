@@ -87,9 +87,10 @@
     st.textContent = '.plFt,.tr-ft{position:sticky;bottom:0;z-index:25;background:var(--bg,#fff);padding-top:6px}';
     document.head.appendChild(st);
   }
+  const undoOn = () => !(window.DC && DC.prof && DC.prof.role === 'client');
   const barHtml = autoVal => `<span class="plHist" style="position:sticky;bottom:0;z-index:30;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:auto;background:var(--bg,#fff);padding:6px 4px;border-top:1px solid var(--line,#ddd)">
-    <button type="button" class="chip" data-ph="undo" title="Annulla" aria-label="Annulla" style="font-weight:700;min-height:40px;padding:8px 14px">↩ Annulla</button>
-    <button type="button" class="chip" data-ph="redo" title="Ripeti" aria-label="Ripeti" style="font-weight:700;min-height:40px;padding:8px 14px">Ripeti ↪</button>
+    ${undoOn() ? `<button type="button" class="chip" data-ph="undo" title="Annulla" aria-label="Annulla" style="font-weight:700;min-height:40px;padding:8px 14px">↩ Annulla</button>
+    <button type="button" class="chip" data-ph="redo" title="Ripeti" aria-label="Ripeti" style="font-weight:700;min-height:40px;padding:8px 14px">Ripeti ↪</button>` : ''}
     <span class="note" data-ph-status aria-live="polite"></span>
     <label style="display:inline-flex;gap:5px;align-items:center;font-size:13px">Salvataggio automatico
       <select data-ph-auto aria-label="Salvataggio automatico di questo piano" style="width:auto;min-height:38px">
@@ -143,6 +144,7 @@
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = String(e.key || '').toLowerCase();
       if (k !== 'z' && k !== 'y') return;
+      if (!undoOn()) return; // cliente: Annulla/Ripeti solo area professionisti
       if (hasPendingText(e.target)) return; // testo non confermato: annullamento nativo del campo
       // editor bersaglio: quello che contiene il focus, altrimenti l'ultimo aperto
       // (dopo un ridisegno strutturale il focus è sul body: l'editor resta quello attivo)
