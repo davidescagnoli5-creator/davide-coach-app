@@ -1,5 +1,5 @@
 /* Messaggio del mattino dell'AI del coach (in Dashboard/Oggi) con immagine del Coach AI.
-   Si crea alla prima apertura dopo le 5 dai dati osservati: piano del giorno, scheda, diario di ieri,
+   Si crea alla prima apertura del giorno (dalle 00:00) dai dati osservati: piano del giorno, scheda, diario di ieri,
    peso, sonno, attività e aggregati wearable (readiness/HRV/FC Oura inclusi). Se l'AI non è
    disponibile (consenso, piano AI/BYOK, errore) la card mostra un riepilogo deterministico dai
    dati, etichettato come tale: mai un falso messaggio AI, mai errori silenziosi. */
@@ -117,7 +117,7 @@
       const r = await d.sb.from('ai_daily').select('*').eq('client_id', me.id).eq('day', today).maybeSingle();
       if (r.error) console.warn('[morning] ai_daily non letta (step 9?)', r.error);
       if (r.data) return paint(r.data);
-      if (new Date().getHours() < 5) { card.hidden = true; return; } // il messaggio del mattino arriva dopo le 5
+      // Card giornaliera: compare alla prima apertura del giorno, dalle 00:00 in poi (ai_daily è per giorno: una sola generazione al giorno).
       if (window.PRIVACY && !(await window.PRIVACY.aiOk())) { console.warn('[morning] consenso AI non attivo: riepilogo dati'); return fb('consenso AI non attivo'); }
       const wk = await workoutsToday();
       const F = facts();
