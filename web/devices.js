@@ -337,8 +337,18 @@ function hRow(label,ser,unit,color,fmt,pfx){if(!ser.length)return '';const last=
 function renderHealth(){const el=document.getElementById('hsBody');if(el){try{renderHealthIn(el,'dev:')}catch(e){el.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+'). Ricarica la pagina: i dati restano in Dispositivi e Statistiche.</p>'}}
  const pf=document.getElementById('pfHealth');if(pf){try{renderHealthIn(pf,'prof:')}catch(e){pf.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+').</p>'}}}
 window.renderHealthProfile=()=>renderHealth(); // sezione Profilo (profile.js): stesse categorie della Dashboard
+let healthT0=0,healthRetry=0;
+function healthFallback(el){el.innerHTML='<p class="note">Dati salute non ancora caricati (rete lenta). Gli ultimi dati salvati sul dispositivo restano in Dispositivi.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-hretry>Riprova</button><button class="btn ghost" type="button" onclick="location.hash=\'#dispositivi\'">Apri Dispositivi</button></div>';
+ const b=el.querySelector('[data-hretry]');if(b)b.onclick=()=>{healthT0=Date.now();el.innerHTML='<p class="note">Carico i dati dai dispositivi…</p>';try{loadWear()}catch(e){}setTimeout(()=>renderHealth(),1500)}}
 function renderHealthIn(el,pfx){pfx=pfx||'dev:';const days=HDAYS();
- if(!days.length){el.innerHTML='<p class="note">Nessun dato ancora: collega Oura Ring o l\'app Salute e i dati compaiono qui, organizzati per categoria.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="location.hash=\'#dispositivi\'">Collega Oura</button><button class="btn ghost" type="button" onclick="location.hash=\'#dispositivi\'">Collega Salute</button></div>';return}
+ if(!days.length){
+  if(!healthT0)healthT0=Date.now();
+  const waiting=wearState==='loading'&&Date.now()-healthT0<12000;
+  if(waiting){el.innerHTML='<p class="note">Carico i dati dai dispositivi…</p>';clearTimeout(renderHealthIn.t);renderHealthIn.t=setTimeout(()=>renderHealth(),3000);return}
+  if(wearState!=='ok'&&healthRetry<1){healthRetry++;healthT0=Date.now();try{loadWear()}catch(e){}el.innerHTML='<p class="note">Carico i dati dai dispositivi…</p>';clearTimeout(renderHealthIn.t);renderHealthIn.t=setTimeout(()=>renderHealth(),4000);return}
+  if(wearState!=='ok'){healthFallback(el);return}
+  el.innerHTML='<p class="note">Nessun dato ancora: collega Oura Ring o l\'app Salute e i dati compaiono qui, organizzati per categoria.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="location.hash=\'#dispositivi\'">Collega Oura</button><button class="btn ghost" type="button" onclick="location.hash=\'#dispositivi\'">Collega Salute</button></div>';return}
+ healthT0=0;healthRetry=0;
  const last=days[days.length-1];const sel=days.find(d=>d.day===hSelDay)||last;
  const tiles=[];const T=(l,v)=>{if(v!=null&&v!=='')tiles.push(`<div class="kpi"><span>${l}</span><b>${v}</b></div>`)};
  T('Sonno',last.sleepMin!=null?hmFmt(last.sleepMin):null);
@@ -387,4 +397,5 @@ window.applyLive=()=>applyLive();function applyLive(){if(!ensureS())return;if(wi
  const sc=days.filter(d=>d.weight);if(sc.length){const wk={};let lf=null;sc.forEach(d=>{const dt=new Date(d.day+'T12:00'),mo=new Date(dt-((dt.getDay()+6)%7)*864e5).toISOString().slice(0,10);if(d.fat)lf=d.fat;wk[mo]=[d.weight,d.fat||lf||(S.pr[S.pr.length-1]||[0,20])[1],d.water,d.visceral]});
   S.pr=Object.keys(wk).sort().slice(-16).map(k=>wk[k]);S.prReal=1;save();$('pDemo').hidden=true;$('pSub').textContent=`${S.pr.length} settimane dalla bilancia, ultima misurazione della settimana.`;draw();dispatchEvent(new Event('pr'))}renderHealth()}
 try{initDevices()}catch(e){console.error('[devices]',e);paintStatic(e)}
+try{renderHealth()}catch(e){} // primo paint Dati salute dai dati già sul dispositivo, rete in sottofondo
 

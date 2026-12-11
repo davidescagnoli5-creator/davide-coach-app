@@ -529,22 +529,31 @@ async function resolveAudio(m, force) {
   throw new Error('vocale non disponibile');
 }
 async function urlFor(path, m) { return resolveAudio(m || { audio_path: path }, false); }
-PLAY.a.addEventListener('error', async () => { // URL scaduto o oggetto spostato: invalida la cache e risolvi di nuovo una volta
-  const m = msgById(PLAY.id); if (!m || PLAY.retried === m.id) return; PLAY.retried = m.id;
-  delete AU[normPath(m.audio_path)];
-  try { setAudioSrc(await resolveAudio(m, true)); await PLAY.a.play(); }
-  catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); }
+async function wavFallback(m) { // ripiego universale: scarica il vocale e lo converte in WAV (riproducibile ovunque)
+  if (typeof window.toWav !== 'function') return null;
+  const blob = await (await fetch(await resolveAudio(m, true))).blob();
+  const wv = await window.toWav(blob, 600, 16000);
+  const bin = atob(wv.b64); const buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+PLAY.a.addEventListener('error', async () => { // 1) URL scaduto/spostato: rigenera; 2) codec non supportato: WAV
+  const m = msgById(PLAY.id); if (!m) return;
+  if (PLAY.retried !== m.id) { PLAY.retried = m.id; delete AU[normPath(m.audio_path)];
+    try { setAudioSrc(await resolveAudio(m, true)); await PLAY.a.play(); return; } catch (e) {} }
+  if (PLAY.wavried !== m.id) { PLAY.wavried = m.id;
+    try { const u = await wavFallback(m); if (u) { PLAY.a.src = u; await PLAY.a.play(); return; } } catch (e) {} }
+  PLAY.failed = m.id; paintPlayer(); chToast('Vocale non riproducibile su questo dispositivo: prova a ricaricare o usa Trascrivi.');
 });
 async function playMsg(id, at) {
   const m = msgById(id); if (!m) return;
   if (PLAY.id !== m.id || !PLAY.a.src || PLAY.failed === m.id) { // nuovo vocale, oppure stesso vocale senza sorgente valida: risolvi di nuovo
-    const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0; PLAY.failed = null; PLAY.retried = null;
+    const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0; PLAY.failed = null; PLAY.retried = null; PLAY.wavried = null;
     if (old && old !== m.id) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
     try { setAudioSrc(await urlFor(m.audio_path, m)); } catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); return; }
   } else if (at == null && PLAY.on) { PLAY.a.pause(); return; }
   PLAY.a.playbackRate = SPEED; PLAY.a.defaultPlaybackRate = SPEED;
   if (at != null) { const t = at * (m.duration || 0); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }
-  try { await PLAY.a.play(); } catch (e) {}
+  try { await PLAY.a.play(); } catch (e) { if (e && e.name === 'NotSupportedError') PLAY.a.dispatchEvent(new Event('error')); }
 }
 async function msClick(e) {
   const b = e.target.closest('[data-play],[data-stop],[data-seek],[data-speed],[data-tx],[data-del],[data-unr]'); if (!b) return;

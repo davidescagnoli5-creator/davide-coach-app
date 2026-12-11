@@ -75,18 +75,32 @@
 .pfSug.on{border-color:var(--blu);background:var(--ice,#e7f1fd)}`;
   document.head.appendChild(css);
 
+  const withT = (p, ms) => Promise.race([p, new Promise(res => setTimeout(() => res({ error: { message: 'timeout' } }), ms))]);
+  const circCacheKey = () => { const { me } = dc(); return me ? 'pfCirc:' + me.id : null; };
+  function circCacheGet() { try { const k = circCacheKey(); return k ? localStorage.getItem(k) : null; } catch (e) { return null; } }
+  function circCacheSet(html) { try { const k = circCacheKey(); if (k && html) localStorage.setItem(k, html); } catch (e) {} }
   async function loadCirc(force) {
     if (st && !force && Date.now() - st.at < 60e3) return st;
     const { sb, me } = dc(); if (!sb || !me || !K()) return null;
     const since = K().isoDay(Date.now() - 200 * DAY), lsince = new Date(Date.now() - 120 * DAY).toISOString();
-    const q = p => p.then(x => x, e => ({ error: e }));
-    const [pr, en, hd, wl, hi] = await Promise.all([
+    const q = p => withT(Promise.resolve(p).then(x => x, e => ({ error: e })), 9000);
+    let [pr, en, hd, wl, hi] = await Promise.all([
       q(sb.from('circ_profiles').select('type,pattern,auto,note,mods,shared,cfg').eq('client_id', me.id).maybeSingle()),
       q(sb.from('circ_entries').select('id,day,kind,data,by_pro,created_at').eq('client_id', me.id).gte('day', '2000-01-01').order('day', { ascending: false }).limit(1000)),
       q(sb.from('health_days').select('day,data').eq('client_id', me.id).gte('day', since).order('day', { ascending: false }).limit(220)),
       q(sb.from('workout_logs').select('done_at,feeling,name').eq('client_id', me.id).gte('done_at', lsince).order('done_at', { ascending: false }).limit(300)),
       q(sb.from('circ_hist').select('*').eq('client_id', me.id).order('at', { ascending: false }).limit(100))
     ]);
+    if ((pr.error || en.error || hd.error) && !MISSING(pr.error) && !MISSING(en.error)) { // secondo tentativo silenzioso
+      [pr, en, hd, wl, hi] = await Promise.all([
+        q(sb.from('circ_profiles').select('type,pattern,auto,note,mods,shared,cfg').eq('client_id', me.id).maybeSingle()),
+        q(sb.from('circ_entries').select('id,day,kind,data,by_pro,created_at').eq('client_id', me.id).gte('day', '2000-01-01').order('day', { ascending: false }).limit(1000)),
+        q(sb.from('health_days').select('day,data').eq('client_id', me.id).gte('day', since).order('day', { ascending: false }).limit(220)),
+        q(sb.from('workout_logs').select('done_at,feeling,name').eq('client_id', me.id).gte('done_at', lsince).order('done_at', { ascending: false }).limit(300)),
+        q(sb.from('circ_hist').select('*').eq('client_id', me.id).order('at', { ascending: false }).limit(100))
+      ]);
+      if ((pr.error || en.error || hd.error) && !MISSING(pr.error) && !MISSING(en.error)) return { failed: true };
+    }
     if (MISSING(pr.error) || MISSING(en.error)) return { missing: true };
     const H = (hd.data || []).slice().reverse(), E = en.data || [], L = wl.data || [];
     const circ = buildCirc(K(), { H, E, L, row: pr.data || null });
@@ -188,11 +202,9 @@
     const { me, prof } = dc();
     if (!me || !prof) { box.innerHTML = '<p class="note">Entra con il tuo account per vedere il tuo profilo.</p>'; return; }
     const pro = isPro();
-    const s = pro ? null : await loadCirc(false).catch(() => null);
-    const circ = pro ? proCircHtml(await loadProCirc().catch(() => null))
-      : !s ? '<p class="note">Ritmo circadiano non caricato: ricarica la pagina.</p>'
-      : s.missing ? '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Non ancora attivo su questo account: appena il coach lo attiva, qui compaiono orari, punto medio del sonno e cronotipo calcolati dai tuoi dati.</p>'
-        : circHtml(s);
+    // primo paint immediato: dati personali e salute subito, ritmo circadiano da cache (se c'è) poi aggiornato
+    const cachedCirc = pro ? null : circCacheGet();
+    const circ0 = pro ? '<p class="note">Carico il riepilogo dei clienti…</p>' : (cachedCirc || '<p class="note">Carico il ritmo circadiano…</p>');
     box.innerHTML = `
       <div class="c" style="margin-bottom:14px"><div class="pfH"><div class="pic" id="pfPic">${esc(ini(prof.name))}</div>
         <div style="flex:1;min-width:200px"><h2>${esc(prof.name || 'Il mio profilo')}</h2>
@@ -200,17 +212,30 @@
         <div class="pfRow" style="margin:0"><button type="button" class="btn ghost" data-pf="dash">Dashboard</button><button type="button" class="btn ghost" data-pf="dev">Dispositivi</button></div></div></div>
       <div class="grid">
         <div class="c s12">${anthroHtml(prof, pro)}</div>
-        <div class="c s12">${circ}</div>
+        <div class="c s12" id="pfCirc">${circ0}</div>
+        ${pro ? '<div class="c s12" id="pfClone"></div>' : ''}
         <div class="c s12"><h2 style="margin:0 0 6px">${pro ? 'I miei dati salute personali (solo per te)' : 'Dati salute'}</h2><p class="note" style="margin:0 0 8px">${pro ? 'Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo dai tuoi dispositivi personali. I dati salute dei clienti sono nelle loro schede.' : 'Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo: gli stessi dati e grafici della Dashboard.'}</p><div id="pfHealth"><p class="note">Carico i dati dai dispositivi…</p></div></div>
       </div>`;
     if (prof.avatar_path && dc().sb) {
       try { const { data } = await dc().sb.storage.from(prof.role === 'pro' ? 'media' : 'files').createSignedUrl(prof.avatar_path, 3600); const pic = box.querySelector('#pfPic'); if (data && data.signedUrl && pic) { pic.style.backgroundImage = `url("${data.signedUrl}")`; pic.textContent = ''; } } catch (e) {}
     }
-    if (s && !s.missing && !s.circ.empty && root.CIRC && root.CIRC.chartUser) {
-      const ch = box.querySelector('#pfCircChart');
-      if (ch) ch.innerHTML = root.CIRC.chartUser({ H: s.H, E: s.E, L: s.L, cfg: s.circ.cfg, row: s.circ.row, hist: s.hist, roll: s.circ.roll, range: s.range }, Math.max(320, ch.clientWidth || box.clientWidth - 60));
-    }
+    if (pro && root.CLONE3D) { try { root.CLONE3D.init(); } catch (e) {} } // Clone 3D personale del professionista
     if (typeof root.renderHealthProfile === 'function') root.renderHealthProfile();
+    // ritmo circadiano in sottofondo: aggiorna la card senza bloccare il resto del Profilo
+    const fillCirc = async () => {
+      const host = box.querySelector('#pfCirc'); if (!host || !host.isConnected) return;
+      let html;
+      if (pro) html = proCircHtml(await loadProCirc().catch(() => null));
+      else {
+        const s = await loadCirc(false).catch(() => null);
+        if (!s || s.failed) { if (!cachedCirc) html = '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Caricamento lento: i dati non sono ancora arrivati.</p><div class="pfRow"><button type="button" class="btn ghost" data-pf="re">Riprova</button></div>'; }
+        else if (s.missing) html = '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Non ancora attivo su questo account: appena il coach lo attiva, qui compaiono orari, punto medio del sonno e cronotipo calcolati dai tuoi dati.</p>';
+        else { html = circHtml(s); circCacheSet(html);
+          if (!s.circ.empty && root.CIRC && root.CIRC.chartUser) { host.innerHTML = html; const ch = host.querySelector('#pfCircChart'); if (ch) ch.innerHTML = root.CIRC.chartUser({ H: s.H, E: s.E, L: s.L, cfg: s.circ.cfg, row: s.circ.row, hist: s.hist, roll: s.circ.roll, range: s.range }, Math.max(320, ch.clientWidth || box.clientWidth - 60)); return; } }
+      }
+      if (html) host.innerHTML = html;
+    };
+    fillCirc().catch(() => {});
   }
 
   function mount(force) {

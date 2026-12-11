@@ -29,10 +29,10 @@
   mic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>';
   form.insertBefore(mic, form.querySelector('button.btn'));
   const bar = document.createElement('div'); bar.className = 'cv-bar';
-  bar.innerHTML = `<button type="button" id="cvAu"></button>${tts ? `<button type="button" id="cvSp">🔊 Leggi le risposte ad alta voce</button>` : ''}<span class="cv-st" id="cvSt"></span>`;
+  bar.innerHTML = `<button type="button" id="cvAu"></button><button type="button" id="cvSp"${tts ? '' : ' disabled title="Sintesi vocale non disponibile su questo dispositivo"'}>🔊 Leggi le risposte ad alta voce</button><span class="cv-st" id="cvSt">${tts ? '' : 'Voce non disponibile su questo dispositivo: il pulsante Ascolta resta visibile ma disabilitato.'}</span>`;
   form.parentNode.insertAdjacentElement('afterend', bar);
   const status = (t, err) => { const e = $('cvSt'); e.textContent = t || ''; e.classList.toggle('err', !!err); };
-  const paintSp = () => { const b = $('cvSp'); if (b) { b.classList.toggle('on', speakOn); b.textContent = speakOn ? '🔊 Risposte lette ad alta voce: sì' : '🔈 Leggi le risposte ad alta voce'; } };
+  const paintSp = () => { const b = $('cvSp'); if (b) { b.classList.toggle('on', speakOn); b.textContent = !tts ? '🔇 Voce non disponibile su questo dispositivo' : speakOn ? '🔊 Risposte lette ad alta voce: sì' : '🔈 Leggi le risposte ad alta voce'; } };
   const setSpeak = (v, remote) => { speakOn = !!v; try { localStorage.setItem('cvSpeak', speakOn ? '1' : '0'); } catch (e) {} if (!speakOn && tts) speechSynthesis.cancel(); paintSp();
     const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { cvAutoRead: speakOn }); dc.prof.prefs = prefs; dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id).then(() => {}, () => {}); } };
   if ($('cvSp')) $('cvSp').onclick = () => setSpeak(!speakOn, true);
@@ -56,7 +56,8 @@
   function paintSpeakBtn() { document.querySelectorAll('.cv-say').forEach(b => { const on = b === speakBtn; b.textContent = on ? '⏹ Ferma la lettura' : '▶ Ascolta'; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Ferma la lettura' : 'Ascolta la risposta'); }); }
   function stopSpeak() { if (tts) speechSynthesis.cancel(); speakBtn = null; paintSpeakBtn(); }
   function speak(text, btn) {
-    if (!tts || !text) return;
+    if (!tts) { status('Sintesi vocale non disponibile su questo dispositivo.', true); return; }
+    if (!text) return;
     if (btn && btn === speakBtn) { stopSpeak(); return; } // tocco di nuovo: stop immediato
     speechSynthesis.cancel();
     const clean = text.replace(/[*#_`>]/g, '').replace(/\s+/g, ' ').trim();
@@ -75,10 +76,13 @@
   const bubbleText = m => { const s = m.querySelector('span:not(.who)'); if (s) return s.textContent.trim(); const c = m.cloneNode(true); c.querySelectorAll('.who,.cv-say').forEach(x => x.remove()); return c.textContent.trim(); };
   const decorate = () => {
     msgs.querySelectorAll('.m.a').forEach(m => {
-      if (!tts) return;
       const txt = bubbleText(m); if (!txt || /^Sto pensando/.test(txt)) return;
       if (m.classList.contains('cg-guide')) m.dataset.cvDone = 1; // la guida non viene mai letta da sola: solo con il pulsante Ascolta
-      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m), b); m.appendChild(b); }
+      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say';
+        if (tts) { b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m), b); }
+        else { b.textContent = '▶ Ascolta'; b.disabled = true; b.title = 'Sintesi vocale non disponibile su questo dispositivo'; b.setAttribute('aria-label', 'Ascolta (voce non disponibile su questo dispositivo)');
+          const n = document.createElement('span'); n.className = 'cv-novoice'; n.textContent = 'Voce non disponibile su questo dispositivo'; n.style.cssText = 'display:block;font-size:12px;color:var(--mut);margin-top:4px'; m.appendChild(b); m.appendChild(n); return; }
+        m.appendChild(b); }
     });
   };
   new MutationObserver(() => {
