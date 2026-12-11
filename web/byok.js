@@ -64,6 +64,7 @@
       o.onclick = e => { const b = e.target.closest('[data-a]'); if (!b && e.target !== o) return; o.remove(); ok(!!b && b.dataset.a === 'si'); };
     });
   }
+  const SESSION_MSG = 'Sessione scaduta: esci e rientra nell\'app, poi riprova il collegamento.';
   async function token(force) { const D = window.DC || {}; if (!D.sb) return '';
     let s = await D.sb.auth.getSession().catch(() => null);
     let sess = s && s.data && s.data.session;
@@ -76,17 +77,35 @@
       if (r && r.data && r.data.session) sess = r.data.session;
     }
     return (sess && sess.access_token) || ''; }
+  // AT: vero solo se il server Auth conferma un utente per il token corrente.
+  // Distingue «sessione davvero assente» da un 401 del gateway/funzione con sessione valida:
+  // prima ogni 401 diventava «Sessione scaduta», anche subito dopo un login fresco.
+  async function sessionValid() { const D = window.DC || {}; if (!D.sb) return false;
+    try { const t = await token(); if (!t) return false;
+      const u = await D.sb.auth.getUser(t).catch(() => null);
+      return !!(u && u.data && u.data.user && u.data.user.id); } catch (e) { return false; } }
   async function callAi(payload) {
+    // AT: senza token non si chiama il server: è l'unico caso in cui «Sessione scaduta» è certo.
+    const t0 = await token();
+    if (!t0) return { ok: false, error: SESSION_MSG };
     const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : null;
-    const doFetch = async () => fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined });
+    // AT: apikey dal client Supabase (come devices.js per wearables). window.SUPABASE_ANON
+    // non è definita da nessuna parte: l'header partiva vuoto e il gateway rifiutava la chiamata.
+    const doFetch = async () => { const D = window.DC || {};
+      return fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: (D.sb && D.sb.supabaseKey) || window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined }); };
     try {
       let r = await doFetch();
       if (r.status === 401) { await token(true); r = await doFetch(); } // AS: un solo rinfresco + riprova
       const j = await r.json().catch(() => ({}));
-      if (r.status === 401) return { ok: false, error: 'Sessione scaduta: esci e rientra nell\'app, poi riprova il collegamento.' };
+      if (r.status === 401) {
+        // AT: «Sessione scaduta» solo se la sessione risulta davvero non valida lato Auth;
+        // con sessione valida è un rifiuto del server: messaggio distinto, niente logout inutile.
+        if (!await sessionValid()) return { ok: false, error: SESSION_MSG };
+        return { ok: false, error: 'Il server ha rifiutato la richiesta (401) pur con la sessione attiva: riprova tra poco; se resta, segnalalo a Davide.' };
+      }
       if (!r.ok && !(j && j.error)) return { ok: false, error: 'Il server ha risposto con un errore (' + r.status + '): riprova tra poco.' };
-      if (j && typeof j.error === 'string' && /unauthorized/i.test(j.error)) j.error = 'Sessione scaduta: esci e rientra nell\'app, poi riprova il collegamento.';
+      if (j && typeof j.error === 'string' && /unauthorized/i.test(j.error) && !await sessionValid()) j.error = SESSION_MSG;
       return j;
     } catch (e) {
       return { ok: false, error: (e && e.name === 'AbortError') ? 'Il server non risponde: controlla la connessione e riprova.' : 'Connessione non disponibile: riprova tra poco.' };
