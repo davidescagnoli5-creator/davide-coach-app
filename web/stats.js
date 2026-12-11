@@ -81,7 +81,7 @@
 
   /* ---------- una vista statistiche ---------- */
   function Stats(o) {
-    const S = { cat: localStorage.getItem('stCat' + o.key) || (o.cats ? o.cats[0] : 'all'), N: +localStorage.getItem('stN' + o.key) || 30, end: 0, sel: null, micro: localStorage.getItem('stMicro') || 'fiber', ex: null, D: null };
+    const S = { cat: localStorage.getItem('stCat' + o.key) || (o.cats ? o.cats[0] : 'all'), N: +localStorage.getItem('stN' + o.key) || 30, end: 0, sel: null, micro: localStorage.getItem('stMicro') || 'fiber', ex: null, D: null, win: {} };
     let host = null, uidOf = o.uid;
     const cats = () => o.cats ? CATS.filter(c => o.cats.includes(c[0])) : CATS;
     const span = () => { const last = addD(iso(new Date()), -S.end), wk = S.N > 62, first = addD(last, -S.N + 1); const B = [];
@@ -107,26 +107,33 @@
       const pv = prevDays.map(d => val(m, d)).filter(v => v != null), pAvg = pv.length ? pv.reduce((a, b) => a + b, 0) / pv.length : null, pTot = sum && pv.length ? pv.reduce((a, b) => a + b, 0) : null;
       const cur = m[0] === '@ex' ? Math.max(...have) : sum ? tot : avgDay, prev = m[0] === '@ex' ? (pv.length ? Math.max(...pv) : null) : sum ? pTot : pAvg;
       const dl = prev != null && cur != null ? cur - prev : null, tiny = dl != null && Math.abs(dl) <= Math.abs(cur) * .005, good = dl == null || tiny ? '' : ((dl < 0) === !!m[6] ? 'up' : 'dn');
-      const tg = target(m), lo0 = sum || m[4] === 'f' || m[0] === 'steps', mn = Math.min(...have), mx = Math.max(...have, tg || -Infinity), lo = lo0 ? 0 : mn - (mx - mn) * .25 - Math.abs(mn) * .02, hi = mx + (mx - lo) * .04 || 1;
+      const CZ = window.CHARTZOOM, nb = sp.B.length;
+      const win = CZ ? CZ.clampWin(S.win[m[0]] || [0, nb], 0, nb, Math.min(2, nb)) : [0, nb];
+      const i0 = Math.max(0, Math.floor(win[0])), i1 = Math.min(nb, Math.ceil(win[1]));
+      const visVals = vals.slice(i0, i1).filter(v => v != null);
+      const tg = target(m), lo0 = sum || m[4] === 'f' || m[0] === 'steps', mn = Math.min(...(visVals.length ? visVals : have)), mx = Math.max(...(visVals.length ? visVals : have), tg || -Infinity), lo = lo0 ? 0 : mn - (mx - mn) * .25 - Math.abs(mn) * .02, hi = mx + (mx - lo) * .04 || 1;
       const H = v => Math.max(3, (v - lo) / ((hi - lo) || 1) * 100);
       const selI = S.sel && S.sel[0] === m[0] ? S.sel[1] : null, sv = selI != null ? vals[selI] : null, sb = selI != null ? sp.B[selI] : null;
       const lv = (() => { for (let i = vals.length - 1; i >= 0; i--) { if (vals[i] == null) continue; const dys = sp.B[i].days; for (let j = dys.length - 1; j >= 0; j--) { const vv = val(m, dys[j]); if (vv != null) return { v: vv, d: dys[j] }; } return { v: vals[i], d: sp.B[i].b > sp.last ? sp.last : sp.B[i].b }; } return null; })();
       const lbl = m[0] === '@micro' ? (MIC().find(z => z[0] === S.micro) || [0, 'Micronutriente'])[1] : m[0] === '@ex' ? 'Massimale stimato · ' + (S.ex || '') : m[1];
       const head = sb ? `<span class="stSel">${sp.wk ? 'Sett. ' + dlab(sb.a) : dlab(sb.a, { weekday: 'short', day: 'numeric', month: 'short' })}: <b>${sv == null ? 'nessun dato' : esc(f(sv))}</b></span>`
         : `<b>${esc(f(cur))}</b><small>${m[0] === '@ex' ? 'il migliore del periodo' : sum ? 'totale del periodo' : 'media'}</small>${lv ? `<small>ultimo ${esc(f(lv.v))} · ${esc(dlab(lv.d))}</small>` : ''}${dl != null ? `<em class="${good}">${tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : esc(f(Math.abs(dl))).replace(/^[+−]/, ''))} vs periodo prima</em>` : ''}`;
-      const mid = sp.B[Math.floor(sp.B.length / 2)];
-      return `<div class="stCh" data-sec="${esc(m[0])}" data-sec-l="${esc(m[0] === '@micro' ? 'Micronutrienti' : m[0] === '@ex' ? 'Massimale per esercizio' : m[1])}"><div class="stT"><span class="stL">${esc(lbl)}</span>${head}</div>
+      const xticks = (() => { const spanW = win[1] - win[0], cnt = spanW <= 6 ? Math.max(2, i1 - i0) : 5, idx = [];
+        for (let i = 0; i < cnt; i++) { const k = Math.min(nb - 1, Math.max(0, Math.round(win[0] + spanW * i / (cnt - 1)))); if (!idx.includes(k)) idx.push(k); }
+        return idx.map(k => `<span>${esc(dlab(sp.B[k].b > sp.last ? sp.last : sp.B[k].a))}</span>`).join(''); })();
+      const zoomed = win[0] > 0 || win[1] < nb;
+      return `<div class="stCh" data-sec="${esc(m[0])}" data-sec-l="${esc(m[0] === '@micro' ? 'Micronutrienti' : m[0] === '@ex' ? 'Massimale per esercizio' : m[1])}"><div class="czBtns" role="group" aria-label="Zoom grafico"><button type="button" data-czb="out" data-m="${esc(m[0])}" aria-label="Allontana" ${zoomed ? '' : 'disabled'}>−</button><button type="button" data-czb="in" data-m="${esc(m[0])}" aria-label="Avvicina">+</button><button type="button" data-czb="reset" data-m="${esc(m[0])}" aria-label="Reimposta zoom" ${zoomed ? '' : 'disabled'}>⤾</button></div><div class="stT"><span class="stL">${esc(lbl)}</span>${head}</div>
         ${m[0] === '@micro' ? `<select class="stPick" data-micro>${MIC().map(z => `<option value="${z[0]}" ${z[0] === S.micro ? 'selected' : ''}>${esc(z[1])}</option>`).join('')}</select>` : ''}
         ${m[0] === '@ex' ? `<select class="stPick" data-ex>${Object.keys(S.D.exN).sort((a, b) => S.D.exN[b] - S.D.exN[a]).map(z => `<option ${z === S.ex ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : ''}
-        <div class="stBars" data-m="${esc(m[0])}">${tg ? `<span class="tg" style="bottom:${H(tg)}%" title="Obiettivo ${esc(f(tg))}"></span>` : ''}${vals.map((v, i) => `<i data-i="${i}" class="${i === selI ? 'on' : ''}${v == null ? ' nd' : ''}" style="height:${v == null ? 0 : H(v)}%"></i>`).join('')}</div>
-        <div class="stX"><span>${esc(dlab(sp.B[0].a))}</span>${sp.B.length > 6 ? `<span>${esc(dlab(mid.a))}</span>` : ''}<span>${esc(dlab(sp.B[sp.B.length - 1].b > sp.last ? sp.last : sp.B[sp.B.length - 1].b))}</span></div></div>`;
+        <div class="stBars" data-m="${esc(m[0])}" tabindex="0" role="application" aria-label="Grafico zoomabile: pizzica o rotella per zoomare, trascina per spostarti, doppio tocco per reimpostare, tocca una barra per il valore">${tg ? `<span class="tg" style="bottom:${H(tg)}%" title="Obiettivo ${esc(f(tg))}"></span>` : ''}${vals.slice(i0, i1).map((v, j) => { const i = i0 + j; return `<i data-i="${i}" class="${i === selI ? 'on' : ''}${v == null ? ' nd' : ''}" style="height:${v == null ? 0 : H(v)}%"></i>`; }).join('')}</div>
+        <div class="stX">${xticks}</div></div>`;
     }
     function hypCard(sp) {
       if (!window.HYPSVG || !S.D) return ''; let day = null;
       if (S.sel && !sp.wk && M.find(m => m[0] === S.sel[0] && m[2] === 'sonno')) { const k = sp.B[S.sel[1]] && sp.B[S.sel[1]].a; if (k && S.D.H[k] && S.D.H[k].hyp) day = k; }
       if (!day) day = Object.keys(S.D.H).filter(k => S.D.H[k].hyp && k <= sp.last).sort().pop();
       if (!day) return ''; const h = S.D.H[day];
-      return `<div class="stCh stHyp" data-sec="hyp" data-sec-l="Fasi del sonno"><div class="stT"><span class="stL">Fasi del sonno · ${esc(dlab(day, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${h.sleepMin ? `<b>${hm(h.sleepMin)}</b><small>${['remMin', 'lightMin', 'deepMin'].filter(k => h[k]).map(k => ({ remMin: 'REM ', lightMin: 'leggero ', deepMin: 'profondo ' })[k] + hm(h[k])).join(' · ')}</small>` : ''}</div>${window.HYPSVG(h.hyp)}
+      return `<div class="stCh stHyp" data-sec="hyp" data-sec-l="Fasi del sonno"><div class="stT"><span class="stL">Fasi del sonno · ${esc(dlab(day, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${h.sleepMin ? `<b>${hm(h.sleepMin)}</b><small>${['remMin', 'lightMin', 'deepMin'].filter(k => h[k]).map(k => ({ remMin: 'REM ', lightMin: 'leggero ', deepMin: 'profondo ' })[k] + hm(h[k])).join(' · ')}</small>` : ''}</div>${window.HYPSVG(h.hyp, { czKey: 'st:hyp:' + o.key + ':' + day })}
         <p class="note" style="margin:0">Tocca una barra del sonno per vedere quella notte.</p></div>`;
     }
     /* Card wearable sempre visibili (regola: ogni metrica citata deve esserci):
@@ -172,35 +179,55 @@
       return `${o.title ? `<div class="stH"><h2 style="margin:0">${o.title}</h2></div>` : ''}${o.picker ? o.picker() : ''}${chips}
         <div class="stZ">${ZOOM.map(n => `<button type="button" data-z="${n}" class="${S.N === n ? 'on' : ''}">${zlab(n)}</button>`).join('')}</div>
         <div class="stN"><button type="button" data-o="-1" aria-label="Indietro nel tempo">‹</button><b class="stRg"></b><button type="button" data-o="1" aria-label="Avanti nel tempo">›</button></div>
-        ${o.cats ? '' : '<p class="note stHint">Due dita sul grafico per allargare o stringere il periodo, trascina per scorrere, tocca una barra per il valore.</p>'}`;
+        ${o.cats ? '' : '<p class="note stHint">Pizzica o usa la rotella sul grafico per zoomare quel grafico, trascina per spostarti, doppio tocco o ⤾ per reimpostare, tocca una barra per il valore.</p>'}`;
     }
-    const setN = n => { S.N = Math.max(7, Math.min(365, Math.round(n))); localStorage.setItem('stN' + o.key, S.N); S.sel = null; paintCharts(); };
-    const setEnd = e => { S.end = Math.max(0, Math.min(800, Math.round(e))); paintCharts(); };
+    const setN = n => { S.N = Math.max(7, Math.min(365, Math.round(n))); localStorage.setItem('stN' + o.key, S.N); S.sel = null; S.win = {}; paintCharts(); };
+    const setWin = (mk, w) => { const CZ = window.CHARTZOOM, nb = span().B.length; S.win[mk] = CZ ? CZ.clampWin(w, 0, nb, Math.min(2, nb)) : w; paintChartOne(mk); };
+    function paintChartOne(mk) { if (!host) return; const card = host.querySelector(`.stCh[data-sec="${mk}"]`); const m = M.find(x => x[0] === mk); if (!card || !m) { paintCharts(); return; } const tmp = document.createElement('div'); tmp.innerHTML = chart(m, span()) || ''; if (tmp.firstElementChild) card.replaceWith(tmp.firstElementChild); }
+    const setEnd = e => { S.end = Math.max(0, Math.min(800, Math.round(e))); S.win = {}; paintCharts(); };
     function bind(el) {
       if (el._stBound === o.key) return; el._stBound = o.key;
       el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
+        if (b.dataset.czb) { const mk = b.dataset.m, CZ = window.CHARTZOOM, nb = span().B.length, w = S.win[mk] || [0, nb];
+          if (b.dataset.czb === 'in') setWin(mk, CZ ? CZ.zoomAt(w, 1.5, .5, 0, nb, Math.min(2, nb)) : w);
+          else if (b.dataset.czb === 'out') setWin(mk, CZ ? CZ.zoomAt(w, 1 / 1.5, .5, 0, nb, Math.min(2, nb)) : w);
+          else setWin(mk, [0, nb]); return; }
         if (b.dataset.stReload !== undefined) { draw(true); return; }
         if (b.dataset.c) { S.cat = b.dataset.c; localStorage.setItem('stCat' + o.key, S.cat); S.sel = null; el.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); paintCharts(); }
         else if (b.dataset.z) setN(+b.dataset.z);
         else if (b.dataset.o) { const sp = span(); setEnd(S.end + (b.dataset.o === '1' ? -1 : 1) * Math.max(1, Math.round(S.N / 2))); } });
       el.addEventListener('change', e => { const t = e.target; if (t.dataset.micro != null) { S.micro = t.value; localStorage.setItem('stMicro', S.micro); paintCharts(); } else if (t.dataset.ex != null) { S.ex = t.value; paintCharts(); } });
-      // gesti: due dita = zoom, un dito = scorri, tocco = valore
-      const P = new Map(); let g = null;
+      // gesti per grafico (CHARTZOOM): pizzico/rotella = zoom su quel grafico, trascina = pan, doppio tocco = zoom/reset, tocco = valore
+      const P = new Map(); let g = null, lastTap = 0;
+      const winOf = mk => S.win[mk] || [0, span().B.length];
       el.addEventListener('pointerdown', e => { const bars = e.target.closest('.stBars'); if (!bars) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
         try { el.setPointerCapture(e.pointerId); } catch (er) {}
-        const w = bars.getBoundingClientRect().width, nb = bars.querySelectorAll('i').length || 1;
-        if (P.size === 1) g = { t: Date.now(), x0: e.clientX, y0: e.clientY, end0: S.end, bw: w / nb, per: S.N > 62 ? 7 : 1, moved: false, bars, m: bars.dataset.m };
-        if (P.size === 2) { const [a, b] = [...P.values()]; g = Object.assign(g || {}, { pinch: Math.hypot(a.x - b.x, a.y - b.y) || 1, N0: S.N, moved: true }); } });
+        if (P.size === 1) g = { t: Date.now(), x0: e.clientX, y0: e.clientY, w0: winOf(bars.dataset.m).slice(), moved: false, pinch: 0, bars, m: bars.dataset.m };
+        if (P.size === 2 && g) { const [a, b] = [...P.values()]; g.pinch = Math.hypot(a.x - b.x, a.y - b.y) || 1; g.moved = true; } });
       el.addEventListener('pointermove', e => { if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (P.size >= 2 && g.pinch) { const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1; const n = g.N0 * g.pinch / d; if (Math.abs(n - S.N) >= Math.max(1, S.N * .04)) setN(n); return; }
-        const dx = e.clientX - g.x0; if (!g.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - g.y0)) g.moved = true;
-        if (g.moved && !g.pinch) { const e2 = g.end0 + Math.round(dx / g.bw) * g.per; if (e2 !== S.end) setEnd(e2); } });
+        const CZ = window.CHARTZOOM; if (!CZ) return; const nb = span().B.length, r = g.bars.getBoundingClientRect();
+        if (P.size >= 2 && g.pinch) { const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1; const anchor = Math.min(1, Math.max(0, ((a.x + b.x) / 2 - r.left) / (r.width || 1))); setWin(g.m, CZ.zoomAt(g.w0, d / g.pinch, anchor, 0, nb, Math.min(2, nb))); return; }
+        const dx = e.clientX - g.x0; if (!g.moved && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(e.clientY - g.y0)) g.moved = true;
+        if (g.moved && !g.pinch) { const spanW = g.w0[1] - g.w0[0]; setWin(g.m, CZ.panBy(g.w0, -dx / (r.width || 1) * spanW, 0, nb, Math.min(2, nb))); } });
       const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId);
-        if (g && !g.moved && P.size === 0 && Date.now() - g.t < 600) { const r = g.bars.getBoundingClientRect(), nb = g.bars.querySelectorAll('i').length; const i = Math.max(0, Math.min(nb - 1, Math.floor((e.clientX - r.left) / (r.width / nb))));
-          S.sel = S.sel && S.sel[0] === g.m && S.sel[1] === i ? null : [g.m, i]; paintCharts(); }
-        if (P.size === 0) g = null; else if (g) g.pinch = null; };
+        if (g && !g.moved && P.size === 0) { const now = Date.now(), CZ = window.CHARTZOOM, nb = span().B.length, r = g.bars.getBoundingClientRect(), anchor = Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1)));
+          if (now - lastTap < 350 && CZ) { lastTap = 0; const w = winOf(g.m); setWin(g.m, CZ.isFull(w, 0, nb) ? CZ.zoomAt(w, 2.2, anchor, 0, nb, Math.min(2, nb)) : [0, nb]); }
+          else { lastTap = now; if (now - g.t < 600) { const bar = e.target.closest && e.target.closest('i[data-i]'); const i = bar ? +bar.dataset.i : Math.max(0, Math.min(nb - 1, Math.floor((winOf(g.m)[0]) + anchor * (winOf(g.m)[1] - winOf(g.m)[0]))));
+            S.sel = S.sel && S.sel[0] === g.m && S.sel[1] === i ? null : [g.m, i]; const mm = M.find(x => x[0] === g.m); if (mm && mm[2] === 'sonno') paintCharts(); else paintChartOne(g.m); } } }
+        if (P.size === 0) g = null; else if (g) g.pinch = 0; };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-      el.addEventListener('wheel', e => { if (!e.target.closest('.stBars')) return; if (e.ctrlKey) { e.preventDefault(); setN(S.N * (e.deltaY > 0 ? 1.15 : 1 / 1.15)); } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); setEnd(S.end + Math.sign(e.deltaX) * -Math.max(1, S.N / 10)); } }, { passive: false });
+      el.addEventListener('wheel', e => { const bars = e.target.closest('.stBars'); if (!bars) return; const CZ = window.CHARTZOOM; if (!CZ) return; e.preventDefault();
+        const nb = span().B.length, r = bars.getBoundingClientRect(), anchor = Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1)));
+        setWin(bars.dataset.m, CZ.zoomAt(winOf(bars.dataset.m), e.deltaY < 0 ? 1.18 : 1 / 1.18, anchor, 0, nb, Math.min(2, nb))); }, { passive: false });
+      el.addEventListener('dblclick', e => { const bars = e.target.closest('.stBars'); if (!bars) return; const CZ = window.CHARTZOOM; if (!CZ) return; e.preventDefault();
+        const nb = span().B.length, r = bars.getBoundingClientRect(), anchor = Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))), w = winOf(bars.dataset.m);
+        setWin(bars.dataset.m, CZ.isFull(w, 0, nb) ? CZ.zoomAt(w, 2.2, anchor, 0, nb, Math.min(2, nb)) : [0, nb]); });
+      el.addEventListener('keydown', e => { const bars = e.target.closest && e.target.closest('.stBars'); if (!bars) return; const CZ = window.CHARTZOOM; if (!CZ) return; const nb = span().B.length, mk = bars.dataset.m, w = winOf(mk), spanW = w[1] - w[0];
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); setWin(mk, CZ.zoomAt(w, 1.3, .5, 0, nb, Math.min(2, nb))); }
+        else if (e.key === '-') { e.preventDefault(); setWin(mk, CZ.zoomAt(w, 1 / 1.3, .5, 0, nb, Math.min(2, nb))); }
+        else if (e.key === '0') { e.preventDefault(); setWin(mk, [0, nb]); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); setWin(mk, CZ.panBy(w, -spanW * .15, 0, nb, Math.min(2, nb))); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); setWin(mk, CZ.panBy(w, spanW * .15, 0, nb, Math.min(2, nb))); } });
     }
     return { mount(el, force) { host = el; bind(el); draw(force); }, redraw: f => draw(f), S, setUid(fn) { uidOf = fn; } };
   }
@@ -214,12 +241,12 @@
 .stW .stN{display:flex;align-items:center;gap:8px;margin:8px 0}.stW .stN b{min-width:190px;text-align:center;font-size:14px}.stW .stN button:disabled{opacity:.35}
 .stW .stHint{margin:0 0 6px;font-size:12px}
 .stW h3{margin:18px 0 8px;font-size:16px}.stW .stG{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.stW .stCh{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg)}.stW .stHyp{grid-column:1/-1}
+.stW .stCh{position:relative;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--bg)}.stW .stHyp{grid-column:1/-1}
 .stW .stT{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-height:44px}.stW .stL{width:100%;font-size:13px;color:var(--mut);font-weight:700}
 .stW .stT b{font-size:20px}.stW .stT small{color:var(--mut);font-size:12px}.stW .stT em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}.stW .stT em.up{color:var(--tx-ok,#1b7a3a)}.stW .stT em.dn{color:var(--tx-err,#c62828)}
 .stW .stSel{font-size:14px}.stW .stSel b{font-size:18px;color:var(--blu)}
 .stW .stPick{width:auto;max-width:100%;margin:4px 0;padding:4px 8px;font-size:13px}
-.stW .stBars{position:relative;display:flex;align-items:flex-end;gap:2px;height:96px;margin:8px 0 4px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:pointer}
+.stW .stBars{position:relative;display:flex;align-items:flex-end;gap:2px;height:96px;margin:8px 0 4px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 .stW .stBars i{flex:1;background:var(--blu);border-radius:3px 3px 0 0;opacity:.8;min-width:1px;transition:height .15s}.stW .stBars i.on{opacity:1;background:var(--blk)}
 .stW .stBars .tg{position:absolute;left:0;right:0;border-top:1.5px dashed var(--blk);opacity:.5;pointer-events:none}
 .stW .stX{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}`;

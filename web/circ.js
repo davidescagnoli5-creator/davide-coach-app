@@ -144,33 +144,41 @@
       ${miss.map(m => `<tr><td><b style="opacity:.7">${esc(m[0])}</b><br><span class="note">${esc(m[1])}</span></td><td colspan="2"><span class="crTag w">manca</span></td></tr>`).join('')}</table>`;
   }
 
-  function chart(o, width) {
+  function chart(o, width, win) {
     const days = o.range, W = Math.max(320, Math.min(1400, width || 900)), Hh = 300, padL = 42, padR = 8, top = 34, bot = 24;
     const y0 = -240, y1 = 840; // 20:00 della sera prima -> 14:00
     const t0 = Date.now() - days * DAY; const from = iso(t0);
-    const X = day => padL + (new Date(day + 'T12:00:00') - t0) / (days * DAY) * (W - padL - padR);
+    /* Zoom (CHARTZOOM): finestra [d0,d1] in giorni da t0; Y (ora del giorno) fissa, X riadattata. */
+    const CZ = window.CHARTZOOM, w0 = win ? win[0] : 0, w1 = win ? win[1] : days, wspan = Math.max(1, w1 - w0);
+    const idx = day => (new Date(day + 'T12:00:00') - t0) / DAY;
+    const inWin = day => { const i = idx(day); return i >= w0 - 1 && i <= w1 + 1; };
+    const X = day => padL + (idx(day) - w0) / wspan * (W - padL - padR);
     const Y = m => top + (m - y0) / (y1 - y0) * (Hh - top - bot);
     const bw = Math.max(2, Math.min(14, (W - padL - padR) / days * .62));
     const N = K().nights(o.H.filter(h => h.day >= from), o.E.filter(e => e.kind === 'sleep' && e.day >= from), o.cfg, Object.fromEntries(o.E.filter(e => e.kind === 'cal').map(e => [e.day, e.data || {}])));
     let g = '';
     for (let m = -240; m <= 840; m += 120) g += `<line x1="${padL}" x2="${W - padR}" y1="${Y(m)}" y2="${Y(m)}" stroke="currentColor" stroke-opacity=".12"/><text x="${padL - 6}" y="${Y(m) + 4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${F(m)}</text>`;
     // settimane
-    for (let t = t0; t <= Date.now(); t += DAY) { const d = new Date(t); if (d.getDay() === 1) { const x = X(iso(t)); g += `<line x1="${x}" x2="${x}" y1="${top}" y2="${Hh - bot}" stroke="currentColor" stroke-opacity=".06"/>${days <= 90 || d.getDate() <= 7 ? `<text x="${x + 2}" y="${Hh - 8}" font-size="10" fill="currentColor" fill-opacity=".55">${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</text>` : ''}`; } }
+    for (let t = t0; t <= Date.now(); t += DAY) { const d = new Date(t), di = (t - t0) / DAY; if (di < w0 - 1 || di > w1 + 1) continue;
+      if (wspan <= 21) { const x = X(iso(t)); g += `<line x1="${x}" x2="${x}" y1="${top}" y2="${Hh - bot}" stroke="currentColor" stroke-opacity=".06"/><text x="${x + 2}" y="${Hh - 8}" font-size="10" fill="currentColor" fill-opacity=".55">${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</text>`; }
+      else if (d.getDay() === 1) { const x = X(iso(t)); g += `<line x1="${x}" x2="${x}" y1="${top}" y2="${Hh - bot}" stroke="currentColor" stroke-opacity=".06"/>${wspan <= 90 || d.getDate() <= 7 ? `<text x="${x + 2}" y="${Hh - 8}" font-size="10" fill="currentColor" fill-opacity=".55">${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</text>` : ''}`; } }
     // andamento del tipo (striscia in alto) e scelte del coach
-    o.roll.filter(r => r.day >= from).forEach((r, i, A) => { const x = X(r.day), x2 = A[i + 1] ? X(A[i + 1].day) : W - padR; g += `<rect x="${x}" y="6" width="${Math.max(1, x2 - x)}" height="12" fill="${TC(r.type)}" opacity=".85"><title>${fmtS(r.day)}: ${TL(r.type)} (stima su 4 settimane)</title></rect>`; });
+    o.roll.filter(r => r.day >= from && inWin(r.day)).forEach((r, i, A) => { const x = X(r.day), x2 = A[i + 1] ? X(A[i + 1].day) : W - padR; g += `<rect x="${x}" y="6" width="${Math.max(1, x2 - x)}" height="12" fill="${TC(r.type)}" opacity=".85"><title>${fmtS(r.day)}: ${TL(r.type)} (stima su 4 settimane)</title></rect>`; });
     g += `<text x="${padL - 6}" y="16" text-anchor="end" font-size="10" fill="currentColor" fill-opacity=".6">tipo</text>`;
-    o.hist.filter(h => h.src === 'coach' && iso(h.at) >= from).forEach(h => { const x = X(iso(h.at)); g += `<line x1="${x}" x2="${x}" y1="4" y2="${Hh - bot}" stroke="${TC(h.type)}" stroke-dasharray="3 3"/><circle cx="${x}" cy="26" r="4" fill="${TC(h.type)}"><title>${fmtS(h.at)}: il coach sceglie ${TL(h.type)}${h.note ? ' · ' + esc(h.note) : ''}</title></circle>`; });
+    o.hist.filter(h => h.src === 'coach' && iso(h.at) >= from && inWin(iso(h.at))).forEach(h => { const x = X(iso(h.at)); g += `<line x1="${x}" x2="${x}" y1="4" y2="${Hh - bot}" stroke="${TC(h.type)}" stroke-dasharray="3 3"/><circle cx="${x}" cy="26" r="4" fill="${TC(h.type)}"><title>${fmtS(h.at)}: il coach sceglie ${TL(h.type)}${h.note ? ' · ' + esc(h.note) : ''}</title></circle>`; });
     // notti
-    N.forEach(n => { const x = X(n.day) - bw / 2, c = n.work ? 'var(--blu,#1572e8)' : '#8fd0ff';
+    N.filter(n => inWin(n.day)).forEach(n => { const x = X(n.day) - bw / 2, c = n.work ? 'var(--blu,#1572e8)' : '#8fd0ff';
       g += `<rect x="${x}" y="${Y(n.on)}" width="${bw}" height="${Math.max(2, Y(n.off) - Y(n.on))}" rx="${Math.min(4, bw / 2)}" fill="${c}" opacity="${n.src === 'd' ? .55 : .9}"><title>${fmtS(n.day)} · ${n.work ? 'prima di un giorno di lavoro' : 'prima di un giorno libero'}${n.src === 'd' ? ' (diario)' : ''}\nA letto ${F(n.on)} → sveglia ${F(n.off)} (${FD(n.dur)})</title></rect><circle cx="${x + bw / 2}" cy="${Y(n.mid)}" r="${Math.max(1.6, Math.min(3, bw / 3))}" fill="#0b0d12" opacity=".75"/>`; });
     // calendario: primo impegno del giorno
-    o.E.filter(e => e.kind === 'cal' && e.day >= from && e.data && e.data.first).forEach(e => { const m = K().toMin(e.data.first); if (m == null || m > y1) return; const x = X(e.day); g += `<line x1="${x - bw / 2 - 1}" x2="${x + bw / 2 + 1}" y1="${Y(m)}" y2="${Y(m)}" stroke="#e8772e" stroke-width="2.5"><title>${fmtS(e.day)}: primo impegno ${e.data.first}${e.data.n ? ' · ' + e.data.n + ' impegni' : ''}</title></line>`; });
+    o.E.filter(e => e.kind === 'cal' && e.day >= from && inWin(e.day) && e.data && e.data.first).forEach(e => { const m = K().toMin(e.data.first); if (m == null || m > y1) return; const x = X(e.day); g += `<line x1="${x - bw / 2 - 1}" x2="${x + bw / 2 + 1}" y1="${Y(m)}" y2="${Y(m)}" stroke="#e8772e" stroke-width="2.5"><title>${fmtS(e.day)}: primo impegno ${e.data.first}${e.data.n ? ' · ' + e.data.n + ' impegni' : ''}</title></line>`; });
     // allenamenti (ora di fine)
-    o.L.filter(l => l.done_at && iso(l.done_at) >= from).forEach(l => { const d = new Date(l.done_at), m = d.getHours() * 60 + d.getMinutes(); if (m > y1) return; const x = X(iso(l.done_at)); g += `<path d="M${x - 4} ${Y(m) + 3} L${x + 4} ${Y(m) + 3} L${x} ${Y(m) - 4} Z" fill="#1f9d6b"><title>${fmtS(l.done_at)} ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}: ${esc(l.name || 'allenamento')}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</title></path>`; });
+    o.L.filter(l => l.done_at && iso(l.done_at) >= from && inWin(iso(l.done_at))).forEach(l => { const d = new Date(l.done_at), m = d.getHours() * 60 + d.getMinutes(); if (m > y1) return; const x = X(iso(l.done_at)); g += `<path d="M${x - 4} ${Y(m) + 3} L${x + 4} ${Y(m) + 3} L${x} ${Y(m) - 4} Z" fill="#1f9d6b"><title>${fmtS(l.done_at)} ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}: ${esc(l.name || 'allenamento')}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</title></path>`; });
     // finestra di allenamento applicata
     const tr = (o.row && o.row.cfg && o.row.cfg.train) || null;
     if (tr) { let a = K().toMin(tr.from), b = K().toMin(tr.to); if (a != null && b != null && b <= y1) g += `<rect x="${padL}" y="${Y(a)}" width="${W - padL - padR}" height="${Math.max(2, Y(b) - Y(a))}" fill="#1f9d6b" opacity=".08"><title>Finestra di allenamento consigliata ${tr.from}-${tr.to}</title></rect>`; }
-    return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Notti, impegni e allenamenti degli ultimi ${days} giorni">${g}</svg>
+    const svg = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Notti, impegni e allenamenti degli ultimi ${days} giorni">${g}</svg>`;
+    const chartHtml = CZ ? (() => { CZ.reg('circ', { min: 0, max: days, minSpan: 7, render: w => { const h = chart(o, width, w); const m = h.match(/<svg[\s\S]*?<\/svg>/); return m ? m[0] : h; } }); return CZ.wrap('circ', svg); })() : svg;
+    return chartHtml + `
       <div class="crLeg"><span><i style="background:var(--blu)"></i>Notte prima di un giorno di lavoro</span><span><i style="background:#8fd0ff"></i>Notte prima di un giorno libero</span><span><i style="background:#0b0d12;border-radius:50%;opacity:.75"></i>Metà del sonno</span><span><i style="background:#e8772e;height:3px"></i>Primo impegno in calendario</span><span><i style="background:#1f9d6b;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>Allenamento completato</span><span>Striscia in alto: tipo stimato ogni settimana</span></div>`;
   }
 

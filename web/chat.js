@@ -15,7 +15,11 @@ let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = []
    più Messaggi a ogni apertura. Chi ha già una sessione atterra sulla Dashboard; chi non è
    collegato e arriva con quei parametri va al modulo di accesso in Messaggi, e dopo l'accesso
    viene portato sulla Dashboard. Un hash esplicito (#messaggi incluso) è sempre rispettato. */
-let wantAuth = !!(q.get('coach') || q.get('ruolo') || q.has('primo')), forcedMsg = false;
+let wantAuth = !!(q.get('coach') || q.get('ruolo') || q.has('primo')), forcedMsg = false, authFlow = false, landed = false;
+/* Atterraggio post-login: se l'utente è passato dal modulo di accesso (o da un link di accesso/registrazione)
+   e si trova su #messaggi (che ospita il form) o senza hash, a login riuscito va sulla Dashboard.
+   Un deep link esplicito diverso da #messaggi (#clienti, #piani, #oggi...) viene sempre rispettato. */
+const landDash = () => { if (landed || !(authFlow || forcedMsg || wantAuth) || !prof) return; if (location.hash && location.hash !== '#messaggi') return; landed = true; authFlow = false; forcedMsg = false; const target = prof.role === 'pro' ? '#dashboard' : '#oggi'; if (location.hash !== target) location.hash = target; };
 if (q.get('ruolo') === 'pro') { mode = 'up'; upRole = 'pro'; }
 if (q.get('ruolo') === 'cliente') { mode = 'up'; upRole = 'client'; }
 const firstTok = (q.get('primo') || '').trim(); let firstEmail = null;
@@ -136,19 +140,18 @@ async function init() {
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
-  if (!me) { window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); if (wantAuth && !location.hash) { forcedMsg = true; location.hash = '#messaggi'; } return authView(); }
+  if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); if (wantAuth && !location.hash) { forcedMsg = true; location.hash = '#messaggi'; } return authView(); }
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
   const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
-  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
+  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); landDash(); }
   for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p) await new Promise(r => setTimeout(r, 600)); }
   if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
   if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
   if (window.SWR) window.SWR.set('prof:' + who, p);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
-  /* Accesso appena completato dopo un atterraggio forzato in Messaggi: si va sulla Dashboard. */
-  if (forcedMsg && location.hash === '#messaggi') { forcedMsg = false; location.hash = prof.role === 'pro' ? '#dashboard' : '#oggi'; }
+  landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
@@ -218,8 +221,13 @@ async function loadPeers() {
 
 // Trasparenza AI: ogni messaggio del coach porta sender_type ('coach' = scritto dal coach, 'ai' = Coach AI/automazioni/benvenuto)
 const senderKind = m => m.sender === m.client_id ? 'client' : (m.sender_type === 'ai' || m.kind === 'welcome' ? 'ai' : 'coach');
-const avUrl = (p, ai) => { if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || (p.showcase && p.showcase.photo) || ''; };
-const avHtml = (p, ai) => { const u = avUrl(p, ai); return `<span class="ch-av">${u ? `<img src="${esc(u)}" alt="">` : esc(ini(p && p.name))}${ai ? '<span class="aib">AI</span>' : ''}</span>`; };
+const avUrl = (p, ai) => { if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || p.avatar_path || (p.showcase && p.showcase.photo) || ''; };
+/* Le immagini profilo possono essere URL pubblici o percorsi nello storage privato (bucket media):
+   i percorsi vengono risolti con URL firmati dopo il render, con cache. */
+const avCache = {};
+const avIsUrl = u => /^(https?:|data:|blob:)/.test(String(u || ''));
+async function resolveAvatars(scope) { const els = (scope || document).querySelectorAll('[data-avpath]'); for (const el of els) { const path = el.dataset.avpath; if (!path) continue; try { let u = avCache[path]; if (!u) { let r = await sb.storage.from('media').createSignedUrl(path, 3600); u = (r.data && r.data.signedUrl) || ''; if (!u) { r = await sb.storage.from('files').createSignedUrl(path, 3600); u = (r.data && r.data.signedUrl) || ''; } if (u) avCache[path] = u; } if (u) { el.src = u; el.removeAttribute('data-avpath'); } } catch (e) { console.warn('[chat] avatar non risolto', e); } } }
+const avHtml = (p, ai) => { const u = avUrl(p, ai); const img = u ? (avIsUrl(u) ? `<img src="${esc(u)}" alt="">` : `<img data-avpath="${esc(u)}" alt="">`) : esc(ini(p && p.name)); return `<span class="ch-av">${img}${ai ? '<span class="aib">AI</span>' : ''}</span>`; };
 const proProf = () => prof.role === 'pro' ? prof : (peers.find(x => x.id === cur) || peers[0] || null);
 function idRow(m) { const k = senderKind(m); if (k === 'client') return ''; const pp = proProf(); return k === 'ai' ? `<div class="ch-id">${avHtml(pp, true)}<span class="who-ai">Coach AI</span></div>` : `<div class="ch-id">${avHtml(pp, false)}<span>${esc((pp && pp.name) || 'Il tuo coach')}</span></div>`; }
 async function insMsg(row) { const st = row.sender === row.pro_id ? 'coach' : 'client'; const r = await sb.from('messages').insert({ ...row, sender_type: st }).select().single(); if (!r.error) return r; if (/sender_type/.test(r.error.message || '')) return sb.from('messages').insert(row).select().single(); return r; }
@@ -311,7 +319,7 @@ function render(soft) {
   const peer = peers.find(p => p.id === cur);
   if (soft && $('chMs') && (prof.role === 'pro' ? $('chL') : true)) {
     const ms = $('chMs'), atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 80;
-    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep; hydrateFiles();
+    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep; hydrateFiles(); resolveAvatars(ms);
     if ($('chL')) $('chL').innerHTML = listHtml();
     return;
   }
@@ -333,6 +341,7 @@ function render(soft) {
   root.innerHTML = `<div class="ch-top"><div><b>${esc(prof.name || me.email)}</b> <span class="note">· ${prof.role === 'pro' ? 'professionista' : 'cliente'}</span></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${prof.role === 'pro' ? `<div class="ch-inv">Codice invito <code>${esc(prof.code)}</code><button class="chip" id="chCp">Copia link</button></div>` : ''}<button class="chip" id="chOut">Esci</button></div></div>${body}`;
   $('chOut').onclick = () => sb.auth.signOut();
+  resolveAvatars(root);
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
   if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); };
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
