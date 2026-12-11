@@ -83,9 +83,9 @@
     .observe(document.body, { childList: true, subtree: true });
   function addProfileBtn() {
     const { me } = dc(); if (!me) return;
-    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-prof]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.dataset.prof = 1; b.textContent = 'Il mio profilo'; b.onclick = () => { bx.parentNode.remove(); openProfile(); }; const out = bx.querySelector('[data-a="out"]'); out ? out.before(b) : bx.appendChild(b); });
+    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-prof]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.dataset.prof = 1; b.textContent = 'Il mio profilo'; b.onclick = () => { bx.parentNode.remove(); location.hash = '#profilo'; }; const out = bx.querySelector('[data-a="out"]'); out ? out.before(b) : bx.appendChild(b); });
     if (isPro()) document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-myai]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.myai = 1; b.textContent = 'La mia AI'; b.onclick = openAI; const p = bx.querySelector('[data-prof]'); p ? p.after(b) : bx.appendChild(b); });
-    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-prof]')) return; const av = a.querySelector('.av'); if (!av) return; av.dataset.prof = 1; av.style.cursor = 'pointer'; av.title = 'Il mio profilo'; av.onclick = openProfile; const t = a.querySelector('.t'); if (t) { t.style.cursor = 'pointer'; t.onclick = openProfile; } });
+    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-prof]')) return; const av = a.querySelector('.av'); if (!av) return; av.dataset.prof = 1; av.style.cursor = 'pointer'; av.title = 'Il mio profilo'; av.onclick = () => { location.hash = '#profilo'; }; const t = a.querySelector('.t'); if (t) { t.style.cursor = 'pointer'; t.onclick = () => { location.hash = '#profilo'; }; } });
     if (isPro()) document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-myai]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.myai = 1; b.title = 'La mia AI'; b.setAttribute('aria-label', 'La mia AI'); b.textContent = '🤖'; b.onclick = openAI; a.insertBefore(b, a.querySelector('button,a.lk')); });
   }
 
@@ -248,6 +248,7 @@
     };
   }
   window.openProfile = openProfile;
+  window.profileInfoHtml = infoHtml; // riepilogo dati personali riusato dalla sezione Profilo (profile.js)
   { const f1 = document.getElementById('g1f'); if (f1) f1.onchange = async ev => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; const n = document.getElementById('phN'); const say = t => { if (n) n.textContent = t; };
     try { const img = await resizeImg(f, 1024); await gen3D(img, say); say('Avatar 3D pronto. Trascina per ruotarlo.'); }
