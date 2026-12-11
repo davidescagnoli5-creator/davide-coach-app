@@ -688,7 +688,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
     }
 
-    draw(); if (hist) hist.rebaseline(); // lo stato appena disegnato è il punto di partenza: niente modifiche fantasma all'apertura
+    draw(); if (hist) { hist.rebaseline(); if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); } // lo stato appena disegnato è il punto di partenza: niente modifiche fantasma all'apertura; AY r44: ridipingi DOPO il rebaseline, altrimenti lo stato dipinto durante draw() (normalizzazioni mealFromFoods) resta «Modifiche non salvate» a video
     bx.addEventListener('input', e => { const t = e.target;
       if (t.id === 'plQ') { qText = t.value; clearTimeout(qTm); qTm = setTimeout(runQ, 120); return; }
       if (t.dataset.dn) { P.days[dIx].n = t.value; const d = bx.querySelector(`[data-a="day"][data-k="${dIx}"]`); if (d) d.textContent = t.value || 'Giornata ' + (dIx + 1); return; }
@@ -1028,7 +1028,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       PLANHIST.bindKeys(bx, () => { sync(); const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { sync(); const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
       addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
     }
-    draw(); if (hist) hist.rebaseline();
+    draw(); if (hist) { hist.rebaseline(); if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); } /* AY r44: ridipingi dopo il rebaseline (come editor alimentare) */
     bx.addEventListener('input', e => { const t = e.target; if (t.id === 'spQ') { sqText = t.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); return; }
       if (!hist) return;
       if (t.dataset.f) { const i = P.items[+t.dataset.k]; if (i) { i[t.dataset.f] = t.value; hist.label('Modifica integratore'); histTick(null, 'f:' + t.dataset.k + ':' + t.dataset.f); } return; }
