@@ -580,7 +580,7 @@
           <div class="plMe"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n || '')}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}" placeholder="facoltativa"></label>
             ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${allVal(m) ? 'title="Scrivi il valore desiderato: i grammi degli alimenti si adattano in proporzione"' : ''}></label>`).join('')}
             <button type="button" class="plX" data-a="del" data-i="${i}" aria-label="Togli pasto" title="Togli pasto">×</button></div>
-          <div class="plMx" data-mx="${i}">${mxHtml(m, i)}</div>
+          <div class="plMx" data-mx="${i}">${mxHtml(m, i, true)}</div>
           ${(m.opts || []).length ? `<div class="plOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-a="opt" data-i="${i}" data-k="${k}" class="${(act[i] || 0) === k ? 'on' : ''}">Opzione ${LET(k)}${k && o.n ? ' · ' + esc(o.n) : ''}</button>`).join('')}<button type="button" data-a="oadd" data-i="${i}">+ Opzione</button></div>${act[i] ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><input data-on="${i}" value="${esc(cur(i).n || '')}" placeholder="Nome dell'opzione, es. Colazione salata" style="max-width:260px;min-height:34px"><small class="note" data-ot="${i}">${allVal(cur(i)) ? `${R(cur(i).kcal)} kcal · P ${R(cur(i).p)} · C ${R(cur(i).c)} · G ${R(cur(i).f)} (opzione A: ${R(m.kcal)} kcal)` : ''}</small><button type="button" class="chip" data-a="ofit" data-i="${i}">Adegua all'opzione A</button><button type="button" class="chip" data-a="odel" data-i="${i}">Togli opzione</button></div>` : ''}` : ''}
           <div style="margin-top:6px">${foodsHtml(cur(i), i)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button><button type="button" class="chip" data-a="radd" data-i="${i}" title="Inserisce tutti gli alimenti di una ricetta o di un pasto già costruito">+ Ricetta o pasto salvato</button>${F.length ? `<button type="button" class="chip" data-a="msave" data-i="${i}" title="Lo ritrovi cercandolo per nome">Salva questo pasto</button><button type="button" class="chip" data-a="mpreSave" data-i="${i}" title="Pasto completo di varianti e opzioni, riusabile in ogni piano">Salva come preset pasto</button>` : ''}${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${(m.opts || []).length ? '' : `<button type="button" class="chip" data-a="oadd" data-i="${i}">+ Opzione alternativa del pasto</button>`}<button type="button" class="chip" data-a="orec" data-i="${i}" title="Una ricetta come opzione alternativa del pasto">+ Opzione da ricetta</button>${allVal(m) ? '' : `<span class="note" style="align-self:center">${F.length ? 'Alcuni alimenti non hanno i valori: macro del pasto a mano finché non li completi.' : 'Senza alimenti: macro a mano o con "Ripartisci".'}</span>`}</div>
@@ -591,25 +591,31 @@ ${setPos === 'bottom' ? setHtml() : ''}
       bx.scrollTop = sc;
       if (qMeal >= P.meals.length) qMeal = 0;
       if (qText.trim()) runQ();
+      // anteprime derivate ricalcolate sui dati appena disegnati (DOM ora allineato):
+      // copre anche il ripristino storico Annulla/Ripeti, che passa da draw()
+      P.meals.forEach((m, i) => mxPaint(i)); paintTot();
       histTick();
     };
     const paintTot = () => { const b = bx.querySelector('#plBar'); if (b) b.innerHTML = totBar(); const sd = bx.querySelector('#plSide'); if (sd) sd.innerHTML = sideHtml(); };
   // macro per pasto: campi Kcal/P/C/G editabili; i grammi si adattano in proporzione (logica in mealmacro.js)
   const mxTouched = {}; // campi toccati per pasto (indice -> {kcal,p,c,f}) finché non si applica o si ridisegna
   const mxFields = i => { const v = {}; ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); v[q] = n ? num(n.value) : null; }); return v; };
-  const mxTargets = i => { const m = P.meals[i], v = mxFields(i), t = mxTouched[i] || {}, out = {};
+  const mxTargets = (i, domOk = true) => { const m = P.meals[i], v = domOk ? mxFields(i) : {}, t = mxTouched[i] || {}, out = {};
     ['kcal', 'p', 'c', 'f'].forEach(q => { if (t[q] && v[q] != null) out[q] = v[q]; });
     if (!Object.keys(out).length) ['kcal', 'p', 'c', 'f'].forEach(q => { if (v[q] != null && Math.abs(v[q] - R(m[q])) > (q === 'kcal' ? 1 : 0)) out[q] = v[q]; });
     return out; };
   const mxFmt = (a, T) => { const d = (k, u) => T && T[k] != null ? ` <span class="${Math.abs(a[k] - T[k]) > (k === 'kcal' ? Math.max(5, T[k] * .02) : Math.max(1, T[k] * .03)) ? 'off' : ''}">(${a[k] - T[k] > 0 ? '+' : ''}${R(a[k] - T[k])}${u} su ${R(T[k])})</span>` : '';
     return `<b>${R(a.kcal)} kcal</b>${d('kcal', '')} · P <b>${R(a.p)}</b>${d('p', ' g')} · C <b>${R(a.c)}</b>${d('c', ' g')} · G <b>${R(a.f)}</b>${d('f', ' g')}`; };
-  function mxHtml(m, i) {
+  function mxHtml(m, i, fromDraw = false) {
     if (!window.MEALMACRO) return '';
     const F = foodsOf(m);
     if (!allVal(m)) { const kc = MEALMACRO.kcalFromMacros(m.p, m.c, m.f); return F.length ? '<span class="plMxR">Alcuni alimenti senza valori: macro a mano, adattamento non disponibile.</span>' : `<span class="plMxK">Calorie dai macro: ${R(kc)} kcal</span><span class="plMxR">calcolate dai macro scritti (P×4 + C×4 + G×9)</span>`; }
-    const T = mxTargets(i), keys = Object.keys(T);
+    // da draw() il DOM contiene ancora i campi del disegno precedente: i bersagli
+    // si leggono solo dai dati (mxTouched azzerato a inizio draw), mai dai campi vecchi,
+    // altrimenti dopo Annulla/Ripeti l'anteprima resta sui valori pre-ripristino.
+    const T = mxTargets(i, !fromDraw), keys = Object.keys(T);
     if (!keys.length) return `<span class="plMxR">Valori calcolati dagli alimenti. Scrivi Kcal o macro diversi e adatta i grammi in proporzione.</span>`;
-    const v = mxFields(i), macroTouched = ['p', 'c', 'f'].some(q => T[q] != null);
+    const v = fromDraw ? { kcal: m.kcal, p: m.p, c: m.c, f: m.f } : mxFields(i), macroTouched = ['p', 'c', 'f'].some(q => T[q] != null);
     const kcalMac = macroTouched && T.kcal == null ? `<span class="plMxK">Calorie dai macro scritti: ${R(MEALMACRO.kcalFromMacros(v.p, v.c, v.f))} kcal</span>` : '';
     const r = MEALMACRO.adapt(F, T);
     if (!r.ok) return kcalMac + `<span class="plMxR">${esc(r.note)}</span>`;
@@ -658,7 +664,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (window.PLANHIST) {
       hist = PLANHIST.createHist(
         () => { if (P.days) syncDay(); return { P: clone(P), dIx, act: clone(act) }; },
-        s => { P = clone(s.P); dIx = s.dIx || 0; act = clone(s.act || {}); if (P.days && P.days[dIx]) { const d = P.days[dIx]; P.meals = d.meals; P.p = +d.p || 0; P.c = +d.c || 0; P.f = +d.f || 0; } Object.keys(mxTouched).forEach(k => delete mxTouched[k]); draw(); },
+        s => { P = clone(s.P); dIx = s.dIx || 0; act = clone(s.act || {}); if (P.days && P.days[dIx]) { const d = P.days[dIx]; P.meals = d.meals; P.p = +d.p || 0; P.c = +d.c || 0; P.f = +d.f || 0; } Object.keys(mxTouched).forEach(k => delete mxTouched[k]); draw(); P.meals.forEach((m, i) => mxPaint(i)); paintTot(); },
         { dataOf: st => JSON.stringify(st.P) }); // dIx/act sono vista: non creano voci storico
       saver = PLANHIST.createSaver({ enabled: autoOn, save: () => doSave(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
       PLANHIST.bindKeys(bx, () => { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
