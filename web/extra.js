@@ -209,7 +209,7 @@
     const { sb, me, prof } = dc(); if (!me || !prof) return;
     const info = Object.assign({}, prof.info || {});
     const o = overlay(`<h2>Il mio profilo</h2>
-      <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">La vede il tuo coach.</p></div></div>
+      <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">${prof.role === 'pro' ? 'La vedono i tuoi clienti in chat, sui messaggi scritti da te. L\'immagine del Coach AI si imposta in «La mia AI».' : 'La vede il tuo coach.'}</p></div></div>
       <label>Nome e cognome<input id="xNm" value="${esc(prof.name)}"></label>
       <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Dashboard.</p>
         <div class="xopt" style="margin:0"><label class="btn" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Dashboard</a>' : ''}</div>
@@ -224,7 +224,9 @@
         const blob = await resizeImg(f, 640); const p = storePath('profilo.jpg');
         if (!p) throw new Error('collegati prima al tuo coach da Messaggi');
         const up = await sb.storage.from(avBucket(prof)).upload(p, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
-        await q(sb.from('profiles').update({ avatar_path: p }).eq('id', me.id)); prof.avatar_path = p;
+        let up2 = await sb.from('profiles').update({ avatar_path: p, avatar_url: p }).eq('id', me.id);
+        if (up2.error && /avatar_url|column/.test(up2.error.message || '')) up2 = await sb.from('profiles').update({ avatar_path: p }).eq('id', me.id);
+        if (up2.error) throw up2.error; prof.avatar_path = p; prof.avatar_url = p;
         const u = await signed(avBucket(prof), p); const pic = o.querySelector('#xPic'); pic.style.backgroundImage = `url("${u}")`; pic.textContent = ''; paintAv(); toast('Foto aggiornata');
       } catch (x) { toast('Foto non salvata: ' + (x.message || x)); }
     };
@@ -265,12 +267,26 @@
     let ai = {}; try { const r = await sb.from('profiles').select('ai').eq('id', me.id).single(); ai = (r.data && r.data.ai) || {}; } catch (e) {}
     const o = overlay(`<h2>La mia AI</h2><p class="note">Qui insegni all'AI chi sei e come lavori. La usano il Coach AI dei tuoi clienti, le bozze di risposta in chat e l'Assistente del coach. I clienti non vedono questa pagina.</p>
       <label>Nome dell'assistente<input data-ai="nome" value="${esc(ai.nome)}" placeholder="es. Coach AI di ${esc(prof.name || '')}"></label>
+      <h3>Immagine del Coach AI</h3><div class="xph"><div class="pic" id="aiPic">${esc(ini(ai.nome || prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">🤖 ${prof.avatar_ai_url ? 'Cambia immagine AI' : 'Aggiungi immagine AI'}<input type="file" id="aiPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">La vedono i clienti sui messaggi del Coach AI (chat e messaggio del mattino), diversa dalla tua foto personale: così sanno sempre con chi stanno parlando.</p><div class="st" id="aiPs"></div></div></div>
       ${AIF.map(([k, l, h, r]) => `<label>${l}${h ? `<small class="note" style="display:block;font-weight:400">${h}</small>` : ''}<textarea data-ai="${k}" rows="${r}">${esc(ai[k])}</textarea></label>`).join('')}
       <h3>Per i clienti</h3><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-aib="morning" ${ai.morning !== false ? 'checked' : ''} style="width:auto"> Messaggio del mattino: ogni giorno l'AI scrive a ogni cliente sui suoi dati</label>
       <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-aib="show_avatar" ${ai.show_avatar !== false ? 'checked' : ''} style="width:auto"> I clienti vedono il mio avatar (foto e 3D)</label>
       <h3>Prova</h3><div class="xopt" style="margin:0"><input id="aiQ" placeholder="Scrivi una domanda come se fossi un cliente" style="flex:1"><button type="button" class="chip" id="aiT">Prova</button></div><div class="xans" id="aiA" hidden></div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button><button type="button" class="btn" id="aiS">Salva</button></div>`);
     const read = () => { const a = {}; o.querySelectorAll('[data-ai]').forEach(x => { if (x.value.trim()) a[x.dataset.ai] = x.value.trim(); }); o.querySelectorAll('[data-aib]').forEach(x => { a[x.dataset.aib] = x.checked; }); return a; };
+    const aiPicShow = async () => { const v = prof.avatar_ai_url; if (!v) return; const u = /^https?:/.test(v) ? v : await signed('media', v); const pic = o.querySelector('#aiPic'); if (u && pic) { pic.style.backgroundImage = `url("${u}")`; pic.textContent = ''; } };
+    aiPicShow();
+    o.querySelector('#aiPf').onchange = async ev => {
+      const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; const ps = o.querySelector('#aiPs');
+      try {
+        const blob = await resizeImg(f, 640); const p = storePath('coach-ai.jpg'); if (!p) throw new Error('profilo non pronto');
+        const up = await sb.storage.from('media').upload(p, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+        let r = await sb.from('profiles').update({ avatar_ai_url: p }).eq('id', me.id);
+        if (r.error && /avatar_ai_url|column/.test(r.error.message || '')) { const prefs = Object.assign({}, prof.prefs || {}, { avatar_ai_url: p }); r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (!r.error) prof.prefs = prefs; }
+        if (r.error) throw r.error;
+        prof.avatar_ai_url = p; await aiPicShow(); ps.textContent = 'Immagine del Coach AI salvata: i clienti la vedono sui messaggi AI.'; ps.className = 'st ok'; toast('Immagine AI aggiornata');
+      } catch (x) { ps.textContent = 'Non salvata: ' + (x.message || x); ps.className = 'st err'; }
+    };
     o.querySelector('#aiT').onclick = async () => {
       const qq = o.querySelector('#aiQ').value.trim(); if (!qq) return; const A2 = o.querySelector('#aiA'); A2.hidden = false; A2.textContent = 'Sto pensando…';
       try { const { data } = await sb.auth.getSession(); const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'chat', aiPreview: read(), messages: [{ role: 'user', content: qq }] }) });
