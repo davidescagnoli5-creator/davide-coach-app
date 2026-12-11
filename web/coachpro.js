@@ -289,7 +289,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
             q(sb.from('client_goals').select('*').eq('pro_id', me.id).order('created_at', { ascending: false })),
             q(sb.from('progress_photos').select('id,client_id,pro_id,path,angle,taken_on,weight,note,seen_at').eq('pro_id', me.id).order('taken_on', { ascending: false }).limit(300)),
             q(sb.from('signal_state').select('*').eq('pro_id', me.id)),
-            q(sb.from('appointments').select('*').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 60 * DAY).toISOString()).order('starts_at')),
+            (async () => { const base = await q(sb.from('appointments').select('*').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 60 * DAY).toISOString()).order('starts_at')) || []; try { const rec = await q(sb.from('appointments').select('*').eq('pro_id', me.id).not('rrule', 'is', null).neq('status', 'cancelled')) || []; const seen = new Set(base.map(x => x.id)); rec.forEach(x => { if (!seen.has(x.id)) base.push(x); }); } catch (e) {} return base; })(), // master ricorrenti anche se la prima occorrenza è vecchia
             q(sb.from('workout_logs').select('id,client_id,workout_id,name,data,feeling,note,done_at,seen_at').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(500)),
             q(sb.from('messages').select('id,client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
             q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
@@ -588,6 +588,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       <label class="note">Nome del modello<input data-f="n" maxlength="120"></label><label class="note">Cartella<input data-f="fo" maxlength="60"></label>
       <p class="note" data-e></p><div class="caA"><button class="btn" data-x="ok">Salva modello</button><button class="btn ghost" data-x="no">Annulla</button></div></div>`;
     document.body.appendChild(o); const f = k => o.querySelector(`[data-f="${k}"]`);
+    if (f('rep')) { const upd = () => { const c = o.querySelector('[data-repc]'); if (c) c.hidden = f('rep').value !== 'custom'; const u = o.querySelector('[data-repu]'), n = o.querySelector('[data-repn]'); if (u) u.hidden = f('repe').value !== 'until'; if (n) n.hidden = f('repe').value !== 'count'; const dd = o.querySelector('[data-repd]'), mm = o.querySelector('[data-repm]'); if (dd) dd.hidden = f('repf').value !== 'WEEKLY'; if (mm) mm.hidden = f('repf').value !== 'MONTHLY'; }; o.addEventListener('change', upd); upd(); }
     let src = null;
     const pull = async () => { const t = mTab === 'supp' ? 'supp_plans' : 'meal_plans'; const r = await q(sb.from(t).select('plan').eq('client_id', f('c').value).maybeSingle()); src = r && r.plan;
       const meals = (src && src.meals) || []; f('m').innerHTML = meals.map((m, i) => `<option value="${i}">${esc(m.name || 'Pasto ' + (i + 1))}</option>`).join('');
@@ -660,13 +661,53 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const gcal = a => { // ora di Roma (non UTC): formato locale + ctz, così Google mostra l'orario giusto
     const f = d => { const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(d)).forEach(x => p[x.type] = x.value); return `${p.year}${p.month}${p.day}T${p.hour}${p.minute}${p.second}`; };
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent((a.title || a.kind) + (a.client_id && isPro() ? ' · ' + nm(a.client_id) : ''))}&dates=${f(a.starts_at)}/${f(a.ends_at)}&ctz=Europe/Rome&details=${encodeURIComponent(a.note || '')}&location=${encodeURIComponent(a.place || '')}`; };
-  const apItem = (a, pro) => `<div class="cpI" data-dck="ap:${a.id}"><span class="av" style="background:${a.status === 'requested' ? 'var(--warn)' : 'var(--blu)'}">${fmtT(a.starts_at)}</span><div class="g"><b>${esc(a.title || a.kind)}${pro && a.client_id ? ' · ' + esc(nm(a.client_id)) : ''}</b><small>${fmtDT(a.starts_at)}–${fmtT(a.ends_at)}${a.place ? ' · ' + esc(a.place) : ''}${a.status === 'requested' ? ' · da confermare' : ''}${a.note ? ' · ' + esc(a.note) : ''}</small></div>
-    <div class="ac">${pro && a.status === 'requested' ? `<button class="btn" data-a="ap-ok:${a.id}">Conferma</button>` : ''}<a class="chip" href="${gcal(a)}" target="_blank" rel="noopener">Google Calendar</a>${pro ? `<button class="chip" data-a="ap-edit:${a.id}">Modifica</button>` : ''}<button class="chip" data-a="ap-cancel:${a.id}">${a.status === 'requested' && pro ? 'Rifiuta' : 'Annulla'}</button></div></div>`;
+  /* ricorrenze (r20-B): espansione master+eccezioni per le liste agenda */
+  let apEx = {};
+  async function loadApEx() { try { const r = await dc().sb.from('appointment_exceptions').select('*'); apEx = {}; (r.data || []).forEach(x => { (apEx[x.appointment_id] = apEx[x.appointment_id] || []).push({ origStart: x.orig_start, cancelled: x.cancelled, starts_at: x.starts_at, ends_at: x.ends_at, title: x.title, place: x.place, note: x.note }); }); } catch (e) { apEx = {}; } }
+  function expandAppts(list, from, to) {
+    if (!window.RECUR) return list;
+    const out = [];
+    list.forEach(a => { if (!a.rrule) { out.push(a); return; }
+      RECUR.occurrences(a, apEx[a.id] || [], from, to).forEach(o => out.push({ ...a, starts_at: o.s.toISOString(), ends_at: o.e.toISOString(), title: (o.ex && o.ex.title) || a.title, place: (o.ex && o.ex.place) || a.place, note: (o.ex && o.ex.note) || a.note, _orig: o.origStart.toISOString(), _rec: true })); });
+    return out.sort((x, y) => new Date(x.starts_at) - new Date(y.starts_at));
+  }
+  function apRecurHtml(a, start) {
+    if (!window.RECUR) return '';
+    const r = a && a.rrule ? RECUR.parse(a.rrule) : null; const dn = RECUR.DOW_IT[start.getDay()];
+    const cur = !r ? '' : r.freq === 'DAILY' && r.interval === 1 ? 'daily' : r.freq === 'WEEKLY' && r.interval === 1 && r.byday.length <= 1 ? 'weekly' : r.freq === 'MONTHLY' && !r.byday.length ? 'monthly-date' : r.freq === 'MONTHLY' && r.byday.length === 1 && r.byday[0].ord != null ? 'monthly-weekday' : r.freq === 'YEARLY' ? 'yearly' : 'custom';
+    const ordL = { 1: 'primo', 2: 'secondo', 3: 'terzo', 4: 'quarto', 5: 'ultimo' }[RECUR.nthWeekday(start)];
+    return `<label>Ripeti<select data-f="rep"><option value="" ${cur === '' ? 'selected' : ''}>Non si ripete</option><option value="daily" ${cur === 'daily' ? 'selected' : ''}>Ogni giorno</option><option value="weekly" ${cur === 'weekly' ? 'selected' : ''}>Ogni settimana (${dn})</option><option value="monthly-date" ${cur === 'monthly-date' ? 'selected' : ''}>Ogni mese il giorno ${start.getDate()}</option><option value="monthly-weekday" ${cur === 'monthly-weekday' ? 'selected' : ''}>Ogni mese il ${ordL} ${dn}</option><option value="yearly" ${cur === 'yearly' ? 'selected' : ''}>Ogni anno</option><option value="custom" ${cur === 'custom' ? 'selected' : ''}>Personalizzata…</option></select></label>
+    <span data-repc ${cur === 'custom' ? '' : 'hidden'} style="display:grid;gap:6px">
+      <label>Ogni <input type="number" data-f="repi" min="1" max="99" value="${r ? r.interval : 1}" style="width:64px"> <select data-f="repf">${[['DAILY', 'giorni'], ['WEEKLY', 'settimane'], ['MONTHLY', 'mesi'], ['YEARLY', 'anni']].map(([v, t]) => `<option value="${v}" ${r && r.freq === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <span data-repd>Giorni: ${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((x, i) => { const d = (i + 1) % 7; return `<label style="display:inline-flex;gap:2px;align-items:center;margin-right:4px"><input type="checkbox" data-repdow="${d}" ${r && r.byday.some(b => b.dow === d) ? 'checked' : ''}>${x}</label>`; }).join('')}</span>
+      <label data-repm>Mensile per <select data-f="repm"><option value="date" ${r && r.byday.length ? '' : 'selected'}>data (giorno ${start.getDate()})</option><option value="weekday" ${r && r.byday.length ? 'selected' : ''}>giorno della settimana (${ordL} ${dn})</option></select></label>
+    </span>
+    <label>Fine ricorrenza<select data-f="repe"><option value="never" ${r && (r.count || r.until) ? '' : 'selected'}>Mai</option><option value="until" ${r && r.until ? 'selected' : ''}>In data</option><option value="count" ${r && r.count ? 'selected' : ''}>Dopo N volte</option></select></label>
+    <label data-repu ${r && r.until ? '' : 'hidden'}>Data fine<input type="date" data-f="repu" value="${r && r.until ? iso(new Date(r.until)) : ''}"></label>
+    <label data-repn ${r && r.count ? '' : 'hidden'}>Occorrenze<input type="number" data-f="repn" min="1" max="999" value="${r && r.count ? r.count : 10}"></label>
+    ${a && a._rec ? '<label>Applica a<select data-f="scope"><option value="instance">Solo questa occorrenza</option><option value="following">Questa e le successive</option><option value="series">Tutta la serie</option></select></label>' : ''}`;
+  }
+  function apReadRecur(f, start) {
+    if (!window.RECUR || !f('rep')) return null;
+    const v = f('rep').value; if (!v) return '';
+    let r;
+    if (v !== 'custom') r = RECUR.preset(v, start);
+    else { r = { freq: f('repf').value, interval: Math.max(1, +f('repi').value || 1), byday: [], bymonthday: [], bymonth: [], count: null, until: null };
+      if (r.freq === 'WEEKLY') r.byday = [...document.querySelectorAll('[data-repdow]:checked')].map(x => ({ ord: null, dow: +x.dataset.repdow }));
+      if (r.freq === 'MONTHLY') { if (f('repm').value === 'weekday') r.byday = RECUR.preset('monthly-weekday', start).byday; else r.bymonthday = [start.getDate()]; }
+      if (r.freq === 'YEARLY') { r.bymonth = [start.getMonth() + 1]; r.bymonthday = [start.getDate()]; } }
+    if (f('repe').value === 'until' && f('repu').value) r.until = new Date(f('repu').value + 'T23:59:59');
+    if (f('repe').value === 'count') r.count = Math.max(1, +f('repn').value || 1);
+    return RECUR.build(r);
+  }
+  const apItem = (a, pro) => `<div class="cpI" data-dck="ap:${a.id}"><span class="av" style="background:${a.status === 'requested' ? 'var(--warn)' : 'var(--blu)'}">${fmtT(a.starts_at)}</span><div class="g"><b>${esc(a.title || a.kind)}${pro && a.client_id ? ' · ' + esc(nm(a.client_id)) : ''}</b><small>${fmtDT(a.starts_at)}–${fmtT(a.ends_at)}${a.place ? ' · ' + esc(a.place) : ''}${a.status === 'requested' ? ' · da confermare' : ''}${a.rrule && window.RECUR ? ' · 🔁 ' + esc(RECUR.describe(a.rrule, new Date(a._rec ? a._orig : a.starts_at))) : ''}${a.note ? ' · ' + esc(a.note) : ''}</small></div>
+    <div class="ac">${pro && a.status === 'requested' ? `<button class="btn" data-a="ap-ok:${a.id}">Conferma</button>` : ''}<a class="chip" href="${gcal(a)}" target="_blank" rel="noopener">Google Calendar</a>${pro ? `<button class="chip" data-a="ap-edit:${a.id}${a._rec ? ':' + encodeURIComponent(a._orig) : ''}">Modifica</button>` : ''}<button class="chip" data-a="ap-cancel:${a.id}${a._rec ? ':' + encodeURIComponent(a._orig) : ''}">${a.status === 'requested' && pro ? 'Rifiuta' : 'Annulla'}</button></div></div>`;
   async function drawAgenda(box) {
     if (!isPro()) return drawAgendaClient(box);
     await prime(box, () => drawAgenda(box)); if (!D.ok) { box.innerHTML = '<h1>Agenda</h1>' + dbMissing; return; }
     const m = monday(agW), e = new Date(m.getTime() + 7 * DAY);
-    const A = D.appts.filter(a => a.status !== 'cancelled' && new Date(a.starts_at) >= m && new Date(a.starts_at) < e);
+    await loadApEx();
+    const A = expandAppts(D.appts.filter(a => a.status !== 'cancelled'), m, e).filter(a => new Date(a.starts_at) >= m && new Date(a.starts_at) < e);
     const R = D.appts.filter(a => a.status === 'requested' && new Date(a.starts_at) > Date.now());
     const H = D.hours || { booking: false, slot_min: 60, hours: {}, absences: [], kinds: 'Visita, Consulenza online, Allenamento' };
     box.innerHTML = `<h1>Agenda</h1><p class="sub">Visite, consulenze e allenamenti. Se attivi le prenotazioni online, i clienti prenotano da soli negli orari liberi e tu confermi.</p>
@@ -700,23 +741,41 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       <label>Tipo<select data-f="k">${kinds.map(k => `<option ${a && a.kind === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
       <label>Giorno<input type="date" data-f="d" value="${wall.date}"></label><label>Ora (Italia)<input type="time" data-f="t" value="${wall.time}"></label>
       <label>Durata (min)<input type="number" min="5" step="5" data-f="m" value="${dur}"></label><label>Luogo o link<input data-f="p" value="${esc(a ? a.place : '')}"></label>
-      <label class="w">Titolo<input data-f="ti" value="${esc(a ? a.title : '')}" placeholder="es. Visita di controllo"></label><label class="w">Note<input data-f="n" value="${esc(a ? a.note : '')}"></label></div>
+      <label class="w">Titolo<input data-f="ti" value="${esc(a ? a.title : '')}" placeholder="es. Visita di controllo"></label><label class="w">Note<input data-f="n" value="${esc(a ? a.note : '')}"></label>${apRecurHtml(a, st)}</div>
       <label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-f="chat" checked> Avvisa il cliente in chat</label>
       <div class="caA"><button class="btn" data-x="ok">Salva</button><button class="btn ghost" data-x="no">Chiudi</button></div></div>`;
     document.body.appendChild(o); const f = k => o.querySelector(`[data-f="${k}"]`);
+    if (f('rep')) { const upd = () => { const c = o.querySelector('[data-repc]'); if (c) c.hidden = f('rep').value !== 'custom'; const u = o.querySelector('[data-repu]'), n = o.querySelector('[data-repn]'); if (u) u.hidden = f('repe').value !== 'until'; if (n) n.hidden = f('repe').value !== 'count'; const dd = o.querySelector('[data-repd]'), mm = o.querySelector('[data-repm]'); if (dd) dd.hidden = f('repf').value !== 'WEEKLY'; if (mm) mm.hidden = f('repf').value !== 'MONTHLY'; }; o.addEventListener('change', upd); upd(); }
     o.onclick = async e => {
       if (e.target === o || e.target.dataset.x === 'no') return o.remove(); if (e.target.dataset.x !== 'ok') return;
       const { sb, me } = dc(); const s = romeToUtc(f('d').value, f('t').value); if (isNaN(s)) return toast('Data o ora non valide');
       const row = { pro_id: me.id, client_id: f('c').value || null, kind: f('k').value, title: f('ti').value.trim(), place: f('p').value.trim(), note: f('n').value.trim(), starts_at: s.toISOString(), ends_at: new Date(s.getTime() + (+f('m').value || 60) * 6e4).toISOString(), status: 'confirmed' };
-      const r = a ? await sb.from('appointments').update(row).eq('id', a.id) : await sb.from('appointments').insert(row);
-      if (r.error) return toast('Non salvato: ' + r.error.message);
+      const rr = apReadRecur(f, s); if (rr) row.rrule = rr; else if (a && a.rrule) row.rrule = null; // senza SQL ricorrenze, i singoli non toccano la colonna rrule
+      const scope = f('scope') ? f('scope').value : 'series';
+      if (a && a._rec && window.RECUR && scope !== 'series') {
+        // occorrenza/successive: passa dal modello master+eccezioni (stessa logica del calendario)
+        await loadApEx();
+        const master = D.appts.find(x => x.id === a.id);
+        const st0 = { masters: [master], exceptions: apEx[a.id] || [] };
+        const patch = { title: row.title, place: row.place, note: row.note, starts_at: row.starts_at, ends_at: row.ends_at, kind: row.kind, client_id: row.client_id };
+        if (scope === 'following') patch.rrule = row.rrule;
+        const st1 = RECUR.applyEdit(st0, { scope, masterId: a.id, origStart: a._orig, patch });
+        for (const m2 of st1.masters) { const r2 = { pro_id: m2.pro_id, client_id: m2.client_id, kind: m2.kind, title: m2.title, place: m2.place, note: m2.note, starts_at: m2.starts_at, ends_at: m2.ends_at, status: m2.status || 'confirmed', rrule: m2.rrule || null };
+          const rr2 = st0.masters.some(x => x.id === m2.id) ? await sb.from('appointments').update(r2).eq('id', m2.id) : await sb.from('appointments').insert(r2).select().single(); if (rr2.error) return toast('Non salvato: ' + rr2.error.message); if (rr2.data) m2._nid = rr2.data.id; }
+        const idOf = id => { const m2 = st1.masters.find(x => x.id === id); return m2 && m2._nid ? m2._nid : id; };
+        for (const x of st1.exceptions) { const rx = await sb.from('appointment_exceptions').upsert({ appointment_id: idOf(x.masterId), orig_start: x.origStart, cancelled: !!x.cancelled, starts_at: x.starts_at || null, ends_at: x.ends_at || null, title: x.title || null, place: x.place || null, note: x.note || null }, { onConflict: 'appointment_id,orig_start' }); if (rx.error) return toast('Non salvato: ' + rx.error.message); }
+        const keepX = new Set(st1.exceptions.map(x => idOf(x.masterId) + '|' + x.origStart)); for (const x of st0.exceptions) if (!keepX.has(x.masterId + '|' + x.origStart)) await sb.from('appointment_exceptions').delete().eq('appointment_id', x.masterId).eq('orig_start', x.origStart); // eccezioni superate dal taglio "successive"
+      } else {
+        const r = a ? await sb.from('appointments').update(row).eq('id', a.id) : await sb.from('appointments').insert(row);
+        if (r.error) return toast('Non salvato: ' + r.error.message);
+      }
       if (row.client_id && f('chat').checked) await sendMsg(row.client_id, `📅 ${a ? 'Appuntamento aggiornato' : 'Nuovo appuntamento'}: ${row.title || row.kind}, ${fmtDT(row.starts_at)}${row.place ? ' · ' + row.place : ''}. Lo trovi in Appuntamenti.`);
       o.remove(); toast('Appuntamento salvato'); refresh();
     };
   }
   function ics(list) {
     const z = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Davide Coach//IT', ...list.flatMap(a => ['BEGIN:VEVENT', 'UID:dc-' + a.id + '@davidecoach', 'DTSTAMP:' + z(new Date()), 'DTSTART:' + z(a.starts_at), 'DTEND:' + z(a.ends_at), 'SUMMARY:' + String((a.title || a.kind) + (a.client_id ? ' · ' + nm(a.client_id) : '')).replace(/[,;]/g, ' '), 'LOCATION:' + String(a.place || '').replace(/[,;]/g, ' '), 'END:VEVENT']), 'END:VCALENDAR'];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Davide Coach//IT', ...list.flatMap(a => ['BEGIN:VEVENT', 'UID:dc-' + a.id + '@davidecoach', 'DTSTAMP:' + z(new Date()), 'DTSTART:' + z(a.starts_at), 'DTEND:' + z(a.ends_at), ...(a.rrule ? ['RRULE:' + a.rrule] : []), ...((apEx[a.id] || []).filter(x => x.cancelled).length ? ['EXDATE:' + (apEx[a.id] || []).filter(x => x.cancelled).map(x => z(x.origStart)).join(',')] : []), 'SUMMARY:' + String((a.title || a.kind) + (a.client_id ? ' · ' + nm(a.client_id) : '')).replace(/[,;]/g, ' '), 'LOCATION:' + String(a.place || '').replace(/[,;]/g, ' '), 'END:VEVENT']), 'END:VCALENDAR'];
     const u = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/calendar' })); const x = document.createElement('a'); x.href = u; x.download = 'agenda-coach.ics'; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
   }
   function freeSlots(H, busy, days = 14) {
@@ -734,7 +793,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (!me) { box.innerHTML = '<h1>Appuntamenti</h1><p class="sub">Entra con il tuo account per vedere i tuoi appuntamenti.</p>'; return; }
     const [A, H] = await Promise.all([q(sb.from('appointments').select('*').eq('client_id', me.id).order('starts_at')), prof.pro_id ? q(sb.from('pro_hours').select('*').eq('pro_id', prof.pro_id).maybeSingle()) : null]);
     if (A === null) { box.innerHTML = '<h1>Appuntamenti</h1><p class="sub">La sezione si attiva a breve.</p>'; return; }
-    const up = A.filter(a => a.status !== 'cancelled' && new Date(a.ends_at) > Date.now()), past = A.filter(a => a.status !== 'cancelled' && new Date(a.ends_at) <= Date.now()).reverse().slice(0, 6);
+    await loadApEx();
+    const up = expandAppts(A.filter(a => a.status !== 'cancelled'), new Date(), new Date(Date.now() + 90 * DAY)).filter(a => new Date(a.ends_at) > Date.now()), past = A.filter(a => a.status !== 'cancelled' && !a.rrule && new Date(a.ends_at) <= Date.now()).reverse().slice(0, 6);
     let slots = []; if (H && H.booking) { const busy = await q(sb.rpc('busy_slots', { p_from: new Date().toISOString(), p_to: new Date(Date.now() + 15 * DAY).toISOString() })) || []; slots = freeSlots(H, busy); }
     const byDay = slots.reduce((m, s) => ((m[iso(new Date(s))] = m[iso(new Date(s))] || []).push(s), m), {});
     const kinds = ((H && H.kinds) || 'Visita').split(',').map(s => s.trim()).filter(Boolean);
@@ -926,16 +986,20 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       else if (a === 'rec-tog') { const r = await sb.from('form_recur').update({ active: y === '1' }).eq('id', +x); if (r.error) return toast(r.error.message); drawAutomazioni(host); }
       else if (a === 'rec-del') { if (!confirm('Eliminare l\'invio ricorrente? I questionari già inviati restano.')) return; await sb.from('form_recur').delete().eq('id', +x); drawAutomazioni(host); }
       else if (a === 'ap-new') { await load(); apForm(null); if (x) setTimeout(() => { const s = document.querySelector('.pshO [data-f="c"]'); if (s) s.value = x; }, 0); }
-      else if (a === 'ap-edit') apForm(D.appts.find(p => p.id === +x));
+      else if (a === 'ap-edit') { const m0 = D.appts.find(p => p.id === +x); if (m0 && y) { await loadApEx(); const occ = expandAppts([m0], new Date(decodeURIComponent(y)), new Date(+new Date(decodeURIComponent(y)) + 864e5)).find(o => o._orig === decodeURIComponent(y)); apForm(occ || m0); } else apForm(m0); }
       else if (a === 'ap-w') { agW = x === '0' ? 0 : agW + +x; drawAgenda(host); }
       else if (a === 'ap-ics') ics(D.appts.filter(p => p.status !== 'cancelled' && new Date(p.ends_at) > Date.now() - 7 * DAY));
       else if (a === 'ap-ok') { const p = D.appts.find(q2 => q2.id === +x); const ok = await fast(() => { p.status = 'confirmed'; }, () => sb.from('appointments').update({ status: 'confirmed' }).eq('id', +x), 'Confermato'); if (ok && p.client_id) sendMsg(p.client_id, `📅 Confermato: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. A presto!`); }
       else if (a === 'ap-cancel') { const p = isPro() ? D.appts.find(q2 => q2.id === +x) : null;
+        const orig = y ? decodeURIComponent(y) : null; const isRec = !!(orig && window.RECUR);
         const o = document.createElement('div'); o.className = 'pshO';
-        o.innerHTML = `<div class="bx" role="dialog" aria-label="Annulla appuntamento"><b>Annullare l'appuntamento?</b><p class="note" style="margin:8px 0">${p ? esc(p.title || p.kind) + ' · ' + esc(fmtDT(p.starts_at)) : ''}</p><div class="caA"><button class="btn" data-x="ok">Sì, annulla</button><button class="btn ghost" data-x="no">No</button></div></div>`;
+        o.innerHTML = `<div class="bx" role="dialog" aria-label="Annulla appuntamento"><b>Annullare l'appuntamento?</b><p class="note" style="margin:8px 0">${p ? esc(p.title || p.kind) + ' · ' + esc(fmtDT(orig || p.starts_at)) : ''}</p>${isRec ? '<label class="note">Annulla <select data-xscope><option value="instance">solo questa occorrenza</option>' + (isPro() ? '<option value="following">questa e le successive</option>' : '') + '<option value="series">tutta la serie</option></select></label>' : ''}<div class="caA"><button class="btn" data-x="ok">Sì, annulla</button><button class="btn ghost" data-x="no">No</button></div></div>`;
         document.body.appendChild(o);
-        o.onclick = async e => { if (e.target === o || e.target.dataset.x === 'no') return o.remove(); if (e.target.dataset.x !== 'ok') return; o.remove();
-          const r = await sb.from('appointments').update({ status: 'cancelled' }).eq('id', +x); if (r.error) return toast(r.error.message);
+        o.onclick = async e => { if (e.target === o || e.target.dataset.x === 'no') return o.remove(); if (e.target.dataset.x !== 'ok') return; const scope = (o.querySelector('[data-xscope]') || {}).value || 'series'; o.remove();
+          if (isRec && scope !== 'series') { await loadApEx(); const master = p || (await q(sb.from('appointments').select('*').eq('id', +x).single())); const st1 = RECUR.applyDelete({ masters: [master], exceptions: apEx[+x] || [] }, { scope, masterId: +x, origStart: orig });
+            for (const m2 of st1.masters) { const r2 = await sb.from('appointments').update({ rrule: m2.rrule || null }).eq('id', m2.id); if (r2.error) return toast(r2.error.message); }
+            for (const ex2 of st1.exceptions) { const rx = await sb.from('appointment_exceptions').upsert({ appointment_id: +x, orig_start: ex2.origStart, cancelled: !!ex2.cancelled, starts_at: ex2.starts_at || null, ends_at: ex2.ends_at || null, title: ex2.title || null, place: ex2.place || null, note: ex2.note || null }, { onConflict: 'appointment_id,orig_start' }); if (rx.error) return toast(rx.error.message); }
+          } else { const r = await sb.from('appointments').update({ status: 'cancelled' }).eq('id', +x); if (r.error) return toast(r.error.message); }
           if (isPro() && p && p.client_id) await sendMsg(p.client_id, `📅 ${p.status === 'requested' ? 'Non riesco a confermare' : 'Annullato'}: ${p.title || p.kind}, ${fmtDT(p.starts_at)}. Scrivimi e troviamo un altro orario.`);
           if (!isPro()) await sendMsg(null, `📅 Ho annullato l'appuntamento del ${fmtDT((await q(sb.from('appointments').select('starts_at').eq('id', +x).single()) || {}).starts_at || Date.now())}.`);
           toast('Annullato'); isPro() ? refresh() : drawAgendaClient(host); }; }
