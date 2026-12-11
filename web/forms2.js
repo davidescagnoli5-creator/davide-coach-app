@@ -28,6 +28,7 @@
     time: { l: 'Ora', i: '🕒', d: 'Orario', g: 'Altro' },
     file: { l: 'Foto o file', i: '📎', d: 'Il cliente carica foto, video o documenti', g: 'Altro' },
     sign: { l: 'Firma', i: '✍️', d: 'Firma col dito o col mouse', g: 'Altro' },
+    contact: { l: 'Contatto', i: '👤', d: 'Schede con nome, telefono ed email: contatti illimitati, anche parziali', g: 'Avanzate' },
     info: { l: 'Testo, foto o video', i: '💡', d: 'Spiegazione o media da guardare, senza risposta', g: 'Altro' }
   };
   const EMO = ['😣', '🙁', '😐', '🙂', '😄'], EMO_L = ['Molto male', 'Male', 'Così così', 'Bene', 'Benissimo'];
@@ -50,7 +51,7 @@
 
   /* ---------- condizioni ---------- */
   const conds = x => Array.isArray(x.conds) && x.conds.length ? x.conds : x.cond ? [x.cond] : [];
-  const condOps = s => isMultiSrc(s) ? ['has', 'hasnt', 'filled'] : isNum(s) ? ['eq', 'gt', 'gte', 'lt', 'lte', 'filled'] : s.t === 'date' || s.t === 'time' ? ['eq', 'gt', 'lt', 'filled'] : s.t === 'text' || s.t === 'long' ? ['txt', 'eq', 'neq', 'filled'] : ['eq', 'neq', 'filled'];
+  const condOps = s => isMultiSrc(s) ? ['has', 'hasnt', 'filled'] : isNum(s) ? ['eq', 'gt', 'gte', 'lt', 'lte', 'filled'] : s.t === 'date' || s.t === 'time' ? ['eq', 'gt', 'lt', 'filled'] : s.t === 'contact' ? ['txt', 'filled'] : s.t === 'text' || s.t === 'long' ? ['txt', 'eq', 'neq', 'filled'] : ['eq', 'neq', 'filled'];
   const opLab = (op, t) => ({ eq: 'è', neq: 'non è', has: 'contiene', hasnt: 'non contiene', txt: 'contiene il testo', filled: 'ha una risposta qualsiasi', gt: t === 'date' || t === 'time' ? 'è dopo' : 'è maggiore di', gte: 'è almeno', lt: t === 'date' || t === 'time' ? 'è prima' : 'è minore di', lte: 'è al massimo' })[op] || op;
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   function empty(v) {
@@ -58,8 +59,21 @@
     if (typeof v === 'object') return !Object.keys(v).some(k => !empty(v[k]));
     return String(v).trim() === '';
   }
+  /* ---------- tipo Contatto: schede ripetibili nome/telefono/email, anche parziali ---------- */
+  const CT_F = ['n', 't', 'e'];
+  const ctNorm = v => (Array.isArray(v) ? v : []).map(c => { const o = {}; CT_F.forEach(f => { const t = String((c || {})[f] ?? '').trim(); if (t) o[f] = t; }); return o; }).filter(c => Object.keys(c).length);
+  const ctRaw = v => (Array.isArray(v) && v.length ? v : [{}]).map(c => ({ n: String((c || {}).n ?? ''), t: String((c || {}).t ?? ''), e: String((c || {}).e ?? '') }));
+  const ctEmailOk = t => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t);
+  const ctPhoneOk = t => /^\+?[\d\s()./-]+$/.test(t) && t.replace(/\D/g, '').length >= 6 && t.replace(/\D/g, '').length <= 15;
+  function ctErrors(v) { const out = []; ctRaw(v).forEach((c, i) => { if (c.t.trim() && !ctPhoneOk(c.t.trim())) out.push({ i, f: 't', msg: `Contatto ${i + 1}: controlla il numero di telefono (solo cifre, spazi e +)` }); if (c.e.trim() && !ctEmailOk(c.e.trim())) out.push({ i, f: 'e', msg: `Contatto ${i + 1}: controlla l'email (formato nome@dominio.it)` }); }); return out; }
+  const ctAdd = v => [...ctRaw(v), { n: '', t: '', e: '' }];
+  const ctRemove = (v, i) => { const l = ctRaw(v); l.splice(i, 1); return l.length ? l : [{ n: '', t: '', e: '' }]; };
+  const ctSet = (v, i, f, val) => { const l = ctRaw(v); while (l.length <= i) l.push({ n: '', t: '', e: '' }); l[i][f] = val; return l; };
+  /* formati non validi nelle domande Contatto attive (telefono/email controllati solo se compilati) */
+  function validate(qs, ans) { const out = []; active(qs, ans).forEach(x => { if (x.t !== 'contact') return; ctErrors((ans || {})[x.id]).forEach(e => out.push({ id: x.id, ...e })); }); return out; }
   function evalCond(c, s, v) {
     if (!c || !s || empty(v)) return false;
+    if (s.t === 'contact') { const cs = ctNorm(v); if (!cs.length) return false; if (c.op === 'filled') return true; const hay = cs.flatMap(x => CT_F.map(f => (x[f] || '').toLowerCase())); const val = String(c.val ?? '').toLowerCase(); return c.op === 'neq' ? !hay.includes(val) : c.op === 'eq' ? hay.includes(val) : hay.some(h => h.includes(val)); }
     if (c.op === 'filled') return true;
     if (isMultiSrc(s)) { const l = Array.isArray(v) ? v : [v]; return c.op === 'hasnt' ? !l.includes(c.val) : l.includes(c.val); }
     if (isNum(s)) { const a = num(v), b = num(c.val); if (isNaN(a) || isNaN(b)) return false; return c.op === 'gt' ? a > b : c.op === 'gte' ? a >= b : c.op === 'lt' ? a < b : c.op === 'lte' ? a <= b : c.op === 'neq' ? a !== b : a === b; }
@@ -95,6 +109,7 @@
   }
   function one(x, v) {
     if (empty(v)) return false;
+    if (x.t === 'contact') return ctNorm(v).length > 0;
     if (x.t === 'alloc') return Math.round(Object.values(v || {}).reduce((a, b) => a + (+b || 0), 0)) === 100;
     if (x.t === 'matrix') return (x.opts || []).every(r => !empty((v || {})[r]));
     return true;
@@ -105,7 +120,9 @@
     active(qs, ans).forEach(x => {
       let v = ans[x.id]; const it = perItems(x, ans, m);
       if (it && v && typeof v === 'object') { const o = {}; it.forEach(k => { if (v[k] !== undefined) o[k] = v[k]; }); v = o; }
-      if (v !== undefined) out[x.id] = v; if (ans[x.id + ':f'] !== undefined) out[x.id + ':f'] = ans[x.id + ':f'];
+      if (x.t === 'contact') { const cs = ctNorm(v); if (cs.length) out[x.id] = cs; }
+      else if (v !== undefined) out[x.id] = v;
+      if (ans[x.id + ':f'] !== undefined) out[x.id + ':f'] = ans[x.id + ':f'];
     });
     return out;
   }
@@ -193,6 +210,14 @@
     if (x.t === 'matrix') { const o = v || {}; return `<div class="qx-mx">${(x.opts || []).map(r => `<div class="qx-mr"><b>${esc(r)}</b><div class="xopt">${(x.cols || []).map(c => `<button type="button" ${K} data-qrow="${esc(r)}" data-qv="${esc(c)}" class="${o[r] === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div></div>`).join('')}</div>`; }
     if (x.t === 'file') return files(x, v, K, x.accept);
     if (x.t === 'sign') return `<div class="qx-sg"><canvas ${K} data-qsg width="600" height="200"></canvas>${v ? `<img src="${esc(v)}" alt="Firma" class="qx-sgi">` : '<small class="note">Firma qui sopra col dito</small>'}<button type="button" class="chip" ${K} data-qsgx>Cancella firma</button></div>`;
+    if (x.t === 'contact') { const cs = ctRaw(v); const errs = ctErrors(cs);
+      const errOf = (i, f) => { const e = errs.find(y => y.i === i && y.f === f); return `<small class="qx-ce" data-qce="${i}|${f}" ${e ? '' : 'hidden'}>${e ? esc(e.msg) : ''}</small>`; };
+      return `<div class="qx-ct">${cs.map((c, i) => `<div class="qx-cc"><div class="qx-ch"><b>Contatto ${i + 1}</b>${cs.length > 1 || c.n || c.t || c.e ? `<button type="button" class="chip" ${K} data-qcx="${i}">Rimuovi</button>` : ''}</div>
+        <label>Nome e Cognome<input ${K} data-qc="${i}|n" type="text" autocomplete="name" value="${esc(c.n)}" placeholder="es. Mario Rossi"></label>
+        <label>Numero di Telefono<input ${K} data-qc="${i}|t" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c.t)}" placeholder="es. +39 333 1234567"></label>${errOf(i, 't')}
+        <label>Email<input ${K} data-qc="${i}|e" type="email" inputmode="email" autocomplete="email" value="${esc(c.e)}" placeholder="es. mario.rossi@email.it"></label>${errOf(i, 'e')}</div>`).join('')}
+      <button type="button" class="qx-up" ${K} data-qca>＋ Aggiungi contatto</button>
+      <small class="note" style="display:block;margin-top:4px">Puoi compilare anche un solo campo per contatto; le schede vuote non vengono salvate.</small></div>`; }
     if (x.t === 'long') return `<textarea ${K} data-qt rows="3">${esc(v)}</textarea>`;
     const ty = x.t === 'date' ? 'date' : x.t === 'time' ? 'time' : 'text';
     return `<div class="qx-in"><input ${K} data-qt type="${ty}" ${x.t === 'number' ? 'inputmode="decimal"' : ''} value="${esc(v)}">${x.unit && x.t === 'number' ? `<span>${esc(x.unit)}</span>` : ''}</div>`;
@@ -235,10 +260,15 @@
       if (t.dataset.qm != null) { const l = (get(id, k) || []).slice(); const i = l.indexOf(t.dataset.qm); i < 0 ? l.push(t.dataset.qm) : l.splice(i, 1); set(id, k, l); return changed(id); }
       if (t.dataset.qo) { const [i, d] = t.dataset.qo.split('|').map(Number); const l = (Array.isArray(get(id, k)) && get(id, k).length ? get(id, k) : (x.opts || [])).slice(); const y = l.splice(i, 1)[0]; l.splice(i + d, 0, y); set(id, k, l); return changed(id); }
       if (t.dataset.qok != null) { set(id, k, (x.opts || []).slice()); return changed(id); }
+      if (t.dataset.qca != null) { set(id, k, ctAdd(get(id, k))); return changed(id); }
+      if (t.dataset.qcx != null) { set(id, k, ctRemove(get(id, k), +t.dataset.qcx)); return changed(id); }
       if (t.dataset.qfx != null) { const l = (get(id, k) || []).slice(); l.splice(+t.dataset.qfx, 1); set(id, k, l); return changed(id); }
       if (t.dataset.qsgx != null) { set(id, k, ''); return changed(id); }
     });
     root.addEventListener('input', e => { const t = e.target; if (!t.dataset || t.dataset.qi == null) return; const id = t.dataset.qi, k = t.dataset.qk;
+      if (t.dataset.qc != null) { const [ci, cf] = t.dataset.qc.split('|'); const nv = ctSet(get(id, k), +ci, cf, t.value); set(id, k, nv);
+        const wrap = t.closest('.qx-ct'); if (wrap) { const errs = ctErrors(nv); wrap.querySelectorAll('[data-qce]').forEach(el => { const [ei, ef] = el.dataset.qce.split('|'); const er = errs.find(y => y.i === +ei && y.f === ef); el.textContent = er ? er.msg : ''; el.hidden = !er; }); }
+        ctx.onChange && ctx.onChange(); return; }
       if (t.dataset.qt != null) { set(id, k, t.value); ctx.onChange && ctx.onChange(); return; }
       if (t.dataset.qr != null) { set(id, k, t.value); t.classList.remove('unset'); const x = qOf(id); t.nextElementSibling.textContent = t.value + (x.unit ? ' ' + x.unit : ''); ctx.onChange && ctx.onChange(); return; }
       if (t.dataset.qa != null) { const o = Object.assign({}, get(id, k) || {}); o[t.dataset.qa] = +t.value; set(id, k, o); const x = qOf(id);
@@ -276,6 +306,8 @@
     if (x.t === 'alloc') return `<div class="qx-fa"><span class="qx-pie sm" style="background:${pie(x.opts || [], v)}"></span><span>${(x.opts || []).filter(p => +v[p]).map(p => `${esc(p)} <b>${+v[p]}%</b>`).join('<br>')}</span></div>`;
     if (x.t === 'rank') return `<ol class="qx-fo">${(v || []).map(p => `<li>${esc(p)}</li>`).join('')}</ol>`;
     if (x.t === 'matrix') return (x.opts || []).map(r2 => `${esc(r2)}: <b>${esc((v || {})[r2] || '—')}</b>`).join('<br>');
+    if (x.t === 'contact') { const cs = ctNorm(v); if (!cs.length) return '<span class="note">nessuna risposta</span>';
+      return `<div class="qx-cf">${cs.map(c => `<div class="qx-cfr">${c.n ? `<b>${esc(c.n)}</b>` : ''}${c.t ? `<a href="tel:${esc(c.t.replace(/[\s()./-]/g, ''))}">📞 ${esc(c.t)}</a>` : ''}${c.e ? `<a href="mailto:${esc(c.e)}">✉️ ${esc(c.e)}</a>` : ''}</div>`).join('')}</div>`; }
     if (x.t === 'file') return fmtFiles(v);
     if (x.t === 'sign') return `<img src="${esc(v)}" alt="Firma" class="qx-sgi">`;
     if (Array.isArray(v)) return esc(v.join(', '));
@@ -301,10 +333,11 @@
     if (x.t === 'choice' && numOpts(x)) h += `<small class="full note">Le opzioni sono numeri in sequenza: il cliente le vede come scala che si riempie. Per sceglierne l'aspetto (barra, cursore) usa il tipo «Scala numerica».</small>`;
     if (x.t === 'stars') h += `<label class="full qx-el">Numero di stelle <select data-qf2="${i}|max"><option value="5" ${+x.max !== 10 ? 'selected' : ''}>5</option><option value="10" ${+x.max === 10 ? 'selected' : ''}>10</option></select></label>`;
     if (x.t === 'number') h += `<label class="full qx-el">Unità di misura (facoltativa) ${F(i, 'unit', x.unit, 'es. kg, ore, passi')}</label>`;
+    if (x.t === 'contact') h += '<small class="full note">Il cliente aggiunge schede con Nome e Cognome, Numero di Telefono ed Email (contatti illimitati). Ogni campo è facoltativo: basta un campo compilato in un contatto; se la domanda è obbligatoria serve almeno un campo in almeno un contatto. Telefono ed email vengono controllati solo se compilati.</small>';
     if (x.t === 'file') h += `<label class="full qx-el">Cosa può caricare <select data-qf2="${i}|accept">${[['any', 'Foto, video o documenti'], ['img', 'Solo foto'], ['video', 'Solo video']].map(([k, l]) => `<option value="${k}" ${(x.accept || 'any') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
     // ripeti per ogni voce scelta
     const srcs = qs.slice(0, i).filter(s => ['multi', 'choice', 'imgchoice'].includes(s.t) && !numOpts(s));
-    if (answerable(x) && !['multi', 'imgchoice', 'matrix', 'alloc', 'rank', 'file', 'sign'].includes(x.t) && srcs.length) {
+    if (answerable(x) && !['multi', 'imgchoice', 'matrix', 'alloc', 'rank', 'file', 'sign', 'contact'].includes(x.t) && srcs.length) {
       const s = x.per ? qs.find(y => y.id === x.per.qid) : null;
       h += `<div class="full qx-ep"><label>Una risposta per ogni voce scelta in <select data-qper="${i}"><option value="">— no, una risposta sola —</option>${srcs.map(p => `<option value="${p.id}" ${x.per && x.per.qid === p.id ? 'selected' : ''}>${esc((split(p.q).text || p.q).slice(0, 60))}</option>`).join('')}</select></label>
         ${s ? `<small class="note">Voci incluse (tocca per escludere, es. «nessun disturbo»):</small><div class="xopt">${(s.opts || []).map(o => `<button type="button" data-qex="${i}" data-v="${esc(o)}" class="${(x.per.ex || []).includes(o) ? '' : 'on'}">${esc(o)}</button>`).join('')}</div>` : ''}</div>`;
@@ -371,9 +404,10 @@
 .qx-el{grid-column:1/-1}.qx-er{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;grid-column:1/-1}.qx-er label{margin:0}
 .qx-ep{grid-column:1/-1;background:var(--ice2);border-radius:10px;padding:8px}.qx-ep label{margin:0}.qx-ed{grid-column:1/-1}.qx-ed summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--blu)}.qx-chk{display:flex!important;gap:6px;align-items:center;font-weight:600}.qx-chk input{width:auto!important}
 .qx-tp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}.qx-tp button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:10px;text-align:left;cursor:pointer;color:inherit;font:inherit;display:grid;gap:2px;transition:border-color .15s,transform .1s}.qx-tp button:hover{border-color:var(--blu)}.qx-tp button:active{transform:scale(.98)}.qx-tp b{font-size:14px}.qx-tp i{font-style:normal;font-size:22px;line-height:1.2}.qx-tp small{color:var(--mut);font-size:12px}
+.qx-ct{display:grid;gap:10px;margin-top:8px}.qx-cc{border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--ice2);display:grid;gap:6px}.qx-ch{display:flex;justify-content:space-between;align-items:center}.qx-cc label{display:grid;gap:2px;margin:0;font-weight:600;font-size:13px}.qx-ce{color:var(--tx-err,#c62828);font-weight:600}.qx-cf{display:grid;gap:6px}.qx-cfr{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.qx-cfr a{color:var(--blu);font-weight:700;text-decoration:none}
 .qx-cr{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.qx-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--ice);color:var(--blu);margin-left:6px;vertical-align:middle}`;
   document.head.appendChild(css);
 
   window.QX = { TYPES, range, isScale, numOpts, srcOpts, conds, setConds, condOps, opLab, evalCond, empty, active, answered, payload, cleanConds, condTxt, perItems, byIdOf,
-    split, mediaHtml, hydrate, view, body, title, bind, fmt, typeSelect, editorExtra, editorSet, answerable, ytId, drId };
+    split, mediaHtml, hydrate, view, body, title, bind, fmt, typeSelect, editorExtra, editorSet, answerable, ytId, drId, validate, contactNorm: ctNorm, contactErrors: ctErrors, contactAdd: ctAdd, contactRemove: ctRemove, contactSet: ctSet };
 })();
