@@ -16,7 +16,7 @@ const dEl=id=>document.getElementById(id);
 const dEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function paintStatic(err){try{const dd=dEl('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';const h=dEl('devs');if(h)h.innerHTML=staticCardsHtml(err)}catch(e){}}
 const sOk=()=>{try{return typeof S!=='undefined'&&!!S&&typeof S==='object'}catch(e){return false}};
-const ensureS=()=>{if(!sOk())return false;S.wd=S.wd||{};S.csv=Array.isArray(S.csv)?S.csv:[];return true};
+const ensureS=()=>{if(!sOk())return false;S.wd=S.wd||{};S.csv=Array.isArray(S.csv)?S.csv:[];S.man=Array.isArray(S.man)?S.man:[];return true};
 window.__DEVICES_OK=true;
 paintStatic();
 ensureS();
@@ -299,7 +299,7 @@ let hdT=null;window.HDSYNC=()=>{clearTimeout(hdT);hdT=setTimeout(async()=>{const
  for(let i=0;i<todo.length;i+=30){const r=await D.sb.from('health_days').upsert(todo.slice(i,i+30),{onConflict:'client_id,day'});if(r.error){console.warn('health_days',r.error.message);return}}
  todo.forEach(x=>H[x.day]=k(x).length+':'+k(x).slice(-40));localStorage.setItem('hdSent',JSON.stringify(H))},1500)};
 addEventListener('dc-auth',()=>window.HDSYNC());
-window.HDAYS=()=>{if(!sOk())return[];const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
+window.HDAYS=()=>{if(!sOk())return[];const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
 let hSelDay=null;window.hPick=d=>{hSelDay=d;renderHealth()};
 function hSer(days,k){return days.filter(d=>d[k]!=null).map(d=>({day:d.day,v:+d[k]}))}
 function hSerK(days,ks){return days.filter(d=>ks.some(k=>d[k]!=null)).map(d=>({day:d.day,v:+ks.map(k=>d[k]).find(v=>v!=null)}))}
@@ -370,7 +370,7 @@ function renderHealthIn(el){const days=HDAYS();
  <p class="note" style="margin-top:10px"><b>Ultimi 14 giorni</b></p>${tbl(days)}
  <div style="margin-top:8px"><button class="btn ghost" type="button" onclick="location.hash='#dispositivi'">Apri Dispositivi</button></div>`}
 
-function applyLive(){if(!ensureS())return;if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
+window.applyLive=()=>applyLive();function applyLive(){if(!ensureS())return;if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
  const days=Object.values(W).sort((a,b)=>a.day<b.day?-1:1),last=k=>{for(let i=days.length-1;i>=0;i--)if(days[i][k]!=null)return days[i];return null};
  const avg=(k,n)=>{const v=days.slice(-n-1,-1).map(d=>d[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
  const hasW=Object.keys(S.wd).some(k=>k!=='withings'&&(S.wd[k]||[]).length);
