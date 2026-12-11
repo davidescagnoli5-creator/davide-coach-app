@@ -1,1 +1,1 @@
-{"android": 15, "apk": "https://github.com/davidescagnoli5-creator/davide-coach-app/releases/download/android/DavideCoach.apk", "note": "Build r15: rimossa la voce Messaggio di benvenuto AI dalle automazioni professionista; nessun nuovo benvenuto inviato.", "web": "20261211r15"}
+{"android": 15, "apk": "https://github.com/davidescagnoli5-creator/davide-coach-app/releases/download/android/DavideCoach.apk", "note": "Build r16: fix Oura Invalid key length (server), hCat ripristinata, card mattino dalle 00:00.", "web": "20261211r16"}
