@@ -426,7 +426,10 @@ Deno.serve(async (req: Request) => {
     if (!uid) return J({ error: 'user_id richiesto' }, 400);
   } else {
     const uc = createClient(URL_SB, ANON, { global: { headers: { Authorization: 'Bearer ' + token } }, auth: { persistSession: false } });
-    const { data: u } = await uc.auth.getUser();
+    // AT: getUser(token) esplicito. Senza argomento auth-js cerca la sessione in storage
+    // (vuota con persistSession:false) e restituisce "session missing" -> 401 anche con
+    // login fresco: era la causa del «Sessione scaduta» persistente sul click OpenRouter.
+    const { data: u } = await uc.auth.getUser(token);
     uid = u?.user?.id || '';
     if (!uid) return J({ error: 'accesso richiesto' }, 401);
   }
