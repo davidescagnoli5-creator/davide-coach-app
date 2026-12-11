@@ -1,6 +1,8 @@
 // Edge Function "ai" (verify_jwt: true): instrada le chiamate AI alla chiave personale dell'utente (BYOK).
 // La chiave sta in Supabase Vault e la legge solo questa funzione (rpc ai_secret_for, service role):
 // non torna mai al frontend e non finisce nei log.
+// POST { action: 'oauth_start', provider: 'openrouter', model, return_url } -> avvia il collegamento a un click (OAuth PKCE OpenRouter): state+verifier solo lato server, ritorna l'URL di autorizzazione
+// POST { action: 'oauth_callback', code, state } -> scambia il codice con la chiave OpenRouter dell'utente, la salva cifrata (Vault via RPC service role) e fa la prova automatica
 // POST { action: 'test' }                       -> prova la connessione salvata dell'utente (lista modelli, esito codificato)
 // POST { action: 'test_candidate', provider, model, base_url, key } -> prova prima del salvataggio: la chiave transita solo in questa richiesta, non viene salvata ne' loggata
 // POST { action: 'complete', system, messages, json?, maxTokens? }
@@ -42,11 +44,12 @@ function buildCall(cfg: Cfg, system: string, messages: Msg[], json: boolean, max
       body: { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) }, ...(sys.trim() ? { systemInstruction: { parts: [{ text: sys }] } } : {}) },
     };
   }
-  // openai, xai (Grok, compatibile OpenAI) e custom (compatibile OpenAI)
-  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : cfg.provider === 'xai' ? 'https://api.x.ai/v1' : 'https://api.openai.com/v1';
+  // openai, xai (Grok), openrouter e custom (tutti compatibili OpenAI)
+  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : cfg.provider === 'xai' ? 'https://api.x.ai/v1' : cfg.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : 'https://api.openai.com/v1';
+  const extra = cfg.provider === 'openrouter' ? { 'HTTP-Referer': 'https://app-salute-davide.vercel.app', 'X-Title': 'Davide Coach' } : {};
   return {
     url: `${base}/chat/completions`,
-    headers: { authorization: 'Bearer ' + cfg.key, 'content-type': 'application/json' },
+    headers: { authorization: 'Bearer ' + cfg.key, 'content-type': 'application/json', ...extra },
     body: { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, ...(json ? { response_format: { type: 'json_object' } } : {}), messages: [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...msgs] },
   };
 }
@@ -59,7 +62,7 @@ function parseText(provider: string, j: any): string {
 }
 
 function cleanError(provider: string, status: number, bodyText: string): string {
-  const who = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', custom: 'il tuo endpoint AI' }[provider] || 'il tuo provider AI';
+  const who = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', openrouter: 'OpenRouter', custom: 'il tuo endpoint AI' }[provider] || 'il tuo provider AI';
   const b = String(bodyText || '').toLowerCase();
   if (status === 401 || status === 403 || /invalid.*(api )?key|api key not valid|incorrect api key|unauthorized|authentication/.test(b))
     return `Chiave non valida per ${who}: controllala in Aspetto → La tua AI.`;
@@ -72,8 +75,9 @@ function cleanError(provider: string, status: number, bodyText: string): string 
 }
 
 
-const PROVIDER_NAMES = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', custom: 'il tuo endpoint AI' };
-const DEFAULT_MODELS = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini', gemini: 'gemini-2.5-flash', xai: 'grok-4.3', custom: '' };
+const PROVIDER_NAMES = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', openrouter: 'OpenRouter', custom: 'il tuo endpoint AI' };
+const DEFAULT_MODELS = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini', gemini: 'gemini-2.5-flash', xai: 'grok-4.3', openrouter: 'anthropic/claude-sonnet-4.6', custom: '' };
+const OPENROUTER_MODELS = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.7', 'anthropic/claude-sonnet-4.5', 'openai/gpt-5.2', 'openai/gpt-5.5', 'openai/gpt-5.4', 'google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'google/gemini-2.5-flash', 'x-ai/grok-4.7', 'x-ai/grok-4.3'];
 
 function classifyError(status, bodyText) {
   const b = String(bodyText || '').toLowerCase();
@@ -96,8 +100,19 @@ function testErrorText(provider, code) {
 function buildModelsCall(cfg) {
   if (cfg.provider === 'anthropic') return { url: 'https://api.anthropic.com/v1/models?limit=100', headers: { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' } };
   if (cfg.provider === 'gemini') return { url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', headers: { 'x-goog-api-key': cfg.key } };
-  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : cfg.provider === 'xai' ? 'https://api.x.ai/v1' : 'https://api.openai.com/v1';
+  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : cfg.provider === 'xai' ? 'https://api.x.ai/v1' : cfg.provider === 'openrouter' ? 'https://openrouter.ai/api/v1' : 'https://api.openai.com/v1';
   return { url: base + '/models', headers: { authorization: 'Bearer ' + cfg.key } };
+}
+
+// OpenRouter: la lista modelli e' pubblica, quindi la validita' della chiave si prova su /auth/key
+function buildAuthKeyCall(cfg) {
+  return { url: 'https://openrouter.ai/api/v1/auth/key', headers: { authorization: 'Bearer ' + cfg.key } };
+}
+function parseAuthKey(j) {
+  if (!j || typeof j !== 'object') return null;
+  const d = (j.data && typeof j.data === 'object') ? j.data : j;
+  if (!d || typeof d !== 'object') return null;
+  return { label: String(d.label || ''), limitRemaining: (d.limit_remaining == null ? null : Number(d.limit_remaining)), usage: Number(d.usage || 0) };
 }
 
 // true = modello presente, false = assente da una lista leggibile, null = lista non interpretabile
@@ -116,6 +131,27 @@ async function testConnection(cfg, fetchFn) {
   const f = fetchFn || fetch;
   const t0 = Date.now();
   const done = (o) => ({ provider: cfg.provider, model: cfg.model, ms: Date.now() - t0, ...o });
+  if (cfg.provider === 'openrouter') {
+    let ra;
+    try { const ak = buildAuthKeyCall(cfg); ra = await f(ak.url, { method: 'GET', headers: ak.headers }); }
+    catch (e) { return done({ ok: false, code: 'unreachable', error: testErrorText(cfg.provider, 'unreachable') }); }
+    const rawa = await ra.text().catch(() => '');
+    if (!ra.ok) { const code = classifyError(ra.status, rawa); return done({ ok: false, code, error: testErrorText(cfg.provider, code) }); }
+    let ja = {}; try { ja = JSON.parse(rawa); } catch (_) { /* corpo non JSON */ }
+    const info = parseAuthKey(ja);
+    if (info && info.limitRemaining != null && info.limitRemaining <= 0) return done({ ok: false, code: 'quota', error: testErrorText(cfg.provider, 'quota') });
+    try {
+      const mc = buildModelsCall(cfg);
+      const rm = await f(mc.url, { method: 'GET', headers: mc.headers });
+      const rawm = await rm.text().catch(() => '');
+      let jm = {}; try { jm = JSON.parse(rawm); } catch (_) { /* corpo non JSON */ }
+      const listed = rm.ok ? modelListed(cfg.provider, jm, cfg.model) : null;
+      if (listed === false) return done({ ok: false, code: 'model_unavailable', error: testErrorText(cfg.provider, 'model_unavailable') });
+      return done({ ok: true, via: listed === true ? 'auth_key+models' : 'auth_key' });
+    } catch (e) {
+      return done({ ok: true, via: 'auth_key' }); // chiave valida: la lista modelli e' solo un controllo in piu'
+    }
+  }
   let r;
   try {
     const mc = buildModelsCall(cfg);
@@ -150,7 +186,7 @@ async function testConnection(cfg, fetchFn) {
 
 function candidateCfg(b, sec) {
   const provider = String(b.provider || '');
-  if (!['anthropic', 'openai', 'gemini', 'xai', 'custom'].includes(provider)) return { error: 'Provider non valido' };
+  if (!['anthropic', 'openai', 'gemini', 'xai', 'openrouter', 'custom'].includes(provider)) return { error: 'Provider non valido' };
   let model = String(b.model || '').trim().slice(0, 120) || DEFAULT_MODELS[provider] || '';
   if (!model) return { error: 'Indica il modello da usare' };
   let base_url = '';
@@ -163,6 +199,57 @@ function candidateCfg(b, sec) {
   if (!key) return { error: 'Inserisci la chiave API da provare' };
   if (key.length < 8 || key.length > 512) return { error: 'Chiave API non valida' };
   return { cfg: { provider, model, base_url, key } };
+}
+
+/* ---------- OAuth OpenRouter (PKCE lato server) ---------- */
+function b64url(bytes) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function randomToken(nBytes) {
+  const a = new Uint8Array(nBytes || 32);
+  crypto.getRandomValues(a);
+  return b64url(a);
+}
+async function sha256Hex(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+  return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function pkceChallenge(verifier) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(verifier || '')));
+  return b64url(new Uint8Array(d));
+}
+function oauthReturnOk(url) {
+  const u = String(url || '');
+  return /^https:\/\/app-salute-davide\.vercel\.app(\/|$)/.test(u) || /^http:\/\/localhost(:[0-9]+)?(\/|$)/.test(u) || /^http:\/\/127\.0\.0\.1(:[0-9]+)?(\/|$)/.test(u);
+}
+function buildOpenRouterAuthUrl(callbackUrl, challenge) {
+  const q = new URLSearchParams({ callback_url: callbackUrl, code_challenge: challenge, code_challenge_method: 'S256' });
+  return 'https://openrouter.ai/auth?' + q.toString();
+}
+function parseOpenRouterKey(j) {
+  if (!j || typeof j !== 'object') return '';
+  const k = String(j.key || (j.data && (j.data.key || j.data.id)) || '').trim();
+  return (k.length >= 8 && k.length <= 512) ? k : '';
+}
+async function exchangeOpenRouterCode(code, verifier, fetchFn) {
+  const f = fetchFn || fetch;
+  let r;
+  try {
+    r = await f('https://openrouter.ai/api/v1/auth/keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: String(code || ''), code_verifier: String(verifier || ''), code_challenge_method: 'S256' }) });
+  } catch (e) {
+    return { ok: false, code: 'unreachable', error: 'OpenRouter irraggiungibile in questo momento: riprova tra qualche minuto.' };
+  }
+  const raw = await r.text().catch(() => '');
+  let j = {}; try { j = JSON.parse(raw); } catch (_) { /* corpo non JSON */ }
+  if (!r.ok) {
+    if (r.status === 403) return { ok: false, code: 'oauth_expired', error: 'Autorizzazione scaduta o non valida: premi di nuovo «Collega con un click» e riprova.' };
+    return { ok: false, code: 'provider_error', error: 'OpenRouter non ha completato il collegamento: riprova tra qualche minuto.' };
+  }
+  const key = parseOpenRouterKey(j);
+  if (!key) return { ok: false, code: 'provider_error', error: 'OpenRouter non ha restituito la chiave: riprova il collegamento.' };
+  return { ok: true, key };
 }
 
 function routeDecision(sec: any): 'byok' | 'fallback' | 'blocked' {
@@ -222,7 +309,7 @@ async function transcribeWith(cfg: Cfg, audioB64: string, mime: string) {
     const text = String(j?.text || '').trim(); if (!text) throw new Error(cleanError(cfg.provider, 502, ''));
     return text;
   }
-  throw new Error('La trascrizione vocale non è disponibile con ' + (cfg.provider === 'xai' ? 'Grok (xAI)' : 'Claude (Anthropic)') + ': usa l\'AI dell\'app o collega Gemini/ChatGPT.');
+  throw new Error('La trascrizione vocale non è disponibile con ' + (cfg.provider === 'xai' ? 'Grok (xAI)' : cfg.provider === 'openrouter' ? 'OpenRouter' : 'Claude (Anthropic)') + ': usa l\'AI dell\'app o collega Gemini/ChatGPT diretti.');
 }
 
 function jwtRole(token: string): string {
@@ -347,6 +434,46 @@ Deno.serve(async (req: Request) => {
   let sec: any;
   try { sec = await secretFor(uid); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); }
 
+  if (action === 'oauth_start' || action === 'oauth_callback') {
+    if (internal) return J({ error: 'azione riservata all\'utente' }, 403);
+    if (!sec.byok_ok) return J({ ok: false, code: 'not_included', error: 'Collegare la tua AI non è incluso nel tuo piano: attiva l\'add-on o passa a un piano che lo include.' });
+    if (action === 'oauth_start') {
+      const provider = String(b.provider || 'openrouter');
+      if (provider !== 'openrouter') return J({ ok: false, code: 'oauth_unsupported', error: 'Il collegamento con un click è disponibile solo per OpenRouter: per gli altri provider usa il percorso guidato con chiave.' });
+      const model = String(b.model || '').trim().slice(0, 120) || DEFAULT_MODELS.openrouter;
+      const returnUrl = String(b.return_url || 'https://app-salute-davide.vercel.app/').trim();
+      if (!oauthReturnOk(returnUrl)) return J({ ok: false, code: 'invalid', error: 'Indirizzo di ritorno non valido.' });
+      const state = randomToken(32);
+      const verifier = randomToken(48);
+      const stateHash = await sha256Hex(state);
+      const challenge = await pkceChallenge(verifier);
+      const { error: e0 } = await db.rpc('ai_oauth_begin', { p_user: uid, p_provider: 'openrouter', p_state_hash: stateHash, p_verifier: verifier, p_model: model, p_return_to: returnUrl });
+      if (e0) return J({ ok: false, code: 'provider_error', error: 'Collegamento non avviato: riprova tra poco.' }, 502);
+      const cb = returnUrl + (returnUrl.includes('?') ? '&' : '?') + 'ai_connect=openrouter&state=' + encodeURIComponent(state);
+      return J({ ok: true, provider: 'openrouter', model, url: buildOpenRouterAuthUrl(cb, challenge) });
+    }
+    // oauth_callback: il codice arriva dal ritorno OpenRouter; state+verifier restano lato server
+    const code = String(b.code || '').trim();
+    if (!code) return J({ ok: false, code: 'invalid', error: 'Codice di autorizzazione mancante: riprova il collegamento.' });
+    const stateIn = String(b.state || '').trim();
+    const stateHash = stateIn ? await sha256Hex(stateIn) : '';
+    const { data: st, error: e1 } = await db.rpc('ai_oauth_consume', { p_user: uid, p_provider: 'openrouter', p_state_hash: stateHash });
+    if (e1 || !st || !st.verifier) return J({ ok: false, code: 'oauth_expired', error: 'Autorizzazione scaduta o non valida: premi di nuovo «Collega con un click» e riprova.' });
+    const ex = await exchangeOpenRouterCode(code, st.verifier);
+    if (!ex.ok) return J({ ok: false, code: ex.code, error: ex.error });
+    let model = String(st.model || DEFAULT_MODELS.openrouter);
+    let tr = await testConnection({ provider: 'openrouter', model, base_url: '', key: ex.key });
+    if (!tr.ok && tr.code === 'model_unavailable' && model !== DEFAULT_MODELS.openrouter) {
+      model = DEFAULT_MODELS.openrouter;
+      tr = await testConnection({ provider: 'openrouter', model, base_url: '', key: ex.key });
+    }
+    if (!tr.ok && tr.code === 'key_rejected') return J({ ok: false, code: 'key_rejected', error: tr.error });
+    const { data: saved, error: e2 } = await db.rpc('ai_oauth_save', { p_user: uid, p_provider: 'openrouter', p_model: model, p_key: ex.key });
+    if (e2 || !saved) return J({ ok: false, code: 'provider_error', error: 'Collegamento non salvato: riprova tra poco.' }, 502);
+    await db.rpc('ai_oauth_record_test', { p_user: uid, p_ok: !!tr.ok, p_code: tr.ok ? '' : String(tr.code || '') });
+    return J({ ok: true, connected: true, provider: 'openrouter', model, key_last4: saved.key_last4 || '', test: tr });
+  }
+
   if (action === 'test' || action === 'test_candidate') {
     if (!sec.byok_ok) return J({ ok: false, code: 'not_included', error: 'Collegare la tua AI non è incluso nel tuo piano: attiva l\'add-on o passa a un piano che lo include.' });
     if (action === 'test_candidate') {
@@ -355,8 +482,9 @@ Deno.serve(async (req: Request) => {
       const r = await testConnection(cand.cfg);
       return J({ ...r, candidate: true });
     }
-    if (!sec.connected || !sec.key) return J({ ok: false, code: 'not_connected', error: 'Nessuna AI collegata: salva prima provider e chiave, oppure prova la chiave prima di salvarla.' });
+    if (!sec.connected || !sec.key) return J({ ok: false, code: 'not_connected', error: 'Nessuna AI collegata: collega la tua AI con un click oppure salva provider e chiave.' });
     const r = await testConnection(sec as Cfg);
+    await db.rpc('ai_oauth_record_test', { p_user: uid, p_ok: !!r.ok, p_code: r.ok ? '' : String(r.code || '') });
     return J(r);
   }
 
