@@ -10,7 +10,7 @@
   const normName = n => String(n || '').toLowerCase().replace(/[àáâãäåèéêëìíîïòóôõöùúûüýÿñçšž]/g, c => ACC[c] || c).replace(/\s+/g, ' ').trim();
 
   /* RPC AM non ancora attiva (SQL non eseguito): mai errori grezzi all'utente */
-  const isMissingFn = m => /Could not find the function|function .* does not exist|PGRST202|schema cache/i.test(String(m || ''));
+  const isMissingFn = m => /Could not find the function|PGRST202|schema cache/i.test(String(m || ''));
 
   /* Messaggi utente sempre in italiano: mai errori grezzi del database */
   function errIt(m) {
