@@ -42,15 +42,23 @@
     const d = bubble('a', '', guideText(), 'cg-guide'); msgs.prepend(d); d.scrollIntoView({ block: 'start' });
   }
   // pulsante Guida sempre visibile nel pannello dell'assistente, indipendente dal caricamento
-  // dei clienti: prima viveva solo nella barra creata da enter() e in verifica non si trovava
-  (function guideBtn() {
-    if ($('cgGuideBtn')) return;
+  // dei clienti: prima viveva solo nella barra creata da enter() e in verifica non si trovava.
+  // AT: l'iniezione una-tantum all'avvio si perdeva quando la vista veniva ricostruita
+  // (logout/login, reload): il pulsante c'era prima del logout e spariva dopo. Ora
+  // ensureGuideBtn() è idempotente e richiamata a ogni render/cambio sessione/navigazione.
+  function ensureGuideBtn() {
+    const cur = $('cgGuideBtn');
+    if (cur && view.contains(cur)) return;
+    if (cur) cur.remove();
     const b = document.createElement('button'); b.type = 'button'; b.id = 'cgGuideBtn'; b.textContent = '❓ Guida';
     b.style.cssText = 'border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:40px;color:var(--blu);margin:0 0 10px';
     b.title = 'Mostra la guida dell\'assistente'; b.setAttribute('aria-label', 'Mostra la guida dell\'assistente');
     b.onclick = showGuide;
     const chat = view.querySelector('.chat'); if (chat) chat.before(b); else view.appendChild(b);
-  })();
+  }
+  ensureGuideBtn();
+  addEventListener('dc-auth', ensureGuideBtn);
+  addEventListener('hashchange', ensureGuideBtn);
   function syncGuide() {
     if (!on) return;
     const old = msgs.querySelector('.cg-guide'); if (old) old.remove();
@@ -63,6 +71,7 @@
 
   async function enter() {
     const { sb, me } = dc(); on = true;
+    ensureGuideBtn(); // AT: presente a ogni ingresso nella vista, anche dopo ricostruzioni del DOM
     view.querySelector('h1').textContent = 'Genera piani con AI';
     view.querySelector('.sub').textContent = 'Chiedi un piano alimentare, un programma di allenamento o un protocollo di integrazione per un cliente: uso i suoi dati nell\'app e le tue indicazioni. È una bozza: la rivedi e la salvi tu.';
     $('chips').hidden = true;
@@ -85,7 +94,7 @@
     $('cgBar').innerHTML = `<select id="cgC" aria-label="Cliente">${CL.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('') || '<option value="">Nessun cliente</option>'}</select>
       <div class="cg-seg" id="cgK">${Object.keys(KL).map(k => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${KL[k]}</button>`).join('')}</div>
       <div class="cg-seg" id="cgS" style="width:100%">${(SUG[kind] || []).map(s => `<button type="button" data-s="1">${esc(s)}</button>`).join('')}</div>`;
-    // il pulsante Guida è quello persistente #cgGuideBtn (creato all'avvio, sempre visibile)
+    ensureGuideBtn(); // AT: il pulsante Guida è #cgGuideBtn, reinserito a ogni ridisegno se mancante
     $('cgC').onchange = e => { cur = e.target.value; };
     $('cgK').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; drawBar(); } };
     $('cgS').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ta.value = b.textContent; form.requestSubmit(); } };
