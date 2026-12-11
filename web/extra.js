@@ -402,8 +402,11 @@
   async function loadA() {
     const { sb, me } = dc();
     if (isPro()) {
-      const [f, a, c, g, m] = await Promise.all([sb.from('forms').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }),
-        sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id), sb.from('group_members').select('*')]);
+      /* AK perf: membri solo dei propri gruppi; form_assign con campi necessari e limite */
+      const [f, a, c, g] = await Promise.all([sb.from('forms').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,status,answers,due_date,created_at,done_at,seen_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
+        sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id)]);
+      const gids = (g.data || []).map(x => x.id);
+      const m = gids.length ? await sb.from('group_members').select('group_id,client_id').in('group_id', gids) : { data: [] };
       A.err = (f.error || a.error) ? (f.error || a.error).message : ''; A.forms = f.data || []; A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
     } else {
       const a = await sb.from('form_assign').select('*').eq('client_id', me.id).order('created_at', { ascending: false });
@@ -532,7 +535,7 @@
       if (t.id === 'fRm') { if (!confirm('Eliminare il questionario? Quelli già assegnati restano ai clienti.')) return; await dc().sb.from('forms').delete().eq('id', F.id); o.remove(); await loadA(); return drawA(); }
       if (t.id === 'fSv') { F.questions = F.questions.filter(x => x.q.trim() || (x.t === 'info' && (x.media || []).length)); const nc = cleanConds(F.questions); if (!F.title.trim() || !F.questions.length) { toast('Serve un titolo e almeno una domanda'); return; }
         const row = { title: F.title.trim(), kind: F.kind, intro: F.intro, questions: F.questions, updated_at: new Date().toISOString() };
-        try { const { sb, me } = dc(); if (F.id) await q(sb.from('forms').update(row).eq('id', F.id)); else await q(sb.from('forms').insert({ ...row, pro_id: me.id })); o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast(nc ? `Questionario salvato (${nc} ${nc > 1 ? 'condizioni incomplete rimosse' : 'condizione incompleta rimossa'})` : 'Questionario salvato'); }
+        try { const { sb, me } = dc(); const prevF = F.id ? JSON.parse(JSON.stringify(F)) : null; let newF = null; if (F.id) await q(sb.from('forms').update(row).eq('id', F.id)); else newF = await q(sb.from('forms').insert({ ...row, pro_id: me.id }).select().single()); if (window.GHIST) GHIST.recordRow(sb, 'forms', F.id || (newF && newF.id), prevF, row, 'Questionario «' + (row.title || '') + '»'); o.remove(); A.tab = 'modelli'; await loadA(); drawA(); toast(nc ? `Questionario salvato (${nc} ${nc > 1 ? 'condizioni incomplete rimosse' : 'condizione incompleta rimossa'})` : 'Questionario salvato'); }
         catch (x) { toast('Non salvato: ' + (x.message || x)); } } });
   }
   function groupClients(gid) { const ids = new Set([gid, ...A.groups.filter(g => g.parent_id === gid).map(g => g.id)]); return A.members.filter(m => ids.has(m.group_id)).map(m => m.client_id); }
