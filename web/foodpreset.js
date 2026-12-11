@@ -36,14 +36,17 @@
   // punteggio testuale di una parola cercata contro le parole del nome: prefisso > inizio parola > contiene > refuso
   function wordScore(qw, ws) {
     let best = 0;
-    for (const w of ws) {
-      if (w === qw) return 100;
-      if (w.startsWith(qw)) best = Math.max(best, 90 - Math.min(20, w.length - qw.length));
+    ws.forEach((w, wi) => {
+      // parola intera uguale alla ricerca: punteggio pieno solo se è la parola principale
+      // (prima parola o nome di una parola); un token breve in mezzo (es. «POL» in «MI POL GEL»)
+      // vale meno del prefisso di una parola alimentare vera (es. «pollo» per «pol»)
+      if (w === qw) best = Math.max(best, wi === 0 || ws.length === 1 ? 100 : 70);
+      else if (w.startsWith(qw)) best = Math.max(best, 90 - Math.min(12, w.length - qw.length) + (wi === 0 ? 5 : 0));
       else if (qw.length >= 3 && w.startsWith(qw.slice(0, -1)) && lev1(qw, w.slice(0, qw.length)) <= 1) best = Math.max(best, 55);
       else if (w.includes(qw)) best = Math.max(best, 60);
       else if (qw.length >= 4 && lev1(qw, w) <= 1) best = Math.max(best, 45);
       else if (qw.length >= 3 && w.length >= 3 && qw.startsWith(w)) best = Math.max(best, 50);
-    }
+    });
     return best;
   }
   // pertinenza testuale: ogni parola cercata deve trovare riscontro (come la ricerca esistente), punteggio medio
