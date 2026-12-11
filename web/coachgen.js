@@ -35,7 +35,7 @@
     msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
   }
   // messaggio guida dell'assistente: visibile di default; ogni professionista può spegnerlo da Aspetto (profiles.prefs.cgGuide)
-  const guideOn = () => { const p = dc().prof && dc().prof.prefs && dc().prof.prefs.cgGuide; return typeof p === 'boolean' ? p : localStorage.getItem('cgGuide') !== '0'; };
+  const guideOn = () => { const p = dc().prof && dc().prof.prefs && dc().prof.prefs.cgGuide; return p === true; }; // default OFF (Davide 2026-12-11): la guida appare solo se il professionista la attiva in Aspetto o la chiede con il pulsante Guida
   const guideText = () => `Scegli il cliente e cosa preparare, poi scrivi o detta le tue indicazioni. Puoi chiedere modifiche alla proposta finché non ti convince.${EX.length ? '' : ' Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).'}`;
   function syncGuide() {
     if (!on) return;
@@ -71,6 +71,7 @@
     $('cgBar').innerHTML = `<select id="cgC" aria-label="Cliente">${CL.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('') || '<option value="">Nessun cliente</option>'}</select>
       <div class="cg-seg" id="cgK">${Object.keys(KL).map(k => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${KL[k]}</button>`).join('')}</div>
       <div class="cg-seg" id="cgS" style="width:100%">${(SUG[kind] || []).map(s => `<button type="button" data-s="1">${esc(s)}</button>`).join('')}</div>`;
+    const gb = document.createElement('button'); gb.type = 'button'; gb.textContent = 'Guida'; gb.title = 'Mostra la guida dell\'assistente'; gb.onclick = () => { const old = msgs.querySelector('.cg-guide'); if (old) old.remove(); const d = bubble('a', '', guideText(), 'cg-guide'); msgs.prepend(d); d.scrollIntoView({ block: 'start' }); }; $('cgBar').appendChild(gb);
     $('cgC').onchange = e => { cur = e.target.value; };
     $('cgK').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { kind = b.dataset.k; drawBar(); } };
     $('cgS').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ta.value = b.textContent; form.requestSubmit(); } };

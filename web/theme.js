@@ -96,7 +96,10 @@
   window.ALTREF = { get: altRefCur };
   const autosaveCur = () => { const p = window.DC && DC.prof && DC.prof.prefs; if (p && typeof p.autosave === 'boolean') return p.autosave; try { return localStorage.getItem('planAutosavePro') === '1'; } catch (e) { return false; } };
   // messaggio guida dell'assistente del coach: di default visibile, spegnibile da Aspetto (profiles.prefs.cgGuide)
-  const cgGuideCur = () => { const p = window.DC && DC.prof && DC.prof.prefs && DC.prof.prefs.cgGuide; return typeof p === 'boolean' ? p : localStorage.getItem('cgGuide') !== '0'; };
+  const cgGuideCur = () => { const p = window.DC && DC.prof && DC.prof.prefs && DC.prof.prefs.cgGuide; return p === true; }; // default OFF per tutti (Davide 2026-12-11)
+  const cvAutoCur = () => { const p = window.DC && DC.prof && DC.prof.prefs && DC.prof.prefs.cvAutoRead; return p === true; }; // lettura vocale automatica: default OFF
+  let welcomeOnCache = false; // interruttore Messaggio iniziale AI: stato da automations (kind welcome), caricato all'apertura di Aspetto
+  const loadWelcomeOn = async () => { const dc = window.DC; if (!dc || !dc.sb || !dc.me) return; try { const { data } = await dc.sb.from('automations').select('active').eq('pro_id', dc.me.id).eq('kind', 'welcome').maybeSingle(); welcomeOnCache = !!(data && data.active); const c = document.querySelector('#thWelcomeOn'); if (c) c.checked = welcomeOnCache; } catch (e) {} };
   // chat trasparente: foto personale del coach, immagine del Coach AI, testo di benvenuto ({nome})
   const chAv = (ai) => { const p = window.DC && DC.prof; if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || (p.showcase && p.showcase.photo) || ''; };
   const chWelcome = () => { const p = window.DC && DC.prof; if (!p) return ''; return p.welcome_text || (p.prefs && p.prefs.welcome_text) || ''; };
@@ -129,10 +132,12 @@
         <div id="thImgSlot"></div>
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Piani alimentari</h3><p class="note" style="margin:0 0 8px">Le equivalenze tra alimenti alternativi si calcolano per questo criterio: è il punto di partenza di ogni tuo piano. Nel piano, sul gruppo di un alimento e sulla singola variante puoi sempre scegliere diversamente.</p><label style="display:block;font-size:14px">Equivalenze calcolate per<select id="thAltRef" style="margin-top:4px">${[['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi']].map(([k, n]) => `<option value="${k}" ${altRefCur() === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="thM" id="thAltMsg"></div>
         <h3>Piani: salvataggio automatico</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thAutosave" ${autosaveCur() ? 'checked' : ''}> Salva automaticamente le modifiche ai piani</label><p class="note" style="margin:4px 0 0">Vale per piano alimentare, integrazione e schede di allenamento: ogni modifica viene salvata da sola dopo pochi secondi, senza avvisare il cliente in chat. In ogni piano puoi scegliere diversamente. Con il salvataggio automatico spento, salvi tu con il pulsante «Salva».</p><div class="thM" id="thAutoMsg"></div>` : ''}
-        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» che compare all'apertura dell'assistente. Se lo spegni, non appare più per te; gli altri professionisti non sono influenzati.</p><div class="thM" id="thCgMsg"></div>
+        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» dell'assistente. Di norma è spento: compare solo se lo attivi qui o lo chiedi con il pulsante «Guida» nell'assistente. Nessuna voce parte mai da sola all'apertura dell'app.</p><div class="thM" id="thCgMsg"></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:10px"><input type="checkbox" id="thCvAuto" ${cvAutoCur() ? 'checked' : ''}> Leggi le risposte dell'assistente ad alta voce</label><p class="note" style="margin:4px 0 0">Vale solo per le risposte alle tue domande nell'assistente, mai all'apertura dell'app e mai per la guida. Di norma è spento; ogni risposta ha comunque il pulsante «Ascolta».</p><div class="thM" id="thCvMsg"></div>
         <h3>Chat con i clienti</h3><p class="note" style="margin:0 0 6px">I tuoi clienti vedono sempre chi scrive: i messaggi del Coach AI (automazioni e benvenuto) portano la sua immagine e l'etichetta «Coach AI»; i tuoi messaggi veri portano la tua foto e il tuo nome.</p>
         ${chAvBox(false)}${chAvBox(true)}
-        <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Messaggio di benvenuto del Coach AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;margin-top:10px"><input type="checkbox" id="thWelcomeOn" ${welcomeOnCache ? 'checked' : ''}> Messaggio iniziale AI</label><p class="note" style="margin:4px 0 0">Se attivo, i nuovi clienti ricevono il messaggio di benvenuto del Coach AI al primo collegamento. Se spento, nessun messaggio iniziale viene inviato. Lo stesso interruttore è in Automazioni.</p><div class="thM" id="thWelcomeMsg"></div>
+        <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Testo del messaggio iniziale AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
         <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Usa {nome} per il nome del cliente. Se lo lasci vuoto usiamo un testo standard.</p>
         <button type="button" class="chip" id="thWelcomeSave" style="margin-top:6px">Salva benvenuto</button><div class="thM" id="thChatMsg"></div>` : ''}
         ${(window.DC && DC.me) ? `<h3>La tua AI</h3><div id="thByokSlot"></div>` : ''}
@@ -181,6 +186,17 @@
         const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : (v ? 'Salvato: il messaggio guida è visibile.' : 'Salvato: il messaggio guida non apparirà più.'); }
       else if (m) m.textContent = 'Salvato su questo dispositivo.';
       try { dispatchEvent(new CustomEvent('dc-cgguide', { detail: v })); } catch (x) {} return; }
+      if (e.target.id === 'thCvAuto') { const v = e.target.checked, m = box.querySelector('#thCvMsg'); const dc = window.DC;
+      try { localStorage.setItem('cvSpeak', v ? '1' : '0'); } catch (er) {}
+      if (dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { cvAutoRead: v }); dc.prof.prefs = prefs;
+        const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : (v ? 'Salvato: le risposte alle tue domande verranno lette ad alta voce.' : 'Salvato: nessuna lettura vocale automatica.'); }
+      else if (m) m.textContent = 'Salvato su questo dispositivo.';
+      try { dispatchEvent(new CustomEvent('dc-cvautoread', { detail: v })); } catch (x) {} return; }
+      if (e.target.id === 'thWelcomeOn') { const v = e.target.checked, m = box.querySelector('#thWelcomeMsg'); const dc = window.DC; welcomeOnCache = v;
+      if (!dc || !dc.sb || !dc.me) { if (m) m.textContent = 'Accedi per salvare.'; return; }
+      const ta = box.querySelector('#thWelcome'); const msg = ta ? (ta.value || '').trim() : '';
+      const r = await dc.sb.from('automations').upsert({ pro_id: dc.me.id, kind: 'welcome', active: v, days: 7, message: msg || 'Ciao {nome}, benvenuto! Da qui in poi mi trovi in chat per qualsiasi cosa. Come primo passo compila l\'anamnesi nella sezione Questionari.', updated_at: new Date().toISOString() }, { onConflict: 'pro_id,kind' });
+      if (m) m.textContent = r.error ? 'Non salvato: ' + r.error.message : (v ? 'Salvato: i nuovi clienti riceveranno il messaggio iniziale AI.' : 'Salvato: nessun messaggio iniziale verrà inviato.'); return; }
       if (e.target.id === 'thAvCoach' || e.target.id === 'thAvAi') { const ai = e.target.id === 'thAvAi', f = e.target.files && e.target.files[0], m = box.querySelector('#thChatMsg'); if (!f) return;
         const dc = window.DC; if (!dc || !dc.sb || !dc.me) { if (m) m.textContent = 'Accedi per caricare l\'immagine.'; return; }
         if (m) m.textContent = 'Carico l\'immagine…';
@@ -198,6 +214,7 @@
         const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : 'Salvato: vale per i nuovi piani e per le varianti senza scelta diversa.'; }
       else if (m) m.textContent = 'Salvato su questo dispositivo.';
       try { dispatchEvent(new CustomEvent('dc-altref', { detail: v })); } catch (x) {} });
+    loadWelcomeOn();
     box.addEventListener('click', async e => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.txfix) { cur[t.dataset.txfix] = t.dataset.v; live(); draw(); }
@@ -209,7 +226,7 @@
         let r = await dc.sb.from('profiles').update({ welcome_text: v || null }).eq('id', dc.me.id);
         if (r.error) { const prefs = Object.assign({}, dc.prof.prefs || {}, { welcome_text: v }); dc.prof.prefs = prefs; r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); }
         else dc.prof.welcome_text = v || null;
-        if (m) m.textContent = r.error ? 'Benvenuto non salvato: ' + r.error.message : 'Benvenuto salvato: parte al primo accesso dei nuovi clienti.'; return; }
+        if (m) m.textContent = r.error ? 'Benvenuto non salvato: ' + r.error.message : 'Testo salvato: parte al primo collegamento dei nuovi clienti solo se «Messaggio iniziale AI» è attivo.'; return; }
       if (t.id === 'thR') { Object.assign(cur, DEF, { mode: cur.mode }); live(); draw(); } // l'immagine resta: si toglie con Rimuovi immagine
       if (t.id === 'thX') { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); }
       if (t.id === 'thOk') {
