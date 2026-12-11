@@ -1,35 +1,60 @@
-/* Nuovo cliente / Invita cliente (professionista): crea l'utente, link personale di primo
-   accesso, rigenerazione e stati. RPC: pro_create_client, pro_client_invites,
-   pro_invite_regen (supabase/registrazione-cliente-fix.sql). Si monta in #caCl. */
+/* Clienti: creazione e link di accesso (professionista).
+   AC: crea il cliente (nome/email) -> link personale di primo accesso.
+   AM: link personale anche per i clienti gia creati (imposta/rigenera password),
+       link generico unico per i clienti gia creati, creazione con solo nome e
+       cognome (email facoltativa). RPC: pro_create_client, pro_client_invites,
+       pro_invite_regen (AC) + pro_client_links, pro_client_personal_link,
+       pro_create_client_name, pro_placeholder_regen, pro_generic_link (AM,
+       supabase/link-clienti-esistenti.sql). Si monta in #caCl. */
 (() => {
   const esc = s => String(s ?? '').replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]));
   const dc = () => window.DC || {};
   const AC = () => window.ACCORE || {};
-  let rows = null, tokens = {}, busy = false, failed = false, msg = '';
+  let rows = null, tokens = {}, busy = false, failed = false, msg = '', amOff = false;
   const st = document.createElement('style');
   st.textContent = `#ciBox{border:1.5px solid var(--blu,#1a73e8);border-radius:14px;padding:14px;margin:8px 0 14px;background:var(--bg,#fff)}
 #ciBox h2{margin:0 0 4px;font-size:17px}#ciBox .ciF{display:grid;gap:8px;margin-top:10px}
 #ciBox .ciF label{font-size:13px;font-weight:700;display:block}#ciBox .ciF input{width:100%;margin-top:3px;padding:9px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit}
-#ciBox .ciL{display:grid;gap:6px;margin-top:12px;max-height:420px;overflow:auto}
+#ciBox .ciL{display:grid;gap:6px;margin-top:12px;max-height:460px;overflow:auto}
 #ciBox .ciR{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line,#eee);border-radius:10px;padding:8px 10px}
 #ciBox .ciR span{flex:1;min-width:170px}#ciBox .ciR small{display:block;color:var(--mu,#667)}
 #ciBox .ciTag{font-size:12px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--ice,#E7F1FD)}
-#ciBox .ciB{display:flex;gap:6px;flex-wrap:wrap}#ciBox .ciMsg{font-size:13.5px;margin-top:8px}`;
+#ciBox .ciB{display:flex;gap:6px;flex-wrap:wrap}#ciBox .ciMsg{font-size:13.5px;margin-top:8px}
+#ciBox .ciGen{border:1.5px dashed var(--blu,#1a73e8);border-radius:12px;padding:10px 12px;margin-top:12px}
+#ciBox .ciGen code{font-weight:700;word-break:break-all}`;
   document.head.appendChild(st);
   const link = t => (AC().inviteLink ? AC().inviteLink(location.origin, t) : location.origin + '/?primo=' + t);
+  const code = () => { const p = dc().prof || {}; return p.code || ''; };
+  const genLink = () => (AC().genericLink ? AC().genericLink(location.origin, code()) : location.origin + '/?coach=' + encodeURIComponent(code()) + '&accesso=1');
   const waMsg = (n, t) => `Ciao ${n ? n.split(' ')[0] : ''}, ti ho iscritto alla mia app per seguire il percorso. Apri questo link personale e scegli la password per entrare (non condividerlo): ${link(t)}`;
+  const waPersonal = (n, t) => `Ciao ${n ? n.split(' ')[0] : ''}, ecco il tuo link personale per entrare nella mia app: aprilo, imposta la tua password ed entri subito nel tuo profilo (non condividerlo): ${link(t)}`;
+  const genMsg = () => `Ciao, per entrare nella mia app apri questo link e scrivi nome e cognome, email e password: se è la prima volta la password che scrivi diventa la tua, altrimenti accedi con quella che hai già. ${genLink()}`;
 
   async function load() {
-    const r = await dc().sb.rpc('pro_client_invites');
-    if (r.error) { failed = true; rows = []; return; }
-    rows = r.data || [];
+    const r = await dc().sb.rpc('pro_client_links');
+    if (!r.error) { rows = r.data || []; amOff = false; return; }
+    if (AC().isMissingFn && AC().isMissingFn(r.error.message)) amOff = true;
+    const r2 = await dc().sb.rpc('pro_client_invites');
+    if (r2.error) { failed = true; rows = []; return; }
+    rows = (r2.data || []).map(x => ({ ...x, kind: 'nuovo', placeholder_id: null }));
   }
   async function create() {
     const nEl = document.getElementById('ciName'), eEl = document.getElementById('ciEmail');
     const name = (nEl.value || '').trim(), email = (eEl.value || '').trim().toLowerCase();
     if (!name) { msg = 'Scrivi nome e cognome del cliente.'; return draw(); }
-    if (AC().validEmail && !AC().validEmail(email)) { msg = 'Scrivi un\'email valida del cliente.'; return draw(); }
+    if (email && AC().validEmail && !AC().validEmail(email)) { msg = 'L\'email non sembra valida: correggila oppure lasciala vuota.'; return draw(); }
     busy = true; msg = 'Creo il cliente…'; draw();
+    if (!email) {
+      const r = await dc().sb.rpc('pro_create_client_name', { p_name: name });
+      busy = false;
+      if (r.error) { msg = AC().errIt ? AC().errIt(r.error.message) : r.error.message; return draw(); }
+      const d = r.data || {};
+      if (d.placeholder_id && d.token) tokens['ph:' + d.placeholder_id] = d.token;
+      msg = 'Cliente creato con solo nome e cognome: mandagli il suo link personale qui sotto oppure il link generico. Si attiverà scrivendo email e password.';
+      nEl.value = ''; eEl.value = '';
+      await load(); draw();
+      return;
+    }
     const r = await dc().sb.rpc('pro_create_client', { p_name: name, p_email: email });
     busy = false;
     if (r.error) { msg = AC().errIt ? AC().errIt(r.error.message) : r.error.message; return draw(); }
@@ -40,6 +65,26 @@
     await load(); draw();
     if (window.COACHAPP) window.COACHAPP.soft();
   }
+  async function personal(id) {
+    busy = true; draw();
+    const r = await dc().sb.rpc('pro_client_personal_link', { p_client: id });
+    busy = false;
+    if (r.error) { msg = AC().errIt ? AC().errIt(r.error.message) : r.error.message; return draw(); }
+    const d = r.data || {};
+    if (d.token) tokens[id] = d.token;
+    msg = 'Link personale pronto: il cliente lo apre, imposta la sua password ed entra subito nel suo profilo.';
+    await load(); draw();
+  }
+  async function regenPh(id) {
+    busy = true; draw();
+    const r = await dc().sb.rpc('pro_placeholder_regen', { p_placeholder: id });
+    busy = false;
+    if (r.error) { msg = AC().errIt ? AC().errIt(r.error.message) : r.error.message; return draw(); }
+    const d = r.data || {};
+    if (d.token) tokens['ph:' + id] = d.token;
+    msg = 'Nuovo link creato: quello precedente non funziona più.';
+    await load(); draw();
+  }
   async function regen(id) {
     busy = true; draw();
     const r = await dc().sb.rpc('pro_invite_regen', { p_client: id });
@@ -49,17 +94,39 @@
     msg = 'Nuovo link creato: quello precedente non funziona più.';
     await load(); draw();
   }
+  function rowHtml(r) {
+    const isPh = !!r.placeholder_id;
+    const key = isPh ? 'ph:' + r.placeholder_id : r.client_id;
+    const t = tokens[key];
+    const state = AC().personalState ? AC().personalState(r) : (r.used_at ? 'Usato' : 'invitato');
+    const msgFn = r.kind === 'esistente' ? waPersonal : waMsg;
+    let btns = '';
+    if (t) {
+      btns = `<button type="button" class="chip" data-ci="copy:${key}">Copia link</button><a class="chip" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msgFn(r.name, t))}">WhatsApp</a>${r.email ? `<a class="chip" href="mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent('Il tuo accesso alla app del percorso')}&body=${encodeURIComponent(msgFn(r.name, t))}">Email</a>` : ''}`;
+      btns += isPh ? `<button type="button" class="chip" data-ci="regenph:${r.placeholder_id}">Rigenera link</button>`
+        : amOff ? `<button type="button" class="chip" data-ci="regen:${r.client_id}">Rigenera link</button>`
+        : `<button type="button" class="chip" data-ci="personal:${r.client_id}">Rigenera link</button>`;
+    } else if (isPh) {
+      btns = r.activated ? '' : `<button type="button" class="chip" data-ci="regenph:${r.placeholder_id}">Link personale</button>`;
+    } else if (amOff) {
+      btns = r.used_at ? '' : `<button type="button" class="chip" data-ci="regen:${r.client_id}">${r.link_at ? 'Nuovo link' : 'Crea link'}</button>`;
+    } else {
+      btns = `<button type="button" class="chip" data-ci="personal:${r.client_id}">Link personale</button>`;
+    }
+    return `<div class="ciR"><span>${esc(r.name || r.email)}<small>${esc(r.email || 'email da inserire dal cliente')}</small></span><span class="ciTag">${esc(state)}</span><span class="ciB">${btns}</span></div>`;
+  }
   function draw() {
     const box = document.getElementById('ciBox'); if (!box || rows === null) return;
-    const pend = rows.filter(r => !r.used_at);
+    const pend = rows.filter(r => !r.used_at && !r.activated);
     const html = `<h2>Nuovo cliente / Invita cliente</h2>
-      <p class="note" style="margin:0">Due modi, entrambi senza passaggi manuali dopo: <b>1)</b> crea tu il cliente qui sotto e mandagli il link personale (sceglie la password ed entra collegato a te); <b>2)</b> mandagli il tuo link con codice: si registra da solo come cliente e risulta collegato.</p>
+      <p class="note" style="margin:0">Tre modi, tutti senza passaggi manuali dopo: <b>1)</b> crea il cliente qui sotto (l'email è facoltativa) e mandagli il <b>link personale</b>: imposta la password ed entra collegato a te; <b>2)</b> per i clienti già creati usa il loro <b>Link personale</b> nell'elenco, oppure il <b>link generico</b>: scrivono nome, email e password ed entrano nel loro profilo; <b>3)</b> mandagli il link con codice per registrarsi da soli.</p>
       <div class="ciF"><label>Nome e cognome<input id="ciName" autocomplete="off" placeholder="es. Mario Rossi"></label>
-      <label>Email del cliente<input id="ciEmail" type="email" autocomplete="off" placeholder="es. mario@email.it"></label>
+      <label>Email del cliente (facoltativa)<input id="ciEmail" type="email" autocomplete="off" placeholder="es. mario@email.it — puoi lasciarla vuota"></label>
       <span class="ciB"><button type="button" class="btn" data-ci="create" ${busy ? 'disabled' : ''}>${busy ? 'Creo…' : 'Crea cliente e link personale'}</button></span></div>
       ${msg ? `<p class="ciMsg">${esc(msg)}</p>` : ''}
-      ${rows.length ? `<div class="ciL">${rows.map(r => { const t = tokens[r.client_id]; const stTxt = AC().inviteState ? AC().inviteState(r) : (r.used_at ? 'primo accesso completato' : 'invitato'); return `<div class="ciR"><span>${esc(r.name || r.email)}<small>${esc(r.email)}</small></span><span class="ciTag">${esc(stTxt)}</span><span class="ciB">${r.used_at ? '' : t ? `<button type="button" class="chip" data-ci="copy:${r.client_id}">Copia link</button><a class="chip" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waMsg(r.name, t))}">WhatsApp</a><a class="chip" href="mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent('Il tuo accesso alla app del percorso')}&body=${encodeURIComponent(waMsg(r.name, t))}">Email</a><button type="button" class="chip" data-ci="regen:${r.client_id}">Rigenera link</button>` : `<button type="button" class="chip" data-ci="regen:${r.client_id}">${r.link_at ? 'Nuovo link' : 'Crea link'}</button>`}</span></div>`; }).join('')}</div>
-      <p class="note" style="margin:8px 0 0">${pend.length ? pend.length + ' in attesa di primo accesso. ' : ''}I link valgono 60 giorni e una sola volta: rigenerandone uno, il precedente smette di funzionare.</p>` : ''}`;
+      ${amOff ? '<p class="ciMsg">Link per clienti già creati e link generico: funzione in attivazione.</p>' : (code() ? `<div class="ciGen"><b>Link generico per i clienti già creati</b><p class="note" style="margin:4px 0">Un unico link da mandare a tutti: il cliente scrive nome e cognome, email e password e accede al suo profilo. Se è la prima volta, la password che scrive diventa la sua.</p><code>${esc(genLink())}</code><span class="ciB" style="margin-top:8px"><button type="button" class="chip" data-ci="copygen">Copia link generico</button><a class="chip" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(genMsg())}">WhatsApp</a><a class="chip" href="mailto:?subject=${encodeURIComponent('Il tuo accesso alla app del percorso')}&body=${encodeURIComponent(genMsg())}">Email</a></span></div>` : '')}
+      ${rows.length ? `<div class="ciL">${rows.map(rowHtml).join('')}</div>
+      <p class="note" style="margin:8px 0 0">${pend.length ? pend.length + ' in attesa di primo accesso. ' : ''}I link personali valgono 60 giorni e una sola volta: rigenerandone uno, il precedente smette di funzionare. Con il link personale il cliente imposta o rigenera la password senza dover ricordare la vecchia.</p>` : ''}`;
     if (box.innerHTML !== html) {
       const keepN = (document.getElementById('ciName') || {}).value || '', keepE = (document.getElementById('ciEmail') || {}).value || '';
       box.innerHTML = html;
@@ -79,11 +146,15 @@
   }
   document.addEventListener('click', async e => {
     const b = e.target.closest('#ciBox [data-ci]'); if (!b) return;
-    const [a, id] = b.dataset.ci.split(':');
+    const raw = b.dataset.ci; const i = raw.indexOf(':');
+    const a = i < 0 ? raw : raw.slice(0, i), id = i < 0 ? '' : raw.slice(i + 1);
     if (a === 'create') create();
+    else if (a === 'personal') personal(id);
+    else if (a === 'regenph') regenPh(id);
     else if (a === 'regen') regen(id);
-    else if (a === 'copy') {
-      try { await navigator.clipboard.writeText(link(tokens[id])); b.textContent = 'Copiato'; setTimeout(draw, 1500); } catch (er) { prompt('Copia il link personale:', link(tokens[id])); }
+    else if (a === 'copy' || a === 'copygen') {
+      const txt = a === 'copygen' ? genLink() : link(tokens[id]);
+      try { await navigator.clipboard.writeText(txt); b.textContent = 'Copiato'; setTimeout(draw, 1500); } catch (er) { prompt('Copia il link:', txt); }
     }
   });
   new MutationObserver(() => { if (!document.getElementById('ciBox')) mount(); }).observe(document.body, { childList: true, subtree: true });
