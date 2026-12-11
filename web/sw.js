@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261211r27';
+const BUILD = '20261211r28';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
@@ -51,7 +51,11 @@ self.addEventListener('fetch', e => {
     if (SKIP.test(u.pathname)) return;
     const nav = req.mode === 'navigate';
     if (nav && u.pathname !== '/' && u.pathname !== '/index.html') return; // altre pagine (vetrina, trova, ricettario): sempre dalla rete
-    if (nav || NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, nav ? 5000 : 8000)); return; }
+    /* AK perf: gli asset con ?v=<build> sono immutabili per build: cache-first immediato,
+       la nuova build arriva col controllo versione esistente (app-version.json, mai in cache).
+       Navigazione: cache subito se presente, rete in sottofondo (timeout breve). */
+    if (!nav && u.searchParams.has('v')) { e.respondWith(cacheFirst(req, u)); return; }
+    if (nav || NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, nav ? 2500 : 4000)); return; }
     e.respondWith(cacheFirst(req, u));
     return;
   }
