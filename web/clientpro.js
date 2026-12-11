@@ -66,8 +66,10 @@
 
   function profHtml(o) {
     const i = o.info;
-    const eta = num(i.cp_eta) || (i.nascita ? Math.floor((Date.now() - new Date(i.nascita)) / 31557600000) : null);
-    const cm = num(i.cp_altezza) || num(i.altezza);
+    const eta = num(i.cp_eta) || num(i.eta) || num(i.age) || ((i.nascita || i.data_nascita || i.birthdate) ? Math.floor((Date.now() - new Date(i.nascita || i.data_nascita || i.birthdate)) / 31557600000) : null);
+    const cmNorm = v => v == null ? null : (v < 3 ? Math.round(v * 100) : Math.round(v));
+    let cm = cmNorm(num(i.cp_altezza) || num(i.altezza) || num(i.altezza_cm) || num(i.height));
+    if (!cm) { const hh = (o.H || []).find(x => x.data && +x.data.height); if (hh) cm = cmNorm(+hh.data.height); }
     const wS = metric(o, MET[0]), kg = wS[0] ? wS[0].v : num(i.cp_peso);
     const bmi = kg && cm ? kg / Math.pow(cm / 100, 2) : null;
     const top = [['Età', eta ? eta + ' anni' : '–'], ['Altezza', cm ? cm + ' cm' : '–'], ['Peso', kg ? fmtN(kg, 'kg') : '–'], ['BMI', bmi ? fmtN(bmi) : '–']];
@@ -85,6 +87,7 @@
     const alert = ['all', 'ter', 'pat'].map(k => o.clin[k] && o.clin[k].body ? `<p><b>${esc(CLIN.find(c => c[0] === k)[1])}:</b> ${esc(o.clin[k].body.length > 140 ? o.clin[k].body.slice(0, 140) + '…' : o.clin[k].body)}</p>` : '').join('');
     return `<div class="pxH"><h3>Profilo</h3><button type="button" class="chip" data-cpx="clin">🩺 Dati clinici</button><button type="button" class="chip" data-cpx="re">↻ Aggiorna</button></div>
       <div class="pxG">${top.map((t, k) => card(t[0], esc(t[1]), k === 2 ? wDelta : '')).join('')}</div>
+      ${(() => { const miss = [!cm && 'Altezza', !eta && 'Data di nascita (o età)', !kg && 'Peso'].filter(Boolean); return miss.length ? `<p class="note" style="margin:8px 0 0">Mancano: ${miss.join(', ')} — compilali in Profilo → Dati personali (o nel questionario antropometrico) per calcolare BMI e fabbisogni.</p>` : ''; })()}
       ${mets.length ? `<div class="pxG" style="margin-top:10px">${mets.map(([m, S]) => card(m[1], fmtN(S[0].v, m[2]), delta(m, S))).join('')}</div>` : ''}
       ${(() => { const h = (o.H || []).find(x => x.data && x.data._src); return h ? `<p class="note" style="margin:8px 0 0">Dati dispositivi: fonte ${esc(h.data._src)}${h.data._upd ? ' · aggiornati ' + esc(new Date(h.data._upd).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : ''; })()}
       <div class="pxR">

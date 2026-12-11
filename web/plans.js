@@ -137,19 +137,22 @@
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
     // Chiusura sempre possibile: conferma in-app (mai confirm() nativo, che in alcune sessioni viene annullato in automatico), Esc e cambio rotta chiudono l'overlay in cima.
     const close = () => { document.removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); o.remove(); };
-    const askClose = async () => { if (!guard) return close(); if (await plConfirm('Chiudere senza salvare?', 'Le modifiche non salvate andranno perse.', 'Chiudi senza salvare')) close(); };
+    /* guard: true = chiedi sempre; funzione = chiedi solo se ritorna true (modifiche reali, v. snapshot editor) */
+    const askClose = async () => { const dirty = typeof guard === 'function' ? !!guard() : !!guard; if (!dirty) return close(); if (await plConfirm('Chiudere senza salvare?', 'Le modifiche non salvate andranno perse.', 'Chiudi senza salvare')) close(); };
     const top = () => { const L = document.querySelectorAll('.plO'); return L[L.length - 1] === o; };
-    const onKey = e => { if (!o.isConnected) { document.removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); return; } if (e.key !== 'Escape' || !top()) return; e.preventDefault(); if (o._plEsc) { const f = o._plEsc; o._plEsc = null; close(); f(); return; } askClose(); };
+    /* Esc: stopPropagation impedisce al gestore globale di back.js (window) di cliccare x/Annulla sullo stesso tasto annullando la conferma appena aperta (causa live: Esc sembrava non chiudere). blur prima della verifica: i campi change si consolidano e lo snapshot dirty li vede. */
+    const onKey = e => { if (!o.isConnected) { document.removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); return; } if (e.key !== 'Escape' || !top()) return; e.preventDefault(); e.stopPropagation(); if (o._plEsc) { const f = o._plEsc; o._plEsc = null; close(); f(); return; } const ae = document.activeElement; if (ae && o.contains(ae) && ae.blur) ae.blur(); askClose(); }
     const onHash = () => { if (o.isConnected && top()) askClose(); };
     document.addEventListener('keydown', onKey); addEventListener('hashchange', onHash);
-    o.addEventListener('click', e => { if (e.target.closest('[data-plx]')) return close(); if (e.target === o) askClose(); });
+    o.addEventListener('click', e => { if (e.target.closest('[data-plx]')) return askClose(); if (e.target === o) askClose(); });
     o._plClose = close; o._plAskClose = askClose; return o;
   }
+  /*G-snap*/ const plSnap = (P, syncDayFn) => { try { if (syncDayFn) syncDayFn(); } catch (e) {} const C = clone(P); if (C && C.days) { delete C.meals; delete C.p; delete C.c; delete C.f; delete C.kcal; C.days.forEach(d => { if (d) delete d.kcal; }); } return JSON.stringify(C); }; /*/G-snap*/
   function plConfirm(title, body, okLabel) { // conferma in-app (il confirm() nativo in alcune sessioni viene annullato in automatico)
     return new Promise(res => {
       const o = overlay(`<h2>${esc(title)}</h2><p>${esc(body)}</p><div class="plActs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:var(--tx-err,#c62828)">${esc(okLabel || 'Conferma')}</button></div>`);
       o._plEsc = () => res(false);
-      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.c === 'ok'); });
+      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o._plClose(); return res(false); } if (!b) return; o._plClose(); res(b.dataset.c === 'ok'); });
     });
   }
   // alimenti di un pasto; quelli importati da Coach Plus hanno solo { n, g } senza valori nutrizionali
@@ -431,7 +434,9 @@
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
     const recalc = keep => { if (!window.PROG) return; const pr = P.prog ? PROG.byId(P.prog) : null; if (P.prog && !pr) return; if (P.days) syncDay(); const base = P.days ? { p: +P.days[0].p || 0, c: +P.days[0].c || 0, f: +P.days[0].f || 0 } : P; const fr = PROG.applyMeal(base, pr ? pr.rule || {} : {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
     recalc(true); // le settimane si ricalcolano sempre dalla progressione (quelle ritoccate a mano restano)
-    const o = overlay('', 'plEd', true), bx = o.querySelector('.plB');
+    /* snapshot DOPO recalc iniziale: il ricalcolo di apertura non e una modifica dell'utente */
+    let snap0 = null; const snapOf = () => plSnap(P, syncDay);
+    const o = overlay('', 'plEd', () => snap0 !== null && snapOf() !== snap0), bx = o.querySelector('.plB');
     const onAltRef = e => { if (!o.isConnected) { removeEventListener('dc-altref', onAltRef); return; } PROREF = e.detail || PROREF; reAll(); draw(); };
     addEventListener('dc-altref', onAltRef);
     const sumMeals = () => P.meals.reduce((a, m) => ({ kcal: a.kcal + (+m.kcal || 0), p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
@@ -599,7 +604,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (qText.trim()) runQ();
     };
     const paintTot = () => { const b = bx.querySelector('#plBar'); if (b) b.innerHTML = totBar(); const sd = bx.querySelector('#plSide'); if (sd) sd.innerHTML = sideHtml(); };
-    draw();
+    draw(); snap0 = snapOf();
     bx.addEventListener('input', e => { const t = e.target;
       if (t.id === 'plQ') { qText = t.value; clearTimeout(qTm); qTm = setTimeout(runQ, 200); return; }
       if (t.dataset.dn) { P.days[dIx].n = t.value; const d = bx.querySelector(`[data-a="day"][data-k="${dIx}"]`); if (d) d.textContent = t.value || 'Giornata ' + (dIx + 1); return; }
@@ -820,7 +825,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
     P.items.forEach(i => { const l = linkOf(i); if (l && !i.link) { i.link = l; i.why = whyTxt(i); } if (!i.brand && l) { const h = BRANDS.find(b => l.includes(b[1].split('/')[0])); if (h) i.brand = h[0]; } });
     suppRecalc(P, true);
-    const o = overlay('', '', true), bx = o.querySelector('.plB');
+    let snap0 = null;
+    const o = overlay('', '', () => { sync(); return snap0 !== null && JSON.stringify(P) !== snap0; }), bx = o.querySelector('.plB');
     let sv = 0; const openS = new Set(P.items.length === 1 ? [0] : []);
     // ricerca nell'editor: prima gli integratori presenti nel protocollo (vai alla riga), poi il catalogo
     let sqText = '', sqSeq = 0, sqTm = null;
@@ -874,7 +880,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const add = (x, k) => { const it = { name: x.name, brand: x.brand || '', img: x.img || '', link: x.link || '', dose: x.dose || '', timing: x.timing || '', why: k != null ? P.items[k].why || '' : '' };
       if (k != null) { const old = P.items[k]; it.dose = it.dose || old.dose; it.timing = it.timing || old.timing; it.prog = old.prog; if (old.alts) it.alts = old.alts; P.items[k] = it; } else P.items.push(it); suppRecalc(P, true); draw();
       if (!it.img && it.link) fillImg(it, draw); };
-    draw();
+    draw(); sync(); snap0 = JSON.stringify(P);
     bx.addEventListener('input', e => { if (e.target.id === 'spQ') { sqText = e.target.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); } });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.dataset.pk) { sync(); const i = P.items[+t.dataset.pk]; if (t.value === 'new') { const d = await PROG.editor('supp', null); i.prog = d && d.id ? d.id : ''; } else i.prog = t.value; i.weeks = null; suppRecalc(P); return draw(); }

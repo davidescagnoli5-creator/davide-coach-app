@@ -115,6 +115,7 @@
     new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => scan(document), 60); }).observe(document.body, { childList: true, subtree: true });
   }
   document.addEventListener('DOMContentLoaded', () => scan(document));
+  if (document.readyState !== 'loading') scan(document);
 
   const st = document.createElement('style');
   st.textContent = `.czW{position:relative}.cz{touch-action:none;cursor:grab;outline-offset:2px}.cz:active{cursor:grabbing}.cz:focus-visible{outline:2px solid var(--blu,#1572e8)}

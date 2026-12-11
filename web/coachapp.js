@@ -115,7 +115,7 @@
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false })),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
-        q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks').eq('pro_id', me.id)),
+        q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks,start_date,pos').eq('pro_id', me.id)),
         q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r => r && r.map(mpRow)),
         q(sb.from('supp_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
         q(sb.from('map_notes').select('id,client_id,kind,status,seen_by_pro,created_at').eq('pro_id', me.id).eq('status', 'open')),
@@ -131,6 +131,35 @@
     return loading;
   }
   const by = (arr, k = 'client_id') => arr.reduce((m, x) => ((m[x[k]] = m[x[k]] || []).push(x), m), {});
+  /*G-wk*/ const WK_VOL = new Set(['id', 'ex', 'pos', 'created_at', 'updated_at', 'uid', 'key', 'done', 'seen_at']);
+  const wkCanon = v => { if (Array.isArray(v)) return '[' + v.map(wkCanon).join(',') + ']'; if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => !WK_VOL.has(k)).map(k => JSON.stringify(k) + ':' + wkCanon(v[k])).join(',') + '}'; if (typeof v === 'string') return JSON.stringify(v.trim().replace(/\s+/g, ' ')); return JSON.stringify(v == null ? null : v); };
+  const wkSig = w => wkCanon({ n: String(w.name || '').trim().toLowerCase(), items: w.items || [], weeks: w.weeks == null ? null : w.weeks });
+  const wkProgKey = w => (w.start_date || '') + '|' + (w.weeks == null ? '' : w.weeks);
+  /* Raggruppa le schede per programma (inizio+settimane), deduplica per id e per contenuto
+     canonico (nome+esercizi senza id/pos/timestamp), poi fonde i programmi con elenco identico:
+     l'elenco si mostra una volta sola, con nota sul numero di programmi uguali. */
+  const wkGroups = list => {
+    const seenId = new Set(), byProg = new Map(); let total = 0;
+    (list || []).forEach(w => { if (!w || w.archived) return; const idk = w.id != null ? 'id:' + w.id : null; if (idk && seenId.has(idk)) return; if (idk) seenId.add(idk); total++;
+      const pk = wkProgKey(w); if (!byProg.has(pk)) byProg.set(pk, { key: pk, start: w.start_date || '', weeks: w.weeks, sigs: new Map() });
+      const g = byProg.get(pk), sg = wkSig(w); if (!g.sigs.has(sg)) g.sigs.set(sg, w); });
+    const merged = new Map();
+    byProg.forEach(g => { const lk = [...g.sigs.keys()].join('\u00a7'); if (!merged.has(lk)) merged.set(lk, { list: [...g.sigs.values()], progs: [] }); merged.get(lk).progs.push(g); });
+    const groups = [...merged.values()].map(m => { const g0 = m.progs[0];
+      const base = 'Programma' + (g0.start ? ' dal ' + fmtD(g0.start) : '') + (g0.weeks > 1 ? ' \u00b7 ' + g0.weeks + ' settimane' : '');
+      return { list: m.list, n: m.progs.length, label: m.progs.length > 1 ? base + ' \u00b7 ' + m.progs.length + ' programmi con le stesse schede' : base }; });
+    const unique = groups.reduce((a, g) => a + g.list.length, 0);
+    return { groups, total, unique, progs: byProg.size };
+  };
+  const wkNamesHtml = list => { const G = wkGroups(list); if (!G.unique) return '';
+    const names = [...new Set(G.groups.flatMap(g => g.list.map(w => String(w.name || '').trim())))];
+    return names.map(n => esc(n)).join(', ') + (G.total > G.unique ? ` <span class="note">(${G.unique} schede diverse \u00b7 ${G.total} schede in ${G.progs} programmi nel profilo)</span>` : ''); };
+  /*/G-wk*/
+  /*G-msg*/ const msgCollapse = (msgs, txtOf) => { const out = [], ix = new Map();
+    (msgs || []).forEach(m => { const t = String(txtOf(m) || '').trim().replace(/\s+/g, ' '); const k = t ? m.sender + '|' + m.kind + '|' + t : null;
+      if (k && ix.has(k)) { const e = out[ix.get(k)]; e.n++; e.created_at = m.created_at; out.splice(ix.get(k), 1); out.push(e); out.forEach((x, j) => { if (x._k) ix.set(x._k, j); }); }
+      else { const e = { sender: m.sender, kind: m.kind, txt: t, created_at: m.created_at, n: 1, _k: k }; out.push(e); if (k) ix.set(k, out.length - 1); } });
+    return out; }; /*/G-msg*/
 
   // Anteprima "Vedi come cliente": sola lettura, con i dati che il professionista già può leggere (RLS invariate).
   async function asClient(cid) {
@@ -171,25 +200,16 @@
       ? PE.days.map(d => `<li style="list-style:none;margin-top:6px"><b>${esc(d.n || 'Giornata')}</b></li>` + (d.meals || []).map(mealLi).join('')).join('')
       : (PE.meals || []).map(mealLi).join('')) : '';
     const supps = S ? ((S.items || []).map(x => `<li><b>${esc(x.name)}</b>${x.dose ? ' · ' + esc(x.dose) : ''}${x.timing ? ' · ' + esc(x.timing) : ''}</li>`).join('')) : '';
-    /* Schede: una per id, copie identiche (stesso nome e stessi esercizi) collassate in una;
-       conteggio esercizi reale da items della scheda completa. */
-    const wkSeen = new Set(), sigSeen = new Set(), wkList = [];
-    (fullWk || i.wk).filter(w => !w.archived).forEach(w => {
-      const idk = w.id != null ? 'id:' + w.id : null; if (idk && wkSeen.has(idk)) return; if (idk) wkSeen.add(idk);
-      const sig = (w.name || '') + '|' + JSON.stringify(w.items || []); if (sigSeen.has(sig)) return; sigSeen.add(sig);
-      wkList.push(w);
-    });
-    const wkHtml = wkList.length ? wkList.map(w => `<p><b>${esc(w.name)}</b> · ${(w.items || []).length} esercizi</p>`).join('') : '<p class="note">Il cliente non vede nessuna scheda.</p>';
+    /* Schede: raggruppate per programma e deduplicate per contenuto canonico (wkGroups):
+       i programmi con le stesse schede si mostrano una volta sola, con intestazione. */
+    const wkG = wkGroups(fullWk || i.wk);
+    const wkHtml = wkG.unique ? wkG.groups.map(g => `${wkG.groups.length > 1 || g.n > 1 ? `<p style="margin:8px 0 2px"><b>${esc(g.label)}</b></p>` : ''}${g.list.map(w => `<p><b>${esc(w.name)}</b> · ${(w.items || []).length} esercizi</p>`).join('')}`).join('') : '<p class="note">Il cliente non vede nessuna scheda.</p>';
     let msgs = [], diary = [];
     try { const r = await sb.from('messages').select('sender,kind,body,transcript,created_at').eq('client_id', cid).order('created_at', { ascending: false }).limit(8); msgs = r.data || []; } catch (e) {}
-    /* Messaggi identici consecutivi (stesso mittente e testo) mostrati una volta sola, con conteggio. */
+    /* Messaggi identici (stesso mittente, tipo e testo normalizzato) mostrati una volta sola
+       con conteggio xN, anche se non consecutivi o con timestamp diversi (msgCollapse). */
     const msgTxt = m => m.kind === 'audio' ? '🎙️ ' + (m.transcript || 'vocale') : (m.body || '');
-    const msgsC = [];
-    msgs.slice().reverse().forEach(m => {
-      const t = msgTxt(m).trim(), last = msgsC[msgsC.length - 1];
-      if (last && last.sender === m.sender && last.kind === m.kind && last.txt === t) { last.n++; last.created_at = m.created_at; }
-      else msgsC.push({ sender: m.sender, kind: m.kind, txt: t, created_at: m.created_at, n: 1 });
-    });
+    const msgsC = msgCollapse(msgs.slice().reverse(), msgTxt);
     const msgsHtml = msgsC.length ? msgsC.map(m => `<p><b>${m.sender === me.id ? 'Tu (coach)' : esc((c.name || 'Cliente').split(' ')[0])}:</b> ${esc(m.txt)}${m.n > 1 ? ' <small class="note">×' + m.n + '</small>' : ''} <small class="note">${ago(m.created_at)}</small></p>`).join('') : '<p class="note">Nessun messaggio.</p>';
     try { const r = await sb.from('food_diary').select('day').eq('client_id', cid).order('day', { ascending: false }).limit(14); diary = [...new Set((r.data || []).map(x => x.day))]; } catch (e) {}
     const box = o.querySelector('#caAsC'); if (!box) return;
@@ -316,7 +336,7 @@
     if (cTab === 'sum') {
       b.innerHTML = `<div class="caG" data-lay="ccard" data-lay-l="Scheda cliente">
         <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : '<p class="note">Nessun piano.</p>'}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
-        <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${i.wk.map(w => esc(w.name)).join(', ')}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
+        <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
         <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
         <div class="c" data-sec="dm" data-sec-l="Diario e mappa"><h3>Diario e mappa</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.notes.length ? i.notes.length + ' commenti o proposte aperti sulla mappa.' : 'Nessuna proposta aperta sulla mappa.'}</p><button class="btn ghost" data-a="map:${c.id}">Apri mappa</button></div>
