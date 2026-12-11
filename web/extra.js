@@ -308,20 +308,21 @@
     const NOTE = '<p class="note" style="border:1.5px solid var(--tx-err,#c62828);border-radius:10px;padding:10px">⚠ Modulo questionari non caricato: funzioni ridotte (niente condizioni né tipi avanzati). Ricarica la pagina; se il problema persiste, segnalalo.</p>';
     return {
       __missing: true,
-      TYPES: { text: { l: 'Testo breve', g: 'Base', i: 'T', d: 'Risposta libera' }, long: { l: 'Testo lungo', g: 'Base', i: '¶', d: 'Risposta estesa' }, number: { l: 'Numero', g: 'Base', i: '#', d: 'Valore numerico' }, yesno: { l: 'Sì / No', g: 'Scelta', i: '✓', d: 'Due opzioni' }, choice: { l: 'Scelta singola', g: 'Scelta', i: '◉', d: 'Una opzione' }, multi: { l: 'Scelta multipla', g: 'Scelta', i: '☑', d: 'Più opzioni' }, scale: { l: 'Scala 1-5', g: 'Scala', i: '★', d: 'Valutazione' }, rating: { l: 'Scala numerica', g: 'Scala', i: '↕', d: 'Intervallo' }, date: { l: 'Data', g: 'Base', i: '📅', d: 'Giorno' }, info: { l: 'Testo informativo', g: 'Base', i: 'i', d: 'Solo da leggere' } },
+      TYPES: { text: { l: 'Testo breve', g: 'Base', i: 'T', d: 'Risposta libera' }, long: { l: 'Testo lungo', g: 'Base', i: '¶', d: 'Risposta estesa' }, number: { l: 'Numero', g: 'Base', i: '#', d: 'Valore numerico' }, yesno: { l: 'Sì / No', g: 'Scelta', i: '✓', d: 'Due opzioni' }, choice: { l: 'Scelta singola', g: 'Scelta', i: '◉', d: 'Una opzione' }, multi: { l: 'Scelta multipla', g: 'Scelta', i: '☑', d: 'Più opzioni' }, scale: { l: 'Scala 1-5', g: 'Scala', i: '★', d: 'Valutazione' }, rating: { l: 'Scala numerica', g: 'Scala', i: '↕', d: 'Intervallo' }, date: { l: 'Data', g: 'Base', i: '📅', d: 'Giorno' }, contact: { l: 'Contatto', g: 'Avanzate', i: '👤', d: 'Schede contatto' }, info: { l: 'Testo informativo', g: 'Base', i: 'i', d: 'Solo da leggere' } },
       empty, condOps: () => ['eq', 'filled'], opLab: op => op, srcOpts: () => null,
       conds: x => Array.isArray(x.conds) ? x.conds : (x.cond ? [x.cond] : []),
       setConds: (x, cs) => { x.conds = cs; x.cond = cs[0] || undefined; },
       active: qs => qs || [], condTxt: () => '', cleanConds: () => {},
-      answerable: x => x.t !== 'info', answered: (x, v) => !empty(v),
+      answerable: x => x.t !== 'info', answered: (x, v) => x.t === 'contact' ? (Array.isArray(v) && v.some(c => c && ['n', 't', 'e'].some(f => String(c[f] ?? '').trim()))) : !empty(v),
+      validate: () => [],
       split: q => ({ text: q || '', urls: [] }), title: x => esc(x.q || ''), mediaHtml: () => '',
       fmt: (x, v) => esc(Array.isArray(v) ? v.join(', ') : String(v ?? '')),
       byIdOf: qs => Object.fromEntries((qs || []).map(x => [x.id, x])),
       numOpts: () => [1, 10], editorExtra: () => '', editorSet: () => {},
-      typeSelect: (x, i) => `<select data-qt="${i}" style="width:auto;max-width:220px">${Object.entries({ text: 'Testo breve', long: 'Testo lungo', number: 'Numero', yesno: 'Sì / No', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', rating: 'Scala numerica', date: 'Data', info: 'Testo informativo' }).map(([k, l]) => `<option value="${k}" ${x.t === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`,
+      typeSelect: (x, i) => `<select data-qt="${i}" style="width:auto;max-width:220px">${Object.entries({ text: 'Testo breve', long: 'Testo lungo', number: 'Numero', yesno: 'Sì / No', choice: 'Scelta singola', multi: 'Scelta multipla', scale: 'Scala 1-5', rating: 'Scala numerica', date: 'Data', contact: 'Contatto', info: 'Testo informativo' }).map(([k, l]) => `<option value="${k}" ${x.t === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`,
       body: (x, ans, byId, ro) => x.t === 'info' ? '' : (ro ? `<div class="xans">${esc(Array.isArray(ans[x.id]) ? ans[x.id].join(', ') : String(ans[x.id] ?? ''))}</div>` : `<textarea data-qxfb="${esc(x.id)}" rows="2" style="resize:vertical" placeholder="Risposta">${esc(Array.isArray(ans[x.id]) ? ans[x.id].join(', ') : String(ans[x.id] ?? ''))}</textarea>`),
       bind: (root, ans, opt) => { root.querySelectorAll('[data-qxfb]').forEach(el => el.addEventListener('input', () => { ans[el.dataset.qxfb] = el.value; opt && opt.onChange && opt.onChange(); })); return {}; },
-      payload: (qs, ans) => Object.fromEntries((qs || []).map(x => x.id).filter(id => !empty(ans[id])).map(id => [id, ans[id]])),
+      payload: (qs, ans) => Object.fromEntries((qs || []).map(x => x.id).filter(id => !empty(ans[id])).map(id => [id, ans[id]]).filter(([id, v]) => { const x = (qs || []).find(y => y.id === id); return !(x && x.t === 'contact' && !(Array.isArray(v) && v.some(c => c && ['n', 't', 'e'].some(f => String(c[f] ?? '').trim())))); })),
       hydrate: o => { if (o && !o.querySelector('.qx-missing-note')) { const d = document.createElement('div'); d.className = 'qx-missing-note'; d.innerHTML = NOTE; const box = o.querySelector('.xb') || o; box.insertBefore(d, box.firstChild); } },
     };
   })();
@@ -331,7 +332,7 @@
   const opLab = QX.opLab, srcOpts = QX.srcOpts, ansEmpty = QX.empty, activeQs = QX.active, condTxt = QX.condTxt, cleanConds = QX.cleanConds;
   /* Import/export questionari in JSON (per migrazioni, es. da CoachPlus): schema in docs/questionari-import.md.
      cond.src può essere: indice 0-based della domanda sorgente, il suo id nel file, o il suo testo esatto. */
-  const TIPO_IT = { 'scala numerica': 'rating', 'stelle': 'stars', 'faccine': 'emoji', 'torta': 'alloc', 'classifica': 'rank', 'tabella': 'matrix', 'ora': 'time', 'file': 'file', 'foto': 'file', 'firma': 'sign', 'info': 'info', 'scelta con immagini': 'imgchoice', 'testo breve': 'text', 'testo': 'text', 'testo lungo': 'long', 'numero': 'number', 'scelta singola': 'choice', 'scelta multipla': 'multi', 'scala': 'scale', 'scala 1-5': 'scale', 'sì / no': 'yesno', 'sì/no': 'yesno', 'si/no': 'yesno', 'data': 'date' };
+  const TIPO_IT = { 'scala numerica': 'rating', 'stelle': 'stars', 'faccine': 'emoji', 'torta': 'alloc', 'classifica': 'rank', 'tabella': 'matrix', 'ora': 'time', 'file': 'file', 'foto': 'file', 'firma': 'sign', 'info': 'info', 'scelta con immagini': 'imgchoice', 'testo breve': 'text', 'testo': 'text', 'testo lungo': 'long', 'numero': 'number', 'scelta singola': 'choice', 'scelta multipla': 'multi', 'scala': 'scale', 'scala 1-5': 'scale', 'sì / no': 'yesno', 'sì/no': 'yesno', 'si/no': 'yesno', 'data': 'date', 'contatto': 'contact', 'contatti': 'contact' };
   const OP_IT = { '=': 'eq', '==': 'eq', 'è': 'eq', 'uguale': 'eq', '!=': 'neq', 'non è': 'neq', 'diverso': 'neq', 'contiene': 'has', 'non contiene': 'hasnt', '>': 'gt', 'maggiore': 'gt', '>=': 'gte', 'almeno': 'gte', '<': 'lt', 'minore': 'lt', '<=': 'lte', 'al massimo': 'lte', 'testo': 'txt', 'risposto': 'filled', 'qualsiasi': 'filled' };
   const XF = ['help', 'media', 'min', 'max', 'lmin', 'lmax', 'disp', 'unit', 'step', 'cols', 'imgs', 'many', 'accept', 'attach', 'logic'];
   function formToJson(f) {
@@ -583,7 +584,9 @@
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
       if (t.id === 'xDr') { try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
       if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && !QX.answered(x, ans[x.id], ans, byId));
-        if (miss.length) { const el = o.querySelector(`[data-qid="${CSS.escape(miss[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(miss[0].t === 'alloc' ? 'Distribuisci esattamente il 100%' : miss[0].per ? 'Rispondi per ogni voce che hai scelto' : 'Rispondi alle domande con *'); return; }
+        if (miss.length) { const el = o.querySelector(`[data-qid="${CSS.escape(miss[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(miss[0].t === 'alloc' ? 'Distribuisci esattamente il 100%' : miss[0].t === 'contact' ? 'Inserisci almeno un campo in un contatto' : miss[0].per ? 'Rispondi per ogni voce che hai scelto' : 'Rispondi alle domande con *'); return; }
+        const bad = QX.validate ? QX.validate(QS, ans) : [];
+        if (bad.length) { const el = o.querySelector(`[data-qid="${CSS.escape(bad[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(bad[0].msg); return; }
         t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); o.remove(); badgeA(); drawA(); toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
   }
 
