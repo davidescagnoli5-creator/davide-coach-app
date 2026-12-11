@@ -51,10 +51,13 @@
   const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
   const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
   const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin'];
-  function setLabel(a, txt) {
-    const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+  const LAB_SHORT = { mappa: 'Mappa', idee: 'Idee', integrazione: 'Integr.', abbonamento: 'Abbonam.', collaboratori: 'Collabor.' }; /* AY r44: etichette corte solo per la barra in basso: «Mappa strategica» (16 caratteri) non entra nella casella da 64px */
+  function setLabel(a, txt, short) {
+    const sp = a.querySelector('.tabL'); /* AY r44: l'etichetta della barra in basso vive in span.tabL (ellipsis sulla sola fine) */
+    const t = sp || [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
     if (!a.dataset.lab && t) a.dataset.lab = t.textContent;
-    if (t) t.textContent = txt || a.dataset.lab;
+    const base = txt || a.dataset.lab;
+    if (t) t.textContent = short ? (LAB_SHORT[a.dataset.k] || (base === 'Genera piani con AI' ? 'Piani AI' : base === 'Mappe clienti' ? 'Mappe' : base)) : base;
   }
   function loginBar() { // fuori dall'account: invito chiaro ad accedere in cima alla pagina
     const { me } = dc(); document.querySelectorAll('.caIn').forEach(x => x.remove()); if (me) return;
@@ -71,7 +74,7 @@
       if (!nav) return;
       nav.querySelectorAll('.sep,.who').forEach(x => x.remove());
       const anchor = nav.querySelector('.acc');
-      nav.querySelectorAll('a[data-k]').forEach(a => { a.hidden = !list.includes(a.dataset.k); setLabel(a, pro ? LAB_PRO[a.dataset.k] : LAB_CLI[a.dataset.k]); });
+      nav.querySelectorAll('a[data-k]').forEach(a => { a.hidden = !list.includes(a.dataset.k); setLabel(a, pro ? LAB_PRO[a.dataset.k] : LAB_CLI[a.dataset.k], nav.id === 'tabs'); }); /* AY r44: etichette corte solo nella barra in basso */
       list.forEach(k => { const a = nav.querySelector(`a[data-k="${k}"]`); if (a) anchor ? nav.insertBefore(a, anchor) : nav.appendChild(a); });
     });
     guard();

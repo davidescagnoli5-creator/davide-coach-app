@@ -463,7 +463,7 @@ function wEditor(w, draft, tv0) {
       if (L) { hist.label(L[0]); setTimeout(() => { sync(); histTick(null, L[1]); }, 0); }
     });
   }
-  drawW(); if (hist) hist.rebaseline();
+  drawW(); if (hist) { hist.rebaseline(); if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); } /* AY r44: ridipingi dopo il rebaseline: lo stato dipinto durante drawW (normalizzazioni calc) non deve restare «Modifiche non salvate» all'apertura */
   o.addEventListener('click', async e => {
     const t = e.target;
     const phb = t.closest('[data-ph]');

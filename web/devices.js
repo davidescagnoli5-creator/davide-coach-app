@@ -168,16 +168,22 @@ async function loadDaily(D,from){/* wearable_daily: colonna proprietario di prod
  /* AS: la colonna proprietario di produzione è solo patient_id. Le varianti user_id/client_id
     generavano errori 42703 a ogni caricamento (log Postgres) e tre query invece di una. */
  return sbRows(D.sb.from('wearable_daily').select('*').eq('patient_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500))}
-let wearLoading=false,wearLoaded=false,wearState='loading',wearLoadT0=0; /* AX r43: tetto allo stato «Carico…» in Dati salute */
-/* Mai "Carico i collegamenti…" all'infinito: se lo stato non si risolve in 10 s le schede
-   passano in stato "non verificato" con pulsante Ricarica (e Collega per Oura). */
-function armWearTimeout(){if(wearState==='ok')return;clearTimeout(armWearTimeout.t);armWearTimeout.t=setTimeout(()=>{if(wearState==='loading'){wearState='error';try{devs()}catch(e){console.error('[devices]',e)}try{renderHealth()}catch(e){}}},10000)} /* AX r43: al tetto, Dati salute passa allo stato vuoto senza aspettare altro */
+let wearLoading=false,wearLoaded=false,wearState='loading',wearLoadT0=0,wearFirstT0=0,wearPolling=false; /* AY r44: tetto ASSOLUTO allo stato «Carico…» in Dati salute */
+/* Mai "Carico i collegamenti…" all'infinito. AY r44: il tetto è assoluto dal PRIMO
+   tentativo del ciclo (wearFirstT0): le chiamate ripetute di loadWearSoon/loadWear
+   (dc-auth multipli al login, hashchange, visibilitychange) non lo riavviano più,
+   perché prima ogni riavvio rimetteva a zero sia wearLoadT0 sia il timer e con un
+   backend lento lo stato «Carico…» si rinnovava per minuti. Al tetto (~6 s) le schede
+   passano in stato "non verificato" con pulsante Ricarica e Dati salute mostra subito
+   lo stato vuoto (o i dati già arrivati). */
+function armWearTimeout(){if(wearState==='ok')return;if(wearState==='loading'&&!wearFirstT0)wearFirstT0=Date.now();if(armWearTimeout.t)return;const wait=Math.max(0,(wearFirstT0||Date.now())+6000-Date.now());armWearTimeout.t=setTimeout(()=>{armWearTimeout.t=null;if(wearState==='loading'){wearState='error';wearFirstT0=0;try{devs()}catch(e){console.error('[devices]',e)}try{renderHealth()}catch(e){}}},wait)}
+function wearResolved(){wearFirstT0=0;if(armWearTimeout.t){clearTimeout(armWearTimeout.t);armWearTimeout.t=null}}
 async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){try{devs()}catch(e){}return}
  wearLoading=true;wearLoadT0=Date.now();armWearTimeout();
  try{
   const from=new Date(Date.now()-90*864e5).toISOString().slice(0,10);
   /* lo stato si applica e ridisegna appena arriva, senza aspettare le query dati */
-  const stP=wearCall('status').then(v=>{WEAR.on=true;WEAR.prov=normalizeStatus(v);wearState='ok';wearLoaded=true;try{devs()}catch(e){console.error('[devices]',e)}return v},e=>{wearState='error';try{devs()}catch(x){}throw e});
+  const stP=wearCall('status').then(v=>{WEAR.on=true;WEAR.prov=normalizeStatus(v);wearState='ok';wearLoaded=true;wearResolved();try{devs()}catch(e){console.error('[devices]',e)}try{renderHealth()}catch(e){}return v},e=>{wearState='error';wearResolved();try{devs()}catch(x){}try{renderHealth()}catch(x){}throw e}); /* AY r44: alla risoluzione dello stato la home Dati salute si ridisegna subito, senza aspettare le query dati */
   const [stR,metP,dailyP,hdP]=await Promise.allSettled([
    stP,
    sbRows(D.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(5000)),
@@ -194,12 +200,12 @@ async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){tr
    if(ensureS())Object.keys(byProv).forEach(k=>{S.wd[k]=byProv[k]});
    /* se lo status non è leggibile, lo stato di collegamento si ricava dai dati reali presenti */
    Object.keys(byProv).forEach(k=>{if(byProv[k].length){WEAR.prov[k]=WEAR.prov[k]||{configured:true,connection:null};WEAR.prov[k].hasData=true;WEAR.prov[k].lastDataSync=lastDailySync}}); /* dati storici != collegamento OAuth attivo: lo stato Collegato viene solo dalla funzione status */
-   if(Object.keys(byProv).length){WEAR.on=true;if(wearState!=='ok')wearState='ok';wearLoaded=true}
+   if(Object.keys(byProv).length){WEAR.on=true;if(wearState!=='ok')wearState='ok';wearLoaded=true;wearResolved()}
    if(ensureS())save();
   }catch(e){console.error('[devices] dati',e)}
- }catch(e){console.error('[devices]',e);if(wearState==='loading')wearState='error'}
- finally{wearLoading=false;try{applyLive()}catch(e){console.error('[devices]',e)}try{devs()}catch(e){console.error('[devices]',e)}}}
-function loadWearSoon(){let n=0;armWearTimeout();const t=()=>{const D=window.DC;if(D&&D.sb&&D.me){loadWear();return}if(++n<150)setTimeout(t,400);else if(wearState==='loading'){wearState='error';try{devs()}catch(e){}try{renderHealth()}catch(e){}}};t()}
+ }catch(e){console.error('[devices]',e);if(wearState==='loading'){wearState='error';wearResolved()}}
+ finally{wearLoading=false;try{applyLive()}catch(e){console.error('[devices]',e)}try{devs()}catch(e){console.error('[devices]',e)}try{renderHealth()}catch(e){}}} /* AY r44: renderHealth esplicito a fine caricamento (applyLive può uscire prima se lo stato app non è pronto) */
+function loadWearSoon(){armWearTimeout();if(wearPolling)return;wearPolling=true;let n=0;const t=()=>{const D=window.DC;if(D&&D.sb&&D.me){wearPolling=false;loadWear();return}if(++n<150)setTimeout(t,400);else{wearPolling=false;if(wearState==='loading'){wearState='error';wearResolved();try{devs()}catch(e){}try{renderHealth()}catch(e){}}}};t()} /* AY r44: un solo ciclo di attesa DC alla volta: i dc-auth multipli al login non moltiplicano più i poll né riavviano il tetto */
 addEventListener('dc-auth',()=>loadWearSoon());
 addEventListener('hashchange',()=>{if(location.hash==='#dispositivi'||location.hash==='#oggi')loadWearSoon()});
 try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!wearLoaded)loadWearSoon()})}catch(e){}
@@ -338,8 +344,9 @@ function renderHealth(){const el=document.getElementById('hsBody');if(el){try{re
  const pf=document.getElementById('pfHealth');if(pf){try{renderHealthIn(pf,'prof:')}catch(e){pf.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+').</p>'}}}
 window.renderHealthProfile=()=>renderHealth(); // sezione Profilo (profile.js): stesse categorie della Dashboard
 function renderHealthIn(el,pfx){pfx=pfx||'dev:';const days=HDAYS();
- const _stillLoad=wearLoading&&Date.now()-wearLoadT0<9000&&(wearState==='loading'||Object.values(WEAR.prov||{}).some(x=>x&&(x.connection||x.hasData)));
- if(!days.length&&_stillLoad){el.innerHTML='<p class="note">Carico i dati dai dispositivi…</p>';setTimeout(()=>{try{renderHealth()}catch(e){}},1500);return} /* AX r43: attesa breve (max ~9 s) e solo con caricamento in corso o connessioni note; senza wearable collegato lo stato vuoto compare subito, mai «Carico…» per decine di secondi */
+ const _capT0=wearFirstT0||wearLoadT0||0,_capLeft=_capT0?5000-(Date.now()-_capT0):0;
+ const _stillLoad=_capLeft>0&&(wearState==='loading'||(wearLoading&&Object.values(WEAR.prov||{}).some(x=>x&&(x.connection||x.hasData))));
+ if(!days.length&&_stillLoad){el.innerHTML='<p class="note">Carico i dati dai dispositivi…</p>';setTimeout(()=>{try{renderHealth()}catch(e){}},Math.min(1500,_capLeft+60));return} /* AY r44: attesa con tetto assoluto ~5 s dal primo tentativo del ciclo (wearFirstT0, mai riavviato dai caricamenti ripetuti): scaduto il tetto, stato vuoto immediato; il ricontrollo è agganciato alla scadenza del tetto, non a un poll libero */
  if(!days.length){el.innerHTML='<p class="note">Nessun dato ancora: collega Oura Ring o l\'app Salute e i dati compaiono qui, organizzati per categoria.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="location.hash=\'#dispositivi\'">Collega Oura</button><button class="btn ghost" type="button" onclick="location.hash=\'#dispositivi\'">Collega Salute</button></div>';return}
  const last=days[days.length-1];const sel=days.find(d=>d.day===hSelDay)||last;
  const tiles=[];const T=(l,v)=>{if(v!=null&&v!=='')tiles.push(`<div class="kpi"><span>${l}</span><b>${v}</b></div>`)};

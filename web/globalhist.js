@@ -76,7 +76,9 @@
 .ghBar button{border:0;background:none;font:inherit;font-size:13px;font-weight:700;color:var(--blu,#1572e8);cursor:pointer;padding:7px 10px;border-radius:999px;min-height:38px}
 .ghBar button:disabled{color:var(--mut,#888);opacity:.55;cursor:default}
 .ghBar button:not(:disabled):active{background:var(--ice,#e8f1fe)}
-@media (min-width:901px){.ghBar{bottom:16px}}`;
+@media (min-width:901px){.ghBar{bottom:16px}}
+/* AY r44: con un overlay o una conferma aperti la toolbar si nasconde: non deve mai coprire i pulsanti della conferma (es. «Esci») */
+body.ghOv .ghBar{display:none}`;
     document.head.appendChild(st);
     bar = document.createElement('div');
     bar.className = 'ghBar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Annulla e ripeti');
@@ -88,7 +90,12 @@
     document.body.appendChild(bar);
     return bar;
   }
+  /* AY r44: nascondi la toolbar quando un overlay/conferma è nel DOM (editor .plO, conferme, overlay allenamento): la conferma resta interamente visibile e cliccabile */
+  const OV_SEL = '.plO,.pl-ov,.tr-ov,.xo,.dyO,[data-bn-overlay]';
+  function syncOv() { if (document.body) document.body.classList.toggle('ghOv', !!document.querySelector(OV_SEL)); }
+  if (typeof MutationObserver !== 'undefined') { let ovT = null; new MutationObserver(() => { clearTimeout(ovT); ovT = setTimeout(syncOv, 30); }).observe(document.documentElement, { childList: true, subtree: true }); }
   function paint() {
+    syncOv();
     const b = ensureBar(); if (!b) return;
     const u = b.querySelector('[data-gh="undo"]'), r = b.querySelector('[data-gh="redo"]');
     if (!u || !r) return;

@@ -174,7 +174,9 @@
     if (!document.body) return null;
     const st = document.createElement('style');
     st.textContent = `.bnBack{position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:1300;display:none;align-items:center;gap:4px;background:var(--bg,#fff);border:1.5px solid var(--line,#ccc);border-radius:999px;padding:8px 14px 8px 10px;font:inherit;font-size:14px;font-weight:700;color:var(--blu,#1572e8);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.16);min-height:42px}
-.bnBack.on{display:inline-flex}`;
+.bnBack.on{display:inline-flex}
+/* AY r44: con la pillola visibile il contenuto scende sotto di lei: il titolo della sezione (es. «Mappa») non viene più coperto */
+body.bnOn main{padding-top:calc(clamp(18px,3vw,40px) + 54px)}`;
     document.head.appendChild(st);
     btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'bnBack';
@@ -189,6 +191,7 @@
     const cur = stack[stack.length - 1];
     const show = !!ov || (!!prev && !(cur && ROOTS[cur.hash])); // mai pillola ai livelli radice (Dashboard/Oggi)
     b.classList.toggle('on', show);
+    document.body.classList.toggle('bnOn', show && !ov); /* AY r44: spazio al titolo solo quando la pillola è sulla pagina (con overlay aperto la pagina è coperta comunque) */
     if (!show) return;
     const dest = ov ? (stack[stack.length - 1] ? labelOf(stack[stack.length - 1].hash) : 'Indietro') : labelOf(prev.hash);
     b.innerHTML = '‹ ' + dest;
