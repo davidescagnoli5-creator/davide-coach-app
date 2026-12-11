@@ -165,10 +165,9 @@ async function wearCall(action,extra={}){const D=window.DC;if(!D||!D.sb)throw ne
 async function sbRows(q){try{const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:[],error:{message:'timeout'}}),12000))]);return r&&!r.error?(r.data||[]):[]}catch(e){return []}}
 async function loadDaily(D,from){/* wearable_daily: colonna proprietario di produzione patient_id (scritta dalla Edge Function).
    AK perf: le tre varianti partono IN PARALLELO (un solo giro di rete) e niente scansione senza filtro. */
- const cols=['patient_id','user_id','client_id'];
- const res=await Promise.allSettled(cols.map(c=>sbRows(D.sb.from('wearable_daily').select('*').eq(c,D.me.id).gte('day',from).order('day',{ascending:true}).limit(500))));
- for(const r of res){if(r.status==='fulfilled'&&r.value&&r.value.length)return r.value}
- return []}
+ /* AS: la colonna proprietario di produzione è solo patient_id. Le varianti user_id/client_id
+    generavano errori 42703 a ogni caricamento (log Postgres) e tre query invece di una. */
+ return sbRows(D.sb.from('wearable_daily').select('*').eq('patient_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500))}
 let wearLoading=false,wearLoaded=false,wearState='loading';
 /* Mai "Carico i collegamenti…" all'infinito: se lo stato non si risolve in 10 s le schede
    passano in stato "non verificato" con pulsante Ricarica (e Collega per Oura). */
