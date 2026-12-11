@@ -1,0 +1,1 @@
+{ "name": "ai-core-test", "private": true, "type": "module", "devDependencies": { "pg": "8.16.3" } }
