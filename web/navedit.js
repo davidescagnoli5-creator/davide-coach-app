@@ -257,7 +257,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
       <div class="nvSg" role="tablist">${[['side', 'Barra laterale (computer)'], ['tabs', 'Barra in basso (telefono)']].map(([k, t]) => `<button type="button" data-w="${k}" class="${k === w ? 'on' : ''}" role="tab" aria-selected="${k === w}">${t}</button>`).join('')}</div>`;
     if (w === 'tabs') h += `<label class="ck"><input type="checkbox" data-same ${E.tabs ? '' : 'checked'}> Uguale alla barra laterale</label>`;
     h += `<h4>Posizione</h4><div class="nvSg">${[['l', 'Sinistra'], ['b', 'In basso'], ['r', 'Destra']].map(([k, t]) => `<button type="button" data-pos="${k}" class="${P.pos === k && !P.hid ? 'on' : ''}">${t}</button>`).join('')}<button type="button" data-pos="h" class="${P.hid ? 'on' : ''}">Nascosta</button></div>`;
-    if (modes && isPro()) h += `<h4>Stile del menu</h4><div class="nvSg">${modes.list.map(([k, t]) => `<button type="button" data-md="${k}" class="${modes.cur === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
+    if (modes) h += `<h4>Stile del menu</h4><div class="nvSg">${modes.list.map(([k, t]) => `<button type="button" data-md="${k}" class="${modes.cur === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
     h += `<h4>Voci e blocchi</h4><p class="nt">Frecce per spostare più in alto o più in basso, occhio per mostrare o nascondere.</p><div class="nvL">`;
     R.forEach((id, i) => {
       if (!BLOCKS[id] || BLOCKS[id][1] === 'both' || BLOCKS[id][1] === w) {
