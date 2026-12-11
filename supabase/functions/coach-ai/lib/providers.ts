@@ -34,6 +34,7 @@ export function configured(env: Env): Record<string, boolean> {
     openai: !!env.OPENAI_API_KEY,
     openrouter: !!env.OPENROUTER_API_KEY,
     cloudflare: !!env.CF_ACCOUNT_ID && !!env.CF_AI_TOKEN,
+    app: !!env.APP_AI_URL && !!env.APP_AI_KEY,                 // riserva: AI dell'app su Vercel (Cloudflare Gemma), chiave condivisa delle automazioni
   };
 }
 
@@ -87,6 +88,21 @@ export async function callModel(provider: string, model: string, inp: CallInput,
     const text = typeof r.response === 'string' ? r.response : (r.choices?.[0]?.message?.content || JSON.stringify(r.response ?? ''));
     const u = r.usage || {};
     return { text, model, provider, ms: Date.now() - t0, usage: { in: u.prompt_tokens || 0, out: u.completion_tokens || 0, cacheRead: 0, cacheWrite: 0 } };
+  }
+
+  if (provider === 'app') {
+    // /api/coach accetta system fino a 8000 caratteri e user fino a 12000: ciò che eccede il system passa in testa al messaggio
+    const conv = inp.messages.map((m) => (m.role === 'assistant' ? 'Tua risposta precedente:\n' : '') + m.content).join('\n\n');
+    // il proxy taglia l'uscita a 1000 token: chiediamo un JSON compatto, altrimenti arriva troncato e viene scartato
+    const sysA = sys + (inp.json ? '\n\nLimite rigido: tutto il JSON deve stare sotto 450 parole. Frasi brevi, niente ripetizioni tra i campi.' : '');
+    const head = sysA.length > 8000 ? sysA.slice(0, sysA.length - 8000) + '\n\n' : '';
+    const sysT = sysA.length > 8000 ? sysA.slice(-8000) : sysA;
+    const user = (head + conv).slice(-12000);
+    const j = await post(f, provider, env.APP_AI_URL!, { 'x-flows-ai': env.APP_AI_KEY! }, { system: sysT, user, maxTokens: Math.min(inp.maxTokens, 1000) }, 60000);
+    const text = String(j.text || '');
+    // il proxy non restituisce i token: stima prudente da caratteri (4 caratteri ≈ 1 token)
+    return { text, model: j.model || model, provider, ms: Date.now() - t0,
+      usage: { in: Math.ceil((sysT.length + user.length) / 4), out: Math.ceil(text.length / 4), cacheRead: 0, cacheWrite: 0 } };
   }
 
   throw new ProviderError(provider, 0, 'fornitore sconosciuto', false);

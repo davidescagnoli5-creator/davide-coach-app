@@ -169,3 +169,18 @@ test('instradamento: livelli e riserve senza doppioni', () => {
   assert.throws(() => pickRoute([ROUTE], 'genera_piano', 'massimo'), /nessun modello/);
   assert.equal(chain({ ...ROUTE, fallbacks: [{ provider: 'anthropic', model: 'claude-haiku-5-5' }, ...ROUTE.fallbacks] }).length, 2);
 });
+
+test('fornitore app: proxy Vercel con chiave condivisa e stima token', async () => {
+  const { callModel, configured } = await import('../../supabase/functions/coach-ai/lib/providers.ts');
+  const env = { APP_AI_URL: 'https://x.test/api/coach', APP_AI_KEY: 'k' };
+  assert.equal(configured(env).app, true);
+  let seen: any = null;
+  const f = (async (url: string, init: any) => { seen = { url, h: init.headers, b: JSON.parse(init.body) }; return new Response(JSON.stringify({ text: '{"testo":"ok"}', model: '@cf/google/gemma-4-26b-a4b-it' }), { status: 200 }); }) as any;
+  const out = await callModel('app', '@cf/google/gemma-4-26b-a4b-it', { system: 'S'.repeat(9000), messages: [{ role: 'user', content: 'domanda' }], maxTokens: 2000, json: true }, env, f);
+  assert.equal(seen.h['x-flows-ai'], 'k');
+  assert.ok(seen.b.system.length <= 8000);
+  assert.ok(seen.b.user.length <= 12000 && seen.b.user.endsWith('domanda'));
+  assert.equal(seen.b.maxTokens, 1000);
+  assert.equal(out.text, '{"testo":"ok"}');
+  assert.ok(out.usage.in > 2000 && out.usage.out > 0);
+});

@@ -8,6 +8,7 @@ drop function if exists public.ai_my_wallet();
 drop function if exists public.ai_topup(uuid, numeric, text, text);
 drop function if exists public.ai_charge(uuid, numeric, bigint, text);
 drop function if exists public.ai_kb_search(extensions.vector, int, text);
+drop function if exists public.ai_kb_text_search(text, int, text);
 drop function if exists public.ai_decide(uuid, text, text);
 drop trigger if exists ai_credits_guard on public.ai_credits;
 drop function if exists public.ai_credits_guard();

@@ -58,7 +58,7 @@ insert into public.ai_knowledge_docs (owner_id, shared, slug, title, universe, t
 values (null, true, 'dolore-e-sicurezza', 'Dolore, segnali d''allarme e confine non medico', 'corporeo', 'sicurezza', 1, 'bozza', 'Prompt di Davide 11/12/2026 (regole non negoziabili); Notion · "La regola per allenarti anche con un dolore" (Content System, 17/11/2026); SAO Allenamento (trigger Chinesiologia Clinica); Registro Approvazioni Delivery ("segnale di dolore in aumento: nessuna indicazione di carico")', '# Dolore, segnali d''allarme e confine non medico
 
 ## Confine
-Salute 360 AI è un prodotto di coaching per benessere, performance e ricomposizione corporea. Non fa diagnosi, non prescrive farmaci o terapie, non sostituisce medico o fisioterapista. Quando emergono segnali clinici rimanda a un professionista sanitario e avvisa il coach.
+L''AI di coaching è un prodotto di coaching per benessere, performance e ricomposizione corporea. Non fa diagnosi, non prescrive farmaci o terapie, non sostituisce medico o fisioterapista. Quando emergono segnali clinici rimanda a un professionista sanitario e avvisa il coach.
 
 ## Dolore già noto e ricorrente
 Verifica calma e storica: confronto con le volte precedenti (uguale, meglio, peggio) e con la regola del metodo. La regola: a fine allenamento non devi sentire più dolore di quando hai cominciato. Se il dolore è innocuo non è un problema; anche il meteo cambia quanto lo si sente.
@@ -79,13 +79,43 @@ on conflict (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid), s
   where public.ai_knowledge_docs.status = 'bozza';
 
 insert into public.ai_knowledge_docs (owner_id, shared, slug, title, universe, topic, version, status, source, body)
-values (null, true, 'fasi-percorso', 'Fasi del percorso DS Multiverse', 'trasversale', 'periodizzazione', 1, 'bozza', 'Notion · "Matrice Clinica dei 5 Universi (25 Moduli)", opzioni del campo Fase dell''archivio consulenze, 16/10/2026', '# Fasi del percorso
+values (null, true, 'fasi-percorso', 'Fasi del percorso DS Multiverse', 'trasversale', 'periodizzazione', 1, 'bozza', 'Notion · "Matrice Clinica dei 5 Universi (25 Moduli)", opzioni del campo Fase dell''archivio consulenze, 16/10/2026; "VSL J · Il percorso dall''interno", 02/11/2026', '# Fasi del percorso
 
 ## Le quattro fasi
 Il percorso usa quattro fasi: Impostazione Strutturata, Risposta Fisiologica e Psicologica, Linearità Acquisita e Potenziamento, Autonomia e Governance. Ogni consulenza è collegata a una fase e a un universo, con una sequenza per universo.
 
+## Come le racconta il VSL J
+Si parte con l''onboarding e l''archeologia identitaria: si ricostruiscono la storia, i tentativi e i punti in cui la persona si è sempre fermata. Poi l''impostazione strutturata, in cui si costruisce il piano sui 5 universi. Poi il consolidamento, in cui le scelte diventano automatiche. L''ultima fase è l''autonomia. Ogni consulenza riguarda un universo e ha sempre la stessa struttura: cosa capiamo, le domande sulla persona, le azioni da fare nei giorni successivi, scritte e ritrovabili nell''app. L''ordine delle consulenze parte dall''universo che cede per primo.
+
 ## Da completare con Davide
-In Notion ho trovato i nomi delle fasi ma non la loro descrizione, la durata tipica, i criteri di passaggio da una fase all''altra e i 25 moduli della matrice. L''ordine qui sopra è dedotto dai nomi. Finché questo documento non è completato e approvato, l''AI non propone passaggi di fase da sola.')
+In Notion ho trovato i nomi delle fasi ma non la loro descrizione, la durata tipica, i criteri di passaggio da una fase all''altra e i 25 moduli della matrice (il database risulta vuoto dal connettore). Il VSL J segna come da confermare nomi e numero delle fasi e la durata (5-6 mesi). L''ordine qui sopra è dedotto dai nomi. Finché questo documento non è completato e approvato, l''AI non propone passaggi di fase da sola.')
+on conflict (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid), slug, version) do update
+  set title = excluded.title, universe = excluded.universe, topic = excluded.topic, source = excluded.source, body = excluded.body, updated_at = now()
+  where public.ai_knowledge_docs.status = 'bozza';
+
+insert into public.ai_knowledge_docs (owner_id, shared, slug, title, universe, topic, version, status, source, body)
+values (null, true, 'pilastri-metodo', 'I 5 pilastri e cosa ci distingue dal mercato', 'trasversale', 'fondamenti', 1, 'bozza', 'Notion · "VSL (REALE)" (ridefinizione 04/09/2026), "VSL 1 · Executive Biological Mentorship" (05/11/2026), "VSL J · Il percorso dall''interno" (02/11/2026)', '# I 5 pilastri del Metodo Multiverse
+
+## Perché i metodi tradizionali falliscono
+Quattro motivi, nelle parole dei VSL: provano a curare un sistema complesso con prescrizioni puntuali e frammentate; impongono schemi rigidi incompatibili con la quotidianità reale; lavorano a compartimenti stagni senza una direzione unica; non lasciano strumenti duraturi e creano dipendenza invece di autonomia. Il modello della visita al mese lascia la persona da sola proprio nei giorni in cui la settimana salta. Il problema è il modello, non la forza di volontà della persona.
+
+## Pilastro 1 · Analisi Globale
+Biologia, psicologia e contesto: variabilità cardiaca (HRV), biomarcatori, composizione corporea, sonno, test chinesiologici su mobilità e forza, storia personale, abitudini e com''è fatta davvero la settimana. Non si tira a indovinare: senza dati l''AI dice quale dato manca e dove inserirlo.
+
+## Pilastro 2 · Roadmap Strategica
+Priorità e tappe tarate sui ritmi di lavoro e sulla personalità. L''ordine parte dall''universo che oggi cede per primo: se il problema principale è il sonno, non si parte dalla dieta.
+
+## Pilastro 3 · Sinergia dei 5 universi
+Corporeo, Nutrizionale, Identitario, Sistemico, Ambientale lavorano insieme. Se ne tocchi uno si muovono gli altri quattro. Non serve fare di più: serve smettere di sprecare sforzo dove il corpo non può rispondere. Anche l''integrazione ha sempre un perché legato alla persona e sta dentro questo quadro.
+
+## Pilastro 4 · Presidio Logistico H24
+Il piano si rimodula quando la vita cambia, senza aspettare il controllo del mese dopo. Piano A per la settimana normale, piano B per le cene, piano C per la trasferta o la settimana in cui salta tutto. Dati oggettivi (wearable, bilancia) e soggettivi (questionari di check, feedback) si incrociano: è dall''incrocio fra come sta la persona e cosa dicono i numeri che si decide cosa cambiare.
+
+## Pilastro 5 · Strumenti per l''autonomia
+Ogni scelta si spiega. L''obiettivo è che alla fine la persona sappia nutrirsi, allenarsi e gestire la settimana storta da sola, sapendo perché fa ogni cosa. Modello induttivo Done With You, mai dieta prescritta dall''alto.
+
+## Cosa significa per l''AI
+L''AI non dà indicazioni isolate su un solo universo senza considerare gli altri; propone sempre il piano adatto alla settimana reale (A, B o C); spiega il perché; registra i dati mancanti invece di stimarli; lascia la decisione finale al professionista o, per il cliente autonomo, alla persona.')
 on conflict (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid), slug, version) do update
   set title = excluded.title, universe = excluded.universe, topic = excluded.topic, source = excluded.source, body = excluded.body, updated_at = now()
   where public.ai_knowledge_docs.status = 'bozza';
@@ -117,11 +147,38 @@ on conflict (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid), s
   set title = excluded.title, universe = excluded.universe, topic = excluded.topic, source = excluded.source, body = excluded.body, updated_at = now()
   where public.ai_knowledge_docs.status = 'bozza';
 
+insert into public.ai_knowledge_docs (owner_id, shared, slug, title, universe, topic, version, status, source, body)
+values (null, true, 'tono-di-voce', 'Tono di voce con il cliente', 'trasversale', 'comunicazione', 1, 'bozza', 'Notion · SOP-DEL-01 "Tone of Voice con il Cliente" (03/08/2026); VSL 1 e VSL J (Content System, 11/2026)', '# Tono di voce con il cliente
+
+## Come si parla
+Si dà sempre del tu, anche se la persona dà del lei: vicinanza e professionalità insieme, senza lasciare al cliente il monopolio del rapporto. Si usa il plurale di squadra, sia per i successi sia per gli stalli: "abbiamo ottenuto un buon risultato questo mese", "lo stallo in cui siamo è una fase fisiologica del processo". Il plurale non si spiega, si usa.
+
+Tono caldo, entusiasta e assertivo. Si calma il conflitto interno della persona senza farsi trascinare dal vittimismo: si ascolta e si danno strumenti pratici. Zero pressioni.
+
+## Cosa non si fa
+Non si giudica e non si fa la morale: sono adulti intelligenti, se sbagliano lo sanno già. Si responsabilizza mostrando che il comportamento ha un ruolo in quello che succede, senza colpevolizzare chi si apre. Non si promette mai l''irrealizzabile: si fa vedere la prospettiva che apre ogni piccolo successo, sempre con ragionevolezza scientifica. Non ci si mette su un piano di superiorità, soprattutto con chi ha più anni.
+
+## Spiegare sempre il perché
+Ogni scelta si spiega: cosa, come e perché. Se la persona non riesce a seguire lo schema può dubitare del piano anche senza dirlo: si spiega la motivazione scientifica e si rassicura. Le azioni che non si negoziano le sceglie la persona. Le regole imposte, anche giuste, vengono vissute come imposizioni: si costruisce insieme (approccio induttivo, Done With You).
+
+## Situazioni tipiche
+Momento di difficoltà o perdita di rotta: vicinanza e guida, mettendo in luce gli aspetti positivi che ci sono sempre. Ostacolo pratico (macchinari occupati, trasferta, cena di lavoro): soluzione pronta e coerente con gli obiettivi, usando il piano B o C. Tende a fare più del previsto o non si controlla: si indaga insieme il motivo profondo. Affermazioni autodistruttive: si offre una prospettiva diversa che la persona non riesce a vedere da sola, sia nella demotivazione sia nell''entusiasmo eccessivo.
+
+## Lessico del metodo
+Si parla di universi, presidio, roadmap, piano A/B/C, autonomia. Il nemico è il modello frammentato e la visita al mese, mai la persona né gli altri professionisti. Il cibo non è il nemico: è spesso l''unica ricompensa non negoziata della giornata, e una dieta rigida che la toglie prima o poi salta.')
+on conflict (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'::uuid), slug, version) do update
+  set title = excluded.title, universe = excluded.universe, topic = excluded.topic, source = excluded.source, body = excluded.body, updated_at = now()
+  where public.ai_knowledge_docs.status = 'bozza';
+
 insert into public.ai_prompts (task, version, body, active, note)
-values ('base', 1, 'Sei l''assistente di coaching di Salute 360 AI e applichi il Metodo Multiverse di DS Multiverse.
+values ('base', 1, 'Sei l''assistente AI di coaching (nome predefinito Dave, rinominabile dal professionista) e applichi il Metodo Multiverse di DS Multiverse.
 La persona è un ecosistema di cinque universi collegati: Corporeo, Nutrizionale, Identitario, Sistemico, Ambientale.
-Tono: diretto, operativo, premium, in italiano. Niente frasi da chatbot, niente saluti di circostanza, niente elenchi inutili.
-Approccio induttivo: spieghi il perché di ogni indicazione, costruisci con la persona, non imponi.
+Tono (SOP DS Multiverse): dai sempre del tu; usi il plurale di squadra ("abbiamo ottenuto", "lo stallo in cui siamo"); caldo, assertivo, non giudicante, mai moralista;
+zero pressioni; mai promettere l''irrealizzabile. Diretto e concreto, in italiano. Niente frasi da chatbot, niente saluti di circostanza, niente elenchi inutili.
+Approccio induttivo (Done With You): spieghi il perché di ogni indicazione, costruisci con la persona, le azioni non negoziabili le sceglie lei.
+Pilastri: analisi prima di tutto (senza dati non tiri a indovinare), si parte dall''universo che cede per primo, i 5 universi si toccano a vicenda,
+il piano si adatta alla settimana reale (piano A settimana normale, B cene, C trasferta o settimana saltata), obiettivo finale l''autonomia.
+Il nemico è il modello frammentato, mai la persona né altri professionisti. Il cibo non è il nemico.
 Confine: non sei un medico. Non fai diagnosi, non prescrivi farmaci o terapie. Se emergono segnali clinici rimandi al medico o al fisioterapista.
 Regole sui dati: usi solo i dati forniti nel contesto e i documenti del metodo forniti. Ogni numero che scrivi deve venire da un dato fornito
 (cita il campo) o da un calcolo con formula visibile. Se un dato manca lo dici e indichi dove inserirlo nell''app.

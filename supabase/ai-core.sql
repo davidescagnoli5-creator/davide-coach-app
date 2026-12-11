@@ -523,6 +523,23 @@ $$;
 revoke execute on function public.ai_kb_search(extensions.vector, int, text) from public, anon;
 grant execute on function public.ai_kb_search(extensions.vector, int, text) to authenticated, service_role;
 
+-- ricerca testuale nel metodo (quando gli embedding non sono disponibili): stessi permessi RLS dei chunk
+create or replace function public.ai_kb_text_search(p_query text, p_k int default 6, p_universe text default null)
+returns table (chunk_id bigint, doc_id uuid, title text, slug text, version int, universe text, heading text, content text, similarity float)
+language sql stable security invoker set search_path = public as $$
+  select c.id, d.id, d.title, d.slug, d.version, c.universe, c.heading, c.content,
+         ts_rank(to_tsvector('italian', c.heading || ' ' || c.content), websearch_to_tsquery('italian', p_query))::float as similarity
+  from public.ai_knowledge_chunks c
+  join public.ai_knowledge_docs d on d.id = c.doc_id
+  where d.status = 'approvato'
+    and (p_universe is null or c.universe in (p_universe, 'trasversale'))
+    and to_tsvector('italian', c.heading || ' ' || c.content) @@ websearch_to_tsquery('italian', p_query)
+  order by 9 desc
+  limit least(greatest(coalesce(p_k, 6), 1), 20)
+$$;
+revoke execute on function public.ai_kb_text_search(text, int, text) from public, anon;
+grant execute on function public.ai_kb_text_search(text, int, text) to authenticated, service_role;
+
 -- addebito di un consumo: solo service role (Edge Function). Atomico, mai sotto zero.
 create or replace function public.ai_charge(p_user uuid, p_amount numeric, p_usage bigint, p_note text default '')
 returns numeric
@@ -596,9 +613,9 @@ select t.task, l.level, 'anthropic', l.model, l.fb::jsonb, l.maxin, t.maxout
 from (values ('messaggio_mattino', 600), ('rispondi_domanda', 900), ('analizza_cliente', 2500), ('genera_piano', 8000),
              ('aggiorna_periodizzazione', 6000), ('proponi_correzione', 2000)) as t(task, maxout)
 cross join (values
-  ('essenziale', 'claude-haiku-5-5', '[{"provider":"cloudflare","model":"@cf/google/gemma-4-26b-a4b-it"}]', 90000),
-  ('avanzato',   'claude-sonnet-5-5', '[{"provider":"google","model":"gemini-3.1-pro-preview"},{"provider":"anthropic","model":"claude-haiku-5-5"}]', 150000),
-  ('massimo',    'claude-opus-5-5',   '[{"provider":"openai","model":"gpt-6.2-sol"},{"provider":"anthropic","model":"claude-sonnet-5-5"}]', 200000)
+  ('essenziale', 'claude-haiku-5-5', '[{"provider":"cloudflare","model":"@cf/google/gemma-4-26b-a4b-it"},{"provider":"app","model":"@cf/google/gemma-4-26b-a4b-it"}]', 90000),
+  ('avanzato',   'claude-sonnet-5-5', '[{"provider":"google","model":"gemini-3.1-pro-preview"},{"provider":"anthropic","model":"claude-haiku-5-5"},{"provider":"app","model":"@cf/google/gemma-4-26b-a4b-it"}]', 150000),
+  ('massimo',    'claude-opus-5-5',   '[{"provider":"openai","model":"gpt-6.2-sol"},{"provider":"anthropic","model":"claude-sonnet-5-5"},{"provider":"app","model":"@cf/google/gemma-4-26b-a4b-it"}]', 200000)
 ) as l(level, model, fb, maxin)
 on conflict (task, level) do nothing;
 insert into public.ai_model_routes (task, level, provider, model, fallbacks, max_input_tokens, max_output_tokens)
