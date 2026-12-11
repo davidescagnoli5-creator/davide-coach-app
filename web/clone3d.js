@@ -32,7 +32,7 @@
   }
   function gateMsg(code) {
     if (code === 'not_included') return 'Il Clone 3D video è incluso nei piani con AI. Attiva l’add-on AI o passa a un piano che lo include: lo trovi in Abbonamento.';
-    if (code === 'no_key') return 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure chiedi al tuo coach di attivare la chiave Gemini dell’app.';
+    if (code === 'no_key') return 'Per generare il Clone 3D serve una chiave Gemini (gratuita): 1) apri Google AI Studio e accedi con il tuo account Google; 2) crea una chiave API (pulsante «Crea chiave API»); 3) torna qui, apri «La tua AI» (Account → La tua AI), scegli Gemini e incolla la chiave, poi tocca «Prova connessione». La chiave resta cifrata e non va mai incollata in chat.';
     return '';
   }
 
@@ -40,9 +40,14 @@
   var S = { photoB64: '', mime: 'image/jpeg', prompt: '', jobId: '', polling: null, anthro: null, videoUrl: '' };
   try { S.jobId = localStorage.getItem('clone3dJob') || ''; } catch (e) {}
 
+  function isPro() { var d = dc(); return !!((d.prof || {}).role === 'pro'); }
   function host() {
     var h = document.getElementById('clone3dHost');
-    if (h) return h;
+    if (h && h.isConnected) return h;
+    if (isPro()) { // professionista: sezione nel Profilo pro (solo per te), mai nella Dashboard clienti
+      var slot = document.getElementById('pfClone'); if (!slot) return null;
+      h = document.createElement('div'); h.id = 'clone3dHost'; slot.appendChild(h); return h;
+    }
     var v = document.getElementById('v-oggi') || document.getElementById('v-dashboard');
     if (!v) return null;
     h = document.createElement('div');
@@ -98,7 +103,7 @@
     var h = host(); if (!h) return;
     h.innerHTML =
       '<h3 style="margin-top:0">🧍 Clone 3D video</h3>' +
-      '<p class="note" style="margin:4px 0 8px">Da una tua foto, Gemini crea un video a figura intera con rotazione completa: lo ruoti trascinando, come un modello 3D. Le proporzioni seguono le misure che hai in app.</p>' +
+      '<p class="note" style="margin:4px 0 8px">Da una tua foto, Gemini crea un video a figura intera con rotazione completa: lo ruoti trascinando, come un modello 3D. Le proporzioni seguono le misure che hai in app.' + (isPro() ? ' Sezione personale: usa le tue misure e il tuo piano professionista.' : '') + '</p>' +
       '<div id="c3anthro">' + anthroHtml() + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">' +
       '<label class="btn" style="cursor:pointer;margin:0">📷 ' + (S.photoB64 ? 'Cambia foto' : 'Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
@@ -225,7 +230,7 @@
     resume();
   }
   addEventListener('dc-auth', function () { setTimeout(init, 300); });
-  addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === '') setTimeout(init, 200); });
+  addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === 'profilo' || k === '') setTimeout(init, 250); });
   document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); });
 
   window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg } };
