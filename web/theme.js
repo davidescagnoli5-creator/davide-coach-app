@@ -1,6 +1,6 @@
 /* Aspetto: tema chiaro/scuro e colori personali (anche generati dall'AI). Caricato nell'<head> per evitare lampi di colore. */
 (function () {
-  const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff', txGreet: '', txHero: '', txHead: '', txBody: '', txMut: '', txAcc: '', txOnacc: '', txErr: '', txOk: '', txWarn: '', el: {} }; // tx*: colori dei testi scelti dal coach (vuoto = colore originale); el: colori per singolo elemento (tasto destro / pressione lunga)
+  const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff', txGreet: '', txHero: '', txHead: '', txBody: '', txMut: '', txAcc: '', txOnacc: '', txErr: '', txOk: '', txWarn: '', txW: {}, el: {} }; // tx*: colori dei testi scelti dal coach (vuoto = colore originale); el: colori per singolo elemento (tasto destro / pressione lunga)
   const PRESETS = [['Blu cristallo', DEF], ['Smeraldo', { blu: '#0f9d6e', blk: '#0c1512', ice: '#e3f6ee', bg: '#ffffff' }], ['Viola', { blu: '#7b4dff', blk: '#120d1f', ice: '#efe9ff', bg: '#ffffff' }],
     ['Corallo', { blu: '#e8553f', blk: '#1a0f0d', ice: '#fdece8', bg: '#ffffff' }], ['Oro', { blu: '#c28a12', blk: '#14110a', ice: '#fbf3df', bg: '#fffdf8' }], ['Grafite', { blu: '#3d4a5c', blk: '#0e1014', ice: '#eceff3', bg: '#ffffff' }]];
   const hex = v => /^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toLowerCase() : null;
@@ -36,7 +36,15 @@
     else if (L < 0.3 && H > 185 && H < 245) out = toHex(hk + (H - 218), sk, L); // grigi-blu scuri → accento scuro
     return memo[key] = out;
   }
-  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T, els: () => (T && T.el) || {}, setEl: (k, v) => { T.el = T.el || {}; if (v && (v.fg || v.bg)) T.el[k] = v; else delete T.el[k]; save(T, true); } };
+  window.TH = { rc, recolor: str => CUR.same ? str : String(str).replace(/#[0-9a-f]{6}\b/gi, rc), key: () => CUR.B + CUR.K, get: () => T, els: () => (T && T.el) || {}, setEl: (k, v) => { T.el = T.el || {}; if (v && (v.fg || v.bg || v.w)) T.el[k] = v; else delete T.el[k]; save(T, true); } };
+
+  // spessori dei testi (r19): stessa granularita' dei colori tx* — categoria generale qui, singolo elemento in elcolor (v.w)
+  const TXW_OK = [400, 500, 600, 700, 800];
+  const TXW_SEL = { txBody: 'body', txHead: ':where(h1,h2,h3,h4,h5,h6)', txGreet: '#oH,.dc-greet', txHero: '#v-oggi .sub,.dc-greet-sub,#hmBox h2', txMut: ':where(.note,.sub,small)', txAcc: '.lnk,.btn.ghost', txOnacc: '.btn:not(.ghost),nav.side a,#toast', txErr: ':where(.err,.error,.thM.err)', txOk: ':where(.ok,.success)', txWarn: ':where(.warn,.warning)' };
+  function txWeightCss(txW) {
+    if (!txW || typeof txW !== 'object') return '';
+    return Object.keys(TXW_SEL).filter(k => TXW_OK.includes(+txW[k])).map(k => `${TXW_SEL[k]}{font-weight:${+txW[k]}}`).join('');
+  }
   const tag = document.createElement('style'); tag.id = 'dcThemeVars'; document.head.appendChild(tag);
   function apply(t) {
     const B = hex(t.blu) || DEF.blu, K = hex(t.blk) || DEF.blk, I = hex(t.ice) || DEF.ice, W = hex(t.bg) || DEF.bg;
@@ -61,7 +69,7 @@
       if (tx('txWarn')) v.push(`--tx-warn:${tx('txWarn')}`);
       txCss = `:root{${v.join(';')}}` + (tx('txAcc') ? `.lnk,.btn.ghost{color:${tx('txAcc')}}` : '');
     }
-    tag.textContent = (same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
+    tag.textContent = txWeightCss(t.txW) + (same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
 --ink:light-dark(color-mix(in srgb,${K} 92%,black),#eef3fa);--line:light-dark(color-mix(in srgb,${B} 18%,${W}),color-mix(in srgb,${B} 24%,${D}));
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
 --blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`) + txCss;
@@ -115,8 +123,8 @@
         <h3>Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <h3>Colori</h3><div class="thS">${PRESETS.map(([n, p], i) => `<button type="button" data-p="${i}" class="${p.blu === cur.blu && p.blk === cur.blk && p.ice === cur.ice && p.bg === cur.bg ? 'on' : ''}"><i style="background:${p.blu}"></i>${n}</button>`).join('')}</div>
         <div class="thC" style="margin-top:10px">${C.map(([k, n, d]) => `<label><input type="color" data-c="${k}" value="${esc(cur[k])}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>
-        <h3>Colori dei testi</h3><p class="note" style="margin:0 0 8px">Ogni testo può avere il suo colore. Se lasci «Automatico» resta il colore originale.</p>
-        <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
+        <h3>Colori e spessore dei testi</h3><p class="note" style="margin:0 0 8px">Ogni testo può avere il suo colore e il suo spessore. Se lasci «Automatico» resta l'originale. Per un singolo testo specifico: tasto destro o pressione lunga sul testo.</p>
+        <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thRow" style="margin-top:6px"><span style="font-size:12px;color:var(--mut)">Spessore</span><select data-txwgt="${k}" aria-label="Spessore ${n}">${[['', 'Automatico'], [400, '400 Normale'], [500, '500 Medio'], [600, '600 Semibold'], [700, '700 Bold'], [800, '800 Extra Bold']].map(([v, l]) => `<option value="${v}" ${String((cur.txW || {})[k] || '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select><span data-txpv="${k}" style="font-size:14px;font-weight:${(cur.txW || {})[k] || 400}">Testo di prova</span></div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
         <div id="thImgSlot"></div>
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Piani alimentari</h3><p class="note" style="margin:0 0 8px">Le equivalenze tra alimenti alternativi si calcolano per questo criterio: è il punto di partenza di ogni tuo piano. Nel piano, sul gruppo di un alimento e sulla singola variante puoi sempre scegliere diversamente.</p><label style="display:block;font-size:14px">Equivalenze calcolate per<select id="thAltRef" style="margin-top:4px">${[['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi']].map(([k, n]) => `<option value="${k}" ${altRefCur() === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="thM" id="thAltMsg"></div>` : ''}
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» che compare all'apertura dell'assistente. Se lo spegni, non appare più per te; gli altri professionisti non sono influenzati.</p><div class="thM" id="thCgMsg"></div>
@@ -154,6 +162,7 @@
     const live = () => apply(cur);
     box.addEventListener('input', e => {
       const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); refreshWarn(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); return; }
+      const wgk = e.target.dataset.txwgt; if (wgk) { cur.txW = cur.txW || {}; if (e.target.value) cur.txW[wgk] = +e.target.value; else delete cur.txW[wgk]; live(); const pv = box.querySelector(`[data-txpv="${wgk}"]`); if (pv) pv.style.fontWeight = e.target.value || 400; return; }
       const txk = e.target.dataset.tx; if (txk) { cur[txk] = e.target.value; live(); refreshWarn(); const h = box.querySelector(`[data-txh="${txk}"]`); if (h) h.value = e.target.value; return; }
       const hx = e.target.dataset.txh; if (hx) { const v = e.target.value.trim(); const norm = v && v[0] !== '#' ? '#' + v : v; if (hex(norm)) { cur[hx] = hex(norm); live(); refreshWarn(); const c = box.querySelector(`[data-tx="${hx}"]`); if (c) c.value = hex(norm); } }
     });

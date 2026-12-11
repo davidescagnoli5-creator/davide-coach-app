@@ -5,16 +5,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Davide Coach</title>
 <style>
-/* Spazio per la barra di sistema in basso (indietro, home, recenti o gesti). --sab vale il margine sicuro del dispositivo;
-   nell'app Android fino alla build 13 la pagina finisce sotto quella barra: lo script qui sotto ne stima l'altezza e alza
-   finestre, fogli e barre fisse (classe sab su html). Dalla build 14 la parte nativa lascia la pagina sopra la barra. */
-:root{--sab:env(safe-area-inset-bottom,0px)}
+/* Spazio per la barra di sistema in basso (indietro, home, recenti o gesti). --sab vale SOLO il margine sicuro reale:
+   e' diverso da zero soltanto quando la pagina arriva davvero sotto la barra di sistema (app Android fino alla build 13,
+   iPhone con indicatore home). Se la pagina e' gia' sopra la barra di sistema (build 14+, browser, PWA) --sab resta 0 e
+   la barra dell'app sta a filo del bordo inferiore, senza blocco vuoto sotto le etichette. --tabh = altezza reale della
+   barra in basso (contenuto + --sab una volta sola): main e toast la usano per non finire sotto la barra. */
+:root{--sab:env(safe-area-inset-bottom,0px);--tabh:calc(60px + var(--sab))}
 html.sab :is(.accS,.nvMs,.nvE,.arO,.bzSh,.cvO,.pl-ov,.cpSh,.cpZoom,.dyO,.xo,.fbO,.flEd,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.shrO,.thO,.tr-ov,.nvBk,.qx-vw){bottom:var(--sab)!important}
 html.sab :is(.accS,.nvMs,.nvE,.bzSh,.cvO,.pl-ov,.cpSh,.dyO,.xo,.fbO,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.thO,.tr-ov)>*{max-height:100%!important}
 </style>
 <script>(function(){var n=window.__NATIVE_APP;if(!n||n.os!=='android'||n.safe)return;var d=document.documentElement;
-function f(){var l=innerWidth>innerHeight,v=Math.round(screen.height-innerHeight-28);if(!(v>=16&&v<=72))v=l?0:48;d.style.setProperty('--sab',v+'px');d.classList.toggle('sab',v>0)}
-f();addEventListener('orientationchange',function(){setTimeout(f,500)})})();</script>
+function envSab(){try{var p=document.createElement('div');p.style.cssText='position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden';d.appendChild(p);var v=parseFloat(getComputedStyle(p).paddingBottom)||0;p.remove();return Math.round(v)}catch(e){return 0}}
+function f(){var e=envSab(),v=e;if(!v){var diff=Math.round(screen.height-innerHeight);var under=diff<=40;v=under?(innerWidth>innerHeight?0:48):0}
+d.style.setProperty('--sab',v+'px');d.classList.toggle('sab',v>0)}
+f();addEventListener('orientationchange',function(){setTimeout(f,500)});var rt;addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(f,200)})})();</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#1572e8">
 <meta name="dc-build" content="20261211r18">
@@ -56,7 +60,7 @@ nav.side a.on{background:var(--blu);color:var(--tx-onacc,#fff)}
 nav.side a:hover:not(.on){background:color-mix(in srgb,var(--blk) 86%,white)}
 .side .sep{margin:14px 12px 6px;font-size:13px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 48%,white))}
 .side .who{margin-top:auto;padding:12px;border-top:1px solid color-mix(in srgb,var(--blk) 80%,white);font-size:14px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 38%,white))}
-main{padding:clamp(18px,3vw,40px);padding-bottom:calc(110px + var(--sab));max-width:1240px;width:100%}
+main{padding:clamp(18px,3vw,40px);padding-bottom:calc(var(--tabh) + 14px);max-width:1240px;width:100%}
 h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px;text-wrap:balance;letter-spacing:-.02em}
 h2{font-size:20px;margin:0 0 12px}
 /* colori dei testi modificabili da Aspetto: senza scelte valgono i colori originali */
@@ -90,7 +94,7 @@ h2{font-size:20px;margin:0 0 12px}
 .stn{font-size:13px;color:var(--tx-onacc,color-mix(in srgb,var(--cry) 45%,white));margin:0}
 .gbox{position:absolute;inset:0;background:color-mix(in srgb,var(--blu) 8%,var(--blk));touch-action:pan-y;cursor:grab;user-select:none}.gbox img{width:100%;height:100%;object-fit:contain;pointer-events:none}
 #vm button{white-space:nowrap;padding:8px 11px}
-#toast{position:fixed;left:50%;bottom:calc(84px + var(--sab));transform:translateX(-50%);background:var(--blk);color:var(--tx-onacc,#fff);padding:12px 16px;border-radius:12px;z-index:50;max-width:min(92vw,520px);font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+#toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 10px);transform:translateX(-50%);background:var(--blk);color:var(--tx-onacc,#fff);padding:12px 16px;border-radius:12px;z-index:50;max-width:min(92vw,520px);font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.3)}
 .dev .act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}.dev .act .btn{text-decoration:none;display:inline-flex;align-items:center}
 table.dt{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}table.dt th,table.dt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}table.dt .n{text-align:right;font-variant-numeric:tabular-nums}table.dt th{color:var(--mut);font-weight:600;font-size:13px}
 .lnk{background:none;border:0;color:var(--blu);text-decoration:underline;padding:0;font:inherit;cursor:pointer}
@@ -170,14 +174,15 @@ table.cl td.n{text-align:right;white-space:nowrap}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 @media(prefers-reduced-motion:reduce){.view.on{animation:none}}
 @media(max-width:900px){.app{grid-template-columns:1fr}nav.side{display:none}
- .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px calc(6px + var(--sab));z-index:9;overflow-x:auto}
- .tabs a{flex:1 0 64px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white));text-decoration:none;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:10px;min-height:48px}
+ .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px calc(4px + var(--sab));z-index:9;overflow-x:auto}
+ .tabs a{flex:1 0 64px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white));text-decoration:none;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px 4px;border-radius:10px;min-height:48px}
  .tabs a svg{width:21px;height:21px}.tabs a.on{color:var(--tx-onacc,#fff);background:var(--blu)}
  /* etichette lunghe (Comunicazione, Programmi) su telefono: più piccole e tagliate dentro la propria casella, mai sopra la vicina */
  .tabs a{overflow:hidden;white-space:nowrap}
  main h1{padding-right:50px}
  .tabs a{position:relative}.tabs a .ch-badge{position:absolute;top:2px;right:8px;font-size:10px;padding:0 5px;line-height:16px;margin:0}
  main .demo{max-width:calc(100% - 52px)}
+ body.nv-h main{padding-bottom:24px}
  .s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
 @media(max-width:600px){.hero{grid-template-columns:1fr}.mac{grid-template-columns:repeat(2,minmax(0,1fr))}.m{max-width:90%}
  table.cl .hide{display:none}
