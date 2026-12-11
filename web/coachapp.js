@@ -106,8 +106,18 @@
     }
     if (!D) {
       box.innerHTML = '<p class="note">Carico…</p>';
-      try { await withTimeout(load(true), 12000); }
-      catch (e) { // sblocco UI dopo 12 s: errore chiaro + riprova, mai «Carico…» infinito
+      // AT: al primo carico post-login le query fredde (auth appena rinfrescata, istanza lenta)
+      // superano spesso i 12 s e l'errore compariva a ogni login, benché Riprova risolvesse in
+      // pochi secondi. Ora: un secondo tentativo silenzioso con tetto più largo (30 s) prima di
+      // mostrare l'errore. Il comportamento di Riprova resta identico.
+      let loaded = false;
+      for (const cap of [12000, 30000]) {
+        // load() riusa la promessa in corso: il secondo giro attende lo stesso caricamento
+        // (che di solito completa pochi secondi dopo il primo tetto), senza duplicare query.
+        try { await withTimeout(load(true), cap); loaded = true; break; }
+        catch (e) { if (D) { loaded = true; break; } }
+      }
+      if (!loaded) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
         if (!D) { box.innerHTML = '<h1>Clienti</h1><p class="note">Caricamento non riuscito: la rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-ca-retry="1">Riprova</button>';
           const rb = box.querySelector('[data-ca-retry]'); if (rb) rb.onclick = () => { loading = null; prime(box, again, fresh).then(() => again && again()); }; }
         return;
