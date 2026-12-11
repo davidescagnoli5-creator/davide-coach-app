@@ -517,7 +517,7 @@ async function cloneStatus(uid: string, sec: any, jobId: string) {
 async function cloneStart(uid: string, sec: any, b: any) {
   if (!clonePlanOk(sec)) return J({ ok: false, code: 'not_included', error: 'Il Clone 3D video è incluso nei piani con AI: attiva l\u2019add-on AI o passa a un piano che lo include (sezione Abbonamento).' });
   const { key, source } = cloneKey(sec);
-  if (!key) return J({ ok: false, code: 'no_key', error: 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure chiedi al tuo coach di attivare la chiave Gemini dell\u2019app.' });
+  if (!key) return J({ ok: false, code: 'no_key', error: 'Per generare il Clone 3D serve una chiave Gemini (gratuita): 1) apri Google AI Studio e accedi con il tuo account Google; 2) crea una chiave API; 3) in app apri «La tua AI», scegli Gemini, incolla la chiave e tocca «Prova connessione». La chiave resta cifrata e non va mai incollata in chat.' });
   const image = String(b.image || ''); const mime = String(b.mime || 'image/jpeg');
   if (!image || image.length > 9000000 || !/^image\/(jpeg|png|webp)$/.test(mime)) return J({ ok: false, code: 'invalid', error: 'Carica una foto valida (JPG o PNG, meglio a figura intera).' }, 400);
   const an = cloneAnthro(b.anthro);
