@@ -83,7 +83,6 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     notifiche: ['Notifiche', SVG(`<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9" ${ST}/><path d="M10.3 21a1.94 1.94 0 003.4 0" ${ST}/>`)],
     segnali: ['Segnali', SVG(`<path d="M12 3l9 16H3z" ${ST}/><path d="M12 10v4M12 17h.01" ${ST}/>`)],
     agenda: ['Agenda', SVG(`<rect x="3" y="5" width="18" height="16" rx="2" ${ST}/><path d="M3 10h18M8 3v4M16 3v4" ${ST}/>`)],
-    esecuzioni: ['Esecuzioni', SVG(`<path d="M4 12h3l2-5 4 10 2-5h5" ${ST}/>`)],
     modelli: ['Modelli', SVG(`<rect x="4" y="3" width="16" height="18" rx="2" ${ST}/><path d="M8 8h8M8 12h8M8 16h5" ${ST}/>`)],
     automazioni: ['Automazioni', SVG(`<circle cx="6" cy="6" r="2.5" ${ST}/><circle cx="18" cy="18" r="2.5" ${ST}/><path d="M8.5 6H14a4 4 0 014 4v5.5M6 8.5V14a4 4 0 004 4h5.5" ${ST}/>`)]
   };
@@ -109,7 +108,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const GROUPS = [
     ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda']],
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
-    ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
+    ['Programmi', ['allenamento', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
     ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee']]
   ];
@@ -843,7 +842,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (!isPro()) { box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
     if (!D && !box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>';
     if (k === 'notifiche') { if (window.NOTIF) prime(box, () => NOTIF.draw(box)).then(() => NOTIF.draw(box)); return; }
-    ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);
+    ({ segnali: drawSegnali, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);
   }
   /* Dopo un tocco: la schermata si ridisegna subito con i dati già in memoria (con la modifica applicata),
      il salvataggio e il ricaricamento vanno in sottofondo. */
@@ -852,7 +851,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const y = window.scrollY || 0; // il ridisegno async non deve far perdere la posizione nella lista
     let p;
     try {
-      if (KEYS.includes(k)) { const box = $('cp-' + k); if (box) p = ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni, agenda: drawAgenda })[k](box); }
+      if (KEYS.includes(k)) { const box = $('cp-' + k); if (box) p = ({ segnali: drawSegnali, modelli: drawModelli, automazioni: drawAutomazioni, agenda: drawAgenda })[k](box); }
       else if (k === 'clienti' && lastTab && document.body.contains(lastTab[2])) p = clientTab(...lastTab);
       else if (k === 'dashboard') p = dash($('cpDashX'));
     } catch (e) {}

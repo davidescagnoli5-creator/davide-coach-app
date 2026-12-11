@@ -193,6 +193,7 @@ function trBadge() {
 
 function draw() {
   if (prof.role !== 'pro') return drawClient();
+  try { const t = sessionStorage.getItem('trTab'); if (t) { sessionStorage.removeItem('trTab'); tab = t; } } catch (e) {} // D5: alias #esecuzioni → Completati
   const n = unseen(); trBadge();
   box.innerHTML = `<h1>Allenamento</h1><p class="sub">Area coach: esercizi, schede dei clienti, allenamenti completati.</p>
   <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['prog', 'Progressioni'], ['cyc', 'Periodizzazione'], ['groups', 'Gruppi']].map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
@@ -200,23 +201,31 @@ function draw() {
   ({ done: drawDone, plans: drawPlans, ex: drawEx, prog: drawProg, cyc: drawCyc, groups: drawGroups })[tab]();
 }
 
-/* ---- completati + domande ---- */
+/* ---- completati + domande (D5: unificati qui filtri e record della vecchia Esecuzioni) ---- */
+let doneF = 'new', doneC = '';
+const e1rm = s => { const l = parseFloat(String((s || {}).load ?? '').replace(',', '.')), r = parseFloat(String((s || {}).reps ?? '').replace(',', '.')); return l > 0 && r > 0 ? l * (1 + r / 30) : 0; };
+function doneRecords(logs) { const best = {}, pb = {}; [...logs].sort((a, b) => new Date(a.done_at) - new Date(b.done_at)).forEach(l => { (l.data || []).forEach(x => { if (x.swapped) return; const k = l.client_id + '|' + x.ex; const top = Math.max(0, ...(x.sets || []).filter(s => s.done !== false).map(e1rm)); if (top && best[k] && top > best[k] + .01) (pb[l.id] = pb[l.id] || []).push(x.ex); if (top) best[k] = Math.max(best[k] || 0, top); }); }); return pb; }
 function drawDone() {
   const qs = NOTES.filter(x => x.sender !== me.id);
   const byEx = {}; qs.forEach(x => { const k = x.client_id + ':' + x.exercise_id; (byEx[k] = byEx[k] || []).push(x); });
   const notif = ('Notification' in window) && Notification.permission !== 'granted' ? `<button type="button" class="btn ghost" id="trNot">Attiva notifiche sul dispositivo</button>` : '';
-  $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale.</span>${notif}</div>
+  const PB = doneRecords(LOGS);
+  const nNew = LOGS.filter(l => !l.seen_at).length;
+  const L = LOGS.filter(l => (doneF === 'all' || !l.seen_at) && (!doneC || l.client_id === doneC));
+  $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale. 🏆 indica un nuovo record personale (stima 1RM).</span>${notif}</div>
   <h2 style="font-size:18px">Allenamenti completati</h2>
-  <div class="tr-list">${LOGS.map(l => `<button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button>`).join('') || '<p class="note">Ancora nessun allenamento completato.</p>'}</div>
+  <div class="tr-tabs" style="margin-bottom:10px"><button type="button" data-df="new" class="${doneF === 'new' ? 'on' : ''}">Nuove ${nNew}</button><button type="button" data-df="all" class="${doneF === 'all' ? 'on' : ''}">Tutte</button><select id="trDoneC" aria-label="Cliente" style="min-height:40px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--bg);color:inherit"><option value="">Tutti i clienti</option>${CL.map(c => `<option value="${c.id}" ${doneC === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+  <div class="tr-list">${L.map(l => `<button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button>`).join('') || '<p class="note">Ancora nessun allenamento completato.</p>'}</div>
   <h2 style="font-size:18px;margin-top:22px">Note e domande sugli esercizi</h2>
   <div class="tr-list">${Object.values(byEx).map(L => { const x = L[0], ex = exById(x.exercise_id) || { name: 'Esercizio' }, nw = L.filter(n => !n.read_at).length; return `<button type="button" class="tr-it ${nw ? 'tr-new' : ''}" data-th="${x.client_id}|${x.exercise_id}"><span class="tr-ic">💬</span><span class="grow"><b>${esc(clName(x.client_id))}</b> · ${esc(ex.name)}<small>${esc((x.body || x.file_name || '').slice(0, 80))} · ${fmtD(x.created_at)}</small></span>${nw ? `<span class="tag">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessuna domanda dai clienti.</p>'}</div>`;
   if ($('trNot')) $('trNot').onclick = async () => { await Notification.requestPermission(); draw(); };
-  $('trBody').onclick = e => { const b = e.target.closest('[data-log],[data-th]'); if (!b) return; if (b.dataset.log) logDetail(+b.dataset.log); else { const [c, x] = b.dataset.th.split('|'); thread(c, +x); } };
+  const dcSel = $('trDoneC'); if (dcSel) dcSel.onchange = () => { doneC = dcSel.value; drawDone(); };
+  $('trBody').onclick = e => { const f = e.target.closest('[data-df]'); if (f) { doneF = f.dataset.df; drawDone(); return; } const b = e.target.closest('[data-log],[data-th]'); if (!b) return; if (b.dataset.log) logDetail(+b.dataset.log); else { const [c, x] = b.dataset.th.split('|'); thread(c, +x); } };
 }
 async function logDetail(id) {
   const l = LOGS.find(x => x.id === id); if (!l) return;
   const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
-    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
+    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come da vedere</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
   o.addEventListener('click', async e => {
