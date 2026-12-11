@@ -29,7 +29,7 @@
 
   function bubble(role, html, text, cls) {
     const d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a') + (cls ? ' ' + cls : '');
-    if (role !== 'user') { const w = document.createElement('span'); w.className = 'who'; w.textContent = 'Assistente del coach'; d.appendChild(w); }
+    if (role !== 'user') { const w = document.createElement('span'); w.className = 'who'; w.textContent = 'Genera piani con AI'; d.appendChild(w); }
     const s = document.createElement('span'); s.textContent = text || ''; d.appendChild(s);
     if (html) { const c = document.createElement('div'); c.innerHTML = html; d.appendChild(c); }
     msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d;
@@ -63,7 +63,7 @@
 
   async function enter() {
     const { sb, me } = dc(); on = true;
-    view.querySelector('h1').textContent = 'Assistente del coach';
+    view.querySelector('h1').textContent = 'Genera piani con AI';
     view.querySelector('.sub').textContent = 'Chiedi un piano alimentare, un programma di allenamento o un protocollo di integrazione per un cliente: uso i suoi dati nell\'app e le tue indicazioni. È una bozza: la rivedi e la salvi tu.';
     $('chips').hidden = true;
     let bar = $('cgBar');

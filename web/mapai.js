@@ -212,19 +212,30 @@
     if (!sb || !id) return R;
     const q = async (p) => { try { const r = await p; return r && !r.error ? r.data : null; } catch (e) { return null; } };
     const since14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-    const [hd, pe, cp, wl, fa, conns] = await Promise.all([
+    const [hd, pe, cp, wl, fa, conns, wconns] = await Promise.all([
       q(sb.from('health_days').select('day,data').eq('client_id', id).gte('day', since14).order('day', { ascending: false }).limit(60)),
       q(sb.from('progress_entries').select('day,metrics,note').eq('client_id', id).order('day', { ascending: false }).limit(5)),
       q(sb.from('circ_profiles').select('auto,updated_at').eq('client_id', id).maybeSingle()),
       q(sb.from('workout_logs').select('done_at').eq('client_id', id).gte('done_at', new Date(Date.now() - 28 * 864e5).toISOString()).limit(200)),
       q(sb.from('form_assign').select('kind,status,done_at,answers').eq('client_id', id).order('created_at', { ascending: false }).limit(12)),
-      q(sb.from('ai_source_connections').select('source,status,last_sync_at').eq('pro_id', dc().me.id))
+      q(sb.from('ai_source_connections').select('source,status,last_sync_at').eq('pro_id', dc().me.id)),
+      q(sb.from('wearable_connections').select('provider,status').eq('user_id', id))
     ]);
     const H = hd || [];
+    /* fonte wearable reale: connessione attiva del cliente, altrimenti provider prevalente nei dati */
+    const WNAMES = { oura: 'Oura Ring', fitbit: 'Fitbit', withings: 'Withings', polar: 'Polar', whoop: 'Whoop', garmin: 'Garmin', phone: 'Salute (telefono)', health: 'Salute (telefono)' };
+    const normP = v => { const s = String(v || '').toLowerCase(); const k = Object.keys(WNAMES).find(x => s.includes(x)); return k || null; };
+    let wearKey = null;
+    (wconns || []).forEach(c => { if (!wearKey && c.status === 'connected') wearKey = normP(c.provider); });
+    if (!wearKey) { const cnt = {}; H.forEach(d => { const dd = d.data || {}; const k = normP(dd.provider || dd.source || dd._src || dd.src) || (dd.fromOura ? 'oura' : null); if (k) cnt[k] = (cnt[k] || 0) + 1; }); wearKey = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || null; }
+    const wearSrc = wearKey ? WNAMES[wearKey] + ', ultimi 14 giorni' : 'dispositivo collegato, ultimi 14 giorni';
+    R.wearName = wearKey ? WNAMES[wearKey] : null;
     const avg = ks => { const v = H.map(d => { for (const k of ks) { const x = +(d.data || {})[k]; if (x > 0) return x; } return NaN; }).filter(x => x > 0); return v.length >= 3 ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
-    const rd = avg(['readiness', 'readiness_score']); if (rd) { R.readiness = rd; srcOf.readiness = 'dispositivo collegato, ultimi 14 giorni'; }
-    const hv = avg(['hrv', 'hrv_ms']); if (hv) { R.hrv = hv; srcOf.hrv = 'dispositivo collegato, ultimi 14 giorni'; }
-    const rh = avg(['rhr', 'resting_hr', 'restingHeartRate']); if (rh) { R.rhr = rh; srcOf.rhr = 'dispositivo collegato, ultimi 14 giorni'; }
+    const rd = avg(['readiness', 'readiness_score']); if (rd) { R.readiness = rd; srcOf.readiness = wearSrc; }
+    const hv = avg(['hrv', 'hrv_ms']); if (hv) { R.hrv = hv; srcOf.hrv = wearSrc; }
+    const rh = avg(['rhr', 'resting_hr', 'restingHeartRate']); if (rh) { R.rhr = rh; srcOf.rhr = wearSrc; }
+    if (wearKey && I.sleep > 2) srcOf.sleep = 'sonno medio da ' + WNAMES[wearKey] + ', ultimi 14 giorni';
+    if (wearKey && I.steps > 0 && (!srcOf.steps || /dispositivo|sonno|passi/i.test(srcOf.steps))) srcOf.steps = WNAMES[wearKey] + ', ultimi 14 giorni';
     if (pe && pe.length) {
       const m = pe[0].metrics || {};
       const circ = Object.entries(m).filter(([k]) => /vita|fianch|braccio|petto|coscia|collo/i.test(k)).map(([k, v]) => k + ' ' + v).join(' · ');
