@@ -1,1 +1,34 @@
-LS0gQVMgwrcgTWFudXRlbnppb25lIGEgY29zdG8gemVybyAoMjAyNi0xMi0xMSkuIERhIGVzZWd1aXJlIGluIGZpbmVzdHJhIHRyYW5xdWlsbGEgKHNlcmEvbm90dGUpOgotLSBWQUNVVU0gKEFOQUxZWkUpIGFnZ2lvcm5hIGxlIHN0YXRpc3RpY2hlIGRlbCBwbGFubmVyIGUgcmVjdXBlcmEgc3BhemlvIG1vcnRvOyBzdSBOYW5vIGRhCi0tIDAsNSBHQiB2YSBmYXR0byB1bmEgdGFiZWxsYSBhbGxhIHZvbHRhIHBlciBub24gc2F0dXJhcmUgbGEgbWVtb3JpYS4KCi0tIDApIEZvdG9ncmFmaWEgcHJpbWE6IGRpbWVuc2lvbmksIHR1cGxlIG1vcnRlLCBibG9hdCBzdGltYXRvCnNlbGVjdCByZWxuYW1lLCBwZ19zaXplX3ByZXR0eShwZ190b3RhbF9yZWxhdGlvbl9zaXplKHJlbGlkKSkgYXMgZGltZW5zaW9uZSwKICAgICAgIG5fbGl2ZV90dXAsIG5fZGVhZF90dXAsIGxhc3RfYXV0b3ZhY3V1bSwgbGFzdF9hbmFseXplCmZyb20gcGdfc3RhdF91c2VyX3RhYmxlcwpvcmRlciBieSBwZ190b3RhbF9yZWxhdGlvbl9zaXplKHJlbGlkKSBkZXNjIGxpbWl0IDIwOwoKLS0gMGIpIEpvYiBwZ19jcm9uIGF0dGl2aSBpbiBwcm9kdXppb25lICh2ZXJpZmljYTogaSBzeW5jIHdlYXJhYmxlcy9nY2FsIHBvc3Nvbm8gYXZlcmUgam9iCi0tICAgICBjcmVhdGkgZnVvcmkgZGFnbGkgU1FMIGRlbCByZXBvKQpzZWxlY3Qgam9ibmFtZSwgc2NoZWR1bGUsIGFjdGl2ZSBmcm9tIGNyb24uam9iIG9yZGVyIGJ5IGpvYm5hbWU7CgotLSAwYykgSW5kaWNlIGR1cGxpY2F0byBzZWduYWxhdG8gZGFsIFBlcmZvcm1hbmNlIEFkdmlzb3IgKDEgb2Njb3JyZW56YSk6IGluZGl2aWR1YXJsbwpzZWxlY3QgaW5kZXhyZWxpZDo6cmVnY2xhc3MgYXMgaW5kaWNlLCBpbmRyZWxpZDo6cmVnY2xhc3MgYXMgdGFiZWxsYSwgcGdfZ2V0X2luZGV4ZGVmKGluZGV4cmVsaWQpIGFzIGRlZmluaXppb25lCmZyb20gcGdfaW5kZXggd2hlcmUgaW5kcmVsaWQgaW4gKAogIHNlbGVjdCBpbmRyZWxpZCBmcm9tIHBnX2luZGV4IGdyb3VwIGJ5IGluZHJlbGlkLCBpbmRrZXkgaGF2aW5nIGNvdW50KCopID4gMSkKb3JkZXIgYnkgdGFiZWxsYSwgaW5kaWNlOwoKLS0gMSkgVkFDVVVNIChBTkFMWVpFKSBzdWxsZSB0YWJlbGxlIHBpw7kgY2FsZGUg4oCUIGVzZWd1aXJlIFVOQSByaWdhIGFsbGEgdm9sdGEKdmFjdXVtIChhbmFseXplKSBwdWJsaWMubWVhbF9wbGFuczsKdmFjdXVtIChhbmFseXplKSBwdWJsaWMud29ya291dHM7CnZhY3V1bSAoYW5hbHl6ZSkgcHVibGljLmZvcm1fYXNzaWduOwp2YWN1dW0gKGFuYWx5emUpIHB1YmxpYy5oZWFsdGhfZGF5czsKdmFjdXVtIChhbmFseXplKSBwdWJsaWMud2VhcmFibGVfZGFpbHk7CnZhY3V1bSAoYW5hbHl6ZSkgcHVibGljLm1lc3NhZ2VzOwoKLS0gMikgUmltb3ppb25lIGluZGljZSBkdXBsaWNhdG8g4oCUIFNPTE8gZG9wbyBhdmVyIHZpc3RvIGwnb3V0cHV0IGRpIDBjIGUgY29uIGJhY2t1cCBkZWxsYSBkZWZpbml6aW9uZS4KLS0gICAgU29zdGl0dWlyZSA8bm9tZV9pbmRpY2U+IGNvbiBsJ2luZGljZSByaWRvbmRhbnRlIChxdWVsbG8gc2VuemEgdmluY29sbyBVTklRVUUvUFJJTUFSWSBLRVkpOgotLSBjcmVhdGUgdGFibGUgaWYgbm90IGV4aXN0cyBwdWJsaWMuX2Jha19pbmRleGVzXzIwMjYxMjExYXMgYXMKLS0gICBzZWxlY3QgaW5kZXhuYW1lLCBpbmRleGRlZiBmcm9tIHBnX2luZGV4ZXMgd2hlcmUgaW5kZXhuYW1lID0gJzxub21lX2luZGljZT4nOwotLSBkcm9wIGluZGV4IGlmIGV4aXN0cyBwdWJsaWMuPG5vbWVfaW5kaWNlPjsKLS0gUmlwcmlzdGlubzogZXNlZ3VpcmUgbGEgaW5kZXhkZWYgc2FsdmF0YSBuZWwgYmFja3VwLgo=
+-- AS · Manutenzione a costo zero (2026-12-11). Da eseguire in finestra tranquilla (sera/notte):
+-- VACUUM (ANALYZE) aggiorna le statistiche del planner e recupera spazio morto; su Nano da
+-- 0,5 GB va fatto una tabella alla volta per non saturare la memoria.
+
+-- 0) Fotografia prima: dimensioni, tuple morte, bloat stimato
+select relname, pg_size_pretty(pg_total_relation_size(relid)) as dimensione,
+       n_live_tup, n_dead_tup, last_autovacuum, last_analyze
+from pg_stat_user_tables
+order by pg_total_relation_size(relid) desc limit 20;
+
+-- 0b) Job pg_cron attivi in produzione (verifica: i sync wearables/gcal possono avere job
+--     creati fuori dagli SQL del repo)
+select jobname, schedule, active from cron.job order by jobname;
+
+-- 0c) Indice duplicato segnalato dal Performance Advisor (1 occorrenza): individuarlo
+select indexrelid::regclass as indice, indrelid::regclass as tabella, pg_get_indexdef(indexrelid) as definizione
+from pg_index where indrelid in (
+  select indrelid from pg_index group by indrelid, indkey having count(*) > 1)
+order by tabella, indice;
+
+-- 1) VACUUM (ANALYZE) sulle tabelle più calde — eseguire UNA riga alla volta
+vacuum (analyze) public.meal_plans;
+vacuum (analyze) public.workouts;
+vacuum (analyze) public.form_assign;
+vacuum (analyze) public.health_days;
+vacuum (analyze) public.wearable_daily;
+vacuum (analyze) public.messages;
+
+-- 2) Rimozione indice duplicato — SOLO dopo aver visto l'output di 0c e con backup della definizione.
+--    Sostituire <nome_indice> con l'indice ridondante (quello senza vincolo UNIQUE/PRIMARY KEY):
+-- create table if not exists public._bak_indexes_20261211as as
+--   select indexname, indexdef from pg_indexes where indexname = '<nome_indice>';
+-- drop index if exists public.<nome_indice>;
+-- Ripristino: eseguire la indexdef salvata nel backup.

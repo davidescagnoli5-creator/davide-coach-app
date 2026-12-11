@@ -1,1 +1,32 @@
-LS0gQVMgwrcgRml4IDQyODgzICJmdW5jdGlvbiByb3dfdG9fanNvbmIocmVjb3JkKSBkb2VzIG5vdCBleGlzdCIgKDIwMjYtMTItMTEpLgotLSByb3dfdG9fanNvbmIgbm9uIGVzaXN0ZSBpbiBQb3N0Z3JlcyAoZXNpc3Rvbm8gcm93X3RvX2pzb24gZSB0b19qc29uYikgZSBub24gY29tcGFyZSBpbiBuZXNzdW4KLS0gZmlsZSBkZWwgcmVwbzogbGEgZnVuemlvbmUgY2hlIGxvIHVzYSDDqCBzdGF0YSBjcmVhdGEgaW4gcHJvZHV6aW9uZSBmdW9yaSBkYWdsaSBTUUwgdmVyc2lvbmF0aS4KLS0gQ29ycmV6aW9uZSBnZW5lcmljYSBlIHJldmVyc2liaWxlOiBpbmRpdmlkdWEgbGUgZnVuemlvbmkgaWwgY3VpIGNvcnBvIGNvbnRpZW5lIHJvd190b19qc29uYigsCi0tIHNhbHZhIGxhIGRlZmluaXppb25lIG9yaWdpbmFsZSwgbGUgcmljcmVhIGNvbiB0b19qc29uYiggKGVxdWl2YWxlbnRlIHBlciByZWNvcmQvcm93dHlwZSkuCgotLSAxKSBCYWNrdXAgZGVsbGUgZGVmaW5pemlvbmkgaW50ZXJlc3NhdGUKY3JlYXRlIHRhYmxlIGlmIG5vdCBleGlzdHMgcHVibGljLl9iYWtfZnVuY3Rpb25zXzIwMjYxMjExYXMgYXMKc2VsZWN0IHAub2lkOjpyZWdwcm9jZWR1cmUgYXMgZnVuemlvbmUsIHBnX2dldF9mdW5jdGlvbmRlZihwLm9pZCkgYXMgZGVmaW5pemlvbmUsIG5vdygpIGFzIGJhY2tlZF9hdApmcm9tIHBnX3Byb2MgcCBqb2luIHBnX25hbWVzcGFjZSBuIG9uIG4ub2lkID0gcC5wcm9uYW1lc3BhY2UKd2hlcmUgbi5uc3BuYW1lID0gJ3B1YmxpYycgYW5kIHAucHJvc3JjIGxpa2UgJyVyb3dfdG9fanNvbmIoJSc7CgpzZWxlY3QgZnVuemlvbmUgZnJvbSBwdWJsaWMuX2Jha19mdW5jdGlvbnNfMjAyNjEyMTFhczsKCi0tIDIpIFJpY3JlYXppb25lIGNvbiB0b19qc29uYigKZG8gJCQKZGVjbGFyZSByIHJlY29yZDsgbiBpbnQgOj0gMDsKYmVnaW4KICBmb3IgciBpbiBzZWxlY3QgZnVuemlvbmUsIGRlZmluaXppb25lIGZyb20gcHVibGljLl9iYWtfZnVuY3Rpb25zXzIwMjYxMjExYXMgbG9vcAogICAgZXhlY3V0ZSByZXBsYWNlKHIuZGVmaW5pemlvbmUsICdyb3dfdG9fanNvbmIoJywgJ3RvX2pzb25iKCcpOwogICAgbiA6PSBuICsgMTsKICBlbmQgbG9vcDsKICByYWlzZSBub3RpY2UgJ0Z1bnppb25pIHJpY3JlYXRlOiAlJywgbjsKZW5kICQkOwoKLS0gMykgVmVyaWZpY2E6IG5lc3N1bmEgZnVuemlvbmUgcHVibGljIGNvbnRpZW5lIHBpw7kgcm93X3RvX2pzb25iCnNlbGVjdCBjb3VudCgqKSBhcyByZXNpZHVlCmZyb20gcGdfcHJvYyBwIGpvaW4gcGdfbmFtZXNwYWNlIG4gb24gbi5vaWQgPSBwLnByb25hbWVzcGFjZQp3aGVyZSBuLm5zcG5hbWUgPSAncHVibGljJyBhbmQgcC5wcm9zcmMgbGlrZSAnJXJvd190b19qc29uYiglJzsKLS0gQXR0ZXNvOiAwLiBSaXByaXN0aW5vOiBlc2VndWlyZSBsYSBjb2xvbm5hICJkZWZpbml6aW9uZSIgZGVsIGJhY2t1cC4K
+-- AS · Fix 42883 "function row_to_jsonb(record) does not exist" (2026-12-11).
+-- row_to_jsonb non esiste in Postgres (esistono row_to_json e to_jsonb).
+-- Origine trovata nel repo: public.pro_client_links() in supabase/link-clienti-esistenti.sql:172
+-- (jsonb_agg(row_to_jsonb(x) ...)): è la funzione dell'elenco clienti con stato link (r29),
+-- e l'errore 42883 scatta a ogni apertura della sezione Clienti.
+-- Correzione generica e reversibile: individua le funzioni il cui corpo contiene row_to_jsonb(,
+-- salva la definizione originale, le ricrea con to_jsonb( (equivalente per record/rowtype).
+
+-- 1) Backup delle definizioni interessate
+create table if not exists public._bak_functions_20261211as as
+select p.oid::regprocedure as funzione, pg_get_functiondef(p.oid) as definizione, now() as backed_at
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosrc like '%row_to_jsonb(%';
+
+select funzione from public._bak_functions_20261211as;
+
+-- 2) Ricreazione con to_jsonb(
+do $$
+declare r record; n int := 0;
+begin
+  for r in select funzione, definizione from public._bak_functions_20261211as loop
+    execute replace(r.definizione, 'row_to_jsonb(', 'to_jsonb(');
+    n := n + 1;
+  end loop;
+  raise notice 'Funzioni ricreate: %', n;
+end $$;
+
+-- 3) Verifica: nessuna funzione public contiene più row_to_jsonb
+select count(*) as residue
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prosrc like '%row_to_jsonb(%';
+-- Atteso: 0. Ripristino: eseguire la colonna "definizione" del backup.

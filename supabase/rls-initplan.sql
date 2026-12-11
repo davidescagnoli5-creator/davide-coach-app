@@ -1,1 +1,58 @@
-LS0gQVMgwrcgUkxTIEluaXRQbGFuICgyMDI2LTEyLTExKSDigJQgUGVyZm9ybWFuY2UgQWR2aXNvcjogMjc2IGF2dmlzaSAiQXV0aCBSTFMgSW5pdGlhbGl6YXRpb24gUGxhbiIuCi0tIFByb2JsZW1hOiBuZWxsZSBwb2xpY3ksIGF1dGgudWlkKCkvYXV0aC5yb2xlKCkvYXV0aC5qd3QoKSB2ZW5nb25vIHJpdmFsdXRhdGkgUEVSIE9HTkkgUklHQS4KLS0gQ29ycmV6aW9uZSBhIHNlbWFudGljYSBpZGVudGljYTogKHNlbGVjdCBhdXRoLnVpZCgpKSB2aWVuZSB2YWx1dGF0byB1bmEgc29sYSB2b2x0YSBwZXIgcXVlcnkuCi0tIE1ldG9kbzogZ2VuZXJpY28gKGJsb2NjbyBETyBjaGUgbGVnZ2UgcGdfcG9saWNpZXMpLCBwZXJjaMOpIGxlIHBvbGljeSBpbiBwcm9kdXppb25lIHNvbm8gc3RhdGUKLS0gY3JlYXRlIGRhIG1vbHRpIFNRTCBzdWNjZXNzaXZpIGUgbCdlbGVuY28gbmVpIGZpbGUgZGVsIHJlcG8gcG90cmViYmUgbm9uIGNvaW5jaWRlcmUgY29uIGlsIERCLgotLSBTaWN1cmV6emE6IGJhY2t1cCBjb21wbGV0byBwcmltYTsgc29zdGl0dXppb25lIHBvbGljeSBwZXIgcG9saWN5IGRlbnRybyB1bid1bmljYSB0cmFuc2F6aW9uZQotLSAoaWwgYmxvY2NvIERPIMOoIGF0b21pY286IHNlIHVuYSByaWNyZWF6aW9uZSBmYWxsaXNjZSwgbm9uIGNhbWJpYSBudWxsYSkuIE5lc3N1biBkYXRvIHRvY2NhdG8uCgotLSAxKSBCYWNrdXAgZGkgdHV0dGUgbGUgcG9saWN5IGNvcnJlbnRpCmNyZWF0ZSB0YWJsZSBpZiBub3QgZXhpc3RzIHB1YmxpYy5fYmFrX3BvbGljaWVzXzIwMjYxMjExYXMgYXMKc2VsZWN0IHNjaGVtYW5hbWUsIHRhYmxlbmFtZSwgcG9saWN5bmFtZSwgcGVybWlzc2l2ZSwgcm9sZXMsIGNtZCwgcXVhbCwgd2l0aF9jaGVjaywgbm93KCkgYXMgYmFja2VkX2F0CmZyb20gcGdfcG9saWNpZXM7CgotLSAyKSBDb250ZWdnaW8gcHJpbWEgKGRhIGNvbmZyb250YXJlIGNvbiBpbCBwYXNzbyA0KQpzZWxlY3QgY291bnQoKikgYXMgcG9saWN5X3ByaW1hIGZyb20gcGdfcG9saWNpZXM7CgotLSAzKSBSaWNyZWF6aW9uZSBjb24gYXV0aC4qIHdyYXBwYXRpIGluIChzZWxlY3QgLi4uKQpkbyAkJApkZWNsYXJlCiAgciByZWNvcmQ7CiAgcSB0ZXh0OwogIHcgdGV4dDsKICByb2xlc19zcWwgdGV4dDsKICBuIGludCA6PSAwOwpiZWdpbgogIGZvciByIGluCiAgICBzZWxlY3Qgc2NoZW1hbmFtZSwgdGFibGVuYW1lLCBwb2xpY3luYW1lLCBwZXJtaXNzaXZlLCByb2xlcywgY21kLCBxdWFsLCB3aXRoX2NoZWNrCiAgICBmcm9tIHBnX3BvbGljaWVzCiAgICB3aGVyZSBjb2FsZXNjZShxdWFsLCcnKSB+ICdhdXRoXC4odWlkfHJvbGV8and0KVwoXCknCiAgICAgICBvciBjb2FsZXNjZSh3aXRoX2NoZWNrLCcnKSB+ICdhdXRoXC4odWlkfHJvbGV8and0KVwoXCknCiAgbG9vcAogICAgLS0gbm9ybWFsaXp6YSBldmVudHVhbGkgd3JhcCBnacOgIHByZXNlbnRpLCBwb2kgd3JhcHBhIHR1dHRvIHVuYSBzb2xhIHZvbHRhCiAgICBxIDo9IGNvYWxlc2NlKHIucXVhbCwnJyk7CiAgICB3IDo9IGNvYWxlc2NlKHIud2l0aF9jaGVjaywnJyk7CiAgICBxIDo9IHJlcGxhY2UocmVwbGFjZShyZXBsYWNlKHEsJyhzZWxlY3QgYXV0aC51aWQoKSknLCdhdXRoLnVpZCgpJyksJyhzZWxlY3QgYXV0aC5yb2xlKCkpJywnYXV0aC5yb2xlKCknKSwnKHNlbGVjdCBhdXRoLmp3dCgpKScsJ2F1dGguand0KCknKTsKICAgIHcgOj0gcmVwbGFjZShyZXBsYWNlKHJlcGxhY2UodywnKHNlbGVjdCBhdXRoLnVpZCgpKScsJ2F1dGgudWlkKCknKSwnKHNlbGVjdCBhdXRoLnJvbGUoKSknLCdhdXRoLnJvbGUoKScpLCcoc2VsZWN0IGF1dGguand0KCkpJywnYXV0aC5qd3QoKScpOwogICAgcSA6PSByZXBsYWNlKHJlcGxhY2UocmVwbGFjZShxLCdhdXRoLnVpZCgpJywnKHNlbGVjdCBhdXRoLnVpZCgpKScpLCdhdXRoLnJvbGUoKScsJyhzZWxlY3QgYXV0aC5yb2xlKCkpJyksJ2F1dGguand0KCknLCcoc2VsZWN0IGF1dGguand0KCkpJyk7CiAgICB3IDo9IHJlcGxhY2UocmVwbGFjZShyZXBsYWNlKHcsJ2F1dGgudWlkKCknLCcoc2VsZWN0IGF1dGgudWlkKCkpJyksJ2F1dGgucm9sZSgpJywnKHNlbGVjdCBhdXRoLnJvbGUoKSknKSwnYXV0aC5qd3QoKScsJyhzZWxlY3QgYXV0aC5qd3QoKSknKTsKICAgIHNlbGVjdCBzdHJpbmdfYWdnKHF1b3RlX2lkZW50KHgpLCAnLCAnKSBpbnRvIHJvbGVzX3NxbCBmcm9tIHVubmVzdChyLnJvbGVzKSBhcyB4OwogICAgZXhlY3V0ZSBmb3JtYXQoJ2Ryb3AgcG9saWN5IGlmIGV4aXN0cyAlSSBvbiAlSS4lSScsIHIucG9saWN5bmFtZSwgci5zY2hlbWFuYW1lLCByLnRhYmxlbmFtZSk7CiAgICBleGVjdXRlIGZvcm1hdCgnY3JlYXRlIHBvbGljeSAlSSBvbiAlSS4lSSBhcyAlcyBmb3IgJXMgdG8gJXMlcyVzJywKICAgICAgci5wb2xpY3luYW1lLCByLnNjaGVtYW5hbWUsIHIudGFibGVuYW1lLAogICAgICBsb3dlcihyLnBlcm1pc3NpdmUpLCBsb3dlcihyLmNtZCksIHJvbGVzX3NxbCwKICAgICAgY2FzZSB3aGVuIHEgPD4gJycgdGhlbiAnIHVzaW5nICgnIHx8IHEgfHwgJyknIGVsc2UgJycgZW5kLAogICAgICBjYXNlIHdoZW4gdyA8PiAnJyB0aGVuICcgd2l0aCBjaGVjayAoJyB8fCB3IHx8ICcpJyBlbHNlICcnIGVuZCk7CiAgICBuIDo9IG4gKyAxOwogIGVuZCBsb29wOwogIHJhaXNlIG5vdGljZSAnUG9saWN5IHJpY3JlYXRlIGNvbiBJbml0UGxhbjogJScsIG47CmVuZCAkJDsKCi0tIDQpIFZlcmlmaWNhOiBjb250ZWdnaW8gdWd1YWxlIGEgcHJpbWEgZSAwIG9jY29ycmVuemUgbm9uIHdyYXBwYXRlCnNlbGVjdCBjb3VudCgqKSBhcyBwb2xpY3lfZG9wbyBmcm9tIHBnX3BvbGljaWVzOwpzZWxlY3QgY291bnQoKikgYXMgcmVzaWR1ZV9ub25fd3JhcHBhdGUKZnJvbSBwZ19wb2xpY2llcwp3aGVyZSAoY29hbGVzY2UocXVhbCwnJykgfiAnYXV0aFwuKHVpZHxyb2xlfGp3dClcKFwpJyBhbmQgY29hbGVzY2UocXVhbCwnJykgIX4gJ1woc2VsZWN0IGF1dGhcLih1aWR8cm9sZXxqd3QpXChcKVwpJykKICAgb3IgKGNvYWxlc2NlKHdpdGhfY2hlY2ssJycpIH4gJ2F1dGhcLih1aWR8cm9sZXxqd3QpXChcKScgYW5kIGNvYWxlc2NlKHdpdGhfY2hlY2ssJycpICF+ICdcKHNlbGVjdCBhdXRoXC4odWlkfHJvbGV8and0KVwoXClcKScpOwotLSBBdHRlc286IHBvbGljeV9kb3BvID0gcG9saWN5X3ByaW1hOyByZXNpZHVlX25vbl93cmFwcGF0ZSA9IDAuCi0tIFJpcHJpc3Rpbm8gKHNlIG1haSBzZXJ2aXNzZSk6IHJpY3JlYXJlIGxlIHBvbGljeSBkYSBfYmFrX3BvbGljaWVzXzIwMjYxMjExYXMgY29uIGxvIHN0ZXNzbyBzY2hlbWEgZGVsIHBhc3NvIDMuCg==
+-- AS · RLS InitPlan (2026-12-11) — Performance Advisor: 276 avvisi "Auth RLS Initialization Plan".
+-- Problema: nelle policy, auth.uid()/auth.role()/auth.jwt() vengono rivalutati PER OGNI RIGA.
+-- Correzione a semantica identica: (select auth.uid()) viene valutato una sola volta per query.
+-- Metodo: generico (blocco DO che legge pg_policies), perché le policy in produzione sono state
+-- create da molti SQL successivi e l'elenco nei file del repo potrebbe non coincidere con il DB.
+-- Sicurezza: backup completo prima; sostituzione policy per policy dentro un'unica transazione
+-- (il blocco DO è atomico: se una ricreazione fallisce, non cambia nulla). Nessun dato toccato.
+
+-- 1) Backup di tutte le policy correnti
+create table if not exists public._bak_policies_20261211as as
+select schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check, now() as backed_at
+from pg_policies;
+
+-- 2) Conteggio prima (da confrontare con il passo 4)
+select count(*) as policy_prima from pg_policies;
+
+-- 3) Ricreazione con auth.* wrappati in (select ...)
+do $$
+declare
+  r record;
+  q text;
+  w text;
+  roles_sql text;
+  n int := 0;
+begin
+  for r in
+    select schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
+    from pg_policies
+    where coalesce(qual,'') ~ 'auth\.(uid|role|jwt)\(\)'
+       or coalesce(with_check,'') ~ 'auth\.(uid|role|jwt)\(\)'
+  loop
+    -- normalizza eventuali wrap già presenti, poi wrappa tutto una sola volta
+    q := coalesce(r.qual,'');
+    w := coalesce(r.with_check,'');
+    q := replace(replace(replace(q,'(select auth.uid())','auth.uid()'),'(select auth.role())','auth.role()'),'(select auth.jwt())','auth.jwt()');
+    w := replace(replace(replace(w,'(select auth.uid())','auth.uid()'),'(select auth.role())','auth.role()'),'(select auth.jwt())','auth.jwt()');
+    q := replace(replace(replace(q,'auth.uid()','(select auth.uid())'),'auth.role()','(select auth.role())'),'auth.jwt()','(select auth.jwt())');
+    w := replace(replace(replace(w,'auth.uid()','(select auth.uid())'),'auth.role()','(select auth.role())'),'auth.jwt()','(select auth.jwt())');
+    select string_agg(quote_ident(x), ', ') into roles_sql from unnest(r.roles) as x;
+    execute format('drop policy if exists %I on %I.%I', r.policyname, r.schemaname, r.tablename);
+    execute format('create policy %I on %I.%I as %s for %s to %s%s%s',
+      r.policyname, r.schemaname, r.tablename,
+      lower(r.permissive), lower(r.cmd), roles_sql,
+      case when q <> '' then ' using (' || q || ')' else '' end,
+      case when w <> '' then ' with check (' || w || ')' else '' end);
+    n := n + 1;
+  end loop;
+  raise notice 'Policy ricreate con InitPlan: %', n;
+end $$;
+
+-- 4) Verifica: conteggio uguale a prima e 0 occorrenze non wrappate
+select count(*) as policy_dopo from pg_policies;
+select count(*) as residue_non_wrappate
+from pg_policies
+where (coalesce(qual,'') ~ 'auth\.(uid|role|jwt)\(\)' and coalesce(qual,'') !~ '\(select auth\.(uid|role|jwt)\(\)\)')
+   or (coalesce(with_check,'') ~ 'auth\.(uid|role|jwt)\(\)' and coalesce(with_check,'') !~ '\(select auth\.(uid|role|jwt)\(\)\)');
+-- Atteso: policy_dopo = policy_prima; residue_non_wrappate = 0.
+-- Ripristino (se mai servisse): ricreare le policy da _bak_policies_20261211as con lo stesso schema del passo 3.
