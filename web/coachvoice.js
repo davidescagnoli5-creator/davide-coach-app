@@ -78,7 +78,10 @@
     msgs.querySelectorAll('.m.a').forEach(m => {
       const txt = bubbleText(m); if (!txt || /^Sto pensando/.test(txt)) return; /* AX r43: il pulsante nasce sempre; speak() gestisce l'assenza di sintesi vocale */
       if (m.classList.contains('cg-guide')) m.dataset.cvDone = 1; // la guida non viene mai letta da sola: solo con il pulsante Ascolta
-      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m), b); m.appendChild(b); }
+      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta';
+        if (!tts && !window.ReactNativeWebView) { b.disabled = true; b.title = 'Sintesi vocale non disponibile su questo dispositivo'; b.setAttribute('aria-label', 'Ascolta (voce non disponibile su questo dispositivo)'); m.appendChild(b);
+          const n = document.createElement('span'); n.className = 'cv-novoice'; n.textContent = 'Voce non disponibile su questo dispositivo'; n.style.cssText = 'display:block;font-size:12px;color:var(--mut);margin-top:4px'; m.appendChild(n); }
+        else { b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m), b); m.appendChild(b); } }
     });
   };
   new MutationObserver(() => {
