@@ -59,8 +59,13 @@
       if (Math.round(+list[i].weeks || 0) !== Math.round(+phases[i].weeks || 0))
         errs.push(`Fase ${i + 1} (${phases[i].name}): l'AI propone ${list[i].weeks} settimane, la struttura prevede ${phases[i].weeks}.`);
     }
+    /* periodizzazione integrata (mapperio.js): se l'AI la propone, deve coprire
+       tutti i domini per ogni fase rispettando la struttura; altrimenti rifiuto */
+    const MP = (typeof window !== 'undefined' && window.MAPPERIOD) || (typeof MAPPERIOD !== 'undefined' ? MAPPERIOD : null);
+    if (MP && ai.period != null) { const v = MP.validatePeriod(ai.period, phases); if (!v.ok) errs.push(...v.errs); }
     if (errs.length) return { ok: false, errs };
-    const map = JSON.parse(JSON.stringify(skel));
+    let map = JSON.parse(JSON.stringify(skel));
+    if (MP && ai.period != null) map = MP.applyPeriod(map, ai.period);
     list.forEach((ap, i) => {
       const P = map.phases[i];
       FRK.forEach(f => {
@@ -143,13 +148,13 @@
     const st = phases.map((p, i) => `${i + 1}. "${S(p.name)}" — ${Math.round(+p.weeks)} settimane${S(p.notes) ? ' — indicazioni del coach: ' + clampTxt(p.notes, 300) : ''}`).join('\n');
     return {
       system: 'Sei l’assistente strategico di un coach professionista. Costruisci i contenuti di una mappa strategica in italiano, concreta e prudente: niente diagnosi, niente promesse di risultato, in presenza di dolore o segnali di allarme indica di rivolgersi a un professionista sanitario e segnala al coach. Rispondi SOLO con JSON valido nel formato richiesto.',
-      user: `STRUTTURA FASI VINCOLANTE (stesso numero, stessi nomi, stesse durate, stesso ordine — non aggiungere, togliere o riordinare fasi):\n${st}\n\nDATI DEL CLIENTE (con fonti; i campi mancanti non vanno inventati):\n${ctx}\n\nINFORMAZIONI SPECIFICHE SULLA PERSONA (dal coach):\n${clampTxt(personInfo, 1500) || '—'}\n\nINDICAZIONI PER L’AI (dal coach, da seguire):\n${clampTxt(freePrompt, 1500) || '—'}\n\nFORMATO JSON: {"summary":"sintesi in 3-5 frasi","phases":[{"name":"nome identico alla struttura","weeks":numero identico,"notes":"nota breve","lab":{"all":"etichetta breve","ali":"…","int":"…","vita":"…"},"fr":{"all":{"ob":"…","st":"…","co":"…","pr":"…"},"ali":{…},"int":{…},"vita":{…}}}]}. Ogni testo fr: 2-4 frasi operative, coerenti con dati, struttura e indicazioni del coach.`
+      user: `STRUTTURA FASI VINCOLANTE (stesso numero, stessi nomi, stesse durate, stesso ordine — non aggiungere, togliere o riordinare fasi):\n${st}\n\nDATI DEL CLIENTE (con fonti; i campi mancanti non vanno inventati):\n${ctx}\n\nINFORMAZIONI SPECIFICHE SULLA PERSONA (dal coach):\n${clampTxt(personInfo, 1500) || '—'}\n\nINDICAZIONI PER L’AI (dal coach, da seguire):\n${clampTxt(freePrompt, 1500) || '—'}\n\n${(typeof window !== 'undefined' && window.MAPPERIOD ? window.MAPPERIOD.periodPrompt(phases) : '')}\n\nFORMATO JSON: {"summary":"sintesi in 3-5 frasi","phases":[{"name":"nome identico alla struttura","weeks":numero identico,"notes":"nota breve","lab":{"all":"etichetta breve","ali":"…","int":"…","vita":"…"},"fr":{"all":{"ob":"…","st":"…","co":"…","pr":"…"},"ali":{…},"int":{…},"vita":{…}}}],"period":[…]}. Ogni testo fr: 2-4 frasi operative, coerenti con dati, struttura e indicazioni del coach.`
     };
   }
   function editPrompt(map, instruction, ctx) {
     const cur = (map.phases || []).map((p, i) => `${i + 1}. "${p.name}" — ${p.w1 - p.w0} settimane`).join('\n');
     return {
-      system: 'Sei l’assistente strategico di un coach professionista. Modifichi una mappa strategica esistente secondo la richiesta del coach, in italiano. Niente diagnosi né promesse. Rispondi SOLO con JSON valido: la mappa completa aggiornata, stesso formato della generazione (summary + phases con name/weeks/lab/fr). Se la richiesta cambia nomi o durate delle fasi, applicala: il coach la vedrà in anteprima prima di confermare.',
+      system: 'Sei l’assistente strategico di un coach professionista. Modifichi una mappa strategica esistente secondo la richiesta del coach, in italiano. Niente diagnosi né promesse. Rispondi SOLO con JSON valido: la mappa completa aggiornata, stesso formato della generazione (summary + phases con name/weeks/lab/fr + period integrata coerente tra domini: se cambi una sottofase, adegua gli altri domini collegati). Se la richiesta cambia nomi o durate delle fasi, applicala: il coach la vedrà in anteprima prima di confermare.',
       user: `MAPPA ATTUALE (fasi):\n${cur}\n\nCONTENUTI ATTUALI (JSON):\n${JSON.stringify({ phases: (map.phases || []).map(p => ({ name: p.name, weeks: p.w1 - p.w0, lab: p.lab, fr: p.fr })) }).slice(0, 14000)}\n\nDATI AGGIORNATI DEL CLIENTE:\n${ctx}\n\nRICHIESTA DEL COACH:\n${clampTxt(instruction, 1500)}`
     };
   }

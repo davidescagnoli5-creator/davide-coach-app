@@ -11,7 +11,7 @@
 .cv-bar button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
 .cv-bar button.on{background:var(--ice);border-color:var(--blu);color:var(--ink)}
 .cv-st{font-size:14px;color:var(--mut);font-weight:600}.cv-st.err{color:var(--tx-err,#c62828)}
-.m.a .cv-say{display:block;margin-top:6px;border:0;background:none;color:var(--blu);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0}`;
+.m.a .cv-say{display:inline-flex;align-items:center;gap:4px;margin-top:8px;border:1.5px solid var(--line);background:var(--bg);border-radius:999px;color:var(--blu);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:6px 12px;min-height:36px}`;
   document.head.appendChild(st);
 
   const tts = 'speechSynthesis' in window;
@@ -63,12 +63,13 @@
 
   /* ---- risposte: bottone "Ascolta" e lettura automatica ---- */
   let tmr = null;
+  const bubbleText = m => { const s = m.querySelector('span:not(.who)'); if (s) return s.textContent.trim(); const c = m.cloneNode(true); c.querySelectorAll('.who,.cv-say').forEach(x => x.remove()); return c.textContent.trim(); };
   const decorate = () => {
     msgs.querySelectorAll('.m.a').forEach(m => {
-      const s = m.querySelector('span:not(.who)'); if (!s || !tts) return;
-      const txt = s.textContent.trim(); if (!txt || /^Sto pensando/.test(txt)) return;
+      if (!tts) return;
+      const txt = bubbleText(m); if (!txt || /^Sto pensando/.test(txt)) return;
       if (m.classList.contains('cg-guide')) m.dataset.cvDone = 1; // la guida non viene mai letta da sola: solo con il pulsante Ascolta
-      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.onclick = () => speak(s.textContent); m.appendChild(b); }
+      if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m)); m.appendChild(b); }
     });
   };
   new MutationObserver(() => {

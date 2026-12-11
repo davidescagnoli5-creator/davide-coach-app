@@ -141,7 +141,7 @@
   const whyTxt = i => String(i.why || '').replace(/(Link:\s*)?https?:\/\/[^\s"<>]+/g, '').trim();
   function overlay(html, cls, guard) { // guard: chiede conferma prima di chiudere toccando fuori (editor con modifiche)
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
-    o.addEventListener('click', e => { const g = typeof guard === 'function' ? guard() : guard; if (e.target.closest('[data-plx]') || (e.target === o && (!g || confirm('Chiudere senza salvare?')))) o.remove(); }); return o;
+    o.addEventListener('click', async e => { const g = typeof guard === 'function' ? guard() : guard; if (e.target.closest('[data-plx]')) return o.remove(); if (e.target === o) { if (!g || await plConfirm('Modifiche non salvate', 'Ci sono modifiche non salvate: se chiudi ora, le perdi.', 'Chiudi senza salvare')) o.remove(); } }); return o;
   }
   function plConfirm(title, body, okLabel) { // conferma in-app (il confirm() nativo in alcune sessioni viene annullato in automatico)
     return new Promise(res => {
@@ -429,6 +429,7 @@
     const recalc = keep => { if (!window.PROG) return; const pr = P.prog ? PROG.byId(P.prog) : null; if (P.prog && !pr) return; if (P.days) syncDay(); const base = P.days ? { p: +P.days[0].p || 0, c: +P.days[0].c || 0, f: +P.days[0].f || 0 } : P; const fr = PROG.applyMeal(base, pr ? pr.rule || {} : {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
     recalc(true); // le settimane si ricalcolano sempre dalla progressione (quelle ritoccate a mano restano)
     let hist = null, saver = null;
+    let prevSaved = tpl ? null : (data ? clone(data.plan) : null); // per Annulla globale: piano com'era prima di questo salvataggio
     const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(P.autosave) : false;
     const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
     const o = overlay('', 'plEd', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved'))), bx = o.querySelector('.plB');
@@ -536,10 +537,10 @@
         db.querySelectorAll('[data-favq]').forEach(b => b.onclick = e => { e.stopPropagation(); if (!window.FOODPRE) return; const x = qDb[+b.dataset.favq]; const on = FOODPRE.toggleFav(x); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? x.name + ' tra i preferiti: comparirà per primo' : x.name + ' tolto dai preferiti'); renderDb(L, more); });
         if (window.FOODS && FOODS.live) FOODS.live(db); };
       const my = ++qSeq; let L = [];
-      try { L = window.FOODS && FOODS.search ? await FOODS.search(q) : (await FOODS.list(true)).filter(x => matchQ(q, x.name + ' ' + (x.brand || ''))); } catch (e) { L = []; }
+      try { L = window.FOODS && FOODS.search ? await Promise.race([FOODS.search(q), new Promise(res => setTimeout(() => res(null), 2500))]) : null; if (L == null) L = (await FOODS.list(true)).filter(x => matchQ(q, x.name + ' ' + (x.brand || ''))); } catch (e) { L = []; }
       if (my !== qSeq || !bx.querySelector('#plQDb')) return;
       L = (L || []).filter(x => x.kcal != null).slice(0, 30); renderDb(L, q.length >= 3);
-      if (q.length >= 3) { try { const r = await fetch('/api/food?q=' + encodeURIComponent(q)).then(r => r.json()); if (my !== qSeq || !bx.querySelector('#plQDb')) return;
+      if (q.length >= 3) { try { const r = await fetch('/api/food?q=' + encodeURIComponent(q), { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }).then(r => r.json()); if (my !== qSeq || !bx.querySelector('#plQDb')) return;
         const seen = new Set(L.map(x => (x.name + '|' + (x.brand || '')).toLowerCase()));
         L = L.concat((r.items || []).filter(x => x.kcal != null && !seen.has((x.name + '|' + (x.brand || '')).toLowerCase()))).slice(0, 30); renderDb(L, false); } catch (e) { if (my === qSeq) renderDb(L, false); } } };
     const fD = (d, k) => { if (!d) return ''; const x = new Date(new Date(d + 'T12:00').getTime() + k * 7 * 864e5); return x.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); };
@@ -646,6 +647,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       } else {
         const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
+        if (window.GHIST) { GHIST.recordPlan(sb, 'meal_plans', cid, me.id, prevSaved, clone(P), 'Piano alimentare' + (cname ? ' di ' + cname : '')); prevSaved = clone(P); }
         if (notify && bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
           const nf = P.meals.reduce((a, m) => a + foodsOf(m).length, 0);
           await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi${nf ? ', con gli alimenti di ogni pasto' : ''}. Lo trovi in Nutrizione.` });
@@ -656,7 +658,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (window.PLANHIST) {
       hist = PLANHIST.createHist(
         () => { if (P.days) syncDay(); return { P: clone(P), dIx, act: clone(act) }; },
-        s => { P = clone(s.P); dIx = s.dIx || 0; act = clone(s.act || {}); if (P.days && P.days[dIx]) { const d = P.days[dIx]; P.meals = d.meals; P.p = +d.p || 0; P.c = +d.c || 0; P.f = +d.f || 0; } Object.keys(mxTouched).forEach(k => delete mxTouched[k]); draw(); });
+        s => { P = clone(s.P); dIx = s.dIx || 0; act = clone(s.act || {}); if (P.days && P.days[dIx]) { const d = P.days[dIx]; P.meals = d.meals; P.p = +d.p || 0; P.c = +d.c || 0; P.f = +d.f || 0; } Object.keys(mxTouched).forEach(k => delete mxTouched[k]); draw(); },
+        { dataOf: st => JSON.stringify(st.P) }); // dIx/act sono vista: non creano voci storico
       saver = PLANHIST.createSaver({ enabled: autoOn, save: () => doSave(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
       PLANHIST.bindKeys(bx, () => { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
       addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
@@ -732,7 +735,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, i = +b.dataset.i;
       if (hist) hist.label({ fadd: 'Aggiungi alimento', fsw: 'Sostituisci alimento', fdel: 'Togli alimento', falt: 'Aggiungi variante', adel: 'Togli variante', radd: 'Inserisci ricetta o pasto', orec: 'Opzione da ricetta', ralt: 'Variante da ricetta', oadd: 'Aggiungi opzione del pasto', odel: 'Togli opzione del pasto', ofit: 'Adegua opzione all\'opzione A', mxapply: 'Adatta i grammi del pasto', fpreApply: 'Applica preset varianti', mpreAdd: 'Inserisci pasto da preset', add: 'Aggiungi pasto', dup: 'Duplica pasto', up: 'Sposta pasto', del: 'Togli pasto', split: 'Ripartisci i macro', goal: 'Obiettivo dalla somma dei pasti', mode: 'Cambia modalità piano', dadd: 'Aggiungi giornata', ddel: 'Togli giornata', wn: 'Cambia durata in settimane', wr: 'Ricalcola settimane', pgIns: 'Inserisci progressione', pgOff: 'Togli progressione', pgEd: 'Modifica progressione' }[a] || 'Modifica');
       if (a === 'setmove') { e.preventDefault(); setPos = setPos === 'top' ? 'bottom' : 'top'; saveSetPos(); draw(); return toast(setPos === 'top' ? 'Sezione Obiettivi spostata in alto: resta così per ogni piano' : 'Sezione Obiettivi spostata in basso: resta così per ogni piano'); }
-      if (a === 'close') { if (!hist || !hist.isDirty() || confirm('Ci sono modifiche non salvate. Chiudere senza salvare?')) o.remove(); return; }
+      if (a === 'close') { if (!hist || !hist.isDirty() || await plConfirm('Modifiche non salvate', 'Ci sono modifiche non salvate: se chiudi ora, le perdi.', 'Chiudi senza salvare')) o.remove(); return; }
       if (a === 'fadd') return pickFood(i);
       if (a === 'fsw') return pickFood(i, +b.dataset.j);
       if (a === 'fdel') { const o = cur(i), m = P.meals[i]; o.foods.splice(+b.dataset.j, 1); if (!o.foods.length && o === m) delete o.foods; mealFromFoods(m); if (o !== m) { optTot(o); scaleOpt(o, m, ref()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); return draw(); }
@@ -908,6 +911,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const { sb, me } = dc(); if (!sb || !me || (!cid && !tpl)) return;
     if (window.PROG) { try { await PROG.load(); } catch (x) {} }
     const { data, error } = tpl ? { data: null } : await sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
+    let prevSavedS = tpl ? null : (data ? clone(data.plan) : null);
     if (error && !draft) { toast(error.message); return; }
     const P = draft ? clone(draft) : data ? clone(data.plan) : { items: [], note: '' }; delete P.deleted; delete P.off; delete P.offAt; // salvando dall'editor il protocollo torna attivo
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
@@ -982,6 +986,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       } else {
         const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
+        if (window.GHIST) { GHIST.recordPlan(sb, 'supp_plans', cid, me.id, prevSavedS, clone(P), 'Protocollo integrazione' + (cname ? ' di ' + cname : '')); prevSavedS = clone(P); }
         if (notify && bx.querySelector('#spM') && bx.querySelector('#spM').checked) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name + (i.brand ? ' ' + i.brand : '')).join(', ')}. Lo trovi nella sezione Integrazione, con i link ai prodotti.` });
         saveCat(P.items).catch(() => {});
       }
@@ -990,17 +995,23 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (window.PLANHIST) {
       hist = PLANHIST.createHist(
         () => ({ P: clone(P), sv, openS: [...openS] }),
-        s => { Object.keys(P).forEach(k => delete P[k]); Object.assign(P, clone(s.P)); sv = s.sv || 0; openS.clear(); (s.openS || []).forEach(k => openS.add(k)); draw(); });
+        s => { Object.keys(P).forEach(k => delete P[k]); Object.assign(P, clone(s.P)); sv = s.sv || 0; openS.clear(); (s.openS || []).forEach(k => openS.add(k)); draw(); },
+        { dataOf: st => JSON.stringify(st.P) }); // sv/openS sono vista: espandere una riga non è una modifica
       saver = PLANHIST.createSaver({ enabled: autoOn, save: () => doSave(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
       PLANHIST.bindKeys(bx, () => { sync(); const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { sync(); const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
       addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
     }
     draw(); if (hist) hist.rebaseline();
-    bx.addEventListener('input', e => { if (e.target.id === 'spQ') { sqText = e.target.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); } });
+    bx.addEventListener('input', e => { const t = e.target; if (t.id === 'spQ') { sqText = t.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); return; }
+      if (!hist) return;
+      if (t.dataset.f) { const i = P.items[+t.dataset.k]; if (i) { i[t.dataset.f] = t.value; hist.label('Modifica integratore'); histTick(null, 'f:' + t.dataset.k + ':' + t.dataset.f); } return; }
+      if (t.dataset.c) { const [r, k] = t.dataset.c.split(':').map(Number); if (P.items[r] && P.items[r].weeks && P.items[r].weeks[k]) { P.items[r].weeks[k] = Object.assign({}, P.items[r].weeks[k], { dose: t.value, man: true }); hist.label('Dose di una settimana'); histTick(null, 'c:' + t.dataset.c); } return; }
+      if (t.id === 'spNm') { P.name = t.value; hist.label('Nome del protocollo'); histTick(null, 'spNm'); return; }
+      if (t.id === 'spNo') { P.note = t.value; hist.label('Nota generale'); histTick(null, 'spNo'); return; } });
     bx.addEventListener('change', e => { const t = e.target; if (!hist) return;
       if (t.dataset.phAuto != null && t.matches('select')) { sync(); if (t.value === '') delete P.autosave; else P.autosave = t.value === '1'; hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (P.autosave == null ? ' (dalle impostazioni)' : ' per questo piano')); return; }
-      const L = t.dataset.pk ? ['Progressione integratore', 'pk:' + t.dataset.pk] : t.dataset.c ? ['Dose di una settimana', 'c:' + t.dataset.c] : t.dataset.f ? ['Modifica integratore', 'f:' + t.dataset.k + ':' + t.dataset.f] : t.dataset.upi != null ? ['Foto integratore', 'upi'] : (t.id === 'spW' || t.id === 'spS') ? ['Durata e inizio', 'dur'] : null;
-      if (L) { hist.label(L[0]); setTimeout(() => histTick(null, L[1]), 0); }
+      const L = t.dataset.pk ? ['Progressione integratore', 'pk:' + t.dataset.pk] : t.dataset.c ? ['Dose di una settimana', 'c:' + t.dataset.c] : t.dataset.f ? ['Modifica integratore', 'f:' + t.dataset.k + ':' + t.dataset.f] : t.dataset.upi != null ? ['Foto integratore', 'upi'] : (t.id === 'spW' || t.id === 'spS') ? ['Durata e inizio', 'dur'] : t.id === 'spNm' ? ['Nome del protocollo', 'spNm'] : t.id === 'spNo' ? ['Nota generale', 'spNo'] : null;
+      if (L) { hist.label(L[0]); sync(); histTick(null, L[1]); }
     });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.dataset.pk) { sync(); const i = P.items[+t.dataset.pk]; if (t.value === 'new') { const d = await PROG.editor('supp', null); i.prog = d && d.id ? d.id : ''; } else i.prog = t.value; i.weeks = null; suppRecalc(P); return draw(); }
@@ -1017,7 +1028,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const phb = e.target.closest('[data-ph]');
       if (phb && hist) { sync(); if (phb.dataset.ph === 'undo') { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'redo') { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'retry') saver.retry(); return; }
       const b = e.target.closest('[data-a],[data-rm],[data-up],[data-sw],[data-al],[data-ad]'); if (!b) return;
-      if (hist) hist.label(b.dataset.rm ? 'Togli integratore' : b.dataset.up ? 'Sposta integratore' : b.dataset.sw ? 'Cambia prodotto' : b.dataset.al ? 'Aggiungi alternativa' : b.dataset.ad ? 'Togli alternativa' : { add: 'Aggiungi integratore', pgIns: 'Inserisci progressione' }[b.dataset.a] || 'Modifica');
+      if (hist) hist.label(b.dataset.rm ? 'Togli integratore' : b.dataset.up ? 'Sposta integratore' : b.dataset.sw ? 'Cambia prodotto' : b.dataset.al ? 'Aggiungi alternativa' : b.dataset.ad ? 'Togli alternativa' : { add: 'Aggiungi integratore', pgIns: 'Inserisci progressione' }[b.dataset.a] || ''); // stog/sv/x sono vista: nessuna etichetta
       if (b.dataset.rm) { sync(); P.items.splice(+b.dataset.rm, 1); return draw(); }
       if (b.dataset.up) { sync(); const k = +b.dataset.up, [x] = P.items.splice(k, 1); P.items.splice(k - 1, 0, x); return draw(); }
       if (b.dataset.sw) { sync(); const k = +b.dataset.sw; return suppPick(x => add(x, k)); }
@@ -1026,7 +1037,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const a = b.dataset.a;
       if (a === 'stog') { if (e.target.closest('input')) return; sync(); const k = +b.dataset.k; openS.has(k) ? openS.delete(k) : openS.add(k); return draw(); }
       if (a === 'sv') { sync(); sv = Math.max(0, Math.min(P.nweeks - 1, sv + +b.dataset.d)); return draw(); }
-      if (a === 'x') { sync(); if (!hist || !hist.isDirty() || confirm('Ci sono modifiche non salvate. Chiudere senza salvare?')) o.remove(); return; }
+      if (a === 'x') { sync(); if (!hist || !hist.isDirty() || await plConfirm('Modifiche non salvate', 'Ci sono modifiche non salvate: se chiudi ora, le perdi.', 'Chiudi senza salvare')) o.remove(); return; }
       if (a === 'pgIns') { sync(); const d = await PROG.pick('supp', 'Inserisci una progressione nel protocollo'); if (!d) return;
         const w = P.items.length === 1 ? { id: 0 } : await pickTpl('A quale integratore?', [{ id: 'all', name: 'Tutti gli integratori', folder: '' }, ...P.items.map((x, k) => ({ id: k, name: x.name || 'Integratore ' + (k + 1), folder: '' }))], x => x.id === 'all' ? 'stessa progressione per ognuno' : (P.items[x.id].dose || '')); if (!w) return;
         const ks = w.id === 'all' ? P.items.map((x, k) => k) : [+w.id]; const mx = Math.max(0, ...((d.rule || {}).steps || []).map(x => +x.w || 0));
@@ -1210,8 +1221,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const when = await chooseWhen(t, meal); if (!when) return;
       for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); delete plan.off; delete plan.offAt; delete plan.combo;
         plan.start = when.start; if (when.weeks !== (plan.nweeks || 1) || !Array.isArray(plan.weeks)) { plan.nweeks = when.weeks; if (when.weeks > 1) await reWeeks(plan, meal, when.weeks); else if (meal) delete plan.weeks; } else plan.nweeks = when.weeks;
+        const prevR = await sb.from(meal ? 'meal_plans' : 'supp_plans').select('plan').eq('client_id', id).maybeSingle();
         const r = await sb.from(meal ? 'meal_plans' : 'supp_plans').upsert({ client_id: id, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (r.error) { toast('Non assegnato: ' + r.error.message); return; }
+        if (window.GHIST) GHIST.recordPlan(sb, meal ? 'meal_plans' : 'supp_plans', id, me.id, prevR.data ? prevR.data.plan : null, clone(plan), 'Assegnazione «' + t.name + '»');
         if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: meal ? 'Ho preparato il tuo nuovo piano alimentare: lo trovi in Nutrizione.' : 'Ho preparato il tuo nuovo protocollo di integrazione: lo trovi nella sezione Integrazione, con i link ai prodotti.' }); }
       dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: il piano di prima resta nello storico`); after && after(ids);
     };

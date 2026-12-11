@@ -163,12 +163,12 @@ async function wearCall(action,extra={}){const D=window.DC;if(!D||!D.sb)throw ne
  if(r.status===401){tok=await wearToken(D,true);if(tok)r=await doCall(tok)}
  const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||('errore '+r.status));e.code=j.code||null;e.activation=j.activation||null;throw e}return j}
 async function sbRows(q){try{const r=await Promise.race([q,new Promise(res=>setTimeout(()=>res({data:[],error:{message:'timeout'}}),12000))]);return r&&!r.error?(r.data||[]):[]}catch(e){return []}}
-async function loadDaily(D,from){/* wearable_daily: colonna proprietario di produzione patient_id (scritta dalla Edge Function); fallback difensivi, RLS limita comunque alle proprie righe */
- let rows=await sbRows(D.sb.from('wearable_daily').select('*').eq('patient_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500));
- if(!rows.length)rows=await sbRows(D.sb.from('wearable_daily').select('*').eq('user_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500));
- if(!rows.length)rows=await sbRows(D.sb.from('wearable_daily').select('*').eq('client_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500));
- if(!rows.length)rows=await sbRows(D.sb.from('wearable_daily').select('*').gte('day',from).order('day',{ascending:true}).limit(500));
- return rows}
+async function loadDaily(D,from){/* wearable_daily: colonna proprietario di produzione patient_id (scritta dalla Edge Function).
+   AK perf: le tre varianti partono IN PARALLELO (un solo giro di rete) e niente scansione senza filtro. */
+ const cols=['patient_id','user_id','client_id'];
+ const res=await Promise.allSettled(cols.map(c=>sbRows(D.sb.from('wearable_daily').select('*').eq(c,D.me.id).gte('day',from).order('day',{ascending:true}).limit(500))));
+ for(const r of res){if(r.status==='fulfilled'&&r.value&&r.value.length)return r.value}
+ return []}
 let wearLoading=false,wearLoaded=false,wearState='loading';
 /* Mai "Carico i collegamenti…" all'infinito: se lo stato non si risolve in 10 s le schede
    passano in stato "non verificato" con pulsante Ricarica (e Collega per Oura). */
