@@ -531,7 +531,12 @@
         + `<div class="plQSec">Aggiungi dal database a «${esc((P.meals[qMeal] || {}).n || 'pasto')}»</div><div class="plQHint">Invio inserisce il primo risultato · frecce per scegliere · ★ preferiti per primi</div><div id="plQDb"><p class="note">Cerco…</p></div>`;
       el.querySelectorAll('[data-pq]').forEach(b => b.onclick = () => gotoHit(hits[+b.dataset.pq]));
       const renderDb = (L, more) => { const db = bx.querySelector('#plQDb'); if (!db) return;
-        qDb = window.FOODPRE ? (() => { const r = FOODPRE.rank(L, q, FOODPRE.store()), seen = new Set(r); return r.concat(L.filter(x => !seen.has(x))).slice(0, 10); })() : L.slice(0, 10); if (qHi >= qDb.length) qHi = 0;
+        // stabilità: quando i confezionati arrivano in ritardo non devono scalzare il
+        // risultato evidenziato (Invio deve inserire ciò che l'utente sta vedendo)
+        const hiKey = qDb[qHi] ? (window.FOODPRE ? FOODPRE.foodKey(qDb[qHi]) : (qDb[qHi].name + '|' + (qDb[qHi].brand || ''))) : null;
+        qDb = window.FOODPRE ? (() => { const r = FOODPRE.rank(L, q, FOODPRE.store()), seen = new Set(r); return r.concat(L.filter(x => !seen.has(x) && !FOODPRE.isPack(x)), L.filter(x => !seen.has(x) && FOODPRE.isPack(x))).slice(0, 10); })() : L.slice(0, 10);
+        if (hiKey && window.FOODPRE) { const ni = qDb.findIndex(x => FOODPRE.foodKey(x) === hiKey); qHi = ni >= 0 ? ni : 0; }
+        if (qHi >= qDb.length) qHi = 0;
         db.innerHTML = (qDb.map((x, k) => `<div class="plQIt${k === qHi ? ' plQHi' : ''}" data-dq="${k}" role="button" tabindex="-1">${window.FOODS && FOODS.pic ? FOODS.pic(x) : img(x.img, foodIco(x))}<span class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${R(x.kcal)} kcal per 100 g${x.tag ? ' · ' + esc(x.tag) : ''}${window.FOODPRE && FOODPRE.getFoodPreset(x) ? ' · con varianti preset' : ''}</small></span><button type="button" class="plStar${window.FOODPRE && FOODPRE.isFav(x) ? ' on' : ''}" data-favq="${k}" title="Preferito: compare per primo nella ricerca" aria-label="Segna come preferito">${window.FOODPRE && FOODPRE.isFav(x) ? '★' : '☆'}</button><span class="chip">+ Aggiungi</span></div>`).join('') || (more ? '' : '<p class="note">Niente trovato nel database.</p>')) + (more ? '<p class="note">Cerco anche tra i prodotti confezionati…</p>' : '');
         db.querySelectorAll('[data-dq]').forEach(b => b.onclick = e => { if (e.target.closest('[data-favq]')) return; qHi = +b.dataset.dq; qInsertHi(); });
         db.querySelectorAll('[data-favq]').forEach(b => b.onclick = e => { e.stopPropagation(); if (!window.FOODPRE) return; const x = qDb[+b.dataset.favq]; const on = FOODPRE.toggleFav(x); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? x.name + ' tra i preferiti: comparirà per primo' : x.name + ' tolto dai preferiti'); renderDb(L, more); });
@@ -539,10 +544,11 @@
       const my = ++qSeq; let L = [];
       try { L = window.FOODS && FOODS.search ? await Promise.race([FOODS.search(q), new Promise(res => setTimeout(() => res(null), 2500))]) : null; if (L == null) L = (await FOODS.list(true)).filter(x => matchQ(q, x.name + ' ' + (x.brand || ''))); } catch (e) { L = []; }
       if (my !== qSeq || !bx.querySelector('#plQDb')) return;
-      L = (L || []).filter(x => x.kcal != null).slice(0, 30); renderDb(L, q.length >= 3);
+      L = (L || []).filter(x => x.kcal != null).slice(0, 60); renderDb(L, q.length >= 3);
       if (q.length >= 3) { try { const r = await fetch('/api/food?q=' + encodeURIComponent(q), { signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined }).then(r => r.json()); if (my !== qSeq || !bx.querySelector('#plQDb')) return;
         const seen = new Set(L.map(x => (x.name + '|' + (x.brand || '')).toLowerCase()));
-        L = L.concat((r.items || []).filter(x => x.kcal != null && !seen.has((x.name + '|' + (x.brand || '')).toLowerCase()))).slice(0, 30); renderDb(L, false); } catch (e) { if (my === qSeq) renderDb(L, false); } } };
+        // i prodotti in commercio sono confezionati: marcati _pack, in classifica vanno dopo i generici
+        L = L.concat((r.items || []).filter(x => x.kcal != null && !seen.has((x.name + '|' + (x.brand || '')).toLowerCase())).map(x => Object.assign({}, x, { _pack: 1 }))).slice(0, 60); renderDb(L, false); } catch (e) { if (my === qSeq) renderDb(L, false); } } };
     const fD = (d, k) => { if (!d) return ''; const x = new Date(new Date(d + 'T12:00').getTime() + k * 7 * 864e5); return x.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); };
     const wkMeal = i => wkM ? wkM[i] : null;
     const wkForDay = wk => { if (!P.days || !dIx || !wk) return wk; const b0 = (P.weeks && P.weeks[0]) || P.days[0]; const o = { ...wk, p: Math.max(0, (+P.p || 0) + (wk.p - (+b0.p || 0))), c: Math.max(0, (+P.c || 0) + (wk.c - (+b0.c || 0))), f: Math.max(0, (+P.f || 0) + (wk.f - (+b0.f || 0))) }; o.kcal = o.p * 4 + o.c * 4 + o.f * 9; return o; }; // la progressione è calcolata sulla prima giornata: sulle altre si applica la stessa variazione
