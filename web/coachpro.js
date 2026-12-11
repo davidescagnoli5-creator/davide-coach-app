@@ -410,6 +410,21 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <table class="cpT"><tr><th>Esercizio</th><th>Serie (kg × rip.)</th></tr>${(l.data || []).map(x => `<tr><td>${(PB[l.id] || []).includes(x.ex) ? '<span class="cpPB">🏆</span> ' : ''}${esc(x.name)}${x.note ? `<br><small class="note">${esc(x.note)}</small>` : ''}</td><td>${(x.sets || []).map(s => `${s.done === false ? '<s>' : ''}${esc(s.load ?? '–')}×${esc(s.reps ?? '–')}${s.done === false ? '</s>' : ''}`).join(' · ')}</td></tr>`).join('')}</table></div>`).join('') || '<p class="note">Nessuna esecuzione da vedere.</p>'}`;
     const s = $('cpExC'); if (s) s.onchange = () => { exC = s.value; drawEsecuzioni(box); };
   }
+  /* progressi inseriti manualmente dal cliente (tabella progress_entries; senza tabella resta lo specchio health_days nel Profilo) */
+  async function manualProgressHtml(cid) {
+    const { sb } = dc(); if (!sb) return '';
+    const r = await q(sb.from('progress_entries').select('day,metrics,note,created_at').eq('client_id', cid).order('day', { ascending: false }).limit(30));
+    if (!r || !r.length) return '<div class="cpBox"><h3>Progressi inseriti dal cliente</h3><p class="note" style="margin:0">Nessuna voce manuale ancora. Il cliente li aggiunge dalla sua sezione Progressi; peso e composizione compaiono anche nel Profilo qui sopra.</p></div>';
+    const sum = m => { m = m || {}; const P = [];
+      if (m.weight != null) P.push('Peso ' + m.weight + ' kg'); if (m.fat != null) P.push('Massa grassa ' + m.fat + '%');
+      if (m.muscle != null) P.push('Muscolo ' + m.muscle + ' kg'); if (m.water != null) P.push('Acqua ' + m.water + '%');
+      if (m.visceral != null) P.push('Viscerale ' + m.visceral); if (m.bone != null) P.push('Ossa ' + m.bone + ' kg');
+      const C = { waist: 'Vita', hips: 'Fianchi', abdominal: 'Addome', chest: 'Petto', arm: 'Braccio', thigh: 'Coscia', calf: 'Polpaccio', neck: 'Collo' };
+      Object.keys(C).forEach(k => { if (m.circ && m.circ[k] != null) P.push(C[k] + ' ' + m.circ[k] + ' cm'); });
+      (m.custom || []).forEach(c => P.push(c.n + ' ' + c.v + (c.u ? ' ' + c.u : '')));
+      return P.join(' · '); };
+    return `<div class="cpBox"><h3>Progressi inseriti dal cliente</h3><div class="cpL" style="margin:4px 0">${r.map(x => `<div class="cpI"><div class="g"><b>${fmtD(x.day)}</b><small>${esc(sum(x.metrics))}${x.note ? ' · ' + esc(x.note) : ''}</small></div></div>`).join('')}</div></div>`;
+  }
   function weightsHtml(cid) {
     const L = D.logs.filter(l => l.client_id === cid); const ex = {};
     [...L].reverse().forEach(l => (l.data || []).forEach(x => { if (x.swapped) return; const done = (x.sets || []).filter(s => s.done !== false && num(s.load)); if (!done.length) return;
@@ -569,16 +584,13 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- automazioni e questionari ricorrenti ---------------- */
   const AUTO = {
-    // 'Messaggio di benvenuto' rimosso su richiesta di Davide (2026-12-11): nessuna voce
-    // di benvenuto automatico; le impostazioni gia salvate restano nel DB ma non sono
-    // piu mostrate ne modificabili da qui. Lo storico invii usa AUTO_HIST per l'etichetta.
+    welcome: ['Messaggio di benvenuto', 'Quando un cliente si iscrive con il tuo link.', null, 'Ciao {nome}, benvenuto! Da qui in poi mi trovi in chat per qualsiasi cosa. Come primo passo compila l\'anamnesi nella sezione Questionari.'],
     birthday: ['Compleanno del cliente', 'Il giorno del compleanno (data di nascita dal profilo del cliente).', null, 'Buon compleanno {nome}! 🎉 Goditi la giornata, domani si riparte.'],
     never_started: ['Cliente mai partito', 'Se dopo N giorni dall\'iscrizione non ha fatto nessun allenamento e nessun diario.', 3, 'Ciao {nome}, hai già visto piano e scheda? Se qualcosa non è chiaro scrivimi, partiamo insieme.'],
     inactive: ['Cliente sparito', 'Se non fa allenamenti, diario o messaggi da N giorni.', 7, 'Ciao {nome}, è qualche giorno che non ti sento. Tutto bene? Scrivimi due righe su come sta andando.'],
     program_end: ['Programma in scadenza', 'N giorni prima della fine di una scheda a settimane.', 5, 'Ciao {nome}, il tuo programma finisce tra pochi giorni. Raccontami com\'è andata, così preparo il prossimo.'],
     sub_end: ['Abbonamento in scadenza', 'N giorni prima della fine dell\'abbonamento del cliente.', 7, 'Ciao {nome}, il tuo pacchetto scade a breve. Vuoi che lo rinnoviamo?']
   };
-  const AUTO_HIST = { welcome: 'Messaggio di benvenuto' }; // solo etichetta per lo storico invii gia avvenuti
   const FREQ = [[1, 'Ogni giorno (abitudini)'], [7, 'Ogni settimana'], [14, 'Ogni 2 settimane'], [30, 'Ogni mese']];
   async function drawAutomazioni(box) {
     await prime(box, () => drawAutomazioni(box), false); const { sb, me } = dc();
@@ -596,7 +608,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <label>A chi<select data-f="to">${D.groups.map(g => `<option value="g${g.id}">Gruppo: ${esc(g.name)}</option>`).join('')}${D.cl.map(c => `<option value="c${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
         <label>Frequenza<select data-f="every">${FREQ.map(x => `<option value="${x[0]}" ${x[0] === 7 ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></label><label>Primo invio<input type="date" data-f="next" value="${iso(new Date(Date.now() + DAY))}"></label></div>
         <button class="btn" data-a="rec-add">Aggiungi</button></div>` : '<p class="note">Crea prima un questionario nella sezione Questionari.</p>'}
-      <h2 style="font-size:18px">Ultimi invii automatici</h2><div class="cpL">${(R || []).map(r => `<div class="cpI"><div class="g"><b>${esc(nm(r.client_id))}</b><small>${esc((AUTO[r.kind] || [AUTO_HIST[r.kind] || r.kind])[0])} · ${fmtDT(r.created_at)}</small></div></div>`).join('') || '<p class="note">Ancora nessuno.</p>'}</div>`;
+      <h2 style="font-size:18px">Ultimi invii automatici</h2><div class="cpL">${(R || []).map(r => `<div class="cpI"><div class="g"><b>${esc(nm(r.client_id))}</b><small>${esc((AUTO[r.kind] || [r.kind])[0])} · ${fmtDT(r.created_at)}</small></div></div>`).join('') || '<p class="note">Ancora nessuno.</p>'}</div>`;
     if (window.FLOWS) window.FLOWS.draw($('flBox'));
   }
 
@@ -732,7 +744,11 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       b.innerHTML = `<p class="note">Il cliente carica le foto dalla sezione Progressi (fronte, lato, retro). Le nuove compaiono anche in Dashboard.</p>${await photosHtml(P)}`;
       wireCompare(b, P);
       const nw = P.filter(p => !p.seen_at).map(p => p.id); if (nw.length) { await q(sb.from('progress_photos').update({ seen_at: new Date().toISOString() }).in('id', nw)); nw.forEach(id => { const p = D.photos.find(x => x.id === id); if (p) p.seen_at = new Date().toISOString(); }); }
-    } else if (tab === 'pesi') b.innerHTML = weightsHtml(cid);
+    } else if (tab === 'pesi') {
+      b.innerHTML = '<p class="note">Carico…</p>';
+      const mp = await manualProgressHtml(cid);
+      b.innerHTML = mp + '<h3 style="font-size:15px;margin:14px 0 6px">Carichi in allenamento</h3>' + weightsHtml(cid);
+    }
     else if (tab === 'note') {
       const T = D.tasks.filter(t => t.client_id === cid), E = D.events.filter(x => x.client_id === cid && !String(x.kind || '').startsWith('clin:'));
       const types = [...new Set(D.cc.map(x => x.ctype).filter(Boolean))];
