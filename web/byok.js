@@ -7,6 +7,7 @@
     anthropic: { name: 'Anthropic Claude', models: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-5'], keyUrl: 'https://console.anthropic.com/settings/keys', keyName: 'Console Anthropic' },
     openai: { name: 'OpenAI ChatGPT', models: ['gpt-5-mini', 'gpt-5', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini'], keyUrl: 'https://platform.openai.com/api-keys', keyName: 'Platform OpenAI' },
     gemini: { name: 'Google Gemini', models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-flash-latest'], keyUrl: 'https://aistudio.google.com/apikey', keyName: 'Google AI Studio' },
+    xai: { name: 'Grok (xAI)', models: ['grok-4.3', 'grok-4.7', 'grok-4.20-0309-non-reasoning', 'grok-4.20-0309-reasoning'], keyUrl: 'https://console.x.ai', keyName: 'Console xAI' },
     custom: { name: 'Altro (compatibile OpenAI)', models: [], keyUrl: '', keyName: '' }
   };
   const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
@@ -36,7 +37,7 @@
     const st = r.data, ad = st.addon || {};
     const incl = st.free ? 'Per il tuo account è gratuita.' : st.byok_ok ? 'Inclusa nel tuo piano.' : '';
     if (!st.byok_ok) {
-      el.innerHTML = `<p class="note">Collega la tua intelligenza artificiale (Claude, ChatGPT, Gemini o un altro servizio compatibile) e fai lavorare l'app con la tua chiave: assistente del coach, Coach AI in chat, automazioni e generazioni useranno la tua AI.</p>
+      el.innerHTML = `<p class="note">Collega la tua intelligenza artificiale (Claude, ChatGPT, Gemini, Grok o un altro servizio compatibile) e fai lavorare l'app con la tua chiave: assistente del coach, Coach AI in chat, automazioni e generazioni useranno la tua AI.</p>
         <p class="note">Nel tuo piano non è ancora inclusa. Add-on: <b>${eur(ad.price_month)}/mese</b> (${eur(ad.price_year)}/anno)${st.role === 'pro' ? ', oppure inclusa da Pro in su' : ', oppure inclusa nel piano Plus'}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-bk="addon-on">Attiva l'add-on</button>${st.role === 'pro' ? '<a class="btn ghost" href="#abbonamento">Vedi i piani</a>' : ''}</div>
         <p class="note" style="margin-top:8px">I pagamenti online non sono ancora attivi: l'attivazione a pagamento te la conferma Davide. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano.</p>`;
@@ -56,10 +57,11 @@
       <label>oppure scrivi il modello<input data-bk="model" type="text" maxlength="120" value="${esc(st.model || '')}" placeholder="nome esatto del modello"></label>
       <label>Chiave API<input data-bk="key" type="password" autocomplete="off" placeholder="${st.connected ? '••••' + esc(st.key_last4 || '') + ' (lascia vuoto per tenere quella attuale)' : 'incolla la tua chiave API'}"></label>
       <p class="note" data-bk="keylink"></p>
+      <p class="note">Puoi premere "Prova connessione" prima di salvare: la chiave viene provata dal server senza essere salvata.</p>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-bk="enabled" ${st.enabled ? 'checked' : ''} ${st.connected ? '' : 'disabled'}> Usa la mia AI</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
         <button class="btn" data-bk="save">Salva connessione</button>
-        <button class="btn ghost" data-bk="test" ${st.connected ? '' : 'disabled'}>Prova connessione</button>
+        <button class="btn ghost" data-bk="test">Prova connessione</button>
         ${st.connected ? '<button class="btn ghost" data-bk="remove">Rimuovi connessione</button>' : ''}
         ${ad.active && !st.free ? '<button class="btn ghost" data-bk="addon-off">Disattiva add-on</button>' : ''}
       </div>
@@ -94,9 +96,12 @@
     if (testBtn) testBtn.onclick = async () => {
       err(''); testBtn.disabled = true; testBtn.textContent = 'Provo…';
       try {
-        const r2 = await fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify({ action: 'test' }) });
+        const prov = $('prov').value, model = $('model').value.trim() || $('modelsel').value, key = $('key').value.trim();
+        const savedSame = st.connected && prov === st.provider && model === (st.model || '') && !key;
+        const payload = savedSame ? { action: 'test' } : { action: 'test_candidate', provider: prov, model, base_url: $('base') ? $('base').value.trim() : '', key };
+        const r2 = await fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload) });
         const j = await r2.json().catch(() => ({}));
-        if (j.ok) toast(`Connessione riuscita: ${PROV[j.provider] ? PROV[j.provider].name : j.provider} · ${j.model} (${j.ms} ms)`);
+        if (j.ok) toast(`Connessione riuscita: ${PROV[j.provider] ? PROV[j.provider].name : j.provider} · ${j.model} (${j.ms} ms)${j.candidate ? ' — ora premi Salva connessione' : ''}`);
         else err(j.error || 'Prova non riuscita: riprova tra poco.');
       } catch (e) { err('Prova non riuscita: connessione non disponibile, riprova tra poco.'); }
       testBtn.disabled = false; testBtn.textContent = 'Prova connessione';

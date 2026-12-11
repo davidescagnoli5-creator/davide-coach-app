@@ -1,7 +1,8 @@
 // Edge Function "ai" (verify_jwt: true): instrada le chiamate AI alla chiave personale dell'utente (BYOK).
 // La chiave sta in Supabase Vault e la legge solo questa funzione (rpc ai_secret_for, service role):
 // non torna mai al frontend e non finisce nei log.
-// POST { action: 'test' }                       -> prova la connessione dell'utente
+// POST { action: 'test' }                       -> prova la connessione salvata dell'utente (lista modelli, esito codificato)
+// POST { action: 'test_candidate', provider, model, base_url, key } -> prova prima del salvataggio: la chiave transita solo in questa richiesta, non viene salvata ne' loggata
 // POST { action: 'complete', system, messages, json?, maxTokens? }
 // POST { action: 'complete_for', user_id, ... } -> solo chiamate interne (service role, motore flows)
 // POST { action: 'transcribe', audio, mime }    -> trascrizione con la chiave dell'utente (Gemini/OpenAI/custom)
@@ -39,8 +40,8 @@ function buildCall(cfg: Cfg, system: string, messages: Msg[], json: boolean, max
       body: { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) }, ...(sys.trim() ? { systemInstruction: { parts: [{ text: sys }] } } : {}) },
     };
   }
-  // openai e custom (compatibile OpenAI)
-  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : 'https://api.openai.com/v1';
+  // openai, xai (Grok, compatibile OpenAI) e custom (compatibile OpenAI)
+  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : cfg.provider === 'xai' ? 'https://api.x.ai/v1' : 'https://api.openai.com/v1';
   return {
     url: `${base}/chat/completions`,
     headers: { authorization: 'Bearer ' + cfg.key, 'content-type': 'application/json' },
@@ -56,7 +57,7 @@ function parseText(provider: string, j: any): string {
 }
 
 function cleanError(provider: string, status: number, bodyText: string): string {
-  const who = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', custom: 'il tuo endpoint AI' }[provider] || 'il tuo provider AI';
+  const who = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', custom: 'il tuo endpoint AI' }[provider] || 'il tuo provider AI';
   const b = String(bodyText || '').toLowerCase();
   if (status === 401 || status === 403 || /invalid.*(api )?key|api key not valid|incorrect api key|unauthorized|authentication/.test(b))
     return `Chiave non valida per ${who}: controllala in Aspetto → La tua AI.`;
@@ -66,6 +67,100 @@ function cleanError(provider: string, status: number, bodyText: string): string 
     return `Modello non trovato su ${who}: controlla il nome del modello in Aspetto → La tua AI.`;
   if (status >= 500) return `${who} non risponde in questo momento: riprova tra qualche minuto.`;
   return `${who} ha rifiutato la richiesta (errore ${status || 'di rete'}): controlla chiave, modello e quota.`;
+}
+
+
+const PROVIDER_NAMES = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', custom: 'il tuo endpoint AI' };
+const DEFAULT_MODELS = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini', gemini: 'gemini-2.5-flash', xai: 'grok-4.3', custom: '' };
+
+function classifyError(status, bodyText) {
+  const b = String(bodyText || '').toLowerCase();
+  if (status === 401 || status === 403 || /invalid.*(api )?key|api key not valid|incorrect api key|unauthorized|authentication|permission_denied|api_key_invalid/.test(b)) return 'key_rejected';
+  if (status === 429 || /quota|rate limit|insufficient_quota|resource_exhausted|billing/.test(b)) return 'quota';
+  if (status === 404 || /model.*(not found|not_found|does not exist|not available|unsupported)|not_found.*model/.test(b)) return 'model_unavailable';
+  if (!status || status >= 500) return 'unreachable';
+  return 'provider_error';
+}
+
+function testErrorText(provider, code) {
+  const who = PROVIDER_NAMES[provider] || 'il tuo provider AI';
+  if (code === 'key_rejected') return 'Chiave rifiutata da ' + who + ': controlla di averla incollata intera e che sia attiva.';
+  if (code === 'model_unavailable') return 'Modello non disponibile su ' + who + ': scegli un altro modello dall\'elenco o controlla il nome esatto.';
+  if (code === 'quota') return 'Quota o limite raggiunto su ' + who + ': la chiave e\' valida, ma il provider ha rifiutato per quota/limiti.';
+  if (code === 'unreachable') return who + ' irraggiungibile in questo momento: riprova tra qualche minuto.';
+  return who + ' ha rifiutato la prova: controlla chiave, modello e quota.';
+}
+
+function buildModelsCall(cfg) {
+  if (cfg.provider === 'anthropic') return { url: 'https://api.anthropic.com/v1/models?limit=100', headers: { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' } };
+  if (cfg.provider === 'gemini') return { url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', headers: { 'x-goog-api-key': cfg.key } };
+  const base = cfg.provider === 'custom' ? String(cfg.base_url || '').replace(/\/+$/, '') : cfg.provider === 'xai' ? 'https://api.x.ai/v1' : 'https://api.openai.com/v1';
+  return { url: base + '/models', headers: { authorization: 'Bearer ' + cfg.key } };
+}
+
+// true = modello presente, false = assente da una lista leggibile, null = lista non interpretabile
+function modelListed(provider, j, model) {
+  if (!j || typeof j !== 'object') return null;
+  const m = String(model || '');
+  if (provider === 'gemini') {
+    if (!Array.isArray(j.models)) return null;
+    return j.models.some(x => String(x?.name || '') === 'models/' + m || String(x?.name || '').endsWith('/' + m));
+  }
+  if (!Array.isArray(j.data)) return null;
+  return j.data.some(x => String(x?.id || '') === m);
+}
+
+async function testConnection(cfg, fetchFn) {
+  const f = fetchFn || fetch;
+  const t0 = Date.now();
+  const done = (o) => ({ provider: cfg.provider, model: cfg.model, ms: Date.now() - t0, ...o });
+  let r;
+  try {
+    const mc = buildModelsCall(cfg);
+    r = await f(mc.url, { method: 'GET', headers: mc.headers });
+  } catch (e) {
+    return done({ ok: false, code: 'unreachable', error: testErrorText(cfg.provider, 'unreachable') });
+  }
+  const raw = await r.text().catch(() => '');
+  let j = {}; try { j = JSON.parse(raw); } catch (_) { /* corpo non JSON */ }
+  if (r.ok) {
+    const listed = modelListed(cfg.provider, j, cfg.model);
+    if (listed === true) return done({ ok: true, via: 'models' });
+    if (listed === false) return done({ ok: false, code: 'model_unavailable', error: testErrorText(cfg.provider, 'model_unavailable') });
+    // lista non interpretabile: si passa al completamento minimo sotto
+  } else if (!(cfg.provider === 'custom' && (r.status === 404 || r.status === 405))) {
+    const code = classifyError(r.status, raw);
+    return done({ ok: false, code, error: testErrorText(cfg.provider, code) });
+  }
+  // completamento minimo (endpoint custom senza /models, o lista non interpretabile)
+  try {
+    const c = buildCall(cfg, '', [{ role: 'user', content: 'Rispondi solo: ok' }], false, 20);
+    const r2 = await f(c.url, { method: 'POST', headers: c.headers, body: JSON.stringify(c.body) });
+    const raw2 = await r2.text().catch(() => '');
+    if (!r2.ok) { const code = classifyError(r2.status, raw2); return done({ ok: false, code, error: testErrorText(cfg.provider, code) }); }
+    let j2 = {}; try { j2 = JSON.parse(raw2); } catch (_) { /* noop */ }
+    if (!parseText(cfg.provider, j2)) return done({ ok: false, code: 'provider_error', error: testErrorText(cfg.provider, 'provider_error') });
+    return done({ ok: true, via: 'completion' });
+  } catch (e) {
+    return done({ ok: false, code: 'unreachable', error: testErrorText(cfg.provider, 'unreachable') });
+  }
+}
+
+function candidateCfg(b, sec) {
+  const provider = String(b.provider || '');
+  if (!['anthropic', 'openai', 'gemini', 'xai', 'custom'].includes(provider)) return { error: 'Provider non valido' };
+  let model = String(b.model || '').trim().slice(0, 120) || DEFAULT_MODELS[provider] || '';
+  if (!model) return { error: 'Indica il modello da usare' };
+  let base_url = '';
+  if (provider === 'custom') {
+    base_url = String(b.base_url || '').trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/.*)?$/.test(base_url)) return { error: 'URL base non valida: serve un indirizzo https' };
+  }
+  let key = String(b.key || '').trim();
+  if (!key && sec && sec.connected && sec.provider === provider && sec.key) key = sec.key;
+  if (!key) return { error: 'Inserisci la chiave API da provare' };
+  if (key.length < 8 || key.length > 512) return { error: 'Chiave API non valida' };
+  return { cfg: { provider, model, base_url, key } };
 }
 
 function routeDecision(sec: any): 'byok' | 'fallback' | 'blocked' {
@@ -125,7 +220,7 @@ async function transcribeWith(cfg: Cfg, audioB64: string, mime: string) {
     const text = String(j?.text || '').trim(); if (!text) throw new Error(cleanError(cfg.provider, 502, ''));
     return text;
   }
-  throw new Error('La trascrizione vocale non è disponibile con Claude (Anthropic): usa l\'AI dell\'app o collega Gemini/ChatGPT.');
+  throw new Error('La trascrizione vocale non è disponibile con ' + (cfg.provider === 'xai' ? 'Grok (xAI)' : 'Claude (Anthropic)') + ': usa l\'AI dell\'app o collega Gemini/ChatGPT.');
 }
 
 function jwtRole(token: string): string {
@@ -154,13 +249,17 @@ Deno.serve(async (req: Request) => {
   let sec: any;
   try { sec = await secretFor(uid); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); }
 
-  if (action === 'test') {
-    if (!sec.connected || !sec.key) return J({ ok: false, error: 'Nessuna AI collegata: salva prima provider e chiave.' });
-    if (!sec.byok_ok) return J({ ok: false, error: 'Collegare la tua AI non è incluso nel tuo piano: attiva l\'add-on o passa a un piano che lo include.' });
-    try {
-      const r = await callProvider(sec as Cfg, '', [{ role: 'user', content: 'Rispondi solo: ok' }], false, 20);
-      return J({ ok: true, provider: sec.provider, model: sec.model, ms: r.ms });
-    } catch (e) { return J({ ok: false, provider: sec.provider, model: sec.model, error: String((e as Error).message || e) }); }
+  if (action === 'test' || action === 'test_candidate') {
+    if (!sec.byok_ok) return J({ ok: false, code: 'not_included', error: 'Collegare la tua AI non è incluso nel tuo piano: attiva l\'add-on o passa a un piano che lo include.' });
+    if (action === 'test_candidate') {
+      const cand = candidateCfg(b, sec);
+      if (cand.error) return J({ ok: false, code: 'invalid', error: cand.error });
+      const r = await testConnection(cand.cfg);
+      return J({ ...r, candidate: true });
+    }
+    if (!sec.connected || !sec.key) return J({ ok: false, code: 'not_connected', error: 'Nessuna AI collegata: salva prima provider e chiave, oppure prova la chiave prima di salvarla.' });
+    const r = await testConnection(sec as Cfg);
+    return J(r);
   }
 
   const route = routeDecision(sec);
