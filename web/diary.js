@@ -358,6 +358,7 @@
       ${!useDb && !ro ? '<p class="note">Senza account il diario resta su questo telefono. Entra da Messaggi per condividerlo con il coach.</p>' : ''}
       ${ro && !who ? '<p class="sub">Scegli un cliente per vedere cosa ha mangiato.</p>' : `
       ${pBan}
+      ${P && (P._wk != null || P._day != null) ? `<p class="note" style="margin:0 0 6px">Target del piano${P._wk != null ? ': settimana ' + (P._wk + 1) + ' di ' + pN : ''}${P._day != null && P.days && P.days[P._day] ? ' · giornata ' + esc(P.days[P._day].n || P._day + 1) : ''}</p>` : ''}
       <div class="c ice">${cells.length ? `<div class="dyT" style="grid-template-columns:repeat(${cells.length},1fr)">${cells.join('')}</div>` : `<b>${rows.length} ${rows.length === 1 ? 'voce registrata' : 'voci registrate'}</b>`}
         ${P && P.mode === 'macros' && !ro ? '<p class="note" style="margin:8px 0 0">Il coach ti ha dato i macro del giorno: componi i pasti come preferisci.</p>' : ''}</div>
       ${M.map((m, i) => { const L = mealRows(m.n), hasPlan = P && P.mode !== 'macros' && m.kcal;

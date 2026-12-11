@@ -89,7 +89,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const KEYS = Object.keys(NEW);
   const main = document.querySelector('main') || document.querySelector('.view')?.parentNode;
   KEYS.forEach(k => {
-    if (!$('v-' + k) && main) main.insertAdjacentHTML('beforeend', `<section class="view" id="v-${k}"><div id="cp-${k}"><h1>${NEW[k][0]}</h1><p class="sub">Entra come professionista per usare questa sezione.</p></div></section>`);
+    if (!$('v-' + k) && main) main.insertAdjacentHTML('beforeend', `<section class="view" id="v-${k}"><div id="cp-${k}"><h1>${NEW[k][0]}</h1><p class="sub">Carico…</p></div></section>`);
     [$('side'), $('tabs')].forEach(nav => {
       if (!nav || nav.querySelector(`a[data-k="${k}"]`)) return;
       const a = document.createElement('a'); a.href = '#' + k; a.dataset.k = k; a.innerHTML = NEW[k][1] + NEW[k][0]; a.hidden = true;

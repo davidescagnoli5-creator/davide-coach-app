@@ -19,10 +19,10 @@
   const M = [
     ['sleepMin', 'Sonno', 'sonno', hm, 'h'], ['remMin', 'REM', 'sonno', hm, 'h'], ['deepMin', 'Profondo', 'sonno', hm, 'h'], ['lightMin', 'Leggero', 'sonno', hm, 'h'],
     ['awakeMin', 'Veglia', 'sonno', u(0, ' min'), 'h', 0, 1], ['inBedMin', 'Tempo a letto', 'sonno', hm, 'h'], ['sleepEff', 'Efficienza', 'sonno', u(0, ' %'), 'h'],
-    ['sleepScore', 'Punteggio sonno', 'sonno', u(0, ''), 'h'], ['sleepHrLow', 'FC minima notte', 'sonno', u(0, ' bpm'), 'h', 0, 1],
+    ['sleepScore', 'Punteggio sonno', 'sonno', u(0, ''), 'h'], ['sleepHrLow', 'FC minima notte', 'sonno', u(0, ' bpm'), 'h', 0, 1], ['latencyMin', 'Latenza sonno', 'sonno', u(0, ' min'), 'h', 0, 1], ['moveMin', 'Movimento', 'sonno', u(0, ' min'), 'h'],
     ['readiness', 'Readiness', 'cuore', u(0, ''), 'h'], ['recovery', 'Recovery', 'cuore', u(0, ' %'), 'h'], ['hrv', 'HRV', 'cuore', u(0, ' ms'), 'h'], ['rhr', 'FC a riposo', 'cuore', u(0, ' bpm'), 'h', 0, 1],
     ['spo2', 'SpO2', 'cuore', u(1, ' %'), 'h'], ['resp', 'Respirazione', 'cuore', u(1, ' atti/min'), 'h'], ['skinTemp', 'Temperatura cutanea', 'cuore', v => (v >= 0 ? '+' : '−') + nf(Math.abs(v), 2) + ' °C', 'h'], ['vo2max', 'VO2max', 'cuore', u(1, ''), 'h'],
-    ['steps', 'Passi', 'attivita', u(0, ''), 'h'], ['activeKcal', 'Kcal attive', 'attivita', u(0, ''), 'h'], ['totalKcal', 'Kcal totali', 'attivita', u(0, ''), 'h'], ['distKm', 'Distanza', 'attivita', u(1, ' km'), 'h'],
+    ['steps', 'Passi', 'attivita', u(0, ''), 'h'], ['activeKcal', 'Calorie attive', 'attivita', u(0, ''), 'h'], ['totalKcal', 'Calorie totali', 'attivita', u(0, ''), 'h'], ['distKm', 'Distanza', 'attivita', u(1, ' km'), 'h'],
     ['exMin', 'Minuti di allenamento', 'attivita', u(0, ' min'), 'h'], ['strain', 'Strain', 'attivita', u(1, ''), 'h'], ['floors', 'Piani saliti', 'attivita', u(0, ''), 'h'],
     ['weight', 'Peso', 'corpo', u(1, ' kg'), 'h', 0, 1], ['fat', 'Massa grassa', 'corpo', u(1, ' %'), 'h', 0, 1], ['lean', 'Massa magra', 'corpo', u(1, ' kg'), 'h'], ['muscle', 'Muscolo', 'corpo', u(1, ' kg'), 'h'],
     ['water', 'Acqua', 'corpo', u(1, ''), 'h'], ['visceral', 'Grasso viscerale', 'corpo', u(0, ''), 'h', 0, 1], ['bmr', 'Metabolismo basale', 'corpo', u(0, ' kcal'), 'h'],
@@ -47,24 +47,26 @@
     const jobs = [];
     let hdRows = [], dailyRows = [], metRows = [];
     if (uid && d.sb) {
-      if (isPro()) jobs.push(d.sb.from('health_days').select('day,data').eq('client_id', uid).gte('day', from).order('day', { ascending: true }).limit(1000).then(r => { hdRows = r.data || []; out.hErr = r.error && r.error.message; }));
+      jobs.push(d.sb.from('health_days').select('day,data').eq('client_id', uid).gte('day', from).order('day', { ascending: true }).limit(1000).then(r => { hdRows = r.data || []; out.hErr = r.error && r.error.message; }));
       /* Sorgenti wearable server-side: la readiness Oura vive in wearable_daily (sync Edge Function)
          e le chiavi health_days possono usare alias (readiness_score, restingHr...). La fusione
          WEARDAYS.mergeHealthRows normalizza e unisce le tre sorgenti come fa la home cliente. */
-      if (isPro()) jobs.push((async () => {
+      jobs.push((async () => {
         const q = col => d.sb.from('wearable_daily').select('*').eq(col, uid).gte('day', from).order('day', { ascending: true }).limit(500).then(r => r.error ? [] : (r.data || []), () => []);
         dailyRows = await q('patient_id'); if (!dailyRows.length) dailyRows = await q('user_id'); if (!dailyRows.length) dailyRows = await q('client_id');
       })());
-      if (isPro()) jobs.push(d.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id', uid).gte('day', from).order('day', { ascending: true }).limit(5000).then(r => { metRows = r.error ? [] : (r.data || []); }, () => {}));
+      jobs.push(d.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id', uid).gte('day', from).order('day', { ascending: true }).limit(5000).then(r => { metRows = r.error ? [] : (r.data || []); }, () => {}));
       jobs.push(d.sb.from('food_diary').select('day,kcal,p,c,f,data').eq('client_id', uid).gte('day', from).limit(20000).then(r => { if (r.error) { out.fErr = r.error.message; return; } (r.data || []).forEach(x => putF(out.F, x)); }));
       jobs.push(d.sb.from('workout_logs').select('done_at,name,data').eq('client_id', uid).gte('done_at', from).limit(2000).then(r => { (r.data || []).forEach(l => putT(out, l)); }));
       if (isPro()) jobs.push(d.sb.from('meal_plans').select('plan').eq('client_id', uid).maybeSingle().then(r => { const P = r.data && r.data.plan; out.plan = P && window.NUTRI ? window.NUTRI.eff(P) : P; }));
     }
     /* ogni query ha un tetto di 12 s: una richiesta appesa non deve lasciare la vista vuota */
     await Promise.all(jobs.map(j => Promise.race([Promise.resolve(j).catch(() => {}), new Promise(res => setTimeout(res, 12000))])));
-    if (isPro()) out.H = window.WEARDAYS ? window.WEARDAYS.mergeHealthRows(hdRows, dailyRows, metRows) : hdRows.reduce((H, x) => (H[x.day] = x.data || {}, H), {});
+    out.H = window.WEARDAYS ? window.WEARDAYS.mergeHealthRows(hdRows, dailyRows, metRows) : hdRows.reduce((H, x) => (H[x.day] = x.data || {}, H), {});
     if (!isPro()) {
-      out.H = hdLocal(); out.plan = window.NUTRI && window.NUTRI.plan();
+      /* cliente: lo storico server (health_days/wearable_daily) resta la base, i dati locali del telefono vincono per chiave */
+      const loc = hdLocal(); Object.keys(loc).forEach(day => { out.H[day] = Object.assign({}, out.H[day] || {}, loc[day]); });
+      out.plan = window.NUTRI && window.NUTRI.plan();
       if (!uid || out.fErr) for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!/^diary:\d{4}-/.test(k)) continue; try { JSON.parse(localStorage.getItem(k)).forEach(r => putF(out.F, Object.assign({ day: k.slice(6) }, r))); } catch (e) {} }
     }
     Object.values(out.H).forEach(o => { if (o.weight && o.fat && o.lean == null) o.lean = Math.round(o.weight * (1 - o.fat / 100) * 10) / 10; });
@@ -127,10 +129,18 @@
       return `<div class="stCh stHyp" data-sec="hyp" data-sec-l="Fasi del sonno"><div class="stT"><span class="stL">Fasi del sonno · ${esc(dlab(day, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${h.sleepMin ? `<b>${hm(h.sleepMin)}</b><small>${['remMin', 'lightMin', 'deepMin'].filter(k => h[k]).map(k => ({ remMin: 'REM ', lightMin: 'leggero ', deepMin: 'profondo ' })[k] + hm(h[k])).join(' · ')}</small>` : ''}</div>${window.HYPSVG(h.hyp)}
         <p class="note" style="margin:0">Tocca una barra del sonno per vedere quella notte.</p></div>`;
     }
+    /* Card wearable sempre visibili (regola: ogni metrica citata deve esserci):
+       se nel periodo non ci sono dati, la card resta con l'ultimo valore noto o "—" in attesa di sync. */
+    const ALWAYS = ['readiness', 'rhr', 'totalKcal', 'latencyMin', 'moveMin'];
+    const lastEver = m => { if (!S.D || m[4] !== 'h') return null; const days = Object.keys(S.D.H).sort().reverse(); for (const d of days) { const v = val(m, d); if (v != null) return { v, d }; } return null; };
+    function emptyCard(m) {
+      const lv = lastEver(m), f = fmt(m);
+      return `<div class="stCh" data-sec="${esc(m[0])}" data-sec-l="${esc(m[1])}"><div class="stT"><span class="stL">${esc(m[1])}</span>${lv ? `<b>${esc(f(lv.v))}</b><small>ultimo · ${esc(dlab(lv.d, { day: 'numeric', month: 'short', year: 'numeric' }))}</small>` : '<b>—</b><small>in attesa della sincronizzazione del dispositivo</small>'}</div><p class="note" style="margin:0">${lv ? 'Nessun dato nel periodo selezionato: il grafico compare appena arrivano nuove sincronizzazioni.' : 'Collega o sincronizza il dispositivo in Dispositivi: il valore compare qui da solo.'}</p></div>`;
+    }
     function charts() {
       const sp = span(), show = S.cat === 'all' ? cats() : cats().filter(c => c[0] === S.cat);
       if (S.D && !S.ex) S.ex = Object.keys(S.D.exN).sort((a, b) => S.D.exN[b] - S.D.exN[a])[0] || null;
-      const html = show.map(([ck, cn]) => { const L = M.filter(m => m[2] === ck && !(m[0] === '@ex' && !S.ex)).map(m => chart(m, sp)).filter(Boolean); const hy = ck === 'sonno' ? hypCard(sp) : '';
+      const html = show.map(([ck, cn]) => { const L = M.filter(m => m[2] === ck && !(m[0] === '@ex' && !S.ex)).map(m => chart(m, sp) || (ALWAYS.includes(m[0]) ? emptyCard(m) : '')).filter(Boolean); const hy = ck === 'sonno' ? hypCard(sp) : '';
         if (!L.length && !hy) return S.cat === 'all' ? '' : `<p class="note">${emptyTxt(ck)}</p>`;
         return `${S.cat === 'all' && !o.cats ? `<h3>${cn}</h3>` : ''}<div class="stG" data-lay="st-${o.key}-${ck}" data-lay-l="${esc(cn)}">${hy}${L.join('')}</div>`; }).join('');
       return html || `<p class="note">${S.cat === 'all' ? 'Nessun dato in questo periodo. Diario, bilancia, dispositivi e allenamenti riempiono questa pagina da soli.' : ''}</p>`;

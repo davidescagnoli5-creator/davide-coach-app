@@ -24,7 +24,10 @@ const n0 = r => (r && r.data) || [];
 let busy = false;
 async function draw() {
   const { sb, me, prof } = dc();
-  if (!sb || !me || !prof || prof.role === 'pro' || !prof.pro_id) { box.hidden = true; return; }
+  const h1 = document.getElementById('oH');
+  if (!sb || !me || !prof || prof.role === 'pro' || !prof.pro_id) { if (h1 && /Marco/.test(h1.textContent)) h1.textContent = saluto(); box.hidden = true; return; }
+  /* saluto subito dal profilo caricato, prima delle query: mai un nome di esempio o di un altro utente */
+  if (h1) { const nm0 = String(prof.name || '').trim().split(/\s+/)[0] || ''; const t0 = saluto() + (nm0 ? ' ' + nm0 : ''); if (!h1.textContent.startsWith(t0)) h1.textContent = t0; }
   if (busy) return; busy = true;
   try {
     const safe = p => p.then(r => r, () => ({ data: null }));

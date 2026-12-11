@@ -97,7 +97,7 @@
   async function prime(box, again, fresh = true) {
     if (noBg) return; const { me } = dc(); if (!me) return;
     if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('ca:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) D = c; }
-    if (!D) { if (!box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!D) { box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
     if (!fresh) return;
     const was = D, k = location.hash;
     load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
@@ -108,8 +108,8 @@
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
     loading = (async () => {
       // Solo i campi del riepilogo: i piani interi (giornate, opzioni, varianti) pesano MB e li apre l'editor.
-      const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
-      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, meals: new Array(n).fill({}) } }; };
+      const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,w0k:plan->weeks->0->kcal,w0p:plan->weeks->0->p,w0c:plan->weeks->0->c,w0f:plan->weeks->0->f,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
+      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, weeks0: r.w0k != null ? { kcal: r.w0k, p: r.w0p, c: r.w0c, f: r.w0f } : null, meals: new Array(n).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name')),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
@@ -136,23 +136,71 @@
   async function asClient(cid) {
     const c = D.cl.find(z => z.id === cid); if (!c) return; const i = info(c); const { sb, me } = dc();
     const o = document.createElement('div'); o.className = 'plO';
-    o.innerHTML = `<div class="plB" style="max-width:760px"><div class="plHd"><h2>👁 Come vede l'app ${esc(c.name || 'il cliente')}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><p class="note">Anteprima in sola lettura: nessun dato viene modificato. Mostra piano, schede, diario, ultimi messaggi e abbonamento dal punto di vista del cliente.</p><div id="caAsC"><p class="note">Carico…</p></div></div>`;
+    o.innerHTML = `<div class="plB" style="max-width:760px"><div class="plHd"><h2>👁 Come vede l'app ${esc(c.name || 'il cliente')}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><p class="note">Anteprima in sola lettura: nessun dato viene modificato. Mostra Dati salute per categorie, piano, schede, diario, ultimi messaggi e abbonamento dal punto di vista del cliente.</p><div id="caAsC"><p class="note">Carico…</p></div></div>`;
     document.body.appendChild(o);
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-plx]')) o.remove(); });
     const P = i.meal && i.meal.plan, S = i.supp && i.supp.plan;
-    const meals = P ? (P.meals || []).map(m => `<li><b>${esc(m.n || m.name || 'Pasto')}</b>${(m.foods || []).length ? ': ' + m.foods.map(f => esc(f.name || f.n || '') + (f.g ? ' ' + esc(f.g) + ' g' : '')).join(', ') : ''}</li>`).join('') : '';
+    /* D.meals/D.wk di load() sono riepiloghi leggeri per i conteggi (pasti vuoti creati da
+       mpRow, schede senza items): per l'anteprima servono piano e schede completi del cliente. */
+    let fullP = null, fullWk = null, health = '';
+    try {
+      const [mp, wkR] = await Promise.all([
+        sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle(),
+        sb.from('workouts').select('id,name,items,weeks,start_date,archived,pos,updated_at').eq('client_id', cid).order('archived').order('pos').order('created_at')
+      ]);
+      if (mp && !mp.error && mp.data) fullP = mp.data.plan;
+      if (wkR && !wkR.error) fullWk = wkR.data || [];
+    } catch (e) {}
+    try { // Dati salute per categorie: stessa fusione multi-sorgente e stesso rendering di preview.js
+      if (window.STATS && window.CLIENTPREVIEW_HEALTH) {
+        const D2 = await window.STATS.data(cid, true);
+        const days = Object.values(D2.H || {}).sort((a, b) => a.day < b.day ? -1 : 1);
+        health = window.CLIENTPREVIEW_HEALTH(days);
+      }
+    } catch (e) {}
+    const PE = fullP || P;
+    const mealLi = (m, ix) => {
+      const F = window.PLANS && window.PLANS.foodsOf ? window.PLANS.foodsOf(m) : (m.foods || []);
+      const nm = String(m.n || m.name || '').trim() || ('Pasto ' + (ix + 1));
+      const qty = f => window.PLANS && window.PLANS.qty ? window.PLANS.qty(f) : (f.g ? f.g + ' g' : '');
+      return `<li><b>${esc(m.t ? m.t + ' · ' : '')}${esc(nm)}</b>${F.length ? ': ' + F.map(f => esc(f.name || f.n || '') + (qty(f) ? ' ' + esc(qty(f)) : '')).join(', ') : ''}</li>`;
+    };
+    /* Giornate multiple (allenamento/riposo): tutte le giornate con i loro pasti reali,
+       come in mealHtml; giornata singola: i pasti del piano. */
+    const meals = PE ? (Array.isArray(PE.days) && PE.days.length > 1
+      ? PE.days.map(d => `<li style="list-style:none;margin-top:6px"><b>${esc(d.n || 'Giornata')}</b></li>` + (d.meals || []).map(mealLi).join('')).join('')
+      : (PE.meals || []).map(mealLi).join('')) : '';
     const supps = S ? ((S.items || []).map(x => `<li><b>${esc(x.name)}</b>${x.dose ? ' · ' + esc(x.dose) : ''}${x.timing ? ' · ' + esc(x.timing) : ''}</li>`).join('')) : '';
+    /* Schede: una per id, copie identiche (stesso nome e stessi esercizi) collassate in una;
+       conteggio esercizi reale da items della scheda completa. */
+    const wkSeen = new Set(), sigSeen = new Set(), wkList = [];
+    (fullWk || i.wk).filter(w => !w.archived).forEach(w => {
+      const idk = w.id != null ? 'id:' + w.id : null; if (idk && wkSeen.has(idk)) return; if (idk) wkSeen.add(idk);
+      const sig = (w.name || '') + '|' + JSON.stringify(w.items || []); if (sigSeen.has(sig)) return; sigSeen.add(sig);
+      wkList.push(w);
+    });
+    const wkHtml = wkList.length ? wkList.map(w => `<p><b>${esc(w.name)}</b> · ${(w.items || []).length} esercizi</p>`).join('') : '<p class="note">Il cliente non vede nessuna scheda.</p>';
     let msgs = [], diary = [];
     try { const r = await sb.from('messages').select('sender,kind,body,transcript,created_at').eq('client_id', cid).order('created_at', { ascending: false }).limit(8); msgs = r.data || []; } catch (e) {}
+    /* Messaggi identici consecutivi (stesso mittente e testo) mostrati una volta sola, con conteggio. */
+    const msgTxt = m => m.kind === 'audio' ? '🎙️ ' + (m.transcript || 'vocale') : (m.body || '');
+    const msgsC = [];
+    msgs.slice().reverse().forEach(m => {
+      const t = msgTxt(m).trim(), last = msgsC[msgsC.length - 1];
+      if (last && last.sender === m.sender && last.kind === m.kind && last.txt === t) { last.n++; last.created_at = m.created_at; }
+      else msgsC.push({ sender: m.sender, kind: m.kind, txt: t, created_at: m.created_at, n: 1 });
+    });
+    const msgsHtml = msgsC.length ? msgsC.map(m => `<p><b>${m.sender === me.id ? 'Tu (coach)' : esc((c.name || 'Cliente').split(' ')[0])}:</b> ${esc(m.txt)}${m.n > 1 ? ' <small class="note">×' + m.n + '</small>' : ''} <small class="note">${ago(m.created_at)}</small></p>`).join('') : '<p class="note">Nessun messaggio.</p>';
     try { const r = await sb.from('food_diary').select('day').eq('client_id', cid).order('day', { ascending: false }).limit(14); diary = [...new Set((r.data || []).map(x => x.day))]; } catch (e) {}
     const box = o.querySelector('#caAsC'); if (!box) return;
     box.innerHTML = `
       <div class="caG">
-        <div class="c"><h3>🍽️ Piano alimentare</h3>${P ? `<p>${esc(P.name || 'Piano attuale')} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}</p>${meals ? '<ul>' + meals + '</ul>' : ''}` : '<p class="note">Il cliente non vede nessun piano alimentare.</p>'}</div>
+        <div class="c" style="grid-column:1/-1"><h3>❤️ Dati salute</h3>${health || '<p class="note">Dati salute non disponibili in anteprima.</p>'}</div>
+        <div class="c"><h3>🍽️ Piano alimentare</h3>${PE ? `<p>${esc(PE.name || 'Piano attuale')} · ${esc(PE.kcal)} kcal · P ${esc(PE.p)} C ${esc(PE.c)} G ${esc(PE.f)}</p>${meals ? '<ul>' + meals + '</ul>' : ''}` : '<p class="note">Il cliente non vede nessun piano alimentare.</p>'}</div>
         <div class="c"><h3>💊 Integrazione</h3>${S ? (supps ? '<ul>' + supps + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Il cliente non vede nessun protocollo.</p>'}</div>
-        <div class="c"><h3>📋 Schede allenamento</h3>${i.wk.length ? i.wk.map(w => `<p><b>${esc(w.name)}</b> · ${(w.items || []).length} esercizi</p>`).join('') : '<p class="note">Il cliente non vede nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo allenamento completato: ' + esc(i.logs[0].name || '') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p></div>
+        <div class="c"><h3>📋 Schede allenamento</h3>${wkHtml}<p class="note">${i.logs.length ? 'Ultimo allenamento completato: ' + esc(i.logs[0].name || '') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p></div>
         <div class="c"><h3>📔 Diario alimentare</h3><p>Compilato ${i.diaryDays} giorni su 7.${diary.length ? '<br>Ultimi giorni: ' + diary.slice(0, 7).map(d => fmtD(d)).join(', ') : ''}</p></div>
-        <div class="c"><h3>💬 Ultimi messaggi in chat</h3>${msgs.length ? msgs.slice().reverse().map(m => `<p><b>${m.sender === me.id ? 'Tu (coach)' : esc((c.name || 'Cliente').split(' ')[0])}:</b> ${esc(m.kind === 'audio' ? '🎙️ ' + (m.transcript || 'vocale') : (m.body || ''))} <small class="note">${ago(m.created_at)}</small></p>`).join('') : '<p class="note">Nessun messaggio.</p>'}</div>
+        <div class="c"><h3>💬 Ultimi messaggi in chat</h3>${msgsHtml}</div>
         <div class="c"><h3>⭐ Abbonamento</h3>${i.sub ? `<p>${esc(i.sub.name || 'Pacchetto attivo')} · stato: ${esc(i.sub.status || '')}${i.sub.current_end ? ' · fino al ' + fmtD(i.sub.current_end) : ''}</p>` : '<p class="note">Nessun pacchetto attivo: il cliente vede l\u2019invito ad attivare un percorso.</p>'}<p class="note">Modalità: ${c.mode === 'solo' ? 'autonomo (senza coach)' : 'con il tuo coach'}.</p></div>
       </div>`;
   }
@@ -267,7 +315,7 @@
     const b = $('caCB');
     if (cTab === 'sum') {
       b.innerHTML = `<div class="caG" data-lay="ccard" data-lay-l="Scheda cliente">
-        <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : '<p class="note">Nessun piano.</p>'}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
+        <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : '<p class="note">Nessun piano.</p>'}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
         <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${i.wk.map(w => esc(w.name)).join(', ')}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
         <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
@@ -278,6 +326,7 @@
     else if (window.COACHPRO) { b.innerHTML = '<p class="note">Carico…</p>'; window.COACHPRO.clientTab(cTab, c.id, b); }
   }
 
+  const wk1Txt = P => { const W = P && P.weeks0; return W && (+W.kcal !== +P.kcal || +W.p !== +P.p || +W.c !== +P.c || +W.f !== +P.f) ? ` · settimana 1 (vista cliente): ${esc(W.kcal)} kcal · P ${esc(W.p)} C ${esc(W.c)} G ${esc(W.f)}` : ''; };
   /* ---------------- Piani ---------------- */
   let pTab = 'meal', pView = 'cli';
   async function drawPiani() {
@@ -288,7 +337,7 @@
       <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="cb">🔗 Progressione integrata</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
       <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
       ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
-        if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
+        if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
         const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
     const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
