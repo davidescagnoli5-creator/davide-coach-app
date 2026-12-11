@@ -34,8 +34,8 @@ const st = document.createElement('style');
 st.textContent = `
 #chat{--r:16px}
 .ch-auth{max-width:440px}
-.ch-seg{display:inline-flex;background:var(--ice);border-radius:12px;padding:4px;margin-bottom:14px}
-.ch-seg button{border:0;background:transparent;padding:9px 12px;border-radius:9px;font-weight:700;min-height:40px;cursor:pointer;color:inherit}
+.ch-seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--ice);border-radius:12px;padding:4px;margin-bottom:14px}
+.ch-seg button{border:0;background:transparent;padding:9px 10px;border-radius:9px;font-weight:700;min-height:40px;cursor:pointer;color:inherit;flex:1 1 30%;min-width:0;white-space:normal;line-height:1.2;text-align:center}
 .ch-seg button.on{background:var(--blu);color:var(--tx-onacc,#fff)}
 .ch-role{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .ch-role button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 10px;text-align:left;cursor:pointer;color:inherit}
@@ -483,12 +483,12 @@ const normPath = p => { let s = String(p || '').trim(); try { s = decodeURICompo
 // Percorsi candidati per un messaggio vocale: quello registrato più le varianti di cartella
 // cliente/coach (copre registrazioni storiche o copie con cartelle invertite). Le policy
 // storage restano il cancello: un candidato non accessibile viene semplicemente scartato.
-const audioCandidates = m => { const p = normPath(m && m.audio_path); if (!p) return []; const base = p.split('/').pop(); const out = [p]; if (m && m.client_id && m.pro_id && base) { out.push(`${m.client_id}/${m.pro_id}/${base}`); out.push(`${m.pro_id}/${m.client_id}/${base}`); } return [...new Set(out)]; };
+const audioCandidates = m => { const p = normPath(m && m.audio_path); if (!p) return []; const base = p.split('/').pop(); const out = [p]; if (m && m.client_id && m.pro_id && base) { out.push(`${m.client_id}/${m.pro_id}/${base}`); out.push(`${m.pro_id}/${m.client_id}/${base}`); } /* AX r43: varianti storiche (cartella mittente, cartella singola, radice bucket) */ if (m && base) { if (m.sender) out.push(`${m.sender}/${base}`); if (m.client_id) out.push(`${m.client_id}/${base}`); if (m.pro_id) out.push(`${m.pro_id}/${base}`); out.push(base); } return [...new Set(out)]; };
 const chToast = t => { const x = $('toast'); if (x) { x.textContent = t; x.hidden = false; setTimeout(() => x.hidden = true, 4500); } };
 // L'URL assegnato al player deve essere SEMPRE un blob: locale o l'URL firmato completo
 // dello storage Supabase: un percorso grezzo o relativo finirebbe sul dominio dell'app (404).
 const STORAGE_SIGN = CFG.url + '/storage/v1/object/sign/voice/';
-const validAudioUrl = u => typeof u === 'string' && (u.startsWith('blob:') || u.startsWith(STORAGE_SIGN));
+const validAudioUrl = u => typeof u === 'string' && (u.startsWith('blob:') || u.startsWith(STORAGE_SIGN) || u.startsWith(CFG.url + '/storage/v1/object/public/voice/') || u.startsWith(CFG.url + '/storage/v1/object/authenticated/voice/'));
 const fixSignedUrl = u => { // la libreria restituisce l'URL completo; se arrivasse solo il percorso, ricomponi l'host storage
   const s = String(u || '');
   if (s.startsWith(STORAGE_SIGN)) return s;
@@ -504,11 +504,11 @@ async function signedOk(p) { // firma e verifica che l'oggetto esista davvero (u
   const { data, error } = await sb.storage.from('voice').createSignedUrl(p, 60 * 60 * 6);
   if (error || !data || !data.signedUrl) return null;
   const u = fixSignedUrl(data.signedUrl); if (!u) return null;
-  try { const r = await fetch(u, { headers: { Range: 'bytes=0-0' } }); if ((r.status === 200 || r.status === 206) && /\.supabase\.co$/.test(new URL(r.url).hostname)) return u; } catch (e) {}
+  try { const r = await fetch(u, { headers: { Range: 'bytes=0-0' } }); if ((r.status === 200 || r.status === 206) && /\.supabase\.co$/.test(new URL(r.url).hostname)) return u; if (r.status === 404 || r.status === 400) return null; return u; /* AX r43: probe inconcludente (rete/416): lascia provare al player, l'handler error ritenta */ } catch (e) { return u; }
   return null;
 }
 async function blobOk(p) { // download autenticato: il blob URL è sempre riproducibile e non dipende dall'host
-  try { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data && dl.data.size > 0) return URL.createObjectURL(dl.data); } catch (e) {}
+  try { const dl = await sb.storage.from('voice').download(p); if (!dl.error && dl.data && dl.data.size > 0) { /* AX r43: MIME esplicito dall'estensione: alcuni browser rifiutano blob audio senza tipo */ const ext = (p.split('.').pop() || '').toLowerCase(); const mime = ext === 'm4a' || ext === 'mp4' || ext === 'aac' ? 'audio/mp4' : ext === 'ogg' ? 'audio/ogg' : ext === 'wav' ? 'audio/wav' : 'audio/webm'; return URL.createObjectURL(new Blob([dl.data], { type: mime })); } } catch (e) {}
   return null;
 }
 async function resolveAudio(m, force) {
@@ -531,7 +531,7 @@ async function resolveAudio(m, force) {
 async function urlFor(path, m) { return resolveAudio(m || { audio_path: path }, false); }
 PLAY.a.addEventListener('error', async () => { // URL scaduto o oggetto spostato: invalida la cache e risolvi di nuovo una volta
   const m = msgById(PLAY.id); if (!m || PLAY.retried === m.id) return; PLAY.retried = m.id;
-  delete AU[normPath(m.audio_path)];
+  delete AU[normPath(m.audio_path)]; try { PLAY.a.removeAttribute('src'); PLAY.a.load(); } catch (e) {}
   try { setAudioSrc(await resolveAudio(m, true)); await PLAY.a.play(); }
   catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); }
 });
@@ -541,6 +541,7 @@ async function playMsg(id, at) {
     const old = PLAY.id; PLAY.a.pause(); PLAY.id = m.id; PLAY.pos = 0; PLAY.failed = null; PLAY.retried = null;
     if (old && old !== m.id) { const ob = root.querySelector(`.ch-au[data-id="${old}"]`); if (ob) { ob.querySelector('.ch-pl').innerHTML = IC.play; ob.querySelector('.ch-bar i').style.width = '0'; const om = msgById(old); ob.querySelector('.ch-t').textContent = fmt(om && om.duration); } }
     try { setAudioSrc(await urlFor(m.audio_path, m)); } catch (e) { PLAY.failed = m.id; chToast('Vocale non disponibile: il file non è più presente.'); return; }
+    try { PLAY.a.load(); } catch (e) {} /* AX r43: dopo un errore precedente alcuni browser non ripartono senza load() */
   } else if (at == null && PLAY.on) { PLAY.a.pause(); return; }
   PLAY.a.playbackRate = SPEED; PLAY.a.defaultPlaybackRate = SPEED;
   if (at != null) { const t = at * (m.duration || 0); try { PLAY.a.currentTime = t; } catch (e) {} PLAY.pos = t; }

@@ -123,7 +123,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const groups = () => isPro() ? GROUPS : GROUPS_CLI;
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
-  const modeKey = () => isPro() ? 'cpNavM' : 'cpNavMcli';
+  const modeKey = () => { const id = (dc().me || {}).id; return (isPro() ? 'cpNavM' : 'cpNavMcli') + (id ? ':' + id : ''); }; /* AX r43: scelta legata all'account; chi ha scelto esplicitamente la ritrova in prefs.navMode, chi non ha scelto parte da «Tutto visibile» */
   let mode = 'tutto', openG = null; // default: Tutto visibile (vista attuale) finché l'utente non sceglie
   function loadMode() { const p = (dc().prof || {}).prefs || {}; const saved = p.navMode || (() => { try { return localStorage.getItem(modeKey()); } catch (e) { return null; } })(); mode = MODES.some(x => x[0] === saved) ? saved : 'tutto'; }
   let sigCount = 0;
@@ -256,8 +256,13 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     }
     if (!D) {
       if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>';
-      try { await withTimeout(load(true), 12000); }
-      catch (e) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
+      /* AX r43: come coachapp (AT) — al primo carico post-login un secondo tentativo silenzioso con tetto più largo prima di mostrare l'errore; load() riusa la promessa in corso, una promessa già fallita viene azzerata e riprovata. */
+      let loaded = false;
+      for (const cap of [12000, 30000]) {
+        try { await withTimeout(load(true), cap); loaded = true; break; }
+        catch (e) { if (D) { loaded = true; break; } if (!e || e.message !== 'timeout') Dload = null; }
+      }
+      if (!loaded) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
         if (box && !D) { box.innerHTML = '<h1>Caricamento non riuscito</h1><p class="note">La rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-cp-retry="1">Riprova</button>';
           const rb = box.querySelector('[data-cp-retry]'); if (rb) rb.onclick = () => { Dload = null; prime(box, again, fresh).then(() => again && again()); }; }
         return;

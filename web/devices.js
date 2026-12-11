@@ -3,7 +3,7 @@ const APPURL='https://app-salute-davide.vercel.app';
 const DV=[
  {k:'oura',ic:'OU',n:'Oura Ring',d:'Sonno e fasi, readiness, HRV, FC a riposo e notturna, SpO2, temperatura, passi, allenamenti',api:1,portal:'cloud.ouraring.com'},
  {k:'phone',ic:'SAL',n:'Salute — Health Connect / Apple Salute',d:'L\'app Salute del telefono: Health Connect su Android, Apple Salute su iPhone. Raccoglie Oura, Garmin, Whoop, Withings, Samsung, Xiaomi e Zepp, Renpho, Eufy, Polar, Fitbit, Apple Watch e ogni bilancia che scrive in Salute',nat:1},
- {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'dev.fitbit.com'},
+ {k:'fitbit',ic:'FB',n:'Fitbit',d:'Sonno e fasi, HRV, FC a riposo, SpO2, passi, calorie, allenamenti',api:1,portal:'console.cloud.google.com (Google Health API)'},
  {k:'whoop',ic:'WH',n:'Whoop',d:'Recovery, strain, HRV, sonno, SpO2, temperatura',api:1,portal:'developer-dashboard.whoop.com'},
  {k:'withings',ic:'WI',n:'Withings (bilance Body e orologi)',d:'Peso, massa grassa, muscolo, acqua, ossa, viscerale, sonno, attività',api:1,portal:'developer.withings.com/dashboard'},
  {k:'polar',ic:'PO',n:'Polar',d:'Allenamenti, FC, sonno, Nightly Recharge',api:1,portal:'admin.polaraccesslink.com'},
@@ -168,12 +168,12 @@ async function loadDaily(D,from){/* wearable_daily: colonna proprietario di prod
  /* AS: la colonna proprietario di produzione è solo patient_id. Le varianti user_id/client_id
     generavano errori 42703 a ogni caricamento (log Postgres) e tre query invece di una. */
  return sbRows(D.sb.from('wearable_daily').select('*').eq('patient_id',D.me.id).gte('day',from).order('day',{ascending:true}).limit(500))}
-let wearLoading=false,wearLoaded=false,wearState='loading';
+let wearLoading=false,wearLoaded=false,wearState='loading',wearLoadT0=0; /* AX r43: tetto allo stato «Carico…» in Dati salute */
 /* Mai "Carico i collegamenti…" all'infinito: se lo stato non si risolve in 10 s le schede
    passano in stato "non verificato" con pulsante Ricarica (e Collega per Oura). */
-function armWearTimeout(){if(wearState==='ok')return;clearTimeout(armWearTimeout.t);armWearTimeout.t=setTimeout(()=>{if(wearState==='loading'){wearState='error';try{devs()}catch(e){console.error('[devices]',e)}}},10000)}
+function armWearTimeout(){if(wearState==='ok')return;clearTimeout(armWearTimeout.t);armWearTimeout.t=setTimeout(()=>{if(wearState==='loading'){wearState='error';try{devs()}catch(e){console.error('[devices]',e)}try{renderHealth()}catch(e){}}},10000)} /* AX r43: al tetto, Dati salute passa allo stato vuoto senza aspettare altro */
 async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){try{devs()}catch(e){}return}
- wearLoading=true;armWearTimeout();
+ wearLoading=true;wearLoadT0=Date.now();armWearTimeout();
  try{
   const from=new Date(Date.now()-90*864e5).toISOString().slice(0,10);
   /* lo stato si applica e ridisegna appena arriva, senza aspettare le query dati */
@@ -199,7 +199,7 @@ async function loadWear(){const D=window.DC;if(!D||!D.sb||!D.me||wearLoading){tr
   }catch(e){console.error('[devices] dati',e)}
  }catch(e){console.error('[devices]',e);if(wearState==='loading')wearState='error'}
  finally{wearLoading=false;try{applyLive()}catch(e){console.error('[devices]',e)}try{devs()}catch(e){console.error('[devices]',e)}}}
-function loadWearSoon(){let n=0;armWearTimeout();const t=()=>{const D=window.DC;if(D&&D.sb&&D.me){loadWear();return}if(++n<150)setTimeout(t,400);else if(wearState==='loading'){wearState='error';try{devs()}catch(e){}}};t()}
+function loadWearSoon(){let n=0;armWearTimeout();const t=()=>{const D=window.DC;if(D&&D.sb&&D.me){loadWear();return}if(++n<150)setTimeout(t,400);else if(wearState==='loading'){wearState='error';try{devs()}catch(e){}try{renderHealth()}catch(e){}}};t()}
 addEventListener('dc-auth',()=>loadWearSoon());
 addEventListener('hashchange',()=>{if(location.hash==='#dispositivi'||location.hash==='#oggi')loadWearSoon()});
 try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!wearLoaded)loadWearSoon()})}catch(e){}
@@ -338,6 +338,8 @@ function renderHealth(){const el=document.getElementById('hsBody');if(el){try{re
  const pf=document.getElementById('pfHealth');if(pf){try{renderHealthIn(pf,'prof:')}catch(e){pf.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+').</p>'}}}
 window.renderHealthProfile=()=>renderHealth(); // sezione Profilo (profile.js): stesse categorie della Dashboard
 function renderHealthIn(el,pfx){pfx=pfx||'dev:';const days=HDAYS();
+ const _stillLoad=wearLoading&&Date.now()-wearLoadT0<9000&&(wearState==='loading'||Object.values(WEAR.prov||{}).some(x=>x&&(x.connection||x.hasData)));
+ if(!days.length&&_stillLoad){el.innerHTML='<p class="note">Carico i dati dai dispositivi…</p>';setTimeout(()=>{try{renderHealth()}catch(e){}},1500);return} /* AX r43: attesa breve (max ~9 s) e solo con caricamento in corso o connessioni note; senza wearable collegato lo stato vuoto compare subito, mai «Carico…» per decine di secondi */
  if(!days.length){el.innerHTML='<p class="note">Nessun dato ancora: collega Oura Ring o l\'app Salute e i dati compaiono qui, organizzati per categoria.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="location.hash=\'#dispositivi\'">Collega Oura</button><button class="btn ghost" type="button" onclick="location.hash=\'#dispositivi\'">Collega Salute</button></div>';return}
  const last=days[days.length-1];const sel=days.find(d=>d.day===hSelDay)||last;
  const tiles=[];const T=(l,v)=>{if(v!=null&&v!=='')tiles.push(`<div class="kpi"><span>${l}</span><b>${v}</b></div>`)};

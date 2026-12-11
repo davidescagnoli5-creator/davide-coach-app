@@ -71,7 +71,7 @@
 
   /* ---------- mappa condivisa ---------- */
   async function loadMap() {
-    if (!who) return;
+    if (!who || !API()) return; // AX r43: MAPAPI non ancora pronta: niente errore in barra, ci ripensa il prossimo dc-auth/dc-mapdraw
     const r = await dc().sb.from('maps').select('data,updated_at,updated_by').eq('client_id', who).maybeSingle();
     if (r.error) { err = r.error.message; paintBar(); return; }
     err = '';
@@ -80,7 +80,7 @@
     else if (API().get()) push(true);
   }
   function push(now) {
-    if (applying || !me || !who) return; const pid = ownerPro(); if (!pid) return;
+    if (applying || !me || !who || !API()) return; const pid = ownerPro(); if (!pid) return;
     clearTimeout(pushT);
     pushT = setTimeout(async () => {
       let m = API().get(); if (!m) return;
@@ -293,7 +293,7 @@
       ${!isPro() && who ? `<button type="button" class="msB" id="msLv">⭐ Livello ${lv.l} · ${stats(pts).total} punti</button>` : ''}
       ${isPro() && who ? '<button type="button" class="msB" id="msLv">⭐ Punti e badge</button>' : ''}
       ${!isPro() && !prof.pro_id ? '<span class="note">Collegati al tuo coach per condividere la mappa.</span>' : ''}
-      ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">Mappa condivisa non attiva: manca l'aggiornamento del database (supabase-step8.sql). ${esc(err)}</span>` : ''}`;
+      ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">${/does not exist|schema cache|could not find the (table|function)|42p01|pgrst205|relation .* does not exist/i.test(err) ? 'Mappa condivisa non attiva: manca l\'aggiornamento del database (supabase-step8.sql). ' : 'Mappa condivisa: errore temporaneo, riprova tra poco. '}${esc(err)}</span>` : ''}`;
     const s = $('msWho'); if (s) s.onchange = () => pick(s.value);
     const n = $('msNotes'); if (n) n.onclick = panel;
     const l = $('msLv'); if (l) l.onclick = levelPanel;
@@ -346,7 +346,7 @@
     }
     inject();
   }
-  addEventListener('dc-auth', () => { cur = null; start().catch(e => { err = e.message; paintBar(); }); });
+  addEventListener('dc-auth', () => { cur = null; start().catch(e => { err = (e && e.message) || String(e); paintBar(); }); });
   addEventListener('hashchange', () => { if (location.hash === '#mappa') markSeen(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) markSeen(); });
   if (window.DC) start();

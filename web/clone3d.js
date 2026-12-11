@@ -32,7 +32,7 @@
   }
   function gateMsg(code) {
     if (code === 'not_included') return 'Il Clone 3D video è incluso nei piani con AI. Attiva l’add-on AI o passa a un piano che lo include: lo trovi in Abbonamento.';
-    if (code === 'no_key') return 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure chiedi al tuo coach di attivare la chiave Gemini dell’app.';
+    if (code === 'no_key') return isPro() ? 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure attiva la chiave Gemini dell’app lato server (secret GEMINI_API_KEY).' : 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure chiedi al tuo coach di attivare la chiave Gemini dell’app.';
     return '';
   }
 
@@ -40,15 +40,14 @@
   var S = { photoB64: '', mime: 'image/jpeg', prompt: '', jobId: '', polling: null, anthro: null, videoUrl: '' };
   try { S.jobId = localStorage.getItem('clone3dJob') || ''; } catch (e) {}
 
+  function isPro() { var d = dc(); return !!(d.prof && d.prof.role === 'pro'); }
   function host() {
-    var h = document.getElementById('clone3dHost');
-    if (h) return h;
-    var v = document.getElementById('v-oggi') || document.getElementById('v-dashboard');
+    /* AX r43: lato professionista la sezione vive nella Dashboard pro (v-dashboard); prima finiva in v-oggi (sezione cliente nascosta) e il pro non la vedeva mai. Se l'host esiste nella sezione sbagliata, viene spostato. */
+    var v = document.getElementById(isPro() ? 'v-dashboard' : 'v-oggi') || document.getElementById('v-oggi') || document.getElementById('v-dashboard');
     if (!v) return null;
-    h = document.createElement('div');
-    h.id = 'clone3dHost';
-    h.className = 'c';
-    h.style.cssText = 'margin:16px 0';
+    var h = document.getElementById('clone3dHost');
+    if (h && h.parentNode === v) return h;
+    if (!h) { h = document.createElement('div'); h.id = 'clone3dHost'; h.className = 'c'; h.style.cssText = 'margin:16px 0'; }
     var hero = v.querySelector('.hero');
     if (hero && hero.parentNode === v) hero.after(h); else v.appendChild(h);
     return h;
@@ -97,7 +96,7 @@
   function draw() {
     var h = host(); if (!h) return;
     h.innerHTML =
-      '<h3 style="margin-top:0">🧍 Clone 3D video</h3>' +
+      '<h3 style="margin-top:0">🧍 Clone 3D video</h3>' + (isPro() ? '<p class="note" style="margin:6px 0">Il tuo clone personale da professionista: stessa generazione dei clienti, gratuita per te come owner.</p>' : '') +
       '<p class="note" style="margin:4px 0 8px">Da una tua foto, Gemini crea un video a figura intera con rotazione completa: lo ruoti trascinando, come un modello 3D. Le proporzioni seguono le misure che hai in app.</p>' +
       '<div id="c3anthro">' + anthroHtml() + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">' +
