@@ -75,19 +75,28 @@
 .pfSug.on{border-color:var(--blu);background:var(--ice,#e7f1fd)}`;
   document.head.appendChild(css);
 
+  const circCacheKey = () => { const { me } = dc(); return me ? 'pfCirc:' + me.id : null; };
+  function circCacheGet() { try { const k = circCacheKey(); return k ? localStorage.getItem(k) : null; } catch (e) { return null; } }
+  function circCacheSet(html) { try { const k = circCacheKey(); if (k && html) localStorage.setItem(k, html); } catch (e) {} }
   async function loadCirc(force) {
     if (st && !force && Date.now() - st.at < 60e3) return st;
     const { sb, me } = dc(); if (!sb || !me || !K()) return null;
     const since = K().isoDay(Date.now() - 200 * DAY), lsince = new Date(Date.now() - 120 * DAY).toISOString();
     /* AX r43: tetto 8 s per query (una query lenta non blocca il Profilo) e circ_entries limitate agli ultimi 200 giorni come le altre fonti */
     const q = p => Promise.race([Promise.resolve(p).then(x => x, e => ({ error: e })), new Promise(res => setTimeout(() => res({ error: { message: 'timeout' }, data: null }), 8000))]);
-    const [pr, en, hd, wl, hi] = await Promise.all([
+    const runQ = () => Promise.all([
       q(sb.from('circ_profiles').select('type,pattern,auto,note,mods,shared,cfg').eq('client_id', me.id).maybeSingle()),
       q(sb.from('circ_entries').select('id,day,kind,data,by_pro,created_at').eq('client_id', me.id).gte('day', since).order('day', { ascending: false }).limit(400)),
       q(sb.from('health_days').select('day,data').eq('client_id', me.id).gte('day', since).order('day', { ascending: false }).limit(220)),
       q(sb.from('workout_logs').select('done_at,feeling,name').eq('client_id', me.id).gte('done_at', lsince).order('done_at', { ascending: false }).limit(300)),
       q(sb.from('circ_hist').select('*').eq('client_id', me.id).order('at', { ascending: false }).limit(50))
     ]);
+    let [pr, en, hd, wl, hi] = await runQ();
+    const timedOut = r => r && r.error && r.error.message === 'timeout';
+    if ((timedOut(pr) || timedOut(en) || timedOut(hd)) && !MISSING(pr.error) && !MISSING(en.error)) { // secondo tentativo automatico
+      [pr, en, hd, wl, hi] = await runQ();
+      if (timedOut(pr) || timedOut(en) || timedOut(hd)) return { failed: true };
+    }
     if (MISSING(pr.error) || MISSING(en.error)) return { missing: true };
     const H = (hd.data || []).slice().reverse(), E = en.data || [], L = wl.data || [];
     const circ = buildCirc(K(), { H, E, L, row: pr.data || null });
@@ -190,7 +199,8 @@
     if (!me || !prof) { box.innerHTML = '<p class="note">Entra con il tuo account per vedere il tuo profilo.</p>'; return; }
     const pro = isPro();
     /* AX r43: il Profilo si disegna subito (intestazione, dati personali, Dati salute); la card circadiana si riempie appena i dati arrivano, senza tenere fermo tutto il resto per 5–10 s. */
-    const circ = '<div id="pfCircBox"><h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Calcolo il ritmo circadiano dai tuoi dati…</p></div>';
+    const cachedCirc = pro ? null : circCacheGet(); // primo paint con l'ultimo ritmo calcolato, aggiornamento in sottofondo
+    const circ = '<div id="pfCircBox">' + (cachedCirc || '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Calcolo il ritmo circadiano dai tuoi dati…</p>') + '</div>';
     box.innerHTML = `
       <div class="c" style="margin-bottom:14px"><div class="pfH"><div class="pic" id="pfPic">${esc(ini(prof.name))}</div>
         <div style="flex:1;min-width:200px"><h2>${esc(prof.name || 'Il mio profilo')}</h2>
@@ -209,10 +219,11 @@
     if (!box.isConnected) return;
     const cb = box.querySelector('#pfCircBox');
     if (cb) cb.innerHTML = pro ? proCircHtml(await loadProCirc().catch(() => null))
-      : !s ? '<p class="note">Ritmo circadiano non caricato: ricarica la pagina.</p>'
+      : (!s || s.failed) ? (cachedCirc || '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Caricamento lento: i dati non sono ancora arrivati.</p><div class="pfRow"><button type="button" class="btn ghost" data-pf="re">Riprova</button></div>')
       : s.missing ? '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Non ancora attivo su questo account: appena il coach lo attiva, qui compaiono orari, punto medio del sonno e cronotipo calcolati dai tuoi dati.</p>'
         : circHtml(s);
-    if (s && !s.missing && !s.circ.empty && root.CIRC && root.CIRC.chartUser) {
+    if (s && !s.missing && !s.failed && !pro) circCacheSet(circHtml(s));
+    if (s && !s.missing && !s.failed && !s.circ.empty && root.CIRC && root.CIRC.chartUser) {
       try { const ch = box.querySelector('#pfCircChart'); if (ch) ch.innerHTML = root.CIRC.chartUser({ H: s.H, E: s.E, L: s.L, cfg: s.circ.cfg, row: s.circ.row, hist: s.hist, roll: s.circ.roll, range: s.range }, Math.max(320, ch.clientWidth || box.clientWidth - 60)); } catch (e) { /* il grafico non deve bloccare il resto del Profilo */ }
     }
     if (typeof root.renderHealthProfile === 'function') root.renderHealthProfile();

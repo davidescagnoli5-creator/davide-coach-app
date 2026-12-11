@@ -136,7 +136,11 @@
     if (!D || view === 'tl') { stop3(); box.hidden = true; box.innerHTML = ''; sig = ''; return; }
     const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify(MT) + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab])]);
     if (s === sig) return; sig = s; box.hidden = false;
-    if (view === '3d') walk(D); else { stop3(); board(D); }
+    try { if (view === '3d') walk(D); else { stop3(); board(D); } }
+    catch (e) { console.error('[mapviews]', e); stop3(); sig = '';
+      box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0 0 8px">La vista ' + (view === '3d' ? '3D' : 'Plancia') + ' non si è avviata su questo dispositivo. La Timeline resta disponibile qui sotto.</p><button type="button" class="btn" data-mvretry>Riprova</button> <button type="button" class="btn ghost" data-mvtl>Vai alla Timeline</button></div>';
+      const rb = box.querySelector('[data-mvretry]'); if (rb) rb.onclick = () => { sig = ''; render(); };
+      const tb = box.querySelector('[data-mvtl]'); if (tb) tb.onclick = () => { view = 'tl'; localStorage.setItem('mapView', view); sig = ''; render(); }; }
   }
   window.MAPVIEW = { cam: () => three && three.cam, view: () => view };
   addEventListener('dc-theme', () => { if (sig) render(); });
@@ -236,12 +240,14 @@
   function walk(D) {
     stop3();
     const T = window.THREE;
-    if (!T) { box.innerHTML = '<p class="note" style="padding:16px">La vista 3D non è disponibile in questo browser.</p>'; return; }
+    if (!T) { box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0 0 8px">La vista 3D si sta caricando o non è disponibile in questo browser. La Timeline resta disponibile qui sotto.</p><button type="button" class="btn" data-mvretry>Riprova la vista 3D</button></div>';
+      const rb = box.querySelector('[data-mvretry]'); if (rb) rb.onclick = () => { sig = ''; render(); }; return; }
     box.innerHTML = `<div class="mv3"><canvas aria-label="Percorso 3D: scorri per camminare lungo le fasi"></canvas><div class="mvHud"><div id="mvH1"></div><div id="mvH2"></div></div></div>
       <div class="mvCtl"><button type="button" data-g="-1" aria-label="Fase precedente">◀ Fase</button><input type="range" min="0" max="1000" value="0" aria-label="Posizione nel percorso"><button type="button" data-g="1" aria-label="Fase successiva">Fase ▶</button><button type="button" data-g="now">Vai a oggi</button><button type="button" data-top aria-pressed="false">🛰 Vista dall'alto</button><span class="mvDir" role="group" aria-label="Verso per andare avanti"><button type="button" data-dir="1">Avanti scorrendo giù</button><button type="button" data-dir="-1">Avanti scorrendo su</button></span></div>
       <div class="mvTip"></div>`;
     const wrap = box.querySelector('.mv3'), cv = wrap.querySelector('canvas'), rng = box.querySelector('input[type=range]');
-    let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<p class="note" style="padding:16px">Vista 3D non disponibile (WebGL spento).</p>'; return; }
+    let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0 0 8px">Vista 3D non disponibile (WebGL spento su questo dispositivo). Puoi usare Timeline e Plancia, che mostrano lo stesso percorso.</p><button type="button" class="btn ghost" data-mvbd>Apri la Plancia dall\'alto</button></div>';
+      const bb = box.querySelector('[data-mvbd]'); if (bb) bb.onclick = () => { view = 'bd'; localStorage.setItem('mapView', view); sig = ''; render(); }; return; }
     R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = MT.night ? 1.15 : 1.0;
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;

@@ -268,7 +268,7 @@ function tlZoomBind(sc,N){const CZ=window.CHARTZOOM;if(!CZ)return;const lb=()=>p
  sc.addEventListener('keydown',e=>{const w=getWin(),span=w[1]-w[0];if(e.key==='+'||e.key==='='){e.preventDefault();setWin(CZ.zoomAt(w,1.3,.5,0,N,2))}else if(e.key==='-'){e.preventDefault();setWin(CZ.zoomAt(w,1/1.3,.5,0,N,2))}else if(e.key==='0'){e.preventDefault();setWin([0,N])}else if(e.key==='ArrowLeft'){e.preventDefault();setWin(CZ.panBy(w,-span*.15,0,N,2))}else if(e.key==='ArrowRight'){e.preventDefault();setWin(CZ.panBy(w,span*.15,0,N,2))}});
  document.querySelectorAll('[data-tlz]').forEach(b=>{b.onclick=()=>{const w=getWin();if(b.dataset.tlz==='in')setWin(CZ.zoomAt(w,1.5,.5,0,N,2));else if(b.dataset.tlz==='out')setWin(CZ.zoomAt(w,1/1.5,.5,0,N,2));else setWin([0,N])}});
  setWin(getWin())}
-function mapDraw(){const M=S.map;if(!M){$('mOut').innerHTML=plansCard();return}
+function mapDraw(){const M=S.map;if(!M){$('mOut').innerHTML=(mapIsPro()?'<div class="c" style="margin-top:16px"><h2 style="margin:0 0 6px">Nessuna mappa ancora</h2><p class="note" style="margin:0">Genera la mappa strategica dal pannello qui sopra (o con la Mappa AI): fasi, timeline e percorso 3D compariranno qui.</p></div>':'<div class="c" style="margin-top:16px"><h2 style="margin:0 0 6px">La tua mappa è in preparazione</h2><p class="note" style="margin:0">Il tuo professionista sta preparando la tua mappa strategica: appena è pronta vedrai qui fasi, timeline, percorso 3D e i tuoi livelli. Gli aggiornamenti del professionista compaiono qui sotto.</p></div>')+plansCard();if(!mapIsPro())loadMapUpdates();return}
  const st=new Date(M.start+'T12:00'),wkNow=Math.floor((Date.now()-st)/(7*864e5)),dOf=w=>new Date(+st+w*7*864e5).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
  const cur=M.phases.findIndex(p=>wkNow>=p.w0&&wkNow<p.w1);if(mSel==null)mSel=Math.max(0,cur);
  mWk=mwkClamp(mWk==null?wkNow:mWk,M.weeks);
@@ -320,8 +320,10 @@ const FC={all:['#0b4fb0','#1572e8','#fff'],ali:['#1572e8','#5fb4ff','#fff'],int:
  if(!mapIsPro())loadMapUpdates();
  dispatchEvent(new CustomEvent('dc-mapdraw',{detail:{sel:mSel}}))}
 let mUpdAt=0;
-async function loadMapUpdates(){const D=window.DC;if(!D||!D.sb||!D.me)return;if(Date.now()-mUpdAt<30000&&$('mUpd'))return;mUpdAt=Date.now();
- let rows=[];try{const r=await D.sb.from('map_ai_log').select('created_at,kind,summary').eq('client_id',D.me.id).order('created_at',{ascending:false}).limit(10);rows=r.data||[]}catch(e){}
+async function loadMapUpdates(){const D=window.DC;if(!D||!D.sb||!D.me)return;
+ const host0=$('mOut');if(!host0||!host0.isConnected)return;let el0=$('mUpd');if(!el0){el0=document.createElement('div');el0.id='mUpd';el0.className='c mUpd';el0.innerHTML='<h2 style="margin:0 0 4px">Aggiornamenti dal tuo professionista</h2><p class="note" style="margin:0">Nessun aggiornamento ancora: quando il tuo professionista aggiorna la mappa, lo vedrai qui.</p>';host0.appendChild(el0)}
+ if(Date.now()-mUpdAt<30000)return;mUpdAt=Date.now();
+ let rows=[];try{const r=await Promise.race([D.sb.from('map_ai_log').select('created_at,kind,summary').eq('client_id',D.me.id).order('created_at',{ascending:false}).limit(10),new Promise(res=>setTimeout(()=>res({data:[]}),8000))]);rows=r.data||[]}catch(e){}
  const host=$('mOut');if(!host||!host.isConnected)return;let el=$('mUpd');if(!el){el=document.createElement('div');el.id='mUpd';el.className='c mUpd';host.appendChild(el)}
  el.innerHTML=`<h2 style="margin:0 0 4px">Aggiornamenti dal tuo professionista</h2><p class="note" style="margin:0 0 8px">La mappa la prepara e la aggiorna il tuo professionista: qui vedi cosa è cambiato, in sola lettura.</p>`+(rows.length?rows.map(r=>`<div class="mUpdIt"><small>${new Date(r.created_at).toLocaleDateString('it-IT',{day:'numeric',month:'short'})}</small><span>${esc(r.summary||'Aggiornamento della mappa')}</span></div>`).join(''):'<p class="note">Nessun aggiornamento registrato finora: quando il professionista aggiorna la mappa, lo vedrai qui.</p>')}
 const mapIsPro=()=>!!(window.DC&&DC.prof&&DC.prof.role==='pro');

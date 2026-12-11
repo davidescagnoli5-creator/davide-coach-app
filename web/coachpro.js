@@ -263,8 +263,12 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         catch (e) { if (D) { loaded = true; break; } if (!e || e.message !== 'timeout') Dload = null; }
       }
       if (!loaded) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
-        if (box && !D) { box.innerHTML = '<h1>Caricamento non riuscito</h1><p class="note">La rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-cp-retry="1">Riprova</button>';
+        const hasContent = box && box.querySelector('h1,h2,h3,.c,.kpi,table');
+        if (box && !D && !hasContent) { box.innerHTML = '<h1>Caricamento non riuscito</h1><p class="note">La rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-cp-retry="1">Riprova</button>';
           const rb = box.querySelector('[data-cp-retry]'); if (rb) rb.onclick = () => { Dload = null; prime(box, again, fresh).then(() => again && again()); }; }
+        else if (box && !D) { let n = box.querySelector('.cpStale'); if (!n) { n = document.createElement('p'); n.className = 'note cpStale'; box.prepend(n); }
+          n.innerHTML = 'Aggiornamento lento: stai vedendo gli ultimi dati caricati. <button type="button" class="btn ghost" data-cp-retry="1">Riprova</button>';
+          const rb = n.querySelector('[data-cp-retry]'); if (rb) rb.onclick = () => { Dload = null; prime(box, again, fresh).then(() => again && again()); }; }
         return;
       }
       mustFetch = false; return;

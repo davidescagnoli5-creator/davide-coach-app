@@ -32,7 +32,7 @@
   }
   function gateMsg(code) {
     if (code === 'not_included') return 'Il Clone 3D video è incluso nei piani con AI. Attiva l’add-on AI o passa a un piano che lo include: lo trovi in Abbonamento.';
-    if (code === 'no_key') return isPro() ? 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure attiva la chiave Gemini dell’app lato server (secret GEMINI_API_KEY).' : 'Generazione video non ancora attiva: collega la tua AI Gemini in «La tua AI» oppure chiedi al tuo coach di attivare la chiave Gemini dell’app.';
+    if (code === 'no_key') return 'Per generare il Clone 3D serve una chiave Gemini (gratuita): 1) apri Google AI Studio e accedi con il tuo account Google; 2) crea una chiave API (pulsante «Crea chiave API»); 3) torna qui, apri «La tua AI» (Account → La tua AI), scegli Gemini e incolla la chiave, poi tocca «Prova connessione». La chiave resta cifrata e non va mai incollata in chat.';
     return '';
   }
 
