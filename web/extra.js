@@ -403,13 +403,13 @@
     const { sb, me } = dc();
     if (isPro()) {
       /* AK perf: membri solo dei propri gruppi; form_assign con campi necessari e limite */
-      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,status,answers,due_date,created_at,done_at,seen_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
+      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
         sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id)]);
       const gids = (g.data || []).map(x => x.id);
       const m = gids.length ? await sb.from('group_members').select('group_id,client_id').in('group_id', gids) : { data: [] };
       A.err = (f.error || a.error) ? (f.error || a.error).message : ''; A.forms = f.data || []; A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
     } else {
-      const a = await sb.from('form_assign').select('id,form_id,pro_id,client_id,title,kind,intro,questions,answers,status,due_date,created_at,done_at,seen_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200);
+      const a = await sb.from('form_assign').select('id,form_id,pro_id,client_id,title,kind,intro,questions,answers,status,due_date,created_at,done_at,seen_at,period_key,cadence').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200);
       A.err = a.error ? a.error.message : ''; A.asg = a.data || [];
     }
     badgeA();
@@ -438,11 +438,11 @@
       else { const rowF = f => `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${A.asg.filter(a => a.form_id === f.id).length} volte</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">Modifica</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`;
         const shown = asgFilter(A.forms, A.asg, A.asgF);
         const listHtml = A.asgGroup ? asgGroups(shown, A.asg, clN).map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <small class="note">(${g.items.length})</small></h3><div class="xl">${g.items.map(rowF).join('')}</div>`).join('') : `<div class="xl">${shown.map(rowF).join('')}</div>`;
-        b.innerHTML = `<div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-imp="1">Importa da JSON</button></div>
+        b.innerHTML = `<div class="c" id="ckCfg" style="margin:0 0 14px"><h3 style="margin:0 0 4px">Check-in periodico</h3><p class="note" style="margin:0 0 10px">Il check-in che i clienti compilano da soli nella sezione Check-in. Scegli il questionario di tipo Check (le voci si modificano con «Modifica») e la cadenza: giornaliera, settimanale o mensile. Senza scelta vale il check-in base settimanale.</p><div id="ckCfgB"><p class="note">Carico…</p></div></div><div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-imp="1">Importa da JSON</button></div>
         <div class="xopt" style="margin:0 0 12px;align-items:center"><label style="margin:0">Assegnatario <select id="xAsgF" style="width:auto"><option value="all" ${!A.asgF || A.asgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${A.asgF === 'none' ? 'selected' : ''}>Non assegnato</option>${A.clients.map(c => `<option value="${c.id}" ${A.asgF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="xAsgG" ${A.asgGroup ? 'checked' : ''} style="width:auto"> Raggruppa per assegnatario</label></div>
         ${shown.length ? listHtml : '<p class="note">Nessun questionario con questo assegnatario.</p>'}`;
         const sf = b.querySelector('#xAsgF'); if (sf) sf.onchange = () => { A.asgF = sf.value; drawA(); };
-        const sg = b.querySelector('#xAsgG'); if (sg) sg.onchange = () => { A.asgGroup = sg.checked; drawA(); }; }
+        const sg = b.querySelector('#xAsgG'); if (sg) sg.onchange = () => { A.asgGroup = sg.checked; drawA(); }; ckCfgDraw(); }
       v.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
       v.onclick = e => { const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.tab) { A.tab = t.dataset.tab; return drawA(); }
@@ -454,11 +454,28 @@
         if (t.dataset.exp) { const f = A.forms.find(x => x.id === +t.dataset.exp); const blob = new Blob([JSON.stringify(formToJson(f), null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = safe(f.title) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return; } };
     } else {
       $('xAnamH').textContent = 'Questionari'; $('xAnamS').textContent = 'Anamnesi e check che ti manda il coach. Puoi salvare a metà e finire dopo.';
-      const todo = A.asg.filter(a => a.status !== 'done'), done = A.asg.filter(a => a.status === 'done');
+      const plain = A.asg.filter(a => !a.period_key); // i check-in periodici vivono nella sezione Check-in
+      const todo = plain.filter(a => a.status !== 'done'), done = plain.filter(a => a.status === 'done');
       v.innerHTML = `${needDb()}${todo.length ? `<h2 style="font-size:18px">Da compilare</h2><div class="xl">${todo.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">📝</span><span class="grow"><b>${esc(a.title)}</b><small>Ricevuto ${fmtD(a.created_at)}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''} · ${(a.questions || []).length} domande</small></span>${stTag(a)}</button>`).join('')}</div>` : '<p class="note">Nessun questionario da compilare.</p>'}
         ${done.length ? `<h2 style="font-size:18px;margin-top:22px">Completati</h2><div class="xl">${done.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">✓</span><span class="grow"><b>${esc(a.title)}</b><small>Inviato ${fmtD(a.done_at)}</small></span>${stTag(a)}</button>`).join('')}</div>` : ''}`;
       v.onclick = e => { const t = e.target.closest('[data-fa]'); if (t) fillForm(A.asg.find(a => a.id === +t.dataset.fa)); };
     }
+  }
+  async function ckCfgDraw() {
+    const host = $('ckCfgB'); if (!host) return; const { sb, me } = dc();
+    const checks = A.forms.filter(f => f.kind === 'check');
+    const r = await sb.from('checkin_config').select('*').eq('pro_id', me.id).maybeSingle();
+    if (r.error && /checkin_config/.test(r.error.message || '')) { host.innerHTML = '<p class="note" style="color:var(--tx-err,#c62828)">Manca l\'aggiornamento del database (file supabase/checkin-config.sql): il check-in base settimanale resta attivo.</p>'; return; }
+    const cfg = (window.CHECKIN ? CHECKIN.resolveConfig(r.data) : { cadence: 'weekly', form_id: null, active: true });
+    host.innerHTML = `<div class="xg"><label>Questionario check-in<select id="ckForm"><option value="">Check-in base (5 scale + testo libero)</option>${checks.map(f => `<option value="${f.id}" ${cfg.form_id === f.id ? 'selected' : ''}>${esc(f.title)} · ${(f.questions || []).length} domande</option>`).join('')}</select></label>
+      <label>Cadenza<select id="ckCad">${Object.entries(window.CHECKIN ? CHECKIN.CADENCES : { daily: 'Giornaliero', weekly: 'Settimanale', monthly: 'Mensile' }).map(([k, l]) => `<option value="${k}" ${cfg.cadence === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="ckOn" ${cfg.active ? 'checked' : ''} style="width:auto"> Check-in attivo per i clienti</label>
+      <div class="xft" style="position:static;background:none;padding:8px 0 0"><button type="button" class="chip" id="ckNew">Crea questionario check-in</button><button type="button" class="btn" id="ckSave">Salva check-in</button></div>
+      <p class="note">Il cambio di cadenza o di voci vale dal periodo successivo: le risposte già inviate restano nello storico con le voci di allora.</p>`;
+    host.querySelector('#ckNew').onclick = () => formEditor({ title: 'Check-in', kind: 'check', intro: 'Due minuti. Il coach lo legge insieme ai dati dei dispositivi.', questions: JSON.parse(JSON.stringify(window.CHECKIN ? CHECKIN.DEFAULT_QUESTIONS : [])) });
+    host.querySelector('#ckSave').onclick = async () => { const btn = host.querySelector('#ckSave'); btn.disabled = true;
+      try { await q(sb.from('checkin_config').upsert({ pro_id: me.id, form_id: host.querySelector('#ckForm').value ? +host.querySelector('#ckForm').value : null, cadence: host.querySelector('#ckCad').value, active: host.querySelector('#ckOn').checked, updated_at: new Date().toISOString() }, { onConflict: 'pro_id' })); toast('Check-in salvato: vale dal periodo successivo'); }
+      catch (x) { toast('Non salvato: ' + (x.message || x)); } btn.disabled = false; };
   }
   function importDlg() {
     const o = overlay(`<h2>Importa questionario da JSON</h2><p class="note">Incolla la definizione JSON o carica un file .json. Formato: titolo, tipo, introduzione e domande con tipo, opzioni, obbligatorietà e condizioni (schema in docs/questionari-import.md). Puoi importare anche più questionari insieme con una lista.</p>
@@ -564,7 +581,7 @@
     const c = A.clients.find(x => x.id === cid) || {}; const mine = A.asg.filter(a => a.client_id === cid);
     const o = overlay(`<div class="xph"><div class="pic" id="xCp">${esc(ini(c.name))}</div><div><h2>${esc(c.name || 'Cliente')}</h2>${c.glb_path ? '<span class="xtag ok">Avatar 3D creato</span>' : ''}</div></div>
       <h3>Dati personali</h3>${infoHtml(c.info)}
-      <h3>Anamnesi e questionari</h3><div class="xl">${mine.map(a => `<button type="button" class="xi" data-ans="${a.id}"><span class="grow"><b>${esc(a.title)}</b><small>Inviato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}</small></span>${stTag(a)}</button>`).join('') || '<p class="note">Nessun questionario assegnato.</p>'}</div>
+      <h3>Anamnesi e questionari</h3><div class="xl">${mine.map(a => `<button type="button" class="xi" data-ans="${a.id}"><span class="grow"><b>${esc(a.title)}</b><small>${a.period_key && window.CHECKIN ? esc(CHECKIN.periodLabel(a)) + ' · ' : ''}Inviato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}</small></span>${stTag(a)}</button>`).join('') || '<p class="note">Nessun questionario assegnato.</p>'}</div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${A.forms.length ? `<select id="xPick" style="width:auto;max-width:220px">${A.forms.map(f => `<option value="${f.id}">${esc(f.title)}</option>`).join('')}</select><button type="button" class="btn" id="xAsg">Assegna</button>` : ''}</div>`);
     if (c.avatar_path) signed('files', c.avatar_path).then(u => { if (u) { const p = o.querySelector('#xCp'); p.style.backgroundImage = `url("${u}")`; p.textContent = ''; } });
     o.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
@@ -590,6 +607,7 @@
     if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
   }
   /* compilazione: anche anteprima del professionista (status 'preview', niente salvataggi) */
+  window.XFORMS = { fill: a => fillForm(a), reload: async () => { await loadA(); drawA(); } };
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
     const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
