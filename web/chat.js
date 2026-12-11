@@ -155,7 +155,7 @@ async function boot() {
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
-  if (prof.role === 'client' && peers[0]) { cur = peers[0].id; try { await sb.rpc('send_welcome_if_needed'); } catch (e) {} await loadMsgs(); }
+  if (prof.role === 'client' && peers[0]) { cur = peers[0].id; await loadMsgs(); } // niente benvenuto automatico AI (rimosso su richiesta di Davide, 2026-12-11): i messaggi esistenti restano
   render();
 }
 
