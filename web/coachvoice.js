@@ -56,7 +56,8 @@
   function paintSpeakBtn() { document.querySelectorAll('.cv-say').forEach(b => { const on = b === speakBtn; b.textContent = on ? '⏹ Ferma la lettura' : '▶ Ascolta'; b.classList.toggle('on', on); b.setAttribute('aria-label', on ? 'Ferma la lettura' : 'Ascolta la risposta'); }); }
   function stopSpeak() { if (tts) speechSynthesis.cancel(); speakBtn = null; paintSpeakBtn(); }
   function speak(text, btn) {
-    if (!tts || !text) return;
+    if (!text) return;
+    if (!tts) { /* AX r43: senza sintesi vocale del browser si prova il ponte nativo dell'app; altrimenti messaggio chiaro, mai un pulsante morto */ try { if (window.ReactNativeWebView) { window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'vx-say', text })); return; } } catch (e) {} status('Lettura vocale non disponibile in questo browser.', true); return; }
     if (btn && btn === speakBtn) { stopSpeak(); return; } // tocco di nuovo: stop immediato
     speechSynthesis.cancel();
     const clean = text.replace(/[*#_`>]/g, '').replace(/\s+/g, ' ').trim();
@@ -72,16 +73,16 @@
 
   /* ---- risposte: bottone "Ascolta" e lettura automatica ---- */
   let tmr = null;
-  const bubbleText = m => { const s = m.querySelector('span:not(.who)'); if (s) return s.textContent.trim(); const c = m.cloneNode(true); c.querySelectorAll('.who,.cv-say').forEach(x => x.remove()); return c.textContent.trim(); };
+  const bubbleText = m => { const c = m.cloneNode(true); c.querySelectorAll('.who,.cv-say').forEach(x => x.remove()); return c.textContent.trim(); }; /* AX r43: testo completo della bolla (il primo span poteva essere vuoto e il pulsante non nasceva) */
   const decorate = () => {
     msgs.querySelectorAll('.m.a').forEach(m => {
-      if (!tts) return;
-      const txt = bubbleText(m); if (!txt || /^Sto pensando/.test(txt)) return;
+      const txt = bubbleText(m); if (!txt || /^Sto pensando/.test(txt)) return; /* AX r43: il pulsante nasce sempre; speak() gestisce l'assenza di sintesi vocale */
       if (m.classList.contains('cg-guide')) m.dataset.cvDone = 1; // la guida non viene mai letta da sola: solo con il pulsante Ascolta
       if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.title = 'Leggi questa risposta ad alta voce'; b.setAttribute('aria-label', 'Ascolta la risposta'); b.onclick = () => speak(bubbleText(m), b); m.appendChild(b); }
     });
   };
   new MutationObserver(() => {
+    decorate(); /* AX r43: pulsante subito, senza attendere la fine dello streaming */
     clearTimeout(tmr);
     tmr = setTimeout(() => {
       decorate();

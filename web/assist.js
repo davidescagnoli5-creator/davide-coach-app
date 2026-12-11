@@ -166,7 +166,7 @@
   function msgEl(t, m, i) {
     if (m.card) return cardEl(t, m);
     const d = document.createElement('div'); d.className = 'asMs ' + (m.r === 'u' ? 'u' : m.r === 's' ? 's' : 'a'); d.textContent = m.x;
-    if (m.r === 'a' && 'speechSynthesis' in window) { const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.textContent = '▶ Ascolta'; b.onclick = () => speak(m.x); d.appendChild(b); }
+    if (m.r === 'a') { const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); /* AX r43: sempre presente (speak usa voce nativa o sintesi); secondo tocco ferma la lettura */ b.onclick = () => { if (b.dataset.on) { hush(); b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); return; } b.dataset.on = '1'; b.textContent = '⏹ Ferma la lettura'; b.setAttribute('aria-label', 'Ferma la lettura'); speak(m.x, () => { b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); }); }; d.appendChild(b); }
     return d;
   }
   function paintAll() { if (!open) return; const t = task(); if (t && t.unread) { t.unread = false; } paintHead(); paintTabs(); paintCtx(); paintMsgs(); paintFab(); }
