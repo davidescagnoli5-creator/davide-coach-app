@@ -496,8 +496,12 @@ function wEditor(w, draft, tv0) {
       ov.addEventListener('click', async e => { if (e.target === ov || e.target.closest('[data-x]')) return ov.remove();
         const b = e.target.closest('[data-rm]'); if (!b) return; b.disabled = true;
         try {
-          if (b.dataset.rm === 'arch') { await q(sb.from('workouts').update({ archived: true }).eq('id', w.id)); WK = WK.map(x => x.id === w.id ? { ...x, archived: true } : x); toast('Scheda archiviata: resta nello storico'); }
-          else { await q(sb.from('workouts').delete().eq('id', w.id)); const h = await sb.from('plan_history').delete().eq('client_id', w.client_id).eq('kind', 'workout').eq('ref_id', w.id); WK = WK.filter(x => x.id !== w.id); toast(h.error ? 'Scheda eliminata (storico non ripulito: ' + h.error.message + ')' : 'Scheda eliminata definitivamente, anche dallo storico'); }
+          if (b.dataset.rm === 'arch') { await q(sb.from('workouts').update({ archived: true }).eq('id', w.id)); WK = WK.map(x => x.id === w.id ? { ...x, archived: true } : x);
+            if (window.GHIST) GHIST.record('Archiviazione scheda «' + w.name + '»',
+              async () => { await q(sb.from('workouts').update({ archived: false }).eq('id', w.id)); WK = WK.map(x => x.id === w.id ? { ...x, archived: false } : x); drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: w.client_id, kind: 'workout' } })); },
+              async () => { await q(sb.from('workouts').update({ archived: true }).eq('id', w.id)); WK = WK.map(x => x.id === w.id ? { ...x, archived: true } : x); drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: w.client_id, kind: 'workout' } })); });
+            toast('Scheda archiviata: resta nello storico'); }
+          else { await q(sb.from('workouts').delete().eq('id', w.id)); const h = await sb.from('plan_history').delete().eq('client_id', w.client_id).eq('kind', 'workout').eq('ref_id', w.id); WK = WK.filter(x => x.id !== w.id); if (window.GHIST) GHIST.recordIrreversible('Eliminazione scheda «' + w.name + '»', 'l\'eliminazione definitiva di una scheda non si annulla'); toast(h.error ? 'Scheda eliminata (storico non ripulito: ' + h.error.message + ')' : 'Scheda eliminata definitivamente, anche dallo storico'); }
           ov.remove(); o.remove(); drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: w.client_id, kind: 'workout' } }));
         } catch (x) { b.disabled = false; toast('Non riuscito: ' + (x.message || x)); } });
       return; }
