@@ -34,6 +34,12 @@ begin
   end loop;
 end $$;
 
+-- 2b) CAUSA RADICE CONFERMATA (controllo 2026-12-11): profiles.client_plan ha
+--     CHECK (client_plan in ('base','plus')) ma DEFAULT 'free': ogni insert che
+--     omette client_plan viola il vincolo (23514) e Auth risponde
+--     "Database error saving new user". Default corretto: 'base'.
+alter table public.profiles alter column client_plan set default 'base';
+
 -- 3) Trigger di creazione profilo robusto: codice coach risolto in modo sicuro,
 --    nessun fallimento per colonne opzionali, idempotente sul conflitto di id.
 create or replace function public.handle_new_user() returns trigger
@@ -51,11 +57,11 @@ begin
     select id into p from public.profiles
       where role = 'pro' and code = upper(trim(coalesce(new.raw_user_meta_data->>'coach','')));
   end if;
-  insert into public.profiles (id, role, name, code, pro_id, mode, account_type, company_name)
+  insert into public.profiles (id, role, name, code, pro_id, mode, account_type, company_name, client_plan)
   values (new.id, r, coalesce(new.raw_user_meta_data->>'name',''), c, p,
           case when r = 'client' then case when p is null then 'solo' else 'coach' end end,
           case when r = 'pro' then coalesce(nullif(new.raw_user_meta_data->>'account_type',''), 'singolo') else 'singolo' end,
-          case when r = 'pro' and coalesce(new.raw_user_meta_data->>'account_type','') = 'enterprise' then left(trim(coalesce(new.raw_user_meta_data->>'company_name','')), 80) else '' end)
+          case when r = 'pro' and coalesce(new.raw_user_meta_data->>'account_type','') = 'enterprise' then left(trim(coalesce(new.raw_user_meta_data->>'company_name','')), 80) else '' end, 'base')
   on conflict (id) do nothing;
   -- collegamento coach-cliente: se la tabella richiede altri campi, il profilo resta comunque creato
   if r = 'client' and p is not null then
@@ -116,10 +122,10 @@ begin
     select id into p from public.profiles
       where role = 'pro' and code = upper(trim(coalesce(u.raw_user_meta_data->>'coach','')));
   end if;
-  insert into public.profiles (id, role, name, code, pro_id, mode, account_type, company_name)
+  insert into public.profiles (id, role, name, code, pro_id, mode, account_type, company_name, client_plan)
   values (u.id, r, coalesce(u.raw_user_meta_data->>'name',''), c, p,
           case when r = 'client' then case when p is null then 'solo' else 'coach' end end,
-          'singolo', '')
+          'singolo', '', 'base')
   on conflict (id) do nothing;
   if r = 'client' and p is not null then
     begin
