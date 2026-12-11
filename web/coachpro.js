@@ -110,7 +110,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'esecuzioni', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
-    ['Strumenti', ['coach', 'abbonamento', 'collaboratori', 'idee']]
+    ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee']]
   ];
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
@@ -584,7 +584,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- automazioni e questionari ricorrenti ---------------- */
   const AUTO = {
-    welcome: ['Messaggio di benvenuto', 'Quando un cliente si iscrive con il tuo link.', null, 'Ciao {nome}, benvenuto! Da qui in poi mi trovi in chat per qualsiasi cosa. Come primo passo compila l\'anamnesi nella sezione Questionari.'],
+    welcome: ['Messaggio iniziale AI', 'Messaggio di benvenuto del Coach AI quando un cliente si collega con il tuo link. Con «Attiva» spento nessun messaggio iniziale viene inviato.', null, 'Ciao {nome}, benvenuto! Da qui in poi mi trovi in chat per qualsiasi cosa. Come primo passo compila l\'anamnesi nella sezione Questionari.'],
     birthday: ['Compleanno del cliente', 'Il giorno del compleanno (data di nascita dal profilo del cliente).', null, 'Buon compleanno {nome}! 🎉 Goditi la giornata, domani si riparte.'],
     never_started: ['Cliente mai partito', 'Se dopo N giorni dall\'iscrizione non ha fatto nessun allenamento e nessun diario.', 3, 'Ciao {nome}, hai già visto piano e scheda? Se qualcosa non è chiaro scrivimi, partiamo insieme.'],
     inactive: ['Cliente sparito', 'Se non fa allenamenti, diario o messaggi da N giorni.', 7, 'Ciao {nome}, è qualche giorno che non ti sento. Tutto bene? Scrivimi due righe su come sta andando.'],
