@@ -20,6 +20,7 @@ import { configured, embed } from './lib/providers.ts';
 import { chunkMarkdown } from './lib/chunk.ts';
 import { costUsd, type Price } from './lib/cost.ts';
 import type { Route } from './lib/router.ts';
+import { SCENARI } from './lib/scenari.ts';
 
 const env: Record<string, string | undefined> = Deno.env.toObject();
 const SB = env.SUPABASE_URL!, SERVICE = env.SUPABASE_SERVICE_ROLE_KEY!, ANON = env.SUPABASE_ANON_KEY!;
@@ -211,6 +212,33 @@ Deno.serve(async (req) => {
       const cost = p ? costUsd(p, { in: e.tokens, out: 0 }) : 0;
       await db.from('ai_usage').insert({ payer_id: uid, feature: 'kb_indicizza', provider: 'cloudflare', model: '@cf/baai/bge-m3', tokens_in: e.tokens, cost_usd: cost, charged_usd: 0 });
       return J({ ok: true, porzioni: chunks.length, token: e.tokens, costo_usd: cost });
+    }
+
+    // Fase di prova (solo titolare): clienti di prova, conversazione, correzioni di Davide che guidano le risposte successive.
+    // Nessun dato reale, niente addebiti; registra solo le chiamate in ai_tool_calls.
+    if (action === 'prova_scenari') {
+      if (!me.is_owner) return J({ error: 'solo il titolare' }, 403);
+      return J({ ok: true, scenari: SCENARI.map(({ id, nome, descrizione }) => ({ id, nome, descrizione })) });
+    }
+    if (action === 'prova') {
+      if (!me.is_owner) return J({ error: 'solo il titolare' }, 403);
+      const sc = SCENARI.find((x) => x.id === b.scenario) || SCENARI[0];
+      const level = (LEVELS.includes(b.livello) ? b.livello : 'essenziale') as Level;
+      const hist = Array.isArray(b.storia) ? b.storia.filter((t: any) => t && (t.role === 'persona' || t.role === 'ai')).slice(-8) : [];
+      const { data: fb } = await db.from('ai_evals').select('expected').eq('category', 'feedback').eq('active', true).order('created_at', { ascending: false }).limit(12);
+      const notes = (fb || []).map((r: any) => String(r.expected?.correzione || '').trim()).filter(Boolean);
+      const extra = notes.length ? 'Indicazioni di Davide dalle prove (seguile, valgono più del resto dello stile):\n' + notes.map((t) => '- ' + t.slice(0, 400)).join('\n') : '';
+      const { routes, prices } = await catalog();
+      const real = buildDeps(uc, token, routes, prices);
+      const deps = { ...real,
+        loadContext: async () => ({ memory: { cliente_di_prova: sc.nome, ...sc.dati }, events: [], knownPainParts: sc.dolori_noti, hasPro: false }),
+        recordDecision: async () => 'prova', recordEvent: async () => {}, charge: async () => 0,
+        logUsage: async () => 0,
+        logTool: async (row: any) => { await db.from('ai_tool_calls').insert({ ...row, decision_id: null, client_id: null, tool: 'prova:' + row.tool, user_id: uid }); },
+      };
+      const out = await askQuestion(deps as any, { requester: { id: uid, isClient: true, free: true, markup: 1, byokActive: false }, clientId: uid,
+        question: String(b.messaggio || ''), level, history: hist, extraSystem: extra });
+      return J({ ok: true, scenario: sc.id, indicazioni_attive: notes.length, ...out });
     }
 
     if (action === 'rispondi_domanda') {

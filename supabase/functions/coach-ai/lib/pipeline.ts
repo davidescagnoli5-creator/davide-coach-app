@@ -72,7 +72,8 @@ export function numbersIn(obj: unknown): string[] {
   return [...out];
 }
 
-export type AskInput = { requester: Requester; clientId: string; question: string; level: Level };
+export type Turn = { role: 'persona' | 'ai'; text: string };
+export type AskInput = { requester: Requester; clientId: string; question: string; level: Level; history?: Turn[]; extraSystem?: string };
 export type AskOutput = {
   decision_id: string; status: string; risk: string; delivered: boolean;
   testo: string | null; domande: string[]; fonti: Answer['fonti']; dati_mancanti: Answer['dati_mancanti'];
@@ -108,9 +109,12 @@ export async function askQuestion(d: Deps, x: AskInput): Promise<AskOutput> {
   const ruleRefs = rules.map((r) => r.code);
   const system = [base.body || DEFAULT_BASE_PROMPT,
     rules.length ? 'Regole attive del metodo:\n' + rules.map((r) => `[R:${r.code}] ${r.name}: ${r.description}`).join('\n') : '',
-    safetyInstruction(s), APP_SECTIONS, OUTPUT_FORMAT].filter(Boolean).join('\n\n');
+    x.extraSystem || '', safetyInstruction(s), APP_SECTIONS, OUTPUT_FORMAT].filter(Boolean).join('\n\n');
+  // conversazione: solo contesto. Il controllo del dolore resta sull'ultimo messaggio (le domande dell'AI sul dolore non devono farlo scattare)
+  const hist = (x.history || []).slice(-8).map((t) => (t.role === 'ai' ? 'Tu: ' : 'Persona: ') + String(t.text || '').slice(0, 800)).join('\n');
   const user = 'Documenti del metodo:\n' + (hits.length ? hits.map((h, i) => `[D${i + 1}] ${h.title} · ${h.heading}\n${h.content}`).join('\n\n') : '(nessun documento pertinente trovato)') +
     '\n\nDati del cliente (pseudonimo, nessun nome):\n' + JSON.stringify({ profilo: ctx.memory, eventi_recenti: ctx.events.slice(0, 20) }).slice(0, 24000) +
+    (hist ? '\n\nConversazione finora:\n' + hist : '') +
     '\n\nDomanda:\n' + q;
 
   const route = pickRoute(d.routes, 'rispondi_domanda', x.level);

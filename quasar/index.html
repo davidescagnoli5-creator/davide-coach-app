@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quasar · AI di coaching</title>
+<meta name="theme-color" content="#050816">
+<meta name="description" content="Quasar, l'AI di coaching sui 5 universi. Fase di prova.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quasar">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="cosmos" aria-hidden="true">
+  <div class="galaxy g1"></div><div class="galaxy g2"></div>
+  <div class="planet p1"><i></i></div><div class="planet p2"></div><div class="planet p3"></div>
+  <div class="orbit o1"><span></span></div><div class="orbit o2"><span></span></div>
+</div>
+
+<main id="app">
+  <section id="login" class="glass card" hidden>
+    <div class="brand"><img src="/icons/icon-192.png" alt=""><div><h1>Quasar</h1><p>AI di coaching sui 5 universi</p></div></div>
+    <p class="muted">Fase di prova riservata. Entra con il tuo account dell'app coach.</p>
+    <form id="lf">
+      <label>Email<input id="le" type="email" autocomplete="username" required></label>
+      <label>Password<input id="lp" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Entra</button>
+      <p id="lerr" class="err" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="chat" hidden>
+    <header class="glass bar">
+      <div class="brand sm"><img src="/icons/icon-192.png" alt=""><div><h1>Quasar</h1><p id="lvlLbl">Nova</p></div></div>
+      <div class="ctrls">
+        <label class="sel"><span>Cliente di prova</span><select id="scn"></select></label>
+        <label class="sel"><span>Livello</span><select id="lvl"><option value="essenziale">Nova</option><option value="avanzato">Pulsar</option><option value="massimo">Magnetar</option></select></label>
+        <button id="newc" class="btn ghost" type="button">Nuova conversazione</button>
+        <button id="notesBtn" class="btn ghost" type="button">Correzioni <b id="nN">0</b></button>
+        <button id="inst" class="btn ghost" type="button" hidden>Installa</button>
+        <button id="out" class="btn ghost" type="button">Esci</button>
+      </div>
+    </header>
+    <p id="scnD" class="glass hint"></p>
+    <div id="msgs" aria-live="polite"></div>
+    <form id="cf" class="glass composer">
+      <textarea id="ci" rows="1" placeholder="Scrivi come il cliente…" aria-label="Messaggio"></textarea>
+      <button class="btn" type="submit" id="send">Invia</button>
+    </form>
+  </section>
+
+  <aside id="notes" class="glass drawer" hidden>
+    <div class="dh"><h2>Le tue correzioni</h2><button id="notesX" class="btn ghost" type="button">Chiudi</button></div>
+    <p class="muted">Ogni correzione attiva entra nelle risposte successive di Quasar. Spegnila se non deve più valere.</p>
+    <div id="nl"></div>
+  </aside>
+</main>
+<div id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>
