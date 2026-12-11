@@ -50,7 +50,7 @@ table.lkCards .hide{display:flex!important}
 .lkTile small{color:var(--mut);font-size:12.5px;line-height:1.35}
 .lkTile.ok{border-color:var(--tx-ok,#2e7d32)}.lkTile.ok .bd{background:#2e7d32}
 .lkNav{display:flex;gap:8px;align-items:center;margin:4px 0 12px}.lkNav .g{flex:1;text-align:center;color:var(--mut);font-size:14px;font-weight:700}
-.lkCard{border:1px solid var(--line);border-radius:22px;padding:16px;background:var(--bg);margin-bottom:12px;box-shadow:0 1px 2px rgba(11,13,18,.04)}
+.lkCard{border:1px solid var(--line);border-radius:22px;padding:16px;background:var(--bg);margin-bottom:12px;box-shadow:0 1px 2px rgba(11,13,18,.04);scroll-margin-top:12px}
 .lkCard h3{margin:0;font-size:19px}.lkCard .mt{color:var(--mut);font-size:14px;margin:2px 0 8px}
 .lkCard .mfL div{background:var(--ice2);border-radius:14px;padding:8px 10px}
 .lkCard .mfL img,.lkCard .mfL .ic{width:46px;height:46px;border-radius:12px}
@@ -83,11 +83,26 @@ table.lkCards .hide{display:flex!important}
   const bar = (key, modes, def) => { const m = get(key, def || modes[0][0]); return `<div class="lkM" role="group" aria-label="Modalità di vista">${modes.map(([v, t]) => `<button type="button" data-lkk="${key}" data-lkv="${v}" class="${m === v ? 'on' : ''}" aria-pressed="${m === v}">${t}</button>`).join('')}</div>`; };
   const open = {}; // pasto o integratore aperto, per pagina
   const rerun = key => { if (key === 'meal' && window.__planView) window.__planView(); if (key === 'supp' && window.__suppView) window.__suppView(); if (key === 'caT') tables(true); };
+  // Dopo un tap di apertura: in vista Compatta (pasti) o Per momento (integratori) la scheda aperta sta IN FONDO alla lista,
+  // quindi si scorre giù fino a lei; nelle altre viste (Finestre, chiusura) si scorre all'inizio della sezione come prima.
+  // Il re-render può essere asincrono (planView attende i dati): si riprova finché la scheda compare, poi fallback alla sezione.
+  const lkScrollOpen = k => {
+    const v = document.getElementById(k === 'meal' ? 'meals' : 'supps'); if (!v) return;
+    const md = get(k, 'fin'), wantCard = open[k] != null && (md === 'comp' || md === 'mom');
+    let tries = 0;
+    const go = () => {
+      const card = wantCard ? v.querySelector('.lkCard') : null;
+      if (card) { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      if (wantCard && ++tries < 40) { setTimeout(go, 50); return; }
+      v.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
+    requestAnimationFrame(go);
+  };
   document.addEventListener('click', e => {
     const m = e.target.closest('[data-lkk]'); if (m) { set(m.dataset.lkk, m.dataset.lkv); open[m.dataset.lkk] = null; return rerun(m.dataset.lkk); }
     const t = e.target.closest('[data-lkt]'); if (t) { const i = +t.dataset.lkt, L = taken(); const j = L.indexOf(i); if (j >= 0) L.splice(j, 1); else L.push(i); putTaken(L); return rerun('supp'); }
     if (e.target.closest('[data-m],a')) return;
-    const o = e.target.closest('[data-lko]'); if (o) { const [k, i] = o.dataset.lko.split(':'); open[k] = i === '' ? null : +i; try { sessionStorage.setItem('lkO:' + k, open[k] == null ? '' : open[k]); } catch (x) {} rerun(k); const v = document.getElementById(k === 'meal' ? 'meals' : 'supps'); if (v) v.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    const o = e.target.closest('[data-lko]'); if (o) { const [k, i] = o.dataset.lko.split(':'); open[k] = i === '' ? null : +i; try { sessionStorage.setItem('lkO:' + k, open[k] == null ? '' : open[k]); } catch (x) {} rerun(k); lkScrollOpen(k); return; }
   });
   const opened = k => { if (open[k] === undefined) { try { const v = sessionStorage.getItem('lkO:' + k); open[k] = v === null || v === '' ? null : +v; } catch (e) { open[k] = null; } } return open[k]; };
 

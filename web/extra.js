@@ -31,6 +31,7 @@
 .xb h2{margin:0 0 6px}.xb h3{margin:18px 0 8px;font-size:16px}.xb label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
 .xb input,.xb select,.xb textarea{width:100%;box-sizing:border-box}.xg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .xft{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px;position:sticky;bottom:-20px;background:var(--bg);padding:10px 0}
+.xprog{position:sticky;top:-20px;z-index:6;background:var(--bg);padding:14px 0 4px;margin:0 0 10px;box-shadow:0 8px 10px -10px rgba(0,0,0,.35)}
 .xph{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.xph .pic{width:96px;height:96px;border-radius:50%;background:var(--blu) center/cover;color:var(--tx-onacc,#fff);display:grid;place-items:center;font-size:32px;font-weight:800;flex:none}
 .x3d{background:var(--ice);border-radius:14px;padding:12px;margin-top:12px}.x3d .st{font-size:13px;font-weight:600;color:var(--mut);margin-top:6px}.x3d .st.err{color:var(--tx-err,#c62828)}.x3d .st.ok{color:var(--tx-ok,#1b7f3a)}
 .xl{display:grid;gap:8px}.xi{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer}
@@ -560,7 +561,7 @@
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
     const QS = a.questions || []; const byId = QX.byIdOf(QS);
     const shown = ro ? QS.filter(x => activeQs(QS, ans).includes(x) || !ansEmpty(ans[x.id])) : QS;
-    o.querySelector('#xFF').innerHTML = (ro ? '' : '<p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden;margin-bottom:10px"><div id="xBar" style="height:100%;background:linear-gradient(90deg,var(--cry),var(--blu));width:0%;transition:width .3s"></div></div>') +
+    o.querySelector('#xFF').innerHTML = (ro ? '' : '<div class="xprog"><p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden"><div id="xBar" style="height:100%;background:linear-gradient(90deg,var(--cry),var(--blu));width:0%;transition:width .3s"></div></div></div>') +
       shown.map(x => `<div class="xq" data-qid="${esc(x.id)}"><div class="qt">${QX.answerable(x) ? '<span class="qn"></span>. ' : ''}${QX.title(x)}${x.req && !ro && QX.answerable(x) ? ' <span class="req">*</span>' : ''}${x.per ? ' <span class="qx-tag">una risposta per ogni voce</span>' : ''}</div><div class="qx-b">${QX.body(x, ans, byId, ro)}</div></div>`).join('');
     QX.hydrate(o);
     let B = null;
@@ -568,7 +569,7 @@
       if (B) B.refreshPer();
       o.querySelectorAll('[data-qid]').forEach(el => { const on = ro || ids.has(el.dataset.qid); el.style.display = on ? '' : 'none'; const qn = el.querySelector('.qn'); if (on && qn) qn.textContent = ++n; });
       act.filter(QX.answerable).forEach(x => { tot++; if (QX.answered(x, ans[x.id], ans, byId)) done++; });
-      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar'); if (p) p.textContent = `Hai risposto a ${done} di ${tot} domande`; if (b) b.style.width = (tot ? Math.round(done / tot * 100) : 0) + '%'; };
+      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar'); const pct = tot ? Math.round(done / tot * 100) : 0; if (p) p.textContent = `Hai risposto a ${done} di ${tot} domande · ${pct}%`; if (b) b.style.width = pct + '%'; };
     if (!ro) {
       const upload = async f => { const { sb, me, prof } = dc(); if (pv) return { path: '', name: f.name, type: f.type };
         const path = `${me.id}/${prof.pro_id || a.pro_id}/forms/${a.id}/${Date.now()}_${safe(f.name)}`;

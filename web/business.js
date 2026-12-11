@@ -47,6 +47,28 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 .bzKpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.bzKpi{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}.bzKpi b{font-size:24px;display:block}.bzKpi small{color:var(--mut)}
 .bzTabs{display:flex;gap:6px;flex-wrap:wrap}.bzTabs button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;color:inherit}.bzTabs button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .bzAd input{min-height:36px!important;padding:5px 8px!important;width:90px!important}
+
+.scGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.scCard{all:unset;cursor:pointer;display:flex;flex-direction:column;border:1.5px solid var(--line);border-radius:20px;overflow:hidden;background:var(--bg);text-align:left;box-sizing:border-box}
+.scCard:focus-visible{outline:3px solid var(--blu)}
+.scCard.on{border-color:var(--blu);box-shadow:0 0 0 2px var(--ice)}
+.scCard.wide{grid-column:1/-1}
+.scIll{background:linear-gradient(160deg,var(--ice),var(--bg));display:grid;place-items:center;padding:14px 10px 6px}
+.scIll svg{width:100%;max-width:300px;height:auto;display:block}
+.scBody{display:flex;flex-direction:column;gap:6px;padding:12px 16px 16px;flex:1}
+.scBody h4{margin:0;font-size:17px}.scSub{color:var(--mut);font-size:13.5px;margin:0}
+.scPrice{font-size:24px;font-weight:800;color:var(--blu);margin:2px 0 0}.scPrice small{font-size:13px;color:var(--mut);font-weight:600}
+.scBul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:5px;font-size:14px}
+.scBul li{display:flex;gap:8px;align-items:flex-start}.scBul li svg{flex:none;margin-top:2px}
+.scChip{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:3px 10px;background:var(--ice);color:var(--blu)}
+.scChip.ok{background:var(--ok);color:#fff}.scChip.off{background:var(--line);color:var(--mut)}.scChip.soon{background:var(--warn);color:#fff}
+.scFoot{margin-top:auto;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.scCta{display:inline-flex;align-items:center;gap:8px;background:var(--blu);color:var(--tx-onacc,#fff);border-radius:999px;padding:9px 16px;font-weight:700;font-size:14px;cursor:pointer;border:0;font-family:inherit}
+.scCta.ghost{background:var(--bg);color:var(--blu);border:1.5px solid var(--blu)}
+.scCta input{width:18px;height:18px;accent-color:var(--blu)}
+.scCta.dis{opacity:.65;cursor:default}
+.scPrev{border:1px dashed var(--line);border-radius:14px;padding:10px 12px;background:var(--bg);font-size:13px;display:grid;gap:4px}
+.scPrev b{font-size:13px}
 .brand img.bzL{width:28px;height:28px;border-radius:8px;object-fit:contain;background:#fff;margin-right:8px;vertical-align:middle}
 </style>`);
 
@@ -275,6 +297,43 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     });
   }
 
+
+  /* ---------------- Card Abbonamenti (r19-B): illustrazioni SVG originali DS Multiverse ---------------- */
+  const SC_C = { blu: 'var(--blu)', ice: 'var(--ice)', ok: 'var(--ok)', warn: 'var(--warn)', line: 'var(--line)', mut: 'var(--mut)' };
+  const scCheck = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--ok)"/><path d="M5 8.2l2 2 4-4.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const scChip = (txt, cls) => `<span class="scChip ${cls || ''}">${esc(txt)}</span>`;
+  const scBul = items => `<ul class="scBul">${(items || []).map(i => `<li>${scCheck}<span>${i}</span></li>`).join('')}</ul>`;
+  function scHub() { // hub AI originale: nucleo centrale + 4 nodi AI generici collegati
+    const node = (x, y, label, glyph) => `<g><rect x="${x}" y="${y}" width="52" height="40" rx="12" fill="#fff" stroke="var(--line)"/><text x="${x + 26}" y="${y + 19}" text-anchor="middle" font-size="15" fill="var(--blu)">${glyph}</text><text x="${x + 26}" y="${y + 33}" text-anchor="middle" font-size="8.5" fill="var(--mut)">${label}</text></g>`;
+    return `<svg viewBox="0 0 320 170" role="img" aria-label="La tua AI collegata all'app"><ellipse cx="160" cy="152" rx="105" ry="9" fill="var(--line)" opacity=".45"/><path d="M160 85C120 60 96 52 66 44M160 85c40-25 64-33 94-41M160 85c-42 22-66 32-92 40M160 85c42 22 66 32 92 40" fill="none" stroke="var(--blu)" stroke-width="3" stroke-linecap="round" opacity=".55"/><rect x="122" y="52" width="76" height="66" rx="18" fill="var(--blu)"/><text x="160" y="84" text-anchor="middle" font-size="21" font-weight="800" fill="#fff">AI</text><text x="160" y="102" text-anchor="middle" font-size="9.5" fill="#fff">Davide Coach</text>${node(14, 14, 'Claude', '✦')}${node(254, 14, 'ChatGPT', '◎')}${node(14, 112, 'Gemini', '✧')}${node(254, 112, 'Grok', '⚡')}</svg>`;
+  }
+  function scIll(kind) {
+    const wrap = inner => `<svg viewBox="0 0 320 170" role="img" aria-hidden="true"><ellipse cx="160" cy="152" rx="100" ry="9" fill="var(--line)" opacity=".45"/>${inner}</svg>`;
+    const box = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${fill}"/>`;
+    if (kind === 'ai') return scHub();
+    if (kind === 'training') return wrap(`${box(96, 62, 128, 46, 'var(--blu)')}<rect x="66" y="74" width="22" height="22" rx="7" fill="var(--ok)"/><rect x="232" y="74" width="22" height="22" rx="7" fill="var(--ok)"/><rect x="44" y="80" width="14" height="10" rx="4" fill="var(--mut)"/><rect x="262" y="80" width="14" height="10" rx="4" fill="var(--mut)"/><path d="M120 62c8-16 24-24 40-24s32 8 40 24" fill="none" stroke="var(--blu)" stroke-width="6" stroke-linecap="round" opacity=".5"/>`);
+    if (kind === 'nutrition') return wrap(`<path d="M92 84h136c0 34-28 54-68 54S92 118 92 84z" fill="var(--blu)"/><path d="M104 84c6-20 26-30 56-30s50 10 56 30" fill="var(--ok)"/><circle cx="138" cy="70" r="9" fill="#fff" opacity=".85"/><circle cx="168" cy="64" r="7" fill="#fff" opacity=".7"/><circle cx="190" cy="72" r="8" fill="#fff" opacity=".8"/>`);
+    if (kind === 'brand') return wrap(`${box(112, 34, 96, 104, 'var(--blu)')}<circle cx="160" cy="74" r="20" fill="#fff"/><text x="160" y="82" text-anchor="middle" font-size="17" font-weight="800" fill="var(--blu)">D</text><rect x="132" y="106" width="56" height="9" rx="4.5" fill="#fff" opacity=".75"/>`);
+    if (kind === 'featured') return wrap(`<path d="M160 26l17 36 39 5-28 27 7 39-35-19-35 19 7-39-28-27 39-5z" fill="var(--warn)"/><circle cx="160" cy="86" r="13" fill="#fff"/>`);
+    if (kind === 'launch') return wrap(`<path d="M160 22c26 18 36 44 32 76l-32 22-32-22c-4-32 6-58 32-76z" fill="var(--blu)"/><circle cx="160" cy="66" r="13" fill="#fff"/><path d="M128 112l-16 26 24-8M192 112l16 26-24-8" fill="var(--warn)"/><path d="M152 128h16l-8 18z" fill="var(--ok)"/>`);
+    if (kind === 'year') return wrap(`${box(92, 36, 136, 104, '#fff')}<rect x="92" y="36" width="136" height="28" rx="16" fill="var(--blu)"/><g fill="var(--ice)"><rect x="108" y="78" width="22" height="16" rx="5"/><rect x="140" y="78" width="22" height="16" rx="5"/><rect x="172" y="78" width="22" height="16" rx="5"/><rect x="204" y="78" width="14" height="16" rx="5"/></g><path d="M122 122l10 10 18-20" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`);
+    if (kind === 'coach') return wrap(`<circle cx="126" cy="66" r="24" fill="var(--blu)"/><circle cx="196" cy="66" r="24" fill="var(--ok)"/><path d="M92 138c4-24 18-36 34-36s30 12 34 36M162 138c4-24 18-36 34-36s30 12 34 36" fill="var(--ice)"/>`);
+    if (kind === 'plus') return wrap(`<path d="M66 128c40-8 62-30 78-58 12-21 30-36 56-44" fill="none" stroke="var(--blu)" stroke-width="8" stroke-linecap="round"/><path d="M182 22h30v30" fill="none" stroke="var(--ok)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="84" cy="122" r="12" fill="var(--warn)"/><circle cx="146" cy="78" r="12" fill="var(--blu)"/>`);
+    if (kind === 'enterprise') return wrap(`${box(104, 52, 52, 88, 'var(--blu)')}${box(166, 30, 52, 110, 'var(--ok)')}<g fill="#fff" opacity=".85"><rect x="116" y="66" width="12" height="10" rx="3"/><rect x="134" y="66" width="12" height="10" rx="3"/><rect x="178" y="46" width="12" height="10" rx="3"/><rect x="196" y="46" width="12" height="10" rx="3"/><rect x="178" y="66" width="12" height="10" rx="3"/><rect x="196" y="66" width="12" height="10" rx="3"/></g>`);
+    // tier generico: gradini crescenti
+    return wrap(`<rect x="70" y="112" width="44" height="28" rx="8" fill="var(--ice)"/><rect x="122" y="88" width="44" height="52" rx="8" fill="var(--blu)" opacity=".65"/><rect x="174" y="62" width="44" height="78" rx="8" fill="var(--blu)"/><path d="M84 100l52-24 52-26" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round"/><path d="M172 44h20v20" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+  function scTierBullets(t) {
+    const b = [`Fino a <b>${t.clients}</b> clienti`];
+    if (t.seats) b.push(`${t.seats} ${t.seats === 1 ? 'collaboratore incluso' : 'collaboratori inclusi'}`);
+    b.push(t.ai === 0 ? 'Assistente AI <b>incluso</b>' : t.ai == null ? 'Assistente AI non disponibile in questo piano' : `Assistente AI a ${eur(t.ai)}/mese`);
+    if (t.brand) b.push('App con il tuo logo <b>inclusa</b>');
+    return b;
+  }
+  function scAiPreview() {
+    return `<div class="scPrev"><b>Come lavorerà la triangolazione</b><span>Esempio: la tua AI legge sonno Oura, diario e note della consulenza e propone l'aggiornamento della settimana; tu approvi prima che il cliente lo veda.</span><span>${scChip('Esempio illustrativo', 'off')} ${scChip('Triangolazione in arrivo', 'soon')}</span></div>`;
+  }
+
   /* ---------------- Abbonamento: piano a moduli ---------------- */
   let SEL = null, TEAM = null;
   async function planBox(box) {
@@ -311,9 +370,9 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const over = T.clients && S.clients > T.clients;
     const E = PRICES.enterprise || {}; const ent = SEL.accountType === 'enterprise';
     const acctCard = `<h3 style="font-size:15px;margin:6px 0 0">Tipo di account</h3>
-      <div class="bzT">
-        <button type="button" data-bz="atype:singolo" class="${!ent ? 'on' : ''}"><b>Professionista singolo</b><small>La vetrina presenta te: nome, foto, bio, recensioni, servizi</small><span class="pr">da ${eur(((PRICES.tiers.find(t => t.id === 'start') || {}).one) || 0)}/mese</span></button>
-        <button type="button" data-bz="atype:enterprise" class="${ent ? 'on' : ''}"><b>Azienda / Enterprise</b><small>Vetrina aziendale: brand, servizi, team, recensioni aggregate, lead smistati</small><span class="pr">${eur(E.base_month)}/mese + ${eur(E.seat_month)} a collaboratore</span></button>
+      <div class="scGrid">
+        <button type="button" data-bz="atype:singolo" class="scCard ${!ent ? 'on' : ''}"><span class="scIll">${scIll('coach')}</span><span class="scBody"><h4>Professionista singolo</h4><p class="scSub">La vetrina presenta te: nome, foto, bio, recensioni, servizi</p><p class="scPrice">da ${eur(((PRICES.tiers.find(t => t.id === 'start') || {}).one) || 0)}<small>/mese</small></p><span class="scFoot">${(P.account_type || 'singolo') !== 'enterprise' ? scChip('Tipo attuale', 'ok') : scChip('Non attivo', 'off')}${!ent ? scChip('Selezionato') : ''}</span></span></button>
+        <button type="button" data-bz="atype:enterprise" class="scCard ${ent ? 'on' : ''}"><span class="scIll">${scIll('enterprise')}</span><span class="scBody"><h4>Azienda / Enterprise</h4><p class="scSub">Vetrina aziendale: brand, servizi, team, recensioni aggregate, lead smistati</p><p class="scPrice">${eur(E.base_month)}<small>/mese + ${eur(E.seat_month)} a collaboratore</small></p><span class="scFoot">${(P.account_type || 'singolo') === 'enterprise' ? scChip('Tipo attuale', 'ok') : scChip('Non attivo', 'off')}${ent ? scChip('Selezionato') : ''}</span></span></button>
       </div>
       ${ent ? `<div class="bzM"><div class="hd"><b>Dati azienda</b><span class="bzTag">vetrina aziendale</span></div>
         <div class="bzRow"><img class="bzLogo" id="bzCoI" src="${esc(SEL.company.logo)}" alt="" ${SEL.company.logo ? '' : 'hidden'}><label>Logo azienda<input type="file" id="bzCoF" accept="image/png,image/jpeg,image/webp"></label></div>
@@ -325,23 +384,29 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
       <div class="bzM"><div class="hd"><b>Enterprise</b><span class="bzTag">${pr.seats} ${pr.seats === 1 ? 'collaboratore attivo' : 'collaboratori attivi'}</span></div>
       <p class="note">${(E.features || []).map(esc).join(' · ')}</p>
       <p class="note">Canone ${eur(E.base_month)} al mese (${eur(E.base_year)} all'anno) + ${eur(E.seat_month)} al mese per collaboratore attivo (${eur(E.seat_year)} all'anno). Assistente AI e app con il logo inclusi.</p></div>` : `<h3 style="font-size:15px;margin:6px 0 0">Clienti</h3>
-      <div class="bzT">${PRICES.tiers.map(t => `<button type="button" data-bz="tier:${t.id}" class="${SEL.tier === t.id ? 'on' : ''}"><b>${esc(t.name)}</b><small>fino a ${t.clients} clienti${t.seats ? ' · ' + t.seats + (t.seats === 1 ? ' collaboratore' : ' collaboratori') : ''}</small><span class="pr">${t.one ? eur(SEL.modules.length > 1 ? (t.both == null ? t.one * 2 : t.both) : t.one) : (SEL.modules.length > 1 ? 'un solo modulo' : 'gratis')}</span></button>`).join('')}</div>
+      <div class="scGrid">${PRICES.tiers.map(t => `<button type="button" data-bz="tier:${t.id}" class="scCard ${SEL.tier === t.id ? 'on' : ''}"><span class="scIll">${scIll('tier')}</span><span class="scBody"><h4>${esc(t.name)}</h4><p class="scSub">Fascia clienti e funzioni del piano</p>${t.one ? `<p class="scPrice">${eur(SEL.modules.length > 1 ? (t.both == null ? t.one * 2 : t.both) : t.one)}<small>/mese${SEL.modules.length > 1 ? ' · 2 moduli' : ' · 1 modulo'}</small></p><p class="scSub">Da ${eur(t.one)}/mese con un modulo</p>` : `<p class="scPrice">Gratis<small> · un solo modulo</small></p>`}${scBul(scTierBullets(t))}<span class="scFoot">${S.tier === t.id ? scChip('Piano attuale', 'ok') : scChip('Non attivo', 'off')}${SEL.tier === t.id ? scChip('Selezionato') : ''}</span></span></button>`).join('')}</div>
       ${over ? `<p class="bzW">Hai ${S.clients} clienti: la fascia ${esc(T.name)} ne copre ${T.clients}.</p>` : ''}`;
     box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo piano</h2>
       <p>${st} · ${S.clients || 0} clienti attivi${ent ? ' · <span class="bzTag">Azienda</span>' : ''}</p>
       ${acctCard}
       <h3 style="font-size:15px;margin:6px 0 0">Moduli</h3>
-      <div class="bzT">${Object.entries(MOD).map(([k, l]) => `<button type="button" data-bz="mod:${k}" class="${SEL.modules.includes(k) ? 'on' : ''}" aria-pressed="${SEL.modules.includes(k)}"><b>${l}</b><small>${k === 'training' ? 'Schede, esercizi, esecuzioni, modelli' : 'Piani alimentari, integrazione, diario, ricettario'}</small></button>`).join('')}</div>
+      <div class="scGrid">${Object.entries(MOD).map(([k, l]) => `<button type="button" data-bz="mod:${k}" class="scCard ${SEL.modules.includes(k) ? 'on' : ''}" aria-pressed="${SEL.modules.includes(k)}"><span class="scIll">${scIll(k)}</span><span class="scBody"><h4>${l}</h4>${scBul(k === 'training' ? ['Schede ed esercizi', 'Esecuzioni e modelli'] : ['Piani alimentari e integrazione', 'Diario e ricettario'])}<span class="scFoot">${SEL.modules.includes(k) ? scChip('Attivo', 'ok') : scChip('Non attivo', 'off')}</span></span></button>`).join('')}</div>
       ${SEL.modules.includes('nutrition') && !S.nut_decl ? declHtml(null) : ''}
       <p class="note">Presi insieme costano circa il 20% in meno. Il modulo che non prendi sparisce, per te e per i tuoi clienti.</p>
       ${tierBlock}
-      <h3 style="font-size:15px;margin:6px 0 0">Extra</h3>
-      <label class="bzCk"><input type="checkbox" data-bz="add:ai" ${SEL.addons.includes('ai') || T.ai === 0 ? 'checked' : ''} ${T.ai === 0 || T.ai == null ? 'disabled' : ''}> Assistente AI per i tuoi clienti ${T.ai === 0 ? '(incluso)' : T.ai == null ? '(non nel piano gratis)' : eur(T.ai) + ' al mese'}</label>
-      <label class="bzCk"><input type="checkbox" data-bz="add:byok" ${SEL.addons.includes('byok') || ['pro', 'studio', 'team'].includes(T.id) || ent ? 'checked' : ''} ${['pro', 'studio', 'team'].includes(T.id) || ent ? 'disabled' : ''}> Collega la tua AI (Claude, ChatGPT…) ${['pro', 'studio', 'team'].includes(T.id) || ent ? '(incluso)' : eur((PRICES.byok || {}).pro_addon_month) + ' al mese'}</label>
-      <label class="bzCk"><input type="checkbox" data-bz="add:brand" ${SEL.addons.includes('brand') || T.brand ? 'checked' : ''} ${T.brand ? 'disabled' : ''}> App con il tuo logo ${T.brand ? '(inclusa)' : eur(X.brand) + ' al mese'}</label>
-      <label class="bzCk"><input type="checkbox" data-bz="add:featured" ${SEL.addons.includes('featured') ? 'checked' : ''}> In evidenza in "Trova il tuo coach" ${eur(X.featured)} al mese${S.featured_until && new Date(S.featured_until) > new Date() ? ' · <span class="bzOk">attivo fino al ' + fmtD(S.featured_until) + '</span>' : ''}</label>
-      <label class="bzCk"><input type="checkbox" data-bz="add:launch" ${SEL.addons.includes('launch') ? 'checked' : ''}> Pacchetto lancio: 30 giorni in evidenza, 3 storie Instagram, richiesta recensioni ${eur(X.launch)} una volta</label>
-      <label class="bzCk"><input type="checkbox" data-bz="add:year" ${SEL.addons.includes('year') ? 'checked' : ''}> Pagamento annuale: ${ent ? eur(E.base_year) + ' canone + ' + eur(E.seat_year) + ' a collaboratore' : (X.year_months || 10) + ' mesi su 12'}</label>
+      <h3 style="font-size:15px;margin:6px 0 0">Servizi extra</h3>
+      ${(() => { const byokIncl = ['pro', 'studio', 'team'].includes(T.id) || ent; const byokOn = SEL.addons.includes('byok') || byokIncl; const bp = (PRICES.byok || {}).pro_addon_month; const bpy = (PRICES.byok || {}).pro_addon_year;
+        const card = (ill, title, sub, priceHtml, bullets, foot, wide) => `<div class="scCard ${wide ? 'wide' : ''}" style="cursor:default"><span class="scIll">${scIll(ill)}</span><span class="scBody"><h4>${title}</h4><p class="scSub">${sub}</p>${priceHtml}${scBul(bullets)}<span class="scFoot">${foot}</span></span></div>`;
+        const tog = (key, on, dis, label) => `<label class="scCta ${dis ? 'dis' : ''}"><input type="checkbox" data-bz="add:${key}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${label}</label>`;
+        return `<div class="scGrid">
+        ${card('ai', 'La tua AI', 'Claude, ChatGPT, Gemini e Grok collegati a Davide Coach', byokIncl ? `<p class="scPrice">Inclusa<small> nel tuo piano</small></p>` : `<p class="scPrice">${eur(bp)}<small>/mese${bpy ? ' · ' + eur(bpy) + '/anno' : ''}</small></p>`, ['Assistente, Coach AI e generazioni con la <b>tua chiave</b> e il tuo modello', 'Collegamento guidato con <b>Prova connessione</b> in Aspetto → La tua AI', 'Triangolazione di CRM, consulenze, WhatsApp e dati app per aggiornare il percorso ' + scChip('In arrivo', 'soon')], (byokIncl ? scChip('Inclusa', 'ok') : byokOn ? scChip('Attiva', 'ok') : scChip('Non attiva', 'off')) + (byokIncl ? '<button class="scCta ghost" type="button" data-bz="byokopen">Gestisci la tua AI</button>' : tog('byok', byokOn, false, byokOn ? 'Attiva — tocca per disattivare' : 'Attiva la tua AI')), true)}
+        ${scAiPreview()}
+        ${card('ai', 'Assistente AI per i tuoi clienti', 'Messaggio del mattino, Coach AI in chat e generazioni', T.ai === 0 ? '<p class="scPrice">Incluso<small> nel piano</small></p>' : T.ai == null ? '<p class="scPrice">—<small> non nel piano gratis</small></p>' : `<p class="scPrice">${eur(T.ai)}<small>/mese</small></p>`, ['Messaggi e generazioni per i tuoi clienti', 'Si attiva sul piano che scegli qui sopra'], (T.ai === 0 ? scChip('Incluso', 'ok') : SEL.addons.includes('ai') ? scChip('Attivo', 'ok') : scChip('Non attivo', 'off')) + tog('ai', SEL.addons.includes('ai') || T.ai === 0, T.ai === 0 || T.ai == null, T.ai === 0 ? 'Incluso' : T.ai == null ? 'Non disponibile' : SEL.addons.includes('ai') ? 'Attivo' : 'Attiva'))}
+        ${card('brand', 'App con il tuo logo', 'Logo, nome e colore tuoi nell’app dei clienti', T.brand ? '<p class="scPrice">Inclusa<small> nel piano</small></p>' : `<p class="scPrice">${eur(X.brand)}<small>/mese</small></p>`, ['Icona e intestazione con il tuo brand', 'Vale anche per i clienti dei collaboratori'], (T.brand ? scChip('Inclusa', 'ok') : SEL.addons.includes('brand') ? scChip('Attiva', 'ok') : scChip('Non attiva', 'off')) + tog('brand', SEL.addons.includes('brand') || T.brand, !!T.brand, T.brand ? 'Inclusa' : SEL.addons.includes('brand') ? 'Attiva' : 'Attiva'))}
+        ${card('featured', 'In evidenza in “Trova il tuo coach”', 'Più visibilità per chi cerca un professionista', `<p class="scPrice">${eur(X.featured)}<small>/mese</small></p>`, ['Profilo in evidenza nell’elenco pubblico', S.featured_until && new Date(S.featured_until) > new Date() ? 'Attivo fino al ' + fmtD(S.featured_until) : 'Si attiva con il salvataggio del piano'], (SEL.addons.includes('featured') ? scChip('Attivo', 'ok') : scChip('Non attivo', 'off')) + tog('featured', SEL.addons.includes('featured'), false, SEL.addons.includes('featured') ? 'Attivo' : 'Attiva'))}
+        ${card('launch', 'Pacchetto lancio', 'Per partire con visibilità', `<p class="scPrice">${eur(X.launch)}<small> una volta</small></p>`, ['30 giorni in evidenza', '3 storie Instagram e richiesta recensioni'], (SEL.addons.includes('launch') ? scChip('Selezionato', 'ok') : scChip('Non attivo', 'off')) + tog('launch', SEL.addons.includes('launch'), false, SEL.addons.includes('launch') ? 'Selezionato' : 'Aggiungi'))}
+        ${card('year', 'Pagamento annuale', 'Un solo pagamento per tutto l’anno', ent ? `<p class="scPrice">${eur(E.base_year)}<small>/anno + ${eur(E.seat_year)} a collaboratore</small></p>` : `<p class="scPrice">${eur(pr.year)}<small>/anno invece di ${eur(pr.month * 12)}</small></p>`, [ent ? 'Canone azienda annuale' : `Paghi ${(X.year_months || 10)} mesi su 12`, ent ? '' : `Risparmi ${eur(Math.max(0, pr.month * 12 - pr.year))} all’anno`].filter(Boolean), (SEL.addons.includes('year') ? scChip('Annuale attivo', 'ok') : scChip('Mensile', 'off')) + tog('year', SEL.addons.includes('year'), false, SEL.addons.includes('year') ? 'Annuale' : 'Passa all’annuale'))}
+        </div>`; })()}
       <div class="bzTot"><b>${eur(SEL.addons.includes('year') ? pr.year : pr.month)}</b><span>${SEL.addons.includes('year') ? "all'anno" : 'al mese'}${pr.once ? ' + ' + eur(pr.once) + ' una volta' : ''}${pr.rows.length > 1 ? ' · ' + pr.rows.map(r => esc(r[0]) + ' ' + eur(r[1])).join(' + ') : ''}</span></div>
       <div class="ch-err" id="bzPlErr" role="alert"></div>
       <div class="bzA"><button class="btn" type="button" data-bz="save">${S.requested_at ? 'Aggiorna la richiesta' : 'Scegli questo piano'}</button></div>
@@ -359,6 +424,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     if (a === 'mod') { const i = SEL.modules.indexOf(v); if (i >= 0) { if (SEL.modules.length > 1) SEL.modules.splice(i, 1); } else SEL.modules.push(v); SEL.modules.sort((x, y) => x === 'training' ? -1 : 1); return planBox(box); }
     if (a === 'tier') { SEL.tier = v; return planBox(box); }
     if (a === 'atype') { SEL.accountType = v; if (v === 'enterprise') SEL.tier = 'team'; return planBox(box); }
+    if (a === 'byokopen') { const t = document.querySelector('[data-xth]'); if (t) t.click(); else toast('Apri Aspetto dal menu account: sezione La tua AI.'); return; }
     if (a === 'add') { SEL.addons = b.checked ? [...new Set([...SEL.addons, v])] : SEL.addons.filter(x => x !== v); return planBox(box); }
     if (a === 'save') {
       if (isOwner()) { // owner: cambia solo il tipo di account, il piano resta tutto incluso e gratuito
@@ -487,21 +553,22 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     const { sb } = dc(); await Promise.all([load(true), loadPrices()]);
     if (!P || P.off) { box.innerHTML = '<h2 style="font-size:18px;margin-top:0">Il tuo percorso</h2><p class="note">Le modalità cliente si attivano con il prossimo aggiornamento del database.</p>'; return; }
     const CP = PRICES.client || { trial_days: 14, plans: [] }; const S = P.csub || {}; const cp = PLAN.cplan;
-    const coachCard = `<div class="bzC" style="margin:0"><h3>Con il tuo coach</h3>
-      <p class="note">Accesso incluso tramite il professionista, nessun costo aggiuntivo in app per te. Funzioni secondo i moduli del tuo coach${P.coach && P.coach.name ? ': ' + esc(P.coach.name) : ''}. Chat, check-in e piani seguiti dal coach.</p>
-      ${PLAN.mode === 'coach' ? '<span class="bzOk">Modalità attiva</span>' : ''}</div>`;
+    const coachCard = `<div class="scCard" style="cursor:default;margin:0"><span class="scIll">${scIll('coach')}</span><span class="scBody"><h4>Con il tuo coach</h4><p class="scSub">Accesso incluso tramite il professionista${P.coach && P.coach.name ? ': ' + esc(P.coach.name) : ''}</p><p class="scPrice">Incluso<small> nel percorso</small></p>${scBul(['Nessun costo aggiuntivo in app per te', 'Chat, check-in e piani seguiti dal coach', 'Funzioni secondo i moduli del tuo coach'])}<span class="scFoot">${PLAN.mode === 'coach' ? scChip('Modalità attiva', 'ok') : scChip('Non attiva', 'off')}</span></span></div>`;
+    const aiCardC = (() => { const bp = (PRICES.byok || {}).client_addon_month, bpy = (PRICES.byok || {}).client_addon_year; const incl = cp === 'plus';
+      return `<div class="scCard wide" style="cursor:default;margin:0"><span class="scIll">${scIll('ai')}</span><span class="scBody"><h4>La tua AI</h4><p class="scSub">Claude, ChatGPT, Gemini e Grok collegati al tuo percorso</p>${incl ? '<p class="scPrice">Inclusa<small> nel piano Plus</small></p>' : `<p class="scPrice">${eur(bp)}<small>/mese${bpy ? ' · ' + eur(bpy) + '/anno' : ''}</small></p>`}${scBul(['Coach AI e generazioni con la <b>tua chiave</b>', 'Collegamento guidato con <b>Prova connessione</b> in Aspetto → La tua AI', 'Triangolazione di dati app, consulenze e conversazioni per aggiornare il percorso ' + scChip('In arrivo', 'soon')])}${scAiPreview()}<span class="scFoot">${incl ? scChip('Inclusa', 'ok') : scChip('Add-on', 'off')}<button class="scCta ${incl ? 'ghost' : ''}" type="button" data-cl="byokopen">${incl ? 'Gestisci la tua AI' : 'Attiva la tua AI'}</button></span></span></div>`; })();
     const planCard = pl => {
       const pr = cPer === 'anno' ? pl.year : pl.month; const cur = cp === pl.id;
       const st = cur ? (S.status === 'trial' ? `<span class="bzOk">Prova attiva fino al ${fmtD(S.trial_end)}</span>` : `<span class="bzOk">Attivo${S.current_end ? ' fino al ' + fmtD(S.current_end) : ''}</span>`)
         : S.status === 'pending' && S.plan === pl.id ? '<span class="bzW">Richiesta inviata: te la conferma Davide</span>' : '';
-      return `<div class="bzC" style="margin:0"><h3>${esc(pl.name)}</h3><div class="bzTot" style="padding:8px 12px"><b>${eur(pr)}</b><span>${cPer === 'anno' ? "all'anno" : 'al mese'}</span></div>
-        <ul style="margin:0;padding-left:18px">${(pl.features || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul>${st}
-        ${cur ? '' : `<div class="bzA"><button class="btn" type="button" data-cl="plan:${pl.id}">${S.trial_used ? 'Richiedi attivazione' : 'Prova gratis ' + (CP.trial_days || 14) + ' giorni'}</button></div>`}</div>`;
+      const feats = (pl.features && pl.features.length) ? pl.features.map(esc) : ['Schede e piani in autonomia', pl.ai ? 'Assistente AI <b>incluso</b>' : 'Dati salute e progressi sempre con te'];
+      const save = (pl.month && pl.year && pl.month * 12 > pl.year) ? Math.round((1 - pl.year / (pl.month * 12)) * 100) : 0;
+      return `<div class="scCard ${cur ? 'on' : ''}" style="cursor:default;margin:0"><span class="scIll">${scIll(pl.ai || pl.id === 'plus' ? 'plus' : 'tier')}</span><span class="scBody"><h4>${esc(pl.name)}</h4><p class="scSub">${pl.ai || pl.id === 'plus' ? 'Autonomia completa con assistente AI' : 'Per usare l’app da solo, con i tuoi dati sempre leggibili'}</p><p class="scPrice">${eur(pr)}<small>${cPer === 'anno' ? '/anno' : '/mese'}</small></p>${cPer === 'anno' && save ? `<p class="scSub">${scChip('Annuale: −' + save + '% vs mensile', 'ok')}</p>` : ''}${scBul(feats)}<span class="scFoot">${cur ? scChip(S.status === 'trial' ? 'Prova attiva' : 'Attivo', 'ok') : S.status === 'pending' && S.plan === pl.id ? scChip('Richiesta inviata', 'soon') : scChip('Non attivo', 'off')}${st}${cur ? '' : `<button class="scCta" type="button" data-cl="plan:${pl.id}">${S.trial_used ? 'Richiedi attivazione' : 'Prova gratis ' + (CP.trial_days || 14) + ' giorni'}</button>`}</span></span></div>`;
     };
     if (PLAN.mode === 'coach') {
       box.innerHTML = `<h2 style="font-size:18px;margin-top:0">Il tuo percorso</h2>
         <p>Il tuo coach: <b>${esc((P.coach && P.coach.name) || '–')}</b> · modalità <b>con coach</b></p>
         ${coachCard}
+        ${aiCardC}
         <h3 style="font-size:15px;margin:6px 0 0">Cambia coach</h3>
         <div class="bzRow"><label>Codice del nuovo coach<input id="bzCC" maxlength="12" style="text-transform:uppercase" placeholder="es. 4F9A2C"></label><button class="btn" type="button" data-cl="link">Collegami</button></div>
         <h3 style="font-size:15px;margin:6px 0 0">Usa l'app in autonomia</h3>
@@ -516,7 +583,8 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
         <p>Modalità <b>autonoma</b> (senza coach). ${stTxt}</p>
         <h3 style="font-size:15px;margin:6px 0 0">Piani per chi usa l'app da solo</h3>
         <div class="bzTabs"><button type="button" data-cl="per:mese" class="${cPer === 'mese' ? 'on' : ''}">Mensile</button><button type="button" data-cl="per:anno" class="${cPer === 'anno' ? 'on' : ''}">Annuale</button></div>
-        <div class="bzT" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${(CP.plans || []).map(planCard).join('')}</div>
+        <div class="scGrid">${(CP.plans || []).map(planCard).join('')}</div>
+        ${aiCardC}
         <p class="note">Prova gratuita di ${CP.trial_days || 14} giorni su entrambi. I pagamenti online non sono ancora attivi: dopo la prova l'attivazione te la conferma Davide. Senza piano attivo puoi comunque leggere tutti i tuoi dati storici.</p>
         ${coachCard}
         <h3 style="font-size:15px;margin:6px 0 0">Hai un coach?</h3>
@@ -527,6 +595,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
     box.onclick = async e => {
       const b = e.target.closest('[data-cl]'); if (!b) return; const [a, v] = b.dataset.cl.split(':');
       if (a === 'per') { cPer = v; return clientBox(box); }
+      if (a === 'byokopen') { const t = document.querySelector('[data-xth]'); if (t) t.click(); else toast('Apri Aspetto dal menu account: sezione La tua AI.'); return; }
       if (a === 'link') { const ok = await askLinkCoach(($('bzCC') || {}).value); if (!ok && $('bzCE')) $('bzCE').textContent = ''; return; }
       if (a === 'unlink') {
         if (!await bzConfirm('Passare alla modalità autonoma?', `Il tuo coach ${(P.coach && P.coach.name) || ''} non potrà più vedere i tuoi dati da questo momento. I tuoi dati restano tuoi, non perdi nulla: hai 30 giorni di grazia per collegarti a un altro coach o attivare un piano autonomo.`, 'Scollegati')) return;

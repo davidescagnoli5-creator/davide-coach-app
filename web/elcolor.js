@@ -51,6 +51,7 @@
   function applyOne(el, v) {
     if (v && v.fg) el.style.setProperty('color', v.fg, 'important'); else el.style.removeProperty('color');
     if (v && v.bg) el.style.setProperty('background', v.bg, 'important'); else el.style.removeProperty('background');
+    if (v && [400, 500, 600, 700, 800].includes(+v.w)) el.style.setProperty('font-weight', String(+v.w), 'important'); else el.style.removeProperty('font-weight');
     el.dataset.dcEl = v ? '1' : '';
     if (!v) delete el.dataset.dcEl;
   }
@@ -79,21 +80,23 @@
 .ecM .ecS{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.ecM .ecS button{width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(0,0,0,.18);cursor:pointer;padding:0}
 .ecM .ecR{display:flex;gap:8px;align-items:center;margin:4px 0 2px}.ecM .ecR b{font-size:13px;flex:1}
 .ecM input[type=color]{width:40px;height:32px;border:0;padding:0;background:none;cursor:pointer}
+.ecM .ecW{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.ecM .ecW button{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:34px}.ecM .ecW button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .ecM .ecF{display:flex;gap:8px;margin-top:12px}.ecM .ecF button{flex:1;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}
 .ecM .ecF button.ecOk{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}</style>
-<h4>Colore elemento</h4><p>${(el.textContent || '').trim().slice(0, 46) || 'Casella selezionata'}</p>
+<h4>Colore e spessore elemento</h4><p>${(el.textContent || '').trim().slice(0, 46) || 'Casella selezionata'}</p>
 <div class="ecR"><b>Colore testo</b><input type="color" id="ecFg" value="${fg0}"></div><div class="ecS" data-t="fg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
 <div class="ecR"><b>Colore sfondo</b><input type="color" id="ecBg" value="${bg0}"></div><div class="ecS" data-t="bg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
-<div class="ecF"><button type="button" id="ecReset">Ripristina predefinito</button><button type="button" class="ecOk" id="ecDone">Fatto</button></div>`;
+<div class="ecR"><b>Spessore testo</b></div><div class="ecW" id="ecW">${[['', 'Predefinito'], [400, '400'], [500, '500'], [600, '600'], [700, '700'], [800, '800']].map(([v, l]) => `<button type="button" data-w="${v}" class="${String(cur.w || '') === String(v) ? 'on' : ''}" style="font-weight:${v || 400}">${l}</button>`).join('')}</div><div class="ecF"><button type="button" id="ecReset">Ripristina predefinito</button><button type="button" class="ecOk" id="ecDone">Fatto</button></div>`;
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
     menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
-    const save = () => { TH.setEl(k, (cur.fg || cur.bg) ? cur : null); applyOne(el, (cur.fg || cur.bg) ? cur : null); };
+    const save = () => { const has = cur.fg || cur.bg || cur.w; TH.setEl(k, has ? cur : null); applyOne(el, has ? cur : null); };
     menu.querySelectorAll('.ecS').forEach(s => s.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; cur[s.dataset.t] = b.dataset.c; menu.querySelector(s.dataset.t === 'fg' ? '#ecFg' : '#ecBg').value = b.dataset.c; save(); }));
     menu.querySelector('#ecFg').addEventListener('input', e => { cur.fg = e.target.value; save(); });
     menu.querySelector('#ecBg').addEventListener('input', e => { cur.bg = e.target.value; save(); });
-    menu.querySelector('#ecReset').addEventListener('click', () => { delete cur.fg; delete cur.bg; save(); closeMenu(); });
+    menu.querySelector('#ecW').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (!b) return; if (b.dataset.w) cur.w = +b.dataset.w; else delete cur.w; menu.querySelectorAll('#ecW button').forEach(x => x.classList.toggle('on', x === b)); save(); });
+    menu.querySelector('#ecReset').addEventListener('click', () => { delete cur.fg; delete cur.bg; delete cur.w; save(); closeMenu(); });
     menu.querySelector('#ecDone').addEventListener('click', closeMenu);
     menu.addEventListener('pointerdown', e => e.stopPropagation());
   }
