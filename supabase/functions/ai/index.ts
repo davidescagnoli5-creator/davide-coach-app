@@ -265,7 +265,7 @@ function routeDecision(sec: any): 'byok' | 'fallback' | 'blocked' {
 
 async function secretFor(uid: string) {
   const { data, error } = await db.rpc('ai_secret_for', { p_user: uid });
-  if (error) throw new Error('configurazione AI non disponibile');
+  if (error) { console.error('ai_secret_for', error.code || '', error.message || ''); throw new Error('configurazione AI non disponibile'); }
   return data || {};
 }
 
@@ -596,7 +596,7 @@ Deno.serve(async (req: Request) => {
       const stateHash = await sha256Hex(state);
       const challenge = await pkceChallenge(verifier);
       const { error: e0 } = await db.rpc('ai_oauth_begin', { p_user: uid, p_provider: 'openrouter', p_state_hash: stateHash, p_verifier: verifier, p_model: model, p_return_to: returnUrl });
-      if (e0) return J({ ok: false, code: 'provider_error', error: 'Collegamento non avviato: riprova tra poco.' }, 502);
+      if (e0) { console.error('ai_oauth_begin', e0.code || '', e0.message || '', e0.details || ''); return J({ ok: false, code: 'provider_error', error: 'Collegamento non avviato: riprova tra poco.' }, 502); }
       const cb = returnUrl + (returnUrl.includes('?') ? '&' : '?') + 'ai_connect=openrouter&state=' + encodeURIComponent(state);
       return J({ ok: true, provider: 'openrouter', model, url: buildOpenRouterAuthUrl(cb, challenge) });
     }
