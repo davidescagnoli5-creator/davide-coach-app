@@ -125,7 +125,12 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
   const modeKey = () => isPro() ? 'cpNavM' : 'cpNavMcli';
   let mode = 'tutto', openG = null; // default: Tutto visibile (vista attuale) finché l'utente non sceglie
-  function loadMode() { const p = (dc().prof || {}).prefs || {}; const saved = p.navMode || (() => { try { return localStorage.getItem(modeKey()); } catch (e) { return null; } })(); mode = MODES.some(x => x[0] === saved) ? saved : 'tutto'; }
+  // la scelta vale solo se esplicita (marcatore navModeSet): valori salvati da versioni
+  // precedenti senza scelta dell'utente non devono cambiare il default «Tutto visibile»
+  function loadMode() { const p = (dc().prof || {}).prefs || {}; let saved = null;
+    if (p.navModeSet && MODES.some(x => x[0] === p.navMode)) saved = p.navMode;
+    else { try { if (localStorage.getItem(modeKey() + 'Set') === '1') saved = localStorage.getItem(modeKey()); } catch (e) {} }
+    mode = MODES.some(x => x[0] === saved) ? saved : 'tutto'; }
   let sigCount = 0;
   const grpOf = k => groups().findIndex(g => g[1].includes(k));
   /* numero del gruppo = somma dei numeri delle sue voci (Segnali, Agenda, Messaggi, ...), così si vede da dove arrivano */
@@ -168,8 +173,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   addEventListener('dc-auth', () => { loadMode(); groupNav(); if (!isPro()) nbCoach(); });
   try { loadMode(); } catch (e) {}
   function setMode(m) {
-    mode = m; try { localStorage.setItem(modeKey(), m); } catch (e) {}
-    const d = dc(); if (d.sb && d.me && d.prof) { const prefs = Object.assign({}, d.prof.prefs || {}, { navMode: m }); d.prof.prefs = prefs; d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(() => {}, () => {}); }
+    mode = m; try { localStorage.setItem(modeKey(), m); localStorage.setItem(modeKey() + 'Set', '1'); } catch (e) {}
+    const d = dc(); if (d.sb && d.me && d.prof) { const prefs = Object.assign({}, d.prof.prefs || {}, { navMode: m, navModeSet: 1 }); d.prof.prefs = prefs; d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(() => {}, () => {}); }
     groupNav(); toast('Menu: ' + MODES.find(x => x[0] === m)[1].toLowerCase());
   }
   const modeHtml = () => `<div class="cpMd"><b>Come vuoi il menu?</b>${MODES.map(([k, t, d]) => `<button type="button" data-md="${k}" class="${mode === k ? 'on' : ''}"><span>${t}</span><small>${d}</small></button>`).join('')}</div>`;
@@ -240,7 +245,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       document.body.appendChild(o);
     }
   });
-  addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navMode; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem(modeKey(), m); } catch (e) {} groupNav(); } });
+  addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navModeSet ? p.prefs.navMode : null; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem(modeKey(), m); localStorage.setItem(modeKey() + 'Set', '1'); } catch (e) {} groupNav(); } });
 
   /* ---------------- dati del coach ---------------- */
   let D = null, Dload = null, noBg = false, mustFetch = false;
@@ -256,10 +261,21 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     }
     if (!D) {
       if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>';
-      try { await withTimeout(load(true), 12000); }
-      catch (e) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
-        if (box && !D) { box.innerHTML = '<h1>Caricamento non riuscito</h1><p class="note">La rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-cp-retry="1">Riprova</button>';
+      // secondo tentativo silenzioso con tetto più largo prima dell'errore (come coachapp):
+      // al primo carico post-login le query fredde superano spesso i 12 s
+      let loaded = false;
+      for (const cap of [12000, 30000]) {
+        try { await withTimeout(load(true), cap); loaded = true; break; }
+        catch (e) { if (D) { loaded = true; break; } }
+      }
+      if (!loaded) { // errore solo se non c'è nulla a schermo: mai banner sopra contenuti caricati
+        const hasContent = box && box.querySelector('h1,h2,h3,.c,.kpi,table');
+        if (box && !D && !hasContent) { box.innerHTML = '<h1>Caricamento non riuscito</h1><p class="note">La rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-cp-retry="1">Riprova</button>';
           const rb = box.querySelector('[data-cp-retry]'); if (rb) rb.onclick = () => { Dload = null; prime(box, again, fresh).then(() => again && again()); }; }
+        else if (box && !D) { // contenuti presenti ma dati non aggiornati: nota discreta con riprova
+          let n = box.querySelector('.cpStale'); if (!n) { n = document.createElement('p'); n.className = 'note cpStale'; box.prepend(n); }
+          n.innerHTML = 'Aggiornamento lento: stai vedendo gli ultimi dati caricati. <button type="button" class="btn ghost" data-cp-retry="1">Riprova</button>';
+          const rb = n.querySelector('[data-cp-retry]'); if (rb) rb.onclick = () => { Dload = null; prime(box, again, fresh).then(() => again && again()); }; }
         return;
       }
       mustFetch = false; return;
