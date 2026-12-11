@@ -1,6 +1,8 @@
 -- AS · Fix 42883 "function row_to_jsonb(record) does not exist" (2026-12-11).
--- row_to_jsonb non esiste in Postgres (esistono row_to_json e to_jsonb) e non compare in nessun
--- file del repo: la funzione che lo usa è stata creata in produzione fuori dagli SQL versionati.
+-- row_to_jsonb non esiste in Postgres (esistono row_to_json e to_jsonb).
+-- Origine trovata nel repo: public.pro_client_links() in supabase/link-clienti-esistenti.sql:172
+-- (jsonb_agg(row_to_jsonb(x) ...)): è la funzione dell'elenco clienti con stato link (r29),
+-- e l'errore 42883 scatta a ogni apertura della sezione Clienti.
 -- Correzione generica e reversibile: individua le funzioni il cui corpo contiene row_to_jsonb(,
 -- salva la definizione originale, le ricrea con to_jsonb( (equivalente per record/rowtype).
 
