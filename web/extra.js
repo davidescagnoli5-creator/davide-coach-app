@@ -550,8 +550,12 @@
       if (t.dataset.c) t.classList.toggle('on');
       if (t.id === 'xGo') { const ids = [...o.querySelectorAll('[data-c].on')].map(b => b.dataset.c); if (!ids.length) { toast('Scegli almeno un cliente'); return; }
         t.disabled = true; const { sb, me } = dc(); const due = o.querySelector('#xDue').value || null;
-        try { await q(sb.from('form_assign').insert(ids.map(cid => ({ form_id: f.id, pro_id: me.id, client_id: cid, title: f.title, kind: f.kind, intro: f.intro, questions: f.questions, due_date: due }))));
+        try { const ins = await q(sb.from('form_assign').insert(ids.map(cid => ({ form_id: f.id, pro_id: me.id, client_id: cid, title: f.title, kind: f.kind, intro: f.intro, questions: f.questions, due_date: due }))).select());
           await sb.from('messages').insert(ids.map(cid => ({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho inviato «${f.title}». Lo trovi nella sezione Questionari${due ? ', da compilare entro il ' + fmtD(due) : ''}.` })));
+          if (window.GHIST && ins && ins.length) { const rows = JSON.parse(JSON.stringify(ins)), rids = rows.map(r => r.id);
+            GHIST.record('Assegnazione questionario «' + f.title + '»',
+              async () => { const r = await sb.from('form_assign').delete().in('id', rids); if (r.error) throw r.error; await loadA(); drawA(); },
+              async () => { const r = await sb.from('form_assign').insert(rows); if (r.error) throw r.error; await loadA(); drawA(); }); }
           o.remove(); await loadA(); drawA(); toast(ids.length > 1 ? `Assegnato a ${ids.length} clienti` : 'Assegnato'); }
         catch (x) { t.disabled = false; toast('Non assegnato: ' + (x.message || x)); } } });
   }
@@ -576,7 +580,13 @@
     QX.hydrate(o);
     o.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
     const un = o.querySelector('#xUn'); if (un) un.onclick = async () => { o.remove(); const was = a.seen_at; a.seen_at = null; badgeA(); drawA(); toast('Segnato da rivedere'); const r = await dc().sb.from('form_assign').update({ seen_at: null }).eq('id', a.id); if (r.error) { a.seen_at = was; badgeA(); drawA(); toast('Non salvato: ' + r.error.message); } };
-    const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { await dc().sb.from('form_assign').delete().eq('id', a.id); o.remove(); await loadA(); drawA(); };
+    const rm = o.querySelector('#xRm'); if (rm) rm.onclick = async () => { const sb = dc().sb; let snap = null;
+      try { const s = await sb.from('form_assign').select('*').eq('id', a.id).single(); snap = s.data || null; } catch (e) {}
+      await sb.from('form_assign').delete().eq('id', a.id);
+      if (window.GHIST && snap) GHIST.record('Ritiro questionario «' + (a.title || '') + '»',
+        async () => { const r = await sb.from('form_assign').insert(snap); if (r.error) throw r.error; await loadA(); drawA(); },
+        async () => { const r = await sb.from('form_assign').delete().eq('id', a.id); if (r.error) throw r.error; await loadA(); drawA(); });
+      o.remove(); await loadA(); drawA(); };
     if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
   }
   /* compilazione: anche anteprima del professionista (status 'preview', niente salvataggi) */
