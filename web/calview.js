@@ -94,8 +94,15 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       const f = addD(new Date(), -120).toISOString(), t = addD(new Date(), 400).toISOString();
       const apptGcal = new Set();
       if (sb && me) {
-        const ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,place,gcal_id').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', f).lt('starts_at', t)).data || [];
-        ap.forEach(a => { if (a.gcal_id) apptGcal.add(a.gcal_id); L.push({ k: 'app', id: a.id, gcalId: a.gcal_id || '', s: new Date(a.starts_at), e: new Date(a.ends_at), t: (a.title || a.kind || 'Appuntamento') + (a.status === 'requested' ? ' (da confermare)' : ''), loc: a.place || '', cal: 'Appuntamenti app', color: '#1572e8' }); });
+        let ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,place,gcal_id,rrule').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', f).lt('starts_at', t)).data;
+        if (ap) { try { const rec = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,place,gcal_id,rrule').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').not('rrule', 'is', null).lt('starts_at', t)).data || []; const seen = new Set(ap.map(x => x.id)); rec.forEach(x => { if (!seen.has(x.id)) ap.push(x); }); } catch (e) {} } // serie iniziate prima della finestra: le occorrenze future devono comparire
+        if (!ap) ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,place,gcal_id').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', f).lt('starts_at', t)).data || []; // prima di calendario-ricorrenze.sql
+        let exByM = {};
+        try { const xr = await sb.from('appointment_exceptions').select('*').in('appointment_id', ap.filter(a => a.rrule).map(a => a.id)); (xr.data || []).forEach(x => { (exByM[x.appointment_id] = exByM[x.appointment_id] || []).push({ origStart: x.orig_start, cancelled: x.cancelled, starts_at: x.starts_at, ends_at: x.ends_at, title: x.title, place: x.place, note: x.note }); }); } catch (e) {}
+        ap.forEach(a => { if (a.gcal_id) apptGcal.add(a.gcal_id);
+          const mk = (s2, e2, x) => ({ k: 'app', id: a.id, gcalId: a.gcal_id || '', s: s2, e: e2, t: ((x && x.title) || a.title || a.kind || 'Appuntamento') + (a.status === 'requested' ? ' (da confermare)' : ''), loc: (x && x.place) || a.place || '', notes: (x && x.note) || '', cal: 'Appuntamenti app', color: '#1572e8', rec: !!a.rrule, rrule: a.rrule || '', origStart: x ? x.origStart : a.starts_at, master: a, ex: x || null });
+          if (a.rrule && window.RECUR) RECUR.occurrences(a, exByM[a.id] || [], new Date(f), new Date(t)).forEach(o => L.push(mk(o.s, o.e, o.ex ? { ...o.ex, origStart: o.origStart.toISOString() } : { origStart: o.origStart.toISOString() })));
+          else L.push(mk(new Date(a.starts_at), new Date(a.ends_at), null)); });
         if (!isPro()) try { const r = await sb.from('shop_lists').select('data').eq('user_id', me.id).maybeSingle(); const T = r.data && r.data.data && r.data.data.trip; if (T && window.SHOP) window.SHOP.nextTrips(T, 60).forEach(s => L.push({ k: 'shop', s, e: new Date(+s + (+T.dur || 60) * 6e4), t: '🛒 Spesa', cal: 'Spesa', color: '#22a06b' })); } catch (e) {}
       }
       // Google via API (solo coach): tutti i calendari selezionati, colori identici a Google
@@ -110,12 +117,13 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
             if (er.calendars && er.calendars.length) S.gcals = er.calendars;
             const byId = new Map(S.gcals.map(c => [c.id, c])); const pal = (S.gcolors && S.gcolors.event) || {};
             (er.events || []).forEach(ev => {
-              if (apptGcal.has(ev.id)) return; // già mostrato come appuntamento dell'app: niente doppioni
+              if (apptGcal.has(ev.id) || (ev.recurringEventId && apptGcal.has(ev.recurringEventId))) return; // già mostrato come appuntamento dell'app (master o sua occorrenza): niente doppioni
               // evento nato nell'app ma appuntamento annullato/inesistente: resta visibile come evento Google,
               // così si può eliminare da qui (la copia Google non resta orfana in sola lettura)
               const c = byId.get(ev.calendarId) || {}; const pc = ev.colorId && pal[ev.colorId];
               L.push({ k: 'g', id: ev.id, calId: ev.calendarId, s: ev.allDay ? new Date(String(ev.start).slice(0, 10) + 'T00:00:00') : new Date(ev.start), e: ev.allDay ? new Date(String(ev.end).slice(0, 10) + 'T00:00:00') : new Date(ev.end),
                 t: ev.summary || '(senza titolo)', loc: ev.location || '', notes: ev.description || '', allDay: ev.allDay, rec: !!ev.recurringEventId, recId: ev.recurringEventId || '', origStart: ev.originalStartTime || '', dcApp: ev.dcApp || '',
+                rrule: ((ev.recurrence || []).find(x => /^RRULE:/i.test(x)) || '').replace(/^RRULE:/i, ''), masterRec: !!(ev.recurrence && ev.recurrence.length),
                 colorId: ev.colorId || '', cal: c.summary || 'Google Calendar', writable: gWritable(c), attendees: ev.attendees || [],
                 color: col(pc && pc.background) || col(c.backgroundColor) || '#7a8699', fg: col(pc && pc.foreground) || col(c.foregroundColor) || '' });
             });
@@ -245,7 +253,8 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
       ${evLinks(e)}
       <label>Promemoria<select name="al"><option value="">Predefinito del calendario</option><option value="0">All'orario dell'evento</option><option value="10">10 minuti prima</option><option value="30">30 minuti prima</option><option value="60">1 ora prima</option><option value="1440">1 giorno prima</option></select></label>
-      ${e && e.rec ? '<label class="ck"><input type="checkbox" name="series"> Applica a tutta la serie (senza spunta cambi solo questa volta)</label>' : ''}
+      ${recurHtml(e ? e.rrule : '', s)}
+      ${e && e.rec ? '<label>Applica a<select name="scope"><option value="instance">Solo questa occorrenza</option><option value="following">Questa e le successive</option><option value="series">Tutta la serie</option></select></label>' : ''}
       ${e && e.attendees && e.attendees.length ? `<p class="note" style="margin:0">Con: ${esc(e.attendees.join(', '))}</p>` : ''}
       <div class="bt">${e ? '<button type="button" class="btn ghost del" data-del>Elimina</button>' : ''}<button type="button" class="btn ghost" data-x>Annulla</button><button class="btn" type="submit">Salva su Google</button></div></form>`;
     document.body.appendChild(o);
@@ -255,16 +264,21 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const paintPal = () => { const el = o.querySelector('#cvGPal'); const cc = (S.gcals.find(c => c.id === (f.cal ? f.cal.value : cur)) || {}).backgroundColor || '#7a8699';
       el.innerHTML = `<button type="button" data-pk="" class="${pick ? '' : 'on'}" style="background:${col(cc)};color:#fff" title="Colore del calendario">✓</button>` + Object.keys(pal).sort((a, b) => +a - +b).map(k => `<button type="button" data-pk="${esc(k)}" class="${pick === k ? 'on' : ''}" style="background:${col(pal[k].background)};color:${col(pal[k].foreground) || '#fff'}" title="Colore Google ${esc(k)}">✓</button>`).join(''); };
     paintPal(); if (f.cal) f.cal.onchange = paintPal;
+    wireRecur(o, f, () => new Date(f.d.value + 'T' + (f.h.value || '09:00')));
     o.addEventListener('click', ev => { const b = ev.target.closest('[data-pk]'); if (!b) return; pick = b.dataset.pk; o.querySelectorAll('#cvGPal [data-pk]').forEach(x => x.classList.toggle('on', x === b)); });
     f.d.onchange = () => { if (f.d2.value < f.d.value) f.d2.value = f.d.value; };
     const payload = () => { const ad = f.ad.checked; const p = { summary: f.t.value.trim(), location: f.loc.value, description: f.n.value, colorId: pick, allDay: ad, timeZone: 'Europe/Rome' };
       if (ad) { p.startDate = f.d.value; p.endDate = ymd(addD(new Date(f.d2.value + 'T00:00:00'), 1)); }
       else { p.start = new Date(f.d.value + 'T' + (f.h.value || '09:00')).toISOString(); p.end = new Date(f.d2.value + 'T' + (f.h2.value || '10:00')).toISOString(); }
-      if (f.al && f.al.value !== '') p.reminderMinutes = +f.al.value; return p; };
+      if (f.al && f.al.value !== '') p.reminderMinutes = +f.al.value;
+      const rr = readRecur(f, ad ? new Date(f.d.value + 'T00:00:00') : new Date(f.d.value + 'T' + (f.h.value || '09:00')));
+      const scope = f.scope ? f.scope.value : 'instance';
+      if (!e || scope === 'series' || scope === 'following') p.recurrence = rr ? ['RRULE:' + rr] : [];
+      return p; };
     o.onclick = async ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
-      if (ev.target.closest('[data-del]')) { const series = !!(f.series && f.series.checked); if (!await confirmInApp(series ? 'Eliminare tutta la serie? Sparisce anche da Google Calendar.' : 'Eliminare questo evento? Sparisce anche da Google Calendar.')) return;
-        try { await GCAL.remove(e.calId, e.id, { scope: series ? 'series' : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); o.remove(); toast('Evento eliminato da Google Calendar'); after(); } catch (er) { toast('Non eliminato: ' + er.message); } }
+      if (ev.target.closest('[data-del]')) { const scope = f.scope ? f.scope.value : 'instance'; if (!await confirmInApp(scope === 'series' ? 'Eliminare tutta la serie? Sparisce anche da Google Calendar.' : scope === 'following' ? 'Eliminare questa occorrenza e le successive? Spariscono anche da Google Calendar.' : 'Eliminare questo evento? Sparisce anche da Google Calendar.')) return;
+        try { await GCAL.remove(e.calId, e.id, { scope, recurringEventId: e.recId, originalStartTime: e.origStart }); o.remove(); toast('Evento eliminato da Google Calendar'); after(); } catch (er) { toast('Non eliminato: ' + er.message); } }
     };
     f.onsubmit = async ev => {
       ev.preventDefault(); const p = payload();
@@ -275,14 +289,60 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
         else {
           let calId = e.calId, id = e.id;
           if (f.cal && f.cal.value !== e.calId && !e.rec) { const mv = await GCAL.move(e.calId, e.id, f.cal.value); calId = f.cal.value; id = mv.id; }
-          await GCAL.patch(calId, id, p, { scope: f.series && f.series.checked ? 'series' : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
+          await GCAL.patch(calId, id, p, { scope: f.scope ? f.scope.value : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
         }
         o.remove(); toast(e ? 'Evento aggiornato su Google Calendar' : 'Evento aggiunto: lo trovi anche in Google Calendar'); after();
       } catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); }
     };
   }
+  /* ---------- appuntamenti dell'app ricorrenti: persistenza via RECUR (master + eccezioni) ---------- */
+  async function appState(masterId) {
+    const { sb } = dc();
+    const m = (await sb.from('appointments').select('*').eq('id', masterId).single()).data;
+    let ex = []; try { ex = ((await sb.from('appointment_exceptions').select('*').eq('appointment_id', masterId)).data || []).map(x => ({ masterId: x.appointment_id, origStart: x.orig_start, cancelled: x.cancelled, starts_at: x.starts_at, ends_at: x.ends_at, title: x.title, place: x.place, note: x.note })); } catch (e) {}
+    return { masters: [m], exceptions: ex };
+  }
+  async function appPersist(before, afterSt) {
+    const { sb, me } = dc(); const rid = m => (m && m._newId) || m.id; // id reale DB (i master nuovi nascono con id temporaneo)
+    const bM = new Map(before.masters.map(x => [rid(x), x])), aM = new Map(afterSt.masters.map(x => [rid(x), x]));
+    for (const [id, m] of aM) {
+      const row = { pro_id: m.pro_id, client_id: m.client_id, kind: m.kind, title: m.title, place: m.place, note: m.note, starts_at: m.starts_at, ends_at: m.ends_at, status: m.status || 'confirmed', rrule: m.rrule || null };
+      if (!bM.has(id)) { const r = await sb.from('appointments').insert(row).select().single(); if (r.error) throw new Error(r.error.message); m._newId = r.data.id; }
+      else if (JSON.stringify(bM.get(id)) !== JSON.stringify(m)) { const r = await sb.from('appointments').update(row).eq('id', id); if (r.error) throw new Error(r.error.message); }
+    }
+    for (const id of bM.keys()) if (!aM.has(id)) { const r = await sb.from('appointments').update({ status: 'cancelled' }).eq('id', id); if (r.error) throw new Error(r.error.message); }
+    const idOf = id => { const m = afterSt.masters.find(x => x.id === id) || before.masters.find(x => x.id === id); return m ? rid(m) : id; };
+    const bX = new Map(before.exceptions.map(x => [idOf(x.masterId) + '|' + x.origStart, x])), aX = new Map(afterSt.exceptions.map(x => [idOf(x.masterId) + '|' + x.origStart, x]));
+    for (const [k, x] of aX) if (JSON.stringify(bX.get(k)) !== JSON.stringify(x)) { const r = await sb.from('appointment_exceptions').upsert({ appointment_id: idOf(x.masterId), orig_start: x.origStart, cancelled: !!x.cancelled, starts_at: x.starts_at || null, ends_at: x.ends_at || null, title: x.title || null, place: x.place || null, note: x.note || null }, { onConflict: 'appointment_id,orig_start' }); if (r.error) throw new Error(r.error.message); }
+    for (const k of bX.keys()) if (!aX.has(k)) { const [mid, os] = k.split('|'); const r = await sb.from('appointment_exceptions').delete().eq('appointment_id', mid).eq('orig_start', os); if (r.error) throw new Error(r.error.message); }
+  }
+  function appEditor(e) { // occorrenza di appuntamento dell'app (coach): modifica/elimina con ambito
+    const m = e.master; const o = document.createElement('div'); o.className = 'cvO';
+    o.innerHTML = `<form class="cvF"><h2>Modifica appuntamento</h2>
+      <label>Titolo<input name="t" value="${esc(e.t.replace(/ \(da confermare\)$/, ''))}"></label>
+      <div class="r2"><label>Giorno<input type="date" name="d" value="${ymd(e.s)}" required></label><label>Ora<input type="time" name="h" value="${hm(e.s)}"></label></div>
+      <div class="r2"><label>Fine<input type="date" name="d2" value="${ymd(e.e)}" required></label><label>Ora fine<input type="time" name="h2" value="${hm(e.e)}"></label></div>
+      <label>Luogo o link<input name="loc" value="${esc(e.loc || '')}"></label>
+      ${recurHtml(m.rrule || '', new Date(m.starts_at))}
+      ${m.rrule ? '<label>Applica a<select name="scope"><option value="instance">Solo questa occorrenza</option><option value="following">Questa e le successive</option><option value="series">Tutta la serie</option></select></label>' : ''}
+      <div class="bt"><button type="button" class="btn ghost del" data-del>Elimina</button><button type="button" class="btn ghost" data-x>Annulla</button><button class="btn" type="submit">Salva</button></div></form>`;
+    document.body.appendChild(o); const f = o.querySelector('form');
+    wireRecur(o, f, () => new Date(m.starts_at));
+    const run = async op => { const st = await appState(m.id); const afterSt = op.del ? RECUR.applyDelete(st, op) : RECUR.applyEdit(st, op); await appPersist(st, afterSt); o.remove(); toast('Appuntamento aggiornato'); after(); };
+    o.onclick = async ev => {
+      if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
+      if (ev.target.closest('[data-del]')) { const scope = f.scope ? f.scope.value : 'series'; if (!await confirmInApp(scope === 'series' ? 'Annullare tutta la serie?' : scope === 'following' ? 'Annullare questa occorrenza e le successive?' : 'Annullare solo questa occorrenza?')) return;
+        try { await run({ del: true, scope, masterId: m.id, origStart: e.origStart }); } catch (er) { toast('Non eliminato: ' + er.message); } }
+    };
+    f.onsubmit = async ev => { ev.preventDefault(); const st = new Date(f.d.value + 'T' + (f.h.value || '09:00')), en = new Date(f.d2.value + 'T' + (f.h2.value || '10:00')); if (en <= st) return toast('La fine deve essere dopo l\'inizio');
+      const scope = f.scope ? f.scope.value : 'series';
+      const patch = { title: f.t.value.trim(), place: f.loc.value, starts_at: st.toISOString(), ends_at: en.toISOString() };
+      if (scope !== 'instance') patch.rrule = readRecur(f, new Date(m.starts_at)) || null;
+      try { await run({ scope, masterId: m.id, origStart: e.origStart, patch }); } catch (er) { toast('Non salvato: ' + er.message); } };
+  }
   function editor(e, at, adNew) {
     const ed = editable(), dev = !e || e.k === 'dev';
+    if (e && e.k === 'app' && isPro() && window.RECUR && e.master) return appEditor(e);
     if (e && e.k === 'g' && e.writable) return gEditor(e, at);
     if (e && !dev) { // appuntamento dell'app, spesa, iCal, Google in sola lettura: solo lettura
       const o = document.createElement('div'); o.className = 'cvO';
@@ -310,6 +370,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
       ${evLinks(e)}
       ${e ? '' : '<label>Promemoria<select name="al"><option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30" selected>30 minuti prima</option><option value="60">1 ora prima</option><option value="1440">1 giorno prima</option></select></label>'}
+      ${e ? '' : recurHtml('', s)}
       ${e && e.rec ? '<p class="note" style="margin:0">Evento ripetuto: cambi solo questa volta.</p>' : ''}
       <div class="bt">${e ? '<button type="button" class="btn ghost del" data-del>Elimina</button>' : ''}<button type="button" class="btn ghost" data-x>Annulla</button><button class="btn" type="submit">Salva</button></div></form>`;
     document.body.appendChild(o);
@@ -320,6 +381,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       try { pal = (await NATIVE.call('cal-colors', { calId: cid })).colors || []; } catch (er) { pal = []; }
       el.innerHTML = `<button type="button" data-pk="" class="${pick ? '' : 'on'}" style="background:${cc}" title="Colore del calendario">✓</button>` + pal.map(p => `<button type="button" data-pk="${esc(p.key)}" class="${pick === p.key ? 'on' : ''}" style="background:${col(p.color)}" title="Colore ${esc(p.key)}"></button>`).join('') + (pal.length ? '' : '<small class="note">Questo calendario usa solo il suo colore.</small>'); };
     paintPal(); if (f.cal) f.cal.onchange = () => { pick = ''; paintPal(); };
+    wireRecur(o, f, () => new Date(f.d.value + 'T' + (f.h.value || '09:00')));
     o.addEventListener('click', ev => { const b = ev.target.closest('[data-pk]'); if (!b) return; pick = b.dataset.pk; o.querySelectorAll('#cvPal [data-pk]').forEach(x => x.classList.toggle('on', x === b)); });
     f.d.onchange = () => { if (f.d2.value < f.d.value) f.d2.value = f.d.value; };
     o.onclick = async ev => {
@@ -334,7 +396,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       const x = { title: f.t.value.trim(), s: st.toISOString(), e: et.toISOString(), allDay: ad, loc: f.loc.value, notes: f.n.value };
       if (ad) { x.s = ymd(st) + 'T00:00:00.000Z'; x.e = ymd(et) + 'T00:00:00.000Z'; } // Android vuole i giorni interi a mezzanotte UTC
       if (o.querySelector('#cvPal')) { x.colorKey = pick; const p = pal.find(q => q.key === pick); if (p) x.color = col(p.color); }
-      if (e) { x.id = e.id; if (e.rec) x.inst = e.s.toISOString(); else if (f.cal && f.cal.value !== e.calId) x.calId = f.cal.value; } else { if (f.cal) x.calId = f.cal.value; if (f.al && f.al.value) x.alarm = +f.al.value; }
+      if (e) { x.id = e.id; if (e.rec) x.inst = e.s.toISOString(); else if (f.cal && f.cal.value !== e.calId) x.calId = f.cal.value; } else { if (f.cal) x.calId = f.cal.value; if (f.al && f.al.value) x.alarm = +f.al.value; const rr = readRecur(f, st); if (rr) x.rrule = rr; }
       const b = f.querySelector('[type=submit]'); b.disabled = true;
       try { const r = await NATIVE.call('cal-save', { ev: x }); if (r.denied) throw new Error('permesso calendario negato'); o.remove(); toast(e ? (r.moved ? 'Evento spostato nel calendario scelto' : 'Evento aggiornato') : ((S.cals.find(c => c.id === x.calId) || {}).google === false ? 'Evento aggiunto in un calendario solo del telefono: per vederlo su Google scegli il calendario Google' : 'Evento aggiunto: lo trovi anche in Google Calendar')); after(); }
       catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); }
@@ -399,14 +461,65 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     moveTo(e, t, scope);
   }
   // evento ricorrente Google: "solo questo evento o tutta la serie?" (come Google Calendar)
-  function scopeAsk(e) {
-    if (!(e.k === 'g' && e.rec)) return Promise.resolve('instance');
+  function scopeAsk(e, verb) {
+    if (!((e.k === 'g' || e.k === 'app') && e.rec)) return Promise.resolve('instance');
     return new Promise(res => {
       const o = document.createElement('div'); o.className = 'cvO'; o.style.zIndex = '9999';
-      o.innerHTML = `<div class="cvF"><h2>Evento ripetuto</h2><p style="margin:0">Vuoi spostare solo questo evento o tutta la serie?</p><div class="bt"><button type="button" class="btn ghost" data-cx>Annulla</button><button type="button" class="btn ghost" data-one>Solo questo evento</button><button type="button" class="btn" data-all>Tutta la serie</button></div></div>`;
+      o.innerHTML = `<div class="cvF"><h2>Evento ripetuto</h2><p style="margin:0">${esc(verb || 'Vuoi spostare')} solo questo evento, questo e i successivi, o tutta la serie?</p><div class="bt"><button type="button" class="btn ghost" data-cx>Annulla</button><button type="button" class="btn ghost" data-one>Solo questo</button><button type="button" class="btn ghost" data-fol>Questo e i successivi</button><button type="button" class="btn" data-all>Tutta la serie</button></div></div>`;
       document.body.appendChild(o);
-      o.onclick = ev => { if (ev.target.closest('[data-all]')) { o.remove(); res('series'); } else if (ev.target.closest('[data-one]')) { o.remove(); res('instance'); } else if (ev.target === o || ev.target.closest('[data-cx]')) { o.remove(); res(null); } };
+      o.onclick = ev => { if (ev.target.closest('[data-all]')) { o.remove(); res('series'); } else if (ev.target.closest('[data-fol]')) { o.remove(); res('following'); } else if (ev.target.closest('[data-one]')) { o.remove(); res('instance'); } else if (ev.target === o || ev.target.closest('[data-cx]')) { o.remove(); res(null); } };
     });
+  }
+  /* ---------- sezione "Ripeti" (editor evento, parità Google Calendar) ---------- */
+  function recurHtml(rrule, start) {
+    const R = window.RECUR; const r = R && rrule ? R.parse(rrule) : null;
+    const cur = !r ? '' : r.freq === 'DAILY' && r.interval === 1 ? 'daily' : r.freq === 'WEEKLY' && r.interval === 1 && r.byday.length <= 1 ? 'weekly' : r.freq === 'MONTHLY' && r.interval === 1 && !r.byday.length ? 'monthly-date' : r.freq === 'MONTHLY' && r.interval === 1 && r.byday.length === 1 && r.byday[0].ord != null ? 'monthly-weekday' : r.freq === 'YEARLY' && r.interval === 1 ? 'yearly' : 'custom';
+    const dow = start.getDay(), dn = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'][dow];
+    const wd = R ? R.nthWeekday(start) : 1, ordL = { 1: 'primo', 2: 'secondo', 3: 'terzo', 4: 'quarto', 5: 'ultimo' }[wd];
+    const days = r && r.byday.length ? r.byday.map(b => b.dow) : [dow];
+    const endMode = r && r.count ? 'count' : r && r.until ? 'until' : 'never';
+    const untilV = r && r.until ? ymd(new Date(r.until)) : '';
+    return `<label>Ripeti<select name="rep">
+      <option value="" ${cur === '' ? 'selected' : ''}>Non si ripete</option>
+      <option value="daily" ${cur === 'daily' ? 'selected' : ''}>Ogni giorno</option>
+      <option value="weekly" ${cur === 'weekly' ? 'selected' : ''}>Ogni settimana (${dn})</option>
+      <option value="monthly-date" ${cur === 'monthly-date' ? 'selected' : ''}>Ogni mese il giorno ${start.getDate()}</option>
+      <option value="monthly-weekday" ${cur === 'monthly-weekday' ? 'selected' : ''}>Ogni mese il ${ordL} ${dn}</option>
+      <option value="yearly" ${cur === 'yearly' ? 'selected' : ''}>Ogni anno</option>
+      <option value="custom" ${cur === 'custom' ? 'selected' : ''}>Personalizzata…</option></select></label>
+    <div data-repCustom ${cur === 'custom' ? '' : 'hidden'} style="display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px">
+      <div class="r2"><label>Ogni<input type="number" name="repInt" min="1" max="99" value="${r ? r.interval : 1}"></label>
+      <label>Frequenza<select name="repFreq">${[['DAILY', 'giorni'], ['WEEKLY', 'settimane'], ['MONTHLY', 'mesi'], ['YEARLY', 'anni']].map(([v, t]) => `<option value="${v}" ${r && r.freq === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      <div data-repDays><b style="font-size:13px;color:var(--mut)">Giorni della settimana</b><div style="display:flex;gap:4px;flex-wrap:wrap">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map((x, i) => { const d = (i + 1) % 7; return `<label class="ck" style="border:1px solid var(--line);border-radius:8px;padding:4px 7px"><input type="checkbox" name="repDow" value="${d}" ${days.includes(d) ? 'checked' : ''}>${x}</label>`; }).join('')}</div></div>
+      <div data-repMonth><label>Mensile per<select name="repMonthMode"><option value="date" ${r && r.byday.length ? '' : 'selected'}>data (giorno ${start.getDate()})</option><option value="weekday" ${r && r.byday.length ? 'selected' : ''}>giorno della settimana (${ordL} ${dn})</option></select></label></div>
+      <div class="r2"><label>Fine<select name="repEnd"><option value="never" ${endMode === 'never' ? 'selected' : ''}>Mai</option><option value="until" ${endMode === 'until' ? 'selected' : ''}>In data</option><option value="count" ${endMode === 'count' ? 'selected' : ''}>Dopo N volte</option></select></label>
+      <label data-repUntil ${endMode === 'until' ? '' : 'hidden'}>Data fine<input type="date" name="repUntil" value="${untilV}"></label>
+      <label data-repCount ${endMode === 'count' ? '' : 'hidden'}>Occorrenze<input type="number" name="repCount" min="1" max="999" value="${r && r.count ? r.count : 10}"></label></div>
+    </div>
+    <p class="note" data-repSum style="margin:0">${r && R ? esc(R.describe(r, start)) : ''}</p>`;
+  }
+  function readRecur(f, start) {
+    const R = window.RECUR; if (!R || !f.rep) return '';
+    const v = f.rep.value; if (!v) return '';
+    let r;
+    if (v !== 'custom') r = R.preset(v, start);
+    else {
+      r = { freq: f.repFreq.value, interval: Math.max(1, +f.repInt.value || 1), byday: [], bymonthday: [], bymonth: [], count: null, until: null };
+      if (r.freq === 'WEEKLY') r.byday = [...f.querySelectorAll('[name=repDow]:checked')].map(x => ({ ord: null, dow: +x.value }));
+      if (r.freq === 'MONTHLY') { if (f.repMonthMode.value === 'weekday') r.byday = R.preset('monthly-weekday', start).byday; else r.bymonthday = [start.getDate()]; }
+      if (r.freq === 'YEARLY') { r.bymonth = [start.getMonth() + 1]; r.bymonthday = [start.getDate()]; }
+    }
+    if (f.repEnd && f.repEnd.value === 'until' && f.repUntil.value) r.until = new Date(f.repUntil.value + 'T23:59:59');
+    if (f.repEnd && f.repEnd.value === 'count') r.count = Math.max(1, +f.repCount.value || 1);
+    return R.build(r);
+  }
+  function wireRecur(o, f, startFn) {
+    if (!f.rep) return;
+    const upd = () => { const c = o.querySelector('[data-repCustom]'); if (c) c.hidden = f.rep.value !== 'custom';
+      const u = o.querySelector('[data-repUntil]'), n = o.querySelector('[data-repCount]'); if (u) u.hidden = !(f.repEnd && f.repEnd.value === 'until'); if (n) n.hidden = !(f.repEnd && f.repEnd.value === 'count');
+      const dd = o.querySelector('[data-repDays]'), mm = o.querySelector('[data-repMonth]'); if (dd) dd.hidden = !(f.repFreq && f.repFreq.value === 'WEEKLY'); if (mm) mm.hidden = !(f.repFreq && f.repFreq.value === 'MONTHLY');
+      const sm = o.querySelector('[data-repSum]'); if (sm && window.RECUR) { const rr = readRecur(f, startFn()); sm.textContent = rr ? RECUR.describe(rr, startFn()) : ''; } };
+    f.addEventListener('change', upd); upd();
   }
   async function gcalCalOf(gid) { // calendario Google di un appuntamento dell'app (per spostare anche la copia Google)
     try { const { sb, me } = dc(); const r = await sb.from('gcal_busy').select('calendar_id').eq('pro_id', me.id).eq('gid', gid).maybeSingle(); return (r.data && r.data.calendar_id) || 'primary'; } catch (er) { return 'primary'; }
@@ -422,13 +535,17 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     if (e.k === 'g') {
       try {
         if (scope === 'series') await GCAL.patch(e.calId, e.id, { endShiftMs: +ne - +old }, { scope: 'series', recurringEventId: e.recId });
+        else if (scope === 'following') await GCAL.patch(e.calId, e.id, { endShiftMs: +ne - +old, recurrence: e.rrule ? ['RRULE:' + e.rrule] : [] }, { scope: 'following', recurringEventId: e.recId, originalStartTime: e.origStart });
         else await GCAL.patch(e.calId, e.id, { allDay: false, start: e.s.toISOString(), end: ne.toISOString(), timeZone: 'Europe/Rome' }, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
         toast('Durata aggiornata su Google: fino alle ' + hm(ne)); after();
       } catch (er) { e.e = old; draw(); toast('Durata non aggiornata: ' + (er.message || er)); }
       return;
     }
     if (e.k === 'app') {
-      try { await appSave(e, e.s, ne); toast('Durata aggiornata: fino alle ' + hm(ne)); after(); }
+      try {
+        if (e.rec && window.RECUR && e.master) { const st = await appState(e.master.id); const afterSt = RECUR.applyEdit(st, { scope, masterId: e.master.id, origStart: e.origStart, patch: { starts_at: e.s.toISOString(), ends_at: ne.toISOString() } }); await appPersist(st, afterSt); }
+        else await appSave(e, e.s, ne);
+        toast('Durata aggiornata: fino alle ' + hm(ne)); after(); }
       catch (er) { e.e = old; draw(); toast('Durata non aggiornata: ' + (er.message || er)); }
       return;
     }
@@ -485,6 +602,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     if (e.k === 'g') { // spostamento su Google via API
       try {
         if (scope === 'series') await GCAL.patch(e.calId, e.id, { shiftMs: +t.s - +old.s }, { scope: 'series', recurringEventId: e.recId });
+        else if (scope === 'following') { const p = t.allDay ? { allDay: true, startDate: ymd(t.s), endDate: ymd(t.e) } : { allDay: false, start: t.s.toISOString(), end: t.e.toISOString(), timeZone: 'Europe/Rome' }; p.recurrence = e.rrule ? ['RRULE:' + e.rrule] : []; await GCAL.patch(e.calId, e.id, p, { scope: 'following', recurringEventId: e.recId, originalStartTime: e.origStart }); }
         else { const p = t.allDay ? { allDay: true, startDate: ymd(t.s), endDate: ymd(t.e) } : { allDay: false, start: t.s.toISOString(), end: t.e.toISOString(), timeZone: 'Europe/Rome' };
           await GCAL.patch(e.calId, e.id, p, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); }
         if (window.GHIST) { if (scope === 'series' || e.rec) GHIST.recordIrreversible('Spostamento evento ricorrente', 'gli spostamenti di serie/ripetizioni non si annullano da qui: correggili dall\'evento'); else { const mk = (a, b) => a.allDay ? { allDay: true, startDate: ymd(a.s), endDate: ymd(a.e) } : { allDay: false, start: a.s.toISOString(), end: a.e.toISOString(), timeZone: 'Europe/Rome' }; GHIST.record('Spostamento «' + e.t + '»', async () => { await GCAL.patch(e.calId, e.id, mk(old), { scope: 'instance' }); after(); }, async () => { await GCAL.patch(e.calId, e.id, mk(t), { scope: 'instance' }); after(); }); } }
@@ -493,7 +611,10 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       return;
     }
     if (e.k === 'app') {
-      try { await appSave(e, t.s, t.e); if (window.GHIST) GHIST.record('Spostamento «' + e.t + '»', async () => { await appSave(e, old.s, old.e); after(); }, async () => { await appSave(e, t.s, t.e); after(); }); toast('Appuntamento spostato: ' + when); after(); }
+      try {
+        if (e.rec && window.RECUR && e.master) { const st = await appState(e.master.id); const afterSt = RECUR.applyEdit(st, { scope, masterId: e.master.id, origStart: e.origStart, patch: { starts_at: t.s.toISOString(), ends_at: t.e.toISOString() } }); await appPersist(st, afterSt); if (window.GHIST) GHIST.record('Spostamento «' + e.t + '»', async () => { await appPersist(afterSt, st); after(); }, async () => { await appPersist(st, afterSt); after(); }); }
+        else { await appSave(e, t.s, t.e); if (window.GHIST) GHIST.record('Spostamento «' + e.t + '»', async () => { await appSave(e, old.s, old.e); after(); }, async () => { await appSave(e, t.s, t.e); after(); }); }
+        toast('Appuntamento spostato: ' + when); after(); }
       catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
       return;
     }

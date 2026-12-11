@@ -100,6 +100,10 @@
     connect: async () => { const r = await fn('auth_url', { origin: location.origin, hint: (dc().me || {}).email || '' }); if (!r || !r.url) throw new Error('il server non ha restituito il link di autorizzazione Google'); location.href = r.url; },
     calendars: async force => { if (!force && CALC && Date.now() - CALat < 300e3) return CALC; const r = await fn('calendars'); CALC = r; CALat = Date.now(); return r; },
     events: async (from, to, force) => { const k = from + '|' + to; if (!force && EVC && EVC.k === k && Date.now() - EVat < 30e3) return EVC; const r = await fn('events', { timeMin: from, timeMax: to }); EVC = { k, events: r.events || [], calendars: r.calendars || [] }; EVat = Date.now(); if (r.calendars) { CALC = { calendars: r.calendars, colors: (CALC || {}).colors || { calendar: {}, event: {} } }; CALat = Date.now(); } return EVC; },
+    // ricorrenze (r20-B): event.recurrence = ['RRULE:...'] (+ eventuali EXDATE) va passato a Google in create/patch;
+    // opts.scope: 'instance' (eccezione/override), 'following' (server: tronca il master con UNTIL e crea un master nuovo
+    // dall'occorrenza con event.recurrence), 'series' (patch sul master). In lettura il server deve includere
+    // event.recurrence del master nelle occorrenze espanse (singleEvents) così l'editor mostra la regola.
     create: async (calendarId, event) => { const r = await fn('event_create', { calendarId, event }); changed(); return r.event; },
     patch: async (calendarId, eventId, event, opts) => { const r = await fn('event_patch', Object.assign({ calendarId, eventId, event }, opts || {})); changed(); return r.event; },
     remove: async (calendarId, eventId, opts) => { const r = await fn('event_delete', Object.assign({ calendarId, eventId }, opts || {})); changed(); return r; },
