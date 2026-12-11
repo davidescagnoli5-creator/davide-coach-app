@@ -98,7 +98,12 @@
   const feedUrl = f => `${location.origin}/api/ical?t=${f.token}`;
   async function weekHtml() {
     const { sb, me } = dc(); const ev = toDates(await events()); const d0 = new Date(); d0.setHours(0, 0, 0, 0); const d7 = new Date(+d0 + 7 * 864e5);
-    const ap = (await sb.from('appointments').select('title,kind,starts_at,ends_at,status').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', d0.toISOString()).lt('starts_at', d7.toISOString())).data || [];
+    let ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,rrule').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').lt('starts_at', d7.toISOString())).data;
+    if (!ap) ap = (await sb.from('appointments').select('title,kind,starts_at,ends_at,status').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', d0.toISOString()).lt('starts_at', d7.toISOString())).data || [];
+    if (window.RECUR && ap.some(a => a.rrule)) { // occorrenze ricorrenti nella settimana (master anche prima di d0)
+      let exByM = {}; try { const xr = await sb.from('appointment_exceptions').select('*').in('appointment_id', ap.filter(a => a.rrule).map(a => a.id)); (xr.data || []).forEach(x => { (exByM[x.appointment_id] = exByM[x.appointment_id] || []).push({ origStart: x.orig_start, cancelled: x.cancelled, starts_at: x.starts_at, ends_at: x.ends_at, title: x.title, place: x.place, note: x.note }); }); } catch (e) {}
+      ap = ap.flatMap(a => a.rrule ? RECUR.occurrences(a, exByM[a.id] || [], d0, d7).map(o => ({ ...a, starts_at: o.s.toISOString(), ends_at: o.e.toISOString(), title: (o.ex && o.ex.title) || a.title })) : [a]).filter(a => new Date(a.starts_at) >= d0 && new Date(a.starts_at) < d7);
+    }
     let shop = []; try { const r = await sb.from('shop_lists').select('data').eq('user_id', me.id).maybeSingle(); const T = r.data && r.data.data && r.data.data.trip; if (T && window.SHOP) shop = window.SHOP.nextTrips(T, 3).map(s => ({ s, e: new Date(+s + (+T.dur || 60) * 6e4), t: 'Spesa', k: 'sh' })); } catch (e) {}
     const all = [...ev.filter(e => e.e > d0 && e.s < d7).map(e => ({ ...e, k: 'me' })), ...ap.map(a => ({ s: new Date(a.starts_at), e: new Date(a.ends_at), t: a.title || a.kind, k: 'ap' })), ...shop.filter(s => s.s < d7)];
     return `<div class="csWk">${[...Array(7).keys()].map(k => { const d = new Date(+d0 + k * 864e5), n = new Date(+d + 864e5); const L = all.filter(e => e.s < n && e.e > d).sort((a, b) => a.s - b.s);
@@ -183,5 +188,13 @@
   addEventListener('dc-shop', () => natTick(true)); addEventListener('dc-appt', () => natTick(true));
   addEventListener('dc-auth', () => { setTimeout(() => natTick(true), 4000); FEED = null; EV = null; if (location.hash === '#agenda') { watch(); setTimeout(redraw, 300); } else if (dc().me) events(); });
   addEventListener('dc-cal', () => { const s = $('csSt'); if (s && (natOn() || FEED && FEED.import_url)) s.innerHTML = EVerr ? '⚠ ' + esc(EVerr) : `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${(EV || []).length} impegni nei prossimi 60 giorni`; markSlots(); });
-  window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow, natPush, sync: () => natTick(true), native: () => natOn(), reload: () => events(true) };
+  // promemoria per occorrenza: istanti di avviso (inizio - minuti) per appuntamenti ricorrenti e singoli
+  async function apptReminders(reminderMinutes, days) {
+    const { sb, me } = dc(); if (!sb || !me || !window.RECUR) return [];
+    const from = new Date(), to = new Date(+from + (days || 14) * 864e5);
+    let ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,rrule').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').lt('starts_at', to.toISOString())).data || [];
+    let exByM = {}; try { const xr = await sb.from('appointment_exceptions').select('*').in('appointment_id', ap.filter(a => a.rrule).map(a => a.id)); (xr.data || []).forEach(x => { (exByM[x.appointment_id] = exByM[x.appointment_id] || []).push({ origStart: x.orig_start, cancelled: x.cancelled, starts_at: x.starts_at, ends_at: x.ends_at, title: x.title, place: x.place, note: x.note }); }); } catch (e) {}
+    return ap.flatMap(a => RECUR.reminders(a, exByM[a.id] || [], reminderMinutes, from, to).map(r => ({ ...r, title: a.title || a.kind }))).sort((x, y) => x.at - y.at);
+  }
+  window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow, natPush, sync: () => natTick(true), native: () => natOn(), reload: () => events(true), apptReminders };
 })();
