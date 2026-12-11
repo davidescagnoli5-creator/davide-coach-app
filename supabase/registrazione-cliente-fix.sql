@@ -51,9 +51,21 @@ begin
     select id into p from public.profiles
       where role = 'pro' and code = upper(trim(coalesce(new.raw_user_meta_data->>'coach','')));
   end if;
-  insert into public.profiles (id, role, name, code, pro_id)
-  values (new.id, r, coalesce(new.raw_user_meta_data->>'name',''), c, p)
+  insert into public.profiles (id, role, name, code, pro_id, mode, account_type, company_name)
+  values (new.id, r, coalesce(new.raw_user_meta_data->>'name',''), c, p,
+          case when r = 'client' then case when p is null then 'solo' else 'coach' end end,
+          case when r = 'pro' then coalesce(nullif(new.raw_user_meta_data->>'account_type',''), 'singolo') else 'singolo' end,
+          case when r = 'pro' and coalesce(new.raw_user_meta_data->>'account_type','') = 'enterprise' then left(trim(coalesce(new.raw_user_meta_data->>'company_name','')), 80) else '' end)
   on conflict (id) do nothing;
+  -- collegamento coach-cliente: se la tabella richiede altri campi, il profilo resta comunque creato
+  if r = 'client' and p is not null then
+    begin
+      insert into public.coach_links (client_id, pro_id) values (new.id, p)
+      on conflict do nothing;
+    exception when others then
+      null; -- il collegamento resta in profiles.pro_id; coach_links si allinea alla prima apertura
+    end;
+  end if;
   -- colonne opzionali presenti in produzione (email ecc.): valorizzate se esistono
   select exists (select 1 from information_schema.columns
                   where table_schema='public' and table_name='profiles' and column_name='email')
@@ -104,9 +116,18 @@ begin
     select id into p from public.profiles
       where role = 'pro' and code = upper(trim(coalesce(u.raw_user_meta_data->>'coach','')));
   end if;
-  insert into public.profiles (id, role, name, code, pro_id)
-  values (u.id, r, coalesce(u.raw_user_meta_data->>'name',''), c, p)
+  insert into public.profiles (id, role, name, code, pro_id, mode, account_type, company_name)
+  values (u.id, r, coalesce(u.raw_user_meta_data->>'name',''), c, p,
+          case when r = 'client' then case when p is null then 'solo' else 'coach' end end,
+          'singolo', '')
   on conflict (id) do nothing;
+  if r = 'client' and p is not null then
+    begin
+      insert into public.coach_links (client_id, pro_id) values (u.id, p)
+      on conflict do nothing;
+    exception when others then null;
+    end;
+  end if;
   return true;
 end $$;
 revoke all on function public.ensure_my_profile() from public, anon;
