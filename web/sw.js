@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261211r13';
+const BUILD = '20261211r14';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
@@ -11,23 +11,32 @@ const NET_FIRST = /\.(js|css|html|json|webmanifest)$/;
 function keyFor(u) { return new Request(u.origin + u.pathname); } // la query (?v=) non crea copie diverse
 async function netFirst(req, u, timeoutMs) {
   const key = keyFor(u);
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), timeoutMs || 4000);
+  const target = req.mode === 'navigate' ? new Request(u.origin + '/', { credentials: 'same-origin' }) : req;
+  const attempt = async ms => {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), ms);
+    try {
+      const res = await fetch(target, { cache: 'no-cache', signal: ac.signal });
+      if (res && res.ok && res.type === 'basic') {
+        const c = await caches.open(CACHE); await c.put(key, res.clone());
+      }
+      return res;
+    } finally { clearTimeout(t); }
+  };
   try {
-    const res = await fetch(req.mode === 'navigate' ? new Request(u.origin + '/', { credentials: 'same-origin' }) : req, { cache: 'no-cache', signal: ac.signal });
-    if (res && res.ok && res.type === 'basic') {
-      const c = await caches.open(CACHE); await c.put(key, res.clone());
-    }
-    return res;
+    return await attempt(timeoutMs || 4000);
   } catch (e) {
-    const hit = await caches.match(key, { ignoreSearch: true });
+    /* fallback SOLO dalla cache della build corrente: caches.match globale poteva restituire
+       script di una build precedente (causa live r13: Statistiche coach con JS vecchio, senza zoom) */
+    const c = await caches.open(CACHE);
+    const hit = await c.match(key, { ignoreSearch: true });
     if (hit) return hit;
-    throw e;
-  } finally { clearTimeout(t); }
+    return attempt(12000); // rete lenta ma presente: meglio attendere il file nuovo che servire il vecchio
+  }
 }
 async function cacheFirst(req, u) {
   const key = keyFor(u);
-  const hit = await caches.match(key, { ignoreSearch: true });
+  const hit = await (await caches.open(CACHE)).match(key, { ignoreSearch: true });
   if (hit) return hit;
   const res = await fetch(req);
   if (res && res.ok && res.type === 'basic') {
@@ -42,7 +51,7 @@ self.addEventListener('fetch', e => {
     if (SKIP.test(u.pathname)) return;
     const nav = req.mode === 'navigate';
     if (nav && u.pathname !== '/' && u.pathname !== '/index.html') return; // altre pagine (vetrina, trova, ricettario): sempre dalla rete
-    if (nav || NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, nav ? 5000 : 4000)); return; }
+    if (nav || NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, nav ? 5000 : 8000)); return; }
     e.respondWith(cacheFirst(req, u));
     return;
   }

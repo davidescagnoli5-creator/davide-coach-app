@@ -156,7 +156,9 @@
     const zlab = n => n === 7 ? '7 g' : n === 14 ? '14 g' : n === 30 ? '1 mese' : n === 90 ? '3 mesi' : n === 180 ? '6 mesi' : n === 365 ? '1 anno' : n + ' g';
     const rangeTxt = () => { const sp = span(); return `${dlab(sp.first)} – ${dlab(sp.last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
     function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + (S.N > 62 ? ' · a settimane' : '');
-      host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0; }
+      host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0;
+      /* ipnogramma e grafici [data-czk]: aggancio immediato, senza attendere il MutationObserver (vista coach inclusa) */
+      if (window.CHARTZOOM && window.CHARTZOOM.scan) window.CHARTZOOM.scan(host); }
     async function draw(force) {
       if (!host) return; const uid = uidOf();
       try {
@@ -183,7 +185,7 @@
     }
     const setN = n => { S.N = Math.max(7, Math.min(365, Math.round(n))); localStorage.setItem('stN' + o.key, S.N); S.sel = null; S.win = {}; paintCharts(); };
     const setWin = (mk, w) => { const CZ = window.CHARTZOOM, nb = span().B.length; S.win[mk] = CZ ? CZ.clampWin(w, 0, nb, Math.min(2, nb)) : w; paintChartOne(mk); };
-    function paintChartOne(mk) { if (!host) return; const card = host.querySelector(`.stCh[data-sec="${mk}"]`); const m = M.find(x => x[0] === mk); if (!card || !m) { paintCharts(); return; } const tmp = document.createElement('div'); tmp.innerHTML = chart(m, span()) || ''; if (tmp.firstElementChild) card.replaceWith(tmp.firstElementChild); }
+    function paintChartOne(mk) { if (!host) return; const card = host.querySelector(`.stCh[data-sec="${mk}"]`); const m = M.find(x => x[0] === mk); if (!card || !m) { paintCharts(); return; } const tmp = document.createElement('div'); tmp.innerHTML = chart(m, span()) || ''; if (tmp.firstElementChild) { card.replaceWith(tmp.firstElementChild); if (window.CHARTZOOM && window.CHARTZOOM.scan) window.CHARTZOOM.scan(host); } }
     const setEnd = e => { S.end = Math.max(0, Math.min(800, Math.round(e))); S.win = {}; paintCharts(); };
     function bind(el) {
       if (el._stBound === o.key) return; el._stBound = o.key;
@@ -249,7 +251,12 @@
 .stW .stBars{position:relative;display:flex;align-items:flex-end;gap:2px;height:96px;margin:8px 0 4px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 .stW .stBars i{flex:1;background:var(--blu);border-radius:3px 3px 0 0;opacity:.8;min-width:1px;transition:height .15s}.stW .stBars i.on{opacity:1;background:var(--blk)}
 .stW .stBars .tg{position:absolute;left:0;right:0;border-top:1.5px dashed var(--blk);opacity:.5;pointer-events:none}
-.stW .stX{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}`;
+.stW .stX{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+/* pulsanti zoom delle card Statistiche: stile proprio, visibili anche se lo stile di chartzoom.js non fosse ancora attivo */
+.stW .stCh .czBtns{position:absolute;top:8px;right:8px;z-index:6;display:flex;gap:4px}
+.stW .stCh .czBtns button{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:inherit;font-size:15px;font-weight:800;line-height:1;cursor:pointer;opacity:.95;padding:0}
+.stW .stCh .czBtns button:disabled{opacity:.3;cursor:default}
+.stW .stT{padding-right:96px}`;
   document.head.appendChild(st);
 
   /* vista principale: Progressi e scheda cliente del coach */
