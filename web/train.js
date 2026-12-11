@@ -385,6 +385,11 @@ function wEditor(w, draft, tv0) {
   const target = selClient;
   const o = overlay('');
   const bx = o.querySelector('.tr-bx');
+  let hist = null, saver = null;
+  const autoKey = () => 'wkAuto:' + (w ? w.id : 'new');
+  let autoVal = (() => { try { const v = localStorage.getItem(autoKey()); return v == null ? null : v === '1'; } catch (e) { return null; } })();
+  const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(autoVal) : false;
+  const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
   let tv = Math.max(0, Math.min((W.weeks || 1) - 1, +tv0 || 0)); const openE = new Set(W.items.length === 1 ? [0] : []);
   const wNav = () => { if (W.weeks < 2 || !W.items.length) return ''; if (tv >= W.weeks) tv = 0; const de = W.items.some(i => i.weeks && i.weeks[tv] && i.weeks[tv].deload);
     return `<div class="plWk"><button type="button" data-tvd="-1" ${tv ? '' : 'disabled'} aria-label="Microciclo prima">‹</button><div class="g"><b>Microciclo ${tv + 1} di ${W.weeks}${de ? ' · scarico' : ''}</b><small>${W.cycle && W.cycle.meso ? esc(W.cycle.meso.name) + ' · ' : ''}${W.start_date ? 'settimana dal ' + new Date(new Date(W.start_date + 'T12:00').getTime() + tv * 7 * 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + ' · ' : ''}serie x rip. @kg %1RM R rpe: tocca una casella per cambiarla</small></div><button type="button" data-tvd="1" ${tv < W.weeks - 1 ? '' : 'disabled'} aria-label="Microciclo dopo">›</button></div><div class="trWkT">${[...Array(W.weeks).keys()].map(k => `<button type="button" data-tvk="${k}" class="${k === tv ? 'on' : ''}">Micro ${k + 1}${W.items.some(i => i.weeks && i.weeks[k] && i.weeks[k].deload) ? ' ↓' : ''}</button>`).join('')}<button type="button" class="cp" data-wcp="1">⧉ Copia microciclo ${tv + 1}</button></div>`; };
@@ -405,7 +410,7 @@ function wEditor(w, draft, tv0) {
     ${W.items.length > 1 ? `<div class="tr-row"><button type="button" class="chip" id="wAll">${openE.size ? 'Chiudi tutti gli esercizi' : 'Apri tutti gli esercizi'}</button></div>` : ''}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutti i microcicli dalla progressione</button></div>' : ''}
     <div class="tr-row"><button type="button" class="btn" id="wA">+ Aggiungi esercizio dalla libreria</button><button type="button" class="btn ghost" id="wI" title="Copia un esercizio o un allenamento intero da un'altra scheda o da un modello">Importa esercizio o allenamento</button></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
-    <div class="tr-ft">${w ? '<button type="button" class="chip" id="wD" style="color:var(--tx-err,#c62828)">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn ghost" id="wTp" title="Copia questa scheda tra i tuoi modelli di allenamento">Salva come modello</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
+    <div class="tr-ft">${window.PLANHIST ? PLANHIST.barHtml(autoVal) : ''}${w ? '<button type="button" class="chip" id="wD" style="color:var(--tx-err,#c62828)">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn ghost" id="wTp" title="Copia questa scheda tra i tuoi modelli di allenamento">Salva come modello</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
     if (window.EXLIB && EXLIB.live) EXLIB.live(bx);
     bx.querySelector('#wI').onclick = async () => { sync(); if (!window.CYC) return toast('Importazione non disponibile'); const its = await CYC.importItems({ sb, me, EX, weeks: W.weeks, exclude: w && w.id }); if (!its || !its.length) return; its.forEach(x => { openE.add(W.items.length); W.items.push(x); calc(x, true); }); toast(its.length === 1 ? 'Esercizio importato' : its.length + ' esercizi importati'); drawW(); };
     bx.querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.c.split(':').map(Number); const v = parseC(x.value); if (!v) { toast('Formato: 4x8-10 @80 75% R8'); return drawW(); } W.items[r].weeks[k] = { ...W.items[r].weeks[k], ...v, man: true }; });
@@ -415,14 +420,44 @@ function wEditor(w, draft, tv0) {
     bx.querySelector('#wWm').onclick = () => setW(W.weeks - 1);
     bx.querySelectorAll('[data-wn]').forEach(b => b.onclick = () => setW(+b.dataset.wn));
     if (bx.querySelector('#wRc')) bx.querySelector('#wRc').onclick = () => { sync(); W.items.forEach(i => calc(i)); drawW(); };
-    bx.querySelector('#wA').onclick = () => { sync(); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { openE.add(W.items.length); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
+    bx.querySelector('#wA').onclick = () => { sync(); if (hist) hist.label('Aggiungi esercizio'); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { openE.add(W.items.length); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
+    histTick();
   };
   const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); };
   W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
-  drawW();
+  async function doSaveW(allowGroup) {
+    sync(); if (!W.name.trim()) throw new Error('dai un nome alla scheda'); if (!W.items.length) throw new Error('aggiungi almeno un esercizio');
+    W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
+    const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
+    if (target.startsWith('g:')) {
+      if (!allowGroup) throw new Error('per i gruppi usa «Salva scheda»: il salvataggio automatico è spento');
+      const ids = membersDeep(+target.slice(2)); if (!ids.length) throw new Error('il gruppo non ha clienti');
+      await q(sb.from('workouts').insert(ids.map(client_id => ({ ...row, client_id }))));
+      toast(`Scheda assegnata a ${ids.length} clienti`);
+    } else if (w) { const d = await q(sb.from('workouts').update(row).eq('id', w.id).select().single()); WK = WK.map(x => x.id === d.id ? d : x); }
+    else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle; let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); w = r.data; try { if (autoVal != null) localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (e) {} }
+    if (hist) hist.rebaseline();
+  }
+  if (window.PLANHIST) {
+    hist = PLANHIST.createHist(
+      () => ({ W: JSON.parse(JSON.stringify(W)), tv, openE: [...openE] }),
+      s => { Object.keys(W).forEach(k => delete W[k]); Object.assign(W, JSON.parse(JSON.stringify(s.W))); tv = s.tv || 0; openE.clear(); (s.openE || []).forEach(k => openE.add(k)); drawW(); });
+    saver = PLANHIST.createSaver({ enabled: () => autoOn() && !target.startsWith('g:'), save: () => doSaveW(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
+    PLANHIST.bindKeys(bx, () => { sync(); const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { sync(); const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
+    addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
+    bx.addEventListener('change', e => { const t = e.target; if (!hist) return;
+      if (t.dataset.phAuto != null && t.matches('select')) { autoVal = t.value === '' ? null : t.value === '1'; try { if (autoVal == null) localStorage.removeItem(autoKey()); else localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (er) {} hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (autoVal == null ? ' (dalle impostazioni)' : ' per questa scheda')); return; }
+      const L = t.dataset.c ? ['Microciclo a mano', 'c:' + t.dataset.c] : t.dataset.f ? ['Modifica esercizio', 'f:' + t.dataset.k + ':' + t.dataset.f] : t.id === 'wN' ? ['Nome scheda', 'wN'] : t.id === 'wT' ? ['Nota scheda', 'wT'] : t.id === 'wD0' ? ['Data di inizio', 'wD0'] : t.id === 'wW' ? ['Numero di microcicli', 'wW'] : null;
+      if (L) { hist.label(L[0]); setTimeout(() => { sync(); histTick(null, L[1]); }, 0); }
+    });
+  }
+  drawW(); if (hist) hist.rebaseline();
   o.addEventListener('click', async e => {
     const t = e.target;
-    if (t.closest('[data-x]')) return o.remove();
+    const phb = t.closest('[data-ph]');
+    if (phb && hist) { sync(); if (phb.dataset.ph === 'undo') { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'redo') { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'retry') saver.retry(); return; }
+    if (hist) hist.label(t.dataset.rm ? 'Togli esercizio' : t.dataset.up ? 'Sposta esercizio' : t.dataset.dn ? 'Sposta esercizio' : t.dataset.pmt ? 'Parametri esercizio' : t.closest('[data-pgk]') ? 'Progressione esercizio' : t.closest('[data-exsw]') ? 'Sostituisci esercizio' : t.closest('[data-wcp]') ? 'Copia microciclo' : t.id === 'wWp' || t.id === 'wWm' || t.dataset.wn ? 'Numero di microcicli' : t.id === 'wRc' ? 'Ricalcola microcicli' : t.id === 'wI' ? 'Importa esercizio' : 'Modifica');
+    if (t.closest('[data-x]')) { sync(); if (!hist || !hist.isDirty() || confirm('Ci sono modifiche non salvate. Chiudere senza salvare?')) o.remove(); return; }
     const xvb = t.closest('[data-exvid]'); if (xvb) { sync(); return exVideo(exById((W.items[+xvb.dataset.exvid] || {}).ex)); }
     const pg = t.closest('[data-pgk]'); if (pg) { sync(); const k = +pg.dataset.pgk, i = W.items[k]; const d = await PROG.pick('exercise', 'Progressione per ' + ((exById(i.ex) || {}).name || 'l\'esercizio')); if (!d) return; i.prog = d.id; calc(i, 'man'); drawW();
       // stesso esercizio negli altri allenamenti dello stesso mesociclo (stessa data di inizio): la progressione va in tutti i microcicli dove è previsto
@@ -480,19 +515,9 @@ function wEditor(w, draft, tv0) {
       const CP = window.COACHPRO; if (CP && CP.pickClients) { try { await CP.load(); } catch (e) {} return CP.pickClients('Assegna «' + row.name + '»', run, { sel: target && !String(target).startsWith('g:') ? [target] : [] }); }
       const to = prompt('A quale cliente? Scrivi il nome:\n' + CL.map(c => c.name).join(', ')); const c = to && CL.find(x => (x.name || '').toLowerCase() === to.trim().toLowerCase()); if (!c) return to && toast('Cliente non trovato'); return run([c.id], true); }
     if (t.id === 'wS') {
-      sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
       t.disabled = true;
-      try {
-        W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
-        const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
-        if (target.startsWith('g:')) {
-          const ids = membersDeep(+target.slice(2)); if (!ids.length) throw new Error('il gruppo non ha clienti');
-          await q(sb.from('workouts').insert(ids.map(client_id => ({ ...row, client_id }))));
-          toast(`Scheda assegnata a ${ids.length} clienti`);
-        } else if (w) { const d = await q(sb.from('workouts').update(row).eq('id', w.id).select().single()); WK = WK.map(x => x.id === d.id ? d : x); toast('Scheda aggiornata'); }
-        else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle; let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); toast('Scheda assegnata a ' + clName(target)); }
-        o.remove(); drawPlans();
-      } catch (x) { t.disabled = false; toast('Non salvata: ' + (x.message || x)); }
+      try { await doSaveW(true); toast(w ? 'Scheda salvata' : 'Scheda assegnata a ' + clName(target)); o.remove(); drawPlans(); }
+      catch (x) { t.disabled = false; toast('Non salvata: ' + (x.message || x)); }
     }
   });
 }
