@@ -213,11 +213,13 @@
       <div class="grid">
         <div class="c s12">${anthroHtml(prof, pro)}</div>
         <div class="c s12" id="pfCirc">${circ0}</div>
+        ${pro ? '<div class="c s12" id="pfClone"></div>' : ''}
         <div class="c s12"><h2 style="margin:0 0 6px">${pro ? 'I miei dati salute personali (solo per te)' : 'Dati salute'}</h2><p class="note" style="margin:0 0 8px">${pro ? 'Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo dai tuoi dispositivi personali. I dati salute dei clienti sono nelle loro schede.' : 'Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo: gli stessi dati e grafici della Dashboard.'}</p><div id="pfHealth"><p class="note">Carico i dati dai dispositivi…</p></div></div>
       </div>`;
     if (prof.avatar_path && dc().sb) {
       try { const { data } = await dc().sb.storage.from(prof.role === 'pro' ? 'media' : 'files').createSignedUrl(prof.avatar_path, 3600); const pic = box.querySelector('#pfPic'); if (data && data.signedUrl && pic) { pic.style.backgroundImage = `url("${data.signedUrl}")`; pic.textContent = ''; } } catch (e) {}
     }
+    if (pro && root.CLONE3D) { try { root.CLONE3D.init(); } catch (e) {} } // Clone 3D personale del professionista
     if (typeof root.renderHealthProfile === 'function') root.renderHealthProfile();
     // ritmo circadiano in sottofondo: aggiorna la card senza bloccare il resto del Profilo
     const fillCirc = async () => {
