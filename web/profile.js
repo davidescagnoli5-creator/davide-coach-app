@@ -137,7 +137,33 @@
     </div>`;
   }
 
-  function anthroHtml(prof) {
+  /* D1: lato professionista il Profilo non è un percorso cliente: niente questionario/notte/check
+     per sé; la card circadiana riassume i clienti e rimanda alle loro schede. */
+  async function loadProCirc() {
+    const { sb, me } = dc(); if (!sb || !me) return null;
+    const q = p => p.then(x => x, e => ({ error: e }));
+    const [cl, cp] = await Promise.all([
+      q(sb.from('profiles').select('id,name').eq('pro_id', me.id).eq('role', 'client').order('name')),
+      q(sb.from('circ_profiles').select('client_id,type,auto'))
+    ]);
+    if (cl.error || cp.error) return { err: true };
+    const byId = {}; (cp.data || []).forEach(r => { byId[r.client_id] = r; });
+    const rows = (cl.data || []).map(c => { const r = byId[c.id] || {}; const t = r.type || (r.auto && r.auto.type) || null; return { id: c.id, name: c.name || 'Cliente', type: t }; });
+    return { rows, withType: rows.filter(x => x.type).length, todo: rows.filter(x => !x.type) };
+  }
+  function proCircHtml(s) {
+    const head = `<h2 style="margin:0 0 6px">Ritmo circadiano dei clienti</h2>`;
+    if (!s || s.err) return `${head}<p class="note">Riepilogo non caricato: apri la scheda di un cliente per il suo ritmo circadiano (invio questionario e compilazione assistita sono lì).</p><div class="pfRow"><button type="button" class="btn ghost" data-pf="clients">Apri Clienti</button></div>`;
+    const T = K() && K().TYPES || {};
+    return `${head}
+      <p class="note" style="margin:0 0 8px">Il questionario circadiano lo compila il cliente (o lo compili con lui dalla sua scheda): qui vedi solo lo stato dei tuoi clienti.</p>
+      <div class="pfK">${kv('Clienti con cronotipo', s.withType + ' / ' + s.rows.length)}${kv('Questionario da fare', s.todo.length)}</div>
+      ${s.todo.length ? `<h3 style="margin:10px 0 4px">Da completare</h3>${s.todo.slice(0, 8).map(x => `<div class="pfRow" style="justify-content:space-between"><span>${esc(x.name)}</span><button type="button" class="chip" data-pf="circ-cl:${esc(x.id)}">Scheda → Ritmo circadiano</button></div>`).join('')}` : '<p class="note">Tutti i clienti hanno un cronotipo.</p>'}
+      ${s.rows.filter(x => x.type).slice(0, 8).map(x => `<div class="pfRow" style="justify-content:space-between"><span>${esc(x.name)} · ${esc((T[x.type] || {}).l || x.type)}</span><button type="button" class="chip" data-pf="circ-cl:${esc(x.id)}">Apri scheda</button></div>`).join('')}
+      <p class="note" style="margin:8px 0 0">Per vedere l'esperienza del cliente usa «Vedi come cliente» dalla sua scheda: è l'unico percorso cliente lato professionista, in sola lettura.</p>`;
+  }
+
+  function anthroHtml(prof, pro) {
     const days = typeof root.HDAYS === 'function' ? root.HDAYS() : [];
     const lastW = [...days].reverse().find(d => d.weight != null);
     const a = anthro(prof.info || {}, lastW ? lastW.weight : null);
@@ -150,18 +176,21 @@
       a.vita && kv('Circonferenza vita', a.vita + ' cm')
     ].filter(Boolean).join('');
     const info = typeof root.profileInfoHtml === 'function' ? root.profileInfoHtml(prof.info || {}) : '';
-    return `<h2 style="margin:0 0 6px">Dati personali e antropometrici</h2>
+    return `<h2 style="margin:0 0 6px">${pro ? 'I miei dati personali (solo per te)' : 'Dati personali e antropometrici'}</h2>
+      ${pro ? '<p class="note" style="margin:0 0 8px">Questi sono i tuoi dati personali da professionista: non sono il percorso di un cliente e i clienti non li vedono.</p>' : ''}
       ${tiles ? `<div class="pfK">${tiles}</div>` : ''}
       ${info}
-      ${a.missing.length ? `<p class="note" style="margin:8px 0 0">Mancano: ${esc(a.missing.join(', '))} — completali con "Modifica dati" per BMI e fabbisogni sempre aggiornati.</p>` : ''}
-      <div class="pfRow"><button type="button" class="btn" data-pf="edit">Modifica dati e foto</button><button type="button" class="btn ghost" data-pf="prog">Aggiungi un progresso</button></div>`;
+      ${a.missing.length ? `<p class="note" style="margin:8px 0 0">Mancano: ${esc(a.missing.join(', '))} — completali con "Modifica dati"${pro ? ' per avere BMI sempre aggiornato' : ' per BMI e fabbisogni sempre aggiornati'}.</p>` : ''}
+      <div class="pfRow"><button type="button" class="btn" data-pf="edit">Modifica dati e foto</button>${pro ? '' : '<button type="button" class="btn ghost" data-pf="prog">Aggiungi un progresso</button>'}</div>`;
   }
 
   async function paint(box) {
     const { me, prof } = dc();
     if (!me || !prof) { box.innerHTML = '<p class="note">Entra con il tuo account per vedere il tuo profilo.</p>'; return; }
-    const s = await loadCirc(false).catch(() => null);
-    const circ = !s ? '<p class="note">Ritmo circadiano non caricato: ricarica la pagina.</p>'
+    const pro = isPro();
+    const s = pro ? null : await loadCirc(false).catch(() => null);
+    const circ = pro ? proCircHtml(await loadProCirc().catch(() => null))
+      : !s ? '<p class="note">Ritmo circadiano non caricato: ricarica la pagina.</p>'
       : s.missing ? '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Non ancora attivo su questo account: appena il coach lo attiva, qui compaiono orari, punto medio del sonno e cronotipo calcolati dai tuoi dati.</p>'
         : circHtml(s);
     box.innerHTML = `
@@ -170,9 +199,9 @@
         <p class="note" style="margin:2px 0 0">${esc(me.email || '')} · ${isPro() ? 'Professionista' : 'Cliente'}</p></div>
         <div class="pfRow" style="margin:0"><button type="button" class="btn ghost" data-pf="dash">Dashboard</button><button type="button" class="btn ghost" data-pf="dev">Dispositivi</button></div></div></div>
       <div class="grid">
-        <div class="c s12">${anthroHtml(prof)}</div>
+        <div class="c s12">${anthroHtml(prof, pro)}</div>
         <div class="c s12">${circ}</div>
-        <div class="c s12"><h2 style="margin:0 0 6px">Dati salute</h2><p class="note" style="margin:0 0 8px">Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo: gli stessi dati e grafici della Dashboard.</p><div id="pfHealth"><p class="note">Carico i dati dai dispositivi…</p></div></div>
+        <div class="c s12"><h2 style="margin:0 0 6px">${pro ? 'I miei dati salute personali (solo per te)' : 'Dati salute'}</h2><p class="note" style="margin:0 0 8px">${pro ? 'Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo dai tuoi dispositivi personali. I dati salute dei clienti sono nelle loro schede.' : 'Sonno, Recupero, Cuore e parametri vitali, Attività e Corpo: gli stessi dati e grafici della Dashboard.'}</p><div id="pfHealth"><p class="note">Carico i dati dai dispositivi…</p></div></div>
       </div>`;
     if (prof.avatar_path && dc().sb) {
       try { const { data } = await dc().sb.storage.from(prof.role === 'pro' ? 'media' : 'files').createSignedUrl(prof.avatar_path, 3600); const pic = box.querySelector('#pfPic'); if (data && data.signedUrl && pic) { pic.style.backgroundImage = `url("${data.signedUrl}")`; pic.textContent = ''; } } catch (e) {}
@@ -197,10 +226,13 @@
     const b = e.target.closest('[data-pf]'); if (!b) return;
     const { me } = dc(); const a = b.dataset.pf;
     if (a === 'edit') { if (root.openProfile) root.openProfile(); return; }
-    if (a === 'dash') { location.hash = '#oggi'; return; }
+    if (a === 'clients') { location.hash = '#clienti'; return; }
+    if (a.startsWith('circ-cl:')) { const id = a.slice(8); if (root.COACHAPP && root.COACHAPP.open) root.COACHAPP.open(id); else location.hash = '#clienti'; return; }
+    if (a === 'dash') { location.hash = isPro() ? '#dashboard' : '#oggi'; return; }
     if (a === 'dev') { location.hash = '#dispositivi'; return; }
     if (a === 'prog') { try { sessionStorage.setItem('pgNew', '1'); } catch (x) {} location.hash = '#progressi'; return; }
     if (a === 're') { mount(true); return; }
+    if (isPro()) return; // D1: il professionista non compila questionario/notte/check per sé dal Profilo
     if (!me || !root.CIRC) return;
     const after = () => mount(true);
     if (a === 'quest') root.CIRC.questForm(me.id, false, after);
