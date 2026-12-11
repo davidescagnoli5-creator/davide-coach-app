@@ -169,7 +169,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare v_pro uuid := auth.uid(); v_out jsonb;
 begin
   if v_pro is null then raise exception 'Accedi come professionista.'; end if;
-  select coalesce(jsonb_agg(row_to_jsonb(x) order by x.sort_key), '[]'::jsonb) into v_out from (
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.sort_key), '[]'::jsonb) into v_out from (
     select p.id as client_id, null::uuid as placeholder_id, p.name,
            coalesce(i.email, lower(u.email), '') as email,
            coalesce(i.kind, 'esistente') as kind,
