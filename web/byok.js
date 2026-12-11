@@ -1,60 +1,53 @@
 // "Collega la tua AI" (BYOK): sezione impostazioni per professionisti e clienti.
-// Percorso principale: "Collega con un click" (OpenRouter, OAuth PKCE lato server):
-// l'utente autorizza sul sito OpenRouter e torna in app collegato, senza maneggiare chiavi.
-// Percorso secondario: chiave manuale guidata per i provider diretti.
-// La chiave API va solo al server (Vault): qui non resta mai, non finisce in localStorage
-// e dopo il salvataggio si vedono solo le ultime 4 cifre.
+// UI per famiglie (Davide, 2026-12-11): Claude, GPT, Gemini, Grok, Altre AI.
+// Un click sulla famiglia -> autorizzazione OpenRouter (OAuth PKCE lato server) ->
+// ritorno in app collegato. Il modello si sceglie dopo, nella sezione «Modello».
+// Percorso secondario discreto: chiave API per famiglia (condizione del provider).
+// La chiave va solo al server (Vault): qui non resta mai, si vedono solo le ultime 4 cifre.
+// Stati ed errori stanno DENTRO la card cliccata: mai un pulsante morto o un errore fuori vista.
 (function () {
   const SB = 'https://cprxonxsgbtfdvszyais.supabase.co';
   const COND = 'Questo provider non consente il collegamento con un click: richiede un piano API a pagamento del provider, separato dall\'abbonamento chat. È una condizione del provider, non un limite di questa app.';
+  const FAM = [
+    { id: 'claude', name: 'Claude', desc: 'L\'AI di Anthropic: ragionamento e scrittura di alto livello.', direct: 'anthropic',
+      def: 'anthropic/claude-sonnet-4.6',
+      models: [['anthropic/claude-sonnet-4.6', 'Claude Sonnet — consigliato'], ['anthropic/claude-opus-4.7', 'Claude Opus — il più potente'], ['anthropic/claude-sonnet-4.5', 'Claude Sonnet 4.5']] },
+    { id: 'gpt', name: 'GPT', desc: 'I modelli ChatGPT di OpenAI, rapidi e versatili.', direct: 'openai',
+      def: 'openai/gpt-5.2',
+      models: [['openai/gpt-5.2', 'GPT-5.2 — consigliato'], ['openai/gpt-5.5', 'GPT-5.5 — il più potente'], ['openai/gpt-5.4', 'GPT-5.4']] },
+    { id: 'gemini', name: 'Gemini', desc: 'L\'AI di Google: veloce, con contesto molto ampio.', direct: 'gemini',
+      def: 'google/gemini-3.5-flash',
+      models: [['google/gemini-3.5-flash', 'Gemini Flash — consigliato'], ['google/gemini-3.1-pro-preview', 'Gemini Pro — il più potente'], ['google/gemini-2.5-flash', 'Gemini 2.5 Flash']] },
+    { id: 'grok', name: 'Grok', desc: 'L\'AI di xAI: diretta e aggiornata in tempo reale.', direct: 'xai',
+      def: 'x-ai/grok-4.7',
+      models: [['x-ai/grok-4.7', 'Grok 4.7 — consigliato'], ['x-ai/grok-4.3', 'Grok 4.3']] },
+    { id: 'altre', name: 'Altre AI', desc: 'Llama, Mistral, DeepSeek, Qwen e altre: stesso collegamento con un click.', direct: 'custom',
+      def: 'meta-llama/llama-3.3-70b-instruct',
+      models: [['meta-llama/llama-3.3-70b-instruct', 'Llama 3.3 — consigliato'], ['mistralai/mistral-medium-3', 'Mistral Medium'], ['deepseek/deepseek-r1', 'DeepSeek R1'], ['qwen/qwen3-32b', 'Qwen3 32B']] }
+  ];
   const PROV = {
-    openrouter: {
-      name: 'OpenRouter', oneClick: true,
-      families: [
-        ['Claude (Anthropic)', ['anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.7', 'anthropic/claude-sonnet-4.5']],
-        ['GPT (OpenAI)', ['openai/gpt-5.2', 'openai/gpt-5.5', 'openai/gpt-5.4']],
-        ['Gemini (Google)', ['google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'google/gemini-2.5-flash']],
-        ['Grok (xAI)', ['x-ai/grok-4.7', 'x-ai/grok-4.3']]
-      ],
-      models: ['anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.7', 'anthropic/claude-sonnet-4.5', 'openai/gpt-5.2', 'openai/gpt-5.5', 'openai/gpt-5.4', 'google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'google/gemini-2.5-flash', 'x-ai/grok-4.7', 'x-ai/grok-4.3'],
-      keyUrl: 'https://openrouter.ai/settings/keys', keyName: 'OpenRouter · Chiavi API'
-    },
-    anthropic: {
-      name: 'Anthropic Claude', models: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-5'],
-      keyUrl: 'https://platform.claude.com/settings/keys', keyName: 'Claude Console · API keys', consoleName: 'Apri Claude Console',
+    anthropic: { name: 'Claude (Anthropic)', models: [['claude-sonnet-4-5', 'Claude Sonnet 4.5'], ['claude-haiku-4-5', 'Claude Haiku 4.5 — veloce'], ['claude-opus-4-5', 'Claude Opus 4.5 — il più potente']],
+      keyUrl: 'https://platform.claude.com/settings/keys', consoleName: 'Apri Claude Console',
       cond: COND + ' L\'abbonamento Claude (Pro/Max) da solo non abilita l\'API per app terze: serve un account Claude Console con crediti API e una chiave.',
-      steps: ['Apri Claude Console e vai in API keys.', 'Crea una chiave (aggiungi crediti API se la Console li richiede: sono separati dall\'abbonamento chat).', 'Incolla la chiave qui sotto e premi "Prova connessione".'],
-      altFamily: 'Claude (Anthropic)', altModel: 'anthropic/claude-sonnet-4.6'
-    },
-    openai: {
-      name: 'OpenAI ChatGPT', models: ['gpt-5-mini', 'gpt-5', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini'],
-      keyUrl: 'https://platform.openai.com/api-keys', keyName: 'Platform OpenAI · API keys', consoleName: 'Apri Platform OpenAI',
+      steps: ['Apri Claude Console e vai in API keys.', 'Crea una chiave (aggiungi crediti API se la Console li richiede: sono separati dall\'abbonamento chat).', 'Incolla la chiave qui sotto e premi "Prova connessione".'] },
+    openai: { name: 'GPT (OpenAI)', models: [['gpt-5-mini', 'GPT-5 mini — veloce'], ['gpt-5', 'GPT-5'], ['gpt-4.1', 'GPT-4.1'], ['gpt-4o', 'GPT-4o'], ['gpt-4o-mini', 'GPT-4o mini']],
+      keyUrl: 'https://platform.openai.com/api-keys', consoleName: 'Apri Platform OpenAI',
       cond: COND + ' ChatGPT Plus/Pro da solo non abilita l\'API per questa app: l\'API OpenAI ha fatturazione separata. Il collegamento con il piano ChatGPT ("Sign in with ChatGPT") è riservato ad app partner approvate da OpenAI; questa app non è tra i partner approvati.',
-      steps: ['Apri Platform OpenAI e vai in API keys.', 'Crea una chiave segreta (aggiungi crediti API se richiesti: sono separati dall\'abbonamento ChatGPT).', 'Incolla la chiave qui sotto e premi "Prova connessione".'],
-      altFamily: 'GPT (OpenAI)', altModel: 'openai/gpt-5.2'
-    },
-    gemini: {
-      name: 'Google Gemini', models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-flash-latest'],
-      keyUrl: 'https://aistudio.google.com/apikey', keyName: 'Google AI Studio · API keys', consoleName: 'Apri Google AI Studio',
+      steps: ['Apri Platform OpenAI e vai in API keys.', 'Crea una chiave segreta (aggiungi crediti API se richiesti: sono separati dall\'abbonamento ChatGPT).', 'Incolla la chiave qui sotto e premi "Prova connessione".'] },
+    gemini: { name: 'Gemini (Google)', models: [['gemini-2.5-flash', 'Gemini 2.5 Flash'], ['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-flash-latest', 'Gemini Flash (ultimo)']],
+      keyUrl: 'https://aistudio.google.com/apikey', consoleName: 'Apri Google AI Studio',
       cond: COND + ' L\'abbonamento Google AI/Gemini chat da solo non abilita l\'API per app terze: Google richiede un progetto con accesso API Gemini (chiave AI Studio o fatturazione API).',
-      steps: ['Apri Google AI Studio e vai in API keys.', 'Crea una chiave API per il tuo progetto.', 'Incolla la chiave qui sotto e premi "Prova connessione".'],
-      altFamily: 'Gemini (Google)', altModel: 'google/gemini-3.5-flash'
-    },
-    xai: {
-      name: 'Grok (xAI)', models: ['grok-4.3', 'grok-4.7', 'grok-4.20-0309-non-reasoning', 'grok-4.20-0309-reasoning'],
-      keyUrl: 'https://console.x.ai', keyName: 'Console xAI', consoleName: 'Apri Console xAI',
+      steps: ['Apri Google AI Studio e vai in API keys.', 'Crea una chiave API per il tuo progetto.', 'Incolla la chiave qui sotto e premi "Prova connessione".'] },
+    xai: { name: 'Grok (xAI)', models: [['grok-4.3', 'Grok 4.3'], ['grok-4.7', 'Grok 4.7'], ['grok-4.20-0309-non-reasoning', 'Grok 4.20'], ['grok-4.20-0309-reasoning', 'Grok 4.20 (ragionamento)']],
+      keyUrl: 'https://console.x.ai', consoleName: 'Apri Console xAI',
       cond: COND + ' L\'abbonamento Grok/X da solo non include crediti API: servono crediti API nella console xAI.',
-      steps: ['Apri la Console xAI e vai in API Keys.', 'Crea una chiave (aggiungi crediti API se richiesti).', 'Incolla la chiave qui sotto e premi "Prova connessione".'],
-      altFamily: 'Grok (xAI)', altModel: 'x-ai/grok-4.7'
-    },
-    custom: {
-      name: 'Altro (compatibile OpenAI)', models: [], keyUrl: '', keyName: '', consoleName: '',
+      steps: ['Apri la Console xAI e vai in API Keys.', 'Crea una chiave (aggiungi crediti API se richiesti).', 'Incolla la chiave qui sotto e premi "Prova connessione".'] },
+    custom: { name: 'Endpoint compatibile OpenAI', models: [], keyUrl: '', consoleName: '',
       cond: 'Per un endpoint personalizzato il collegamento è con chiave: è l\'endpoint stesso a richiederla, secondo le sue condizioni.',
-      steps: ['Indica URL base https e modello del tuo endpoint.', 'Incolla la chiave dell\'endpoint qui sotto.', 'Premi "Prova connessione".'],
-      altFamily: '', altModel: ''
-    }
+      steps: ['Indica URL base https e modello del tuo endpoint.', 'Incolla la chiave dell\'endpoint qui sotto.', 'Premi "Prova connessione".'] }
   };
-  const DIRECT = ['anthropic', 'openai', 'gemini', 'xai', 'custom'];
+  const famOfModel = m => FAM.find(f => f.models.some(([id]) => id === m)) || null;
+  const modelLabel = m => { for (const f of FAM) { const hit = f.models.find(([id]) => id === m); if (hit) return hit[1]; } return m || ''; };
   const eur = n => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 5200); };
@@ -73,10 +66,17 @@
   }
   async function token() { const D = window.DC || {}; const s = D.sb ? await D.sb.auth.getSession() : null; return (s && s.data && s.data.session && s.data.session.access_token) || ''; }
   async function callAi(payload) {
-    const r = await fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload) });
-    return r.json().catch(() => ({}));
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : null;
+    try {
+      const r = await fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok && !(j && j.error)) return { ok: false, error: 'Il server ha risposto con un errore (' + r.status + '): riprova tra poco.' };
+      return j;
+    } catch (e) {
+      return { ok: false, error: (e && e.name === 'AbortError') ? 'Il server non risponde: controlla la connessione e riprova.' : 'Connessione non disponibile: riprova tra poco.' };
+    } finally { if (timer) clearTimeout(timer); }
   }
-  const orOptions = sel => PROV.openrouter.families.map(([fam, ms]) => `<optgroup label="${esc(fam)}">${ms.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${m}</option>`).join('')}</optgroup>`).join('');
   const testText = st => {
     if (!st.last_test_at) return '';
     const when = new Date(st.last_test_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -92,9 +92,9 @@
     const code = q.get('code'), state = q.get('state') || '';
     try { history.replaceState({}, '', location.pathname + location.hash); } catch (e) { /* noop */ }
     for (let i = 0; i < 20; i++) { const D = window.DC || {}; if (D.sb && D.me) break; await new Promise(r => setTimeout(r, 500)); }
-    const j = await callAi({ action: 'oauth_callback', code, state }).catch(() => ({}));
-    if (j && j.ok) toast(`OpenRouter collegato con un click · ${j.model} — lo trovi in Aspetto → La tua AI.`);
-    else toast((j && j.error) || 'Collegamento OpenRouter non completato: riprova da Aspetto → La tua AI.');
+    const j = await callAi({ action: 'oauth_callback', code, state });
+    if (j && j.ok) toast(`AI collegata con un click · ${modelLabel(j.model)} — la trovi in Aspetto → La tua AI.`);
+    else toast((j && j.error) || 'Collegamento non completato: riprova da Aspetto → La tua AI.');
     if (lastEl) mount(lastEl);
   }
 
@@ -109,7 +109,7 @@
     const st = r.data, ad = st.addon || {};
     const incl = st.free ? 'Per il tuo account è gratuita.' : st.byok_ok ? 'Inclusa nel tuo piano.' : '';
     if (!st.byok_ok) {
-      el.innerHTML = `<p class="note">Collega la tua intelligenza artificiale e fai lavorare l'app con la tua AI: assistente del coach, Coach AI in chat, automazioni e generazioni useranno la tua AI. Con OpenRouter il collegamento è con un click, senza chiavi da cercare.</p>
+      el.innerHTML = `<p class="note">Collega la tua intelligenza artificiale e fai lavorare l'app con la tua AI: assistente del coach, Coach AI in chat, automazioni e generazioni useranno la tua AI. Il collegamento è con un click, senza chiavi da cercare.</p>
         <p class="note">Nel tuo piano non è ancora inclusa. Add-on: <b>${eur(ad.price_month)}/mese</b> (${eur(ad.price_year)}/anno)${st.role === 'pro' ? ', oppure inclusa da Pro in su' : ', oppure inclusa nel piano Plus'}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-bk="addon-on">Attiva l'add-on</button>${st.role === 'pro' ? '<a class="btn ghost" href="#abbonamento">Vedi i piani</a>' : ''}</div>
         <p class="note" style="margin-top:8px">I pagamenti online non sono ancora attivi: l'attivazione a pagamento te la conferma Davide. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano.</p>`;
@@ -122,129 +122,155 @@
     }
     const orConnected = st.connected && st.provider === 'openrouter';
     const orOauth = orConnected && st.auth_method === 'oauth';
-    const curDirect = DIRECT.includes(st.provider) ? st.provider : 'anthropic';
-    el.innerHTML = `
-      <p class="note">Collega la tua intelligenza artificiale: quando "Usa la mia AI" è attivo, assistente del coach, Coach AI in chat, automazioni e generazioni usano la tua AI e il tuo modello. ${esc(incl)}</p>
-      <div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
-        <h4 style="margin:0 0 6px">Collega con un click — OpenRouter</h4>
-        ${orConnected ? `
-        <p class="note"><b>Collegato${orOauth ? ' con un click' : ''}</b> · OpenRouter · ${esc(st.model || '')} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>
-        <label>Modello<select data-bk="ormodel">${orOptions(st.model || '')}</select></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-          <button class="btn ghost" data-bk="or-save-model">Cambia modello</button>
-          <button class="btn ghost" data-bk="or-test">Prova connessione</button>
-          <button class="btn ghost" data-bk="or-reconnect">Ricollega con un click</button>
-        </div>` : `
-        <p class="note">Claude, GPT, Gemini e Grok con un solo account OpenRouter: premi il pulsante, autorizza sul sito OpenRouter e torni qui già collegato. Non devi cercare né incollare chiavi: la chiave viene creata e custodita lato server in automatico.</p>
-        <label>Modello<select data-bk="ormodel">${orOptions('anthropic/claude-sonnet-4.6')}</select></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-          <button class="btn" data-bk="or-connect">Collega con un click</button>
-        </div>
-        <p class="note">Serve un account OpenRouter con crediti per i modelli a pagamento: l'autorizzazione avviene sul loro sito, secondo i loro termini.</p>`}
-      </div>
-      <div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
-        <h4 style="margin:0 0 6px">Collega con chiave — provider diretti</h4>
-        <label>Provider<select data-bk="prov">${DIRECT.map(k => `<option value="${k}" ${k === curDirect ? 'selected' : ''}>${PROV[k].name}</option>`).join('')}</select></label>
-        <div data-bk="cond"></div>
-        <div data-bk="basewrap" ${curDirect === 'custom' ? '' : 'hidden'}><label>URL base (https)<input data-bk="base" type="url" placeholder="https://api.esempio.com/v1" value="${esc(st.base_url || '')}"></label></div>
-        <label>Modello<select data-bk="modelsel"></select></label>
-        <label>oppure scrivi il modello<input data-bk="model" type="text" maxlength="120" value="${esc(DIRECT.includes(st.provider) ? (st.model || '') : '')}" placeholder="nome esatto del modello"></label>
-        <label>Chiave API<input data-bk="key" type="password" autocomplete="off" placeholder="${st.connected && DIRECT.includes(st.provider) ? '••••' + esc(st.key_last4 || '') + ' (lascia vuoto per tenere quella attuale)' : 'incolla la tua chiave API'}"></label>
+    const curFam = orConnected ? famOfModel(st.model) : null;
+    const keyPanel = f => {
+      const P = PROV[f.direct], isCur = st.connected && st.provider === f.direct;
+      return `<div data-keypanel="${f.id}" hidden style="border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:10px">
+        <p class="note">${esc(P.cond)}</p>
+        <ol class="note" style="margin:4px 0 4px 18px;padding:0">${P.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+        ${P.keyUrl ? `<a class="btn ghost" href="${P.keyUrl}" target="_blank" rel="noopener">${esc(P.consoleName)}</a>` : ''}
+        ${f.direct === 'custom' ? `<label>URL base (https)<input data-k="base" type="url" placeholder="https://api.esempio.com/v1" value="${esc(isCur ? (st.base_url || '') : '')}"></label>` : ''}
+        ${P.models.length ? `<label>Modello<select data-k="modelsel">${P.models.map(([id, lb]) => `<option value="${id}" ${isCur && st.model === id ? 'selected' : ''}>${esc(lb)}</option>`).join('')}<option value="">Altro (scrivi sotto)</option></select></label>` : ''}
+        <label>${P.models.length ? 'oppure scrivi il modello' : 'Modello'}<input data-k="model" type="text" maxlength="120" value="${esc(isCur ? (st.model || '') : '')}" placeholder="nome esatto del modello"></label>
+        <label>Chiave API<input data-k="key" type="password" autocomplete="off" placeholder="${isCur ? '••••' + esc(st.key_last4 || '') + ' (lascia vuoto per tenere quella attuale)' : 'incolla la tua chiave API'}"></label>
         <p class="note">Puoi premere "Prova connessione" prima di salvare: la chiave viene provata dal server senza essere salvata.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-          <button class="btn" data-bk="save">Salva connessione</button>
-          <button class="btn ghost" data-bk="test">Prova connessione</button>
+          <button class="btn" data-bk="key-save" data-fam="${f.id}">Salva connessione</button>
+          <button class="btn ghost" data-bk="key-test" data-fam="${f.id}">Prova connessione</button>
         </div>
-      </div>
+      </div>`;
+    };
+    const famCard = f => {
+      const isCur = orConnected && curFam && curFam.id === f.id;
+      const directCur = st.connected && st.provider === f.direct;
+      return `<div data-famcard="${f.id}" style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
+        <h4 style="margin:0 0 4px">${esc(f.name)}${isCur || directCur ? ' · <span style="color:var(--ok,#2a7)">Collegata</span>' : ''}</h4>
+        <p class="note" style="margin:0 0 8px">${esc(f.desc)}</p>
+        ${isCur ? `<p class="note">Collegata${orOauth ? ' con un click' : ''} · ${esc(modelLabel(st.model))} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn ghost" data-bk="or-test">Prova connessione</button>
+          <button class="btn ghost" data-bk="connect" data-fam="${f.id}">Ricollega con un click</button>
+        </div>` : directCur ? `<p class="note">Collegata con chiave · ${esc(modelLabel(st.model) || st.model || '')} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" data-bk="connect" data-fam="${f.id}">Collega con un click</button>
+          <button class="btn ghost" data-bk="key-test" data-fam="${f.id}">Prova connessione</button>
+        </div>` : `<button class="btn" data-bk="connect" data-fam="${f.id}">Collega con un click</button>`}
+        <div data-status="${f.id}" role="alert" style="margin-top:6px"></div>
+        <div style="margin-top:8px"><button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">Hai già una chiave API? Collegala</button></div>
+        ${keyPanel(f)}
+      </div>`;
+    };
+    el.innerHTML = `
+      <p class="note">Scegli la tua AI e collegala con un click: premi il pulsante della famiglia, autorizza con il tuo account e torni qui già collegato. Nessuna chiave da cercare o incollare: viene creata e custodita lato server in automatico. ${esc(incl)}</p>
+      ${FAM.map(famCard).join('')}
+      ${orConnected ? `<div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
+        <h4 style="margin:0 0 6px">Modello</h4>
+        <p class="note">Il modello si cambia qui, senza ricollegare l'account.</p>
+        <label>Modello<select data-bk="ormodel">${FAM.map(f => `<optgroup label="${esc(f.name)}">${f.models.map(([id, lb]) => `<option value="${id}" ${id === st.model ? 'selected' : ''}>${esc(lb)}</option>`).join('')}</optgroup>`).join('')}${curFam ? '' : `<option value="${esc(st.model || '')}" selected>${esc(st.model || '')}</option>`}</select></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost" data-bk="or-save-model">Cambia modello</button></div>
+        <div data-status="model" role="alert" style="margin-top:6px"></div>
+      </div>` : ''}
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-bk="enabled" ${st.enabled ? 'checked' : ''} ${st.connected ? '' : 'disabled'}> Usa la mia AI</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
         ${st.connected ? '<button class="btn ghost" data-bk="remove">Scollega</button>' : ''}
         ${ad.active && !st.free ? '<button class="btn ghost" data-bk="addon-off">Disattiva add-on</button>' : ''}
       </div>
       <div class="ch-err" data-bk="err" role="alert"></div>
-      <p class="note" style="margin-top:8px">La chiave è custodita cifrata lato server e non torna mai in questa pagina: qui vedi solo le ultime 4 cifre. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano. Se la chiave non funziona o finisce la quota, l'app te lo segnala e usa la sua AI solo se il tuo piano la include.</p>`;
+      <p class="note" style="margin-top:8px">Serve un account OpenRouter con crediti per i modelli a pagamento: l'autorizzazione avviene sul loro sito, secondo i loro termini. La chiave è custodita cifrata lato server e non torna mai in questa pagina: qui vedi solo le ultime 4 cifre. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano. Se la chiave non funziona o finisce la quota, l'app te lo segnala e usa la sua AI solo se il tuo piano la include.</p>`;
     const $ = s => el.querySelector(`[data-bk="${s}"]`);
     const err = m => { $('err').textContent = m || ''; };
-    const startOauth = async (model, btn) => {
-      err(''); if (btn) { btn.disabled = true; btn.textContent = 'Apro OpenRouter…'; }
-      const j = await callAi({ action: 'oauth_start', provider: 'openrouter', model, return_url: location.origin + location.pathname }).catch(() => ({}));
-      if (j && j.ok && j.url) { location.href = j.url; return; }
-      err((j && j.error) || 'Collegamento non avviato: riprova tra poco.');
-      if (btn) { btn.disabled = false; btn.textContent = 'Collega con un click'; }
+    const setStatus = (famId, html) => {
+      const box = el.querySelector(`[data-status="${famId}"]`); if (!box) return;
+      box.innerHTML = html || '';
+      if (html) { try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* noop */ } }
     };
-    const orBtn = $('or-connect') || $('or-reconnect');
-    if (orBtn) orBtn.onclick = () => startOauth($('ormodel').value, orBtn);
-    const orSave = $('or-save-model');
-    if (orSave) orSave.onclick = async () => {
-      const q = await D.sb.rpc('ai_save_connection', { p_provider: 'openrouter', p_model: $('ormodel').value, p_base_url: '', p_key: '' });
-      if (q.error) return err(cleanErr(q.error));
-      toast('Modello aggiornato'); mount(el);
+    const statusErr = (famId, msg) => setStatus(famId, `<p class="note" style="color:var(--bad,#c0392b)">${esc(msg)} <button type="button" class="btn ghost" data-bk="connect" data-fam="${famId}">Riprova</button></p>`);
+    let connecting = false;
+    const startOauth = async (famId, btn) => {
+      if (connecting) return;
+      const f = FAM.find(x => x.id === famId); if (!f) return;
+      connecting = true;
+      el.querySelectorAll('[data-bk="connect"]').forEach(b => { b.disabled = true; });
+      if (btn) btn.textContent = 'Apro la pagina di autorizzazione…';
+      setStatus(famId, '<p class="note">Apro la pagina di autorizzazione: un attimo…</p>');
+      const j = await callAi({ action: 'oauth_start', provider: 'openrouter', model: f.def, return_url: location.origin + location.pathname });
+      if (j && j.ok && j.url) {
+        setStatus(famId, '<p class="note">Ti porto alla pagina di autorizzazione…</p>');
+        location.assign(j.url);
+        return;
+      }
+      connecting = false;
+      el.querySelectorAll('[data-bk="connect"]').forEach(b => { b.disabled = false; if (b === btn) b.textContent = 'Collega con un click'; });
+      statusErr(famId, (j && j.error) || 'Collegamento non avviato: riprova tra poco.');
     };
-    const runTest = async (btn, payload) => {
-      err(''); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Provo…';
-      try {
-        const j = await callAi(payload);
-        if (j.ok) toast(`Connessione riuscita: ${PROV[j.provider] ? PROV[j.provider].name : j.provider} · ${j.model} (${j.ms} ms)${j.candidate ? ' — ora premi Salva connessione' : ''}`);
-        else err(j.error || 'Prova non riuscita: riprova tra poco.');
-      } catch (e) { err('Prova non riuscita: connessione non disponibile, riprova tra poco.'); }
+    const runTest = async (famId, btn, payload) => {
+      btn.disabled = true; const old = btn.textContent; btn.textContent = 'Provo…';
+      setStatus(famId, '<p class="note">Provo la connessione…</p>');
+      const j = await callAi(payload);
+      if (j.ok) { setStatus(famId, `<p class="note">Connessione riuscita · ${esc(modelLabel(j.model) || j.model || '')} (${j.ms} ms)${j.candidate ? ' — ora premi Salva connessione' : ''}</p>`); }
+      else statusErr(famId, j.error || 'Prova non riuscita: riprova tra poco.');
       btn.disabled = false; btn.textContent = old;
     };
-    const orTest = $('or-test');
-    if (orTest) orTest.onclick = () => runTest(orTest, { action: 'test' });
-    const fillCond = () => {
-      const p = $('prov').value, P = PROV[p];
-      $('cond').innerHTML = `<p class="note">${esc(P.cond)}</p>
-        <ol class="note" style="margin:4px 0 4px 18px;padding:0">${P.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
-          ${P.keyUrl ? `<a class="btn ghost" href="${P.keyUrl}" target="_blank" rel="noopener">${esc(P.consoleName)}</a>` : ''}
-          ${P.altModel ? `<button class="btn ghost" data-bk="alt-oneclick">Usa ${esc(P.altFamily)} con un click (OpenRouter)</button>` : ''}
-        </div>`;
-      const alt = $('cond').querySelector('[data-bk="alt-oneclick"]');
-      if (alt) alt.onclick = () => startOauth(P.altModel, alt);
+    const keyVals = famId => {
+      const panel = el.querySelector(`[data-keypanel="${famId}"]`);
+      const g = k => panel ? panel.querySelector(`[data-k="${k}"]`) : null;
+      const sel = g('modelsel'), mod = g('model');
+      return { panel, model: ((mod && mod.value.trim()) || (sel && sel.value) || ''), key: g('key') ? g('key').value.trim() : '', base: g('base') ? g('base').value.trim() : '', keyEl: g('key') };
     };
-    const fillModels = () => {
-      const p = $('prov').value, ms = PROV[p].models;
-      $('basewrap').hidden = p !== 'custom';
-      $('modelsel').innerHTML = ms.map(m => `<option value="${m}">${m}</option>`).join('') + '<option value="">Altro (scrivi sotto)</option>';
-      $('modelsel').value = ms.includes($('model').value) ? $('model').value : (ms[0] || '');
-      if (ms.length && !$('model').value) $('model').value = ms[0];
-      fillCond();
+    // Delegazione: gli handler sopravvivono a ogni ridisegno interno della sezione.
+    el.onclick = async e => {
+      const b = e.target.closest('[data-bk]'); if (!b || b.disabled) return;
+      const act = b.dataset.bk, famId = b.dataset.fam || '';
+      if (act === 'connect') return startOauth(famId, b);
+      if (act === 'key-toggle') {
+        const panel = el.querySelector(`[data-keypanel="${famId}"]`);
+        if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { try { panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { /* noop */ } } }
+        return;
+      }
+      if (act === 'key-save') {
+        const f = FAM.find(x => x.id === famId); const v = keyVals(famId);
+        const q = await D.sb.rpc('ai_save_connection', { p_provider: f.direct, p_model: v.model, p_base_url: v.base, p_key: v.key });
+        if (v.keyEl) v.keyEl.value = '';
+        if (q.error) return statusErr(famId, cleanErr(q.error));
+        toast('Connessione salvata'); mount(el); return;
+      }
+      if (act === 'key-test') {
+        const f = FAM.find(x => x.id === famId); const v = keyVals(famId);
+        const savedSame = st.connected && f.direct === st.provider && v.model === (st.model || '') && !v.key;
+        return runTest(famId, b, savedSame ? { action: 'test' } : { action: 'test_candidate', provider: f.direct, model: v.model, base_url: v.base, key: v.key });
+      }
+      if (act === 'or-test') return runTest(curFam ? curFam.id : 'claude', b, { action: 'test' });
+      if (act === 'or-save-model') {
+        const q = await D.sb.rpc('ai_save_connection', { p_provider: 'openrouter', p_model: $('ormodel').value, p_base_url: '', p_key: '' });
+        if (q.error) return setStatus('model', `<p class="note" style="color:var(--bad,#c0392b)">${esc(cleanErr(q.error))}</p>`);
+        toast('Modello aggiornato'); mount(el); return;
+      }
+      if (act === 'remove') {
+        const extra = orOauth ? ' La chiave creata con un click resta nel tuo account OpenRouter finché non la elimini da OpenRouter → Impostazioni → Chiavi API.' : '';
+        if (!await ask('Scollegare la tua AI?', 'La chiave verrà cancellata dal server di questa app e l\'app tornerà a usare la sua AI (se il piano la include).' + extra, 'Scollega')) return;
+        const q = await D.sb.rpc('ai_delete_connection');
+        if (q.error) return err(cleanErr(q.error));
+        toast('AI scollegata'); mount(el); return;
+      }
+      if (act === 'addon-off') {
+        if (!await ask('Disattivare l\'add-on?', 'Collega la tua AI smetterà di funzionare finché non lo riattivi o passi a un piano che lo include. La connessione salvata resta.', 'Disattiva')) return;
+        const q = await D.sb.rpc('byok_addon_set', { p_active: false, p_period: 'month' });
+        if (q.error) return err(cleanErr(q.error));
+        toast('Add-on disattivato'); mount(el); return;
+      }
     };
-    $('prov').onchange = () => { $('model').value = ''; fillModels(); };
-    $('modelsel').onchange = () => { if ($('modelsel').value) $('model').value = $('modelsel').value; };
-    fillModels();
-    $('save').onclick = async () => {
-      err('');
-      const q = await D.sb.rpc('ai_save_connection', { p_provider: $('prov').value, p_model: $('model').value.trim() || $('modelsel').value, p_base_url: $('base') ? $('base').value.trim() : '', p_key: $('key').value.trim() });
-      $('key').value = '';
-      if (q.error) return err(cleanErr(q.error));
-      toast('Connessione salvata'); mount(el);
-    };
-    $('enabled').onchange = async () => {
-      const q = await D.sb.rpc('ai_set_enabled', { p_enabled: $('enabled').checked });
-      if (q.error) { $('enabled').checked = !$('enabled').checked; return err(cleanErr(q.error)); }
-      toast($('enabled').checked ? 'Ora l\'app usa la tua AI' : 'Torno all\'AI dell\'app');
-    };
-    const testBtn = $('test');
-    if (testBtn) testBtn.onclick = () => {
-      const prov = $('prov').value, model = $('model').value.trim() || $('modelsel').value, key = $('key').value.trim();
-      const savedSame = st.connected && prov === st.provider && model === (st.model || '') && !key;
-      runTest(testBtn, savedSame ? { action: 'test' } : { action: 'test_candidate', provider: prov, model, base_url: $('base') ? $('base').value.trim() : '', key });
-    };
-    const rm = $('remove');
-    if (rm) rm.onclick = async () => {
-      const extra = orOauth ? ' La chiave creata con un click resta nel tuo account OpenRouter finché non la elimini da OpenRouter → Impostazioni → Chiavi API.' : '';
-      if (!await ask('Scollegare la tua AI?', 'La chiave verrà cancellata dal server di questa app e l\'app tornerà a usare la sua AI (se il piano la include).' + extra, 'Scollega')) return;
-      const q = await D.sb.rpc('ai_delete_connection');
-      if (q.error) return err(cleanErr(q.error));
-      toast('AI scollegata'); mount(el);
-    };
-    const off = $('addon-off');
-    if (off) off.onclick = async () => {
-      if (!await ask('Disattivare l\'add-on?', 'Collega la tua AI smetterà di funzionare finché non lo riattivi o passi a un piano che lo include. La connessione salvata resta.', 'Disattiva')) return;
-      const q = await D.sb.rpc('byok_addon_set', { p_active: false, p_period: 'month' });
-      if (q.error) return err(cleanErr(q.error));
-      toast('Add-on disattivato'); mount(el);
+    el.onchange = async e => {
+      const t = e.target;
+      if (t.matches('[data-k="modelsel"]')) {
+        const panel = t.closest('[data-keypanel]'); const mod = panel && panel.querySelector('[data-k="model"]');
+        if (mod && t.value) mod.value = t.value;
+        return;
+      }
+      if (t.matches('[data-bk="enabled"]')) {
+        const q = await D.sb.rpc('ai_set_enabled', { p_enabled: t.checked });
+        if (q.error) { t.checked = !t.checked; return err(cleanErr(q.error)); }
+        toast(t.checked ? 'Ora l\'app usa la tua AI' : 'Torno all\'AI dell\'app');
+      }
     };
   }
   window.BYOK = { mount };
