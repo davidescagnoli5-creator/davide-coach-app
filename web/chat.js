@@ -154,6 +154,11 @@ async function boot() {
   for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p && i === 1) { try { await sb.rpc('ensure_my_profile'); } catch (e) {} } if (!p) await new Promise(r => setTimeout(r, 600)); }
   if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
   if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
+  if (p.deleted_at) { // AW: account eliminato dal professionista: nessun accesso, messaggio chiaro
+    if (window.SWR) window.SWR.set('prof:' + who, p);
+    root.innerHTML = '<div class="c"><h2>Account eliminato</h2><p>Il tuo account è stato eliminato dal tuo professionista. I tuoi dati restano conservati in archivio per 30 giorni: se si tratta di un errore, contatta il tuo professionista e chiedi il ripristino entro quel termine.</p><button class="btn" id="chOut">Esci</button></div>';
+    $('chOut').onclick = () => sb.auth.signOut(); return;
+  }
   if (window.SWR) window.SWR.set('prof:' + who, p);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
@@ -256,7 +261,9 @@ function authView() {
 
 async function loadPeers() {
   if (prof.role === 'pro') {
-    const { data } = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at');
+    let _pr = await sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('created_at');
+    if (_pr.error) _pr = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at'); // pre-SQL archivio
+    const data = (_pr.data || []).filter(x => !x.deleted_at);
     peers = data || [];
     const { data: m } = await sb.from('messages').select('client_id,sender,body,kind,file_name,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500);
     peers.forEach(p => { const mm = (m || []).filter(x => x.client_id === p.id); p.last = mm[0]; p.unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; });
@@ -772,6 +779,7 @@ function listHtml() {
   return peers.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}"><span class="ch-av">${esc(ini(p.name))}</span><span style="min-width:0"><span class="nm">${esc(p.name || 'Senza nome')}</span><br><span class="lm">${p.last ? esc((p.last.sender === me.id ? 'Tu: ' : '') + (p.last.kind === 'audio' ? '🎤 Messaggio vocale' : p.last.kind === 'file' ? '📎 ' + (p.last.file_name || 'Allegato') : p.last.body)) : 'Nuovo cliente'}</span></span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</button>`).join('') || '<div class="ch-empty">Nessun cliente ancora.</div>';
 }
 
+window.chConfirm = chConfirm;
 function chConfirm(msg) { // conferma in-app: il confirm() nativo in alcune sessioni viene annullato in automatico
   return new Promise(res => {
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB"><h2>Confermi?</h2><p>${esc(msg)}</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:#c62828">Elimina</button></div></div>`; document.body.appendChild(o);

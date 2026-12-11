@@ -296,11 +296,11 @@ function toast(m){const t=dEl('toast');if(!t)return;t.textContent=m;t.hidden=fal
 // copia dei dati salute su Supabase (health_days) così il coach li vede nelle statistiche del cliente
 let hdT=null;window.HDSYNC=()=>{clearTimeout(hdT);hdT=setTimeout(async()=>{const D=window.DC;if(!D||!D.me||!D.sb||!D.prof||D.prof.role!=='client')return;
  const L=window.HDAYS().slice(-90).map(x=>{const o=Object.assign({},x);delete o._src;delete o.day;return{client_id:D.me.id,day:x.day,data:o,updated_at:new Date().toISOString()}});if(!L.length)return;
- let H={};try{H=JSON.parse(localStorage.getItem('hdSent')||'{}')}catch(e){}const k=x=>JSON.stringify(x.data);const todo=L.filter(x=>H[x.day]!==k(x).length+':'+k(x).slice(-40));if(!todo.length)return;
+ const hdKey='hdSent:'+((window.DC&&DC.me&&DC.me.id)||'anon');let H={};try{H=JSON.parse(localStorage.getItem(hdKey)||'{}')}catch(e){}const k=x=>JSON.stringify(x.data);const todo=L.filter(x=>H[x.day]!==k(x).length+':'+k(x).slice(-40));if(!todo.length)return;
  for(let i=0;i<todo.length;i+=30){const r=await D.sb.from('health_days').upsert(todo.slice(i,i+30),{onConflict:'client_id,day'});if(r.error){console.warn('health_days',r.error.message);return}}
- todo.forEach(x=>H[x.day]=k(x).length+':'+k(x).slice(-40));localStorage.setItem('hdSent',JSON.stringify(H))},1500)};
+ todo.forEach(x=>H[x.day]=k(x).length+':'+k(x).slice(-40));try{localStorage.setItem(hdKey,JSON.stringify(H))}catch(e){}},1500)};
 addEventListener('dc-auth',()=>window.HDSYNC());
-window.HDAYS=()=>{if(!sOk())return[];const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
+window.HDAYS=()=>{if(!sOk())return[];const _me=window.DC&&DC.me;if(!_me||(S._uid&&S._uid!==_me.id))return[];const W={};Object.keys(S.wd||{}).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d,{_src:(W[d.day]&&W[d.day]._src?W[d.day]._src+',':'')+k})}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});return Object.values(W).sort((a,b)=>a.day<b.day?-1:1)};
 let hSelDay=null;window.hPick=d=>{hSelDay=d;renderHealth()};
 function hSer(days,k){return days.filter(d=>d[k]!=null).map(d=>({day:d.day,v:+d[k]}))}
 function hSerK(days,ks){return days.filter(d=>ks.some(k=>d[k]!=null)).map(d=>({day:d.day,v:+ks.map(k=>d[k]).find(v=>v!=null)}))}

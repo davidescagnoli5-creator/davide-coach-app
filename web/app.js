@@ -35,6 +35,15 @@ const DEF=null;
    invisibili agli altri script (devices.js, morning.js...). Li espongo su window così i
    riferimenti "nudi" S/esc/$/save/ring/draw/route funzionano ovunque. */
 window.S=S;window.save=save;window.esc=esc;window.$=$;window.route=route;window.ring=ring;window.draw=draw;
+/* AW: isolamento dati per utente. S (localStorage 'appsalute') contiene dati salute/dispositivi:
+   deve appartenere SOLO all'utente corrente. Al cambio account sullo stesso browser i dati del
+   precedente utente vengono purgati prima di qualsiasi rendering, e senza login non si mostra nulla. */
+const AW_HEALTH_KEYS=['wd','csv','man','pr','prReal','hcOn','map','mapI','myPlan','myPlanAt','wantPlan','cliMeal'];
+function awPurgeHealth(){let ch=false;AW_HEALTH_KEYS.forEach(k=>{if(k in S){delete S[k];ch=true}});try{localStorage.removeItem('hdSent')}catch(e){}if(ch)save();return ch}
+function awBindUid(){const me=window.DC&&DC.me;if(!me){if(S._uid)awPurgeHealth();return}
+ if(S._uid!==me.id){awPurgeHealth();S._uid=me.id;save();if(window.DCACHE&&DCACHE.purgeForeign)try{DCACHE.purgeForeign(me.id)}catch(e){}if(window.HDAYS)try{draw()}catch(e){}}}
+window.__awBindUid=awBindUid;window.__awPurgeHealth=awPurgeHealth;
+addEventListener('dc-auth',awBindUid);
 
 $('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a>`;
 $('tabs').innerHTML=['oggi','profilo','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
