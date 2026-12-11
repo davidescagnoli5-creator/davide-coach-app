@@ -609,9 +609,12 @@ ${setPos === 'bottom' ? setHtml() : ''}
   const mxTargets = (i, domOk = true) => { const m = P.meals[i], v = domOk ? mxFields(i) : {}, t = mxTouched[i] || {}, out = {};
     // AS: l'obiettivo digitato vive sul pasto (m.mxT): sopravvive a rimozioni/aggiunte di
     // alimenti (draw azzera mxTouched) e ad Annulla/Ripeti (lo snapshot di P lo include).
-    const pt = m.mxT || {}; ['kcal', 'p', 'c', 'f'].forEach(q => { if (pt[q] != null) out[q] = pt[q]; });
-    ['kcal', 'p', 'c', 'f'].forEach(q => { if (t[q] && v[q] != null) out[q] = v[q]; });
-    if (!Object.keys(out).length) ['kcal', 'p', 'c', 'f'].forEach(q => { if (v[q] != null && Math.abs(v[q] - R(m[q])) > (q === 'kcal' ? 1 : 0)) out[q] = v[q]; });
+    // AT2: 0 o campo vuoto = nessun obiettivo (azzeramento esplicito dell'utente):
+    // mai un bersaglio 0, né da mxT né dai campi, altrimenti svuotare il campo
+    // ricreerebbe un obiettivo fantasma a 0 tramite il fallback qui sotto.
+    const pt = m.mxT || {}; ['kcal', 'p', 'c', 'f'].forEach(q => { if (pt[q]) out[q] = pt[q]; });
+    ['kcal', 'p', 'c', 'f'].forEach(q => { if (t[q] && v[q]) out[q] = v[q]; });
+    if (!Object.keys(out).length) ['kcal', 'p', 'c', 'f'].forEach(q => { if (v[q] && Math.abs(v[q] - R(m[q])) > (q === 'kcal' ? 1 : 0)) out[q] = v[q]; });
     return out; };
   const mxFmt = (a, T) => { const d = (k, u) => T && T[k] != null ? ` <span class="${Math.abs(a[k] - T[k]) > (k === 'kcal' ? Math.max(5, T[k] * .02) : Math.max(1, T[k] * .03)) ? 'off' : ''}">(${a[k] - T[k] > 0 ? '+' : ''}${R(a[k] - T[k])}${u} su ${R(T[k])})</span>` : '';
     return `<b>${R(a.kcal)} kcal</b>${d('kcal', '')} · P <b>${R(a.p)}</b>${d('p', ' g')} · C <b>${R(a.c)}</b>${d('c', ' g')} · G <b>${R(a.f)}</b>${d('f', ' g')}`; };
@@ -637,7 +640,11 @@ ${setPos === 'bottom' ? setHtml() : ''}
     F.forEach((x, j) => { if (isU(x)) x.q = r.qtys[j]; else x.g = r.qtys[j]; });
     F.forEach(x => (x.alts || []).forEach(y => eqAlt(x, y, effRef(x, y)))); // le varianti seguono la stessa equivalenza di sempre
     mealFromFoods(m); (m.opts || []).forEach(op => scaleOpt(op, m, ref())); // le opzioni si adeguano all'opzione A come già avviene
-    delete mxTouched[i]; delete m.mxT; draw();
+    // AT2: l'obiettivo resta attivo anche dopo l'applicazione (m.mxT non si consuma):
+    // la riga "Dopo l'adattamento" resta visibile con lo scarto ricalcolato e ogni
+    // modifica successiva (rimozioni incluse) la ricalcola verso lo stesso obiettivo.
+    // Si azzera solo svuotando il campo obiettivo (o scrivendo 0).
+    delete mxTouched[i]; draw();
     toast(r.exact ? `Pasto adattato: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}` : `Pasto adattato il più possibile: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)} (scostamenti residui dai valori richiesti)`); };
 
     // storico annulla/ripeti + salvataggio automatico (snapshot dell'intero piano: pasti, grammi, macro, varianti, settimane)
@@ -692,10 +699,14 @@ ${setPos === 'bottom' ? setHtml() : ''}
         (x.alts || []).forEach((y, k) => { eqAlt(x, y, effRef(x, y)); const n = bx.querySelector(`[data-ag="${i}:${j}:${k}"]`); if (n) n.value = isU(y) ? y.q : R(y.g); const yl = bx.querySelector(`[data-al="${i}:${j}:${k}"]`); if (yl && hasVal(y)) yl.textContent = fLine(y); const ym = bx.querySelector(`[data-am="${i}:${j}:${k}"]`); if (ym) ym.innerHTML = micLine(y); });
         if (o === m) (m.opts || []).forEach(op => scaleOpt(op, m, ref()));
         if (o !== m) { optTot(o); const ot = bx.querySelector(`[data-ot="${i}"]`); if (ot && allVal(o)) ot.textContent = `${R(o.kcal)} kcal · P ${R(o.p)} · C ${R(o.c)} · G ${R(o.f)} (opzione A: ${R(m.kcal)} kcal)`; return; }
-        ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); if (n) n.value = R(m[q]); }); const hk = bx.querySelector(`.plMh[data-i="${i}"] .k`); if (hk && !wkM) hk.innerHTML = `${R(m.kcal)} kcal<small>P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small>`; delete mxTouched[i]; mxPaint(i); return paintTot(); }
+        ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); if (n) n.value = R(m.mxT && m.mxT[q] ? m.mxT[q] : m[q]); }); /* AT2: il campo continua a mostrare l'obiettivo attivo, non il valore corrente */ const hk = bx.querySelector(`.plMh[data-i="${i}"] .k`); if (hk && !wkM) hk.innerHTML = `${R(m.kcal)} kcal<small>P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small>`; delete mxTouched[i]; mxPaint(i); return paintTot(); }
       if (t.dataset.f === 'note' && t.dataset.i != null) { cur(+t.dataset.i).note = t.value; return; }
       if (t.dataset.f && t.dataset.i != null) { const i2 = +t.dataset.i, m = P.meals[i2]; if (['n', 't', 'note'].includes(t.dataset.f)) m[t.dataset.f] = t.value;
-        else if (allVal(m)) { (mxTouched[i2] = mxTouched[i2] || {})[t.dataset.f] = true; (m.mxT = m.mxT || {})[t.dataset.f] = num(t.value); mxPaint(i2); } // con gli alimenti: anteprima in tempo reale, i grammi cambiano con "Adatta i grammi" o Invio
+        else if (allVal(m)) { const nv = num(t.value);
+          // AT2: campo svuotato o 0 = obiettivo azzerato esplicitamente per quel valore
+          if (!String(t.value).trim() || nv === 0) { if (m.mxT) { delete m.mxT[t.dataset.f]; if (!Object.keys(m.mxT).length) delete m.mxT; } if (mxTouched[i2]) delete mxTouched[i2][t.dataset.f]; }
+          else { (mxTouched[i2] = mxTouched[i2] || {})[t.dataset.f] = true; (m.mxT = m.mxT || {})[t.dataset.f] = nv; }
+          mxPaint(i2); } // con gli alimenti: anteprima in tempo reale, i grammi cambiano con "Adatta i grammi" o Invio
         else { m[t.dataset.f] = num(t.value); if (t.dataset.f !== 'kcal') m.kcal = m.p * 4 + m.c * 4 + m.f * 9; const k = bx.querySelector(`[data-mm="${i2}:kcal"]`); if (k && t.dataset.f !== 'kcal') k.value = m.kcal; paintTot(); mxPaint(i2); } return; }
       if (t.dataset.k === 'name' || t.dataset.k === 'note') { P[t.dataset.k] = t.value; return; }
       if (t.dataset.k) { P[t.dataset.k] = num(t.value); const kc = t.closest('.plG').querySelector('[disabled]'); if (kc) kc.value = P.p * 4 + P.c * 4 + P.f * 9; paintTot(); }
