@@ -1,4 +1,4 @@
-// App per telefono di Davide Coach: mostra l'app web e le passa i dati salute del telefono.
+// App per telefono di Meridian: mostra l'app web e le passa i dati salute del telefono.
 import { useRef, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'react-native';

@@ -420,7 +420,7 @@
       await prime(box, drawSub); const tr = trialTxt();
       const off = D.offers, cs = D.csubs;
       box.innerHTML = `<h1>Abbonamento</h1>
-        <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo piano Davide Coach</h2>
+        <div class="c" style="margin-bottom:16px"><h2 style="font-size:18px;margin-top:0">Il tuo piano Meridian</h2>
           ${D.sub ? `<p><b>${esc(tr.t)}</b></p><p class="note">Durante la prova hai tutte le funzioni. Piani e prezzi a pagamento sono in definizione: quando saranno pronti li attivi da qui, senza perdere dati.</p>`
           : `<p class="note">${D.subsOk ? 'Prova gratuita in attivazione.' : 'La sezione abbonamenti si attiva con il prossimo aggiornamento del database.'}</p>`}
           <div class="caP">${[['Prova', 'Gratis 30 giorni', 'Tutte le funzioni\nClienti illimitati'], ['Coach', 'Prezzo da definire', 'Tutte le funzioni\nAssistente AI\nNotifiche e app'], ['Studio', 'Prezzo da definire', 'Più professionisti\nGestione team']].map(p => `<div class="c"><b>${p[0]}</b><span class="pr">${p[1]}</span><span class="ft">${p[2]}</span>${p[0] === 'Prova' ? '<span class="tag">Attuale</span>' : '<button class="btn ghost" disabled>Pagamento in arrivo</button>'}</div>`).join('')}</div></div>

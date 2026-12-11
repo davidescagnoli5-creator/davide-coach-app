@@ -114,7 +114,7 @@ export async function pushEvents(list: Ev[]) {
   for (const e of list.slice(0, 300)) {
     try {
       const rr: any = e.weekly && e.weekly.length ? { frequency: Cal.Frequency.WEEKLY, daysOfTheWeek: e.weekly.map(d => ({ dayOfTheWeek: FREQ_DAYS[d] })) } : e.daily ? { frequency: Cal.Frequency.DAILY } : null;
-      ids.push(await Cal.createEventAsync(cid, { title: e.title, startDate: new Date(e.start), endDate: new Date(e.end), notes: (e.notes ? e.notes + '\n\n' : '') + 'Creato dall\'app Davide Coach', location: e.loc || '', allDay: !!e.allDay,
+      ids.push(await Cal.createEventAsync(cid, { title: e.title, startDate: new Date(e.start), endDate: new Date(e.end), notes: (e.notes ? e.notes + '\n\n' : '') + 'Creato dall\'app Meridian', location: e.loc || '', allDay: !!e.allDay,
         timeZone: 'Europe/Rome', alarms: e.alarm != null ? [{ relativeOffset: -e.alarm }] : [], recurrenceRule: rr }));
     } catch {}
   }

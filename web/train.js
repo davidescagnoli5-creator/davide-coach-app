@@ -802,7 +802,7 @@ function subscribe() {
 }
 function notify(m) {
   toast(m);
-  try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Davide Coach', { body: m }); } catch (e) {}
+  try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('Meridian', { body: m }); } catch (e) {}
 }
 })();
 

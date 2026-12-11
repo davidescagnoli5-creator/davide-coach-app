@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261211r46';
+const BUILD = '20261212r47';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
@@ -86,13 +86,13 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   (await self.clients.matchAll({ type: 'window' })).forEach(c => c.postMessage({ t: 'sw-updated', build: BUILD }));
 })()));
 self.addEventListener('push', e => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Davide Coach', body: e.data ? e.data.text() : '' }; }
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Meridian', body: e.data ? e.data.text() : '' }; }
   const n = Number(d.badge) || 0;
   e.waitUntil((async () => {
     try { if (n && self.navigator.setAppBadge) await self.navigator.setAppBadge(n); } catch (x) {}
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     open.forEach(c => c.postMessage({ t: 'push', d }));
-    await self.registration.showNotification(d.title || 'Davide Coach', {
+    await self.registration.showNotification(d.title || 'Meridian', {
       body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: '/icon-192.png', badge: '/badge-96.png',
       data: { url: d.url || '/' }, timestamp: Date.now()
     });

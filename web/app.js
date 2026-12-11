@@ -45,7 +45,7 @@ function awBindUid(){const me=window.DC&&DC.me;if(!me){if(S._uid)awPurgeHealth()
 window.__awBindUid=awBindUid;window.__awPurgeHealth=awPurgeHealth;
 addEventListener('dc-auth',awBindUid);
 
-$('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a>`;
+$('side').innerHTML='<div class="brand"><i></i>Meridian</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a>`;
 $('tabs').innerHTML=['oggi','profilo','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}<span class="tabL">${N[k]}</span></a>`).join(''); /* AY r44: etichetta in span dedicato: con ellipsis taglia solo la fine, mai l'inizio (prima il testo nudo centrato veniva tagliato da entrambi i lati: «1appa strategic») */
 
 const ALIAS={questionari:'anamnesi',questionario:'anamnesi',calendario:'agenda'}; // nomi naturali delle sezioni: la navigazione guidata e i link vecchi devono atterrare sulla sezione vera, non sul prototipo «Oggi»

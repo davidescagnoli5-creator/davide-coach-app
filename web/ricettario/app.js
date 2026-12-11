@@ -1,4 +1,4 @@
-// Ricettario di Davide Coach: logica completa.
+// Ricettario di Meridian: logica completa.
 // Grafica e database ricette dal ricettario creato da Davide con Gemini; la logica è stata riscritta
 // perché il file originale arrivava interrotto a metà.
 (function () {
@@ -355,7 +355,7 @@ function recipePrintHtml(r) {
   const sc = cur ? null : scaleFor(r);
   const ings = cur ? MD.view.ings : sc.ings, adds = cur ? MD.view.adds : sc.add, E = cur ? MD.view.est : sc.est;
   const li = i => `<li><span>${esc(i.name)}</span><b>${qtyLabel(i)}</b></li>`;
-  return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(r.title)} · Ricettario Davide Coach</title>
+  return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(r.title)} · Ricettario Meridian</title>
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#0f172a;margin:32px;line-height:1.45}
 h1{font-size:24px;margin:0 0 4px}.meta{color:#64748b;font-size:13px;margin:0 0 16px}
 .mac{display:flex;gap:8px;margin:0 0 18px}.mac div{border:1px solid #e2e8f0;border-radius:12px;padding:8px 14px;text-align:center;font-size:12px;color:#64748b}.mac b{display:block;font-size:18px;color:#0f172a}
@@ -371,7 +371,7 @@ ${adds.length ? `<div class="add"><h2 style="margin-top:0">Integrazione coerente
 <h2>Procedimento</h2><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
 ${r.swapNote ? `<div class="note"><b>Consiglio di sostituzione (Fit ⇄ Classica)</b><br>${esc(r.swapNote)}</div>` : ''}
 ${r.airfryerNote ? `<div class="note"><b>Opzione friggitrice ad aria</b><br>${esc(r.airfryerNote)}</div>` : ''}
-<p class="foot">Ricettario Davide Coach · valori stimati per porzione</p>
+<p class="foot">Ricettario Meridian · valori stimati per porzione</p>
 <script>window.onload=function(){window.focus();window.print();};<\/script>
 </body></html>`;
 }
