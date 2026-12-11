@@ -144,10 +144,12 @@ const ro=new ResizeObserver(draw);ro.observe(chart);
 $('addM').onclick=()=>{const a=parseFloat($('inW').value),b=parseFloat($('inF').value);if(a>30&&a<300&&b>2&&b<70){S.pr.push([a,b]);if(S.pr.length>16)S.pr.shift();save();draw()}};
 
 /* CHECK-IN */
+/* Check-in periodico configurabile: con sessione reale lo gestisce checkin.js (config coach + periodi);
+   il modulo statico qui sotto resta solo come demo senza account. */
 const Q=[['Energia durante la settimana',7],['Qualità del sonno',6],['Fame',4],['Stress',5],['Aderenza al piano alimentare',8]];
-$('ckq').innerHTML=Q.map((q,i)=>`<label style="display:block;margin-bottom:12px">${q[0]}: <b id="qv${i}">${q[1]}</b>/10<input type="range" min="1" max="10" value="${q[1]}" data-q="${i}"></label>`).join('');
+if($('ckq')){$('ckq').innerHTML=Q.map((q,i)=>`<label style="display:block;margin-bottom:12px">${q[0]}: <b id="qv${i}">${q[1]}</b>/10<input type="range" min="1" max="10" value="${q[1]}" data-q="${i}"></label>`).join('');
 $('ckq').addEventListener('input',e=>{const t=e.target;if(t.dataset.q)$('qv'+t.dataset.q).textContent=t.value});
-$('ckf').addEventListener('submit',e=>{e.preventDefault();$('ckMsg').textContent='Inviato. Risposta del coach entro 24 ore.';S.todo[3]=true;save();todo()});
+$('ckf').addEventListener('submit',e=>{e.preventDefault();$('ckMsg').textContent='Inviato. Risposta del coach entro 24 ore.';S.todo[3]=true;save();todo()});}
 
 /* MAPPA STRATEGICA: periodizzazione per fasi su 4 fronti, stessa struttura delle pagine cliente di Davide */
 const FR=[['all','Allenamento'],['ali','Alimentazione'],['int','Integrazione'],['vita','Stile di vita e approccio']];
