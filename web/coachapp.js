@@ -46,10 +46,10 @@
 
   /* ---------------- menu per ruolo ---------------- */
   const CLIENT = ['oggi', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'trova', 'idee'];
-  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'esecuzioni', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
-  const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Assistente AI', mappa: 'Mappe clienti' };
+  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
+  const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Genera piani con AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
-  const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'esecuzioni', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
+  const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
   const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin'];
   function setLabel(a, txt) {
     const t = [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
@@ -83,6 +83,7 @@
   addEventListener('dc-auth', () => { const { me } = dc(); if (!me) { wasOut = true; fresh = false; } else if (wasOut) { wasOut = false; fresh = true; } });
   function guard() {
     const k = location.hash.slice(1); const { me } = dc();
+    if (k === 'esecuzioni') { try { sessionStorage.setItem('trTab', 'done'); } catch (e) {} location.replace('#allenamento'); return; } // D5: alias storico → Allenamenti · Completati
     if (!me) return; // prima dell'accesso non si sposta nulla
     const justIn = fresh && dc().prof; if (justIn) fresh = false;
     if (isPro() && (!k || CLIENT_ONLY.includes(k) || (justIn && k === 'messaggi'))) location.replace('#dashboard');
