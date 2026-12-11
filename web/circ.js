@@ -144,7 +144,8 @@
       ${miss.map(m => `<tr><td><b style="opacity:.7">${esc(m[0])}</b><br><span class="note">${esc(m[1])}</span></td><td colspan="2"><span class="crTag w">manca</span></td></tr>`).join('')}</table>`;
   }
 
-  function chart(o, width, win) {
+  function chart(o, width, win, czKey) {
+    czKey = czKey || 'circ';
     const days = o.range, W = Math.max(320, Math.min(1400, width || 900)), Hh = 300, padL = 42, padR = 8, top = 34, bot = 24;
     const y0 = -240, y1 = 840; // 20:00 della sera prima -> 14:00
     const t0 = Date.now() - days * DAY; const from = iso(t0);
@@ -177,7 +178,7 @@
     const tr = (o.row && o.row.cfg && o.row.cfg.train) || null;
     if (tr) { let a = K().toMin(tr.from), b = K().toMin(tr.to); if (a != null && b != null && b <= y1) g += `<rect x="${padL}" y="${Y(a)}" width="${W - padL - padR}" height="${Math.max(2, Y(b) - Y(a))}" fill="#1f9d6b" opacity=".08"><title>Finestra di allenamento consigliata ${tr.from}-${tr.to}</title></rect>`; }
     const svg = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Notti, impegni e allenamenti degli ultimi ${days} giorni">${g}</svg>`;
-    const chartHtml = CZ ? (() => { CZ.reg('circ', { min: 0, max: days, minSpan: 7, render: w => { const h = chart(o, width, w); const m = h.match(/<svg[\s\S]*?<\/svg>/); return m ? m[0] : h; } }); return CZ.wrap('circ', svg); })() : svg;
+    const chartHtml = CZ ? (() => { CZ.reg(czKey, { min: 0, max: days, minSpan: 7, render: w => { const h = chart(o, width, w, czKey); const m = h.match(/<svg[\s\S]*?<\/svg>/); return m ? m[0] : h; } }); return CZ.wrap(czKey, svg); })() : svg;
     return chartHtml + `
       <div class="crLeg"><span><i style="background:var(--blu)"></i>Notte prima di un giorno di lavoro</span><span><i style="background:#8fd0ff"></i>Notte prima di un giorno libero</span><span><i style="background:#0b0d12;border-radius:50%;opacity:.75"></i>Metà del sonno</span><span><i style="background:#e8772e;height:3px"></i>Primo impegno in calendario</span><span><i style="background:#1f9d6b;clip-path:polygon(50% 0,100% 100%,0 100%)"></i>Allenamento completato</span><span>Striscia in alto: tipo stimato ogni settimana</span></div>`;
   }
@@ -522,5 +523,7 @@
     return { tipo: TL(t), scelto_dal_coach: !!x.type, ritmo: p ? K().PATTERNS[p] : 'da verificare', jet_lag_sociale: x.auto && x.auto.sjl != null ? K().sjlLevel(x.auto.sjl) : 'non noto', finestra_allenamento: x.cfg && x.cfg.train ? `${x.cfg.train.from}-${x.cfg.train.to}` : 'non impostata', indicazioni_date: (x.mods || []).map(m => m.t), nota: 'Profilo circadiano del cliente: usalo per orari di allenamento, pasti e integrazione serale; ogni modifica ai piani passa dal professionista.' };
   }
 
-  window.CIRC = { panel, load, aiSummary, mountClient, calUpload, questForm, checkForm, nightForm, state: () => ({ S, me0 }) };
+  // Profilo utente (profile.js): stesso grafico notti del pannello coach, chiave zoom separata
+  function chartUser(o, width) { return chart(o, width, null, 'pfcirc'); }
+  window.CIRC = { panel, load, aiSummary, mountClient, calUpload, questForm, checkForm, nightForm, chartUser, effType: eff, effPattern: effPat, state: () => ({ S, me0 }) };
 })();

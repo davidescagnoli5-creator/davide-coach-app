@@ -15,7 +15,10 @@
   document.head.appendChild(st);
 
   const tts = 'speechSynthesis' in window;
-  let speakOn = localStorage.getItem('cvSpeak') === '1';
+  let speakOn = false; // default OFF per tutti (Davide 2026-12-11): nessuna voce AI parte da sola all'apertura
+  const speakPref = () => { const p = window.DC && window.DC.prof && window.DC.prof.prefs; return !!(p && p.cvAutoRead === true); };
+  let userTurns = 0; // risposte lette da sole solo dopo una domanda dell'utente in questa sessione
+  const autoSpeakDecision = o => !!(o && !o.guide && !o.done && o.hasText && (o.wantSpeak || (o.speakOn && o.userTurns > 0)));
   let wantSpeak = false;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
@@ -29,7 +32,11 @@
   form.parentNode.insertAdjacentElement('afterend', bar);
   const status = (t, err) => { const e = $('cvSt'); e.textContent = t || ''; e.classList.toggle('err', !!err); };
   const paintSp = () => { const b = $('cvSp'); if (b) { b.classList.toggle('on', speakOn); b.textContent = speakOn ? '🔊 Risposte lette ad alta voce: sì' : '🔈 Leggi le risposte ad alta voce'; } };
-  if ($('cvSp')) $('cvSp').onclick = () => { speakOn = !speakOn; localStorage.setItem('cvSpeak', speakOn ? '1' : '0'); if (!speakOn) speechSynthesis.cancel(); paintSp(); };
+  const setSpeak = (v, remote) => { speakOn = !!v; try { localStorage.setItem('cvSpeak', speakOn ? '1' : '0'); } catch (e) {} if (!speakOn && tts) speechSynthesis.cancel(); paintSp();
+    const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { cvAutoRead: speakOn }); dc.prof.prefs = prefs; dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id).then(() => {}, () => {}); } };
+  if ($('cvSp')) $('cvSp').onclick = () => setSpeak(!speakOn, true);
+  addEventListener('dc-auth', () => setSpeak(speakPref(), false));
+  addEventListener('dc-cvautoread', e => setSpeak(!!(e.detail), false));
   paintSp();
   // Invio automatico dopo una pausa: scelta di ogni utente (localStorage + profiles.prefs.voice_auto). Predefinito: sì.
   let autoSend = localStorage.getItem('cvAuto') !== '0';
@@ -60,6 +67,7 @@
     msgs.querySelectorAll('.m.a').forEach(m => {
       const s = m.querySelector('span:not(.who)'); if (!s || !tts) return;
       const txt = s.textContent.trim(); if (!txt || /^Sto pensando/.test(txt)) return;
+      if (m.classList.contains('cg-guide')) m.dataset.cvDone = 1; // la guida non viene mai letta da sola: solo con il pulsante Ascolta
       if (!m.querySelector('.cv-say')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'cv-say'; b.textContent = '▶ Ascolta'; b.onclick = () => speak(s.textContent); m.appendChild(b); }
     });
   };
@@ -71,13 +79,14 @@
       const s = last.querySelector('span:not(.who)'); const txt = s ? s.textContent.trim() : '';
       if (!txt || /^Sto pensando/.test(txt) || last.dataset.cvDone) return;
       last.dataset.cvDone = 1;
-      if ((speakOn || wantSpeak) && tts) speak(txt);
+      if (tts && autoSpeakDecision({ guide: last.classList.contains('cg-guide'), done: false, hasText: !!txt, wantSpeak, speakOn, userTurns })) speak(txt);
       wantSpeak = false;
     }, 700);
   }).observe(msgs, { childList: true, subtree: true, characterData: true });
   msgs.querySelectorAll('.m.a').forEach(m => { m.dataset.cvDone = 1; }); decorate();
 
   /* ---- domanda a voce ---- */
+  form.addEventListener('submit', () => { userTurns++; });
   const send = text => { ta.value = text; wantSpeak = true; status(''); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); };
   const logged = () => !!(window.DC && window.DC.me && window.DC.sb);
   let rec = null, sr = null;
