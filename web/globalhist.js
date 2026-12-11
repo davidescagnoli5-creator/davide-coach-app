@@ -94,17 +94,20 @@
     u.setAttribute('aria-label', u.title); r.setAttribute('aria-label', r.title);
   }
 
-  /* ---- tastiera globale: nei campi di testo in editing resta l'annullamento nativo ---- */
-  const inField = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  /* ---- tastiera globale (capture): stessa regola degli editor piano (patch AN) ----
+     L'annullamento nativo resta solo per un campo testo con modifiche non confermate
+     (baseline PLANHIST); select, checkbox, pulsanti e campi senza testo pendente vanno
+     all'Annulla globale, anche dopo operazioni strutturali (assegnazioni, spostamenti). */
   document.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = String(e.key || '').toLowerCase();
     if (k !== 'z' && k !== 'y') return;
-    if (inField(e.target)) return; // editing attivo: annulla nativo del campo
-    if (document.querySelector('.plHist')) return; // editor piano aperto: agisce lo storico dell'editor
-    e.preventDefault();
+    if (window.PLANHIST && PLANHIST.hasPendingText && PLANHIST.hasPendingText(e.target)) return; // testo pendente: nativo
+    if (window.PLANHIST && PLANHIST.activeEditor && PLANHIST.activeEditor()) return; // editor piano attivo: agisce il suo storico
+    if (document.querySelector('.plHist')) return; // fallback: editor piano aperto
+    e.preventDefault(); e.stopPropagation();
     if (k === 'y' || (k === 'z' && e.shiftKey)) redo(); else undo();
-  });
+  }, true);
 
   /* ---- helper di registrazione per i punti di salvataggio esistenti ---- */
   // piano (meal_plans/supp_plans, una riga per cliente): prima = piano precedente o null

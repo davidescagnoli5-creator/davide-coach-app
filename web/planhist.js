@@ -108,16 +108,58 @@
     const rt = root.querySelector('[data-ph="retry"]'); if (rt) rt.hidden = !(saver && saver.state() === 'error');
   }
 
-  const inField = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-  function bindKeys(root, doUndo, doRedo) {
-    root.addEventListener('keydown', e => {
+  /* ---- tastiera: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y anche per le modifiche strutturali ----
+     Causa del limite precedente: l'handler viveva sul contenitore dell'editor e usciva
+     sempre quando il focus era in un campo (INPUT/SELECT inclusi). Dopo un'operazione
+     strutturale (elimina/sposta/aggiungi) il ridisegno sostituisce il DOM: il pulsante
+     cliccato sparisce, il focus cade sul body e il keydown non raggiunge più il
+     contenitore; con focus in un campo quantità/select l'handler usciva a prescindere.
+     Ora: un unico handler in capture su document, registro degli editor aperti, e regola
+     stretta sul testo pendente: l'annullamento nativo resta SOLO se il campo testo ha
+     modifiche non confermate dall'ultimo focus/commit (baseline). Select, checkbox,
+     pulsanti e campi testo senza modifiche pendenti vanno all'Annulla dell'app. */
+  const TEXT_TYPES = { '': 1, text: 1, number: 1, search: 1, email: 1, tel: 1, url: 1, password: 1 };
+  const isTextField = t => !!t && (t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && TEXT_TYPES[String(t.type || '').toLowerCase()]));
+  const textVal = t => t.isContentEditable ? (t.textContent || '') : String(t.value == null ? '' : t.value);
+  const baselines = new Map(); // campo -> valore all'ultimo focus/commit confermato
+  function pruneBaselines() { for (const el of baselines.keys()) if (el.isConnected === false) baselines.delete(el); }
+  function hasPendingText(t) {
+    if (!isTextField(t) || !baselines.has(t)) return false;
+    return textVal(t) !== baselines.get(t);
+  }
+  function resetBaselines() { baselines.clear(); }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('focusin', e => { if (isTextField(e.target)) { pruneBaselines(); baselines.set(e.target, textVal(e.target)); } }, true);
+    document.addEventListener('change', e => { if (isTextField(e.target)) baselines.set(e.target, textVal(e.target)); }, true);
+    document.addEventListener('focusout', e => { if (isTextField(e.target)) baselines.set(e.target, textVal(e.target)); }, true);
+  }
+
+  const editors = []; // editor piano aperti, in ordine di apertura: agisce l'ultimo attivo
+  const activeEditor = () => editors.some(ed => ed.root && ed.root.isConnected !== false);
+  let keysInstalled = false;
+  function installKeys() {
+    if (keysInstalled || typeof document === 'undefined') return; keysInstalled = true;
+    document.addEventListener('keydown', e => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = String(e.key || '').toLowerCase();
       if (k !== 'z' && k !== 'y') return;
-      if (inField(e.target)) return; // nei campi di testo resta l'annulla nativo del campo
-      e.preventDefault();
-      if (k === 'y' || (k === 'z' && e.shiftKey)) doRedo(); else doUndo();
-    });
+      if (hasPendingText(e.target)) return; // testo non confermato: annullamento nativo del campo
+      // editor bersaglio: quello che contiene il focus, altrimenti l'ultimo aperto
+      // (dopo un ridisegno strutturale il focus è sul body: l'editor resta quello attivo)
+      let ed = null;
+      for (let i = editors.length - 1; i >= 0; i--) { const c = editors[i]; if (c.root && c.root.isConnected !== false && c.root.contains && c.root.contains(e.target)) { ed = c; break; } }
+      if (!ed) for (let i = editors.length - 1; i >= 0; i--) { const c = editors[i]; if (c.root && c.root.isConnected !== false) { ed = c; break; } }
+      if (!ed) return;
+      e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      resetBaselines(); // il ripristino ricrea i campi: nessuna baseline vecchia deve sopravvivere
+      if (k === 'y' || (k === 'z' && e.shiftKey)) ed.doRedo(); else ed.doUndo();
+    }, true);
+  }
+  function bindKeys(root, doUndo, doRedo) {
+    installKeys();
+    const ed = { root, doUndo, doRedo };
+    editors.push(ed);
+    return ed;
   }
 
   /* conferma in-app per uscire con modifiche non salvate (il confirm() nativo in alcune
@@ -132,5 +174,5 @@
     });
   }
 
-  window.PLANHIST = { createHist, createSaver, proAutosave, resolveAuto, barHtml, paint, bindKeys, statusText, confirmClose, LIMIT };
+  window.PLANHIST = { createHist, createSaver, proAutosave, resolveAuto, barHtml, paint, bindKeys, statusText, confirmClose, LIMIT, isTextField, hasPendingText, resetBaselines, activeEditor, _editors: () => editors };
 })();
