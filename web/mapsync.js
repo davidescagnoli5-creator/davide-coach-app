@@ -70,13 +70,17 @@
   }
 
   /* ---------- mappa condivisa ---------- */
+  // solo gli errori di schema assente indicano lo step8 mancante; gli altri errori
+  // (rete, sessione, disegno) non devono mascherarsi da aggiornamento database mancante
+  const isMissingSchema = e => !!e && /does not exist|42P01|PGRST20[45]|schema cache|Could not find the table/i.test(String(e.message || '') + ' ' + String(e.code || ''));
+  function safeSet(m, keep) { applying = true; try { API().set(m, keep); } catch (e) { console.error('[mapsync] disegno mappa', e); } applying = false; }
   async function loadMap() {
     if (!who) return;
     const r = await dc().sb.from('maps').select('data,updated_at,updated_by').eq('client_id', who).maybeSingle();
-    if (r.error) { err = r.error.message; paintBar(); return; }
+    if (r.error) { err = isMissingSchema(r.error) ? 'schema' : 'rete'; paintBar(); return; }
     err = '';
-    if (r.data && r.data.data && r.data.data.phases) { lastAt = r.data.updated_at; applying = true; API().set(r.data.data, true); applying = false; }
-    else if (isPro()) { applying = true; API().set(null); applying = false; }
+    if (r.data && r.data.data && r.data.data.phases) { lastAt = r.data.updated_at; safeSet(r.data.data, true); }
+    else if (isPro()) { safeSet(null); }
     else if (API().get()) push(true);
   }
   function push(now) {
@@ -90,7 +94,7 @@
         m = Object.assign({}, cur.data.data, { fb: m.fb || {} });
       }
       const r = await dc().sb.from('maps').upsert({ client_id: who, pro_id: pid, data: m, updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }).select('updated_at').maybeSingle();
-      if (r.error) { err = r.error.message; paintBar(); } else if (r.data) lastAt = r.data.updated_at;
+      if (r.error) { err = isMissingSchema(r.error) ? 'schema' : 'rete'; paintBar(); } else if (r.data) lastAt = r.data.updated_at;
     }, now ? 10 : 1200);
   }
   addEventListener('dc-map', () => push());
@@ -104,7 +108,7 @@
     const was = who;
     if (!was && id) { try { localStorage.setItem(OWN, JSON.stringify(API().get() || null)); } catch (e) {} }
     who = id || null; localStorage.setItem(WHO, who || '');
-    if (!who) { applying = true; let m = null; try { m = JSON.parse(localStorage.getItem(OWN) || 'null'); } catch (e) {} API().set(m); applying = false; }
+    if (!who) { let m = null; try { m = JSON.parse(localStorage.getItem(OWN) || 'null'); } catch (e) {} safeSet(m); }
     else await loadMap();
     sub(); paintBar(); markSeen();
   }
@@ -113,7 +117,7 @@
   async function loadNotes() {
     const sb = dc().sb; const q = sb.from('map_notes').select('*').order('created_at', { ascending: true }).limit(1000);
     const r = await (isPro() ? q.eq('pro_id', me.id) : q.eq('client_id', me.id));
-    if (r.error) { err = r.error.message; notes = []; } else notes = r.data || [];
+    if (r.error) { err = isMissingSchema(r.error) ? 'schema' : 'rete'; notes = []; } else notes = r.data || [];
     navBadge();
   }
   const noteList = (ph, fr) => notes.filter(n => n.client_id === who && (ph == null || n.phase === ph) && (fr == null || (n.front || 'gen') === fr));
@@ -186,7 +190,7 @@
 
   // finestra: tutte le note della fase scelta (da Timeline, Percorso 3D e Plancia)
   function panel() {
-    const M = API().get(); if (!M) { toast('Prima genera la mappa'); return; }
+    const M = API().get(); if (!M) { toast(isPro() ? 'Prima genera la mappa dal pannello qui sopra.' : 'La tua mappa è in preparazione: il tuo professionista la sta preparando.'); return; }
     let ph = API().sel() ?? 0;
     const o = document.createElement('div'); o.className = 'msO';
     const draw = () => {
@@ -293,7 +297,7 @@
       ${!isPro() && who ? `<button type="button" class="msB" id="msLv">⭐ Livello ${lv.l} · ${stats(pts).total} punti</button>` : ''}
       ${isPro() && who ? '<button type="button" class="msB" id="msLv">⭐ Punti e badge</button>' : ''}
       ${!isPro() && !prof.pro_id ? '<span class="note">Collegati al tuo coach per condividere la mappa.</span>' : ''}
-      ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">Mappa condivisa non attiva: manca l'aggiornamento del database (supabase-step8.sql). ${esc(err)}</span>` : ''}`;
+      ${err === 'schema' ? '<span class="note" style="color:var(--tx-err,#c62828)">Mappa condivisa non attiva: manca l\'aggiornamento del database (supabase/step8-mappa-condivisa.sql). La mappa resta visibile in locale; commenti e sincronizzazione si attivano dopo l\'aggiornamento.</span>' : err ? '<span class="note">Sincronizzazione mappa momentaneamente non riuscita (rete o sessione): la mappa resta visibile, riprova tra poco.</span>' : ''}`;
     const s = $('msWho'); if (s) s.onchange = () => pick(s.value);
     const n = $('msNotes'); if (n) n.onclick = panel;
     const l = $('msLv'); if (l) l.onclick = levelPanel;
@@ -306,7 +310,7 @@
     chan = sb.channel('map-' + me.id + '-' + (who || 'x'));
     if (who) chan.on('postgres_changes', { event: '*', schema: 'public', table: 'maps', filter: `client_id=eq.${who}` }, ({ new: n }) => {
       if (!n || !n.data || n.updated_by === me.id || n.updated_at === lastAt) return; lastAt = n.updated_at;
-      applying = true; API().set(n.data, true); applying = false; notify(isPro() ? 'Mappa aggiornata dal cliente' : 'Il coach ha aggiornato la tua mappa');
+      safeSet(n.data, true); notify(isPro() ? 'Mappa aggiornata dal cliente' : 'Il coach ha aggiornato la tua mappa');
     });
     chan.on('postgres_changes', { event: '*', schema: 'public', table: 'map_notes', filter: isPro() ? `pro_id=eq.${me.id}` : `client_id=eq.${me.id}` }, ({ eventType, new: n, old: o }) => {
       if (eventType === 'DELETE') { notes = notes.filter(x => x.id !== (o && o.id)); }
