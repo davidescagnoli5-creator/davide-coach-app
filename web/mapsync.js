@@ -70,13 +70,14 @@
   }
 
   /* ---------- mappa condivisa ---------- */
+  function safeSet(m, keep) { applying = true; try { API().set(m, keep); } catch (e) { console.error('[mapsync] disegno mappa', e); } applying = false; }
   async function loadMap() {
     if (!who || !API()) return; // AX r43: MAPAPI non ancora pronta: niente errore in barra, ci ripensa il prossimo dc-auth/dc-mapdraw
     const r = await dc().sb.from('maps').select('data,updated_at,updated_by').eq('client_id', who).maybeSingle();
     if (r.error) { err = r.error.message; paintBar(); return; }
     err = '';
-    if (r.data && r.data.data && r.data.data.phases) { lastAt = r.data.updated_at; applying = true; API().set(r.data.data, true); applying = false; }
-    else if (isPro()) { applying = true; API().set(null); applying = false; }
+    if (r.data && r.data.data && r.data.data.phases) { lastAt = r.data.updated_at; safeSet(r.data.data, true); }
+    else if (isPro()) { safeSet(null); }
     else if (API().get()) push(true);
   }
   function push(now) {
@@ -186,7 +187,7 @@
 
   // finestra: tutte le note della fase scelta (da Timeline, Percorso 3D e Plancia)
   function panel() {
-    const M = API().get(); if (!M) { toast('Prima genera la mappa'); return; }
+    const M = API().get(); if (!M) { toast(isPro() ? 'Prima genera la mappa dal pannello qui sopra.' : 'La tua mappa è in preparazione: il tuo professionista la sta preparando.'); return; }
     let ph = API().sel() ?? 0;
     const o = document.createElement('div'); o.className = 'msO';
     const draw = () => {
@@ -293,7 +294,7 @@
       ${!isPro() && who ? `<button type="button" class="msB" id="msLv">⭐ Livello ${lv.l} · ${stats(pts).total} punti</button>` : ''}
       ${isPro() && who ? '<button type="button" class="msB" id="msLv">⭐ Punti e badge</button>' : ''}
       ${!isPro() && !prof.pro_id ? '<span class="note">Collegati al tuo coach per condividere la mappa.</span>' : ''}
-      ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">${/does not exist|schema cache|could not find the (table|function)|42p01|pgrst205|relation .* does not exist/i.test(err) ? 'Mappa condivisa non attiva: manca l\'aggiornamento del database (supabase-step8.sql). ' : 'Mappa condivisa: errore temporaneo, riprova tra poco. '}${esc(err)}</span>` : ''}`;
+      ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">${/does not exist|schema cache|could not find the (table|function)|42p01|pgrst205|relation .* does not exist/i.test(err) ? 'Mappa condivisa non attiva: manca l\'aggiornamento del database (supabase/step8-mappa-condivisa.sql). La mappa resta visibile in locale; commenti e sincronizzazione si attivano dopo l\'aggiornamento.' : 'Sincronizzazione mappa momentaneamente non riuscita (rete o sessione): la mappa resta visibile, riprova tra poco.'}</span>` : ''}`;
     const s = $('msWho'); if (s) s.onchange = () => pick(s.value);
     const n = $('msNotes'); if (n) n.onclick = panel;
     const l = $('msLv'); if (l) l.onclick = levelPanel;
@@ -306,7 +307,7 @@
     chan = sb.channel('map-' + me.id + '-' + (who || 'x'));
     if (who) chan.on('postgres_changes', { event: '*', schema: 'public', table: 'maps', filter: `client_id=eq.${who}` }, ({ new: n }) => {
       if (!n || !n.data || n.updated_by === me.id || n.updated_at === lastAt) return; lastAt = n.updated_at;
-      applying = true; API().set(n.data, true); applying = false; notify(isPro() ? 'Mappa aggiornata dal cliente' : 'Il coach ha aggiornato la tua mappa');
+      safeSet(n.data, true); notify(isPro() ? 'Mappa aggiornata dal cliente' : 'Il coach ha aggiornato la tua mappa');
     });
     chan.on('postgres_changes', { event: '*', schema: 'public', table: 'map_notes', filter: isPro() ? `pro_id=eq.${me.id}` : `client_id=eq.${me.id}` }, ({ eventType, new: n, old: o }) => {
       if (eventType === 'DELETE') { notes = notes.filter(x => x.id !== (o && o.id)); }
