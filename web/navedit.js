@@ -57,7 +57,7 @@
   };
   const DEF_VIS = { bell: false };
   const groups = () => (window.COACHPRO && COACHPRO.groups) || [];
-  const navMode = () => (window.COACHPRO && COACHPRO.navModes) ? COACHPRO.navModes().cur : 'gruppi';
+  const navMode = () => (window.COACHPRO && COACHPRO.navModes) ? COACHPRO.navModes().cur : 'tutto'; // default senza scelta: Tutto visibile
   const grouped = w => isPro() && groups().length && (w === 'side' || navMode() !== 'tutto');
   const roleKeys = () => { const s = $('side'); return s ? [...s.querySelectorAll('a[data-k]')].filter(a => !a.hidden).map(a => a.dataset.k) : []; };
   const gOf = k => groups().find(g => g[1].includes(k));
