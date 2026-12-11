@@ -105,6 +105,11 @@
 .plQIt{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:8px 10px;margin-top:6px;cursor:pointer;font:inherit}
 .plQIt .g{flex:1;min-width:0}.plQIt small{display:block;color:var(--mut)}
 .plQIt img,.plQIt .dyTh{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none}
+.plQIt.plQHi{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 9%,var(--bg));outline:2px solid color-mix(in srgb,var(--blu) 35%,transparent)}
+.plQIt .plStar{border:0;background:none;font-size:20px;cursor:pointer;color:var(--mut);padding:4px;flex:none}.plQIt .plStar.on{color:#f0a020}
+.plF .plStar{border:0;background:none;font-size:18px;cursor:pointer;color:var(--mut);padding:2px}.plF .plStar.on{color:#f0a020}
+.plPreB{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;color:inherit;min-height:30px}.plPreB.on{border-color:#f0a020;background:#fff8e6;color:#8a5a00}
+.plQHint{font-size:12px;color:var(--mut);margin-top:4px}
 @keyframes plFlashK{0%,60%{background:#fff3c4;outline:2px solid #f0b429}100%{background:transparent;outline:2px solid transparent}}
 .plFlash{animation:plFlashK 2.6s ease;border-radius:10px}
 .plGrp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 2px 52px;font-size:13px;color:var(--mut)}
@@ -136,7 +141,7 @@
   const whyTxt = i => String(i.why || '').replace(/(Link:\s*)?https?:\/\/[^\s"<>]+/g, '').trim();
   function overlay(html, cls, guard) { // guard: chiede conferma prima di chiudere toccando fuori (editor con modifiche)
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
-    o.addEventListener('click', e => { if (e.target.closest('[data-plx]') || (e.target === o && (!guard || confirm('Chiudere senza salvare?')))) o.remove(); }); return o;
+    o.addEventListener('click', e => { const g = typeof guard === 'function' ? guard() : guard; if (e.target.closest('[data-plx]') || (e.target === o && (!g || confirm('Chiudere senza salvare?')))) o.remove(); }); return o;
   }
   function plConfirm(title, body, okLabel) { // conferma in-app (il confirm() nativo in alcune sessioni viene annullato in automatico)
     return new Promise(res => {
@@ -423,14 +428,18 @@
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
     const recalc = keep => { if (!window.PROG) return; const pr = P.prog ? PROG.byId(P.prog) : null; if (P.prog && !pr) return; if (P.days) syncDay(); const base = P.days ? { p: +P.days[0].p || 0, c: +P.days[0].c || 0, f: +P.days[0].f || 0 } : P; const fr = PROG.applyMeal(base, pr ? pr.rule || {} : {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
     recalc(true); // le settimane si ricalcolano sempre dalla progressione (quelle ritoccate a mano restano)
-    const o = overlay('', 'plEd', true), bx = o.querySelector('.plB');
+    let hist = null, saver = null;
+    const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(P.autosave) : false;
+    const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
+    const o = overlay('', 'plEd', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved'))), bx = o.querySelector('.plB');
     const onAltRef = e => { if (!o.isConnected) { removeEventListener('dc-altref', onAltRef); return; } PROREF = e.detail || PROREF; reAll(); draw(); };
     addEventListener('dc-altref', onAltRef);
     const sumMeals = () => P.meals.reduce((a, m) => ({ kcal: a.kcal + (+m.kcal || 0), p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
     const totBar = () => { P.kcal = P.p * 4 + P.c * 4 + P.f * 9; const S = sumMeals(), T = { kcal: P.kcal, p: P.p, c: P.c, f: P.f };
       return `<div class="plBar">${[['kcal', 'Kcal'], ['p', 'Proteine'], ['c', 'Carboidrati'], ['f', 'Grassi']].map(([k, l]) => { const pc = T[k] ? S[k] / T[k] * 100 : 0, ov = pc > 105;
         return `<div><small>${l}</small><b>${R(S[k])}<small>${T[k] ? ' / ' + R(T[k]) : ''}${k === 'kcal' ? '' : ' g'}</small></b><i><em class="${ov ? 'ov' : ''}" style="width:${Math.min(100, pc)}%"></em></i></div>`; }).join('')}</div>`; };
-    const foodsHtml = (m, i) => foodsOf(m).map((x, j) => `<div class="plF" data-frow="${i}:${j}">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small data-fl="${i}:${j}">${fLine(x)}</small><small class="plMi" data-fm="${i}:${j}">${micLine(x)}</small>${x.ing ? `<small class="plMi">Ingredienti per porzione: ${esc(x.ing)}</small>` : ''}</div><input data-fg="${i}:${j}" value="${isU(x) ? x.q : R(x.g)}" inputmode="decimal" aria-label="Quantità"> ${unit(x)}<button type="button" data-a="fsw" data-i="${i}" data-j="${j}" title="Sostituisci" aria-label="Sostituisci">⇄</button><button type="button" data-a="fdel" data-i="${i}" data-j="${j}" aria-label="Togli">×</button></div>
+    const foodsHtml = (m, i) => foodsOf(m).map((x, j) => `<div class="plF" data-frow="${i}:${j}">${img(x.img, foodIco(x))}<div class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small data-fl="${i}:${j}">${fLine(x)}</small><small class="plMi" data-fm="${i}:${j}">${micLine(x)}</small>${x.ing ? `<small class="plMi">Ingredienti per porzione: ${esc(x.ing)}</small>` : ''}</div><input data-fg="${i}:${j}" value="${isU(x) ? x.q : R(x.g)}" inputmode="decimal" aria-label="Quantità"> ${unit(x)}<button type="button" data-a="fsw" data-i="${i}" data-j="${j}" title="Sostituisci" aria-label="Sostituisci">⇄</button><button type="button" class="plStar${window.FOODPRE && FOODPRE.isFav(x) ? ' on' : ''}" data-a="ffav" data-i="${i}" data-j="${j}" title="Preferito: compare per primo nella ricerca" aria-label="Segna come preferito">${window.FOODPRE && FOODPRE.isFav(x) ? '★' : '☆'}</button><button type="button" data-a="fdel" data-i="${i}" data-j="${j}" aria-label="Togli">×</button></div>
+      <div style="padding:0 0 4px 54px"><button type="button" class="plPreB${window.FOODPRE && FOODPRE.getFoodPreset(x) ? ' on' : ''}" data-a="fpre" data-i="${i}" data-j="${j}" title="Varianti preimpostate: si associano da sole quando inserisci questo alimento">${window.FOODPRE && FOODPRE.getFoodPreset(x) ? '★ Preset varianti attivo' : 'Preset varianti'}</button></div>
       ${(x.alts || []).length ? `<div class="plGrp"><span>Varianti di <b>${esc(x.name)}</b> equivalenti per</span><select data-grp="${i}:${j}" aria-label="Criterio di equivalenza per le varianti di ${esc(x.name)}"><option value="">Eredita: ${refLbl(P.altRef || PROREF)} (${P.altRef ? 'dal piano' : 'dalle impostazioni'})</option>${REFS.map(r => `<option value="${r[0]}" ${x.altRef === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select>${x.altRef ? '<small>scelta su questo alimento</small>' : ''}</div>` : ''}
       ${(x.alts || []).map((y, k) => `<div class="plA" data-arow="${i}:${j}:${k}">${img(y.img, foodIco(y))}<span class="g">oppure <b>${esc(y.name)}</b>${y.brand ? ' · ' + esc(y.brand) : ''}<small data-al="${i}:${j}:${k}" style="display:block;color:var(--mut)">${hasVal(y) ? fLine(y) : ''}</small><small class="plMi" data-am="${i}:${j}:${k}">${micLine(y)}</small><label class="plVr">equivalente per <select data-vr="${i}:${j}:${k}"><option value="">Eredita: ${refLbl(effRef(x, null))} (${x.altRef ? 'dall\'alimento' : P.altRef ? 'dal piano' : 'dalle impostazioni'})</option>${REFS.map(r => `<option value="${r[0]}" ${y.ref === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select>${y.ref ? '<small>scelta su questa variante</small>' : ''}</label></span><input data-ag="${i}:${j}:${k}" value="${isU(y) ? y.q : R(y.g)}" inputmode="decimal" aria-label="Quantità della variante"> ${unit(y)}<button type="button" data-a="adel" data-i="${i}" data-j="${j}" data-k="${k}" aria-label="Togli variante">×</button></div>`).join('')}<button type="button" class="plAb" data-a="ralt" data-i="${i}" data-j="${j}" style="float:right">+ Variante da ricetta</button><button type="button" class="plAb" data-a="falt" data-i="${i}" data-j="${j}">+ Variante${(x.alts || []).length ? '' : ' (alimento alternativo equivalente per kcal, proteine, carboidrati, grassi o micronutrienti)'}</button>`).join('');
     const wkHtmlE = () => !window.PROG ? '' : `<details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Programma a settimane${P.nweeks > 1 ? ': ' + P.nweeks + ' settimane' : ''}</summary>
@@ -494,7 +503,7 @@
     let setPos = (dc().prof && dc().prof.prefs && dc().prof.prefs.plSetPos) || localStorage.getItem('plSetPos') || 'top';
     const saveSetPos = () => { localStorage.setItem('plSetPos', setPos); const d = dc(); if (d.sb && d.me && d.prof) { const prefs = Object.assign({}, d.prof.prefs || {}, { plSetPos: setPos }); d.prof.prefs = prefs; d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(() => {}, () => {}); } };
     // ricerca nell'editor: prima gli alimenti presenti nel piano (vai alla riga), poi il database per aggiungerne di nuovi
-    let qMeal = 0, qText = '', qSeq = 0, qTm = null;
+    let qMeal = 0, qText = '', qSeq = 0, qTm = null, qDb = [], qHi = 0, qPlanHits = [];
     const normS = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const matchQ = (q, text) => { const Q = normS(q).split(/\s+/).filter(Boolean); if (!Q.length) return false; const T = normS(text), W = T.split(/[^a-z0-9]+/).filter(Boolean);
       return Q.every(w => { const sw = w.length > 3 ? w.replace(/[aeiou]$/, '') : w; return T.includes(w) || W.some(x => x.startsWith(w) || (sw.length >= 3 && x.startsWith(sw)) || (x.length >= 3 && w.startsWith(x))); }); };
@@ -509,23 +518,30 @@
     const gotoHit = h => { if (P.days && h.day !== dIx) { syncDay(); loadDay(h.day); } act[h.i] = h.opt || 0; openM.add(h.i); draw();
       const row = bx.querySelector(h.alt >= 0 ? `[data-arow="${h.i}:${h.j}:${h.alt}"]` : `[data-frow="${h.i}:${h.j}"]`);
       if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('plFlash'); setTimeout(() => row.classList.remove('plFlash'), 2600); const inp = row.querySelector('input'); if (inp) setTimeout(() => inp.focus(), 350); } };
-    const runQ = async () => { const el = bx.querySelector('#plQR'); if (!el) return; const q = qText.trim(); if (!q) { el.innerHTML = ''; return; }
-      const hits = planHits(q);
+    const qPaintHi = () => { bx.querySelectorAll('[data-dq]').forEach(b => b.classList.toggle('plQHi', +b.dataset.dq === qHi)); const el = bx.querySelector(`[data-dq="${qHi}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); };
+    const qInsertHi = () => { const x = qDb[qHi] || qDb[0]; if (!x) { if (qPlanHits[0]) gotoHit(qPlanHits[0]); return; }
+      if (hist) hist.label('Inserisci alimento dalla ricerca');
+      qText = ''; qDb = []; qHi = 0;
+      insertFood(qMeal, Object.assign({}, x, { g: x.serving || 100 })); };
+    const runQ = async () => { const el = bx.querySelector('#plQR'); if (!el) return; const q = qText.trim(); if (!q) { el.innerHTML = ''; qDb = []; return; }
+      const hits = planHits(q); qPlanHits = hits;
       el.innerHTML = `<div class="plQSec">Nel piano · ${hits.length} ${hits.length === 1 ? 'corrispondenza' : 'corrispondenze'}</div>`
         + (hits.map((h, k) => `<button type="button" class="plQIt" data-pq="${k}">${img(h.x.img, foodIco(h.x))}<span class="g"><b>${esc(h.x.name)}</b>${h.x.brand ? ' · ' + esc(h.x.brand) : ''}<small>${h.dayN ? esc(h.dayN) + ' · ' : ''}${esc(h.meal)}${h.opt ? ' · Opzione ' + LET(h.opt) : ''}${h.alt >= 0 ? ' · variante di ' + esc(h.base) : ''} · ${qty(h.x)}</small></span><span class="chip">Vai alla riga</span></button>`).join('') || '<p class="note">Nessun alimento del piano corrisponde.</p>')
-        + `<div class="plQSec">Aggiungi dal database a «${esc((P.meals[qMeal] || {}).n || 'pasto')}»</div><div id="plQDb"><p class="note">Cerco…</p></div>`;
+        + `<div class="plQSec">Aggiungi dal database a «${esc((P.meals[qMeal] || {}).n || 'pasto')}»</div><div class="plQHint">Invio inserisce il primo risultato · frecce per scegliere · ★ preferiti per primi</div><div id="plQDb"><p class="note">Cerco…</p></div>`;
       el.querySelectorAll('[data-pq]').forEach(b => b.onclick = () => gotoHit(hits[+b.dataset.pq]));
       const renderDb = (L, more) => { const db = bx.querySelector('#plQDb'); if (!db) return;
-        db.innerHTML = (L.map((x, k) => `<button type="button" class="plQIt" data-dq="${k}">${window.FOODS && FOODS.pic ? FOODS.pic(x) : img(x.img, foodIco(x))}<span class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${R(x.kcal)} kcal per 100 g${x.tag ? ' · ' + esc(x.tag) : ''}</small></span><span class="chip">+ Aggiungi</span></button>`).join('') || (more ? '' : '<p class="note">Niente trovato nel database.</p>')) + (more ? '<p class="note">Cerco anche tra i prodotti confezionati…</p>' : '');
-        db.querySelectorAll('[data-dq]').forEach(b => b.onclick = () => insertFood(qMeal, Object.assign({}, L[+b.dataset.dq], { g: L[+b.dataset.dq].serving || 100 })));
+        qDb = window.FOODPRE ? (() => { const r = FOODPRE.rank(L, q, FOODPRE.store()), seen = new Set(r); return r.concat(L.filter(x => !seen.has(x))).slice(0, 10); })() : L.slice(0, 10); if (qHi >= qDb.length) qHi = 0;
+        db.innerHTML = (qDb.map((x, k) => `<div class="plQIt${k === qHi ? ' plQHi' : ''}" data-dq="${k}" role="button" tabindex="-1">${window.FOODS && FOODS.pic ? FOODS.pic(x) : img(x.img, foodIco(x))}<span class="g"><b>${esc(x.name)}</b>${x.brand ? ' · ' + esc(x.brand) : ''}<small>${R(x.kcal)} kcal per 100 g${x.tag ? ' · ' + esc(x.tag) : ''}${window.FOODPRE && FOODPRE.getFoodPreset(x) ? ' · con varianti preset' : ''}</small></span><button type="button" class="plStar${window.FOODPRE && FOODPRE.isFav(x) ? ' on' : ''}" data-favq="${k}" title="Preferito: compare per primo nella ricerca" aria-label="Segna come preferito">${window.FOODPRE && FOODPRE.isFav(x) ? '★' : '☆'}</button><span class="chip">+ Aggiungi</span></div>`).join('') || (more ? '' : '<p class="note">Niente trovato nel database.</p>')) + (more ? '<p class="note">Cerco anche tra i prodotti confezionati…</p>' : '');
+        db.querySelectorAll('[data-dq]').forEach(b => b.onclick = e => { if (e.target.closest('[data-favq]')) return; qHi = +b.dataset.dq; qInsertHi(); });
+        db.querySelectorAll('[data-favq]').forEach(b => b.onclick = e => { e.stopPropagation(); if (!window.FOODPRE) return; const x = qDb[+b.dataset.favq]; const on = FOODPRE.toggleFav(x); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; toast(on ? x.name + ' tra i preferiti: comparirà per primo' : x.name + ' tolto dai preferiti'); renderDb(L, more); });
         if (window.FOODS && FOODS.live) FOODS.live(db); };
       const my = ++qSeq; let L = [];
       try { L = window.FOODS && FOODS.search ? await FOODS.search(q) : (await FOODS.list(true)).filter(x => matchQ(q, x.name + ' ' + (x.brand || ''))); } catch (e) { L = []; }
       if (my !== qSeq || !bx.querySelector('#plQDb')) return;
-      L = (L || []).filter(x => x.kcal != null).slice(0, 10); renderDb(L, q.length >= 3);
+      L = (L || []).filter(x => x.kcal != null).slice(0, 30); renderDb(L, q.length >= 3);
       if (q.length >= 3) { try { const r = await fetch('/api/food?q=' + encodeURIComponent(q)).then(r => r.json()); if (my !== qSeq || !bx.querySelector('#plQDb')) return;
         const seen = new Set(L.map(x => (x.name + '|' + (x.brand || '')).toLowerCase()));
-        L = L.concat((r.items || []).filter(x => x.kcal != null && !seen.has((x.name + '|' + (x.brand || '')).toLowerCase()))).slice(0, 10); renderDb(L, false); } catch (e) { if (my === qSeq) renderDb(L, false); } } };
+        L = L.concat((r.items || []).filter(x => x.kcal != null && !seen.has((x.name + '|' + (x.brand || '')).toLowerCase()))).slice(0, 30); renderDb(L, false); } catch (e) { if (my === qSeq) renderDb(L, false); } } };
     const fD = (d, k) => { if (!d) return ''; const x = new Date(new Date(d + 'T12:00').getTime() + k * 7 * 864e5); return x.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); };
     const wkMeal = i => wkM ? wkM[i] : null;
     const wkForDay = wk => { if (!P.days || !dIx || !wk) return wk; const b0 = (P.weeks && P.weeks[0]) || P.days[0]; const o = { ...wk, p: Math.max(0, (+P.p || 0) + (wk.p - (+b0.p || 0))), c: Math.max(0, (+P.c || 0) + (wk.c - (+b0.c || 0))), f: Math.max(0, (+P.f || 0) + (wk.f - (+b0.f || 0))) }; o.kcal = o.p * 4 + o.c * 4 + o.f * 9; return o; }; // la progressione è calcolata sulla prima giornata: sulle altre si applica la stessa variazione
@@ -566,14 +582,15 @@
           <div class="plMx" data-mx="${i}">${mxHtml(m, i)}</div>
           ${(m.opts || []).length ? `<div class="plOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-a="opt" data-i="${i}" data-k="${k}" class="${(act[i] || 0) === k ? 'on' : ''}">Opzione ${LET(k)}${k && o.n ? ' · ' + esc(o.n) : ''}</button>`).join('')}<button type="button" data-a="oadd" data-i="${i}">+ Opzione</button></div>${act[i] ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><input data-on="${i}" value="${esc(cur(i).n || '')}" placeholder="Nome dell'opzione, es. Colazione salata" style="max-width:260px;min-height:34px"><small class="note" data-ot="${i}">${allVal(cur(i)) ? `${R(cur(i).kcal)} kcal · P ${R(cur(i).p)} · C ${R(cur(i).c)} · G ${R(cur(i).f)} (opzione A: ${R(m.kcal)} kcal)` : ''}</small><button type="button" class="chip" data-a="ofit" data-i="${i}">Adegua all'opzione A</button><button type="button" class="chip" data-a="odel" data-i="${i}">Togli opzione</button></div>` : ''}` : ''}
           <div style="margin-top:6px">${foodsHtml(cur(i), i)}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button><button type="button" class="chip" data-a="radd" data-i="${i}" title="Inserisce tutti gli alimenti di una ricetta o di un pasto già costruito">+ Ricetta o pasto salvato</button>${F.length ? `<button type="button" class="chip" data-a="msave" data-i="${i}" title="Lo ritrovi cercandolo per nome">Salva questo pasto</button>` : ''}${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${(m.opts || []).length ? '' : `<button type="button" class="chip" data-a="oadd" data-i="${i}">+ Opzione alternativa del pasto</button>`}<button type="button" class="chip" data-a="orec" data-i="${i}" title="Una ricetta come opzione alternativa del pasto">+ Opzione da ricetta</button>${allVal(m) ? '' : `<span class="note" style="align-self:center">${F.length ? 'Alcuni alimenti non hanno i valori: macro del pasto a mano finché non li completi.' : 'Senza alimenti: macro a mano o con "Ripartisci".'}</span>`}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button><button type="button" class="chip" data-a="radd" data-i="${i}" title="Inserisce tutti gli alimenti di una ricetta o di un pasto già costruito">+ Ricetta o pasto salvato</button>${F.length ? `<button type="button" class="chip" data-a="msave" data-i="${i}" title="Lo ritrovi cercandolo per nome">Salva questo pasto</button><button type="button" class="chip" data-a="mpreSave" data-i="${i}" title="Pasto completo di varianti e opzioni, riusabile in ogni piano">Salva come preset pasto</button>` : ''}${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${(m.opts || []).length ? '' : `<button type="button" class="chip" data-a="oadd" data-i="${i}">+ Opzione alternativa del pasto</button>`}<button type="button" class="chip" data-a="orec" data-i="${i}" title="Una ricetta come opzione alternativa del pasto">+ Opzione da ricetta</button>${allVal(m) ? '' : `<span class="note" style="align-self:center">${F.length ? 'Alcuni alimenti non hanno i valori: macro del pasto a mano finché non li completi.' : 'Senza alimenti: macro a mano o con "Ripartisci".'}</span>`}</div>
           <textarea class="plMt" data-i="${i}" data-f="note" placeholder="Indicazioni (facoltativo), es. verdura libera">${esc(cur(i).note || '')}</textarea></div>`}</div>`; }).join('')}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="chip" data-a="add">+ Pasto</button><button type="button" class="chip plSideB" data-a="side">📊 Riepilogo e micronutrienti</button><button type="button" class="chip" data-a="mall">${openM.size ? 'Chiudi tutti i pasti' : 'Apri tutti i pasti'}</button><button type="button" class="chip" data-a="split">Ripartisci i macro sui pasti senza alimenti</button><button type="button" class="chip" data-a="goal">Usa la somma dei pasti come obiettivo</button></div>`}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="chip" data-a="add">+ Pasto</button><button type="button" class="chip" data-a="mpreAdd" title="Inserisce un tuo pasto preimpostato, completo di varianti">+ Pasto da preset</button><button type="button" class="chip plSideB" data-a="side">📊 Riepilogo e micronutrienti</button><button type="button" class="chip" data-a="mall">${openM.size ? 'Chiudi tutti i pasti' : 'Apri tutti i pasti'}</button><button type="button" class="chip" data-a="split">Ripartisci i macro sui pasti senza alimenti</button><button type="button" class="chip" data-a="goal">Usa la somma dei pasti come obiettivo</button></div>`}
 ${setPos === 'bottom' ? setHtml() : ''}
-        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Salvalo come modello oppure come piano di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Annulla</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il piano dei clienti che scegli">Salva come piano…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo piano tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div></div><aside class="plSide" id="plSide">${sideHtml()}</aside>`;
+        <div class="plFt">${window.PLANHIST ? PLANHIST.barHtml(P.autosave) : ''}${tpl ? '<span class="note">Salvalo come modello oppure come piano di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Chiudi</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il piano dei clienti che scegli">Salva come piano…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo piano tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div></div><aside class="plSide" id="plSide">${sideHtml()}</aside>`;
       bx.scrollTop = sc;
       if (qMeal >= P.meals.length) qMeal = 0;
       if (qText.trim()) runQ();
+      histTick();
     };
     const paintTot = () => { const b = bx.querySelector('#plBar'); if (b) b.innerHTML = totBar(); const sd = bx.querySelector('#plSide'); if (sd) sd.innerHTML = sideHtml(); };
   // macro per pasto: campi Kcal/P/C/G editabili; i grammi si adattano in proporzione (logica in mealmacro.js)
@@ -607,9 +624,47 @@ ${setPos === 'bottom' ? setHtml() : ''}
     delete mxTouched[i]; draw();
     toast(r.exact ? `Pasto adattato: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}` : `Pasto adattato il più possibile: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)} (scostamenti residui dai valori richiesti)`); };
 
-    draw();
+    // storico annulla/ripeti + salvataggio automatico (snapshot dell'intero piano: pasti, grammi, macro, varianti, settimane)
+    const normalize = () => {
+      const noGoal = d => !(+d.p) && !(+d.c) && !(+d.f), fromMeals = (d, L) => { const t = (L || []).reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 }); d.p = R(t.p); d.c = R(t.c); d.f = R(t.f); };
+      if (P.days) { syncDay(); P.days.forEach(d => { d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); if (noGoal(d)) fromMeals(d, d.meals); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
+      P.meals.forEach(m => { (m.opts || []).forEach(optTot); });
+      P.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; m.n = String(m.n || 'Pasto').trim(); });
+      if (noGoal(P)) fromMeals(P, P.meals);
+      P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
+      if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
+      if (!P.name) delete P.name;
+    };
+    async function doSave(notify) {
+      normalize();
+      if (tpl) {
+        if (!P.name) throw new Error('dai un nome al modello per salvare automaticamente');
+        const foEl = bx.querySelector('#plFo'); let T = clone(P); delete T.start;
+        if (tpl.kind === 'meal') T = Object.assign(clone(P.meals[0] || {}), { name: P.name });
+        else if (tpl.kind === 'day') T = { name: P.name, meals: clone(P.meals) };
+        if (!(await saveTpl(tpl, 'plan', T, foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
+      } else {
+        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+        if (er) throw new Error(er.message);
+        if (notify && bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
+          const nf = P.meals.reduce((a, m) => a + foodsOf(m).length, 0);
+          await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi${nf ? ', con gli alimenti di ogni pasto' : ''}. Lo trovi in Nutrizione.` });
+        }
+      }
+      if (hist) hist.rebaseline();
+    }
+    if (window.PLANHIST) {
+      hist = PLANHIST.createHist(
+        () => { if (P.days) syncDay(); return { P: clone(P), dIx, act: clone(act) }; },
+        s => { P = clone(s.P); dIx = s.dIx || 0; act = clone(s.act || {}); if (P.days && P.days[dIx]) { const d = P.days[dIx]; P.meals = d.meals; P.p = +d.p || 0; P.c = +d.c || 0; P.f = +d.f || 0; } Object.keys(mxTouched).forEach(k => delete mxTouched[k]); draw(); });
+      saver = PLANHIST.createSaver({ enabled: autoOn, save: () => doSave(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
+      PLANHIST.bindKeys(bx, () => { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
+      addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
+    }
+
+    draw(); if (hist) hist.rebaseline(); // lo stato appena disegnato è il punto di partenza: niente modifiche fantasma all'apertura
     bx.addEventListener('input', e => { const t = e.target;
-      if (t.id === 'plQ') { qText = t.value; clearTimeout(qTm); qTm = setTimeout(runQ, 200); return; }
+      if (t.id === 'plQ') { qText = t.value; clearTimeout(qTm); qTm = setTimeout(runQ, 120); return; }
       if (t.dataset.dn) { P.days[dIx].n = t.value; const d = bx.querySelector(`[data-a="day"][data-k="${dIx}"]`); if (d) d.textContent = t.value || 'Giornata ' + (dIx + 1); return; }
       if (t.dataset.on) { cur(+t.dataset.on).n = t.value; return; }
       if (t.dataset.ag) { const [i, j, k] = t.dataset.ag.split(':').map(Number), y = foodsOf(cur(i))[j].alts[k], v = +String(t.value).replace(',', '.') || 0; if (isU(y)) y.q = v; else y.g = v; const l = bx.querySelector(`[data-al="${i}:${j}:${k}"]`); if (l && hasVal(y)) l.textContent = fLine(y); const lm = bx.querySelector(`[data-am="${i}:${j}:${k}"]`); if (lm) lm.innerHTML = micLine(y); return; }
@@ -626,7 +681,19 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (t.dataset.k === 'name' || t.dataset.k === 'note') { P[t.dataset.k] = t.value; return; }
       if (t.dataset.k) { P[t.dataset.k] = num(t.value); const kc = t.closest('.plG').querySelector('[disabled]'); if (kc) kc.value = P.p * 4 + P.c * 4 + P.f * 9; paintTot(); }
     });
-    bx.addEventListener('keydown', e => { const t = e.target; if (e.key === 'Enter' && t.dataset && t.dataset.mm) { e.preventDefault(); mxApply(+t.dataset.mm.split(':')[0]); } });
+    bx.addEventListener('keydown', e => { const t = e.target;
+      if (t.id === 'plQ') {
+        if (e.key === 'Enter') { e.preventDefault(); qInsertHi(); return; }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (qDb.length) { qHi = (qHi + (e.key === 'ArrowDown' ? 1 : -1) + qDb.length) % qDb.length; qPaintHi(); } return; }
+        if (e.key === 'Escape') { qText = ''; t.value = ''; const el2 = bx.querySelector('#plQR'); if (el2) el2.innerHTML = ''; qDb = []; return; }
+        return; }
+      if (e.key === 'Enter' && t.dataset && t.dataset.fg) { e.preventDefault(); t.blur(); const q2 = bx.querySelector('#plQ'); if (q2) { q2.focus(); q2.select(); } return; }
+      if (e.key === 'Enter' && t.dataset && t.dataset.mm) { e.preventDefault(); mxApply(+t.dataset.mm.split(':')[0]); } });
+    bx.addEventListener('change', e => { const t = e.target; if (!hist) return;
+      if (t.dataset.phAuto != null && t.matches('select')) { if (t.value === '') delete P.autosave; else P.autosave = t.value === '1'; hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (P.autosave == null ? ' (dalle impostazioni)' : ' per questo piano')); return; }
+      const L = t.dataset.fg ? ['Quantità alimento', 'fg:' + t.dataset.fg] : t.dataset.ag ? ['Quantità variante', 'ag:' + t.dataset.ag] : t.dataset.mm ? ['Macro del pasto', 'mm:' + t.dataset.mm] : t.dataset.f ? ['Modifica pasto', 'f:' + t.dataset.i + ':' + t.dataset.f] : t.dataset.k ? ['Impostazioni del piano', 'k:' + t.dataset.k] : t.dataset.w ? ['Settimane e progressione', 'w:' + t.dataset.w] : t.dataset.wc ? ['Valori di una settimana', 'wc:' + t.dataset.wc] : t.dataset.dn ? ['Nome giornata', 'dn'] : t.dataset.on ? ['Nome opzione', 'on:' + t.dataset.on] : null;
+      if (L) { hist.label(L[0]); histTick(null, L[1]); }
+    });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.id === 'plQM') { qMeal = +t.value || 0; if (qText.trim()) runQ(); return; }
       if (t.dataset.grp) { const [i, j] = t.dataset.grp.split(':').map(Number), x = foodsOf(cur(i))[j]; if (!x) return; if (t.value) x.altRef = t.value; else delete x.altRef;
@@ -642,32 +709,63 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (t.dataset.w) { if (t.dataset.w === 'n') { P.nweeks = Math.max(1, Math.min(52, num(t.value) || 1)); recalc(true); } else if (t.dataset.w === 'start') P.start = t.value; else { if (t.value === 'new') { const d = await PROG.editor('meal', null); P.prog = d && d.id ? d.id : ''; } else P.prog = t.value; recalc(); } return draw(); }
       if (t.dataset.wc) { const [k, q] = t.dataset.wc.split(':'); const x = P.weeks[+k]; x[q] = num(t.value); x.kcal = x.p * 4 + x.c * 4 + x.f * 9; x.man = true; return draw(); }
     });
+    const focusQty = (i, j) => { const n = bx.querySelector(`[data-fg="${i}:${j}"]`); if (n) { n.focus(); n.select(); } };
     const insertFood = (i, x) => { const m = P.meals[i]; if (!m) return; const o = cur(i);
       const it = { name: x.name, brand: x.brand || '', img: x.img || '', code: x.code || x.barcode || null, g: R(x.g) || 100, kcal: R1(x.kcal), p: R1(x.p), c: R1(x.c), f: R1(x.f) };
       if (x.micro && Object.keys(x.micro).length) it.micro = x.micro; if (x.id && x.kind) it.cf = x.id; if (x.src === 'crea') it.src = 'crea';
+      const nPre = window.FOODPRE ? FOODPRE.applyFoodPreset(it, eqAlt, effRef) : 0; // le varianti preimpostate si associano da sole
+      if (window.FOODPRE) FOODPRE.noteUse(it);
       o.foods = foodsOf(o); o.foods.push(it); mealFromFoods(m);
       if (o !== m) { optTot(o); if (scaleOpt(o, m, ref())) toast('Opzione adeguata all\'opzione A per ' + refName()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref()));
-      openM.add(i); draw(); toast('Aggiunto a ' + (m.n || 'pasto') + ': ' + x.name); };
+      openM.add(i); draw(); focusQty(i, o.foods.length - 1); toast('Aggiunto a ' + (m.n || 'pasto') + ': ' + x.name + (nPre ? ` · con ${nPre} varianti preset` : '')); };
     const pickFood = (i, j, alt) => { if (!window.FOODS || !FOODS.pick) return toast('Ricerca alimenti non disponibile');
       const m = P.meals[i], o = cur(i); FOODS.pick(alt ? 'Variante di ' + (foodsOf(o)[j] || {}).name : m.n || 'Pasto', x => {
         if (!alt && j == null) return insertFood(i, x);
         const it = { name: x.name, brand: x.brand || '', img: x.img || '', code: x.code || x.barcode || null, g: R(x.g) || 100, kcal: R1(x.kcal), p: R1(x.p), c: R1(x.c), f: R1(x.f) };
         if (x.micro && Object.keys(x.micro).length) it.micro = x.micro; if (x.id && x.kind) it.cf = x.id; if (x.src === 'crea') it.src = 'crea'; o.foods = foodsOf(o);
         if (alt) { const base = o.foods[j], eq = eqAlt(base, it, effRef(base, it)); (base.alts = base.alts || []).push(it); draw(); return toast(`Variante: ${it.name} ${qty(it)}${eq ? ', equivalente per ' + refLbl(effRef(base, it)) + ' (' + refSrc(base, it) + ') a ' + base.name : ''}`); }
-        if (j != null) { const old = o.foods[j]; if (old && old.alts) { it.alts = old.alts; if (old.altRef) it.altRef = old.altRef; it.alts.forEach(y => eqAlt(it, y, effRef(it, y))); } o.foods[j] = it; } else o.foods.push(it); mealFromFoods(m);
+        if (j != null) { const old = o.foods[j]; if (old && old.alts) { it.alts = old.alts; if (old.altRef) it.altRef = old.altRef; it.alts.forEach(y => eqAlt(it, y, effRef(it, y))); } else if (window.FOODPRE) FOODPRE.applyFoodPreset(it, eqAlt, effRef); if (window.FOODPRE) FOODPRE.noteUse(it); o.foods[j] = it; } else o.foods.push(it); mealFromFoods(m);
         if (o !== m) { optTot(o); if (scaleOpt(o, m, ref())) toast('Opzione adeguata all\'opzione A per ' + refName()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); draw(); toast((j != null ? 'Sostituito con ' : 'Aggiunto: ') + x.name); }); };
     bx.addEventListener('click', async e => {
+      const phb = e.target.closest('[data-ph]');
+      if (phb && hist) { if (phb.dataset.ph === 'undo') { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'redo') { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'retry') saver.retry(); return; }
       const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, i = +b.dataset.i;
+      if (hist) hist.label({ fadd: 'Aggiungi alimento', fsw: 'Sostituisci alimento', fdel: 'Togli alimento', falt: 'Aggiungi variante', adel: 'Togli variante', radd: 'Inserisci ricetta o pasto', orec: 'Opzione da ricetta', ralt: 'Variante da ricetta', oadd: 'Aggiungi opzione del pasto', odel: 'Togli opzione del pasto', ofit: 'Adegua opzione all\'opzione A', mxapply: 'Adatta i grammi del pasto', fpreApply: 'Applica preset varianti', mpreAdd: 'Inserisci pasto da preset', add: 'Aggiungi pasto', dup: 'Duplica pasto', up: 'Sposta pasto', del: 'Togli pasto', split: 'Ripartisci i macro', goal: 'Obiettivo dalla somma dei pasti', mode: 'Cambia modalità piano', dadd: 'Aggiungi giornata', ddel: 'Togli giornata', wn: 'Cambia durata in settimane', wr: 'Ricalcola settimane', pgIns: 'Inserisci progressione', pgOff: 'Togli progressione', pgEd: 'Modifica progressione' }[a] || 'Modifica');
       if (a === 'setmove') { e.preventDefault(); setPos = setPos === 'top' ? 'bottom' : 'top'; saveSetPos(); draw(); return toast(setPos === 'top' ? 'Sezione Obiettivi spostata in alto: resta così per ogni piano' : 'Sezione Obiettivi spostata in basso: resta così per ogni piano'); }
-      if (a === 'close') { if (confirm('Chiudere senza salvare?')) o.remove(); return; }
+      if (a === 'close') { if (!hist || !hist.isDirty() || confirm('Ci sono modifiche non salvate. Chiudere senza salvare?')) o.remove(); return; }
       if (a === 'fadd') return pickFood(i);
       if (a === 'fsw') return pickFood(i, +b.dataset.j);
       if (a === 'fdel') { const o = cur(i), m = P.meals[i]; o.foods.splice(+b.dataset.j, 1); if (!o.foods.length && o === m) delete o.foods; mealFromFoods(m); if (o !== m) { optTot(o); scaleOpt(o, m, ref()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); return draw(); }
       if (a === 'falt') return pickFood(i, +b.dataset.j, true);
-      if (a === 'radd') return recPick('Ricetta o pasto per ' + (P.meals[i].n || 'il pasto'), x => { const o = cur(i), m = P.meals[i]; o.foods = foodsOf(o).concat(x.items); mealFromFoods(m); if (o !== m) { optTot(o); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); openM.add(i); draw(); toast(`«${x.name}» inserito: ${x.items.length} ${x.items.length === 1 ? 'alimento' : 'alimenti'}, quantità modificabili`); });
+      if (a === 'radd') return recPick('Ricetta o pasto per ' + (P.meals[i].n || 'il pasto'), x => { const o = cur(i), m = P.meals[i]; const its2 = x.items.map(y => { const c = clone(y); if (window.FOODPRE && !c.alts) FOODPRE.applyFoodPreset(c, eqAlt, effRef); return c; }); o.foods = foodsOf(o).concat(its2); mealFromFoods(m); if (o !== m) { optTot(o); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); openM.add(i); draw(); toast(`«${x.name}» inserito: ${x.items.length} ${x.items.length === 1 ? 'alimento' : 'alimenti'}, quantità modificabili`); });
       if (a === 'orec') return recPick('Opzione alternativa da ricetta', x => { const m = P.meals[i]; m.opts = m.opts || []; m.opts.push(optTot({ n: x.plain, foods: x.items, note: '' })); act[i] = m.opts.length; openM.add(i); draw(); toast(`Opzione ${LET(act[i])}: ${x.name}. Con «Adegua all'opzione A» le quantità si allineano`); });
       if (a === 'ralt') { const j = +b.dataset.j; return recPick('Variante da ricetta', x => { const base = foodsOf(cur(i))[j]; if (!base) return; const y = x.single; const eq = eqAlt(base, y, effRef(base, y)); (base.alts = base.alts || []).push(y); draw(); toast(`Variante: ${y.name} ${qty(y)}${eq ? ', equivalente per ' + refLbl(effRef(base, y)) + ' (' + refSrc(base, y) + ')' : ''}`); }); }
       if (a === 'msave') { const r = await askTpl('Salva questo pasto', cur(i).n || P.meals[i].n || '', '', true); if (!r) return; return saveMealAsRecipe(cur(i), r.name); }
+      if (a === 'ffav') { const x = foodsOf(cur(i))[+b.dataset.j]; if (!x || !window.FOODPRE) return; const on = FOODPRE.toggleFav(x); b.classList.toggle('on', on); b.textContent = on ? '★' : '☆'; return toast(on ? x.name + ' tra i preferiti: comparirà per primo nella ricerca' : x.name + ' tolto dai preferiti'); }
+      if (a === 'fpre') { const x = foodsOf(cur(i))[+b.dataset.j]; if (!x || !window.FOODPRE) return;
+        const pre = FOODPRE.getFoodPreset(x);
+        const altList = L => (L || []).map(y => `<div class="plA" style="padding-left:0">${img(y.img, foodIco(y))}<span class="g"><b>${esc(y.name)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} · ${qty(y)}</span></div>`).join('') || '<p class="note">Nessuna variante.</p>';
+        const ov = overlay(`<div class="plHd"><h2>Preset varianti · ${esc(x.name)}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>
+          <p class="note">Le varianti preimpostate si associano da sole ogni volta che inserisci «${esc(x.name)}» in un piano. Nel piano restano modificabili: il preset cambia solo se lo salvi qui.</p>
+          <h3>Preset salvato</h3>${pre ? altList(pre.alts) : '<p class="note">Nessun preset per questo alimento.</p>'}
+          <h3>Varianti in questo piano</h3>${altList(x.alts)}
+          <div class="plFt"><button type="button" class="chip" data-plx>Chiudi</button>${pre ? '<button type="button" class="chip" data-fp="clear">Elimina preset</button><button type="button" class="btn ghost" data-fp="apply">Applica il preset qui</button>' : ''}<button type="button" class="btn" data-fp="save">Salva le varianti di questo piano come preset</button></div>`);
+        ov.addEventListener('click', e => { const bb = e.target.closest('[data-fp]'); if (!bb) return; const act2 = bb.dataset.fp;
+          if (act2 === 'save') { if (!(x.alts || []).length) return toast('Aggiungi prima almeno una variante a ' + x.name); FOODPRE.saveFoodPreset(x); ov.remove(); draw(); return toast('Preset salvato: «' + x.name + '» porterà queste varianti in ogni piano'); }
+          if (act2 === 'clear') { FOODPRE.clearFoodPreset(x); ov.remove(); draw(); return toast('Preset eliminato per ' + x.name + ': i piani esistenti non cambiano'); }
+          if (act2 === 'apply') { if (hist) hist.label('Applica preset varianti'); const n2 = FOODPRE.applyFoodPreset(x, eqAlt, effRef); ov.remove(); draw(); return toast(n2 ? `Preset applicato: ${n2} varianti su ${x.name}` : 'Nessun preset da applicare'); } });
+        return; }
+      if (a === 'mpreSave') { if (!window.FOODPRE) return; const r = await askTpl('Salva come preset pasto', P.meals[i].n || '', '', true); if (!r) return; FOODPRE.saveMealPreset(P.meals[i], r.name); return toast(`Preset pasto «${r.name}» salvato con alimenti, varianti e opzioni: lo inserisci con «+ Pasto da preset»`); }
+      if (a === 'mpreAdd') { if (!window.FOODPRE) return; const L0 = FOODPRE.mealPresets(); if (!L0.length) return toast('Nessun preset pasto ancora: salva un pasto con «Salva come preset pasto»');
+        const ov = overlay(`<div class="plHd"><h2>Pasto da preset</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><input id="mpQ" placeholder="Cerca il preset: es. colazione" autocomplete="off" style="width:100%;box-sizing:border-box"><div id="mpR"></div>`), obx = ov.querySelector('.plB');
+        const show = () => { const q = obx.querySelector('#mpQ').value.trim(); const L = q ? L0.filter(p => matchQ(q, p.name)) : L0;
+          obx.querySelector('#mpR').innerHTML = L.map(p => { const F = foodsOf(p.meal); return `<div class="plQIt" data-mp="${esc(p.id)}" role="button" tabindex="-1"><span class="ic">🍽️</span><span class="g"><b>${esc(p.name)}</b><small>${R(p.meal.kcal)} kcal · P ${R(p.meal.p)} · C ${R(p.meal.c)} · G ${R(p.meal.f)} · ${F.length} alimenti${(p.meal.opts || []).length ? ' · ' + ((p.meal.opts || []).length + 1) + ' opzioni' : ''} · ${esc(F.map(x => x.name).join(', '))}</small></span><button type="button" class="plStar" data-mpd="${esc(p.id)}" title="Elimina preset" aria-label="Elimina preset">🗑</button><span class="chip">+ Inserisci</span></div>`; }).join('') || '<p class="note">Nessun preset trovato.</p>'; };
+        obx.querySelector('#mpQ').oninput = show; show(); setTimeout(() => obx.querySelector('#mpQ').focus(), 50);
+        obx.addEventListener('click', e => { const del = e.target.closest('[data-mpd]'); if (del) { FOODPRE.deleteMealPreset(del.dataset.mpd); L0.splice(L0.findIndex(p => p.id === del.dataset.mpd), 1); show(); return toast('Preset pasto eliminato'); }
+          const bb = e.target.closest('[data-mp]'); if (!bb) return; const p = L0.find(y => y.id === bb.dataset.mp); if (!p) return;
+          if (hist) hist.label('Inserisci pasto da preset');
+          P.meals.push(FOODPRE.instantiateMealPreset(p)); openM.add(P.meals.length - 1); ov.remove(); draw(); toast(`Preset «${p.name}» inserito completo di varianti: modificalo liberamente, il preset non cambia`); });
+        return; }
       if (a === 'adel') { const x = foodsOf(cur(i))[+b.dataset.j]; x.alts.splice(+b.dataset.k, 1); if (!x.alts.length) delete x.alts; return draw(); }
       if (a === 'opt') { act[i] = +b.dataset.k; return draw(); }
       if (a === 'oadd') { const m = P.meals[i]; m.opts = m.opts || []; m.opts.push(optTot({ n: '', foods: clone(foodsOf(m)), note: '' })); act[i] = m.opts.length; draw(); return toast('Opzione ' + LET(act[i]) + ': parte dagli alimenti dell\'opzione A, cambiali come vuoi'); }
@@ -700,31 +798,14 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (a === 'up') { const [x] = P.meals.splice(i, 1); P.meals.splice(i - 1, 0, x); return draw(); }
       if (a === 'del') { if (foodsOf(P.meals[i]).length && !confirm('Togliere il pasto con i suoi alimenti?')) return; P.meals.splice(i, 1); return draw(); }
       if (a === 'save' || a === 'asg' || a === 'stpl') {
-        // piano partito da zero senza obiettivi: l'obiettivo diventa la somma degli alimenti inseriti
-        const noGoal = d => !(+d.p) && !(+d.c) && !(+d.f), fromMeals = (d, L) => { const t = (L || []).reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 }); d.p = R(t.p); d.c = R(t.c); d.f = R(t.f); };
-        if (P.days) { syncDay(); P.days.forEach(d => { d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); if (noGoal(d)) fromMeals(d, d.meals); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
-        P.meals.forEach(m => { (m.opts || []).forEach(optTot); });
-        P.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; m.n = String(m.n || 'Pasto').trim(); });
-        if (noGoal(P)) fromMeals(P, P.meals);
-        P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
-        if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
-        if (!P.name) delete P.name;
+        normalize();
         if (a === 'asg') { const T = clone(P); delete T.start; return assign({ name: P.name || ('Piano ' + P.kcal + ' kcal'), data: T }, true, cid || null, () => o.remove()); }
         if (a === 'stpl') { const r = await askTpl('Salva come modello', P.name || (cname ? 'Piano di ' + cname : ''), ''); if (!r) return; const T = clone(P); delete T.start; delete T.need; T.name = r.name;
           b.disabled = true; await saveTpl({}, 'plan', T, r.folder); b.disabled = false; return; }
-        if (tpl) { let fo = bx.querySelector('#plFo').value; if (!P.name) { const r = await askTpl('Nome del modello', '', fo); if (!r) return; P.name = r.name; fo = r.folder; const ni = bx.querySelector('[data-k="name"]'); if (ni) ni.value = P.name; }
-          b.disabled = true; let T = clone(P); delete T.start;
-          if (tpl.kind === 'meal') T = Object.assign(clone(P.meals[0] || {}), { name: P.name }); // modello "singolo pasto": si salva il pasto, non il piano intero
-          else if (tpl.kind === 'day') T = { name: P.name, meals: clone(P.meals) }; // modello "giornata": restano i pasti della giornata
-          if (!(await saveTpl(tpl, 'plan', T, fo))) { b.disabled = false; return; } o.remove(); return; }
+        if (tpl && !P.name) { const r = await askTpl('Nome del modello', '', bx.querySelector('#plFo').value); if (!r) return; P.name = r.name; const fo2 = bx.querySelector('#plFo'); if (fo2) fo2.value = r.folder; const ni = bx.querySelector('[data-k="name"]'); if (ni) ni.value = P.name; }
         b.disabled = true;
-        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
-        if (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
-        if (bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
-          const nf = P.meals.reduce((a, m) => a + foodsOf(m).length, 0);
-          await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi${nf ? ', con gli alimenti di ogni pasto' : ''}. Lo trovi in Nutrizione.` });
-        }
-        o.remove(); toast('Piano salvato'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'meal' } }));
+        try { await doSave(true); } catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
+        o.remove(); toast(tpl ? 'Modello salvato' : 'Piano salvato'); if (!tpl) dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'meal' } }));
       }
     });
   }
@@ -832,7 +913,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
     P.items.forEach(i => { const l = linkOf(i); if (l && !i.link) { i.link = l; i.why = whyTxt(i); } if (!i.brand && l) { const h = BRANDS.find(b => l.includes(b[1].split('/')[0])); if (h) i.brand = h[0]; } });
     suppRecalc(P, true);
-    const o = overlay('', '', true), bx = o.querySelector('.plB');
+    let hist = null, saver = null;
+    const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(P.autosave) : false;
+    const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
+    const o = overlay('', '', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved'))), bx = o.querySelector('.plB');
     let sv = 0; const openS = new Set(P.items.length === 1 ? [0] : []);
     // ricerca nell'editor: prima gli integratori presenti nel protocollo (vai alla riga), poi il catalogo
     let sqText = '', sqSeq = 0, sqTm = null;
@@ -874,9 +958,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
         <details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Durata e settimane${P.nweeks > 1 ? ': ' + P.nweeks : ''}</summary>
           <div class="plG"><label>Durata (settimane)<input id="spW" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" id="spS" value="${esc(P.start || '')}"></label></div>
           ${P.nweeks > 1 ? '<p class="note">Dose di ogni settimana: frecce in alto, poi la scrivi nel riquadro dell\'integratore.</p>' : ''}</details>
-        <div class="plFt">${tpl ? '<span class="note" style="margin-right:auto">Salvalo come modello oppure come protocollo di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px;margin-right:auto"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Annulla</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il protocollo dei clienti che scegli">Salva come protocollo…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo protocollo tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
+        <div class="plFt">${window.PLANHIST ? PLANHIST.barHtml(P.autosave) : ''}${tpl ? '<span class="note">Salvalo come modello oppure come protocollo di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Chiudi</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il protocollo dei clienti che scegli">Salva come protocollo…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo protocollo tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo anche ad altri clienti">Assegna…</button>'}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
       bx.scrollTop = sc;
       if (sqText.trim()) runSQ();
+      histTick();
     };
     const sync = () => {
       bx.querySelectorAll('[data-f]').forEach(x => { const i = P.items[+x.dataset.k]; if (i) i[x.dataset.f] = x.value.trim(); });
@@ -886,8 +971,37 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const add = (x, k) => { const it = { name: x.name, brand: x.brand || '', img: x.img || '', link: x.link || '', dose: x.dose || '', timing: x.timing || '', why: k != null ? P.items[k].why || '' : '' };
       if (k != null) { const old = P.items[k]; it.dose = it.dose || old.dose; it.timing = it.timing || old.timing; it.prog = old.prog; if (old.alts) it.alts = old.alts; P.items[k] = it; } else P.items.push(it); suppRecalc(P, true); draw();
       if (!it.img && it.link) fillImg(it, draw); };
-    draw();
+    async function doSave(notify) {
+      sync(); P.items = P.items.filter(i => i.name);
+      if (!P.items.length) throw new Error('aggiungi almeno un integratore');
+      P.items.forEach(i => { ['brand', 'img', 'link', 'why', 'variant'].forEach(f => { if (!i[f]) delete i[f]; }); }); if (!P.name && !tpl) delete P.name;
+      if (tpl) {
+        if (!P.name) throw new Error('dai un nome al modello per salvare automaticamente');
+        const foEl = bx.querySelector('#spFo'); const T = clone(P); delete T.start; saveCat(P.items).catch(() => {});
+        if (!(await saveTpl(tpl, 'supp', T, foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
+      } else {
+        const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+        if (er) throw new Error(er.message);
+        if (notify && bx.querySelector('#spM') && bx.querySelector('#spM').checked) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name + (i.brand ? ' ' + i.brand : '')).join(', ')}. Lo trovi nella sezione Integrazione, con i link ai prodotti.` });
+        saveCat(P.items).catch(() => {});
+      }
+      if (hist) hist.rebaseline();
+    }
+    if (window.PLANHIST) {
+      hist = PLANHIST.createHist(
+        () => ({ P: clone(P), sv, openS: [...openS] }),
+        s => { Object.keys(P).forEach(k => delete P[k]); Object.assign(P, clone(s.P)); sv = s.sv || 0; openS.clear(); (s.openS || []).forEach(k => openS.add(k)); draw(); });
+      saver = PLANHIST.createSaver({ enabled: autoOn, save: () => doSave(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
+      PLANHIST.bindKeys(bx, () => { sync(); const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { sync(); const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
+      addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
+    }
+    draw(); if (hist) hist.rebaseline();
     bx.addEventListener('input', e => { if (e.target.id === 'spQ') { sqText = e.target.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); } });
+    bx.addEventListener('change', e => { const t = e.target; if (!hist) return;
+      if (t.dataset.phAuto != null && t.matches('select')) { sync(); if (t.value === '') delete P.autosave; else P.autosave = t.value === '1'; hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (P.autosave == null ? ' (dalle impostazioni)' : ' per questo piano')); return; }
+      const L = t.dataset.pk ? ['Progressione integratore', 'pk:' + t.dataset.pk] : t.dataset.c ? ['Dose di una settimana', 'c:' + t.dataset.c] : t.dataset.f ? ['Modifica integratore', 'f:' + t.dataset.k + ':' + t.dataset.f] : t.dataset.upi != null ? ['Foto integratore', 'upi'] : (t.id === 'spW' || t.id === 'spS') ? ['Durata e inizio', 'dur'] : null;
+      if (L) { hist.label(L[0]); setTimeout(() => histTick(null, L[1]), 0); }
+    });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.dataset.pk) { sync(); const i = P.items[+t.dataset.pk]; if (t.value === 'new') { const d = await PROG.editor('supp', null); i.prog = d && d.id ? d.id : ''; } else i.prog = t.value; i.weeks = null; suppRecalc(P); return draw(); }
       if (t.dataset.c) { const [r, k] = t.dataset.c.split(':').map(Number); P.items[r].weeks[k] = Object.assign({}, P.items[r].weeks[k], { dose: t.value, man: true }); return; }
@@ -900,7 +1014,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (t.id === 'spW' || t.id === 'spS') { sync(); draw(); }
     });
     bx.addEventListener('click', async e => {
+      const phb = e.target.closest('[data-ph]');
+      if (phb && hist) { sync(); if (phb.dataset.ph === 'undo') { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'redo') { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'retry') saver.retry(); return; }
       const b = e.target.closest('[data-a],[data-rm],[data-up],[data-sw],[data-al],[data-ad]'); if (!b) return;
+      if (hist) hist.label(b.dataset.rm ? 'Togli integratore' : b.dataset.up ? 'Sposta integratore' : b.dataset.sw ? 'Cambia prodotto' : b.dataset.al ? 'Aggiungi alternativa' : b.dataset.ad ? 'Togli alternativa' : { add: 'Aggiungi integratore', pgIns: 'Inserisci progressione' }[b.dataset.a] || 'Modifica');
       if (b.dataset.rm) { sync(); P.items.splice(+b.dataset.rm, 1); return draw(); }
       if (b.dataset.up) { sync(); const k = +b.dataset.up, [x] = P.items.splice(k, 1); P.items.splice(k - 1, 0, x); return draw(); }
       if (b.dataset.sw) { sync(); const k = +b.dataset.sw; return suppPick(x => add(x, k)); }
@@ -909,7 +1026,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const a = b.dataset.a;
       if (a === 'stog') { if (e.target.closest('input')) return; sync(); const k = +b.dataset.k; openS.has(k) ? openS.delete(k) : openS.add(k); return draw(); }
       if (a === 'sv') { sync(); sv = Math.max(0, Math.min(P.nweeks - 1, sv + +b.dataset.d)); return draw(); }
-      if (a === 'x') { if (confirm('Chiudere senza salvare?')) o.remove(); return; }
+      if (a === 'x') { sync(); if (!hist || !hist.isDirty() || confirm('Ci sono modifiche non salvate. Chiudere senza salvare?')) o.remove(); return; }
       if (a === 'pgIns') { sync(); const d = await PROG.pick('supp', 'Inserisci una progressione nel protocollo'); if (!d) return;
         const w = P.items.length === 1 ? { id: 0 } : await pickTpl('A quale integratore?', [{ id: 'all', name: 'Tutti gli integratori', folder: '' }, ...P.items.map((x, k) => ({ id: k, name: x.name || 'Integratore ' + (k + 1), folder: '' }))], x => x.id === 'all' ? 'stessa progressione per ognuno' : (P.items[x.id].dose || '')); if (!w) return;
         const ks = w.id === 'all' ? P.items.map((x, k) => k) : [+w.id]; const mx = Math.max(0, ...((d.rule || {}).steps || []).map(x => +x.w || 0));
@@ -922,15 +1039,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
         if (a === 'asg') { const T = clone(P); delete T.start; saveCat(P.items).catch(() => {}); return assign({ name: P.name || 'Protocollo di integrazione', data: T }, false, cid || null, () => o.remove()); }
         if (a === 'stpl') { const r = await askTpl('Salva come modello', P.name || (cname ? 'Integrazione di ' + cname : ''), ''); if (!r) return; const T = clone(P); delete T.start; T.name = r.name;
           b.disabled = true; saveCat(P.items).catch(() => {}); await saveTpl({}, 'supp', T, r.folder); b.disabled = false; return; }
-        if (tpl) { let fo = bx.querySelector('#spFo').value; if (!P.name) { const r = await askTpl('Nome del modello', '', fo); if (!r) return; P.name = r.name; fo = r.folder; const ni = bx.querySelector('#spNm'); if (ni) ni.value = P.name; }
-          b.disabled = true; const T = clone(P); delete T.start; saveCat(P.items).catch(() => {});
-          if (!(await saveTpl(tpl, 'supp', T, fo))) { b.disabled = false; return; } o.remove(); return; }
+        if (tpl && !P.name) { const r = await askTpl('Nome del modello', '', bx.querySelector('#spFo').value); if (!r) return; P.name = r.name; const fo2 = bx.querySelector('#spFo'); if (fo2) fo2.value = r.folder; const ni = bx.querySelector('#spNm'); if (ni) ni.value = P.name; }
         b.disabled = true;
-        const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
-        if (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
-        if (bx.querySelector('#spM').checked) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name + (i.brand ? ' ' + i.brand : '')).join(', ')}. Lo trovi nella sezione Integrazione, con i link ai prodotti.` });
-        saveCat(P.items).catch(() => {});
-        o.remove(); toast('Protocollo salvato'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'supp' } }));
+        try { await doSave(true); } catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); return; }
+        o.remove(); toast(tpl ? 'Modello salvato' : 'Protocollo salvato'); if (!tpl) dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'supp' } }));
       }
     });
   }
