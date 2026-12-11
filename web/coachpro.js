@@ -16,7 +16,8 @@
   const fmtT = d => new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const ago = d => { if (!d) return 'mai'; const n = Math.floor((Date.now() - new Date(d)) / DAY); return n <= 0 ? 'oggi' : n === 1 ? 'ieri' : n + ' giorni fa'; };
   const ini = n => String(n || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
-  async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
+  const withTimeout = (p, ms) => Promise.race([Promise.resolve(p), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 10000))]);
+  async function q(p) { try { const r = await withTimeout(p, 10000); return r.error ? null : r.data; } catch (e) { return null; } } // nessuna query può bloccare la schermata oltre 10 s
   async function w(p) { const r = await p; if (r.error) throw r.error; return r.data; }
   const dbMissing = '<div class="caBan"><span>Questa sezione si attiva con l\'aggiornamento del database (step 13). Appena è applicato funziona da sola.</span></div>';
 
@@ -236,8 +237,22 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
      Dopo una modifica (refresh) invece si aspettano i dati nuovi, lasciando a schermo quelli di prima. */
   async function prime(box, again, fresh = true) {
     if (noBg) return; const { me } = dc(); if (!me) return;
-    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('cp:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) { D = c; nbCoach(); groupNav(); } }
-    if (!D) { if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!D && !mustFetch) { // cache subito (SWR con tetto 1,5 s, poi DCACHE): la lista precedente non aspetta la rete
+      let c = null;
+      if (window.SWR) { try { c = await withTimeout(window.SWR.get('cp:' + me.id), 1500); } catch (e) {} }
+      if (!c && window.DCACHE) { try { c = window.DCACHE.peek('cp:' + me.id); } catch (e) {} }
+      if (c && !D && dc().me && dc().me.id === me.id) { D = c; nbCoach(); groupNav(); }
+    }
+    if (!D) {
+      if (box && !box.querySelector('h1,h2,h3,.c')) box.innerHTML = '<p class="note">Carico…</p>';
+      try { await withTimeout(load(true), 12000); }
+      catch (e) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
+        if (box && !D) { box.innerHTML = '<h1>Caricamento non riuscito</h1><p class="note">La rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-cp-retry="1">Riprova</button>';
+          const rb = box.querySelector('[data-cp-retry]'); if (rb) rb.onclick = () => { Dload = null; prime(box, again, fresh).then(() => again && again()); }; }
+        return;
+      }
+      mustFetch = false; return;
+    }
     if (!fresh) return;
     const was = D, k = location.hash;
     load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
@@ -834,13 +849,14 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
      il salvataggio e il ricaricamento vanno in sottofondo. */
   function redraw() {
     const k = location.hash.slice(1); noBg = true;
+    const y = window.scrollY || 0; // il ridisegno async non deve far perdere la posizione nella lista
     let p;
     try {
       if (KEYS.includes(k)) { const box = $('cp-' + k); if (box) p = ({ segnali: drawSegnali, esecuzioni: drawEsecuzioni, modelli: drawModelli, automazioni: drawAutomazioni, agenda: drawAgenda })[k](box); }
       else if (k === 'clienti' && lastTab && document.body.contains(lastTab[2])) p = clientTab(...lastTab);
       else if (k === 'dashboard') p = dash($('cpDashX'));
     } catch (e) {}
-    Promise.resolve(p).catch(() => {}).finally(() => { noBg = false; });
+    Promise.resolve(p).catch(() => {}).finally(() => { noBg = false; if (y && location.hash.slice(1) === k) { if (window.BACKNAV && BACKNAV.scrollRestore) BACKNAV.scrollRestore(y); else window.scrollTo(0, y); } });
   }
   function refresh() {
     const k = location.hash.slice(1);

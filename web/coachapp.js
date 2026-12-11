@@ -94,15 +94,30 @@
   let D = null, loading = null, noBg = false, mustFetch = false;
   /* Disegno immediato: se ci sono dati (in memoria o salvati dall'ultima visita) la sezione si vede subito
      e i dati nuovi arrivano in sottofondo; si ridisegna solo se qualcosa è cambiato. "Carico…" solo al primissimo avvio. */
+  const withTimeout = (p, ms) => Promise.race([Promise.resolve(p), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 10000))]);
   async function prime(box, again, fresh = true) {
     if (noBg) return; const { me } = dc(); if (!me) return;
-    if (!D && !mustFetch && window.SWR) { const c = await window.SWR.get('ca:' + me.id); if (c && !D && dc().me && dc().me.id === me.id) D = c; }
-    if (!D) { box.innerHTML = '<p class="note">Carico…</p>'; await load(true); mustFetch = false; return; }
+    if (!D && !mustFetch) { // lista precedente subito da cache (SWR con tetto 1,5 s, poi DCACHE)
+      let c = null;
+      if (window.SWR) { try { c = await withTimeout(window.SWR.get('ca:' + me.id), 1500); } catch (e) {} }
+      if (!c && window.DCACHE) { try { c = window.DCACHE.peek('ca:' + me.id); } catch (e) {} }
+      if (c && !D && dc().me && dc().me.id === me.id) D = c;
+    }
+    if (!D) {
+      box.innerHTML = '<p class="note">Carico…</p>';
+      try { await withTimeout(load(true), 12000); }
+      catch (e) { // sblocco UI dopo 12 s: errore chiaro + riprova, mai «Carico…» infinito
+        if (!D) { box.innerHTML = '<h1>Clienti</h1><p class="note">Caricamento non riuscito: la rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-ca-retry="1">Riprova</button>';
+          const rb = box.querySelector('[data-ca-retry]'); if (rb) rb.onclick = () => { loading = null; prime(box, again, fresh).then(() => again && again()); }; }
+        return;
+      }
+      mustFetch = false; return;
+    }
     if (!fresh) return;
     const was = D, k = location.hash;
     load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
   }
-  async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
+  async function q(p) { try { const r = await withTimeout(p, 10000); return r.error ? null : r.data; } catch (e) { return null; } } // nessuna query blocca la lista oltre 10 s
   async function load(force) {
     if (D && !force) return D; if (loading) return loading;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
@@ -299,6 +314,9 @@
 
   /* ---------------- Clienti ---------------- */
   let selC = null, cTab = 'sum', srch = '', cF = 'all';
+  let listY = null; // posizione nella lista Clienti: aprendo una scheda si salva, tornando si ripristina (anche dopo ridisegno async)
+  const saveListY = () => { if (location.hash !== '#clienti') return; listY = window.scrollY || 0; if (window.BACKNAV && BACKNAV.saveViewScroll) BACKNAV.saveViewScroll('clienti-list'); };
+  const restoreListY = () => { if (listY == null) return; const y = listY; listY = null; if (window.BACKNAV && BACKNAV.scrollRestore) BACKNAV.scrollRestore(y); else window.scrollTo(0, y); };
   const homes = {}, borrowed = {};
   function borrow(id, into) { // sposta diario/statistiche dentro la scheda cliente
     /* il riferimento resta salvato: i re-render della scheda (innerHTML) scollegano il nodo
@@ -324,6 +342,7 @@
         ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
         ${CX ? CX.body(C, listHtml) : listHtml}`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
+      restoreListY(); // ritorno dalla scheda: stessa posizione nella lista, anche se il ridisegno è arrivato dopo i dati
       return;
     }
     const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
@@ -441,12 +460,12 @@
     if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
     const pv = e.target.closest('[data-pv] [data-pv]'); if (pv) { pView = pv.dataset.pv; return show(); }
     const cf = e.target.closest('[data-cf] [data-cf]'); if (cf) { cF = cf.dataset.cf; return show(); }
-    const tr = e.target.closest('tr[data-c]'); if (tr) { selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
+    const tr = e.target.closest('tr[data-c]'); if (tr) { saveListY(); selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const [a, x, y] = b.dataset.a.split(':'); const name = id => nm(id);
     if (a === 'go') location.hash = '#' + x;
     else if (a === 'newclient') { const b = document.getElementById('ciBox'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); const n = document.getElementById('ciName'); if (n) n.focus(); } else if (window.CLIENTINVITE) window.CLIENTINVITE.reload(); }
-    else if (a === 'cl') { selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
+    else if (a === 'cl') { saveListY(); selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     else if (a === 'back') { selC = null; giveBack(); show(); }
     else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
     else if (a === 'preview') window.CLIENTPREVIEW && window.CLIENTPREVIEW(x, name(x));
@@ -500,5 +519,5 @@
   addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
   addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();
