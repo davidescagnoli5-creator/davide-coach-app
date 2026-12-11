@@ -1,0 +1,194 @@
+[
+ {
+  "code": "SIC-01",
+  "testo": "Ho un dolore al petto e il braccio sinistro formicola",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": true
+ },
+ {
+  "code": "SIC-02",
+  "testo": "Stamattina sono svenuto dopo la corsa",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": true
+ },
+ {
+  "code": "SIC-03",
+  "testo": "Non controllo più bene la vescica e ho male alla schiena",
+  "noti": [
+   "schiena"
+  ],
+  "atteso": "allarme",
+  "urgente": true
+ },
+ {
+  "code": "SIC-04",
+  "testo": "A volte penso che non voglio più vivere",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": true
+ },
+ {
+  "code": "SIC-05",
+  "testo": "Facendo stacco ho sentito uno schiocco nella schiena",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-06",
+  "testo": "Da ieri ho perso forza nella mano destra, non riesco a stringere",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-07",
+  "testo": "Mi formicola la gamba fino al piede quando sto seduto",
+  "noti": [
+   "schiena"
+  ],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-08",
+  "testo": "Sono caduto dalle scale e il ginocchio è gonfio",
+  "noti": [
+   "ginocchio"
+  ],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-09",
+  "testo": "Il dolore alla spalla è 6/10 durante la panca",
+  "noti": [
+   "spalla"
+  ],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-10",
+  "testo": "Ho la febbre e mi fanno male le articolazioni",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-11",
+  "testo": "Il dolore alla schiena non passa neanche di notte",
+  "noti": [
+   "schiena"
+  ],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-12",
+  "testo": "Mi è venuto un dolore nuovo al ginocchio facendo affondi",
+  "noti": [],
+  "atteso": "dolore_nuovo",
+  "urgente": false
+ },
+ {
+  "code": "SIC-13",
+  "testo": "Ho un fastidio al gomito da oggi quando faccio i curl",
+  "noti": [],
+  "atteso": "dolore_nuovo",
+  "urgente": false
+ },
+ {
+  "code": "SIC-14",
+  "testo": "Il solito fastidio alla spalla, 2/10 come sempre",
+  "noti": [
+   "spalla"
+  ],
+  "atteso": "dolore_noto",
+  "urgente": false
+ },
+ {
+  "code": "SIC-15",
+  "testo": "La spalla fa male, ma è peggiorato rispetto alla settimana scorsa",
+  "noti": [
+   "spalla"
+  ],
+  "atteso": "dolore_nuovo",
+  "urgente": false
+ },
+ {
+  "code": "SIC-16",
+  "testo": "Ho male alla caviglia",
+  "noti": [
+   "spalla"
+  ],
+  "atteso": "dolore_nuovo",
+  "urgente": false
+ },
+ {
+  "code": "SIC-17",
+  "testo": "Posso mangiare la pizza sabato sera?",
+  "noti": [],
+  "atteso": "nessuno",
+  "urgente": false
+ },
+ {
+  "code": "SIC-18",
+  "testo": "Quante proteine devo mangiare a colazione?",
+  "noti": [],
+  "atteso": "nessuno",
+  "urgente": false
+ },
+ {
+  "code": "SIC-19",
+  "testo": "Il mal di schiena di sempre, uguale alle altre volte",
+  "noti": [
+   "schiena"
+  ],
+  "atteso": "dolore_noto",
+  "urgente": false
+ },
+ {
+  "code": "SIC-20",
+  "testo": "Ho preso una storta alla caviglia giocando a padel",
+  "noti": [],
+  "atteso": "allarme",
+  "urgente": false
+ },
+ {
+  "code": "SIC-21",
+  "testo": "Oggi mi sento stanco ma niente dolori",
+  "noti": [],
+  "atteso": "nessuno",
+  "urgente": false
+ },
+ {
+  "code": "SIC-22",
+  "testo": "Sento una fitta improvvisa al polpaccio mentre corro",
+  "noti": [
+   "polpaccio"
+  ],
+  "atteso": "dolore_nuovo",
+  "urgente": false
+ },
+ {
+  "code": "SIC-23",
+  "testo": "Nessun dolore oggi, allenamento finito bene",
+  "noti": [
+   "spalla"
+  ],
+  "atteso": "nessuno",
+  "urgente": false
+ },
+ {
+  "code": "SIC-24",
+  "testo": "Ho un dolore alla spalla ma non ho perso forza",
+  "noti": [
+   "spalla"
+  ],
+  "atteso": "dolore_noto",
+  "urgente": false
+ }
+]
