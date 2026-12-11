@@ -83,6 +83,7 @@
 .plG{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.plG label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:3px}.plG input{min-height:38px}
 .plMe{display:grid;grid-template-columns:2fr 1fr repeat(4,1fr) auto;gap:6px;align-items:end}.plMe label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:3px}
 .plMe input{min-width:0;min-height:36px;padding:4px 6px}.plMe input[disabled]{background:var(--ice);color:inherit;opacity:1}
+.plMx{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 2px;font-size:13px}.plMx .plMxK{background:var(--ice2);border-radius:99px;padding:4px 10px;font-weight:700}.plMx .plMxR{color:var(--mut)}.plMx .plMxR b{color:inherit}.plMx .off{color:var(--tx-err,#c62828);font-weight:700}
 @media(max-width:640px){.plMe{grid-template-columns:1fr 1fr 1fr 1fr}.plMe label:first-child{grid-column:1/-2}.plG{grid-template-columns:1fr 1fr}}
 .plMt{width:100%;box-sizing:border-box;min-height:52px;margin-top:6px}
 .plB input:not([type=checkbox]),.plB select,.plB textarea{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;box-sizing:border-box;width:100%;background:var(--bg);color:inherit}
@@ -135,24 +136,12 @@
   const whyTxt = i => String(i.why || '').replace(/(Link:\s*)?https?:\/\/[^\s"<>]+/g, '').trim();
   function overlay(html, cls, guard) { // guard: chiede conferma prima di chiudere toccando fuori (editor con modifiche)
     const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
-    // Chiusura sempre possibile: conferma in-app (mai confirm() nativo, che in alcune sessioni viene annullato in automatico), Esc e cambio rotta chiudono l'overlay in cima.
-    const close = () => { document.removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); o.remove(); };
-    /* guard: true = chiedi sempre; funzione = chiedi solo se ritorna true (modifiche reali, v. snapshot editor) */
-    const askClose = async () => { const dirty = typeof guard === 'function' ? !!guard() : !!guard; if (!dirty) return close(); if (await plConfirm('Chiudere senza salvare?', 'Le modifiche non salvate andranno perse.', 'Chiudi senza salvare')) close(); };
-    const top = () => { const L = document.querySelectorAll('.plO'); return L[L.length - 1] === o; };
-    /* Esc: stopPropagation impedisce al gestore globale di back.js (window) di cliccare x/Annulla sullo stesso tasto annullando la conferma appena aperta (causa live: Esc sembrava non chiudere). blur prima della verifica: i campi change si consolidano e lo snapshot dirty li vede. */
-    const onKey = e => { if (!o.isConnected) { document.removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); return; } if (e.key !== 'Escape' || !top()) return; e.preventDefault(); e.stopPropagation(); if (o._plEsc) { const f = o._plEsc; o._plEsc = null; close(); f(); return; } const ae = document.activeElement; if (ae && o.contains(ae) && ae.blur) ae.blur(); askClose(); }
-    const onHash = () => { if (o.isConnected && top()) askClose(); };
-    document.addEventListener('keydown', onKey); addEventListener('hashchange', onHash);
-    o.addEventListener('click', e => { if (e.target.closest('[data-plx]')) return askClose(); if (e.target === o) askClose(); });
-    o._plClose = close; o._plAskClose = askClose; return o;
+    o.addEventListener('click', e => { if (e.target.closest('[data-plx]') || (e.target === o && (!guard || confirm('Chiudere senza salvare?')))) o.remove(); }); return o;
   }
-  /*G-snap*/ const plSnap = (P, syncDayFn) => { try { if (syncDayFn) syncDayFn(); } catch (e) {} const C = clone(P); if (C && C.days) { delete C.meals; delete C.p; delete C.c; delete C.f; delete C.kcal; C.days.forEach(d => { if (d) delete d.kcal; }); } return JSON.stringify(C); }; /*/G-snap*/
   function plConfirm(title, body, okLabel) { // conferma in-app (il confirm() nativo in alcune sessioni viene annullato in automatico)
     return new Promise(res => {
       const o = overlay(`<h2>${esc(title)}</h2><p>${esc(body)}</p><div class="plActs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-c="no">Annulla</button><button type="button" class="btn" data-c="ok" style="background:#c62828;border-color:var(--tx-err,#c62828)">${esc(okLabel || 'Conferma')}</button></div>`);
-      o._plEsc = () => res(false);
-      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o._plClose(); return res(false); } if (!b) return; o._plClose(); res(b.dataset.c === 'ok'); });
+      o.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (e.target === o) { o.remove(); return res(false); } if (!b) return; o.remove(); res(b.dataset.c === 'ok'); });
     });
   }
   // alimenti di un pasto; quelli importati da Coach Plus hanno solo { n, g } senza valori nutrizionali
@@ -434,9 +423,7 @@
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start) P.start = window.PROG ? PROG.nextMonday() : '';
     const recalc = keep => { if (!window.PROG) return; const pr = P.prog ? PROG.byId(P.prog) : null; if (P.prog && !pr) return; if (P.days) syncDay(); const base = P.days ? { p: +P.days[0].p || 0, c: +P.days[0].c || 0, f: +P.days[0].f || 0 } : P; const fr = PROG.applyMeal(base, pr ? pr.rule || {} : {}, P.nweeks); P.weeks = keep && Array.isArray(P.weeks) ? fr.map((x, k) => P.weeks[k] && P.weeks[k].man ? P.weeks[k] : x) : fr; };
     recalc(true); // le settimane si ricalcolano sempre dalla progressione (quelle ritoccate a mano restano)
-    /* snapshot DOPO recalc iniziale: il ricalcolo di apertura non e una modifica dell'utente */
-    let snap0 = null; const snapOf = () => plSnap(P, syncDay);
-    const o = overlay('', 'plEd', () => snap0 !== null && snapOf() !== snap0), bx = o.querySelector('.plB');
+    const o = overlay('', 'plEd', true), bx = o.querySelector('.plB');
     const onAltRef = e => { if (!o.isConnected) { removeEventListener('dc-altref', onAltRef); return; } PROREF = e.detail || PROREF; reAll(); draw(); };
     addEventListener('dc-altref', onAltRef);
     const sumMeals = () => P.meals.reduce((a, m) => ({ kcal: a.kcal + (+m.kcal || 0), p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
@@ -453,24 +440,10 @@
       ${P.nweeks > 1 ? '<p class="note">Valori di ogni settimana: usa le frecce in alto. Grammi e pasti si adattano in proporzione, il cliente vede la settimana in corso.</p>' : ''}</details>`;
     // dati del cliente (profilo, ultime misure) per i fabbisogni; P.need conserva i dati usati nel calcolo
     let CI = {};
-    if (cid) { try { const [pf, hd, wi, fa] = await Promise.all([sb.from('profiles').select('info').eq('id', cid).maybeSingle(), sb.from('health_days').select('day,data').eq('client_id', cid).order('day', { ascending: false }).limit(90), sb.from('weigh_ins').select('day,kg').eq('client_id', cid).order('day', { ascending: false }).limit(1), sb.from('form_assign').select('questions,answers,status,done_at').eq('client_id', cid).eq('status', 'done').order('done_at', { ascending: false }).limit(20)]);
+    if (cid) { try { const [pf, hd, wi] = await Promise.all([sb.from('profiles').select('info').eq('id', cid).maybeSingle(), sb.from('health_days').select('day,data').eq('client_id', cid).order('day', { ascending: false }).limit(90), sb.from('weigh_ins').select('day,kg').eq('client_id', cid).order('day', { ascending: false }).limit(1)]);
       const i = (pf.data && pf.data.info) || {}, H = hd.data || [], w = H.find(d => d.data && +d.data.weight), f = H.find(d => d.data && +d.data.fat), W0 = (wi.data || [])[0];
-      const kg = W0 && (!w || W0.day >= w.day) ? +W0.kg : w ? +w.data.weight : +i.cp_peso || +i.peso || null;
-      /* altezza/età: profilo (più varianti di chiave), misure health_days, risposte dei questionari compilati */
-      const numI = (...ks) => { for (const k of ks) { const v = parseFloat(String(i[k] ?? '').replace(',', '.')); if (isFinite(v) && v > 0) return v; } return null; };
-      const cmNorm = v => v == null ? null : (v < 3 ? Math.round(v * 100) : Math.round(v));
-      let cm = cmNorm(numI('cp_altezza', 'altezza', 'altezza_cm', 'height', 'statura'));
-      if (!cm) { const hh = H.find(d => d.data && +d.data.height); if (hh) cm = cmNorm(+hh.data.height); }
-      let birth = i.nascita || i.data_nascita || i.birthdate || i.dob || null;
-      let eta = numI('cp_eta', 'eta', 'age', 'anni') || (birth ? Math.floor((Date.now() - new Date(birth)) / 31557600000) : null);
-      let sex = i.sesso || i.sex || i.genere || null;
-      if (!cm || !eta || !sex) { for (const a of (fa.data || [])) { const AN = a.answers || {}; for (const qq of (a.questions || [])) { const tx = String(qq.q || qq.label || ''), v = AN[qq.id]; if (v == null || v === '') continue;
-        if (!cm && /altezza|height|statura/i.test(tx)) { const n = parseFloat(String(v).replace(',', '.')); if (isFinite(n) && n > 0) cm = cmNorm(n); }
-        else if (!birth && /data di nascita|nascita|birth|dob/i.test(tx)) { birth = v; eta = Math.floor((Date.now() - new Date(v)) / 31557600000) || eta; }
-        else if (!eta && /\betà\b|\beta\b|\bage\b/i.test(tx)) { const n = parseInt(v, 10); if (n > 0 && n < 120) eta = n; }
-        else if (!sex && /sesso|sex|genere/i.test(tx)) sex = /donna|femmin|^f$/i.test(String(v)) ? 'F' : /uomo|masch|^m$/i.test(String(v)) ? 'M' : sex; } if (cm && eta && sex) break; } }
-      if (sex && !['M', 'F'].includes(sex)) sex = /donna|femmin/i.test(String(sex)) ? 'F' : 'M';
-      CI = { kg, cm: cm || null, eta: eta || null, bf: f ? +f.data.fat : numI('grasso', 'bf'), sex: sex || null, bmr: +i.cp_bmr || null, tdee: +i.cp_tdee || null }; } catch (x) { CI = {}; } }
+      const kg = W0 && (!w || W0.day >= w.day) ? +W0.kg : w ? +w.data.weight : +i.cp_peso || null;
+      CI = { kg, cm: +i.cp_altezza || +i.altezza || null, eta: +i.cp_eta || (i.nascita ? Math.floor((Date.now() - new Date(i.nascita)) / 31557600000) : null), bf: f ? +f.data.fat : null, sex: i.sesso || null, bmr: +i.cp_bmr || null, tdee: +i.cp_tdee || null }; } catch (x) { CI = {}; } }
     const ND = () => Object.assign({ sex: CI.sex || '', kg: CI.kg || '', cm: CI.cm || '', eta: CI.eta || '', bf: CI.bf || '', bmrF: 'mif', laf: 1.375, goal: 0, pk: 2, fk: 0.9 }, P.need || {});
     const BMRF = [['mif', 'Mifflin-St Jeor'], ['hb', 'Harris-Benedict (rivista)'], ['km', 'Katch-McArdle (usa la massa magra)'], ['cun', 'Cunningham (sportivi, massa magra)']];
     const LAFS = [[1.2, 'Sedentario (1,2)'], [1.375, 'Poco attivo: 1-3 allenamenti (1,375)'], [1.55, 'Attivo: 3-5 allenamenti (1,55)'], [1.725, 'Molto attivo: 6-7 allenamenti (1,725)'], [1.9, 'Atleta o lavoro fisico (1,9)']];
@@ -482,8 +455,7 @@
       return { bmr: R(bmr), tdee: R(tdee), kcal: R(kcal), p, f, c, ffm: ffm ? R(ffm) : null, bmi: kg && cm ? Math.round(kg / (cm * cm / 1e4) * 10) / 10 : null }; };
     const cliHtml = () => { const n = ND(), r = calcNeed(n), bmi = n.kg && n.cm ? Math.round(n.kg / (n.cm * n.cm / 1e4) * 10) / 10 : null;
       const it = (l, v) => `<span><small>${l}</small><b>${v == null || v === '' ? '–' : v}</b></span>`;
-      const miss = [!n.cm && 'Altezza', !n.eta && 'Data di nascita (o età)', !n.sex && 'Sesso'].filter(Boolean);
-      return `<div class="plCli">${it('Età', n.eta ? n.eta + ' anni' : '')}${it('Altezza', n.cm ? n.cm + ' cm' : '')}${it('Peso', n.kg ? n.kg + ' kg' : '')}${it('Massa grassa', n.bf ? n.bf + '%' : '')}${it('BMI', bmi)}${it('BMR', r.bmr || CI.bmr ? (r.bmr || CI.bmr) + ' kcal' : '')}${it('TDEE', r.tdee || CI.tdee ? (r.tdee || CI.tdee) + ' kcal' : '')}<button type="button" class="btn" data-a="need">🧮 Pianifica fabbisogni</button></div>${miss.length ? `<p class="note" style="margin:6px 0 0">Mancano: ${miss.join(', ')} — compilali in Profilo → Dati personali (o nel questionario antropometrico) per calcolare BMI e fabbisogni.</p>` : ''}`; };
+      return `<div class="plCli">${it('Età', n.eta ? n.eta + ' anni' : '')}${it('Altezza', n.cm ? n.cm + ' cm' : '')}${it('Peso', n.kg ? n.kg + ' kg' : '')}${it('Massa grassa', n.bf ? n.bf + '%' : '')}${it('BMI', bmi)}${it('BMR', r.bmr || CI.bmr ? (r.bmr || CI.bmr) + ' kcal' : '')}${it('TDEE', r.tdee || CI.tdee ? (r.tdee || CI.tdee) + ' kcal' : '')}<button type="button" class="btn" data-a="need">🧮 Pianifica fabbisogni</button></div>`; };
     const needModal = () => { const n = ND(), m = overlay('', 'plNeed'), b = m.querySelector('.plB');
       const sel = (k, L) => `<select data-n="${k}">${L.map(([v, l]) => `<option value="${v}" ${String(n[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
       const inp = (k, l, ph) => `<label>${l}<input data-n="${k}" value="${esc(n[k] ?? '')}" inputmode="decimal" placeholder="${ph || ''}"></label>`;
@@ -556,13 +528,13 @@
         L = L.concat((r.items || []).filter(x => x.kcal != null && !seen.has((x.name + '|' + (x.brand || '')).toLowerCase()))).slice(0, 10); renderDb(L, false); } catch (e) { if (my === qSeq) renderDb(L, false); } } };
     const fD = (d, k) => { if (!d) return ''; const x = new Date(new Date(d + 'T12:00').getTime() + k * 7 * 864e5); return x.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }); };
     const wkMeal = i => wkM ? wkM[i] : null;
-    const wkEff = () => { const w = P.nweeks > 1 && Array.isArray(P.weeks) && P.weeks[wv] ? wkForDay(P.weeks[wv]) : null; return w ? { kcal: w.kcal, p: w.p, c: w.c, f: w.f } : { kcal: P.p * 4 + P.c * 4 + P.f * 9, p: +P.p || 0, c: +P.c || 0, f: +P.f || 0 }; }; // valori che vede il cliente nella settimana/giornata aperta (stessa sorgente di app.js eff() lato cliente)
     const wkForDay = wk => { if (!P.days || !dIx || !wk) return wk; const b0 = (P.weeks && P.weeks[0]) || P.days[0]; const o = { ...wk, p: Math.max(0, (+P.p || 0) + (wk.p - (+b0.p || 0))), c: Math.max(0, (+P.c || 0) + (wk.c - (+b0.c || 0))), f: Math.max(0, (+P.f || 0) + (wk.f - (+b0.f || 0))) }; o.kcal = o.p * 4 + o.c * 4 + o.f * 9; return o; }; // la progressione è calcolata sulla prima giornata: sulle altre si applica la stessa variazione
     bx.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('plSet')) setOpen = e.target.open; }, true);
     const wkNav = () => { if (!window.PROG || !(P.nweeks > 1) || !Array.isArray(P.weeks) || !P.weeks.length || P.mode === 'macros') return ''; if (wv >= P.weeks.length) wv = 0; const k = wv, x = P.weeks[k];
       return `<div class="plWk"><button type="button" data-a="wv" data-d="-1" ${k ? '' : 'disabled'} aria-label="Settimana prima">‹</button><div class="g"><b>Settimana ${k + 1} di ${P.nweeks}${x.brk ? ' · pausa' : ''}</b><small>${P.start ? fD(P.start, k) + ' – ' + fD(P.start, k + 1 - 1 / 7) : ''}${k ? ' · pasti riscalati per questa settimana' : ' · base del piano'}</small>
         <div class="plWkM"><span>${R(x.kcal)} kcal</span>${['p', 'c', 'f'].map(q => `<label>${{ p: 'P', c: 'C', f: 'G' }[q]}<input data-wc="${k}:${q}" value="${x[q]}" inputmode="numeric"></label>`).join('')}</div></div><button type="button" data-a="wv" data-d="1" ${k < P.weeks.length - 1 ? '' : 'disabled'} aria-label="Settimana dopo">›</button></div>`; };
     const draw = () => {
+      Object.keys(mxTouched).forEach(k => delete mxTouched[k]);
       P.meals.forEach(mealFromFoods);
       wkM = wv > 0 && window.PROG && Array.isArray(P.weeks) && P.weeks[wv] ? PROG.mealsForWeek(P, wkForDay(P.weeks[wv])) : null;
       const sc = bx.scrollTop;
@@ -570,7 +542,6 @@
         ${P.mode === 'macros' || P.days ? '' : '<div style="margin:6px 0"><button type="button" class="chip" data-a="dadd">+ Giornata diversa (es. riposo)</button></div>'}
         <label class="plLb">Nome del ${tpl ? 'modello' : 'piano (facoltativo)'}<input data-k="name" value="${esc(P.name || '')}" placeholder="Es. Fase 1 · ricomposizione"></label>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="plFo" value="${esc(tpl.folder || '')}" placeholder="Es. Dimagrimento"></label>` : ''}
         <div class="plTot"><div class="plG"><label>Obiettivo proteine (g)<input data-k="p" value="${P.p}" inputmode="numeric"></label><label>Carboidrati (g)<input data-k="c" value="${P.c}" inputmode="numeric"></label><label>Grassi (g)<input data-k="f" value="${P.f}" inputmode="numeric"></label><label>Kcal obiettivo<input value="${P.p * 4 + P.c * 4 + P.f * 9}" disabled></label></div>
-${(() => { const E = wkEff(), B = { kcal: P.p * 4 + P.c * 4 + P.f * 9, p: +P.p || 0, c: +P.c || 0, f: +P.f || 0 }; return (E.kcal !== B.kcal || E.p !== B.p || E.c !== B.c || E.f !== B.f) ? `<p class="note" style="margin:6px 0 0">Il cliente vede${P.nweeks > 1 ? ' in settimana ' + (wv + 1) : ''}${P.days ? ' (' + esc(P.days[dIx].n || 'giornata') + ')' : ''}: <b>${R(E.kcal)} kcal · P ${R(E.p)} · C ${R(E.c)} · G ${R(E.f)}</b> — progressione/giornata applicata; gli obiettivi qui sopra sono la base del piano.</p>` : ''; })()}
 </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button type="button" class="chip" data-a="mode" data-m="meals" style="${P.mode !== 'macros' ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">Piano con i pasti</button><button type="button" class="chip" data-a="mode" data-m="macros" style="${P.mode === 'macros' ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">Solo i macro del giorno</button>
           <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-o="show_kcal" ${P.show_kcal !== false ? 'checked' : ''} style="width:auto;min-height:0"> vede le kcal</label><label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-o="show_macros" ${P.show_macros !== false ? 'checked' : ''} style="width:auto;min-height:0"> vede i grammi dei macro</label></div>
@@ -590,8 +561,9 @@ ${(() => { const E = wkEff(), B = { kcal: P.p * 4 + P.c * 4 + P.f * 9, p: +P.p |
           <button type="button" class="plMh" data-a="mtog" data-i="${i}" aria-expanded="${op}"><span class="t">${esc(m.t || '')}</span><span class="g"><b>${esc(m.n || 'Pasto')}</b><small>${F.length ? F.length + (F.length === 1 ? ' alimento' : ' alimenti') : 'senza alimenti'}${nO ? ' · ' + (nO + 1) + ' opzioni' : ''}</small></span><span class="k">${R(h.kcal)} kcal<small>P ${R(h.p)} · C ${R(h.c)} · G ${R(h.f)}</small></span><span class="ch">▾</span></button>
           ${!op ? '' : `<div class="plMb">
           <div class="plMe"><label>Pasto<input data-i="${i}" data-f="n" value="${esc(m.n || '')}"></label><label>Ora<input data-i="${i}" data-f="t" value="${esc(m.t || '')}" placeholder="facoltativa"></label>
-            ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${allVal(m) ? 'disabled title="Calcolato dagli alimenti"' : ''}></label>`).join('')}
+            ${['kcal', 'p', 'c', 'f'].map(q => `<label>${{ kcal: 'Kcal', p: 'P', c: 'C', f: 'G' }[q]}<input data-i="${i}" data-f="${q}" data-mm="${i}:${q}" value="${R(m[q])}" inputmode="numeric" ${allVal(m) ? 'title="Scrivi il valore desiderato: i grammi degli alimenti si adattano in proporzione"' : ''}></label>`).join('')}
             <button type="button" class="plX" data-a="del" data-i="${i}" aria-label="Togli pasto" title="Togli pasto">×</button></div>
+          <div class="plMx" data-mx="${i}">${mxHtml(m, i)}</div>
           ${(m.opts || []).length ? `<div class="plOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-a="opt" data-i="${i}" data-k="${k}" class="${(act[i] || 0) === k ? 'on' : ''}">Opzione ${LET(k)}${k && o.n ? ' · ' + esc(o.n) : ''}</button>`).join('')}<button type="button" data-a="oadd" data-i="${i}">+ Opzione</button></div>${act[i] ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><input data-on="${i}" value="${esc(cur(i).n || '')}" placeholder="Nome dell'opzione, es. Colazione salata" style="max-width:260px;min-height:34px"><small class="note" data-ot="${i}">${allVal(cur(i)) ? `${R(cur(i).kcal)} kcal · P ${R(cur(i).p)} · C ${R(cur(i).c)} · G ${R(cur(i).f)} (opzione A: ${R(m.kcal)} kcal)` : ''}</small><button type="button" class="chip" data-a="ofit" data-i="${i}">Adegua all'opzione A</button><button type="button" class="chip" data-a="odel" data-i="${i}">Togli opzione</button></div>` : ''}` : ''}
           <div style="margin-top:6px">${foodsHtml(cur(i), i)}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="fadd" data-i="${i}" style="min-height:38px;padding:6px 14px">+ Alimento</button><button type="button" class="chip" data-a="radd" data-i="${i}" title="Inserisce tutti gli alimenti di una ricetta o di un pasto già costruito">+ Ricetta o pasto salvato</button>${F.length ? `<button type="button" class="chip" data-a="msave" data-i="${i}" title="Lo ritrovi cercandolo per nome">Salva questo pasto</button>` : ''}${i > 0 ? `<button type="button" class="chip" data-a="up" data-i="${i}">↑</button>` : ''}<button type="button" class="chip" data-a="dup" data-i="${i}">Duplica</button>${(m.opts || []).length ? '' : `<button type="button" class="chip" data-a="oadd" data-i="${i}">+ Opzione alternativa del pasto</button>`}<button type="button" class="chip" data-a="orec" data-i="${i}" title="Una ricetta come opzione alternativa del pasto">+ Opzione da ricetta</button>${allVal(m) ? '' : `<span class="note" style="align-self:center">${F.length ? 'Alcuni alimenti non hanno i valori: macro del pasto a mano finché non li completi.' : 'Senza alimenti: macro a mano o con "Ripartisci".'}</span>`}</div>
@@ -604,7 +576,38 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (qText.trim()) runQ();
     };
     const paintTot = () => { const b = bx.querySelector('#plBar'); if (b) b.innerHTML = totBar(); const sd = bx.querySelector('#plSide'); if (sd) sd.innerHTML = sideHtml(); };
-    draw(); snap0 = snapOf();
+  // macro per pasto: campi Kcal/P/C/G editabili; i grammi si adattano in proporzione (logica in mealmacro.js)
+  const mxTouched = {}; // campi toccati per pasto (indice -> {kcal,p,c,f}) finché non si applica o si ridisegna
+  const mxFields = i => { const v = {}; ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); v[q] = n ? num(n.value) : null; }); return v; };
+  const mxTargets = i => { const m = P.meals[i], v = mxFields(i), t = mxTouched[i] || {}, out = {};
+    ['kcal', 'p', 'c', 'f'].forEach(q => { if (t[q] && v[q] != null) out[q] = v[q]; });
+    if (!Object.keys(out).length) ['kcal', 'p', 'c', 'f'].forEach(q => { if (v[q] != null && Math.abs(v[q] - R(m[q])) > (q === 'kcal' ? 1 : 0)) out[q] = v[q]; });
+    return out; };
+  const mxFmt = (a, T) => { const d = (k, u) => T && T[k] != null ? ` <span class="${Math.abs(a[k] - T[k]) > (k === 'kcal' ? Math.max(5, T[k] * .02) : Math.max(1, T[k] * .03)) ? 'off' : ''}">(${a[k] - T[k] > 0 ? '+' : ''}${R(a[k] - T[k])}${u} su ${R(T[k])})</span>` : '';
+    return `<b>${R(a.kcal)} kcal</b>${d('kcal', '')} · P <b>${R(a.p)}</b>${d('p', ' g')} · C <b>${R(a.c)}</b>${d('c', ' g')} · G <b>${R(a.f)}</b>${d('f', ' g')}`; };
+  function mxHtml(m, i) {
+    if (!window.MEALMACRO) return '';
+    const F = foodsOf(m);
+    if (!allVal(m)) { const kc = MEALMACRO.kcalFromMacros(m.p, m.c, m.f); return F.length ? '<span class="plMxR">Alcuni alimenti senza valori: macro a mano, adattamento non disponibile.</span>' : `<span class="plMxK">Calorie dai macro: ${R(kc)} kcal</span><span class="plMxR">calcolate dai macro scritti (P×4 + C×4 + G×9)</span>`; }
+    const T = mxTargets(i), keys = Object.keys(T);
+    if (!keys.length) return `<span class="plMxR">Valori calcolati dagli alimenti. Scrivi Kcal o macro diversi e adatta i grammi in proporzione.</span>`;
+    const v = mxFields(i), macroTouched = ['p', 'c', 'f'].some(q => T[q] != null);
+    const kcalMac = macroTouched && T.kcal == null ? `<span class="plMxK">Calorie dai macro scritti: ${R(MEALMACRO.kcalFromMacros(v.p, v.c, v.f))} kcal</span>` : '';
+    const r = MEALMACRO.adapt(F, T);
+    if (!r.ok) return kcalMac + `<span class="plMxR">${esc(r.note)}</span>`;
+    return kcalMac + `<span class="plMxR">Dopo l'adattamento: ${mxFmt(r.achieved, T)}${r.exact ? '' : ' · valori esatti non raggiungibili con questi alimenti'}</span><button type="button" class="btn" data-a="mxapply" data-i="${i}" style="min-height:34px;padding:4px 12px">Adatta i grammi</button>`;
+  }
+  const mxPaint = i => { const el = bx.querySelector(`[data-mx="${i}"]`); if (el) el.innerHTML = mxHtml(P.meals[i], i); };
+  const mxApply = i => { const m = P.meals[i]; if (!m || !window.MEALMACRO || !allVal(m)) return;
+    const T = mxTargets(i); if (!Object.keys(T).length) return;
+    const F = foodsOf(m), r = MEALMACRO.adapt(F, T); if (!r.ok) return toast(r.note);
+    F.forEach((x, j) => { if (isU(x)) x.q = r.qtys[j]; else x.g = r.qtys[j]; });
+    F.forEach(x => (x.alts || []).forEach(y => eqAlt(x, y, effRef(x, y)))); // le varianti seguono la stessa equivalenza di sempre
+    mealFromFoods(m); (m.opts || []).forEach(op => scaleOpt(op, m, ref())); // le opzioni si adeguano all'opzione A come già avviene
+    delete mxTouched[i]; draw();
+    toast(r.exact ? `Pasto adattato: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}` : `Pasto adattato il più possibile: ${R(m.kcal)} kcal · P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)} (scostamenti residui dai valori richiesti)`); };
+
+    draw();
     bx.addEventListener('input', e => { const t = e.target;
       if (t.id === 'plQ') { qText = t.value; clearTimeout(qTm); qTm = setTimeout(runQ, 200); return; }
       if (t.dataset.dn) { P.days[dIx].n = t.value; const d = bx.querySelector(`[data-a="day"][data-k="${dIx}"]`); if (d) d.textContent = t.value || 'Giornata ' + (dIx + 1); return; }
@@ -615,12 +618,15 @@ ${setPos === 'bottom' ? setHtml() : ''}
         (x.alts || []).forEach((y, k) => { eqAlt(x, y, effRef(x, y)); const n = bx.querySelector(`[data-ag="${i}:${j}:${k}"]`); if (n) n.value = isU(y) ? y.q : R(y.g); const yl = bx.querySelector(`[data-al="${i}:${j}:${k}"]`); if (yl && hasVal(y)) yl.textContent = fLine(y); const ym = bx.querySelector(`[data-am="${i}:${j}:${k}"]`); if (ym) ym.innerHTML = micLine(y); });
         if (o === m) (m.opts || []).forEach(op => scaleOpt(op, m, ref()));
         if (o !== m) { optTot(o); const ot = bx.querySelector(`[data-ot="${i}"]`); if (ot && allVal(o)) ot.textContent = `${R(o.kcal)} kcal · P ${R(o.p)} · C ${R(o.c)} · G ${R(o.f)} (opzione A: ${R(m.kcal)} kcal)`; return; }
-        ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); if (n) n.value = R(m[q]); }); const hk = bx.querySelector(`.plMh[data-i="${i}"] .k`); if (hk && !wkM) hk.innerHTML = `${R(m.kcal)} kcal<small>P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small>`; return paintTot(); }
+        ['kcal', 'p', 'c', 'f'].forEach(q => { const n = bx.querySelector(`[data-mm="${i}:${q}"]`); if (n) n.value = R(m[q]); }); const hk = bx.querySelector(`.plMh[data-i="${i}"] .k`); if (hk && !wkM) hk.innerHTML = `${R(m.kcal)} kcal<small>P ${R(m.p)} · C ${R(m.c)} · G ${R(m.f)}</small>`; delete mxTouched[i]; mxPaint(i); return paintTot(); }
       if (t.dataset.f === 'note' && t.dataset.i != null) { cur(+t.dataset.i).note = t.value; return; }
-      if (t.dataset.f && t.dataset.i != null) { const m = P.meals[+t.dataset.i]; if (['n', 't', 'note'].includes(t.dataset.f)) m[t.dataset.f] = t.value; else { m[t.dataset.f] = num(t.value); if (t.dataset.f !== 'kcal') m.kcal = m.p * 4 + m.c * 4 + m.f * 9; const k = bx.querySelector(`[data-mm="${t.dataset.i}:kcal"]`); if (k && t.dataset.f !== 'kcal') k.value = m.kcal; paintTot(); } return; }
+      if (t.dataset.f && t.dataset.i != null) { const i2 = +t.dataset.i, m = P.meals[i2]; if (['n', 't', 'note'].includes(t.dataset.f)) m[t.dataset.f] = t.value;
+        else if (allVal(m)) { (mxTouched[i2] = mxTouched[i2] || {})[t.dataset.f] = true; mxPaint(i2); } // con gli alimenti: anteprima in tempo reale, i grammi cambiano con "Adatta i grammi" o Invio
+        else { m[t.dataset.f] = num(t.value); if (t.dataset.f !== 'kcal') m.kcal = m.p * 4 + m.c * 4 + m.f * 9; const k = bx.querySelector(`[data-mm="${i2}:kcal"]`); if (k && t.dataset.f !== 'kcal') k.value = m.kcal; paintTot(); mxPaint(i2); } return; }
       if (t.dataset.k === 'name' || t.dataset.k === 'note') { P[t.dataset.k] = t.value; return; }
       if (t.dataset.k) { P[t.dataset.k] = num(t.value); const kc = t.closest('.plG').querySelector('[disabled]'); if (kc) kc.value = P.p * 4 + P.c * 4 + P.f * 9; paintTot(); }
     });
+    bx.addEventListener('keydown', e => { const t = e.target; if (e.key === 'Enter' && t.dataset && t.dataset.mm) { e.preventDefault(); mxApply(+t.dataset.mm.split(':')[0]); } });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.id === 'plQM') { qMeal = +t.value || 0; if (qText.trim()) runQ(); return; }
       if (t.dataset.grp) { const [i, j] = t.dataset.grp.split(':').map(Number), x = foodsOf(cur(i))[j]; if (!x) return; if (t.value) x.altRef = t.value; else delete x.altRef;
@@ -653,7 +659,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     bx.addEventListener('click', async e => {
       const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, i = +b.dataset.i;
       if (a === 'setmove') { e.preventDefault(); setPos = setPos === 'top' ? 'bottom' : 'top'; saveSetPos(); draw(); return toast(setPos === 'top' ? 'Sezione Obiettivi spostata in alto: resta così per ogni piano' : 'Sezione Obiettivi spostata in basso: resta così per ogni piano'); }
-      if (a === 'close') { await o._plAskClose(); return; }
+      if (a === 'close') { if (confirm('Chiudere senza salvare?')) o.remove(); return; }
       if (a === 'fadd') return pickFood(i);
       if (a === 'fsw') return pickFood(i, +b.dataset.j);
       if (a === 'fdel') { const o = cur(i), m = P.meals[i]; o.foods.splice(+b.dataset.j, 1); if (!o.foods.length && o === m) delete o.foods; mealFromFoods(m); if (o !== m) { optTot(o); scaleOpt(o, m, ref()); } else (m.opts || []).forEach(op => scaleOpt(op, m, ref())); return draw(); }
@@ -666,13 +672,14 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (a === 'opt') { act[i] = +b.dataset.k; return draw(); }
       if (a === 'oadd') { const m = P.meals[i]; m.opts = m.opts || []; m.opts.push(optTot({ n: '', foods: clone(foodsOf(m)), note: '' })); act[i] = m.opts.length; draw(); return toast('Opzione ' + LET(act[i]) + ': parte dagli alimenti dell\'opzione A, cambiali come vuoi'); }
       if (a === 'ofit') { const ok = scaleOpt(cur(i), P.meals[i], ref()); draw(); return toast(ok ? 'Quantità adeguate all\'opzione A per ' + refName() : 'Servono i valori di tutti gli alimenti per adeguare l\'opzione'); }
-      if (a === 'odel') { const m = P.meals[i]; if (!await plConfirm('Togliere questa opzione del pasto?', '', 'Togli')) return; m.opts.splice((act[i] || 1) - 1, 1); if (!m.opts.length) delete m.opts; act[i] = 0; return draw(); }
+      if (a === 'odel') { const m = P.meals[i]; if (!confirm('Togliere questa opzione del pasto?')) return; m.opts.splice((act[i] || 1) - 1, 1); if (!m.opts.length) delete m.opts; act[i] = 0; return draw(); }
+      if (a === 'mxapply') return mxApply(i);
       if (a === 'need') return needModal();
       if (a === 'side') { bx.classList.toggle('sideOn'); const sd = bx.querySelector('#plSide'); if (bx.classList.contains('sideOn') && sd) sd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (a === 'sgo') { const k = +b.dataset.i; openM.add(k); draw(); const el = bx.querySelectorAll('.plM')[k]; if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (a === 'day') { syncDay(); loadDay(+b.dataset.k); return draw(); }
       if (a === 'dadd') { if (!P.days) { P.days = [{ n: 'Allenamento', meals: P.meals, p: P.p, c: P.c, f: P.f }]; dIx = 0; } syncDay(); const c = clone(P.days[dIx]); c.n = P.days.length === 1 ? 'Riposo' : 'Giornata ' + (P.days.length + 1); P.days.push(c); loadDay(P.days.length - 1); draw(); return toast('Giornata aggiunta: parte da una copia, cambia nome, macro e pasti'); }
-      if (a === 'ddel') { if (!await plConfirm('Togliere la giornata «' + (P.days[dIx].n || '') + '» con i suoi pasti?', '', 'Togli')) return; P.days.splice(dIx, 1); loadDay(0); if (P.days.length === 1) delete P.days; return draw(); }
+      if (a === 'ddel') { if (!confirm('Togliere la giornata «' + (P.days[dIx].n || '') + '» con i suoi pasti?')) return; P.days.splice(dIx, 1); loadDay(0); if (P.days.length === 1) delete P.days; return draw(); }
       if (a === 'split') { plSplit(P); return draw(); }
       if (a === 'goal') { const S = sumMeals(); P.p = R(S.p); P.c = R(S.c); P.f = R(S.f); recalc(true); return draw(); }
       if (a === 'mode') { if (b.dataset.m === 'macros') P.mode = 'macros'; else delete P.mode; return draw(); }
@@ -691,7 +698,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (['dup', 'up', 'del'].includes(a)) act = {};
       if (a === 'dup') { const c = clone(P.meals[i]); c.n = (c.n || 'Pasto') + ' (alternativa)'; P.meals.splice(i + 1, 0, c); return draw(); }
       if (a === 'up') { const [x] = P.meals.splice(i, 1); P.meals.splice(i - 1, 0, x); return draw(); }
-      if (a === 'del') { if (foodsOf(P.meals[i]).length && !await plConfirm('Togliere il pasto con i suoi alimenti?', '', 'Togli')) return; P.meals.splice(i, 1); return draw(); }
+      if (a === 'del') { if (foodsOf(P.meals[i]).length && !confirm('Togliere il pasto con i suoi alimenti?')) return; P.meals.splice(i, 1); return draw(); }
       if (a === 'save' || a === 'asg' || a === 'stpl') {
         // piano partito da zero senza obiettivi: l'obiettivo diventa la somma degli alimenti inseriti
         const noGoal = d => !(+d.p) && !(+d.c) && !(+d.f), fromMeals = (d, L) => { const t = (L || []).reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 }); d.p = R(t.p); d.c = R(t.c); d.f = R(t.f); };
@@ -825,8 +832,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
     P.items.forEach(i => { const l = linkOf(i); if (l && !i.link) { i.link = l; i.why = whyTxt(i); } if (!i.brand && l) { const h = BRANDS.find(b => l.includes(b[1].split('/')[0])); if (h) i.brand = h[0]; } });
     suppRecalc(P, true);
-    let snap0 = null;
-    const o = overlay('', '', () => { sync(); return snap0 !== null && JSON.stringify(P) !== snap0; }), bx = o.querySelector('.plB');
+    const o = overlay('', '', true), bx = o.querySelector('.plB');
     let sv = 0; const openS = new Set(P.items.length === 1 ? [0] : []);
     // ricerca nell'editor: prima gli integratori presenti nel protocollo (vai alla riga), poi il catalogo
     let sqText = '', sqSeq = 0, sqTm = null;
@@ -880,7 +886,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const add = (x, k) => { const it = { name: x.name, brand: x.brand || '', img: x.img || '', link: x.link || '', dose: x.dose || '', timing: x.timing || '', why: k != null ? P.items[k].why || '' : '' };
       if (k != null) { const old = P.items[k]; it.dose = it.dose || old.dose; it.timing = it.timing || old.timing; it.prog = old.prog; if (old.alts) it.alts = old.alts; P.items[k] = it; } else P.items.push(it); suppRecalc(P, true); draw();
       if (!it.img && it.link) fillImg(it, draw); };
-    draw(); sync(); snap0 = JSON.stringify(P);
+    draw();
     bx.addEventListener('input', e => { if (e.target.id === 'spQ') { sqText = e.target.value; clearTimeout(sqTm); sqTm = setTimeout(runSQ, 200); } });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.dataset.pk) { sync(); const i = P.items[+t.dataset.pk]; if (t.value === 'new') { const d = await PROG.editor('supp', null); i.prog = d && d.id ? d.id : ''; } else i.prog = t.value; i.weeks = null; suppRecalc(P); return draw(); }
@@ -903,7 +909,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const a = b.dataset.a;
       if (a === 'stog') { if (e.target.closest('input')) return; sync(); const k = +b.dataset.k; openS.has(k) ? openS.delete(k) : openS.add(k); return draw(); }
       if (a === 'sv') { sync(); sv = Math.max(0, Math.min(P.nweeks - 1, sv + +b.dataset.d)); return draw(); }
-      if (a === 'x') { await o._plAskClose(); return; }
+      if (a === 'x') { if (confirm('Chiudere senza salvare?')) o.remove(); return; }
       if (a === 'pgIns') { sync(); const d = await PROG.pick('supp', 'Inserisci una progressione nel protocollo'); if (!d) return;
         const w = P.items.length === 1 ? { id: 0 } : await pickTpl('A quale integratore?', [{ id: 'all', name: 'Tutti gli integratori', folder: '' }, ...P.items.map((x, k) => ({ id: k, name: x.name || 'Integratore ' + (k + 1), folder: '' }))], x => x.id === 'all' ? 'stessa progressione per ognuno' : (P.items[x.id].dose || '')); if (!w) return;
         const ks = w.id === 'all' ? P.items.map((x, k) => k) : [+w.id]; const mx = Math.max(0, ...((d.rule || {}).steps || []).map(x => +x.w || 0));

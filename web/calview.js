@@ -9,6 +9,14 @@
   const $ = id => document.getElementById(id);
   const dc = () => window.DC || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // Link cliccabili nei testi evento (r20): tokenizza il testo GREZZO, escapa tutto il resto.
+  // Solo http/https, meet.google.com e www. (mai javascript:/data:); Meet reso come "Partecipa".
+  const CVURL = /(https?:\/\/[^\s<>"']+|meet\.google\.com\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+  const cvAnchor = u => { const href = /^https?:\/\//i.test(u) ? u : 'https://' + u, meet = /meet\.google\.com\//i.test(u);
+    return `<a data-cvlink href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="${meet ? 'cvMeet' : 'cvLink'}">${meet ? '🎥 Partecipa' : esc(u)}</a>`; };
+  const linkify = txt => { const t = String(txt ?? ''); let out = '', last = 0; t.replace(CVURL, (m, _g, off) => { let u = m, tail = ''; while (/[.,;:!?)\]]$/.test(u)) { tail = u.slice(-1) + tail; u = u.slice(0, -1); } out += esc(t.slice(last, off)) + cvAnchor(u) + esc(tail); last = off + m.length; return m; }); return out + esc(t.slice(last)); };
+  const evLinks = e => { if (!e) return ''; const seen = new Set(), list = []; [e.t, e.loc, e.notes].forEach(x => { String(x || '').replace(CVURL, m => { let u = m; while (/[.,;:!?)\]]$/.test(u)) u = u.slice(0, -1); if (u && !seen.has(u)) { seen.add(u); list.push(u); } return m; }); });
+    return list.length ? `<p class="note cvLinkRow" style="margin:0">Link: ${list.map(cvAnchor).join(' · ')}</p>` : ''; };
   const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 3200); } };
   const isPro = () => ((dc().prof || {}).role) === 'pro';
   const pad = n => String(n).padStart(2, '0');
@@ -45,6 +53,11 @@
 .cvD{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 ${HH - 1}px,var(--line) ${HH - 1}px ${HH}px);cursor:cell}
 .cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
 .cvE.cvMov,.cvChip.cvMov{cursor:grab}
+.cvLink{color:inherit;text-decoration:underline;text-underline-offset:2px;word-break:break-all}
+.cvF .cvLink{color:var(--blu)}
+.cvMeet{display:inline-block;background:var(--blu);color:var(--tx-onacc,#fff)!important;text-decoration:none;font-weight:700;border-radius:999px;padding:2px 10px;margin:1px 2px}
+.cvChip .cvMeet,.cvE .cvMeet{background:rgba(255,255,255,.28);color:inherit!important;padding:0 6px}
+.cvLinkRow{word-break:break-word}
 .cvE.cvPress,.cvChip.cvPress{transform:scale(1.05);box-shadow:0 6px 18px rgba(11,13,18,.35);z-index:6}
 body.cvDragging,body.cvDragging *{cursor:grabbing!important}
 .cvE{position:absolute;border-radius:6px;padding:2px 5px;font-size:11.5px;line-height:1.25;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,.6);box-sizing:border-box;text-align:left;font-family:inherit}
@@ -136,7 +149,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     if (S.mode === 'day') return S.d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
     const a = monday(S.d), b = addD(a, 6); return `${a.getDate()}${a.getMonth() !== b.getMonth() ? ' ' + a.toLocaleDateString('it-IT', { month: 'short' }) : ''} – ${b.getDate()} ${b.toLocaleDateString('it-IT', { month: 'short', year: 'numeric' })}`;
   }
-  const chip = (e, dot) => `<button type="button" class="cvChip${dot ? ' dot' : ''}${canMove(e) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e)}" data-dck="ev:${e.k}:${esc(e.calId || '')}:${esc(e.id || '')}:${e.s.toISOString()}" style="background:${e.color};color:${e.fg || ink(e.color)}" title="${esc(e.t)}">${dot ? `<i style="background:${e.color}"></i>${e.allDay ? '' : '<em>' + hm(e.s) + ' </em>'}` : ''}${esc(e.t)}</button>`;
+  const chip = (e, dot) => `<div role="button" tabindex="0" class="cvChip${dot ? ' dot' : ''}${canMove(e) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e)}" data-dck="ev:${e.k}:${esc(e.calId || '')}:${esc(e.id || '')}:${e.s.toISOString()}" style="background:${e.color};color:${e.fg || ink(e.color)}" title="${esc(e.t)}">${dot ? `<i style="background:${e.color}"></i>${e.allDay ? '' : '<em>' + hm(e.s) + ' </em>'}` : ''}${linkify(e.t)}</div>`;
   function month() {
     const first = new Date(S.d.getFullYear(), S.d.getMonth(), 1), start = monday(first), td = ymd(new Date()), V = visible();
     let h = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'].map(x => `<div class="hd">${x}</div>`).join('');
@@ -164,7 +177,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       const L = V.filter(e => !e.allDay && e.s < d1 && e.e > d0).map(e => ({ ...e, _o: e, s: e.s < d0 ? d0 : e.s, e: e.e > d1 ? d1 : e.e }));
       const now = ymd(d) === td ? `<div class="cvNow" style="top:${(new Date() - d0) / 36e5 * HH}px"></div>` : '';
       return `<div class="cvD" data-col="${ymd(d)}" style="height:${24 * HH}px">${now}${lanes(L).map(([e, c, k]) => { const top = (e.s - d0) / 36e5 * HH, h = Math.max(MINV / 36e5 * HH - 2, (e.e - e.s) / 36e5 * HH - 2);
-        return `<button type="button" class="cvE${canMove(e._o) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e._o)}" data-dck="ev:${e._o.k}:${esc(e._o.calId || '')}:${esc(e._o.id || '')}:${e._o.s.toISOString()}" style="top:${top}px;height:${h}px;left:calc(${c / k * 100}% + 1px);width:calc(${100 / k}% - 3px);background:${e.color};color:${e.fg || ink(e.color)}"><b>${esc(e.t)}</b>${h > 30 ? `<small>${hm(e._o.s)}–${hm(e._o.e)}</small>` : ''}</button>`; }).join('')}</div>`;
+        return `<div role="button" tabindex="0" class="cvE${canMove(e._o) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e._o)}" data-dck="ev:${e._o.k}:${esc(e._o.calId || '')}:${esc(e._o.id || '')}:${e._o.s.toISOString()}" style="top:${top}px;height:${h}px;left:calc(${c / k * 100}% + 1px);width:calc(${100 / k}% - 3px);background:${e.color};color:${e.fg || ink(e.color)}"><b>${linkify(e.t)}</b>${h > 30 ? `<small>${hm(e._o.s)}–${hm(e._o.e)}</small>` : ''}</div>`; }).join('')}</div>`;
     }).join('');
     return `<div class="cvG" style="--n:${n}">${head}<div class="cvAD" style="--n:${n}"><small>tutto il g.</small>${ad}</div><div class="cvS" style="--n:${n}">${hours}${cols}</div></div>`;
   }
@@ -230,6 +243,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       <div><b style="font-size:13px;color:var(--mut)">Colore (come su Google)</b><div class="cvPal" id="cvGPal"></div></div>
       <label>Luogo<input name="loc" value="${esc(e ? e.loc : '')}"></label>
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
+      ${evLinks(e)}
       <label>Promemoria<select name="al"><option value="">Predefinito del calendario</option><option value="0">All'orario dell'evento</option><option value="10">10 minuti prima</option><option value="30">30 minuti prima</option><option value="60">1 ora prima</option><option value="1440">1 giorno prima</option></select></label>
       ${e && e.rec ? '<label class="ck"><input type="checkbox" name="series"> Applica a tutta la serie (senza spunta cambi solo questa volta)</label>' : ''}
       ${e && e.attendees && e.attendees.length ? `<p class="note" style="margin:0">Con: ${esc(e.attendees.join(', '))}</p>` : ''}
@@ -272,7 +286,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     if (e && e.k === 'g' && e.writable) return gEditor(e, at);
     if (e && !dev) { // appuntamento dell'app, spesa, iCal, Google in sola lettura: solo lettura
       const o = document.createElement('div'); o.className = 'cvO';
-      o.innerHTML = `<div class="cvF"><h2>${esc(e.t)}</h2><p style="margin:0">${e.allDay ? e.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : e.s.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' – ' + hm(e.e)}</p>${e.loc ? `<p class="note" style="margin:0">📍 ${esc(e.loc)}</p>` : ''}${e.notes ? `<p class="note" style="margin:0">${esc(e.notes)}</p>` : ''}
+      o.innerHTML = `<div class="cvF"><h2>${linkify(e.t)}</h2><p style="margin:0">${e.allDay ? e.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : e.s.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' – ' + hm(e.e)}</p>${e.loc ? `<p class="note" style="margin:0">📍 ${linkify(e.loc)}</p>` : ''}${e.notes ? `<p class="note" style="margin:0;white-space:pre-line">${linkify(e.notes)}</p>` : ''}
         <p class="note" style="margin:0">${e.k === 'app' ? 'Appuntamento dell\'app: lo gestisci dall\'elenco qui sopra.' : e.k === 'shop' ? 'Giorno della spesa: lo cambi in Nutrizione → Spesa.' : e.k === 'g' ? 'Calendario Google «' + esc(e.cal) + '» in sola lettura: si modifica da Google Calendar.' + (e.dcApp ? ' Questo evento è una copia creata dall\'app e l\'appuntamento non è più attivo: puoi eliminarla da qui.' : '') : 'Dal tuo calendario collegato.'}</p><p class="note" data-gerr style="margin:0;color:var(--tx-err,#c62828)" hidden></p><div class="bt">${e.k === 'g' ? '<button type="button" class="btn ghost del" data-gdel>Elimina da Google</button>' : ''}<button type="button" class="btn ghost" data-x>Chiudi</button></div></div>`;
       document.body.appendChild(o); o.onclick = async ev => { if (ev.target === o || ev.target.closest('[data-x]')) o.remove();
         if (ev.target.closest('[data-gdel]')) { if (!await confirmInApp(e.dcApp ? 'Eliminare questo evento da Google Calendar? È una copia creata dall\'app e l\'appuntamento non è più attivo.' : 'Eliminare questo evento da Google Calendar? Se il calendario è davvero in sola lettura, Google rifiuterà e vedrai l\'errore qui nella scheda.')) return;
@@ -294,6 +308,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
  ${window.NATIVE && NATIVE.has('calColor') ? '<div><b style="font-size:13px;color:var(--mut)">Colore</b><div class="cvPal" id="cvPal"><small class="note">…</small></div></div>' : ''}
       <label>Luogo<input name="loc" value="${esc(e ? e.loc : '')}"></label>
       <label>Note<textarea name="n" rows="2">${esc(e ? e.notes : '')}</textarea></label>
+      ${evLinks(e)}
       ${e ? '' : '<label>Promemoria<select name="al"><option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30" selected>30 minuti prima</option><option value="60">1 ora prima</option><option value="1440">1 giorno prima</option></select></label>'}
       ${e && e.rec ? '<p class="note" style="margin:0">Evento ripetuto: cambi solo questa volta.</p>' : ''}
       <div class="bt">${e ? '<button type="button" class="btn ghost del" data-del>Elimina</button>' : ''}<button type="button" class="btn ghost" data-x>Annulla</button><button class="btn" type="submit">Salva</button></div></form>`;
@@ -344,6 +359,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   const LONGPRESS = 330, LONGPRESS_RESIZE = 220, MOVE_MOUSE = 5, MOVE_TOUCH = 14;
   function dStart(ev) {
     if (D.pid != null || (ev.pointerType === 'mouse' && ev.button > 0)) return;
+    if (ev.target.closest && ev.target.closest('a[data-cvlink]')) return; // il drag non parte da un link
     const b = ev.target.closest && ev.target.closest('.cvW [data-ev]'); if (!b || !S.host || !S.host.contains(b)) return;
     const e = S.ev[+b.dataset.ev]; if (!canMove(e)) return;
     const p = pt(ev); const r = b.getBoundingClientRect();
@@ -496,6 +512,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   document.addEventListener('click', e => {
     if (Date.now() - D.quiet < 500) { e.preventDefault(); e.stopPropagation(); return; }
     if (e.target.closest('[data-gconnect]')) { if (window.GCAL) GCAL.connect().catch(er => toast('Non riuscito: ' + er.message)); return; }
+    if (e.target.closest('a[data-cvlink]')) return; // link evento: naviga (nuova scheda), non aprire l'editor
     const w = e.target.closest('.cvW'); if (!w || !S.host || !S.host.contains(w)) return;
     const nv = e.target.closest('[data-nav]'); if (nv) { const k = +nv.dataset.nav; if (!k) S.d = day0(new Date()); else if (S.mode === 'month') S.d = new Date(S.d.getFullYear(), S.d.getMonth() + k, 1); else S.d = addD(S.d, k * (S.mode === 'week' ? 7 : 1)); if (S.mode === 'day') S.scrollDay = true; return draw(); }
     const md = e.target.closest('[data-mode]'); if (md) { const from = S.mode; S.mode = md.dataset.mode; localStorage.setItem('cvMode', S.mode); if (S.mode === 'day') { dayPick(from); S.scrollDay = true; } return draw(); }
@@ -508,6 +525,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const ad = e.target.closest('[data-adday]'); if (ad && editable()) { const at = new Date(ad.dataset.adday + 'T00:00:00'); return editor(null, at, true); }
     const cl = e.target.closest('[data-col]'); if (cl && editable()) { const r = cl.getBoundingClientRect(), m = Math.floor((e.clientY - r.top) / HH * 2) * 30; const at = new Date(cl.dataset.col + 'T00:00:00'); at.setMinutes(m); editor(null, at); }
   });
+  document.addEventListener('keydown', e => { const b = e.target.closest && e.target.closest('.cvW [data-ev]'); if (!b || e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); const x = S.ev[+b.dataset.ev]; if (x) editor(x); });
   document.addEventListener('change', e => { const c = e.target.closest('.cvW [data-cal]'); if (!c) return; c.checked ? S.hide.delete(c.dataset.cal) : S.hide.add(c.dataset.cal); localStorage.setItem('cvHide', JSON.stringify([...S.hide])); draw(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.host && S.host.isConnected) { S.at = 0; render(true); gsync(); } });
   addEventListener('dc-auth', () => { S.ev = []; S.cals = []; S.at = 0; });
