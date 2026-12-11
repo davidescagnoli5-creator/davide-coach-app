@@ -34,11 +34,11 @@ const CORS = {
 
                                     // --- cifratura token a riposo (AES-GCM, chiave in push_cfg.wear_enc_key) ---
                                     async function encKey(C: Cfg) {
-                                      const raw = C.wear_enc_key || Deno.env.get('WEAR_ENC_KEY') || ''
-                                        if (!raw) return null
-                                          const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))
-                                            return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt'])
-                                            }
+  const raw = C.wear_enc_key || Deno.env.get('WEAR_ENC_KEY') || ''
+  if (!raw) return null
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('wear|' + raw))
+  return crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
                                             async function enc(C: Cfg, plain: string) {
                                               const k = await encKey(C)
                                                 if (!k) return plain
