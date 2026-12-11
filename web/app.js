@@ -42,7 +42,7 @@ $('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa',
 function route(){const k=keys.includes(location.hash.slice(1))?location.hash.slice(1):'oggi';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));
  document.querySelectorAll('[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
- if(k==='progressi'){try{draw()}catch(e){}}if(k==='mappa'&&typeof loadPlansRT==='function')loadPlansRT(true);window.scrollTo(0,0)}
+ if(k==='progressi'){try{draw()}catch(e){}}if(k==='mappa'&&typeof loadPlansRT==='function')loadPlansRT(true);if(!window.BACKNAV)window.scrollTo(0,0);try{dispatchEvent(new CustomEvent('dc-route',{detail:k}))}catch(e){}}
 addEventListener('hashchange',route);
 route(); // routing immediato: la pagina diretta (#dispositivi) si apre anche se codice successivo fallisce
 
@@ -307,6 +307,8 @@ $('mOut').addEventListener('click',e=>{const nb=e.target.closest('[data-mwk]');i
  const b=e.target.closest('[data-ph]');if(b){mSel=+b.dataset.ph;const P=S.map&&S.map.phases[mSel];if(P&&(mWk==null||mWk<P.w0||mWk>=P.w1))mWk=P.w0;mapDraw()}});
 $('mOut').addEventListener('change',e=>{const s2=e.target.closest('[data-mwksel]');if(s2)mwkGo(+s2.value)});
 window.MAPAPI={get:()=>S.map,goals:GOALS,fronts:FR,secs:SEC,tpl:TPL,gen:mapGen,inputs:mapInputs,sel:()=>mSel,wk:()=>mWk,goWeek:w=>mwkGo(w),open:i=>{mSel=i;const P=S.map&&S.map.phases[i];if(P&&(mWk==null||mWk<P.w0||mWk>=P.w1))mWk=P.w0;mapDraw()},set:(m,keepSel)=>{S.map=m||null;if(!keepSel||!m||mSel>=m.phases.length){mSel=null;mWk=null}save();mapDraw()},edit:v=>{mEdit=!!v;mapDraw()}};
+/* navigazione matriosca: tornando alla Mappa si ritrova settimana e fase selezionate */
+setTimeout(()=>{if(window.BACKNAV)BACKNAV.registerState('mappa',()=>({wk:mWk,sel:mSel}),v=>{if(v){mWk=v.wk;mSel=v.sel;if(S.map)mapDraw()}})},0);
 $('mOut').addEventListener('input',e=>{const t=e.target.closest('[data-mk]');if(!t)return;S.map.ed=S.map.ed||{};S.map.ed[t.dataset.mk]=t.innerText;save();dispatchEvent(new Event('dc-map'))});
 $('mOut').addEventListener('submit',e=>{const f=e.target.closest('[data-fb]');if(!f)return;e.preventDefault();const x=f.querySelector('textarea').value.trim();if(!x)return;S.map.fb=S.map.fb||{};(S.map.fb[f.dataset.fb]=S.map.fb[f.dataset.fb]||[]).push({t:Date.now(),x});save();dispatchEvent(new Event('dc-map'));mapDraw();
  const d=$('mOut').querySelector(`[data-fb="${f.dataset.fb}"]`);if(d)d.closest('details').open=true});
