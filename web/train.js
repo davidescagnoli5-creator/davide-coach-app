@@ -131,7 +131,7 @@ const URLS = {};
 async function signed(bucket, path) { const k = bucket + ':' + path; if (URLS[k]) return URLS[k]; const { data } = await sb.storage.from(bucket).createSignedUrl(path, 60 * 60 * 6); return (URLS[k] = data && data.signedUrl); }
 const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
 const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
-function overlay(html) { const o = document.createElement('div'); o.className = 'tr-ov'; o.innerHTML = `<div class="tr-bx">${html}</div>`; document.body.appendChild(o); o.addEventListener('click', e => { if (e.target === o) o.remove(); }); return o; }
+function overlay(html, guard) { const o = document.createElement('div'); o.className = 'tr-ov'; o.innerHTML = `<div class="tr-bx">${html}</div>`; document.body.appendChild(o); o.addEventListener('click', async e => { if (e.target !== o) return; const g = typeof guard === 'function' ? guard() : guard; if (!g || (window.PLANHIST && await PLANHIST.confirmClose())) o.remove(); }); return o; }
 
 addEventListener('dc-auth', () => { D = window.DC; sb = D && D.sb; me = D && D.me; prof = D && D.prof; start(); });
 
@@ -383,9 +383,9 @@ function wEditor(w, draft, tv0) {
   const parseC = v => { v = String(v); const pc = v.match(/([\d.,]+)\s*%/); v = v.replace(/[\d.,]+\s*%/, ' '); const m = v.match(/(\d+)\s*[x×]\s*([\d\-–]+)(?:\s*@\s*([\d.,]+))?(?:\s*R(?:PE)?\s*([\d.,]+))?/i); return m ? { sets: +m[1], reps: m[2], load: m[3] ? +m[3].replace(',', '.') : '', rpe: m[4] ? +m[4].replace(',', '.') : '', pct: pc ? +pc[1].replace(',', '.') : '' } : null; };
   const grid = () => W.weeks < 2 || !W.items.length ? '' : `<label>Settimane <span class="note" style="font-weight:400">(serie x ripetizioni @kg R rpe: scrivi in una casella per cambiarla a mano)</span></label><div class="tr-wk"><table><tr><th>Esercizio</th>${[...Array(W.weeks).keys()].map(k => { const de = W.items.some(i => i.weeks && i.weeks[k] && i.weeks[k].deload); return `<th class="${de ? 'de' : ''}">Sett. ${k + 1}${de ? ' · scarico' : ''}</th>`; }).join('')}</tr>${W.items.map((i, r) => `<tr><td>${esc((exById(i.ex) || {}).name || '?')}</td>${(i.weeks || []).map((x, k) => `<td class="${x.deload ? 'de' : ''}"><input data-c="${r}:${k}" value="${esc(fmtC(x))}"></td>`).join('')}</tr>`).join('')}</table></div>`;
   const target = selClient;
-  const o = overlay('');
-  const bx = o.querySelector('.tr-bx');
   let hist = null, saver = null;
+  const o = overlay('', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved')));
+  const bx = o.querySelector('.tr-bx');
   const autoKey = () => 'wkAuto:' + (w ? w.id : 'new');
   let autoVal = (() => { try { const v = localStorage.getItem(autoKey()); return v == null ? null : v === '1'; } catch (e) { return null; } })();
   const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(autoVal) : false;
@@ -436,12 +436,15 @@ function wEditor(w, draft, tv0) {
       toast(`Scheda assegnata a ${ids.length} clienti`);
     } else if (w) { const d = await q(sb.from('workouts').update(row).eq('id', w.id).select().single()); WK = WK.map(x => x.id === d.id ? d : x); }
     else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle; let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); w = r.data; try { if (autoVal != null) localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (e) {} }
+    if (window.GHIST && !target.startsWith('g:')) { const after = WK.find(x => w && x.id === w.id); if (after) GHIST.recordRow(sb, 'workouts', after.id, w0Before, { name: after.name, note: after.note, items: after.items, weeks: after.weeks, start_date: after.start_date }, 'Scheda «' + after.name + '»'); }
     if (hist) hist.rebaseline();
   }
+  const w0Before = w ? { name: w.name, note: w.note, items: JSON.parse(JSON.stringify(w.items || [])), weeks: w.weeks, start_date: w.start_date } : null;
   if (window.PLANHIST) {
     hist = PLANHIST.createHist(
       () => ({ W: JSON.parse(JSON.stringify(W)), tv, openE: [...openE] }),
-      s => { Object.keys(W).forEach(k => delete W[k]); Object.assign(W, JSON.parse(JSON.stringify(s.W))); tv = s.tv || 0; openE.clear(); (s.openE || []).forEach(k => openE.add(k)); drawW(); });
+      s => { Object.keys(W).forEach(k => delete W[k]); Object.assign(W, JSON.parse(JSON.stringify(s.W))); tv = s.tv || 0; openE.clear(); (s.openE || []).forEach(k => openE.add(k)); drawW(); },
+      { dataOf: st => JSON.stringify(st.W) }); // tv/openE sono vista
     saver = PLANHIST.createSaver({ enabled: () => autoOn() && !target.startsWith('g:'), save: () => doSaveW(false), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
     PLANHIST.bindKeys(bx, () => { sync(); const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { sync(); const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
     addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
@@ -457,7 +460,7 @@ function wEditor(w, draft, tv0) {
     const phb = t.closest('[data-ph]');
     if (phb && hist) { sync(); if (phb.dataset.ph === 'undo') { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'redo') { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'retry') saver.retry(); return; }
     if (hist) hist.label(t.dataset.rm ? 'Togli esercizio' : t.dataset.up ? 'Sposta esercizio' : t.dataset.dn ? 'Sposta esercizio' : t.dataset.pmt ? 'Parametri esercizio' : t.closest('[data-pgk]') ? 'Progressione esercizio' : t.closest('[data-exsw]') ? 'Sostituisci esercizio' : t.closest('[data-wcp]') ? 'Copia microciclo' : t.id === 'wWp' || t.id === 'wWm' || t.dataset.wn ? 'Numero di microcicli' : t.id === 'wRc' ? 'Ricalcola microcicli' : t.id === 'wI' ? 'Importa esercizio' : 'Modifica');
-    if (t.closest('[data-x]')) { sync(); if (!hist || !hist.isDirty() || confirm('Ci sono modifiche non salvate. Chiudere senza salvare?')) o.remove(); return; }
+    if (t.closest('[data-x]')) { sync(); if (!hist || !hist.isDirty() || (window.PLANHIST && await PLANHIST.confirmClose())) o.remove(); return; }
     const xvb = t.closest('[data-exvid]'); if (xvb) { sync(); return exVideo(exById((W.items[+xvb.dataset.exvid] || {}).ex)); }
     const pg = t.closest('[data-pgk]'); if (pg) { sync(); const k = +pg.dataset.pgk, i = W.items[k]; const d = await PROG.pick('exercise', 'Progressione per ' + ((exById(i.ex) || {}).name || 'l\'esercizio')); if (!d) return; i.prog = d.id; calc(i, 'man'); drawW();
       // stesso esercizio negli altri allenamenti dello stesso mesociclo (stessa data di inizio): la progressione va in tutti i microcicli dove è previsto
@@ -578,37 +581,66 @@ function suggest(w, item) { // progressione doppia: tutte le serie al massimo de
 function soloEditor(w0) {
   const names = [...new Set([...EX.map(e => e.name), ...(typeof BASE !== 'undefined' ? BASE.map(b => b[0]) : [])])].sort((a, b) => a.localeCompare(b));
   let rows = w0 ? (w0.items || []).map(i => ({ name: (exById(i.ex) || {}).name || '', sets: i.sets || 3, reps: i.reps || '8-10', rest: i.rest || 90 })) : [{ name: '', sets: 3, reps: '8-10', rest: 90 }];
+  let sname = w0 ? w0.name : '';
+  let hist = null, saver = null, savedId = w0 ? w0.id : null;
   const o = overlay(`<h2>${w0 ? 'Modifica scheda' : 'Nuova scheda'}</h2><p class="note">Scegli gli esercizi dalla libreria (o scrivi un nome nuovo: lo aggiungo ai tuoi esercizi), serie, ripetizioni e recupero.</p>
-    <label>Nome scheda<input id="swN" maxlength="80" value="${esc(w0 ? w0.name : '')}" placeholder="es. Full body A"></label>
+    <label>Nome scheda<input id="swN" maxlength="80" value="${esc(sname)}" placeholder="es. Full body A"></label>
     <datalist id="swEx">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div id="swRows"></div>
     <div class="tr-row"><button type="button" class="chip" id="swAdd">+ Esercizio</button></div>
     <p class="note" id="swErr" role="alert"></p>
-    <div class="tr-row"><button type="button" class="btn" id="swSave">Salva scheda</button><button type="button" class="chip" id="swX">Annulla</button></div>`);
+    <div class="tr-ft">${window.PLANHIST ? PLANHIST.barHtml(autoValSolo()) : ''}<span style="flex:1"></span><button type="button" class="chip" id="swX">Annulla</button><button type="button" class="btn" id="swSave">Salva scheda</button></div>`, () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved')));
+  const bx = o.querySelector('.tr-bx') || o;
+  // Annulla/Ripeti + salvataggio automatico come negli editor del professionista (PLANHIST)
+  const autoKeySolo = () => 'soloAuto:' + (savedId || 'new');
+  function autoValSolo() { try { const v = localStorage.getItem(autoKeySolo()); return v == null ? null : v === '1'; } catch (e) { return null; } }
+  let autoVal = autoValSolo();
+  const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(autoVal) : false;
+  const snap = () => ({ sname: o.querySelector('#swN') ? o.querySelector('#swN').value : sname, rows: JSON.parse(JSON.stringify(rows)) });
   const draw = () => { o.querySelector('#swRows').innerHTML = rows.map((r, i) => `<div class="tr-it2"><label style="grid-column:span 3">Esercizio<input list="swEx" data-r="${i}" data-f="name" value="${esc(r.name)}" placeholder="Nome esercizio"></label><label>Serie<input data-r="${i}" data-f="sets" value="${esc(r.sets)}" inputmode="numeric"></label><label>Ripetizioni<input data-r="${i}" data-f="reps" value="${esc(r.reps)}"></label><label>Recupero s<input data-r="${i}" data-f="rest" value="${esc(r.rest)}" inputmode="numeric"></label><button type="button" class="chip" data-rm="${i}">Togli</button></div>`).join(''); };
-  draw();
-  o.addEventListener('input', e => { const i = e.target.closest('[data-r]'); if (i) rows[+i.dataset.r][i.dataset.f] = i.value; });
-  o.onclick = async e => {
-    if (e.target.id === 'swX') return o.remove();
-    if (e.target.id === 'swAdd') { rows.push({ name: '', sets: 3, reps: '8-10', rest: 90 }); return draw(); }
-    const rm = e.target.closest('[data-rm]'); if (rm) { rows.splice(+rm.dataset.rm, 1); if (!rows.length) rows.push({ name: '', sets: 3, reps: '8-10', rest: 90 }); return draw(); }
-    if (e.target.id !== 'swSave') return;
+  const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
+  async function doSaveSolo() {
     const err = o.querySelector('#swErr'); const name = o.querySelector('#swN').value.trim();
-    const clean = rows.map(r => ({ name: String(r.name || '').trim(), sets: Math.max(1, Math.min(20, +r.sets || 3)), reps: String(r.reps || '8-10').trim() || '8-10', rest: Math.max(0, Math.min(600, +r.rest || 90)) })).filter(r => r.name);
-    if (!name) { err.textContent = 'Dai un nome alla scheda.'; return; }
-    if (!clean.length) { err.textContent = 'Aggiungi almeno un esercizio.'; return; }
-    e.target.disabled = true;
-    try {
-      const items = [];
-      for (const r of clean) {
-        let ex = EX.find(x => x.name.toLowerCase() === r.name.toLowerCase() && x.pro_id === me.id) || EX.find(x => x.name.toLowerCase() === r.name.toLowerCase());
-        if (!ex || ex.pro_id !== me.id) { const d = await q(sb.from('exercises').insert({ pro_id: me.id, name: r.name, muscle: (ex && ex.muscle) || '', equipment: (ex && ex.equipment) || '' }).select().single()); EX.push(d); ex = d; }
-        items.push({ ex: ex.id, sets: r.sets, reps: r.reps, rest: r.rest });
-      }
-      if (w0) await q(sb.from('workouts').update({ name, items, updated_at: new Date().toISOString() }).eq('id', w0.id).eq('pro_id', me.id));
-      else await q(sb.from('workouts').insert({ pro_id: me.id, client_id: me.id, name, items }));
-      o.remove(); await loadClient(); toast('Scheda salvata'); drawClient();
-    } catch (x) { e.target.disabled = false; err.textContent = 'Non salvata: ' + (x.message || x); }
+    const cleanRows = rows.map(r => ({ name: String(r.name || '').trim(), sets: Math.max(1, Math.min(20, +r.sets || 3)), reps: String(r.reps || '8-10').trim() || '8-10', rest: Math.max(0, Math.min(600, +r.rest || 90)) })).filter(r => r.name);
+    if (!name) throw new Error('dai un nome alla scheda');
+    if (!cleanRows.length) throw new Error('aggiungi almeno un esercizio');
+    const items = [];
+    for (const r of cleanRows) {
+      let ex = EX.find(x => x.name.toLowerCase() === r.name.toLowerCase() && x.pro_id === me.id) || EX.find(x => x.name.toLowerCase() === r.name.toLowerCase());
+      if (!ex || ex.pro_id !== me.id) { const d = await q(sb.from('exercises').insert({ pro_id: me.id, name: r.name, muscle: (ex && ex.muscle) || '', equipment: (ex && ex.equipment) || '' }).select().single()); EX.push(d); ex = d; }
+      items.push({ ex: ex.id, sets: r.sets, reps: r.reps, rest: r.rest });
+    }
+    const before = savedId ? (WK.find(x => x.id === savedId) || null) : null;
+    let after;
+    if (savedId) { after = await q(sb.from('workouts').update({ name, items, updated_at: new Date().toISOString() }).eq('id', savedId).eq('pro_id', me.id).select().single()); }
+    else { after = await q(sb.from('workouts').insert({ pro_id: me.id, client_id: me.id, name, items }).select().single()); savedId = after.id; try { if (autoVal != null) localStorage.setItem(autoKeySolo(), autoVal ? '1' : '0'); } catch (e) {} }
+    WK = savedId && before ? WK.map(x => x.id === after.id ? after : x) : WK.concat(after);
+    if (window.GHIST) GHIST.recordRow(sb, 'workouts', after.id, before ? { name: before.name, items: before.items } : null, { name: after.name, items: after.items }, 'Scheda «' + name + '»');
+    if (hist) hist.rebaseline();
+    if (err) err.textContent = '';
+    return after;
+  }
+  if (window.PLANHIST) {
+    hist = PLANHIST.createHist(snap, s => { sname = s.sname; rows = JSON.parse(JSON.stringify(s.rows)); const n = o.querySelector('#swN'); if (n) n.value = sname; draw(); });
+    saver = PLANHIST.createSaver({ enabled: autoOn, save: () => doSaveSolo(), onState: () => PLANHIST.paint(bx, hist, saver, autoOn()) });
+    PLANHIST.bindKeys(bx, () => { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } }, () => { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } });
+    addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
+    bx.addEventListener('change', e => { const t = e.target;
+      if (t.dataset.phAuto != null && t.matches('select')) { autoVal = t.value === '' ? null : t.value === '1'; try { if (autoVal == null) localStorage.removeItem(autoKeySolo()); else localStorage.setItem(autoKeySolo(), autoVal ? '1' : '0'); } catch (er) {} hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (autoVal == null ? ' (dalle impostazioni)' : ' per questa scheda')); }
+    });
+  }
+  draw(); if (hist) { hist.rebaseline(); PLANHIST.paint(bx, hist, saver, autoOn()); }
+  o.addEventListener('input', e => { const i = e.target.closest('[data-r]'); if (i) { rows[+i.dataset.r][i.dataset.f] = i.value; histTick('Modifica esercizio', 'r:' + i.dataset.r + ':' + i.dataset.f); } if (e.target.id === 'swN') histTick('Nome scheda', 'swN'); });
+  o.onclick = async e => {
+    const phb = e.target.closest('[data-ph]');
+    if (phb && hist) { if (phb.dataset.ph === 'undo') { const lb = hist.undo(); if (lb) { toast('Annullato: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'redo') { const lb = hist.redo(); if (lb) { toast('Ripetuto: ' + lb); saver.schedule(); } } else if (phb.dataset.ph === 'retry') saver.retry(); return; }
+    if (e.target.id === 'swX') { if (!hist || !hist.isDirty() || (window.PLANHIST && await PLANHIST.confirmClose())) o.remove(); return; }
+    if (e.target.id === 'swAdd') { if (hist) hist.label('Aggiungi esercizio'); rows.push({ name: '', sets: 3, reps: '8-10', rest: 90 }); draw(); return histTick(); }
+    const rm = e.target.closest('[data-rm]'); if (rm) { if (hist) hist.label('Togli esercizio'); rows.splice(+rm.dataset.rm, 1); if (!rows.length) rows.push({ name: '', sets: 3, reps: '8-10', rest: 90 }); draw(); return histTick(); }
+    if (e.target.id !== 'swSave') return;
+    const err = o.querySelector('#swErr'); e.target.disabled = true;
+    try { await doSaveSolo(); o.remove(); await loadClient(); toast('Scheda salvata'); drawClient(); }
+    catch (x) { e.target.disabled = false; err.textContent = 'Non salvata: ' + (x.message || x); }
   };
 }
 function drawClient() {
