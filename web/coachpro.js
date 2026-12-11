@@ -112,14 +112,25 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
     ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee']]
   ];
+  /* Gruppi lato cliente (Davide, 2026-12-11): stesse tre modalità del professionista.
+     Dashboard e Profilo restano le prime due voci in ogni modalità. */
+  const GROUPS_CLI = [
+    ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi']],
+    ['I tuoi piani', ['allenamento', 'nutrizione', 'integrazione']],
+    ['Comunità', ['messaggi', 'bacheca', 'community', 'coach']],
+    ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'idee']]
+  ];
+  const groups = () => isPro() ? GROUPS : GROUPS_CLI;
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
-  let mode = localStorage.getItem('cpNavM') || 'gruppi', openG = null;
+  const modeKey = () => isPro() ? 'cpNavM' : 'cpNavMcli';
+  let mode = 'tutto', openG = null; // default: Tutto visibile (vista attuale) finché l'utente non sceglie
+  function loadMode() { const p = (dc().prof || {}).prefs || {}; const saved = p.navMode || (() => { try { return localStorage.getItem(modeKey()); } catch (e) { return null; } })(); mode = MODES.some(x => x[0] === saved) ? saved : 'tutto'; }
   let sigCount = 0;
-  const grpOf = k => GROUPS.findIndex(g => g[1].includes(k));
+  const grpOf = k => groups().findIndex(g => g[1].includes(k));
   /* numero del gruppo = somma dei numeri delle sue voci (Segnali, Agenda, Messaggi, ...), così si vede da dove arrivano */
   /* Notifiche mostra il totale di tutte le sezioni: non entra nella somma del gruppo, altrimenti conterebbe due volte */
-  const grpN = gi => window.NB ? GROUPS[gi][1].reduce((s, k) => s + (k === 'notifiche' ? 0 : NB.count(k)), 0) : 0;
+  const grpN = gi => window.NB ? groups()[gi][1].reduce((s, k) => s + (k === 'notifiche' ? 0 : NB.count(k)), 0) : 0;
   function groupCounts() {
     const put = (el, n) => { if (!el) return; let b = el.querySelector(':scope > .n'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'n'; const i = el.querySelector(':scope > i'); i ? el.insertBefore(b, i) : el.appendChild(b); } if (b.textContent !== String(n)) b.textContent = n; };
     document.querySelectorAll('nav.side .cpGH[data-g]').forEach(h => put(h, grpN(+h.dataset.g)));
@@ -154,9 +165,10 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   document.addEventListener('visibilitychange', () => { const k = location.hash.slice(1); if (k === 'segnali' || k === 'agenda' || k === 'clienti') seeHere(k); });
   addEventListener('hashchange', () => { if (location.hash === '#clienti') setTimeout(() => seeHere('clienti'), 1200); });
-  addEventListener('dc-auth', () => { if (!isPro()) nbCoach(); });
+  addEventListener('dc-auth', () => { loadMode(); groupNav(); if (!isPro()) nbCoach(); });
+  try { loadMode(); } catch (e) {}
   function setMode(m) {
-    mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {}
+    mode = m; try { localStorage.setItem(modeKey(), m); } catch (e) {}
     const d = dc(); if (d.sb && d.me && d.prof) { const prefs = Object.assign({}, d.prof.prefs || {}, { navMode: m }); d.prof.prefs = prefs; d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(() => {}, () => {}); }
     groupNav(); toast('Menu: ' + MODES.find(x => x[0] === m)[1].toLowerCase());
   }
@@ -166,7 +178,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     d.innerHTML = modeHtml() + '<button type="button" class="w" data-x>Chiudi</button>'; const close = () => { bk.remove(); d.remove(); };
     bk.onclick = close; d.querySelector('[data-x]').onclick = close; document.body.append(bk, d);
   }
-  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('nvP') && !n.querySelector('.cpMd') && isPro()) n.insertAdjacentHTML('beforeend', modeHtml()); }))).observe(document.body, { childList: true });
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.classList && n.classList.contains('nvP') && !n.querySelector('.cpMd')) n.insertAdjacentHTML('beforeend', modeHtml()); }))).observe(document.body, { childList: true });
   /* scelte dell'utente su voci nascoste e ordine (navedit.js): w = 'side' barra laterale, 'tabs' barra in basso */
   const vis = (a, w) => !!a && !a.hidden && !(window.NAVED && NAVED.off(a.dataset.k, w));
   const srt = (ks, w) => window.NAVED ? NAVED.sort(ks, w) : ks;
@@ -176,10 +188,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     side.querySelectorAll('.cpGH,.cpMB').forEach(x => x.remove()); side.querySelectorAll('a.cpHide').forEach(a => a.classList.remove('cpHide'));
     if (tabs) { tabs.querySelectorAll('.cpTG,.cpTI').forEach(x => x.remove()); tabs.querySelectorAll('a.cpHide').forEach(a => a.classList.remove('cpHide')); }
     closeSub();
-    if (!isPro()) return;
     const cur = location.hash.slice(1); const cg = grpOf(cur);
     if (mode === 'fisa' && openG === null) openG = cg >= 0 ? cg : 0;
-    GROUPS.forEach(([lab, ks], gi) => {
+    groups().forEach(([lab, ks], gi) => {
       const items = srt(ks, 'side').map(k => side.querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'side')); if (!items.length) return;
       const open = mode === 'tutto' ? true : mode === 'fisa' ? gi === openG : (ks.includes(cur) || !closed.includes(gi));
       const h = document.createElement(mode === 'tutto' ? 'div' : 'button'); if (mode !== 'tutto') h.type = 'button';
@@ -188,12 +199,13 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       side.insertBefore(h, items[0]);
       let ref = h; items.forEach(a => { ref.after(a); ref = a; if (!open) a.classList.add('cpHide'); });
     });
-    const last = [...side.querySelectorAll('a[data-k]')].filter(a => !a.hidden && GROUPS.some(g => g[1].includes(a.dataset.k))).pop();
+    const last = [...side.querySelectorAll('a[data-k]')].filter(a => !a.hidden && groups().some(g => g[1].includes(a.dataset.k))).pop();
     if (last) { const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'cpGH cpMB'; mb.innerHTML = '<span>☰ Stile del menu</span>'; mb.onclick = modePanel; (last.classList.contains('cpHide') ? side.querySelectorAll('.cpGH:not(.cpMB)')[side.querySelectorAll('.cpGH:not(.cpMB)').length - 1] : last).after(mb); }
     if (!tabs || mode === 'tutto') return;
-    tabs.querySelectorAll('a[data-k]').forEach(a => { if (!a.hidden) a.classList.add('cpHide'); });
+    const keepFirst = isPro() ? [] : ['oggi', 'profilo']; // cliente: Dashboard e Profilo sempre dirette e prime
+    tabs.querySelectorAll('a[data-k]').forEach(a => { if (!a.hidden && !keepFirst.includes(a.dataset.k)) a.classList.add('cpHide'); });
     const acc = tabs.querySelector('.acc,.nvCfg');
-    GROUPS.forEach(([lab, ks], gi) => {
+    groups().forEach(([lab, ks], gi) => {
       const its = srt(ks, 'tabs').map(k => tabs.querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')); if (!its.length) return;
       const g = document.createElement('a'); g.className = 'cpTG' + (ks.includes(cur) ? ' on' : ''); g.href = '#' + its[0].dataset.k; g.dataset.gi = gi;
       g.innerHTML = (its[0].querySelector('svg') || { outerHTML: '' }).outerHTML + lab + (grpN(gi) ? `<span class="n">${grpN(gi)}</span>` : '');
@@ -203,7 +215,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   const horiz = () => { const t = $('tabs'); if (!t) return true; const r = t.getBoundingClientRect(); return r.width >= r.height; };
   function subRow(gi) {
-    closeSub(); const [lab, ks] = GROUPS[gi]; const t = $('tabs'); const cur = location.hash.slice(1);
+    closeSub(); const [lab, ks] = groups()[gi]; const t = $('tabs'); const cur = location.hash.slice(1);
     const r = document.createElement('div'); r.className = 'cpSub'; r.setAttribute('role', 'menu'); r.setAttribute('aria-label', lab);
     r.style.bottom = (innerHeight - t.getBoundingClientRect().top) + 'px';
     r.innerHTML = srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('');
@@ -221,14 +233,14 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     if (g) {
       e.preventDefault(); const gi = +g.dataset.gi;
       if (mode === 'fisa') { if (horiz()) { if (document.querySelector('.cpSub') && openG === gi) { openG = -1; return closeSub(); } openG = gi; return subRow(gi); } openG = openG === gi ? -1 : gi; return groupNav(); }
-      const [lab, ks] = GROUPS[gi]; const cur = location.hash.slice(1);
+      const [lab, ks] = groups()[gi]; const cur = location.hash.slice(1);
       const o = document.createElement('div'); o.className = 'cpSh';
       o.innerHTML = `<div class="bx" role="dialog" aria-label="${lab}"><b>${lab}</b>${srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}</div>`;
       o.onclick = ev => { if (ev.target === o || ev.target.closest('a')) o.remove(); };
       document.body.appendChild(o);
     }
   });
-  addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navMode; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem('cpNavM', m); } catch (e) {} groupNav(); } });
+  addEventListener('dc-auth', () => { const p = dc().prof; const m = p && p.prefs && p.prefs.navMode; if (m && m !== mode && MODES.some(x => x[0] === m)) { mode = m; try { localStorage.setItem(modeKey(), m); } catch (e) {} groupNav(); } });
 
   /* ---------------- dati del coach ---------------- */
   let D = null, Dload = null, noBg = false, mustFetch = false;
