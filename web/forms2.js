@@ -51,8 +51,22 @@
 
   /* ---------- condizioni ---------- */
   const conds = x => Array.isArray(x.conds) && x.conds.length ? x.conds : x.cond ? [x.cond] : [];
-  const condOps = s => isMultiSrc(s) ? ['has', 'hasnt', 'filled'] : isNum(s) ? ['eq', 'gt', 'gte', 'lt', 'lte', 'filled'] : s.t === 'date' || s.t === 'time' ? ['eq', 'gt', 'lt', 'filled'] : s.t === 'contact' ? ['txt', 'filled'] : s.t === 'text' || s.t === 'long' ? ['txt', 'eq', 'neq', 'filled'] : ['eq', 'neq', 'filled'];
-  const opLab = (op, t) => ({ eq: 'è', neq: 'non è', has: 'contiene', hasnt: 'non contiene', txt: 'contiene il testo', filled: 'ha una risposta qualsiasi', gt: t === 'date' || t === 'time' ? 'è dopo' : 'è maggiore di', gte: 'è almeno', lt: t === 'date' || t === 'time' ? 'è prima' : 'è minore di', lte: 'è al massimo' })[op] || op;
+  const NUMOPS = ['eq', 'neq', 'gt', 'gte', 'lt', 'lte'];
+  /* valore numerico confrontabile di una risposta: numero/scala, conteggi (scelte, contatti, righe, file), totale torta */
+  function numVal(s, v) {
+    if (!s || empty(v)) return null;
+    if (isNum(s)) { const a = num(v); return isNaN(a) ? null : a; }
+    if (isMultiSrc(s)) return (Array.isArray(v) ? v : [v]).length;
+    if (s.t === 'alloc') return Math.round(Object.values(v || {}).reduce((a, b) => a + (+b || 0), 0));
+    if (s.t === 'contact') return ctNorm(v).length;
+    if (s.t === 'matrix') return (s.opts || []).filter(r => !empty((v || {})[r])).length;
+    if (s.t === 'file') return (Array.isArray(v) ? v : []).length;
+    return null;
+  }
+  const isNumLike = s => isNum(s) || isMultiSrc(s) || ['alloc', 'contact', 'matrix', 'file'].includes(s.t);
+  const condOps = s => isMultiSrc(s) ? ['has', 'hasnt', ...NUMOPS, 'filled'] : isNum(s) ? [...NUMOPS, 'filled'] : s.t === 'date' || s.t === 'time' ? [...NUMOPS, 'filled'] : s.t === 'contact' ? ['txt', ...NUMOPS, 'filled'] : isNumLike(s) ? [...NUMOPS, 'filled'] : s.t === 'text' || s.t === 'long' ? ['txt', 'eq', 'neq', 'filled'] : ['eq', 'neq', 'filled'];
+  const opSym = op => ({ eq: '=', neq: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' })[op] || '';
+  const opLab = (op, t) => ({ eq: 'è uguale a (=)', neq: 'è diverso da (≠)', has: 'contiene', hasnt: 'non contiene', txt: 'contiene il testo', filled: 'ha una risposta qualsiasi', gt: t === 'date' || t === 'time' ? 'è dopo (>)' : 'è maggiore di (>)', gte: t === 'date' || t === 'time' ? 'è dal (≥)' : 'è almeno (≥)', lt: t === 'date' || t === 'time' ? 'è prima (<)' : 'è minore di (<)', lte: t === 'date' || t === 'time' ? 'è entro il (≤)' : 'è al massimo (≤)' })[op] || op;
   const num = v => parseFloat(String(v ?? '').replace(',', '.'));
   function empty(v) {
     if (v == null) return true; if (Array.isArray(v)) return !v.length;
@@ -71,15 +85,40 @@
   const ctSet = (v, i, f, val) => { const l = ctRaw(v); while (l.length <= i) l.push({ n: '', t: '', e: '' }); l[i][f] = val; return l; };
   /* formati non validi nelle domande Contatto attive (telefono/email controllati solo se compilati) */
   function validate(qs, ans) { const out = []; active(qs, ans).forEach(x => { if (x.t !== 'contact') return; ctErrors((ans || {})[x.id]).forEach(e => out.push({ id: x.id, ...e })); }); return out; }
+  function cmpNum(op, a, b) { return op === 'gt' ? a > b : op === 'gte' ? a >= b : op === 'lt' ? a < b : op === 'lte' ? a <= b : op === 'neq' ? a !== b : a === b; }
   function evalCond(c, s, v) {
     if (!c || !s || empty(v)) return false;
-    if (s.t === 'contact') { const cs = ctNorm(v); if (!cs.length) return false; if (c.op === 'filled') return true; const hay = cs.flatMap(x => CT_F.map(f => (x[f] || '').toLowerCase())); const val = String(c.val ?? '').toLowerCase(); return c.op === 'neq' ? !hay.includes(val) : c.op === 'eq' ? hay.includes(val) : hay.some(h => h.includes(val)); }
-    if (c.op === 'filled') return true;
-    if (isMultiSrc(s)) { const l = Array.isArray(v) ? v : [v]; return c.op === 'hasnt' ? !l.includes(c.val) : l.includes(c.val); }
-    if (isNum(s)) { const a = num(v), b = num(c.val); if (isNaN(a) || isNaN(b)) return false; return c.op === 'gt' ? a > b : c.op === 'gte' ? a >= b : c.op === 'lt' ? a < b : c.op === 'lte' ? a <= b : c.op === 'neq' ? a !== b : a === b; }
-    if (s.t === 'date' || s.t === 'time') return c.op === 'gt' ? String(v) > c.val : c.op === 'lt' ? String(v) < c.val : String(v) === c.val;
+    if (c.op === 'filled') return s.t === 'contact' ? ctNorm(v).length > 0 : true;
+    if (s.t === 'contact' && (c.op === 'txt' || ((c.op === 'eq' || c.op === 'neq') && isNaN(num(c.val))))) { const cs = ctNorm(v); if (!cs.length) return false; const hay = cs.flatMap(x => CT_F.map(f => (x[f] || '').toLowerCase())); const val = String(c.val ?? '').toLowerCase(); return c.op === 'neq' ? !hay.includes(val) : c.op === 'eq' ? hay.includes(val) : hay.some(h => h.includes(val)); }
+    if (isMultiSrc(s) && (c.op === 'has' || c.op === 'hasnt' || c.op === 'eq' || c.op === 'neq')) { const l = Array.isArray(v) ? v : [v]; return (c.op === 'hasnt' || c.op === 'neq') ? !l.includes(c.val) : l.includes(c.val); }
+    if (NUMOPS.includes(c.op)) { const a = numVal(s, v), b = num(c.val); if (a != null && !isNaN(b)) return cmpNum(c.op, a, b); if (isNumLike(s)) return false; }
+    if (s.t === 'date' || s.t === 'time') { const a = String(v), b = String(c.val); return c.op === 'gt' ? a > b : c.op === 'gte' ? a >= b : c.op === 'lt' ? a < b : c.op === 'lte' ? a <= b : c.op === 'neq' ? a !== b : a === b; }
     if (c.op === 'txt') return String(v).toLowerCase().includes(String(c.val).toLowerCase());
     return c.op === 'neq' ? String(v) !== String(c.val) : String(v) === String(c.val);
+  }
+  /* stato di ogni condizione (per anteprima e diagnosi): [{ok, txt}] + esito complessivo */
+  function condState(x, ans, byId) {
+    const cs = conds(x); const list = cs.map(c => { const s = byId[c.qid]; if (!s) return { ok: true, txt: 'condizione su domanda rimossa' };
+      const srcOk = qActive(s, ans, byId, new Set()); const ok = srcOk && evalCond(c, s, (ans || {})[s.id]);
+      const cur = (ans || {})[s.id]; const curTxt = empty(cur) ? 'nessuna risposta' : isNumLike(s) && numVal(s, cur) != null && !isNum(s) ? String(numVal(s, cur)) : Array.isArray(cur) ? cur.join(', ') : typeof cur === 'object' ? 'risposta presente' : String(cur);
+      return { ok, txt: `«${(s.q || 'domanda precedente').slice(0, 50)}» ${opLab(c.op, s.t)}${c.op === 'filled' ? '' : ` «${c.val}»`} (ora: ${curTxt})` }; });
+    const ok = !cs.length ? true : (x.logic === 'any' ? list.some(z => z.ok) : list.every(z => z.ok));
+    return { ok, list };
+  }
+  /* avvisi builder: condizioni che non possono mai valere insieme, o soglie fuori scala */
+  function condWarn(x, qs) {
+    const cs = conds(x); if (!cs.length) return ''; const out = []; const byId = byIdOf(qs || []);
+    const iv = {};
+    cs.forEach(c => { const s = byId[c.qid]; if (!s) return;
+      if (NUMOPS.includes(c.op) && isNumLike(s)) { const b = num(c.val); if (isNaN(b)) { out.push('una soglia non è un numero'); return; }
+        const r = range(s); if (r && (c.op === 'eq' || c.op === 'neq') && (b < r[0] || b > r[1])) out.push(`il valore ${b} è fuori dalla scala ${r[0]}–${r[1]} di «${(s.q || '').slice(0, 40)}»`);
+        if (x.logic !== 'any') { const z = iv[c.qid] = iv[c.qid] || { lo: -Infinity, hi: Infinity, eq: null, neq: [] };
+          if (c.op === 'gt') z.lo = Math.max(z.lo, b + 1e-9); if (c.op === 'gte') z.lo = Math.max(z.lo, b); if (c.op === 'lt') z.hi = Math.min(z.hi, b - 1e-9); if (c.op === 'lte') z.hi = Math.min(z.hi, b);
+          if (c.op === 'eq') { if (z.eq != null && z.eq !== b) out.push('due valori uguali diversi sulla stessa domanda'); z.eq = b; } if (c.op === 'neq') z.neq.push(b); } }
+      if ((c.op === 'eq' || c.op === 'has') && x.logic !== 'any') { const same = cs.filter(o => o !== c && o.qid === c.qid && (o.op === 'eq' || o.op === 'has') && String(o.val) !== String(c.val)); if (same.length && !isMultiSrc(s)) out.push('due risposte diverse richieste sulla stessa domanda'); }
+    });
+    Object.values(iv).forEach(z => { if (z.lo > z.hi) out.push('le soglie sulla stessa domanda si escludono'); if (z.eq != null && (z.eq < z.lo || z.eq > z.hi)) out.push('il valore richiesto è fuori dalle soglie'); if (z.eq != null && z.neq.includes(z.eq)) out.push('lo stesso valore è richiesto ed escluso'); });
+    return out.length ? 'Attenzione: ' + [...new Set(out)].join('; ') + '. Con queste condizioni la domanda potrebbe non comparire mai.' : '';
   }
   /* voci per cui ripetere la domanda: le scelte fatte nella domanda indicata in x.per, meno quelle escluse */
   function perItems(x, ans, byId) {
@@ -126,11 +165,17 @@
     });
     return out;
   }
+  /* avanzamento sulle sole domande attive: totale e percentuale si riaggiustano quando una condizionale compare/scompare */
+  function progress(qs, ans) { const m = byIdOf(qs); let done = 0, tot = 0; active(qs, ans).filter(answerable).forEach(x => { tot++; if (answered(x, (ans || {})[x.id], ans, m)) done++; }); return { done, tot, pct: tot ? Math.round(done / tot * 100) : 0 }; }
   function cleanConds(qs) {
     let n = 0; (qs || []).forEach((x, i) => {
       const keep = conds(x).filter(c => { const si = qs.findIndex(y => y.id === c.qid); const s = qs[si]; if (!s || si >= i) return false; const so = srcOpts(s);
         if (!condOps(s).includes(c.op)) return false; if (c.op === 'filled') return true;
-        return !empty(c.val) && !(so && !so.includes(String(c.val))) && !(isNum(s) && isNaN(num(c.val))); });
+        if (empty(c.val)) return false;
+        /* soglie di confronto: qualsiasi numero è valido (es. ≥6), non deve stare tra le opzioni della scala */
+        if (NUMOPS.includes(c.op) && isNumLike(s) && !(s.t === 'contact' && (c.op === 'eq' || c.op === 'neq') && isNaN(num(c.val)))) return !isNaN(num(c.val));
+        if (NUMOPS.includes(c.op) && (s.t === 'date' || s.t === 'time')) return true;
+        return !(so && !so.includes(String(c.val))); });
       n += conds(x).length - keep.length; setConds(x, keep);
       if (x.per) { const si = qs.findIndex(y => y.id === x.per.qid); const s = qs[si]; if (!s || si >= i || !['multi', 'choice', 'imgchoice'].includes(s.t)) { delete x.per; n++; } }
     });
@@ -408,6 +453,6 @@
 .qx-cr{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.qx-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--ice);color:var(--blu);margin-left:6px;vertical-align:middle}`;
   document.head.appendChild(css);
 
-  window.QX = { TYPES, range, isScale, numOpts, srcOpts, conds, setConds, condOps, opLab, evalCond, empty, active, answered, payload, cleanConds, condTxt, perItems, byIdOf,
+  window.QX = { TYPES, range, isScale, numOpts, srcOpts, conds, setConds, condOps, opLab, opSym, evalCond, condState, condWarn, numVal, isNumLike, progress, empty, active, answered, payload, cleanConds, condTxt, perItems, byIdOf,
     split, mediaHtml, hydrate, view, body, title, bind, fmt, typeSelect, editorExtra, editorSet, answerable, ytId, drId, validate, contactNorm: ctNorm, contactErrors: ctErrors, contactAdd: ctAdd, contactRemove: ctRemove, contactSet: ctSet };
 })();
