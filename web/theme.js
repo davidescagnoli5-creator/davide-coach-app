@@ -104,7 +104,8 @@
   const chAv = (ai) => { const p = window.DC && DC.prof; if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || (p.showcase && p.showcase.photo) || ''; };
   const chWelcome = () => { const p = window.DC && DC.prof; if (!p) return ''; return p.welcome_text || (p.prefs && p.prefs.welcome_text) || ''; };
   const chAvBox = (ai) => { const u = chAv(ai); return `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:44px;height:44px;border-radius:50%;background:var(--blu);display:grid;place-items:center;overflow:hidden;flex:none;position:relative">${u ? `<img src="${esc(u)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}${ai ? '<span style="position:absolute;right:0;bottom:0;background:var(--blu);color:#fff;font-size:9px;font-weight:800;border-radius:99px;padding:1px 5px">AI</span>' : ''}</span><label style="font-size:14px;font-weight:600">${ai ? 'Immagine del Coach AI' : 'La tua foto personale'}<input type="file" accept="image/*" id="${ai ? 'thAvAi' : 'thAvCoach'}" style="display:block;margin-top:4px;font-weight:400"></label></div>`; };
-  function open() {
+  // section: 'tema' | 'byok' | 'assistente' | 'autosave' | 'chat' | 'aicol' — apre Aspetto già scorrrato a quella sezione
+  function open(section) {
     document.querySelectorAll('.accS').forEach(x => x.remove());
     const start = JSON.parse(JSON.stringify(T)); let cur = JSON.parse(JSON.stringify(T));
     const st = document.createElement('style'); st.textContent = `.thO{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:14px}
@@ -117,36 +118,51 @@
 .thF{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
 .thT{display:grid;grid-template-columns:1fr 1fr;gap:10px}.thT .thTi{border:1px solid var(--line);border-radius:12px;padding:8px 10px}.thT .thTi>b{display:block;font-size:14px}.thT .thTi small{display:block;color:var(--mut);font-size:12px;margin-bottom:6px}
 .thT .thRow{display:flex;gap:6px;align-items:center}.thT input[type=color]{width:42px;height:36px;border:0;padding:0;background:none;cursor:pointer;flex:none}.thT input[type=text]{width:86px;flex:none}
-.thW{display:none;font-size:12px;font-weight:600;color:var(--tx-err,#c62828);margin-top:6px}.thW.on{display:block}.thW button{margin-left:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}`;
+.thW{display:none;font-size:12px;font-weight:600;color:var(--tx-err,#c62828);margin-top:6px}.thW.on{display:block}.thW button{margin-left:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.thIdx{position:sticky;top:-20px;z-index:3;display:flex;gap:6px;flex-wrap:wrap;background:var(--bg);margin:10px -20px 4px;padding:10px 20px;border-bottom:1px solid var(--line)}
+.thIdx button{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
+.thFlash{outline:2px solid var(--blu);outline-offset:4px;border-radius:6px}`;
     const o = document.createElement('div'); o.className = 'thO'; o.appendChild(st);
     const box = document.createElement('div'); box.className = 'thB'; o.appendChild(box); document.body.appendChild(o);
     const C = [['blu', 'Colore principale', 'pulsanti, link, evidenze'], ['blk', 'Accento scuro', 'menu laterale, sfondo del tema scuro'], ['ice', 'Sfondo tenue', 'riquadri e schede'], ['bg', 'Sfondo', 'pagina nel tema chiaro']];
     const TX = [['txGreet', 'Saluto in dashboard', 'il «Buongiorno» con il tuo nome'], ['txHero', 'Testi sulla dashboard', 'data e riquadri in evidenza'], ['txHead', 'Titoli', 'titoli di pagine e sezioni'], ['txBody', 'Testo principale', 'testi e paragrafi'], ['txMut', 'Testo secondario', 'note e didascalie'], ['txAcc', 'Testo in evidenza', 'link e pulsanti secondari'], ['txOnacc', 'Testo su pulsanti e menu', 'pulsanti pieni, menu, badge'], ['txErr', 'Testo errori', 'messaggi di errore'], ['txOk', 'Testo successo', 'conferme e valori positivi'], ['txWarn', 'Testo avvisi', 'avvisi e valori da controllare']];
     let draw = () => {
+      const isPro = !!(window.DC && DC.prof && DC.prof.role === 'pro'), logged = !!(window.DC && DC.me);
+      const idx = [['tema', 'Tema e colori']]; if (logged) idx.push(['byok', '🤖 La tua AI']); if (isPro) idx.push(['assistente', 'Assistente'], ['autosave', 'Salvataggio automatico piani'], ['chat', 'Chat con i clienti']); idx.push(['aicol', "Crea i colori con l'AI"]);
       box.innerHTML = `<h2>Aspetto</h2><p class="note" style="margin:0">Vale solo per il tuo account, su tutti i tuoi dispositivi.</p>
-        <h3>Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <nav class="thIdx" aria-label="Sezioni di Aspetto">${idx.map(([k, n]) => `<button type="button" data-thgo="${k}">${n}</button>`).join('')}</nav>
+        <h3 id="thSecTema">Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <h3>Colori</h3><div class="thS">${PRESETS.map(([n, p], i) => `<button type="button" data-p="${i}" class="${p.blu === cur.blu && p.blk === cur.blk && p.ice === cur.ice && p.bg === cur.bg ? 'on' : ''}"><i style="background:${p.blu}"></i>${n}</button>`).join('')}</div>
         <div class="thC" style="margin-top:10px">${C.map(([k, n, d]) => `<label><input type="color" data-c="${k}" value="${esc(cur[k])}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>
         <h3>Colori e spessore dei testi</h3><p class="note" style="margin:0 0 8px">Ogni testo può avere il suo colore e il suo spessore. Se lasci «Automatico» resta l'originale. Per un singolo testo specifico: tasto destro o pressione lunga sul testo.</p>
         <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thRow" style="margin-top:6px"><span style="font-size:12px;color:var(--mut)">Spessore</span><select data-txwgt="${k}" aria-label="Spessore ${n}">${[['', 'Automatico'], [400, '400 Normale'], [500, '500 Medio'], [600, '600 Semibold'], [700, '700 Bold'], [800, '800 Extra Bold']].map(([v, l]) => `<option value="${v}" ${String((cur.txW || {})[k] || '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select><span data-txpv="${k}" style="font-size:14px;font-weight:${(cur.txW || {})[k] || 400}">Testo di prova</span></div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
         <div id="thImgSlot"></div>
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Piani alimentari</h3><p class="note" style="margin:0 0 8px">Le equivalenze tra alimenti alternativi si calcolano per questo criterio: è il punto di partenza di ogni tuo piano. Nel piano, sul gruppo di un alimento e sulla singola variante puoi sempre scegliere diversamente.</p><label style="display:block;font-size:14px">Equivalenze calcolate per<select id="thAltRef" style="margin-top:4px">${[['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi']].map(([k, n]) => `<option value="${k}" ${altRefCur() === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="thM" id="thAltMsg"></div>
-        <h3>Salvataggio automatico piani</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thAutosave" ${autosaveCur() ? 'checked' : ''}> Salva automaticamente le modifiche ai piani (impostazione di base)</label><p class="note" style="margin:4px 0 0">Predefinito: spento. È il punto di partenza per piano alimentare, integrazione, schede di allenamento e schede autonome: se lo attivi, ogni modifica viene salvata da sola dopo pochi secondi, senza avvisare il cliente in chat. In ogni piano, vicino ai tasti Annulla/Ripeti, puoi scegliere diversamente: la scelta del singolo piano prevale su questa. Con il salvataggio automatico spento, salvi tu con il pulsante «Salva».</p><div class="thM" id="thAutoMsg"></div>` : ''}
-        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» dell'assistente. Di norma è spento: compare solo se lo attivi qui o lo chiedi con il pulsante «Guida» nell'assistente. Nessuna voce parte mai da sola all'apertura dell'app.</p><div class="thM" id="thCgMsg"></div>
+        <h3 id="thSecAuto">Salvataggio automatico piani</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thAutosave" ${autosaveCur() ? 'checked' : ''}> Salva automaticamente le modifiche ai piani (impostazione di base)</label><p class="note" style="margin:4px 0 0">Predefinito: spento. È il punto di partenza per piano alimentare, integrazione, schede di allenamento e schede autonome: se lo attivi, ogni modifica viene salvata da sola dopo pochi secondi, senza avvisare il cliente in chat. In ogni piano, vicino ai tasti Annulla/Ripeti, puoi scegliere diversamente: la scelta del singolo piano prevale su questa. Con il salvataggio automatico spento, salvi tu con il pulsante «Salva».</p><div class="thM" id="thAutoMsg"></div>` : ''}
+        ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3 id="thSecAsst">Assistente del coach</h3><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="thCgGuide" ${cgGuideCur() ? 'checked' : ''}> Mostra il messaggio guida dell'assistente</label><p class="note" style="margin:4px 0 0">È il messaggio «Scegli il cliente e cosa preparare…» dell'assistente. Di norma è spento: compare solo se lo attivi qui o lo chiedi con il pulsante «Guida» nell'assistente. Nessuna voce parte mai da sola all'apertura dell'app.</p><div class="thM" id="thCgMsg"></div>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:10px"><input type="checkbox" id="thCvAuto" ${cvAutoCur() ? 'checked' : ''}> Leggi le risposte dell'assistente ad alta voce</label><p class="note" style="margin:4px 0 0">Vale solo per le risposte alle tue domande nell'assistente, mai all'apertura dell'app e mai per la guida. Di norma è spento; ogni risposta ha comunque il pulsante «Ascolta».</p><div class="thM" id="thCvMsg"></div>
-        <h3>Chat con i clienti</h3><p class="note" style="margin:0 0 6px">I tuoi clienti vedono sempre chi scrive: i messaggi del Coach AI (automazioni e benvenuto) portano la sua immagine e l'etichetta «Coach AI»; i tuoi messaggi veri portano la tua foto e il tuo nome.</p>
+        <h3 id="thSecChat">Chat con i clienti</h3><p class="note" style="margin:0 0 6px">I tuoi clienti vedono sempre chi scrive: i messaggi del Coach AI (automazioni e benvenuto) portano la sua immagine e l'etichetta «Coach AI»; i tuoi messaggi veri portano la tua foto e il tuo nome.</p>
         ${chAvBox(false)}${chAvBox(true)}
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;margin-top:10px"><input type="checkbox" id="thWelcomeOn" ${welcomeOnCache ? 'checked' : ''}> Messaggio iniziale AI</label><p class="note" style="margin:4px 0 0">Se attivo, i nuovi clienti ricevono il messaggio di benvenuto del Coach AI al primo collegamento. Se spento, nessun messaggio iniziale viene inviato. Lo stesso interruttore è in Automazioni.</p><div class="thM" id="thWelcomeMsg"></div>
         <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Testo del messaggio iniziale AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
         <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Usa {nome} per il nome del cliente. Se lo lasci vuoto usiamo un testo standard.</p>
         <button type="button" class="chip" id="thWelcomeSave" style="margin-top:6px">Salva benvenuto</button><div class="thM" id="thChatMsg"></div>` : ''}
-        ${(window.DC && DC.me) ? `<h3>La tua AI</h3><div id="thByokSlot"></div>` : ''}
-        <h3>Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
+        ${(window.DC && DC.me) ? `<h3 id="thSecByok">La tua AI</h3><div id="thByokSlot"></div>` : ''}
+        <h3 id="thSecAiCol">Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
     // immagine di sfondo: l'editor (bgimg.js) resta lo stesso anche quando la finestra si ridisegna
     const imgHost = document.createElement('div');
     const byokHost = document.createElement('div'); // "La tua AI" (byok.js): resta lo stesso anche quando la finestra si ridisegna
+    // scorri a una sezione dell'indice (tenendo conto dell'indice fisso in alto) e segnalala un attimo
+    const SECID = { tema: 'thSecTema', byok: 'thSecByok', assistente: 'thSecAsst', autosave: 'thSecAuto', chat: 'thSecChat', aicol: 'thSecAiCol' };
+    const scrollToSec = (key, flash) => {
+      const el = box.querySelector('#' + SECID[key]) || (key === 'byok' ? byokHost : null); if (!el) return;
+      const idxEl = box.querySelector('.thIdx'), off = (idxEl ? idxEl.clientHeight : 0) + 10;
+      const r = el.getBoundingClientRect(), br = box.getBoundingClientRect();
+      box.scrollTo({ top: Math.max(0, box.scrollTop + r.top - br.top - off), behavior: 'smooth' });
+      if (flash) { el.classList.add('thFlash'); setTimeout(() => el.classList.remove('thFlash'), 1600); }
+    };
     const msg = (t, err) => { const m = box.querySelector('#thMsg'); if (m) { m.className = 'thM' + (err ? ' err' : ''); m.textContent = t; } };
     // salvaguardia di contrasto: avvisa e propone un colore leggibile, senza mai sostituire la scelta del coach
     const refreshWarn = () => {
@@ -165,7 +181,8 @@
     const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const bs = box.querySelector('#thByokSlot'); if (bs) bs.replaceWith(byokHost); refreshWarn(); };
     if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
     draw();
-    if (window.BYOK) window.BYOK.mount(byokHost);
+    if (window.BYOK) { const mp = window.BYOK.mount(byokHost); if (mp && mp.then) mp.then(() => { if (section === 'byok') scrollToSec('byok', true); }); }
+    if (section && SECID[section]) { scrollToSec(section, true); if (section === 'byok') setTimeout(() => scrollToSec('byok', true), 350); }
     const live = () => apply(cur);
     box.addEventListener('input', e => {
       const k = e.target.dataset.c; if (k) { cur[k] = e.target.value; live(); refreshWarn(); box.querySelectorAll('[data-p]').forEach(b => b.classList.remove('on')); return; }
@@ -218,6 +235,7 @@
     loadWelcomeOn();
     box.addEventListener('click', async e => {
       const t = e.target.closest('button'); if (!t) return;
+      if (t.dataset.thgo) { scrollToSec(t.dataset.thgo, true); return; }
       if (t.dataset.txfix) { cur[t.dataset.txfix] = t.dataset.v; live(); draw(); }
       if (t.dataset.txauto) { cur[t.dataset.txauto] = ''; live(); draw(); }
       if (t.dataset.m) { cur.mode = t.dataset.m; live(); draw(); }
@@ -251,11 +269,19 @@
     o.addEventListener('click', e => { if (e.target === o) { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); } });
   }
   window.openTheme = open;
-  // pulsante "Aspetto" nel menu account (mobile) e nella barra laterale
+  window.openMyAI = () => open('byok'); // scorciatoia diretta alla sezione "La tua AI"
+  // pulsanti account con etichetta visibile: «🎨 Aspetto» e «🤖 La tua AI» (barra laterale e menu account mobile)
   const add = () => {
-    document.querySelectorAll('.accS .bx').forEach(bx => { if (bx.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = 'Aspetto: tema, colori e sfondo'; b.onclick = open; const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); });
-    document.querySelectorAll('.acc').forEach(a => { if (a.querySelector('[data-xth]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema, colori e sfondo'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨'; b.onclick = open; a.insertBefore(b, a.querySelector('button,a.lk')); });
+    const logged = !!(window.DC && DC.me);
+    document.querySelectorAll('.accS .bx').forEach(bx => {
+      if (!bx.querySelector('[data-xth]')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = '🎨 Aspetto'; b.title = 'Aspetto: tema, colori e sfondo'; b.onclick = () => open(); const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); }
+      if (logged && !bx.querySelector('[data-xai]')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xai = 1; b.textContent = '🤖 La tua AI'; b.title = 'Collega la tua AI: Claude, ChatGPT, Gemini, Grok'; b.onclick = () => open('byok'); const th = bx.querySelector('[data-xth]'); th ? th.after(b) : bx.appendChild(b); }
+    });
+    document.querySelectorAll('.acc').forEach(a => {
+      if (!a.querySelector('[data-xth]')) { const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema, colori e sfondo'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨 Aspetto'; b.onclick = () => open(); a.insertBefore(b, a.querySelector('button,a.lk')); }
+      if (logged && !a.querySelector('[data-xai]')) { const b = document.createElement('button'); b.type = 'button'; b.dataset.xai = 1; b.title = 'Collega la tua AI: Claude, ChatGPT, Gemini, Grok'; b.setAttribute('aria-label', 'La tua AI'); b.textContent = '🤖 La tua AI'; b.onclick = () => open('byok'); const th = a.querySelector('[data-xth]'); th ? th.after(b) : a.appendChild(b); }
+    });
   };
-  const boot = () => { add(); new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); };
+  const boot = () => { const s = document.createElement('style'); s.id = 'xthStyle'; s.textContent = '.acc [data-xth],.acc [data-xai]{white-space:nowrap;font:inherit;cursor:pointer}'; document.head.appendChild(s); add(); addEventListener('dc-auth', add); new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) boot(); else addEventListener('DOMContentLoaded', boot);
 })();
