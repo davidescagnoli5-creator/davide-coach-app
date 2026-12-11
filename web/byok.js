@@ -64,14 +64,29 @@
       o.onclick = e => { const b = e.target.closest('[data-a]'); if (!b && e.target !== o) return; o.remove(); ok(!!b && b.dataset.a === 'si'); };
     });
   }
-  async function token() { const D = window.DC || {}; const s = D.sb ? await D.sb.auth.getSession() : null; return (s && s.data && s.data.session && s.data.session.access_token) || ''; }
+  async function token(force) { const D = window.DC || {}; if (!D.sb) return '';
+    let s = await D.sb.auth.getSession().catch(() => null);
+    let sess = s && s.data && s.data.session;
+    // AS: con i refresh token che falliscono (refresh_token_not_found) il JWT scaduto veniva
+    // rifiutato dal gateway Edge («unauthorized») prima ancora che la funzione rispondesse.
+    // Se la sessione scade entro 60 s (o force), rinfrescala prima di chiamare.
+    const expMs = sess && sess.expires_at ? sess.expires_at * 1000 : 0;
+    if (force || !sess || (expMs && expMs - Date.now() < 60000)) {
+      const r = await D.sb.auth.refreshSession().catch(() => null);
+      if (r && r.data && r.data.session) sess = r.data.session;
+    }
+    return (sess && sess.access_token) || ''; }
   async function callAi(payload) {
     const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : null;
+    const doFetch = async () => fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined });
     try {
-      const r = await fetch(SB + '/functions/v1/ai', { method: 'POST', headers: { 'content-type': 'application/json', apikey: window.SUPABASE_ANON || '', authorization: 'Bearer ' + await token() }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined });
+      let r = await doFetch();
+      if (r.status === 401) { await token(true); r = await doFetch(); } // AS: un solo rinfresco + riprova
       const j = await r.json().catch(() => ({}));
+      if (r.status === 401) return { ok: false, error: 'Sessione scaduta: esci e rientra nell\'app, poi riprova il collegamento.' };
       if (!r.ok && !(j && j.error)) return { ok: false, error: 'Il server ha risposto con un errore (' + r.status + '): riprova tra poco.' };
+      if (j && typeof j.error === 'string' && /unauthorized/i.test(j.error)) j.error = 'Sessione scaduta: esci e rientra nell\'app, poi riprova il collegamento.';
       return j;
     } catch (e) {
       return { ok: false, error: (e && e.name === 'AbortError') ? 'Il server non risponde: controlla la connessione e riprova.' : 'Connessione non disponibile: riprova tra poco.' };
