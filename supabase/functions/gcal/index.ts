@@ -56,6 +56,73 @@ const cal = (L: any) => encodeURIComponent(L.calendar_id || 'primary');
 const TZ = 'Europe/Rome';
 const enc = encodeURIComponent;
 
+/* ---------- ricorrenze (r37): RRULE verso Google, taglio "successive", COUNT residuo ---------- */
+function cleanRecurrence(v: any): string[] | undefined { // solo righe RRULE:/EXDATE:/RDATE: ben formate, max 12
+  if (!Array.isArray(v)) return undefined;
+  const out = v.map(x => String(x || '').trim()).filter(x => /^(RRULE|EXDATE|RDATE)(;[^:]*)?:/i.test(x) && x.length < 500).slice(0, 12);
+  return out;
+}
+const DOWC: any = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+function parseRRule(s: string) {
+  const r: any = { interval: 1, byday: [], bymonthday: [], bymonth: [] };
+  String(s || '').replace(/^RRULE:/i, '').split(';').forEach(p => { const i = p.indexOf('='); if (i < 0) return; const k = p.slice(0, i).toUpperCase(), val = p.slice(i + 1);
+    if (k === 'FREQ') r.freq = val.toUpperCase(); else if (k === 'INTERVAL') r.interval = Math.max(1, +val || 1);
+    else if (k === 'COUNT') r.count = +val || null; else if (k === 'UNTIL') r.until = val;
+    else if (k === 'BYDAY') r.byday = val.split(',').map(x => { const m = x.trim().match(/^([+-]?\d+)?([A-Z]{2})$/); return m ? { ord: m[1] ? +m[1] : null, dow: DOWC[m[2]] } : null; }).filter(Boolean);
+    else if (k === 'BYMONTHDAY') r.bymonthday = val.split(',').map(Number).filter(Boolean);
+    else if (k === 'BYMONTH') r.bymonth = val.split(',').map(Number).filter(Boolean); });
+  return r.freq ? r : null;
+}
+function buildRRule(r: any) {
+  const p = ['FREQ=' + r.freq]; if (r.interval > 1) p.push('INTERVAL=' + r.interval);
+  if (r.byday && r.byday.length) p.push('BYDAY=' + r.byday.map((b: any) => (b.ord != null ? b.ord : '') + Object.keys(DOWC).find(k => DOWC[k] === b.dow)).join(','));
+  if (r.bymonthday && r.bymonthday.length) p.push('BYMONTHDAY=' + r.bymonthday.join(','));
+  if (r.bymonth && r.bymonth.length) p.push('BYMONTH=' + r.bymonth.join(','));
+  if (r.count) p.push('COUNT=' + r.count); else if (r.until) p.push('UNTIL=' + r.until);
+  return 'RRULE:' + p.join(';');
+}
+function wallParts(d: Date, tz: string) { // componenti di parete nel fuso dell'evento (per contare le occorrenze come Google)
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz || TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const o: any = {}; f.formatToParts(d).forEach(x => o[x.type] = +x.value); return o;
+}
+function countBefore(rruleStr: string, masterStart: any, origStart: string): number { // occorrenze con inizio < origStart (ora di parete)
+  const r = parseRRule(rruleStr); if (!r) return 0;
+  const allDay = !!masterStart?.date;
+  const s0 = allDay ? new Date(masterStart.date + 'T00:00:00Z') : new Date(masterStart.dateTime);
+  const orig = allDay ? new Date(String(origStart).slice(0, 10) + 'T00:00:00Z') : new Date(origStart);
+  const tz = masterStart?.timeZone || TZ;
+  const w0 = allDay ? { year: s0.getUTCFullYear(), month: s0.getUTCMonth() + 1, day: s0.getUTCDate(), hour: 0, minute: 0, second: 0 } : wallParts(s0, tz);
+  const wo = allDay ? { year: orig.getUTCFullYear(), month: orig.getUTCMonth() + 1, day: orig.getUTCDate(), hour: 0, minute: 0, second: 0 } : wallParts(orig, tz);
+  const mk = (y: number, mo: number, d: number) => Date.UTC(y, mo - 1, d, w0.hour, w0.minute, w0.second);
+  const t0 = mk(w0.year, w0.month, w0.day), tOrig = Date.UTC(wo.year, wo.month - 1, wo.day, wo.hour, wo.minute, wo.second);
+  const dim = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const out: number[] = []; let guard = 0;
+  const push = (t: number) => { if (t >= t0 && t < tOrig) out.push(t); };
+  if (r.freq === 'DAILY') { for (let t = t0; t < tOrig && guard++ < 5000; t += r.interval * 864e5) push(t); }
+  else if (r.freq === 'WEEKLY') { const days = r.byday.length ? r.byday.map((b: any) => b.dow) : [new Date(t0).getUTCDay()]; const base = t0 - new Date(t0).getUTCDay() * 864e5;
+    for (let w = 0; guard++ < 5000; w += r.interval) { let any = false; for (const dow of days) { const t = base + (w * 7 + dow) * 864e5; if (t < tOrig + 7 * 864e5) any = true; push(t); } if (!any || base + w * 7 * 864e5 >= tOrig) break; } }
+  else if (r.freq === 'MONTHLY' || r.freq === 'YEARLY') { const step = r.freq === 'YEARLY' ? 12 * r.interval : r.interval;
+    for (let k = 0; guard++ < 5000; k++) { const y = w0.year + Math.floor((w0.month - 1 + k * step) / 12), mo = ((w0.month - 1 + k * step) % 12) + 1; if (Date.UTC(y, mo - 1, 1) >= tOrig + 32 * 864e5) break;
+      if (r.freq === 'YEARLY' && r.bymonth.length && !r.bymonth.includes(mo)) continue;
+      if (r.byday.length) for (const b of r.byday) { const first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay(); let d = 1 + ((b.dow - first + 7) % 7); if (b.ord == null) { for (; d <= dim(y, mo); d += 7) push(mk(y, mo, d)); } else if (b.ord > 0) { d += (b.ord - 1) * 7; if (d <= dim(y, mo)) push(mk(y, mo, d)); } else { let last = d; while (last + 7 <= dim(y, mo)) last += 7; push(mk(y, mo, last + (b.ord + 1) * 7)); } }
+      else (r.bymonthday.length ? r.bymonthday : [w0.day]).forEach((md: number) => { const d = md > 0 ? md : dim(y, mo) + md + 1; if (d >= 1 && d <= dim(y, mo)) push(mk(y, mo, d)); }); } }
+  return out.length;
+}
+function truncateRecurrence(recurrence: string[], masterStart: any, origStart: string): string[] { // master vecchio: finisce prima dell'occorrenza (COUNT residuo o UNTIL)
+  return (recurrence || []).map(line => {
+    if (!/^RRULE:/i.test(line)) return line;
+    const r = parseRRule(line); if (!r) return line;
+    if (r.count) { r.count = Math.max(1, countBefore(line, masterStart, origStart)); r.until = null; }
+    else if (masterStart?.date) { const d = new Date(String(origStart).slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); r.until = d.toISOString().slice(0, 10).replace(/-/g, ''); }
+    else r.until = new Date(Date.parse(origStart) - 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    return buildRRule(r);
+  });
+}
+function residualRecurrence(recurrence: string[], masterStart: any, origStart: string): string[] { // master nuovo: COUNT residuo come Google
+  return (recurrence || []).map(line => { if (!/^RRULE:/i.test(line)) return line; const r = parseRRule(line); if (r && r.count) { r.count = Math.max(1, r.count - countBefore(line, masterStart, origStart)); return buildRRule(r); } return line; });
+}
+const evStartIso = (t: any) => t?.dateTime || (t?.date ? t.date + 'T00:00:00Z' : '');
+
 /* ---------- calendari e colori Google ---------- */
 async function calList(L: any, C: any) {
   const out: any[] = []; let pageToken = '';
@@ -149,6 +216,11 @@ async function delBusy(L: any, c: any, evId: string) {
 const evTime = (t: any) => t?.dateTime || (t?.date ? t.date + 'T00:00:00Z' : null);
 async function applyEvent(L: any, ev: any, c: any = { id: 'primary', primary: true, backgroundColor: '' }) {
   const own = ev.extendedProperties?.private?.dcApp;
+  if (own && ev.recurringEventId) { // r37: occorrenza di un master app — non sovrascrivere il master; resta visibile come impegno Google
+    if (ev.status === 'cancelled' || ev.transparency === 'transparent') { await delBusy(L, c, ev.id); return; }
+    const s = evTime(ev.start), e = evTime(ev.end); if (!s || !e) return;
+    await upsertBusy(L, c, ev, s, e); return;
+  }
   if (own) { // appuntamento nato nell'app (vive sul calendario dell'app)
     const { data: a } = await db.from('appointments').select('*').eq('id', +own).eq('pro_id', L.pro_id).maybeSingle();
     // appuntamento annullato o inesistente: la copia Google è orfana e va eliminata, non lasciata in sola lettura
@@ -174,7 +246,7 @@ async function applyEvent(L: any, ev: any, c: any = { id: 'primary', primary: tr
 /* ---------- calendario completo: lettura e scrittura eventi ---------- */
 const norm = (ev: any, c: any) => ({ id: ev.id, calendarId: c.id, etag: ev.etag || '', summary: ev.summary || '', description: ev.description || '', location: ev.location || '',
   start: ev.start?.dateTime || ev.start?.date || '', end: ev.end?.dateTime || ev.end?.date || '', allDay: !ev.start?.dateTime, colorId: ev.colorId || '',
-  recurringEventId: ev.recurringEventId || '', originalStartTime: ev.originalStartTime?.dateTime || ev.originalStartTime?.date || '', status: ev.status || 'confirmed',
+  recurringEventId: ev.recurringEventId || '', originalStartTime: ev.originalStartTime?.dateTime || ev.originalStartTime?.date || '', recurrence: Array.isArray(ev.recurrence) ? ev.recurrence : [], status: ev.status || 'confirmed',
   transparency: ev.transparency || 'opaque', htmlLink: ev.htmlLink || '', timeZone: ev.start?.timeZone || c.timeZone || TZ, dcApp: ev.extendedProperties?.private?.dcApp || '',
   attendees: (ev.attendees || []).filter((a: any) => !a.self).slice(0, 12).map((a: any) => a.displayName || a.email || '') });
 function buildEv(e: any, forPatch = false) {
@@ -187,6 +259,7 @@ function buildEv(e: any, forPatch = false) {
   if (e.allDay) { o.start = { date: e.startDate }; o.end = { date: e.endDate }; }
   else if (e.start && e.end) { o.start = { dateTime: e.start, timeZone: tz }; o.end = { dateTime: e.end, timeZone: tz }; }
   if (e.reminderMinutes != null && e.reminderMinutes !== '') o.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: Math.max(0, +e.reminderMinutes || 0) }] };
+  const rec = cleanRecurrence(e.recurrence); if (rec !== undefined) o.recurrence = rec; // r37: RRULE/EXDATE verso Google ([] = togli la ricorrenza)
   return o;
 }
 async function listEvents(L: any, C: any, c: any, timeMin: string, timeMax: string) {
@@ -197,6 +270,11 @@ async function listEvents(L: any, C: any, c: any, timeMin: string, timeMax: stri
     (r.j.items || []).forEach((ev: any) => { if (ev.status !== 'cancelled') out.push(norm(ev, c)); });
     pageToken = r.j.nextPageToken || ''; if (!pageToken) break;
   }
+  // r37: le occorrenze espanse non portano la RRULE del master: la recupero una volta per serie e la allego
+  const mids = [...new Set(out.map((e: any) => e.recurringEventId).filter(Boolean))].slice(0, 40);
+  if (mids.length) { const byMid = new Map<string, string[]>();
+    await Promise.all(mids.map(async (mid: string) => { try { const mr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(mid)}`); if (mr.ok && Array.isArray(mr.j.recurrence)) byMid.set(mid, mr.j.recurrence); } catch (_) {} }));
+    out.forEach((e: any) => { if (e.recurringEventId && byMid.has(e.recurringEventId)) e.recurrence = byMid.get(e.recurringEventId); }); }
   return out;
 }
 async function evAction(L: any, C: any, b: any) {
@@ -213,8 +291,37 @@ async function evAction(L: any, C: any, b: any) {
     // come per l'eliminazione: il calendario dell'app è nostro, la scrittura si tenta anche se calendarList lo dichiara reader
     if (!writable(c) && c.id !== L.calendar_id) return J({ error: 'questo calendario è in sola lettura' }, 403);
     const series = b.scope === 'series' && b.recurringEventId;
-    const target = series ? b.recurringEventId : b.eventId; if (!target) return J({ error: 'evento non indicato' }, 400);
+    const following = b.scope === 'following' && b.recurringEventId && b.originalStartTime;
+    if (following) { // r37: tronca il master prima dell'occorrenza e crea un master nuovo da lì (come Google)
+      const mr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(b.recurringEventId)}`);
+      if (!mr.ok) return J({ error: 'Google: ' + (mr.j?.error?.message || mr.status) }, 502);
+      const master = mr.j; const mStartIso = evStartIso(master.start);
+      const isFirst = mStartIso && Math.abs(Date.parse(mStartIso) - Date.parse(evStartIso({ dateTime: b.originalStartTime, date: /^\d{4}-\d{2}-\d{2}$/.test(b.originalStartTime) ? b.originalStartTime : undefined }))) < 1000;
+      if (!isFirst) {
+        const tr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(b.recurringEventId)}`, { method: 'PATCH', body: JSON.stringify({ recurrence: truncateRecurrence(master.recurrence || [], master.start, b.originalStartTime) }) });
+        if (!tr.ok) return J({ error: 'Google: ' + (tr.j?.error?.message || tr.status) }, 502);
+        const durMs = Date.parse(evStartIso(master.end)) - Date.parse(mStartIso);
+        const nb: any = { summary: master.summary, location: master.location || '', description: master.description || '', colorId: master.colorId, reminders: master.reminders, extendedProperties: master.extendedProperties };
+        const patchBody = buildEv(b.event || {}, true);
+        Object.assign(nb, patchBody);
+        if (!nb.start) { const sIso = /^\d{4}-\d{2}-\d{2}$/.test(b.originalStartTime) ? null : b.originalStartTime;
+          if (sIso) { nb.start = { dateTime: sIso, timeZone: master.start?.timeZone || TZ }; nb.end = { dateTime: new Date(Date.parse(sIso) + durMs + (+b.event?.endShiftMs || 0)).toISOString(), timeZone: master.start?.timeZone || TZ }; }
+          else { nb.start = { date: b.originalStartTime }; nb.end = { date: new Date(Date.parse(b.originalStartTime + 'T00:00:00Z') + durMs).toISOString().slice(0, 10) }; } }
+        else if (b.event?.endShiftMs != null && nb.end?.dateTime) nb.end = { dateTime: new Date(Date.parse(nb.end.dateTime) + (+b.event.endShiftMs || 0)).toISOString(), timeZone: nb.end.timeZone || TZ };
+        nb.recurrence = cleanRecurrence(b.event?.recurrence) ?? residualRecurrence(master.recurrence || [], master.start, b.originalStartTime);
+        if (nb.colorId == null) delete nb.colorId; if (!nb.reminders) delete nb.reminders; if (!nb.extendedProperties) delete nb.extendedProperties;
+        const cr = await g(L, C, `/calendars/${enc(c.id)}/events`, { method: 'POST', body: JSON.stringify(nb) });
+        if (!cr.ok) return J({ error: 'Google: ' + (cr.j?.error?.message || cr.status) }, 502);
+        await refresh(); return J({ ok: true, event: norm(cr.j, c) });
+      } // prima occorrenza: "successive" = tutta la serie, prosegue come patch serie
+    }
+    const target = (series || following) ? b.recurringEventId : b.eventId; if (!target) return J({ error: 'evento non indicato' }, 400);
     let body = buildEv(b.event || {}, true);
+    if ((series || following) && b.originalStartTime && body.start?.dateTime && !(b.event && (b.event.shiftMs != null || b.event.endShiftMs != null))) { // editor serie: sposta il DTSTART del master dello stesso delta dell'occorrenza, senza perdere le occorrenze passate
+      const gr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`);
+      if (gr.ok && gr.j.start?.dateTime) { const delta = Date.parse(body.start.dateTime) - Date.parse(b.originalStartTime); const durB = Date.parse(body.end.dateTime) - Date.parse(body.start.dateTime);
+        body.start = { dateTime: new Date(Date.parse(gr.j.start.dateTime) + delta).toISOString(), timeZone: gr.j.start.timeZone || TZ };
+        body.end = { dateTime: new Date(Date.parse(body.start.dateTime) + durB).toISOString(), timeZone: gr.j.start.timeZone || TZ }; } }
     if (b.event && (b.event.shiftMs != null || b.event.endShiftMs != null)) { // trascinamento di una serie: sposta inizio/fine dell'evento madre dello stesso delta
       const gr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`);
       if (!gr.ok) return J({ error: 'Google: ' + (gr.j?.error?.message || gr.status) }, 502);
@@ -223,7 +330,7 @@ async function evAction(L: any, C: any, b: any) {
       body = { start: shiftT(gr.j.start, sh), end: shiftT(gr.j.end, sh + esh) };
     }
     let r = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`, { method: 'PATCH', body: JSON.stringify(body) });
-    if (!r.ok && !series && b.recurringEventId && b.originalStartTime) { // occorrenza singola: creo l'eccezione
+    if (!r.ok && !series && !following && b.recurringEventId && b.originalStartTime) { // occorrenza singola: creo l'eccezione
       const orig = /^\d{4}-\d{2}-\d{2}$/.test(b.originalStartTime) ? { date: b.originalStartTime } : { dateTime: b.originalStartTime };
       r = await g(L, C, `/calendars/${enc(c.id)}/events`, { method: 'POST', body: JSON.stringify({ ...body, recurringEventId: b.recurringEventId, originalStartTime: orig }) });
     }
@@ -235,6 +342,14 @@ async function evAction(L: any, C: any, b: any) {
     // calendarList lo dichiara reader; se Google rifiuta davvero, l'errore Google viene riportato com'è
     if (!writable(c) && c.id !== L.calendar_id) return J({ error: 'questo calendario è in sola lettura' }, 403);
     const series = b.scope === 'series' && b.recurringEventId;
+    if (b.scope === 'following' && b.recurringEventId && b.originalStartTime) { // r37: elimina da questa occorrenza in poi = tronca il master
+      const mr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(b.recurringEventId)}`);
+      if (!mr.ok) return J({ error: 'Google: ' + (mr.j?.error?.message || mr.status) }, 502);
+      const mStartIso = evStartIso(mr.j.start); const oIso = /^\d{4}-\d{2}-\d{2}$/.test(b.originalStartTime) ? b.originalStartTime + 'T00:00:00Z' : b.originalStartTime;
+      if (mStartIso && Math.abs(Date.parse(mStartIso) - Date.parse(oIso)) < 1000) { const dr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(b.recurringEventId)}`, { method: 'DELETE' }); if (!dr.ok && dr.status !== 404 && dr.status !== 410) return J({ error: 'Google: ' + (dr.j?.error?.message || dr.status) }, 502); }
+      else { const tr = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(b.recurringEventId)}`, { method: 'PATCH', body: JSON.stringify({ recurrence: truncateRecurrence(mr.j.recurrence || [], mr.j.start, b.originalStartTime) }) }); if (!tr.ok) return J({ error: 'Google: ' + (tr.j?.error?.message || tr.status) }, 502); }
+      await refresh(); return J({ ok: true });
+    }
     const target = series ? b.recurringEventId : b.eventId; if (!target) return J({ error: 'evento non indicato' }, 400);
     let r = await g(L, C, `/calendars/${enc(c.id)}/events/${enc(target)}`, { method: 'DELETE' });
     if (!r.ok && !series && b.recurringEventId && b.originalStartTime) {
@@ -268,12 +383,25 @@ async function push(b: any) {
     }
     await db.from('appointments').update({ gcal_id: null, gcal_etag: 'deleted:' + Date.now() }).eq('id', a.id); return { deleted: true }; }
   let who = ''; if (a.client_id) { const { data: p } = await db.from('profiles').select('name').eq('id', a.client_id).maybeSingle(); who = p?.name || ''; }
-  const ev = { summary: (a.status === 'requested' ? 'Richiesta: ' : '') + (a.title || a.kind) + (who ? ' · ' + who : ''), location: a.place || '', description: (a.note ? a.note + '\n\n' : '') + 'Dall\'agenda dell\'app coach.',
+  const ev: any = { summary: (a.status === 'requested' ? 'Richiesta: ' : '') + (a.title || a.kind) + (who ? ' · ' + who : ''), location: a.place || '', description: (a.note ? a.note + '\n\n' : '') + 'Dall\'agenda dell\'app coach.',
     start: { dateTime: a.starts_at }, end: { dateTime: a.ends_at }, status: a.status === 'requested' ? 'tentative' : 'confirmed', extendedProperties: { private: { dcApp: String(a.id) } } };
+  // r37: ricorrenza dell'appuntamento app → Google (RRULE + EXDATE per le occorrenze annullate; override come eccezioni)
+  let exs: any[] = [];
+  if ('rrule' in a) { try { const xr = await db.from('appointment_exceptions').select('*').eq('appointment_id', a.id); exs = xr.data || []; } catch (_) {}
+    const zfmt = (d: string) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    ev.recurrence = a.rrule ? ['RRULE:' + a.rrule, ...exs.filter((x: any) => x.cancelled).map((x: any) => 'EXDATE:' + zfmt(x.orig_start))] : []; }
   let r = a.gcal_id ? await g(L, C, `/calendars/${cal(L)}/events/${encodeURIComponent(a.gcal_id)}`, { method: 'PATCH', body: JSON.stringify(ev) }) : null;
   if (!r || r.status === 404 || r.status === 410) r = await g(L, C, `/calendars/${cal(L)}/events`, { method: 'POST', body: JSON.stringify(ev) });
   if (!r.ok) { await db.from('gcal_links').update({ error: 'Invio a Google non riuscito (' + r.status + ')' }).eq('pro_id', L.pro_id); return { error: r.status }; }
-  await db.from('appointments').update({ gcal_id: r.j.id, gcal_etag: r.j.etag }).eq('id', a.id); return { ok: true };
+  await db.from('appointments').update({ gcal_id: r.j.id, gcal_etag: r.j.etag }).eq('id', a.id);
+  if (a.rrule) for (const x of exs.filter((y: any) => !y.cancelled && y.starts_at)) { // occorrenze spostate/modificate: eccezioni Google (best effort)
+    try { const zfmt = (d: string) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+      const instId = r.j.id + '_' + zfmt(x.orig_start);
+      const xb = { summary: (x.title || a.title || a.kind) + (who ? ' · ' + who : ''), location: x.place || a.place || '', description: ev.description, start: { dateTime: x.starts_at }, end: { dateTime: x.ends_at || new Date(Date.parse(x.starts_at) + (Date.parse(a.ends_at) - Date.parse(a.starts_at))).toISOString() }, status: 'confirmed' };
+      let xr2 = await g(L, C, `/calendars/${cal(L)}/events/${encodeURIComponent(instId)}`, { method: 'PATCH', body: JSON.stringify(xb) });
+      if (!xr2.ok) await g(L, C, `/calendars/${cal(L)}/events`, { method: 'POST', body: JSON.stringify({ ...xb, recurringEventId: r.j.id, originalStartTime: { dateTime: x.orig_start } }) });
+    } catch (_) {} }
+  return { ok: true };
 }
 
 /* ---------- canali di notifica (watch): uno per calendario ---------- */
@@ -315,7 +443,7 @@ async function tick() {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
-  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r5', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
+  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-11-r6-ricorrenze', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
   // ritorno dal consenso Google
   if (req.method === 'GET' && (url.searchParams.get('code') || url.searchParams.get('error'))) {
     const C = await cfg(); const st = url.searchParams.get('state') || ''; const [raw, sig] = st.split('.');
