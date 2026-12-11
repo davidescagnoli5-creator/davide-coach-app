@@ -230,7 +230,7 @@
     ios: 'Su iPhone le notifiche funzionano dall\'app sulla schermata Home: in Safari tocca Condividi, poi "Aggiungi alla schermata Home", apri l\'app da lì e torna qui.',
     browser: 'Questo browser non supporta le notifiche push. Usa Chrome, Edge, Firefox o Safari aggiornati.',
     denied: 'Le notifiche per questo sito sono bloccate nelle impostazioni del browser. Sbloccale (icona a sinistra dell\'indirizzo, Notifiche: Consenti) e torna qui.',
-    webview: 'In questa finestra dell\'app il browser non offre le notifiche push. Apri Davide Coach da Chrome (o installala come app web dalla schermata Home): le notifiche si attivano da sole, senza collegare nessun servizio esterno.'
+    webview: 'In questa finestra dell\'app il browser non offre le notifiche push. Apri Meridian da Chrome (o installala come app web dalla schermata Home): le notifiche si attivano da sole, senza collegare nessun servizio esterno.'
   };
 
   const isPro = () => ((dc().prof || {}).role) === 'pro';

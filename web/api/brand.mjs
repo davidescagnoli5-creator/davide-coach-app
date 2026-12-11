@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     return res.end(Buffer.from(m[2], 'base64'));
   }
   if (f === 'manifest') {
-    const name = (b && b.name) || 'Davide Coach'; const color = (b && /^#[0-9a-fA-F]{6}$/.test(b.color || '') && b.color) || '#1572e8';
+    const name = (b && b.name) || 'Meridian'; const color = (b && /^#[0-9a-fA-F]{6}$/.test(b.color || '') && b.color) || '#1572e8';
     const icons = b && b.logo ? [{ src: `/api/brand?f=icon&c=${code}`, sizes: '192x192', type: 'image/png' }, { src: `/api/brand?f=icon&c=${code}`, sizes: '512x512', type: 'image/png', purpose: 'any' }]
       : [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }];
     res.setHeader('content-type', 'application/manifest+json'); res.setHeader('cache-control', 'public, max-age=600');
