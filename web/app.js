@@ -36,7 +36,7 @@ const DEF=null;
    riferimenti "nudi" S/esc/$/save/ring/draw/route funzionano ovunque. */
 window.S=S;window.save=save;window.esc=esc;window.$=$;window.route=route;window.ring=ring;window.draw=draw;
 
-$('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a><div class="who">Marco R. · piano Ricomposizione</div>`;
+$('side').innerHTML='<div class="brand"><i></i>Davide Coach</div>'+keys.filter(k=>k!=='clienti').map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('')+`<div class="sep">Area coach</div><a href="#clienti" data-k="clienti">${ic('clienti')}Clienti</a>`;
 $('tabs').innerHTML=['oggi','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','profilo','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}${N[k]}</a>`).join('');
 
 const ALIAS={questionari:'anamnesi',questionario:'anamnesi',calendario:'agenda'}; // nomi naturali delle sezioni: la navigazione guidata e i link vecchi devono atterrare sulla sezione vera, non sul prototipo «Oggi»
@@ -54,12 +54,14 @@ function ring(rec,lab){$('ring').innerHTML=`<svg viewBox="0 0 200 200"><defs><li
 <circle cx="100" cy="100" r="84" fill="none" stroke="url(#g)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${C*rec/100} ${C}" transform="rotate(-90 100 100)"/>
 <circle cx="100" cy="100" r="66" fill="none" stroke="var(--line)" stroke-width="1"/></svg><div class="val"><b>${rec}</b><span>${lab||'recupero su 100'}</span></div>`}
 ring(78);
+/* D7: dati dimostrativi solo pre-login (versione dimostrativa dichiarata); con account attivo le sezioni reali sostituiscono questi contenuti */
+const DEMO=()=>!(window.DC&&DC.me);
 const K=[['Sonno','7 h 42 min','+28 min','up'],['HRV notturna','68 ms','+9 vs media','up'],['Frequenza a riposo','52 bpm','−2','up'],['Strain ieri','14,2','alto','dn'],['Passi ieri','9.870','obiettivo 10.000','dn'],['Peso','80,2 kg','−0,3 in 7 gg','up']];
-$('kpis').innerHTML=K.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b> <em class="${k[3]}">${k[2]}</em></div>`).join('');
+if(DEMO())$('kpis').innerHTML=K.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b> <em class="${k[3]}">${k[2]}</em></div>`).join('');
 S.todo=S.todo||{};
 const T=[['Allenamento Spinta A','55 min','allenamento'],['Colazione e pranzo da piano','2 di 5 pasti','nutrizione'],['Creatina 5 g','con un pasto qualsiasi','integrazione'],['Check-in settimanale','scade domenica','checkin']];
 function todo(){$('todo').innerHTML=T.map((t,i)=>`<div class="row"><button class="chk ${S.todo[i]?'on':''}" data-t="${i}" aria-label="Segna fatto: ${t[0]}"></button><div class="grow"><b>${t[0]}</b><div class="src">${t[1]}</div></div><a class="tag" href="#${t[2]}">Apri</a></div>`).join('')}
-todo();$('todo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.todo[b.dataset.t]=!S.todo[b.dataset.t];save();todo()});
+if(DEMO())todo();$('todo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.todo[b.dataset.t]=!S.todo[b.dataset.t];save();todo()});
 
 /* ALLENAMENTO */
 const EX=[['Panca piana bilanciere',3,'6','82,5','2 min 30 s','Scapole addotte, piedi fermi. RPE 8.'],['Military press manubri',3,'8-10','24','2 min','Ultima serie a cedimento tecnico.'],['Croci ai cavi',3,'12-15','15','90 s','Pausa 1 s in allungamento.'],['Alzate laterali',4,'12-15','10','60 s','Ultima serie con stripping.'],['Push down corda',3,'10-12','27,5','75 s','']];
@@ -318,7 +320,7 @@ mapInit();
 
 /* CLIENTI */
 const CL=[['Giulia B.','Dimagrimento','Check-in mancato 2 settimane','var(--warn)',61,'4 gg fa'],['Marco R.','Ricomposizione','Tutto in linea','var(--ok)',92,'oggi'],['Luca P.','Forza','Recupero sotto 40 da 3 giorni','var(--warn)',78,'ieri'],['Sara M.','Massa','Proteine medie 112 g su 140','var(--warn)',70,'oggi'],['Andrea T.','Salute generale','Tutto in linea','var(--ok)',88,'2 gg fa']];
-if($('cl'))$('cl').innerHTML='<tr><th>Cliente</th><th class="hide">Obiettivo</th><th>Segnale</th><th class="n">Aderenza</th><th class="n hide">Ultimo dato</th></tr>'+CL.map(c=>`<tr><td><b>${c[0]}</b></td><td class="hide">${c[1]}</td><td><span class="dot" style="background:${c[3]}"></span>${c[2]}</td><td class="n">${c[4]}%</td><td class="n hide">${c[5]}</td></tr>`).join('');
+if(DEMO()&&$('cl'))$('cl').innerHTML='<tr><th>Cliente</th><th class="hide">Obiettivo</th><th>Segnale</th><th class="n">Aderenza</th><th class="n hide">Ultimo dato</th></tr>'+CL.map(c=>`<tr><td><b>${c[0]}</b></td><td class="hide">${c[1]}</td><td><span class="dot" style="background:${c[3]}"></span>${c[2]}</td><td class="n">${c[4]}%</td><td class="n hide">${c[5]}</td></tr>`).join('');
 
 /* COACH AI */
 const SYS=`Sei il coach AI di Davide, coach di nutrizione e allenamento italiano. Rispondi come risponderebbe lui al suo cliente, in italiano, dando del tu.
