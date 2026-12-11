@@ -102,13 +102,14 @@ async function polarRegister(at: string, patientId: string): Promise<string> {
 async function saveTokens(p: string, patientId: string, tok: Record<string, unknown>, C: Cfg, meta?: Record<string, unknown>) {
                                                                                                             if (!tok.access_token) throw new Error('token mancante')
                                                                                                               const row = {
-                                                                                                                  patient_id: patientId, provider: p, status: 'connected',
+                                                                                                                  user_id: patientId, patient_id: patientId, provider: p, status: 'connected', auth_type: 'oauth', external_id: '', scopes: '',
                                                                                                                       access_token: await enc(C, String(tok.access_token)),
                                                                                                                           refresh_token: await enc(C, String(tok.refresh_token || '')),
                                                                                                                               expires_at: tok.expires_in ? new Date(Date.now() + Number(tok.expires_in) * 1000).toISOString() : null,
-                                                                                                                                  last_error: null, ...(meta ? { meta } : {}),
+                                                                                                                                  last_error: '', ...(meta ? { meta } : {}),
                                                                                                                                     }
-                                                                                                                                      await SB.from('wearable_connections').upsert(row, { onConflict: 'patient_id,provider' })
+                                                                                                                                      const { error: saveErr } = await SB.from('wearable_connections').upsert(row, { onConflict: 'user_id,provider' })
+ if (saveErr) throw new Error('salvataggio collegamento fallito: ' + saveErr.message)
                                                                                                                                       }
                                                                                                                                       async function validToken(conn: Conn, C: Cfg) {
                                                                                                                                         let at = await dec(C, conn.access_token || '')
