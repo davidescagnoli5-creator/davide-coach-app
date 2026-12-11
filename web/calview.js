@@ -487,12 +487,13 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
         if (scope === 'series') await GCAL.patch(e.calId, e.id, { shiftMs: +t.s - +old.s }, { scope: 'series', recurringEventId: e.recId });
         else { const p = t.allDay ? { allDay: true, startDate: ymd(t.s), endDate: ymd(t.e) } : { allDay: false, start: t.s.toISOString(), end: t.e.toISOString(), timeZone: 'Europe/Rome' };
           await GCAL.patch(e.calId, e.id, p, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); }
+        if (window.GHIST) { if (scope === 'series' || e.rec) GHIST.recordIrreversible('Spostamento evento ricorrente', 'gli spostamenti di serie/ripetizioni non si annullano da qui: correggili dall\'evento'); else { const mk = (a, b) => a.allDay ? { allDay: true, startDate: ymd(a.s), endDate: ymd(a.e) } : { allDay: false, start: a.s.toISOString(), end: a.e.toISOString(), timeZone: 'Europe/Rome' }; GHIST.record('Spostamento «' + e.t + '»', async () => { await GCAL.patch(e.calId, e.id, mk(old), { scope: 'instance' }); after(); }, async () => { await GCAL.patch(e.calId, e.id, mk(t), { scope: 'instance' }); after(); }); } }
         toast((scope === 'series' ? 'Spostata tutta la serie su Google: ' : e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato su Google: ') + when); after();
       } catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
       return;
     }
     if (e.k === 'app') {
-      try { await appSave(e, t.s, t.e); toast('Appuntamento spostato: ' + when); after(); }
+      try { await appSave(e, t.s, t.e); if (window.GHIST) GHIST.record('Spostamento «' + e.t + '»', async () => { await appSave(e, old.s, old.e); after(); }, async () => { await appSave(e, t.s, t.e); after(); }); toast('Appuntamento spostato: ' + when); after(); }
       catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
       return;
     }
