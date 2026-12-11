@@ -6,6 +6,8 @@
 // POST { action: 'complete', system, messages, json?, maxTokens? }
 // POST { action: 'complete_for', user_id, ... } -> solo chiamate interne (service role, motore flows)
 // POST { action: 'transcribe', audio, mime }    -> trascrizione con la chiave dell'utente (Gemini/OpenAI/custom)
+// POST { action: 'map', client_id, structure, person_info, free_prompt, inputs } -> mappa strategica (solo professionista proprietario del cliente): contesto assemblato lato server, struttura fasi vincolante, candidato validato (non salvato)
+// POST { action: 'map_edit', client_id, instruction, current, inputs } -> modifica mappa in linguaggio naturale: candidato validato da applicare in anteprima lato app
 // Esiti complete/transcribe: { route: 'byok', text, model, provider }
 //                            { route: 'fallback', reason }  -> il chiamante usa l'AI dell'app se il piano la include
 //                            { route: 'blocked', reason }   -> BYOK attivo ma non nel piano: niente ripiego silenzioso
@@ -227,6 +229,102 @@ function jwtRole(token: string): string {
   try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))?.role || ''; } catch (_) { return ''; }
 }
 
+
+/* ---------- Mappa strategica AI (patch AF): contesto server, struttura vincolante ---------- */
+const MAP_FRK = ['all', 'ali', 'int', 'vita'];
+const MAP_SEK = ['ob', 'st', 'co', 'pr'];
+function mapValidate(ai: any, structure: any[]): { ok: boolean; errs: string[]; candidate?: any } {
+  const errs: string[] = [];
+  const list = ai && Array.isArray(ai.phases) ? ai.phases : null;
+  if (!list) return { ok: false, errs: ['Risposta AI senza elenco fasi.'] };
+  if (list.length !== structure.length) errs.push(`L'AI ha proposto ${list.length} fasi, la struttura ne prevede ${structure.length}.`);
+  const n = Math.min(list.length, structure.length);
+  for (let i = 0; i < n; i++) {
+    if (String(list[i].name || '').trim().toLowerCase() !== String(structure[i].name || '').trim().toLowerCase())
+      errs.push(`Fase ${i + 1}: l'AI propone "${list[i].name || ''}", la struttura prevede "${structure[i].name}".`);
+    if (Math.round(+list[i].weeks || 0) !== Math.round(+structure[i].weeks || 0))
+      errs.push(`Fase ${i + 1}: l'AI propone ${list[i].weeks} settimane, la struttura prevede ${structure[i].weeks}.`);
+  }
+  if (errs.length) return { ok: false, errs };
+  const phases = list.map((ap: any, i: number) => {
+    const fr: any = {}, lab: any = {};
+    for (const f of MAP_FRK) {
+      fr[f] = {};
+      for (const s of MAP_SEK) fr[f][s] = String((ap.fr && ap.fr[f] && ap.fr[f][s]) || '').trim().slice(0, 2000);
+      lab[f] = String((ap.lab && ap.lab[f]) || '').trim().slice(0, 80);
+    }
+    return { name: String(structure[i].name), weeks: Math.round(+structure[i].weeks), notes: String(ap.notes || '').slice(0, 600), lab, fr };
+  });
+  return { ok: true, errs: [], candidate: { summary: String(ai.summary || '').slice(0, 1200), phases } };
+}
+async function mapContext(clientId: string): Promise<{ text: string; sources: string[]; missing: string[] }> {
+  const sources: string[] = [], missing: string[] = [], lines: string[] = [];
+  const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const [prof, hd, fa, wl, goals, circ] = await Promise.all([
+    db.from('profiles').select('name,info').eq('id', clientId).maybeSingle(),
+    db.from('health_days').select('day,data').eq('client_id', clientId).gte('day', since).order('day', { ascending: false }).limit(90),
+    db.from('form_assign').select('kind,status,answers,done_at').eq('client_id', clientId).order('created_at', { ascending: false }).limit(8),
+    db.from('workout_logs').select('done_at').eq('client_id', clientId).gte('done_at', new Date(Date.now() - 28 * 864e5).toISOString()).limit(200),
+    db.from('client_goals').select('title,target,done_at').eq('client_id', clientId),
+    db.from('circ_profiles').select('auto').eq('client_id', clientId).maybeSingle(),
+  ]);
+  const info = (prof.data && (prof.data as any).info) || {};
+  const H = (hd.data || []) as any[];
+  const avg = (ks: string[]) => { const v = H.map(d => { for (const k of ks) { const x = +(d.data || {})[k]; if (x > 0) return x; } return NaN; }).filter(x => x > 0); return v.length >= 3 ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const wH = H.find(d => +(d.data || {}).weight > 30), fH = H.find(d => +(d.data || {}).fat > 2);
+  if (wH) { lines.push(`- Peso: ${(+wH.data.weight).toFixed(1)} kg (fonte: bilancia/dispositivo ${wH.day})`); sources.push('peso'); } else if (+info.cp_peso > 30) { lines.push(`- Peso: ${info.cp_peso} kg (fonte: profilo)`); sources.push('peso'); } else missing.push('peso');
+  if (fH) { lines.push(`- Massa grassa: ${(+fH.data.fat).toFixed(1)}% (fonte: bilancia ${fH.day})`); sources.push('massa grassa'); } else missing.push('massa grassa');
+  const sl = avg(['sleepMin']); if (sl) { lines.push(`- Sonno medio 30 gg: ${(sl / 60).toFixed(1)} ore (fonte: dispositivo)`); sources.push('sonno'); } else missing.push('sonno');
+  const rd = avg(['readiness', 'readiness_score']); if (rd) { lines.push(`- Readiness media 30 gg: ${rd}/100 (fonte: dispositivo)`); sources.push('readiness'); }
+  const hv = avg(['hrv', 'hrv_ms']); if (hv) { lines.push(`- HRV media 30 gg: ${hv} ms (fonte: dispositivo)`); sources.push('HRV'); }
+  const st = avg(['steps']); if (st) { lines.push(`- Passi medi 30 gg: ${st} (fonte: dispositivo)`); sources.push('passi'); } else missing.push('passi');
+  if ((circ.data as any)?.auto) { lines.push(`- Ritmo circadiano: ${JSON.stringify((circ.data as any).auto).slice(0, 220)} (fonte: calcolo in app)`); sources.push('ritmo circadiano'); } else missing.push('ritmo circadiano');
+  const F = (fa.data || []) as any[];
+  if (F.some(f => f.answers)) { lines.push(`- Questionari: ${F.filter(f => f.answers).length} compilati (fonte: questionari in app)`); sources.push('questionari'); } else missing.push('questionari');
+  if ((wl.data || []).length) { lines.push(`- Aderenza allenamento 28 gg: ${(wl.data || []).length} sedute registrate (fonte: registrazioni)`); sources.push('aderenza allenamento'); } else missing.push('aderenza allenamento');
+  const g = ((goals.data || []) as any[]).filter(x => !x.done_at).map(x => x.title).join('; ');
+  if (g) { lines.push(`- Obiettivi: ${g.slice(0, 200)} (fonte: scheda cliente)`); sources.push('obiettivi'); } else missing.push('obiettivi');
+  // sorgenti esterne: presenti solo se collegate (tabelle triangolazione; assenza tabella = non collegate)
+  try {
+    const cn = await db.from('ai_source_connections').select('source,status').eq('status', 'connected');
+    const ok = ((cn.data || []) as any[]).map(x => x.source);
+    for (const s of ['crm_squad', 'gemini_notes', 'whatsapp']) if (!ok.includes(s)) missing.push(s === 'crm_squad' ? 'CRM SQUAD (non collegato)' : s === 'gemini_notes' ? 'note consulenze Gemini (non collegate)' : 'WhatsApp (non collegato)');
+  } catch (_) { missing.push('CRM SQUAD (non collegato)', 'note consulenze Gemini (non collegate)', 'WhatsApp (non collegato)'); }
+  return { text: lines.join('\n') + '\nCampi mancanti (non inventarli): ' + (missing.join(', ') || 'nessuno') + '.', sources, missing };
+}
+async function mapAction(cfg: Cfg, uid: string, b: any, action: string) {
+  const clientId = String(b.client_id || '');
+  if (!clientId) return { route: 'blocked', reason: 'Cliente non indicato.' };
+  const { data: me } = await db.from('profiles').select('role').eq('id', uid).maybeSingle();
+  if (!me || (me as any).role !== 'pro') return { route: 'blocked', reason: 'Solo il professionista può generare la mappa.' };
+  const { data: cli } = await db.from('profiles').select('pro_id').eq('id', clientId).maybeSingle();
+  if (!cli || (cli as any).pro_id !== uid) return { route: 'blocked', reason: 'Questo cliente non è collegato al tuo account.' };
+  const ctx = await mapContext(clientId);
+  const structure = (Array.isArray(b.structure) ? b.structure : []).slice(0, 12).map((p: any) => ({ name: String(p.name || '').slice(0, 80), weeks: Math.max(1, Math.min(52, Math.round(+p.weeks || 1))), notes: String(p.notes || '').slice(0, 300) }));
+  let system = '', user = '';
+  if (action === 'map') {
+    if (!structure.length || structure.some(p => !p.name)) return { route: 'blocked', reason: 'Struttura fasi incompleta.' };
+    system = 'Sei l\'assistente strategico di un coach professionista. Costruisci i contenuti di una mappa strategica in italiano, concreta e prudente: niente diagnosi, niente promesse di risultato; con dolore o segnali di allarme indica un professionista sanitario. Rispondi SOLO con JSON valido nel formato richiesto.';
+    user = 'STRUTTURA FASI VINCOLANTE (stesso numero, stessi nomi, stesse durate, stesso ordine):\n' + structure.map((p, i) => `${i + 1}. "${p.name}" - ${p.weeks} settimane${p.notes ? ' - indicazioni del coach: ' + p.notes : ''}`).join('\n')
+      + '\n\nDATI DEL CLIENTE (con fonti):\n' + ctx.text
+      + '\n\nINFORMAZIONI SPECIFICHE SULLA PERSONA:\n' + String(b.person_info || '-').slice(0, 1500)
+      + '\n\nINDICAZIONI PER L\'AI:\n' + String(b.free_prompt || '-').slice(0, 1500)
+      + '\n\nFORMATO JSON: {"summary":"3-5 frasi","phases":[{"name":"identico alla struttura","weeks":numero identico,"notes":"breve","lab":{"all":"","ali":"","int":"","vita":""},"fr":{"all":{"ob":"","st":"","co":"","pr":""},"ali":{},"int":{},"vita":{}}}]}. Ogni testo fr: 2-4 frasi operative coerenti con dati e indicazioni.';
+  } else {
+    const cur = (b.current && Array.isArray(b.current.phases)) ? b.current.phases : [];
+    if (!cur.length) return { route: 'blocked', reason: 'Nessuna mappa attuale da modificare.' };
+    system = 'Sei l\'assistente strategico di un coach professionista. Modifichi una mappa strategica secondo la richiesta del coach, in italiano. Niente diagnosi ne promesse. Rispondi SOLO con JSON valido: la mappa completa aggiornata (summary + phases con name/weeks/lab/fr).';
+    user = 'MAPPA ATTUALE (JSON):\n' + JSON.stringify({ phases: cur }).slice(0, 14000) + '\n\nDATI AGGIORNATI:\n' + ctx.text + '\n\nRICHIESTA DEL COACH:\n' + String(b.instruction || '').slice(0, 1500);
+  }
+  const r = await callProvider(cfg, system, [{ role: 'user', content: user }], true, 6000);
+  let ai: any = {}; try { ai = JSON.parse(r.text); } catch (_) { return { route: 'fallback', reason: 'byok_error', byok_error: 'La AI non ha restituito un JSON valido: riprova.' }; }
+  const struct = action === 'map' ? structure : (Array.isArray(ai.phases) ? ai.phases.map((p: any) => ({ name: String(p.name || ''), weeks: Math.round(+p.weeks || 0) })) : []);
+  const v = mapValidate(ai, struct);
+  if (!v.ok) return { route: 'rejected', reason: 'Proposta AI rifiutata: ' + v.errs[0] + ' Nessuna mappa salvata.', errs: v.errs, sources: ctx.sources, missing: ctx.missing };
+  try { await db.from('ai_triangulation_runs').insert({ pro_id: uid, client_id: clientId, trigger_kind: 'manual', sources_used: ctx.sources, provider: cfg.provider, model: cfg.model, status: 'completed', summary: String(v.candidate.summary || '').slice(0, 500) }); } catch (_) { /* registro opzionale finche la tabella non e attiva */ }
+  return { route: 'byok', candidate: v.candidate, sources: ctx.sources, missing: ctx.missing, provider: cfg.provider, model: cfg.model, ms: r.ms };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return J({ error: 'usa POST' }, 405);
@@ -267,6 +365,10 @@ Deno.serve(async (req: Request) => {
   if (route === 'fallback') return J({ route, reason: sec.connected ? 'byok_off' : 'byok_none', app_ai_ok: !!sec.app_ai_ok });
 
   try {
+    if (action === 'map' || action === 'map_edit') {
+      const r = await mapAction(sec as Cfg, uid, b, action);
+      return J(r);
+    }
     if (action === 'transcribe') {
       const text = await transcribeWith(sec as Cfg, String(b.audio || ''), String(b.mime || 'audio/webm'));
       return J({ route: 'byok', text, provider: sec.provider, model: sec.model });
