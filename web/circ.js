@@ -224,7 +224,7 @@
           ${kv('Allenamenti', T.best ? (T.bands.find(b => b.k === T.best) || {}).l.split(' (')[0] : '–', 'Fascia con la sensazione media migliore (almeno 3 sedute)')}
         </div>${T.total ? `<p class="note" style="margin:8px 0 0">${T.bands.filter(b => b.n).map(b => `${esc(b.l)}: ${b.n}${b.feel != null ? ' · ' + String(Math.round(b.feel * 10) / 10).replace('.', ',') + '/5' : ''}`).join(' · ')}</p>` : ''}</div>
       </div>
-      <div class="crChart"><div class="crRow" style="margin:0 6px 4px"><b style="flex:1">Notti, calendario e allenamenti</b>${[30, 60, 90, 180].map(d => `<button type="button" class="chip" data-crx="range:${d}" style="min-height:32px;padding:4px 12px;${o.range === d ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">${d} gg</button>`).join('')}</div>${chart(o, width)}</div>
+      <div class="crChart"><div class="crHead"><b>Notti, calendario e allenamenti</b><div class="crChips">${[30, 60, 90, 180].map(d => `<button type="button" class="chip" data-crx="range:${d}" style="min-height:32px;padding:4px 12px;${o.range === d ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">${d} gg</button>`).join('')}</div></div>${chart(o, width)}</div>
       <div class="crG" style="margin-top:12px">
         <div class="crB"><h4>Fonti dei dati</h4>${srcRows(o)}</div>
         <div class="crB"><h4>Suggerimenti per i piani</h4><p class="note" style="margin:0 0 4px">Nulla cambia finché non premi. Le modifiche ai piani restano nello storico versioni.</p>${sugHtml(o)}</div>

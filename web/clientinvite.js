@@ -55,6 +55,9 @@
       await load(); draw();
       return;
     }
+    // AW: email di un utente in archivio (eliminato da meno di 30 giorni): niente doppioni, proponi il ripristino
+    try { const ar = await dc().sb.rpc('pro_archived_users'); const hit = !ar.error && (ar.data || []).find(u => String(u.email || '').toLowerCase() === email);
+      if (hit) { busy = false; msg = `Questa email appartiene a «${hit.name || name}», eliminato e conservato in archivio (restano ${hit.days_left != null ? hit.days_left : 30} giorni). Non creo un doppione: ripristinalo da Clienti → «Archivio utenti eliminati» → Ripristina, così ritrova tutti i suoi dati.`; return draw(); } } catch (e) {}
     const r = await dc().sb.rpc('pro_create_client', { p_name: name, p_email: email });
     busy = false;
     if (r.error) { msg = AC().errIt ? AC().errIt(r.error.message) : r.error.message; return draw(); }

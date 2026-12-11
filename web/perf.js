@@ -67,6 +67,13 @@
     return revalidate();
   }
 
+  /* AW: purga le cache di altri utenti (chiavi senza l'uid corrente) al cambio account */
+  function purgeForeign(uid) {
+    if (!uid) return 0; var n = 0;
+    MEM.forEach(function (_, k) { if (k.indexOf(uid) === -1) { MEM.delete(k); n++; } });
+    try { var rm = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(LS_PREFIX) === 0 && k.indexOf(uid) === -1) rm.push(k); } rm.forEach(function (k) { localStorage.removeItem(k); n++; }); } catch (e) {}
+    return n;
+  }
   function set(key, v, persist) {
     MEM.set(key, { t: now(), v: v });
     if (persist !== false) lsSet(key, v);
@@ -203,7 +210,7 @@
     } catch (e) {}
   }
 
-  window.DCACHE = { get: get, set: set, peek: peek, age: age, invalidate: invalidate, prefetch: prefetch, refreshing: refreshing };
+  window.DCACHE = { get: get, set: set, peek: peek, age: age, invalidate: invalidate, prefetch: prefetch, refreshing: refreshing, purgeForeign: purgeForeign };
   window.DPERF = { navStart: navStart, navData: navData, report: perfReport };
   window.PERF = { log: paintLog, mark: perfMark, prefetch: prefetch, report: perfReportRoutes, last: function () { return paintLog[paintLog.length - 1] || null; } };
 })();
