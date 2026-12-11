@@ -137,7 +137,7 @@
       const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,w0k:plan->weeks->0->kcal,w0p:plan->weeks->0->p,w0c:plan->weeks->0->c,w0f:plan->weeks->0->f,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
       const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, weeks0: r.w0k != null ? { kcal: r.w0k, p: r.w0p, c: r.w0c, f: r.w0f } : null, meals: new Array(n).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
-        q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name')),
+        q(sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('name')).then(r => r || q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name'))),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
@@ -151,7 +151,7 @@
         q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
       ]);
       if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
-      D = { cl: cl || [], msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
+      D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
       loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;
@@ -324,7 +324,12 @@
   }
 
   /* ---------------- Clienti ---------------- */
-  let selC = null, cTab = 'sum', srch = '', cF = 'all';
+  let selC = null, cTab = 'sum', srch = '', cF = 'all', archView = false;
+  /* AW: archivio utenti eliminati (30 giorni) */
+  const AW_ARCHIVE_DAYS = 30;
+  const awDaysLeft = deletedAt => { const t = new Date(deletedAt).getTime(); if (!isFinite(t)) return AW_ARCHIVE_DAYS; return Math.max(0, AW_ARCHIVE_DAYS - Math.floor((Date.now() - t) / 86400000)); };
+  const awActiveOnly = list => (list || []).filter(c => !c.deleted_at);
+  window.__AW = { daysLeft: awDaysLeft, activeOnly: awActiveOnly, ARCHIVE_DAYS: AW_ARCHIVE_DAYS };
   let listY = null; // posizione nella lista Clienti: aprendo una scheda si salva, tornando si ripristina (anche dopo ridisegno async)
   const saveListY = () => { if (location.hash !== '#clienti') return; listY = window.scrollY || 0; if (window.BACKNAV && BACKNAV.saveViewScroll) BACKNAV.saveViewScroll('clienti-list'); };
   const restoreListY = () => { if (listY == null) return; const y = listY; listY = null; if (window.BACKNAV && BACKNAV.scrollRestore) BACKNAV.scrollRestore(y); else window.scrollTo(0, y); };
@@ -347,8 +352,14 @@
       const CX = window.CLX;
       const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
       const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+      if (archView) {
+        const arch = (D.archived || []).slice().sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
+        box.innerHTML = `<button type="button" class="caBack" data-a="archback">‹ Tutti i clienti</button><h1>Archivio utenti eliminati</h1><p class="sub">Gli utenti eliminati restano qui per 30 giorni: puoi ripristinarli con tutti i loro dati. Dopo 30 giorni l'eliminazione diventa definitiva e l'email torna libera per una nuova registrazione.</p>
+          ${arch.length ? `<div class="caL">${arch.map(c => `<div class="caI"><div><b>${esc(c.name || 'Senza nome')}</b><p class="note" style="margin:2px 0">Eliminato il ${fmtD(c.deleted_at)} · restano ${awDaysLeft(c.deleted_at)} giorni</p></div><button type="button" class="btn ghost" data-a="restore:${c.id}">Ripristina</button></div>`).join('')}</div>` : '<p class="note">Nessun utente in archivio.</p>'}`;
+        return;
+      }
       box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
-        <p style="margin:8px 0"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente / Invita cliente</button></p>
+        <p style="margin:8px 0"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente / Invita cliente</button> <button type="button" class="btn ghost" data-a="archive">Archivio utenti eliminati${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button></p>
         <p class="note">Link con codice (il cliente si registra da solo e risulta collegato): ${invite()}</p>${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
         ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
         ${CX ? CX.body(C, listHtml) : listHtml}`;
@@ -360,7 +371,7 @@
     giveBack(); // diario/statistiche tornano a casa prima del re-render, così non vengono distrutti
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
-      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">👁 Vedi come cliente</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}</div>
+      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">👁 Vedi come cliente</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
       <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div id="caCB"></div>`;
     const b = $('caCB');
@@ -478,6 +489,20 @@
     else if (a === 'newclient') { const b = document.getElementById('ciBox'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); const n = document.getElementById('ciName'); if (n) n.focus(); } else if (window.CLIENTINVITE) window.CLIENTINVITE.reload(); }
     else if (a === 'cl') { saveListY(); selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     else if (a === 'back') { selC = null; giveBack(); show(); }
+    else if (a === 'archive') { archView = true; show(); }
+    else if (a === 'archback') { archView = false; show(); }
+    else if (a === 'deluser') {
+      const nm2 = nm(x); const ok = window.chConfirm ? await window.chConfirm(`Eliminare l'utente «${nm2}»? Non è definitivo: resta in archivio per 30 giorni e puoi ripristinarlo con tutti i dati. Dopo 30 giorni l'eliminazione diventa definitiva.`) : confirm(`Eliminare l'utente «${nm2}»? Resta in archivio per 30 giorni.`);
+      if (!ok) return;
+      const r = await dc().sb.rpc('pro_delete_user', { p_client: x });
+      if (r.error) return toast(/pro_delete_user|schema cache|Could not find/i.test(r.error.message || '') ? 'Eliminazione non ancora attiva: va eseguito lo SQL «utenti-archivio.sql».' : ('Eliminazione non riuscita: ' + r.error.message));
+      selC = null; toast(`Utente «${nm2}» eliminato: lo trovi in Archivio per 30 giorni.`); COACHAPP.soft();
+    }
+    else if (a === 'restore') {
+      const r = await dc().sb.rpc('pro_restore_user', { p_client: x });
+      if (r.error) return toast('Ripristino non riuscito: ' + r.error.message);
+      toast('Utente ripristinato: è di nuovo tra i tuoi clienti.'); COACHAPP.soft();
+    }
     else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
     else if (a === 'preview') window.CLIENTPREVIEW && window.CLIENTPREVIEW(x, name(x));
     else if (a === 'cb') window.COMBO && COMBO.apply(null);
