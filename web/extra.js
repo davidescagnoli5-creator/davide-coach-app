@@ -403,13 +403,13 @@
     const { sb, me } = dc();
     if (isPro()) {
       /* AK perf: membri solo dei propri gruppi; form_assign con campi necessari e limite */
-      const [f, a, c, g] = await Promise.all([sb.from('forms').select('*').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,status,answers,due_date,created_at,done_at,seen_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
+      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,status,answers,due_date,created_at,done_at,seen_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
         sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id)]);
       const gids = (g.data || []).map(x => x.id);
       const m = gids.length ? await sb.from('group_members').select('group_id,client_id').in('group_id', gids) : { data: [] };
       A.err = (f.error || a.error) ? (f.error || a.error).message : ''; A.forms = f.data || []; A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
     } else {
-      const a = await sb.from('form_assign').select('*').eq('client_id', me.id).order('created_at', { ascending: false });
+      const a = await sb.from('form_assign').select('id,form_id,pro_id,client_id,title,kind,intro,questions,answers,status,due_date,created_at,done_at,seen_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200);
       A.err = a.error ? a.error.message : ''; A.asg = a.data || [];
     }
     badgeA();
