@@ -469,7 +469,12 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Pasti fuori casa', 'Al ristorante: una fonte di proteine (carne, pesce, uova, legumi), una porzione di verdure, carboidrati a scelta in base al piano. Condimenti a parte quando puoi.'],
     ['Sonno e recupero', 'Orari regolari, ultima caffeina entro le 15, schermi spenti 30 minuti prima di dormire. Il recupero conta quanto l\'allenamento.']
   ];
-  let mTab = 'wk', mEdit = null;
+  let mTab = 'wk', mEdit = null, mAsgF = 'all';
+  /* assegnatari dei modelli (AE): registrati in data.assigned a ogni assegnazione/invio */
+  const tplAsg = t => (t.data && Array.isArray(t.data.assigned)) ? t.data.assigned : [];
+  const tplAsgTxt = t => { const l = tplAsg(t); return l.length ? 'Assegnato a: ' + l.map(a => esc(nm(a.id))).join(', ') : 'Non assegnato'; };
+  async function tplMarkAssigned(t, ids) { try { const { sb } = dc(); const cur = tplAsg(t); const now = new Date().toISOString(); const merged = [...cur]; ids.forEach(id => { const e = merged.find(a => a.id === id); if (e) e.at = now; else merged.push({ id, at: now }); });
+    await sb.from('nutrition_templates').update({ data: Object.assign({}, t.data || {}, { assigned: merged }) }).eq('id', t.id); } catch (e) { /* traccia best-effort: l'assegnazione resta valida */ } }
   const TK = { wk: 'Allenamento', plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni' };
   async function drawModelli(box) {
     await prime(box, () => drawModelli(box), false); const { sb, me } = dc();
@@ -482,17 +487,18 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     }
     const T = await q(sb.from('nutrition_templates').select('*').eq('pro_id', me.id).order('folder').order('name'));
     if (T === null) { box.innerHTML = '<h1>Modelli</h1>' + dbMissing; return; }
-    const list = T.filter(t => mTab === 'day' ? (t.kind === 'day' || t.kind === 'meal') : t.kind === mTab);
+    const list = T.filter(t => (mTab === 'day' ? (t.kind === 'day' || t.kind === 'meal') : t.kind === mTab) && (mAsgF === 'all' ? true : mAsgF === 'none' ? !tplAsg(t).length : tplAsg(t).some(a => a.id === mAsgF)));
     const folders = [...new Set(list.map(t => t.folder))];
     const intro = { plan: 'Salva il piano di un cliente come modello e assegnalo ad altri clienti o a un gruppo in un tocco. Poi lo ritocchi per ciascuno.', day: 'Giornate tipo (tutti i pasti di un giorno) e singoli pasti da riusare: la giornata sostituisce i pasti del piano del cliente, il pasto si aggiunge.', supp: 'Protocolli di integrazione da assegnare a più clienti.', advice: 'Indicazioni pronte (intolleranze, idratazione, pasti fuori) da mandare in chat ai clienti.' }[mTab];
     box.innerHTML = `<h1>Modelli</h1><p class="sub">La tua libreria per la nutrizione: crei una volta, assegni quando serve.</p>
       <div class="caSeg">${Object.entries(TK).map(([k, v]) => `<button type="button" data-mt="${k}" class="${mTab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
       <p class="note">${intro}</p>
-      <div class="cpRow">${mTab === 'advice' ? '<button class="btn" data-a="m-new-advice">+ Nuova raccomandazione</button>' + (list.length ? '' : '<button class="btn ghost" data-a="m-seed">Aggiungi le 5 di base</button>') : `<button class="btn" data-a="m-from">+ Crea dal piano di un cliente</button>`}</div>
+      <div class="cpRow">${mTab === 'advice' ? '<button class="btn" data-a="m-new-advice">+ Nuova raccomandazione</button>' + (list.length ? '' : '<button class="btn ghost" data-a="m-seed">Aggiungi le 5 di base</button>') : `<button class="btn" data-a="m-from">+ Crea dal piano di un cliente</button>`}<label class="note" style="margin:0">Assegnatario <select id="cpAsgF" style="width:auto"><option value="all" ${mAsgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${mAsgF === 'none' ? 'selected' : ''}>Non assegnato</option>${(D ? D.cl : []).map(c => `<option value="${c.id}" ${mAsgF === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label></div>
       ${mEdit ? editTpl(mEdit === 'new' ? { kind: 'advice', name: '', folder: '', data: { text: '' } } : T.find(t => t.id === mEdit)) : ''}
-      ${folders.map(f => `<h2 style="font-size:16px;margin:14px 0 6px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h2><div class="cpL">${list.filter(t => t.folder === f).map(t => `<div class="cpI"><div class="g"><b>${esc(t.name)}</b><small>${tplDesc(t)}</small></div><div class="ac">
+      ${folders.map(f => `<h2 style="font-size:16px;margin:14px 0 6px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h2><div class="cpL">${list.filter(t => t.folder === f).map(t => `<div class="cpI"><div class="g"><b>${esc(t.name)}</b><small>${tplDesc(t)}</small><small>${tplAsgTxt(t)}</small></div><div class="ac">
         <button class="btn" data-a="m-use:${t.id}">${t.kind === 'advice' ? 'Invia' : 'Assegna'}</button><button class="chip" data-a="m-view:${t.id}">Vedi</button><button class="chip" data-a="m-edit:${t.id}">Modifica</button><button class="chip" data-a="m-del:${t.id}">Elimina</button></div></div>`).join('')}</div>`).join('') || '<p class="note">Nessun modello ancora.</p>'}`;
     box._T = T;
+    const af = box.querySelector('#cpAsgF'); if (af) af.onchange = () => { mAsgF = af.value; drawModelli(box); };
     if (!box._tplOn) { box._tplOn = 1; const on = () => { if (!box.isConnected) return removeEventListener('dc-tpl', on); drawModelli(box); }; addEventListener('dc-tpl', on); } // dopo il salvataggio dall'editor la lista si aggiorna
   }
   function tplDesc(t) {
@@ -525,7 +531,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       : (P ? P.mealHtml(tplPlanOf(t)) : '');
     const o = document.createElement('div'); o.className = 'plO';
     o.innerHTML = `<div class="plB" role="dialog" aria-label="Modello ${esc(t.name)}"><div class="plHd"><h2>${esc(t.name)}</h2><button class="plX" data-x="no" aria-label="Chiudi">×</button></div>
-      <p class="note" style="margin:0 0 8px">${esc(tplDesc(t))}${t.folder ? ' · 📁 ' + esc(t.folder) : ''}</p>
+      <p class="note" style="margin:0 0 8px">${esc(tplDesc(t))}${t.folder ? ' · 📁 ' + esc(t.folder) : ''}<br>${tplAsgTxt(t)}</p>
       <div id="cpTplV">${body || '<p class="note">Contenuto non disponibile.</p>'}</div>
       <div class="plFt"><button type="button" class="chip" data-x="no">Chiudi</button><button type="button" class="btn ghost" data-x="use">${t.kind === 'advice' ? 'Invia' : 'Assegna'}</button><button type="button" class="btn" data-x="edit">Modifica</button></div></div>`;
     document.body.appendChild(o);
@@ -564,7 +570,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   }
   async function useTpl(t) {
     const { sb, me } = dc();
-    if (t.kind === 'advice') return pickClients('Invia «' + t.name + '»', async ids => { for (const id of ids) await sendMsg(id, `📌 ${t.name}\n\n${(t.data || {}).text || ''}`); toast(`Inviata a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}`); }, { chat: false, btn: 'Invia in chat' });
+    if (t.kind === 'advice') return pickClients('Invia «' + t.name + '»', async ids => { for (const id of ids) await sendMsg(id, `📌 ${t.name}\n\n${(t.data || {}).text || ''}`); await tplMarkAssigned(t, ids); toast(`Inviata a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}`); }, { chat: false, btn: 'Invia in chat' });
     pickClients('Assegna «' + t.name + '»', async (ids, chat) => {
       const table = t.kind === 'supp' ? 'supp_plans' : 'meal_plans';
       const cur = await w(sb.from(table).select('client_id,plan').in('client_id', ids));
@@ -577,6 +583,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         await w(sb.from(table).upsert({ client_id: id, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
         if (chat) await sendMsg(id, t.kind === 'supp' ? 'Ho aggiornato il tuo protocollo di integrazione: lo trovi nella sezione Integrazione.' : 'Ho aggiornato il tuo piano alimentare: lo trovi nella sezione Nutrizione.');
       }
+      await tplMarkAssigned(t, ids);
       dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}`);
       if (ids.length === 1 && t.kind !== 'supp' && window.mealEditor) window.mealEditor(ids[0], nm(ids[0]));
     });
