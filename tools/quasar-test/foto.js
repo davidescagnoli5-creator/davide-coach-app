@@ -43,10 +43,10 @@ const FAKE = () => {
     ok(fotoReq && fotoReq.auth === 'Bearer x' && fotoReq.body.image.length > 1000 && fotoReq.body.nota === 'cena fuori con amici', w + ' foto ridotta e inviata con la nota');
     ok((await p.locator('.m.u .ph').count()) === 1 && (await p.locator('.m.u .est').innerText()).includes('780 kcal'), w + ' stima mostrata sotto la foto');
     const pr = calls.filter(c => c.action === 'prova');
-    ok(pr.length === 1 && pr[0].foto.length === 1 && pr[0].foto[0].kcal_stima === 780 && /foto del pasto/.test(pr[0].messaggio), w + ' Quasar riceve la stima come dato');
+    ok(pr.length === 1 && /Foto del pasto: Carbonara/.test(pr[0].messaggio) && /circa 780 kcal, tra 650 e 950/.test(pr[0].messaggio), w + ' Quasar riceve la stima nel messaggio');
     ok((await p.locator('.m.u').count()) === 1, w + ' niente bolla doppia');
     await p.fill('#ci', 'sì, parecchio olio'); await p.click('#send'); await p.waitForTimeout(500);
-    ok(calls.filter(c => c.action === 'prova')[1].foto.length === 1, w + ' la stima resta nei messaggi successivi');
+    ok(calls.filter(c => c.action === 'prova')[1].storia[0].text.includes('780'), w + ' la stima resta nella conversazione');
     await p.screenshot({ path: `${OUT}/f-${w}.png` });
     ok(errs.length === 0, w + ' nessun errore JS ' + errs.join(' | '));
     await ctx.close(); }

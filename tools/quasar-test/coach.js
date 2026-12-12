@@ -28,6 +28,9 @@ const FAKE = () => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(FAKE);
     const calls = []; let evals = 0;
+    await ctx.route('**/api/coach', async r => { const body = JSON.parse(r.request().postData()); calls.push({ ...body, action: 'prova_coach' }); await new Promise(x => setTimeout(x, 300));
+      if (/perch/i.test(body.messaggio)) return r.fulfill({ json: { ok: true, tipo: 'domanda', regola: '', risposta: 'Ho parlato di proteine perché non ho il diario della cena.', rifai: false, id: null } });
+      evals++; return r.fulfill({ json: { ok: true, tipo: 'correzione', regola: 'Prima di consigliare, chiedi cosa mangia a cena.', risposta: 'Giusto, prima chiedo cosa mangia.', rifai: body.storia.length > 0, id: 'e' + evals } }); });
     await ctx.route(/supabase\.co/, async r => { const u = new URL(r.request().url()); const body = r.request().postData() ? JSON.parse(r.request().postData()) : null;
       if (u.pathname.startsWith('/auth/v1/token')) return r.fulfill({ json: { access_token: 'x', refresh_token: 'y', expires_in: 3600, user: { id: 'u' } } });
       if (u.pathname === '/functions/v1/coach-ai') { calls.push(body);

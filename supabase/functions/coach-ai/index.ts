@@ -20,7 +20,6 @@ import { configured, embed } from './lib/providers.ts';
 import { chunkMarkdown } from './lib/chunk.ts';
 import { costUsd, type Price } from './lib/cost.ts';
 import type { Route } from './lib/router.ts';
-import { coachTurn } from './lib/coachmode.ts';
 import { SCENARI } from './lib/scenari.ts';
 
 const env: Record<string, string | undefined> = Deno.env.toObject();
@@ -229,52 +228,17 @@ Deno.serve(async (req) => {
       const { data: fb } = await db.from('ai_evals').select('expected').eq('category', 'feedback').eq('active', true).order('created_at', { ascending: false }).limit(12);
       const notes = (fb || []).map((r: any) => String(r.expected?.correzione || '').trim()).filter(Boolean);
       const extra = notes.length ? 'Indicazioni di Davide dalle prove (seguile, valgono più del resto dello stile):\n' + notes.map((t) => '- ' + t.slice(0, 400)).join('\n') : '';
-      // foto dei pasti: stima visiva approssimativa fatta dal modello con visione, passata come dato (citabile, ma da presentare come stima)
-      const num = (v: any) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= 0 && x < 10000 ? x : null; };
-      const foto = (Array.isArray(b.foto) ? b.foto : []).slice(-3).filter((f: any) => f && f.e_cibo).map((f: any) => ({
-        piatto: String(f.piatto || '').slice(0, 80), kcal_stima: num(f.kcal_stima), kcal_min: num(f.kcal_min), kcal_max: num(f.kcal_max),
-        proteine_g: num(f.proteine_g), carboidrati_g: num(f.carboidrati_g), grassi_g: num(f.grassi_g), affidabilita: String(f.affidabilita || 'bassa').slice(0, 10),
-        alimenti: (Array.isArray(f.alimenti) ? f.alimenti : []).slice(0, 12).map((a: any) => ({ nome: String(a?.nome || '').slice(0, 80), porzione: String(a?.porzione || '').slice(0, 60), kcal: num(a?.kcal) })),
-        dubbi: String(f.dubbi || '').slice(0, 300) }));
-      const fotoSys = foto.length ? 'Nei dati c\'è "pasti_da_foto": stime visive approssimative fatte da una foto, non misure. Quando le usi dillo ("dalla foto stimo circa…"), dai l\'intervallo, nomina cosa non si vede (olio, condimenti, porzioni) e fai al massimo una domanda per precisare. Collega il pasto al percorso del cliente secondo il metodo, senza giudizi morali sul cibo.' : '';
       const { routes, prices } = await catalog();
       const real = buildDeps(uc, token, routes, prices);
       const deps = { ...real,
-        loadContext: async () => ({ memory: { cliente_di_prova: sc.nome, ...sc.dati, ...(foto.length ? { pasti_da_foto: foto } : {}) }, events: [], knownPainParts: sc.dolori_noti, hasPro: false }),
+        loadContext: async () => ({ memory: { cliente_di_prova: sc.nome, ...sc.dati }, events: [], knownPainParts: sc.dolori_noti, hasPro: false }),
         recordDecision: async () => 'prova', recordEvent: async () => {}, charge: async () => 0,
         logUsage: async () => 0,
         logTool: async (row: any) => { await db.from('ai_tool_calls').insert({ ...row, decision_id: null, client_id: null, tool: 'prova:' + row.tool, user_id: uid }); },
       };
       const out = await askQuestion(deps as any, { requester: { id: uid, isClient: true, free: true, markup: 1, byokActive: false }, clientId: uid,
-        question: String(b.messaggio || ''), level, history: hist, extraSystem: [extra, fotoSys].filter(Boolean).join('\n\n') });
+        question: String(b.messaggio || ''), level, history: hist, extraSystem: extra });
       return J({ ok: true, scenario: sc.id, indicazioni_attive: notes.length, ...out });
-    }
-
-    // Davide parla a Quasar da coach: correzione (salvata e subito attiva) o domanda sul suo modo di rispondere
-    if (action === 'prova_coach') {
-      if (!me.is_owner) return J({ error: 'solo il titolare' }, 403);
-      const msg = String(b.messaggio || '').trim().slice(0, 2000);
-      if (!msg) return J({ error: 'messaggio vuoto' }, 400);
-      const sc = SCENARI.find((x) => x.id === b.scenario) || SCENARI[0];
-      const level = (LEVELS.includes(b.livello) ? b.livello : 'essenziale');
-      const clean = (a: any) => Array.isArray(a) ? a.filter((t: any) => t && (t.role === 'persona' || t.role === 'ai') && typeof t.text === 'string').slice(-8) : [];
-      const storia = clean(b.storia), dialogo = clean(b.dialogo);
-      const { data: fb } = await db.from('ai_evals').select('expected').eq('category', 'feedback').eq('active', true).order('created_at', { ascending: false }).limit(12);
-      const indicazioni = (fb || []).map((r: any) => String(r.expected?.correzione || '').trim()).filter(Boolean);
-      const { routes } = await catalog();
-      const r = await coachTurn({ routes, env }, { messaggio: msg, scenario: sc.nome + ' (' + sc.descrizione + ')', storia, dialogo, indicazioni, level });
-      await db.from('ai_tool_calls').insert({ decision_id: null, client_id: null, user_id: uid, tool: 'prova:coach', mode: 'lettura', input: { messaggio: msg }, output: r, ok: true }).then(() => {}, () => {});
-      let id = null;
-      if (r.tipo === 'correzione') {
-        const last = [...storia].reverse();
-        const ai = last.find((t: any) => t.role === 'ai'), cl = last.find((t: any) => t.role === 'persona');
-        const { data: ev, error } = await db.from('ai_evals').insert({ code: 'fb-' + Date.now(), category: 'feedback', title: (sc.id + ' · ' + (cl?.text || msg)).slice(0, 120),
-          input: { scenario: sc.id, livello: level, storia, messaggio: cl?.text || '', detto_da_davide: msg, fonte: b.fonte === 'voce' ? 'voce' : 'chat' },
-          expected: { valutazione: 'da_correggere', correzione: r.regola, risposta_ai: ai?.text || '', modello: r.modello }, must_pass: false, active: true }).select('id').single();
-        if (error) return J({ error: 'correzione non salvata' }, 500);
-        id = ev.id;
-      }
-      return J({ ok: true, ...r, id, indicazioni_attive: indicazioni.length + (id ? 1 : 0) });
     }
 
     if (action === 'rispondi_domanda') {

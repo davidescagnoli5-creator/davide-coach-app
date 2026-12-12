@@ -43,8 +43,15 @@
     const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || 'Errore ' + r.status); return j;
   }
 
+  async function api(path, body) {
+    const t = await token(); if (!t) return { error: 'Sessione scaduta: entra di nuovo.' };
+    try { const r = await fetch(path, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Errore del server (' + r.status + ')'; return j;
+    } catch (e) { return { error: 'Connessione non disponibile: riprova.' }; }
+  }
+
   // ── stato della conversazione ──
-  let scenari = [], storia = [], dialogo = [], fotos = [], busy = false, chi = 'cliente';
+  let scenari = [], storia = [], dialogo = [], busy = false, chi = 'cliente';
   const st = () => ({ scenario: $('scn').value, livello: $('lvl').value });
 
   async function show() {
@@ -63,7 +70,7 @@
     $('lvlLbl').textContent = LV[$('lvl').value] || 'Nova';
     localStorage.setItem('quasar-scn', $('scn').value); localStorage.setItem('quasar-lvl', $('lvl').value);
   }
-  function reset() { storia = []; dialogo = []; fotos = []; $('msgs').innerHTML = `<div class="m a">Sono Quasar. Scrivimi o parlami come farebbe il cliente di prova. Quando vuoi correggermi o chiedermi qualcosa da coach, passa a "Coach" oppure inizia la frase con "Quasar" o "Correzione": salvo la regola e rifaccio subito la risposta.</div>`; }
+  function reset() { storia = []; dialogo = []; $('msgs').innerHTML = `<div class="m a">Sono Quasar. Scrivimi o parlami come farebbe il cliente di prova. Quando vuoi correggermi o chiedermi qualcosa da coach, passa a "Coach" oppure inizia la frase con "Quasar" o "Correzione": salvo la regola e rifaccio subito la risposta.</div>`; }
 
   function aiHtml(j) {
     const tags = [];
@@ -83,7 +90,7 @@
     if (!opt.rifai && !opt.giaMostrato) addMsg('u', opt.nota ? `<span class="vn">Nota vocale${opt.durata ? ' · ' + esc(opt.durata) : ''}</span>${esc(text)}` : esc(text), opt.voce ? 'vo' : '');
     const typing = addMsg('typing', '<i></i><i></i><i></i>');
     const { scenario, livello } = st();
-    const j = await fn({ action: 'prova', scenario, livello, messaggio: text, storia, foto: fotos.slice(-3) });
+    const j = await fn({ action: 'prova', scenario, livello, messaggio: text, storia });
     typing.remove();
     if (j.error) { addMsg('a', esc(j.error), 'al'); }
     else {
@@ -111,7 +118,8 @@
     addMsg('u', `<span class="vn">Tu da coach${opt.nota ? ' · nota vocale' : ''}</span>${esc(text)}`, 'co');
     const typing = addMsg('typing', '<i></i><i></i><i></i>');
     const { scenario, livello } = st();
-    const j = await fn({ action: 'prova_coach', scenario, livello, storia, dialogo, messaggio: text, fonte: opt.voce || opt.nota ? 'voce' : 'chat' });
+    const sc = scenari.find(x => x.id === scenario);
+    const j = await api('/api/coach', { scenario, scenario_nome: sc ? sc.nome + ' (' + sc.descrizione + ')' : scenario, livello, storia, dialogo, messaggio: text, fonte: opt.voce || opt.nota ? 'voce' : 'chat' });
     typing.remove(); busy = false; $('send').disabled = false;
     if (j.error) { addMsg('a', esc(j.error), 'al'); return { say: j.error }; }
     dialogo.push({ role: 'persona', text }, { role: 'ai', text: j.risposta });
@@ -156,14 +164,12 @@
     const nota = $('ci').value.trim(); $('ci').value = '';
     busy = true; $('send').disabled = true;
     const d = addMsg('u', `<img class="ph" src="${data}" alt="Foto del pasto">${nota ? esc(nota) : ''}<span class="est wait">Stimo il pasto…</span>`);
-    let j; try { const t = await token(); const r = await fetch('/api/foto', { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: JSON.stringify({ image: data.split(',')[1], mime: 'image/jpeg', nota }) });
-      j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Errore ' + r.status; } catch (e) { j = { error: 'Connessione non disponibile' }; }
+    const j = await api('/api/foto', { image: data.split(',')[1], mime: 'image/jpeg', nota });
     busy = false; $('send').disabled = false; d.querySelector('.est.wait').remove();
     if (j.error) { d.insertAdjacentHTML('beforeend', `<span class="meta">${esc(j.error)}</span>`); return; }
     d.insertAdjacentHTML('beforeend', fotoHtml(j)); $('msgs').scrollTop = $('msgs').scrollHeight;
     if (!j.e_cibo) return;
-    fotos.push(j);
-    const msg = (nota ? nota + ' ' : '') + `(ti mando la foto del pasto: ${j.piatto})`;
+    const msg = (nota ? nota + ' ' : '') + `(Foto del pasto: ${j.piatto}. Stima dalla foto, non misurata: circa ${kc(j.kcal_stima)} kcal, tra ${kc(j.kcal_min)} e ${kc(j.kcal_max)}; proteine ${kc(j.proteine_g)} g, carboidrati ${kc(j.carboidrati_g)} g, grassi ${kc(j.grassi_g)} g. Alimenti: ${(j.alimenti || []).map(x => x.nome + (x.porzione ? ' ' + x.porzione : '')).join(', ')}.${j.dubbi ? ' Non si vede bene: ' + j.dubbi + '.' : ''} Se citi questi numeri dichiarali come stima dalla foto.)`;
     send(msg, { giaMostrato: true });
   }
   $('cam').onclick = () => $('camIn').click();
