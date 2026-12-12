@@ -103,6 +103,14 @@
 .mvB .rg{cursor:pointer}.mvB .rg:hover .bl{filter:brightness(1.04)}
 .mvB text{font-family:"Plus Jakarta Sans",system-ui,sans-serif}
 .mvThB{margin:16px 0 0 8px;vertical-align:top}
+.mvOb{max-width:520px;max-height:calc(100vh - 28px);overflow:auto}.mvObN{font-size:13px;color:var(--mut);margin:0}
+.mvObL{display:grid;gap:8px}.mvObI{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-left:4px solid #e5484d;border-radius:12px;padding:8px 10px}.mvObI.au{border-left-color:#f5a524}
+.mvObI div{flex:1;min-width:0}.mvObI small{display:block;color:var(--mut);font-size:12px}.mvObI span{font-size:14px;font-weight:600}
+.mvObI button,.mvObA .pri{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 12px;min-height:40px;font-weight:700;cursor:pointer}.mvObA .pri{background:var(--blu);color:#fff;border-color:var(--blu)}
+.mvObA{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.mvObA label{display:grid;gap:4px;font-size:13px;font-weight:700}
+.mvTop{position:absolute;inset:0;pointer-events:none;overflow:hidden}.mvTop>*{position:absolute;white-space:nowrap;pointer-events:auto;border:0;border-radius:10px;padding:4px 9px;font:700 12px/1.3 "Plus Jakarta Sans",system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis}
+.mvTop .ph{background:#0b0d12;color:#fff}.mvTop .ph.done{background:var(--blu);color:#fff}.mvTop .ph.now{background:#fff;color:#0b0d12;outline:2px solid var(--blu)}.mvTop .ph small{display:block;font-weight:500;opacity:.8;font-size:11px}@media(max-width:600px){.mvTop>*{font-size:11px;padding:3px 7px;max-width:62%}.mvTop .ph small{display:none}}
+.mvTop .ob{background:#e5484d;color:#fff}.mvTop .ob.au{background:#f5a524;color:#1a1200}.mvTop .me{background:#fff;color:#0b0d12;outline:2px solid #e5484d}.mvTop .gl{background:#ffd166;color:#1a1200}
 .mvTp{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:center;justify-content:center;padding:14px}
 .mvTpB{background:var(--bg);color:var(--ink);border-radius:18px;padding:18px;max-width:460px;width:100%;display:grid;gap:12px}
 .mvTpL{display:flex;flex-wrap:wrap;gap:8px}.mvTpL button,.mvTpB [data-x],#mvTpG{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:8px 12px;font-weight:700;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
@@ -115,7 +123,8 @@
   sw.innerHTML = [['tl', '▤ Timeline'], ['3d', '⛰ Percorso 3D'], ['bd', '🗺 Plancia']].map(([k, t]) => `<button type="button" role="tab" data-v="${k}">${t}</button>`).join('');
   const box = document.createElement('div'); box.className = 'mvBox'; box.hidden = true;
   const thb = document.createElement('button'); thb.type = 'button'; thb.className = 'chip mvThB'; thb.textContent = '🎨 Tema mappa'; thb.onclick = themePicker;
-  out.before(sw); sw.after(thb); out.before(box);
+  const obb = document.createElement('button'); obb.type = 'button'; obb.className = 'chip mvThB'; obb.textContent = '🧱 Ostacoli'; obb.onclick = () => obstPanel();
+  out.before(sw); sw.after(thb); thb.after(obb); out.before(box);
   sw.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; localStorage.setItem('mapView', view); sig = ''; render(); };
 
   function data() {
@@ -127,14 +136,72 @@
     M.phases.forEach((p, i) => { for (let w = p.w0 + 4; w < p.w1 - 1; w += 4) tp.push({ w, l: 'Check-in mensile', k: 'sm', ph: i }); if (i < M.phases.length - 1) tp.push({ w: p.w1, l: `Verifica dati: si decide la fase ${p.n + 1}`, k: 'big', ph: i + 1 }); });
     return { M, N, now, dOf, stat, tp, goal: (A.goals || {})[M.goal] || 'Obiettivo' };
   }
+  /* ---------------- Ostacoli: li mette il coach, oppure compaiono da soli se il cliente sta rallentando ----------------
+     Dati nella mappa (tabella maps, campo data): obst = [{id, w, t, at}] messi dal coach; obstOff = {until} = proposta automatica
+     eliminata dal coach (non ricompare fino a quella data). Solo il coach li gestisce: il cliente salva soltanto i suoi feedback. */
+  const isProU = () => !!(window.DC && window.DC.prof && window.DC.prof.role === 'pro');
+  const SLOW = { uid: null, at: 0, v: null, busy: false };
+  const slowUid = () => (isProU() ? (window.MAPWHO && window.MAPWHO()) : (window.DC && window.DC.me && window.DC.me.id)) || null;
+  async function slowCheck() {
+    const uid = slowUid(), sb = window.DC && window.DC.sb;
+    if (!uid || !sb) { if (SLOW.uid !== uid) { SLOW.uid = uid; SLOW.v = null; } return; }
+    if (SLOW.busy || (SLOW.uid === uid && Date.now() - SLOW.at < 6e5)) return;
+    SLOW.busy = true; if (SLOW.uid !== uid) SLOW.v = null; SLOW.uid = uid;
+    try {
+      const d56 = new Date(Date.now() - 56 * 864e5).toISOString();
+      const [wl, fa] = await Promise.all([sb.from('workout_logs').select('done_at').eq('client_id', uid).gte('done_at', d56).limit(500), sb.from('form_assign').select('status,due_date,created_at').eq('client_id', uid).neq('status', 'done').limit(50)]);
+      const why = [], now = Date.now(), ago = d => (now - new Date(d)) / 864e5;
+      const L = (wl.data || []).map(r => ago(r.done_at)), rec = L.filter(a => a <= 14).length, base = L.filter(a => a > 14).length / 3;
+      if (base >= 2 && rec <= base * .5) why.push(`${rec === 1 ? '1 allenamento' : rec + ' allenamenti'} nelle ultime 2 settimane (prima circa ${Math.round(base)})`);
+      const late = (fa.data || []).filter(a => a.status !== 'done' && (a.due_date ? ago(a.due_date + 'T23:59') > 2 : ago(a.created_at) > 7));
+      if (late.length) { const g = Math.round(Math.max(...late.map(a => ago(a.due_date ? a.due_date + 'T23:59' : a.created_at)))); why.push(late.length > 1 ? `${late.length} check-in in attesa (il più vecchio da ${g} giorni)` : `check-in in attesa da ${g} giorni`); }
+      SLOW.v = why.length ? why : null;
+    } catch (e) { SLOW.v = null; }
+    SLOW.at = Date.now(); SLOW.busy = false;
+    sig = ''; render();
+    try { const A = window.MAPAPI; if (A && A.get() && view === 'tl') A.set(A.get(), true); } catch (e) {}
+  }
+  function obstList(M, now) {
+    const L = (Array.isArray(M.obst) ? M.obst : []).filter(o => o && o.t).map(o => Object.assign({}, o, { w: Math.max(0, Math.min(M.weeks, +o.w || 0)) }));
+    const off = M.obstOff && M.obstOff.until && Date.now() < new Date(M.obstOff.until).getTime();
+    if (SLOW.v && SLOW.uid === slowUid() && !off && now >= 0 && now < M.weeks && !L.some(o => Math.abs(o.w - now) < 1.5))
+      L.push({ id: 'auto', auto: 1, w: Math.min(M.weeks, Math.max(0, now) + .8), t: (isProU() ? 'Il cliente sta rallentando: ' : 'Stai rallentando: ') + SLOW.v.join(' e ') });
+    return L.sort((a, b) => a.w - b.w);
+  }
+  window.MAPOBST = { list: () => { const A = window.MAPAPI, M = A && A.get(); if (!M || !M.start) return []; return obstList(M, (Date.now() - new Date(M.start + 'T12:00')) / (7 * 864e5)); }, manage: () => obstPanel() };
+  function obstSave(fn) {
+    const A = window.MAPAPI, M = A && A.get(); if (!M) return;
+    const m = JSON.parse(JSON.stringify(M)); fn(m); A.set(m, true); dispatchEvent(new Event('dc-map')); sig = ''; render();
+  }
+  function obstPanel() {
+    if (!isProU()) return; const D = data(); if (!D) return;
+    document.querySelectorAll('.mvTp').forEach(x => x.remove());
+    const o = document.createElement('div'); o.className = 'mvTp';
+    const paint = () => { const D2 = data(); if (!D2) return o.remove(); const L = obstList(D2.M, D2.now), wNow = Math.max(0, Math.min(D2.N - 1, Math.floor(D2.now) + 1));
+      o.innerHTML = `<div class="mvTpB mvOb" role="dialog" aria-label="Ostacoli sul percorso"><b>Ostacoli sul percorso</b>
+        <p class="mvObN">Li vede anche il cliente, nel 3D, nella Plancia e nella Timeline. Compaiono solo se li metti tu oppure quando il cliente sta rallentando (allenamenti in calo o check-in in ritardo): in quel caso decidi tu se tenerli o eliminarli.</p>
+        <div class="mvObL">${L.length ? L.map(x => `<div class="mvObI${x.auto ? ' au' : ''}"><div><small>${x.auto ? 'Proposto dal sistema' : 'Messo da te'} · settimana ${Math.floor(x.w) + 1} (${D2.dOf(Math.floor(x.w))})</small><span>${esc(x.t)}</span></div>${x.auto ? '<button type="button" data-ok>Tienilo</button>' : ''}<button type="button" data-del="${esc(x.id)}">Elimina</button></div>`).join('') : '<p class="mvObN" style="margin:0">Nessun ostacolo: il percorso è libero.</p>'}</div>
+        <div class="mvObA"><b style="font-size:14px">Aggiungi un ostacolo</b><label>Settimana<select id="mvObW">${Array.from({ length: D2.N }, (_, k) => `<option value="${k}"${k === wNow ? ' selected' : ''}>Settimana ${k + 1} · ${D2.dOf(k)}</option>`).join('')}</select></label>
+        <label>Cosa deve superare<input id="mvObT" maxlength="140" placeholder="es. Completa il check-in di fine mese"></label><button type="button" class="pri" data-add>Metti l'ostacolo</button></div>
+        <div class="mvTpM" id="mvObM"></div><div style="text-align:right"><button type="button" data-x>Chiudi</button></div></div>`; };
+    paint(); document.body.appendChild(o);
+    o.addEventListener('click', e => {
+      if (e.target === o || e.target.closest('[data-x]')) return o.remove();
+      const del = e.target.closest('[data-del]');
+      if (del) { const id = del.dataset.del; obstSave(m => { if (id === 'auto') m.obstOff = { until: new Date(Date.now() + 14 * 864e5).toISOString() }; else m.obst = (m.obst || []).filter(x => String(x.id) !== id); }); return paint(); }
+      if (e.target.closest('[data-ok]')) { const D2 = data(), a = obstList(D2.M, D2.now).find(x => x.auto); if (a) obstSave(m => { (m.obst = m.obst || []).push({ id: 'o' + Date.now().toString(36), w: Math.round(a.w * 10) / 10, t: a.t.replace(/^Il cliente sta rallentando: /, 'Stai rallentando: '), at: new Date().toISOString() }); }); return paint(); }
+      if (e.target.closest('[data-add]')) { const t = o.querySelector('#mvObT').value.trim(), w = +o.querySelector('#mvObW').value; if (!t) { o.querySelector('#mvObM').textContent = 'Scrivi cosa deve superare il cliente.'; o.querySelector('#mvObT').focus(); return; }
+        obstSave(m => { (m.obst = m.obst || []).push({ id: 'o' + Date.now().toString(36), w, t, at: new Date().toISOString() }); }); paint(); }
+    });
+  }
   const openPh = i => { window.MAPAPI.open(i); const t = out.querySelector('.ptabs'); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   function render() {
     const D = data();
-    sw.hidden = !D; thb.hidden = !D || view === 'tl'; sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
+    sw.hidden = !D; thb.hidden = !D || view === 'tl'; obb.hidden = !D || !isProU(); if (D) slowCheck(); sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
     out.classList.toggle('mv-x', !!D && view !== 'tl');
     if (!D || view === 'tl') { stop3(); box.hidden = true; box.innerHTML = ''; sig = ''; return; }
-    const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify(MT) + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab])]);
+    const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify(MT) + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab]), obstList(D.M, D.now).map(o => [o.id, o.w, o.t]), isProU()]);
     if (s === sig) return; sig = s; box.hidden = false;
     try { if (view === '3d') walk(D); else { stop3(); board(D); } }
     catch (e) { console.error('[mapviews]', e); stop3(); sig = '';
@@ -184,8 +251,8 @@
       <g transform="translate(34 34)"><rect width="300" height="46" rx="10" fill="#0b0d12"/><text x="14" y="19" font-size="11" style="fill:var(--tx-onacc,#9fd4ff)" font-weight="700">MAPPA DEL PERCORSO · ${D.N} SETTIMANE</text><text x="14" y="36" font-size="15" style="fill:var(--tx-onacc,#fff)" font-weight="800">Scopo: ${esc(D.goal)}</text></g>
       ${(() => { const e = anc[anc.length - 1]; return `<path d="M${e.x} ${e.y} C${e.x + 40} ${e.y - 60} ${W - 120} 170 ${W - 70} 125" fill="none" stroke="#0b0d12" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>`; })()}${segs.map(d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#0b0d12" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>`).join('')}
       ${regions}${tiles.join('')}${ms}
-      ${(() => { const fi = D.M.phases.findIndex(p => D.stat(p) === 'fut'); if (fi < 1) return ''; const q = at(D.M.phases[fi].w0), blk = window.MAPBLOCK || {};
-        return `<g transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})"><g fill="#e5484d" stroke="#8f1d22" stroke-width="1.5">${[-14, 0, 14].map(x => `<rect x="${x - 6}" y="-16" width="12" height="9" rx="2"/>`).join('')}${[-7, 7].map(x => `<rect x="${x - 6}" y="-6" width="12" height="9" rx="2"/>`).join('')}${[-14, 0, 14].map(x => `<rect x="${x - 6}" y="4" width="12" height="9" rx="2"/>`).join('')}</g><text y="-24" text-anchor="middle" font-size="11.5" font-weight="800" fill="#c62828">Ostacolo</text><title>Ostacolo: la fase ${esc(D.M.phases[fi].name)} si sblocca il ${D.dOf(D.M.phases[fi].w0)}${blk.pending ? ' · completa prima: ' + esc(String(blk.pendingTxt || 'il check-in in attesa')) : ''}</title></g>`; })()}
+      ${obstList(D.M, D.now).map(ob => { const q = at(ob.w), c = ob.auto ? ['#f5a524', '#8a5a00', '#8a5a00'] : ['#e5484d', '#8f1d22', '#c62828'];
+        return `<g class="mvObG" transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})" ${isProU() ? 'role="button" tabindex="0" style="cursor:pointer"' : ''}><g fill="${c[0]}" stroke="${c[1]}" stroke-width="1.5">${[-14, 0, 14].map(x => `<rect x="${x - 6}" y="-16" width="12" height="9" rx="2"/>`).join('')}${[-7, 7].map(x => `<rect x="${x - 6}" y="-6" width="12" height="9" rx="2"/>`).join('')}${[-14, 0, 14].map(x => `<rect x="${x - 6}" y="4" width="12" height="9" rx="2"/>`).join('')}</g><text y="-24" text-anchor="middle" font-size="11.5" font-weight="800" fill="${c[2]}">Ostacolo</text><title>Ostacolo, settimana ${Math.floor(ob.w) + 1}: ${esc(ob.t)}${ob.auto ? ' (proposto dal sistema)' : ' (messo dal coach)'}</title></g>`; }).join('')}
       <g transform="translate(${W - 70} 95)"><circle r="30" fill="#0b0d12"/><path d="M-15 8 L-18 -10 L-8 -2 L0 -16 L8 -2 L18 -10 L15 8 Z" fill="#ffd166" stroke="#fff" stroke-width="1.5"/><text y="50" text-anchor="middle" font-size="12" font-weight="800" style="fill:var(--tx-body,#0b0d12)">Obiettivo</text><text y="65" text-anchor="middle" font-size="11" style="fill:var(--tx-mut,#5b6b82)">${D.dOf(D.N)}</text></g>
       <g transform="translate(${W - 90} ${H - 90})" opacity=".85"><circle r="34" fill="#fff" stroke="#0b0d12" stroke-width="1.5"/><path d="M0 -28 L6 0 L0 28 L-6 0 Z" fill="#1572e8"/><path d="M-28 0 L0 -6 L28 0 L0 6 Z" fill="#9fb0c8"/><text y="-36" text-anchor="middle" font-size="11" font-weight="800">N</text></g>
       ${started ? `<g class="pw" transform="translate(${me.x.toFixed(1)} ${me.y.toFixed(1)})" filter="url(#mvS)"><ellipse cy="4" rx="13" ry="5" fill="rgba(11,13,18,.25)"/><path d="M-10 2 Q0 -6 10 2 L6 -18 Q0 -24 -6 -18 Z" fill="#1572e8" stroke="#0b0d12" stroke-width="1.5"/><circle cy="-26" r="8" fill="#1572e8" stroke="#0b0d12" stroke-width="1.5"/><g transform="translate(0 -44)"><rect x="-30" y="-12" width="60" height="20" rx="10" fill="#0b0d12"/><text y="3" text-anchor="middle" font-size="11" font-weight="800" style="fill:var(--tx-onacc,#fff)">Sei qui</text></g></g>` : ''}
@@ -193,6 +260,7 @@
     </svg></div><div class="mvTip">Tocca un territorio per aprire la fase con obiettivi, struttura e consigli. Su telefono scorri la plancia di lato.</div>`;
     meas.remove();
     if (MT.key !== 'ice' || (window.TH && window.TH.key() !== '#1572e8#0b0d12')) box.innerHTML = boardColors(box.innerHTML);
+    if (isProU()) box.querySelectorAll('.mvObG').forEach(g => { g.onclick = () => obstPanel(); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); obstPanel(); } }; });
     box.querySelectorAll('.rg').forEach(g => { g.onclick = () => openPh(+g.dataset.ph); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPh(+g.dataset.ph); } }; });
     const sc = box.querySelector('.mvB'); if (sc && started) sc.scrollLeft = Math.max(0, me.x / W * sc.scrollWidth - sc.clientWidth / 2);
   }
@@ -294,7 +362,7 @@
       [1.95, -1.95].forEach(d => { const off = sub.map((p, k) => { const t = curve.getTangentAt(u1 * k / 80), n = new T.Vector3(-t.z, 0, t.x).normalize(); return p.clone().add(n.multiplyScalar(d)).add(new T.Vector3(0, -.38, 0)); });
         if (off.length > 2) sc.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(off), 160, .06, 6, false), glowM)); }); }
     const clickable = [];
-    const sign = (tx, wpx, hpx, at, rotY) => { const m = new T.Mesh(new T.PlaneGeometry(wpx, hpx), new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide, fog: true })); m.position.copy(at); if (rotY != null) m.rotation.y = rotY; sc.add(m); return m; };
+    const sign = (tx, wpx, hpx, at, rotY) => { const m = new T.Mesh(new T.PlaneGeometry(wpx, hpx), new T.MeshBasicMaterial({ map: tx, transparent: true, side: T.DoubleSide, fog: true })); m.position.copy(at); if (rotY != null) m.rotation.y = rotY; m.userData.sg = 1; m.userData.q0 = m.quaternion.clone(); sc.add(m); return m; };
     const face = (from, w) => { const a = P(w - 2); return Math.atan2(a.x - from.x, a.z - from.z); };
     const LB = { bg: MT.sign };
     // porte delle fasi: archi morbidi
@@ -318,16 +386,16 @@
         const m = sign(t2, 3.4, 1.7, new T.Vector3(q.x, q.y + 2.3, q.z), face(q, w)); m.userData.ph = i; clickable.push(m);
       });
     });
-    // OSTACOLO: barriera sul percorso alla prima fase non ancora sbloccata (stato reale)
-    { const futP = D.M.phases.find(p => D.stat(p) === 'fut'), curP = D.M.phases.find(p => D.stat(p) === 'now');
-      if (futP) { const mid = P(futP.w0), t = curve.getTangentAt(Math.max(0, Math.min(1, U(futP.w0))));
-        const g = new T.Group(); g.position.set(mid.x, mid.y - .5, mid.z); g.rotation.y = Math.atan2(t.x, t.z);
-        const wallM = new T.MeshStandardMaterial({ color: C('#e5484d'), roughness: .6, emissive: C('#e5484d'), emissiveIntensity: .25 });
-        for (let r2 = 0; r2 < 3; r2++) for (let cx2 = -2; cx2 <= 2; cx2++) { const b = new T.Mesh(new T.BoxGeometry(1.25, .62, .5), wallM); b.position.set(cx2 * 1.3 + (r2 % 2 ? .6 : 0), .35 + r2 * .66, 0); b.castShadow = true; g.add(b); }
-        const blk = window.MAPBLOCK || {};
-        const txo = label(T, [['🧱 OSTACOLO', 34, '#ffb3b8', 1], [`Fase «${futP.name}» dal ${D.dOf(futP.w0)}`, 30, '#fff', 1], [blk.pending ? 'Completa prima: ' + String(blk.pendingTxt || 'il check-in in attesa') : (curP ? `Si sblocca completando «${curP.name}»` : 'Si sblocca alla data di inizio'), 24, '#ffd9db']], { bg: '#3a0d12', w: 640, h: 190 });
-        const sg = sign(txo, 5.2, 1.55, new T.Vector3(mid.x, mid.y + 4.6, mid.z), face(mid, futP.w0)); sg.userData.ph = D.M.phases.indexOf(futP); clickable.push(sg);
-        sc.add(g); } }
+    // OSTACOLI: solo quelli messi dal coach o proposti perché il cliente sta rallentando (gestiti dal coach)
+    const OB = obstList(D.M, D.now), obPos = [];
+    OB.forEach(ob => { const mid = P(ob.w), t = curve.getTangentAt(Math.max(0, Math.min(1, U(ob.w))));
+      const g = new T.Group(); g.position.set(mid.x, mid.y - .5, mid.z); g.rotation.y = Math.atan2(t.x, t.z);
+      const wallM = new T.MeshStandardMaterial({ color: C(ob.auto ? '#f5a524' : '#e5484d'), roughness: .6, emissive: C(ob.auto ? '#f5a524' : '#e5484d'), emissiveIntensity: .25 });
+      for (let r2 = 0; r2 < 3; r2++) for (let cx2 = -2; cx2 <= 2; cx2++) { const b = new T.Mesh(new T.BoxGeometry(1.25, .62, .5), wallM); b.position.set(cx2 * 1.3 + (r2 % 2 ? .6 : 0), .35 + r2 * .66, 0); b.castShadow = true; g.add(b); }
+      const txo = label(T, [['🧱 OSTACOLO', 34, ob.auto ? '#ffe2a8' : '#ffb3b8', 1], [ob.t, 26, '#fff', 1], [ob.auto ? (isProU() ? 'Proposto dal sistema: tocca per tenerlo o eliminarlo' : 'Segnalato perché stai rallentando') : (isProU() ? 'Messo da te: tocca per gestirlo' : 'Messo dal tuo coach'), 22, ob.auto ? '#ffe2a8' : '#ffd9db']], { bg: ob.auto ? '#3a2606' : '#3a0d12', w: 640, h: 220 });
+      const sg = sign(txo, 5.2, 1.8, new T.Vector3(mid.x, mid.y + 4.6, mid.z), face(mid, ob.w)); sg.userData.ob = 1; clickable.push(sg);
+      obPos.push({ ob, v: new T.Vector3(mid.x, mid.y + 3, mid.z) });
+      sc.add(g); });
     // tappe: check-in (lanterne) e verifiche (cristalli che ruotano)
     D.tp.forEach(t => { const ok = t.w <= D.now, q = side(t.w, t.k === 'big' ? -4.2 : 2.8);
       if (t.k === 'big') { const m = new T.Mesh(new T.IcosahedronGeometry(.7, 1), new T.MeshStandardMaterial({ color: C(ok ? MT.done : '#ffffff'), emissive: C(ok ? MT.glow : MT.fut), emissiveIntensity: ok ? .7 : .15, metalness: .2, roughness: .15, flatShading: true }));
@@ -392,7 +460,7 @@
     const onMm = e => { if (!md) return; const d = md.y - e.clientY; md.m += Math.abs(d); md.y = e.clientY; setT(tW + dir * d * .02); };
     const onMu = () => { md && setTimeout(() => md = null, 0); cv.style.cursor = 'grab'; };
     const ray = new T.Raycaster(), v2 = new T.Vector2();
-    const pick = (x, y) => { const r = cv.getBoundingClientRect(); v2.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1); ray.setFromCamera(v2, cam); const h = ray.intersectObjects(clickable)[0]; if (h && h.distance < 60) phPanel(D, wrap, h.object.userData.ph, w => setT(w)); };
+    const pick = (x, y) => { const r = cv.getBoundingClientRect(); v2.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1); ray.setFromCamera(v2, cam); const h = ray.intersectObjects(clickable)[0]; if (!h || (h.distance > 60 && !topOn)) return; if (h.object.userData.ob) { if (isProU()) obstPanel(); return; } phPanel(D, wrap, h.object.userData.ph, w => setT(w)); };
     const onClick = e => { if (md && md.m > 6) return; pick(e.clientX, e.clientY); };
     const onKey = e => { if (location.hash !== '#mappa') return; if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return; if (e.key === 'Escape') { phClose(); return; } if (e.key === 'ArrowUp') { setT(tW - dir * .5); e.preventDefault(); } if (e.key === 'ArrowDown') { setT(tW + dir * .5); e.preventDefault(); } };
     cv.addEventListener('wheel', onWheel, { passive: false }); cv.addEventListener('touchstart', onTs, { passive: true }); cv.addEventListener('touchmove', onTm, { passive: false }); cv.addEventListener('touchend', onTe);
@@ -402,6 +470,23 @@
       if (g === 'now') return setT(D.now - 1.6);
       const cur = ph.findIndex(p => tW + .9 >= p.w0 && tW + .9 < p.w1); const i = Math.max(0, Math.min(ph.length - 1, (cur < 0 ? (tW < 0 ? -1 : ph.length) : cur) + +g)); setT(ph[i].w0 - .5); });
     let topOn = false, lift = 0; const topBtn = box.querySelector('[data-top]');
+    // vista dall'alto: bounding box dell'intero percorso (partenza → obiettivo, cartelli compresi)
+    const TB = (() => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i <= 200; i++) { const q = P(-1.5 + (N + 3) * i / 200); x0 = Math.min(x0, q.x - 7); x1 = Math.max(x1, q.x + 7); z0 = Math.min(z0, q.z - 4); z1 = Math.max(z1, q.z + 4); } return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, wx: x1 - x0, lz: z1 - z0 }; })();
+    const fogD = sc.fog.density, upN = new T.Vector3(0, 1, 0), upT = new T.Vector3(); let lastSg = true;
+    const topPath = [[-1.5, Math.max(-1.4, Math.min(N, D.now)), MT.done], [Math.max(-1.5, Math.min(N, D.now)), N + .6, MT.fut]].filter(x => x[1] - x[0] > .05).map(([w0, w1, c]) => {
+      const q = []; for (let k = 0; k <= 120; k++) { const v = P(w0 + (w1 - w0) * k / 120); v.y -= .2; q.push(v); }
+      const m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(q), 240, .75, 8, false), new T.MeshBasicMaterial({ color: C(c), transparent: true, opacity: 0, depthWrite: false, fog: false })); m.visible = false; sc.add(m); return m; });
+    const topLay = document.createElement('div'); topLay.className = 'mvTop'; topLay.hidden = true; wrap.appendChild(topLay);
+    const topItems = [];
+    D.M.phases.forEach((p, i) => { const s = D.stat(p), m = P((p.w0 + p.w1) / 2); topItems.push({ v: new T.Vector3(m.x, m.y + 1, m.z), html: `<button type="button" class="ph ${s}" data-tph="${i}">Fase ${p.n} · ${esc(p.name)}<small>${D.dOf(p.w0)} → ${D.dOf(p.w1)}</small></button>` }); });
+    obPos.forEach(o => topItems.push({ v: o.v, html: `<button type="button" class="ob${o.ob.auto ? ' au' : ''}" data-tob title="${esc(o.ob.t)}">🧱 ${esc(o.ob.t.length > 42 ? o.ob.t.slice(0, 40) + '…' : o.ob.t)}</button>` }));
+    if (D.now >= 0 && D.now <= N) { const q = P(D.now); topItems.push({ v: new T.Vector3(q.x, q.y + 1, q.z), html: `<button type="button" class="me" data-tme>📍 Sei qui · sett. ${Math.floor(D.now) + 1}</button>` }); }
+    { const q = P(N + .6); topItems.push({ v: new T.Vector3(q.x, q.y + 8, q.z), html: `<button type="button" class="gl" data-tgl>🏁 Obiettivo · ${D.dOf(N)}</button>` }); }
+    topLay.innerHTML = topItems.map(x => x.html).join('');
+    const topPri = el => el.classList.contains('me') ? 0 : el.classList.contains('ob') ? 1 : el.classList.contains('gl') ? 2 : 3;
+    const topEls = [...topLay.children], pv = new T.Vector3(), hudBox = wrap.querySelector('.mvHud');
+    topLay.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tph != null) phPanel(D, wrap, +b.dataset.tph, w => { if (topOn) topBtn.click(); setT(w); }); else if (b.hasAttribute('data-tob')) { if (isProU()) obstPanel(); } else if (b.hasAttribute('data-tme')) topBtn.click(); };
+    ['wheel', 'touchstart', 'touchmove', 'mousedown'].forEach(ev => topLay.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
     if (topBtn) topBtn.onclick = () => { topOn = !topOn; topBtn.setAttribute('aria-pressed', topOn); topBtn.textContent = topOn ? '↩ Torna sul percorso' : "🛰 Vista dall'alto"; };
     const h1 = box.querySelector('#mvH1'), h2 = box.querySelector('#mvH2');
     const hud = () => { const w = cW + 1.1, p = D.M.phases.find(q => w >= q.w0 && w < q.w1) || (w < 0 ? D.M.phases[0] : D.M.phases[D.M.phases.length - 1]);
@@ -416,10 +501,27 @@
       cW += (tW - cW) * Math.min(1, dt * 4);
       const p = P(cW), a = P(cW + 1.4);
       lift += ((topOn ? 1 : 0) - lift) * Math.min(1, dt * 2.2);
-      if (lift < .01) { cam.position.set(p.x, p.y + 1.7 + Math.sin(cW * 6) * .04, p.z); cam.lookAt(a.x, a.y + 1.4, a.z); }
-      else { const e = lift * lift * (3 - 2 * lift), cx2 = P(N / 2), H = Math.max(46, N * STEP * .62);
-        cam.position.set(p.x + (cx2.x - p.x) * e, p.y + 1.7 + (H - 1.7) * e, p.z + (cx2.z + H * .42 - p.z) * e);
-        cam.lookAt(p.x + (cx2.x - p.x) * e, p.y + 1.4 - 1.4 * e, p.z + (cx2.z - p.z) * e); }
+      if (lift < .01) { cam.up.copy(upN); cam.position.set(p.x, p.y + 1.7 + Math.sin(cW * 6) * .04, p.z); cam.lookAt(a.x, a.y + 1.4, a.z); }
+      else { const e = lift * lift * (3 - 2 * lift), land = cam.aspect > 1.05, tv = Math.tan(30 * Math.PI / 180);
+        // percorso lungo il lato lungo dello schermo: in orizzontale su PC (partenza a sinistra), in verticale sul telefono (partenza in basso)
+        const along = TB.lz * (land ? 1.16 : 1.42), across = TB.wx * 1.3, H = Math.max(40, land ? Math.max(along / 2 / (tv * cam.aspect), across / 2 / tv) : Math.max(along / 2 / tv, across / 2 / (tv * cam.aspect)));
+        const off = H * .18, tx = land ? TB.cx + off : TB.cx, tz = land ? TB.cz : TB.cz + off;
+        upT.set(land ? -1 : 0, land ? 0 : 0, land ? 0 : -1).multiplyScalar(e).add(upN.clone().multiplyScalar(1 - e)).normalize(); cam.up.copy(upT);
+        cam.position.set(p.x + (tx - p.x) * e, p.y + 1.7 + (H - 1.7) * e, p.z + (tz - p.z) * e);
+        const lz = TB.cz - (land ? 0 : TB.lz * .1); cam.lookAt(a.x + (TB.cx - a.x) * e, a.y + 1.4 - 1.4 * e, a.z + (lz - a.z) * e); }
+      sc.fog.density = fogD * Math.max(0, 1 - lift * 1.15);
+      // dall'alto i cartelli 3D diventano illeggibili: li sostituiscono le etichette HTML; il tracciato si vede come una linea colorata
+      { const sgV = lift < .45; if (sgV !== lastSg) { lastSg = sgV; sc.traverse(o => { if (o.userData.sg) o.visible = sgV; }); } topPath.forEach(m => { m.visible = lift > .02; m.material.opacity = Math.min(1, lift * 1.3); }); }
+      topLay.hidden = lift < .6; hudBox.style.visibility = lift > .6 ? 'hidden' : '';
+      if (!topLay.hidden) { cam.updateMatrixWorld(); const r = wrap.getBoundingClientRect(), placed = [];
+        // etichette senza sovrapposizioni: prima "sei qui", ostacoli e obiettivo, poi le fasi; se si toccano scorrono su o giù
+        const ord = topItems.map((it, k) => k).sort((a, b) => topPri(topEls[a]) - topPri(topEls[b]));
+        ord.forEach(k => { const el = topEls[k]; pv.copy(topItems[k].v).project(cam); const vis = pv.z < 1 && Math.abs(pv.x) < 1.05 && Math.abs(pv.y) < 1.05; el.style.display = vis ? '' : 'none'; if (!vis) return;
+          const w = el._w || (el._w = el.offsetWidth), h = el._h || (el._h = el.offsetHeight), x = (pv.x + 1) / 2 * r.width, y = (1 - pv.y) / 2 * r.height;
+          let L = Math.max(4, Math.min(r.width - w - 4, x - w / 2)), Tp = el.classList.contains('me') ? y + 14 : el.classList.contains('ob') ? y - h / 2 : y - h - 8;
+          const hit = t => placed.some(q => L < q[0] + q[2] + 4 && L + w + 4 > q[0] && t < q[1] + q[3] + 3 && t + h + 3 > q[1]);
+          for (let n = 1, t0 = Tp; hit(Tp) && n < 9; n++) Tp = t0 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * (h + 4);
+          placed.push([L, Tp, w, h]); el.style.left = L.toFixed(0) + 'px'; el.style.top = Tp.toFixed(0) + 'px'; }); }
       if (topBtn && lift > .5) h2.textContent = 'Vista dall\'alto: tutto il percorso in un colpo d\'occhio';
       sun.position.set(p.x + 18, p.y + 34, p.z + 12); sun.target.position.set(p.x, p.y, p.z - 10);
       parts.position.set(p.x, 0, p.z - 14); { const a2 = parts.geometry.attributes.position; for (let i = 0; i < a2.count; i++) { let y = a2.getY(i) - dt * (MT.part === 'snow' ? .9 : MT.part === 'leaves' ? .6 : -.25); if (y < -.5) y = 18; if (y > 18) y = -.4; a2.setY(i, y); if (MT.part === 'fireflies' || MT.part === 'spark') a2.setX(i, a2.getX(i) + Math.sin(t / 700 + i) * dt * .4); } a2.needsUpdate = true; }
