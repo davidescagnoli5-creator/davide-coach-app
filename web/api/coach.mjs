@@ -32,7 +32,11 @@ export default async function handler(req, res) {
   if (fk) { // passi AI delle automazioni: chiamata dal motore flows (Supabase) con la chiave condivisa FLOWS_AI_KEY
     if (!process.env.FLOWS_AI_KEY || fk !== process.env.FLOWS_AI_KEY) return res.status(401).json({ error: 'non autorizzato' });
     const fb = await body(req);
-    try { const r = await gemini({ system: String(fb.system || '').slice(0, 8000), parts: [{ text: String(fb.user || '').slice(0, 12000) }], maxTokens: Math.min(+fb.maxTokens || 500, 1000) }); return res.json({ text: r.text, model: r.model }); }
+    // foto opzionale (Quasar, foto dei pasti): con l'immagine Cloudflare usa il modello con visione (llama-4-scout)
+    const img = typeof fb.image === 'string' && fb.image.length > 0 && fb.image.length <= 2000000 ? fb.image : '';
+    const mime = /^image\/(png|webp)$/.test(fb.mime || '') ? fb.mime : 'image/jpeg';
+    const parts = [{ text: String(fb.user || '').slice(0, 12000) }, ...(img ? [{ inline_data: { mime_type: mime, data: img } }] : [])];
+    try { const r = await gemini({ system: String(fb.system || '').slice(0, 8000), parts, maxTokens: Math.min(+fb.maxTokens || 500, 1000) }); return res.json({ text: r.text, model: r.model }); }
     catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 200) }); }
   }
   const user = await userOf(tokenOf(req));
