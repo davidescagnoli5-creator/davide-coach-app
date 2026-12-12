@@ -44,7 +44,7 @@
   }
 
   // ── stato della conversazione ──
-  let scenari = [], storia = [], busy = false;
+  let scenari = [], storia = [], dialogo = [], fotos = [], busy = false, chi = 'cliente';
   const st = () => ({ scenario: $('scn').value, livello: $('lvl').value });
 
   async function show() {
@@ -63,7 +63,7 @@
     $('lvlLbl').textContent = LV[$('lvl').value] || 'Nova';
     localStorage.setItem('quasar-scn', $('scn').value); localStorage.setItem('quasar-lvl', $('lvl').value);
   }
-  function reset() { storia = []; $('msgs').innerHTML = `<div class="m a">Sono Quasar. Scegli un cliente di prova e scrivimi come farebbe lui. Ogni risposta la puoi correggere: le tue correzioni guidano le risposte successive.</div>`; }
+  function reset() { storia = []; dialogo = []; fotos = []; $('msgs').innerHTML = `<div class="m a">Sono Quasar. Scrivimi o parlami come farebbe il cliente di prova. Quando vuoi correggermi o chiedermi qualcosa da coach, passa a "Coach" oppure inizia la frase con "Quasar" o "Correzione": salvo la regola e rifaccio subito la risposta.</div>`; }
 
   function aiHtml(j) {
     const tags = [];
@@ -80,14 +80,14 @@
 
   async function send(text, opt = {}) {
     if (busy || !text.trim()) return null; busy = true; $('send').disabled = true;
-    addMsg('u', opt.nota ? `<span class="vn">Nota vocale${opt.durata ? ' · ' + esc(opt.durata) : ''}</span>${esc(text)}` : esc(text), opt.voce ? 'vo' : '');
+    if (!opt.rifai && !opt.giaMostrato) addMsg('u', opt.nota ? `<span class="vn">Nota vocale${opt.durata ? ' · ' + esc(opt.durata) : ''}</span>${esc(text)}` : esc(text), opt.voce ? 'vo' : '');
     const typing = addMsg('typing', '<i></i><i></i><i></i>');
     const { scenario, livello } = st();
-    const j = await fn({ action: 'prova', scenario, livello, messaggio: text, storia });
+    const j = await fn({ action: 'prova', scenario, livello, messaggio: text, storia, foto: fotos.slice(-3) });
     typing.remove();
     if (j.error) { addMsg('a', esc(j.error), 'al'); }
     else {
-      const d = addMsg('a', aiHtml(j), j.risk === 'allarme' ? 'al' : '');
+      const d = addMsg('a', (opt.rifai ? '<span class="vn re">Risposta rifatta con la tua correzione</span>' : '') + aiHtml(j), j.risk === 'allarme' ? 'al' : '');
       const ctx = { scenario, livello, storia: storia.slice(), messaggio: text, risposta: j.testo || '', modello: j.modello, rischio: j.risk, stato: j.status };
       storia.push({ role: 'persona', text }); if (j.testo) storia.push({ role: 'ai', text: j.testo });
       const fb = document.createElement('div'); fb.className = 'fb';
@@ -98,7 +98,79 @@
     busy = false; $('send').disabled = false; if (!opt.voce) $('ci').focus();
     return j;
   }
-  window.QAPP = { send, busy: () => busy, toast, ready: () => !!sess && !$('chat').hidden };
+
+  // ── Davide da coach: correzioni e domande a Quasar nella stessa conversazione ──
+  const COACH = /^\s*(quasar|correzione|correggi|correggiti|coach|nota per quasar|attenzione quasar|ehi quasar)\b[\s,.:;!?-]*/i;
+  const TO_COACH = /^\s*(modalit[aà] coach|parlo da coach|faccio il coach|adesso (sono il|da) coach)\W*$/i;
+  const TO_CLIENT = /^\s*(modalit[aà] cliente|torno (il )?cliente|faccio il cliente|adesso (sono il|da) cliente|torna(re)? cliente)\W*$/i;
+  function setChi(v, quiet) { chi = v; document.querySelectorAll('[data-chi]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chi === v)));
+    $('ci').placeholder = v === 'coach' ? 'Correggi Quasar o fagli una domanda da coach…' : 'Scrivi come il cliente…'; document.body.dataset.chi = v;
+    if (!quiet) toast(v === 'coach' ? 'Parli da coach: correzioni e domande a Quasar.' : 'Parli da cliente.'); }
+  async function coach(text, opt = {}) {
+    if (busy) return null; busy = true; $('send').disabled = true;
+    addMsg('u', `<span class="vn">Tu da coach${opt.nota ? ' · nota vocale' : ''}</span>${esc(text)}`, 'co');
+    const typing = addMsg('typing', '<i></i><i></i><i></i>');
+    const { scenario, livello } = st();
+    const j = await fn({ action: 'prova_coach', scenario, livello, storia, dialogo, messaggio: text, fonte: opt.voce || opt.nota ? 'voce' : 'chat' });
+    typing.remove(); busy = false; $('send').disabled = false;
+    if (j.error) { addMsg('a', esc(j.error), 'al'); return { say: j.error }; }
+    dialogo.push({ role: 'persona', text }, { role: 'ai', text: j.risposta });
+    const d = addMsg('a', `<span class="vn">Quasar a te</span>${esc(j.risposta)}${j.tipo === 'correzione' ? `<span class="meta"><span class="tag">regola salvata e attiva</span>${esc(j.regola)}</span>` : ''}`, 'co');
+    if (window.QVOICE) QVOICE.addListen(d, j.risposta);
+    if (j.tipo === 'correzione') loadNotes();
+    let then = null;
+    if (j.tipo === 'correzione' && j.rifai) {
+      const i = storia.map(t => t.role).lastIndexOf('persona');
+      if (i >= 0) { const last = storia[i].text; storia = storia.slice(0, i);
+        const olds = [...document.querySelectorAll('#msgs .m.a:not(.co)')]; const old = olds[olds.length - 1]; if (old) old.classList.add('old');
+        then = send(last, { rifai: true, voce: opt.voce }).then(r => r && (r.testo || r.error) ? r.testo || r.error : ''); }
+    }
+    if (!opt.voce && then) await then;
+    return { say: j.risposta, then };
+  }
+  // tutto passa da qui: testo, nota vocale, conversazione a voce
+  async function handle(text, opt = {}) {
+    text = String(text || '').trim(); if (!text || busy) return null;
+    if (TO_COACH.test(text)) { setChi('coach', true); addMsg('a', 'Ok, adesso parli da coach. Dimmi "torno cliente" per riprendere la simulazione.', 'co'); return { say: 'Ok, ti ascolto da coach.' }; }
+    if (TO_CLIENT.test(text)) { setChi('cliente', true); addMsg('a', 'Ok, riprendiamo: parli di nuovo da cliente.', 'co'); return { say: 'Ok, riprendiamo. Sono di nuovo con il cliente.' }; }
+    if (chi === 'coach' || COACH.test(text)) return coach(text, opt);
+    const j = await send(text, opt); if (!j) return null;
+    return { say: j.error || j.testo || (j.status === 'bloccata' ? 'La risposta non ha passato i controlli, la trovi spiegata nella chat.' : '') };
+  }
+
+  // ── foto del pasto: stima approssimativa, poi Quasar la commenta come farebbe con il cliente ──
+  function shrink(file) { return new Promise((ok, ko) => { const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1024 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.82)); };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Immagine non leggibile')); }; img.src = url; }); }
+  const kc = v => v == null ? '?' : Math.round(v);
+  function fotoHtml(f) {
+    if (!f.e_cibo) return '<span class="meta">Nella foto non vedo un pasto.</span>';
+    const rows = (f.alimenti || []).map(x => `<li>${esc(x.nome)}${x.porzione ? ' · ' + esc(x.porzione) : ''}${x.kcal != null ? ' · ~' + kc(x.kcal) + ' kcal' : ''}</li>`).join('');
+    return `<div class="est"><b>${esc(f.piatto)}</b> · circa ${kc(f.kcal_stima)} kcal <small>(da ${kc(f.kcal_min)} a ${kc(f.kcal_max)})</small>
+      <small>P ${kc(f.proteine_g)} g · C ${kc(f.carboidrati_g)} g · G ${kc(f.grassi_g)} g · affidabilità ${esc(f.affidabilita)}</small><ul>${rows}</ul>${f.dubbi ? `<small>Non si vede bene: ${esc(f.dubbi)}</small>` : ''}</div>`;
+  }
+  async function foto(file) {
+    if (busy) return toast('Aspetta la risposta in corso.'); if (!file) return;
+    let data; try { data = await shrink(file); } catch (e) { return toast(e.message); }
+    const nota = $('ci').value.trim(); $('ci').value = '';
+    busy = true; $('send').disabled = true;
+    const d = addMsg('u', `<img class="ph" src="${data}" alt="Foto del pasto">${nota ? esc(nota) : ''}<span class="est wait">Stimo il pasto…</span>`);
+    let j; try { const t = await token(); const r = await fetch('/api/foto', { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: JSON.stringify({ image: data.split(',')[1], mime: 'image/jpeg', nota }) });
+      j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Errore ' + r.status; } catch (e) { j = { error: 'Connessione non disponibile' }; }
+    busy = false; $('send').disabled = false; d.querySelector('.est.wait').remove();
+    if (j.error) { d.insertAdjacentHTML('beforeend', `<span class="meta">${esc(j.error)}</span>`); return; }
+    d.insertAdjacentHTML('beforeend', fotoHtml(j)); $('msgs').scrollTop = $('msgs').scrollHeight;
+    if (!j.e_cibo) return;
+    fotos.push(j);
+    const msg = (nota ? nota + ' ' : '') + `(ti mando la foto del pasto: ${j.piatto})`;
+    send(msg, { giaMostrato: true });
+  }
+  $('cam').onclick = () => $('camIn').click();
+  $('camIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; foto(f); };
+  document.querySelectorAll('[data-chi]').forEach(b => b.onclick = () => setChi(b.dataset.chi));
+  setChi('cliente', true);
+  window.QAPP = { send, handle, foto, setChi, chi: () => chi, busy: () => busy, toast, ready: () => !!sess && !$('chat').hidden };
 
   async function saveFb(fb, valutazione, correzione) {
     const c = fb._ctx;
@@ -125,7 +197,7 @@
   $('scn').onchange = () => { onScn(); reset(); toast('Nuovo cliente di prova: conversazione ripartita.'); };
   $('lvl').onchange = onScn;
   $('newc').onclick = reset;
-  $('cf').addEventListener('submit', e => { e.preventDefault(); const t = $('ci').value; $('ci').value = ''; $('ci').style.height = ''; send(t); });
+  $('cf').addEventListener('submit', e => { e.preventDefault(); const t = $('ci').value; $('ci').value = ''; $('ci').style.height = ''; handle(t); });
   $('ci').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('cf').requestSubmit(); } });
   $('ci').addEventListener('input', () => { $('ci').style.height = ''; $('ci').style.height = Math.min($('ci').scrollHeight, innerHeight * .4) + 'px'; });
   $('msgs').addEventListener('click', e => {

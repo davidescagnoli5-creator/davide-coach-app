@@ -93,3 +93,20 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--acc2);outline-of
 @keyframes talk{from{transform:scale(.96)}to{transform:scale(1.06)}}
 @media (prefers-reduced-motion:reduce){.orb,.orb span{animation:none!important}}
 .vc[hidden],.rec[hidden],[hidden]{display:none!important}
+/* cliente / coach */
+.chi{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--mut);padding:0 4px}
+.chi .btn[aria-pressed="true"]{background:linear-gradient(135deg,var(--acc),#4aa3ff);border-color:transparent;color:#fff}
+body[data-chi="coach"] .composer{border-color:var(--warn)}
+.m.u.co{background:linear-gradient(135deg,rgba(255,190,90,.55),rgba(255,150,70,.45))}
+.m.a.co{border-color:rgba(255,210,122,.45);background:rgba(255,210,122,.08)}
+.m.a.old{opacity:.5}.m.a.old::after{content:"Sostituita dalla risposta rifatta";display:block;font-size:11px;color:var(--warn);margin-top:6px}
+.vn.re::before{content:"↻ ";color:var(--ok)}
+.vc .chi{justify-content:center}
+#chat>.chi{padding:2px 6px}
+#toast{bottom:150px}
+@media (max-width:640px){#chat>.chi small{display:none}}
+/* foto pasto */
+.m .ph{display:block;max-width:240px;width:100%;border-radius:12px;margin-bottom:6px}
+.est{display:block;margin-top:6px;font-size:14px}.est small{display:block;opacity:.85;font-size:12px}.est ul{margin:4px 0;padding-left:18px;font-size:13px}
+.est.wait{opacity:.8;animation:bl 1.4s infinite}
+.composer.recording #cam{display:none}

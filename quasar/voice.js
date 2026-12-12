@@ -69,7 +69,7 @@
     const r = N.r; N.r = null; if (!r) return; try { r.onend = r.onresult = r.onerror = null; } catch (e) {}
     const s = Math.round((Date.now() - N.t0) / 1000), text = (N.text + ' ' + N.part).replace(/\s+/g, ' ').trim(); noteUi(false);
     if (N.cancel) return; if (!text) return toast('Non ho sentito parole: riprova più vicino al microfono.');
-    QAPP.send(text, { nota: true, durata: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') });
+    QAPP.handle(text, { nota: true, durata: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') });
   }
   $('mic').onclick = () => N.r ? noteStop() : noteStart();
   $('recCancel').onclick = () => noteStop(true);
@@ -96,13 +96,21 @@
     if (!V.on) return; text = String(text || '').trim();
     if (!text || (HUSH.test(text) && words(text).length <= 3)) return listen();
     V.busy = true; vs('p', 'Ci penso…', text);
-    const j = await QAPP.send(text, { voce: true }); V.busy = false; if (!V.on) return;
-    const say = j ? (j.error || j.testo || (j.status === 'bloccata' ? 'La risposta non ha passato i controlli, la trovi spiegata nella chat.' : '')) : 'Aspetta, sto ancora rispondendo al messaggio di prima.';
-    if (!say) return listen();
+    const res = await QAPP.handle(text, { voce: true }); V.busy = false; if (!V.on) return;
+    syncChi();
+    const say = res ? res.say : 'Aspetta, sto ancora rispondendo al messaggio di prima.';
+    const after = async () => { if (!V.on) return;
+      if (res && res.then) { vs('p', 'Rifaccio la risposta…', ''); const s2 = await res.then; if (V.on && s2) return talk('Ecco come risponderei al cliente. ' + s2, () => V.on && listen()); }
+      listen(); };
+    if (!say) return after();
+    talk(say, after);
+  }
+  function talk(say, done) {
     V.speaking = true; V.spoken = say; vs('s', 'Quasar parla', say);
-    speak(say, () => { V.speaking = false; bargeOff(); if (V.on) listen(); });
+    const id = speak(say, () => { if (id !== sayId) return; V.speaking = false; bargeOff(); done && done(); });
     bargeOn();
   }
+  function syncChi() { const c = QAPP.chi(); $('vc').dataset.chi = c; document.querySelectorAll('#vc [data-chi]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chi === c))); }
   // mentre parla resta in ascolto: se senti parole vere (non l'eco della sua voce) si zittisce e ascolta te
   function bargeOn() {
     bargeOff(); if (!V.on || !SR) return;
@@ -119,10 +127,11 @@
   function start() {
     if (!SR) return noSR(); if (N.r) noteStop(true);
     if (TTS) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } // sblocca l'audio su iPhone
-    V.on = true; $('vc').hidden = false; listen();
+    V.on = true; $('vc').hidden = false; syncChi(); listen();
   }
   function end() { V.on = false; stopRec(V.rec); V.rec = null; bargeOff(); stopSpeak(); V.speaking = false; $('vc').hidden = true; }
   $('talk').onclick = start; $('vcEnd').onclick = end;
+  document.querySelectorAll('#vc [data-chi]').forEach(b => b.addEventListener('click', () => setTimeout(syncChi)));
   $('orb').onclick = () => { if (!V.on) return; if (V.speaking) { stopSpeak(); V.speaking = false; bargeOff(); listen(); } else if (V.rec) { V.rec.stop(); } };
   addEventListener('keydown', e => { if (e.key === 'Escape' && V.on) end(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && V.on) end(); });

@@ -49,8 +49,11 @@
     </header>
     <p id="scnD" class="glass hint"></p>
     <div id="msgs" aria-live="polite"></div>
+    <div class="chi" role="group" aria-label="Chi sta parlando"><span>Parli da</span><button type="button" class="btn ghost sm" data-chi="cliente" aria-pressed="true">Cliente</button><button type="button" class="btn ghost sm" data-chi="coach" aria-pressed="false">Coach</button><small class="muted">oppure inizia con "Quasar…" o "Correzione…"</small></div>
     <form id="cf" class="glass composer">
       <button id="mic" class="btn ghost ic" type="button" aria-label="Registra una nota vocale" title="Nota vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg></button>
+      <button id="cam" class="btn ghost ic" type="button" aria-label="Manda la foto di un pasto" title="Foto del pasto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg></button>
+      <input id="camIn" type="file" accept="image/*" hidden>
       <div id="rec" class="rec" hidden><span class="dot"></span><span id="recT">0:00</span><span id="recX" class="live"></span></div>
       <textarea id="ci" rows="1" placeholder="Scrivi come il cliente…" aria-label="Messaggio"></textarea>
       <button id="recCancel" class="btn ghost" type="button" hidden>Annulla</button>
@@ -70,7 +73,8 @@
     <button id="orb" class="orb" type="button" aria-label="Tocca per interrompere o per parlare"><span></span></button>
     <p id="vcS" class="vcS" aria-live="polite">Ti ascolto</p>
     <p id="vcT" class="vcT"></p>
-    <p class="muted vcH">Parla quando vuoi, anche mentre risponde: si ferma e ti ascolta. Di' "basta" per zittirlo.</p>
+    <div class="chi" role="group" aria-label="Chi sta parlando"><span>Parli da</span><button type="button" class="btn ghost sm" data-chi="cliente" aria-pressed="true">Cliente</button><button type="button" class="btn ghost sm" data-chi="coach" aria-pressed="false">Coach</button></div>
+    <p class="muted vcH">Parla da cliente. Per correggerlo inizia con "Quasar" o "Correzione": salva la regola e rifà subito la risposta. Puoi interromperlo quando vuoi, "basta" lo zittisce.</p>
     <button id="vcEnd" class="btn ghost" type="button">Chiudi la conversazione</button>
   </div>
 </section>
