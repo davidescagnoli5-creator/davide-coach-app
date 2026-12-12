@@ -24,7 +24,7 @@
       models: [['x-ai/grok-4.7', 'Grok 4.7 — consigliato'], ['x-ai/grok-4.3', 'Grok 4.3']] },
     { id: 'altre', name: 'Altre AI', desc: 'Llama, Mistral, DeepSeek, Qwen e altre, oppure un endpoint tuo.', direct: 'custom',
       def: 'meta-llama/llama-3.3-70b-instruct',
-      models: [['meta-llama/llama-3.3-70b-instruct', 'Llama 3.3 — consigliato'], ['mistralai/mistral-medium-3', 'Mistral Medium'], ['deepseek/deepseek-r1', 'DeepSeek R1'], ['qwen/qwen3-32b', 'Qwen3 32B']] }
+      models: [['meta-llama/llama-3.3-70b-instruct', 'Llama 3.3 — consigliato'], ['mistralai/mistral-medium-3', 'Mistral Medium'], ['deepseek/deepseek-r1', 'DeepSeek R1'], ['qwen/qwen3-32b', 'Qwen3 32B'], ['openrouter/free', 'Gratis — modello gratuito scelto da OpenRouter']] }
   ];
   const PROV = {
     anthropic: { name: 'Claude (Anthropic)', models: [['claude-sonnet-4-5', 'Claude Sonnet 4.5'], ['claude-haiku-4-5', 'Claude Haiku 4.5 — veloce'], ['claude-opus-4-5', 'Claude Opus 4.5 — il più potente']],
@@ -33,7 +33,7 @@
       steps: ['Apri Claude Console e vai in API keys.', 'Crea una chiave (aggiungi crediti API se la Console li richiede: sono separati dall\'abbonamento chat).', 'Incolla la chiave qui sotto e premi "Prova connessione".'] },
     openai: { name: 'GPT (OpenAI)', models: [['gpt-5-mini', 'GPT-5 mini — veloce'], ['gpt-5', 'GPT-5'], ['gpt-4.1', 'GPT-4.1'], ['gpt-4o', 'GPT-4o'], ['gpt-4o-mini', 'GPT-4o mini']],
       keyUrl: 'https://platform.openai.com/api-keys', consoleName: 'Apri Platform OpenAI',
-      cond: COND + ' ChatGPT Plus/Pro da solo non abilita l\'API per questa app: l\'API OpenAI ha fatturazione separata. Il collegamento con il piano ChatGPT ("Sign in with ChatGPT") è riservato ad app partner approvate da OpenAI; questa app non è tra i partner approvati.',
+      cond: COND + ' ChatGPT Plus/Pro da solo non abilita l\'API per questa app: l\'API OpenAI ha fatturazione separata. Il collegamento con il piano ChatGPT ("Sign in with ChatGPT") per le app online è in prova solo per partner approvati da OpenAI, su richiesta: se OpenAI approva Meridian, il collegamento arriverà anche qui.',
       steps: ['Apri Platform OpenAI e vai in API keys.', 'Crea una chiave segreta (aggiungi crediti API se richiesti: sono separati dall\'abbonamento ChatGPT).', 'Incolla la chiave qui sotto e premi "Prova connessione".'] },
     gemini: { name: 'Gemini (Google)', models: [['gemini-2.5-flash', 'Gemini 2.5 Flash'], ['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-flash-latest', 'Gemini Flash (ultimo)']],
       keyUrl: 'https://aistudio.google.com/apikey', consoleName: 'Apri Google AI Studio',
@@ -196,7 +196,7 @@
       </div>`;
     };
     el.innerHTML = `
-      <p class="note">Scegli la tua AI e tocca «Accedi con il tuo account»: entri (o ti registri) con Google, GitHub o email sul tuo account OpenRouter, autorizzi Meridian e torni qui già collegato. Nessuna chiave da copiare. Con lo stesso account usi Claude, GPT, Gemini e Grok, e funziona anche il Clone 3D video; i consumi si pagano con i crediti del tuo account. ${esc(incl)}</p>
+      <p class="note">Scegli la tua AI e tocca «Accedi con il tuo account»: entri (o ti registri) con Google, GitHub o email sul tuo account OpenRouter, autorizzi Meridian e torni qui già collegato. Nessuna chiave da copiare. Con lo stesso account usi Claude, GPT, Gemini e Grok, e funziona anche il Clone 3D video; i consumi si pagano con i crediti del tuo account. Se il conto OpenRouter è a zero l'app passa da sola a un modello gratuito (50 richieste al giorno), quindi puoi iniziare senza spendere nulla. ${esc(incl)}</p>
       ${FAM.map(famCard).join('')}
       ${orConnected ? `<div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
         <h4 style="margin:0 0 6px">Modello</h4>
@@ -205,6 +205,11 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost" data-bk="or-save-model">Cambia modello</button></div>
         <div data-status="model" role="alert" style="margin-top:6px"></div>
       </div>` : ''}
+      <div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
+        <h4 style="margin:0 0 6px">Paga solo il tuo account OpenAI, Anthropic o Google</h4>
+        <p class="note">Se hai già un account API con OpenAI, Anthropic o Google, aprilo nelle integrazioni di OpenRouter e collegalo lì una volta sola. Da quel momento le richieste di Meridian le paga direttamente il tuo provider, e OpenRouter non aggiunge costi fino a 25.000 $ di consumo al mese. L'abbonamento chat (ChatGPT Plus, Claude Pro, Google AI) non vale qui: lo decidono i provider.</p>
+        <a class="btn ghost" href="https://openrouter.ai/settings/integrations" target="_blank" rel="noopener">Apri le integrazioni OpenRouter</a>
+      </div>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-bk="enabled" ${st.enabled ? 'checked' : ''} ${st.connected ? '' : 'disabled'}> Usa la mia AI</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
         ${st.connected ? '<button class="btn ghost" data-bk="remove">Scollega</button>' : ''}

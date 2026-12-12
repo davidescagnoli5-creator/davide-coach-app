@@ -81,7 +81,11 @@ function cleanError(provider: string, status: number, bodyText: string): string 
 
 const PROVIDER_NAMES = { anthropic: 'Claude (Anthropic)', openai: 'ChatGPT (OpenAI)', gemini: 'Gemini (Google)', xai: 'Grok (xAI)', openrouter: 'OpenRouter', custom: 'il tuo endpoint AI' };
 const DEFAULT_MODELS = { anthropic: 'claude-sonnet-4-5', openai: 'gpt-5-mini', gemini: 'gemini-2.5-flash', xai: 'grok-4.3', openrouter: 'anthropic/claude-sonnet-4.6', custom: '' };
-const OPENROUTER_MODELS = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.7', 'anthropic/claude-sonnet-4.5', 'openai/gpt-5.2', 'openai/gpt-5.5', 'openai/gpt-5.4', 'google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'google/gemini-2.5-flash', 'x-ai/grok-4.7', 'x-ai/grok-4.3'];
+const OPENROUTER_MODELS = ['anthropic/claude-sonnet-4.6', 'anthropic/claude-opus-4.7', 'anthropic/claude-sonnet-4.5', 'openai/gpt-5.2', 'openai/gpt-5.5', 'openai/gpt-5.4', 'google/gemini-3.5-flash', 'google/gemini-3.1-pro-preview', 'google/gemini-2.5-flash', 'x-ai/grok-4.7', 'x-ai/grok-4.3', 'openrouter/free'];
+// Davide 12/12: "collegamento automatico e gratuito". Senza crediti OpenRouter (402) la richiesta passa da sola
+// al router gratuito di OpenRouter (modelli :free, 50 richieste/giorno; 1000 se l'utente ha comprato almeno 10 crediti).
+const OR_FREE = 'openrouter/free';
+function orNoCredit(status: number, raw: string) { return status === 402 || /insufficient (credits|balance)|more credits|requires more credits|payment required/i.test(String(raw || '')); }
 
 function classifyError(status, bodyText) {
   const b = String(bodyText || '').toLowerCase();
@@ -143,7 +147,7 @@ async function testConnection(cfg, fetchFn) {
     if (!ra.ok) { const code = classifyError(ra.status, rawa); return done({ ok: false, code, error: testErrorText(cfg.provider, code) }); }
     let ja = {}; try { ja = JSON.parse(rawa); } catch (_) { /* corpo non JSON */ }
     const info = parseAuthKey(ja);
-    if (info && info.limitRemaining != null && info.limitRemaining <= 0) return done({ ok: false, code: 'quota', error: testErrorText(cfg.provider, 'quota') });
+    if (info && info.limitRemaining != null && info.limitRemaining <= 0) return done({ ok: true, via: 'auth_key', free: true }); // senza crediti: le richieste passano al router gratuito
     try {
       const mc = buildModelsCall(cfg);
       const rm = await f(mc.url, { method: 'GET', headers: mc.headers });
@@ -281,6 +285,11 @@ async function callProvider(cfg: Cfg, system: string, messages: Msg[], json: boo
   }
   const raw = await r.text().catch(() => '');
   let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* corpo non JSON */ }
+  if (!r.ok && cfg.provider === 'openrouter' && cfg.model !== OR_FREE && orNoCredit(r.status, raw)) {
+    console.log('openrouter senza crediti: uso il router gratuito', cfg.model);
+    return await callProvider({ ...cfg, model: OR_FREE }, system, messages, json, maxTokens);
+  }
+  if (!r.ok && cfg.provider === 'openrouter' && cfg.model === OR_FREE && r.status === 429) throw new Error('Hai usato le richieste gratuite di oggi su OpenRouter (50 al giorno): riprova domani, oppure aggiungi crediti al tuo account OpenRouter o collega lì la chiave del tuo provider.');
   if (!r.ok) throw new Error(cleanError(cfg.provider, r.status, raw));
   const text = parseText(cfg.provider, j);
   if (!text) throw new Error(cleanError(cfg.provider, 502, 'risposta vuota'));
