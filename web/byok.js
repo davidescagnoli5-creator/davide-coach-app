@@ -1,8 +1,9 @@
 // "Collega la tua AI" (BYOK): sezione impostazioni per professionisti e clienti.
 // UI per famiglie (Davide, 2026-12-11): Claude, GPT, Gemini, Grok, Altre AI.
-// Un click sulla famiglia -> autorizzazione OpenRouter (OAuth PKCE lato server) ->
-// ritorno in app collegato. Il modello si sceglie dopo, nella sezione «Modello».
-// Percorso secondario discreto: chiave API per famiglia (condizione del provider).
+// Correzione Davide 2026-12-12: niente OpenRouter come percorso principale.
+// Ogni famiglia porta dentro l'account/console ufficiale di quel provider
+// (Claude Console, Platform OpenAI, Google AI Studio, Console xAI) con percorso
+// guidato minimo; OpenRouter resta solo opzione esplicita sotto «Altre AI».
 // La chiave va solo al server (Vault): qui non resta mai, si vedono solo le ultime 4 cifre.
 // Stati ed errori stanno DENTRO la card cliccata: mai un pulsante morto o un errore fuori vista.
 (function () {
@@ -21,7 +22,7 @@
     { id: 'grok', name: 'Grok', desc: 'L\'AI di xAI: diretta e aggiornata in tempo reale.', direct: 'xai',
       def: 'x-ai/grok-4.7',
       models: [['x-ai/grok-4.7', 'Grok 4.7 — consigliato'], ['x-ai/grok-4.3', 'Grok 4.3']] },
-    { id: 'altre', name: 'Altre AI', desc: 'Llama, Mistral, DeepSeek, Qwen e altre: stesso collegamento con un click.', direct: 'custom',
+    { id: 'altre', name: 'Altre AI', desc: 'Llama, Mistral, DeepSeek, Qwen e altre, oppure un endpoint tuo.', direct: 'custom',
       def: 'meta-llama/llama-3.3-70b-instruct',
       models: [['meta-llama/llama-3.3-70b-instruct', 'Llama 3.3 — consigliato'], ['mistralai/mistral-medium-3', 'Mistral Medium'], ['deepseek/deepseek-r1', 'DeepSeek R1'], ['qwen/qwen3-32b', 'Qwen3 32B']] }
   ];
@@ -143,7 +144,7 @@
     const st = r.data, ad = st.addon || {};
     const incl = st.free ? 'Per il tuo account è gratuita.' : st.byok_ok ? 'Inclusa nel tuo piano.' : '';
     if (!st.byok_ok) {
-      el.innerHTML = `<p class="note">Collega la tua intelligenza artificiale e fai lavorare l'app con la tua AI: assistente del coach, Coach AI in chat, automazioni e generazioni useranno la tua AI. Il collegamento è con un click, senza chiavi da cercare.</p>
+      el.innerHTML = `<p class="note">Collega la tua intelligenza artificiale e fai lavorare l'app con la tua AI: assistente del coach, Coach AI in chat, automazioni e generazioni useranno la tua AI. Il pulsante di ogni AI ti porta dentro l'account ufficiale di quel provider.</p>
         <p class="note">Nel tuo piano non è ancora inclusa. Add-on: <b>${eur(ad.price_month)}/mese</b> (${eur(ad.price_year)}/anno)${st.role === 'pro' ? ', oppure inclusa da Pro in su' : ', oppure inclusa nel piano Plus'}.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-bk="addon-on">Attiva l'add-on</button>${st.role === 'pro' ? '<a class="btn ghost" href="#abbonamento">Vedi i piani</a>' : ''}</div>
         <p class="note" style="margin-top:8px">I pagamenti online non sono ancora attivi: l'attivazione a pagamento te la conferma Davide. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano.</p>`;
@@ -177,25 +178,25 @@
     const famCard = f => {
       const isCur = orConnected && curFam && curFam.id === f.id;
       const directCur = st.connected && st.provider === f.direct;
+      const P = PROV[f.direct];
+      const altre = f.id === 'altre';
       return `<div data-famcard="${f.id}" style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
         <h4 style="margin:0 0 4px">${esc(f.name)}${isCur || directCur ? ' · <span style="color:var(--ok,#2a7)">Collegata</span>' : ''}</h4>
         <p class="note" style="margin:0 0 8px">${esc(f.desc)}</p>
-        ${isCur ? `<p class="note">Collegata${orOauth ? ' con un click' : ''} · ${esc(modelLabel(st.model))} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>
+        ${directCur ? `<p class="note">Collegata con il tuo account ${esc(f.name)} · ${esc(modelLabel(st.model) || st.model || '')} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>` : isCur ? `<p class="note">Collegata tramite OpenRouter · ${esc(modelLabel(st.model))} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn ghost" data-bk="or-test">Prova connessione</button>
-          <button class="btn ghost" data-bk="connect" data-fam="${f.id}">Ricollega con un click</button>
-        </div>` : directCur ? `<p class="note">Collegata con chiave · ${esc(modelLabel(st.model) || st.model || '')} · chiave ••••${esc(st.key_last4 || '')}. ${esc(testText(st))}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn" data-bk="connect" data-fam="${f.id}">Collega con un click</button>
-          <button class="btn ghost" data-bk="key-test" data-fam="${f.id}">Prova connessione</button>
-        </div>` : `<button class="btn" data-bk="connect" data-fam="${f.id}">Collega con un click</button>`}
+          ${altre ? `<button class="btn" data-bk="connect" data-fam="${f.id}">Collega con OpenRouter (un click)</button>
+          <button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">Endpoint tuo con chiave</button>`
+          : `<a class="btn" href="${P.keyUrl}" target="_blank" rel="noopener" data-bk="provider-open" data-fam="${f.id}">Accedi con il tuo account ${esc(f.name)}</a>
+          <button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">${directCur ? 'Gestisci connessione' : 'Ho la chiave: collegala'}</button>`}
+          ${isCur || directCur ? `<button class="btn ghost" data-bk="${isCur ? 'or-test' : 'key-test'}" data-fam="${f.id}">Prova connessione</button>` : ''}
+        </div>
         <div data-status="${f.id}" role="alert" style="margin-top:6px"></div>
-        <div style="margin-top:8px"><button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">Hai già una chiave API? Collegala</button></div>
         ${keyPanel(f)}
       </div>`;
     };
     el.innerHTML = `
-      <p class="note">Scegli la tua AI e collegala con un click: premi il pulsante della famiglia, autorizza con il tuo account e torni qui già collegato. Nessuna chiave da cercare o incollare: viene creata e custodita lato server in automatico. ${esc(incl)}</p>
+      <p class="note">Scegli la tua AI: il pulsante ti porta dentro l'account ufficiale di quel provider (Claude, OpenAI, Google, xAI). Accedi con il tuo account di quel provider, crea la chiave nella sua console seguendo i 3 passi nella card e incollala qui: la prova e il salvataggio avvengono lato server, la chiave resta cifrata e qui vedi solo le ultime 4 cifre. ${esc(incl)}</p>
       ${FAM.map(famCard).join('')}
       ${orConnected ? `<div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
         <h4 style="margin:0 0 6px">Modello</h4>
@@ -210,7 +211,7 @@
         ${ad.active && !st.free ? '<button class="btn ghost" data-bk="addon-off">Disattiva add-on</button>' : ''}
       </div>
       <div class="ch-err" data-bk="err" role="alert"></div>
-      <p class="note" style="margin-top:8px">Serve un account OpenRouter con crediti per i modelli a pagamento: l'autorizzazione avviene sul loro sito, secondo i loro termini. La chiave è custodita cifrata lato server e non torna mai in questa pagina: qui vedi solo le ultime 4 cifre. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano. Se la chiave non funziona o finisce la quota, l'app te lo segnala e usa la sua AI solo se il tuo piano la include.</p>`;
+      <p class="note" style="margin-top:8px">Ogni provider ha le sue condizioni: l'abbonamento chat (Claude Pro/Max, ChatGPT Plus/Pro, Google AI, Grok/X) da solo non abilita l'API per app terze, serve l'account API di quel provider con i suoi crediti. È una condizione dei provider, non un limite di questa app. Solo sotto «Altre AI» trovi anche OpenRouter come opzione esplicita con un click. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano. Se la chiave non funziona o finisce la quota, l'app te lo segnala e usa la sua AI solo se il tuo piano la include.</p>`;
     const $ = s => el.querySelector(`[data-bk="${s}"]`);
     const err = m => { $('err').textContent = m || ''; };
     const setStatus = (famId, html) => {
@@ -256,6 +257,12 @@
       const b = e.target.closest('[data-bk]'); if (!b || b.disabled) return;
       const act = b.dataset.bk, famId = b.dataset.fam || '';
       if (act === 'connect') return startOauth(famId, b);
+      if (act === 'provider-open') {
+        const panel = el.querySelector(`[data-keypanel="${famId}"]`);
+        if (panel) panel.hidden = false;
+        setStatus(famId, '<p class="note">Ti ho aperto la console ufficiale del provider in una nuova scheda: accedi con il tuo account, crea la chiave seguendo i passi qui sotto e incollala qui.</p>');
+        return;
+      }
       if (act === 'key-toggle') {
         const panel = el.querySelector(`[data-keypanel="${famId}"]`);
         if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { try { panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { /* noop */ } } }

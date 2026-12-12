@@ -111,7 +111,7 @@
     if (lab && !lab.querySelector('.miI')) { const s = document.createElement('span'); s.className = 'miI'; s.textContent = ' ⓘ'; s.style.opacity = '.55'; lab.appendChild(s); }
   }
   function scan() {
-    const roots = ['#hsBody', '#pfHealth', '#v-profilo', '#kpis'];
+    const roots = ['body']; // tutte le viste: Profilo, home, Statistiche, anteprima cliente
     roots.forEach(sel => {
       document.querySelectorAll(sel).forEach(root => {
         root.querySelectorAll('.kpi').forEach(el => {
