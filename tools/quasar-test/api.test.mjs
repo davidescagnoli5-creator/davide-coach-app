@@ -34,3 +34,9 @@ test('ponte con foto: usa quasar_ai_start_img con immagine e formato', async () 
   const r = await bridge('t', 's', 'u', 900, f, async () => {}, { data: 'QUJD', mime: 'image/jpeg' });
   assert.equal(r.model, 'llama-4-scout'); assert.equal(seen[0][0], 'quasar_ai_start_img'); assert.equal(seen[0][1].p_image, 'QUJD'); assert.equal(seen[0][1].p_mime, 'image/jpeg');
 });
+test('modalità coach: un\'affermazione classificata come domanda diventa correzione e si rifà la risposta', () => {
+  const r = parse('{"tipo":"domanda","regola":"","risposta":"Perché..."}', 'qui dovevi chiedere prima cosa mangia la sera', true, 'coach');
+  assert.equal(r.tipo, 'correzione'); assert.equal(r.rifai, true); assert.match(r.regola, /chiedere prima/);
+  const q = parse('{"tipo":"domanda","regola":"","risposta":"Perché ho visto..."}', 'perché gli hai detto così?', true, 'coach'); assert.equal(q.tipo, 'domanda');
+  assert.match(prompt({ ...base, messaggio: 'x', forza: 'coach' }), /sta correggendo le tue risposte/);
+});

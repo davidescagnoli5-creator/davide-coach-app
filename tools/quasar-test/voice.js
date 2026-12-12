@@ -60,7 +60,9 @@ const FAKE = () => {
     await p.click('#mic'); await p.evaluate(() => __say('questa non va', true)); await p.click('#recCancel'); await p.waitForTimeout(300);
     ok(prova().length === 1 && await p.locator('#ci').isVisible(), w + ' nota annullata non inviata');
     // conversazione
-    await p.click('#talk'); await p.waitForTimeout(200);
+    await p.click('#talk'); await p.waitForTimeout(150);
+    ok(/Eccomi/.test(await p.textContent('#vcT')), w + ' saluto breve all\'apertura');
+    await p.waitForFunction(() => document.getElementById('vcS').textContent === 'Ti ascolto', null, { timeout: 5000 }).catch(() => {});
     ok(await p.locator('#vc').isVisible() && (await p.textContent('#vcS')) === 'Ti ascolto', w + ' conversazione aperta in ascolto');
     await p.evaluate(() => __say('domani ho una cena di lavoro', true)); await p.waitForTimeout(1900);
     ok(prova()[1] && prova()[1].messaggio === 'domani ho una cena di lavoro' && prova()[1].storia.length === 2, w + ' frase inviata dopo la pausa, con la storia');

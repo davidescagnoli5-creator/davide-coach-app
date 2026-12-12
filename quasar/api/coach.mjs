@@ -20,7 +20,7 @@ export function prompt(x) {
     x.indicazioni.length ? 'Regole già date da Davide (dalla più recente):\n' + x.indicazioni.map((t) => '- ' + t.slice(0, 300)).join('\n') : '',
     x.storia.length ? 'Conversazione con il cliente (ultimi turni):\n' + lines(x.storia.slice(-6), 'Quasar: ', 'Cliente: ') : 'Nessun messaggio del cliente finora.',
     x.dialogo.length ? 'Scambio precedente con Davide:\n' + lines(x.dialogo.slice(-6), 'Quasar: ', 'Davide: ') : '',
-    (x.forza === 'coach' ? 'Davide ha confermato che questo messaggio è rivolto a te come coach (non è il cliente).\n' : '') + 'Ultimo messaggio:\n' + x.messaggio,
+    (x.forza === 'coach' ? 'Davide ha confermato che questo messaggio è rivolto a te come coach (non è il cliente). È in modalità coach: sta correggendo le tue risposte al cliente qui sopra per adattare la tua comunicazione. Trattalo come correzione e ricavane la regola; scegli "domanda" solo se è soltanto una domanda sul tuo ragionamento, senza indicazioni.\n' : '') + 'Ultimo messaggio:\n' + x.messaggio,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -32,8 +32,10 @@ export function parse(text, msg, hasClient, forza) {
   if (!j || !tipi.includes(j.tipo)) return forza === 'coach' ? { tipo: 'correzione', regola: msg.slice(0, 400), risposta: 'Ricevuto, da adesso faccio così.', rifai: hasClient } : { tipo: 'ambiguo', regola: '', risposta: 'Era una correzione per me o parla il cliente?', rifai: false };
   if (j.tipo === 'cliente') return { tipo: 'cliente', regola: '', risposta: '', rifai: false };
   const risposta = String(j.risposta || '').trim() || (j.tipo === 'correzione' ? 'Ricevuto, da adesso faccio così.' : j.tipo === 'ambiguo' ? 'Era una correzione per me o parla il cliente?' : 'Non ho una risposta chiara su questo.');
+  // modalità coach: un'affermazione che non è una domanda è sempre una correzione delle risposte date
+  if (forza === 'coach' && j.tipo === 'domanda' && !/\?\s*$/.test(msg.trim())) return { tipo: 'correzione', regola: (String(j.regola || '').trim() || msg).slice(0, 400), risposta: 'Ricevuto, da adesso faccio così.', rifai: hasClient };
   if (j.tipo !== 'correzione') return { tipo: j.tipo, regola: '', risposta, rifai: false };
-  return { tipo: 'correzione', regola: (String(j.regola || '').trim() || msg).slice(0, 400), risposta, rifai: hasClient && j.rifai !== false };
+  return { tipo: 'correzione', regola: (String(j.regola || '').trim() || msg).slice(0, 400), risposta, rifai: hasClient && (forza === 'coach' || j.rifai !== false) };
 }
 
 export default async function handler(req, res) {

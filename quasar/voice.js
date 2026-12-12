@@ -82,7 +82,7 @@
   const vs = (s, label, text) => { $('vc').dataset.s = s; $('vcS').textContent = label; if (text !== undefined) $('vcT').textContent = text; };
   function isEcho(t) { const w = words(t); if (!w.length) return true; const said = new Set(words(V.spoken)); const hit = w.filter(x => said.has(x)).length; return hit / w.length >= 0.6 || (w.length <= 2 && hit === w.length); }
   const incomplete = t => /\b(e|ma|che|perche|pero|quindi|poi|di|a|da|in|con|su|per|il|lo|la|i|gli|le|un|una|mi|ti|se|tipo|cioe|allora|anche)$/i.test(words(t).slice(-1)[0] || '');
-  const PAUSA = 1300, PAUSA_LUNGA = 2300; // pausa naturale; più lunga se la frase sembra a metà
+  const PAUSA = 1100, PAUSA_LUNGA = 2100; // pausa naturale; più lunga se la frase sembra a metà
   const real = t => { const w = words(t); return w.length >= 2 || (w[0] || '').length >= 3; };
   const textOf = (e, noEcho) => { let all = ''; for (let i = 0; i < e.results.length; i++) { const x = e.results[i][0].transcript; if (!noEcho || !isEcho(x)) all += ' ' + x; } return all.trim(); };
 
@@ -101,10 +101,13 @@
     if (got) wait();
     if (!r._on) { try { r.start(); r._on = true; } catch (e) { setTimeout(() => V.on && listen(prefix), 400); } }
   }
+  // segnale breve e discreto: ho capito che hai finito, ci penso (come in una chiamata vera)
+  let AC = null;
+  function tick(f = 660) { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.05, AC.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.14); o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + 0.16); } catch (e) {} }
   async function heard(text) {
     if (!V.on) return; text = String(text || '').trim();
     if (!text || (HUSH.test(text) && words(text).length <= 3)) return listen();
-    const turn = ++V.turn; V.busy = true; vs('p', 'Ci penso…', text);
+    const turn = ++V.turn; V.busy = true; vs('p', 'Ci penso…', text); tick();
     watchWhileThinking(text, turn);
     const res = await QAPP.handle(text, { voce: true });
     if (turn !== V.turn || !V.on) return; // hai ripreso a parlare: questa risposta non serve più
@@ -176,7 +179,8 @@
   function start() {
     if (!SR) return noSR(); if (N.r) noteStop(true);
     if (TTS) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } // sblocca l'audio su iPhone
-    V.on = true; V.turn++; $('vc').hidden = false; syncChi(); listen();
+    V.on = true; V.turn++; $('vc').hidden = false; syncChi();
+    const t0 = V.turn; if (TTS) talk(QAPP.chi() === 'coach' ? 'Modalità coach, ti ascolto.' : 'Eccomi, ti ascolto.', () => V.on && V.turn === t0 && listen()); else listen();
   }
   function end() { V.on = false; V.turn++; stopRec(V.rec); V.rec = null; bargeOff(); vadOff(); stopSpeak(); V.speaking = false; V.busy = false; $('vc').hidden = true; }
   $('talk').onclick = start; $('vcEnd').onclick = end;
