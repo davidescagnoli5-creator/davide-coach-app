@@ -62,7 +62,7 @@ const FAKE = () => {
     // conversazione
     await p.click('#talk'); await p.waitForTimeout(200);
     ok(await p.locator('#vc').isVisible() && (await p.textContent('#vcS')) === 'Ti ascolto', w + ' conversazione aperta in ascolto');
-    await p.evaluate(() => __say('domani ho una cena di lavoro', true)); await p.waitForTimeout(1400);
+    await p.evaluate(() => __say('domani ho una cena di lavoro', true)); await p.waitForTimeout(1900);
     ok(prova()[1] && prova()[1].messaggio === 'domani ho una cena di lavoro' && prova()[1].storia.length === 2, w + ' frase inviata dopo la pausa, con la storia');
     await p.waitForTimeout(500);
     ok((await p.textContent('#vcS')) === 'Quasar parla', w + ' risponde a voce');
@@ -73,7 +73,7 @@ const FAKE = () => {
     // interruzione vera
     await p.evaluate(() => __say('aspetta ma io non dormo male', false)); await p.waitForTimeout(150);
     ok((await p.textContent('#vcS')) === 'Ti ascolto' && !(await p.evaluate(() => speechSynthesis.speaking)), w + ' si zittisce appena parli');
-    await p.evaluate(() => __say('in realtà dormo bene ma tardi', true)); await p.waitForTimeout(1500);
+    await p.evaluate(() => __say('in realtà dormo bene ma tardi', true)); await p.waitForTimeout(2000);
     ok(prova()[2] && /dormo bene/.test(prova()[2].messaggio), w + ' dopo l\'interruzione ascolta la nuova frase');
     // fine giro: torna ad ascoltare
     await p.waitForTimeout(2200);

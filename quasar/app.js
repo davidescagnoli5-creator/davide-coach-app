@@ -85,12 +85,17 @@
   }
   function addMsg(role, html, extraCls = '') { const d = document.createElement('div'); d.className = 'm ' + role + (extraCls ? ' ' + extraCls : ''); d.innerHTML = html; $('msgs').appendChild(d); $('msgs').scrollTop = $('msgs').scrollHeight; return d; }
 
+  // gen: numero del turno. Se riprendi a parlare mentre Quasar pensa, il turno si annulla (cancel) e la risposta in arrivo si scarta.
+  let gen = 0;
+  const cancel = () => { gen++; busy = false; $('send').disabled = false; document.querySelectorAll('#msgs .typing').forEach(x => x.remove()); };
   async function send(text, opt = {}) {
-    if (busy || !text.trim()) return null; busy = true; $('send').disabled = true;
-    if (!opt.rifai && !opt.giaMostrato) addMsg('u', opt.nota ? `<span class="vn">Nota vocale${opt.durata ? ' · ' + esc(opt.durata) : ''}</span>${esc(text)}` : esc(text), opt.voce ? 'vo' : '');
+    if (busy || !text.trim()) return null; busy = true; $('send').disabled = true; const g = ++gen;
+    if (window.QVOICE) QVOICE.stopSpeak();
+    const ub = (!opt.rifai && !opt.giaMostrato) ? addMsg('u', opt.nota ? `<span class="vn">Nota vocale${opt.durata ? ' · ' + esc(opt.durata) : ''}</span>${esc(text)}` : esc(text), opt.voce ? 'vo' : '') : null;
     const typing = addMsg('typing', '<i></i><i></i><i></i>');
     const { scenario, livello } = st();
     const j = await fn({ action: 'prova', scenario, livello, messaggio: text, storia });
+    if (g !== gen) { typing.remove(); if (ub) ub.remove(); return { annullata: true }; }
     typing.remove();
     if (j.error) { addMsg('a', esc(j.error), 'al'); }
     else {
@@ -107,21 +112,35 @@
   }
 
   // ── Davide da coach: correzioni e domande a Quasar nella stessa conversazione ──
+  // esplicito: inizia con "Quasar"/"Correzione" o tasto Coach -> sicuramente per Quasar
   const COACH = /^\s*(quasar|correzione|correggi|correggiti|coach|nota per quasar|attenzione quasar|ehi quasar)\b[\s,.:;!?-]*/i;
+  // implicito: parole tipiche di una correzione -> decide il modello se è correzione, domanda o cliente
+  const CUE = /(^\s*(no|non così|non cosi|sbagliato|hai sbagliato|aspetta)\b)|\b(devi|dovevi|dovresti|non devi|non dovevi|non dire|non chiedere|non fare|non ripetere|correggi|ricordati|d'ora in poi|da ora in poi|da adesso|la prossima volta|troppo (lung|proliss|tecnic|formal|freddo|fredda|vago|vaga)\w*|più (breve|brevi|cort[oaie]|sintetic\w*|diretto|diretta|semplice|caldo|calda)|meno (domande|parole|lungo|lunga)|una domanda alla volta|parli troppo|rispondi (così|cosi|meglio|più)|il tono|tono più|sii più|evita|perché (hai|gli hai|le hai) (detto|chiesto|risposto|parlato|consigliato)|perche (hai|gli hai|le hai))\b/i;
   const TO_COACH = /^\s*(modalit[aà] coach|parlo da coach|faccio il coach|adesso (sono il|da) coach)\W*$/i;
   const TO_CLIENT = /^\s*(modalit[aà] cliente|torno (il )?cliente|faccio il cliente|adesso (sono il|da) cliente|torna(re)? cliente)\W*$/i;
+  const SAY_COACH = /^\s*(correzione|coach|per te|era per te|è per te|e per te|a te|tu|sì,? (correzione|per te))\b/i, SAY_CLIENT = /^\s*(cliente|il cliente|parla il cliente|rispondi(gli|le)?|al cliente)\b/i;
+  let dubbio = null; // messaggio ambiguo in attesa di "correzione" o "cliente"
   function setChi(v, quiet) { chi = v; document.querySelectorAll('[data-chi]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chi === v)));
-    $('ci').placeholder = v === 'coach' ? 'Correggi Quasar o fagli una domanda da coach…' : 'Scrivi come il cliente…'; document.body.dataset.chi = v;
+    $('ci').placeholder = v === 'coach' ? 'Correggi Quasar o fagli una domanda da coach…' : 'Scrivi come il cliente (le correzioni le riconosce da solo)…'; document.body.dataset.chi = v;
     if (!quiet) toast(v === 'coach' ? 'Parli da coach: correzioni e domande a Quasar.' : 'Parli da cliente.'); }
   async function coach(text, opt = {}) {
-    if (busy) return null; busy = true; $('send').disabled = true;
-    addMsg('u', `<span class="vn">Tu da coach${opt.nota ? ' · nota vocale' : ''}</span>${esc(text)}`, 'co');
+    if (busy) return null; busy = true; $('send').disabled = true; const g = ++gen;
+    if (window.QVOICE) QVOICE.stopSpeak();
+    const ub = addMsg('u', `<span class="vn">${opt.forza ? 'Tu da coach' : 'Tu'}${opt.nota ? ' · nota vocale' : ''}</span>${esc(text)}`, opt.forza ? 'co' : '');
     const typing = addMsg('typing', '<i></i><i></i><i></i>');
     const { scenario, livello } = st();
     const sc = scenari.find(x => x.id === scenario);
-    const j = await api('/api/coach', { scenario, scenario_nome: sc ? sc.nome + ' (' + sc.descrizione + ')' : scenario, livello, storia, dialogo, messaggio: text, fonte: opt.voce || opt.nota ? 'voce' : 'chat' });
+    const j = await api('/api/coach', { scenario, scenario_nome: sc ? sc.nome + ' (' + sc.descrizione + ')' : scenario, livello, storia, dialogo, messaggio: text, fonte: opt.voce || opt.nota ? 'voce' : 'chat', forza: opt.forza ? 'coach' : '' });
+    if (g !== gen) { typing.remove(); ub.remove(); return { annullata: true }; }
     typing.remove(); busy = false; $('send').disabled = false;
     if (j.error) { addMsg('a', esc(j.error), 'al'); return { say: j.error }; }
+    if (j.tipo === 'cliente') { // era il cliente: la bolla resta sua e risponde Quasar come coach del cliente
+      ub.classList.remove('co'); const l = ub.querySelector('.vn'); if (l && !opt.nota) l.remove();
+      const r = await send(text, { ...opt, giaMostrato: true }); if (!r || r.annullata) return r;
+      return { say: r.error || r.testo || '' };
+    }
+    ub.classList.add('co'); const lab = ub.querySelector('.vn'); if (lab) lab.textContent = 'Tu da coach' + (opt.nota ? ' · nota vocale' : '');
+    if (j.tipo === 'ambiguo') { dubbio = { text, opt }; addMsg('a', `<span class="vn">Quasar a te</span>${esc(j.risposta)}`, 'co'); return { say: j.risposta }; }
     dialogo.push({ role: 'persona', text }, { role: 'ai', text: j.risposta });
     const d = addMsg('a', `<span class="vn">Quasar a te</span>${esc(j.risposta)}${j.tipo === 'correzione' ? `<span class="meta"><span class="tag">regola salvata e attiva</span>${esc(j.regola)}</span>` : ''}`, 'co');
     if (window.QVOICE) QVOICE.addListen(d, j.risposta);
@@ -131,7 +150,7 @@
       const i = storia.map(t => t.role).lastIndexOf('persona');
       if (i >= 0) { const last = storia[i].text; storia = storia.slice(0, i);
         const olds = [...document.querySelectorAll('#msgs .m.a:not(.co)')]; const old = olds[olds.length - 1]; if (old) old.classList.add('old');
-        then = send(last, { rifai: true, voce: opt.voce }).then(r => r && (r.testo || r.error) ? r.testo || r.error : ''); }
+        then = send(last, { rifai: true, voce: opt.voce }).then(r => r && !r.annullata && (r.testo || r.error) ? r.testo || r.error : ''); }
     }
     if (!opt.voce && then) await then;
     return { say: j.risposta, then };
@@ -139,11 +158,15 @@
   // tutto passa da qui: testo, nota vocale, conversazione a voce
   async function handle(text, opt = {}) {
     text = String(text || '').trim(); if (!text || busy) return null;
-    if (TO_COACH.test(text)) { setChi('coach', true); addMsg('a', 'Ok, adesso parli da coach. Dimmi "torno cliente" per riprendere la simulazione.', 'co'); return { say: 'Ok, ti ascolto da coach.' }; }
-    if (TO_CLIENT.test(text)) { setChi('cliente', true); addMsg('a', 'Ok, riprendiamo: parli di nuovo da cliente.', 'co'); return { say: 'Ok, riprendiamo. Sono di nuovo con il cliente.' }; }
-    if (chi === 'coach' || COACH.test(text)) return coach(text, opt);
-    const j = await send(text, opt); if (!j) return null;
-    return { say: j.error || j.testo || (j.status === 'bloccata' ? 'La risposta non ha passato i controlli, la trovi spiegata nella chat.' : '') };
+    if (dubbio) { const p = dubbio; dubbio = null;
+      if (SAY_COACH.test(text)) return coach(p.text, { ...opt, forza: true });
+      if (SAY_CLIENT.test(text)) { const r = await send(p.text, opt); return r && !r.annullata ? { say: r.error || r.testo || '' } : r; } }
+    if (TO_COACH.test(text)) { setChi('coach', true); addMsg('a', 'Ok, parli da coach. Di\' "torno cliente" per riprendere.', 'co'); return { say: 'Ok, ti ascolto da coach.' }; }
+    if (TO_CLIENT.test(text)) { setChi('cliente', true); addMsg('a', 'Ok, riprendiamo con il cliente.', 'co'); return { say: 'Ok, riprendiamo.' }; }
+    if (chi === 'coach' || COACH.test(text)) return coach(text, { ...opt, forza: true });
+    if (CUE.test(text) && storia.length) return coach(text, opt);
+    const j = await send(text, opt); if (!j || j.annullata) return j;
+    return { say: j.error || j.testo || (j.status === 'bloccata' ? 'Questa risposta non ha passato i controlli, la vedi in chat.' : '') };
   }
 
   // ── foto del pasto: stima approssimativa, poi Quasar la commenta come farebbe con il cliente ──
@@ -176,7 +199,7 @@
   $('camIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; foto(f); };
   document.querySelectorAll('[data-chi]').forEach(b => b.onclick = () => setChi(b.dataset.chi));
   setChi('cliente', true);
-  window.QAPP = { send, handle, foto, setChi, chi: () => chi, busy: () => busy, toast, ready: () => !!sess && !$('chat').hidden };
+  window.QAPP = { send, handle, cancel, foto, setChi, chi: () => chi, busy: () => busy, toast, ready: () => !!sess && !$('chat').hidden };
 
   async function saveFb(fb, valutazione, correzione) {
     const c = fb._ctx;
@@ -205,7 +228,7 @@
   $('newc').onclick = reset;
   $('cf').addEventListener('submit', e => { e.preventDefault(); const t = $('ci').value; $('ci').value = ''; $('ci').style.height = ''; handle(t); });
   $('ci').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('cf').requestSubmit(); } });
-  $('ci').addEventListener('input', () => { $('ci').style.height = ''; $('ci').style.height = Math.min($('ci').scrollHeight, innerHeight * .4) + 'px'; });
+  $('ci').addEventListener('input', () => { if (window.QVOICE) QVOICE.stopSpeak(); $('ci').style.height = ''; $('ci').style.height = Math.min($('ci').scrollHeight, innerHeight * .4) + 'px'; });
   $('msgs').addEventListener('click', e => {
     const b = e.target.closest('[data-f]'); if (!b) return; const fb = b.closest('.fb');
     if (b.dataset.f === 'ok') return saveFb(fb, 'ok');

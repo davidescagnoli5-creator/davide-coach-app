@@ -48,30 +48,30 @@ const FAKE = () => {
     const of = a => calls.filter(c => c.action === a);
     // conversazione a voce: cliente, poi correzione detta a voce, poi risposta rifatta
     await p.click('#talk'); await p.waitForTimeout(200);
-    await p.evaluate(() => __say('la sera ho sempre fame', true)); await p.waitForTimeout(1500);
+    await p.evaluate(() => __say('la sera ho sempre fame', true)); await p.waitForTimeout(2000);
     ok(of('prova').length === 1, w + ' messaggio da cliente a voce');
     await p.waitForTimeout(1700); // finisce di parlare
-    await p.evaluate(() => __say('Quasar, no: prima dovevi chiedergli cosa mangia a cena', true)); await p.waitForTimeout(1500);
+    await p.evaluate(() => __say('Quasar, no: prima dovevi chiedergli cosa mangia a cena', true)); await p.waitForTimeout(2000);
     const c1 = of('prova_coach')[0];
     ok(c1 && c1.fonte === 'voce' && c1.storia.length === 2 && /cosa mangia/.test(c1.messaggio), w + ' correzione a voce inviata come coach, con la conversazione');
-    ok((await p.evaluate(() => __spoken.join(' | '))).includes('Giusto, prima chiedo'), w + ' conferma la correzione a voce');
+    ok((await p.evaluate(() => __spoken.join(' | '))).includes('Giusto, prima chiedo'), w + ' conferma la correzione a voce ' + await p.evaluate(() => __spoken.join(' | ')) + ' / ' + await p.textContent('#vcS'));
     await p.waitForTimeout(2200);
     const p2 = of('prova')[1];
     ok(p2 && p2.messaggio === 'la sera ho sempre fame' && p2.storia.length === 0, w + ' rifà la risposta all\'ultimo messaggio del cliente');
     await p.waitForTimeout(800);
-    ok((await p.evaluate(() => __spoken.join(' | '))).includes('Ecco come risponderei al cliente. Cosa mangi'), w + ' legge la risposta rifatta');
+    ok((await p.evaluate(() => __spoken.join(' | '))).includes('Cosa mangi di solito a cena?'), w + ' legge la risposta rifatta');
     ok(await p.locator('.m.a.old').count() === 1 && await p.locator('.vn.re').count() === 1, w + ' vecchia risposta segnata, nuova evidenziata');
     ok((await p.textContent('#nN')) === '1', w + ' contatore correzioni aggiornato');
     await p.waitForTimeout(1800);
     // passaggio a coach a voce e domanda
-    await p.evaluate(() => __say('modalità coach', true)); await p.waitForTimeout(1400);
+    await p.evaluate(() => __say('modalità coach', true)); await p.waitForTimeout(1900);
     ok(await p.locator('#vc [data-chi="coach"][aria-pressed="true"]').count() === 1, w + ' "modalità coach" a voce cambia modalità');
     await p.waitForTimeout(1700);
-    await p.evaluate(() => __say('perché prima avevi parlato di proteine', true)); await p.waitForTimeout(1500);
+    await p.evaluate(() => __say('perché prima avevi parlato di proteine', true)); await p.waitForTimeout(2000);
     ok(of('prova_coach').length === 2 && of('prova').length === 2, w + ' in modalità coach la domanda va a Quasar, non al cliente');
     await p.screenshot({ path: `${OUT}/c-${w}-voce.png` });
     await p.waitForTimeout(2000);
-    await p.evaluate(() => __say('torno cliente', true)); await p.waitForTimeout(1400);
+    await p.evaluate(() => __say('torno cliente', true)); await p.waitForTimeout(1900);
     ok(await p.locator('#vc [data-chi="cliente"][aria-pressed="true"]').count() === 1, w + ' "torno cliente" riprende la simulazione');
     await p.click('#vcEnd');
     // in chat scritta: tasto Coach

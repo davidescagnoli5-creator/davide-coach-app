@@ -76,63 +76,113 @@
   $('cf').addEventListener('submit', e => { if (N.r) { e.preventDefault(); e.stopImmediatePropagation(); noteStop(); } }, true);
 
   // ── 2) conversazione in tempo reale ──
-  const V = { on: false, rec: null, barge: null, speaking: false, spoken: '', busy: false };
+  // Turni: ascolta finché non fai una pausa naturale, poi risponde breve. Se riprendi a parlare mentre pensa, annulla e aspetta.
+  // Interruzione: mentre parla resta in ascolto (dettatura) e, su PC, misura anche il volume del microfono: appena parli, tace.
+  const V = { on: false, rec: null, barge: null, speaking: false, spoken: '', busy: false, turn: 0, vad: null };
   const vs = (s, label, text) => { $('vc').dataset.s = s; $('vcS').textContent = label; if (text !== undefined) $('vcT').textContent = text; };
   function isEcho(t) { const w = words(t); if (!w.length) return true; const said = new Set(words(V.spoken)); const hit = w.filter(x => said.has(x)).length; return hit / w.length >= 0.6 || (w.length <= 2 && hit === w.length); }
-  const incomplete = t => /\b(e|ma|che|perche|pero|quindi|poi|di|a|da|in|con|su|per|il|lo|la|i|gli|le|un|una|mi|ti|se)$/i.test(words(t).slice(-1)[0] || '');
+  const incomplete = t => /\b(e|ma|che|perche|pero|quindi|poi|di|a|da|in|con|su|per|il|lo|la|i|gli|le|un|una|mi|ti|se|tipo|cioe|allora|anche)$/i.test(words(t).slice(-1)[0] || '');
+  const PAUSA = 1300, PAUSA_LUNGA = 2300; // pausa naturale; più lunga se la frase sembra a metà
+  const real = t => { const w = words(t); return w.length >= 2 || (w[0] || '').length >= 3; };
+  const textOf = (e, noEcho) => { let all = ''; for (let i = 0; i < e.results.length; i++) { const x = e.results[i][0].transcript; if (!noEcho || !isEcho(x)) all += ' ' + x; } return all.trim(); };
 
   function stopRec(r) { if (!r) return; try { r.onend = r.onresult = r.onerror = null; r.abort(); } catch (e) {} }
-  function listen() {
-    if (!V.on) return; stopRec(V.rec); vs('l', 'Ti ascolto', '');
-    const r = V.rec = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true; let got = '', idle = null, sent = false;
+  function newRec() { const r = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true; return r; }
+  // ascolta un turno; prefix = parole già dette, r = riconoscitore già acceso da riusare (così non si perdono le prime parole)
+  function listen(prefix = '', r = null, noEcho = false) {
+    if (!V.on) return; if (V.rec && V.rec !== r) stopRec(V.rec);
+    r = r || newRec(); V.rec = r; let got = prefix, idle = null, sent = false;
+    vs('l', 'Ti ascolto', prefix);
     const finish = () => { if (sent || V.rec !== r) return; sent = true; clearTimeout(idle); stopRec(r); V.rec = null; heard(got); };
-    r.onresult = e => { let all = ''; for (let i = 0; i < e.results.length; i++) all += ' ' + e.results[i][0].transcript; got = all.trim(); $('vcT').textContent = got;
-      clearTimeout(idle); idle = setTimeout(finish, incomplete(got) ? 1900 : 1100); };
+    const wait = () => { clearTimeout(idle); idle = setTimeout(finish, incomplete(got) ? PAUSA_LUNGA : PAUSA); };
+    r.onresult = e => { if (V.rec !== r) return; const t = textOf(e, noEcho); got = (prefix + ' ' + t).trim(); $('vcT').textContent = got; wait(); };
     r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { micErr(e.error); end(); } };
     r.onend = () => { if (V.rec !== r || sent) return; if (got) finish(); else setTimeout(() => { if (V.on && V.rec === r) listen(); }, 250); };
-    try { r.start(); } catch (e) { setTimeout(() => V.on && listen(), 400); }
+    if (got) wait();
+    if (!r._on) { try { r.start(); r._on = true; } catch (e) { setTimeout(() => V.on && listen(prefix), 400); } }
   }
   async function heard(text) {
     if (!V.on) return; text = String(text || '').trim();
     if (!text || (HUSH.test(text) && words(text).length <= 3)) return listen();
-    V.busy = true; vs('p', 'Ci penso…', text);
-    const res = await QAPP.handle(text, { voce: true }); V.busy = false; if (!V.on) return;
-    syncChi();
-    const say = res ? res.say : 'Aspetta, sto ancora rispondendo al messaggio di prima.';
-    const after = async () => { if (!V.on) return;
-      if (res && res.then) { vs('p', 'Rifaccio la risposta…', ''); const s2 = await res.then; if (V.on && s2) return talk('Ecco come risponderei al cliente. ' + s2, () => V.on && listen()); }
+    const turn = ++V.turn; V.busy = true; vs('p', 'Ci penso…', text);
+    watchWhileThinking(text, turn);
+    const res = await QAPP.handle(text, { voce: true });
+    if (turn !== V.turn || !V.on) return; // hai ripreso a parlare: questa risposta non serve più
+    V.busy = false; stopRec(V.rec); V.rec = null; syncChi();
+    if (res && res.annullata) return listen();
+    const say = res ? res.say : '';
+    const after = async () => { if (!V.on || turn !== V.turn) return;
+      if (res && res.then) { vs('p', 'Rifaccio la risposta…', ''); watchWhileThinking('', turn); const s2 = await res.then; if (turn !== V.turn || !V.on) return; stopRec(V.rec); V.rec = null; if (s2) return talk(s2, () => V.on && turn === V.turn && listen()); }
       listen(); };
     if (!say) return after();
     talk(say, after);
   }
+  // mentre pensa resta in ascolto: se riprendi a parlare, annulla la risposta e continua ad ascoltarti
+  function watchWhileThinking(prefix, turn) {
+    if (!V.on) return; stopRec(V.rec); const r = newRec(); V.rec = r;
+    r.onresult = e => { if (V.rec !== r || turn !== V.turn) return; const t = textOf(e, true); if (!real(t)) return;
+      V.turn++; QAPP.cancel(); stopSpeak(); V.speaking = false; V.busy = false; listen(prefix, r, true); r.onresult(e); };
+    r.onerror = () => {}; r.onend = () => { if (V.rec === r && turn === V.turn && V.busy) { try { r.start(); } catch (e) {} } };
+    try { r.start(); r._on = true; } catch (e) {}
+  }
+  // a voce niente monologhi: al massimo circa 40 parole, e se la risposta finiva con una domanda la domanda resta. Il testo intero resta in chat.
+  function brief(t, max = 40) {
+    const fr = String(t || '').replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]*/g) || []; const n = x => words(x).length;
+    if (n(t) <= max + 10) return String(t || '').trim();
+    const out = []; let c = 0; for (const f of fr) { if (out.length && c + n(f) > max) break; out.push(f.trim()); c += n(f); }
+    const q = fr.filter(f => /\?\s*$/.test(f)).pop(); if (q && !out.includes(q.trim()) && c + n(q) <= max + 20) out.push(q.trim());
+    return out.join(' ');
+  }
   function talk(say, done) {
+    say = brief(say);
     V.speaking = true; V.spoken = say; vs('s', 'Quasar parla', say);
     const id = speak(say, () => { if (id !== sayId) return; V.speaking = false; bargeOff(); done && done(); });
     bargeOn();
   }
+  // interrompere: ferma subito la voce, annulla il resto e passa ad ascoltare
+  function interrupt(r) { if (!V.speaking) return; stopSpeak(); V.speaking = false; V.turn++; bargeOff(r); }
   function syncChi() { const c = QAPP.chi(); $('vc').dataset.chi = c; document.querySelectorAll('#vc [data-chi]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chi === c))); }
-  // mentre parla resta in ascolto: se senti parole vere (non l'eco della sua voce) si zittisce e ascolta te
   function bargeOn() {
-    bargeOff(); if (!V.on || !SR) return;
-    const r = V.barge = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true;
-    r.onresult = e => { if (V.barge !== r || !V.speaking) return; let all = ''; for (let i = 0; i < e.results.length; i++) { const x = e.results[i][0].transcript; if (!isEcho(x)) all += ' ' + x; } all = all.trim();
-      const w = words(all); if (!w.length || !(w.length >= 2 || w[0].length >= 3)) return;
-      stopSpeak(); V.speaking = false; bargeOff();
-      if (HUSH.test(all) && w.length <= 3) return listen();
-      listen(); $('vcT').textContent = all; };
-    r.onerror = () => {}; r.onend = () => { if (V.barge === r && V.speaking) { try { r.start(); } catch (e) {} } };
-    try { r.start(); } catch (e) { V.barge = null; }
+    bargeOff(); if (!V.on) return;
+    if (SR) { const r = V.barge = newRec();
+      r.onresult = e => { if (V.barge !== r || !V.speaking) return; const all = textOf(e, true); if (!real(all)) return;
+        interrupt(r); if (HUSH.test(all) && words(all).length <= 3) { stopRec(r); return listen(); }
+        listen('', r, true); r.onresult(e); };
+      r.onerror = () => {}; r.onend = () => { if (V.barge === r && V.speaking) { try { r.start(); } catch (e) {} } };
+      try { r.start(); r._on = true; } catch (e) { V.barge = null; } }
+    vadOn();
   }
-  function bargeOff() { const r = V.barge; V.barge = null; stopRec(r); }
+  function bargeOff(keep) { const r = V.barge; V.barge = null; if (r && r !== keep) stopRec(r); V.vadArm = false; }
+  // misura del volume (solo PC): parte in pochi decimi di secondo, prima che la dettatura riconosca le parole.
+  // Sui telefoni il microfono non si può condividere in modo affidabile con la dettatura, quindi lì resta solo la dettatura.
+  const VAD_OK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext)) && !matchMedia('(pointer:coarse)').matches;
+  async function vadOn() {
+    if (!VAD_OK || !V.on) return;
+    try {
+      if (!V.vad) { const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        const ac = new (window.AudioContext || window.webkitAudioContext)(); const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an);
+        V.vad = { stream, ac, an, buf: new Float32Array(an.fftSize) }; }
+      const v = V.vad; if (v.ac.state === 'suspended') await v.ac.resume().catch(() => {});
+      const id = sayId; let t0 = performance.now(), floor = 0, hot = 0, last = t0; V.vadArm = true;
+      const loop = () => { if (!V.vadArm || id !== sayId || !V.speaking) return; const now = performance.now(), dt = now - last; last = now;
+        v.an.getFloatTimeDomainData(v.buf); let sum = 0; for (const x of v.buf) sum += x * x; const rms = Math.sqrt(sum / v.buf.length);
+        if (now - t0 < 350) floor = Math.max(floor, rms); // primi decimi: livello dell'eco della voce di Quasar
+        else { hot = rms > Math.max(floor * 1.8, 0.02) ? hot + dt : Math.max(0, hot - dt / 2); if (hot >= 160) { const r = V.barge; interrupt(r); if (r) listen('', r, true); else listen(); return; } }
+        requestAnimationFrame(loop); };
+      requestAnimationFrame(loop);
+    } catch (e) { /* microfono non condivisibile: resta l'interruzione con la dettatura */ }
+  }
+  function vadOff() { const v = V.vad; V.vad = null; V.vadArm = false; if (!v) return; try { v.stream.getTracks().forEach(t => t.stop()); v.ac.close(); } catch (e) {} }
   function start() {
     if (!SR) return noSR(); if (N.r) noteStop(true);
     if (TTS) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } // sblocca l'audio su iPhone
-    V.on = true; $('vc').hidden = false; syncChi(); listen();
+    V.on = true; V.turn++; $('vc').hidden = false; syncChi(); listen();
   }
-  function end() { V.on = false; stopRec(V.rec); V.rec = null; bargeOff(); stopSpeak(); V.speaking = false; $('vc').hidden = true; }
+  function end() { V.on = false; V.turn++; stopRec(V.rec); V.rec = null; bargeOff(); vadOff(); stopSpeak(); V.speaking = false; V.busy = false; $('vc').hidden = true; }
   $('talk').onclick = start; $('vcEnd').onclick = end;
   document.querySelectorAll('#vc [data-chi]').forEach(b => b.addEventListener('click', () => setTimeout(syncChi)));
-  $('orb').onclick = () => { if (!V.on) return; if (V.speaking) { stopSpeak(); V.speaking = false; bargeOff(); listen(); } else if (V.rec) { V.rec.stop(); } };
+  // tocco sulla sfera: se parla tace e ascolta; se ascolta chiude il turno e risponde
+  $('orb').onclick = () => { if (!V.on) return; if (V.speaking) { interrupt(); listen(); } else if (V.rec && !V.busy) { V.rec.stop(); } };
   addEventListener('keydown', e => { if (e.key === 'Escape' && V.on) end(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && V.on) end(); });
 
