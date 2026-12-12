@@ -285,6 +285,8 @@
       }
       // ritmo circadiano: solo tipo, ritmo e indicazioni (niente valori dei dispositivi), solo con consenso AI del cliente
       if (okPc && !pc.self && window.CIRC && CIRC.aiSummary) { try { const x = await CIRC.aiSummary(pc.id); if (x && fits(x)) data.ritmo_circadiano = x; } catch (e) {} }
+      // calendario del cliente: solo se lo ha condiviso scegliendo anche "AI" e ha il consenso AI
+      if (okPc && !pc.self && window.CALCLI && CALCLI.aiSummary) { try { const x = await CALCLI.aiSummary(pc.id); if (x && fits(x)) data.calendario_cliente = x; } catch (e) {} }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();

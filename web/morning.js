@@ -56,6 +56,7 @@
     const ws = Object.values(W).filter(d => num(d.weight, d.weight_kg) != null).map(d => ({ day: d.day, w: num(d.weight, d.weight_kg) })).sort((a, b) => a.day < b.day ? -1 : 1);
     if (ws.length) { const l = ws[ws.length - 1], o = ws.find(d => d.day >= iso(Date.now() - 14 * 864e5)); F.push({ k: 'peso', t: `Peso ultimo ${l.w} kg (${l.day})${o && o !== l ? `, 2 settimane fa ${o.w} kg` : ''}.` }); }
     const M = window.MAPAPI && window.MAPAPI.get(); if (M && M.phases) { const wk = Math.floor((Date.now() - new Date(M.start + 'T12:00')) / (7 * 864e5)); const ph = M.phases.find(p => wk >= p.w0 && wk < p.w1); if (ph) F.push({ k: 'mappa', t: `Mappa: settimana ${wk + 1} di ${M.weeks}, fase ${ph.n} "${ph.name}".` }); }
+    try { const cf = window.CALCLI && CALCLI.todayFact && CALCLI.todayFact(); if (cf) F.push({ k: 'calendario', t: cf }); } catch (e) {}
     return F;
   }
   function context() { return facts().map(f => f.t).join('\n'); }
