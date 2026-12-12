@@ -5,7 +5,7 @@
 const BUILD = '20261212r58';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
-const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
+const SKIP = /^\/(api\/|cb\/|v\/|app-version\.json)/;
 const NET_FIRST = /\.(js|css|html|json|webmanifest)$/;
 
 function keyFor(u) { const v = u.searchParams.get('v'); return new Request(u.origin + u.pathname + (v ? '?v=' + v : '')); } // ?v=<build> distingue le copie: mai script della build precedente
