@@ -60,6 +60,7 @@ st.textContent = `
 .tr-bx .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
 .tr-bx .tr-vid iframe,.tr-bx .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
 .tr-bx .tr-fs{display:none}
+.tr-vid.tr-vv{aspect-ratio:var(--ar,16/9)!important;width:min(100%,640px,calc(70vh * var(--arn,1.7778)))!important;max-width:min(100%,640px,calc(70vh * var(--arn,1.7778)))!important;margin-left:auto!important;margin-right:auto!important}.tr-vid.tr-vv video{object-fit:contain;background:#000}.tr-vid.tr-vv.fsx{width:100vw!important;max-width:none!important;aspect-ratio:auto!important}
 @media(max-width:820px){.xlLib{grid-template-columns:1fr}.xl-side{position:static;max-height:none;display:none}.xlLib.tree .xl-side{display:block}.xl-mob{display:inline-flex}}
 `;
 document.head.appendChild(st);
@@ -215,7 +216,7 @@ function playV(el) {
 }
 function live(root) {
   const scope = root && root.querySelectorAll ? root : document;
-  if (!('IntersectionObserver' in window)) { scope.querySelectorAll('.xvV').forEach(v => { v.dataset.xvOn = '1'; playV(v); }); return; }
+  if (!('IntersectionObserver' in window)) { scope.querySelectorAll('.xvV,video.xdv').forEach(v => { v.dataset.xvOn = '1'; if (!v.src && v.dataset.dsrc) v.src = v.dataset.dsrc; vfit(v); playV(v); }); return; }
   if (!xvIO) xvIO = new IntersectionObserver(es => es.forEach(en => {
     const el = en.target;
     if (el.classList.contains('xvV')) { if (en.isIntersecting) { el.dataset.xvOn = '1'; playV(el); } else { delete el.dataset.xvOn; el.pause(); } return; }
@@ -224,17 +225,22 @@ function live(root) {
       else if (!en.isIntersecting && el.querySelector('iframe')) el.querySelector('iframe').remove();
       return;
     }
+    if (el.classList.contains('xdv')) { // lettore grande: parte da solo (muto) quando l'esercizio è sullo schermo, si ferma quando esce
+      if (en.isIntersecting && en.intersectionRatio >= 0.5) { el.dataset.xvOn = '1'; if (!el.src && el.dataset.dsrc) el.src = el.dataset.dsrc; playV(el); }
+      else if (!en.isIntersecting || en.intersectionRatio < 0.2) { delete el.dataset.xvOn; if (!el.paused) el.pause(); }
+      return;
+    }
     if (el.classList.contains('xvD')) { // video su Drive: anteprima in movimento dal file condiviso; se Drive non lo serve, resta la copertina
       if (en.isIntersecting && !el.querySelector('video') && drOn() < 2) {
         const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-hidden', 'true');
-        v.src = `https://drive.google.com/uc?export=download&id=${el.dataset.dr}`;
+        v.src = `/v/${el.dataset.dr}`;
         v.addEventListener('canplay', () => v.play().catch(() => {}), { once: true });
         v.addEventListener('error', () => v.remove(), { once: true });
         el.appendChild(v);
       } else if (!en.isIntersecting && el.querySelector('video')) el.querySelector('video').remove();
     }
-  }), { rootMargin: '120px', threshold: 0.15 });
-  scope.querySelectorAll('.xvV,.xvY,.xvD').forEach(el => xvIO.observe(el));
+  }), { rootMargin: '120px', threshold: [0, 0.15, 0.2, 0.5, 0.8] });
+  scope.querySelectorAll('.xvV,.xvY,.xvD,video.xdv').forEach(el => { if (el.dataset.xio) return; el.dataset.xio = '1'; xvIO.observe(el); vfit(el); });
 }
 let xvMoT = null;
 const xvMo = new MutationObserver(() => { clearTimeout(xvMoT); xvMoT = setTimeout(() => live(document), 300); });
@@ -434,16 +440,29 @@ document.addEventListener('click', e => {
   const f = document.createElement('iframe'); f.src = b.dataset.play; f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.title = b.getAttribute('aria-label') || 'Video';
   b.replaceWith(f);
 });
+/* Video Drive: lettore del telefono/computer (controlli in basso, sempre visibile) con il file servito dal nostro dominio (/v/ID, api/pushdiag.mjs):
+   Drive blocca il <video> diretto da un altro sito (Cross-Origin-Resource-Policy). Se il file non arriva si torna al lettore Drive. */
+const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="none" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
+/* adatta il riquadro alla forma del video (verticale o orizzontale) così si vede intero senza ingrandire */
+function vfit(v) {
+  if (!v || v.tagName !== 'VIDEO' || !v.classList.contains('xdv') || v.dataset.fit) return; v.dataset.fit = '1';
+  const box = v.closest('.tr-vid'); if (!box) return;
+  const set = (w, h) => { if (!(w > 0 && h > 0)) return; box.style.setProperty('--ar', `${w} / ${h}`); box.style.setProperty('--arn', String(w / h)); box.classList.toggle('tr-vert', h > w); };
+  const p = v.getAttribute('poster'); if (p) { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => { if (!v.videoWidth) set(im.naturalWidth, im.naturalHeight); }; im.src = p; }
+  v.addEventListener('loadedmetadata', () => set(v.videoWidth, v.videoHeight));
+  v.addEventListener('error', () => { const fb = v.dataset.dfb; if (!fb || !v.dataset.dsrc) return; const f = document.createElement('iframe'); f.src = fb; f.allow = 'autoplay; encrypted-media; fullscreen'; f.allowFullscreen = true; f.title = v.getAttribute('aria-label') || 'Video'; v.replaceWith(f); });
+  v.addEventListener('volumechange', () => { if (!v.muted) v.dataset.unm = '1'; });
+}
 function one(u, name) {
   const y = ytId(u); if (y) return poster(`https://www.youtube-nocookie.com/embed/${y}?autoplay=1&playsinline=1`, `https://i.ytimg.com/vi/${y}/hqdefault.jpg`, name);
-  const d = drId(u); if (d) return poster(`https://drive.google.com/file/d/${d}/preview`, `https://drive.google.com/thumbnail?id=${d}&sz=w1000`, name);
+  const d = drId(u); if (d) return dvid(d, name);
   return u ? `<p><a href="${esc(u)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>` : '';
 }
 function media(e) {
   if (!e) return '';
   let h = '';
   if (e.video_url && (ytId(e.video_url) || drId(e.video_url))) h += one(e.video_url, e.name);
-  else if (e.video_path) h += `<div class="tr-vid">${fs}<video controls playsinline preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`;
+  else if (e.video_path) h += `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`;
   else if (e.video_url) h += one(e.video_url, e.name);
   (e.videos || []).forEach(u => h += one(u, e.name));
   (e.links || []).forEach(l => h += linkCard(l));
