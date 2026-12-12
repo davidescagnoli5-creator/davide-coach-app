@@ -123,8 +123,14 @@ st.textContent = `
 .pl-sum{font-size:13px;padding:8px 10px;border-radius:10px;background:var(--ice);margin:6px 0 12px}
 .pl-sum.bad{background:#fdecea;color:var(--tx-err,#8a1c1c)}
 @media(max-width:640px){.pl-g{grid-template-columns:1fr 1fr}.pl-m{grid-template-columns:1fr 1fr 1fr}.pl-m .pl-x{grid-column:3}}
+.ch-list .r1,.ch-list .r2{display:flex;align-items:center;gap:8px;min-width:0}.ch-list .r1 .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-list .r2 .lm{flex:1;min-width:0}.ch-list .tt{font-size:12px;opacity:.6;flex:none;font-variant-numeric:tabular-nums}
+.ch-list button.un .tt{color:var(--blu);opacity:1;font-weight:700}.ch-list button.un .lm{opacity:.9;font-weight:600}
+.ch-list .ch-av{width:46px;height:46px}.ch-list button{min-height:68px}
+.ch-list .ch-badge{margin-left:0;flex:none}
+.ch-none{padding:24px 16px;text-align:center;opacity:.65;font-size:14px}
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
-@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}.ch-wrap.solo .ch-back{display:none}}
+@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}}
 `;
 document.head.appendChild(st);
 
@@ -166,7 +172,7 @@ async function boot() {
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
-  if (prof.role === 'client' && peers[0]) { cur = peers[0].id; await loadMsgs(); } // niente benvenuto automatico AI (rimosso su richiesta di Davide, 2026-12-11): i messaggi esistenti restano
+  // Messaggi parte sempre dalla lista contatti (come WhatsApp): la chat si apre al tocco // niente benvenuto automatico AI (rimosso su richiesta di Davide, 2026-12-11): i messaggi esistenti restano
   render();
 }
 
@@ -271,6 +277,7 @@ async function loadPeers() {
   } else if (prof.pro_id) {
     const { data } = await sb.from('profiles').select('*').eq('id', prof.pro_id).maybeSingle();
     peers = data ? [data] : [];
+    if (peers[0]) { const { data: m } = await sb.from('messages').select('pro_id,sender,body,kind,file_name,created_at,read_at').eq('client_id', me.id).eq('pro_id', prof.pro_id).order('created_at', { ascending: false }).limit(300); const mm = m || []; peers[0].last = mm[0]; peers[0].unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; }
   } else peers = [];
 }
 
@@ -351,6 +358,8 @@ function subscribe() {
 
 const visible = () => location.hash === '#messaggi' && !document.hidden;
 document.addEventListener('visibilitychange', () => { if (visible() && cur) markRead(); });
+let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
+addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); } } });
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') keepU.clear(); if (visible() && cur) { markRead(); render(true); } });
 
 // "Segna come non letto": dall'ultimo messaggio ricevuto, o da quello scelto in poi
@@ -361,7 +370,7 @@ async function markUnread(fromId) {
   const L = IN.filter(m => m.created_at >= from.created_at), ids = L.map(m => m.id), old = L.map(m => m.read_at);
   const who = cur; keepU.add(who); L.forEach(m => { m.read_at = null; });
   const pe = peers.find(x => x.id === who); if (pe) pe.unread = IN.filter(m => !m.read_at).length;
-  if (prof.role === 'pro') { cur = null; mobileList = true; }
+  cur = null; mobileList = true;
   render(); toastOk(ids.length === 1 ? 'Segnato come non letto' : ids.length + ' messaggi segnati come non letti');
   const { error } = await sb.from('messages').update({ read_at: null }).in('id', ids);
   if (error) { L.forEach((m, i) => { m.read_at = old[i]; }); if (pe) pe.unread = IN.filter(m => !m.read_at).length; keepU.delete(who); render(true); alertBox(error.message); }
@@ -389,10 +398,11 @@ function render(soft) {
   if (!prof) return;
   badge();
   const peer = peers.find(p => p.id === cur);
-  if (soft && $('chMs') && (prof.role === 'pro' ? $('chL') : true)) {
+  if (soft && !$('chMs') && $('chL') && !cur) { refreshList(); return; }
+  if (soft && $('chMs') && $('chL')) {
     const ms = $('chMs'), atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 80;
     const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep; hydrateFiles(); resolveAvatars(ms);
-    if ($('chL')) $('chL').innerHTML = listHtml();
+    refreshList();
     return;
   }
   const link = prof.code ? `${location.origin}/?coach=${prof.code}` : '';
@@ -402,13 +412,13 @@ function render(soft) {
       <form class="ch-f" id="chJ"><label>Codice<input id="chJC" value="${esc(coachCode())}" required style="text-transform:uppercase"></label><div class="ch-err" id="chJE"></div><button class="btn">Collega</button></form></div>`;
   } else {
     const solo = prof.role === 'client';
-    body = `<div class="ch-wrap ${cur ? 'th' : ''} ${solo ? 'solo' : ''}" id="chW" style="${solo ? 'grid-template-columns:1fr' : ''}">
-      ${solo ? '' : `<div class="ch-list" id="chL">${listHtml()}</div>`}
+    body = `<div class="ch-wrap ${cur ? 'th' : ''}" id="chW">
+      <div class="ch-list" id="chL">${listHtml()}</div>
       <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button>' : '<button type="button" class="chip" id="chUn" style="margin-left:auto" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
         ${solo ? '<div class="ch-legend">I messaggi con l\'etichetta <b>Coach AI</b> sono dell\'assistente automatico del tuo coach; quelli con il suo nome e la sua foto sono scritti personalmente da lui.</div>' : ''}<div class="ch-ms" id="chMs">${msgsHtml()}</div>
         <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
-        : `<div class="ch-empty">${peers.length ? 'Scegli un cliente a sinistra.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
+        : `<div class="ch-empty">${peers.length ? 'Scegli una chat dalla lista.' : solo ? 'Nessun contatto ancora.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
   root.innerHTML = `<div class="ch-top"><div><b>${esc(prof.name || me.email)}</b> <span class="note">· ${prof.role === 'pro' ? 'professionista' : 'cliente'}</span></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${prof.role === 'pro' ? `<div class="ch-inv">Codice invito <code>${esc(prof.code)}</code><button class="chip" id="chCp">Copia link</button></div>` : ''}<button class="chip" id="chOut">Esci</button></div></div>${body}`;
@@ -711,7 +721,7 @@ function plSplit(P) { // macro dei pasti in proporzione alle kcal del pasto sul 
 }
 window.mealEditor = (id, name) => planEditor(id, name);
 // apre la conversazione con un cliente da altre sezioni del coach
-window.chatOpen = async id => { if (location.hash !== '#messaggi') location.hash = '#messaggi'; if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
+window.chatOpen = async id => { if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
   if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)
@@ -785,9 +795,16 @@ async function planEditor(cid, cname) {
 }
 function toastOk(m) { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
 
-function listHtml() {
-  return peers.map(p => `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}"><span class="ch-av">${esc(ini(p.name))}</span><span style="min-width:0"><span class="nm">${esc(p.name || 'Senza nome')}</span><br><span class="lm">${p.last ? esc((p.last.sender === me.id ? 'Tu: ' : '') + (p.last.kind === 'audio' ? '🎤 Messaggio vocale' : p.last.kind === 'file' ? '📎 ' + (p.last.file_name || 'Allegato') : p.last.body)) : 'Nuovo cliente'}</span></span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</button>`).join('') || '<div class="ch-empty">Nessun cliente ancora.</div>';
+const lastTxt = l => l ? (l.sender === me.id ? 'Tu: ' : '') + (l.kind === 'audio' ? '🎤 Messaggio vocale' : l.kind === 'file' ? '📎 ' + (l.file_name || 'Allegato') : (l.body || '')) : '';
+const whenTxt = d => { if (!d) return ''; const t = new Date(d), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(t)) / 864e5); if (diff <= 0) return tm(d); if (diff === 1) return 'ieri'; if (diff < 7) return t.toLocaleDateString('it-IT', { weekday: 'long' }); return t.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
+function listRows() {
+  const pro = prof.role === 'pro', L = peers;
+  if (!L.length) return `<div class="ch-none">${pro ? 'Nessun cliente ancora.' : 'Nessun contatto ancora.'}</div>`;
+  return L.map(p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente' : 'Il tuo coach · scrivi il primo messaggio');
+    return `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span style="min-width:0;flex:1"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${esc(sub)}</span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</span></span></button>`; }).join('');
 }
+function refreshList() { const L = $('chLi'); if (L) L.innerHTML = listRows(); else if ($('chL')) $('chL').innerHTML = listHtml(); const X = $('chL'); if (X) resolveAvatars(X); }
+function listHtml() { return `<div id="chLi">${listRows()}</div>`; } // la casella Cerca la aggiunge findall.js
 
 window.chConfirm = chConfirm;
 function chConfirm(msg) { // conferma in-app: il confirm() nativo in alcune sessioni viene annullato in automatico
