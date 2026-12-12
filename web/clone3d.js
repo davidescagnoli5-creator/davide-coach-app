@@ -30,6 +30,23 @@
     t = t % duration; if (t < 0) t += duration;
     return t;
   }
+  /* Prompt pronto da incollare nell'app Gemini o in Google Vids: misure solo se presenti, mai inventate. */
+  function geminiPrompt(anthro, outfit) {
+    var a = anthro || {}, m = [];
+    if (a.altezza) m.push('altezza ' + a.altezza + ' cm');
+    if (a.peso) m.push('peso ' + a.peso + ' kg');
+    if (a.grasso) m.push('massa grassa ' + a.grasso + '%');
+    if (a.massa_magra) m.push('massa magra ' + a.massa_magra + ' kg');
+    if (a.vita) m.push('circonferenza vita ' + a.vita + ' cm');
+    var o = String(outfit || '').trim();
+    return [
+      'Crea un video fotorealistico verticale (9:16) di 8 secondi della stessa persona della foto che ti allego, a figura intera dalla testa ai piedi, in uno studio con sfondo grigio chiaro uniforme e luce morbida.',
+      'La persona ruota lentamente su se stessa di 360 gradi a velocità costante (fronte, fianco, schiena, fianco, fronte), braccia rilassate lungo i fianchi, piedi uniti. Telecamera ferma, niente zoom, corpo sempre tutto inquadrato.',
+      m.length ? 'Le proporzioni del corpo devono rispettare queste misure reali, senza snellire né ingrossare: ' + m.join(', ') + '.' : 'Mantieni le proporzioni del corpo esattamente come nella foto.',
+      o ? 'Abbigliamento e aspetto: ' + o + '.' : 'Abbigliamento: canotta blu aderente e pantaloncini neri, a piedi nudi.',
+      'Stesso volto e stessa identità della foto per tutto il video. Niente testo, niente filigrane, nessun\'altra persona.'
+    ].join(' ');
+  }
   function gateMsg(code) {
     if (code === 'not_included') return 'Il Clone 3D video è incluso nei piani con AI. Attiva l’add-on AI o passa a un piano che lo include: lo trovi in Abbonamento.';
     if (code === 'no_key') return 'Per generare il Clone 3D collega la tua AI: in «La tua AI» accedi con il tuo account OpenRouter (un tocco, nessuna chiave da incollare). Il video si paga con i crediti del tuo account, circa 0,20 $ a clone.';
@@ -110,13 +127,28 @@
       (S.videoUrl ? '<button type="button" class="chip" id="c3regen">Cambia abbigliamento e rigenera</button>' : '') +
       '</div>' +
       '<div class="st" id="c3st" style="margin-top:8px"></div>' +
-      viewerHtml();
+      viewerHtml() +
+      '<details id="c3free" style="margin-top:12px;border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px"' + (S.freeOpen ? ' open' : '') + '>' +
+      '<summary style="cursor:pointer;font-weight:600">Gratis con il tuo Gemini: crealo lì e caricalo qui</summary>' +
+      '<ol class="note" style="margin:8px 0 8px 18px;padding:0">' +
+      '<li>Tocca «Copia il prompt»: contiene già le tue misure e l\'abbigliamento scritto sopra.</li>' +
+      '<li>Apri l\'app Gemini (con il tuo piano Google AI) oppure Google Vids, che genera video gratis con qualsiasi account Google. Allega la tua foto e incolla il prompt.</li>' +
+      '<li>Scarica il video e caricalo qui con «Carica il video»: lo ruoti trascinando come gli altri cloni.</li></ol>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="btn" id="c3copy">Copia il prompt</button>' +
+      '<a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
+      '<a class="btn ghost" href="https://vids.google.com/" target="_blank" rel="noopener">Apri Google Vids</a>' +
+      '<label class="btn ghost" style="cursor:pointer;margin:0">Carica il video<input type="file" id="c3vfile" accept="video/mp4,video/webm,video/quicktime" hidden></label>' +
+      '</div><p class="note" id="c3fst" style="margin:6px 0 0"></p></details>';
     var th = h.querySelector('#c3thumb'); if (th && S.photoB64) th.src = 'data:' + S.mime + ';base64,' + S.photoB64;
     var ph = h.querySelector('#c3ph');
     if (ph) ph.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) pickPhoto(f); };
     var pr = h.querySelector('#c3prompt'); if (pr) pr.oninput = function () { S.prompt = pr.value; };
     var go = h.querySelector('#c3go'); if (go) go.onclick = function () { start(); };
     var rg = h.querySelector('#c3regen'); if (rg) rg.onclick = function () { start(); };
+    var fr = h.querySelector('#c3free'); if (fr) fr.ontoggle = function () { S.freeOpen = fr.open; };
+    var cp = h.querySelector('#c3copy'); if (cp) cp.onclick = function () { copyPrompt(); };
+    var vf = h.querySelector('#c3vfile'); if (vf) vf.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) uploadVideo(f); };
     wireViewer();
   }
 
@@ -182,6 +214,32 @@
     S.polling = setInterval(tick, 8000);
   }
 
+  function fst(t, bad) { var x = document.getElementById('c3fst'); if (x) { x.textContent = t; x.style.color = bad ? 'var(--bad,#c0392b)' : ''; } }
+  async function copyPrompt() {
+    var pr = document.getElementById('c3prompt'); if (pr) S.prompt = pr.value;
+    var txt = geminiPrompt(S.anthro ? S.anthro.anthro : {}, S.prompt);
+    try { await navigator.clipboard.writeText(txt); fst('Prompt copiato: incollalo in Gemini insieme alla tua foto.'); }
+    catch (e) { window.prompt('Copia il prompt:', txt); }
+  }
+  async function uploadVideo(f) {
+    var d = dc();
+    if (!d.me || !d.sb) { fst('Accedi per caricare il video.', true); return; }
+    if (!/^video\/(mp4|webm|quicktime)$/.test(f.type || '')) { fst('Carica un video MP4, WebM o MOV.', true); return; }
+    if (f.size > 200 * 1024 * 1024) { fst('Video troppo grande: massimo 200 MB.', true); return; }
+    fst('Preparo il caricamento…');
+    try {
+      var pr = document.getElementById('c3prompt'); if (pr) S.prompt = pr.value;
+      var r = await callAi({ action: 'clone3d_upload_url', mime: f.type, size: f.size, prompt: S.prompt, anthro: S.anthro ? S.anthro.anthro : {} });
+      if (!r.j || !r.j.ok) { fst((r.j && r.j.error) || 'Caricamento non preparato: riprova.', true); return; }
+      fst('Carico il video…');
+      var up = await d.sb.storage.from('clone3d').uploadToSignedUrl(r.j.path, r.j.token, f, { contentType: f.type });
+      if (up && up.error) { fst('Caricamento non riuscito: ' + (up.error.message || 'riprova') + '.', true); return; }
+      var done = await callAi({ action: 'clone3d_upload_done', job_id: r.j.job_id });
+      if (done.j && done.j.ok && done.j.video_url) { S.videoUrl = done.j.video_url; S.jobId = done.j.job_id; try { localStorage.setItem('clone3dJob', S.jobId); } catch (e) {} stopPoll(); draw(); st('Clone 3D caricato: trascina sul video per ruotarlo.', 'ok'); return; }
+      fst((done.j && done.j.error) || 'Video caricato ma non registrato: riprova.', true);
+    } catch (e) { fst('Connessione assente o instabile: riprova.', true); }
+  }
+
   /* Pulsante che apre «La tua AI» (Aspetto) quando serve collegare o ricollegare l'account. */
   function aiBtn() {
     var x = document.getElementById('c3st'); if (!x) return;
@@ -237,5 +295,5 @@
   addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === '') setTimeout(init, 200); });
   document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); });
 
-  window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg } };
+  window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg, geminiPrompt: geminiPrompt } };
 })();

@@ -47,9 +47,9 @@ function serve(port) {
     const f = path.join(ROOT, p); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     const ext = path.extname(f); res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }[ext] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(port, () => r(s)); });
 }
-async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, sab = 0 } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block', colorScheme: process.env.DARK ? 'dark' : 'light' });
-  const uid = role === 'pro' ? PRO : CL(0), F = fx(role);
+async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, sab = 0, extra = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +(process.env.DSF || 1), isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block', colorScheme: process.env.DARK ? 'dark' : 'light' });
+  const uid = role === 'pro' ? PRO : CL(0), F = Object.assign(fx(role), extra ? extra(role, { PRO, CL }) : {});
   const user = { id: uid, aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, created_at: now };
   const sess = { access_token: 'x.eyJzdWIiOiIxIn0.x', token_type: 'bearer', expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, refresh_token: 'r', user };
   await ctx.addInitScript(([s, sab]) => { localStorage.setItem('sb-cprxonxsgbtfdvszyais-auth-token', JSON.stringify(s)); localStorage.setItem('dc-onb', '1');
