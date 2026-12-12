@@ -32,7 +32,7 @@
   }
   function gateMsg(code) {
     if (code === 'not_included') return 'Il Clone 3D video è incluso nei piani con AI. Attiva l’add-on AI o passa a un piano che lo include: lo trovi in Abbonamento.';
-    if (code === 'no_key') return 'Per generare il Clone 3D serve una chiave Gemini (gratuita): 1) apri Google AI Studio e accedi con il tuo account Google; 2) crea una chiave API (pulsante «Crea chiave API»); 3) torna qui, apri «La tua AI» (Account → La tua AI), scegli Gemini e incolla la chiave, poi tocca «Prova connessione». La chiave resta cifrata e non va mai incollata in chat.';
+    if (code === 'no_key') return 'Per generare il Clone 3D collega la tua AI: in «La tua AI» accedi con il tuo account OpenRouter (un tocco, nessuna chiave da incollare). Il video si paga con i crediti del tuo account, circa 0,20 $ a clone.';
     return '';
   }
 
@@ -175,11 +175,19 @@
           stopPoll(); S.videoUrl = r.j.video_url; draw(); st('Clone 3D pronto: trascina sul video per ruotarlo.', 'ok'); return;
         }
         if (r.j && r.j.status === 'failed') { stopPoll(); st(r.j.error || 'Generazione non riuscita: riprova.', 'err'); return; }
-        st('Gemini sta creando il tuo clone 3D… di solito 1–3 minuti. Puoi lasciare la pagina: la generazione continua.');
+        st('Sto creando il tuo clone 3D con Gemini Omni… di solito 1–3 minuti. Puoi lasciare la pagina: la generazione continua.');
       } catch (e) { st('Controllo in corso…'); }
     };
     tick();
     S.polling = setInterval(tick, 8000);
+  }
+
+  /* Pulsante che apre «La tua AI» (Aspetto) quando serve collegare o ricollegare l'account. */
+  function aiBtn() {
+    var x = document.getElementById('c3st'); if (!x) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.cssText = 'display:block;margin-top:8px'; b.textContent = 'Apri «La tua AI»';
+    b.onclick = function () { var t = document.querySelector('[data-xth]'); if (t) t.click(); else st('Apri Aspetto dal menu account: sezione La tua AI.'); };
+    x.appendChild(b);
   }
 
   async function start() {
@@ -195,8 +203,10 @@
         S.jobId = r.j.job_id; try { localStorage.setItem('clone3dJob', S.jobId); } catch (e) {}
         st('Generazione avviata con Gemini…'); poll(S.jobId); return;
       }
-      var gm = gateMsg(r.j && r.j.code);
+      var code = r.j && r.j.code;
+      var gm = gateMsg(code);
       st(gm || (r.j && r.j.error) || 'Generazione non avviata: riprova tra poco.', 'err');
+      if (code === 'no_key' || code === 'quota' || code === 'key_rejected') aiBtn();
     } catch (e) { st('Connessione assente o instabile: riprova.', 'err'); }
   }
 

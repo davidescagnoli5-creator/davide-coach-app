@@ -427,11 +427,37 @@ const CLONE_BUCKET = 'clone3d';
 function clonePlanOk(sec: any): boolean {
   return !!(sec && (sec.byok_ok || sec.app_ai_ok || sec.ai_free || sec.owner || sec.is_owner));
 }
-function cloneKey(sec: any): { key: string; source: 'byok' | 'app' | '' } {
-  if (sec && sec.connected && sec.enabled !== false && sec.provider === 'gemini' && sec.key && sec.byok_ok) return { key: String(sec.key), source: 'byok' };
+/* Via di generazione: account OpenRouter collegato (accesso con account, nessuna chiave da incollare)
+   -> OpenRouter /api/v1/videos con google/gemini-omni-1.2-flash; chiave Gemini dell'utente -> Interactions API;
+   altrimenti chiave app GEMINI_API_KEY. */
+const CLONE_OR_MODEL = Deno.env.get('OPENROUTER_VIDEO_MODEL') || 'google/gemini-omni-1.2-flash';
+function cloneKey(sec: any): { key: string; source: 'byok' | 'app' | ''; via: 'openrouter' | 'gemini' } {
+  const own = sec && sec.connected && sec.enabled !== false && sec.key && sec.byok_ok;
+  if (own && sec.provider === 'openrouter') return { key: String(sec.key), source: 'byok', via: 'openrouter' };
+  if (own && sec.provider === 'gemini') return { key: String(sec.key), source: 'byok', via: 'gemini' };
   const app = Deno.env.get('GEMINI_API_KEY') || '';
-  if (app) return { key: app, source: 'app' };
-  return { key: '', source: '' };
+  if (app) return { key: app, source: 'app', via: 'gemini' };
+  return { key: '', source: '', via: 'gemini' };
+}
+/* Errore Gemini leggibile: stato HTTP + status/messaggio Google, per capire la causa vera. */
+function cloneGeminiError(status: number, raw: string): { code: string; msg: string; http: number } {
+  let e: any = {}; try { e = JSON.parse(raw)?.error || {}; } catch (_) { /* noop */ }
+  const gs = String(e.status || ''); const gm = String(e.message || raw || '').slice(0, 300);
+  const t = (gs + ' ' + gm).toLowerCase();
+  if (status === 429 || /resource_exhausted|quota|billing|free tier|limit: 0/.test(t)) return { code: 'quota', http: 402, msg: 'La tua chiave Gemini non ha accesso al video: Gemini Omni non ha un piano gratuito e richiede la fatturazione attiva su Google AI Studio. In alternativa collega il tuo account OpenRouter da «La tua AI» (un tocco, nessuna chiave).' };
+  if (status === 401 || status === 403 || /api key not valid|permission_denied|unauthenticated/.test(t)) return { code: 'key_rejected', http: 502, msg: 'Chiave Gemini non valida o senza accesso al video: controlla «La tua AI».' };
+  if (status === 404 || /not found|not_found|is not supported/.test(t)) return { code: 'model_unavailable', http: 502, msg: 'Il modello video Gemini non è disponibile per la tua chiave in questo momento.' };
+  if (/location|region|country|not available in your/.test(t)) return { code: 'region', http: 502, msg: 'Google non offre questa generazione video nel tuo paese con questa chiave.' };
+  if (status === 400) return { code: 'invalid', http: 400, msg: 'Gemini ha rifiutato la richiesta (' + gm.slice(0, 140) + '): prova con una foto a figura intera ben illuminata.' };
+  return { code: 'provider_error', http: 502, msg: 'Gemini non ha avviato il video (errore ' + status + '): riprova tra qualche minuto.' };
+}
+function cloneOrError(status: number, raw: string): { code: string; msg: string; http: number } {
+  let e: any = {}; try { e = JSON.parse(raw)?.error || {}; } catch (_) { /* noop */ }
+  const gm = String(e.message || raw || '').slice(0, 200); const t = gm.toLowerCase();
+  if (status === 402 || /credit|insufficient|balance/.test(t)) return { code: 'quota', http: 402, msg: 'Crediti OpenRouter esauriti: ricarica il tuo account OpenRouter (un video di 8 secondi costa circa 0,20 $) e riprova.' };
+  if (status === 401 || status === 403) return { code: 'key_rejected', http: 502, msg: 'L\u2019accesso al tuo account OpenRouter è scaduto: ricollegalo da «La tua AI».' };
+  if (status === 400 || status === 422) return { code: 'invalid', http: 400, msg: 'La richiesta video è stata rifiutata (' + gm.slice(0, 140) + '): prova con un\u2019altra foto.' };
+  return { code: 'provider_error', http: 502, msg: 'OpenRouter non ha avviato il video (errore ' + status + '): riprova tra qualche minuto.' };
 }
 function cloneNum(v: any, lo: number, hi: number): number | null {
   const n = Number(v); if (!isFinite(n) || n < lo || n > hi) return null; return Math.round(n * 10) / 10;
@@ -486,6 +512,7 @@ async function cloneStatus(uid: string, sec: any, jobId: string) {
   if (!job) return J({ ok: false, code: 'not_found', error: 'Generazione non trovata.' }, 404);
   if (job.status === 'ready' && job.video_path) return J({ ok: true, status: 'ready', job_id: job.id, video_url: await cloneSigned(job.video_path), prompt: job.prompt || '', model: job.model || CLONE_MODEL });
   if (job.status === 'failed') return J({ ok: false, status: 'failed', job_id: job.id, code: 'provider_error', error: job.error || 'Generazione non riuscita: riprova.' });
+  if (job.provider === 'openrouter') return job.interaction_id ? await cloneStatusOr(uid, job, sec) : J({ ok: true, status: 'running', job_id: job.id });
   const { key } = cloneKey(sec);
   if (!key || !job.interaction_id) return J({ ok: true, status: 'running', job_id: job.id });
   let r: Response;
@@ -514,14 +541,66 @@ async function cloneStatus(uid: string, sec: any, jobId: string) {
   await db.from('clone3d_jobs').update({ status: 'ready', video_path: path, updated_at: new Date().toISOString() }).eq('id', job.id);
   return J({ ok: true, status: 'ready', job_id: job.id, video_url: await cloneSigned(path), prompt: job.prompt || '', model: job.model || CLONE_MODEL });
 }
+async function cloneSave(uid: string, job: any, bytes: Uint8Array) {
+  const path = `${uid}/${job.id}.mp4`;
+  const up = await db.storage.from(CLONE_BUCKET).upload(path, bytes, { contentType: 'video/mp4', upsert: true });
+  if (up.error) return J({ ok: false, status: 'failed', job_id: job.id, code: 'provider_error', error: 'Video generato ma non salvato: riprova tra poco.' }, 502);
+  await db.from('clone3d_jobs').update({ status: 'ready', video_path: path, updated_at: new Date().toISOString() }).eq('id', job.id);
+  return J({ ok: true, status: 'ready', job_id: job.id, video_url: await cloneSigned(path), prompt: job.prompt || '', model: job.model || CLONE_OR_MODEL });
+}
+async function cloneStatusOr(uid: string, job: any, sec: any) {
+  const own = sec && sec.connected && sec.provider === 'openrouter' && sec.key;
+  if (!own) return J({ ok: true, status: 'running', job_id: job.id });
+  const auth = { authorization: 'Bearer ' + String(sec.key) };
+  let r: Response;
+  try { r = await fetch(`https://openrouter.ai/api/v1/videos/${encodeURIComponent(job.interaction_id)}`, { headers: auth, signal: AbortSignal.timeout(30000) }); }
+  catch (_) { return J({ ok: true, status: 'running', job_id: job.id }); }
+  const raw = await r.text().catch(() => ''); let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* noop */ }
+  if (!r.ok) { console.error('clone3d or poll', r.status, raw.slice(0, 300)); return J({ ok: true, status: 'running', job_id: job.id }); }
+  const st = String(j.status || '').toLowerCase();
+  if (st === 'failed' || st === 'cancelled' || st === 'expired') {
+    console.error('clone3d or failed', raw.slice(0, 400));
+    const why = String(j.error?.message || j.error || '').slice(0, 160);
+    const msg = 'Il video non è stato completato' + (why ? ' (' + why + ')' : '') + ': riprova, magari con una foto a figura intera ben illuminata.';
+    await db.from('clone3d_jobs').update({ status: 'failed', error: msg, updated_at: new Date().toISOString() }).eq('id', job.id);
+    return J({ ok: false, status: 'failed', job_id: job.id, code: 'provider_error', error: msg });
+  }
+  if (st !== 'completed') return J({ ok: true, status: 'running', job_id: job.id });
+  const urls: string[] = (Array.isArray(j.unsigned_urls) && j.unsigned_urls.length ? j.unsigned_urls : (Array.isArray(j.urls) ? j.urls : [])).map(String);
+  let bytes: Uint8Array | null = null;
+  for (const u0 of urls) {
+    const u = u0.startsWith('http') ? u0 : 'https://openrouter.ai' + u0;
+    try { const vr = await fetch(u, { headers: u.startsWith('https://openrouter.ai/') ? auth : {}, redirect: 'follow', signal: AbortSignal.timeout(120000) }); if (vr.ok) { bytes = new Uint8Array(await vr.arrayBuffer()); break; } console.error('clone3d or content', vr.status); } catch (e) { console.error('clone3d or content', String(e)); }
+  }
+  if (!bytes || !bytes.length) return J({ ok: true, status: 'running', job_id: job.id });
+  return await cloneSave(uid, job, bytes);
+}
+async function cloneStartOr(uid: string, key: string, b: any, image: string, mime: string, an: any, prompt: string) {
+  const { data: job, error: je } = await db.from('clone3d_jobs').insert({ user_id: uid, status: 'running', provider: 'openrouter', model: CLONE_OR_MODEL, prompt: String(b.prompt || '').slice(0, 500), anthro: an, key_source: 'byok' }).select('id').single();
+  if (je || !job) return J({ ok: false, code: 'db_missing', error: 'Clone 3D non ancora attivo sul database: riprova tra poco.' }, 502);
+  const fail = async (code: string, msg: string, http: number) => { await db.from('clone3d_jobs').update({ status: 'failed', error: msg, updated_at: new Date().toISOString() }).eq('id', job.id); return J({ ok: false, code, error: msg }, http); };
+  let r: Response;
+  try {
+    r = await fetch('https://openrouter.ai/api/v1/videos', {
+      method: 'POST', signal: AbortSignal.timeout(60000),
+      headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'HTTP-Referer': 'https://app-salute-davide.vercel.app', 'X-Title': 'Meridian' },
+      body: JSON.stringify({ model: CLONE_OR_MODEL, prompt, input_references: [{ type: 'image_url', image_url: { url: `data:${mime};base64,${image}` } }], aspect_ratio: '9:16', duration: 8, resolution: '720p' }),
+    });
+  } catch (_) { return await fail('unreachable', 'OpenRouter irraggiungibile in questo momento: riprova tra qualche minuto.', 502); }
+  const raw = await r.text().catch(() => ''); let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* noop */ }
+  if (!r.ok || !j.id) { console.error('clone3d or start', r.status, raw.slice(0, 400)); const e = cloneOrError(r.status, raw); return await fail(e.code, e.msg, e.http); }
+  await db.from('clone3d_jobs').update({ interaction_id: String(j.id), updated_at: new Date().toISOString() }).eq('id', job.id);
+  return J({ ok: true, status: 'running', job_id: job.id, model: CLONE_OR_MODEL, key_source: 'byok', via: 'openrouter' });
+}
 async function cloneStart(uid: string, sec: any, b: any) {
   if (!clonePlanOk(sec)) return J({ ok: false, code: 'not_included', error: 'Il Clone 3D video è incluso nei piani con AI: attiva l\u2019add-on AI o passa a un piano che lo include (sezione Abbonamento).' });
-  const { key, source } = cloneKey(sec);
-  if (!key) return J({ ok: false, code: 'no_key', error: 'Per generare il Clone 3D serve una chiave Gemini (gratuita): 1) apri Google AI Studio e accedi con il tuo account Google; 2) crea una chiave API; 3) in app apri «La tua AI», scegli Gemini, incolla la chiave e tocca «Prova connessione». La chiave resta cifrata e non va mai incollata in chat.' });
+  const { key, source, via } = cloneKey(sec);
+  if (!key) return J({ ok: false, code: 'no_key', error: 'Per generare il Clone 3D collega la tua AI: in «La tua AI» accedi con il tuo account OpenRouter (un tocco, nessuna chiave da incollare). Il video si paga con i crediti del tuo account, circa 0,20 $ a clone.' });
   const image = String(b.image || ''); const mime = String(b.mime || 'image/jpeg');
   if (!image || image.length > 9000000 || !/^image\/(jpeg|png|webp)$/.test(mime)) return J({ ok: false, code: 'invalid', error: 'Carica una foto valida (JPG o PNG, meglio a figura intera).' }, 400);
   const an = cloneAnthro(b.anthro);
   const prompt = clonePrompt(String(b.prompt || ''), an);
+  if (via === 'openrouter') return await cloneStartOr(uid, key, b, image, mime, an, prompt);
   const { data: job, error: je } = await db.from('clone3d_jobs').insert({ user_id: uid, status: 'running', provider: 'gemini', model: CLONE_MODEL, prompt: String(b.prompt || '').slice(0, 500), anthro: an, key_source: source }).select('id').single();
   if (je || !job) return J({ ok: false, code: 'db_missing', error: 'Clone 3D non ancora attivo sul database: riprova tra poco.' }, 502);
   let r: Response;
@@ -537,9 +616,10 @@ async function cloneStart(uid: string, sec: any, b: any) {
   }
   const raw = await r.text().catch(() => ''); let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* noop */ }
   if (!r.ok || !j.id) {
-    const msg = r.status === 400 ? 'Gemini ha rifiutato la richiesta: usa una foto a figura intera, ben illuminata, e riprova.' : (r.status === 403 || r.status === 401) ? 'Chiave Gemini non valida o senza crediti video: controlla «La tua AI» o i crediti Gemini.' : 'Gemini non ha avviato il video: riprova tra qualche minuto.';
-    await db.from('clone3d_jobs').update({ status: 'failed', error: msg, updated_at: new Date().toISOString() }).eq('id', job.id);
-    return J({ ok: false, code: r.status === 400 ? 'invalid' : 'provider_error', error: msg }, r.status === 400 ? 400 : 502);
+    console.error('clone3d gemini start', r.status, raw.slice(0, 500));
+    const e = cloneGeminiError(r.status, raw);
+    await db.from('clone3d_jobs').update({ status: 'failed', error: e.msg + ' [' + r.status + ']', updated_at: new Date().toISOString() }).eq('id', job.id);
+    return J({ ok: false, code: e.code, error: e.msg }, e.http);
   }
   await db.from('clone3d_jobs').update({ interaction_id: String(j.id), updated_at: new Date().toISOString() }).eq('id', job.id);
   return J({ ok: true, status: 'running', job_id: job.id, model: CLONE_MODEL, key_source: source });
