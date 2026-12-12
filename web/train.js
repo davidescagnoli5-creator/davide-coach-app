@@ -160,14 +160,14 @@ async function loadPro() {
   ]);
   try { await PROG.load(true); } catch (x) {}
   if (!selClient && CL[0]) selClient = CL[0].id;
-  if (selClient && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at'));
+  if (selClient && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at'));
   else WK = [];
 }
 // apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
 window.trainOpen = async (clientId, logId) => {
   if (!prof || prof.role !== 'pro') return;
   if (location.hash !== '#allenamento') location.hash = '#allenamento';
-  if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
+  if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(logId);
 };
@@ -175,7 +175,7 @@ window.trainOpen = async (clientId, logId) => {
 window.wkEdit = async (clientId, id, draft) => {
   if (!prof || prof.role !== 'pro') return;
   if (!EX.length || (draft && (draft.items || []).some(i => !EX.some(e => e.id === +i.ex)))) { try { await loadPro(); } catch (e) {} }
-  selClient = clientId; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
+  selClient = clientId; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
   const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null, draft);
   const ov = [...document.querySelectorAll('.tr-ov')].slice(before)[0]; if (!ov) return;
   const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: clientId, kind: 'workout' } })); } });
@@ -359,7 +359,7 @@ function grEditor(g) {
 
 /* ---- schede ---- */
 const gPath = g => { const n = [g.name]; let p = g.parent_id, k = 0; while (p && k++ < 9) { const x = GR.find(y => y.id === p); if (!x) break; n.unshift(x.name); p = x.parent_id; } return n.join(' › '); };
-const reloadWK = async () => { WK = selClient && !selClient.startsWith('g:') ? await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')) : []; };
+const reloadWK = async () => { WK = selClient && !selClient.startsWith('g:') ? await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')) : []; };
 const cycDone = async cid => { selClient = cid; tab = 'plans'; try { await reloadWK(); } catch (x) {} draw(); };
 function drawCyc() {
   if (!window.CYC) { $('trBody').innerHTML = '<p class="note">Periodizzazione non disponibile.</p>'; return; }
@@ -371,14 +371,14 @@ function drawPlans() {
   $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
   `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, exName: id => (exById(id) || {}).name || '?' })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
-  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
+  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
-  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
+  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = null;
   $('trWM').onclick = () => window.CYC && CYC.pickStruct({ CL, client: selClient, done: cycDone });
   const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: true,
     open: (w, k) => wEditor(w, null, k),
-    add: g => wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? { ...g.cyc, ses: g.W.length } : null }),
+    add: g => wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null }),
     reload: async () => { await reloadWK(); drawPlans(); } });
 }
 function wEditor(w, draft, tv0) {
@@ -405,6 +405,13 @@ function wEditor(w, draft, tv0) {
   // durata stimata della seduta: serie × (ripetizioni × 3-5 s + recupero), più 5-10 minuti di riscaldamento
   const dur = () => { let lo = 0, hi = 0; W.items.forEach(i => { const x = W.weeks > 1 && i.weeks && i.weeks[tv] ? i.weeks[tv] : i; const n = +x.sets || +i.sets || 0, r = String(x.reps || i.reps || '10').match(/\d+/g) || [10], a = +r[0], b = +(r[1] || r[0]), rs = +i.rest || 60; lo += n * (a * 3 + rs); hi += n * (b * 5 + rs); });
     return W.items.length ? `${Math.round(lo / 60) + 5}-${Math.round(hi / 60) + 10} min` : ''; };
+  // riscaldamento (web/warmup.js): uguale per tutto il mesociclo o per giornata, eventualmente diverso per microciclo
+  let wuOpen = !!(window.WARM && WARM.has(W)), wuLast = null;
+  const wuOthers = () => WK.filter(x => !x.archived && (!w || x.id !== w.id) && x.client_id === target && (x.start_date || '') === (W.start_date || '') && (+x.weeks || 1) === W.weeks);
+  const wuCtx = { tv: () => tv, others: wuOthers, isOpen: () => wuOpen, setOpen: v => { wuOpen = v; }, exName: id => (exById(id) || {}).name || 'Esercizio', video: id => exVideo(exById(id)), toast,
+    allWK: () => WK.filter(x => (!w || x.id !== w.id) && window.WARM && WARM.has(x)).map(x => ({ ...x, name: x.name + (x.client_id !== target ? ' · ' + clName(x.client_id) : '') })),
+    label: t => { if (hist) hist.label(t); }, redraw: () => { wuOpen = true; drawW(); }, changed: () => setTimeout(() => { sync(); histTick(null, 'wu'); }, 0),
+    pick: onPick => EXLIB.pick({ sb, me, overlay, single: true, getEX: () => EX, setEX: v => { EX = v; }, onPick }).then(() => { wuOpen = true; drawW(); }) };
   const it = () => W.items.map((i, k) => { const ex = exById(i.ex) || { name: '?' }; const th = exThumb(ex), op = openE.has(k), x = W.weeks > 1 && i.weeks && i.weeks[tv];
     const pn = i.prog ? ((PROG.byId(i.prog) || {}).name || 'Progressione') : '';
     return `<div class="trAcc${op ? ' on' : ''}" data-dck="ex:${ex.id || i.ex}"><div class="trAh" data-etog="${k}" role="button" tabindex="0" aria-expanded="${op}"><button type="button" class="trSw" data-exvid="${k}" aria-label="Guarda il video di ${esc(ex.name)}" title="Guarda il video">${(window.EXLIB && EXLIB.prevHtml ? EXLIB.prevHtml(ex, 'tr-th') : '') || (th ? `<img class="tr-th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=tr-th>🏋️</span>'">` : '<span class="tr-th">🏋️</span>')}</button><span class="g"><button type="button" class="trNm" data-exsw="${k}" title="Tocca per sostituire l'esercizio">${k + 1}. ${esc(ex.name)} <i aria-hidden="true">⇄</i></button><small>${esc(i.sets)} × ${esc(i.reps)}${i.rest ? ' · ' + esc(i.rest) + ' s' : ''}${pn ? ' · 📈 ' + esc(pn) : ''}</small></span>${x ? `<input class="trAc${x.deload ? ' de' : ''}" data-c="${k}:${tv}" value="${esc(fmtC(x))}" aria-label="Microciclo ${tv + 1}">` : !op ? `<span class="trQ">${[['sets', 'Serie', 'numeric'], ['reps', 'Rip.', ''], ['rest', 'Rec. s', 'numeric'], ['load', 'Kg', 'decimal'], ['rpe', 'RPE', 'decimal']].map(([f, l, im]) => `<label>${l}<input data-k="${k}" data-f="${f}" value="${esc(i[f] ?? '')}"${im ? ` inputmode="${im}"` : ''}></label>`).join('')}</span>` : ''}<span class="ch">▾</span></div>${!op ? '' : `<div class="tr-it2"><div class="w"><button type="button" class="chip trPgB" data-pgk="${k}" title="Scegli una progressione: si applica a tutti i microcicli in cui c'è l'esercizio">📈 ${pn ? esc(pn) : 'Progressione'}</button><span style="flex:1"></span><button type="button" class="chip" data-up="${k}" title="Su">↑</button><button type="button" class="chip" data-dn="${k}" title="Giù">↓</button><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
@@ -415,12 +422,14 @@ function wEditor(w, draft, tv0) {
     <label>Nome</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
     <label>Nota generale</label><input type="text" id="wT" value="${esc(W.note)}" placeholder="es. riscaldamento 10 minuti di cyclette">
     <div class="tr-row"> <label style="flex:0 1 190px" title="1 microciclo = 1 settimana: la sequenza degli allenamenti che si ripete">Microcicli (settimane)<input id="wW" value="${W.weeks}" inputmode="numeric"></label><label style="flex:0 1 180px">Inizio<input type="date" id="wD0" value="${esc(W.start_date || '')}"></label><button type="button" class="chip" id="wWm">− microciclo</button><button type="button" class="chip" id="wWp">+ microciclo</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-wn="${n}">${n}</button>`).join('')}</div>
+    ${window.WARM ? WARM.editorHtml(W, wuCtx) : ''}
     <label>Esercizi${W.items.length ? ` <span class="trDur">⏱ ${dur()}</span>` : ''}</label>${wNav()}${it() || '<p class="note">Aggiungi il primo esercizio.</p>'}
     ${W.items.length > 1 ? `<div class="tr-row"><button type="button" class="chip" id="wAll">${openE.size ? 'Chiudi tutti gli esercizi' : 'Apri tutti gli esercizi'}</button></div>` : ''}${W.weeks > 1 && W.items.length ? '<div class="tr-row"><button type="button" class="chip" id="wRc">Ricalcola tutti i microcicli dalla progressione</button></div>' : ''}
     <div class="tr-row"><button type="button" class="btn" id="wA">+ Aggiungi esercizio dalla libreria</button><button type="button" class="btn ghost" id="wI" title="Copia un esercizio o un allenamento intero da un'altra scheda o da un modello">Importa esercizio o allenamento</button></div>
     <p class="note">Progressione: se il cliente chiude tutte le serie al massimo delle ripetizioni (es. 10 su 8-10), la volta dopo l'app gli propone il carico + il valore indicato.</p>
     <div class="tr-ft">${window.PLANHIST ? PLANHIST.barHtml(autoVal) : ''}${w ? '<button type="button" class="chip" id="wD" style="color:var(--tx-err,#c62828)">Elimina</button>' : ''}<span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn ghost" id="wTp" title="Copia questa scheda tra i tuoi modelli di allenamento">Salva come modello</button><button type="button" class="btn ghost" id="wC" title="Dai questa scheda a uno o più clienti">Assegna…</button><button type="button" class="btn" id="wS">Salva scheda</button></div>`;
     if (window.EXLIB && EXLIB.live) EXLIB.live(bx);
+    if (window.WARM) WARM.bindEditor(bx, W, wuCtx);
     bx.querySelector('#wI').onclick = async () => { sync(); if (!window.CYC) return toast('Importazione non disponibile'); const its = await CYC.importItems({ sb, me, EX, weeks: W.weeks, exclude: w && w.id }); if (!its || !its.length) return; its.forEach(x => { openE.add(W.items.length); W.items.push(x); calc(x, true); }); toast(its.length === 1 ? 'Esercizio importato' : its.length + ' esercizi importati'); drawW(); };
     bx.querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.c.split(':').map(Number); const v = parseC(x.value); if (!v) { toast('Formato: 4x8-10 @80 75% R8'); return drawW(); } W.items[r].weeks[k] = { ...W.items[r].weeks[k], ...v, man: true }; });
     const setW = nw => { sync(); nw = Math.max(1, Math.min(52, nw | 0)); W.weeks = nw; W.items.forEach(i => calc(i, true)); drawW(); };
@@ -432,20 +441,24 @@ function wEditor(w, draft, tv0) {
     bx.querySelector('#wA').onclick = () => { sync(); if (hist) hist.label('Aggiungi esercizio'); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { openE.add(W.items.length); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
     histTick();
   };
-  const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); };
+  const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); if (window.WARM) WARM.syncEditor(bx, W, wuCtx); };
   W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
   async function doSaveW(allowGroup) {
     sync(); if (!W.name.trim()) throw new Error('dai un nome alla scheda'); if (!W.items.length) throw new Error('aggiungi almeno un esercizio');
     W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
     const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
+    if ('cycle' in W) row.cycle = W.cycle || null;
     if (target.startsWith('g:')) {
       if (!allowGroup) throw new Error('per i gruppi usa «Salva scheda»: il salvataggio automatico è spento');
       const ids = membersDeep(+target.slice(2)); if (!ids.length) throw new Error('il gruppo non ha clienti');
       await q(sb.from('workouts').insert(ids.map(client_id => ({ ...row, client_id }))));
       toast(`Scheda assegnata a ${ids.length} clienti`);
-    } else if (w) { const d = await q(sb.from('workouts').update(row).eq('id', w.id).select().single()); WK = WK.map(x => x.id === d.id ? d : x); }
+    } else if (w) { let r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (r.error && 'cycle' in row && /cycle/i.test(r.error.message || '')) { delete row.cycle; r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (!r.error) toast('Scheda salvata, ma il riscaldamento no: manca la colonna cycle nel database'); } if (r.error) throw r.error; const d = r.data; WK = WK.map(x => x.id === d.id ? d : x); }
     else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle; let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); w = r.data; try { if (autoVal != null) localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (e) {} }
     if (window.GHIST && !target.startsWith('g:')) { const after = WK.find(x => w && x.id === w.id); if (after) GHIST.recordRow(sb, 'workouts', after.id, w0Before, { name: after.name, note: after.note, items: after.items, weeks: after.weeks, start_date: after.start_date }, 'Scheda «' + after.name + '»'); }
+    if (window.WARM && w && !target.startsWith('g:')) { const cur = WK.find(x => x.id === w.id), wm = cur && cur.cycle && cur.cycle.warm, key = JSON.stringify(wm || null);
+      if (wm && wm.scope === 'same' && key !== wuLast) { const oth = wuOthers(); if (oth.length) { try { const n = await WARM.propagate(sb, cur, oth); toast(`Riscaldamento uguale in ${n + 1} allenamenti del mesociclo`); } catch (x) { toast('Riscaldamento non copiato negli altri allenamenti: ' + (x.message || x)); } } }
+      wuLast = key; }
     if (hist) hist.rebaseline();
   }
   const w0Before = w ? { name: w.name, note: w.note, items: JSON.parse(JSON.stringify(w.items || [])), weeks: w.weeks, start_date: w.start_date } : null;
@@ -523,6 +536,7 @@ function wEditor(w, draft, tv0) {
     if (t.id === 'wC') { sync(); if (!W.name.trim()) return toast('Dai un nome alla scheda'); if (!W.items.length) return toast('Aggiungi almeno un esercizio');
       W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
       const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
+      if (window.WARM && WARM.has(W)) row.cycle = W.cycle;
       const run = async (ids, chat) => { try {
         for (const id of ids) { if (w && id === target) await q(sb.from('workouts').update(row).eq('id', w.id)); else await q(sb.from('workouts').insert({ ...row, client_id: id }));
           if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: `Ti ho assegnato la scheda «${row.name}»: la trovi in Allenamento.` }); }
@@ -543,7 +557,7 @@ const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(1
 async function loadClient() {
   if (!prof.pro_id) { // cliente autonomo: schede sue (pro_id = se stesso) ed esercizi suoi
     [WK, EX, LOGS] = await Promise.all([
-      q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, me.id).eq('archived', false).order('pos').order('created_at')),
+      q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).eq('archived', false).order('pos').order('created_at')),
       allRows(() => sb.from('exercises').select('*').eq('pro_id', me.id).order('name').order('id')),
       q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
     ]);
@@ -554,7 +568,7 @@ async function loadClient() {
     return;
   }
   [WK, EX, LOGS] = await Promise.all([
-    q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at').eq('client_id' /* AS: colonne esplicite */, me.id).eq('archived', false).order('pos').order('created_at')),
+    q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).eq('archived', false).order('pos').order('created_at')),
     Promise.resolve([]),
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
@@ -721,7 +735,7 @@ function drawSession() {
   const nav = det ? `<div class="tr-nav"><button type="button" class="chip" data-go="${exK - 1}" ${exK ? '' : 'disabled'} aria-label="Esercizio precedente">‹</button><span class="grow">Esercizio ${exK + 1} di ${N}</span><button type="button" class="chip" data-go="${exK + 1}" ${exK < N - 1 ? '' : 'disabled'} aria-label="Esercizio successivo">›</button></div>` : '';
   const wInf = PROG.planInfo(w.start_date, w.weeks || 1), wPh = PROG.exPhase(openW, Math.max(wInf.wk, 0));
   const wBan = wInf.state === 'future' ? `<p class="sub">📅 Scheda programmata: parte il ${wInf.startLbl} (${wInf.inDays === 1 ? 'domani' : 'tra ' + wInf.inDays + ' giorni'}), ${wInf.n} settimane. Questa è l'anteprima della settimana ${(w._wk || 0) + 1}${PROG.exPhase(openW, w._wk || 0) ? ' (fase: ' + esc(PROG.exPhase(openW, w._wk || 0)) + ')' : ''}: puoi già guardare esercizi e video.</p>` : wInf.state === 'done' ? `<p class="sub">Programma concluso il ${wInf.endLbl}. Puoi comunque aprire la scheda e registrarla.</p>` : wPh ? `<p class="sub">Settimana ${wInf.wk + 1} di ${wInf.n} · Fase: ${esc(wPh)}</p>` : '';
-  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${wBan}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + tiles()}
+  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${wBan}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex" data-k="${k}"${k === exK ? '' : ' hidden'}><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${pmTxt(it) ? ' · ' + esc(pmTxt(it)) : ''}</div>
@@ -736,6 +750,7 @@ function drawSession() {
     <textarea id="trSN" rows="2" placeholder="Nota sull'allenamento (facoltativa)">${esc(S.note)}</textarea>
     <div class="tr-row"><button type="button" class="btn" id="trEnd">Completa allenamento</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
   hydrate(box); if (window.EXLIB && EXLIB.live) EXLIB.live(box);
+  if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
     const xp = e.target.closest('[data-xvp]'); if (xp) { e.stopPropagation(); return exVideo(exById(xp.dataset.xvp)); }
     const t = e.target.closest('button'); if (!t) return;
