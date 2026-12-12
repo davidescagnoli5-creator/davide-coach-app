@@ -129,7 +129,7 @@
         root.querySelectorAll('.stCh .stT').forEach(el => {
           const l = el.querySelector('.stL'); const b = el.querySelector('b');
           const lab = l ? l.textContent.split('·')[0] : '';
-          mark(l || el, AL[norm(lab)], b ? b.textContent.trim() : '');
+          mark(el, AL[norm(lab)], b ? b.textContent.trim() : ''); el.style.position = 'relative'; el.style.zIndex = '6';
         });
         root.querySelectorAll('.hcat p.note > b, .hdet h4, .bx p.note > b').forEach(b => {
           const key = AL[norm(b.textContent)];
