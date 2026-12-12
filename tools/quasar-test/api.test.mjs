@@ -12,3 +12,16 @@ test('chat: passa al modello successivo se il primo fallisce', async () => {
   const seen = []; const f = async (_u, init) => { const b = JSON.parse(init.body); seen.push(b.model); return b.model === 'a' ? new Response('{"error":{"message":"no"}}', { status: 500 }) : new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }); };
   const r = await chat({ headers: { 'x-vercel-oidc-token': 't' } }, ['a', 'b'], 'ciao', {}, f); assert.equal(r.text, 'ok'); assert.equal(r.model, 'b'); assert.deepEqual(seen, ['a', 'b']);
 });
+test('ponte: avvia, aspetta il risultato e legge il testo', async () => {
+  const { bridge } = await import('../../quasar/api/_lib.mjs'); let n = 0; const seen = [];
+  const f = async (u, init) => { const fn = u.split('/rpc/')[1]; seen.push(fn); const b = JSON.parse(init.body);
+    if (fn === 'quasar_ai_start') { assert.equal(b.p_max, 500); return new Response('42', { status: 200 }); }
+    n++; if (n < 3) return new Response('null', { status: 200 });
+    return new Response(JSON.stringify({ status: 200, content: JSON.stringify({ text: '{"tipo":"domanda"}', model: 'google/gemma' }) }), { status: 200 }); };
+  const r = await bridge('t', 's', 'u', 500, f, async () => {}); assert.equal(r.text, '{"tipo":"domanda"}'); assert.equal(n, 3); assert.equal(seen[0], 'quasar_ai_start');
+});
+test('ponte: errore del servizio', async () => {
+  const { bridge } = await import('../../quasar/api/_lib.mjs');
+  const f = async (u) => u.endsWith('quasar_ai_start') ? new Response('1') : new Response(JSON.stringify({ status: 401, content: '{"error":"non autorizzato"}' }));
+  await assert.rejects(bridge('t', 's', 'u', 500, f, async () => {}), /401/);
+});

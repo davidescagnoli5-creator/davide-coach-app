@@ -166,7 +166,7 @@
     const d = addMsg('u', `<img class="ph" src="${data}" alt="Foto del pasto">${nota ? esc(nota) : ''}<span class="est wait">Stimo il pasto…</span>`);
     const j = await api('/api/foto', { image: data.split(',')[1], mime: 'image/jpeg', nota });
     busy = false; $('send').disabled = false; d.querySelector('.est.wait').remove();
-    if (j.error) { d.insertAdjacentHTML('beforeend', `<span class="meta">${esc(j.error)}</span>`); return; }
+    if (j.error) { d.insertAdjacentHTML('beforeend', `<span class="meta">La lettura delle foto non è ancora attiva. Intanto descrivi il pasto a parole: cosa c'era e quanto, più o meno.</span>`); $('ci').focus(); return; }
     d.insertAdjacentHTML('beforeend', fotoHtml(j)); $('msgs').scrollTop = $('msgs').scrollHeight;
     if (!j.e_cibo) return;
     const msg = (nota ? nota + ' ' : '') + `(Foto del pasto: ${j.piatto}. Stima dalla foto, non misurata: circa ${kc(j.kcal_stima)} kcal, tra ${kc(j.kcal_min)} e ${kc(j.kcal_max)}; proteine ${kc(j.proteine_g)} g, carboidrati ${kc(j.carboidrati_g)} g, grassi ${kc(j.grassi_g)} g. Alimenti: ${(j.alimenti || []).map(x => x.nome + (x.porzione ? ' ' + x.porzione : '')).join(', ')}.${j.dubbi ? ' Non si vede bene: ' + j.dubbi + '.' : ''} Se citi questi numeri dichiarali come stima dalla foto.)`;

@@ -36,3 +36,19 @@ export async function chat(req, models, content, { system = '', maxTokens = 700,
   }
   throw new Error(last || 'modello non disponibile');
 }
+// AI gratuita dell'app (Cloudflare Gemma) attraverso il database: la chiave non esce mai da Supabase (vedi supabase/quasar-ai-bridge.sql)
+export async function bridge(token, system, user, maxTokens = 500, f = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const rpc = (fn, args) => f(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...hdr(token), 'content-type': 'application/json' }, body: JSON.stringify(args) })
+    .then(async (r) => { const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || 'errore ' + r.status); return j; });
+  const id = await rpc('quasar_ai_start', { p_system: system, p_user: user, p_max: maxTokens });
+  for (let i = 0; i < 60; i++) {
+    await wait(i < 5 ? 1200 : 800);
+    const r = await rpc('quasar_ai_result', { p_id: id });
+    if (!r) continue;
+    if (r.error || r.status !== 200) throw new Error(String(r.error || 'risposta ' + r.status).slice(0, 160));
+    let j = {}; try { j = JSON.parse(r.content || '{}'); } catch { j = {}; }
+    if (!j.text) throw new Error(j.error || 'risposta vuota');
+    return { text: String(j.text), model: String(j.model || 'gemma') };
+  }
+  throw new Error('tempo scaduto');
+}

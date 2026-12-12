@@ -1,8 +1,7 @@
 // Davide parla a Quasar da coach (non da cliente): il modello capisce se è una correzione, da salvare come regola
 // attiva in ai_evals e applicare subito rifacendo l'ultima risposta, o una domanda sul suo modo di rispondere.
-import { SB, hdr, readBody, owner, chat } from './_lib.mjs';
+import { SB, hdr, readBody, owner, bridge } from './_lib.mjs';
 
-const MODELS = (process.env.QUASAR_COACH || 'google/gemini-2.5-flash,google/gemini-2.5-flash-lite,meta/llama-4-scout').split(',');
 export const SYS = `Sei Quasar, AI di coaching sui 5 universi (Corporeo, Nutrizionale, Identitario, Sistemico, Ambientale) del metodo DS Multiverse, in fase di addestramento.
 Ora NON parli con un cliente: parli con Davide, il coach titolare del metodo, che ti sta formando mentre ti prova con un cliente simulato.
 Capisci cosa ti sta dicendo:
@@ -45,7 +44,7 @@ export default async function handler(req, res) {
   const indicazioni = fb.map((r) => String(r.expected?.correzione || '').trim()).filter(Boolean);
   let out;
   try {
-    const r = await chat(req, MODELS, prompt({ messaggio: msg, scenario: String(b.scenario_nome || b.scenario || 'cliente di prova').slice(0, 300), storia, dialogo, indicazioni }), { system: SYS, maxTokens: 500 });
+    const r = await bridge(me.token, SYS, prompt({ messaggio: msg, scenario: String(b.scenario_nome || b.scenario || 'cliente di prova').slice(0, 300), storia, dialogo, indicazioni }), 500);
     out = { ...parse(r.text, msg, storia.some((t) => t.role === 'persona')), modello: r.model };
   } catch (e) { return res.status(502).json({ error: 'Quasar non risponde ora: ' + String(e.message || e).slice(0, 160) }); }
   let id = null;
