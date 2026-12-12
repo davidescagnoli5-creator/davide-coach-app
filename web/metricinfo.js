@@ -143,5 +143,6 @@
   const kick = () => { clearTimeout(t); t = setTimeout(() => { try { scan(); } catch (e) { } }, 250); };
   if (typeof MutationObserver !== 'undefined') new MutationObserver(kick).observe(document.body, { childList: true, subtree: true });
   kick();
+  let n = 0; const iv = setInterval(() => { try { scan(); } catch (e) { } if (++n > 20) clearInterval(iv); }, 500);
   window.MINFO = { open: openInfo, I, AL };
 })();

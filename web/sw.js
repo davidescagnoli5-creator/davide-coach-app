@@ -2,13 +2,13 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261212r49';
+const BUILD = '20261212r50';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|app-version\.json)/;
 const NET_FIRST = /\.(js|css|html|json|webmanifest)$/;
 
-function keyFor(u) { return new Request(u.origin + u.pathname); } // la query (?v=) non crea copie diverse
+function keyFor(u) { const v = u.searchParams.get('v'); return new Request(u.origin + u.pathname + (v ? '?v=' + v : '')); } // ?v=<build> distingue le copie: mai script della build precedente
 async function netFirst(req, u, timeoutMs) {
   const key = keyFor(u);
   const target = req.mode === 'navigate' ? new Request(u.origin + '/', { credentials: 'same-origin' }) : req;
