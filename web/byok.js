@@ -1,9 +1,9 @@
 // "Collega la tua AI" (BYOK): sezione impostazioni per professionisti e clienti.
 // UI per famiglie (Davide, 2026-12-11): Claude, GPT, Gemini, Grok, Altre AI.
-// Correzione Davide 2026-12-12: niente OpenRouter come percorso principale.
-// Ogni famiglia porta dentro l'account/console ufficiale di quel provider
-// (Claude Console, Platform OpenAI, Google AI Studio, Console xAI) con percorso
-// guidato minimo; OpenRouter resta solo opzione esplicita sotto «Altre AI».
+// Scelta Davide 2026-12-12 sera: niente chiave obbligatoria. Il pulsante principale di ogni
+// famiglia è l'accesso con account (OpenRouter, OAuth PKCE): Anthropic, OpenAI, Google e xAI
+// non offrono un login con account aperto a qualsiasi app. La chiave del provider ufficiale
+// resta come opzione secondaria («Ho una chiave del provider»).
 // La chiave va solo al server (Vault): qui non resta mai, si vedono solo le ultime 4 cifre.
 // Stati ed errori stanno DENTRO la card cliccata: mai un pulsante morto o un errore fuori vista.
 (function () {
@@ -187,8 +187,8 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           ${altre ? `<button class="btn" data-bk="connect" data-fam="${f.id}">Collega con OpenRouter (un click)</button>
           <button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">Endpoint tuo con chiave</button>`
-          : `<a class="btn" href="${P.keyUrl}" target="_blank" rel="noopener" data-bk="provider-open" data-fam="${f.id}">Accedi con il tuo account ${esc(f.name)}</a>
-          <button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">${directCur ? 'Gestisci connessione' : 'Ho la chiave: collegala'}</button>`}
+          : `<button class="btn" data-bk="connect" data-fam="${f.id}">${isCur ? 'Ricollega il tuo account' : 'Accedi con il tuo account'}</button>
+          <button type="button" class="btn ghost" data-bk="key-toggle" data-fam="${f.id}">${directCur ? 'Gestisci connessione' : 'Ho una chiave del provider'}</button>`}
           ${isCur || directCur ? `<button class="btn ghost" data-bk="${isCur ? 'or-test' : 'key-test'}" data-fam="${f.id}">Prova connessione</button>` : ''}
         </div>
         <div data-status="${f.id}" role="alert" style="margin-top:6px"></div>
@@ -196,7 +196,7 @@
       </div>`;
     };
     el.innerHTML = `
-      <p class="note">Scegli la tua AI: il pulsante ti porta dentro l'account ufficiale di quel provider (Claude, OpenAI, Google, xAI). Accedi con il tuo account di quel provider, crea la chiave nella sua console seguendo i 3 passi nella card e incollala qui: la prova e il salvataggio avvengono lato server, la chiave resta cifrata e qui vedi solo le ultime 4 cifre. ${esc(incl)}</p>
+      <p class="note">Scegli la tua AI e tocca «Accedi con il tuo account»: entri (o ti registri) con Google, GitHub o email sul tuo account OpenRouter, autorizzi Meridian e torni qui già collegato. Nessuna chiave da copiare. Con lo stesso account usi Claude, GPT, Gemini e Grok, e funziona anche il Clone 3D video; i consumi si pagano con i crediti del tuo account. ${esc(incl)}</p>
       ${FAM.map(famCard).join('')}
       ${orConnected ? `<div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
         <h4 style="margin:0 0 6px">Modello</h4>
@@ -211,7 +211,7 @@
         ${ad.active && !st.free ? '<button class="btn ghost" data-bk="addon-off">Disattiva add-on</button>' : ''}
       </div>
       <div class="ch-err" data-bk="err" role="alert"></div>
-      <p class="note" style="margin-top:8px">Ogni provider ha le sue condizioni: l'abbonamento chat (Claude Pro/Max, ChatGPT Plus/Pro, Google AI, Grok/X) da solo non abilita l'API per app terze, serve l'account API di quel provider con i suoi crediti. È una condizione dei provider, non un limite di questa app. Solo sotto «Altre AI» trovi anche OpenRouter come opzione esplicita con un click. Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano. Se la chiave non funziona o finisce la quota, l'app te lo segnala e usa la sua AI solo se il tuo piano la include.</p>`;
+      <p class="note" style="margin-top:8px">Perché OpenRouter: oggi Anthropic, OpenAI, Google e xAI non permettono a un'app qualsiasi di collegarsi con il tuo account o con l'abbonamento chat (Claude Pro/Max, ChatGPT Plus/Pro, Google AI, Grok/X); OpenRouter sì, e porta i loro modelli ufficiali. Se preferisci, puoi ancora usare una chiave del provider con «Ho una chiave del provider». Con la tua AI, i dati delle richieste vanno al provider che scegli, secondo i suoi termini; in chat le etichette Coach AI restano. Se la chiave non funziona o finisce la quota, l'app te lo segnala e usa la sua AI solo se il tuo piano la include.</p>`;
     const $ = s => el.querySelector(`[data-bk="${s}"]`);
     const err = m => { $('err').textContent = m || ''; };
     const setStatus = (famId, html) => {
@@ -235,7 +235,7 @@
         return;
       }
       connecting = false;
-      el.querySelectorAll('[data-bk="connect"]').forEach(b => { b.disabled = false; if (b === btn) b.textContent = 'Collega con un click'; });
+      el.querySelectorAll('[data-bk="connect"]').forEach(b => { b.disabled = false; if (b === btn) b.textContent = 'Accedi con il tuo account'; });
       statusErr(famId, (j && j.error) || 'Collegamento non avviato: riprova tra poco.');
     };
     const runTest = async (famId, btn, payload) => {
