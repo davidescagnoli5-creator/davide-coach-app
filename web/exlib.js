@@ -226,7 +226,7 @@ function live(root) {
       return;
     }
     if (el.classList.contains('xdv')) { // lettore grande: parte da solo (muto) quando l'esercizio è sullo schermo, si ferma quando esce
-      if (en.isIntersecting && en.intersectionRatio >= 0.5) { el.dataset.xvOn = '1'; if (!el.src && el.dataset.dsrc) el.src = el.dataset.dsrc; playV(el); }
+      if (en.isIntersecting && en.intersectionRatio >= 0.5) { el.dataset.xvOn = '1'; if (!el.src && el.dataset.dsrc) el.src = el.dataset.dsrc; if (el.src) el.play().catch(() => {}); else playV(el); }
       else if (!en.isIntersecting || en.intersectionRatio < 0.2) { delete el.dataset.xvOn; if (!el.paused) el.pause(); }
       return;
     }
