@@ -106,7 +106,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- barra laterale a gruppi ---------------- */
   const GROUPS = [
-    ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda']],
+    ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda', 'quasar']],
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
@@ -117,7 +117,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const GROUPS_CLI = [
     ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi']],
     ['I tuoi piani', ['allenamento', 'nutrizione', 'integrazione']],
-    ['Comunità', ['messaggi', 'bacheca', 'community', 'coach']],
+    ['Comunità', ['messaggi', 'bacheca', 'community', 'coach', 'quasar']],
     ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'idee']]
   ];
   const groups = () => isPro() ? GROUPS : GROUPS_CLI;
