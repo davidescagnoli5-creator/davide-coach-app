@@ -11,6 +11,7 @@
 // POST { action: 'clone3d_start', image, mime, prompt, anthro } -> Clone 3D video: avvia la generazione video Gemini (Omni) da 1 foto + misure; job in clone3d_jobs
 // POST { action: 'clone3d_status', job_id } -> stato job; a completamento salva il video in Storage (bucket clone3d) e ritorna URL firmato
 // POST { action: 'clone3d_latest' } -> ultimo job dell'utente (ripresa polling tra dispositivi)
+// POST { action: 'clone3d_upload_url', mime, size, prompt, anthro } / { action: 'clone3d_upload_done', job_id } -> clone gratuito creato dall'utente con il suo Gemini e caricato qui
 // POST { action: 'map', client_id, structure, person_info, free_prompt, inputs } -> mappa strategica (solo professionista proprietario del cliente): contesto assemblato lato server, struttura fasi vincolante, candidato validato (non salvato)
 // POST { action: 'map_edit', client_id, instruction, current, inputs } -> modifica mappa in linguaggio naturale: candidato validato da applicare in anteprima lato app
 // Esiti complete/transcribe: { route: 'byok', text, model, provider }
@@ -512,6 +513,7 @@ async function cloneStatus(uid: string, sec: any, jobId: string) {
   if (!job) return J({ ok: false, code: 'not_found', error: 'Generazione non trovata.' }, 404);
   if (job.status === 'ready' && job.video_path) return J({ ok: true, status: 'ready', job_id: job.id, video_url: await cloneSigned(job.video_path), prompt: job.prompt || '', model: job.model || CLONE_MODEL });
   if (job.status === 'failed') return J({ ok: false, status: 'failed', job_id: job.id, code: 'provider_error', error: job.error || 'Generazione non riuscita: riprova.' });
+  if (job.provider === 'upload') return J({ ok: true, status: 'upload_pending', job_id: job.id });
   if (job.provider === 'openrouter') return job.interaction_id ? await cloneStatusOr(uid, job, sec) : J({ ok: true, status: 'running', job_id: job.id });
   const { key } = cloneKey(sec);
   if (!key || !job.interaction_id) return J({ ok: true, status: 'running', job_id: job.id });
@@ -624,6 +626,33 @@ async function cloneStart(uid: string, sec: any, b: any) {
   await db.from('clone3d_jobs').update({ interaction_id: String(j.id), updated_at: new Date().toISOString() }).eq('id', job.id);
   return J({ ok: true, status: 'running', job_id: job.id, model: CLONE_MODEL, key_source: source });
 }
+/* Clone gratuito: l'utente crea il video con il proprio Gemini (app Gemini o Google Vids, dove ha il suo
+   piano o l'accesso gratuito) e lo carica qui. Nessun costo AI per l'app: il server firma solo l'upload
+   nella cartella dell'utente del bucket clone3d (privato) e poi segna il job pronto. */
+async function cloneUploadUrl(uid: string, b: any) {
+  const mime = String(b.mime || 'video/mp4');
+  const size = Number(b.size || 0);
+  if (!/^video\/(mp4|webm|quicktime)$/.test(mime)) return J({ ok: false, code: 'invalid', error: 'Carica un video MP4, WebM o MOV.' }, 400);
+  if (size && size > 200 * 1024 * 1024) return J({ ok: false, code: 'invalid', error: 'Video troppo grande: massimo 200 MB.' }, 400);
+  const { data: job, error: je } = await db.from('clone3d_jobs').insert({ user_id: uid, status: 'running', provider: 'upload', model: 'gemini-app', prompt: String(b.prompt || '').slice(0, 500), anthro: cloneAnthro(b.anthro), key_source: 'user' }).select('id').single();
+  if (je || !job) return J({ ok: false, code: 'db_missing', error: 'Clone 3D non ancora attivo sul database: riprova tra poco.' }, 502);
+  const ext = mime === 'video/webm' ? 'webm' : mime === 'video/quicktime' ? 'mov' : 'mp4';
+  const path = `${uid}/${job.id}.${ext}`;
+  const { data, error } = await db.storage.from(CLONE_BUCKET).createSignedUploadUrl(path);
+  if (error || !data) { console.error('clone3d upload url', error?.message || ''); await db.from('clone3d_jobs').update({ status: 'failed', error: 'Caricamento non preparato.', updated_at: new Date().toISOString() }).eq('id', job.id); return J({ ok: false, code: 'provider_error', error: 'Caricamento non preparato: riprova tra poco.' }, 502); }
+  await db.from('clone3d_jobs').update({ video_path: path, updated_at: new Date().toISOString() }).eq('id', job.id);
+  return J({ ok: true, job_id: job.id, path, token: data.token });
+}
+async function cloneUploadDone(uid: string, jobId: string) {
+  const { data: job } = await db.from('clone3d_jobs').select('*').eq('id', jobId).eq('user_id', uid).maybeSingle();
+  if (!job || job.provider !== 'upload' || !job.video_path) return J({ ok: false, code: 'not_found', error: 'Caricamento non trovato.' }, 404);
+  const name = String(job.video_path).split('/').pop() || '';
+  const { data: list } = await db.storage.from(CLONE_BUCKET).list(uid, { search: name, limit: 5 });
+  const obj = (list || []).find((o: any) => o.name === name);
+  if (!obj) return J({ ok: false, code: 'not_found', error: 'Il video non risulta caricato: riprova.' }, 404);
+  await db.from('clone3d_jobs').update({ status: 'ready', updated_at: new Date().toISOString() }).eq('id', job.id);
+  return J({ ok: true, status: 'ready', job_id: job.id, video_url: await cloneSigned(job.video_path), prompt: job.prompt || '', model: 'gemini-app' });
+}
 /* ---------- fine Clone 3D video ---------- */
 
 Deno.serve(async (req: Request) => {
@@ -652,8 +681,10 @@ Deno.serve(async (req: Request) => {
   try { sec = await secretFor(uid); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); }
 
 
-  if (action === 'clone3d_start' || action === 'clone3d_status' || action === 'clone3d_latest') {
+  if (action === 'clone3d_start' || action === 'clone3d_status' || action === 'clone3d_latest' || action === 'clone3d_upload_url' || action === 'clone3d_upload_done') {
     if (internal) return J({ error: 'azione riservata all\u2019utente' }, 403);
+    if (action === 'clone3d_upload_url') return await cloneUploadUrl(uid, b);
+    if (action === 'clone3d_upload_done') return await cloneUploadDone(uid, String(b.job_id || ''));
     if (action === 'clone3d_start') return await cloneStart(uid, sec, b);
     if (action === 'clone3d_status') return await cloneStatus(uid, sec, String(b.job_id || ''));
     const { data: last } = await db.from('clone3d_jobs').select('id,status,prompt,model,created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle();
