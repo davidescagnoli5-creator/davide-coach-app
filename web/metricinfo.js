@@ -62,7 +62,7 @@
   const AL = {
     'readiness': 'readiness', 'recovery': 'recovery', 'hrv': 'hrv', 'hrv notturna': 'hrv',
     'fc riposo': 'rhr', 'fc a riposo': 'rhr', 'frequenza a riposo': 'rhr', 'fc riposo ': 'rhr',
-    'sonno': 'sonno', 'sonno effettivo': 'sonno', 'durata del sonno': 'sonno', 'fasi sonno': 'fasisonno',
+    'sonno': 'sonno', 'sonno effettivo': 'sonno', 'durata del sonno': 'sonno', 'fasi sonno': 'fasisonno', 'fasi del sonno': 'fasisonno', 'composizione delle fasi': 'fasisonno', 'durata del sonno': 'sonno',
     'rem': 'rem', 'leggero': 'leggero', 'profondo': 'profondo', 'veglia': 'veglia', 'efficienza': 'efficienza',
     'punteggio sonno': 'punteggi', 'a letto': 'letto', 'tempo a letto': 'letto', 'latenza': 'latenza',
     'spo2': 'spo2', 'ossigeno (spo2)': 'spo2', 'respirazione': 'resp', 'temperatura': 'temp',
@@ -126,7 +126,12 @@
           const l = el.querySelector('small'); const b = el.querySelector('b');
           mark(el, AL[norm(l && l.textContent)], b ? b.textContent.trim() : '');
         });
-        root.querySelectorAll('.hcat p.note > b, .hdet h4').forEach(b => {
+        root.querySelectorAll('.stCh .stT').forEach(el => {
+          const l = el.querySelector('.stL'); const b = el.querySelector('b');
+          const lab = l ? l.textContent.split('·')[0] : '';
+          mark(l || el, AL[norm(lab)], b ? b.textContent.trim() : '');
+        });
+        root.querySelectorAll('.hcat p.note > b, .hdet h4, .bx p.note > b').forEach(b => {
           const key = AL[norm(b.textContent)];
           if (key) mark(b, key, '');
         });
