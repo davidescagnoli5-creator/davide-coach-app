@@ -28,7 +28,9 @@ export default async function handler(req, res) {
     if (!key) return res.json({ ok: false, chiave: false });
     const r = await fetch('https://ai-gateway.vercel.sh/v1/credits', { headers: { authorization: 'Bearer ' + key } }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
-    return res.json({ ok: !!(r && r.ok), chiave: true, stato: r ? r.status : 0, credito: j.balance ?? null });
+    let prova = null; // una generazione minuscola e fissa (frazioni di centesimo) per sapere se il Gateway risponde davvero
+    if (/[?&]gen=1/.test(req.url || '')) { try { const g = await chat(req, MODELS, 'Rispondi solo con la parola: ok', { maxTokens: 5 }); prova = { ok: true, modello: g.model, testo: g.text.slice(0, 20) }; } catch (e) { prova = { ok: false, errore: String(e.message || e).slice(0, 200) }; } }
+    return res.json({ ok: !!(r && r.ok), chiave: true, stato: r ? r.status : 0, credito: j.balance ?? null, free: j.free_balance ?? j.freeBalance ?? null, prova });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const me = await owner(req, res); if (!me) return;
