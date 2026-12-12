@@ -40,6 +40,7 @@
       <div class="ctrls">
         <label class="sel"><span>Cliente di prova</span><select id="scn"></select></label>
         <label class="sel"><span>Livello</span><select id="lvl"><option value="essenziale">Nova</option><option value="avanzato">Pulsar</option><option value="massimo">Magnetar</option></select></label>
+        <button id="talk" class="btn" type="button">Parla con Quasar</button>
         <button id="newc" class="btn ghost" type="button">Nuova conversazione</button>
         <button id="notesBtn" class="btn ghost" type="button">Correzioni <b id="nN">0</b></button>
         <button id="inst" class="btn ghost" type="button" hidden>Installa</button>
@@ -49,7 +50,10 @@
     <p id="scnD" class="glass hint"></p>
     <div id="msgs" aria-live="polite"></div>
     <form id="cf" class="glass composer">
+      <button id="mic" class="btn ghost ic" type="button" aria-label="Registra una nota vocale" title="Nota vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg></button>
+      <div id="rec" class="rec" hidden><span class="dot"></span><span id="recT">0:00</span><span id="recX" class="live"></span></div>
       <textarea id="ci" rows="1" placeholder="Scrivi come il cliente…" aria-label="Messaggio"></textarea>
+      <button id="recCancel" class="btn ghost" type="button" hidden>Annulla</button>
       <button class="btn" type="submit" id="send">Invia</button>
     </form>
   </section>
@@ -60,7 +64,18 @@
     <div id="nl"></div>
   </aside>
 </main>
+<section id="vc" class="vc" hidden aria-label="Conversazione vocale">
+  <div class="vcIn">
+    <p class="vcWho">Quasar</p>
+    <button id="orb" class="orb" type="button" aria-label="Tocca per interrompere o per parlare"><span></span></button>
+    <p id="vcS" class="vcS" aria-live="polite">Ti ascolto</p>
+    <p id="vcT" class="vcT"></p>
+    <p class="muted vcH">Parla quando vuoi, anche mentre risponde: si ferma e ti ascolta. Di' "basta" per zittirlo.</p>
+    <button id="vcEnd" class="btn ghost" type="button">Chiudi la conversazione</button>
+  </div>
+</section>
 <div id="toast" role="status"></div>
 <script src="/app.js"></script>
+<script src="/voice.js"></script>
 </body>
 </html>

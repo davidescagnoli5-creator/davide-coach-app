@@ -69,3 +69,27 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--acc2);outline-of
 #toast{position:fixed;left:50%;bottom:90px;translate:-50% 0;z-index:9;background:rgba(10,16,40,.95);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}
 #toast.on{opacity:1}
 @media (max-width:640px){.sel select{min-width:0}.ctrls{width:100%}.ctrls .sel{flex:1 1 45%}.m{max-width:92%}.bar .btn.ghost{padding:6px 10px;font-size:13px}}
+/* voce */
+.btn.ic{padding:9px;display:grid;place-items:center;flex:none}.btn.ic svg{width:20px;height:20px;fill:currentColor}
+#mic.on{background:rgba(255,90,90,.25);border-color:var(--err);color:#fff}
+.rec{flex:1;display:flex;align-items:center;gap:10px;min-height:42px;padding:0 6px;font-size:14px;color:var(--mut);overflow:hidden}
+.rec .dot{width:10px;height:10px;border-radius:50%;background:#ff5a5a;flex:none;animation:bl 1s infinite}
+.rec .live{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.composer.recording textarea{display:none}
+.vn{display:block;font-size:12px;opacity:.85;margin-bottom:2px}.vn::before{content:"● ";color:#ffb3b3}
+.say{margin-top:8px}
+.vc{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:rgba(3,6,18,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.vcIn{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;max-width:560px;width:100%;text-align:center}
+.vcWho{margin:0;font-size:22px;letter-spacing:.06em}
+.orb{width:180px;height:180px;border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 50% 50%,#fff 0 6%,#9fd3ff 14%,#1572E8 38%,rgba(21,114,232,.25) 62%,transparent 72%);box-shadow:0 0 60px rgba(21,114,232,.55);position:relative;transition:transform .3s}
+.orb span{position:absolute;inset:-14px;border-radius:50%;border:2px solid rgba(124,196,255,.45)}
+.vc[data-s="l"] .orb span{animation:pulse 1.6s infinite}
+.vc[data-s="p"] .orb{animation:spin 2.4s linear infinite;opacity:.85}
+.vc[data-s="s"] .orb{animation:talk .5s ease-in-out infinite alternate}
+.vcS{margin:6px 0 0;font-size:18px}.vcT{margin:0;min-height:3em;color:var(--mut);font-size:15px;max-height:30vh;overflow:auto}
+.vcH{max-width:380px}
+@keyframes pulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes talk{from{transform:scale(.96)}to{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){.orb,.orb span{animation:none!important}}
+.vc[hidden],.rec[hidden],[hidden]{display:none!important}

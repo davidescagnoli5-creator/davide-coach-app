@@ -78,9 +78,9 @@
   }
   function addMsg(role, html, extraCls = '') { const d = document.createElement('div'); d.className = 'm ' + role + (extraCls ? ' ' + extraCls : ''); d.innerHTML = html; $('msgs').appendChild(d); $('msgs').scrollTop = $('msgs').scrollHeight; return d; }
 
-  async function send(text) {
-    if (busy || !text.trim()) return; busy = true; $('send').disabled = true;
-    addMsg('u', esc(text));
+  async function send(text, opt = {}) {
+    if (busy || !text.trim()) return null; busy = true; $('send').disabled = true;
+    addMsg('u', opt.nota ? `<span class="vn">Nota vocale${opt.durata ? ' · ' + esc(opt.durata) : ''}</span>${esc(text)}` : esc(text), opt.voce ? 'vo' : '');
     const typing = addMsg('typing', '<i></i><i></i><i></i>');
     const { scenario, livello } = st();
     const j = await fn({ action: 'prova', scenario, livello, messaggio: text, storia });
@@ -93,9 +93,12 @@
       const fb = document.createElement('div'); fb.className = 'fb';
       fb.innerHTML = '<button class="btn ghost sm" data-f="ok" type="button">Va bene così</button><button class="btn ghost sm" data-f="no" type="button">Da correggere</button>';
       d.appendChild(fb); fb._ctx = ctx;
+      if (j.testo && window.QVOICE) QVOICE.addListen(d, j.testo);
     }
-    busy = false; $('send').disabled = false; $('ci').focus();
+    busy = false; $('send').disabled = false; if (!opt.voce) $('ci').focus();
+    return j;
   }
+  window.QAPP = { send, busy: () => busy, toast, ready: () => !!sess && !$('chat').hidden };
 
   async function saveFb(fb, valutazione, correzione) {
     const c = fb._ctx;
