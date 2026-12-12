@@ -1,6 +1,7 @@
-// Foto del pasto -> stima approssimativa di alimenti, porzioni e calorie (modello con visione via Vercel AI Gateway).
+// Foto del pasto -> stima approssimativa di alimenti, porzioni e calorie.
+// Modello con visione gratuito dell'app coach (Cloudflare llama-4-scout) tramite il ponte nel database; il Gateway resta come riserva.
 // Solo per il titolare in fase di prova. La foto non viene salvata: si analizza e si scarta.
-import { readBody, owner, chat, gwKey } from './_lib.mjs';
+import { readBody, owner, chat, gwKey, bridge } from './_lib.mjs';
 const MODELS = (process.env.QUASAR_VISION || 'google/gemini-2.5-flash,google/gemini-2.5-flash-lite,meta/llama-4-scout').split(',');
 
 const ASK = `Guarda la foto. Se è un pasto o un alimento, stima cosa c'è e quanto, come farebbe un nutrizionista esperto da una foto: porzioni in grammi o unità, calorie e macronutrienti approssimativi.
@@ -34,10 +35,13 @@ export default async function handler(req, res) {
   const me = await owner(req, res); if (!me) return;
   const b = await readBody(req);
   const img = String(b.image || '');
-  if (!img || img.length > 3_000_000) return res.status(400).json({ error: 'foto mancante o troppo grande' });
+  if (!img || img.length > 2_000_000) return res.status(400).json({ error: 'foto mancante o troppo grande' });
   const mime = /png/.test(b.mime || '') ? 'image/png' : /webp/.test(b.mime || '') ? 'image/webp' : 'image/jpeg';
   try {
-    const r = await chat(req, MODELS, [{ type: 'text', text: ASK + (b.nota ? '\nNota di chi manda la foto: ' + s(b.nota, 300) : '') }, { type: 'image_url', image_url: { url: `data:${mime};base64,${img}` } }], { maxTokens: 900, temperature: 0.2 });
+    const ask = ASK + (b.nota ? '\nNota di chi manda la foto: ' + s(b.nota, 300) : '');
+    let r;
+    try { r = await bridge(me.token, 'Sei un nutrizionista esperto. Rispondi solo con JSON valido.', ask, 900, fetch, undefined, { data: img, mime }); }
+    catch (e1) { if (!gwKey(req)) throw e1; r = await chat(req, MODELS, [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: `data:${mime};base64,${img}` } }], { maxTokens: 900, temperature: 0.2 }).catch(() => { throw e1; }); }
     const m = r.text.match(/\{[\s\S]*\}/); if (!m) throw new Error('risposta non leggibile');
     return res.json({ ok: true, modello: r.model, ...clean(JSON.parse(m[0])) });
   } catch (e) { return res.status(502).json({ error: 'analisi della foto non riuscita: ' + String(e.message || e).slice(0, 160) }); }

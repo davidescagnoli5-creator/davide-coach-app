@@ -26,3 +26,11 @@ test('ponte: errore del servizio', async () => {
   const f = async (u) => u.endsWith('quasar_ai_start') ? new Response('1') : new Response(JSON.stringify({ status: 401, content: '{"error":"non autorizzato"}' }));
   await assert.rejects(bridge('t', 's', 'u', 500, f, async () => {}), /401/);
 });
+test('ponte con foto: usa quasar_ai_start_img con immagine e formato', async () => {
+  const { bridge } = await import('../../quasar/api/_lib.mjs'); const seen = [];
+  const f = async (u, init) => { const fn = u.split('/rpc/')[1]; const b = JSON.parse(init.body); seen.push([fn, b]);
+    if (fn === 'quasar_ai_start_img') return new Response('7');
+    return new Response(JSON.stringify({ status: 200, content: JSON.stringify({ text: '{"e_cibo":true}', model: 'llama-4-scout' }) })); };
+  const r = await bridge('t', 's', 'u', 900, f, async () => {}, { data: 'QUJD', mime: 'image/jpeg' });
+  assert.equal(r.model, 'llama-4-scout'); assert.equal(seen[0][0], 'quasar_ai_start_img'); assert.equal(seen[0][1].p_image, 'QUJD'); assert.equal(seen[0][1].p_mime, 'image/jpeg');
+});

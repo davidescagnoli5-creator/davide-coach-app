@@ -171,7 +171,7 @@
 
   // ── foto del pasto: stima approssimativa, poi Quasar la commenta come farebbe con il cliente ──
   function shrink(file) { return new Promise((ok, ko) => { const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => { const k = Math.min(1, 1024 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    img.onload = () => { const k = Math.min(1, 896 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.82)); };
     img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Immagine non leggibile')); }; img.src = url; }); }
   const kc = v => v == null ? '?' : Math.round(v);

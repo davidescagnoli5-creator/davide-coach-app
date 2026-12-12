@@ -37,10 +37,11 @@ export async function chat(req, models, content, { system = '', maxTokens = 700,
   throw new Error(last || 'modello non disponibile');
 }
 // AI gratuita dell'app (Cloudflare Gemma) attraverso il database: la chiave non esce mai da Supabase (vedi supabase/quasar-ai-bridge.sql)
-export async function bridge(token, system, user, maxTokens = 500, f = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+export async function bridge(token, system, user, maxTokens = 500, f = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), image = null) {
   const rpc = (fn, args) => f(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...hdr(token), 'content-type': 'application/json' }, body: JSON.stringify(args) })
     .then(async (r) => { const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || 'errore ' + r.status); return j; });
-  const id = await rpc('quasar_ai_start', { p_system: system, p_user: user, p_max: maxTokens });
+  const id = image ? await rpc('quasar_ai_start_img', { p_system: system, p_user: user, p_image: image.data, p_mime: image.mime, p_max: maxTokens })
+    : await rpc('quasar_ai_start', { p_system: system, p_user: user, p_max: maxTokens });
   for (let i = 0; i < 60; i++) {
     await wait(i < 5 ? 1200 : 800);
     const r = await rpc('quasar_ai_result', { p_id: id });
