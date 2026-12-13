@@ -128,7 +128,7 @@
     const TX = [['txGreet', 'Saluto in dashboard', 'il «Buongiorno» con il tuo nome'], ['txHero', 'Testi sulla dashboard', 'data e riquadri in evidenza'], ['txHead', 'Titoli', 'titoli di pagine e sezioni'], ['txBody', 'Testo principale', 'testi e paragrafi'], ['txMut', 'Testo secondario', 'note e didascalie'], ['txAcc', 'Testo in evidenza', 'link e pulsanti secondari'], ['txOnacc', 'Testo su pulsanti e menu', 'pulsanti pieni, menu, badge'], ['txErr', 'Testo errori', 'messaggi di errore'], ['txOk', 'Testo successo', 'conferme e valori positivi'], ['txWarn', 'Testo avvisi', 'avvisi e valori da controllare']];
     let draw = () => {
       const isPro = !!(window.DC && DC.prof && DC.prof.role === 'pro'), logged = !!(window.DC && DC.me);
-      const idx = [['tema', 'Tema e colori']]; if (logged) idx.push(['byok', '🤖 La tua AI']); if (isPro) idx.push(['assistente', 'Assistente'], ['autosave', 'Salvataggio automatico piani'], ['chat', 'Chat con i clienti']); idx.push(['aicol', "Crea i colori con l'AI"]);
+      const idx = [['tema', 'Tema e colori']]; if (logged) idx.push(['byok', '🤖 La tua AI']); if (isPro && window.MCPCONN && MCPCONN.ok) idx.push(['mcp', '🔌 Meridian in Claude']); if (isPro) idx.push(['assistente', 'Assistente'], ['autosave', 'Salvataggio automatico piani'], ['chat', 'Chat con i clienti']); idx.push(['aicol', "Crea i colori con l'AI"]);
       box.innerHTML = `<h2>Aspetto</h2><p class="note" style="margin:0">Vale solo per il tuo account, su tutti i tuoi dispositivi.</p>
         <nav class="thIdx" aria-label="Sezioni di Aspetto">${idx.map(([k, n]) => `<button type="button" data-thgo="${k}">${n}</button>`).join('')}</nav>
         <h3 id="thSecTema">Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -147,15 +147,16 @@
         <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Testo del messaggio iniziale AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
         <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Usa {nome} per il nome del cliente. Se lo lasci vuoto usiamo un testo standard.</p>
         <button type="button" class="chip" id="thWelcomeSave" style="margin-top:6px">Salva benvenuto</button><div class="thM" id="thChatMsg"></div>` : ''}
-        ${(window.DC && DC.me) ? `<h3 id="thSecByok">La tua AI</h3><div id="thByokSlot"></div>` : ''}
+        ${(window.DC && DC.me) ? `<h3 id="thSecByok">La tua AI</h3><div id="thByokSlot"></div>` : ''}${(window.DC && DC.me) ? `<div id="thMcpSlot"></div>` : ''}
         <h3 id="thSecAiCol">Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
         <div class="thF"><button type="button" class="chip" id="thR">Ripristina originale</button><span style="flex:1"></span><button type="button" class="chip" id="thX">Annulla</button><button type="button" class="btn" id="thOk">Salva</button></div>`;
     };
     // immagine di sfondo: l'editor (bgimg.js) resta lo stesso anche quando la finestra si ridisegna
     const imgHost = document.createElement('div');
+    const mcpHost = document.createElement('div'); // "Meridian in Claude" (mcpconn.js)
     const byokHost = document.createElement('div'); // "La tua AI" (byok.js): resta lo stesso anche quando la finestra si ridisegna
     // scorri a una sezione dell'indice (tenendo conto dell'indice fisso in alto) e segnalala un attimo
-    const SECID = { tema: 'thSecTema', byok: 'thSecByok', assistente: 'thSecAsst', autosave: 'thSecAuto', chat: 'thSecChat', aicol: 'thSecAiCol' };
+    const SECID = { tema: 'thSecTema', byok: 'thSecByok', mcp: 'thSecMcp', assistente: 'thSecAsst', autosave: 'thSecAuto', chat: 'thSecChat', aicol: 'thSecAiCol' };
     const scrollToSec = (key, flash) => {
       const el = box.querySelector('#' + SECID[key]) || (key === 'byok' ? byokHost : null); if (!el) return;
       const idxEl = box.querySelector('.thIdx'), off = (idxEl ? idxEl.clientHeight : 0) + 10;
@@ -178,10 +179,11 @@
         w.className = 'thW on'; w.innerHTML = `Contrasto basso (${min.toFixed(1).replace('.', ',')}:1) su questo sfondo: il testo potrebbe non leggersi.<button type="button" data-txfix="${k}" data-v="${sug}">Usa ${sug === '#ffffff' ? 'bianco' : 'nero'}</button>`;
       });
     };
-    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const bs = box.querySelector('#thByokSlot'); if (bs) bs.replaceWith(byokHost); refreshWarn(); };
+    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const bs = box.querySelector('#thByokSlot'); if (bs) bs.replaceWith(byokHost); const ms = box.querySelector('#thMcpSlot'); if (ms) ms.replaceWith(mcpHost); refreshWarn(); };
     if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
     draw();
     if (window.BYOK) { const mp = window.BYOK.mount(byokHost); if (mp && mp.then) mp.then(() => { if (section === 'byok') scrollToSec('byok', true); }); }
+    if (window.MCPCONN) { const mm = window.MCPCONN.mount(mcpHost); if (mm && mm.then) mm.then(() => { if (section === 'mcp') scrollToSec('mcp', true); }); }
     if (section && SECID[section]) { scrollToSec(section, true); if (section === 'byok') setTimeout(() => scrollToSec('byok', true), 350); }
     const live = () => apply(cur);
     box.addEventListener('input', e => {
@@ -269,6 +271,7 @@
     o.addEventListener('click', e => { if (e.target === o) { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); } });
   }
   window.openTheme = open;
+  window.openMcp = () => open('mcp'); // scorciatoia alla sezione "Meridian in Claude"
   window.openMyAI = () => open('byok'); // scorciatoia diretta alla sezione "La tua AI"
   // pulsanti account con etichetta visibile: «🎨 Aspetto» e «🤖 La tua AI» (barra laterale e menu account mobile)
   const add = () => {
