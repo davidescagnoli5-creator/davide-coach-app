@@ -1,4 +1,4 @@
--- Step 43: i clienti propongono nuovi spazi nella community del loro coach. Nessun DROP, si può rilanciare.
+-- Step 44: i clienti propongono nuovi spazi nella community del loro coach. Nessun DROP, si può rilanciare.
 -- Il cliente manda nome, icona, descrizione, scopo e dove metterlo (una community che vede, o una community nuova).
 -- Il coach riceve la notifica push e decide: approva così com'è (lo spazio nasce come l'ha previsto il cliente),
 -- approva con modifiche (cambia i campi e lo spazio si attiva subito) oppure rifiuta con un motivo.
@@ -88,6 +88,6 @@ end $$;
 create or replace trigger push_com_space_requests after insert or update of status on public.com_space_requests for each row execute function public.push_event();
 do $$ begin alter publication supabase_realtime add table public.com_space_requests; exception when duplicate_object then null; when undefined_object then null; end $$;
 
-select 'ok' as step43,
+select 'ok' as step44,
   (select count(*) from pg_policies where tablename = 'com_space_requests') as regole,
   (select count(*) from pg_trigger where tgname = 'push_com_space_requests') as trigger_push;

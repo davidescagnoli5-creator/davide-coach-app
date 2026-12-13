@@ -5,7 +5,7 @@
    Partecipazione a scelta (profiles.prefs.community). Post con foto/video (bucket 'community'), commenti, reazioni, post fissati.
    Step 34 (supabase/community_access.sql): ogni spazio principale è una community a sé (barra in alto); spazi o community riservati
    visibili in anteprima bloccata, sbloccabili pagando (link del coach + conferma) o chiedendo l'accesso (com_access), o con un pacchetto attivo.
-   Step 43 (supabase/community_proposte.sql): il cliente propone un nuovo spazio (com_space_requests: nome, descrizione, scopo, dove);
+   Step 44 (supabase/community_proposte.sql): il cliente propone un nuovo spazio (com_space_requests: nome, descrizione, scopo, dove);
    il coach approva così com'è, approva con modifiche o rifiuta (rpc space_req_decide); notifica push a entrambi (funzione push). */
 (() => {
   const $ = id => document.getElementById(id);
@@ -315,7 +315,7 @@
     });
   }
 
-  /* ---------------- proposte di nuovi spazi (step 43) ---------------- */
+  /* ---------------- proposte di nuovi spazi (step 44) ---------------- */
   const PST = { pending: ['In attesa del coach', '#b26a00'], approved: ['Approvato: lo spazio è attivo', '#22a06b'], approved_edit: ['Approvato con modifiche: lo spazio è attivo', '#22a06b'], rejected: ['Non approvato', 'var(--tx-err,#c62828)'] };
   function propBtn() {
     if (reqs === null) return '';
