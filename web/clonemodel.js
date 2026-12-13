@@ -64,7 +64,13 @@
     var mw = 256, mh = Math.max(1, Math.round(H * mw / W));
     var small = cv(mw, mh), sg = small.getContext('2d', { willReadFrequently: true }); sg.drawImage(src, 0, 0, mw, mh);
     var alpha = new Float32Array(mw * mh), used = 'mp';
-    try {
+    // immagine già scontornata (PNG trasparente, es. Nano Banana 3): usa la sua trasparenza
+    var sd = sg.getImageData(0, 0, mw, mh).data, clear = 0;
+    for (var a0 = 3; a0 < sd.length; a0 += 4) if (sd[a0] < 20) clear++;
+    if (clear > mw * mh * 0.15) {
+      for (var ai = 0; ai < mw * mh; ai++) alpha[ai] = sd[ai * 4 + 3] / 255;
+      used = 'png';
+    } else try {
       var mm = await segmenter();
       var res = mm.seg.segment(small), bg = res.confidenceMasks[0];
       var arr = bg.getAsFloat32Array(); for (var i = 0; i < arr.length; i++) alpha[i] = 1 - arr[i];

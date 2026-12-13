@@ -49,7 +49,7 @@
   }
   function gateMsg(code) {
     if (code === 'not_included') return 'Il Clone 3D video è incluso nei piani con AI. Attiva l’add-on AI o passa a un piano che lo include: lo trovi in Abbonamento.';
-    if (code === 'no_key') return 'Per generare il Clone 3D collega la tua AI: in «La tua AI» accedi con il tuo account OpenRouter (un tocco, nessuna chiave da incollare). Il video si paga con i crediti del tuo account, circa 0,20 $ a clone.';
+    if (code === 'no_key') return 'Per il clone con l’AI collega la tua AI: in «La tua AI» accedi con il tuo account OpenRouter (un tocco, nessuna chiave da incollare). Il video si paga con i crediti del tuo account, circa 0,20 $ a clone.';
     return '';
   }
 
@@ -214,7 +214,12 @@
   }
   function panelHtml() {
     return '<div class="c3panel">' +
-      '<h4>Dalla tua foto (gratis, tutto nell\'app)</h4>' +
+      '<h4>Clone realistico con Nano Banana 3</h4>' +
+      '<p class="note" style="margin:0">Dalla tua foto l\'AI crea due immagini fotorealistiche a figura intera (davanti e di spalle) e le mette sul piedistallo. Circa 0,10 $ a clone sul tuo account OpenRouter.</p>' +
+      '<div class="c3row"><label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? '✓ Foto scelta' : '📷 Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
+      '<button type="button" class="btn" id="c3nb"' + (S.building ? ' disabled' : '') + '>Crea il clone realistico</button></div>' +
+      '<label style="display:block;margin:0">Come vuoi apparire (facoltativo)<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
+      '<h4>Dalla tua foto così com\'è (gratis)</h4>' +
       '<p class="note" style="margin:0">Foto a figura intera, in piedi, braccia leggermente staccate dal corpo, piedi visibili. Con una seconda foto di spalle il clone è completo anche dietro.</p>' +
       '<div class="c3row"><label class="btn" style="cursor:pointer;margin:0">📷 Foto di fronte<input type="file" id="c3front" accept="image/*" hidden></label>' +
       '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.backFile ? '✓ Foto di spalle' : '+ Foto di spalle (facoltativa)') + '<input type="file" id="c3back" accept="image/*" hidden></label></div>' +
@@ -223,16 +228,15 @@
       (S.videoUrl ? '<button type="button" class="chip" id="c3rebuild">Usa il tuo ultimo video</button>' : '') + '</div>' +
       '<p class="note" id="c3fst" style="margin:0"></p>' +
       '<details><summary class="note" style="cursor:pointer">Non hai il video? Crealo con Gemini</summary>' +
-      '<label style="display:block;margin:8px 0">Come vuoi apparire<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
-      '<div class="c3row"><button type="button" class="btn" id="c3copy">Copia il prompt</button><a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
-      '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? 'Cambia foto' : 'Foto per la tua AI') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
-      '<button type="button" class="btn ghost" id="c3go">Genera con la tua AI (~0,20 $)</button></div>' +
+      '<div class="c3row" style="margin-top:8px"><button type="button" class="btn" id="c3copy">Copia il prompt</button><a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
+      '<button type="button" class="btn ghost" id="c3go">Video con la tua AI (~0,20 $)</button></div>' +
       '<div id="c3anthro">' + anthroHtml() + '</div></details></div>';
   }
   function wireCreate(h) {
     var ph = h.querySelector('#c3ph'); if (ph) ph.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) pickPhoto(f); };
     var pr = h.querySelector('#c3prompt'); if (pr) pr.oninput = function () { S.prompt = pr.value; };
     var go = h.querySelector('#c3go'); if (go) go.onclick = function () { start(); };
+    var nb = h.querySelector('#c3nb'); if (nb) nb.onclick = function () { realistic(); };
     var cp = h.querySelector('#c3copy'); if (cp) cp.onclick = function () { copyPrompt(); };
     var vf = h.querySelector('#c3vfile'); if (vf) vf.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) uploadVideo(f); };
     var bk = h.querySelector('#c3back'); if (bk) bk.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) { S.backFile = f; if (S.frontFile) buildPhotos([S.frontFile, f]); else draw(); } };
@@ -354,6 +358,31 @@
     var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.cssText = 'display:block;margin-top:8px'; b.textContent = 'Apri «La tua AI»';
     b.onclick = function () { var t = document.querySelector('[data-xth]'); if (t) t.click(); else st('Apri Aspetto dal menu account: sezione La tua AI.'); };
     x.appendChild(b);
+  }
+
+  function b64Blob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || 'image/png' }); }
+  // Clone realistico: Nano Banana 3 sul conto OpenRouter dell'utente crea davanti e spalle, poi il piedistallo.
+  async function realistic() {
+    var d = dc();
+    if (!d.me) { st('Accedi per creare il tuo clone.', 'err'); return; }
+    if (S.building) return;
+    if (!S.photoB64) { st('Scegli prima la foto: a figura intera, in piedi, ben illuminata.', 'err'); return; }
+    if (window.PRIVACY && !(await window.PRIVACY.ensure('avatar'))) { st('Foto non inviata: serve il consenso per il servizio esterno.', 'err'); return; }
+    var pr = document.getElementById('c3prompt'); if (pr) S.prompt = pr.value;
+    S.building = 'Nano Banana 3 sta creando il tuo clone (circa un minuto)…'; S.tab = 'mine'; S.status = null; draw(); st(S.building);
+    var r;
+    try { r = await callAi({ action: 'clone3d_image', image: S.photoB64, mime: S.mime, prompt: S.prompt, anthro: S.anthro ? S.anthro.anthro : {} }); }
+    catch (e) { S.building = ''; S.status = ['Connessione assente o instabile: riprova.', 'err']; draw(); return; }
+    var j = (r && r.j) || {};
+    if (!j.ok || !j.front || !j.front.b64) {
+      S.building = ''; S.status = [gateMsg(j.code) || j.error || 'Clone non creato: riprova tra poco.', 'err']; draw();
+      if (j.code === 'no_key' || j.code === 'quota' || j.code === 'key_rejected') aiBtn();
+      return;
+    }
+    var files = [b64Blob(j.front.b64, j.front.mime)];
+    if (j.back && j.back.b64) files.push(b64Blob(j.back.b64, j.back.mime));
+    S.building = 'Metto il clone sul piedistallo…'; draw(); st(S.building);
+    return finishBuild(window.CLONEMODEL.fromImages(files, function (t) { S.building = t; st(t); }));
   }
 
   async function start() {
