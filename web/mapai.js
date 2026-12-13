@@ -19,7 +19,8 @@
 
   /* ---------- struttura fasi (vincolante) ---------- */
   function structFromTpl(T) {
-    return (T || []).map(t => ({ name: S(t[0]), weeks: Math.max(1, Math.round(+t[1] || 1)), kf: +t[2] || 1, tr: TRS.includes(t[3]) ? t[3] : 'man', notes: '' }));
+    // t[4] = testi del modello che sostituiscono quelli generati (modelli della libreria e salvati dal coach)
+    return (T || []).map(t => ({ name: S(t[0]), weeks: Math.max(1, Math.round(+t[1] || 1)), kf: +t[2] || 1, tr: TRS.includes(t[3]) ? t[3] : 'man', notes: '', ov: t[4] && typeof t[4] === 'object' ? t[4] : null }));
   }
   function validateStruct(phases) {
     const errs = [];
@@ -42,7 +43,10 @@
   function skeleton(I, phases, genFn) {
     const T = phases.map((p, i) => [S(p.name), Math.max(1, Math.round(+p.weeks || 1)), +p.kf || 1, TRS.includes(p.tr) ? p.tr : (i === 0 ? 'ana' : 'man')]);
     const m = genFn(Object.assign({}, I), T);
-    m.phases.forEach((P, i) => { if (phases[i] && S(phases[i].notes)) P.coachNotes = clampTxt(phases[i].notes, 600); });
+    m.phases.forEach((P, i) => {
+      const o = phases[i] && phases[i].ov; if (o && P.fr) for (const f in o) for (const k in o[f]) if (P.fr[f] && S(o[f][k])) P.fr[f][k] = o[f][k];
+      if (phases[i] && S(phases[i].notes)) P.coachNotes = clampTxt(phases[i].notes, 600);
+    });
     return m;
   }
 
@@ -368,11 +372,33 @@
     <button type="button" data-mai-up aria-label="Sposta su">↑</button><button type="button" data-mai-dn aria-label="Sposta giù">↓</button><button type="button" data-mai-rm aria-label="Rimuovi fase">✕</button>
     <input type="text" class="nt" data-mai-pt value="${esc(p.notes || '')}" placeholder="Note e obiettivi di questa fase (vincolanti per l’AI)" aria-label="Note fase ${i + 1}"></div>`;
   }
+  /* menu "Usa modello": i 20 percorsi della libreria per sottocategoria + i modelli salvati dal coach */
+  const myTpls = () => { const p = (dc().prof || {}).prefs || {}; return Array.isArray(p.mapTpls) ? p.mapTpls : []; };
+  function tplOptions() {
+    const N = window.MAPNEW, my = myTpls(), names = new Set(my.map(t => t.name)), sl = v => S2.tplSel === v ? ' selected' : '';
+    const mine = my.map(t => `<option value="my:${esc(t.id)}"${sl('my:' + t.id)}>${esc(t.name)}</option>`).join('') + S2.models.filter(m => !names.has(m.name)).map(m => `<option value="mod:${esc(m.id)}"${sl('mod:' + m.id)}>${esc(m.name)}</option>`).join('');
+    const lib = N && N.LIB ? N.CATS.map(([k, n]) => { const g = N.LIB.filter(t => t.cat === k); return g.length ? `<optgroup label="${esc(n)}">${g.map(t => `<option value="lib:${esc(t.id)}"${sl('lib:' + t.id)}>${esc(t.name)}</option>`).join('')}</optgroup>` : ''; }).join('')
+      : Object.keys(api().goals || {}).map(g => `<option value="tpl:${g}">${esc(api().goals[g])} (modello base)</option>`).join('');
+    return (mine ? `<optgroup label="I tuoi modelli">${mine}</optgroup>` : '') + lib;
+  }
+  function tplByVal(v) {
+    const N = window.MAPNEW;
+    if (v.startsWith('tpl:')) return { T: api().tpl[v.slice(4)], goal: v.slice(4) };
+    if (v.startsWith('lib:')) return N && N.LIB.find(t => t.id === v.slice(4));
+    if (v.startsWith('my:')) return myTpls().find(t => t.id === v.slice(3));
+    return null;
+  }
+  function useStruct(t) {
+    if (!t || !Array.isArray(t.T)) return false;
+    if (!who() || !S2.fields) { toast('Nel pannello "Mappa con la tua AI" scegli il cliente e tocca "Prepara informazioni del cliente", poi carica il modello.'); return false; }
+    S2.phases = structFromTpl(t.T); if (t.goal && S2.I) S2.I.goal = t.goal; render(); return true;
+  }
   function readPhases() {
     return [...box.querySelectorAll('[data-mai-ph]')].map(el => ({
       name: el.querySelector('[data-mai-pn]').value, weeks: +el.querySelector('[data-mai-pw]').value || 1,
       notes: el.querySelector('[data-mai-pt]').value,
-      kf: (S2.phases && S2.phases[+el.dataset.maiPh] || {}).kf, tr: (S2.phases && S2.phases[+el.dataset.maiPh] || {}).tr
+      kf: (S2.phases && S2.phases[+el.dataset.maiPh] || {}).kf, tr: (S2.phases && S2.phases[+el.dataset.maiPh] || {}).tr,
+      ov: (S2.phases && S2.phases[+el.dataset.maiPh] || {}).ov || null
     }));
   }
   function render() {
@@ -383,8 +409,7 @@
     if (!id) { B.innerHTML = '<p class="note">Scegli un cliente qui sopra: le sue informazioni si compilano da sole in questo pannello.</p>'; return; }
     if (!S2.fields) { B.innerHTML = '<div class="row"><button class="btn" type="button" data-mai-prep>Prepara informazioni del cliente</button></div>'; return; }
     const vs = validateStruct(S2.phases);
-    const tplOpts = Object.keys(api().goals || {}).map(g => `<option value="tpl:${g}">${esc(api().goals[g])} (modello base)</option>`).join('')
-      + S2.models.map(m => `<option value="mod:${m.id}">Modello salvato: ${esc(m.name)}</option>`).join('');
+    const tplOpts = tplOptions();
     const A = S2.auto ? S2.auto.resolved : resolveAuto(null, null);
     B.innerHTML = `
     <h3 style="margin:10px 0 2px">Informazioni del cliente</h3>
@@ -392,7 +417,7 @@
     <div class="grid2">${S2.fields.map(fldHtml).join('')}</div>
     <label>Informazioni specifiche per la persona<textarea data-mai-person rows="2" placeholder="Contesto, eventi, preferenze, cose da sapere…">${esc(S2.personInfo)}</textarea></label>
     <h3 style="margin:14px 0 2px">Struttura delle fasi (vincolante)</h3>
-    <div class="row"><select data-mai-tpl aria-label="Modello di struttura">${tplOpts}</select><button class="btn ghost" type="button" data-mai-usetpl>Usa modello</button>
+    <div class="row"><select data-mai-tpl aria-label="Modello di struttura">${tplOpts}</select><button class="btn ghost" type="button" data-mai-usetpl>Usa modello</button>${window.MAPNEW && MAPNEW.models ? '<button class="btn ghost" type="button" data-mai-browse>Sfoglia i modelli</button>' : ''}
     <button class="btn ghost" type="button" data-mai-addph>+ Aggiungi fase</button><button class="btn ghost" type="button" data-mai-savemod>Salva come modello</button>
     <span class="note">${vs.totalWeeks} settimane totali${vs.ok ? '' : ' · ' + esc(vs.errs[0])}</span></div>
     <div data-mai-phases>${S2.phases.map(phHtml).join('')}</div>
@@ -523,13 +548,15 @@
   }
 
   box.addEventListener('click', async e => {
-    const t = e.target.closest('[data-mai-prep],[data-mai-usetpl],[data-mai-addph],[data-mai-savemod],[data-mai-gen],[data-mai-manual],[data-mai-editgo],[data-mai-apply],[data-mai-discard],[data-mai-restore],[data-mai-au-pause],[data-mai-au-now],[data-mai-au-see],[data-mai-au-drop],[data-mai-up],[data-mai-dn],[data-mai-rm]');
+    const t = e.target.closest('[data-mai-prep],[data-mai-usetpl],[data-mai-addph],[data-mai-savemod],[data-mai-gen],[data-mai-manual],[data-mai-editgo],[data-mai-apply],[data-mai-discard],[data-mai-restore],[data-mai-au-pause],[data-mai-au-now],[data-mai-au-see],[data-mai-au-drop],[data-mai-up],[data-mai-dn],[data-mai-rm],[data-mai-browse]');
     if (!t) return;
+    if (t.hasAttribute('data-mai-browse')) { S2.phases = readPhases(); MAPNEW.models(); return; }
     const id = who();
     if (t.dataset.maiPrep !== undefined && t.hasAttribute('data-mai-prep')) {
       t.disabled = true; t.textContent = 'Raccolgo i dati…';
       S2.R = await collect2(id); S2.I = S2.R.I; S2.fields = panelFields(S2.R);
       S2.phases = structFromTpl(api().tpl[S2.I.goal] || api().tpl.ricomposizione);
+      S2.tplSel = 'lib:' + ({ dimagrimento: 'dim', ricomposizione: 'ric', massa: 'massa', forza: 'forza', salute: 'salute' }[S2.I.goal] || 'ric');
       await loadMeta(id); render(); return;
     }
     if (t.hasAttribute('data-mai-up') || t.hasAttribute('data-mai-dn') || t.hasAttribute('data-mai-rm')) {
@@ -540,8 +567,9 @@
     if (t.hasAttribute('data-mai-addph')) { S2.phases = readPhases(); S2.phases.push({ name: 'Nuova fase', weeks: 4, kf: 1, tr: 'man', notes: '' }); render(); return; }
     if (t.hasAttribute('data-mai-usetpl')) {
       const v = (box.querySelector('[data-mai-tpl]') || {}).value || '';
-      if (v.startsWith('tpl:')) S2.phases = structFromTpl(api().tpl[v.slice(4)]);
-      else { const m = S2.models.find(x => 'mod:' + x.id === v); if (m) S2.phases = JSON.parse(JSON.stringify(m.phases)); }
+      const tt = tplByVal(v);
+      if (tt && tt.T) { S2.phases = structFromTpl(tt.T); if (tt.goal && S2.I) S2.I.goal = tt.goal; S2.tplSel = v; }
+      else { const m = S2.models.find(x => 'mod:' + x.id === v); if (m) { S2.phases = JSON.parse(JSON.stringify(m.phases)); S2.tplSel = v; } }
       render(); return;
     }
     if (t.hasAttribute('data-mai-savemod')) {
@@ -551,6 +579,9 @@
       S2.models.push(mod);
       if (S2.localOnly) { try { localStorage.setItem('mai:models:' + id, JSON.stringify(S2.models)); } catch (e2) {} }
       else await dc().sb.from('map_phase_templates').insert({ pro_id: dc().me.id, name, phases: S2.phases, goal: mod.goal }).then(() => {}, () => {});
+      // anche tra "I tuoi modelli" della libreria (sezione Modelli, Crea con un clic)
+      try { const D = dc(); if (D.sb && D.me && D.prof) { const prefs = Object.assign({}, D.prof.prefs || {}); prefs.mapTpls = [{ id: 'my' + Date.now(), name, goal: mod.goal, mine: true, desc: 'Struttura salvata dal pannello AI il ' + new Date().toLocaleDateString('it-IT'), T: S2.phases.map(p => [S(p.name), Math.max(1, Math.round(+p.weeks || 1)), +p.kf || 1, TRS.includes(p.tr) ? p.tr : 'man'].concat(p.ov ? [p.ov] : [])) }].concat(Array.isArray(prefs.mapTpls) ? prefs.mapTpls : []).slice(0, 30);
+        const r = await D.sb.from('profiles').update({ prefs }).eq('id', D.me.id); if (!r.error) D.prof.prefs = prefs; } } catch (e3) {}
       toast('Modello salvato: lo trovi nel menu dei modelli.'); render(); return;
     }
     if (t.hasAttribute('data-mai-gen')) { generate('gen'); return; }
@@ -621,5 +652,6 @@
   addEventListener('dc-mapdraw', () => setTimeout(tick, 120));
   addEventListener('hashchange', () => setTimeout(tick, 200));
   setTimeout(tick, 600);
-  window.MAPAI_UI = { render, generate, collect2 };
+  window.MAPAI_UI = { render, generate, collect2, useStruct };
+  if (window.MAPAI) window.MAPAI.useStruct = useStruct;
 })();

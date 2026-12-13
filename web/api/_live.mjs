@@ -68,7 +68,8 @@ export function clientPrompt({ sc, rules, storia, msg, voce, risk }) {
     risk && risk.risk !== 'nessuno' ? (risk.risk === 'dolore_noto'
       ? 'SICUREZZA: dolore già noto. Confronta con lo storico con calma e chiedi: ' + risk.questions.join(' ') + ' Regola: a fine allenamento non deve sentire più dolore di quando ha cominciato.'
       : 'SICUREZZA: dolore nuovo o cambiato. NON dare carichi, serie, ripetizioni o chili. Fai con calma una o due di queste domande: ' + risk.questions.join(' ') + ' Spiega che il professionista valuterà prima del prossimo allenamento.') : '',
-    voce ? VOICE_RULES : CHAT_RULES].filter(Boolean).join('\n\n');
+    voce ? VOICE_RULES : CHAT_RULES].filter(Boolean).join('\n\n') + fp;
+  const fp = sc.dati && sc.dati.profilo_alimentare ? '\nIl cliente ha un profilo alimentare (screening del coach): adatta alimenti, consistenze, volumi e modo di mangiare a quel profilo, senza citare punteggi o etichette.' : '';
   const user = 'Cliente di prova (pseudonimo, nessuna persona reale): ' + sc.nome + '. ' + sc.descrizione + '\nDati del cliente: ' + JSON.stringify(sc.dati).slice(0, 4000) +
     (storia.length ? '\n\nConversazione finora:\n' + hist(storia, 'Tu: ', 'Cliente: ') : '') + '\n\nIl cliente dice ora:\n' + msg;
   return { system: sys, user };

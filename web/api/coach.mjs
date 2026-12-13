@@ -2,15 +2,33 @@
 // mode "reply": legge la conversazione cliente-coach (vocali già trascritti) e propone una risposta al coach.
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
-import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE } from './_assist.mjs';
-import { aiComplete, aiGate } from './_byok.mjs';
+import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
+
+const FP_SAMPLE = { tipi: ['Mangiatore veloce', 'Cerca la pienezza', 'Mangiatore emotivo'], dimensioni: { 'Velocità del pasto': '82/100 (veloce)', 'Ricerca di pienezza': '74/100 (alta)', 'Piacere del gusto': '48/100 (medio)', 'Alimentazione emotiva': '61/100 (medio)', 'Segnali di sazietà': '30/100 (deboli)' },
+  consistenze_preferite: ['Croccante e friabile', 'Asciutto e pastoso'], consistenze_evitate: ['Morbido, cremoso, liquido'], modo_di_usare_la_bocca: 'Frantumatore: morde e rompe: cerca croccante e duro', cibi_asciutti_in_gola: 'a volte',
+  sapori_cercati: ['Salato', 'Sapido-umami (parmigiano, sugo, brodo)'], cosa_cerca_nel_cibo: { 'Sentire lo stomaco pieno': 40, 'Il piacere del gusto': 25, 'Conforto, calmarmi': 20, 'Energia per la giornata': 15 }, mangia_con_le_mani: true,
+  voglie: ['Salato (patatine, snack)', 'Pane, pizza, focaccia'], quando_le_voglie: ['Sera'], momenti_emotivi: ['Dopo cena, la sera', 'Appena finito il lavoro'], segnali_da_valutare: ['Episodi di abbuffata 1-3 volte al mese: monitorare e non impostare piani molto restrittivi.'],
+  indicazioni_calcolate: ['Posate e bocconi più piccoli: cucchiaio e forchetta da dessert, posata giù tra un boccone e l\'altro', 'Tanto volume, poche calorie: primo piatto di verdure o minestra'] };
+
+// esito dello screening alimentare: JSON con titolo, testo per il cliente, strategie, nota per il coach
+export async function foodprof(token, C, profile) {
+  const voice = (C && aiText(C.ai, C.name)) || VOICE;
+  const P = JSON.stringify(profile || {}).slice(0, 9000);
+  const system = `${voice}\nSei l'assistente del coach. Ricevi i risultati di uno screening del profilo alimentare (punteggi 0-100 calcolati dall'app, tipi, consistenze preferite, motivazioni, segnali da valutare, indicazioni calcolate). Scrivi l'esito che il coach rivedrà e manderà al cliente. Regole: dai del tu al cliente, italiano semplice, concreto, niente gergo da questionario, niente numeri dei punteggi nel testo per il cliente, niente diagnosi né etichette patologiche, nessun giudizio. Spiega come mangia, cosa gli piace in bocca, cosa cerca nel cibo e perché le strategie lo aiutano. Se ci sono segnali da valutare con il medico NON nominarli nel testo per il cliente: mettili solo nella nota per il coach. Rispondi SOLO con JSON valido: {"titolo":"max 8 parole, il suo profilo in breve","testo":"120-220 parole, 2-3 paragrafi separati da una riga vuota","strategie":["4-7 strategie pratiche, una frase ciascuna, con alimenti, consistenze, posate o tempi precisi"],"nota_coach":"2-4 frasi per il coach: priorità, rischi, segnali da approfondire, come impostare il piano"}`;
+  const msgs = [{ role: 'user', content: 'Risultati dello screening (cliente anonimo):\n' + P }];
+  const r = token ? await aiComplete(token, { json: true, maxTokens: 1400, system, messages: msgs }) : await appComplete({ json: true, maxTokens: 1400, system, messages: msgs }); // senza token solo la prova ?ping=foodprof, con un profilo finto
+  let t = String(r.text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim(); const a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a >= 0) t = t.slice(a, z + 1);
+  const j = JSON.parse(t);
+  return { titolo: String(j.titolo || '').slice(0, 120), testo: String(j.testo || '').slice(0, 5000), strategie: (Array.isArray(j.strategie) ? j.strategie : []).map(x => String(x).slice(0, 400)).slice(0, 10), nota_coach: String(j.nota_coach || '').slice(0, 2000), model: r.model };
+}
 
 export default async function handler(req, res) {
   cors(req, res); // Quasar (altro dominio) chiama mode 'live'
@@ -29,6 +47,11 @@ export default async function handler(req, res) {
   if (req.method === 'GET' && /[?&]ping=assist/.test(req.url || '')) { // prova dell'assistente del professionista su una schermata finta
     const t0 = Date.now();
     try { const r = await assist(SAMPLE, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
+    catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
+  if (req.method === 'GET' && /[?&]ping=foodprof/.test(req.url || '')) { // prova dell'esito dello screening alimentare su un profilo finto
+    const t0 = Date.now();
+    try { const r = await foodprof(null, null, FP_SAMPLE); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=vision/.test(req.url || '')) { // prova degli allegati dell'assistente: griglia di fotogrammi finta (omino che fa squat)
@@ -81,6 +104,13 @@ export default async function handler(req, res) {
     try { return res.json(await assist(b, Ca, tokenOf(req))); }
     catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
+  if (b.mode === 'foodprof') { // screening del profilo alimentare: esito per il cliente dai punteggi, che il coach rivede
+    const Cf = await coachAi(tokenOf(req), user);
+    if (!user || !Cf || Cf.role !== 'pro') return res.status(403).json({ error: 'Funzione riservata al professionista' });
+    if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI }); // il coach usa sempre l'AI sui suoi clienti (decisione 13/12)
+    try { return res.json(await foodprof(tokenOf(req), Cf, b.profile)); }
+    catch (e) { if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message }); return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
+  }
   let system, messages;
   // voce del coach: il suo profilo AI se l'ha compilato, altrimenti lo stile di base
   const C = await coachAi(tokenOf(req), user);
@@ -89,14 +119,14 @@ export default async function handler(req, res) {
   if (b.mode === 'reply') {
     if (!user) return res.status(401).json({ error: 'accesso richiesto' });
     // GDPR: la chat del cliente va all'AI solo se lui ha dato il consenso; il nome non si invia
-    if (!b.client_id || !(await aiAllowed(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
+    if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
     const conv = (Array.isArray(b.conv) ? b.conv : []).slice(-30).map(m => `${m.from === 'coach' ? 'COACH' : 'CLIENTE'}: ${String(m.text || '').slice(0, 2000)}`).join('\n');
     system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente (chiamalo {NOME} se serve il nome; i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
     messages = [{ role: 'user', content: `Chat:\n${conv || '(vuota)'}\n\nScrivi la risposta del coach.` }];
   } else {
     // GDPR: un cliente collegato usa l'AI solo con il consenso; la vista dimostrativa (senza account) non ha dati reali
     if (user && C && C.role === 'client' && !(await aiAllowed(tokenOf(req)))) return res.status(403).json({ error: NO_AI_ME });
-    system = `${voice}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 3000)}`;
+    system = `${voice}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 4000)}`;
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }

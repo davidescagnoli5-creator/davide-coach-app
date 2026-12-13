@@ -1,0 +1,108 @@
+/* Dettatura a voce nei campi di testo dei piani (note e obiettivi delle fasi della mappa, indicazioni per l'AI,
+   note dei microcicli…). Un microfono accanto al campo: tocchi, parli, il testo si aggiunge a quello che c'è.
+   Modi, dal migliore: app Android con riconoscimento del telefono (ponte stt), riconoscimento del browser
+   (SpeechRecognition, Chrome/Edge/Safari), altrimenti registrazione + trascrizione /api/transcribe (come Dave).
+   Si aggancia da solo ai campi con data-dict o ai selettori in SEL. window.DICT: attach, SEL. */
+(() => {
+  if (window.DICT) return;
+  const SEL = '[data-dict],[data-mai-pt],[data-mai-person],[data-mai-prompt],[data-mai-edit],input[data-c$="|note"],#wuNo';
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  const NA = () => window.__NATIVE_APP || {};
+  const natStt = () => !!(NA().stt && window.ReactNativeWebView);
+  const natPost = m => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  const toast = m => { const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(t._dc); t._dc = setTimeout(() => t.hidden = true, 3600); } };
+  const MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>';
+  const st = document.createElement('style');
+  st.textContent = `.dcW{display:flex;align-items:center;gap:6px;min-width:0;box-sizing:border-box}.dcW>input,.dcW>textarea{flex:1;min-width:0;width:auto!important;margin:0}
+.dcW.ta{align-items:flex-start}
+button.dcM{flex:0 0 auto;width:38px;height:38px;min-width:38px;min-height:38px!important;padding:0!important;border-radius:50%!important;border:1.5px solid var(--line,#cfd8e3)!important;background:var(--bg,#fff)!important;color:var(--acc,#1572E8)!important;display:grid;place-items:center;cursor:pointer}
+button.dcM.rec{background:#c62828!important;border-color:#c62828!important;color:#fff!important;animation:dcP 1.2s infinite}
+button.dcM.busy{opacity:.6}
+@media(max-width:700px){.mai .ph>.dcW{flex:1 1 100%!important}}
+@keyframes dcP{0%{box-shadow:0 0 0 0 rgba(198,40,40,.45)}100%{box-shadow:0 0 0 10px rgba(198,40,40,0)}}`;
+  document.head.appendChild(st);
+
+  let A = null; // dettatura attiva: { el, btn, stop }
+  const join = (a, b) => { a = String(a || ''); b = String(b || '').trim(); if (!b) return a; return a && !/\s$/.test(a) ? a + ' ' + b : a + b; };
+  const cap = (base, s) => (!String(base).trim() || /[.!?]\s*$/.test(base)) ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  function setVal(el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+  function done() { if (!A) return; const { el, btn } = A; btn.classList.remove('rec', 'busy'); btn.title = btn.getAttribute('aria-label'); el.dispatchEvent(new Event('change', { bubbles: true })); A = null; }
+
+  async function transcribe(blob) {
+    const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
+    const D = window.DC || {}; let tok = '';
+    try { const { data } = await D.sb.auth.getSession(); tok = data.session && data.session.access_token; } catch (e) {}
+    const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ audio: b64, mime: blob.type }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return String(j.text || '').trim();
+  }
+
+  function start(el, btn) {
+    if (A) { const same = A.el === el; A.stop(); if (same) return; }
+    const base = el.value;
+    btn.classList.add('rec'); btn.title = 'Sto ascoltando: tocca per fermare';
+    if (natStt()) {
+      let acc = '';
+      A = { el, btn, mode: 'stt', stop: () => { natPost({ t: 'stt-stop' }); done(); } };
+      A.onStt = m => {
+        if (m.ev === 'result') { const x = String(m.text || '').trim(); if (m.final) acc = join(acc, x); setVal(el, join(base, cap(base, join(acc, m.final ? '' : x)))); }
+        else if (m.ev === 'end' || m.ev === 'error') done();
+      };
+      natPost({ t: 'stt-start', lang: 'it-IT' }); return;
+    }
+    if (SR) {
+      const r = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true;
+      let fin = '', got = false;
+      A = { el, btn, mode: 'sr', stop: () => { try { r.stop(); } catch (e) {} } };
+      r.onresult = ev => { got = true; let part = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin = join(fin, x); else part = join(part, x); } setVal(el, join(base, cap(base, join(fin, part)))); };
+      r.onerror = ev => { if (/not-allowed|service-not-allowed/.test(ev.error)) { toast('Permesso del microfono negato'); } else if (!got && canRec && ev.error !== 'no-speech' && ev.error !== 'aborted') { const a = A; r.onend = null; done(); return rec(el, btn); } };
+      r.onend = () => { if (A && A.el === el) done(); };
+      try { r.start(); } catch (e) { done(); if (canRec) rec(el, btn); }
+      return;
+    }
+    if (canRec) return rec(el, btn);
+    btn.classList.remove('rec'); toast('Il microfono non è disponibile su questo dispositivo');
+  }
+  async function rec(el, btn) {
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { btn.classList.remove('rec'); return toast('Microfono non disponibile: ' + (e.message || e)); }
+    const chunks = [], mr = new MediaRecorder(stream), t0 = Date.now();
+    btn.classList.add('rec'); btn.title = 'Registro: tocca per fermare e scrivere';
+    A = { el, btn, mode: 'rec', stop: () => { try { mr.stop(); } catch (e) {} } };
+    const cap2 = setTimeout(() => { try { mr.stop(); } catch (e) {} }, 120e3);
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = async () => {
+      clearTimeout(cap2); stream.getTracks().forEach(x => x.stop()); btn.classList.remove('rec'); btn.classList.add('busy');
+      const ph = el.placeholder; el.placeholder = 'Trascrivo…';
+      try { const txt = await transcribe(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); if (txt && !/^\[audio non comprensibile\]$/.test(txt)) setVal(el, join(el.value, cap(el.value, txt))); else toast('Non ho capito, riprova'); }
+      catch (e) { toast('Vocale non trascritto: ' + (e.message || e)); }
+      finally { el.placeholder = ph; done(); }
+    };
+    mr.start();
+  }
+  // ponte dettatura dell'app Android: le risposte vanno alla dettatura attiva, il resto a chi c'era prima (Dave)
+  const prev = window.__nativeStt;
+  window.__nativeStt = m => { if (A && A.mode === 'stt' && A.onStt) return A.onStt(m); return prev && prev(m); };
+  // se assist.js si carica dopo e sovrascrive il ponte, lo riprendo restando in catena
+  setTimeout(() => { const cur = window.__nativeStt; if (cur && !cur._dc) { const w = m => { if (A && A.mode === 'stt' && A.onStt) return A.onStt(m); return cur(m); }; w._dc = 1; window.__nativeStt = w; } }, 0);
+  window.__nativeStt._dc = 1;
+
+  function attach(el) {
+    if (!el || el._dc || el.disabled || el.readOnly || !el.parentElement) return;
+    el._dc = 1;
+    const cs = getComputedStyle(el), par = el.parentElement;
+    const w = document.createElement('span'); w.className = 'dcW' + (el.tagName === 'TEXTAREA' ? ' ta' : '');
+    // il contenitore prende il posto del campo nel layout (flex della riga, larghezza piena)
+    w.style.flex = cs.flex; if (cs.flexBasis === '100%' || el.offsetWidth >= par.clientWidth - 30 || cs.display === 'block') w.style.width = '100%';
+    if (parseFloat(cs.minWidth) > 0) w.style.minWidth = cs.minWidth;
+    w.style.marginTop = cs.marginTop; w.style.marginBottom = cs.marginBottom;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'dcM'; b.innerHTML = MIC; b.setAttribute('data-noreorder', '');
+    b.setAttribute('aria-label', 'Detta a voce'); b.title = 'Detta a voce';
+    b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); start(el, b); });
+    par.insertBefore(w, el); w.appendChild(el); w.appendChild(b);
+  }
+  let q = 0;
+  const scan = () => { q = 0; document.querySelectorAll(SEL).forEach(el => { if ((el.tagName === 'INPUT' && ['text', 'search'].includes(el.type)) || el.tagName === 'TEXTAREA') attach(el); }); };
+  new MutationObserver(() => { if (!q) q = requestAnimationFrame(scan); }).observe(document.documentElement, { childList: true, subtree: true });
+  scan();
+  window.DICT = { attach, SEL, start, active: () => A };
+})();

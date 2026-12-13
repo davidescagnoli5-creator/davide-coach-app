@@ -1,5 +1,5 @@
-/* Clone 3D video: da 1 foto + misure in app, Gemini crea un video di rotazione 360°
-   a figura intera. Viewer: trascina per ruotare (scrub), play/pausa.
+/* Il mio clone: sezione #clone. Il clone nasce da foto o da un video di rotazione (creato con Gemini
+   gratis o con la tua AI) e vive sul piedistallo 3D di clonemodel.js. Il cliente può vedere anche quello del coach.
    Server: Edge Function ai, azioni clone3d_start/clone3d_status/clone3d_latest.
    Gate piano e chiave Gemini sono decisi lato server; qui solo messaggi chiari. */
 (function () {
@@ -58,16 +58,32 @@
   try { S.jobId = localStorage.getItem('clone3dJob') || ''; } catch (e) {}
 
   function isPro() { var d = dc(); return !!(d.prof && d.prof.role === 'pro'); }
-  function host() {
-    /* AX r43: lato professionista la sezione vive nella Dashboard pro (v-dashboard); prima finiva in v-oggi (sezione cliente nascosta) e il pro non la vedeva mai. Se l'host esiste nella sezione sbagliata, viene spostato. */
+  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.2" r="2.4" fill="currentColor"/><path d="M9 9.2h6l-.6 6.3h-1.6l-.3 3.5h-1l-.3-3.5H9.6z" fill="currentColor"/><ellipse cx="12" cy="20.3" rx="7" ry="1.9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  function section() {
+    var main = document.querySelector('main') || (document.querySelector('.view') || {}).parentNode;
+    if (!main) return null;
+    var v = document.getElementById('v-clone');
+    if (!v) { main.insertAdjacentHTML('beforeend', '<section class="view" id="v-clone"><div id="c3sec" class="c" style="max-width:640px;margin:0 auto"></div></section>'); v = document.getElementById('v-clone'); }
+    return document.getElementById('c3sec');
+  }
+  function addNav() {
+    [document.getElementById('side'), document.getElementById('tabs')].forEach(function (nav) {
+      if (!nav || nav.querySelector('a[data-k="clone"]')) return;
+      var a = document.createElement('a'); a.href = '#clone'; a.dataset.k = 'clone';
+      a.innerHTML = ICON + (nav.id === 'tabs' ? '<span class="tabL">Il mio clone</span>' : 'Il mio clone');
+      var ref = nav.querySelector('a[data-k="progressi"]') || nav.querySelector('a[data-k="agenda"]');
+      if (ref) ref.after(a); else { var acc = nav.querySelector('.acc'); if (acc) nav.insertBefore(a, acc); else nav.appendChild(a); }
+    });
+    document.querySelectorAll('a[data-k="clone"]').forEach(function (a) { a.hidden = !dc().me; });
+  }
+  /* Nella Dashboard (pro) o in Oggi (cliente) resta solo un richiamo alla sezione «Il mio clone». */
+  function teaser() {
     var v = document.getElementById(isPro() ? 'v-dashboard' : 'v-oggi') || document.getElementById('v-oggi') || document.getElementById('v-dashboard');
-    if (!v) return null;
+    if (!v) return;
     var h = document.getElementById('clone3dHost');
-    if (h && h.parentNode === v) return h;
-    if (!h) { h = document.createElement('div'); h.id = 'clone3dHost'; h.className = 'c'; h.style.cssText = 'margin:16px 0'; }
-    var hero = v.querySelector('.hero');
-    if (hero && hero.parentNode === v) hero.after(h); else v.appendChild(h);
-    return h;
+    if (!h) { h = document.createElement('div'); h.id = 'clone3dHost'; h.className = 'c'; h.style.cssText = 'margin:16px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap'; }
+    if (h.parentNode !== v) { var hero = v.querySelector('.hero'); if (hero && hero.parentNode === v) hero.after(h); else v.appendChild(h); }
+    h.innerHTML = '<div style="flex:1 1 200px"><h3 style="margin:0">🧍 Il mio clone</h3><p class="note" style="margin:4px 0 0">' + (S.model ? 'Il tuo clone è sul piedistallo: aprilo e giralo a 360°.' : 'Crea il tuo clone e guardalo girare sul piedistallo.') + '</p></div><a class="btn" href="#clone">Apri</a>';
   }
   function st(t, cls) { var x = document.getElementById('c3st'); if (x) { x.textContent = t; x.className = 'st ' + (cls || ''); } }
 
@@ -149,124 +165,126 @@
     return { bg: bg, box: boxOf() };
   }
 
-  function viewerHtml() {
-    if (!S.videoUrl) return '';
-    return '<div id="c3view" style="max-width:380px;margin:10px auto">' +
-      '<div id="c3stage" style="position:relative;border-radius:18px;overflow:hidden;touch-action:none;cursor:grab;background:radial-gradient(ellipse 70% 60% at 50% 38%,#1d4f9a 0%,#0c1a33 55%,#05080f 100%)">' +
-      '<canvas id="c3cv" style="display:block;width:100%;aspect-ratio:3/4"></canvas>' +
-      '<video id="c3vid" crossorigin="anonymous" src="' + esc(S.videoUrl) + '" loop muted playsinline preload="auto" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none"></video>' +
-      '</div>' +
-      '<div style="display:flex;gap:8px;align-items:center;margin-top:8px">' +
-      '<button type="button" class="chip" id="c3play">⏸ Pausa</button>' +
-      '<input type="range" id="c3seek" min="0" max="1000" value="0" style="flex:1" aria-label="Ruota il clone">' +
-      '<span class="note" id="c3ang">0°</span></div>' +
-      '<label class="note" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="c3orig"> Mostra lo sfondo originale del video</label>' +
-      '<p class="note" style="margin:6px 0">Trascina sul clone (o usa il cursore) per ruotarlo a 360° sul piedistallo.</p></div>';
+  /* ---------- sezione «Il mio clone» ---------- */
+  var VIEWER = null;
+  function proId() { var p = dc().prof || {}; return p.pro_id || p.coach_id || ''; }
+  function wantsCoach() { var p = dc().prof || {}; return !!(p.prefs && p.prefs.clone_coach); }
+  function showModel() {
+    var box = document.getElementById('c3viewbox'); if (!box) return;
+    if (VIEWER) { try { VIEWER.destroy(); } catch (e) {} VIEWER = null; }
+    var m = S.tab === 'coach' ? S.coachModel : S.model;
+    if (!m) {
+      box.innerHTML = '<div style="border-radius:20px;padding:36px 18px;text-align:center;color:#cfe2fb;background:radial-gradient(ellipse 75% 60% at 50% 36%,#1d4f9a 0%,#0c1a33 55%,#05080f 100%)">' +
+        (S.tab === 'coach' ? (S.coachLoaded ? 'Il tuo coach non ha ancora creato il suo clone.' : 'Carico il clone del tuo coach…') : (S.building ? esc(S.building) : 'Il tuo clone non c\'è ancora: crealo qui sotto.')) + '</div>';
+      return;
+    }
+    VIEWER = window.CLONEMODEL.view(box, m, { onError: function () { st('Immagine del clone non caricata: riapri la sezione.', 'err'); } });
   }
-
   function draw() {
-    var h = host(); if (!h) return;
+    var h = section(); if (!h) return;
+    var coachOk = !isPro() && !!proId();
+    if (!coachOk || !wantsCoach()) S.tab = 'mine';
+    var mine = S.tab !== 'coach';
     h.innerHTML =
-      '<h3 style="margin-top:0">🧍 Clone 3D video</h3>' + (isPro() ? '<p class="note" style="margin:6px 0">Il tuo clone personale da professionista: stessa generazione dei clienti, gratuita per te come owner.</p>' : '') +
-      '<p class="note" style="margin:4px 0 8px">Da una tua foto, Gemini crea un video a figura intera con rotazione completa: lo ruoti trascinando, come un modello 3D. Le proporzioni seguono le misure che hai in app.</p>' +
+      '<h2 style="margin-top:0">🧍 Il mio clone</h2>' +
+      (coachOk && wantsCoach() ? '<div class="seg" style="display:flex;gap:6px;margin:6px 0 10px"><button type="button" class="chip' + (mine ? ' on' : '') + '" data-c3tab="mine">Il mio</button><button type="button" class="chip' + (!mine ? ' on' : '') + '" data-c3tab="coach">Il mio coach</button></div>' : '') +
+      '<div id="c3viewbox" style="max-width:420px;margin:0 auto"></div>' +
+      '<p class="note" style="text-align:center;margin:8px 0 0">Trascina a destra o a sinistra per girarlo: continua da solo se lo lanci.</p>' +
+      '<div class="st" id="c3st" style="margin-top:8px"></div>' +
+      (mine && S.model && S.model.meta.n > 1 ? '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px"><button type="button" class="chip" id="c3flip">Gira al contrario rispetto al piedistallo</button></div>' : '') +
+      (mine && S.model && S.model.meta.n === 1 ? '<p class="note" style="margin:6px 0">Con una sola foto il clone resta frontale. Per vederlo da tutti i lati carica un video di rotazione o 4-8 foto.</p>' : '') +
+      (coachOk ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin:12px 0 0"><input type="checkbox" id="c3coach"' + (wantsCoach() ? ' checked' : '') + '> Mostra anche il clone del mio coach</label>' : '') +
+      (mine ? createHtml() : '');
+    wireCreate(h);
+    h.querySelectorAll('[data-c3tab]').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.c3tab; draw(); if (S.tab === 'coach') loadCoach(); }; });
+    var cc = h.querySelector('#c3coach'); if (cc) cc.onchange = function () { setCoachPref(cc.checked); };
+    var fl = h.querySelector('#c3flip'); if (fl) fl.onclick = flipDir;
+    showModel();
+  }
+  function createHtml() {
+    return '<details id="c3make" style="margin-top:16px;border:1px solid var(--line,#ddd);border-radius:14px;padding:10px 14px"' + (!S.model || S.makeOpen ? ' open' : '') + '>' +
+      '<summary style="cursor:pointer;font-weight:600">' + (S.model ? 'Aggiorna il tuo clone' : 'Crea il tuo clone') + '</summary>' +
       '<div id="c3anthro">' + anthroHtml() + '</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">' +
-      '<label class="btn" style="cursor:pointer;margin:0">📷 ' + (S.photoB64 ? 'Cambia foto' : 'Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
-      (S.photoB64 ? '<img id="c3thumb" alt="Foto scelta" style="height:56px;border-radius:10px">' : '') +
-      '</div>' +
+      '<h4 style="margin:12px 0 4px">1 · Dalle foto (gratis, subito)</h4>' +
+      '<p class="note" style="margin:0 0 6px">Una foto ti mette sul piedistallo di fronte. Per girarti a 360° carica 4-8 foto a figura intera su sfondo chiaro e uniforme, in ordine: davanti, poi girandoti verso destra fino a tornare davanti.</p>' +
+      '<label class="btn" style="cursor:pointer;margin:0">📷 Carica le foto<input type="file" id="c3views" accept="image/*" multiple hidden></label>' +
+      '<h4 style="margin:14px 0 4px">2 · Dal video di rotazione</h4>' +
+      '<p class="note" style="margin:0 0 6px">Il video ti dà il giro completo: l\'app ne ritaglia 36 viste e le mette sul piedistallo.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<label class="btn ghost" style="cursor:pointer;margin:0">Carica il video<input type="file" id="c3vfile" accept="video/mp4,video/webm,video/quicktime" hidden></label>' +
+      (S.videoUrl ? '<button type="button" class="chip" id="c3rebuild">Rifai il clone dal tuo ultimo video</button>' : '') +
+      '</div><p class="note" id="c3fst" style="margin:6px 0 0"></p>' +
+      '<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Il video lo crea Gemini: gratis dall\'app Gemini o con la tua AI collegata</summary>' +
       '<label style="display:block;margin:8px 0">Come vuoi apparire (abbigliamento e aspetto)' +
       '<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      '<button type="button" class="btn" id="c3go">✨ Genera il clone 3D</button>' +
-      (S.videoUrl ? '<button type="button" class="chip" id="c3regen">Cambia abbigliamento e rigenera</button>' : '') +
-      '</div>' +
-      '<div class="st" id="c3st" style="margin-top:8px"></div>' +
-      viewerHtml() +
-      '<details id="c3free" style="margin-top:12px;border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px"' + (S.freeOpen ? ' open' : '') + '>' +
-      '<summary style="cursor:pointer;font-weight:600">Gratis con il tuo Gemini: crealo lì e caricalo qui</summary>' +
-      '<ol class="note" style="margin:8px 0 8px 18px;padding:0">' +
-      '<li>Tocca «Copia il prompt»: contiene già le tue misure e l\'abbigliamento scritto sopra.</li>' +
-      '<li>Apri l\'app Gemini (con il tuo piano Google AI) oppure Google Vids, che genera video gratis con qualsiasi account Google. Allega la tua foto e incolla il prompt.</li>' +
-      '<li>Scarica il video e caricalo qui con «Carica il video»: lo ruoti trascinando come gli altri cloni.</li></ol>' +
+      '<ol class="note" style="margin:6px 0 8px 18px;padding:0"><li>Tocca «Copia il prompt»: contiene le tue misure e l\'abbigliamento.</li><li>Apri Gemini o Google Vids, allega la tua foto e incolla il prompt.</li><li>Scarica il video e caricalo qui sopra con «Carica il video».</li></ol>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
       '<button type="button" class="btn" id="c3copy">Copia il prompt</button>' +
       '<a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
-      '<a class="btn ghost" href="https://vids.google.com/" target="_blank" rel="noopener">Apri Google Vids</a>' +
-      '<label class="btn ghost" style="cursor:pointer;margin:0">Carica il video<input type="file" id="c3vfile" accept="video/mp4,video/webm,video/quicktime" hidden></label>' +
-      '</div><p class="note" id="c3fst" style="margin:6px 0 0"></p></details>';
+      '<a class="btn ghost" href="https://vids.google.com/" target="_blank" rel="noopener">Apri Google Vids</a></div>' +
+      '<p class="note" style="margin:10px 0 4px">Oppure lo genera l\'app con la tua AI collegata (OpenRouter, circa 0,20 $ dal tuo account):</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+      '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? 'Cambia foto' : 'Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
+      (S.photoB64 ? '<img id="c3thumb" alt="Foto scelta" style="height:56px;border-radius:10px">' : '') +
+      '<button type="button" class="btn" id="c3go">✨ Genera il video</button></div>' +
+      '</details></details>';
+  }
+  function wireCreate(h) {
+    var mk = h.querySelector('#c3make'); if (mk) mk.ontoggle = function () { S.makeOpen = mk.open; };
     var th = h.querySelector('#c3thumb'); if (th && S.photoB64) th.src = 'data:' + S.mime + ';base64,' + S.photoB64;
-    var ph = h.querySelector('#c3ph');
-    if (ph) ph.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) pickPhoto(f); };
+    var ph = h.querySelector('#c3ph'); if (ph) ph.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) pickPhoto(f); };
     var pr = h.querySelector('#c3prompt'); if (pr) pr.oninput = function () { S.prompt = pr.value; };
     var go = h.querySelector('#c3go'); if (go) go.onclick = function () { start(); };
-    var rg = h.querySelector('#c3regen'); if (rg) rg.onclick = function () { start(); };
-    var fr = h.querySelector('#c3free'); if (fr) fr.ontoggle = function () { S.freeOpen = fr.open; };
     var cp = h.querySelector('#c3copy'); if (cp) cp.onclick = function () { copyPrompt(); };
     var vf = h.querySelector('#c3vfile'); if (vf) vf.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) uploadVideo(f); };
-    wireViewer();
+    var vw = h.querySelector('#c3views'); if (vw) vw.onchange = function (ev) { var fs = [].slice.call(ev.target.files || []); ev.target.value = ''; if (fs.length) buildPhotos(fs); };
+    var rb = h.querySelector('#c3rebuild'); if (rb) rb.onclick = function () { buildVideo(S.videoUrl); };
   }
-
-  /* Piedistallo circolare luminoso (blu cristallo) disegnato sotto i piedi del clone. */
-  function drawPedestal(g, cx, top, rx) {
-    var ry = rx * 0.22, hgt = rx * 0.32;
-    var glow = g.createRadialGradient(cx, top, rx * 0.2, cx, top, rx * 1.9);
-    glow.addColorStop(0, 'rgba(95,180,255,.35)'); glow.addColorStop(1, 'rgba(95,180,255,0)');
-    g.fillStyle = glow; g.beginPath(); g.ellipse(cx, top + hgt * 0.5, rx * 1.9, ry * 3, 0, 0, Math.PI * 2); g.fill();
-    var side = g.createLinearGradient(cx - rx, 0, cx + rx, 0);
-    side.addColorStop(0, '#0b1626'); side.addColorStop(0.5, '#27466e'); side.addColorStop(1, '#0b1626');
-    g.fillStyle = side; g.beginPath(); g.ellipse(cx, top + hgt, rx, ry, 0, 0, Math.PI); g.lineTo(cx - rx, top); g.ellipse(cx, top, rx, ry, 0, Math.PI, 0, true); g.closePath(); g.fill();
-    var face = g.createRadialGradient(cx, top - ry * 0.3, rx * 0.1, cx, top, rx);
-    face.addColorStop(0, '#e7f1fd'); face.addColorStop(0.7, '#9cc6f5'); face.addColorStop(1, '#5fb4ff');
-    g.fillStyle = face; g.beginPath(); g.ellipse(cx, top, rx, ry, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = Math.max(1.5, rx * 0.02); g.beginPath(); g.ellipse(cx, top, rx * 0.98, ry * 0.98, 0, 0, Math.PI * 2); g.stroke();
+  async function finishBuild(promise) {
+    var d = dc();
+    try {
+      var built = await promise;
+      S.building = 'Salvo il clone…'; st(S.building);
+      var meta = await window.CLONEMODEL.save(d.sb, d.me.id, built);
+      S.building = '';
+      S.model = await window.CLONEMODEL.load(d.sb, d.me.id) || null;
+      if (!S.model) { st('Clone creato ma non riletto dall\'archivio: riapri la sezione.', 'err'); return; }
+      S.tab = 'mine'; S.makeOpen = false; draw(); teaser();
+      st(meta.n > 1 ? 'Il tuo clone è sul piedistallo: trascinalo per girarlo.' : 'Il tuo clone è sul piedistallo.', 'ok');
+    } catch (e) {
+      S.building = ''; draw();
+      var msg = (e && e.message) || '';
+      st(/row-level|policy|403|Unauthorized/i.test(msg) ? 'Salvataggio non permesso dall\'archivio: avvisa Davide (manca un permesso).' : (msg && msg.length < 160 ? msg : 'Non sono riuscito a creare il clone: riprova.'), 'err');
+    }
   }
-
-  function wireViewer() {
-    var v = document.getElementById('c3vid'); if (!v) return;
-    var cv = document.getElementById('c3cv'), stage = document.getElementById('c3stage'), orig = document.getElementById('c3orig');
-    var play = document.getElementById('c3play'), seek = document.getElementById('c3seek'), ang = document.getElementById('c3ang');
-    var setAng = function () { if (ang && v.duration) ang.textContent = Math.round(v.currentTime / v.duration * 360) + '°'; };
-    var g = cv.getContext('2d'), full = document.createElement('canvas'), fg = full.getContext('2d'), sm = document.createElement('canvas'), sg = sm.getContext('2d', { willReadFrequently: true }), mk = document.createElement('canvas'), mg = mk.getContext('2d');
-    var lock = null, tainted = false, raf = 0;
-    var render = function () {
-      raf = 0;
-      var W = cv.clientWidth || 340, H = Math.round(W * 4 / 3), dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-      var CW = cv.width, CH = cv.height; g.clearRect(0, 0, CW, CH);
-      var vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
-      var cx = CW / 2, top = CH * 0.86, rx = CW * 0.3;
-      if (orig && orig.checked || tainted) { var s0 = Math.min(CW / vw, CH / vh); g.drawImage(v, (CW - vw * s0) / 2, (CH - vh * s0) / 2, vw * s0, vh * s0); return; }
-      full.width = vw; full.height = vh; fg.globalCompositeOperation = 'source-over'; fg.drawImage(v, 0, 0);
-      var sw = 320, sh = Math.max(1, Math.round(vh * sw / vw)); sm.width = sw; sm.height = sh; sg.drawImage(v, 0, 0, sw, sh);
-      var id; try { id = sg.getImageData(0, 0, sw, sh); } catch (e) { tainted = true; render(); return; }
-      var km = keyMask(id.data, sw, sh);
-      if (!km.box) { var s1 = Math.min(CW / vw, CH / vh); g.drawImage(v, (CW - vw * s1) / 2, (CH - vh * s1) / 2, vw * s1, vh * s1); return; }
-      var md = mg.createImageData(sw, sh); for (var i = 0; i < sw * sh; i++) md.data[i * 4 + 3] = km.bg[i] ? 0 : 255;
-      mk.width = sw; mk.height = sh; mg.putImageData(md, 0, 0);
-      fg.globalCompositeOperation = 'destination-in'; fg.imageSmoothingEnabled = true; fg.filter = 'blur(' + Math.max(0.6, vw / sw * 0.5).toFixed(1) + 'px)'; fg.drawImage(mk, 0, 0, vw, vh); fg.filter = 'none'; fg.globalCompositeOperation = 'source-over';
-      var b = km.box, f = vw / sw, bx0 = b.x0 * f, by0 = b.y0 * f, bw = (b.x1 - b.x0 + 1) * f, bh = (b.y1 - b.y0 + 1) * f;
-      /* scala bloccata sull'altezza massima vista: il clone non "respira" mentre ruota */
-      if (!lock || bh > lock.h) lock = { h: bh };
-      var sc = (CH * 0.74) / lock.h, dw = bw * sc, dh = bh * sc;
-      drawPedestal(g, cx, top, rx);
-      var sh0 = g.createRadialGradient(cx, top, 2, cx, top, rx * 0.55); sh0.addColorStop(0, 'rgba(0,0,0,.35)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(cx, top, rx * 0.55, rx * 0.12, 0, 0, Math.PI * 2); g.fill();
-      g.drawImage(full, bx0, by0, bw, bh, cx - dw / 2, top - dh + rx * 0.04, dw, dh);
-    };
-    var req = function () { if (!raf) raf = requestAnimationFrame(render); };
-    var loop = function () { req(); if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); };
-    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else v.addEventListener('timeupdate', req);
-    ['loadeddata', 'seeked', 'play', 'pause'].forEach(function (ev) { v.addEventListener(ev, req); });
-    if (orig) orig.onchange = req;
-    addEventListener('resize', req);
-    v.addEventListener('timeupdate', function () { if (seek && v.duration && document.activeElement !== seek) seek.value = Math.round(v.currentTime / v.duration * 1000); setAng(); });
-    v.play().catch(function () {});
-    if (play) play.onclick = function () { if (v.paused) { v.play(); play.textContent = '⏸ Pausa'; } else { v.pause(); play.textContent = '▶ Ruota'; } };
-    if (seek) seek.oninput = function () { if (v.duration) { v.currentTime = seek.value / 1000 * v.duration; setAng(); req(); } };
-    var drag = null, tgt = stage || v;
-    tgt.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, t: v.currentTime, was: !v.paused }; v.pause(); try { tgt.setPointerCapture(e.pointerId); } catch (_) {} });
-    tgt.addEventListener('pointermove', function (e) { if (!drag || !v.duration) return; v.currentTime = scrubTime(drag.t, e.clientX - drag.x, tgt.clientWidth || 300, v.duration); setAng(); if (seek) seek.value = Math.round(v.currentTime / v.duration * 1000); });
-    tgt.addEventListener('pointerup', function () { if (drag && drag.was) v.play(); drag = null; });
-    tgt.addEventListener('pointercancel', function () { drag = null; });
+  function buildVideo(url) {
+    if (!url || S.building) return;
+    S.building = 'Preparo il clone dal video…'; S.tab = 'mine'; draw(); st(S.building);
+    return finishBuild(window.CLONEMODEL.fromVideo(url, function (t) { S.building = t; st(t); }));
+  }
+  function buildPhotos(files) {
+    if (S.building) return;
+    files = files.filter(function (f) { return /^image\//.test(f.type || ''); }).slice(0, 12);
+    if (!files.length) { st('Scegli delle immagini.', 'err'); return; }
+    S.building = 'Ritaglio le foto…'; S.tab = 'mine'; draw(); st(S.building);
+    return finishBuild(window.CLONEMODEL.fromImages(files, function (t) { S.building = t; st(t); }));
+  }
+  async function flipDir() {
+    if (!S.model || !VIEWER) return;
+    var d = dc(), nd = -(S.model.meta.dir || 1); VIEWER.setDir(nd); S.model.meta.dir = nd;
+    try { await d.sb.storage.from('clone3d').upload(d.me.id + '/model.json', new Blob([JSON.stringify(S.model.meta)], { type: 'application/json' }), { upsert: true, contentType: 'application/json', cacheControl: '0' }); st('Verso salvato.', 'ok'); }
+    catch (e) { st('Verso cambiato solo per ora: non salvato.', 'err'); }
+  }
+  async function setCoachPref(on) {
+    var d = dc(); var prefs = Object.assign({}, (d.prof && d.prof.prefs) || {}, { clone_coach: !!on });
+    var r = await d.sb.from('profiles').update({ prefs: prefs }).eq('id', d.me.id);
+    if (r.error) { st('Scelta non salvata: riprova.', 'err'); return; }
+    d.prof.prefs = prefs; S.tab = on ? 'coach' : 'mine'; draw(); if (on) loadCoach();
+  }
+  async function loadCoach() {
+    var d = dc(), pid = proId(); if (!pid || S.coachModel) return;
+    try { S.coachModel = await window.CLONEMODEL.load(d.sb, pid); } catch (e) { S.coachModel = null; }
+    S.coachLoaded = true; if (S.tab === 'coach') showModel();
   }
 
   function pickPhoto(f) {
@@ -306,10 +324,10 @@
       try {
         var r = await callAi({ action: 'clone3d_status', job_id: jobId });
         if (r.j && r.j.status === 'ready' && r.j.video_url) {
-          stopPoll(); S.videoUrl = r.j.video_url; draw(); st('Clone 3D pronto: trascina sul video per ruotarlo.', 'ok'); return;
+          stopPoll(); S.videoUrl = r.j.video_url; buildVideo(S.videoUrl); return;
         }
         if (r.j && r.j.status === 'failed') { stopPoll(); st(r.j.error || 'Generazione non riuscita: riprova.', 'err'); return; }
-        st('Sto creando il tuo clone 3D con Gemini Omni… di solito 1–3 minuti. Puoi lasciare la pagina: la generazione continua.');
+        st('Gemini sta creando il video del tuo clone… di solito 1-3 minuti. Puoi lasciare la pagina: la generazione continua.');
       } catch (e) { st('Controllo in corso…'); }
     };
     tick();
@@ -337,7 +355,7 @@
       var up = await d.sb.storage.from('clone3d').uploadToSignedUrl(r.j.path, r.j.token, f, { contentType: f.type });
       if (up && up.error) { fst('Caricamento non riuscito: ' + (up.error.message || 'riprova') + '.', true); return; }
       var done = await callAi({ action: 'clone3d_upload_done', job_id: r.j.job_id });
-      if (done.j && done.j.ok && done.j.video_url) { S.videoUrl = done.j.video_url; S.jobId = done.j.job_id; try { localStorage.setItem('clone3dJob', S.jobId); } catch (e) {} stopPoll(); draw(); st('Clone 3D caricato: trascina sul video per ruotarlo.', 'ok'); return; }
+      if (done.j && done.j.ok && done.j.video_url) { S.videoUrl = done.j.video_url; S.jobId = done.j.job_id; try { localStorage.setItem('clone3dJob', S.jobId); } catch (e) {} stopPoll(); buildVideo(S.videoUrl); return; }
       fst((done.j && done.j.error) || 'Video caricato ma non registrato: riprova.', true);
     } catch (e) { fst('Connessione assente o instabile: riprova.', true); }
   }
@@ -371,30 +389,45 @@
   }
 
   async function resume() {
-    var d = dc(); if (!d.me) return;
+    var d = dc(); if (!d.me || !d.sb) return;
+    try { S.model = await window.CLONEMODEL.load(d.sb, d.me.id); } catch (e) { S.model = null; }
+    S.loaded = true; draw(); teaser();
+    if (wantsCoach()) loadCoach();
     try {
       var r = await callAi({ action: 'clone3d_latest' });
-      if (r.j && r.j.status === 'ready' && r.j.video_url) { S.videoUrl = r.j.video_url; if (r.j.prompt && !S.prompt) S.prompt = r.j.prompt; draw(); st('Il tuo clone 3D: trascina sul video per ruotarlo.', 'ok'); return; }
+      if (r.j && r.j.prompt && !S.prompt) S.prompt = r.j.prompt;
+      if (r.j && r.j.status === 'ready' && r.j.video_url) {
+        S.videoUrl = r.j.video_url;
+        // video già pronto ma clone mai messo sul piedistallo: lo prepara adesso
+        if (!S.model && r.j.video_url) { buildVideo(S.videoUrl); return; }
+        draw(); return;
+      }
       if (r.j && r.j.status === 'running' && r.j.job_id) { S.jobId = r.j.job_id; draw(); poll(S.jobId); return; }
-      if (r.j && r.j.status === 'failed') { draw(); st('L’ultima generazione non è riuscita: riprova con una foto a figura intera.', 'err'); return; }
+      if (r.j && r.j.status === 'failed' && !S.model) { st('L\'ultima generazione del video non è riuscita: prova con le foto o con un video caricato.', 'err'); }
     } catch (e) { /* sezione resta utilizzabile */ }
-    draw();
   }
 
-  function open() {
-    var h = host(); if (!h) return;
-    h.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    var ph = h.querySelector('#c3ph'); if (ph) ph.click();
-  }
+  function open() { location.hash = '#clone'; }
 
+  var inited = '';
+  function show() {
+    if (location.hash.slice(1).split('&')[0] !== 'clone') { if (VIEWER) { try { VIEWER.destroy(); } catch (e) {} VIEWER = null; } return; }
+    if (!section()) return;
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-clone'); });
+    document.querySelectorAll('[data-k]').forEach(function (a) { a.classList.toggle('on', a.dataset.k === 'clone'); });
+    var d = dc(); if (!d.me) { var h = section(); h.innerHTML = '<p class="note">Accedi per vedere il tuo clone.</p>'; return; }
+    if (inited !== d.me.id) { inited = d.me.id; S.model = null; S.coachModel = null; S.coachLoaded = false; draw(); loadAnthro().then(function () { var a = document.getElementById('c3anthro'); if (a) a.innerHTML = anthroHtml(); }); resume(); }
+    else draw();
+  }
   function init() {
-    if (!host()) return;
-    draw();
-    loadAnthro().then(function () { var a = document.getElementById('c3anthro'); if (a) a.innerHTML = anthroHtml(); });
-    resume();
+    section(); addNav(); teaser();
+    var d = dc();
+    if (d.me && d.sb && !S.loaded && location.hash.slice(1) !== 'clone') window.CLONEMODEL.load(d.sb, d.me.id).then(function (m) { S.model = m; teaser(); }).catch(function () {});
+    show();
   }
-  addEventListener('dc-auth', function () { setTimeout(init, 300); });
-  addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === '') setTimeout(init, 200); });
+  addEventListener('dc-auth', function () { S.loaded = false; inited = ''; setTimeout(init, 300); });
+  addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === '') setTimeout(teaser, 200); show(); });
+  addEventListener('dc-route', function () { setTimeout(show); });
   document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); });
 
   window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg, geminiPrompt: geminiPrompt, keyMask: keyMask } };
