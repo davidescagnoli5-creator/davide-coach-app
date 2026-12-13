@@ -158,7 +158,7 @@
       if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
       // una query andata in timeout non deve cancellare i dati già caricati (e finire in cache come "Nessun piano")
       const P0 = D || {}, keep = (v, k) => v || P0[k] || [];
-      D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: keep(msg, 'msg'), forms: keep(forms, 'forms'), logs: keep(logs, 'logs'), wk: keep(wk, 'wk'), meals: keep(meals, 'meals'), supps: keep(supps, 'supps'), notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
+      D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: keep(msg, 'msg'), forms: keep(forms, 'forms'), logs: keep(logs, 'logs'), wk: keep(wk, 'wk'), meals: keep(meals, 'meals'), mealsOk: meals !== null || !!P0.mealsOk, supps: keep(supps, 'supps'), notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
       loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;
@@ -283,7 +283,7 @@
     const formsNew = D.forms.filter(f => f.status === 'done' && !f.seen_at);
     const logsNew = D.logs.filter(l => !l.seen_at);
     const props = D.notes.filter(n => n.kind === 'proposal');
-    const noMeal = C.filter(x => !x.i.meal), noWk = C.filter(x => !x.i.wk.length);
+    const noMeal = D.mealsOk ? C.filter(x => !x.i.meal) : [], noWk = C.filter(x => !x.i.wk.length);
     const pend = D.csubs.filter(s => s.status === 'pending');
     const week = D.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length;
     const tr = trialTxt(); const h = new Date().getHours();
@@ -358,7 +358,7 @@
       const types = CP ? CP.types() : [];
       const CX = window.CLX;
       const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
-      const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+      const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
       if (archView) {
         const arch = (D.archived || []).slice().sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
         box.innerHTML = `<button type="button" class="caBack" data-a="archback">‹ Tutti i clienti</button><h1>Archivio utenti eliminati</h1><p class="sub">Gli utenti eliminati restano qui per 30 giorni: puoi ripristinarli con tutti i loro dati. Dopo 30 giorni l'eliminazione diventa definitiva e l'email torna libera per una nuova registrazione.</p>
@@ -384,7 +384,7 @@
     const b = $('caCB');
     if (cTab === 'sum') {
       b.innerHTML = `<div class="caG" data-lay="ccard" data-lay-l="Scheda cliente">
-        <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : '<p class="note">Nessun piano.</p>'}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
+        <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : `<p class="note">${D.mealsOk ? 'Nessun piano.' : 'Carico il piano…'}</p>`}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
         <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
         <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
