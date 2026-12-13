@@ -5,7 +5,7 @@ import { generateText } from 'ai';
 import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
-import { assist, SAMPLE } from './_assist.mjs';
+import { assist, looks, SAMPLE } from './_assist.mjs';
 import { aiComplete, aiGate } from './_byok.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
@@ -26,6 +26,15 @@ export default async function handler(req, res) {
     const t0 = Date.now();
     try { const r = await assist(SAMPLE, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
+  if (req.method === 'GET' && /[?&]ping=vision/.test(req.url || '')) { // prova degli allegati dell'assistente: griglia di fotogrammi finta (omino che fa squat)
+    const t0 = Date.now();
+    try {
+      const im = await fetch(`https://${req.headers.host}/img/prova-visione.jpg`); if (!im.ok) throw new Error('immagine di prova ' + im.status);
+      const data = Buffer.from(await im.arrayBuffer()).toString('base64');
+      const r = await assist({ ...SAMPLE, attach: [{ kind: 'video', name: 'squat.mp4', frames: 6, dur: 10, data }], messages: [{ role: 'user', content: 'Guarda il video: cosa fa e cosa correggeresti?' }] }, null);
+      return res.json({ ok: true, ms: Date.now() - t0, ...r });
+    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
