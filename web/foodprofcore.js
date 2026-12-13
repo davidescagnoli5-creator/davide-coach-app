@@ -6,7 +6,7 @@
    alimentazione emotiva ed esterna (DEBQ), controllo cognitivo e perdita di controllo (TFEQ-R18), voglie (FCQ-T-r),
    neofobia e selettività. Lo screening non fa diagnosi: i segnali clinici vanno al medico. */
 (function (root) {
-  const VERSION = 1;
+  const VERSION = 2;
   const KIND = 'profilo_alim';
   const TITLE = 'Screening del profilo alimentare';
   const INTRO = 'Una ventina di minuti, senza risposte giuste o sbagliate. Servono al tuo coach per capire come mangi, cosa ti piace in bocca e cosa cerchi nel cibo, e per costruire un piano su misura. Le risposte le vede solo il tuo coach.';
@@ -102,7 +102,18 @@
   add('o7', 'choice', 'Quanto tempo hai per cucinare nei giorni feriali?', { opts: ['Meno di 10 minuti', '10-20 minuti', '20-40 minuti', 'Più di 40 minuti'] });
   add('o8', 'multi', 'Dopo i pasti ti senti spesso', { opts: ['Bene', 'Gonfio', 'Pesante', 'Assonnato', 'Ancora affamato', 'Con acidità o reflusso'] });
 
-  add('s8', 'info', '8 · Per finire');
+  add('s9', 'info', '8 · La tua storia con il cibo', { help: 'Diete passate, famiglia, momento di vita: aiutano il coach a capire da dove parti.' });
+  add('h1', 'choice', 'Quante diete hai fatto nella tua vita?', { opts: ['Nessuna', '1-2', '3-5', 'Più di 5', 'Ho perso il conto'], req: true });
+  add('h2', 'multi', 'Che tipo di diete?', Object.assign({ opts: ['Con nutrizionista o dietologo', 'Trovate online o sulle riviste', 'Contando calorie con un\'app', 'Digiuno intermittente', 'Low carb o chetogenica', 'Pasti sostitutivi o beveroni', 'Farmaci o integratori dimagranti', 'Fai da te, saltando i pasti'] }, cond([neq('h1', 'Nessuna')])));
+  add('h3', 'choice', 'Di solito come sono andate?', Object.assign({ opts: ['Ho raggiunto l\'obiettivo e l\'ho mantenuto', 'Ho perso peso ma l\'ho ripreso', 'Ho ripreso più di quanto avevo perso', 'Le ho abbandonate presto', 'Non hanno funzionato'] }, cond([neq('h1', 'Nessuna')])));
+  add('h4', 'choice', 'Negli ultimi anni il tuo peso è stato', { opts: ['Stabile', 'Su e giù più volte (oltre 5 kg)', 'In salita', 'In discesa'] });
+  add('h5', 'matrix', 'Da piccolo, in famiglia…', { opts: ['Bisognava finire tutto quello che c\'era nel piatto', 'Il cibo era un premio o una consolazione', 'I pasti si facevano insieme, a tavola', 'Si parlava spesso di diete o di peso', 'Un genitore limitava o controllava quello che mangiavi'], cols: F5 });
+  add('h6', 'choice', 'Come vivi oggi il tuo corpo e il tuo peso?', { opts: ['Sereno', 'Abbastanza bene', 'Mi pesa, ci penso spesso', 'Mi crea molto disagio'] });
+  add('h7', 'choice', 'Quanto stress hai in questo periodo della tua vita?', { opts: ['Poco', 'Medio', 'Alto', 'Molto alto'] });
+  add('h8', 'choice', 'Quanto ti senti pronto a cambiare qualcosa adesso?', { opts: ['Pronto, voglio iniziare subito', 'Pronto, ma ho paura di non farcela', 'Ci sto pensando', 'Non adesso'] });
+  add('h9', 'long', 'Nelle esperienze passate, cosa ha funzionato e cosa no?');
+  add('h10', 'long', 'Ci sono momenti della tua vita che hanno cambiato il tuo modo di mangiare (trasloco, lavoro, figli, lutti, malattie)?');
+  add('s8', 'info', '9 · Per finire');
   add('z1', 'long', 'Cosa vorresti cambiare nel tuo modo di mangiare?');
   add('z2', 'long', 'C\'è altro che il tuo coach dovrebbe sapere?');
 
@@ -145,8 +156,23 @@
     rigid: { l: 'Rigidità e sensi di colpa', d: 'Tutto o niente, colpa dopo lo sgarro.', hi: 'alta', lo: 'bassa' },
     distract: { l: 'Pasti distratti', d: 'Mangia davanti a schermi, lavorando o di corsa.', hi: 'spesso', lo: 'raramente' },
     neophobia: { l: 'Selettività', d: 'Diffidenza verso cibi nuovi, poca varietà.', hi: 'alta', lo: 'bassa' },
-    craving: { l: 'Voglie', d: 'Voglie forti di cibi precisi.', hi: 'forti', lo: 'rare' }
+    craving: { l: 'Voglie', d: 'Voglie forti di cibi precisi.', hi: 'forti', lo: 'rare' },
+    diethist: { l: 'Peso delle diete passate', d: 'Tante diete, effetto yo-yo, peso ripreso.', hi: 'alto', lo: 'basso' },
+    family: { l: 'Imprinting familiare', d: 'Piatto da finire, cibo-premio, diete e controllo in famiglia.', hi: 'forte', lo: 'debole' },
+    bodyimg: { l: 'Disagio verso il corpo', d: 'Quanto pesa oggi il rapporto con corpo e peso.', hi: 'alto', lo: 'basso' },
+    stress: { l: 'Stress del periodo', d: 'Carico di stress attuale.', hi: 'alto', lo: 'basso' },
+    readiness: { l: 'Prontezza al cambiamento', d: 'Quanto si sente pronto a cambiare adesso.', hi: 'alta', lo: 'bassa' }
   };
+  /* aree di equilibrio (100 = nessuna criticità) e motori che spingono a mangiare */
+  const AREAS = {
+    psico: { l: 'Psicologica ed emotiva', d: 'Emozioni, controllo, sensi di colpa, voglie, rapporto col corpo, stress.' },
+    fisio: { l: 'Fame e sazietà', d: 'Come arriva la fame, quando si sente sazio, quanto volume serve.' },
+    pratica: { l: 'Comportamento a tavola', d: 'Velocità, bocconi, distrazioni, reazione agli stimoli.' },
+    sensoriale: { l: 'Gusto e consistenze', d: 'Peso del piacere, varietà accettata, consistenze difficili.' },
+    organizzazione: { l: 'Ritmo e organizzazione', d: 'Colazione, spuntini, pasti fuori, tempo per cucinare, digestione.' },
+    storia: { l: 'Storia e vissuto', d: 'Diete passate, effetto yo-yo, abitudini di famiglia.' }
+  };
+  const DRIVERS = { fame: 'Fame e bisogno fisico', pienezza: 'Pienezza dello stomaco', gusto: 'Gusto e piacere', emozioni: 'Emozioni', stimoli: 'Stimoli e abitudine', regole: 'Regole e controllo' };
   const TEXG = { croccante: ['cro', 'fri', 'dur'], morbido: ['mor', 'liq'], masticabile: ['gom', 'fib'], pastoso: ['pas'], succoso: ['suc'], untuoso: ['unt'], misto: ['mis'] };
   const TEXL = { croccante: 'Croccante e friabile', morbido: 'Morbido, cremoso, liquido', masticabile: 'Gommoso e da masticare', pastoso: 'Asciutto e pastoso', succoso: 'Succoso e acquoso', untuoso: 'Untuoso e grasso', misto: 'Consistenze miste' };
   const MOUTH = [['cruncher', 'Frantumatore', 'morde e rompe: cerca croccante e duro'], ['chewer', 'Masticatore', 'mastica a lungo: cerca cibi gommosi e consistenti'], ['sucker', 'Succhiatore', 'tiene in bocca e scioglie: cerca morbido e cremoso'], ['smoosher', 'Schiacciatore', 'schiaccia con la lingua: cerca morbido e liscio']];
@@ -170,6 +196,12 @@
     d.rigid = wavg([[fq(e5(3)), 1.3], [fq(e5(4)), 1.3], [rev(e5(5)), 1]]);
     d.neophobia = wavg([[rev(v4(0)), 1], [fq(v4(1)), 1], [fq(v4(2)), .7], [fq(v4(3)), 1]]);
     d.craving = wavg([[map(R.ch('v1'), [0, 35, 70, 100]), 2], [fq(f1(7)), .5]]);
+    const h5 = r => R.mx('h5', r);
+    d.diethist = wavg([[map(R.ch('h1'), [0, 30, 65, 90, 100]), 2], [map(R.ch('h3'), [10, 75, 100, 60, 55]), 1.5], [map(R.ch('h4'), [0, 100, 60, 30]), 1.2], [R.has('h2') ? Math.min(100, R.multi('h2').filter(i => i >= 5).length * 40) : null, .6]]);
+    d.family = wavg([[fq(h5(0)), 1], [fq(h5(1)), 1.3], [rev(h5(2)), .5], [fq(h5(3)), 1], [fq(h5(4)), 1.2]]);
+    d.bodyimg = map(R.ch('h6'), [0, 30, 70, 100]);
+    d.stress = map(R.ch('h7'), [10, 40, 75, 100]);
+    d.readiness = map(R.ch('h8'), [100, 75, 45, 15]);
 
     // consistenze
     const tex = {}; TEX.forEach(([k], i) => { const v = R.mx('t1', i); tex[k] = v == null ? null : v * 25; });
@@ -191,6 +223,7 @@
     if (R.ch('e8') === 2) flags.push({ k: 'notte', lvl: 'medico', t: 'Si sveglia spesso di notte per mangiare: parlarne con il medico (sonno o alimentazione notturna).' });
     if (R.raw('t9') === 'Sì') flags.push({ k: 'masticazione', lvl: 'attenzione', t: 'Problemi di masticazione' + (R.raw('t9a') ? ' (' + String(R.raw('t9a')).slice(0, 80) + ')' : '') + ': adattare le consistenze del piano.' });
     if (e5(6) != null && e5(6) >= 3) flags.push({ k: 'nascosto', lvl: 'attenzione', t: 'Mangia spesso di nascosto: tema da affrontare con delicatezza.' });
+    if (R.ch('h6') === 3) flags.push({ k: 'corpo', lvl: 'attenzione', t: 'Forte disagio verso il proprio corpo: valutare un supporto psicologico, evitare un piano centrato solo sul peso.' });
     if ((d.rigid || 0) >= 65 && (d.disinhib || 0) >= 55) flags.push({ k: 'ciclo', lvl: 'attenzione', t: 'Probabile ciclo restrizione-sgarro: regole troppo rigide aumentano le perdite di controllo.' });
 
     // tipi (fenotipi alimentari)
@@ -199,7 +232,7 @@
     push('veloce', d.speed, 60); push('volume', d.volume, 60); push('edonico', d.hedonic, 62); push('emotivo', d.emotional, 55); push('esterno', d.external, 60);
     push('rigido', Math.max(d.rigid || 0, (d.restraint || 0) - 10), 60); push('disinibito', d.disinhib, 58); push('fame', d.hunger, 65);
     if (d.satiety != null && d.satiety <= 35) T.push({ k: 'sazieta', s: 100 - d.satiety, over: 35 - d.satiety });
-    push('selettivo', d.neophobia, 60); push('distratto', d.distract, 60);
+    push('selettivo', d.neophobia, 60); push('distratto', d.distract, 60); push('yoyo', d.diethist, 65);
     T.sort((a, b) => b.over - a.over);
     const types = T.slice(0, 4).map(x => x.k), allTypes = T.map(x => x.k);
     if (!types.length && Object.values(d).some(v => v != null)) types.push('equilibrato');
@@ -210,11 +243,57 @@
       cravings: R.multi('v2').map(i => BY.fp_v2.opts[i]), cravWhen: R.multi('v3').map(i => BY.fp_v3.opts[i]), emoWhen: R.multi('e3').map(i => BY.fp_e3.opts[i]),
       seek: (() => { const o = {}; BY.fp_c1.opts.forEach((l, k) => { const v = R.alloc('c1', k); if (v) o[l] = v; }); return o; })(),
       dislikes: String(R.raw('v5') || '').slice(0, 400), musts: String(R.raw('v6') || '').slice(0, 400), lastMeal: R.raw('o4') || '', meals: R.raw('o1') || null,
-      cookTime: R.ch('o7'), eatOut: R.ch('o5'), after: R.multi('o8').map(i => BY.fp_o8.opts[i]), goal: String(R.raw('z1') || '').slice(0, 500), note: String(R.raw('z2') || '').slice(0, 500) };
+      cookTime: R.ch('o7'), eatOut: R.ch('o5'), after: R.multi('o8').map(i => BY.fp_o8.opts[i]), goal: String(R.raw('z1') || '').slice(0, 500), note: String(R.raw('z2') || '').slice(0, 500),
+      breakfast: R.ch('o2'), snack: R.ch('o3'), diets: R.ch('h1') >= 0 ? BY.fp_h1.opts[R.ch('h1')] : null, dietTypes: R.multi('h2').map(i => BY.fp_h2.opts[i]), dietOutcome: R.ch('h3') >= 0 ? BY.fp_h3.opts[R.ch('h3')] : null,
+      weightTrend: R.ch('h4') >= 0 ? BY.fp_h4.opts[R.ch('h4')] : null, ready: R.ch('h8') >= 0 ? BY.fp_h8.opts[R.ch('h8')] : null,
+      worked: String(R.raw('h9') || '').slice(0, 500), lifeEvents: String(R.raw('h10') || '').slice(0, 400) };
+    res.areas = areas(res); res.balance = wavg(Object.values(res.areas).map(a => [a.v, a.w]));
+    res.drivers = drivers(res, R);
     res.hints = hints(res);
     return res;
   }
 
+  /* equilibrio per area: 100 meno il peso delle criticità della stessa area (null se mancano i dati) */
+  function areas(r) {
+    const d = r.dims, inv = v => v == null ? null : 100 - v, ok = v => v == null ? null : Math.max(0, Math.min(100, Math.round(v)));
+    const lateMin = (() => { const m = /^(\d{1,2}):(\d{2})/.exec(String(r.lastMeal || '')); if (!m) return null; const t = +m[1] * 60 + +m[2]; return t < 5 * 60 ? t + 24 * 60 : t; })();
+    const crit = (k, v) => ({ k, v });
+    const A = {
+      psico: [[crit('emotional', d.emotional), 1.4], [crit('disinhib', d.disinhib), 1.4], [crit('rigid', d.rigid), 1.1], [crit('craving', d.craving), .8], [crit('bodyimg', d.bodyimg), 1], [crit('stress', d.stress), .7]],
+      fisio: [[crit('hunger', d.hunger), 1.2], [crit('satiety', inv(d.satiety)), 1.2], [crit('volume', d.volume), .6]],
+      pratica: [[crit('speed', d.speed), 1.3], [crit('distract', d.distract), 1], [crit('external', d.external), 1.1]],
+      sensoriale: [[crit('hedonic', d.hedonic), .6], [crit('neophobia', d.neophobia), 1.2], [crit('dry', r.dryIssue == null || r.dryIssue < 0 ? null : r.dryIssue * 45), .8], [crit('narrow', Object.values(r.texg).some(v => v != null) ? Math.min(100, r.texLow.length * 30) : null), .6]],
+      organizzazione: [[crit('snack', map(r.snack, [0, 25, 70, 100])), 1], [crit('breakfast', map(r.breakfast, [0, 30, 60])), .6], [crit('eatout', map(r.eatOut, [0, 25, 60, 90])), .8], [crit('cook', map(r.cookTime, [80, 45, 15, 0])), .6],
+        [crit('late', lateMin == null ? null : lateMin >= 22 * 60 ? 90 : lateMin >= 21 * 60 ? 50 : 0), .5], [crit('after', r.after.length ? Math.min(100, r.after.filter(x => x !== 'Bene').length * 30) : null), .7]],
+      storia: [[crit('diethist', d.diethist), 1.4], [crit('family', d.family), 1]]
+    };
+    const W = { psico: 1.3, fisio: 1, pratica: 1, sensoriale: .8, organizzazione: .8, storia: .9 };
+    const out = {};
+    Object.entries(A).forEach(([k, parts]) => {
+      const have = parts.filter(([c]) => c.v != null);
+      const v = have.length ? ok(100 - wavg(have.map(([c, w]) => [c.v, w]))) : null;
+      const top = have.filter(([c]) => c.v >= 55).sort((a, b) => b[0].v - a[0].v).map(([c]) => c.k);
+      out[k] = { l: AREAS[k].l, v, w: W[k], n: have.length, of: parts.length, crit: top };
+    });
+    return out;
+  }
+  // distribuzione dei motori che spingono a mangiare, in percentuale (somma 100)
+  function drivers(r, R) {
+    const d = r.dims, a = k => { const v = R.alloc('c1', k); return v == null ? null : Math.min(100, v * 2.5); };
+    const raw = {
+      fame: wavg([[d.hunger, 1.2], [a(2), .8]]),
+      pienezza: wavg([[d.volume, 1]]),
+      gusto: wavg([[d.hedonic, 1], [d.craving, .5]]),
+      emozioni: wavg([[d.emotional, 1.2], [a(3), .8]]),
+      stimoli: wavg([[d.external, 1], [d.distract, .6], [a(5), .8], [a(4), .4]]),
+      regole: wavg([[d.restraint, 1], [d.rigid, .8], [a(6), .4]])
+    };
+    const ks = Object.keys(raw).filter(k => raw[k] != null); if (!ks.length) return {};
+    const val = k => Math.max(4, raw[k]) ** 1.4, tot = ks.reduce((s, k) => s + val(k), 0);
+    const out = {}; ks.forEach(k => { out[k] = Math.round(val(k) / tot * 100); });
+    const diff = 100 - Object.values(out).reduce((s, v) => s + v, 0); if (diff) { const big = ks.sort((x, y) => out[y] - out[x])[0]; out[big] += diff; }
+    return out;
+  }
   /* ---------------- tipi e indicazioni per il piano ---------------- */
   const TYPES = {
     veloce: { l: 'Mangiatore veloce', d: 'Pasti in pochi minuti e bocconi grandi: la sazietà arriva quando ha già mangiato troppo.' },
@@ -228,6 +307,7 @@
     sazieta: { l: 'Sazietà poco percepita', d: 'Fatica ad accorgersi di quando è sazio.' },
     selettivo: { l: 'Selettivo e abitudinario', d: 'Pochi cibi accettati, diffidenza verso le novità.' },
     distratto: { l: 'Mangia distratto', d: 'Molti pasti davanti a schermi, lavorando o di corsa.' },
+    yoyo: { l: 'Storia di diete yo-yo', d: 'Tante diete alle spalle e peso ripreso: diffidenza verso le restrizioni e paura di fallire.' },
     equilibrato: { l: 'Profilo equilibrato', d: 'Nessuna dimensione spicca: si lavora su obiettivi e preferenze.' }
   };
 
@@ -253,6 +333,8 @@
     if (T.has('fame')) add('fame', 'Niente digiuni lunghi', 'Pasti ogni 3-4 ore, spuntino proteico pianificato nel momento di fame più forte, colazione con proteine. Arrivare ai pasti meno affamati riduce velocità e quantità.', 'aebq');
     if (T.has('sazieta')) add('segnali', 'Allenare i segnali di fame e sazietà', 'Prima e dopo il pasto voto da 1 a 10 alla fame; fermarsi a 7 su 10 di pienezza. Porzioni definite all\'inizio, poi si adatta.', 'aebq');
     if (T.has('selettivo')) add('novita', 'Un cibo nuovo alla volta', 'Partire dai cibi già accettati e introdurre una variante per volta (stessa consistenza, sapore nuovo, o il contrario). Esposizioni ripetute, senza obbligo di finire.', null);
+    if (T.has('yoyo')) add('yoyo', 'Niente dieta lampo', 'Deficit piccolo o nessun deficit nelle prime settimane, obiettivi di abitudine prima che di peso, nessun cibo eliminato. Dopo tante diete il corpo e la testa reagiscono male a restrizioni forti.', 'tfeq');
+    if ((r.dims.readiness != null && r.dims.readiness <= 45)) add('pronto', 'Un passo alla volta', 'Prontezza al cambiamento bassa: partire da 1-2 cambiamenti facili concordati, poi aggiungere. Un piano completo subito rischia di essere abbandonato.', null);
     if (r.cravings.length) add('voglie', 'Voglie gestite, non combattute', 'Voglie di ' + r.cravings.join(', ').toLowerCase() + (r.cravWhen.length ? ' soprattutto ' + r.cravWhen.join(', ').toLowerCase() : '') + ': mettere nel piano un\'alternativa che soddisfi la stessa voglia nello stesso momento.', 'fcq');
     // consistenze
     const g = new Set(r.texTop);
@@ -267,6 +349,7 @@
   }
 
   /* ---------------- testi per AI e cliente ---------------- */
+  const CRITL = { dry: 'cibi asciutti in gola', narrow: 'molte consistenze rifiutate', snack: 'spuntini continui', breakfast: 'colazione saltata', eatout: 'tanti pasti fuori', cook: 'poco tempo per cucinare', late: 'ultimo pasto tardi', after: 'disturbi dopo i pasti' };
   const lvl = (k, v) => { if (v == null) return 'non rilevato'; const D = DIMS[k]; return v >= 67 ? D.hi : v <= 33 ? D.lo : 'medio'; };
   function summary(r) { // riassunto compatto per l'AI (niente testo libero lungo)
     if (!r) return null;
@@ -277,9 +360,16 @@
       cibi_asciutti_in_gola: ['mai', 'a volte', 'spesso'][r.dryIssue] || null, sapori_cercati: r.ranks.slice(0, 3),
       cosa_cerca_nel_cibo: r.seek, mangia_con_le_mani: r.hands, voglie: r.cravings, quando_le_voglie: r.cravWhen, momenti_emotivi: r.emoWhen,
       non_sopporta: r.dislikes || null, irrinunciabili: r.musts || null, dopo_i_pasti: r.after, ultimo_pasto: r.lastMeal || null,
-      obiettivo_del_cliente: r.goal || null, segnali_da_valutare: r.flags.map(f => f.t), indicazioni_calcolate: r.hints.map(h => h.t + ': ' + h.x) };
+      obiettivo_del_cliente: r.goal || null,
+      equilibrio_globale: r.balance == null ? null : r.balance + '%',
+      aree_equilibrio: Object.fromEntries(Object.values(r.areas || {}).filter(a => a.v != null).map(a => [a.l, a.v + '%' + (a.crit.length ? ' (critico: ' + a.crit.map(c => DIMS[c] ? DIMS[c].l : CRITL[c] || c).join(', ') + ')' : '')])),
+      aree_senza_dati: Object.values(r.areas || {}).filter(a => a.v == null).map(a => a.l),
+      motori_del_mangiare: Object.fromEntries(Object.entries(r.drivers || {}).map(([k, v]) => [DRIVERS[k], v + '%'])),
+      storia: { diete: r.diets, tipi_di_dieta: r.dietTypes, esito_diete: r.dietOutcome, andamento_peso: r.weightTrend, prontezza: r.ready, cosa_ha_funzionato: r.worked || null, eventi_di_vita: r.lifeEvents || null },
+      colazione: ['ogni giorno', 'a volte', 'mai'][r.breakfast] || null, spuntini_fuori_pasto: (BY.fp_o3.opts[r.snack] || null), pasti_al_giorno: r.meals,
+      segnali_da_valutare: r.flags.map(f => f.t), indicazioni_calcolate: r.hints.map(h => h.t + ': ' + h.x) };
   }
 
-  const API = { VERSION, KIND, TITLE, INTRO, SOURCES, DIMS, TYPES, TEXL, MOUTH, F5, L5, questions, template, score, hints, summary, lvl, reader };
+  const API = { VERSION, KIND, TITLE, INTRO, SOURCES, DIMS, AREAS, DRIVERS, CRITL, TYPES, TEXL, MOUTH, F5, L5, questions, template, score, hints, summary, lvl, reader };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.FPCORE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

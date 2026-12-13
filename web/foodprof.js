@@ -44,7 +44,27 @@
 .fpx ul.fpS{margin:6px 0 0;padding-left:20px}.fpx ul.fpS li{margin:4px 0}
 .fpDone{position:fixed;inset:0;z-index:2100;background:rgba(8,14,24,.45);display:flex;align-items:center;justify-content:center;padding:20px}
 .fpDone>div{background:var(--card,#fff);color:var(--ink);border-radius:18px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center}
-.fpDone h3{margin:6px 0 8px}.fpDone p{margin:0 0 14px;line-height:1.5}`;
+.fpDone h3{margin:6px 0 8px}.fpDone p{margin:0 0 14px;line-height:1.5}
+.fpx .fpEq{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:14px;align-items:start}
+@media (max-width:760px){.fpx .fpEq{grid-template-columns:1fr}}
+.fpx .fpRing{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.fpx .fpRing svg{width:100%;max-width:260px;height:auto}
+.fpx .fpAr{border-top:1px solid var(--line);padding:8px 0}.fpx .fpAr:first-child{border-top:0;padding-top:0}
+.fpx .fpAr .t{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:14.5px}
+.fpx .fpAr .t span:last-child{font-variant-numeric:tabular-nums}
+.fpx .fpAr i{display:block;height:9px;border-radius:9px;background:var(--line);overflow:hidden;margin:5px 0}.fpx .fpAr i b{display:block;height:100%}
+.fpx .fpAr small{display:block;opacity:.75;font-size:12.5px}
+.fpx .fpAr p{margin:4px 0 0;font-size:14px;line-height:1.45}
+.fpx .fpAr textarea{min-height:58px;margin-top:6px;font-size:15px}
+.fpx .fpDist{display:flex;height:22px;border-radius:11px;overflow:hidden;margin:8px 0}.fpx .fpDist b{display:block;height:100%}
+.fpx .fpLeg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px}.fpx .fpLeg span{display:inline-flex;align-items:center;gap:6px}.fpx .fpLeg i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.fpx .fpSec{margin-top:12px}.fpx .fpSec h4{margin:0 0 6px}
+.fpx .fpGen{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:14px;padding:12px 14px;background:var(--blk,#0b0d12);color:#fff;margin:0 0 12px}
+.fpx .fpGen span{flex:1;min-width:200px}.fpx .fpGen .btn{background:#fff;color:#0b0d12}
+.fpOv{position:fixed;inset:0;z-index:58;background:rgba(8,14,24,.45);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:24px 12px}
+.fpOv>div{background:var(--card,#fff);color:var(--ink);border-radius:18px;width:100%;max-width:1100px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.3);position:relative}
+.fpOv .fpx .fpH h3{display:none}.fpOv .fpOvH{display:flex;align-items:center;gap:10px;margin:0 0 10px}.fpOv .fpOvH h2{margin:0;flex:1;font-size:19px}
+@media (max-width:600px){.fpOv{padding:0}.fpOv>div{border-radius:0;min-height:100%;padding:14px 12px calc(14px + var(--sab,0px))}}`;
   document.head.appendChild(css);
 
   const TL = k => (K().TYPES[k] || {}).l || k;
@@ -78,22 +98,54 @@
   }
   const mouthTxt = sc => { const m = sc.mouth && K().MOUTH.find(x => x[0] === sc.mouth); return m ? `<p style="margin:8px 0 0"><b>${esc(m[1])}</b>: ${esc(m[2])}.</p>` : ''; };
 
+  /* equilibrio per area, radar e distribuzione dei motori (coach e cliente) */
+  const AK = ['psico', 'fisio', 'pratica', 'sensoriale', 'organizzazione', 'storia'];
+  const DCOL = { fame: '#0b6fd8', pienezza: '#6aa9ee', gusto: '#0b0d12', emozioni: '#c2410c', stimoli: '#8b5cf6', regole: '#64748b' };
+  const aCol = v => v == null ? '#b8c2cf' : v >= 70 ? '#15803d' : v >= 50 ? '#b7791f' : '#c62828';
+  const critL = c => (K().DIMS[c] || {}).l || (K().CRITL || {})[c] || c;
+  function radar(A) {
+    const W = 260, C = 130, R = 92, n = AK.length, pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+    const grid = [25, 50, 75, 100].map(g => `<polygon points="${AK.map((k, i) => pt(i, R * g / 100).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".14"/>`).join('');
+    const ax = AK.map((k, i) => { const [x, y] = pt(i, R); return `<line x1="${C}" y1="${C}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity=".14"/>`; }).join('');
+    const poly = AK.map((k, i) => pt(i, R * ((A[k] && A[k].v) || 0) / 100).join(',')).join(' ');
+    const lab = AK.map((k, i) => { const [x, y] = pt(i, R + 22); const a = A[k] || {}; const l = ({ psico: 'Psiche', fisio: 'Fame', pratica: 'A tavola', sensoriale: 'Gusto', organizzazione: 'Ritmo', storia: 'Storia' })[k] || k; return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="11.5" fill="currentColor">${esc(l)} ${a.v == null ? '–' : a.v + '%'}</text>`; }).join('');
+    return `<svg viewBox="-20 0 ${W + 40} ${W}" role="img" aria-label="Equilibrio per area">${grid}${ax}<polygon points="${poly}" fill="#0b6fd8" fill-opacity=".22" stroke="#0b6fd8" stroke-width="2"/>${lab}</svg>`;
+  }
+  // A = {k:{l,v,crit,c}}; ed = commenti modificabili (coach)
+  function eqHtml(A, bal, drv, ed, missBtn) {
+    const ring = `<div class="fpRing"><div style="font-size:34px;font-weight:800;color:${aCol(bal)}">${bal == null ? '–' : bal + '%'}</div><div class="note" style="margin-top:-4px">equilibrio complessivo</div>${radar(A)}</div>`;
+    const rows = AK.filter(k => A[k]).map(k => { const a = A[k];
+      return `<div class="fpAr"><div class="t"><span>${esc(a.l)}</span><span style="color:${aCol(a.v)}">${a.v == null ? 'nessun dato' : a.v + '%'}</span></div><i><b style="width:${a.v || 0}%;background:${aCol(a.v)}"></b></i>
+        ${a.crit && a.crit.length ? `<small>Da lavorare: ${esc(a.crit.map(critL).join(', ').toLowerCase())}</small>` : a.v != null ? '<small>Nessuna criticità rilevante</small>' : `<small>Mancano le risposte di quest'area${missBtn ? ': rimanda lo screening aggiornato' : ''}</small>`}
+        ${ed ? `<textarea data-fpa="${k}" maxlength="800" aria-label="Commento ${esc(a.l)}" placeholder="Commento per il cliente">${esc(a.c || '')}</textarea>` : a.c ? `<p>${esc(a.c)}</p>` : ''}</div>`; }).join('');
+    const dk = Object.keys(drv || {}).filter(k => drv[k] > 0).sort((x, y) => drv[y] - drv[x]);
+    const DL = K().DRIVERS || {};
+    const dist = dk.length ? `<div class="fpSec"><h4>Cosa ti spinge a mangiare</h4><div class="fpDist">${dk.map(k => `<b style="width:${drv[k]}%;background:${DCOL[k] || '#999'}" title="${esc(DL[k] || k)} ${drv[k]}%"></b>`).join('')}</div><div class="fpLeg">${dk.map(k => `<span><i style="background:${DCOL[k] || '#999'}"></i>${esc(DL[k] || k)} <b>${drv[k]}%</b></span>`).join('')}</div></div>` : '';
+    return `<div class="fpEq">${ring}<div>${rows}</div></div>${dist}`;
+  }
+  const eqRowsEdit = A => AK.filter(k => A[k]).map(k => `<div class="fpAr"><div class="t"><span>${esc(A[k].l)}</span><span style="color:${aCol(A[k].v)}">${A[k].v == null ? 'nessun dato' : A[k].v + '%'}</span></div><textarea data-fpa="${k}" maxlength="800" aria-label="Commento ${esc(A[k].l)}">${esc(A[k].c || '')}</textarea></div>`).join('');
   // esito base calcolato dai punteggi: c'è sempre, anche senza AI
   function baseDraft(sc) {
     const t = sc.types.map(TL);
     const lines = sc.types.map(k => `${TL(k)}: ${(K().TYPES[k] || {}).d || ''}`);
     const tx = sc.texTop.length ? `Le consistenze che ti piacciono di più: ${sc.texTop.map(g => K().TEXL[g].toLowerCase()).join(', ')}.` : '';
-    return { titolo: t.length ? t.slice(0, 2).join(' · ') : 'Il tuo profilo alimentare', testo: [lines.join('\n'), tx].filter(Boolean).join('\n\n'), strategie: sc.hints.map(h => `${h.t}: ${h.x}`), nota_coach: '', fonte: 'punteggi' };
+    const A = sc.areas || {}, aree = {};
+    AK.forEach(k => { const a = A[k]; if (!a) return; aree[k] = a.v == null ? 'Su quest\'area non ho ancora risposte: te le chiederò con il prossimo aggiornamento.' : a.crit.length ? `Equilibrio al ${a.v}%. Il punto da lavorare: ${a.crit.map(critL).join(', ').toLowerCase()}.` : `Equilibrio al ${a.v}%: qui sei messo bene.`; });
+    const DL = K().DRIVERS || {}, dr = Object.entries(sc.drivers || {}).sort((x, y) => y[1] - x[1]);
+    const low = AK.filter(k => A[k] && A[k].v != null).sort((x, y) => A[x].v - A[y].v).slice(0, 2).map(k => A[k].l.toLowerCase() + ' (' + A[k].v + '%)');
+    const partenza = [sc.balance != null ? `Equilibrio complessivo ${sc.balance}%.` : '', dr.length ? `Motori principali: ${dr.slice(0, 3).map(([k, v]) => DL[k].toLowerCase() + ' ' + v + '%').join(', ')}.` : '', low.length ? `Aree più basse: ${low.join(' e ')}.` : '', t.length ? `Tipi prevalenti: ${t.join(', ').toLowerCase()}.` : ''].filter(Boolean).join(' ');
+    const operativa = sc.hints.slice(0, 6).map(h => `${h.t}: ${h.x}`).join('\n');
+    return { titolo: t.length ? t.slice(0, 2).join(' · ') : 'Il tuo profilo alimentare', testo: [lines.join('\n'), tx].filter(Boolean).join('\n\n'), aree, partenza, operativa, strategie: sc.hints.map(h => `${h.t}: ${h.x}`), nota_coach: '', fonte: 'punteggi', v: 2 };
   }
 
   async function aiDraft(o) {
     const { sb } = dc(); const { data } = await sb.auth.getSession();
-    const ctl = new AbortController(), wd = setTimeout(() => ctl.abort(), 60000);
+    const ctl = new AbortController(), wd = setTimeout(() => ctl.abort(), 110000);
     try {
       const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'foodprof', client_id: o.cid, profile: K().summary(o.sc) }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
-      return { titolo: String(j.titolo || ''), testo: String(j.testo || ''), strategie: Array.isArray(j.strategie) ? j.strategie.map(String) : [], nota_coach: String(j.nota_coach || ''), fonte: 'ai', model: j.model || '' };
-    } catch (e) { if (e.name === 'AbortError') throw new Error('l\'AI non ha risposto in 60 secondi'); throw e; } finally { clearTimeout(wd); }
+      return { titolo: String(j.titolo || ''), testo: String(j.testo || ''), aree: j.aree && typeof j.aree === 'object' ? j.aree : {}, partenza: String(j.partenza || ''), operativa: String(j.operativa || ''), strategie: Array.isArray(j.strategie) ? j.strategie.map(String) : [], nota_coach: String(j.nota_coach || ''), fonte: 'ai', model: j.model || '', v: 2 };
+    } catch (e) { if (e.name === 'AbortError') throw new Error('l\'AI non ha risposto in 110 secondi'); throw e; } finally { clearTimeout(wd); }
   }
 
   async function saveRow(o, patch) {
@@ -106,13 +158,13 @@
   // prima apertura dopo un questionario nuovo: punteggi salvati e bozza AI in automatico
   async function ensureAi(o, b, force) {
     if (!o.done || o.missing) return;
-    const fresh = o.row && o.row.asg_id === o.done.id && o.row.ai && o.row.ai.testo;
+    const fresh = o.row && o.row.asg_id === o.done.id && o.row.ai && o.row.ai.testo && (o.row.ai.v || 1) >= 2;
     if (fresh && !force) return;
     if (AIRUN[o.cid]) return AIRUN[o.cid];
     AIRUN[o.cid] = (async () => {
       let ai, err = '';
       try { ai = await aiDraft(o); } catch (e) { err = String(e.message || e); ai = Object.assign(baseDraft(o.sc), { errore: err }); }
-      const keepDraft = o.row && o.row.asg_id === o.done.id && o.row.draft && o.row.draft.testo && !force ? o.row.draft : ai;
+      const keepDraft = o.row && o.row.asg_id === o.done.id && o.row.draft && o.row.draft.testo && (o.row.draft.v || 1) >= 2 && !force ? o.row.draft : ai;
       try { await saveRow(o, { asg_id: o.done.id, scores: o.sc, ai, draft: keepDraft }); } catch (e) { if (!o.row) o.row = { ai, draft: keepDraft, asg_id: o.done.id }; err = err || ('non salvato: ' + (e.message || e)); }
       if (err) toast('Esito AI non disponibile (' + err + '): ti ho preparato quello calcolato dai punteggi');
     })().finally(() => { delete AIRUN[o.cid]; });
@@ -126,18 +178,25 @@
     const head = `<div class="fpH"><h3>Profilo alimentare</h3>${last ? `<span class="fpTag">Inviato al cliente il ${fmtD(last.at)}${last.seen_at ? ' · letto' : ''}</span>` : ''}</div>`;
     if (!o.done) {
       return `<div class="fpx" data-nosearch>${head}
-        <div class="fpB"><p style="margin:0 0 8px">Uno screening di 56 domande in 8 sezioni: come mangia (posate, mani, bocconi, velocità, distrazioni), consistenze preferite (croccante, morbido, asciutto e pastoso…), cosa cerca nel cibo (pienezza o gusto), fame e sazietà, emozioni e controllo, voglie, ritmo dei pasti. Le domande delicate si aprono solo se servono.</p>
-        <p class="note" style="margin:0">Quando il cliente lo invia: punteggi su 13 dimensioni, tipi alimentari, consistenze, segnali da valutare col medico e un esito scritto dall'AI che modifichi e invii tu. Il cliente intanto vede "il coach analizzerà i risultati".</p>
+        <div class="fpB"><p style="margin:0 0 8px">Uno screening di 66 domande in 9 sezioni: come mangia (posate, mani, bocconi, velocità, distrazioni), consistenze preferite (croccante, morbido, asciutto e pastoso…), cosa cerca nel cibo (pienezza o gusto), fame e sazietà, emozioni e controllo, voglie, ritmo dei pasti, storia con le diete e vissuto. Le domande delicate si aprono solo se servono.</p>
+        <p class="note" style="margin:0">Quando il cliente lo invia: equilibrio in percentuale su 6 aree, cosa lo spinge a mangiare, punteggi su 18 dimensioni, tipi alimentari, consistenze, segnali da valutare col medico e un esito scritto dall'AI che modifichi e invii tu. Il cliente intanto vede "il coach analizzerà i risultati".</p>
         ${o.pending ? `<div class="fpWait" style="margin-top:10px">⏳ <span>Inviato il ${fmtD(o.pending.created_at)}: ${o.pending.status === 'draft' ? 'il cliente l\'ha iniziato e salvato' : 'in attesa che il cliente lo compili'}.</span></div>` : ''}
         <div class="fpRow">${o.pending ? '<button type="button" class="btn ghost" data-fpx="remind">Ricordaglielo in chat</button>' : '<button type="button" class="btn" data-fpx="send">Invia lo screening al cliente</button>'}<button type="button" class="chip" data-fpx="preview">Anteprima delle domande</button></div></div></div>`;
     }
-    const sc = o.sc, row = o.row || {}, dr = (row.asg_id === o.done.id && row.draft && (row.draft.testo || row.draft.titolo)) ? row.draft : null;
+    const sc = o.sc, row = o.row || {}, dr = (row.asg_id === o.done.id && row.draft && (row.draft.testo || row.draft.titolo) && (row.draft.v || 1) >= 2) ? row.draft : null;
     const busy = !!AIRUN[o.cid];
     const newer = last && o.done.done_at && last.asg_id !== o.done.id;
+    const A = {}; AK.forEach(k => { const a = (sc.areas || {})[k]; if (a) A[k] = Object.assign({}, a, { c: dr && dr.aree ? dr.aree[k] || '' : '' }); });
+    const oldQs = !(o.done.questions || []).some(q => q && q.id === 'fp_h1');
+    const D = dr || {};
     return `<div class="fpx" data-nosearch>${head}
-      ${o.pending ? `<div class="fpWait" style="margin-bottom:10px">⏳ <span>Aggiornamento inviato il ${fmtD(o.pending.created_at)}: in attesa delle nuove risposte. Qui sotto l'esito dello screening del ${fmtD(o.done.done_at)}.</span></div>` : ''}
-      ${!last || newer ? `<div class="fpWait" style="margin-bottom:10px">📝 <span>Il cliente ha compilato lo screening il ${fmtD(o.done.done_at)} e aspetta il tuo esito. Rivedilo qui sotto e premi "Invia al cliente".</span></div>` : ''}
-      <div class="fpG">
+      ${o.pending ? `<div class="fpWait" style="margin-bottom:10px">⏳ <span>Aggiornamento inviato il ${fmtD(o.pending.created_at)}: in attesa delle nuove risposte. Qui sotto il profilo dello screening del ${fmtD(o.done.done_at)}.</span></div>` : ''}
+      <div class="fpGen"><span>${busy ? 'L\'AI sta generando il profilo alimentare dalle risposte del ' + fmtD(o.done.done_at) + '…' : !last || newer ? `Il cliente ha compilato lo screening il ${fmtD(o.done.done_at)}. Il profilo qui sotto è generato dalle risposte: rivedilo, modificalo e invialo.` : `Profilo inviato il ${fmtD(last.at)}. Puoi modificarlo e rimandarlo quando vuoi.`}</span>
+        <button type="button" class="btn" data-fpx="regen" ${busy ? 'disabled' : ''}>${dr ? 'Rigenera il profilo con l\'AI' : 'Genera il profilo alimentare'}</button><button type="button" class="btn ghost" data-fpx="answers" style="background:transparent;color:#fff;border-color:#fff">Leggi le risposte</button></div>
+      <div class="fpB"><h4>Equilibrio del profilo alimentare</h4><p class="note" style="margin:0 0 10px">Per ogni area, 100% vuol dire nessuna criticità. Il calcolo usa le risposte; i commenti per area li scrive l'AI e li puoi cambiare qui sotto, nel profilo da inviare.</p>
+        ${eqHtml(A, sc.balance, sc.drivers, false, oldQs)}
+        ${oldQs ? '<p class="note" style="margin:10px 0 0">Questo screening è della prima versione, senza le domande su storia, diete passate e vissuto. Con "Rimanda lo screening" il cliente riceve la versione completa.</p>' : ''}</div>
+      <div class="fpG" style="margin-top:12px">
         <div class="fpB"><h4>Tipi alimentari</h4>${sc.types.map((k, i) => `<span class="fpTag ${i === 0 ? 'k' : ''}">${esc(TL(k))}</span>`).join('')}
           <p class="note" style="margin:8px 0 0">${sc.types.map(k => esc((K().TYPES[k] || {}).d || '')).join(' ')}</p>
           <p class="note" style="margin:6px 0 0">${sc.answered} risposte su ${sc.total} domande (le condizionali si aprono solo se servono).</p></div>
@@ -145,19 +204,23 @@
           ${sc.dryIssue >= 1 ? `<p class="note" style="margin:6px 0 0">I cibi asciutti gli restano in gola ${sc.dryIssue === 2 ? 'spesso' : 'a volte'}.</p>` : ''}
           ${sc.ranks.length ? `<p class="note" style="margin:6px 0 0">Sapori cercati: ${esc(sc.ranks.slice(0, 3).join(', '))}.</p>` : ''}</div>
       </div>
-      <div class="fpB" style="margin-top:12px"><h4>Dimensioni (0-100)</h4>${bars(sc)}</div>
+      <details style="margin-top:12px"><summary>Tutte le dimensioni (0-100)</summary><div class="fpB" style="margin-top:8px">${bars(sc)}</div></details>
       ${sc.flags.length ? `<div class="fpB" style="margin-top:12px"><h4>Segnali da non ignorare</h4>${sc.flags.map(f => `<div class="fpFlag ${f.lvl === 'medico' ? '' : 'a'}">${esc(f.t)}</div>`).join('')}<p class="note" style="margin:6px 0 0">Lo screening non fa diagnosi: questi punti vanno valutati da un medico o da uno psicologo prima di stringere il piano.</p></div>` : ''}
+      <div class="fpB" style="margin-top:12px"><h4>Profilo da inviare al cliente ${busy ? '<span class="fpTag">L\'AI sta scrivendo…</span>' : dr && dr.fonte === 'ai' ? '<span class="fpTag">scritto dall\'AI, modificabile</span>' : dr ? '<span class="fpTag">dai punteggi</span>' : ''}</h4>
+        ${busy && !dr ? '<p class="note">Sto scrivendo il profilo con l\'AI dai punteggi e dalle risposte (nome del cliente non inviato). Ci vuole circa mezzo minuto…</p>' : `
+        ${dr && dr.errore ? `<p class="note">AI non disponibile (${esc(dr.errore)}): profilo preparato dai punteggi. Puoi riprovare con "Rigenera il profilo con l'AI".</p>` : ''}
+        <label class="fpL" for="fpT">Titolo</label><input class="fpI" id="fpT" data-fpf="titolo" value="${esc(D.titolo || '')}" maxlength="120">
+        <label class="fpL" for="fpX">Sintesi per il cliente</label><textarea id="fpX" class="big" data-fpf="testo" maxlength="5000">${esc(D.testo || '')}</textarea>
+        <label class="fpL">Commento per ogni area</label><div class="fpB" style="padding:10px 12px">${eqRowsEdit(A)}</div>
+        <label class="fpL" for="fpP">Situazione di partenza (spiegazione tecnica)</label><textarea id="fpP" class="big" data-fpf="partenza" maxlength="3000">${esc(D.partenza || '')}</textarea>
+        <label class="fpL" for="fpO">Modalità operativa per impostare il piano</label><textarea id="fpO" class="big" data-fpf="operativa" maxlength="4000">${esc(D.operativa || '')}</textarea>
+        <label class="fpL" for="fpS">Strategie per il cliente (una per riga)</label><textarea id="fpS" data-fpf="strategie" maxlength="5000">${esc((D.strategie || []).join('\n'))}</textarea>
+        <label class="fpL" for="fpN">Nota solo per te (il cliente non la vede)</label><textarea id="fpN" data-fpf="nota_coach" maxlength="2000" style="min-height:60px">${esc(D.nota_coach || '')}</textarea>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14.5px"><input type="checkbox" data-fpf="tecnica" ${D.tecnica === false ? '' : 'checked'}> Il cliente vede anche partenza e modalità operativa</label>
+        <div class="fpRow"><button type="button" class="btn" data-fpx="publish">${last ? 'Invia la versione aggiornata' : 'Invia al cliente'}</button><button type="button" class="btn ghost" data-fpx="save">Salva bozza</button><button type="button" class="chip" data-fpx="base">Riparti dai punteggi</button></div>`}
+      </div>
       <div class="fpB" style="margin-top:12px"><h4>Indicazioni per il piano</h4>${sc.hints.map(h => `<div class="fpHint"><b>${esc(h.t)}</b><p>${esc(h.x)}</p>${srcLink(h.src)}</div>`).join('') || '<p class="note">Nessuna indicazione specifica: profilo equilibrato.</p>'}
         <div class="fpRow"><button type="button" class="btn" data-fpx="plan">Genera il piano alimentare da questo profilo</button></div></div>
-      <div class="fpB" style="margin-top:12px"><h4>Esito per il cliente ${busy ? '<span class="fpTag">L\'AI sta scrivendo…</span>' : dr && dr.fonte === 'ai' ? '<span class="fpTag">scritto dall\'AI, modificabile</span>' : dr ? '<span class="fpTag">dai punteggi</span>' : ''}</h4>
-        ${busy && !dr ? '<p class="note">Sto preparando l\'esito con l\'AI dai punteggi e dalle risposte (nome del cliente non inviato)…</p>' : `
-        ${dr && dr.errore ? `<p class="note">AI non disponibile (${esc(dr.errore)}): esito preparato dai punteggi.</p>` : ''}
-        <label class="fpL" for="fpT">Titolo</label><input class="fpI" id="fpT" data-fpf="titolo" value="${esc((dr || {}).titolo || '')}" maxlength="120">
-        <label class="fpL" for="fpX">Testo che legge il cliente</label><textarea id="fpX" class="big" data-fpf="testo" maxlength="5000">${esc((dr || {}).testo || '')}</textarea>
-        <label class="fpL" for="fpS">Strategie per il cliente (una per riga)</label><textarea id="fpS" data-fpf="strategie" maxlength="5000">${esc(((dr || {}).strategie || []).join('\n'))}</textarea>
-        <label class="fpL" for="fpN">Nota solo per te (il cliente non la vede)</label><textarea id="fpN" data-fpf="nota_coach" maxlength="2000" style="min-height:60px">${esc((dr || {}).nota_coach || '')}</textarea>
-        <div class="fpRow"><button type="button" class="btn" data-fpx="publish">${last ? 'Invia la versione aggiornata' : 'Invia al cliente'}</button><button type="button" class="btn ghost" data-fpx="save">Salva bozza</button><button type="button" class="chip" data-fpx="regen">Riscrivi con l'AI</button><button type="button" class="chip" data-fpx="base">Riparti dai punteggi</button></div>`}
-      </div>
       <details><summary>Risposte del cliente</summary><div class="fpRow"><button type="button" class="chip" data-fpx="answers">Apri le risposte complete</button></div></details>
       ${o.sent.length ? `<details ${o.sent.length > 1 ? 'open' : ''}><summary>Versioni inviate (${o.sent.length})</summary><div class="fpHist">${o.sent.map(s => `<div><b>${fmtD(s.at)}</b> · ${esc((s.result && s.result.titolo) || '')}${s.seen_at ? ' · letto il ' + fmtD(s.seen_at) : ''}</div>`).join('')}</div></details>` : ''}
       <div class="fpRow">${o.pending ? '<button type="button" class="btn ghost" data-fpx="remind">Ricorda l\'aggiornamento in chat</button>' : '<button type="button" class="btn ghost" data-fpx="send">Rimanda lo screening (aggiornamento)</button>'}<button type="button" class="chip" data-fpx="sources">Fonti</button></div>
@@ -179,7 +242,12 @@
     let f = await sb.from('forms').select('id,title,kind,intro,questions').eq('pro_id', me.id).eq('kind', T.kind).order('updated_at', { ascending: false }).limit(1).maybeSingle();
     let form = f.data;
     if (!form) { const r = await sb.from('forms').insert({ pro_id: me.id, title: T.title, kind: T.kind, intro: T.intro, questions: T.questions, updated_at: new Date().toISOString() }).select().single(); if (r.error) throw r.error; form = r.data; }
-    const qs = (form.questions && form.questions.some(q => q && q.id === 'fp_t1')) ? form.questions : T.questions;
+    let qs = (form.questions && form.questions.some(q => q && q.id === 'fp_t1')) ? form.questions : T.questions;
+    const ids = new Set(qs.map(q => q && q.id)), miss = T.questions.filter(q => !ids.has(q.id));
+    if (miss.length) { // modello della versione precedente: aggiungo le domande nuove prima di "Per finire"
+      const at = qs.findIndex(q => q && q.id === 'fp_s8'); qs = at >= 0 ? [...qs.slice(0, at), ...miss.filter(q => q.id !== 'fp_s8'), ...qs.slice(at)] : [...qs, ...miss];
+      await sb.from('forms').update({ questions: qs, updated_at: new Date().toISOString() }).eq('id', form.id);
+    }
     const due = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
     const ins = await sb.from('form_assign').insert({ form_id: form.id, pro_id: me.id, client_id: cid, title: form.title || T.title, kind: T.kind, intro: form.intro || T.intro, questions: qs, due_date: due }).select().single();
     if (ins.error) throw ins.error;
@@ -187,7 +255,8 @@
     return ins.data;
   }
 
-  const readForm = b => { const g = k => { const el = b.querySelector(`[data-fpf="${k}"]`); return el ? el.value.trim() : ''; }; return { titolo: g('titolo'), testo: g('testo'), strategie: g('strategie').split('\n').map(s => s.trim()).filter(Boolean), nota_coach: g('nota_coach') }; };
+  const readForm = b => { const g = k => { const el = b.querySelector(`[data-fpf="${k}"]`); return el ? el.value.trim() : ''; }; const aree = {}; b.querySelectorAll('[data-fpa]').forEach(t => { aree[t.dataset.fpa] = t.value.trim(); }); const tc = b.querySelector('[data-fpf="tecnica"]');
+    return { titolo: g('titolo'), testo: g('testo'), aree, partenza: g('partenza'), operativa: g('operativa'), strategie: g('strategie').split('\n').map(s => s.trim()).filter(Boolean), nota_coach: g('nota_coach'), tecnica: tc ? tc.checked : true, v: 2 }; };
 
   async function act(a, b) {
     const cid = b.dataset.fpcid; const o = S[cid]; if (!o) return; const { sb, me } = dc();
@@ -203,7 +272,10 @@
       const d = Object.assign({}, (o.row && o.row.draft) || {}, readForm(b));
       if (!d.testo) return toast('Scrivi il testo per il cliente prima di inviarlo');
       await saveRow(o, { draft: d });
-      const sc = o.sc, result = { titolo: d.titolo || 'Il tuo profilo alimentare', testo: d.testo, strategie: d.strategie, tipi: sc.types.map(TL), consistenze: sc.texTop.map(g => K().TEXL[g]), bocca: sc.mouth ? (K().MOUTH.find(m => m[0] === sc.mouth) || [])[1] : null, v: K().VERSION };
+      const sc = o.sc, DL = K().DRIVERS || {}, aree = {};
+      AK.forEach(k => { const a = (sc.areas || {})[k]; if (a) aree[k] = { l: a.l, v: a.v, crit: (a.crit || []).map(critL), c: (d.aree || {})[k] || '' }; });
+      const result = { titolo: d.titolo || 'Il tuo profilo alimentare', testo: d.testo, strategie: d.strategie, tipi: sc.types.map(TL), consistenze: sc.texTop.map(g => K().TEXL[g]), bocca: sc.mouth ? (K().MOUTH.find(m => m[0] === sc.mouth) || [])[1] : null,
+        equilibrio: sc.balance, aree, motori: sc.drivers || {}, motoriL: Object.fromEntries(Object.keys(sc.drivers || {}).map(k => [k, DL[k]])), partenza: d.tecnica === false ? '' : d.partenza || '', operativa: d.tecnica === false ? '' : d.operativa || '', v: K().VERSION };
       const r = await sb.from('food_prof_sent').insert({ client_id: cid, pro_id: me.id, asg_id: o.done.id, result, scores: sc }).select().single(); if (r.error) throw r.error;
       o.sent.unshift(r.data);
       await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: o.sent.length > 1 ? 'Ho aggiornato il tuo profilo alimentare: lo trovi nel tuo Profilo.' : 'Ho analizzato il tuo screening: il tuo profilo alimentare è pronto e lo trovi nel tuo Profilo. Da qui costruiamo il piano su misura.' });
@@ -216,6 +288,17 @@
       if (window.COACHGEN && COACHGEN.prefill) COACHGEN.prefill(cid, 'meal', req);
       location.hash = '#coach'; return;
     }
+  }
+
+  // apre il profilo alimentare del cliente da qualsiasi punto (risposte del questionario, notifiche, Questionari)
+  function openCoach(cid, name) {
+    document.querySelectorAll('.fpOv').forEach(x => x.remove());
+    const ov = document.createElement('div'); ov.className = 'fpOv';
+    ov.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Profilo alimentare"><div class="fpOvH"><h2>Profilo alimentare${name ? ' · ' + esc(name) : ''}</h2><button type="button" class="chip" data-fpclose>Chiudi</button></div><div class="fpBody"></div></div>`;
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-fpclose]')) ov.remove(); });
+    document.body.appendChild(ov);
+    panel(ov.querySelector('.fpBody'), cid);
+    return ov;
   }
 
   document.addEventListener('click', async e => {
@@ -257,6 +340,9 @@
       h += `<p class="note" style="margin:0 0 6px">${m.sent.length > 1 ? 'Aggiornato' : 'Ricevuto'} il ${fmtD(last.at)}</p><h3 style="margin:4px 0">${esc(r.titolo || '')}</h3>
         ${(r.tipi || []).map((t, i) => `<span class="fpTag ${i === 0 ? 'k' : ''}">${esc(t)}</span>`).join('')}
         <div class="fpTxt">${esc(r.testo || '')}</div>
+        ${r.aree && Object.keys(r.aree).length ? `<div class="fpB" style="margin:10px 0"><h4>Il tuo equilibrio</h4>${eqHtml(r.aree, r.equilibrio, r.motori, false, false)}</div>` : ''}
+        ${r.partenza ? `<h4 style="margin:12px 0 4px">Da dove partiamo</h4><div class="fpTxt">${esc(r.partenza)}</div>` : ''}
+        ${r.operativa ? `<h4 style="margin:12px 0 4px">Come imposteremo il piano</h4><div class="fpTxt">${esc(r.operativa)}</div>` : ''}
         ${(r.consistenze || []).length ? `<p class="note" style="margin:6px 0">Consistenze che preferisci: ${esc(r.consistenze.join(', ').toLowerCase())}${r.bocca ? ' · in bocca sei un ' + esc(String(r.bocca).toLowerCase()) : ''}.</p>` : ''}
         ${(r.strategie || []).length ? `<h4 style="margin:12px 0 4px">Su cosa lavoriamo</h4><ul class="fpS">${r.strategie.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
         ${m.sent.length > 1 ? `<details><summary>Versioni precedenti (${m.sent.length - 1})</summary><div class="fpHist">${m.sent.slice(1).map(s => `<div><b>${fmtD(s.at)}</b> · ${esc((s.result || {}).titolo || '')}</div>`).join('')}</div></details>` : ''}`;
@@ -307,7 +393,7 @@
     if (!a && !s) return null;
     const out = { nota: 'Profilo alimentare del cliente (screening del coach): usalo per scegliere alimenti, consistenze, volumi, struttura dei pasti e strategie comportamentali. Le modifiche ai piani passano dal professionista.' };
     if (a) { out.screening_del = String(a.done_at || '').slice(0, 10); out.profilo = K().summary(K().score(a.answers, a.questions)); }
-    if (s) out.esito_inviato_al_cliente = { data: String(s.at).slice(0, 10), titolo: s.result.titolo, testo: String(s.result.testo || '').slice(0, 1500), strategie: (s.result.strategie || []).slice(0, 12) };
+    if (s) out.esito_inviato_al_cliente = { data: String(s.at).slice(0, 10), titolo: s.result.titolo, testo: String(s.result.testo || '').slice(0, 1500), strategie: (s.result.strategie || []).slice(0, 12), equilibrio: s.result.equilibrio, modalita_operativa: String(s.result.operativa || '').slice(0, 1500) };
     return out;
   }
   // chat del Coach AI lato cliente: solo l'esito che il coach gli ha inviato (testo breve)
@@ -318,5 +404,5 @@
   }
   addEventListener('dc-auth', () => { setTimeout(() => { if (!isPro() && dc().me) loadMe(true).catch(() => {}); }, 1200); });
 
-  window.FOODPROF = { panel, load, aiSummary, ctx, afterSubmit, isScreening, sendScreening, mountProfile, mountProgress, baseDraft, state: () => ({ S, me0 }) };
+  window.FOODPROF = { panel, openCoach, load, aiSummary, ctx, afterSubmit, isScreening, sendScreening, mountProfile, mountProgress, baseDraft, state: () => ({ S, me0 }) };
 })();

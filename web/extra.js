@@ -435,7 +435,9 @@
       $('xAnamH').textContent = 'Anamnesi e questionari'; $('xAnamS').textContent = 'Crea anamnesi, check e questionari, assegnali ai clienti o ai gruppi e leggi le risposte. Qui trovi anche il profilo di ogni cliente.';
       v.innerHTML = `${needDb()}<div class="xseg"><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti</button><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari</button></div><div id="xAB"></div>`;
       const b = $('xAB');
-      if (A.tab === 'clienti') b.innerHTML = `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
+      const fpDone = window.FOODPROF ? A.asg.filter(a => a.status === 'done' && FOODPROF.isScreening(a) && a.done_at && Date.now() - new Date(a.done_at) < 45 * 864e5).filter((a, i, arr) => arr.findIndex(x => x.client_id === a.client_id) === i) : [];
+      const fpBan = fpDone.length ? `<div class="c" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Screening del profilo alimentare compilati</h3><div class="xl">${fpDone.map(a => `<div class="xi" style="cursor:default"><span class="grow"><b>${esc(clN(a.client_id))}</b><small>Compilato ${fmtD(a.done_at)}</small></span><button type="button" class="btn" data-fpo="${a.client_id}">Apri il profilo alimentare</button></div>`).join('')}</div></div>` : '';
+      if (A.tab === 'clienti') b.innerHTML = fpBan + `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
         return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
       else { const rowF = f => `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${A.asg.filter(a => a.form_id === f.id).length} volte</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">Modifica</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`;
         const shown = asgFilter(A.forms, A.asg, A.asgF);
@@ -449,6 +451,7 @@
       v.onclick = e => { const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.tab) { A.tab = t.dataset.tab; return drawA(); }
         if (t.dataset.xcl) return clientSheet(t.dataset.xcl);
+        if (t.dataset.fpo && window.FOODPROF) return FOODPROF.openCoach(t.dataset.fpo, clN(t.dataset.fpo));
         if (t.dataset.new != null) return formEditor(t.dataset.new ? Object.assign({}, PRESETS[t.dataset.new], { questions: PRESETS[t.dataset.new].questions() }) : { title: '', kind: 'questionario', intro: '', questions: [Qx('text', '')] });
         if (t.dataset.ed) return formEditor(A.forms.find(f => f.id === +t.dataset.ed));
         if (t.dataset.as) return assignDlg(A.forms.find(f => f.id === +t.dataset.as));
@@ -583,11 +586,13 @@
     const c = A.clients.find(x => x.id === cid) || {}; const mine = A.asg.filter(a => a.client_id === cid);
     const o = overlay(`<div class="xph"><div class="pic" id="xCp">${esc(ini(c.name))}</div><div><h2>${esc(c.name || 'Cliente')}</h2>${c.glb_path ? '<span class="xtag ok">Avatar 3D creato</span>' : ''}</div></div>
       <h3>Dati personali</h3>${infoHtml(c.info)}
+      ${window.FOODPROF && mine.some(a => a.status === 'done' && FOODPROF.isScreening(a)) ? `<div class="xft" style="justify-content:flex-start;margin:0 0 8px"><button type="button" class="btn" data-fpo="${cid}">Apri il profilo alimentare</button></div>` : ''}
       <h3>Anamnesi e questionari</h3><div class="xl">${mine.map(a => `<button type="button" class="xi" data-ans="${a.id}"><span class="grow"><b>${esc(a.title)}</b><small>${a.period_key && window.CHECKIN ? esc(CHECKIN.periodLabel(a)) + ' · ' : ''}Inviato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}</small></span>${stTag(a)}</button>`).join('') || '<p class="note">Nessun questionario assegnato.</p>'}</div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${A.forms.length ? `<select id="xPick" style="width:auto;max-width:220px">${A.forms.map(f => `<option value="${f.id}">${esc(f.title)}</option>`).join('')}</select><button type="button" class="btn" id="xAsg">Assegna</button>` : ''}</div>`);
     if (c.avatar_path) signed('files', c.avatar_path).then(u => { if (u) { const p = o.querySelector('#xCp'); p.style.backgroundImage = `url("${u}")`; p.textContent = ''; } });
     o.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.ans) { o.remove(); answers(A.asg.find(a => a.id === +t.dataset.ans)); }
+      if (t.dataset.fpo && window.FOODPROF) { o.remove(); FOODPROF.openCoach(cid, c.name); }
       if (t.id === 'xAsg') { o.remove(); assignDlg(A.forms.find(f => f.id === +o.querySelector('#xPick').value), cid); } });
   }
   async function answers(a) {
@@ -595,7 +600,8 @@
     const ac = A.clients.find(x => x.id === a.client_id) || {};
     const o = overlay(`<h2>${esc(a.title)}</h2><p class="note"><span class="xasg"><span class="ic" data-avp="${esc(ac.avatar_path || '')}">${esc(ini(ac.name))}</span><b>Assegnato a: ${esc(ac.name || clN(a.client_id))}</b></span> · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
       ${(a.questions || []).map(x => !QX.answerable(x) ? '' : `<div class="xq"><div class="qt">${++n}. ${QX.title(x)}</div>${QX.mediaHtml(QX.split(x.q).urls)}<div class="xans">${act.has(x.id) || !ansEmpty(AN[x.id]) ? ansTxt(x, AN[x.id], AN) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
-      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:var(--tx-err,#c62828)">Ritira</button><span style="flex:1"></span>' : '<button type="button" class="chip" id="xUn" title="Torna tra i questionari da vedere, con il numero sulla voce">Segna da rivedere</button><span style="flex:1"></span>'}<button type="button" class="btn" data-close>Chiudi</button></div>`);
+      <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:var(--tx-err,#c62828)">Ritira</button><span style="flex:1"></span>' : '<button type="button" class="chip" id="xUn" title="Torna tra i questionari da vedere, con il numero sulla voce">Segna da rivedere</button><span style="flex:1"></span>'}${a.status === 'done' && window.FOODPROF && FOODPROF.isScreening(a) ? '<button type="button" class="btn" id="xFp">Genera il profilo alimentare</button>' : ''}<button type="button" class="${a.status === 'done' && window.FOODPROF && FOODPROF.isScreening(a) ? 'btn ghost' : 'btn'}" data-close>Chiudi</button></div>`);
+    const fpb = o.querySelector('#xFp'); if (fpb) fpb.onclick = () => { o.remove(); FOODPROF.openCoach(a.client_id, ac.name || clN(a.client_id)); };
     QX.hydrate(o);
     o.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
     const un = o.querySelector('#xUn'); if (un) un.onclick = async () => { o.remove(); const was = a.seen_at; a.seen_at = null; badgeA(); drawA(); toast('Segnato da rivedere'); const r = await dc().sb.from('form_assign').update({ seen_at: null }).eq('id', a.id); if (r.error) { a.seen_at = was; badgeA(); drawA(); toast('Non salvato: ' + r.error.message); } };
