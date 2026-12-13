@@ -291,7 +291,8 @@ const avIsUrl = u => /^(https?:|data:|blob:)/.test(String(u || ''));
 async function resolveAvatars(scope) { const els = (scope || document).querySelectorAll('[data-avpath]'); for (const el of els) { const path = el.dataset.avpath; if (!path) continue; try { let u = avCache[path]; if (!u) { let r = await sb.storage.from('media').createSignedUrl(path, 3600); u = (r.data && r.data.signedUrl) || ''; if (!u) { r = await sb.storage.from('files').createSignedUrl(path, 3600); u = (r.data && r.data.signedUrl) || ''; } if (u) avCache[path] = u; } if (u) { el.src = u; el.removeAttribute('data-avpath'); } } catch (e) { console.warn('[chat] avatar non risolto', e); } } }
 const avHtml = (p, ai) => { const u = avUrl(p, ai); const img = u ? (avIsUrl(u) ? `<img src="${esc(u)}" alt="">` : `<img data-avpath="${esc(u)}" alt="">`) : esc(ini(p && p.name)); return `<span class="ch-av">${img}${ai ? '<span class="aib">AI</span>' : ''}</span>`; };
 const proProf = () => prof.role === 'pro' ? prof : (peers.find(x => x.id === cur) || peers[0] || null);
-function idRow(m) { const k = senderKind(m); if (k === 'client') return ''; const pp = proProf(); return k === 'ai' ? `<div class="ch-id">${avHtml(pp, true)}<span class="who-ai">Coach AI</span></div>` : `<div class="ch-id">${avHtml(pp, false)}<span>${esc((pp && pp.name) || 'Il tuo coach')}</span></div>`; }
+const aiName = pp => { const n = pp && pp.ai && String(pp.ai.nome || '').trim(); return n ? (/\bAI\b/i.test(n) ? n : n + ' · Coach AI') : 'Coach AI'; };
+function idRow(m) { const k = senderKind(m); if (k === 'client') return ''; const pp = proProf(); return k === 'ai' ? `<div class="ch-id">${avHtml(pp, true)}<span class="who-ai">${esc(aiName(pp))}</span></div>` : `<div class="ch-id">${avHtml(pp, false)}<span>${esc((pp && pp.name) || 'Il tuo coach')}</span></div>`; }
 async function insMsg(row) { const st = row.sender === row.pro_id ? 'coach' : 'client'; const r = await sb.from('messages').insert({ ...row, sender_type: st }).select().single(); if (!r.error) return r; if (/sender_type/.test(r.error.message || '')) return sb.from('messages').insert(row).select().single(); return r; }
 
 const pair = () => prof.role === 'pro' ? { client_id: cur, pro_id: me.id } : { client_id: me.id, pro_id: cur };
@@ -439,14 +440,16 @@ function render(soft) {
     t.oninput = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; };
     t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('chS').requestSubmit(); } };
     $('chS').onsubmit = async e => {
-      e.preventDefault(); const body = t.value.trim(); if (!body) return;
+      e.preventDefault(); const typed = t.value.trim(); if (!typed) return;
       t.value = ''; t.style.height = 'auto';
+      // segnaposto ({nome}, {cognome}…) sostituiti con i dati del cliente prima dell'invio (web/msgvars.js)
+      let body = typed; if (prof.role === 'pro' && window.MVARS && MVARS.has(typed)) { try { body = await MVARS.fillFor(typed, cur); } catch (x) {} }
       // il messaggio compare subito; il salvataggio va in sottofondo e, se fallisce, il testo torna nella casella
       const row = { ...pair(), sender: me.id, body }, tmp = { ...row, id: 'tmp' + Date.now() + Math.random(), created_at: new Date().toISOString(), pending: true };
       const pe = peers.find(p => p.id === cur); msgs.push(tmp); if (pe) pe.last = tmp; render(true); t.focus();
       const { data, error } = await insMsg(row);
       const i = msgs.indexOf(tmp);
-      if (error) { if (i >= 0) msgs.splice(i, 1); if (!t.value) t.value = body; render(true); alertBox('Messaggio non inviato: ' + error.message); return; }
+      if (error) { if (i >= 0) msgs.splice(i, 1); if (!t.value) t.value = typed; render(true); alertBox('Messaggio non inviato: ' + error.message); return; }
       if (i >= 0) { if (msgs.find(x => x.id === data.id)) msgs.splice(i, 1); else msgs[i] = data; }
       else if (cur === (prof.role === 'pro' ? data.client_id : data.pro_id) && !msgs.find(x => x.id === data.id)) msgs.push(data);
       if (pe && pe.last === tmp) pe.last = data;
@@ -838,7 +841,8 @@ async function sendFile(f) {
   if (f.size > 25 * 1024 * 1024) { alertBox('File troppo grande: massimo 25 MB.'); return; }
   const p = pair(), safe = f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
   const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${safe}`;
-  const cap = $('chT') ? $('chT').value.trim() : '';
+  let cap = $('chT') ? $('chT').value.trim() : '';
+  if (cap && prof.role === 'pro' && window.MVARS && MVARS.has(cap)) { try { cap = await MVARS.fillFor(cap, p.client_id); } catch (x) {} }
   $('chClip').disabled = true;
   const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
   if (up.error) { $('chClip') && ($('chClip').disabled = false); alertBox(up.error.message); return; }

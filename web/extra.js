@@ -288,7 +288,7 @@
         const blob = await resizeImg(f, 640); const p = storePath('coach-ai.jpg'); if (!p) throw new Error('profilo non pronto');
         const up = await sb.storage.from('media').upload(p, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
         let r = await sb.from('profiles').update({ avatar_ai_url: p }).eq('id', me.id);
-        if (r.error && /avatar_ai_url|column/.test(r.error.message || '')) { const prefs = Object.assign({}, prof.prefs || {}, { avatar_ai_url: p }); r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (!r.error) prof.prefs = prefs; }
+        if (r.error) { const prefs = Object.assign({}, prof.prefs || {}, { avatar_ai_url: p }); r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (!r.error) prof.prefs = prefs; }
         if (r.error) throw r.error;
         prof.avatar_ai_url = p; await aiPicShow(); ps.textContent = 'Immagine del Coach AI salvata: i clienti la vedono sui messaggi AI.'; ps.className = 'st ok'; toast('Immagine AI aggiornata');
       } catch (x) { ps.textContent = 'Non salvata: ' + (x.message || x); ps.className = 'st err'; }
@@ -660,6 +660,7 @@
     const r = await sb.from('posts').select('*').eq('pro_id', owner).order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100);
     P.err = r.error ? r.error.message : ''; P.posts = r.data || [];
     if (isPro()) { const g = await sb.from('client_groups').select('id,name,parent_id').eq('pro_id', me.id); P.groups = g.data || []; }
+    else if (!P.coach) { try { const c = await sb.from('profiles').select('name').eq('id', owner).maybeSingle(); P.coach = c.data || {}; } catch (e) {} }
     badgeB();
   }
   const badgeB = () => { if (isPro()) return badge('bacheca', 0); const s = localStorage.getItem(seenKey()) || ''; badge('bacheca', P.posts.filter(p => p.created_at > s).length); };
@@ -670,6 +671,8 @@
   }
   function drawB() {
     const v = $('xBoard'); if (!v) return; const { me, prof } = dc();
+    // segnaposto ({nome}…) nella bacheca: il cliente li vede con i suoi dati, il coach li vede come scritti
+    const postTxt = t => (!isPro() && window.MVARS) ? MVARS.fill(t, prof, (P.coach || {})) : String(t || '');
     if (!me) { v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere la bacheca.</p>'; return; }
     if (!isPro() && !prof.pro_id) { v.innerHTML = '<p class="sub">Collegati al tuo coach per vedere i suoi aggiornamenti.</p>'; return; }
     const seen = localStorage.getItem(seenKey()) || '';
@@ -679,7 +682,7 @@
         <div class="xopt"><label class="chip" style="cursor:pointer;margin:0">📎 Allegati<input type="file" id="bF" multiple hidden></label><span class="note" id="bFn"></span></div>
         <label style="font-size:13px;font-weight:700;margin:10px 0 4px;display:block">Chi lo vede</label><div class="xopt" id="bG"><button type="button" data-all class="on">Tutti i clienti</button>${P.groups.map(g => `<button type="button" data-bg="${g.id}">${esc(g.name)}</button>`).join('')}</div>
         <div class="xopt" style="justify-content:space-between;align-items:center"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="bP" style="width:auto"> In evidenza</label><button type="button" class="btn" id="bGo">Pubblica</button></div></div>` : ''}
-      ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · Visibile a: ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(p.body)}</div>
+      ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · Visibile a: ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(postTxt(p.body))}</div>
         ${(p.files || []).length ? `<div class="xmed">${p.files.map(fileView).join('')}</div>` : ''}
         ${!isPro() && p.created_at <= seen ? `<div class="xopt"><button type="button" data-unrb="${esc(p.created_at)}">Segna come non letto</button></div>` : ''}${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:var(--tx-err,#c62828)">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
     hyd(v);
