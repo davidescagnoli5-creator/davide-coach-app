@@ -111,7 +111,7 @@
       // blocco totale: il cliente lo deduce dal fatto che non può scrivere in nessuno spazio aperto
       bans = {}; const open = (spaces || []).filter(x => x.mode === 'open' && !x.locked); if (open.length && open.every(x => !x.can_write)) bans.me = true;
     }
-    // step 43: proposte di nuovi spazi (se il database non è aggiornato reqs resta null e il pulsante non compare)
+    // step 44: proposte di nuovi spazi (se il database non è aggiornato reqs resta null e il pulsante non compare)
     try { const q = await sb.from('com_space_requests').select('*').eq(isPro() ? 'pro_id' : 'client_id', me.id).order('created_at', { ascending: false }).limit(100); reqs = q.error ? null : (q.data || []); } catch (e) { reqs = null; }
     if (cur != null && !space(cur)) cur = null;
     if (cur == null && !showGen() && roots().length) cur = roots()[0].id;
