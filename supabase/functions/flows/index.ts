@@ -111,6 +111,34 @@ function nextAt(hhmm: string, from: number) { // prossima occorrenza di HH:MM or
   return from;
 }
 
+/* ---------- segnaposto nei testi: {nome} {cognome} {nome_completo} {eta} {peso} {altezza} {scadenza} {coach} {coach_nome} {oggi} {giorno}
+   stessa logica di web/msgvars.js e della funzione SQL msg_vars (testata in tools/test-msgvars.mjs) ---------- */
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+const VAR_ALIAS: Record<string, string> = { 'età': 'eta', nomecompleto: 'nome_completo', 'nome_e_cognome': 'nome_completo', cliente: 'nome_completo', coachnome: 'coach_nome', data: 'oggi', scadenza_abbonamento: 'scadenza' };
+export function fillVars(text: string, c: { name?: string; info?: any; sub_end?: string | null }, coach: { name?: string }, nowMs = Date.now()): string {
+  const s = String(text ?? ''); if (!s.includes('{')) return s;
+  const fl = String(c?.name || '').trim().split(/\s+/).filter(Boolean), cf = String(coach?.name || '').trim().split(/\s+/).filter(Boolean);
+  const info = c?.info || {}; const num = (v: any) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) && n > 0 ? n : null; };
+  const eta = num(info.cp_eta ?? info.eta), peso = num(info.cp_peso ?? info.peso), alt = num(info.cp_altezza ?? info.altezza);
+  const [y, m, g] = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' }).split('-').map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, g)).getUTCDay();
+  const day = (iso?: string | null) => { if (!iso) return ''; const [yy, mm, gg] = String(iso).slice(0, 10).split('-').map(Number); return yy && mm && gg ? `${gg} ${MESI[mm - 1]}${yy !== y ? ' ' + yy : ''}` : ''; };
+  const v: Record<string, string> = {
+    nome: fl[0] || '', cognome: fl.slice(1).join(' '), nome_completo: fl.join(' '),
+    eta: eta ? String(Math.round(eta)) : '', peso: peso ? String(Math.round(peso * 10) / 10).replace('.', ',') + ' kg' : '', altezza: alt ? Math.round(alt) + ' cm' : '',
+    scadenza: day(c?.sub_end), coach: cf.join(' ') || 'il tuo coach', coach_nome: cf[0] || 'il tuo coach', oggi: `${g} ${MESI[m - 1]}`, giorno: GIORNI[wd],
+  };
+  return s.replace(/\{\s*([A-Za-zÀ-ÿ_ ]{2,30}?)\s*\}/g, (all, k) => { const kk0 = String(k).trim().toLowerCase().replace(/\s+/g, '_'); const kk = VAR_ALIAS[kk0] || kk0; return Object.prototype.hasOwnProperty.call(v, kk) ? v[kk] : all; })
+    .replace(/[ \t]+([,.!?;:])/g, '$1').replace(/[ \t]{2,}/g, ' ');
+}
+async function varsCtx(cid: string, pro: string) {
+  const [{ data: c }, { data: co }, { data: sub }] = await Promise.all([
+    db.from('profiles').select('name,info').eq('id', cid).maybeSingle(),
+    db.from('profiles').select('name').eq('id', pro).maybeSingle(),
+    db.from('client_subs').select('end_date').eq('client_id', cid).eq('status', 'active').order('end_date', { ascending: false }).limit(1)]);
+  return { c: { name: c?.name || '', info: c?.info || {}, sub_end: sub?.[0]?.end_date || null }, coach: { name: co?.name || '' } };
+}
 async function name(id: string) { const { data } = await db.from('profiles').select('name').eq('id', id).maybeSingle(); return (data?.name || '').split(' ')[0] || ''; }
 async function cond(c: any, run: any): Promise<boolean> {
   const cid = run.client_id, since = new Date(Date.now() - (+c.days || 7) * DAY).toISOString();
@@ -134,7 +162,8 @@ async function cond(c: any, run: any): Promise<boolean> {
 async function insAi(row: Record<string, unknown>) { const r = await db.from('messages').insert({ ...row, sender_type: 'ai' }); if (!r.error) return r; if (/sender_type/.test(r.error.message || '')) return db.from('messages').insert(row); return r; }
 async function exec(n: Node, run: any, f: Flow): Promise<string> {
   const cid = run.client_id, pro = f.pro_id;
-  const fill = async (s: string) => String(s || '').replaceAll('{nome}', await name(cid));
+  let vc: Awaited<ReturnType<typeof varsCtx>> | null = null;
+  const fill = async (s: string) => { const t = String(s || ''); if (!t.includes('{')) return t; vc = vc || await varsCtx(cid, pro); return fillVars(t, vc.c, vc.coach); };
   if (n.t === 'msg') {
     const body = (await fill(n.text)).trim(); const plan = msgVoicePlan(n, body);
     if (plan === 'voice') {
@@ -162,8 +191,9 @@ async function exec(n: Node, run: any, f: Flow): Promise<string> {
   }
   if (n.t === 'ai') {
     let body = '', how = 'testo di riserva';
-    if (await aiConsent(cid)) { try { body = await aiTextFor(pro, await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${String(n.prompt || '').slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { const em = String((e as Error)?.message || e); if (em.includes('AI non nel piano')) { how = 'AI non nel piano del coach, testo di riserva'; } else { how = 'AI non disponibile (' + em.slice(0, 80) + '), testo di riserva'; } } }
+    if (await aiConsent(cid)) { try { body = await aiTextFor(pro, await coachVoice(pro), `${await clientFacts(cid, 14)}\n\nIl cliente si chiama ${await name(cid)}. Scrivi il messaggio da mandargli in chat seguendo questa istruzione del coach: ${(await fill(n.prompt || '')).slice(0, 800)}\nSolo il testo del messaggio, al massimo 90 parole, niente emoji.`, 400); how = 'scritto dall\'AI'; } catch (e) { const em = String((e as Error)?.message || e); if (em.includes('AI non nel piano')) { how = 'AI non nel piano del coach, testo di riserva'; } else { how = 'AI non disponibile (' + em.slice(0, 80) + '), testo di riserva'; } } }
     else how = 'senza consenso AI del cliente: testo di riserva';
+    if (body) body = (await fill(body)).trim();
     if (!body) body = (await fill(n.fallback || '')).trim();
     if (!body) return 'messaggio AI non inviato (' + how + ' vuoto)';
     if (n.mode === 'task') { const r = await db.from('client_tasks').insert({ pro_id: pro, client_id: cid, title: ('Rivedi e invia: ' + body).slice(0, 200), note: body.slice(0, 4000), due: isoD(Date.now()) }); return r.error ? 'errore: ' + r.error.message : 'bozza per il coach (' + how + ')'; }

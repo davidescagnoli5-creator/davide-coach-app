@@ -101,9 +101,17 @@
   let welcomeOnCache = false; // interruttore Messaggio iniziale AI: stato da automations (kind welcome), caricato all'apertura di Aspetto
   const loadWelcomeOn = async () => { const dc = window.DC; if (!dc || !dc.sb || !dc.me) return; try { const { data } = await dc.sb.from('automations').select('active').eq('pro_id', dc.me.id).eq('kind', 'welcome').maybeSingle(); welcomeOnCache = !!(data && data.active); const c = document.querySelector('#thWelcomeOn'); if (c) c.checked = welcomeOnCache; } catch (e) {} };
   // chat trasparente: foto personale del coach, immagine del Coach AI, testo di benvenuto ({nome})
-  const chAv = (ai) => { const p = window.DC && DC.prof; if (!p) return ''; const pf = p.prefs || {}; return (ai ? (p.avatar_ai_url || pf.avatar_ai_url) : '') || p.avatar_url || pf.avatar_url || (p.showcase && p.showcase.photo) || ''; };
   const chWelcome = () => { const p = window.DC && DC.prof; if (!p) return ''; return p.welcome_text || (p.prefs && p.prefs.welcome_text) || ''; };
-  const chAvBox = (ai) => { const u = chAv(ai); return `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:44px;height:44px;border-radius:50%;background:var(--blu);display:grid;place-items:center;overflow:hidden;flex:none;position:relative">${u ? `<img src="${esc(u)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}${ai ? '<span style="position:absolute;right:0;bottom:0;background:var(--blu);color:#fff;font-size:9px;font-weight:800;border-radius:99px;padding:1px 5px">AI</span>' : ''}</span><label style="font-size:14px;font-weight:600">${ai ? 'Immagine del Coach AI' : 'La tua foto personale'}<input type="file" accept="image/*" id="${ai ? 'thAvAi' : 'thAvCoach'}" style="display:block;margin-top:4px;font-weight:400"></label></div>`; };
+  // anteprima nelle impostazioni: solo l'immagine di quella voce (niente ripiego sulla foto del coach, così si capisce se è salvata)
+  const chOwn = (ai) => { const p = window.DC && DC.prof; if (!p) return ''; const pf = p.prefs || {}; return ai ? (p.avatar_ai_url || pf.avatar_ai_url || '') : (p.avatar_url || pf.avatar_url || p.avatar_path || ''); };
+  const chAvBox = (ai) => { const u = chOwn(ai); const isUrl = /^(https?:|data:|blob:)/.test(u); return `<div style="display:flex;gap:10px;align-items:center;margin:6px 0"><span style="width:44px;height:44px;border-radius:50%;background:var(--blu);display:grid;place-items:center;overflow:hidden;flex:none;position:relative">${u ? `<img ${isUrl ? `src="${esc(u)}"` : `data-thav="${esc(u)}"`} alt="" style="width:100%;height:100%;object-fit:cover">` : ''}${ai ? '<span style="position:absolute;right:0;bottom:0;background:var(--blu);color:#fff;font-size:9px;font-weight:800;border-radius:99px;padding:1px 5px">AI</span>' : ''}</span><label style="font-size:14px;font-weight:600">${ai ? 'Immagine del Coach AI' : 'La tua foto personale'}<small style="display:block;font-weight:400;color:var(--mut)">${u ? 'Salvata. Scegli un altro file per cambiarla.' : 'Nessuna immagine ancora.'}</small><input type="file" accept="image/*" id="${ai ? 'thAvAi' : 'thAvCoach'}" style="display:block;margin-top:4px;font-weight:400"></label></div>`; };
+  // percorsi nello storage privato (bucket media, es. immagine AI caricata da «La mia AI»): URL firmato dopo il disegno
+  const chAvResolve = async (root) => { const dc = window.DC; if (!dc || !dc.sb || !root) return; for (const im of root.querySelectorAll('img[data-thav]')) { try { const r = await dc.sb.storage.from('media').createSignedUrl(im.dataset.thav, 3600); if (r.data && r.data.signedUrl) im.src = r.data.signedUrl; } catch (e) {} } };
+  // foto ridimensionata (lato lungo max px) in JPEG: caricamento veloce anche da telefono; se il browser non decodifica, file originale
+  const shrinkImg = (f, max) => new Promise(ok => { const orig = { blob: f, type: f.type || 'image/jpeg', ext: ((f.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg' };
+    try { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { try { const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => ok(b ? { blob: b, type: 'image/jpeg', ext: 'jpg' } : orig), 'image/jpeg', 0.86); } catch (e) { ok(orig); } };
+      im.onerror = () => { URL.revokeObjectURL(u); ok(orig); }; im.src = u; } catch (e) { ok(orig); } });
   // section: 'tema' | 'byok' | 'assistente' | 'autosave' | 'chat' | 'aicol' — apre Aspetto già scorrrato a quella sezione
   function open(section) {
     document.querySelectorAll('.accS').forEach(x => x.remove());
@@ -145,7 +153,7 @@
         ${chAvBox(false)}${chAvBox(true)}
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;margin-top:10px"><input type="checkbox" id="thWelcomeOn" ${welcomeOnCache ? 'checked' : ''}> Messaggio iniziale AI</label><p class="note" style="margin:4px 0 0">Se attivo, i nuovi clienti ricevono il messaggio di benvenuto del Coach AI al primo collegamento. Se spento, nessun messaggio iniziale viene inviato. Lo stesso interruttore è in Automazioni.</p><div class="thM" id="thWelcomeMsg"></div>
         <label style="display:block;font-size:14px;font-weight:600;margin-top:8px">Testo del messaggio iniziale AI<textarea id="thWelcome" rows="3" style="width:100%;margin-top:4px" placeholder="Ciao {nome}, benvenuto! Sono il Coach AI del tuo coach…">${esc(chWelcome())}</textarea></label>
-        <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Usa {nome} per il nome del cliente. Se lo lasci vuoto usiamo un testo standard.</p>
+        <p class="note" style="margin:4px 0 0">Parte da solo quando un cliente entra nell'app o si collega a te. Con i pulsanti sotto il testo inserisci nome, cognome e gli altri dati del cliente: al momento dell'invio diventano i suoi. Se lo lasci vuoto usiamo un testo standard.</p>
         <button type="button" class="chip" id="thWelcomeSave" style="margin-top:6px">Salva benvenuto</button><div class="thM" id="thChatMsg"></div>` : ''}
         ${(window.DC && DC.me) ? `<h3 id="thSecByok">La tua AI</h3><div id="thByokSlot"></div>` : ''}${(window.DC && DC.me) ? `<div id="thMcpSlot"></div>` : ''}
         <h3 id="thSecAiCol">Crea i colori con l'AI</h3><div class="thA"><input id="thP" placeholder="es. mare al tramonto, sobrio ed elegante" maxlength="200"><button type="button" class="btn" id="thG">Genera</button></div><div class="thM" id="thMsg"></div>
@@ -179,7 +187,7 @@
         w.className = 'thW on'; w.innerHTML = `Contrasto basso (${min.toFixed(1).replace('.', ',')}:1) su questo sfondo: il testo potrebbe non leggersi.<button type="button" data-txfix="${k}" data-v="${sug}">Usa ${sug === '#ffffff' ? 'bianco' : 'nero'}</button>`;
       });
     };
-    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const bs = box.querySelector('#thByokSlot'); if (bs) bs.replaceWith(byokHost); const ms = box.querySelector('#thMcpSlot'); if (ms) ms.replaceWith(mcpHost); refreshWarn(); };
+    const _draw = draw; draw = () => { _draw(); const sl = box.querySelector('#thImgSlot'); if (sl) sl.replaceWith(imgHost); const bs = box.querySelector('#thByokSlot'); if (bs) bs.replaceWith(byokHost); const ms = box.querySelector('#thMcpSlot'); if (ms) ms.replaceWith(mcpHost); refreshWarn(); chAvResolve(box); };
     if (window.BGIMG) window.BGIMG.editor(imgHost, cur, msg);
     draw();
     if (window.BYOK) { const mp = window.BYOK.mount(byokHost); if (mp && mp.then) mp.then(() => { if (section === 'byok') scrollToSec('byok', true); }); }
@@ -220,12 +228,14 @@
       if (e.target.id === 'thAvCoach' || e.target.id === 'thAvAi') { const ai = e.target.id === 'thAvAi', f = e.target.files && e.target.files[0], m = box.querySelector('#thChatMsg'); if (!f) return;
         const dc = window.DC; if (!dc || !dc.sb || !dc.me) { if (m) m.textContent = 'Accedi per caricare l\'immagine.'; return; }
         if (m) m.textContent = 'Carico l\'immagine…';
-        try { const ext = (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'; const path = `avatars/${dc.me.id}-${ai ? 'ai' : 'coach'}-${Date.now()}.${ext}`;
-          const up = await dc.sb.storage.from('showcase').upload(path, f, { contentType: f.type || 'image/jpeg', upsert: true }); if (up.error) throw up.error;
+        try { /* il bucket showcase accetta solo file nella cartella dell'utente (<id>/…): prima il percorso era avatars/… e l'upload veniva rifiutato */
+          const img = await shrinkImg(f, 512); const path = `${dc.me.id}/chat-${ai ? 'ai' : 'coach'}-${Date.now()}.${img.ext}`;
+          const up = await dc.sb.storage.from('showcase').upload(path, img.blob, { contentType: img.type, upsert: true }); if (up.error) throw up.error;
           const url = dc.sb.storage.from('showcase').getPublicUrl(path).data.publicUrl; const col = ai ? 'avatar_ai_url' : 'avatar_url';
           let r = await dc.sb.from('profiles').update({ [col]: url }).eq('id', dc.me.id);
           if (r.error) { const prefs = Object.assign({}, dc.prof.prefs || {}, { [col]: url }); dc.prof.prefs = prefs; r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (r.error) throw r.error; }
           else dc.prof[col] = url;
+          try { dispatchEvent(new CustomEvent('dc-avatar', { detail: { ai, url } })); } catch (x) {}
           if (m) m.textContent = ai ? 'Immagine del Coach AI salvata: i clienti la vedono sui messaggi automatici.' : 'Foto personale salvata: i clienti la vedono sui tuoi messaggi.';
           draw(); } catch (x) { if (m) m.textContent = 'Immagine non salvata: ' + (x.message || x); } return; }
       if (e.target.id !== 'thAltRef') return; const v = e.target.value, m = box.querySelector('#thAltMsg');
