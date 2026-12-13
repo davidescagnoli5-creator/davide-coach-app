@@ -381,7 +381,8 @@ $('cf').addEventListener('submit',e=>{e.preventDefault();ask()});
 $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask()}});
 
 /* AVATAR 3D (mockup) */
-(function(){const cv=$('av'),st=$('stage');if(!window.THREE){$('phN').textContent='Anteprima 3D non disponibile in questo browser.';return}
+/* three.js (600 KB) non blocca più l'apertura: si scarica solo quando l'avatar è sullo schermo (load3D in swr.js) */
+function avInit(){if(window.AV)return;const cv=$('av'),st=$('stage');if(!window.THREE){$('phN').textContent='Anteprima 3D non disponibile in questo browser.';return}
  const T=THREE;let R;try{R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){$('phN').textContent='Anteprima 3D non disponibile (WebGL spento).';return}
  R.setPixelRatio(Math.min(devicePixelRatio,2));
  const sc=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.1,50);cam.position.set(0,1.15,4.2);cam.lookAt(0,.92,0);
@@ -474,7 +475,13 @@ $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preven
  let t=0;(function loop(){requestAnimationFrame(loop);if(!st.offsetParent||!cv.offsetParent)return;t+=.016;
   if(drag===null){vel*=.93;rot+=vel;idle++;if(!red&&idle>90)rot+=.004}
   body.rotation.y=rot;glbG.rotation.y=rot;{const H={};new T.Color(rcN(0x5fb4ff)).getHSL(H);r1.material.color.setHSL(H.h,H.s,Math.min(.92,H.l-.07+.06*Math.sin(t*2)))}R.render(sc,cam)})();
-})();
+ dispatchEvent(new Event('dc-av'));
+}
+window.avReady=()=>(window.load3D?window.load3D():Promise.resolve()).then(()=>{avInit();return window.AV});
+(function(){const st=$('stage');if(!st)return;const go0=()=>window.avReady().catch(()=>{});
+ const go=()=>{const idle=()=>(window.requestIdleCallback?requestIdleCallback(go0,{timeout:2000}):setTimeout(go0,300));if(document.readyState==='complete')idle();else addEventListener('load',idle,{once:true})};
+ if(!('IntersectionObserver' in window)){setTimeout(go,1500);return}
+ const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();go()}});io.observe(st)})();
 
 /* AVATAR DA GEMINI: viste caricate, salvate in IndexedDB su questo dispositivo */
 (function(){const GN=['Fronte','3/4 destra','Profilo destro','Dietro destra','Schiena','Dietro sinistra','Profilo sinistro','3/4 sinistra'];
@@ -499,7 +506,7 @@ $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preven
   slot=null;mode='g';e.target.value='';saveG();render()};
  $('gth').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const i=+b.dataset.g;if(G[i]){gi=i;render()}else{slot=i;$('gin').click()}});
  $('vm').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){mode=b.dataset.v;render()}});
- const loadGLB=async(buf,save)=>{try{await AV.load(buf.slice(0));glb=buf;mode='glb';if(save){const d=await idb;if(d)try{d.transaction('g','readwrite').objectStore('g').put(buf,'glb')}catch(e){}}}catch(e){$('phN').textContent='Non riesco a leggere questo file 3D. Serve un .glb (export GLB da TRELLIS, Hunyuan3D, Tripo o Meshy).'}render()};
+ const loadGLB=async(buf,save)=>{try{const A=await window.avReady();if(!A)throw new Error('3d');await A.load(buf.slice(0));glb=buf;mode='glb';if(save){const d=await idb;if(d)try{d.transaction('g','readwrite').objectStore('g').put(buf,'glb')}catch(e){}}}catch(e){$('phN').textContent='Non riesco a leggere questo file 3D. Serve un .glb (export GLB da TRELLIS, Hunyuan3D, Tripo o Meshy).'}render()};
  window.loadAvatarGLB=buf=>loadGLB(buf,true);
  window.viewGLB=buf=>loadGLB(buf,false);window.viewOwnGLB=async()=>{const d=await idb;if(!d)return false;const b=await new Promise(ok=>{try{const r=d.transaction('g').objectStore('g').get('glb');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch(e){ok(null)}});if(b){await loadGLB(b,false);return true}mode='g';render();return false};
  window.setAvatarPhoto=url=>{G[0]=url;gi=0;mode='g';saveG();render()};
@@ -508,8 +515,8 @@ $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preven
  gb.addEventListener('pointerdown',e=>{dx=e.clientX;gb.setPointerCapture(e.pointerId)});
  gb.addEventListener('pointermove',e=>{if(dx===null)return;const d=e.clientX-dx;if(Math.abs(d)>36){step(d>0?-1:1);dx=e.clientX}});
  gb.addEventListener('pointerup',()=>dx=null);gb.addEventListener('pointercancel',()=>dx=null);
- (async()=>{const d=await idb;if(d){try{const q=d.transaction('g').objectStore('g').get('views');q.onsuccess=()=>{if(Array.isArray(q.result)&&q.result.some(Boolean)){G=q.result}render()};const q2=d.transaction('g').objectStore('g').get('glb');q2.onsuccess=()=>{if(q2.result&&window.AV)loadGLB(q2.result,false)};q.onerror=render}catch(e){render()}}else render()})();
- render();
+ (async()=>{const d=await idb;if(d){try{const q=d.transaction('g').objectStore('g').get('views');q.onsuccess=()=>{if(Array.isArray(q.result)&&q.result.some(Boolean)){G=q.result}render()};const q2=d.transaction('g').objectStore('g').get('glb');q2.onsuccess=()=>{if(q2.result)loadGLB(q2.result,false)};q.onerror=render}catch(e){render()}}else render()})();
+ render();addEventListener('dc-av',()=>render());
 })();
 
 route();

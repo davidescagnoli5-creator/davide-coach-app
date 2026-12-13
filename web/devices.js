@@ -382,7 +382,7 @@ function renderHealthIn(el,pfx){pfx=pfx||'dev:';const days=HDAYS();
  <p class="note" style="margin-top:10px"><b>Ultimi 14 giorni</b></p>${tbl(days)}
  <div style="margin-top:8px"><button class="btn ghost" type="button" onclick="location.hash='#dispositivi'">Apri Dispositivi</button></div>`}
 
-window.applyLive=()=>applyLive();function applyLive(){if(!ensureS())return;if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
+function applyLive(){if(!ensureS())return;if(window.HDSYNC)window.HDSYNC();const W={};Object.keys(S.wd).forEach(k=>(S.wd[k]||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)}));(S.csv||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});(S.man||[]).forEach(d=>{W[d.day]=Object.assign(W[d.day]||{},d)});
  const days=Object.values(W).sort((a,b)=>a.day<b.day?-1:1),last=k=>{for(let i=days.length-1;i>=0;i--)if(days[i][k]!=null)return days[i];return null};
  const avg=(k,n)=>{const v=days.slice(-n-1,-1).map(d=>d[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
  const hasW=Object.keys(S.wd).some(k=>k!=='withings'&&(S.wd[k]||[]).length);

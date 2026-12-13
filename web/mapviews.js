@@ -308,6 +308,8 @@
   function walk(D) {
     stop3();
     const T = window.THREE;
+    if (!T && window.load3D && !walk.tried) { walk.tried = 1; box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0">Carico la vista 3D…</p></div>';
+      window.load3D().then(() => { sig = ''; render(); }, () => { sig = ''; render(); }); return; }
     if (!T) { box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0 0 8px">La vista 3D si sta caricando o non è disponibile in questo browser. La Timeline resta disponibile qui sotto.</p><button type="button" class="btn" data-mvretry>Riprova la vista 3D</button></div>';
       const rb = box.querySelector('[data-mvretry]'); if (rb) rb.onclick = () => { sig = ''; render(); }; return; }
     box.innerHTML = `<div class="mv3"><canvas aria-label="Percorso 3D: scorri per camminare lungo le fasi"></canvas><div class="mvHud"><div id="mvH1"></div><div id="mvH2"></div></div></div>
