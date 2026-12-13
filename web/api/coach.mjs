@@ -72,7 +72,9 @@ export default async function handler(req, res) {
     const img = typeof fb.image === 'string' && fb.image.length > 0 && fb.image.length <= 2000000 ? fb.image : '';
     const mime = /^image\/(png|webp)$/.test(fb.mime || '') ? fb.mime : 'image/jpeg';
     const parts = [{ text: String(fb.user || '').slice(0, 12000) }, ...(img ? [{ inline_data: { mime_type: mime, data: img } }] : [])];
-    try { const r = await gemini({ system: String(fb.system || '').slice(0, 8000), parts, maxTokens: Math.min(+fb.maxTokens || 500, 1000) }); return res.json({ text: r.text, model: r.model }); }
+    // big: aggiornamento automatico mappa per l'account owner (step 43), risposta JSON lunga sull'AI gratuita
+    const big = !!fb.big;
+    try { const r = await gemini({ system: String(fb.system || '').slice(0, big ? 12000 : 8000), parts: big ? [{ text: String(fb.user || '').slice(0, 24000) }] : parts, json: !!fb.json, maxTokens: Math.min(+fb.maxTokens || 500, big ? 6000 : 1000) }); return res.json({ text: r.text, model: r.model }); }
     catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'POST' && /[?&]live=1/.test(req.url || '')) return live(req, res); // Quasar dal vivo: voce, streaming, correzioni
