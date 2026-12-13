@@ -37,7 +37,7 @@ export async function aiGate(token) {
 function blocked(message) { const e = new Error(message); e.code = 'BYOK_BLOCKED'; return e; }
 function noApp() { const e = new Error('AI dell\'app non configurata'); e.code = 'NO_APP_AI'; return e; }
 
-async function appComplete({ system, messages, json = false, maxTokens = 1200 }) {
+export async function appComplete({ system, messages, json = false, maxTokens = 1200 }) {
   if (!hasGemini()) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
