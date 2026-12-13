@@ -110,3 +110,20 @@ body[data-chi="coach"] .composer{border-color:var(--warn)}
 .est{display:block;margin-top:6px;font-size:14px}.est small{display:block;opacity:.85;font-size:12px}.est ul{margin:4px 0;padding-left:18px;font-size:13px}
 .est.wait{opacity:.8;animation:bl 1.4s infinite}
 .composer.recording #cam{display:none}
+/* voce dal vivo: la sfera segue il volume del microfono; pannello Voce di Quasar */
+.orb{--lv:0}
+.vc[data-s="l"] .orb{transition:transform .08s}
+.vc[data-s="l"] .orb{transform:scale(calc(1 + var(--lv) * .22))}
+.vset{position:fixed;z-index:60;background:rgba(8,12,30,.92);right:16px;top:16px;bottom:16px;width:min(420px,calc(100vw - 32px));overflow:auto;padding:18px;border-radius:20px;display:flex;flex-direction:column;gap:12px}
+.vset h2{margin:0;font-size:18px}
+.vset .sel,.vset .rng{display:flex;flex-direction:column;gap:6px}
+.vset .sel select{width:100%}
+.vset .rng span{display:flex;justify-content:space-between;font-size:14px}
+.vset input[type=range]{width:100%;accent-color:#7cc4ff;min-height:32px}
+.vset .vsP{display:flex;flex-wrap:wrap;gap:6px}
+.vset .vsP [aria-pressed="true"]{background:rgba(124,196,255,.22);border-color:#7cc4ff}
+.vset .vsN{font-size:13px;margin:0}
+.vset .chk{display:flex;gap:8px;align-items:center;font-size:14px}
+.vset .vsA{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.m.a .tx{white-space:pre-wrap}
+@media (max-width:600px){.vset{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:86vh}}
