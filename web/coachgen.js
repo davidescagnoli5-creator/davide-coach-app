@@ -97,7 +97,24 @@
     cur = p.cid; if (KL[p.kind]) kind = p.kind; drawBar(); ta.value = p.req || ''; ta.focus();
     bubble('a', '', 'Ho preparato la richiesta dal profilo alimentare di ' + clName(cur) + ': controllala, aggiungi calorie o vincoli se vuoi, poi invia.');
   }
-  window.COACHGEN = { prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
+  // usato dall'assistente Dave: genera con lo stesso motore di questa sezione e salva sul cliente, senza messaggi automatici
+  async function make(k, cid, request) {
+    const { sb, me } = dc(); if (!sb || !me) throw new Error('non sei collegato');
+    if (!EX.length) { const e = await sb.from('exercises').select('id,name,muscle,equipment').eq('pro_id', me.id).order('name'); EX = e.data || []; }
+    if (!CL.find(c => c.id === cid)) { const c = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); CL = c.data || CL; }
+    const M = MEM[cid] || (MEM[cid] = { hist: [], prev: {} });
+    const client = await clientData(cid); const { data } = await sb.auth.getSession();
+    const progressions = (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) }));
+    const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind: k, client_id: cid, request, client, library: EX, prev: M.prev[k] || null, history: M.hist, progressions }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+    if (j.type === 'text' || !(j.meal || j.workouts || j.supp)) throw new Error('il generatore non ha prodotto il piano: ' + String(j.text || j.summary || '').slice(0, 160));
+    M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
+    const warn = await save(j.type, j, cid, { quiet: true });
+    const what = j.type === 'meal' ? `piano alimentare ${j.meal.kcal} kcal (P ${j.meal.p} · C ${j.meal.c} · G ${j.meal.f})${j.meal.nweeks > 1 ? ', ' + j.meal.nweeks + ' settimane' : ''}` : j.type === 'workout' ? `${j.workouts.length} ${j.workouts.length > 1 ? 'schede' : 'scheda'} (${j.workouts.map(w => w.name + (w.weeks > 1 ? ' ' + w.weeks + ' sett.' : '')).join(', ')})` : `integrazione: ${j.supp.items.map(i => i.name).join(', ')}`;
+    return what + (warn ? ' · ' + warn : '');
+  }
+  window.COACHGEN = { make, prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
   function drawBar() {
     $('cgBar').className = 'cg-bar';
     $('cgBar').innerHTML = `<select id="cgC" aria-label="Cliente">${CL.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('') || '<option value="">Nessun cliente</option>'}</select>
@@ -229,15 +246,15 @@
         await new Promise(res => { const ov = [...document.querySelectorAll('.tr-ov')].pop(); if (!ov) return res(); const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); res(); } }); mo.observe(document.body, { childList: true }); });
       } }
   }
-  async function save(type, j, cid) {
-    const { sb, me } = dc();
+  async function save(type, j, cid, opt) {
+    const { sb, me } = dc(); const tell = !(opt && opt.quiet); // quiet: nessun messaggio automatico al cliente (assistente Dave)
     const chk = r => { if (r.error) throw r.error; return r.data; };
     let warn = '';
     if (type === 'meal') {
       const plan = { ...j.meal };
       if (plan.nweeks > 1 && window.PROG) { plan.start = PROG.nextMonday(); plan.weeks = PROG.applyMeal(plan, plan.prog ? (PROG.byId(plan.prog) || {}).rule : {}, plan.nweeks); } else { delete plan.nweeks; delete plan.prog; }
       chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
-      chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
+      if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
     } else if (type === 'workout') {
       for (const w of j.workouts) {
         const items = [];
@@ -260,7 +277,7 @@
         }
         chk(r);
       }
-      chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato ${j.workouts.length > 1 ? j.workouts.length + ' nuove schede' : 'una nuova scheda'}: ${j.workouts.map(w => w.name).join(', ')}. Le trovi in Allenamento.` }));
+      if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato ${j.workouts.length > 1 ? j.workouts.length + ' nuove schede' : 'una nuova scheda'}: ${j.workouts.map(w => w.name).join(', ')}. Le trovi in Allenamento.` }));
     } else if (type === 'supp') {
       const P = JSON.parse(JSON.stringify(j.supp)); P.start = window.PROG ? PROG.nextMonday() : null;
       if (window.PROG) P.items.forEach(i => { i.weeks = PROG.applySupp(i, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, P.nweeks || 1); });
@@ -269,7 +286,7 @@
         const txt = 'Protocollo di integrazione:\n' + P.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (P.note ? '\n' + P.note : '');
         chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: txt.slice(0, 3900) }));
         warn = 'Inviato in chat: la sezione Integrazione del cliente si attiva con l\'aggiornamento del database (file supabase-step5.sql).';
-      } else chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name).join(', ')}. Lo trovi nella sezione Integrazione.` }));
+      } else if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name).join(', ')}. Lo trovi nella sezione Integrazione.` }));
     }
     return warn;
   }

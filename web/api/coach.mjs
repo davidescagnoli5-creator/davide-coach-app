@@ -46,7 +46,10 @@ export default async function handler(req, res) {
   }
   if (req.method === 'GET' && /[?&]ping=assist/.test(req.url || '')) { // prova dell'assistente del professionista su una schermata finta
     const t0 = Date.now();
-    try { const r = await assist(SAMPLE, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
+    // &q=...: stessa schermata finta con un'altra richiesta (dati finti, nessun cliente vero), per provare il modello su compiti diversi
+    const q = (() => { try { return new URL(req.url, 'http://x').searchParams.get('q'); } catch (e) { return null; } })();
+    const S = q ? { ...SAMPLE, screen: { section: 'Dashboard', text: 'Dashboard\nSegnali importanti\nCliente 1: cliente mai partito', els: [] }, messages: [{ role: 'user', content: String(q).slice(0, 1500) }] } : SAMPLE;
+    try { const r = await assist(S, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=foodprof/.test(req.url || '')) { // prova dell'esito dello screening alimentare su un profilo finto
@@ -72,7 +75,9 @@ export default async function handler(req, res) {
     const img = typeof fb.image === 'string' && fb.image.length > 0 && fb.image.length <= 2000000 ? fb.image : '';
     const mime = /^image\/(png|webp)$/.test(fb.mime || '') ? fb.mime : 'image/jpeg';
     const parts = [{ text: String(fb.user || '').slice(0, 12000) }, ...(img ? [{ inline_data: { mime_type: mime, data: img } }] : [])];
-    try { const r = await gemini({ system: String(fb.system || '').slice(0, 8000), parts, maxTokens: Math.min(+fb.maxTokens || 500, 1000) }); return res.json({ text: r.text, model: r.model }); }
+    // big: aggiornamento automatico mappa per l'account owner (step 43), risposta JSON lunga sull'AI gratuita
+    const big = !!fb.big;
+    try { const r = await gemini({ system: String(fb.system || '').slice(0, big ? 12000 : 8000), parts: big ? [{ text: String(fb.user || '').slice(0, 24000) }] : parts, json: !!fb.json, maxTokens: Math.min(+fb.maxTokens || 500, big ? 6000 : 1000) }); return res.json({ text: r.text, model: r.model }); }
     catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'POST' && /[?&]live=1/.test(req.url || '')) return live(req, res); // Quasar dal vivo: voce, streaming, correzioni

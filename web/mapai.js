@@ -110,7 +110,30 @@
   }
 
   /* ---------- auto-update opt-in (default OFF) ---------- */
-  const AUTO_DEF = { enabled: false, cadence: 'weekly', paused: false };
+  const AUTO_DEF = { enabled: false, cadence: 'weekly', paused: false, days: [1], at_hour: 7, events: [], mode: 'propose', rules: '', model_pref: '', max_month: 31 };
+  const CADENCES = [['daily', 'Ogni giorno'], ['custom', 'Giorni scelti'], ['weekly', 'Settimanale'], ['biweekly', 'Ogni 2 settimane'], ['monthly', 'Mensile'], ['events', 'Solo quando succede qualcosa']];
+  const EVENTS = [['checkin', 'Check-in compilato', 4], ['progress', 'Nuovi progressi o misure', 4], ['workout_gap', 'Allenamenti fermi da 7 giorni', 2], ['recovery_drop', 'Calo del recupero (readiness)', 3]];
+  const DAYS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+  /* stima costo: ~7.000 token in ingresso e ~3.500 in uscita per giro (mappa intera + dati del cliente).
+     Prezzi indicativi in dollari per milione di token (input, output), convertiti in euro a 0,92. */
+  const PRICE = [[/(^|\/)free$|:free/, 0, 0], [/opus/, 5, 25], [/haiku/, 1, 5], [/sonnet|claude/, 3, 15], [/gpt-5[.-]?\d*-?nano/, 0.05, 0.4], [/mini/, 0.25, 2], [/gpt|openai/, 1.25, 10], [/flash-lite/, 0.1, 0.4], [/gemini.*pro/, 2, 12], [/flash|gemini/, 0.3, 2.5], [/grok/, 3, 15]];
+  function runsPerMonth(A) {
+    const a = Object.assign({}, AUTO_DEF, A || {});
+    let r = { daily: 30, custom: (a.days || []).length * 4.33, weekly: 4.33, biweekly: 2.17, monthly: 1, events: 0 }[a.cadence] ?? 4.33;
+    (a.events || []).forEach(e => { const ev = EVENTS.find(x => x[0] === e); if (ev) r += ev[2]; });
+    return Math.min(r, 30, +a.max_month || 31);
+  }
+  function costEstimate(A, conn, nClients) {
+    const runs = runsPerMonth(A), n = Math.max(1, +nClients || 1);
+    const c = conn || {}, free = !!c.owner || c.model_pref === 'free';
+    if (free) return { runs, perRun: 0, perClient: 0, total: 0, free: true, known: true };
+    if (!c.connected) return { runs, perRun: null, perClient: null, total: null, free: false, known: false, none: true };
+    const m = String(c.model || c.provider || '').toLowerCase();
+    const p = PRICE.find(x => x[0].test(m));
+    if (!p) return { runs, perRun: null, perClient: null, total: null, free: false, known: false };
+    const perRun = (7000 * p[1] + 3500 * p[2]) / 1e6 * 0.92;
+    return { runs, perRun, perClient: perRun * runs, total: perRun * runs * n, free: perRun === 0, known: true };
+  }
   function resolveAuto(proSet, clientSet) {
     const base = Object.assign({}, AUTO_DEF, proSet || {});
     const out = Object.assign({}, base, clientSet || {});
@@ -167,7 +190,7 @@
       + '\nCampi mancanti (non inventarli): ' + (fields.filter(f => f.missing).map(f => f.label).join(', ') || 'nessuno') + '.';
   }
 
-  const MAPAI = { FRK, SEK, FRN, SEN, structFromTpl, validateStruct, movePhase, skeleton, validateAiMap, diffMaps, makeVersion, restoreVersion, AUTO_DEF, resolveAuto, panelFields, genPrompt, editPrompt, ctxText, clampTxt };
+  const MAPAI = { FRK, SEK, FRN, SEN, structFromTpl, validateStruct, movePhase, skeleton, validateAiMap, diffMaps, makeVersion, restoreVersion, AUTO_DEF, resolveAuto, CADENCES, EVENTS, runsPerMonth, costEstimate, panelFields, genPrompt, editPrompt, ctxText, clampTxt };
   if (typeof window !== 'undefined') window.MAPAI = MAPAI;
   if (typeof module !== 'undefined' && module.exports) module.exports = MAPAI;
 
@@ -192,7 +215,8 @@
 .mai .diff{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:var(--ice)}
 .mai .diff .b4{color:var(--mut);text-decoration:line-through}.mai .diff .af{font-weight:600}
 .mai .log{font-size:13px}.mai .log div{border-bottom:1px solid var(--line);padding:6px 0}.mai .tag2{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--ice);color:var(--blu2)}
-.mai .sw{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}`;
+.mai .sw{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.mai .auBox{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0;background:var(--card,transparent)}.mai .auDay{display:inline-flex}.mai .auDay input{position:absolute;opacity:0;width:1px;height:1px}.mai .auDay span{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);font-weight:800;cursor:pointer}.mai .auDay input:checked+span{background:var(--blu,#0a66ff);color:#fff;border-color:transparent}.mai .auDay input:focus-visible+span{outline:2px solid var(--blu,#0a66ff)}.mai .auPend{border-left:3px solid var(--blu,#0a66ff);padding:6px 10px;margin:8px 0;font-size:13px}.mai .auPend div,.mai .auRuns div{padding:5px 0;border-bottom:1px solid var(--line)}.mai .auRuns{font-size:13px;margin:6px 0}`;
   document.head.appendChild(st);
 
   const box = document.createElement('div');
@@ -202,7 +226,7 @@
   <div id="maiBody"></div>`;
   { const out = $('mOut'); out.parentNode.insertBefore(box, out); }
 
-  const S2 = { fields: null, I: null, phases: null, personInfo: '', freePrompt: '', cand: null, versions: [], log: [], auto: null, models: [], busy: false, localOnly: false };
+  const S2 = { fields: null, I: null, phases: null, personInfo: '', freePrompt: '', cand: null, versions: [], log: [], auto: null, models: [], busy: false, localOnly: false, runs: [], conn: null, nClients: 0, auScope: null };
   const who = () => (window.MAPWHO ? MAPWHO() : null);
   const api = () => window.MAPAPI;
 
@@ -272,7 +296,7 @@
       const [v, l, a, md] = await Promise.all([
         sb.from('map_versions').select('id,created_at,by_kind,reason,sources,data').eq('client_id', id).order('created_at', { ascending: false }).limit(20),
         sb.from('map_ai_log').select('id,created_at,kind,summary,sources,provider,model').eq('client_id', id).order('created_at', { ascending: false }).limit(30),
-        sb.from('map_auto_update').select('client_id,enabled,cadence,paused').eq('pro_id', dc().me.id),
+        sb.from('map_auto_update').select('*').eq('pro_id', dc().me.id),
         sb.from('map_phase_templates').select('id,name,phases,goal').eq('pro_id', dc().me.id).order('name')
       ]);
       if (v.error || l.error) throw new Error('tabelle AF non ancora attive');
@@ -281,12 +305,26 @@
       const proSet = (a.data || []).find(x => !x.client_id), cliSet = (a.data || []).find(x => x.client_id === id);
       S2.auto = { pro: proSet || null, client: cliSet || null, resolved: resolveAuto(proSet, cliSet) };
       S2.models = md.data || [];
+      loadAutoExtra(id);
     } catch (e) {
       S2.localOnly = true;
       S2.versions = loc('versions') || []; S2.log = loc('log') || [];
       S2.auto = { pro: loc('autoPro'), client: loc('autoCli'), resolved: resolveAuto(loc('autoPro'), loc('autoCli')) };
       S2.models = loc('models') || [];
     }
+  }
+  async function loadAutoExtra(id) {
+    const D = dc(), sb = D.sb;
+    const [ru, cn, nc] = await Promise.all([
+      sb.from('map_auto_runs').select('id,created_at,trigger,status,summary,candidate,changes,provider,model,error').eq('client_id', id).order('created_at', { ascending: false }).limit(15).then(r => r, () => ({})),
+      sb.rpc('ai_my_connection').then(r => r, () => ({})),
+      sb.from('profiles').select('id', { count: 'exact', head: true }).eq('pro_id', D.me.id).then(r => r, () => ({}))
+    ]);
+    S2.runs = (ru && !ru.error && ru.data) || [];
+    const c = (cn && cn.data) || {};
+    S2.conn = { connected: !!c.connected && c.enabled !== false, provider: c.provider || '', model: c.model || '', owner: !!((D.prof || {}).is_owner || c.free || c.owner) };
+    S2.nClients = (nc && nc.count) || 0;
+    if (!box.hidden && S2.fields) render();
   }
   async function saveVersion(id, ver) {
     S2.versions.unshift(ver);
@@ -301,11 +339,13 @@
   }
   async function saveAuto(id, scope, patch) {
     const cur = scope === 'pro' ? (S2.auto.pro || {}) : (S2.auto.client || {});
-    const next = Object.assign({ enabled: false, cadence: 'weekly', paused: false }, cur, patch);
+    const next = Object.assign({}, AUTO_DEF, cur, patch);
     if (scope === 'pro') S2.auto.pro = next; else S2.auto.client = next;
     S2.auto.resolved = resolveAuto(S2.auto.pro, S2.auto.client);
     if (S2.localOnly) { try { localStorage.setItem(scope === 'pro' ? 'mai:autoPro:' + id : 'mai:autoCli:' + id, JSON.stringify(next)); } catch (e) {} return; }
-    await dc().sb.from('map_auto_update').upsert({ pro_id: dc().me.id, client_id: scope === 'pro' ? null : id, enabled: next.enabled, cadence: next.cadence, paused: next.paused, updated_at: new Date().toISOString() }, { onConflict: 'pro_id,client_id' }).then(() => {}, () => {});
+    const r = await dc().sb.rpc('map_auto_save', { p_client: scope === 'pro' ? null : id, p: patch }).then(x => x, e => ({ error: e }));
+    if (r.error) toast(/map_auto_save|function|schema/i.test(String(r.error.message || r.error)) ? 'Impostazione salvata solo qui: manca l\u2019ultimo aggiornamento del database (step 43).' : 'Impostazione non salvata: ' + (r.error.message || r.error));
+    else if (r.data) { if (scope === 'pro') S2.auto.pro = r.data; else S2.auto.client = r.data; S2.auto.resolved = resolveAuto(S2.auto.pro, S2.auto.client); }
   }
 
   /* ---------- chiamata Edge ai ---------- */
@@ -390,17 +430,56 @@
     <div class="row"><input type="text" data-mai-edit style="flex:1;min-width:220px" placeholder="Es. sposta lo scarico due settimane prima; adatta la fase 2 ai nuovi dati di sonno">
     <button class="btn ghost" type="button" data-mai-editgo ${S2.busy ? 'disabled' : ''}>Proponi modifica</button></div>
     <p class="note" style="margin:0">Vedi sempre l’anteprima delle differenze prima di applicare. Le modifiche manuali restano possibili con «Modifica testi (coach)» qui sopra.</p>
-    <h3 style="margin:14px 0 2px">Aggiornamento automatico</h3>
-    <div class="sw"><label><input type="checkbox" data-mai-au-pro ${S2.auto && S2.auto.pro && S2.auto.pro.enabled ? 'checked' : ''}> Attivo per i miei clienti</label>
-    <label><input type="checkbox" data-mai-au-cli ${S2.auto && S2.auto.client && S2.auto.client.enabled ? 'checked' : ''}> Attivo per questo cliente</label>
-    <label>Cadenza <select data-mai-au-cad><option value="weekly" ${A.cadence === 'weekly' ? 'selected' : ''}>Settimanale</option><option value="biweekly" ${A.cadence === 'biweekly' ? 'selected' : ''}>Ogni 2 settimane</option><option value="monthly" ${A.cadence === 'monthly' ? 'selected' : ''}>Mensile</option></select></label>
-    <button class="btn ghost" type="button" data-mai-au-pause>${A.paused ? 'Riprendi' : 'Pausa'}</button>
-    <span class="tag2">${A.active ? 'Attivo' : 'Spento'}</span></div>
-    <p class="note" style="margin:0">Con l’auto-update attivo, la tua AI propone gli aggiornamenti della mappa dai dati nuovi (wearable, check-in, fonti collegate): ogni proposta entra nel registro qui sotto e la applichi tu dall’anteprima. L’esecuzione programmata lato server arriva con il passo successivo; finché non è attiva, usa «Proponi modifica».</p>
+    ${autoHtml(A)}
     <h3 style="margin:14px 0 2px">Versioni e registro modifiche AI</h3>
     ${S2.localOnly ? '<p class="note">Registro locale su questo dispositivo: il passaggio server (tabelle versioni/registro) non è ancora attivo.</p>' : ''}
     <div class="log">${S2.versions.map(v => `<div><b>${new Date(v.at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b> · ${esc(v.reason || 'versione')} <button type="button" class="btn ghost" data-mai-restore="${v.id}">Ripristina</button></div>`).join('') || '<div>Nessuna versione salvata.</div>'}
     ${S2.log.map(l => `<div><span class="tag2">${esc(l.kind)}</span> ${esc(l.summary)}${l.provider ? ' · ' + esc(l.provider) : ''}${(l.sources || []).length ? ' · fonti: ' + esc(l.sources.join(', ')) : ''}</div>`).join('')}</div>`;
+  }
+  const eur = v => v < 0.01 && v > 0 ? 'meno di 1 cent' : '\u20ac ' + v.toFixed(v < 1 ? 2 : 2).replace('.', ',');
+  function costHtml(A) {
+    const scope = auScope();
+    const conn = Object.assign({}, S2.conn || {}, { model_pref: A.model_pref });
+    const n = scope === 'pro' ? Math.max(1, S2.nClients) : 1;
+    const e = costEstimate(A, conn, n);
+    const runs = String(Math.round(e.runs * 10) / 10).replace('.', ',');
+    if (e.free) return `<p class="note" data-mai-cost style="margin:4px 0">Circa ${runs} giri al mese per cliente. <b>Gratis</b>: ${conn.owner ? 'per il tuo account gli aggiornamenti automatici usano solo AI gratuita' : 'usi il router gratuito di OpenRouter (fino a 50 richieste al giorno)'}.</p>`;
+    if (e.none) return `<p class="note" data-mai-cost style="margin:4px 0">Gli aggiornamenti automatici girano sulla tua AI collegata (tuo account, tuoi costi): collegala in «La tua AI». Senza, i giri vengono saltati e lo vedi nel registro.</p>`;
+    if (!e.known) return `<p class="note" data-mai-cost style="margin:4px 0">Circa ${runs} giri al mese per cliente sulla tua AI (${esc(conn.model || conn.provider)}). Costo per giro: circa 7.000 token in ingresso e 3.500 in uscita, controlla il listino del tuo provider.</p>`;
+    return `<p class="note" data-mai-cost style="margin:4px 0">Stima sul tuo account (${esc(conn.model)}): circa ${runs} giri al mese per cliente × ${eur(e.perRun)} = <b>${eur(e.perClient)} al mese per cliente</b>${scope === 'pro' && S2.nClients > 1 ? `, circa <b>${eur(e.total)} al mese</b> per ${S2.nClients} clienti` : ''}. Più la cadenza è fitta, più spendi; il limite al mese qui sotto fa da tetto.</p>`;
+  }
+  function auScope() { return S2.auScope || (S2.auto && S2.auto.client ? 'client' : 'pro'); }
+  const RUNST = { queued: 'in coda', running: 'in corso', proposed: 'proposta da decidere', applied: 'applicato', nochange: 'nessuna modifica', skipped: 'saltato', failed: 'non riuscito', rejected: 'rifiutato', dismissed: 'scartato' };
+  const TRIGT = { daily: 'giornaliero', custom: 'giorno scelto', weekly: 'settimanale', biweekly: 'ogni 2 settimane', monthly: 'mensile', manual: 'prova', 'event:checkin': 'check-in', 'event:progress': 'progressi', 'event:workout_gap': 'allenamenti fermi', 'event:recovery_drop': 'calo recupero' };
+  function autoHtml(Ares) {
+    const scope = auScope();
+    const A = Object.assign({}, AUTO_DEF, (scope === 'pro' ? (S2.auto && S2.auto.pro) : (S2.auto && S2.auto.client)) || (S2.auto && S2.auto.resolved) || {});
+    const sel = (v, o) => v === o ? 'selected' : '';
+    const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${sel(+A.at_hour, h)}>${String(h).padStart(2, '0')}:00</option>`).join('');
+    const showDays = A.cadence === 'custom' || A.cadence === 'weekly' || A.cadence === 'biweekly';
+    const days = DAYS.map((d, i) => `<label class="auDay"><input type="checkbox" data-mai-au-day="${i + 1}" ${(A.days || []).includes(i + 1) ? 'checked' : ''}><span>${d}</span></label>`).join('');
+    const orFree = S2.conn && S2.conn.provider === 'openrouter' && !S2.conn.owner;
+    const pend = S2.runs.filter(r => r.status === 'proposed');
+    return `<h3 style="margin:14px 0 2px">Aggiornamento automatico</h3>
+    <div class="sw"><label><input type="checkbox" data-mai-au-pro ${S2.auto && S2.auto.pro && S2.auto.pro.enabled ? 'checked' : ''}> Attivo per i miei clienti</label>
+    <label><input type="checkbox" data-mai-au-cli ${S2.auto && S2.auto.client && S2.auto.client.enabled ? 'checked' : ''}> Attivo per questo cliente</label>
+    <button class="btn ghost" type="button" data-mai-au-pause>${Ares.paused ? 'Riprendi' : 'Pausa'}</button>
+    <span class="tag2">${Ares.active ? 'Attivo' : 'Spento'}</span></div>
+    <div class="auBox">
+    <label>Regole valide per <select data-mai-au-scope><option value="pro" ${sel(scope, 'pro')}>tutti i miei clienti (predefinite)</option><option value="client" ${sel(scope, 'client')}>solo questo cliente</option></select></label>
+    <div class="sw"><label>Cadenza <select data-mai-au-k="cadence">${CADENCES.map(c => `<option value="${c[0]}" ${sel(A.cadence, c[0])}>${c[1]}</option>`).join('')}</select></label>
+    ${A.cadence !== 'events' ? `<label>Ora <select data-mai-au-k="at_hour">${hours}</select></label>` : ''}
+    <label>Al massimo <input type="number" min="1" max="62" data-mai-au-k="max_month" value="${+A.max_month || 31}" style="width:64px"> giri al mese per cliente</label></div>
+    ${showDays ? `<div class="sw"><span class="note">${A.cadence === 'custom' ? 'Giorni' : 'Giorno'}:</span>${days}</div>` : ''}
+    <div class="sw"><span class="note">Anche quando:</span>${EVENTS.map(e => `<label><input type="checkbox" data-mai-au-ev="${e[0]}" ${(A.events || []).includes(e[0]) ? 'checked' : ''}> ${e[1]}</label>`).join('')}</div>
+    <div class="sw"><label>Cosa fa l\u2019AI <select data-mai-au-k="mode"><option value="propose" ${sel(A.mode, 'propose')}>Propone nel registro, applico io</option><option value="apply" ${sel(A.mode, 'apply')}>Applica da sola (salva prima la versione precedente)</option></select></label>
+    ${orFree ? `<label>Modello <select data-mai-au-k="model_pref"><option value="" ${sel(A.model_pref, '')}>Il mio modello (${esc(S2.conn.model)})</option><option value="free" ${sel(A.model_pref, 'free')}>Solo gratuito (openrouter/free)</option></select></label>` : ''}</div>
+    <label>Regole per l\u2019AI negli aggiornamenti automatici<textarea data-mai-au-rules rows="2" placeholder="Es. non toccare l\u2019alimentazione senza check-in; se il sonno scende sotto le 6 ore riduci il volume; non cambiare mai le fasi">${esc(A.rules || '')}</textarea></label>
+    ${costHtml(A)}
+    <div class="row"><button class="btn ghost" type="button" data-mai-au-now>Prova ora su questo cliente</button><span class="note">Gira sul server anche ad app chiusa, ogni 15 minuti controlla chi tocca. Mai più di un giro al giorno per cliente.</span></div>
+    </div>
+    ${pend.length ? `<div class="auPend"><b>${pend.length === 1 ? '1 proposta automatica da decidere' : pend.length + ' proposte automatiche da decidere'}</b>${pend.map(r => `<div><span class="tag2">${esc(TRIGT[r.trigger] || r.trigger)}</span> ${esc(r.summary || r.changes + ' modifiche')} ${r.error ? `<i>(${esc(r.error)})</i>` : ''} <button type="button" class="btn ghost" data-mai-au-see="${r.id}">Vedi anteprima</button> <button type="button" class="btn ghost" data-mai-au-drop="${r.id}">Scarta</button></div>`).join('')}</div>` : ''}
+    ${S2.runs.length ? `<details class="auRuns"><summary>Ultimi giri automatici (${S2.runs.length})</summary>${S2.runs.map(r => `<div><b>${new Date(r.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b> · ${esc(TRIGT[r.trigger] || r.trigger)} · <span class="tag2">${esc(RUNST[r.status] || r.status)}</span> ${esc(r.summary || r.error || '')}${r.provider ? ' · ' + esc(r.provider === 'app' ? 'AI gratuita app' : r.provider) + (r.model ? ' ' + esc(r.model) : '') : ''}</div>`).join('')}</details>` : ''}`;
   }
   function candHtml() {
     const c = S2.cand;
@@ -427,6 +506,7 @@
     dispatchEvent(new Event('dc-map'));
     await saveVersion(id, makeVersion(api().get(), { by: c.provider ? 'ai' : 'manual', reason: c.kind === 'gen' ? 'Mappa generata' : 'Modifica applicata', sources: c.sources }));
     await logAi(id, c.kind === 'gen' ? 'generazione' : 'modifica', c.map.aiSummary || (c.kind === 'gen' ? 'Mappa generata dalla struttura del coach.' : 'Modifica applicata dall’anteprima.'), c.sources, c.provider, c.model);
+    if (c.runId) { await dc().sb.from('map_auto_runs').update({ status: 'applied', decided_at: new Date().toISOString() }).eq('id', c.runId).then(() => {}, () => {}); const r = S2.runs.find(x => x.id === c.runId); if (r) r.status = 'applied'; }
     S2.cand = null; toast('Mappa aggiornata. La versione precedente è nello storico.'); render();
   }
   async function generate(kind, instruction) {
@@ -468,7 +548,7 @@
   }
 
   box.addEventListener('click', async e => {
-    const t = e.target.closest('[data-mai-prep],[data-mai-usetpl],[data-mai-addph],[data-mai-savemod],[data-mai-gen],[data-mai-manual],[data-mai-editgo],[data-mai-apply],[data-mai-discard],[data-mai-restore],[data-mai-au-pause],[data-mai-up],[data-mai-dn],[data-mai-rm],[data-mai-browse]');
+    const t = e.target.closest('[data-mai-prep],[data-mai-usetpl],[data-mai-addph],[data-mai-savemod],[data-mai-gen],[data-mai-manual],[data-mai-editgo],[data-mai-apply],[data-mai-discard],[data-mai-restore],[data-mai-au-pause],[data-mai-au-now],[data-mai-au-see],[data-mai-au-drop],[data-mai-up],[data-mai-dn],[data-mai-rm],[data-mai-browse]');
     if (!t) return;
     if (t.hasAttribute('data-mai-browse')) { S2.phases = readPhases(); MAPNEW.models(); return; }
     const id = who();
@@ -526,13 +606,39 @@
       await logAi(id, 'ripristino', 'Versione precedente ripristinata dal coach.', [], '', '');
       toast('Versione ripristinata.'); render(); return;
     }
-    if (t.hasAttribute('data-mai-au-pause')) { await saveAuto(id, 'client', { paused: !(S2.auto.resolved && S2.auto.resolved.paused) }); render(); return; }
+    if (t.hasAttribute('data-mai-au-pause')) { await saveAuto(id, auScope(), { paused: !(S2.auto.resolved && S2.auto.resolved.paused) }); render(); return; }
+    if (t.hasAttribute('data-mai-au-now')) {
+      t.disabled = true; t.textContent = 'Avvio…';
+      const r = await dc().sb.rpc('map_auto_run_now', { p_client: id }).then(x => x, e => ({ error: e }));
+      if (r.error) { toast(String(r.error.message || r.error).replace(/^.*?:\s*/, '') || 'Prova non avviata.'); render(); return; }
+      toast('Giro avviato sul server: il risultato compare qui tra meno di due minuti.');
+      let k = 0; const poll = async () => { k++; await loadAutoExtra(id); const run = S2.runs.find(x => x.id === r.data); if (run && !['queued', 'running'].includes(run.status)) { toast('Giro finito: ' + (RUNST[run.status] || run.status) + (run.error ? ' · ' + run.error : '')); if (run.status === 'applied') location.reload(); return; } if (k < 16) setTimeout(poll, 10000); };
+      setTimeout(poll, 8000); render(); return;
+    }
+    if (t.hasAttribute('data-mai-au-drop')) {
+      await dc().sb.from('map_auto_runs').update({ status: 'dismissed', decided_at: new Date().toISOString() }).eq('id', t.dataset.maiAuDrop).then(() => {}, () => {});
+      const r = S2.runs.find(x => x.id === t.dataset.maiAuDrop); if (r) r.status = 'dismissed'; render(); return;
+    }
+    if (t.hasAttribute('data-mai-au-see')) {
+      const run = S2.runs.find(x => x.id === t.dataset.maiAuSee); if (!run || !run.candidate) return;
+      const I = Object.assign({}, S2.I || {});
+      const candStruct = (run.candidate.phases || []).map(p => ({ name: p.name, weeks: p.weeks }));
+      const v = validateAiMap(run.candidate, candStruct, skeleton(I, candStruct, api().gen));
+      if (!v.ok) { toast('Proposta non valida: ' + v.errs[0]); return; }
+      S2.cand = { kind: 'edit', map: v.map, sources: [], provider: run.provider === 'app' ? 'AI gratuita' : run.provider, model: run.model, runId: run.id };
+      render(); const c = box.querySelector('[data-mai-cand]'); if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
+    }
   });
   box.addEventListener('change', async e => {
     const id = who(); if (!id) return;
-    if (e.target.matches('[data-mai-au-pro]')) { await saveAuto(id, 'pro', { enabled: e.target.checked }); render(); }
-    if (e.target.matches('[data-mai-au-cli]')) { await saveAuto(id, 'client', { enabled: e.target.checked }); render(); }
-    if (e.target.matches('[data-mai-au-cad]')) { await saveAuto(id, 'client', { cadence: e.target.value }); render(); }
+    const T = e.target;
+    if (T.matches('[data-mai-au-pro]')) { await saveAuto(id, 'pro', { enabled: T.checked }); render(); }
+    if (T.matches('[data-mai-au-cli]')) { await saveAuto(id, 'client', { enabled: T.checked }); if (T.checked) S2.auScope = 'client'; render(); }
+    if (T.matches('[data-mai-au-scope]')) { S2.auScope = T.value; render(); }
+    if (T.matches('[data-mai-au-k]')) { const k = T.dataset.maiAuK; const v = k === 'at_hour' || k === 'max_month' ? Math.max(k === 'at_hour' ? 0 : 1, Math.round(+T.value || 0)) : T.value; const patch = { [k]: v }; if (k === 'cadence' && v === 'weekly' && !((S2.auto[auScope() === 'pro' ? 'pro' : 'client'] || {}).days || []).length) patch.days = [1]; await saveAuto(id, auScope(), patch); render(); }
+    if (T.matches('[data-mai-au-day]')) { const d = [...box.querySelectorAll('[data-mai-au-day]')].filter(x => x.checked).map(x => +x.dataset.maiAuDay); const cad = (box.querySelector('[data-mai-au-k="cadence"]') || {}).value; await saveAuto(id, auScope(), { days: cad === 'custom' ? d : [+T.dataset.maiAuDay] }); render(); }
+    if (T.matches('[data-mai-au-ev]')) { const ev = [...box.querySelectorAll('[data-mai-au-ev]')].filter(x => x.checked).map(x => x.dataset.maiAuEv); await saveAuto(id, auScope(), { events: ev }); render(); }
+    if (T.matches('[data-mai-au-rules]')) { await saveAuto(id, auScope(), { rules: T.value }); toast('Regole salvate.'); }
   });
 
   let lastWho = undefined;
