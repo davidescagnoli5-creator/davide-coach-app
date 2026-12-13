@@ -37,28 +37,33 @@ export async function aiGate(token) {
 function blocked(message) { const e = new Error(message); e.code = 'BYOK_BLOCKED'; return e; }
 function noApp() { const e = new Error('AI dell\'app non configurata'); e.code = 'NO_APP_AI'; return e; }
 
-export async function appComplete({ system, messages, json = false, maxTokens = 1200 }) {
+export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0 }) {
   if (!hasGemini()) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
-  const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], json, maxTokens });
+  const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], json, maxTokens, ms });
   return { text: r.text, model: r.model, source: 'app' };
 }
 
 // messages: [{role:'user'|'assistant', content}] (ultimo = richiesta corrente)
-export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200 }) {
-  let byokError = '';
+// budget (ms): tempo massimo complessivo. La AI personale (BYOK) ne usa al massimo la metà (max 45 s): se è lenta
+// (es. OpenRouter senza crediti che ripiega sui modelli gratuiti) si passa all'AI dell'app con il tempo che resta.
+export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200, budget = 0, st = null }) {
+  let byokError = ''; const t0 = Date.now();
   const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
   try {
-    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens });
+    if (st && st.byokSlow) throw new Error('skip'); // st: stato condiviso tra le chiamate di una stessa richiesta (AI personale già troppo lenta)
+    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
     if (j.route === 'byok' && j.text) return { text: j.text, model: 'byok/' + j.provider + '/' + j.model, source: 'byok' };
     if (j.route === 'blocked') throw blocked(j.reason || NO_AI_ACCESS);
     if (j.route === 'fallback' && j.byok_error) byokError = j.byok_error;
   } catch (e) {
     if (e.code === 'BYOK_BLOCKED') throw e;
+    if (e.name === 'TimeoutError' || e.name === 'AbortError' || (st && st.byokSlow)) { if (st) st.byokSlow = true; byokError = 'x'; }
+    if (byokError === 'x') byokError = 'la tua AI personale non ha risposto in tempo: riprova o scegli un modello più veloce in La tua AI';
     // Edge BYOK non raggiungibile/non ancora attiva: si prosegue con l'AI dell'app come prima
   }
-  if (await plan) return appComplete({ system, messages, json, maxTokens });
+  if (await plan) return appComplete({ system, messages, json, maxTokens, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 });
   throw blocked(byokError || NO_AI_ACCESS);
 }
 

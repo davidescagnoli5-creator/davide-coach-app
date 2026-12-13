@@ -43,7 +43,7 @@ button.dcM.busy{opacity:.6}
     btn.classList.add('rec'); btn.title = 'Sto ascoltando: tocca per fermare';
     if (natStt()) {
       let acc = '';
-      A = { el, btn, mode: 'stt', stop: () => { natPost({ t: 'stt-stop' }); done(); } };
+      A = { el, btn, mode: 'stt', stop: () => { natPost({ t: 'stt-stop' }); done(); }, kill: () => { A.onStt = null; natPost({ t: 'stt-abort' }); done(); } };
       A.onStt = m => {
         if (m.ev === 'result') { const x = String(m.text || '').trim(); if (m.final) acc = join(acc, x); setVal(el, join(base, cap(base, join(acc, m.final ? '' : x)))); }
         else if (m.ev === 'end' || m.ev === 'error') done();
@@ -53,7 +53,7 @@ button.dcM.busy{opacity:.6}
     if (SR) {
       const r = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true;
       let fin = '', got = false;
-      A = { el, btn, mode: 'sr', stop: () => { try { r.stop(); } catch (e) {} } };
+      A = { el, btn, mode: 'sr', stop: () => { try { r.stop(); } catch (e) {} }, kill: () => { r.onresult = null; r.onend = null; r.onerror = null; try { r.abort(); } catch (e) {} done(); } };
       r.onresult = ev => { got = true; let part = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin = join(fin, x); else part = join(part, x); } setVal(el, join(base, cap(base, join(fin, part)))); };
       r.onerror = ev => { if (/not-allowed|service-not-allowed/.test(ev.error)) { toast('Permesso del microfono negato'); } else if (!got && canRec && ev.error !== 'no-speech' && ev.error !== 'aborted') { const a = A; r.onend = null; done(); return rec(el, btn); } };
       r.onend = () => { if (A && A.el === el) done(); };
@@ -68,6 +68,7 @@ button.dcM.busy{opacity:.6}
     const chunks = [], mr = new MediaRecorder(stream), t0 = Date.now();
     btn.classList.add('rec'); btn.title = 'Registro: tocca per fermare e scrivere';
     A = { el, btn, mode: 'rec', stop: () => { try { mr.stop(); } catch (e) {} } };
+    A.fin = new Promise(ok => { A.finOk = ok; });
     const cap2 = setTimeout(() => { try { mr.stop(); } catch (e) {} }, 120e3);
     mr.ondataavailable = e => e.data.size && chunks.push(e.data);
     mr.onstop = async () => {
@@ -75,7 +76,7 @@ button.dcM.busy{opacity:.6}
       const ph = el.placeholder; el.placeholder = 'Trascrivo…';
       try { const txt = await transcribe(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); if (txt && !/^\[audio non comprensibile\]$/.test(txt)) setVal(el, join(el.value, cap(el.value, txt))); else toast('Non ho capito, riprova'); }
       catch (e) { toast('Vocale non trascritto: ' + (e.message || e)); }
-      finally { el.placeholder = ph; done(); }
+      finally { el.placeholder = ph; const fo = A && A.finOk; done(); if (fo) fo(el.value); }
     };
     mr.start();
   }
@@ -104,5 +105,13 @@ button.dcM.busy{opacity:.6}
   const scan = () => { q = 0; document.querySelectorAll(SEL).forEach(el => { if ((el.tagName === 'INPUT' && ['text', 'search'].includes(el.type)) || el.tagName === 'TEXTAREA') attach(el); }); };
   new MutationObserver(() => { if (!q) q = requestAnimationFrame(scan); }).observe(document.documentElement, { childList: true, subtree: true });
   scan();
-  window.DICT = { attach, SEL, start, active: () => A };
+  // Invia mentre si sta ancora dettando: ferma subito l'ascolto e restituisce il testo del campo (con le parole appena dette).
+  // Con la registrazione (senza riconoscimento live) aspetta la trascrizione e poi restituisce il testo.
+  function finish(el) {
+    if (!A || (el && A.el !== el)) return Promise.resolve(el ? el.value : '');
+    const a = A, e = a.el;
+    if (a.mode === 'rec') { const p = a.fin || Promise.resolve(e.value); a.stop(); return p; }
+    a.kill ? a.kill() : a.stop(); return Promise.resolve(e.value);
+  }
+  window.DICT = { attach, SEL, start, finish, active: () => A };
 })();

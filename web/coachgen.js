@@ -97,22 +97,33 @@
     cur = p.cid; if (KL[p.kind]) kind = p.kind; drawBar(); ta.value = p.req || ''; ta.focus();
     bubble('a', '', 'Ho preparato la richiesta dal profilo alimentare di ' + clName(cur) + ': controllala, aggiungi calorie o vincoli se vuoi, poi invia.');
   }
+  // chiamata al generatore con un nuovo tentativo automatico se il server è lento o cade (502/503/504, rete)
+  async function post(payload, onRetry) {
+    const { sb } = dc();
+    for (let k = 0; ; k++) {
+      const { data } = await sb.auth.getSession();
+      let r = null, j = {};
+      try { r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify(payload) }); j = await r.json().catch(() => ({})); } catch (e) { r = null; }
+      if (r && r.ok) return j;
+      const retry = !r || r.status >= 500;
+      if (!retry || k >= 1) throw new Error((j && j.error) || (r ? 'errore ' + r.status : 'connessione interrotta'));
+      if (onRetry) onRetry();
+    }
+  }
   // usato dall'assistente Dave: genera con lo stesso motore di questa sezione e salva sul cliente, senza messaggi automatici
-  async function make(k, cid, request) {
+  async function make(k, cid, request, opt) { const send = !!(opt && opt.send);
     const { sb, me } = dc(); if (!sb || !me) throw new Error('non sei collegato');
     if (!EX.length) { const e = await sb.from('exercises').select('id,name,muscle,equipment').eq('pro_id', me.id).order('name'); EX = e.data || []; }
     if (!CL.find(c => c.id === cid)) { const c = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); CL = c.data || CL; }
     const M = MEM[cid] || (MEM[cid] = { hist: [], prev: {} });
-    const client = await clientData(cid); const { data } = await sb.auth.getSession();
+    const client = await clientData(cid);
     const progressions = (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) }));
-    const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind: k, client_id: cid, request, client, library: EX, prev: M.prev[k] || null, history: M.hist, progressions }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+    const j = await post({ kind: k, client_id: cid, request, client, library: EX, prev: M.prev[k] || null, history: M.hist, progressions });
     if (j.type === 'text' || !(j.meal || j.workouts || j.supp)) throw new Error('il generatore non ha prodotto il piano: ' + String(j.text || j.summary || '').slice(0, 160));
     M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
-    const warn = await save(j.type, j, cid, { quiet: true });
+    const warn = await save(j.type, j, cid, { quiet: !send }); // send: il cliente riceve l'avviso dell'app
     const what = j.type === 'meal' ? `piano alimentare ${j.meal.kcal} kcal (P ${j.meal.p} · C ${j.meal.c} · G ${j.meal.f})${j.meal.nweeks > 1 ? ', ' + j.meal.nweeks + ' settimane' : ''}` : j.type === 'workout' ? `${j.workouts.length} ${j.workouts.length > 1 ? 'schede' : 'scheda'} (${j.workouts.map(w => w.name + (w.weeks > 1 ? ' ' + w.weeks + ' sett.' : '')).join(', ')})` : `integrazione: ${j.supp.items.map(i => i.name).join(', ')}`;
-    return what + (warn ? ' · ' + warn : '');
+    return what + (send ? ' · inviato al cliente con avviso' : '') + (warn ? ' · ' + warn : '');
   }
   window.COACHGEN = { make, prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
   function drawBar() {
@@ -184,10 +195,7 @@
       const { sb } = dc();
       const client = await clientData(cur);
       const prev = kind !== 'auto' ? M.prev[kind] : (M.prev.last || null);
-      const { data } = await sb.auth.getSession();
-      const r = await fetch('/api/generate', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ kind, client_id: cur, request: req, client, library: EX, prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })) }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+      const j = await post({ kind, client_id: cur, request: req, client, library: EX, prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })) }, () => { wait.querySelector('span:not(.who)').textContent = 'Ci sta mettendo più del solito, riprovo da solo…'; });
       M.hist.push(req);
       if (j.type !== 'text') { M.prev[j.type] = j.meal || j.workouts || j.supp; M.prev.last = { type: j.type, data: M.prev[j.type] }; }
       wait.remove(); result(j, cur);
