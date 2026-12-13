@@ -218,12 +218,15 @@
   }
   function panelHtml() {
     return '<div class="c3panel">' +
-      '<h4>Clone realistico con Nano Banana 3</h4>' +
-      '<p class="note" style="margin:0">Va bene anche una foto a mezzo busto: l\'AI crea il corpo intero dalla testa ai piedi, davanti e di spalle, su sfondo trasparente, e lo mette sul piedistallo. Circa 0,10 $ a clone sul tuo account OpenRouter (servono crediti caricati).</p>' +
+      '<h4>Clone realistico gratuito</h4>' +
+      '<p class="note" style="margin:0">Va bene anche una foto a mezzo busto: l\'AI crea il corpo intero dalla testa ai piedi, davanti e di spalle, e lo mette sul piedistallo. Gratis.</p>' +
       '<div class="c3row"><label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? '✓ Foto scelta' : '📷 Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
       '<button type="button" class="btn" id="c3nb"' + (S.building ? ' disabled' : '') + '>Crea il clone realistico</button></div>' +
       '<label style="display:block;margin:0">Come vuoi apparire (facoltativo)<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
-      '<details style="margin-top:6px"><summary class="note" style="cursor:pointer">Altre opzioni gratuite (foto a figura intera o video)</summary>' +
+      '<details style="margin-top:6px"><summary class="note" style="cursor:pointer">Qualità massima con Nano Banana 3 (a pagamento sul tuo OpenRouter)</summary>' +
+      '<p class="note" style="margin:6px 0">Circa 0,10 $ a clone, servono crediti caricati sul tuo account OpenRouter. Usa la stessa foto scelta sopra.</p>' +
+      '<button type="button" class="btn ghost" id="c3nbpay"' + (S.building ? ' disabled' : '') + '>Crea con Nano Banana 3</button></details>' +
+      '<details style="margin-top:6px"><summary class="note" style="cursor:pointer">Altre opzioni (foto a figura intera o video)</summary>' +
       '<h4>Dalla tua foto così com\'è</h4>' +
       '<p class="note" style="margin:0">Foto a figura intera, in piedi, braccia leggermente staccate dal corpo, piedi visibili. Con una seconda foto di spalle il clone è completo anche dietro.</p>' +
       '<div class="c3row"><label class="btn" style="cursor:pointer;margin:0">📷 Foto di fronte<input type="file" id="c3front" accept="image/*" hidden></label>' +
@@ -241,7 +244,8 @@
     var ph = h.querySelector('#c3ph'); if (ph) ph.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) pickPhoto(f); };
     var pr = h.querySelector('#c3prompt'); if (pr) pr.oninput = function () { S.prompt = pr.value; };
     var go = h.querySelector('#c3go'); if (go) go.onclick = function () { start(); };
-    var nb = h.querySelector('#c3nb'); if (nb) nb.onclick = function () { realistic(); };
+    var nb = h.querySelector('#c3nb'); if (nb) nb.onclick = function () { freeClone(); };
+    var nbp = h.querySelector('#c3nbpay'); if (nbp) nbp.onclick = function () { realistic(); };
     var cp = h.querySelector('#c3copy'); if (cp) cp.onclick = function () { copyPrompt(); };
     var vf = h.querySelector('#c3vfile'); if (vf) vf.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) uploadVideo(f); };
     var bk = h.querySelector('#c3back'); if (bk) bk.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) { S.backFile = f; if (S.frontFile) buildPhotos([S.frontFile, f]); else draw(); } };
@@ -292,10 +296,53 @@
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       var url = c.toDataURL('image/jpeg', 0.85);
       S.photoB64 = url.split(',')[1] || ''; S.mime = 'image/jpeg';
+      S.photoSmall = smallJpeg(img, 504);
       URL.revokeObjectURL(img.src); draw(); st('Foto pronta. Meglio se a figura intera, in piedi e ben illuminata.');
     };
     img.onerror = function () { st('Foto non leggibile: provane un’altra.', 'err'); };
     img.src = URL.createObjectURL(f);
+  }
+
+  function smallJpeg(src, max) { // il generatore gratuito accetta riferimenti sotto i 512 px
+    var w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, sc = Math.min(1, max / Math.max(w, h));
+    var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.9).split(',')[1] || '';
+  }
+  async function token() {
+    var d = dc(), sess = await d.sb.auth.getSession(), sn = sess && sess.data && sess.data.session;
+    if (sn && sn.expires_at && sn.expires_at * 1000 - Date.now() < 60000) { try { var rr = await d.sb.auth.refreshSession(); if (rr && rr.data && rr.data.session) sn = rr.data.session; } catch (e) {} }
+    return sn && sn.access_token;
+  }
+  async function freeImg(body) {
+    var r = await fetch('/api/avatar3d?clone=1', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (await token()) }, body: JSON.stringify(body) });
+    var j = {}; try { j = await r.json(); } catch (e) {}
+    return j;
+  }
+  function loadImg(src) { return new Promise(function (ok, ko) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = ko; i.src = src; }); }
+  // Clone realistico gratuito: FLUX.2 klein (Cloudflare, quota gratuita dell'app) crea davanti e spalle su fondo grigio,
+  // poi lo scontorno nel browser lo stacca dallo sfondo e lo mette sul piedistallo.
+  async function freeClone() {
+    var d = dc();
+    if (!d.me) { st('Accedi per creare il tuo clone.', 'err'); return; }
+    if (S.building) return;
+    if (!S.photoSmall) { st('Scegli prima la foto: va bene anche a mezzo busto, purché il viso si veda bene.', 'err'); return; }
+    if (window.PRIVACY && !(await window.PRIVACY.ensure('avatar'))) { st('Foto non inviata: serve il consenso per il servizio esterno.', 'err'); return; }
+    var pr = document.getElementById('c3prompt'); if (pr) S.prompt = pr.value;
+    var an = S.anthro ? S.anthro.anthro : {};
+    S.credits = false; S.building = 'Creo il tuo clone a figura intera (davanti)…'; S.tab = 'mine'; S.status = null; draw(); st(S.building);
+    var fail = function (j) { S.building = ''; S.status = [(j && j.error) || 'Clone non creato: riprova tra poco.', 'err']; draw(); };
+    try {
+      var f = await freeImg({ image: S.photoSmall, view: 'front', outfit: S.prompt, anthro: an });
+      if (!f.ok || !f.image) return fail(f);
+      S.building = 'Ora di spalle…'; draw(); st(S.building);
+      var fi = await loadImg('data:' + f.mime + ';base64,' + f.image);
+      var b = await freeImg({ image: S.photoSmall, ref: smallJpeg(fi, 504), view: 'back', outfit: S.prompt, anthro: an });
+      var files = [b64Blob(f.image, f.mime)];
+      if (b.ok && b.image) files.push(b64Blob(b.image, b.mime));
+      S.building = 'Metto il clone sul piedistallo…'; draw(); st(S.building);
+      return finishBuild(window.CLONEMODEL.fromImages(files, function (t) { S.building = t; st(t); }));
+    } catch (e) { fail({ error: 'Connessione assente o instabile: riprova.' }); }
   }
 
   async function callAi(body) {
