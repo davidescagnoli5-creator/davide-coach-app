@@ -471,7 +471,7 @@ $('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preven
  const up=()=>{drag=null;st.style.cursor=''};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
  const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w)return;R.setSize(w,h,false);cam.aspect=w/h;cam.position.z=w/h<1?4.9:3.9;cam.updateProjectionMatrix()};
  const ro2=new ResizeObserver(size);ro2.observe($('cvb'));size();
- let t=0;(function loop(){requestAnimationFrame(loop);if(!st.offsetParent)return;t+=.016;
+ let t=0;(function loop(){requestAnimationFrame(loop);if(!st.offsetParent||!cv.offsetParent)return;t+=.016;
   if(drag===null){vel*=.93;rot+=vel;idle++;if(!red&&idle>90)rot+=.004}
   body.rotation.y=rot;glbG.rotation.y=rot;{const H={};new T.Color(rcN(0x5fb4ff)).getHSL(H);r1.material.color.setHSL(H.h,H.s,Math.min(.92,H.l-.07+.06*Math.sin(t*2)))}R.render(sc,cam)})();
 })();
