@@ -341,6 +341,7 @@
       data.cliente_in_vista = keyOf(pc.id) + ' · ' + pc.name + (pc.self ? ' (il programma del professionista stesso)' : '');
       const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
       const safe = f => { try { return Promise.resolve(f()).catch(() => null); } catch (e) { return Promise.resolve(null); } };
+      const fpx = !pc.self && window.FOODPROF && FOODPROF.aiSummary ? safe(() => FOODPROF.aiSummary(pc.id)) : null; // profilo alimentare, in parallelo
       const ex = Promise.all([!pc.self && window.CIRC && CIRC.aiSummary ? safe(() => CIRC.aiSummary(pc.id)) : null, !pc.self && window.CALCLI && CALCLI.aiSummary ? safe(() => CALCLI.aiSummary(pc.id)) : null]);
       const [w, m, s] = await Promise.all([
         sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
@@ -355,6 +356,8 @@
       }
       // ritmo circadiano (tipo, ritmo, indicazioni) e calendario condiviso con "AI": già partiti in parallelo con le schede (ex)
       { const [cx, kx] = await ex; if (cx && fits(cx)) data.ritmo_circadiano = cx; if (kx && fits(kx)) data.calendario_cliente = kx; }
+      // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie
+      { const fx = await fpx; if (fx && fits(fx)) data.profilo_alimentare = fx; }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();
