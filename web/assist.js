@@ -13,6 +13,10 @@
   const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4200); } };
   const DEF_IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb4ff"/><stop offset="1" stop-color="#0b4fb0"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><path d="M32 14l4.5 11.5L48 30l-11.5 4.5L32 46l-4.5-11.5L16 30l11.5-4.5z" fill="#fff"/><circle cx="47" cy="17" r="3.5" fill="#fff" opacity=".85"/></svg>');
   const who = () => { const a = ((dc().prof || {}).ai || {}).asst || {}; return { nome: String(a.nome || '').trim() || 'Assistente', img: a.img || DEF_IMG }; };
+  // Modalità autonoma (predefinita, Davide 13/12): ricevuto un compito lo porta a termine applicando subito le modifiche, senza chiedere conferme.
+  // Resta la conferma solo per i messaggi ai clienti (arrivano a una persona). Si spegne da Impostazioni dell'assistente (profiles.ai.asst.ask = true).
+  const AUTO = () => !(((dc().prof || {}).ai || {}).asst || {}).ask;
+  const MAXSTEP = 12;
   const SECT = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', messaggi: 'Messaggi', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappe strategiche', anamnesi: 'Questionari', community: 'Community', bacheca: 'Bacheca', abbonamento: 'Abbonamento', coach: 'Assistente', progressi: 'Progressi', checkin: 'Check-in', dispositivi: 'Dispositivi', idee: 'Idee', automazioni: 'Automazioni', segnali: 'Segnali', agenda: 'Agenda', esecuzioni: 'Esecuzioni', modelli: 'Modelli', notifiche: 'Notifiche', vetrina: 'Vetrina' };
   const DLG = '[role=dialog],.tr-ov,.plO,.flEd,.pshO,.dyO,.arO,.shrO,.accS,.xo,.cpSh,.pl-ov,.layO,.msO,.pvO,.fbO,.cvO,.bzSh,.thO,.qx-vw,.lkSo,.cpZoom';
   const MINE = '#asPn,#asFab,.asI';
@@ -336,6 +340,9 @@
     if (pc) {
       data.cliente_in_vista = keyOf(pc.id) + ' · ' + pc.name + (pc.self ? ' (il programma del professionista stesso)' : '');
       const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
+      const safe = f => { try { return Promise.resolve(f()).catch(() => null); } catch (e) { return Promise.resolve(null); } };
+      const fpx = !pc.self && window.FOODPROF && FOODPROF.aiSummary ? safe(() => FOODPROF.aiSummary(pc.id)) : null; // profilo alimentare, in parallelo
+      const ex = Promise.all([!pc.self && window.CIRC && CIRC.aiSummary ? safe(() => CIRC.aiSummary(pc.id)) : null, !pc.self && window.CALCLI && CALCLI.aiSummary ? safe(() => CALCLI.aiSummary(pc.id)) : null]);
       const [w, m, s] = await Promise.all([
         sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
         sb.from('meal_plans').select('plan').eq('client_id', pc.id).maybeSingle(), sb.from('supp_plans').select('plan').eq('client_id', pc.id).maybeSingle()]).catch(() => [{}, {}, {}]);
@@ -347,12 +354,10 @@
         if (k === 'meal' && m.data && m.data.plan) { const x = { key: 'meal:' + keyOf(pc.id), plan: m.data.plan }; if (fits(x)) { data.piano_alimentare = x; recs.set(x.key, { table: 'meal_plans', client_id: pc.id, view: x }); } else data.piano_alimentare = 'troppo grande: modificalo dalla schermata'; }
         if (k === 'supp' && s.data && s.data.plan) { const x = { key: 'supp:' + keyOf(pc.id), plan: s.data.plan }; if (fits(x)) { data.integrazione = x; recs.set(x.key, { table: 'supp_plans', client_id: pc.id, view: x }); } else data.integrazione = 'troppo grande: modificalo dalla schermata'; }
       }
-      // ritmo circadiano: solo tipo, ritmo e indicazioni (niente valori dei dispositivi)
-      if (okPc && !pc.self && window.CIRC && CIRC.aiSummary) { try { const x = await CIRC.aiSummary(pc.id); if (x && fits(x)) data.ritmo_circadiano = x; } catch (e) {} }
-      // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie; niente testo libero lungo
-      if (!pc.self && window.FOODPROF && FOODPROF.aiSummary) { try { const x = await FOODPROF.aiSummary(pc.id); if (x && fits(x)) data.profilo_alimentare = x; } catch (e) {} }
-      // calendario del cliente: solo se lo ha condiviso scegliendo anche "AI"
-      if (okPc && !pc.self && window.CALCLI && CALCLI.aiSummary) { try { const x = await CALCLI.aiSummary(pc.id); if (x && fits(x)) data.calendario_cliente = x; } catch (e) {} }
+      // ritmo circadiano (tipo, ritmo, indicazioni) e calendario condiviso con "AI": già partiti in parallelo con le schede (ex)
+      { const [cx, kx] = await ex; if (cx && fits(cx)) data.ritmo_circadiano = cx; if (kx && fits(kx)) data.calendario_cliente = kx; }
+      // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie
+      { const fx = await fpx; if (fx && fits(fx)) data.profilo_alimentare = fx; }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();
@@ -366,7 +371,7 @@
     const { sb } = dc(); const { data } = await sb.auth.getSession();
     const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), ms || 45000); // mai bloccato in "Penso…"
     try {
-      const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, ...body }) });
+      const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, auto: AUTO(), ...body }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
     } catch (e) { if (e.name === 'AbortError') throw new Error('ci sta mettendo troppo: riprova'); throw e; } finally { clearTimeout(wd); }
   }
@@ -468,7 +473,7 @@
       if (acts.length) {
         const need = acts.some(a => needsOk(t, a));
         if (need) { const c = { card: true, acts, more: j.more, step, voice, st: 'wait' }; c.desc = acts.map(a => describe(t, a)); t.msgs.push(c); save(); if (t.id === cur && open) paintMsgs(); notify(t, reply || 'Ho preparato delle modifiche da confermare'); if (V.on && t.id === cur) V.pending = c; }
-        else { const res = await execAll(t, acts); if (j.more && step < 5 && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
+        else { const res = await execAll(t, acts); t.doneAll = (step ? (t.doneAll || '') + ' · ' : '') + (res.txt || ''); if (j.more && step < MAXSTEP && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (AUTO() && res.ok && /aggiornat|aggiunt|archiviat|inviato|riscritto| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
           // conferma vocale di dove siamo arrivati, verificata sulla schermata vera dopo le azioni
           if (voice && res.ok && acts.some(a => ['go', 'open_client', 'cal_go', 'cal_new', 'scroll'].includes(a.t) || (a.t === 'ui' && a.do === 'click'))) { const here = sectionName(); const head = here.split('›')[0].trim().toLowerCase(); if (here && !reply.toLowerCase().includes(head)) spoken = (reply ? reply + ' ' : '') + 'Ora sei in ' + here + '.'; } }
       } else notify(t, reply || '');
@@ -484,6 +489,7 @@
   const HARD = /salv|elimin|cancell|rimuov|togli|archiv|invi|pubblic|assegn|paga|esci|logout|svuota|applic|conferm|sostitu|importa|ripristin|disattiv|attiv|crea|aggiungi|nuov/i;
   const NAVL = /apri|vai|vedi|mostra|scheda|dettagli|torna|indietro|precedente|successivo|oggi|giorno|settimana|mese|menu|sezione|elenco|lista/i;
   function needsOk(t, a) {
+    if (AUTO()) return a.t === 'msg';
     if (a.t === 'go' || a.t === 'scroll' || a.t === 'open_client' || a.t === 'cal_go' || a.t === 'cal_new') return false; // navigazione pura: subito, senza conferme
     if (a.t === 'ui' && a.do === 'click') { const el = t.refs && t.refs.get(+a.ref); if (!el) return true; const l = labelOf(el) + ' ' + (el.type || '');
       if (HARD.test(l) || el.type === 'submit' || /^(checkbox|radio)$/.test(el.type)) return true;
@@ -521,7 +527,7 @@
     if (!yes) { c.st = 'no'; save(); paintMsgs(); if (V.on) sayThenListen('Va bene, lascio tutto com\'era.'); return; }
     c.st = 'run'; c.res = 'Applico…'; paintMsgs();
     const r = await execAll(t, c.acts); c.st = r.ok ? 'ok' : 'err'; c.res = r.txt; c.err = !r.ok; delete c.acts_live; save(); if (t.id === cur && open) paintMsgs();
-    if (r.ok && c.more && (c.step || 0) < 5) return run(t, { voice: c.voice, done: r.txt, step: (c.step || 0) + 1 });
+    if (r.ok && c.more && (c.step || 0) < MAXSTEP) return run(t, { voice: c.voice, done: r.txt, step: (c.step || 0) + 1 });
     if (V.on) sayThenListen(r.ok ? 'Fatto.' : 'Qualcosa non è andato: ' + r.txt);
     if (!r.ok && /schermata è cambiata/.test(r.txt)) push(t, { r: 's', x: 'Riscrivimi la richiesta e la rifaccio sulla schermata attuale.' });
   }
@@ -874,13 +880,14 @@
     s.innerHTML = `<b style="font-size:18px">Il tuo assistente</b><p class="note">Ogni professionista sceglie nome e immagine del suo assistente. I clienti non lo vedono: lavora solo per te.</p>
       <label>Nome<input type="text" maxlength="40" value="${esc(w.nome === 'Assistente' && !img ? '' : w.nome)}" placeholder="es. Dave"></label>
       <div class="pv"><img alt="" src="${esc(img || DEF_IMG)}"><div style="display:flex;flex-direction:column;gap:8px"><label class="chip" style="cursor:pointer;font-weight:700">Scegli immagine<input type="file" accept="image/*" hidden></label><button type="button" class="chip" data-rm>Immagine predefinita</button></div></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;font-weight:600"><input type="checkbox" data-ask ${AUTO() ? '' : 'checked'} style="width:22px;height:22px;flex:none;margin-top:2px"><span>Chiedimi conferma prima di ogni modifica<br><small class="note" style="font-weight:400">Spento: porta a termine i compiti da solo e applica subito le modifiche. I messaggi ai clienti li conferma sempre.</small></span></label>
       <div class="r"><button type="button" data-x>Annulla</button><button type="button" class="ok" data-s>Salva</button></div>`;
     s.querySelector('input[type=file]').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { img = await squash(f); s.querySelector('.pv img').src = img; } catch (x) { toast('Immagine non letta'); } };
     s.querySelector('[data-rm]').onclick = () => { img = ''; s.querySelector('.pv img').src = DEF_IMG; };
     s.querySelector('[data-x]').onclick = () => { s.hidden = true; };
     s.querySelector('[data-s]').onclick = async () => {
       const { sb, me, prof } = dc(); const nome = s.querySelector('input[type=text]').value.trim();
-      try { const r = await sb.from('profiles').select('ai').eq('id', me.id).single(); const ai = Object.assign({}, (r.data && r.data.ai) || {}); ai.asst = { nome, img }; const u = await sb.from('profiles').update({ ai }).eq('id', me.id); if (u.error) throw u.error; prof.ai = ai; s.hidden = true; toast('Assistente aggiornato'); paintAll(); paintFab(); }
+      try { const r = await sb.from('profiles').select('ai').eq('id', me.id).single(); const ai = Object.assign({}, (r.data && r.data.ai) || {}); ai.asst = { ...(ai.asst || {}), nome, img, ask: !!s.querySelector('[data-ask]').checked }; const u = await sb.from('profiles').update({ ai }).eq('id', me.id); if (u.error) throw u.error; prof.ai = ai; s.hidden = true; toast('Assistente aggiornato'); paintAll(); paintFab(); }
       catch (x) { toast('Non salvato: ' + (x.message || x)); }
     };
   }
