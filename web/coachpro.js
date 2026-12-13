@@ -106,7 +106,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 
   /* ---------------- barra laterale a gruppi ---------------- */
   const GROUPS = [
-    ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda', 'quasar']],
+    ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda', 'quasar', 'clone']],
     ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
@@ -115,7 +115,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* Gruppi lato cliente (Davide, 2026-12-11): stesse tre modalità del professionista.
      Dashboard e Profilo restano le prime due voci in ogni modalità. */
   const GROUPS_CLI = [
-    ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi']],
+    ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi', 'clone']],
     ['I tuoi piani', ['allenamento', 'nutrizione', 'integrazione']],
     ['Comunità', ['messaggi', 'bacheca', 'community', 'coach', 'quasar']],
     ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'idee']]
