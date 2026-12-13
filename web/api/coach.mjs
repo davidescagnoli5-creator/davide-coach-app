@@ -7,11 +7,15 @@ import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE } from './_assist.mjs';
 import { aiComplete, aiGate } from './_byok.mjs';
+import live, { cors, ping as livePing } from './_live.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
 
 export default async function handler(req, res) {
+  cors(req, res); // Quasar (altro dominio) chiama mode 'live'
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'GET' && /[?&]ping=live/.test(req.url || '')) return livePing(res);
   if (req.method === 'GET' && /[?&]ping=1/.test(req.url || '')) { // verifica del collegamento AI, senza dati
     if (!hasGemini()) return res.json({ ok: false, provider: 'gateway', error: 'GEMINI_API_KEY assente' });
     try { const r = await gemini({ parts: [{ text: 'Rispondi solo: ok' }], maxTokens: 20 }); return res.json({ ok: true, provider: /gemini/.test(r.model) ? 'gemini' : 'cloudflare', cf: hasCF(), cfError: cfError() || undefined, model: r.model }); }
@@ -48,6 +52,7 @@ export default async function handler(req, res) {
     try { const r = await gemini({ system: String(fb.system || '').slice(0, 8000), parts, maxTokens: Math.min(+fb.maxTokens || 500, 1000) }); return res.json({ text: r.text, model: r.model }); }
     catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'POST' && /[?&]live=1/.test(req.url || '')) return live(req, res); // Quasar dal vivo: voce, streaming, correzioni
   const user = await userOf(tokenOf(req));
   const b = await body(req);
   const gate = await aiGate(tokenOf(req)); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
