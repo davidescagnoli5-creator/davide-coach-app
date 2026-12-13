@@ -119,17 +119,29 @@
   };
 
   let lastEl = null, returnDone = false;
+  function readReturn() {
+    // Il codice lo salva lo script in testa a index.html (prima di Supabase e del router); ripiego sull'URL.
+    try { const r = JSON.parse(sessionStorage.getItem('ai_or_ret') || 'null'); if (r && r.code && Date.now() - (r.t || 0) < 1800000) return r; } catch (e) { /* noop */ }
+    try {
+      const h = location.href, c = h.match(/[?&]code=([^&#?]+)/);
+      if (c && /[?&]ai_connect=openrouter/.test(h)) { const s = h.match(/[?&]state=([^&#?]+)/); return { code: decodeURIComponent(c[1]), state: s ? decodeURIComponent(s[1]) : '' }; }
+    } catch (e) { /* noop */ }
+    return null;
+  }
   async function handleReturn() {
     if (returnDone) return;
-    let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
-    if (q.get('ai_connect') !== 'openrouter' || !q.get('code')) return;
+    const r = readReturn(); if (!r) return;
     returnDone = true;
-    const code = q.get('code'), state = q.get('state') || '';
-    try { history.replaceState({}, '', location.pathname + location.hash); } catch (e) { /* noop */ }
-    for (let i = 0; i < 20; i++) { const D = window.DC || {}; if (D.sb && D.me) break; await new Promise(r => setTimeout(r, 500)); }
-    const j = await callAi({ action: 'oauth_callback', code, state });
-    if (j && j.ok) toast(`AI collegata con un click · ${modelLabel(j.model)} — la trovi in Aspetto → La tua AI.`);
-    else toast((j && j.error) || 'Collegamento non completato: riprova da Aspetto → La tua AI.');
+    try { sessionStorage.removeItem('ai_or_ret'); sessionStorage.removeItem('ai_or_pend'); } catch (e) { /* noop */ }
+    try { if (/[?&]code=/.test(location.search)) history.replaceState({}, '', location.pathname + location.hash); } catch (e) { /* noop */ }
+    toast('Completo il collegamento della tua AI…');
+    for (let i = 0; i < 60; i++) { const D = window.DC || {}; if (D.sb && D.me) break; await new Promise(res => setTimeout(res, 500)); }
+    let j = await callAi({ action: 'oauth_callback', code: r.code, state: r.state || '' });
+    if (j && !j.ok && /server non risponde|Connessione non disponibile/.test(j.error || '')) j = await callAi({ action: 'oauth_callback', code: r.code, state: r.state || '' });
+    if (j && j.ok) {
+      toast(`AI collegata · ${modelLabel(j.model)}. Ora Clone 3D e le altre funzioni AI usano il tuo account.`);
+      try { window.dispatchEvent(new CustomEvent('ai-connected', { detail: { provider: j.provider, model: j.model } })); } catch (e) { /* noop */ }
+    } else toast((j && j.error) || 'Collegamento non completato: riprova da Aspetto → La tua AI.');
     if (lastEl) mount(lastEl);
   }
 
@@ -233,6 +245,7 @@
       el.querySelectorAll('[data-bk="connect"]').forEach(b => { b.disabled = true; });
       if (btn) btn.textContent = 'Apro la pagina di autorizzazione…';
       setStatus(famId, '<p class="note">Apro la pagina di autorizzazione: un attimo…</p>');
+      try { sessionStorage.setItem('ai_or_pend', String(Date.now())); } catch (e) { /* noop */ }
       const j = await callAi({ action: 'oauth_start', provider: 'openrouter', model: f.def, return_url: location.origin + location.pathname });
       if (j && j.ok && j.url) {
         setStatus(famId, '<p class="note">Ti porto alla pagina di autorizzazione…</p>');
@@ -321,4 +334,5 @@
   }
   window.BYOK = { mount };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', handleReturn); else handleReturn();
+  window.addEventListener('dc-auth', () => { returnDone = returnDone && !readReturn(); handleReturn(); });
 })();
