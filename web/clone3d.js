@@ -159,7 +159,10 @@
     '.c3st{font-size:12.5px;color:#cfe2fb;min-height:0}.c3st.err{color:#ffb4b4}.c3st.ok{color:#a8f0c6}' +
     '.c3panel{margin-top:10px;border:1px solid var(--line,#dfe6f0);border-radius:16px;padding:12px 14px;display:grid;gap:10px}' +
     '.c3panel h4{margin:0;font-size:14px}.c3row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}' +
-    '@media(max-width:560px){.c3card{grid-template-columns:44% 1fr}.c3stage{min-height:330px}.c3info{padding:14px 12px 12px 0;gap:8px}.c3tag{font-size:9.5px;letter-spacing:.1em}.c3name{font-size:17px}.c3grid{grid-template-columns:1fr 1fr;gap:5px}.c3m{padding:5px 7px;border-radius:10px}.c3m small{font-size:8.5px;letter-spacing:.04em}.c3m b{font-size:14px}.c3m i{font-size:10px}.c3btn{padding:6px 11px;font-size:12px}.c3st{font-size:11.5px}}';
+    '#c3prof{container-type:inline-size}' +
+    '@media(max-width:560px){.c3card{grid-template-columns:44% 1fr}.c3stage{min-height:330px}.c3info{padding:14px 12px 12px 0;gap:8px}.c3tag{font-size:9.5px;letter-spacing:.1em}.c3name{font-size:17px}.c3grid{grid-template-columns:1fr 1fr;gap:5px}.c3m{padding:5px 7px;border-radius:10px}.c3m small{font-size:8.5px;letter-spacing:.04em}.c3m b{font-size:14px}.c3m i{font-size:10px}.c3btn{padding:6px 11px;font-size:12px}.c3st{font-size:11.5px}}' +
+    '@container (max-width:600px){.c3card{grid-template-columns:1fr}.c3seg{top:12px;bottom:auto;left:12px}.c3stage{min-height:440px;height:440px}.c3info{padding:2px 16px 16px}.c3name{font-size:20px}.c3grid{grid-template-columns:1fr 1fr 1fr;gap:6px}}' +
+    '.c3credit{display:inline-block;margin-top:6px;color:#9ad6ff;font-weight:700;font-size:13px}';
   function host() {
     var v = document.getElementById('v-profilo'); if (!v) return null;
     if (!document.getElementById('c3css')) { var stl = document.createElement('style'); stl.id = 'c3css'; stl.textContent = CSS; document.head.appendChild(stl); }
@@ -194,6 +197,7 @@
       '<h3 class="c3name">' + esc(coach ? (S.coachName || 'Il tuo coach') : (p.name || 'Il tuo profilo')) + '</h3>' +
       (coach ? '<p style="margin:0;font-size:13px;color:#cfe2fb">Trascinalo per girarlo.</p>' : (m ? '<div class="c3grid">' + m + '</div>' : '<p style="margin:0;font-size:13px;color:#cfe2fb">Aggiungi altezza e peso nel profilo: compaiono qui accanto al clone.</p>')) +
       '<div class="c3foot">' + (coach ? '' : '<button type="button" class="c3btn" id="c3open">' + (S.model ? 'Aggiorna il clone' : 'Crea il tuo clone') + '</button>') + '<span class="c3st" id="c3st"></span></div>' +
+      (S.credits && !coach ? '<a class="c3credit" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">Aggiungi crediti su OpenRouter →</a>' : '') +
       '</div></div>' + (S.panel && !coach ? panelHtml() : '');
     h.querySelectorAll('[data-c3tab]').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.c3tab; draw(); if (S.tab === 'coach') loadCoach(); }; });
     var op = h.querySelector('#c3open'); if (op) op.onclick = function () { S.panel = !S.panel; draw(); if (S.panel && window.CLONEMODEL.warm) window.CLONEMODEL.warm(); };
@@ -215,18 +219,19 @@
   function panelHtml() {
     return '<div class="c3panel">' +
       '<h4>Clone realistico con Nano Banana 3</h4>' +
-      '<p class="note" style="margin:0">Dalla tua foto l\'AI crea due immagini fotorealistiche a figura intera (davanti e di spalle) e le mette sul piedistallo. Circa 0,10 $ a clone sul tuo account OpenRouter.</p>' +
+      '<p class="note" style="margin:0">Va bene anche una foto a mezzo busto: l\'AI crea il corpo intero dalla testa ai piedi, davanti e di spalle, su sfondo trasparente, e lo mette sul piedistallo. Circa 0,10 $ a clone sul tuo account OpenRouter (servono crediti caricati).</p>' +
       '<div class="c3row"><label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? '✓ Foto scelta' : '📷 Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
       '<button type="button" class="btn" id="c3nb"' + (S.building ? ' disabled' : '') + '>Crea il clone realistico</button></div>' +
       '<label style="display:block;margin:0">Come vuoi apparire (facoltativo)<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
-      '<h4>Dalla tua foto così com\'è (gratis)</h4>' +
+      '<details style="margin-top:6px"><summary class="note" style="cursor:pointer">Altre opzioni gratuite (foto a figura intera o video)</summary>' +
+      '<h4>Dalla tua foto così com\'è</h4>' +
       '<p class="note" style="margin:0">Foto a figura intera, in piedi, braccia leggermente staccate dal corpo, piedi visibili. Con una seconda foto di spalle il clone è completo anche dietro.</p>' +
       '<div class="c3row"><label class="btn" style="cursor:pointer;margin:0">📷 Foto di fronte<input type="file" id="c3front" accept="image/*" hidden></label>' +
       '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.backFile ? '✓ Foto di spalle' : '+ Foto di spalle (facoltativa)') + '<input type="file" id="c3back" accept="image/*" hidden></label></div>' +
       '<h4>Dal video di rotazione</h4>' +
       '<div class="c3row"><label class="btn ghost" style="cursor:pointer;margin:0">Carica il video<input type="file" id="c3vfile" accept="video/mp4,video/webm,video/quicktime" hidden></label>' +
       (S.videoUrl ? '<button type="button" class="chip" id="c3rebuild">Usa il tuo ultimo video</button>' : '') + '</div>' +
-      '<p class="note" id="c3fst" style="margin:0"></p>' +
+      '<p class="note" id="c3fst" style="margin:0"></p></details>' +
       '<details><summary class="note" style="cursor:pointer">Non hai il video? Crealo con Gemini</summary>' +
       '<div class="c3row" style="margin-top:8px"><button type="button" class="btn" id="c3copy">Copia il prompt</button><a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
       '<button type="button" class="btn ghost" id="c3go">Video con la tua AI (~0,20 $)</button></div>' +
@@ -375,10 +380,12 @@
     catch (e) { S.building = ''; S.status = ['Connessione assente o instabile: riprova.', 'err']; draw(); return; }
     var j = (r && r.j) || {};
     if (!j.ok || !j.front || !j.front.b64) {
-      S.building = ''; S.status = [gateMsg(j.code) || j.error || 'Clone non creato: riprova tra poco.', 'err']; draw();
-      if (j.code === 'no_key' || j.code === 'quota' || j.code === 'key_rejected') aiBtn();
+      S.building = ''; S.credits = j.code === 'quota';
+      S.status = [S.credits ? 'Il tuo account OpenRouter non ha crediti: aggiungine almeno 5 $ (un clone costa circa 0,10 $), poi premi di nuovo «Crea il clone realistico».' : (gateMsg(j.code) || j.error || 'Clone non creato: riprova tra poco.'), 'err']; draw();
+      if (j.code === 'no_key' || j.code === 'key_rejected') aiBtn();
       return;
     }
+    S.credits = false;
     var files = [b64Blob(j.front.b64, j.front.mime)];
     if (j.back && j.back.b64) files.push(b64Blob(j.back.b64, j.back.mime));
     S.building = 'Metto il clone sul piedistallo…'; draw(); st(S.building);
@@ -412,7 +419,7 @@
     try {
       var r = await callAi({ action: 'clone3d_latest' });
       if (r.j && r.j.prompt && !S.prompt) S.prompt = r.j.prompt;
-      if (r.j && r.j.status === 'ready' && r.j.video_url) { S.videoUrl = r.j.video_url; if (!S.model) buildVideo(S.videoUrl); else if (S.panel) draw(); return; }
+      if (r.j && r.j.status === 'ready' && r.j.video_url) { S.videoUrl = r.j.video_url; if (S.panel) draw(); return; } // mai più clone automatico dal video: lo sceglie l'utente
       if (r.j && r.j.status === 'running' && r.j.job_id) { S.jobId = r.j.job_id; poll(S.jobId); }
     } catch (e) { /* il riquadro resta utilizzabile */ }
   }
