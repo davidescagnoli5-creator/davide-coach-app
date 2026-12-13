@@ -139,13 +139,15 @@
       // Solo i campi del riepilogo: i piani interi (giornate, opzioni, varianti) pesano MB e li apre l'editor.
       const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,w0k:plan->weeks->0->kcal,w0p:plan->weeks->0->p,w0c:plan->weeks->0->c,w0f:plan->weeks->0->f,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
       const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, weeks0: r.w0k != null ? { kcal: r.w0k, p: r.w0p, c: r.w0c, f: r.w0f } : null, meals: new Array(n).fill({}) } }; };
+      // riepilogo precalcolato (colonna summ, SQL meal-plans-summ): una sola colonna piccola invece di 37 campi letti dentro piani da 200 KB
+      const smRow = r => { const S = r.summ || {}, W = Array.isArray(S.weeks) && S.weeks[0]; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: S.mode, kcal: S.kcal, p: S.p, c: S.c, f: S.f, nweeks: S.nweeks, weeks0: W && W.kcal != null ? { kcal: W.kcal, p: W.p, c: W.c, f: W.f } : null, meals: new Array(+S.nm || 0).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('name')).then(r => r || q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name'))),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
         q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks,start_date,pos').eq('pro_id', me.id)),
-        q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r => r && r.map(mpRow)),
+        q(sb.from('meal_plans').select('client_id,updated_at,summ').eq('pro_id', me.id)).then(r => r && !r.some(x => !x.summ) ? r.map(smRow) : q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r2 => r2 && r2.map(mpRow))),
         q(sb.from('supp_plans').select('client_id,plan,updated_at').eq('pro_id', me.id)),
         q(sb.from('map_notes').select('id,client_id,kind,status,seen_by_pro,created_at').eq('pro_id', me.id).eq('status', 'open')),
         q(sb.from('food_diary').select('client_id,day').eq('pro_id', me.id).gte('day', since)),
@@ -154,7 +156,9 @@
         q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
       ]);
       if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
-      D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: msg || [], forms: forms || [], logs: logs || [], wk: wk || [], meals: meals || [], supps: supps || [], notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
+      // una query andata in timeout non deve cancellare i dati già caricati (e finire in cache come "Nessun piano")
+      const P0 = D || {}, keep = (v, k) => v || P0[k] || [];
+      D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: keep(msg, 'msg'), forms: keep(forms, 'forms'), logs: keep(logs, 'logs'), wk: keep(wk, 'wk'), meals: keep(meals, 'meals'), supps: keep(supps, 'supps'), notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
       loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;

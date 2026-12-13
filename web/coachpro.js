@@ -294,8 +294,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       const [members, forms, wk, mp, sp] = await Promise.all([
         gids.length ? q(sb.from('group_members').select('group_id,client_id').in('group_id', gids)) : Promise.resolve([]),
         q(sb.from('forms').select('id,title,kind').eq('pro_id', me.id).order('title')),
-        q(sb.from('workouts').select('id,client_id,name,archived,weeks,start_date,items').eq('pro_id', me.id)),
-        q(sb.from('meal_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks,weeks:plan->>weeks').eq('pro_id', me.id)),
+        q(sb.from('workouts').select('id,client_id,name,archived,weeks,start_date').eq('pro_id', me.id)),
+        q(sb.from('meal_plans').select('client_id,updated_at,start:summ->>start,nweeks:summ->>nweeks,weeks:summ->>weeks,summ').eq('pro_id', me.id)).then(r => r && !r.some(x => !x.summ) ? r.map(({ summ, ...x }) => x) : q(sb.from('meal_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks,weeks:plan->>weeks').eq('pro_id', me.id))),
         q(sb.from('supp_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks').eq('pro_id', me.id))
       ]);
       D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: [], events: [], goals: [], photos: [], ss: [], appts: [], logs: [], msg: [], diary: [], wk: wk || [], csubs: [], health: [], forms: forms || [], fasg: [], groups: groups || [], members: members || [], hours: null, mp: mp || null, sp: sp || null, wi: [], fdone: [] };
