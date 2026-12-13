@@ -1,6 +1,6 @@
 // Trascrive un vocale della chat (Gemini via Vercel AI Gateway) e salva il testo nel messaggio.
 import { generateText } from 'ai';
-import { SB, hdr, tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 import { aiGate, aiTranscribe } from './_byok.mjs';
 
@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     // GDPR: la voce di un cliente va al servizio di trascrizione solo con il suo consenso AI (il coach che detta per sé non ne ha bisogno)
     if (b.id) { // vocale della chat: decide il consenso del cliente di quella conversazione
       const mm = await fetch(`${SB}/rest/v1/messages?id=eq.${encodeURIComponent(b.id)}&select=client_id`, { headers: hdr(token) }).then(r => r.ok ? r.json() : []).catch(() => []);
-      if (!mm[0] || !(await aiAllowed(token, mm[0].client_id))) return res.status(403).json({ error: NO_AI });
+      if (!mm[0] || !(await coachAiOk(token, mm[0].client_id))) return res.status(403).json({ error: NO_AI });
     } else {
       const pr = await fetch(`${SB}/rest/v1/profiles?id=eq.${u.id}&select=role`, { headers: hdr(token) }).then(r => r.ok ? r.json() : []).catch(() => []);
       if (!(pr[0] && pr[0].role === 'pro') && !(await aiAllowed(token))) return res.status(403).json({ error: NO_AI_ME });
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   const [m] = q.ok ? await q.json() : [];
   if (!m || m.kind !== 'audio') return res.status(404).json({ error: 'vocale non trovato' });
   if (m.transcript) return res.json({ text: m.transcript });
-  if (!(await aiAllowed(token, m.client_id))) return res.status(403).json({ error: NO_AI });
+  if (!(await coachAiOk(token, m.client_id))) return res.status(403).json({ error: NO_AI });
   const a = await fetch(`${SB}/storage/v1/object/authenticated/voice/${m.audio_path.split('/').map(encodeURIComponent).join('/')}`, { headers: hdr(token) });
   if (!a.ok) return res.status(404).json({ error: 'file audio non trovato' });
   const buf = new Uint8Array(await a.arrayBuffer());

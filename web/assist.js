@@ -240,11 +240,10 @@
   }
 
   /* ---------------- dati modificabili (Supabase, con i permessi del coach) ---------------- */
-  const C = { cl: null, at: 0, ex: null, exAt: 0, ok: {} };
+  const C = { cl: null, at: 0, ex: null, exAt: 0 };
   // il coach stesso è in elenco (c0): può avere il suo programma; i clienti sono c1, c2, …
   async function clients() { const { sb, me, prof } = dc(); if (C.cl && Date.now() - C.at < 300e3) return C.cl; try { const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); C.cl = [{ id: me.id, name: (prof && prof.name) || 'Io', self: true }, ...(r.data || []).filter(x => x.name && x.id !== me.id)]; C.at = Date.now(); } catch (e) { C.cl = C.cl || [{ id: me.id, name: 'Io', self: true }]; } return C.cl; }
   async function exLib(force) { const { sb, me } = dc(); if (C.ex && !force && Date.now() - C.exAt < 120e3) return C.ex; try { const r = await sb.from('exercises').select('id,name').eq('pro_id', me.id); C.ex = r.data || []; C.exAt = Date.now(); } catch (e) { C.ex = C.ex || []; } return C.ex; }
-  async function consent(id) { if (id in C.ok) return C.ok[id]; const { sb } = dc(); try { const r = await sb.rpc('ai_allowed', { p_client: id }); C.ok[id] = r.error ? false : r.data === true; } catch (e) { C.ok[id] = false; } return C.ok[id]; }
   function pickClient(CL, snap) {
     const ids = new Map(CL.map((c, i) => [c.id, c]));
     const sels = [...document.querySelectorAll('select')].filter(s => visible(s) && ids.has(s.value));
@@ -255,9 +254,10 @@
   const exName = (EX, id) => (EX.find(e => +e.id === +id) || {}).name || '';
   async function gather(snap, t) {
     const { sb, me } = dc(); const CL = await clients(); const keyOf = id => 'c' + CL.findIndex(c => c.id === id);
-    const pc = pickClient(CL, snap); const okPc = pc ? (pc.self || await consent(pc.id)) : false;
-    // pseudonimi: i nomi dei clienti non vanno all'AI, salvo il cliente in vista se ha dato il consenso AI
-    const map = CL.map((c, i) => [c, c.self || (pc && c.id === pc.id && okPc) ? c.name : 'Cliente ' + i]).filter(([c, a]) => a !== c.name);
+    // Davide 13/12: il coach usa l'AI sui suoi clienti sempre, anche senza il consenso AI del cliente (l'elenco CL sono solo clienti suoi, pro_id = lui).
+    // Niente più pseudonimi "Cliente N": con due persone omonime (es. il coach e il suo account cliente) i nomi finti confondevano l'AI.
+    const pc = pickClient(CL, snap); const okPc = !!pc;
+    const map = [];
     const pairs = []; map.forEach(([c, a]) => { pairs.push([c.name, a]); const f = c.name.split(/\s+/)[0]; if (f.length >= 4 && CL.filter(x => x.name.split(/\s+/)[0] === f).length === 1) pairs.push([f, a]); });
     pairs.sort((a, b) => b[0].length - a[0].length);
     const rx = pairs.length ? new RegExp('(^|[^\\p{L}])(' + pairs.map(p => p[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=$|[^\\p{L}])', 'giu') : null;
@@ -270,7 +270,7 @@
     const data = { clienti: CL.slice(0, 80).map((c, i) => ({ key: 'c' + i, nome: c.self ? c.name + ' (sei tu, il professionista)' : ps(c.name) })) };
     const recs = new Map(); let size = 0; const fits = o => { const n = JSON.stringify(o).length; if (size + n > 24000) return false; size += n; return true; };
     if (pc) {
-      data.cliente_in_vista = keyOf(pc.id) + (pc.self ? ' (il programma del professionista stesso)' : okPc ? '' : ' (pseudonimo: senza consenso AI non mando il nome)');
+      data.cliente_in_vista = keyOf(pc.id) + ' · ' + pc.name + (pc.self ? ' (il programma del professionista stesso)' : '');
       const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
       const [w, m, s] = await Promise.all([
         sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
@@ -283,9 +283,9 @@
         if (k === 'meal' && m.data && m.data.plan) { const x = { key: 'meal:' + keyOf(pc.id), plan: m.data.plan }; if (fits(x)) { data.piano_alimentare = x; recs.set(x.key, { table: 'meal_plans', client_id: pc.id, view: x }); } else data.piano_alimentare = 'troppo grande: modificalo dalla schermata'; }
         if (k === 'supp' && s.data && s.data.plan) { const x = { key: 'supp:' + keyOf(pc.id), plan: s.data.plan }; if (fits(x)) { data.integrazione = x; recs.set(x.key, { table: 'supp_plans', client_id: pc.id, view: x }); } else data.integrazione = 'troppo grande: modificalo dalla schermata'; }
       }
-      // ritmo circadiano: solo tipo, ritmo e indicazioni (niente valori dei dispositivi), solo con consenso AI del cliente
+      // ritmo circadiano: solo tipo, ritmo e indicazioni (niente valori dei dispositivi)
       if (okPc && !pc.self && window.CIRC && CIRC.aiSummary) { try { const x = await CIRC.aiSummary(pc.id); if (x && fits(x)) data.ritmo_circadiano = x; } catch (e) {} }
-      // calendario del cliente: solo se lo ha condiviso scegliendo anche "AI" e ha il consenso AI
+      // calendario del cliente: solo se lo ha condiviso scegliendo anche "AI"
       if (okPc && !pc.self && window.CALCLI && CALCLI.aiSummary) { try { const x = await CALCLI.aiSummary(pc.id); if (x && fits(x)) data.calendario_cliente = x; } catch (e) {} }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
@@ -448,8 +448,10 @@
           el.scrollIntoView({ block: 'center', behavior: 'smooth' }); const old = el.style.outline; el.style.outline = '3px solid var(--blu,#1572e8)'; el.style.outlineOffset = '2px'; setTimeout(() => { el.style.outline = old; el.style.outlineOffset = ''; }, 1800);
           done.push('mostrato «' + labelOf(el) + '»'); await sleep(400); continue; }
         if (a.t === 'open_client') { const nm = nameOfKey(t, a.client); location.hash = 'clienti'; await sleep(900);
-          const v = document.querySelector('.view.on'); let hit = null;
-          if (v) { const cands = [...v.querySelectorAll('button,a,[role=button],[data-k],li,tr')].filter(x => visible(x) && x.innerText && x.innerText.toLowerCase().includes(nm.toLowerCase())); cands.sort((x, y) => x.innerText.length - y.innerText.length); hit = cands[0]; }
+          let hit = null; // l'elenco clienti arriva dal database: aspetto fino a 5 secondi che compaia il nome
+          for (let i = 0; i < 10 && !hit; i++) { const v = document.querySelector('.view.on');
+            if (v) { const cands = [...v.querySelectorAll('button,a,[role=button],[data-k],li,tr')].filter(x => visible(x) && x.innerText && x.innerText.toLowerCase().includes(nm.toLowerCase())); cands.sort((x, y) => x.innerText.length - y.innerText.length); hit = cands[0]; }
+            if (!hit) await sleep(500); }
           if (!hit) throw new Error('non trovo «' + nm + '» nell\'elenco clienti');
           hit.scrollIntoView({ block: 'center' }); hit.click(); await sleep(700); done.push('scheda di ' + nm); continue; }
         if (a.t === 'cal_go') { location.hash = 'agenda'; await sleep(800); if (!window.CALVIEW) throw new Error('calendario non disponibile');
