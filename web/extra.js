@@ -215,7 +215,7 @@
     const o = overlay(`<h2>Il mio profilo</h2>
       <div class="xph"><div class="pic" id="xPic">${esc(ini(prof.name))}</div><div><label class="chip" style="cursor:pointer;display:inline-flex;margin:0">📷 ${prof.avatar_path ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="xPf" accept="image/*" hidden></label><p class="note" style="margin:6px 0 0">${prof.role === 'pro' ? 'La vedono i tuoi clienti in chat, sui messaggi scritti da te. L\'immagine del Coach AI si imposta in «La mia AI».' : 'La vede il tuo coach.'}</p></div></div>
       <label>Nome e cognome<input id="xNm" value="${esc(prof.name)}"></label>
-      <div class="x3d"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Dashboard.</p>
+      <div class="x3d" style="display:none"><b>Avatar 3D</b><p class="note" style="margin:4px 0 8px">Va bene una tua foto qualsiasi: prima creo una foto a figura intera in piedi (canotta blu, pantaloncini neri, sfondo neutro), poi il modello 3D ruotabile. Lo trovi in Dashboard.</p>
         <div class="xopt" style="margin:0"><button type="button" class="btn" id="xClone">🧍 Clone 3D video (Gemini)</button><label class="chip" style="cursor:pointer;margin:0">✨ Genera dalla foto<input type="file" id="xGen" accept="image/*" hidden></label><label class="chip" style="cursor:pointer;margin:0">Carica un file .glb<input type="file" id="xGlb" accept=".glb,model/gltf-binary" hidden></label>${prof.glb_path ? '<a class="chip" href="#oggi" data-close>Vedi in Dashboard</a>' : ''}</div>
         <div class="st" id="x3s"></div></div>
       ${FIELDS.map(([h, fs]) => `<h3>${h}</h3><div class="xg">${fs.map(([k, lab, t]) => fieldInput(k, lab, t, info[k])).join('')}</div>`).join('')}
@@ -231,7 +231,7 @@
         let up2 = await sb.from('profiles').update({ avatar_path: p, avatar_url: p }).eq('id', me.id);
         if (up2.error && /avatar_url|column/.test(up2.error.message || '')) up2 = await sb.from('profiles').update({ avatar_path: p }).eq('id', me.id);
         if (up2.error) throw up2.error; prof.avatar_path = p; prof.avatar_url = p;
-        const u = await signed(avBucket(prof), p); const pic = o.querySelector('#xPic'); pic.style.backgroundImage = `url("${u}")`; pic.textContent = ''; paintAv(); toast('Foto aggiornata');
+        const u = await signed(avBucket(prof), p); const pic = o.querySelector('#xPic'); pic.style.backgroundImage = `url("${u}")`; pic.textContent = ''; paintAv(); dispatchEvent(new Event('dc-photo')); toast('Foto aggiornata');
       } catch (x) { toast('Foto non salvata: ' + (x.message || x)); }
     };
     { const xc = o.querySelector('#xClone'); if (xc) xc.onclick = () => { o.remove(); location.hash = prof.role === 'pro' ? '#dashboard' : '#oggi'; setTimeout(() => window.CLONE3D && window.CLONE3D.open(), 400); }; }
