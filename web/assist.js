@@ -75,6 +75,13 @@
 .asV p{margin:0;max-width:340px;font-size:15px;line-height:1.4;min-height:42px;opacity:.95}.asV .stt{font-weight:800;font-size:18px}
 .asV .r{display:flex;gap:10px}.asV .r button{border:1.5px solid rgba(255,255,255,.8);background:transparent;color:var(--tx-onacc,#fff);border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
 .asS{position:absolute;inset:0;background:var(--bg,#fff);z-index:4;padding:18px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.asHi{position:absolute;inset:0;background:var(--bg,#fff);z-index:4;display:flex;flex-direction:column}.asHi[hidden]{display:none}
+.asHi .hh{display:flex;gap:8px;align-items:center;padding:12px 12px 8px;border-bottom:1px solid var(--line,#d6e3f5)}.asHi .hh b{flex:1;font-size:17px}
+.asHi input{min-height:42px;border:1.5px solid var(--line,#d6e3f5);border-radius:12px;padding:0 12px;font:inherit;margin:10px 12px 4px;width:calc(100% - 24px);box-sizing:border-box}
+.asHi .hl{flex:1;overflow:auto;padding:4px 12px 16px}.asHi h4{margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut,#566173);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.asHi h4 button{border:1.5px solid var(--blu,#1572e8);background:var(--bg,#fff);color:var(--blu,#1572e8);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;text-transform:none;letter-spacing:0;cursor:pointer;font-weight:700}
+.asHi .it{display:block;width:100%;text-align:left;border:1px solid var(--line,#d6e3f5);background:var(--bg,#fff);color:inherit;border-radius:12px;padding:9px 12px;margin:0 0 6px;cursor:pointer;font:inherit}
+.asHi .it.on{border-color:var(--blu,#1572e8);background:var(--ice,#e7f1fd)}.asHi .it b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.asHi .it small{color:var(--mut,#566173);font-size:12px}
 .asS[hidden]{display:none}.asS label{display:flex;flex-direction:column;gap:6px;font-weight:700}.asS input[type=text]{min-height:44px;border:1.5px solid var(--line,#d6e3f5);border-radius:12px;padding:0 12px;font:inherit}
 .asS .pv{display:flex;gap:14px;align-items:center}.asS .pv img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--blu,#1572e8)}
 .asS .r{display:flex;gap:8px;margin-top:auto}.asS .r button{flex:1;min-height:46px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--blu,#1572e8);background:var(--bg,#fff);color:var(--blu,#1572e8)}.asS .r .ok{background:var(--blu,#1572e8);color:var(--tx-onacc,#fff)}
@@ -99,9 +106,37 @@
   /* ---------------- compiti (più insieme, salvati sul dispositivo) ---------------- */
   let T = [], cur = null, open = false, booted = false;
   const KEY = () => 'asT:' + ((dc().me || {}).id || 'x');
-  const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(T.slice(-10).map(t => ({ id: t.id, title: t.title, msgs: t.msgs.slice(-40).map(m => m.card ? { r: 's', x: (m.st === 'ok' ? 'Applicato: ' : m.st === 'no' ? 'Annullato: ' : 'Proposta non confermata: ') + (m.desc || []).map(h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join('; ').slice(0, 400) } : { r: m.r, x: m.x, ...(m.att ? { att: m.att } : {}), ...(m.vis ? { vis: m.vis } : {}) }), at: t.at })))); } catch (e) {} };
+  // Chat salvate: tutte (fino a 300) sul dispositivo e, se c'è la tabella assist_chats (SQL assist-chat), anche nel database: si ritrovano su ogni dispositivo.
+  // Ogni chat può essere legata a un cliente (cid): nella scheda del cliente c'è il collegamento diretto alle sue chat.
+  const cardTxt = m => (m.st === 'ok' ? 'Applicato: ' : m.st === 'no' ? 'Annullato: ' : 'Proposta non confermata: ') + (m.desc || []).map(h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join('; ').slice(0, 400);
+  const slim = t => ({ id: t.id, title: t.title, cid: t.cid || null, cname: t.cname || '', at: t.at || Date.now(), up: t.up || t.at || Date.now(),
+    msgs: t.msgs.slice(-150).map(m => m.card ? { r: 's', x: cardTxt(m) } : { r: m.r, x: m.x, ...(m.att ? { att: m.att.map(a => ({ k: a.k, th: String(a.th || '').length < 40000 ? a.th : '' })) } : {}), ...(m.vis ? { vis: m.vis } : {}) }) });
+  const save = () => { const all = T.slice().sort((a, b) => (a.up || a.at) - (b.up || b.at)).slice(-300); try { localStorage.setItem(KEY(), JSON.stringify(all.map(slim))); } catch (e) { try { localStorage.setItem(KEY(), JSON.stringify(all.slice(-80).map(slim))); } catch (x) {} } syncSoon(); };
+  let DBX = null, syncT = 0; const synced = {};
+  function syncSoon() { if (DBX === false) return; clearTimeout(syncT); syncT = setTimeout(syncUp, 1500); }
+  async function syncUp() {
+    const { sb, me } = dc(); if (!sb || !me || DBX === false) return;
+    const rows = T.filter(t => t.msgs.length && (t.up || t.at) > (synced[t.id] || 0)).slice(-20).map(t => { const x = slim(t); return { id: t.id, pro_id: me.id, client_id: x.cid, title: x.title, msgs: x.msgs, created_at: new Date(x.at).toISOString(), updated_at: new Date(x.up).toISOString() }; });
+    if (!rows.length) return;
+    const r = await sb.from('assist_chats').upsert(rows, { onConflict: 'id' }).then(x => x, e => ({ error: e }));
+    if (r.error) { if (/assist_chats|relation|schema cache|PGRST205|42P01/i.test(String(r.error.message || r.error.code || ''))) DBX = false; return; }
+    DBX = true; rows.forEach(x => { synced[x.id] = new Date(x.updated_at).getTime(); });
+  }
+  async function syncDown() {
+    const { sb, me } = dc(); if (!sb || !me || DBX === false) return;
+    const r = await sb.from('assist_chats').select('id,client_id,title,msgs,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }).limit(300).then(x => x, e => ({ error: e }));
+    if (r.error) { if (/assist_chats|relation|schema cache|PGRST205|42P01/i.test(String(r.error.message || r.error.code || ''))) DBX = false; return; }
+    DBX = true; let ch = false;
+    (r.data || []).forEach(x => { const up = new Date(x.updated_at).getTime(); synced[x.id] = up; const l = T.find(t => t.id === x.id);
+      if (!l) { T.push({ id: x.id, title: x.title || 'Chat', cid: x.client_id, cname: '', at: new Date(x.created_at).getTime(), up, msgs: x.msgs || [], busy: 0, unread: false }); ch = true; }
+      else if (up > (l.up || l.at) && !l.busy) { Object.assign(l, { title: x.title || l.title, cid: x.client_id, msgs: x.msgs || l.msgs, up }); ch = true; } });
+    if (ch) { try { localStorage.setItem(KEY(), JSON.stringify(T.slice().sort((a, b) => (a.up || a.at) - (b.up || b.at)).slice(-300).map(slim))); } catch (e) {} if (open) paintAll(); }
+    syncSoon();
+  }
   const load = () => { try { T = (JSON.parse(localStorage.getItem(KEY()) || '[]') || []).map(t => ({ ...t, busy: 0, unread: false })); } catch (e) { T = []; } };
-  const newTask = () => { const t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: 'Nuovo compito', msgs: [], at: Date.now(), busy: 0, unread: false }; T.push(t); if (T.length > 10) T.shift(); cur = t.id; save(); return t; };
+  const newTask = (cid, cname) => { const t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: 'Nuova chat', msgs: [], at: Date.now(), up: Date.now(), cid: cid || null, cname: cname || '', busy: 0, unread: false }; T.push(t); cur = t.id; return t; };
+  const clientName = id => { const c = (C.cl || []).find(x => x.id === id); return c ? c.name : ''; };
+  const tName = t => t.cid ? (clientName(t.cid) || t.cname || 'Cliente') : '';
   const task = id => T.find(t => t.id === (id || cur));
 
   /* ---------------- pulsante fisso e icone nelle sezioni ---------------- */
@@ -187,6 +222,8 @@
   /* ---------------- pannello ---------------- */
   const pn = document.createElement('aside'); pn.id = 'asPn'; pn.setAttribute('aria-label', 'Assistente'); pn.setAttribute('data-nosearch', ''); // niente caselle "Cerca" iniettate (findall.js) nella chat: coprivano i messaggi
   pn.innerHTML = `<div class="asH"><img class="av" alt=""><div class="g"><b></b><small></small></div>
+    <button type="button" class="asB" data-a="hist" title="Tutte le chat, divise per cliente" aria-label="Tutte le chat">☰</button>
+    <button type="button" class="asB" data-a="new" title="Nuova chat" aria-label="Nuova chat">＋</button>
     <button type="button" class="asB" data-a="voice" title="Chat vocale con risposta immediata" aria-label="Chat vocale">${WAVE}</button>
     <button type="button" class="asB" data-a="set" title="Nome e immagine dell'assistente" aria-label="Impostazioni assistente">⚙</button>
     <button type="button" class="asB" data-a="close" title="Chiudi (continua a lavorare)" aria-label="Chiudi">✕</button></div>
@@ -195,7 +232,7 @@
     <div class="asAt" hidden></div>
     <form class="asF"><button type="button" class="asB" data-a="att" title="Allega foto o video da far analizzare" aria-label="Allega foto o video">${CLIP}</button><input type="file" accept="image/*,video/*" multiple hidden><button type="button" class="asB" data-a="mic" title="Messaggio vocale" aria-label="Messaggio vocale">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
     <div class="asV" hidden><div class="stt"></div><img class="big" alt="" title="Tocca per interrompere e parlare"><p class="lv"></p><div class="r"><button type="button" data-a="vmin" title="Continua ad ascoltarti mentre usi l'app">Riduci</button><button type="button" data-a="vend">Chiudi la chat vocale</button></div><small class="vh"></small></div>
-    <div class="asS" hidden></div>`;
+    <div class="asS" hidden></div><div class="asHi" hidden></div>`;
   document.body.appendChild(pn);
   const M = pn.querySelector('.asM'), TA = pn.querySelector('textarea');
   let scope = null, scopeHead = null; // parte della schermata su cui il coach ha toccato l'icona
@@ -210,14 +247,15 @@
   function closePanel() { open = false; pn.classList.remove('on'); paintFab(); }
   const scopeLabel = () => { if (!scope || !scope.isConnected) return ''; const h = scopeHead && scopeHead.isConnected ? scopeHead : scope.querySelector('summary,h2,h1,b'); return (h ? h.innerText : scope.innerText).replace(/\s+/g, ' ').trim().slice(0, 70); };
   function sectionName() { const v = document.querySelector('.view.on'); const k = v ? v.id.slice(2) : ''; const d = topDialog(); const h = d && d.querySelector('h2,h3,b'); return (SECT[k] || k || 'App') + (d && h ? ' › ' + h.innerText.replace(/\s+/g, ' ').trim().slice(0, 50) : ''); }
-  function paintHead() { const w = who(); pn.querySelector('.av').src = w.img; pn.querySelector('.asH b').textContent = w.nome; const t = task(); pn.querySelector('.asH small').textContent = t && t.busy ? 'Sta lavorando…' : 'Vede: ' + sectionName(); pn.querySelector('.asV .big').src = w.img; }
+  function paintHead() { const w = who(); pn.querySelector('.av').src = w.img; pn.querySelector('.asH b').textContent = w.nome; const t = task(); pn.querySelector('.asH small').textContent = (t && tName(t) ? 'Chat su ' + tName(t) + ' · ' : '') + (t && t.busy ? 'Sta lavorando…' : 'Vede: ' + sectionName()); pn.querySelector('.asV .big').src = w.img; }
   function paintTabs() {
-    pn.querySelector('.asT').innerHTML = T.map(t => `<button type="button" data-t="${t.id}" class="${t.id === cur ? 'on' : ''}${t.busy ? ' busy' : ''}${t.unread ? ' new' : ''}" title="${esc(t.title)}">${esc(t.title)}</button>`).join('') + '<button type="button" data-a="new" title="Nuovo compito in parallelo">+ Nuovo</button>';
+    const rec = T.filter(t => t.msgs.length || t.id === cur || t.busy).sort((a, b) => (b.up || b.at) - (a.up || a.at)); const sh = rec.slice(0, 5); const c0 = task(); if (c0 && !sh.includes(c0)) sh.push(c0);
+    pn.querySelector('.asT').innerHTML = '<button type="button" data-a="new" title="Nuova chat (le altre restano salvate in ☰)">+ Nuova chat</button>' + sh.map(t => `<button type="button" data-t="${t.id}" class="${t.id === cur ? 'on' : ''}${t.busy ? ' busy' : ''}${t.unread ? ' new' : ''}" title="${esc((tName(t) ? tName(t) + ' · ' : '') + t.title)}">${tName(t) ? '👤 ' : ''}${esc(t.title)}</button>`).join('') + (T.filter(t => t.msgs.length).length > sh.length ? `<button type="button" data-a="hist">Tutte (${T.filter(t => t.msgs.length).length})</button>` : '');
   }
   function paintCtx() { const c = pn.querySelector('.asCtx'), l = scopeLabel(); c.hidden = !l; c.querySelector('span').textContent = l ? 'Su: ' + l : ''; }
   function paintMsgs() {
     const t = task(); if (!t) return;
-    M.innerHTML = t.msgs.length ? '' : `<div class="asMs a">Ciao, sono ${esc(who().nome)}. Vedo quello che hai sullo schermo: chiedimi qualcosa o dimmi cosa cambiare (anche a voce). Le modifiche le applico solo dopo la tua conferma. Puoi aprire altri compiti con "+ Nuovo" e chiudere il pannello: continuo a lavorare.</div>`;
+    M.innerHTML = t.msgs.length ? '' : `<div class="asMs a">Ciao, sono ${esc(who().nome)}. Vedo quello che hai sullo schermo: chiedimi qualcosa o dimmi cosa cambiare (anche a voce). ${AUTO() ? 'Dammi un compito e lo porto a termine da solo.' : 'Le modifiche le applico solo dopo la tua conferma.'} Con \"+ Nuova chat\" ne apri un'altra in qualsiasi momento: tutte restano salvate in ☰, divise per cliente. Puoi chiudere il pannello: continuo a lavorare.</div>`;
     t.msgs.forEach((m, i) => M.appendChild(msgEl(t, m, i)));
     if (t.busy) { const d = document.createElement('div'); d.className = 'asMs s'; d.textContent = t.step || 'Sto guardando la schermata…'; M.appendChild(d); }
     M.scrollTop = M.scrollHeight;
@@ -229,6 +267,51 @@
     if (m.r === 'a') { const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); /* AX r43: sempre presente (speak usa voce nativa o sintesi); secondo tocco ferma la lettura */ b.onclick = () => { if (b.dataset.on) { hush(); b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); return; } b.dataset.on = '1'; b.textContent = '⏹ Ferma la lettura'; b.setAttribute('aria-label', 'Ferma la lettura'); speak(m.x, () => { b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); }); }; d.appendChild(b); }
     return d;
   }
+  /* ---------------- tutte le chat, divise per cliente ---------------- */
+  const HI = pn.querySelector('.asHi'); let hiCid = null, hiQ = '';
+  function hideHist() { HI.hidden = true; }
+  async function hist(cid, name) {
+    hiCid = cid || null; HI.hidden = false; if (!C.cl) { try { await clients(); } catch (e) {} }
+    HI.innerHTML = `<div class="hh"><b>${hiCid ? 'Chat su ' + esc(clientName(hiCid) || name || 'cliente') : 'Tutte le chat'}</b>${hiCid ? '<button type="button" class="asB" data-h="all" title="Tutte le chat" aria-label="Tutte le chat">☰</button>' : ''}<button type="button" class="asB" data-h="x" title="Chiudi" aria-label="Chiudi">✕</button></div>
+      <input type="search" placeholder="Cerca nelle chat" value="${esc(hiQ)}"><div class="hl"></div>`;
+    const inp = HI.querySelector('input'); inp.oninput = () => { hiQ = inp.value; paintHist(); };
+    paintHist();
+  }
+  function paintHist() {
+    const L = HI.querySelector('.hl'); if (!L) return; const q = hiQ.trim().toLowerCase();
+    const ch = T.filter(t => t.msgs.length && (!hiCid || t.cid === hiCid) && (!q || (t.title + ' ' + tName(t) + ' ' + t.msgs.map(m => m.x || '').join(' ')).toLowerCase().includes(q))).sort((a, b) => (b.up || b.at) - (a.up || a.at));
+    const G = new Map(); ch.forEach(t => { const k = t.cid || ''; if (!G.has(k)) G.set(k, []); G.get(k).push(t); });
+    if (hiCid && !G.has(hiCid)) G.set(hiCid, []);
+    const keys = [...G.keys()].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0) || ((G.get(b)[0] || {}).up || 0) - ((G.get(a)[0] || {}).up || 0));
+    const dt = ms => { const d = new Date(ms); return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); };
+    L.innerHTML = (keys.length ? keys.map(k => `<h4><span>${k ? '👤 ' + esc(clientName(k) || (G.get(k)[0] || {}).cname || 'Cliente') : 'Senza cliente'} · ${G.get(k).length}</span>${k ? `<button type="button" data-hn="${esc(k)}">+ Nuova chat</button>` : ''}</h4>` + G.get(k).map(t => `<button type="button" class="it${t.id === cur ? ' on' : ''}" data-ho="${t.id}"><b>${esc(t.title)}</b><small>${dt(t.up || t.at)} · ${t.msgs.filter(m => m.r === 'u').length} richieste${t.busy ? ' · sta lavorando' : ''}</small></button>`).join('')).join('') : '<p class="note" style="margin:14px 0">Nessuna chat ancora.</p>')
+      + (DBX === false ? '<p class="note" style="margin:14px 0 0;font-size:12px">Le chat sono salvate su questo dispositivo. Per ritrovarle su tutti i dispositivi serve l\'aggiornamento del database (file assist-chat.sql).</p>' : '');
+  }
+  HI.addEventListener('click', e => {
+    const o = e.target.closest('[data-ho]'), n = e.target.closest('[data-hn]'), h = e.target.closest('[data-h]');
+    if (o) { cur = o.dataset.ho; hideHist(); paintAll(); return; }
+    if (n) { newTask(n.dataset.hn, clientName(n.dataset.hn)); hideHist(); paintAll(); TA.focus(); return; }
+    if (h && h.dataset.h === 'x') hideHist();
+    if (h && h.dataset.h === 'all') hist(null);
+  });
+  // dalla scheda del cliente: le sue chat (o una nuova se non ce ne sono)
+  async function openClient(cid, name) {
+    if (!isPro()) return; openPanel(null);
+    if (!C.cl) { try { await clients(); } catch (e) {} }
+    if (T.some(t => t.cid === cid && t.msgs.length)) hist(cid, name); else { const t0 = task(); if (t0 && !t0.msgs.length && !t0.busy) { t0.cid = cid; t0.cname = name || ''; } else newTask(cid, name); paintAll(); }
+  }
+  // pulsante nella scheda cliente (Clienti › cliente): accanto a Chat, Piano alimentare…
+  function clientBtn() {
+    if (!isPro()) return; const row = document.querySelector('#caCl .caA'); if (!row || row.querySelector('[data-asc]')) return;
+    const cb = row.querySelector('[data-a^="chat:"]'); const cid = cb && cb.dataset.a.slice(5); if (!cid) return;
+    const nm = ((document.querySelector('#caCl .caH h1') || {}).innerText || '').trim();
+    const n = T.filter(t => t.cid === cid && t.msgs.length).length;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.asc = cid; b.textContent = 'Chat con ' + who().nome + (n ? ' (' + n + ')' : '');
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); openClient(cid, nm); };
+    row.insertBefore(b, cb.nextSibling);
+  }
+  let cbT = 0; new MutationObserver(() => { clearTimeout(cbT); cbT = setTimeout(clientBtn, 200); }).observe(document.body, { childList: true, subtree: true });
+
   function paintAll() { if (!open) return; const t = task(); if (t && t.unread) { t.unread = false; } paintHead(); paintTabs(); paintCtx(); paintMsgs(); paintFab(); }
 
   pn.addEventListener('click', e => {
@@ -236,7 +319,8 @@
     if (tb) { cur = tb.dataset.t; paintAll(); return; }
     if (!a) return; const k = a.dataset.a;
     if (k === 'close') closePanel();
-    if (k === 'new') { newTask(); scope = null; paintAll(); TA.focus(); }
+    if (k === 'new') { const t0 = task(); if (!(t0 && !t0.msgs.length && !t0.busy)) newTask(); scope = null; hideHist(); paintAll(); TA.focus(); }
+    if (k === 'hist') { hist(null); }
     if (k === 'noctx') { scope = null; paintCtx(); }
     if (k === 'mic') voiceMsg(a);
     if (k === 'att') FI.click();
@@ -324,7 +408,8 @@
     const { sb, me } = dc(); const CL = await clients(); const keyOf = id => 'c' + CL.findIndex(c => c.id === id);
     // Davide 13/12: il coach usa l'AI sui suoi clienti sempre, anche senza il consenso AI del cliente (l'elenco CL sono solo clienti suoi, pro_id = lui).
     // Niente più pseudonimi "Cliente N": con due persone omonime (es. il coach e il suo account cliente) i nomi finti confondevano l'AI.
-    const pc = pickClient(CL, snap); const okPc = !!pc;
+    const pc = pickClient(CL, snap) || (t.cid ? CL.find(c => c.id === t.cid) : null); const okPc = !!pc;
+    if (pc && !pc.self && !t.cid) { t.cid = pc.id; t.cname = pc.name; }
     const map = [];
     const pairs = []; map.forEach(([c, a]) => { pairs.push([c.name, a]); const f = c.name.split(/\s+/)[0]; if (f.length >= 4 && CL.filter(x => x.name.split(/\s+/)[0] === f).length === 1) pairs.push([f, a]); });
     pairs.sort((a, b) => b[0].length - a[0].length);
@@ -375,7 +460,7 @@
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
     } catch (e) { if (e.name === 'AbortError') throw new Error('ci sta mettendo troppo: riprova'); throw e; } finally { clearTimeout(wd); }
   }
-  function push(t, m) { t.msgs.push(m); save(); if (t.id === cur && open) paintMsgs(); }
+  function push(t, m) { t.msgs.push(m); t.up = Date.now(); save(); if (t.id === cur && open) paintMsgs(); }
   function setBusy(t, n, step) { t.busy = n; t.step = step || ''; paintFab(); if (open) { paintTabs(); paintHead(); if (t.id === cur) paintMsgs(); } }
   /* ---------------- allegati: foto e video da far analizzare ---------------- */
   // Foto: JPEG al massimo 1280 px. Video: 6 fotogrammi chiave (9 se dura più di 20 s) in un'unica griglia con il secondo scritto sopra.
@@ -448,7 +533,7 @@
     if (!booted) boot();
     let t = task(); if (!t) t = newTask();
     if (t.busy) { t = newTask(); toast('Il compito precedente è ancora in corso: apro un nuovo compito'); }
-    if (t.title === 'Nuovo compito') t.title = text.replace(/\s+/g, ' ').slice(0, 34);
+    if (t.title === 'Nuova chat' || t.title === 'Nuovo compito') t.title = text.replace(/\s+/g, ' ').slice(0, 34);
     const at = (opts.attach || []).filter(a => a && a.data);
     const um = { r: 'u', x: text, ...(at.length ? { att: at.map(a => ({ k: a.kind, th: a.th })) } : {}) };
     push(t, um); if (open) paintTabs();
@@ -467,13 +552,14 @@
       if (um && Array.isArray(j.seen) && j.seen.length) { um.vis = j.seen.map((x, i) => `${i + 1}) ${x.kind === 'video' ? 'video' : 'foto'}: ${x.text}`).join(' | ').slice(0, 3000); save(); }
       const reply = t.unps(j.reply || '');
       const acts = (j.actions || []).map(a => t.unpsd(a));
+      if (!t.cid) { const a0 = acts.find(a => a.client && t.keys && t.keys.get(a.client)); const id0 = a0 && t.keys.get(a0.client); const c0 = id0 && (C.cl || []).find(c => c.id === id0); if (c0 && !c0.self) { t.cid = c0.id; t.cname = c0.name; } }
       setBusy(t, 0);
       if (reply) push(t, { r: 'a', x: reply });
       let spoken = reply;
       if (acts.length) {
         const need = acts.some(a => needsOk(t, a));
         if (need) { const c = { card: true, acts, more: j.more, step, voice, st: 'wait' }; c.desc = acts.map(a => describe(t, a)); t.msgs.push(c); save(); if (t.id === cur && open) paintMsgs(); notify(t, reply || 'Ho preparato delle modifiche da confermare'); if (V.on && t.id === cur) V.pending = c; }
-        else { const res = await execAll(t, acts); t.doneAll = (step ? (t.doneAll || '') + ' · ' : '') + (res.txt || ''); if (j.more && step < MAXSTEP && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (AUTO() && res.ok && /aggiornat|aggiunt|archiviat|inviato|riscritto| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
+        else { const res = await execAll(t, acts); t.doneAll = (step ? (t.doneAll || '') + ' · ' : '') + (res.txt || ''); if (j.more && step < MAXSTEP && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (AUTO() && res.ok && /aggiornat|aggiunt|archiviat|inviato|riscritto|creato per| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
           // conferma vocale di dove siamo arrivati, verificata sulla schermata vera dopo le azioni
           if (voice && res.ok && acts.some(a => ['go', 'open_client', 'cal_go', 'cal_new', 'scroll'].includes(a.t) || (a.t === 'ui' && a.do === 'click'))) { const here = sectionName(); const head = here.split('›')[0].trim().toLowerCase(); if (here && !reply.toLowerCase().includes(head)) spoken = (reply ? reply + ' ' : '') + 'Ora sei in ' + here + '.'; } }
       } else notify(t, reply || '');
@@ -506,6 +592,7 @@
       return `${L || 'Modifico ' + esc(a.key)}${ops.slice(0, 8).map(o => { const old = R ? getPath(R.view, String(o.path || '')) : undefined; const nm = R && R.view && /^\/items\/\d+/.test(o.path || '') ? (getPath(R.view, String(o.path).split('/').slice(0, 3).join('/')) || {}).name : ''; return `<span class="d">${esc(nm ? nm + ' · ' : '')}${esc(String(o.path || '').replace(/^\//, ''))}: ${o.op === 'remove' ? `<del>${esc(show(old))}</del> tolto` : o.op === 'add' ? `<ins>+ ${esc(show(o.value && o.value.name ? o.value.name : o.value))}</ins>` : `<del>${esc(show(old))}</del> → <ins>${esc(show(o.value))}</ins>`}</span>`; }).join('')}${ops.length > 8 ? `<span class="d">e altre ${ops.length - 8} modifiche</span>` : ''}`; }
     if (a.t === 'new_workout') return `${L || 'Nuovo allenamento'} <span class="d"><ins>+ ${esc(a.name || 'Allenamento')}</ins>${a.copy_of ? ' (copia di ' + esc(((t.recs.get(a.copy_of) || {}).view || {}).name || a.copy_of) + ')' : ''}</span>`;
     if (a.t === 'archive_workout') return `${L || 'Tolgo un allenamento'} <span class="d"><del>${esc(((t.recs.get(a.key) || {}).view || {}).name || a.key)}</del> (resta nello storico)</span>`;
+    if (a.t === 'generate') return `${L || 'Creo ' + ({ meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }[a.kind] || 'il piano')} <span class="d">per ${esc(nameOfKey(t, a.client))}: «${esc(String(a.request || '').slice(0, 160))}»</span>`;
     if (a.t === 'msg') return `${L || 'Messaggio in chat'} <span class="d">a ${esc(nameOfKey(t, a.client))}: «${esc(String(a.text || '').slice(0, 160))}»</span>`;
     if (a.t === 'flow') return `${L || 'Riscrivo il flusso aperto'} <span class="d">${(a.steps || []).length} passi: poi premi Salva nell'editor</span>`;
     if (a.t === 'go') return `${L || 'Apro'} <span class="d">${esc(SECT[a.section] || a.section)}</span>`;
@@ -581,6 +668,11 @@
   }
   async function execAll(t, acts) {
     const { sb, me } = dc(); const done = []; let db = false;
+    // piani da generare: partono tutti insieme (piano alimentare, allenamento e integrazione in parallelo), poi si raccolgono in ordine
+    const KN0 = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' };
+    const gens = acts.filter(a => a.t === 'generate' && t.keys && t.keys.get(a.client) && window.COACHGEN && COACHGEN.make);
+    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000)); a.__p.catch(() => {}); });
+    if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in parallelo…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
       for (const a of acts) {
         if (a.t === 'go') { const k = String(a.section || '').replace(/^#/, ''); if (k) { location.hash = k; await sleep(700);
@@ -633,13 +725,18 @@
           const r = await sb.from('workouts').insert(row).select('id').single(); if (r.error) throw new Error(r.error.message); db = true; done.push('aggiunto l\'allenamento «' + row.name + '»'); continue;
         }
         if (a.t === 'archive_workout') { const R = t.recs.get(a.key); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
+        if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');
+          const KN = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }; const kk = KN[a.kind] ? a.kind : 'meal';
+          try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000))); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); }
+          catch (x) { done.push(KN[kk] + ' NON creato (' + String(x.message || x).slice(0, 140) + ')'); } // un piano che non riesce non ferma gli altri
+          finally { if (!acts.some(b => b.t === 'generate' && b.__p && !b.__done && b !== a)) setBusy(t, 0); a.__done = 1; } continue; }
         if (a.t === 'msg') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato'); const body = String(a.text || '').trim().slice(0, 4000); if (!body) throw new Error('messaggio vuoto'); const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }); if (r.error) throw new Error(r.error.message); done.push('messaggio inviato a ' + nameOfKey(t, a.client)); continue; }
         if (a.t === 'flow') { const fe = window.FLOWS && FLOWS.editor && FLOWS.editor(); if (!fe) throw new Error('l\'editor automazioni non è aperto'); fe.set({ name: a.name, trigger: a.trigger, steps: a.steps }); done.push('flusso riscritto nell\'editor: controlla e premi Salva'); continue; }
         done.push('azione sconosciuta ' + a.t);
       }
       if (db) refresh(t);
       return { ok: true, txt: done.join('; ') || 'nessuna modifica' };
-    } catch (e) { if (db) refresh(t); return { ok: false, txt: (done.length ? 'Fatto: ' + done.join('; ') + '. ' : '') + 'Fermato: ' + (e.message || e) }; }
+    } catch (e) { if (gens.length) setBusy(t, 0); if (db) refresh(t); return { ok: false, txt: (done.length ? 'Fatto: ' + done.join('; ') + '. ' : '') + 'Fermato: ' + (e.message || e) }; }
   }
   function refresh(t) {
     const cid = t && t.pc;
@@ -896,10 +993,10 @@
   }
 
   /* ---------------- avvio ---------------- */
-  function boot() { if (booted) return; booted = true; load(); if (T.length) cur = T[T.length - 1].id; }
+  function boot() { if (booted) return; booted = true; load(); if (T.length) cur = T.slice().sort((a, b) => (a.up || a.at) - (b.up || b.at))[T.length - 1].id; syncDown().catch(() => {}); clients().catch(() => {}); }
   addEventListener('dc-auth', () => { booted = false; T = []; cur = null; if (isPro()) { boot(); spots(); } else { document.querySelectorAll('.asI').forEach(b => b.remove()); closePanel(); } paintFab(); });
   if (window.DC && isPro()) { boot(); spots(); }
   paintFab();
 
-  window.ASSIST = { open: openPanel, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _tasks: () => T };
+  window.ASSIST = { open: openPanel, openClient, hist, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _tasks: () => T };
 })();
