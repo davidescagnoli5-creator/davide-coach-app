@@ -103,7 +103,7 @@
     const n = window.NB ? NB.total() : unread;
     document.querySelectorAll('[data-push]').forEach(b => {
       let bd = b.querySelector('.pshBd');
-      if (n > 0) { if (!bd) { bd = document.createElement('span'); bd.className = 'pshBd'; b.appendChild(bd); } bd.textContent = n > 99 ? '99+' : n; }
+      if (n > 0) { if (!bd) { bd = document.createElement('span'); bd.className = 'pshBd'; b.appendChild(bd); } const t = n > 99 ? '99+' : String(n); if (bd.textContent !== t) bd.textContent = t; }
       else if (bd) bd.remove();
     });
   }

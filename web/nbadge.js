@@ -54,7 +54,7 @@
     set(k, n) {
       document.querySelectorAll(`[data-k="${k}"]`).forEach(a => {
         let b = a.querySelector('.nb-x'); if (!n) { b && b.remove(); return; }
-        if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); } b.textContent = n;
+        if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); } if (b.textContent !== String(n)) b.textContent = n; // riscrivere lo stesso numero fa scattare l'osservatore della barra
       });
     },
     // sezioni che il coach ha tolto dal numero rosso (Notifiche > Numero rosso); di base contano tutte
@@ -114,14 +114,18 @@
   addEventListener('hashchange', () => { const k = location.hash.slice(1); setTimeout(() => { if (location.hash === '#' + k && !document.hidden) NB.readSection(k); }, 900); });
 
   /* ---------- numero sull'icona dell'app ---------- */
-  let last = -1, tT = null;
-  NB.resync = () => { last = -1; tick(); };
+  let last = -1, lastSig = '', tT = null;
+  NB.resync = () => { last = -1; lastSig = ''; tick(); };
   function tick() { clearTimeout(tT); tT = setTimeout(sync, 400); }
   function sync() {
     document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
     const n = NB.total();
     NB.set('notifiche', n);
-    dispatchEvent(new CustomEvent('dc-nb', { detail: { total: n } }));
+    // avvisa le altre parti (pagina Notifiche, campanella, gruppi) solo se un numero è cambiato davvero:
+    // prima partiva a ogni giro e la pagina Notifiche si ridisegnava ogni 400 ms (la casella Cerca spariva e ricompariva, la pagina saliva e scendeva)
+    const side = document.getElementById('side');
+    const sig = n + '|' + (side ? [...side.querySelectorAll('a[data-k]')].map(a => a.dataset.k + ':' + NB.count(a.dataset.k, true) + (a.hidden ? 'h' : '') + (a.classList.contains('nbOff') ? 'o' : '')).join(',') + '|' + side.childElementCount + ':' + side.querySelectorAll('.n,.ch-badge,.pshBd').length : ''); // anche la struttura: se la barra si ridisegna, i numeri dei gruppi vanno rimessi
+    if (sig !== lastSig) { lastSig = sig; dispatchEvent(new CustomEvent('dc-nb', { detail: { total: n } })); }
     if (n === last) return; last = n;
     try { if (navigator.setAppBadge) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
     try { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n })); } catch (e) {}
