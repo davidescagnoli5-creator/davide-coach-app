@@ -17,12 +17,12 @@ export function clonePrompt(view, outfit, an) {
   const o = String(outfit || '').trim().slice(0, 300);
   return [
     view === 'front'
-      ? 'Full-body photorealistic studio photo of the same person as in image 0: identical face, hairstyle, skin tone, glasses and body build.'
-      : 'Full-body photorealistic studio photo of the same person as in image 0 and image 1, seen exactly from behind (back view, back of the head and back of the body facing the camera), same hairstyle, same outfit, same body build as image 1.',
+      ? 'Full-body photorealistic studio photo of the same person as in image 0: identical face, hairstyle, skin tone and body build. Add no glasses, jewelry or accessories that are not clearly visible in image 0.'
+      : 'The same person as in image 0, wearing exactly the same clothes, shoes and colors as in image 0, photographed from directly behind: back view, back of the head and back of the body facing the camera, face not visible. Same hairstyle, same body build, same studio.',
     view === 'front' ? 'Standing upright facing the camera, relaxed neutral expression, arms relaxed slightly away from the body, feet slightly apart.' : 'Standing upright, arms relaxed slightly away from the body, feet slightly apart.',
     'The entire body from the top of the head to the shoes is visible and centered with empty space above the head and below the feet; never crop the head, hands or feet. Camera at chest height, straight on.',
     m.length ? `Realistic body proportions: ${m.join(', ')}.` : 'Keep the body proportions of the reference photo.',
-    o ? `Clothing: ${o}.` : 'Clothing: fitted plain athletic t-shirt, athletic shorts and sneakers.',
+    view === 'back' ? 'Clothing identical to image 0.' : o ? `Clothing: ${o}.` : 'Clothing: fitted plain athletic t-shirt, athletic shorts and sneakers.',
     'Plain seamless uniform light grey studio background, soft even light, no shadow on the floor, no props, no text, sharp focus, natural skin texture.',
   ].join(' ');
 }
@@ -54,8 +54,9 @@ export async function cloneImage(req, res) {
   const W = Math.min(1024, Math.max(256, Math.round(+b.width || 1024))), H = Math.min(1792, Math.max(256, Math.round(+b.height || 1792)));
   const fd = new FormData();
   fd.append('prompt', clonePrompt(view, b.outfit, b.anthro));
-  fd.append('input_image_0', new Blob([Buffer.from(img, 'base64')], { type: 'image/jpeg' }), 'foto.jpg');
-  if (view === 'back' && ref) fd.append('input_image_1', new Blob([Buffer.from(ref, 'base64')], { type: 'image/jpeg' }), 'davanti.jpg');
+  // Di spalle: si parte solo dal clone davanti già generato, così vestiti e corpo restano identici.
+  const src = view === 'back' && ref ? ref : img;
+  fd.append('input_image_0', new Blob([Buffer.from(src, 'base64')], { type: 'image/jpeg' }), 'foto.jpg');
   fd.append('width', String(W)); fd.append('height', String(H));
   if (b.seed != null && isFinite(+b.seed)) fd.append('seed', String(Math.floor(+b.seed)));
   const t0 = Date.now();
