@@ -48,6 +48,7 @@ async function appComplete({ system, messages, json = false, maxTokens = 1200 })
 // messages: [{role:'user'|'assistant', content}] (ultimo = richiesta corrente)
 export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200 }) {
   let byokError = '';
+  const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
   try {
     const j = await edge(token, { action: 'complete', system, messages, json, maxTokens });
     if (j.route === 'byok' && j.text) return { text: j.text, model: 'byok/' + j.provider + '/' + j.model, source: 'byok' };
@@ -57,7 +58,7 @@ export async function aiComplete(token, { system = '', messages, json = false, m
     if (e.code === 'BYOK_BLOCKED') throw e;
     // Edge BYOK non raggiungibile/non ancora attiva: si prosegue con l'AI dell'app come prima
   }
-  if (await planOk(token)) return appComplete({ system, messages, json, maxTokens });
+  if (await plan) return appComplete({ system, messages, json, maxTokens });
   throw blocked(byokError || NO_AI_ACCESS);
 }
 
