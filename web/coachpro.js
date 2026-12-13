@@ -990,7 +990,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     nav: groupNav, dash, clientTab, tabs: PTABS, load: how => how === 'cache' ? prime(null, () => {}, false).then(() => D) : load(true),
     meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok),
-    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, navModes: () => ({ list: MODES, cur: mode }), nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
+    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, groupsNow: () => groups(), navModes: () => ({ list: MODES, cur: mode }), nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });
   addEventListener('hashchange', () => { if (location.hash === '#progressi') clientProgress(); });
