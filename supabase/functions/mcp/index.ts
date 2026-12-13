@@ -95,7 +95,18 @@ async function connFromToken(tok: string) {
 // ---------- tabelle ----------
 const DENY = /^(_bak_|mcp_)|^(push_cfg|push_subs|push_log|push_state|gcal_links|gcal_calendars|showcase_gtok|wearable_tokens|wearable_oauth_states|wearable_connections|ai_oauth_states|user_ai_connections|first_access_tokens|client_invites|client_placeholders|exlib_admin|ac_attempts|privacy_log|notify_state|notify_sent|cal_feeds|ai_source_connections)$/;
 const SECRET_COL = /(token|secret|ciphertext|password|p256dh|^auth$|endpoint)/i;
-const strip = (v: any): any => Array.isArray(v) ? v.map(strip) : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).filter(([k]) => !SECRET_COL.test(k)).map(([k, x]) => [k, strip(x)])) : v;
+const strip = (v: any): any => Array.isArray(v) ? v.map(strip) : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).filter(([k]) => !SECRET_COL.test(k)).map(([k, x]) => [k, strip(x)])) : (typeof v === 'string' && v.startsWith('data:') && v.length > 200) ? '[immagine incorporata]' : v;
+// riassunti per la scheda cliente: i piani completi possono superare 100 kB, si leggono a parte con meridian_query
+const size = (v: unknown) => { try { return JSON.stringify(v).length; } catch { return 0; } };
+const cap = (v: any, n: number, how: string) => (v && !v.errore && size(v) > n) ? { riassunto: true, dimensione_caratteri: size(v), chiavi: Array.isArray(v) ? v.length + ' elementi' : Object.keys(v), leggi_completo: how } : v;
+function mealSummary(rows: any) {
+  if (!Array.isArray(rows) || !rows[0]) return rows;
+  const p = rows[0].plan || {};
+  return { aggiornato: rows[0].updated_at, kcal: p.kcal, p: p.p, c: p.c, f: p.f, note: p.note,
+    pasti: (p.meals || []).map((m: any) => ({ n: m.n, t: m.t, kcal: m.kcal, p: m.p, c: m.c, f: m.f, alimenti: Array.isArray(m.foods) ? m.foods.length : undefined, note: typeof m.note === 'string' ? m.note.slice(0, 400) : undefined })),
+    altre_chiavi: Object.keys(p).filter(k => !['kcal', 'p', 'c', 'f', 'meals', 'note'].includes(k)),
+    leggi_completo: 'meridian_query table=meal_plans filters=[{col:client_id,op:eq,val:<id>}] (oppure select=plan->meals)' };
+}
 let SCHEMA: Record<string, string[]> | null = null;
 async function schema() {
   if (SCHEMA) return SCHEMA;
@@ -141,7 +152,7 @@ const WR = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 const TOOLS = [
   { name: 'meridian_whoami', title: 'Chi sono', description: 'Profilo del professionista collegato (nome, ruolo, numero di clienti). Chiamalo per primo.', inputSchema: { type: 'object', properties: {} }, annotations: RO },
   { name: 'meridian_list_clients', title: 'Elenco clienti', description: 'Elenco dei clienti del professionista con id (UUID), nome, stato, percorso, scadenza e prossima call. Usa search per filtrare per nome.', inputSchema: { type: 'object', properties: { search: { type: 'string', description: 'Parte del nome' }, include_inactive: { type: 'boolean', description: 'Includi ex clienti (default false)' } } }, annotations: RO },
-  { name: 'meridian_client_overview', title: 'Scheda cliente completa', description: 'Tutti i dati principali di un cliente: profilo, scheda CRM, piano alimentare, integrazione, allenamenti attivi, mappa strategica, pesate, check-in/questionari recenti, progressi, dati wearable, obiettivi, task, appuntamenti e ultimi messaggi.', inputSchema: { type: 'object', properties: { client_id: { type: 'string' }, messages: { type: 'integer', description: 'Quanti messaggi recenti (default 20)' } }, required: ['client_id'] }, annotations: RO },
+  { name: 'meridian_client_overview', title: 'Scheda cliente completa', description: 'Tutti i dati principali di un cliente: profilo, scheda CRM, piano alimentare, integrazione, allenamenti attivi, mappa strategica, pesate, check-in/questionari recenti, progressi, dati wearable, obiettivi, task, appuntamenti e ultimi messaggi.', inputSchema: { type: 'object', properties: { client_id: { type: 'string' }, messages: { type: 'integer', description: 'Quanti messaggi recenti (default 20)' }, full: { type: 'boolean', description: 'true = piani, schede e mappa completi (può essere molto lungo); default riassunti' } }, required: ['client_id'] }, annotations: RO },
   { name: 'meridian_list_tables', title: 'Tabelle disponibili', description: 'Elenco delle tabelle di Meridian leggibili con le loro colonne, per usare meridian_query e meridian_write.', inputSchema: { type: 'object', properties: { filter: { type: 'string', description: 'Parte del nome tabella' } } }, annotations: RO },
   { name: 'meridian_query', title: 'Leggi una tabella', description: 'Lettura libera di una tabella (solo righe che il professionista può vedere nell\'app). filters: lista di {col, op, val}; op tra eq, neq, gt, gte, lt, lte, like, ilike, in, is, cs, ov. col accetta anche percorsi JSON (data->>campo).', inputSchema: { type: 'object', properties: { table: { type: 'string' }, select: { type: 'string', description: 'Colonne, default *' }, filters: { type: 'array', items: { type: 'object', properties: { col: { type: 'string' }, op: { type: 'string' }, val: {} }, required: ['col'] } }, order: { type: 'string', description: 'es. created_at.desc' }, limit: { type: 'integer', description: 'default 50, massimo 500' } }, required: ['table'] }, annotations: RO },
   { name: 'meridian_get_messages', title: 'Messaggi con un cliente', description: 'Conversazione con un cliente, dal più recente.', inputSchema: { type: 'object', properties: { client_id: { type: 'string' }, limit: { type: 'integer', description: 'default 50' }, before: { type: 'string', description: 'Solo messaggi prima di questa data ISO' } }, required: ['client_id'] }, annotations: RO },
@@ -202,8 +213,12 @@ async function callTool(name: string, a: any, tok: string, uid: string) {
         q(`adapt_cfg?client_id=eq.${cid}&select=*`),
         q(`macro_checks?client_id=eq.${cid}&select=week,kcal,p,c,f,status&order=week.desc&limit=6`),
       ]);
+      const full = a.full === true;
+      const H = (t: string) => `meridian_query table=${t} filters=[{col:client_id,op:eq,val:${cid}}]`;
+      const wk = Array.isArray(allenamenti) && !full ? allenamenti.map((w: any) => ({ id: w.id, name: w.name, note: w.note, weeks: w.weeks, start_date: w.start_date, esercizi: Array.isArray(w.items) ? w.items.length : 0, aggiornato: w.updated_at })) : allenamenti;
+      const out: any = { piano: full ? piano : mealSummary(piano), integ: full ? integrazione : cap(integrazione, 12000, H('supp_plans')), wk, mappa: full ? mappa : cap(mappa, 15000, H('maps')), checkin: full ? checkin : cap(checkin, 15000, H('form_assign')) };
       if (Array.isArray(messaggi)) messaggi.forEach((m: any) => { m.da = m.sender === cid ? 'cliente' : (m.sender_type === 'ai' ? 'coach (AI)' : 'coach'); delete m.sender; });
-      return { client_id: cid, pro_id: L.pro_id, attivo: L.active !== false, profilo, crm, piano_alimentare: piano, integrazione, allenamenti, mappa_strategica: mappa, pesate, checkin_questionari: checkin, progressi, wearable, obiettivi, task, appuntamenti, eventi, macro_adattivi: { config: cal_cfg, controlli: macro }, messaggi_recenti: messaggi };
+      return { client_id: cid, pro_id: L.pro_id, attivo: L.active !== false, profilo, crm, piano_alimentare: out.piano, integrazione: out.integ, allenamenti: out.wk, allenamenti_dettaglio: full ? undefined : 'esercizi completi: meridian_query table=workouts filters=[{col:id,op:eq,val:<id>}]', mappa_strategica: out.mappa, pesate, checkin_questionari: out.checkin, progressi, wearable, obiettivi, task, appuntamenti, eventi, macro_adattivi: { config: cal_cfg, controlli: macro }, messaggi_recenti: messaggi };
     }
     case 'meridian_list_tables': {
       const s = await schema(); const f = String(a.filter || '').toLowerCase();
@@ -298,7 +313,7 @@ async function rpc(msg: any, conn: any, state: { tok?: string }) {
   const err = (code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
   if (m === 'initialize') {
     const pv = msg.params && msg.params.protocolVersion;
-    return ok({ protocolVersion: VERSIONS.includes(pv) ? pv : VERSIONS[1], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'meridian', title: 'Meridian', version: '1.0.0' }, instructions: INSTRUCTIONS });
+    return ok({ protocolVersion: VERSIONS.includes(pv) ? pv : VERSIONS[1], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'meridian', title: 'Meridian', version: '1.0.1' }, instructions: INSTRUCTIONS });
   }
   if (m === 'ping') return ok({});
   if (m === 'tools/list') return ok({ tools: TOOLS });
@@ -312,7 +327,7 @@ async function rpc(msg: any, conn: any, state: { tok?: string }) {
       const allowed = await rest(state.tok, 'rpc/mcp_allowed', { method: 'POST', body: '{}' });
       if (allowed !== true) return ok({ content: [{ type: 'text', text: 'Il connettore Meridian non è attivo per questo account (serve il piano con AI).' }], isError: true });
       const res = await callTool(nm, msg.params.arguments, state.tok, conn.user_id);
-      let text = JSON.stringify(res, null, 1); if (text.length > 150000) text = text.slice(0, 150000) + '\n…[troncato: usa filtri o limit più piccoli]';
+      let text = JSON.stringify(res); if (text.length > 120000) text = text.slice(0, 120000) + ' …[TRONCATO a 120000 caratteri: usa select con meno colonne, filtri o limit più piccoli]';
       return ok({ content: [{ type: 'text', text }] });
     } catch (e) {
       return ok({ content: [{ type: 'text', text: 'Errore: ' + String((e as Error).message || e) }], isError: true });
