@@ -99,15 +99,69 @@
     return h;
   }
 
+  /* Scontorno nel browser (nessun servizio esterno, funziona anche col video caricato da Gemini):
+     lo sfondo da studio è grigio chiaro e poco saturo. Si riempie a macchia d'olio dai bordi del fotogramma
+     ridotto tutto ciò che è grigio e simile al vicino; quello che resta è la persona. Puro e testato. */
+  function keyMask(px, w, h, opt) {
+    opt = opt || {};
+    var satMax = opt.satMax || 26, lumMin = opt.lumMin || 70, step = opt.step || 26;
+    var n = w * h, bg = new Uint8Array(n), q = new Int32Array(n), qh = 0, qt = 0;
+    var cand = function (i) { var o = i * 4, r = px[o], g = px[o + 1], b = px[o + 2]; var mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b); return (mx - mn) <= satMax && (r + g + b) / 3 >= lumMin; };
+    var near = function (a, c) { var o = a * 4, p = c * 4; return Math.abs(px[o] - px[p]) + Math.abs(px[o + 1] - px[p + 1]) + Math.abs(px[o + 2] - px[p + 2]) <= step; };
+    var seed = function (i) { if (!bg[i] && cand(i)) { bg[i] = 1; q[qt++] = i; } };
+    for (var x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (var y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+    while (qh < qt) {
+      var i = q[qh++], ix = i % w;
+      var nb = [ix > 0 ? i - 1 : -1, ix < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < n - w ? i + w : -1];
+      for (var k = 0; k < 4; k++) { var j = nb[k]; if (j >= 0 && !bg[j] && cand(j) && near(i, j)) { bg[j] = 1; q[qt++] = j; } }
+    }
+    /* riquadro della persona: righe/colonne con abbastanza pixel non di sfondo (ignora il rumore) */
+    var minRun = Math.max(2, Math.round(w * 0.01));
+    var boxOf = function () {
+      var x0 = w, x1 = -1, y0 = h, y1 = -1;
+      for (var yy = 0; yy < h; yy++) { var c = 0; for (var xx = 0; xx < w; xx++) if (!bg[yy * w + xx]) c++; if (c >= minRun) { if (yy < y0) y0 = yy; y1 = yy; } }
+      for (var xx2 = 0; xx2 < w; xx2++) { var c2 = 0; for (var yy2 = 0; yy2 < h; yy2++) if (!bg[yy2 * w + xx2]) c2++; if (c2 >= minRun) { if (xx2 < x0) x0 = xx2; x1 = xx2; } }
+      return x1 >= x0 && y1 >= y0 ? { x0: x0, y0: y0, x1: x1, y1: y1 } : null;
+    };
+    var box = boxOf(); if (!box) return { bg: bg, box: null };
+    /* ombra a terra: nella fascia più bassa i pixel grigi sono pavimento, non piedi */
+    var fy = box.y1 - Math.max(2, Math.round((box.y1 - box.y0) * 0.06));
+    for (var sy = fy; sy <= box.y1; sy++) for (var sx = box.x0; sx <= box.x1; sx++) { var si = sy * w + sx; if (!bg[si] && cand(si)) bg[si] = 1; }
+    /* buchi chiusi (tra gambe e braccia): zone grigie con lo stesso colore dello sfondo vicino */
+    var sr = 0, sgc = 0, sb = 0, sn = 0;
+    for (var ry = box.y0; ry <= box.y1; ry++) for (var rx = Math.max(0, box.x0 - 3); rx <= Math.min(w - 1, box.x1 + 3); rx++) { var ri = ry * w + rx; if (bg[ri]) { sr += px[ri * 4]; sgc += px[ri * 4 + 1]; sb += px[ri * 4 + 2]; sn++; } }
+    if (sn) {
+      sr /= sn; sgc /= sn; sb /= sn;
+      var seen = new Uint8Array(n), maxA = (box.x1 - box.x0 + 1) * (box.y1 - box.y0 + 1) * 0.2;
+      for (var hy = box.y0; hy <= box.y1; hy++) for (var hx = box.x0; hx <= box.x1; hx++) {
+        var hi = hy * w + hx; if (bg[hi] || seen[hi] || !cand(hi)) continue;
+        var comp = [hi], cr = 0, cg = 0, cb = 0; seen[hi] = 1;
+        for (var ci = 0; ci < comp.length; ci++) {
+          var e = comp[ci], ex = e % w; cr += px[e * 4]; cg += px[e * 4 + 1]; cb += px[e * 4 + 2];
+          var nb2 = [ex > 0 ? e - 1 : -1, ex < w - 1 ? e + 1 : -1, e >= w ? e - w : -1, e < n - w ? e + w : -1];
+          for (var k2 = 0; k2 < 4; k2++) { var f2 = nb2[k2]; if (f2 >= 0 && !bg[f2] && !seen[f2] && cand(f2) && near(e, f2)) { seen[f2] = 1; comp.push(f2); } }
+        }
+        var L = comp.length;
+        if (L <= maxA && Math.abs(cr / L - sr) + Math.abs(cg / L - sgc) + Math.abs(cb / L - sb) <= 36) for (var z = 0; z < L; z++) bg[comp[z]] = 1;
+      }
+    }
+    return { bg: bg, box: boxOf() };
+  }
+
   function viewerHtml() {
     if (!S.videoUrl) return '';
-    return '<div id="c3view" style="max-width:340px;margin:10px auto">' +
-      '<video id="c3vid" src="' + esc(S.videoUrl) + '" loop muted playsinline preload="auto" style="width:100%;border-radius:14px;background:#111;touch-action:none;cursor:grab"></video>' +
+    return '<div id="c3view" style="max-width:380px;margin:10px auto">' +
+      '<div id="c3stage" style="position:relative;border-radius:18px;overflow:hidden;touch-action:none;cursor:grab;background:radial-gradient(ellipse 70% 60% at 50% 38%,#1d4f9a 0%,#0c1a33 55%,#05080f 100%)">' +
+      '<canvas id="c3cv" style="display:block;width:100%;aspect-ratio:3/4"></canvas>' +
+      '<video id="c3vid" crossorigin="anonymous" src="' + esc(S.videoUrl) + '" loop muted playsinline preload="auto" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none"></video>' +
+      '</div>' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:8px">' +
       '<button type="button" class="chip" id="c3play">⏸ Pausa</button>' +
       '<input type="range" id="c3seek" min="0" max="1000" value="0" style="flex:1" aria-label="Ruota il clone">' +
       '<span class="note" id="c3ang">0°</span></div>' +
-      '<p class="note" style="margin:6px 0">Trascina sul video (o usa il cursore) per ruotare il clone a 360°.</p></div>';
+      '<label class="note" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="c3orig"> Mostra lo sfondo originale del video</label>' +
+      '<p class="note" style="margin:6px 0">Trascina sul clone (o usa il cursore) per ruotarlo a 360° sul piedistallo.</p></div>';
   }
 
   function draw() {
@@ -152,19 +206,67 @@
     wireViewer();
   }
 
+  /* Piedistallo circolare luminoso (blu cristallo) disegnato sotto i piedi del clone. */
+  function drawPedestal(g, cx, top, rx) {
+    var ry = rx * 0.22, hgt = rx * 0.32;
+    var glow = g.createRadialGradient(cx, top, rx * 0.2, cx, top, rx * 1.9);
+    glow.addColorStop(0, 'rgba(95,180,255,.35)'); glow.addColorStop(1, 'rgba(95,180,255,0)');
+    g.fillStyle = glow; g.beginPath(); g.ellipse(cx, top + hgt * 0.5, rx * 1.9, ry * 3, 0, 0, Math.PI * 2); g.fill();
+    var side = g.createLinearGradient(cx - rx, 0, cx + rx, 0);
+    side.addColorStop(0, '#0b1626'); side.addColorStop(0.5, '#27466e'); side.addColorStop(1, '#0b1626');
+    g.fillStyle = side; g.beginPath(); g.ellipse(cx, top + hgt, rx, ry, 0, 0, Math.PI); g.lineTo(cx - rx, top); g.ellipse(cx, top, rx, ry, 0, Math.PI, 0, true); g.closePath(); g.fill();
+    var face = g.createRadialGradient(cx, top - ry * 0.3, rx * 0.1, cx, top, rx);
+    face.addColorStop(0, '#e7f1fd'); face.addColorStop(0.7, '#9cc6f5'); face.addColorStop(1, '#5fb4ff');
+    g.fillStyle = face; g.beginPath(); g.ellipse(cx, top, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = Math.max(1.5, rx * 0.02); g.beginPath(); g.ellipse(cx, top, rx * 0.98, ry * 0.98, 0, 0, Math.PI * 2); g.stroke();
+  }
+
   function wireViewer() {
     var v = document.getElementById('c3vid'); if (!v) return;
+    var cv = document.getElementById('c3cv'), stage = document.getElementById('c3stage'), orig = document.getElementById('c3orig');
     var play = document.getElementById('c3play'), seek = document.getElementById('c3seek'), ang = document.getElementById('c3ang');
     var setAng = function () { if (ang && v.duration) ang.textContent = Math.round(v.currentTime / v.duration * 360) + '°'; };
+    var g = cv.getContext('2d'), full = document.createElement('canvas'), fg = full.getContext('2d'), sm = document.createElement('canvas'), sg = sm.getContext('2d', { willReadFrequently: true }), mk = document.createElement('canvas'), mg = mk.getContext('2d');
+    var lock = null, tainted = false, raf = 0;
+    var render = function () {
+      raf = 0;
+      var W = cv.clientWidth || 340, H = Math.round(W * 4 / 3), dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      var CW = cv.width, CH = cv.height; g.clearRect(0, 0, CW, CH);
+      var vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return;
+      var cx = CW / 2, top = CH * 0.86, rx = CW * 0.3;
+      if (orig && orig.checked || tainted) { var s0 = Math.min(CW / vw, CH / vh); g.drawImage(v, (CW - vw * s0) / 2, (CH - vh * s0) / 2, vw * s0, vh * s0); return; }
+      full.width = vw; full.height = vh; fg.globalCompositeOperation = 'source-over'; fg.drawImage(v, 0, 0);
+      var sw = 320, sh = Math.max(1, Math.round(vh * sw / vw)); sm.width = sw; sm.height = sh; sg.drawImage(v, 0, 0, sw, sh);
+      var id; try { id = sg.getImageData(0, 0, sw, sh); } catch (e) { tainted = true; render(); return; }
+      var km = keyMask(id.data, sw, sh);
+      if (!km.box) { var s1 = Math.min(CW / vw, CH / vh); g.drawImage(v, (CW - vw * s1) / 2, (CH - vh * s1) / 2, vw * s1, vh * s1); return; }
+      var md = mg.createImageData(sw, sh); for (var i = 0; i < sw * sh; i++) md.data[i * 4 + 3] = km.bg[i] ? 0 : 255;
+      mk.width = sw; mk.height = sh; mg.putImageData(md, 0, 0);
+      fg.globalCompositeOperation = 'destination-in'; fg.imageSmoothingEnabled = true; fg.filter = 'blur(' + Math.max(0.6, vw / sw * 0.5).toFixed(1) + 'px)'; fg.drawImage(mk, 0, 0, vw, vh); fg.filter = 'none'; fg.globalCompositeOperation = 'source-over';
+      var b = km.box, f = vw / sw, bx0 = b.x0 * f, by0 = b.y0 * f, bw = (b.x1 - b.x0 + 1) * f, bh = (b.y1 - b.y0 + 1) * f;
+      /* scala bloccata sull'altezza massima vista: il clone non "respira" mentre ruota */
+      if (!lock || bh > lock.h) lock = { h: bh };
+      var sc = (CH * 0.74) / lock.h, dw = bw * sc, dh = bh * sc;
+      drawPedestal(g, cx, top, rx);
+      var sh0 = g.createRadialGradient(cx, top, 2, cx, top, rx * 0.55); sh0.addColorStop(0, 'rgba(0,0,0,.35)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(cx, top, rx * 0.55, rx * 0.12, 0, 0, Math.PI * 2); g.fill();
+      g.drawImage(full, bx0, by0, bw, bh, cx - dw / 2, top - dh + rx * 0.04, dw, dh);
+    };
+    var req = function () { if (!raf) raf = requestAnimationFrame(render); };
+    var loop = function () { req(); if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else v.addEventListener('timeupdate', req);
+    ['loadeddata', 'seeked', 'play', 'pause'].forEach(function (ev) { v.addEventListener(ev, req); });
+    if (orig) orig.onchange = req;
+    addEventListener('resize', req);
     v.addEventListener('timeupdate', function () { if (seek && v.duration && document.activeElement !== seek) seek.value = Math.round(v.currentTime / v.duration * 1000); setAng(); });
     v.play().catch(function () {});
     if (play) play.onclick = function () { if (v.paused) { v.play(); play.textContent = '⏸ Pausa'; } else { v.pause(); play.textContent = '▶ Ruota'; } };
-    if (seek) seek.oninput = function () { if (v.duration) { v.currentTime = seek.value / 1000 * v.duration; setAng(); } };
-    var drag = null;
-    v.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, t: v.currentTime, was: !v.paused }; v.pause(); v.setPointerCapture(e.pointerId); });
-    v.addEventListener('pointermove', function (e) { if (!drag || !v.duration) return; v.currentTime = scrubTime(drag.t, e.clientX - drag.x, v.clientWidth || 300, v.duration); setAng(); if (seek) seek.value = Math.round(v.currentTime / v.duration * 1000); });
-    v.addEventListener('pointerup', function () { if (drag && drag.was) v.play(); drag = null; });
-    v.addEventListener('pointercancel', function () { drag = null; });
+    if (seek) seek.oninput = function () { if (v.duration) { v.currentTime = seek.value / 1000 * v.duration; setAng(); req(); } };
+    var drag = null, tgt = stage || v;
+    tgt.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, t: v.currentTime, was: !v.paused }; v.pause(); try { tgt.setPointerCapture(e.pointerId); } catch (_) {} });
+    tgt.addEventListener('pointermove', function (e) { if (!drag || !v.duration) return; v.currentTime = scrubTime(drag.t, e.clientX - drag.x, tgt.clientWidth || 300, v.duration); setAng(); if (seek) seek.value = Math.round(v.currentTime / v.duration * 1000); });
+    tgt.addEventListener('pointerup', function () { if (drag && drag.was) v.play(); drag = null; });
+    tgt.addEventListener('pointercancel', function () { drag = null; });
   }
 
   function pickPhoto(f) {
@@ -295,5 +397,5 @@
   addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === '') setTimeout(init, 200); });
   document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); });
 
-  window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg, geminiPrompt: geminiPrompt } };
+  window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg, geminiPrompt: geminiPrompt, keyMask: keyMask } };
 })();

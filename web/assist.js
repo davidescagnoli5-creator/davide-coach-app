@@ -21,8 +21,9 @@
   /* ---------------- stile ---------------- */
   const st = document.createElement('style');
   st.textContent = `
-#asFab{position:fixed;right:16px;bottom:calc(var(--sab,0px) + 96px);width:58px;height:58px;border-radius:50%;border:3px solid #fff;padding:0;background:var(--blu,#1572e8);box-shadow:0 8px 24px rgba(11,79,176,.35),0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:2147480000;overflow:visible}
-#asFab img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+#asFab{position:fixed;right:16px;bottom:calc(var(--sab,0px) + 96px);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;width:58px;height:58px;border-radius:50%;border:3px solid #fff;padding:0;background:var(--blu,#1572e8);box-shadow:0 8px 24px rgba(11,79,176,.35),0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:2147480000;overflow:visible}
+#asFab.drag{cursor:grabbing;transform:scale(1.08);box-shadow:0 14px 34px rgba(11,79,176,.45),0 4px 10px rgba(0,0,0,.2);transition:none}
+#asFab img{pointer-events:none;-webkit-user-drag:none;width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 #asFab.busy::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:3px solid transparent;border-top-color:var(--cry,#5fb4ff);border-right-color:var(--blu,#1572e8);animation:asSp 1s linear infinite}
 #asFab .n{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#d93025;color:var(--tx-onacc,#fff);font:700 11px/20px system-ui;text-align:center;padding:0 5px;border:2px solid #fff}
 #asFab[hidden],.asOff #asFab{display:none}
@@ -74,31 +75,84 @@
 .asS .pv{display:flex;gap:14px;align-items:center}.asS .pv img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--blu,#1572e8)}
 .asS .r{display:flex;gap:8px;margin-top:auto}.asS .r button{flex:1;min-height:46px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--blu,#1572e8);background:var(--bg,#fff);color:var(--blu,#1572e8)}.asS .r .ok{background:var(--blu,#1572e8);color:var(--tx-onacc,#fff)}
 .asS .note{color:var(--mut,#566173);font-size:13px;font-weight:400;margin:0}
+.asAt{display:flex;gap:8px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.asAt[hidden]{display:none}
+.asAt .it{position:relative;flex:none;width:64px;height:64px;border-radius:12px;overflow:hidden;border:1.5px solid var(--line,#d6e3f5);background:var(--ice,#e7f1fd)}
+.asAt .it img{width:100%;height:100%;object-fit:cover;display:block}.asAt .it .k{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;border-radius:6px;font:700 10px/16px system-ui;padding:0 5px}
+.asAt .it button{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:22px;padding:0;cursor:pointer}
+.asAt .it.ld{display:grid;place-items:center;font-size:11px;color:var(--mut,#566173);text-align:center;padding:4px}
+.asMs .ath{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.asMs .ath span{position:relative;display:block}.asMs .ath img{width:72px;height:72px;object-fit:cover;border-radius:10px;display:block;border:1px solid rgba(255,255,255,.5)}
+.asMs .ath i{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;border-radius:6px;font:700 10px/16px system-ui;font-style:normal;padding:0 5px}
+#asPn.drop::after{content:"Rilascia qui foto o video";position:absolute;inset:10px;border:3px dashed var(--blu,#1572e8);border-radius:18px;background:rgba(231,241,253,.92);display:grid;place-items:center;font-weight:800;color:var(--blu,#1572e8);z-index:5;pointer-events:none}
 @media (max-width:600px){#asPn{width:100vw}}
 @media print{#asFab,#asPn,.asI{display:none!important}}`;
   document.head.appendChild(st);
 
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>';
   const WAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>';
+  const CLIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg>';
   const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
 
   /* ---------------- compiti (più insieme, salvati sul dispositivo) ---------------- */
   let T = [], cur = null, open = false, booted = false;
   const KEY = () => 'asT:' + ((dc().me || {}).id || 'x');
-  const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(T.slice(-10).map(t => ({ id: t.id, title: t.title, msgs: t.msgs.slice(-40).map(m => m.card ? { r: 's', x: (m.st === 'ok' ? 'Applicato: ' : m.st === 'no' ? 'Annullato: ' : 'Proposta non confermata: ') + (m.desc || []).map(h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join('; ').slice(0, 400) } : { r: m.r, x: m.x }), at: t.at })))); } catch (e) {} };
+  const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(T.slice(-10).map(t => ({ id: t.id, title: t.title, msgs: t.msgs.slice(-40).map(m => m.card ? { r: 's', x: (m.st === 'ok' ? 'Applicato: ' : m.st === 'no' ? 'Annullato: ' : 'Proposta non confermata: ') + (m.desc || []).map(h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join('; ').slice(0, 400) } : { r: m.r, x: m.x, ...(m.att ? { att: m.att } : {}), ...(m.vis ? { vis: m.vis } : {}) }), at: t.at })))); } catch (e) {} };
   const load = () => { try { T = (JSON.parse(localStorage.getItem(KEY()) || '[]') || []).map(t => ({ ...t, busy: 0, unread: false })); } catch (e) { T = []; } };
   const newTask = () => { const t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: 'Nuovo compito', msgs: [], at: Date.now(), busy: 0, unread: false }; T.push(t); if (T.length > 10) T.shift(); cur = t.id; save(); return t; };
   const task = id => T.find(t => t.id === (id || cur));
 
   /* ---------------- pulsante fisso e icone nelle sezioni ---------------- */
   const fab = document.createElement('button'); fab.id = 'asFab'; fab.type = 'button'; fab.hidden = true;
-  fab.onclick = () => openPanel(null);
   document.body.appendChild(fab);
+  /* Icona trascinabile (dito, mouse, penna): un tocco senza spostamento apre il pannello; trascinata resta dove la lasci,
+     anche dopo il riavvio (localStorage asFabPos, frazioni dello schermo), sempre dentro l'area sicura (--sab e intaglio in alto). */
+  const POS_K = 'asFabPos', DRAG_PX = 8, FM = 8;
+  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;visibility:hidden;pointer-events:none;height:var(--sab,0px);padding-top:env(safe-area-inset-top,0px);box-sizing:content-box';
+  document.body.appendChild(probe);
+  const insets = () => ({ b: probe.offsetHeight - (parseFloat(getComputedStyle(probe).paddingTop) || 0), t: parseFloat(getComputedStyle(probe).paddingTop) || 0 });
+  const fabBox = (x, y) => {
+    const w = fab.offsetWidth || 58, h = fab.offsetHeight || 58, vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight, i = insets();
+    return { x: Math.min(Math.max(x, FM), Math.max(FM, vw - w - FM)), y: Math.min(Math.max(y, i.t + FM), Math.max(i.t + FM, vh - i.b - h - FM)) };
+  };
+  const placeFab = (x, y) => { const p = fabBox(x, y); fab.style.left = p.x + 'px'; fab.style.top = p.y + 'px'; fab.style.right = 'auto'; fab.style.bottom = 'auto'; return p; };
+  const readPos = () => { try { const p = JSON.parse(localStorage.getItem(POS_K) || 'null'); return p && isFinite(p.fx) && isFinite(p.fy) ? p : null; } catch (e) { return null; } };
+  const restoreFab = () => { const p = readPos(); if (!p || fab.hidden) return; const w = fab.offsetWidth || 58, h = fab.offsetHeight || 58; placeFab(p.fx * ((document.documentElement.clientWidth || innerWidth) - w), p.fy * (innerHeight - h)); };
+  const D = { id: null, sx: 0, sy: 0, ox: 0, oy: 0, moved: false, eat: 0 };
+  fab.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    if (e.pointerType === 'mouse') e.preventDefault(); /* niente selezione/trascinamento nativo del browser, che annullerebbe il puntatore */
+    const r = fab.getBoundingClientRect();
+    D.id = e.pointerId; D.sx = e.clientX; D.sy = e.clientY; D.ox = r.left; D.oy = r.top; D.moved = false;
+    try { fab.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  fab.addEventListener('pointermove', e => {
+    if (D.id !== e.pointerId) return;
+    const dx = e.clientX - D.sx, dy = e.clientY - D.sy;
+    if (!D.moved && Math.hypot(dx, dy) < DRAG_PX) return;
+    if (!D.moved) { D.moved = true; fab.classList.add('drag'); }
+    e.preventDefault(); placeFab(D.ox + dx, D.oy + dy);
+  });
+  const endDrag = (e, cancel) => {
+    if (D.id !== e.pointerId) return;
+    D.id = null; fab.classList.remove('drag');
+    try { fab.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (!D.moved) return;
+    D.eat = Date.now();
+    const r = fab.getBoundingClientRect(), w = r.width || 58, h = r.height || 58;
+    const vw = (document.documentElement.clientWidth || innerWidth) - w, vh = innerHeight - h;
+    try { localStorage.setItem(POS_K, JSON.stringify({ fx: vw > 0 ? r.left / vw : 1, fy: vh > 0 ? r.top / vh : 1 })); } catch (_) {}
+  };
+  fab.addEventListener('pointerup', e => endDrag(e));
+  fab.addEventListener('pointercancel', e => endDrag(e, true));
+  fab.addEventListener('contextmenu', e => e.preventDefault());
+  fab.addEventListener('dragstart', e => e.preventDefault());
+  fab.addEventListener('click', e => { if (D.eat && Date.now() - D.eat < 400) { D.eat = 0; e.preventDefault(); e.stopPropagation(); return; } openPanel(null); });
+  addEventListener('resize', () => restoreFab());
+  addEventListener('orientationchange', () => setTimeout(restoreFab, 250));
   const paintFab = () => {
     const w = who(), busy = T.some(t => t.busy), un = T.filter(t => t.unread).length;
     fab.title = w.nome + ': chiedimi qualcosa su questa schermata'; fab.setAttribute('aria-label', fab.title);
     fab.innerHTML = `<img src="${esc(w.img)}" alt="">${un ? `<span class="n">${un}</span>` : ''}`;
-    fab.classList.toggle('busy', busy); fab.hidden = !isPro() || open;
+    fab.classList.toggle('busy', busy); { const was = fab.hidden; fab.hidden = !isPro() || open; if (was && !fab.hidden) restoreFab(); }
     document.querySelectorAll('.asI img').forEach(i => { if (i.getAttribute('src') !== w.img) i.src = w.img; });
     document.querySelectorAll('.asI').forEach(b => { b.title = 'Chiedi a ' + w.nome; b.setAttribute('aria-label', b.title); });
   };
@@ -134,7 +188,8 @@
     <button type="button" class="asB" data-a="close" title="Chiudi (continua a lavorare)" aria-label="Chiudi">✕</button></div>
     <div class="asT"></div><div class="asM" aria-live="polite"></div>
     <div class="asCtx" hidden><span></span><button type="button" data-a="noctx" title="Non usare questa parte" aria-label="Togli il riferimento">✕</button></div>
-    <form class="asF"><button type="button" class="asB" data-a="mic" title="Messaggio vocale" aria-label="Messaggio vocale">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
+    <div class="asAt" hidden></div>
+    <form class="asF"><button type="button" class="asB" data-a="att" title="Allega foto o video da far analizzare" aria-label="Allega foto o video">${CLIP}</button><input type="file" accept="image/*,video/*" multiple hidden><button type="button" class="asB" data-a="mic" title="Messaggio vocale" aria-label="Messaggio vocale">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
     <div class="asV" hidden><div class="stt"></div><img class="big" alt="" title="Tocca per interrompere e parlare"><p class="lv"></p><div class="r"><button type="button" data-a="vmin" title="Continua ad ascoltarti mentre usi l'app">Riduci</button><button type="button" data-a="vend">Chiudi la chat vocale</button></div><small class="vh"></small></div>
     <div class="asS" hidden></div>`;
   document.body.appendChild(pn);
@@ -166,6 +221,7 @@
   function msgEl(t, m, i) {
     if (m.card) return cardEl(t, m);
     const d = document.createElement('div'); d.className = 'asMs ' + (m.r === 'u' ? 'u' : m.r === 's' ? 's' : 'a'); d.textContent = m.x;
+    if (m.att && m.att.length) { const g = document.createElement('div'); g.className = 'ath'; g.innerHTML = m.att.map(a => `<span><img src="${esc(a.th)}" alt="${a.k === 'video' ? 'Video allegato' : 'Foto allegata'}">${a.k === 'video' ? '<i>video</i>' : ''}</span>`).join(''); d.prepend(g); }
     if (m.r === 'a') { const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); /* AX r43: sempre presente (speak usa voce nativa o sintesi); secondo tocco ferma la lettura */ b.onclick = () => { if (b.dataset.on) { hush(); b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); return; } b.dataset.on = '1'; b.textContent = '⏹ Ferma la lettura'; b.setAttribute('aria-label', 'Ferma la lettura'); speak(m.x, () => { b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); }); }; d.appendChild(b); }
     return d;
   }
@@ -179,13 +235,21 @@
     if (k === 'new') { newTask(); scope = null; paintAll(); TA.focus(); }
     if (k === 'noctx') { scope = null; paintCtx(); }
     if (k === 'mic') voiceMsg(a);
+    if (k === 'att') FI.click();
+    if (k === 'unatt') { PEND.splice(+a.dataset.i, 1); paintAtt(); }
     if (k === 'voice') voiceStart();
     if (k === 'vend') voiceStop();
     if (k === 'vmin') closePanel();
     if (k === 'set') settings();
   });
   pn.querySelector('.asV .big').onclick = () => { if (V.on && V.speaking) { hush(); bargeOff(); vState('l', 'Ti ascolto', ''); listen(); } };
-  pn.querySelector('form').onsubmit = e => { e.preventDefault(); const x = TA.value.trim(); if (!x) return; TA.value = ''; TA.style.height = ''; ask(x); };
+  pn.querySelector('form').onsubmit = e => {
+    e.preventDefault(); const x = TA.value.trim();
+    if (PEND.some(p => p.ld)) return toast('Aspetta: sto ancora preparando gli allegati');
+    const at = PEND.splice(0); if (!x && !at.length) return;
+    TA.value = ''; TA.style.height = ''; paintAtt();
+    ask(x || (at.length > 1 ? 'Analizza questi allegati' : at[0].kind === 'video' ? 'Analizza questo video' : 'Analizza questa foto'), { attach: at });
+  };
   TA.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); pn.querySelector('form').requestSubmit(); } });
   TA.addEventListener('input', () => { TA.style.height = 'auto'; TA.style.height = Math.min(140, TA.scrollHeight) + 'px'; });
   addEventListener('keydown', e => { if (e.key === 'Escape' && open && !pn.querySelector('.asS:not([hidden]),.asV:not([hidden])')) closePanel(); });
@@ -296,9 +360,9 @@
   }
 
   /* ---------------- richiesta all'AI (in parallelo, anche a pannello chiuso) ---------------- */
-  async function call(t, body) {
+  async function call(t, body, ms) {
     const { sb } = dc(); const { data } = await sb.auth.getSession();
-    const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), 45000); // mai bloccato in "Penso…"
+    const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), ms || 45000); // mai bloccato in "Penso…"
     try {
       const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, ...body }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
@@ -306,24 +370,94 @@
   }
   function push(t, m) { t.msgs.push(m); save(); if (t.id === cur && open) paintMsgs(); }
   function setBusy(t, n, step) { t.busy = n; t.step = step || ''; paintFab(); if (open) { paintTabs(); paintHead(); if (t.id === cur) paintMsgs(); } }
+  /* ---------------- allegati: foto e video da far analizzare ---------------- */
+  // Foto: JPEG al massimo 1280 px. Video: 6 fotogrammi chiave (9 se dura più di 20 s) in un'unica griglia con il secondo scritto sopra.
+  // Il video intero non lascia il dispositivo: al server arrivano solo le immagini, che il modello con visione descrive.
+  const PEND = [], MAXA = 4, FI = pn.querySelector('input[type=file]'), AT = pn.querySelector('.asAt');
+  const toJpeg = (cv, q) => cv.toDataURL('image/jpeg', q || 0.82);
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  function fit(w, h, max) { const k = Math.min(1, max / Math.max(w, h)); return [w * k, h * k]; }
+  function thumbOf(src, w, h) { const [tw, th] = fit(w, h, 160); const c = canvas(tw, th); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return toJpeg(c, 0.7); }
+  async function loadImg(file) {
+    try { const b = await createImageBitmap(file, { imageOrientation: 'from-image' }); return { src: b, w: b.width, h: b.height }; } catch (e) {}
+    const u = URL.createObjectURL(file);
+    try { const im = new Image(); im.src = u; await im.decode(); return { src: im, w: im.naturalWidth, h: im.naturalHeight }; }
+    catch (e) { throw new Error('questo formato di foto non si apre nel browser (prova JPG o PNG)'); } finally { setTimeout(() => URL.revokeObjectURL(u), 3000); }
+  }
+  async function photoAtt(file) {
+    const { src, w, h } = await loadImg(file); const [W, H] = fit(w, h, 1280); const c = canvas(W, H);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    return { kind: 'image', name: file.name || 'foto', mime: 'image/jpeg', data: toJpeg(c), th: thumbOf(src, w, h) };
+  }
+  function once(el, ev, ms) { return new Promise((ok, ko) => { const tm = setTimeout(() => { cl(); ko(new Error('tempo scaduto')); }, ms); const f = () => { cl(); ok(); }, er = () => { cl(); ko(new Error('errore')); }; const cl = () => { clearTimeout(tm); el.removeEventListener(ev, f); el.removeEventListener('error', er); }; el.addEventListener(ev, f); el.addEventListener('error', er); }); }
+  async function videoAtt(file) {
+    const u = URL.createObjectURL(file), v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.src = u;
+    try {
+      try { await once(v, 'loadeddata', 15000); } catch (e) { throw new Error('questo video non si legge nel browser (prova MP4)'); }
+      let d = v.duration;
+      if (!isFinite(d) || !d) { v.currentTime = 1e7; await once(v, 'seeked', 5000).catch(() => {}); d = isFinite(v.duration) ? v.duration : v.currentTime; }
+      const w = v.videoWidth, h = v.videoHeight; if (!w || !h) throw new Error('il video non ha immagini leggibili');
+      const n = d > 20 ? 9 : 6, cols = 3, rows = n / cols, [cw, ch] = fit(w, h, w >= h ? 440 : 400);
+      const c = canvas(cw * cols, ch * rows), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+      let th = '', got = 0; const fs = Math.max(14, Math.round(ch / 11));
+      for (let i = 0; i < n; i++) {
+        const tt = Math.min(Math.max(0, d * (i + 0.5) / n), Math.max(0, d - 0.05));
+        try { v.currentTime = tt; await once(v, 'seeked', 6000); } catch (e) { continue; }
+        const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+        g.drawImage(v, x, y, cw, ch); got++;
+        if (!th) th = thumbOf(v, w, h);
+        const lab = (tt < 10 ? tt.toFixed(1) : Math.round(tt)) + 's'; g.font = `700 ${fs}px system-ui,sans-serif`;
+        const tw = g.measureText(lab).width; g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(x + 4, y + 4, tw + 12, fs + 10); g.fillStyle = '#fff'; g.fillText(lab, x + 10, y + fs + 6);
+        g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
+      }
+      if (!got) throw new Error('non sono riuscito a estrarre i fotogrammi dal video');
+      return { kind: 'video', name: file.name || 'video', mime: 'image/jpeg', data: toJpeg(c, 0.8), th, frames: got, dur: Math.round(d * 10) / 10 };
+    } finally { v.removeAttribute('src'); try { v.load(); } catch (e) {} URL.revokeObjectURL(u); }
+  }
+  async function addFiles(files) {
+    for (const f of [...(files || [])]) {
+      const vid = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(f.name || ''), img = /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(f.name || '');
+      if (!vid && !img) { toast('Puoi allegare solo foto o video'); continue; }
+      if (PEND.length >= MAXA) { toast(`Al massimo ${MAXA} allegati per messaggio`); break; }
+      const slot = { ld: true, kind: vid ? 'video' : 'image', name: f.name }; PEND.push(slot); paintAtt();
+      try { Object.assign(slot, await (vid ? videoAtt(f) : photoAtt(f)), { ld: false }); }
+      catch (e) { PEND.splice(PEND.indexOf(slot), 1); toast('Allegato non aggiunto: ' + (e.message || e)); }
+      paintAtt();
+    }
+  }
+  function paintAtt() {
+    AT.hidden = !PEND.length;
+    AT.innerHTML = PEND.map((p, i) => p.ld ? `<div class="it ld">${p.kind === 'video' ? 'Preparo il video…' : 'Preparo la foto…'}</div>`
+      : `<div class="it"><img src="${esc(p.th)}" alt="${p.kind === 'video' ? 'Video' : 'Foto'} ${esc(p.name)}">${p.kind === 'video' ? `<span class="k">${p.frames} fot.</span>` : ''}<button type="button" data-a="unatt" data-i="${i}" aria-label="Togli allegato">✕</button></div>`).join('');
+  }
+  FI.onchange = () => { addFiles(FI.files); FI.value = ''; };
+  TA.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+  pn.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); pn.classList.add('drop'); } });
+  pn.addEventListener('dragleave', e => { if (!pn.contains(e.relatedTarget)) pn.classList.remove('drop'); });
+  pn.addEventListener('drop', e => { pn.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+
   async function ask(text, opts = {}) {
     if (!booted) boot();
     let t = task(); if (!t) t = newTask();
     if (t.busy) { t = newTask(); toast('Il compito precedente è ancora in corso: apro un nuovo compito'); }
     if (t.title === 'Nuovo compito') t.title = text.replace(/\s+/g, ' ').slice(0, 34);
-    push(t, { r: 'u', x: text }); if (open) paintTabs();
-    await run(t, { voice: !!opts.voice || V.on });
+    const at = (opts.attach || []).filter(a => a && a.data);
+    const um = { r: 'u', x: text, ...(at.length ? { att: at.map(a => ({ k: a.kind, th: a.th })) } : {}) };
+    push(t, um); if (open) paintTabs();
+    await run(t, { voice: !!opts.voice || V.on, attach: at.length ? at.map(({ kind, name, mime, data, frames, dur }) => ({ kind, name, mime, data, frames, dur })) : null, um });
   }
-  async function run(t, { voice, done, step = 0 }) {
+  async function run(t, { voice, done, step = 0, attach, um }) {
     setBusy(t, 1, step ? 'Continuo il compito…' : 'Sto guardando la schermata…');
     try {
       const snap = snapshot(); t.refs = snap.refs;
       const data = await gather(snap, t);
       const screen = t.psd(snap.screen);
-      const messages = t.msgs.filter(m => !m.card && m.r !== 's').slice(-16).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: t.ps(m.x) }));
-      setBusy(t, 1, 'Sto pensando…');
+      const messages = t.msgs.filter(m => !m.card && m.r !== 's').slice(-16).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: t.ps(m.x + (m.vis ? '\n[Allegati che avevo caricato, come li hai visti: ' + m.vis + ']' : '')) }));
+      setBusy(t, 1, attach ? (attach.length > 1 ? 'Guardo gli allegati…' : attach[0].kind === 'video' ? 'Guardo il video…' : 'Guardo la foto…') : 'Sto pensando…');
       const fillT = voice && V.on ? setTimeout(() => { if (t.busy && !V.speaking) { V.filler = true; V.speaking = true; V.spoken = 'Un attimo, sto guardando.'; const fid = ++V.sayId; vState('s', who().nome + ' parla', 'Un attimo, sto guardando…'); speak('Un attimo, sto guardando.', () => { if (fid === V.sayId) { V.speaking = false; bargeOff(); if (V.on && !t.busy) listen(); } }); bargeOn(); } }, 2600) : null;
-      let j; try { j = await call(t, { screen, data, messages, voice, done: done ? t.ps(done) : undefined }); } finally { clearTimeout(fillT); }
+      let j; try { j = await call(t, { screen, data, messages, voice, done: done ? t.ps(done) : undefined, ...(attach ? { attach } : {}) }, attach ? 100000 : 0); } finally { clearTimeout(fillT); }
+      if (um && Array.isArray(j.seen) && j.seen.length) { um.vis = j.seen.map((x, i) => `${i + 1}) ${x.kind === 'video' ? 'video' : 'foto'}: ${x.text}`).join(' | ').slice(0, 3000); save(); }
       const reply = t.unps(j.reply || '');
       const acts = (j.actions || []).map(a => t.unpsd(a));
       setBusy(t, 0);

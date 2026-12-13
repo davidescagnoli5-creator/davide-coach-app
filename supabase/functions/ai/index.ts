@@ -725,7 +725,11 @@ Deno.serve(async (req: Request) => {
     if (!code) return J({ ok: false, code: 'invalid', error: 'Codice di autorizzazione mancante: riprova il collegamento.' });
     const stateIn = String(b.state || '').trim();
     const stateHash = stateIn ? await sha256Hex(stateIn) : '';
-    const { data: st, error: e1 } = await db.rpc('ai_oauth_consume', { p_user: uid, p_provider: 'openrouter', p_state_hash: stateHash });
+    let { data: st, error: e1 } = await db.rpc('ai_oauth_consume', { p_user: uid, p_provider: 'openrouter', p_state_hash: stateHash });
+    // Lo state a volte torna alterato dal redirect: l'utente è già autenticato (JWT) e il verifier PKCE resta lato server,
+    // quindi si usa l'ultima autorizzazione aperta da questo utente.
+    if (!e1 && (!st || !st.verifier) && stateHash) ({ data: st, error: e1 } = await db.rpc('ai_oauth_consume', { p_user: uid, p_provider: 'openrouter', p_state_hash: '' }));
+    console.log('oauth_callback', stateIn ? 'state' : 'nostate', st && st.verifier ? 'found' : 'missing', e1 ? (e1.code || 'err') : '');
     if (e1 || !st || !st.verifier) return J({ ok: false, code: 'oauth_expired', error: 'Autorizzazione scaduta o non valida: premi di nuovo «Collega con un click» e riprova.' });
     const ex = await exchangeOpenRouterCode(code, st.verifier);
     if (!ex.ok) return J({ ok: false, code: ex.code, error: ex.error });

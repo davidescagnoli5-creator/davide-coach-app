@@ -55,16 +55,22 @@
   function revHtml(list, max = 5) {
     return (list || []).slice(0, max).map(r => `<div class="vaRev">${r.photo ? `<img src="${esc(r.photo)}" alt="" referrerpolicy="no-referrer">` : '<span class="av"></span>'}<div><b>${esc(r.author)}</b> <span class="vaSt">${stars(r.stars)}</span><br><small>${esc(r.when || fmtD(r.date))}</small><div>${esc((r.body || '').slice(0, 280))}${(r.body || '').length > 280 ? '…' : ''}</div></div></div>`).join('');
   }
+  const gQuery = () => { const t = document.querySelector('[data-d=title]'); return ((dc().prof || {}).name || '') || (t && t.value) || ''; };
+  let gAuto = false;
   async function gDraw() {
     const host = $('vtGoo'); if (!host) return;
     if (!G) { host.innerHTML = '<div class="vaBox"><p class="note">Carico il collegamento con Google…</p></div>'; try { await gLoad(); } catch (e) { host.innerHTML = `<div class="vaBox"><h3>Recensioni Google</h3><p class="note">Collegamento non disponibile (${esc(e.message)}).</p></div>`; return; } }
     const g = G.g; let h = '<div class="vaBox"><h3>Recensioni Google, collegate in automatico</h3>';
     if (!G.places && !g?.gbp_loc) {
-      h += G.admin ? `<p class="note">Per cercare le schede su Google serve la chiave API di Google Maps (Places API New). Creala nella <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">console Google Cloud</a> (attiva "Places API (New)" e la fatturazione, poi Credenziali → Crea chiave API) e incollala qui una volta: vale per tutti i professionisti e resta solo sul server.</p><div class="vtRow"><input id="vaKey" placeholder="AIza…" autocomplete="off"><button type="button" class="btn" data-g="key" style="flex:0 0 auto">Salva chiave</button></div>`
-        : '<p class="note">Il collegamento con Google si attiva a breve. Intanto puoi aggiungere le recensioni a mano qui sotto.</p>';
+      const P = 'gen-lang-client-0791782081';
+      h += G.admin ? `<p class="note">Un solo passaggio, una volta per tutti i professionisti: Google chiede una chiave Maps (Places API) intestata all'app. Poi ogni coach collega la sua scheda con un tocco e le recensioni compaiono da sole, nuove comprese.</p>
+        <ol class="note" style="margin:0;padding-left:20px;display:grid;gap:4px"><li><a href="https://console.cloud.google.com/apis/library/places.googleapis.com?project=${P}" target="_blank" rel="noopener">Apri Places API (New)</a> e premi <b>Attiva</b> (se chiede la fatturazione, scegli il tuo account di fatturazione: le prime 1.000 letture al mese di ogni tipo sono gratis).</li>
+        <li><a href="https://console.cloud.google.com/apis/credentials?project=${P}" target="_blank" rel="noopener">Apri Credenziali</a> → <b>Crea credenziali</b> → <b>Chiave API</b> → copia.</li><li>Incollala qui sotto e premi Salva: la provo subito con Google.</li></ol>
+        <div class="vtRow"><input id="vaKey" placeholder="AIza…" autocomplete="off"><button type="button" class="btn" data-g="key" style="flex:0 0 auto">Salva chiave</button></div>`
+        : '<p class="note">Le recensioni Google si attivano appena l\'amministratore dell\'app completa l\'attivazione con Google. Intanto puoi aggiungere le recensioni a mano qui sotto.</p>';
     } else if (!g?.place_id && !g?.gbp_loc) {
       h += `<p class="note">Cerca la tua attività come la trovi su Google Maps (nome e città). Media, numero di recensioni e le recensioni compaiono da sole nella vetrina.</p>
-        <div class="vtRow"><input id="vaQ" value="${esc((dc().prof || {}).name || '')}" placeholder="Es. Studio Rossi Personal Trainer Milano"><button type="button" class="btn" data-g="find" style="flex:0 0 auto">Cerca</button></div><div id="vaRes" class="vaList"></div>
+        <div class="vtRow"><input id="vaQ" value="${esc(gQuery())}" placeholder="Es. Studio Rossi Personal Trainer Milano"><button type="button" class="btn" data-g="find" style="flex:0 0 auto">Cerca</button></div><div id="vaRes" class="vaList"></div>
         <p class="note" style="margin:0">Oppure incolla il link della scheda su Google Maps o il suo Place ID:</p>
         <div class="vtRow"><input id="vaPid" placeholder="https://maps.app.goo.gl/… oppure ChIJ…"><button type="button" class="chip" data-g="setid" style="flex:0 0 auto">Collega</button></div>`;
     } else {
@@ -89,12 +95,14 @@
       else if (G.live?.error) h += `<p class="note">Google non ha risposto: ${esc(G.live.error)}</p>`;
     }
     host.innerHTML = h + '</div><p class="note" style="margin:4px 0 0">Recensioni aggiunte a mano (per esempio da WhatsApp o email):</p>';
+    // la ricerca parte da sola col nome del coach: basta toccare "È la mia attività"
+    const fb = host.querySelector('[data-g=find]'); if (fb && !gAuto && ($('vaQ').value || '').trim().length >= 3) { gAuto = true; gClick(fb); }
   }
   async function gClick(b) {
     if (gBusy) return; const k = b.dataset.g; const { sb, me } = dc();
     const run = async (body, msg) => { gBusy = true; b.disabled = true; try { const r = await fn(body); if (msg) toast(msg); return r; } catch (e) { toast(e.message); return null; } finally { gBusy = false; b.disabled = false; } };
     if (k === 'key') { const v = ($('vaKey').value || '').trim(); if (await run({ a: 'setup', key: v }, 'Chiave salvata: ricerca su Google attiva')) { G = null; gDraw(); } return; }
-    if (k === 'find') { const q = ($('vaQ').value || '').trim(); const r = await run({ a: 'find', q }); if (!r) return; $('vaRes').innerHTML = r.places.length ? r.places.map(p => `<div class="vaRow"><div class="vaH"><b>${esc(p.name)}</b>${p.rating ? `<span class="vaSt">${stars(p.rating)}</span><small>${num(p.rating)} · ${p.total}</small>` : '<small>nessuna recensione</small>'}<button type="button" class="chip" data-g="set" data-id="${esc(p.id)}" style="flex:0 0 auto">È questa</button></div><small class="note">${esc(p.addr)}</small></div>`).join('') : '<p class="note">Nessuna attività trovata: prova con nome e città come compaiono su Google Maps.</p>'; return; }
+    if (k === 'find') { const q = ($('vaQ').value || '').trim(); const r = await run({ a: 'find', q }); if (!r) return; $('vaRes').innerHTML = r.places.length ? r.places.map(p => `<div class="vaRow"><div class="vaH"><b>${esc(p.name)}</b>${p.rating ? `<span class="vaSt">${stars(p.rating)}</span><small>${num(p.rating)} · ${p.total}</small>` : '<small>nessuna recensione</small>'}<button type="button" class="chip" data-g="set" data-id="${esc(p.id)}" style="flex:0 0 auto">È la mia attività</button></div><small class="note">${esc(p.addr)}</small></div>`).join('') : '<p class="note">Nessuna attività trovata con questo nome: scrivi nome e città come compaiono su Google Maps e premi Cerca.</p>'; return; }
     if (k === 'set') { if (await run({ a: 'set', id: b.dataset.id }, 'Scheda Google collegata alla vetrina')) { G = null; gDraw(); } return; }
     if (k === 'refresh') { G = null; gDraw(); return; }
     if (k === 'setid') { const v = ($('vaPid').value || '').trim(); const m = v.match(/place_id[:=]([\w-]+)/) || v.match(/\b(ChI[\w-]{10,})\b/) || (/^[\w-]{10,300}$/.test(v) ? [null, v] : null);
