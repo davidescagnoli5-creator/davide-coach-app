@@ -16,8 +16,8 @@
       for (var i = 0; i < vals.length; i++) { var n = num(vals[i][0], lo, hi); if (n) { a[key] = n; used.push({ k: key, label: label, value: n, unit: unit, source: vals[i][1] }); return; } }
       missing.push({ k: key, label: label });
     };
-    pick('altezza', 'Altezza', 100, 250, 'cm', [[info.altezza, 'profilo'], [health.height, 'misure']]);
-    pick('peso', 'Peso', 30, 300, 'kg', [[health.weight, 'ultima misura'], [info.peso, 'profilo']]);
+    pick('altezza', 'Altezza', 100, 250, 'cm', [[info.altezza, 'profilo'], [health.height, 'misure'], [info.cp_altezza, 'scheda']]);
+    pick('peso', 'Peso', 30, 300, 'kg', [[health.weight, 'ultima misura'], [info.peso, 'profilo'], [info.cp_peso, 'scheda']]);
     pick('grasso', 'Massa grassa', 2, 70, '%', [[health.fatPct, 'ultima misura'], [info.grasso, 'profilo']]);
     pick('vita', 'Circonferenza vita', 40, 250, 'cm', [[info.vita, 'profilo']]);
     if (a.peso && a.grasso) { a.massa_magra = Math.round(a.peso * (1 - a.grasso / 100) * 10) / 10; used.push({ k: 'massa_magra', label: 'Massa magra', value: a.massa_magra, unit: 'kg', source: 'calcolata' }); }
@@ -58,34 +58,7 @@
   try { S.jobId = localStorage.getItem('clone3dJob') || ''; } catch (e) {}
 
   function isPro() { var d = dc(); return !!(d.prof && d.prof.role === 'pro'); }
-  var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.2" r="2.4" fill="currentColor"/><path d="M9 9.2h6l-.6 6.3h-1.6l-.3 3.5h-1l-.3-3.5H9.6z" fill="currentColor"/><ellipse cx="12" cy="20.3" rx="7" ry="1.9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  function section() {
-    var main = document.querySelector('main') || (document.querySelector('.view') || {}).parentNode;
-    if (!main) return null;
-    var v = document.getElementById('v-clone');
-    if (!v) { main.insertAdjacentHTML('beforeend', '<section class="view" id="v-clone"><div id="c3sec" class="c" style="max-width:640px;margin:0 auto"></div></section>'); v = document.getElementById('v-clone'); }
-    return document.getElementById('c3sec');
-  }
-  function addNav() {
-    [document.getElementById('side'), document.getElementById('tabs')].forEach(function (nav) {
-      if (!nav || nav.querySelector('a[data-k="clone"]')) return;
-      var a = document.createElement('a'); a.href = '#clone'; a.dataset.k = 'clone';
-      a.innerHTML = ICON + (nav.id === 'tabs' ? '<span class="tabL">Il mio clone</span>' : 'Il mio clone');
-      var ref = nav.querySelector('a[data-k="progressi"]') || nav.querySelector('a[data-k="agenda"]');
-      if (ref) ref.after(a); else { var acc = nav.querySelector('.acc'); if (acc) nav.insertBefore(a, acc); else nav.appendChild(a); }
-    });
-    document.querySelectorAll('a[data-k="clone"]').forEach(function (a) { a.hidden = !dc().me; });
-  }
-  /* Nella Dashboard (pro) o in Oggi (cliente) resta solo un richiamo alla sezione «Il mio clone». */
-  function teaser() {
-    var v = document.getElementById(isPro() ? 'v-dashboard' : 'v-oggi') || document.getElementById('v-oggi') || document.getElementById('v-dashboard');
-    if (!v) return;
-    var h = document.getElementById('clone3dHost');
-    if (!h) { h = document.createElement('div'); h.id = 'clone3dHost'; h.className = 'c'; h.style.cssText = 'margin:16px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap'; }
-    if (h.parentNode !== v) { var hero = v.querySelector('.hero'); if (hero && hero.parentNode === v) hero.after(h); else v.appendChild(h); }
-    h.innerHTML = '<div style="flex:1 1 200px"><h3 style="margin:0">🧍 Il mio clone</h3><p class="note" style="margin:4px 0 0">' + (S.model ? 'Il tuo clone è sul piedistallo: aprilo e giralo a 360°.' : 'Crea il tuo clone e guardalo girare sul piedistallo.') + '</p></div><a class="btn" href="#clone">Apri</a>';
-  }
-  function st(t, cls) { var x = document.getElementById('c3st'); if (x) { x.textContent = t; x.className = 'st ' + (cls || ''); } }
+  function st(t, cls) { var x = document.getElementById('c3st'); if (x) { x.textContent = t; x.className = 'c3st ' + (cls || ''); } }
 
   async function loadAnthro() {
     var d = dc(); var info = (d.prof && d.prof.info) || {}; var health = {};
@@ -165,79 +138,105 @@
     return { bg: bg, box: boxOf() };
   }
 
-  /* ---------- sezione «Il mio clone» ---------- */
+  /* ---------- riquadro del clone nel Profilo ---------- */
   var VIEWER = null;
   function proId() { var p = dc().prof || {}; return p.pro_id || p.coach_id || ''; }
-  function wantsCoach() { var p = dc().prof || {}; return !!(p.prefs && p.prefs.clone_coach); }
+  var CSS = '#c3prof{margin:6px 0 18px}' +
+    '.c3card{position:relative;display:grid;grid-template-columns:minmax(150px,44%) 1fr;gap:0;border-radius:22px;overflow:hidden;color:#eaf2ff;background:radial-gradient(120% 90% at 20% 30%,#1d4f9a 0%,#0c1a33 52%,#05080f 100%);box-shadow:0 18px 40px rgba(5,8,15,.35)}' +
+    '.c3card::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(1px 1px at 12% 18%,#fff9,transparent),radial-gradient(1px 1px at 82% 12%,#fff7,transparent),radial-gradient(1.2px 1.2px at 64% 78%,#fff6,transparent),radial-gradient(1px 1px at 30% 88%,#fff5,transparent)}' +
+    '.c3stage{position:relative;min-height:380px;height:100%}' +
+    '.c3stage .c3empty{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;padding:14px;font-size:13px;color:#cfe2fb}' +
+    '.c3seg{position:absolute;bottom:10px;left:10px;z-index:2;display:flex;background:rgba(5,8,15,.55);border:1px solid rgba(154,214,255,.35);border-radius:99px;padding:2px;backdrop-filter:blur(6px)}' +
+    '.c3seg button{border:0;background:none;color:#cfe2fb;font-size:12px;font-weight:700;padding:5px 11px;border-radius:99px;cursor:pointer}.c3seg button.on{background:#1572e8;color:#fff}' +
+    '.c3info{position:relative;z-index:1;padding:18px 18px 16px 6px;display:flex;flex-direction:column;gap:10px;min-width:0}' +
+    '.c3tag{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#9ad6ff;font-weight:700}' +
+    '.c3name{font-size:22px;font-weight:800;line-height:1.15;margin:0;color:#fff;overflow-wrap:anywhere}' +
+    '.c3grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+    '.c3m{border:1px solid rgba(154,214,255,.22);background:rgba(231,241,253,.06);border-radius:12px;padding:8px 10px;min-width:0}' +
+    '.c3m small{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#9fb9da}.c3m b{font-size:17px;color:#fff;font-variant-numeric:tabular-nums}.c3m i{font-style:normal;font-size:12px;color:#cfe2fb;margin-left:2px}' +
+    '.c3foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:auto}' +
+    '.c3btn{border:1px solid rgba(154,214,255,.45);background:rgba(21,114,232,.25);color:#fff;border-radius:99px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer}.c3btn:hover{background:rgba(21,114,232,.45)}' +
+    '.c3st{font-size:12.5px;color:#cfe2fb;min-height:0}.c3st.err{color:#ffb4b4}.c3st.ok{color:#a8f0c6}' +
+    '.c3panel{margin-top:10px;border:1px solid var(--line,#dfe6f0);border-radius:16px;padding:12px 14px;display:grid;gap:10px}' +
+    '.c3panel h4{margin:0;font-size:14px}.c3row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}' +
+    '@media(max-width:560px){.c3card{grid-template-columns:44% 1fr}.c3stage{min-height:330px}.c3info{padding:14px 12px 12px 0;gap:8px}.c3tag{font-size:9.5px;letter-spacing:.1em}.c3name{font-size:17px}.c3grid{grid-template-columns:1fr 1fr;gap:5px}.c3m{padding:5px 7px;border-radius:10px}.c3m small{font-size:8.5px;letter-spacing:.04em}.c3m b{font-size:14px}.c3m i{font-size:10px}.c3btn{padding:6px 11px;font-size:12px}.c3st{font-size:11.5px}}';
+  function host() {
+    var v = document.getElementById('v-profilo'); if (!v) return null;
+    if (!document.getElementById('c3css')) { var stl = document.createElement('style'); stl.id = 'c3css'; stl.textContent = CSS; document.head.appendChild(stl); }
+    var h = document.getElementById('c3prof');
+    if (!h) { h = document.createElement('div'); h.id = 'c3prof'; }
+    if (h.parentNode !== v) { var box = document.getElementById('pfBox'); if (box && box.parentNode === v) v.insertBefore(h, box); else v.appendChild(h); }
+    return h;
+  }
+  function age(info) {
+    if (info.nascita) { var t = new Date(info.nascita); if (isFinite(t)) return Math.floor((Date.now() - t) / (365.25 * 864e5)); }
+    var n = Number(info.cp_eta); return n > 5 && n < 110 ? Math.round(n) : null;
+  }
+  function metrics() {
+    var d = dc(), info = (d.prof && d.prof.info) || {}, a = (S.anthro && S.anthro.anthro) || {}, out = [];
+    var add = function (l, v, u) { if (v != null && v !== '' && isFinite(v)) out.push('<div class="c3m"><small>' + l + '</small><b>' + esc(String(v).replace('.', ',')) + '</b>' + (u ? '<i>' + u + '</i>' : '') + '</div>'); };
+    add('Altezza', a.altezza, 'cm'); add('Peso', a.peso, 'kg'); add('Massa grassa', a.grasso, '%'); add('Massa magra', a.massa_magra, 'kg');
+    add('BMI', a.bmi, ''); add('Età', age(info), 'anni');
+    var bmr = Number(info.cp_bmr), tdee = Number(info.cp_tdee);
+    if (bmr > 500) add('Metabolismo', Math.round(bmr), 'kcal'); if (tdee > 800) add('Fabbisogno', Math.round(tdee), 'kcal');
+    return out.slice(0, 6).join('');
+  }
+  function draw() {
+    var h = host(); if (!h) return;
+    var d = dc(); if (!d.me) { h.innerHTML = ''; return; }
+    var coachOk = !isPro() && !!proId(), coach = S.tab === 'coach' && coachOk, p = d.prof || {};
+    var m = metrics();
+    h.innerHTML = '<div class="c3card">' +
+      '<div class="c3stage" id="c3viewbox"></div>' +
+      (coachOk ? '<div class="c3seg"><button type="button" data-c3tab="mine"' + (coach ? '' : ' class="on"') + '>Tu</button><button type="button" data-c3tab="coach"' + (coach ? ' class="on"' : '') + '>Coach</button></div>' : '') +
+      '<div class="c3info">' +
+      '<div class="c3tag">' + (coach ? 'Il clone del tuo coach' : 'Stiamo lavorando qui') + '</div>' +
+      '<h3 class="c3name">' + esc(coach ? (S.coachName || 'Il tuo coach') : (p.name || 'Il tuo profilo')) + '</h3>' +
+      (coach ? '<p style="margin:0;font-size:13px;color:#cfe2fb">Trascinalo per girarlo.</p>' : (m ? '<div class="c3grid">' + m + '</div>' : '<p style="margin:0;font-size:13px;color:#cfe2fb">Aggiungi altezza e peso nel profilo: compaiono qui accanto al clone.</p>')) +
+      '<div class="c3foot">' + (coach ? '' : '<button type="button" class="c3btn" id="c3open">' + (S.model ? 'Aggiorna il clone' : 'Crea il tuo clone') + '</button>') + '<span class="c3st" id="c3st"></span></div>' +
+      '</div></div>' + (S.panel && !coach ? panelHtml() : '');
+    h.querySelectorAll('[data-c3tab]').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.c3tab; draw(); if (S.tab === 'coach') loadCoach(); }; });
+    var op = h.querySelector('#c3open'); if (op) op.onclick = function () { S.panel = !S.panel; draw(); if (S.panel && window.CLONEMODEL.warm) window.CLONEMODEL.warm(); };
+    wireCreate(h);
+    showModel();
+    if (S.status) st(S.status[0], S.status[1]);
+  }
   function showModel() {
     var box = document.getElementById('c3viewbox'); if (!box) return;
     if (VIEWER) { try { VIEWER.destroy(); } catch (e) {} VIEWER = null; }
-    var m = S.tab === 'coach' ? S.coachModel : S.model;
+    var coach = S.tab === 'coach', m = coach ? S.coachModel : S.model;
     if (!m) {
-      box.innerHTML = '<div style="border-radius:20px;padding:36px 18px;text-align:center;color:#cfe2fb;background:radial-gradient(ellipse 75% 60% at 50% 36%,#1d4f9a 0%,#0c1a33 55%,#05080f 100%)">' +
-        (S.tab === 'coach' ? (S.coachLoaded ? 'Il tuo coach non ha ancora creato il suo clone.' : 'Carico il clone del tuo coach…') : (S.building ? esc(S.building) : 'Il tuo clone non c\'è ancora: crealo qui sotto.')) + '</div>';
+      box.innerHTML = '<div class="c3empty"><svg viewBox="0 0 60 120" width="54" height="108" aria-hidden="true"><circle cx="30" cy="14" r="10" fill="rgba(154,214,255,.35)"/><path d="M14 30h32l-4 44h-6l-2 40h-6l-2-40h-6z" fill="rgba(154,214,255,.25)"/><ellipse cx="30" cy="114" rx="26" ry="5" fill="none" stroke="#5fb4ff" stroke-width="2"/></svg>' +
+        '<span>' + esc(coach ? (S.coachLoaded ? 'Il tuo coach non ha ancora creato il suo clone.' : 'Carico il clone del coach…') : (S.building || 'Il tuo clone apparirà qui, sul piedistallo.')) + '</span></div>';
       return;
     }
-    VIEWER = window.CLONEMODEL.view(box, m, { onError: function () { st('Immagine del clone non caricata: riapri la sezione.', 'err'); } });
+    VIEWER = window.CLONEMODEL.view(box, m, { onError: function () { st('Clone non caricato: riapri il profilo.', 'err'); } });
   }
-  function draw() {
-    var h = section(); if (!h) return;
-    var coachOk = !isPro() && !!proId();
-    if (!coachOk || !wantsCoach()) S.tab = 'mine';
-    var mine = S.tab !== 'coach';
-    h.innerHTML =
-      '<h2 style="margin-top:0">🧍 Il mio clone</h2>' +
-      (coachOk && wantsCoach() ? '<div class="seg" style="display:flex;gap:6px;margin:6px 0 10px"><button type="button" class="chip' + (mine ? ' on' : '') + '" data-c3tab="mine">Il mio</button><button type="button" class="chip' + (!mine ? ' on' : '') + '" data-c3tab="coach">Il mio coach</button></div>' : '') +
-      '<div id="c3viewbox" style="max-width:420px;margin:0 auto"></div>' +
-      '<p class="note" style="text-align:center;margin:8px 0 0">Trascina a destra o a sinistra per girarlo: continua da solo se lo lanci.</p>' +
-      '<div class="st" id="c3st" style="margin-top:8px"></div>' +
-      (mine && S.model && S.model.meta.n > 1 ? '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px"><button type="button" class="chip" id="c3flip">Gira al contrario rispetto al piedistallo</button></div>' : '') +
-      (mine && S.model && S.model.meta.n === 1 ? '<p class="note" style="margin:6px 0">Con una sola foto il clone resta frontale. Per vederlo da tutti i lati carica un video di rotazione o 4-8 foto.</p>' : '') +
-      (coachOk ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin:12px 0 0"><input type="checkbox" id="c3coach"' + (wantsCoach() ? ' checked' : '') + '> Mostra anche il clone del mio coach</label>' : '') +
-      (mine ? createHtml() : '');
-    wireCreate(h);
-    h.querySelectorAll('[data-c3tab]').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.c3tab; draw(); if (S.tab === 'coach') loadCoach(); }; });
-    var cc = h.querySelector('#c3coach'); if (cc) cc.onchange = function () { setCoachPref(cc.checked); };
-    var fl = h.querySelector('#c3flip'); if (fl) fl.onclick = flipDir;
-    showModel();
-  }
-  function createHtml() {
-    return '<details id="c3make" style="margin-top:16px;border:1px solid var(--line,#ddd);border-radius:14px;padding:10px 14px"' + (!S.model || S.makeOpen ? ' open' : '') + '>' +
-      '<summary style="cursor:pointer;font-weight:600">' + (S.model ? 'Aggiorna il tuo clone' : 'Crea il tuo clone') + '</summary>' +
-      '<div id="c3anthro">' + anthroHtml() + '</div>' +
-      '<h4 style="margin:12px 0 4px">1 · Dalle foto (gratis, subito)</h4>' +
-      '<p class="note" style="margin:0 0 6px">Una foto ti mette sul piedistallo di fronte. Per girarti a 360° carica 4-8 foto a figura intera su sfondo chiaro e uniforme, in ordine: davanti, poi girandoti verso destra fino a tornare davanti.</p>' +
-      '<label class="btn" style="cursor:pointer;margin:0">📷 Carica le foto<input type="file" id="c3views" accept="image/*" multiple hidden></label>' +
-      '<h4 style="margin:14px 0 4px">2 · Dal video di rotazione</h4>' +
-      '<p class="note" style="margin:0 0 6px">Il video ti dà il giro completo: l\'app ne ritaglia 36 viste e le mette sul piedistallo.</p>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      '<label class="btn ghost" style="cursor:pointer;margin:0">Carica il video<input type="file" id="c3vfile" accept="video/mp4,video/webm,video/quicktime" hidden></label>' +
-      (S.videoUrl ? '<button type="button" class="chip" id="c3rebuild">Rifai il clone dal tuo ultimo video</button>' : '') +
-      '</div><p class="note" id="c3fst" style="margin:6px 0 0"></p>' +
-      '<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Il video lo crea Gemini: gratis dall\'app Gemini o con la tua AI collegata</summary>' +
-      '<label style="display:block;margin:8px 0">Come vuoi apparire (abbigliamento e aspetto)' +
-      '<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
-      '<ol class="note" style="margin:6px 0 8px 18px;padding:0"><li>Tocca «Copia il prompt»: contiene le tue misure e l\'abbigliamento.</li><li>Apri Gemini o Google Vids, allega la tua foto e incolla il prompt.</li><li>Scarica il video e caricalo qui sopra con «Carica il video».</li></ol>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      '<button type="button" class="btn" id="c3copy">Copia il prompt</button>' +
-      '<a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
-      '<a class="btn ghost" href="https://vids.google.com/" target="_blank" rel="noopener">Apri Google Vids</a></div>' +
-      '<p class="note" style="margin:10px 0 4px">Oppure lo genera l\'app con la tua AI collegata (OpenRouter, circa 0,20 $ dal tuo account):</p>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-      '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? 'Cambia foto' : 'Scegli la foto') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
-      (S.photoB64 ? '<img id="c3thumb" alt="Foto scelta" style="height:56px;border-radius:10px">' : '') +
-      '<button type="button" class="btn" id="c3go">✨ Genera il video</button></div>' +
-      '</details></details>';
+  function panelHtml() {
+    return '<div class="c3panel">' +
+      '<h4>Dalla tua foto (gratis, tutto nell\'app)</h4>' +
+      '<p class="note" style="margin:0">Foto a figura intera, in piedi, braccia leggermente staccate dal corpo, piedi visibili. Con una seconda foto di spalle il clone è completo anche dietro.</p>' +
+      '<div class="c3row"><label class="btn" style="cursor:pointer;margin:0">📷 Foto di fronte<input type="file" id="c3front" accept="image/*" hidden></label>' +
+      '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.backFile ? '✓ Foto di spalle' : '+ Foto di spalle (facoltativa)') + '<input type="file" id="c3back" accept="image/*" hidden></label></div>' +
+      '<h4>Dal video di rotazione</h4>' +
+      '<div class="c3row"><label class="btn ghost" style="cursor:pointer;margin:0">Carica il video<input type="file" id="c3vfile" accept="video/mp4,video/webm,video/quicktime" hidden></label>' +
+      (S.videoUrl ? '<button type="button" class="chip" id="c3rebuild">Usa il tuo ultimo video</button>' : '') + '</div>' +
+      '<p class="note" id="c3fst" style="margin:0"></p>' +
+      '<details><summary class="note" style="cursor:pointer">Non hai il video? Crealo con Gemini</summary>' +
+      '<label style="display:block;margin:8px 0">Come vuoi apparire<textarea id="c3prompt" rows="2" placeholder="Es. tuta da allenamento nera aderente, scarpe bianche" style="width:100%">' + esc(S.prompt) + '</textarea></label>' +
+      '<div class="c3row"><button type="button" class="btn" id="c3copy">Copia il prompt</button><a class="btn ghost" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a>' +
+      '<label class="btn ghost" style="cursor:pointer;margin:0">' + (S.photoB64 ? 'Cambia foto' : 'Foto per la tua AI') + '<input type="file" id="c3ph" accept="image/*" hidden></label>' +
+      '<button type="button" class="btn ghost" id="c3go">Genera con la tua AI (~0,20 $)</button></div>' +
+      '<div id="c3anthro">' + anthroHtml() + '</div></details></div>';
   }
   function wireCreate(h) {
-    var mk = h.querySelector('#c3make'); if (mk) mk.ontoggle = function () { S.makeOpen = mk.open; };
-    var th = h.querySelector('#c3thumb'); if (th && S.photoB64) th.src = 'data:' + S.mime + ';base64,' + S.photoB64;
     var ph = h.querySelector('#c3ph'); if (ph) ph.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) pickPhoto(f); };
     var pr = h.querySelector('#c3prompt'); if (pr) pr.oninput = function () { S.prompt = pr.value; };
     var go = h.querySelector('#c3go'); if (go) go.onclick = function () { start(); };
     var cp = h.querySelector('#c3copy'); if (cp) cp.onclick = function () { copyPrompt(); };
     var vf = h.querySelector('#c3vfile'); if (vf) vf.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) uploadVideo(f); };
-    var vw = h.querySelector('#c3views'); if (vw) vw.onchange = function (ev) { var fs = [].slice.call(ev.target.files || []); ev.target.value = ''; if (fs.length) buildPhotos(fs); };
+    var bk = h.querySelector('#c3back'); if (bk) bk.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) { S.backFile = f; if (S.frontFile) buildPhotos([S.frontFile, f]); else draw(); } };
+    var fr = h.querySelector('#c3front'); if (fr) fr.onchange = function (ev) { var f = ev.target.files[0]; ev.target.value = ''; if (f) { S.frontFile = f; buildPhotos(S.backFile ? [f, S.backFile] : [f]); } };
     var rb = h.querySelector('#c3rebuild'); if (rb) rb.onclick = function () { buildVideo(S.videoUrl); };
   }
   async function finishBuild(promise) {
@@ -245,46 +244,35 @@
     try {
       var built = await promise;
       S.building = 'Salvo il clone…'; st(S.building);
-      var meta = await window.CLONEMODEL.save(d.sb, d.me.id, built);
+      await window.CLONEMODEL.save(d.sb, d.me.id, built);
       S.building = '';
       S.model = await window.CLONEMODEL.load(d.sb, d.me.id) || null;
-      if (!S.model) { st('Clone creato ma non riletto dall\'archivio: riapri la sezione.', 'err'); return; }
-      S.tab = 'mine'; S.makeOpen = false; draw(); teaser();
-      st(meta.n > 1 ? 'Il tuo clone è sul piedistallo: trascinalo per girarlo.' : 'Il tuo clone è sul piedistallo.', 'ok');
+      if (!S.model) { S.status = ['Clone creato ma non riletto: riapri il profilo.', 'err']; draw(); return; }
+      S.tab = 'mine'; S.panel = false;
+      S.status = [built.meta.back ? 'Clone pronto: trascinalo per girarlo.' : 'Clone pronto. Aggiungi la foto di spalle per completarlo dietro.', 'ok'];
+      draw();
     } catch (e) {
-      S.building = ''; draw();
+      S.building = '';
       var msg = (e && e.message) || '';
-      st(/row-level|policy|403|Unauthorized/i.test(msg) ? 'Salvataggio non permesso dall\'archivio: avvisa Davide (manca un permesso).' : (msg && msg.length < 160 ? msg : 'Non sono riuscito a creare il clone: riprova.'), 'err');
+      S.status = [/row-level|policy|403|Unauthorized/i.test(msg) ? 'Salvataggio non permesso dall\'archivio: avvisa Davide.' : (msg && msg.length < 160 ? msg : 'Non sono riuscito a creare il clone: riprova.'), 'err'];
+      draw();
     }
   }
   function buildVideo(url) {
     if (!url || S.building) return;
-    S.building = 'Preparo il clone dal video…'; S.tab = 'mine'; draw(); st(S.building);
+    S.building = 'Preparo il clone dal video…'; S.tab = 'mine'; S.status = null; draw(); st(S.building);
     return finishBuild(window.CLONEMODEL.fromVideo(url, function (t) { S.building = t; st(t); }));
   }
   function buildPhotos(files) {
     if (S.building) return;
-    files = files.filter(function (f) { return /^image\//.test(f.type || ''); }).slice(0, 12);
-    if (!files.length) { st('Scegli delle immagini.', 'err'); return; }
-    S.building = 'Ritaglio le foto…'; S.tab = 'mine'; draw(); st(S.building);
+    S.building = 'Preparo il clone dalla foto…'; S.tab = 'mine'; S.status = null; draw(); st(S.building);
     return finishBuild(window.CLONEMODEL.fromImages(files, function (t) { S.building = t; st(t); }));
-  }
-  async function flipDir() {
-    if (!S.model || !VIEWER) return;
-    var d = dc(), nd = -(S.model.meta.dir || 1); VIEWER.setDir(nd); S.model.meta.dir = nd;
-    try { await d.sb.storage.from('clone3d').upload(d.me.id + '/model.json', new Blob([JSON.stringify(S.model.meta)], { type: 'application/json' }), { upsert: true, contentType: 'application/json', cacheControl: '0' }); st('Verso salvato.', 'ok'); }
-    catch (e) { st('Verso cambiato solo per ora: non salvato.', 'err'); }
-  }
-  async function setCoachPref(on) {
-    var d = dc(); var prefs = Object.assign({}, (d.prof && d.prof.prefs) || {}, { clone_coach: !!on });
-    var r = await d.sb.from('profiles').update({ prefs: prefs }).eq('id', d.me.id);
-    if (r.error) { st('Scelta non salvata: riprova.', 'err'); return; }
-    d.prof.prefs = prefs; S.tab = on ? 'coach' : 'mine'; draw(); if (on) loadCoach();
   }
   async function loadCoach() {
     var d = dc(), pid = proId(); if (!pid || S.coachModel) return;
     try { S.coachModel = await window.CLONEMODEL.load(d.sb, pid); } catch (e) { S.coachModel = null; }
-    S.coachLoaded = true; if (S.tab === 'coach') showModel();
+    try { var r = await d.sb.from('profiles').select('name').eq('id', pid).maybeSingle(); if (r && r.data && r.data.name) S.coachName = r.data.name; } catch (e) {}
+    S.coachLoaded = true; if (S.tab === 'coach') draw();
   }
 
   function pickPhoto(f) {
@@ -391,44 +379,30 @@
   async function resume() {
     var d = dc(); if (!d.me || !d.sb) return;
     try { S.model = await window.CLONEMODEL.load(d.sb, d.me.id); } catch (e) { S.model = null; }
-    S.loaded = true; draw(); teaser();
-    if (wantsCoach()) loadCoach();
+    S.loaded = true; draw();
     try {
       var r = await callAi({ action: 'clone3d_latest' });
       if (r.j && r.j.prompt && !S.prompt) S.prompt = r.j.prompt;
-      if (r.j && r.j.status === 'ready' && r.j.video_url) {
-        S.videoUrl = r.j.video_url;
-        // video già pronto ma clone mai messo sul piedistallo: lo prepara adesso
-        if (!S.model && r.j.video_url) { buildVideo(S.videoUrl); return; }
-        draw(); return;
-      }
-      if (r.j && r.j.status === 'running' && r.j.job_id) { S.jobId = r.j.job_id; draw(); poll(S.jobId); return; }
-      if (r.j && r.j.status === 'failed' && !S.model) { st('L\'ultima generazione del video non è riuscita: prova con le foto o con un video caricato.', 'err'); }
-    } catch (e) { /* sezione resta utilizzabile */ }
+      if (r.j && r.j.status === 'ready' && r.j.video_url) { S.videoUrl = r.j.video_url; if (!S.model) buildVideo(S.videoUrl); else if (S.panel) draw(); return; }
+      if (r.j && r.j.status === 'running' && r.j.job_id) { S.jobId = r.j.job_id; poll(S.jobId); }
+    } catch (e) { /* il riquadro resta utilizzabile */ }
   }
 
-  function open() { location.hash = '#clone'; }
+  function open() { location.hash = '#profilo'; S.panel = true; setTimeout(show, 300); }
 
   var inited = '';
   function show() {
-    if (location.hash.slice(1).split('&')[0] !== 'clone') { if (VIEWER) { try { VIEWER.destroy(); } catch (e) {} VIEWER = null; } return; }
-    if (!section()) return;
-    document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('on', v.id === 'v-clone'); });
-    document.querySelectorAll('[data-k]').forEach(function (a) { a.classList.toggle('on', a.dataset.k === 'clone'); });
-    var d = dc(); if (!d.me) { var h = section(); h.innerHTML = '<p class="note">Accedi per vedere il tuo clone.</p>'; return; }
-    if (inited !== d.me.id) { inited = d.me.id; S.model = null; S.coachModel = null; S.coachLoaded = false; draw(); loadAnthro().then(function () { var a = document.getElementById('c3anthro'); if (a) a.innerHTML = anthroHtml(); }); resume(); }
+    var k = location.hash.slice(1).split('&')[0];
+    if (k === 'clone') { location.hash = '#profilo'; return; }
+    if (k !== 'profilo') { if (VIEWER) { try { VIEWER.destroy(); } catch (e) {} VIEWER = null; } return; }
+    var d = dc(); if (!d.me) return;
+    if (inited !== d.me.id) { inited = d.me.id; S.model = null; S.coachModel = null; S.coachLoaded = false; S.tab = 'mine'; draw(); loadAnthro().then(function () { draw(); }); resume(); }
     else draw();
   }
-  function init() {
-    section(); addNav(); teaser();
-    var d = dc();
-    if (d.me && d.sb && !S.loaded && location.hash.slice(1) !== 'clone') window.CLONEMODEL.load(d.sb, d.me.id).then(function (m) { S.model = m; teaser(); }).catch(function () {});
-    show();
-  }
-  addEventListener('dc-auth', function () { S.loaded = false; inited = ''; setTimeout(init, 300); });
-  addEventListener('hashchange', function () { var k = location.hash.slice(1); if (k === 'oggi' || k === 'dashboard' || k === '') setTimeout(teaser, 200); show(); });
-  addEventListener('dc-route', function () { setTimeout(show); });
-  document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); });
+  addEventListener('dc-auth', function () { S.loaded = false; inited = ''; setTimeout(show, 300); });
+  addEventListener('hashchange', function () { setTimeout(show, 60); });
+  addEventListener('dc-route', function () { setTimeout(show, 60); });
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(show, 500); });
 
-  window.CLONE3D = { open: open, init: init, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg, geminiPrompt: geminiPrompt, keyMask: keyMask } };
+  window.CLONE3D = { open: open, init: show, _pure: { anthroFrom: anthroFrom, scrubTime: scrubTime, gateMsg: gateMsg, geminiPrompt: geminiPrompt, keyMask: keyMask } };
 })();
