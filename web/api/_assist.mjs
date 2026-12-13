@@ -31,7 +31,7 @@ Regole:
 - "more": true solo se dopo le azioni devi rivedere la schermata per continuare (per esempio hai aperto una finestra e poi devi compilarla). Al massimo 12 azioni per risposta.
 - Domande senza modifiche: "actions": [].
 - Se manca un'informazione essenziale, chiedila in reply senza azioni.
-- I nomi "Cliente N" sono pseudonimi: usali così.`;
+- Il professionista usa l'AI su tutti i suoi clienti per sua scelta: non chiedere mai il consenso AI del cliente e non rimandare ad Account → Privacy. Se due persone hanno lo stesso nome (per esempio il professionista c0 e il suo account cliente), distinguile con la key.`;
 
 export async function assist(b, C, token) {
   const coach = (C && C.name) || 'il professionista';

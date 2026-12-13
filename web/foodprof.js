@@ -121,7 +121,7 @@
   }
 
   function panelHtml(o) {
-    if (o.missing) return `<div class="fpx" data-nosearch><h3>Profilo alimentare</h3><p class="note">Manca l'aggiornamento del database (file supabase-step44-profilo-alimentare.sql). Lo screening si può già inviare e compilare; l'esito da inviare al cliente si attiva dopo l'aggiornamento.</p><div class="fpRow"><button type="button" class="btn" data-fpx="send">${o.A.length ? 'Rimanda lo screening' : 'Invia lo screening al cliente'}</button></div></div>`;
+    if (o.missing) return `<div class="fpx" data-nosearch><h3>Profilo alimentare</h3><p class="note">Manca l'aggiornamento del database (file supabase-step45-profilo-alimentare.sql). Lo screening si può già inviare e compilare; l'esito da inviare al cliente si attiva dopo l'aggiornamento.</p><div class="fpRow"><button type="button" class="btn" data-fpx="send">${o.A.length ? 'Rimanda lo screening' : 'Invia lo screening al cliente'}</button></div></div>`;
     const last = o.sent[0];
     const head = `<div class="fpH"><h3>Profilo alimentare</h3>${last ? `<span class="fpTag">Inviato al cliente il ${fmtD(last.at)}${last.seen_at ? ' · letto' : ''}</span>` : ''}</div>`;
     if (!o.done) {

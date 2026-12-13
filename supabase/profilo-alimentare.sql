@@ -1,4 +1,4 @@
--- Step 44 · Screening del profilo alimentare.
+-- Step 45 · Screening del profilo alimentare.
 -- Solo aggiunte: due tabelle nuove, nessuna cancellazione di tabelle, policy o dati. Si può rieseguire.
 --   food_profiles   una riga per cliente, solo per il professionista: punteggi dell'ultimo screening,
 --                   bozza dell'AI e bozza del coach in lavorazione (il cliente non la vede)

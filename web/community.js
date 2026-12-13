@@ -4,7 +4,9 @@
    Lo spazio "Generale" tiene i post di prima (space_id vuoto) con la scelta del gruppo come prima.
    Partecipazione a scelta (profiles.prefs.community). Post con foto/video (bucket 'community'), commenti, reazioni, post fissati.
    Step 34 (supabase/community_access.sql): ogni spazio principale è una community a sé (barra in alto); spazi o community riservati
-   visibili in anteprima bloccata, sbloccabili pagando (link del coach + conferma) o chiedendo l'accesso (com_access), o con un pacchetto attivo. */
+   visibili in anteprima bloccata, sbloccabili pagando (link del coach + conferma) o chiedendo l'accesso (com_access), o con un pacchetto attivo.
+   Step 44 (supabase/community_proposte.sql): il cliente propone un nuovo spazio (com_space_requests: nome, descrizione, scopo, dove);
+   il coach approva così com'è, approva con modifiche o rifiuta (rpc space_req_decide); notifica push a entrambi (funzione push). */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +67,7 @@
 @media(max-width:899px){#cmBox .cmW{grid-template-columns:1fr}#cmBox .cmW.feed .cmS{display:none}#cmBox .cmW.list .cmF{display:none}#cmBox .cmS{position:static}#cmBox .cmBack{display:inline-flex}}`;
   document.head.appendChild(st);
 
-  let me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, acc = null, offers = [], pms = null, err = '', chan = null, files = [], grp = null, started = null;
+  let reqs = null, me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, acc = null, offers = [], pms = null, err = '', chan = null, files = [], grp = null, started = null;
   let cur = null, mView = 'list';
   const owner = () => isPro() ? me.id : prof.pro_id;
   const on = () => isPro() || !!((prof.prefs || {}).community);
@@ -77,10 +79,11 @@
   const spOf = p => p.space_id == null ? null : p.space_id;
   const unread = k => { const s = seenOf(k); return posts.filter(p => sKey(spOf(p)) === k && p.author !== me.id && p.created_at > s).length; };
   function badge() {
-    const n = on() && me ? posts.filter(p => p.author !== me.id && p.created_at > seenOf(sKey(spOf(p)))).length : 0;
+    const n = on() && me ? posts.filter(p => p.author !== me.id && p.created_at > seenOf(sKey(spOf(p)))).length + (isPro() ? propsPending().length : 0) : 0;
     document.querySelectorAll('[data-k="community"]').forEach(a => { let b = a.querySelector('.cm-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge cm-nb'; a.appendChild(b); } b.textContent = n; });
   }
   const space = id => (spaces || []).find(s => s.id === id);
+  const propsPending = () => (reqs || []).filter(r => r.status === 'pending');
   const canWrite = () => cur == null ? (isPro() || !bans.me) : (isPro() || !!(space(cur) || {}).can_write);
   const canComment = p => p.space_id == null ? (isPro() || !bans.me) : (isPro() || !!(space(p.space_id) || {}).can_comment);
 
@@ -108,6 +111,8 @@
       // blocco totale: il cliente lo deduce dal fatto che non può scrivere in nessuno spazio aperto
       bans = {}; const open = (spaces || []).filter(x => x.mode === 'open' && !x.locked); if (open.length && open.every(x => !x.can_write)) bans.me = true;
     }
+    // step 44: proposte di nuovi spazi (se il database non è aggiornato reqs resta null e il pulsante non compare)
+    try { const q = await sb.from('com_space_requests').select('*').eq(isPro() ? 'pro_id' : 'client_id', me.id).order('created_at', { ascending: false }).limit(100); reqs = q.error ? null : (q.data || []); } catch (e) { reqs = null; }
     if (cur != null && !space(cur)) cur = null;
     if (cur == null && !showGen() && roots().length) cur = roots()[0].id;
     badge();
@@ -151,7 +156,8 @@
     if (!r) h += item(null);
     else { h += item(r, false, 'Bacheca'); kids(r.id).forEach(c => { h += item(c, true); kids(c.id).forEach(g => { h += item(g, 2); }); }); }
     if (isPro()) { const np = pending().length;
-      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:var(--tx-onacc,#fff);border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}${pms !== null ? '<button class="chip" data-cm="pms">Pagamenti</button>' : ''}<button class="chip" data-cm="people">Persone e blocchi</button>`}</div>`; }
+      h += `<div class="tools">${spaces === null ? '<span class="note">Gli spazi si attivano con l\'aggiornamento del database (step 19).</span>' : `${r ? '<button class="btn ghost" data-cm="new">+ Spazio</button>' : ''}${spaces.some(s => s.name === FREE[0][0]) ? '' : '<button class="chip" data-cm="free">Crea la community libera</button>'}${acc !== null ? `<button class="chip" data-cm="reqs">Accessi${np ? ` <span class="nb" style="background:#22a06b;color:var(--tx-onacc,#fff);border-radius:999px;padding:0 7px">${np}</span>` : ''}</button>` : ''}${pms !== null ? '<button class="chip" data-cm="pms">Pagamenti</button>' : ''}<button class="chip" data-cm="people">Persone e blocchi</button>${propBtn()}`}</div>`; }
+    else if (reqs !== null && !bans.me) h += `<div class="tools">${propBtn()}</div>`;
     return h;
   }
   // spazio riservato: anteprima e modo per entrare
@@ -201,6 +207,7 @@
     const info = S ? (S.mode === 'read' ? (isPro() ? 'Spazio di annunci: solo tu pubblichi' + (S.comments ? ', i clienti possono commentare.' : ', i clienti leggono soltanto.') : 'Qui pubblica solo il coach' + (S.can_comment ? ': puoi commentare.' : '.')) : (!S.can_write ? 'Puoi leggere ma non scrivere in questo spazio.' : '')) : (!canWrite() ? 'Puoi leggere ma non scrivere nella community.' : '');
     const feed = `${err ? `<p class="note" style="color:var(--tx-err,#c62828)">Community non ancora attiva: manca l'aggiornamento del database. ${esc(err)}</p>` : ''}
       <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${S ? esc(S.name) : 'Generale'}</h2><p>${esc(S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${posts.some(p => sKey(spOf(p)) === k && p.author !== me.id) ? '<button class="chip" data-cm="unr" title="La notifica torna finché non riapri lo spazio">Segna non letto</button>' : ''}${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
+      ${isPro() && propsPending().length ? `<div class="cmInfo" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1">💡 ${propsPending().length === 1 ? 'Un cliente propone' : propsPending().length + ' proposte di'} nuovi spazi da valutare.</span><button class="btn" data-cm="props" style="padding:6px 14px">Valuta</button></div>` : ''}${!isPro() && !hasSp && reqs !== null && !bans.me ? `<div class="cmT" style="margin:-4px 0 10px">${propBtn()}</div>` : ''}
       ${info ? `<div class="cmInfo">${esc(info)}</div>` : ''}${S && isPro() && S.lock_preview ? `<div class="cmInfo">🔒 Riservato (${esc(lockTxt(S))}): chi non ha l'accesso vede titolo e anteprima, non i post.</div>` : ''}
       ${canWrite() ? `<div class="cmC"><textarea id="cmTxt" rows="3" placeholder="${isPro() ? 'Scrivi ai tuoi clienti: sfida della settimana, consiglio, domanda…' : 'Racconta un progresso, fai una domanda, condividi una ricetta…'}"></textarea>
         <div class="cmT"><label class="chip" style="cursor:pointer;margin:0">📷 Foto o video<input type="file" id="cmF" accept="image/*,video/*" hidden></label><span class="note" id="cmFn">${esc(files.map(f => f.name).join(', '))}</span></div>
@@ -234,7 +241,7 @@
       if (a === 'pay') return; // il link si apre da solo
       e.preventDefault();
       if (a === 'list') { mView = 'list'; draw(); } if (a === 'unr') markUnread(); if (a === 'new') editSpace({ parent_id: cur == null ? null : rootOf(cur) }); if (a === 'newc') editSpace({ parent_id: null, _comm: true });
-      if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); if (a === 'reqs') requests(); if (a === 'pms') payMethods();
+      if (a === 'edit') editSpace(space(+id)); if (a === 'free') makeFree(); if (a === 'people') people(); if (a === 'reqs') requests(); if (a === 'pms') payMethods(); if (a === 'props') isPro() ? proposals() : propose();
       if (a === 'ask' || a === 'paid') askAccess(+id, a === 'paid' ? 'pay' : (space(+id) || {}).unlock === 'pay' ? 'pay' : 'request', cm);
       if (a === 'cancel') { cm.disabled = true; const r = await dc().sb.from('com_access').delete().eq('space_id', +id).eq('client_id', me.id); if (r.error) { cm.disabled = false; return toast(r.error.message); } await load(); draw(); toast('Richiesta annullata'); }
       return; }
@@ -305,6 +312,81 @@
         r = await sb.from('com_access').upsert({ space_id: sid, client_id: cid, pro_id: me.id, kind: 'manual', status: 'active', decided_at: new Date().toISOString() }, { onConflict: 'space_id,client_id' }); msg = 'Accesso dato'; }
       if (!r) return; if (r.error) return toast('Non salvato: ' + r.error.message);
       await load(); o.querySelector('.bx').innerHTML = body(); draw(); toast(msg);
+    });
+  }
+
+  /* ---------------- proposte di nuovi spazi (step 44) ---------------- */
+  const PST = { pending: ['In attesa del coach', '#b26a00'], approved: ['Approvato: lo spazio è attivo', '#22a06b'], approved_edit: ['Approvato con modifiche: lo spazio è attivo', '#22a06b'], rejected: ['Non approvato', 'var(--tx-err,#c62828)'] };
+  function propBtn() {
+    if (reqs === null) return '';
+    if (isPro()) { const n = propsPending().length; return `<button class="chip" data-cm="props">Proposte${n ? ` <span class="nb" style="background:#22a06b;color:var(--tx-onacc,#fff);border-radius:999px;padding:0 7px">${n}</span>` : ''}</button>`; }
+    const n = propsPending().length; return `<button class="chip" data-cm="props">💡 Proponi uno spazio${n ? ` <span class="nb" style="background:#b26a00;color:#fff;border-radius:999px;padding:0 7px">${n}</span>` : ''}</button>`;
+  }
+  // dove può nascere: una community (o, per il coach, anche uno spazio di primo livello)
+  const whereName = id => { if (id == null) return 'Una community nuova'; const x = space(id); return x ? x.icon + ' ' + x.name : 'Community non più disponibile'; };
+  // cliente: modulo di proposta + le sue proposte
+  function propose() {
+    const sb = dc().sb, R = roots().filter(x => !x.locked), cr = cur == null ? null : rootOf(cur);
+    const def = R.some(x => x.id === cr) ? cr : (R[0] ? R[0].id : '');
+    const mine = () => (reqs || []).map(r => `<div class="rq"><span class="who"><b>${esc(r.icon + ' ' + r.name)}</b> <span style="color:${PST[r.status][1]};font-weight:700;font-size:13px">· ${PST[r.status][0]}</span>
+        <small>${fmt(r.created_at)} · ${esc(whereName(r.parent_id))}${r.reply ? '<br>Il coach: «' + esc(r.reply) + '»' : ''}</small></span>
+        ${r.status === 'pending' ? `<button class="btn ghost" data-pr="del:${r.id}">Ritira</button>` : r.space_id && space(r.space_id) ? `<button class="btn ghost" data-pr="open:${r.space_id}">Apri</button>` : ''}</div>`).join('');
+    const body = () => { const np = propsPending().length;
+      return `<b>Proponi uno spazio nella community</b><p class="note" style="margin:0">Il coach riceve la proposta e decide: se la approva così com'è lo spazio nasce come l'hai descritto, altrimenti lo adatta e lo attiva, oppure ti spiega perché no.</p>
+      ${np >= 3 ? '<div class="cmInfo" style="margin:0">Hai già 3 proposte in attesa: aspetta la risposta del coach o ritirane una.</div>' : `<div class="row"><label>Icona<input data-f="icon" value="💬" maxlength="4"></label><label>Nome dello spazio<input data-f="name" maxlength="80" placeholder="es. Corsa del weekend, Ricette vegane, Mamme in forma"></label></div>
+      <label>Descrizione (cosa si fa lì, la vedono tutti)<input data-f="descr" maxlength="500" placeholder="es. Uscite di corsa insieme e percorsi da condividere"></label>
+      <label>Perché lo vuoi creare (lo legge solo il coach)<textarea data-f="purpose" rows="3" maxlength="1000" placeholder="es. Siamo in 5 a correre la domenica e vorremmo organizzarci qui invece che su WhatsApp"></textarea></label>
+      <label>Dove<select data-f="parent">${R.map(x => `<option value="${x.id}" ${x.id === def ? 'selected' : ''}>Dentro a ${esc(x.icon + ' ' + x.name)}</option>`).join('')}<option value="" ${def === '' ? 'selected' : ''}>Una community nuova</option></select></label>
+      <div class="caA" style="margin:4px 0 0"><button class="btn" data-pr="send">Invia al coach</button></div>`}
+      ${(reqs || []).length ? `<fieldset><legend>Le tue proposte</legend>${mine()}</fieldset>` : ''}
+      <div class="caA"><button class="btn ghost" data-x="no">Chiudi</button></div>`; };
+    const o = modal(body(), async (e, o) => {
+      const a = e.target.dataset && e.target.dataset.pr; if (!a) return; const v = f => o.querySelector(`[data-f="${f}"]`);
+      if (a.startsWith('open:')) { o.remove(); openSpace(a.slice(5)); return; }
+      let r, msg;
+      if (a.startsWith('del:')) { if (!confirm('Ritirare la proposta?')) return; r = await sb.from('com_space_requests').delete().eq('id', +a.slice(4)); msg = 'Proposta ritirata'; }
+      if (a === 'send') { const row = { pro_id: prof.pro_id, client_id: me.id, name: v('name').value.trim(), icon: v('icon').value.trim() || '💬', descr: v('descr').value.trim(), purpose: v('purpose').value.trim(), parent_id: v('parent').value ? +v('parent').value : null };
+        if (!row.name) return toast('Dai un nome allo spazio'); if (!row.purpose) return toast('Scrivi al coach perché vuoi creare questo spazio');
+        e.target.disabled = true; r = await sb.from('com_space_requests').insert(row); msg = 'Proposta inviata al coach'; if (r.error) e.target.disabled = false; }
+      if (!r) return; if (r.error) return toast('Non inviata: ' + (/row-level/.test(r.error.message) ? 'in questo momento non puoi proporre spazi' : r.error.message));
+      await load(); o.querySelector('.bx').innerHTML = body(); draw(); toast(msg);
+    });
+  }
+  // coach: valuta le proposte
+  function proposals() {
+    const sb = dc().sb, cN = id => (clients.find(c => c.id === id) || {}).name || 'Cliente';
+    let ed = null, ko = null;
+    const where = sel => { const opts = []; roots().forEach(r => { opts.push([r.id, 'Dentro a ' + r.icon + ' ' + r.name]); kids(r.id).forEach(k => opts.push([k.id, '↳ dentro a ' + k.icon + ' ' + k.name])); });
+      return `<select data-f="parent">${opts.map(([id, l]) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="" ${sel == null ? 'selected' : ''}>Community nuova a sé</option></select>`; };
+    const card = r => `<div class="rq" style="display:grid;gap:6px;align-items:start"><span class="who"><b>${esc(cN(r.client_id))}</b> propone <b>${esc(r.icon + ' ' + r.name)}</b><small>${fmt(r.created_at)} · ${esc(whereName(r.parent_id))}</small></span>
+        ${r.descr ? `<span style="font-size:14px">${esc(r.descr)}</span>` : ''}<span style="font-size:14px;background:var(--ice);border-radius:10px;padding:6px 10px"><b>Scopo:</b> ${esc(r.purpose || '—')}</span>
+        ${ed === r.id ? `<div style="display:grid;gap:8px;border-top:1px solid var(--line);padding-top:8px"><div class="row"><label>Icona<input data-f="icon" value="${esc(r.icon)}" maxlength="4"></label><label>Nome<input data-f="name" value="${esc(r.name)}" maxlength="80"></label></div>
+          <label>Descrizione<input data-f="descr" value="${esc(r.descr)}" maxlength="500"></label><label>Dove${where(r.parent_id != null && space(r.parent_id) ? r.parent_id : null)}</label>
+          <label>Chi scrive<select data-f="mode"><option value="open">Tutti (comunicazione attiva)</option><option value="read">Solo io (annunci)</option></select></label>
+          <label>Messaggio al cliente (facoltativo)<input data-f="reply" maxlength="600" placeholder="es. L'ho messo dentro Allenamenti e cambiato nome"></label>
+          <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-pp="edok:${r.id}">Approva con modifiche</button><button class="btn ghost" data-pp="cancel">Annulla</button></div></div>`
+        : ko === r.id ? `<div style="display:grid;gap:8px;border-top:1px solid var(--line);padding-top:8px"><label>Motivo per il cliente (facoltativo)<textarea data-f="reply" rows="2" maxlength="600" placeholder="es. Esiste già uno spazio simile: usa Ricette"></textarea></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-pp="kook:${r.id}">Conferma rifiuto</button><button class="btn ghost" data-pp="cancel">Annulla</button></div></div>`
+        : `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-pp="ok:${r.id}">Approva così com'è</button><button class="btn ghost" data-pp="ed:${r.id}">Modifica e approva</button><button class="btn ghost" data-pp="ko:${r.id}">Rifiuta</button></div>`}</div>`;
+    const body = () => { const P = propsPending(), D = (reqs || []).filter(r => r.status !== 'pending');
+      return `<b>Proposte di nuovi spazi</b><p class="note" style="margin:0">I clienti propongono spazi con descrizione e scopo. Approvando così com'è lo spazio nasce subito come l'hanno previsto (visibile a tutti nella community scelta); con le modifiche lo adatti e si attiva lo stesso. Il cliente riceve la notifica dell'esito. Potrai sempre cambiarlo da Modifica.</p>
+      <fieldset><legend>Da valutare (${P.length})</legend>${P.map(card).join('') || '<span class="note">Nessuna proposta in attesa.</span>'}</fieldset>
+      ${D.length ? `<fieldset><legend>Già decise (${D.length})</legend>${D.map(r => `<div class="rq"><span class="who"><b>${esc(r.icon + ' ' + r.name)}</b> da ${esc(cN(r.client_id))} <span style="color:${PST[r.status][1]};font-weight:700;font-size:13px">· ${r.status === 'rejected' ? 'rifiutata' : r.status === 'approved' ? 'approvata' : 'approvata con modifiche'}</span><small>${r.decided_at ? fmt(r.decided_at) : ''}${r.reply ? ' · «' + esc(r.reply) + '»' : ''}</small></span>${r.space_id && space(r.space_id) ? `<button class="btn ghost" data-pp="open:${r.space_id}">Apri</button>` : ''}<button class="btn ghost" data-pp="rm:${r.id}" aria-label="Togli dall'elenco">✕</button></div>`).join('')}</fieldset>` : ''}
+      <div class="caA"><button class="btn ghost" data-x="no">Chiudi</button></div>`; };
+    const redraw = o => { o.querySelector('.bx').innerHTML = body(); };
+    const o = modal(body(), async (e, o) => {
+      const a = e.target.dataset && e.target.dataset.pp; if (!a) return; const [k, id] = a.split(':'), v = f => o.querySelector(`[data-f="${f}"]`);
+      if (k === 'ed') { ed = +id; ko = null; return redraw(o); } if (k === 'ko') { ko = +id; ed = null; return redraw(o); } if (k === 'cancel') { ed = ko = null; return redraw(o); }
+      if (k === 'open') { o.remove(); openSpace(id); return; }
+      let r, msg;
+      if (k === 'rm') { r = await sb.from('com_space_requests').delete().eq('id', +id); msg = 'Tolta dall\'elenco'; }
+      else { e.target.disabled = true;
+        const args = k === 'ok' ? { rid: +id, act: 'approve' } : k === 'edok' ? { rid: +id, act: 'approve_edit', p_name: v('name').value.trim(), p_icon: v('icon').value.trim(), p_descr: v('descr').value.trim(), p_parent: v('parent').value ? +v('parent').value : null, p_mode: v('mode').value, p_reply: v('reply').value.trim() } : { rid: +id, act: 'reject', p_reply: v('reply').value.trim() };
+        if (k === 'edok' && !args.p_name) { e.target.disabled = false; return toast('Dai un nome allo spazio'); }
+        r = await sb.rpc('space_req_decide', args); msg = k === 'kook' ? 'Proposta rifiutata: il cliente riceve la notifica' : 'Spazio creato e attivo: il cliente riceve la notifica';
+        if (r.error) e.target.disabled = false; }
+      if (r.error) return toast('Non salvato: ' + r.error.message);
+      ed = ko = null; await load(); redraw(o); draw(); toast(msg);
     });
   }
 
@@ -464,6 +546,12 @@
         if (isPro()) { if (n && n.status === 'pending') toast(`${(clients.find(c => c.id === n.client_id) || {}).name || 'Un cliente'} chiede l'accesso a «${(space(n.space_id) || {}).name || 'uno spazio'}»`); }
         else if (n && n.status === 'active' && was !== JSON.stringify((spaces || []).map(x => [x.id, x.locked]))) toast(`Accesso attivato: «${(space(n.space_id) || {}).name || 'spazio'}»`);
         if (location.hash === '#community') draw(); })
+      // proposte di nuovi spazi: al coach arrivano le nuove, al cliente l'esito
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'com_space_requests', filter: `${isPro() ? 'pro_id' : 'client_id'}=eq.${me.id}` }, async ({ eventType, new: n }) => {
+        await load();
+        if (isPro() && eventType === 'INSERT') toast(`${(clients.find(c => c.id === n.client_id) || {}).name || 'Un cliente'} propone lo spazio «${n.name}»`);
+        if (!isPro() && eventType === 'UPDATE' && n && n.status !== 'pending') toast(n.status === 'rejected' ? `Proposta «${n.name}» non approvata` : `Il tuo spazio è attivo: «${(space(n.space_id) || n).name}»`);
+        if (location.hash === '#community') draw(); else badge(); })
       .subscribe();
   }
   async function start() {
