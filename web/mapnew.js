@@ -19,48 +19,79 @@
 
   /* ---------- modelli di base ----------
      fasi: [nome, settimane, fattore kcal sul fabbisogno, tipo di allenamento (ana hyp man acc int real test base), testi che sostituiscono quelli generati] */
+  // sottocategorie della libreria (ordine di visualizzazione)
+  const CATS = [['dim', 'Dimagrimento'], ['rm', 'Ricomposizione, massa e forza'], ['gara', 'Gare e sport'], ['donna', 'Donna e fasi della vita'], ['sal', 'Salute, longevità e riabilitazione']];
+  const catName = k => (CATS.find(c => c[0] === k) || [0, 'Altri'])[1];
   const LIB = [
-    { id: 'dim', goal: 'dimagrimento', name: 'Dimagrimento classico', desc: 'Due blocchi di deficit con un diet break in mezzo e un mese di consolidamento. Per 5-10 kg da perdere.', T: API() ? API().tpl.dimagrimento : [] },
-    { id: 'dimlungo', goal: 'dimagrimento', name: 'Dimagrimento lungo a blocchi', desc: 'Per chi ha più di 12-15 kg da perdere: deficit da 6 settimane alternati a 2 di diet break, poi risalita calorica.', T: [
+    { id: 'dim', cat: 'dim', goal: 'dimagrimento', name: 'Dimagrimento classico', desc: 'Due blocchi di deficit con un diet break in mezzo e un mese di consolidamento. Per 5-10 kg da perdere.', T: API() ? API().tpl.dimagrimento : [] },
+    { id: 'dimlungo', cat: 'dim', goal: 'dimagrimento', name: 'Dimagrimento lungo a blocchi', desc: 'Per chi ha più di 12-15 kg da perdere: deficit da 6 settimane alternati a 2 di diet break, poi risalita calorica.', T: [
       ['Analisi e adattamento', 4, 1, 'ana'], ['Deficit 1', 6, .8, 'hyp'], ['Diet break 1', 2, 1, 'man'], ['Deficit 2', 6, .8, 'hyp'], ['Diet break 2', 2, 1, 'man'], ['Deficit 3', 6, .83, 'hyp'],
       ['Risalita calorica', 4, .93, 'man', { ali: { ob: 'Tornare al fabbisogno pieno senza riprendere grasso: +100-150 kcal a settimana finché il peso medio resta stabile.' } }], ['Mantenimento', 4, 1, 'man']] },
-    { id: 'evento', goal: 'dimagrimento', name: 'Evento con data fissa', desc: 'Matrimonio, vacanza, gara amatoriale, servizio fotografico: deficit deciso, rifinitura e ritorno controllato a mantenimento.', T: [
+    { id: 'evento', cat: 'dim', goal: 'dimagrimento', name: 'Evento con data fissa', desc: 'Matrimonio, vacanza, gara amatoriale, servizio fotografico: deficit deciso, rifinitura e ritorno controllato a mantenimento.', T: [
       ['Analisi e partenza', 2, 1, 'ana'], ['Deficit principale', 8, .78, 'hyp'], ['Rifinitura', 3, .8, 'man', { vita: { co: 'Nelle ultime settimane conta la costanza, non le strategie dell\'ultimo minuto: niente digiuni o tagli d\'acqua.' } }],
       ['Settimana dell\'evento', 1, 1, 'man', { all: { ob: 'Arrivare all\'evento riposato: volume dimezzato, carichi tenuti.' }, ali: { ob: 'Carboidrati ai livelli di mantenimento negli ultimi 2-3 giorni, cibi conosciuti, niente novità.' } }],
       ['Ritorno a mantenimento', 3, .95, 'man']] },
-    { id: 'reverse', goal: 'dimagrimento', name: 'Reverse diet dopo una dieta', desc: 'Per chi arriva da mesi di deficit o da diete molto basse: si risale a gradini fino al fabbisogno pieno.', T: [
+    { id: 'reverse', cat: 'dim', goal: 'dimagrimento', name: 'Reverse diet dopo una dieta', desc: 'Per chi arriva da mesi di deficit o da diete molto basse: si risale a gradini fino al fabbisogno pieno.', T: [
       ['Analisi del punto di partenza', 2, .85, 'ana'], ['Primo gradino', 4, .9, 'hyp'], ['Secondo gradino', 4, .95, 'hyp'], ['Fabbisogno pieno', 4, 1, 'hyp'], ['Consolidamento', 4, 1, 'man']] },
-    { id: 'ric', goal: 'ricomposizione', name: 'Ricomposizione corporea', desc: 'Deficit leggero e allenamento in progressione: perdi grasso e guadagni muscolo nello stesso periodo.', T: API() ? API().tpl.ricomposizione : [] },
-    { id: 'massa', goal: 'massa', name: 'Aumento massa muscolare', desc: 'Surplus controllato con un mini cut in mezzo per non accumulare troppo grasso.', T: API() ? API().tpl.massa : [] },
-    { id: 'principiante', goal: 'massa', name: 'Primo anno in palestra', desc: 'Per chi parte da zero: tecnica e abitudine, poi progressione semplice con un leggero surplus.', T: [
+    { id: 'ric', cat: 'rm', goal: 'ricomposizione', name: 'Ricomposizione corporea', desc: 'Deficit leggero e allenamento in progressione: perdi grasso e guadagni muscolo nello stesso periodo.', T: API() ? API().tpl.ricomposizione : [] },
+    { id: 'massa', cat: 'rm', goal: 'massa', name: 'Aumento massa muscolare', desc: 'Surplus controllato con un mini cut in mezzo per non accumulare troppo grasso.', T: API() ? API().tpl.massa : [] },
+    { id: 'principiante', cat: 'rm', goal: 'massa', name: 'Primo anno in palestra', desc: 'Per chi parte da zero: tecnica e abitudine, poi progressione semplice con un leggero surplus.', T: [
       ['Tecnica e abitudine', 4, 1, 'base', { all: { ob: 'Imparare i 6 movimenti base (squat, stacco, panca, rematore, spinte sopra la testa, affondi) e non saltare sedute.' } }],
       ['Basi di forza', 8, 1.05, 'hyp'], ['Scarico', 1, 1, 'man'], ['Progressione', 10, 1.07, 'hyp'], ['Verifica e nuova mappa', 3, 1, 'test']] },
-    { id: 'forza', goal: 'forza', name: 'Forza e massimali', desc: 'Accumulo, intensificazione e realizzazione con test dei massimali a fine blocco.', T: API() ? API().tpl.forza : [] },
-    { id: 'gara', goal: 'forza', name: 'Preparazione gara di powerlifting', desc: 'Blocchi a scendere di volume e salire di intensità fino al taper di gara.', T: [
+    { id: 'forza', cat: 'rm', goal: 'forza', name: 'Forza e massimali', desc: 'Accumulo, intensificazione e realizzazione con test dei massimali a fine blocco.', T: API() ? API().tpl.forza : [] },
+    { id: 'gara', cat: 'gara', goal: 'forza', name: 'Preparazione gara di powerlifting', desc: 'Blocchi a scendere di volume e salire di intensità fino al taper di gara.', T: [
       ['Test e tecnica da gara', 2, 1, 'ana'], ['Accumulo', 6, 1.03, 'acc'], ['Trasformazione', 5, 1.02, 'int'], ['Realizzazione', 3, 1, 'real'],
       ['Taper e gara', 2, 1, 'test', { all: { ob: 'Arrivare in pedana fresco: volume -40/-60% nelle ultime 2 settimane, singole pesanti al 90% fino a 7-10 giorni prima.' } }], ['Scarico post gara', 2, 1, 'man']] },
-    { id: 'ibrido', goal: 'salute', name: 'Ibrido corsa e forza', desc: 'Base aerobica e forza insieme, per chi prepara una 10 km o una mezza senza perdere muscolo.', T: [
+    { id: 'ibrido', cat: 'gara', goal: 'salute', name: 'Ibrido corsa e forza', desc: 'Base aerobica e forza insieme, per chi prepara una 10 km o una mezza senza perdere muscolo.', T: [
       ['Analisi e test', 3, 1, 'ana', { all: { st: 'Test dei 3 km o 30 minuti di corsa in soglia, 3-5 RM su squat e stacco. 2 sedute di forza e 2 di corsa a settimana.' } }],
       ['Base aerobica e forza', 8, 1, 'acc', { all: { co: 'L\'80% dei chilometri lento, a ritmo in cui riesci a parlare. Forza lontano dalle sedute di qualità della corsa.' } }],
       ['Costruzione', 8, 1, 'hyp'], ['Specifico gara', 4, 1, 'int'], ['Taper e gara', 2, 1, 'test']] },
-    { id: 'salute', goal: 'salute', name: 'Salute ed energia', desc: 'Abitudini, sonno e forza di base. Per chi vuole stare meglio prima di guardare la bilancia.', T: API() ? API().tpl.salute : [] },
-    { id: 'ripresa', goal: 'salute', name: 'Ripresa dopo uno stop', desc: 'Dopo un infortunio, un intervento o mesi fermo: carichi che risalgono piano, con il via libera del medico o del fisioterapista.', T: [
+    { id: 'salute', cat: 'sal', goal: 'salute', name: 'Salute ed energia', desc: 'Abitudini, sonno e forza di base. Per chi vuole stare meglio prima di guardare la bilancia.', T: API() ? API().tpl.salute : [] },
+    { id: 'ripresa', cat: 'sal', goal: 'salute', name: 'Ripresa dopo uno stop', desc: 'Dopo un infortunio, un intervento o mesi fermo: carichi che risalgono piano, con il via libera del medico o del fisioterapista.', T: [
       ['Valutazione e via libera', 3, 1, 'ana', { all: { ob: 'Capire cosa si può fare senza dolore: test di mobilità e forza, carichi solo dopo il via libera di medico o fisioterapista.' } }],
       ['Ricondizionamento', 6, 1, 'base'], ['Forza di base', 8, 1, 'base'], ['Progressione', 8, 1, 'hyp']] },
-    { id: 'over50', goal: 'salute', name: 'Forza e longevità (over 50)', desc: 'Forza, potenza ed equilibrio per invecchiare bene. Proteine alte e controllo di pressione ed esami.', T: [
+    { id: 'over50', cat: 'sal', goal: 'salute', name: 'Forza e longevità (over 50)', desc: 'Forza, potenza ed equilibrio per invecchiare bene. Proteine alte e controllo di pressione ed esami.', T: [
       ['Analisi, esami e test funzionali', 4, 1, 'ana', { int: { ob: 'Esami completi prima di partire (vitamina D, B12, ferritina, profilo lipidico, glicemia, emoglobina glicata) e confronto col medico.' } }],
       ['Forza di base', 8, 1, 'base'], ['Forza e potenza', 8, 1, 'acc', { all: { co: 'Una parte di ogni seduta con movimenti veloci a carico leggero (alzate dalla sedia, lanci della palla medica): la potenza si perde prima della forza.' } }],
       ['Consolidamento', 6, 1, 'man']] },
-    { id: 'menopausa', goal: 'ricomposizione', name: 'Menopausa e perimenopausa', desc: 'Forza e proteine per proteggere muscolo e ossa, deficit leggero solo se serve, sonno al centro.', T: [
+    { id: 'menopausa', cat: 'donna', goal: 'ricomposizione', name: 'Menopausa e perimenopausa', desc: 'Forza e proteine per proteggere muscolo e ossa, deficit leggero solo se serve, sonno al centro.', T: [
       ['Analisi, esami e sintomi', 4, 1, 'ana'], ['Forza e proteine', 10, .95, 'acc', { ali: { co: 'Proteine a ogni pasto, 1,6-2 g per kg, e calcio da cibo (latticini, acqua calcica, verdure a foglia).' } }],
       ['Consolidamento', 8, .95, 'hyp'], ['Mantenimento', 4, 1, 'man']] },
-    { id: 'postparto', goal: 'salute', name: 'Ripresa dopo il parto', desc: 'Solo dopo il controllo post parto: pavimento pelvico e core, poi forza. Niente deficit durante l\'allattamento.', T: [
+    { id: 'postparto', cat: 'donna', goal: 'salute', name: 'Ripresa dopo il parto', desc: 'Solo dopo il controllo post parto: pavimento pelvico e core, poi forza. Niente deficit durante l\'allattamento.', T: [
       ['Via libera e valutazione', 4, 1, 'ana', { all: { ob: 'Partire solo dopo il controllo post parto (di solito 6-8 settimane) e una valutazione del pavimento pelvico.' }, ali: { ob: 'Durante l\'allattamento niente deficit: mangiare a fabbisogno pieno, più circa 400-500 kcal.' } }],
       ['Pavimento pelvico e core', 6, 1, 'base'], ['Forza di base', 8, 1, 'base'], ['Progressione', 8, .95, 'hyp']] },
+    { id: 'mant', cat: 'dim', goal: 'dimagrimento', name: 'Mantenimento dopo il dimagrimento', desc: 'Per chi ha appena finito di perdere peso: tenere il risultato è la parte più difficile. Fabbisogno pieno, forza e abitudini automatiche.', T: [
+      ['Analisi del nuovo peso', 2, 1, 'ana', { ali: { ob: 'Trovare il nuovo fabbisogno: +100 kcal a settimana finché la media del peso resta entro ±0,5 kg.' } }],
+      ['Stabilizzazione', 8, 1, 'hyp', { vita: { ob: 'Pesarsi 3-4 volte a settimana e guardare solo la media: la fascia di ±1,5 kg è normale, oltre si corregge subito.' } }],
+      ['Autonomia alimentare', 8, 1, 'hyp', { ali: { co: 'Meno grammature, più porzioni a occhio con la mano come misura. Un pasto fuori casa a settimana gestito senza sensi di colpa.' } }],
+      ['Consolidamento', 6, 1, 'man']] },
+    { id: 'pcos', cat: 'donna', goal: 'ricomposizione', name: 'PCOS e insulino-resistenza', desc: 'Per ovaio policistico o glicemia alta: deficit leggero, carboidrati gestiti, molta forza e camminata dopo i pasti. Sempre con il medico.', T: [
+      ['Analisi, esami e ciclo', 4, 1, 'ana', { int: { ob: 'Partire dagli esami prescritti dal medico (glicemia, insulina, HOMA, emoglobina glicata, ormoni, vitamina D) e da 4 settimane di diario del ciclo.' } }],
+      ['Sensibilità insulinica', 8, .9, 'hyp', { ali: { co: 'Carboidrati soprattutto integrali e legumi, sempre insieme a proteine e verdure. 10-15 minuti di camminata dopo i pasti principali.' } }],
+      ['Forza e ricomposizione', 10, .9, 'acc'], ['Verifica esami e consolidamento', 4, 1, 'test']] },
+    { id: 'bbgara', cat: 'gara', goal: 'dimagrimento', name: 'Preparazione gara bodybuilding / bikini', desc: 'Preparazione lunga a una gara di cultura fisica: off-season pulita, cut di 16-20 settimane, peak week e reverse post gara.', T: [
+      ['Analisi e off-season pulita', 6, 1.05, 'hyp'], ['Cut 1', 8, .85, 'hyp'], ['Diet break', 1, 1, 'man'],
+      ['Cut 2', 8, .8, 'hyp', { all: { co: 'Volume tenuto il più a lungo possibile: si cala solo quando i carichi scendono per 2 settimane di fila.' } }],
+      ['Peak week e gara', 1, .9, 'test', { ali: { ob: 'Arrivare pieni e asciutti con cibi conosciuti: carboidrati e sale gestiti solo se testati nelle settimane prima, niente tagli d\'acqua estremi.' } }],
+      ['Reverse post gara', 6, .95, 'man', { ali: { ob: 'Risalire di 100-150 kcal a settimana per recuperare ormoni, energia e rapporto sereno con il cibo.' } }]] },
+    { id: 'stagione', cat: 'gara', goal: 'forza', name: 'Sport di squadra: pre-stagione e stagione', desc: 'Calcio, basket, pallavolo, rugby: forza e potenza in pre-stagione, poi mantenimento con 1-2 sedute in palestra durante il campionato.', T: [
+      ['Test atletici', 2, 1, 'ana', { all: { st: 'Test di salto (CMJ), sprint 10-20 m, 3-5 RM su squat o trap bar, test aerobico (Yo-Yo o 30-15).' } }],
+      ['Forza generale', 4, 1.03, 'acc'], ['Forza e potenza', 4, 1.02, 'int', { all: { co: 'Salti e lanci a inizio seduta, quando sei fresco. Pliometria in progressione di volume, mai a fatica.' } }],
+      ['Pre-campionato', 2, 1, 'real'],
+      ['Mantenimento in stagione', 16, 1, 'man', { all: { st: '1-2 sedute brevi a settimana lontane dalla partita (almeno 48 ore prima): pochi esercizi pesanti e veloci, volume basso.' } }]] },
+    { id: 'lombalgia', cat: 'sal', goal: 'salute', name: 'Mal di schiena e postura', desc: 'Per lombalgia o dolore cronico già valutati dal medico: movimento graduale, forza del tronco e delle anche, carichi che tornano senza paura.', T: [
+      ['Valutazione e via libera', 2, 1, 'ana', { all: { ob: 'Capire quali movimenti danno fastidio e quali no, con il via libera di medico o fisioterapista. Dolore fino a 3/10 durante l\'esercizio è accettabile se il giorno dopo non peggiora.' } }],
+      ['Movimento senza dolore', 6, 1, 'base', { all: { st: 'Camminata ogni giorno, esercizi per tronco (dead bug, bird dog, plank laterale) e anche (ponte glutei, affondi assistiti).' } }],
+      ['Forza progressiva', 8, 1, 'base', { all: { co: 'Stacco da rialzo e squat a box con carichi che salgono piano: la schiena si rinforza caricandola bene, non evitandola.' } }],
+      ['Autonomia e prevenzione', 6, 1, 'hyp']] },
   ];
 
   /* ---------- dati del cliente per la creazione con un clic ---------- */
   const GOALK = [
+    ['bbgara', /bodybuilding|bikini|wellness|cultura fisica|physique|gara di (bb|fitness)/i],
+    ['stagione', /calcio|basket|pallavolo|volley|rugby|squadra|campionato|pre.?stagione/i],
+    ['lombalgia', /mal di schiena|lombalg|ernia|sciatic|cervical|dolore (alla|lombare)/i],
+    ['pcos', /pcos|policistic|insulino.?resist/i],
     ['evento', /matrimon|vacanz|evento|estate|servizio fotograf|cerimonia/i],
     ['gara', /powerlift|gara di forza|pedana/i],
     ['ibrido', /maratona|mezza|10 ?km|corsa|triathlon|running/i],
@@ -292,6 +323,8 @@
 .mnBr{display:flex;height:12px;border-radius:99px;overflow:hidden;gap:2px}.mnBr i{display:block;height:100%;background:var(--blu)}
 .mnBr i.man{background:var(--cry)}.mnBr i.ana,.mnBr i.test{background:var(--blk)}.mnBr i.base{background:#7cc3ff}
 .mnT{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mnT button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 14px;font-weight:700;cursor:pointer}
+.mnQ{width:100%;box-sizing:border-box;margin-top:8px}.mnG{margin:16px 0 0;font-size:16px}.mnG small,.mnT small{opacity:.65;font-weight:600}
+.mnPh{margin:4px 0 0;padding-left:20px;font-size:13px}.mnPh li{margin:3px 0}.mnPh li small{display:block}
 .mnT button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .mnF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}.mnF label{font-size:13px;display:flex;flex-direction:column;gap:3px}
 .mnS{font-size:13px;color:var(--mut);margin:6px 0}.mnS b{color:var(--ink)}
@@ -342,17 +375,18 @@
   }
 
   /* 1) crea con un clic */
-  async function oneClick() {
+  async function oneClick(pre) {
     const w = who();
     const o = ov(`${hd('Crea la mappa con un clic')}<p class="mnS">Leggo i dati ${w ? 'del cliente' : 'della scheda Esigenze e obiettivi'}…</p>`);
     let R; try { R = await collect(w); } catch (e) { o.querySelector('.mnS').textContent = 'Non riesco a leggere i dati: ' + (e.message || e); return; }
     const all = LIB.concat(myTpls());
+    if (typeof pre === 'string' && all.some(x => x.id === pre)) { R.tplId = pre; const tt = all.find(x => x.id === pre); if (tt.goal) R.I.goal = tt.goal; }
     const paint = () => {
       const I = R.I, t = all.find(x => x.id === R.tplId) || all[0];
       let M; try { M = fromTemplate(t, I); } catch (e) { M = null; }
       o.querySelector('.bx').innerHTML = `${hd('Crea la mappa con un clic')}
       <p class="mnS">${R.name ? '<b>' + esc(R.name) + '</b>. ' : ''}Ho usato: ${R.src.map(esc).join(', ') || 'valori standard'}.${R.miss.length ? ' Mancano: ' + R.miss.map(esc).join(', ') + '. Puoi correggerli qui sotto.' : ''}</p>
-      <div class="mnF"><label>Modello<select data-k="tpl">${all.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="mnF"><label>Modello<select data-k="tpl">${[['mine', 'I tuoi modelli']].concat(CATS).map(([k, n]) => { const g = all.filter(x => (x.mine ? 'mine' : x.cat) === k); return g.length ? `<optgroup label="${esc(n)}">${g.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
       <label>Peso (kg)<input type="number" step=".1" data-k="w" value="${I.w}"></label><label>Massa grassa (%)<input type="number" step=".1" data-k="f" value="${I.f}"></label>
       <label>Altezza (cm)<input type="number" data-k="h" value="${I.h}"></label><label>Età<input type="number" data-k="age" value="${I.age}"></label>
       <label>Sesso<select data-k="sex"><option value="M" ${I.sex === 'M' ? 'selected' : ''}>Uomo</option><option value="F" ${I.sex === 'F' ? 'selected' : ''}>Donna</option></select></label>
@@ -369,21 +403,66 @@
   }
 
   /* 2) modelli */
-  function models() {
-    const o = ov(''); let sel = null;
+  /* libreria dei modelli: sottocategorie, ricerca, anteprima delle fasi. Usata dalla finestra "Modelli" della Mappa
+     e dalla scheda "Mappe strategiche" della sezione Modelli. opts.onUse(t) quando si sceglie un modello. */
+  function drawLib(host, opts) {
+    opts = opts || {};
+    const S = host._lib || (host._lib = { cat: 'all', q: '', sel: null });
+    const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const list = () => {
+      const my = myTpls().map(t => Object.assign({ cat: 'mine' }, t, { cat: 'mine' })), all = my.concat(LIB), q = norm(S.q);
+      return all.filter(t => (S.cat === 'all' || t.cat === S.cat) && (!q || norm(t.name + ' ' + (t.desc || '') + ' ' + t.T.map(r => r[0]).join(' ') + ' ' + catName(t.cat)).includes(q)));
+    };
+    const card = t => `<div class="mnC ${S.sel === t.id ? 'on' : ''}" data-t="${esc(t.id)}" role="button" tabindex="0"><small>${t.cat === 'mine' ? 'Tuo modello' : esc(catName(t.cat))}${(() => { const g = (API().goals || {})[t.goal] || ''; return g && !catName(t.cat).toLowerCase().includes(g.toLowerCase()) ? ' · ' + esc(g) : ''; })()}</small><b>${esc(t.name)}</b><p>${esc(t.desc || '')}</p>${bar(t.T)}
+      ${S.sel === t.id ? `<ol class="mnPh">${t.T.map(r => `<li><span>${esc(r[0])}</span><small>${r[1]} sett.${r[2] && r[2] !== 1 ? ' · ' + (r[2] < 1 ? 'deficit ' + Math.round((1 - r[2]) * 100) + '%' : 'surplus ' + Math.round((r[2] - 1) * 100) + '%') : ''}</small></li>`).join('')}</ol>
+        <div class="mnA" style="margin-top:6px;justify-content:flex-start">${opts.useLabel !== false ? `<button type="button" class="btn" data-use="${esc(t.id)}">${esc(opts.useLabel || 'Usa il modello')}</button>` : ''}${opts.ai && window.MAPAI && MAPAI.useStruct ? `<button type="button" class="btn ghost" data-ai="${esc(t.id)}">Metti nella struttura per l'AI</button>` : ''}${t.cat === 'mine' ? `<button type="button" class="btn ghost" data-del="${esc(t.id)}">Elimina</button>` : ''}</div>` : ''}</div>`;
+    const paintList = () => {
+      const L = list(), box = host.querySelector('.mnLib'); if (!box) return;
+      const groups = S.cat === 'all' ? [['mine', 'I tuoi modelli']].concat(CATS) : [[S.cat, S.cat === 'mine' ? 'I tuoi modelli' : catName(S.cat)]];
+      box.innerHTML = L.length ? groups.map(([k, n]) => { const g = L.filter(t => t.cat === k); return g.length ? `<h3 class="mnG">${esc(n)} <small>${g.length}</small></h3><div class="mnL">${g.map(card).join('')}</div>` : ''; }).join('') : '<p class="mnS">Nessun modello trovato.</p>';
+    };
     const paint = () => {
-      const my = myTpls(), all = my.concat(LIB);
+      const my = myTpls(), cnt = k => k === 'all' ? LIB.length + my.length : k === 'mine' ? my.length : LIB.filter(t => t.cat === k).length;
+      host.innerHTML = `<input type="search" class="mnQ" placeholder="Cerca un modello: gara, menopausa, schiena, massa…" value="${esc(S.q)}" aria-label="Cerca un modello">
+        <div class="mnT">${[['all', 'Tutti']].concat(my.length ? [['mine', 'I tuoi']] : [], CATS).map(([k, n]) => `<button type="button" data-cat="${k}" class="${S.cat === k ? 'on' : ''}">${esc(n)} <small>${cnt(k)}</small></button>`).join('')}</div>
+        <div class="mnLib"></div>`;
+      paintList();
+      host.querySelector('.mnQ').oninput = e => { S.q = e.target.value; paintList(); };
+    };
+    if (!host._libOn) {
+      host._libOn = 1;
+      host.addEventListener('click', async e => {
+        const c = e.target.closest('[data-cat]'); if (c && host.contains(c)) { S.cat = c.dataset.cat; S.sel = null; return paint(); }
+        const all = myTpls().concat(LIB), find = id => all.find(x => x.id === id);
+        const d = e.target.closest('[data-del]'); if (d) { e.stopPropagation(); await delMyTpl(d.dataset.del); S.sel = null; return paint(); }
+        const u = e.target.closest('[data-use]'); if (u) { e.stopPropagation(); const t = find(u.dataset.use); if (t && opts.onUse) opts.onUse(t, u); return; }
+        const ai = e.target.closest('[data-ai]'); if (ai) { e.stopPropagation(); const t = find(ai.dataset.ai); if (t && MAPAI.useStruct(t)) { opts.onAi && opts.onAi(t); } return; }
+        const k = e.target.closest('[data-t]'); if (k && host.contains(k)) { S.sel = S.sel === k.dataset.t ? null : k.dataset.t; paintList(); opts.onSel && opts.onSel(S.sel); }
+      });
+    }
+    paint();
+    return { paint, state: S };
+  }
+
+  /* 2) modelli */
+  function models() {
+    const o = ov('');
+    const paint = () => {
       o.querySelector('.bx').innerHTML = `${hd('Modelli di mappa strategica')}
-      <p class="mnS">Scegli un modello: lo adatto ai dati ${who() ? 'del cliente selezionato' : 'della scheda Esigenze e obiettivi'} (fabbisogno, sedute, passi) e poi puoi correggere ogni testo con "Modifica testi".</p>
-      ${my.length ? '<h3 style="margin:10px 0 0">I tuoi modelli</h3><div class="mnL">' + my.map(t => card(t)).join('') + '</div><h3 style="margin:14px 0 0">Modelli di base</h3>' : ''}
-      <div class="mnL">${LIB.map(t => card(t)).join('')}</div>
-      <div class="mnA">${isPro() && API().get() ? '<button type="button" class="btn ghost" data-save>Salva la mappa aperta come modello</button>' : ''}<span style="flex:1"></span><button type="button" class="btn ghost" data-x>Chiudi</button><button type="button" class="btn" data-use ${sel ? '' : 'disabled'}>Usa il modello</button></div>`;
-      function card(t) { return `<button type="button" class="mnC ${sel === t.id ? 'on' : ''}" data-t="${esc(t.id)}"><small>${esc((API().goals || {})[t.goal] || '')}${t.mine ? ' · tuo' : ''}</small><b>${esc(t.name)}</b><p>${esc(t.desc || '')}</p>${bar(t.T)}${t.mine ? `<small data-del="${esc(t.id)}" style="text-decoration:underline">Elimina</small>` : ''}</button>`; }
-      o.querySelectorAll('[data-t]').forEach(b => b.onclick = async e => { const d = e.target.closest('[data-del]'); if (d) { e.stopPropagation(); await delMyTpl(d.dataset.del); paint(); return; } sel = b.dataset.t; paint(); });
+      <p class="mnS">${LIB.length} modelli di base divisi per tipo di percorso, più quelli salvati da te. Tocca un modello per vedere le fasi: lo adatto ai dati ${who() ? 'del cliente selezionato' : 'della scheda Esigenze e obiettivi'} (fabbisogno, sedute, passi) e poi correggi ogni testo con "Modifica testi".</p>
+      <div class="mnHost"></div>
+      <div class="mnA">${isPro() && API().get() ? '<button type="button" class="btn ghost" data-save>Salva la mappa aperta come modello</button>' : ''}<span style="flex:1"></span><button type="button" class="btn ghost" data-x>Chiudi</button></div>`;
+      drawLib(o.querySelector('.mnHost'), { ai: isPro(), onAi: () => { o.remove(); toast('Struttura caricata nel pannello "Mappa con la tua AI": controlla le fasi e genera.'); const f = document.querySelector('[data-mai-phases]'); f && f.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+        onUse: async (t, u) => { u.disabled = true; u.textContent = 'Preparo…'; let R; try { R = await collect(who()); } catch (e) { R = { I: API().inputs() }; } if (t.goal) R.I.goal = t.goal; apply(Object.assign(fromTemplate(t, R.I), { I: R.I }), o); } });
       const sv = o.querySelector('[data-save]'); if (sv) sv.onclick = () => { const c = ov(`${hd('Salva come modello')}<label>Nome del modello<input type="text" id="mnTn" value="${esc((API().get().phases[0] || {}).name ? 'Il mio modello ' + (myTpls().length + 1) : '')}"></label><div class="mnA"><button type="button" class="btn ghost" data-x>Annulla</button><button type="button" class="btn" data-ok>Salva</button></div>`); c.querySelector('[data-ok]').onclick = async () => { const n = c.querySelector('#mnTn').value.trim(); if (!n) return; await saveMyTpl(n); c.remove(); paint(); }; };
-      const u = o.querySelector('[data-use]'); if (u) u.onclick = async () => { const t = all.find(x => x.id === sel); if (!t) return; u.disabled = true; u.textContent = 'Preparo…'; let R; try { R = await collect(who()); } catch (e) { R = { I: API().inputs() }; } if (t.goal) R.I.goal = t.goal; apply(Object.assign(fromTemplate(t, R.I), { I: R.I }), o); };
     };
     paint();
+  }
+
+  /* scheda "Mappe strategiche" nella sezione Modelli del professionista */
+  function libSection(box) {
+    box.innerHTML = `<p class="note">${LIB.length} percorsi tipo pronti, divisi per sottocategoria, più i modelli che salvi tu dalla Mappa ("Salva la mappa aperta come modello"). Tocca un modello per vedere le fasi, poi creane la mappa per un cliente: la adatto ai suoi dati e la ritocchi.</p><div class="mnHost"></div>`;
+    drawLib(box.querySelector('.mnHost'), { useLabel: 'Crea la mappa per un cliente', onUse: t => { location.hash = '#mappa'; setTimeout(() => oneClick(t.id), 350); } });
   }
 
   /* 3) importa */
@@ -469,5 +548,5 @@
   addEventListener('dc-auth', vis);
   mount();
 
-  window.MAPNEW = { LIB, parse, parseCsv, htmlText, collect, fromTemplate, fromImport, readZip, readFiles, goalOf, oneClick, models, importer };
+  window.MAPNEW = { LIB, CATS, catName, drawLib, libSection, parse, parseCsv, htmlText, collect, fromTemplate, fromImport, readZip, readFiles, goalOf, oneClick, models, importer };
 })();
