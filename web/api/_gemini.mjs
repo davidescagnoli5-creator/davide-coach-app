@@ -5,10 +5,10 @@
 const CF = () => ({ acc: String(process.env.CF_ACCOUNT_ID || '').trim(), tok: String(process.env.CF_AI_TOKEN || '').trim() });
 let cfLast = ''; export const cfError = () => cfLast;
 export const hasCF = () => !!(CF().acc && CF().tok);
-async function viaCloudflare({ system, parts, history = [], json = false, maxTokens = 2048 }) {
+async function viaCloudflare({ system, parts, history = [], json = false, maxTokens = 2048, ms = 0 }) {
   const { acc, tok } = CF(); const base = `https://api.cloudflare.com/client/v4/accounts/${acc}/ai`;
   const H = { authorization: `Bearer ${tok}`, 'content-type': 'application/json' };
-  const sig = AbortSignal.timeout(maxTokens > 4000 ? 100000 : 45000);
+  const sig = AbortSignal.timeout(ms > 0 ? ms : (maxTokens > 4000 ? 100000 : 45000)); // ms: tempo che resta alla funzione (niente 504)
   const audio = parts.find(p => p.inline_data && /^audio\//.test(p.inline_data.mime_type));
   if (audio) { // trascrizione con Whisper
     const r = await fetch(`${base}/run/@cf/openai/whisper-large-v3-turbo`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ audio: audio.inline_data.data, language: 'it' }) });
@@ -62,9 +62,9 @@ async function models() {
 }
 
 // parts: [{text}] o [{inline_data:{mime_type,data(base64)}}]; history: [{role:'user'|'model', text}]
-export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048 }) {
+export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048, ms = 0 }) {
   let cfErr = '';
-  if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!KEY()) throw e; } }
+  if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens, ms }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!KEY()) throw e; } }
   if (!KEY()) throw new Error('manca la configurazione AI su Vercel (CF_ACCOUNT_ID/CF_AI_TOKEN, oppure GEMINI_API_KEY con GEMINI_PAID=1)');
   const contents = [...history.map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts }];
   const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) } };

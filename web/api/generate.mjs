@@ -5,7 +5,7 @@ import { generateText } from 'ai';
 import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI } from './_sb.mjs';
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
-import { aiComplete, aiGate } from './_byok.mjs';
+import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const METHOD = `Metodo di Davide, coach italiano di nutrizione e allenamento: prima i dati, poi la mappa. Evidenze prima delle mode: proteine 1,6-2,2 g/kg, grassi almeno 0,7-0,8 g/kg, deficit moderato (circa 15-25%) per dimagrire, surplus piccolo (5-10%) per la massa, progressione doppia (range di ripetizioni, poi carico), RPE 7-9 sulle serie allenanti, 10-20 serie settimanali per gruppo muscolare, creatina 3-5 g al giorno, vitamina D solo se carente o poca esposizione, niente integratori inutili. Non fai diagnosi, non tocchi farmaci: con patologie, gravidanza, dolore o disturbi alimentari scrivi nel campo "attenzione" di sentire il medico.`;
@@ -43,17 +43,23 @@ function tidy(o, lib, progs = []) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
-  const token = tokenOf(req); const user = await userOf(token);
+  // GET ?ping=workout|meal: prova del motore vero (AI dell'app) con un cliente finto, nessun dato reale, nessun salvataggio
+  const ping = req.method === 'GET' && /^(workout|meal|supp)$/.test(String((req.query || {}).ping || '')) ? req.query.ping : '';
+  if (req.method !== 'POST' && !ping) return res.status(405).json({ error: 'usa POST' });
+  let token = '', me, b;
+  if (ping) { me = { name: 'Coach di prova', ai: null }; b = { kind: ping, client_id: 'ping', request: String(req.query.q || (ping === 'workout' ? 'Programma di 8 settimane, 4 giorni a settimana, ipertrofia, ondulata giornaliera' : 'Piano per massa, 4 pasti')).slice(0, 500), client: { nome: 'Cliente di prova', sesso: 'M', eta: 30, peso: 78, altezza: 180, obiettivo: 'massa' }, library: [{ id: 1, name: 'Panca piana', muscle: 'petto', equipment: 'bilanciere' }, { id: 2, name: 'Squat', muscle: 'gambe', equipment: 'bilanciere' }, { id: 3, name: 'Rematore', muscle: 'dorso', equipment: 'manubri' }] }; }
+  else {
+  token = tokenOf(req); const user = await userOf(token);
   if (!user) return res.status(401).json({ error: 'accesso richiesto' });
   const pr = await fetch(`${SB}/rest/v1/profiles?id=eq.${user.id}&select=role,name,ai`, { headers: hdr(token) });
-  const [me] = pr.ok ? await pr.json() : [];
+  [me] = pr.ok ? await pr.json() : [];
   if (!me || me.role !== 'pro') return res.status(403).json({ error: 'funzione riservata al professionista' });
-  const b = await body(req);
+  b = await body(req);
   const gate = await aiGate(token); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
   if (!gate.ok) return res.status(403).json({ error: gate.error });
-  // GDPR: i dati del cliente vanno all'AI solo se il cliente ha dato il consenso
+  // il coach usa l'AI sui suoi clienti (decisione Davide 13/12); per gli altri serve il consenso del cliente
   if (!b.client_id || !(await coachAiOk(token, b.client_id))) return res.status(403).json({ error: NO_AI });
+  }
   const lib = (Array.isArray(b.library) ? b.library : []).slice(0, 400).map(e => ({ id: +e.id, name: String(e.name || '').slice(0, 80), muscle: String(e.muscle || '').slice(0, 40), equipment: String(e.equipment || '').slice(0, 40) }));
   const progs = (Array.isArray(b.progressions) ? b.progressions : []).slice(0, 100).map(p => ({ id: +p.id, kind: String(p.kind || ''), name: String(p.name || '').slice(0, 80), desc: String(p.desc || '').slice(0, 200) }));
   // "Automatico": se la richiesta parla chiaramente di un piano, lo chiedo come piano (prima il modello rispondeva a parole e mancava il tasto per mandarlo)
@@ -66,15 +72,48 @@ export default async function handler(req, res) {
   const system = `${aiText(me.ai, me.name) ? aiText(me.ai, me.name) + '\n\nRegole tecniche per le bozze:\n' : ''}${METHOD}\nSei l'assistente di ${me.name || 'Davide'} e prepari bozze che lui rivede prima di darle al cliente. Scrivi in italiano.\n${SCHEMA}`;
   const prompt = `Cosa preparare: ${kind}.\n\nDati del cliente (dall'app):\n${client}\n\nLibreria esercizi del coach (id, nome, muscolo, attrezzo):\n${lib.map(e => `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}`).join('\n') || '(vuota)'}\n\n${prev ? 'Proposta precedente da modificare:\n' + prev + '\n\n' : ''}${hist ? 'Richieste precedenti del coach:\n' + hist + '\n\n' : ''}Progressioni salvate dal coach (id | tipo | nome | regola):
 ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(nessuna)'}\n\nRichiesta del coach ora:\n${String(b.request || '').slice(0, 4000)}`;
+  // Programma di allenamento a pezzi: prima lo schema delle sedute (risposta corta), poi ogni seduta in parallelo.
+  // Un'unica risposta da 7 schede x 15 esercizi superava i 120 s della funzione (errore 504 visto da Davide il 13/12).
+  async function workoutSplit() {
+    const prevW = Array.isArray(b.prev) ? b.prev : (b.prev && b.prev.workouts) || null;
+    const oPrompt = prompt + `\n\nORA prepara SOLO lo schema del programma, senza esercizi. Rispondi con JSON {"type":"workout","summary":"...","attenzione":"","workouts":[{"name":"Giorno A · Spinta","note":"riscaldamento ecc.","weeks":settimane,"focus":"obiettivo della seduta, gruppi muscolari, esercizi principali, numero di esercizi"}]}. Da 1 a 7 sedute.`;
+    let r = await ask(oPrompt, 1500), out = null;
+    try { out = parse(r.text); } catch (e) { out = null; }
+    if ((!out || !Array.isArray(out.workouts) || !out.workouts.length) && left() > 60000) { r = await ask(oPrompt + '\nIMPORTANTE: solo JSON valido.', 1500); out = parse(r.text); }
+    if (!out || !Array.isArray(out.workouts) || !out.workouts.length) throw new Error('schema del programma non valido, riprova');
+    const ws = out.workouts.slice(0, 7), all = ws.map((w, i) => `${i + 1}. ${w.name} — ${w.focus || ''}`).join('\n');
+    const dayOne = async (w, i) => {
+      const old = prevW && prevW[i] ? '\nVersione precedente di questa seduta (modifica solo quello che chiede il coach):\n' + JSON.stringify(prevW[i]).slice(0, 4000) : '';
+      const dp = prompt + `\n\nIl programma ha queste sedute:\n${all}\n\nORA prepara SOLO la seduta ${i + 1} "${w.name}" (${w.focus || ''}).${old}\nRispondi con JSON {"items":[ { "prog":..., "ex":..., "new":..., "sets":..., "reps":"8-10", "rest":..., "load":..., "rpe":..., "step":..., "note":"breve" } ]} con gli stessi campi dello schema degli items. Da 4 a 10 esercizi, note brevi.`;
+      for (let k = 0; k < 2; k++) {
+        if (k && left() < 25000) break;
+        try { const x = parse((await ask(dp, 2500)).text); const items = Array.isArray(x) ? x : x.items || (x.workouts && x.workouts[0] && x.workouts[0].items) || []; if (items.length) return items; } catch (e) { if (e.code === 'BYOK_BLOCKED') throw e; }
+      }
+      return null;
+    };
+    const items = await Promise.all(ws.map(dayOne));
+    const ok = ws.map((w, i) => ({ ...w, items: items[i] || [] })).filter(w => w.items.length);
+    if (!ok.length) throw new Error('nessuna seduta generata in tempo, riprova');
+    const o = tidy({ type: 'workout', summary: out.summary, attenzione: out.attenzione, workouts: ok }, lib, progs);
+    const miss = ws.length - ok.length; if (miss) o.summary += ` (${miss} ${miss > 1 ? 'sedute non generate' : 'seduta non generata'} in tempo: chiedimele di nuovo)`;
+    return { ...o, model: r.model };
+  }
+  // Tempo: la funzione ha 120 s (vercel.json). Ogni chiamata AI riceve il tempo che resta, così non si arriva mai al 504.
+  const T0 = Date.now(), left = () => 108000 - (Date.now() - T0);
+  const st = {}; // se l'AI personale va in timeout una volta, le altre chiamate di questa richiesta vanno subito all'AI dell'app
+  const ask = (content, maxTokens) => ping ? appComplete({ system, messages: [{ role: 'user', content }], json: true, maxTokens, ms: left() })
+    : aiComplete(token, { system, messages: [{ role: 'user', content }], json: true, maxTokens, budget: left(), st });
   try {
-    let r = await aiComplete(token, { system, messages: [{ role: 'user', content: prompt }], json: true, maxTokens: 8192 }), o = null;
-    try { o = tidy(parse(r.text), lib, progs); } catch (e) { o = null; }
     const want = { meal: 'meal', workout: 'workout', supp: 'supp' }[b.kind];
-    if (!o || (want && o.type !== want)) { // secondo tentativo: JSON non valido o risposta a parole quando serviva il piano
-      r = await aiComplete(token, { system, messages: [{ role: 'user', content: prompt + `\n\nIMPORTANTE: rispondi con il JSON completo e valido, type "${want || 'meal'}", pasti brevi (note di massimo 160 caratteri).` }], json: true, maxTokens: 8192 });
+    if (want === 'workout') { const o = await workoutSplit(); return res.json(ping ? { ...o, ms: Date.now() - T0 } : o); }
+    let r = await ask(prompt, 6000), o = null;
+    try { o = tidy(parse(r.text), lib, progs); } catch (e) { o = null; }
+    if ((!o || (want && o.type !== want)) && left() > 35000) { // secondo tentativo solo se c'è ancora tempo
+      r = await ask(prompt + `\n\nIMPORTANTE: rispondi con il JSON completo e valido, type "${want || 'meal'}", pasti brevi (note di massimo 160 caratteri).`, 6000);
       o = tidy(parse(r.text), lib, progs);
     }
-    return res.json({ ...o, model: r.model }); }
+    if (!o) throw new Error('risposta non valida, riprova');
+    return res.json({ ...o, model: r.model, ...(ping ? { ms: Date.now() - T0 } : {}) }); }
   catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
     if (e.code !== 'NO_APP_AI') return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) });

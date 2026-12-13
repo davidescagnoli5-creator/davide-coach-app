@@ -230,7 +230,7 @@
     <div class="asT"></div><div class="asM" aria-live="polite"></div>
     <div class="asCtx" hidden><span></span><button type="button" data-a="noctx" title="Non usare questa parte" aria-label="Togli il riferimento">✕</button></div>
     <div class="asAt" hidden></div>
-    <form class="asF"><button type="button" class="asB" data-a="att" title="Allega foto o video da far analizzare" aria-label="Allega foto o video">${CLIP}</button><input type="file" accept="image/*,video/*" multiple hidden><button type="button" class="asB" data-a="mic" title="Messaggio vocale" aria-label="Messaggio vocale">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
+    <form class="asF"><button type="button" class="asB" data-a="att" title="Allega foto o video da far analizzare" aria-label="Allega foto o video">${CLIP}</button><input type="file" accept="image/*,video/*" multiple hidden><button type="button" class="asB" data-a="mic" title="Detta a voce: le parole compaiono mentre parli" aria-label="Detta a voce">${MIC}</button><textarea rows="1" placeholder="Chiedi o ordina qualcosa…"></textarea><button type="submit" class="asB snd" aria-label="Invia">${SEND}</button></form>
     <div class="asV" hidden><div class="stt"></div><img class="big" alt="" title="Tocca per interrompere e parlare"><p class="lv"></p><div class="r"><button type="button" data-a="vmin" title="Continua ad ascoltarti mentre usi l'app">Riduci</button><button type="button" data-a="vend">Chiudi la chat vocale</button></div><small class="vh"></small></div>
     <div class="asS" hidden></div><div class="asHi" hidden></div>`;
   document.body.appendChild(pn);
@@ -322,7 +322,7 @@
     if (k === 'new') { const t0 = task(); if (!(t0 && !t0.msgs.length && !t0.busy)) newTask(); scope = null; hideHist(); paintAll(); TA.focus(); }
     if (k === 'hist') { hist(null); }
     if (k === 'noctx') { scope = null; paintCtx(); }
-    if (k === 'mic') voiceMsg(a);
+    if (k === 'mic') { if (window.DICT && DICT.start) { TA.focus(); DICT.start(TA, a); } else voiceMsg(a); } // dettatura: parole in tempo reale nel campo, ritocco il microfono = fermo senza inviare
     if (k === 'att') FI.click();
     if (k === 'unatt') { PEND.splice(+a.dataset.i, 1); paintAtt(); }
     if (k === 'voice') voiceStart();
@@ -331,8 +331,11 @@
     if (k === 'set') settings();
   });
   pn.querySelector('.asV .big').onclick = () => { if (V.on && V.speaking) { hush(); bargeOff(); vState('l', 'Ti ascolto', ''); listen(); } };
-  pn.querySelector('form').onsubmit = e => {
-    e.preventDefault(); const x = TA.value.trim();
+  pn.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const dA = window.DICT && DICT.active && DICT.active(); // Invia mentre detti: si ferma l'ascolto e parte subito
+    if (dA && dA.el === TA) await DICT.finish(TA);
+    const x = TA.value.trim();
     if (PEND.some(p => p.ld)) return toast('Aspetta: sto ancora preparando gli allegati');
     const at = PEND.splice(0); if (!x && !at.length) return;
     TA.value = ''; TA.style.height = ''; paintAtt();
@@ -420,7 +423,8 @@
     const unps = s => { let x = String(s || ''); ba.forEach(a => { x = x.replace(new RegExp(a.replace(/ /g, '\\s') + '(?!\\d)', 'g'), back.get(a)); }); return x; };
     const deep = (o, f) => typeof o === 'string' ? f(o) : Array.isArray(o) ? o.map(x => deep(x, f)) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, deep(v, f)])) : o;
     t.ps = ps; t.unps = unps; t.psd = o => deep(o, ps); t.unpsd = o => deep(o, unps); t.keys = new Map(CL.map((c, i) => ['c' + i, c.id]));
-    const data = { clienti: CL.slice(0, 80).map((c, i) => ({ key: 'c' + i, nome: c.self ? c.name + ' (sei tu, il professionista)' : ps(c.name) })) };
+    const selfN = String(CL[0] && CL[0].name || '').trim().toLowerCase();
+    const data = { clienti: CL.slice(0, 80).map((c, i) => ({ key: 'c' + i, nome: c.self ? c.name + ' (sei tu, il professionista)' : ps(c.name) + (selfN && String(c.name).trim().toLowerCase() === selfN ? ' (account cliente con lo stesso nome del professionista: chiamalo "il tuo account cliente")' : '') })) };
     const recs = new Map(); let size = 0; const fits = o => { const n = JSON.stringify(o).length; if (size + n > 24000) return false; size += n; return true; };
     if (pc) {
       data.cliente_in_vista = keyOf(pc.id) + ' · ' + pc.name + (pc.self ? ' (il programma del professionista stesso)' : '');
@@ -452,13 +456,21 @@
   }
 
   /* ---------------- richiesta all'AI (in parallelo, anche a pannello chiuso) ---------------- */
+  // il server risponde entro ~60 s (se l'AI personale è lenta passa all'AI dell'app); se cade o va oltre, un nuovo tentativo automatico
   async function call(t, body, ms) {
-    const { sb } = dc(); const { data } = await sb.auth.getSession();
-    const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), ms || 45000); // mai bloccato in "Penso…"
-    try {
-      const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, auto: AUTO(), ...body }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'errore ' + r.status); return j;
-    } catch (e) { if (e.name === 'AbortError') throw new Error('ci sta mettendo troppo: riprova'); throw e; } finally { clearTimeout(wd); }
+    const { sb } = dc();
+    for (let k = 0; ; k++) {
+      const { data } = await sb.auth.getSession();
+      const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), ms || 75000); // mai bloccato in "Penso…"
+      let err = null, again = false;
+      try {
+        const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, auto: AUTO(), ...body }) });
+        const j = await r.json().catch(() => ({})); if (r.ok) return j;
+        err = new Error(j.error || 'errore ' + r.status); again = r.status >= 500;
+      } catch (e) { again = true; err = e.name === 'AbortError' ? new Error('l\'AI non ha risposto in tempo') : e; } finally { clearTimeout(wd); }
+      if (!again || k >= 1) throw err;
+      setBusy(t, t.busy || 1, 'Riprovo…');
+    }
   }
   function push(t, m) { t.msgs.push(m); t.up = Date.now(); save(); if (t.id === cur && open) paintMsgs(); }
   function setBusy(t, n, step) { t.busy = n; t.step = step || ''; paintFab(); if (open) { paintTabs(); paintHead(); if (t.id === cur) paintMsgs(); } }
@@ -550,7 +562,7 @@
       const fillT = voice && V.on ? setTimeout(() => { if (t.busy && !V.speaking) { V.filler = true; V.speaking = true; V.spoken = 'Un attimo, sto guardando.'; const fid = ++V.sayId; vState('s', who().nome + ' parla', 'Un attimo, sto guardando…'); speak('Un attimo, sto guardando.', () => { if (fid === V.sayId) { V.speaking = false; bargeOff(); if (V.on && !t.busy) listen(); } }); bargeOn(); } }, 2600) : null;
       let j; try { j = await call(t, { screen, data, messages, voice, done: done ? t.ps(done) : undefined, ...(attach ? { attach } : {}) }, attach ? 100000 : 0); } finally { clearTimeout(fillT); }
       if (um && Array.isArray(j.seen) && j.seen.length) { um.vis = j.seen.map((x, i) => `${i + 1}) ${x.kind === 'video' ? 'video' : 'foto'}: ${x.text}`).join(' | ').slice(0, 3000); save(); }
-      const reply = t.unps(j.reply || '');
+      const reply = keysOut(t, t.unps(j.reply || ''));
       const acts = (j.actions || []).map(a => t.unpsd(a));
       if (!t.cid) { const a0 = acts.find(a => a.client && t.keys && t.keys.get(a.client)); const id0 = a0 && t.keys.get(a0.client); const c0 = id0 && (C.cl || []).find(c => c.id === id0); if (c0 && !c0.self) { t.cid = c0.id; t.cname = c0.name; } }
       setBusy(t, 0);
@@ -602,6 +614,8 @@
     if (a.t === 'cal_new') return `${L || 'Nuovo evento'} <span class="d">apro l'editor${a.at ? ' per ' + esc(a.at) : ''}: salvi tu</span>`;
     return esc(a.label || a.t);
   }
+  // nel testo per il professionista niente chiavi interne (c0, c12) né soprannomi: solo i nomi veri
+  const keysOut = (t, x) => String(x || '').replace(/(il tuo |la tua )?clon[ei]\s*\((c\d+)\)/gi, (m, p, k) => nameOfKey(t, k)).replace(/\s*\((c\d+)\)/g, (m, k) => t.keys && t.keys.has(k) ? '' : m).replace(/\b(c\d{1,3})\b/g, (m, k) => t.keys && t.keys.has(k) ? nameOfKey(t, k) : m);
   const nameOfKey = (t, k) => { const id = t.keys && t.keys.get(k); return ((C.cl || []).find(c => c.id === id) || {}).name || k; };
   function cardEl(t, c) {
     const d = document.createElement('div'); d.className = 'asCard' + (c.st !== 'wait' ? ' done' : '');
@@ -671,7 +685,10 @@
     // piani da generare: partono tutti insieme (piano alimentare, allenamento e integrazione in parallelo), poi si raccolgono in ordine
     const KN0 = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' };
     const gens = acts.filter(a => a.t === 'generate' && t.keys && t.keys.get(a.client) && window.COACHGEN && COACHGEN.make);
-    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000)); a.__p.catch(() => {}); });
+    // "invia tutto a Mario": il piano va al cliente con l'avviso dell'app (anche se il modello dimentica send)
+    const lastU = String(([...t.msgs].reverse().find(m => m.r === 'u') || {}).x || '');
+    const sendAsk = /\b(invia|inviagli|inviale|inviaglielo|manda|mandagli|mandale|mandaglielo|avvisa|avvisalo|avvisala|condividi)\b/i.test(lastU);
+    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !!(a.send || (sendAsk && ((fn.length > 2 && lastU.toLowerCase().includes(fn)) || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send }); a.__p.catch(() => {}); });
     if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in parallelo…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
       for (const a of acts) {
@@ -727,7 +744,7 @@
         if (a.t === 'archive_workout') { const R = t.recs.get(a.key); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
         if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');
           const KN = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }; const kk = KN[a.kind] ? a.kind : 'meal';
-          try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000))); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); }
+          try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.send })); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); }
           catch (x) { done.push(KN[kk] + ' NON creato (' + String(x.message || x).slice(0, 140) + ')'); } // un piano che non riesce non ferma gli altri
           finally { if (!acts.some(b => b.t === 'generate' && b.__p && !b.__done && b !== a)) setBusy(t, 0); a.__done = 1; } continue; }
         if (a.t === 'msg') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato'); const body = String(a.text || '').trim().slice(0, 4000); if (!body) throw new Error('messaggio vuoto'); const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }); if (r.error) throw new Error(r.error.message); done.push('messaggio inviato a ' + nameOfKey(t, a.client)); continue; }
