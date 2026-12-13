@@ -315,7 +315,7 @@
     return sn && sn.access_token;
   }
   async function freeImg(body) {
-    var r = await fetch('/api/clone-image', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (await token()) }, body: JSON.stringify(body) });
+    var r = await fetch('/api/avatar3d?clone=1', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (await token()) }, body: JSON.stringify(body) });
     var j = {}; try { j = await r.json(); } catch (e) {}
     return j;
   }

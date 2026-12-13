@@ -3,6 +3,7 @@
 // Env facoltativa HF_TOKEN (account Hugging Face gratuito): dà una quota GPU personale invece di quella anonima condivisa.
 import { Client, handle_file } from '@gradio/client';
 import { SB, KEY, tokenOf, userOf, body } from './_sb.mjs';
+import { cloneImage } from './_cloneimg.mjs';
 
 const SPACES = (process.env.AVATAR_SPACES || 'trellis-community/TRELLIS,microsoft/TRELLIS.2,frogleo/Image-to-3D').split(',').map(x => x.trim()).filter(Boolean);
 const HF = () => String(process.env.HF_TOKEN || '').trim() || undefined;
@@ -104,6 +105,7 @@ export async function fullbody(blob, outfit, kg, log = () => {}) {
 }
 
 export default async function handler(req, res) {
+  if (req.method === 'POST' && req.query && req.query.clone) return cloneImage(req, res); // clone realistico gratuito (FLUX.2 klein, Cloudflare)
   if (req.method === 'GET' && req.query && req.query.find) { // cerca Space 3D gratuiti attivi (nessun uso di GPU)
     const l = await fetch(`https://huggingface.co/api/spaces?search=${encodeURIComponent(req.query.find)}&sort=likes&direction=-1&limit=40`).then(r => r.json()).catch(() => []);
     const out = await Promise.all(l.map(async x => { const rt = await fetch(`https://huggingface.co/api/spaces/${x.id}/runtime`).then(r => r.json()).catch(() => ({})); return [x.id, x.likes, rt.stage, rt.hardware && (rt.hardware.current || rt.hardware.requested)]; }));

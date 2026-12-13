@@ -29,7 +29,7 @@ export function clonePrompt(view, outfit, an) {
 
 function b64ok(s, max) { return typeof s === 'string' && s.length > 100 && s.length <= max && /^[A-Za-z0-9+/=]+$/.test(s.slice(0, 200)); }
 
-export default async function handler(req, res) {
+export async function cloneImage(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai']; // prova tecnica dal database (stessa chiave condivisa delle automazioni)
   let who = '';
