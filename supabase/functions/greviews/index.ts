@@ -179,7 +179,8 @@ Deno.serve(async req => {
     if (b.a === 'find') {
       if (!C.places) return J({ error: 'Ricerca su Google non ancora attiva' }, 409);
       const q = String(b.q || '').trim().slice(0, 120); if (q.length < 3) return J({ error: 'Scrivi almeno 3 lettere' }, 400);
-      const j = await places('/places:searchText', C.places, 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri', { method: 'POST', body: JSON.stringify({ textQuery: q, languageCode: 'it', regionCode: 'IT', pageSize: 8 }) });
+      // includePureServiceAreaBusinesses: molti coach hanno una scheda "a domicilio/online" senza indirizzo pubblico, che altrimenti Google esclude
+      const j = await places('/places:searchText', C.places, 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri', { method: 'POST', body: JSON.stringify({ textQuery: q, languageCode: 'it', regionCode: 'IT', pageSize: 8, includePureServiceAreaBusinesses: true }) });
       return J({ places: (j.places || []).map((p: any) => ({ id: p.id, name: p.displayName?.text || '', addr: p.formattedAddress || '', rating: p.rating ?? null, total: p.userRatingCount ?? 0, url: p.googleMapsUri || '' })) });
     }
     if (b.a === 'set') {
