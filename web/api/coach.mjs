@@ -2,7 +2,7 @@
 // mode "reply": legge la conversazione cliente-coach (vocali già trascritti) e propone una risposta al coach.
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
-import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE } from './_assist.mjs';
@@ -87,7 +87,7 @@ export default async function handler(req, res) {
   if (b.mode === 'reply') {
     if (!user) return res.status(401).json({ error: 'accesso richiesto' });
     // GDPR: la chat del cliente va all'AI solo se lui ha dato il consenso; il nome non si invia
-    if (!b.client_id || !(await aiAllowed(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
+    if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
     const conv = (Array.isArray(b.conv) ? b.conv : []).slice(-30).map(m => `${m.from === 'coach' ? 'COACH' : 'CLIENTE'}: ${String(m.text || '').slice(0, 2000)}`).join('\n');
     system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente (chiamalo {NOME} se serve il nome; i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
     messages = [{ role: 'user', content: `Chat:\n${conv || '(vuota)'}\n\nScrivi la risposta del coach.` }];
