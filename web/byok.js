@@ -139,7 +139,7 @@
     let j = await callAi({ action: 'oauth_callback', code: r.code, state: r.state || '' });
     if (j && !j.ok && /server non risponde|Connessione non disponibile/.test(j.error || '')) j = await callAi({ action: 'oauth_callback', code: r.code, state: r.state || '' });
     if (j && j.ok) {
-      toast(`AI collegata · ${modelLabel(j.model)}. Ora Clone 3D e le altre funzioni AI usano il tuo account.`);
+      toast(`AI collegata · ${modelLabel(j.model)}. Ora le funzioni AI usano il tuo account.`);
       try { window.dispatchEvent(new CustomEvent('ai-connected', { detail: { provider: j.provider, model: j.model } })); } catch (e) { /* noop */ }
     } else toast((j && j.error) || 'Collegamento non completato: riprova da Aspetto → La tua AI.');
     if (lastEl) mount(lastEl);
@@ -208,7 +208,7 @@
       </div>`;
     };
     el.innerHTML = `
-      <p class="note">Scegli la tua AI e tocca «Accedi con il tuo account»: entri (o ti registri) con Google, GitHub o email sul tuo account OpenRouter, autorizzi Meridian e torni qui già collegato. Nessuna chiave da copiare. Con lo stesso account usi Claude, GPT, Gemini e Grok, e funziona anche il Clone 3D video; i consumi si pagano con i crediti del tuo account. Se il conto OpenRouter è a zero l'app passa da sola a un modello gratuito (50 richieste al giorno), quindi puoi iniziare senza spendere nulla. ${esc(incl)}</p>
+      <p class="note">Scegli la tua AI e tocca «Accedi con il tuo account»: entri (o ti registri) con Google, GitHub o email sul tuo account OpenRouter, autorizzi Meridian e torni qui già collegato. Nessuna chiave da copiare. Con lo stesso account usi Claude, GPT, Gemini e Grok,; i consumi si pagano con i crediti del tuo account. Se il conto OpenRouter è a zero l'app passa da sola a un modello gratuito (50 richieste al giorno), quindi puoi iniziare senza spendere nulla. ${esc(incl)}</p>
       ${FAM.map(famCard).join('')}
       ${orConnected ? `<div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
         <h4 style="margin:0 0 6px">Modello</h4>
