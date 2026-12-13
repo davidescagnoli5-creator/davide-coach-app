@@ -181,7 +181,7 @@
     if (r.error) return toast('Non salvato: ' + r.error.message); prof.prefs = prefs; toast(v ? 'Avatar scelto' : 'Torni alla foto');
     document.querySelectorAll('.clxSelf .on').forEach(b => b.classList.remove('on')); const b = document.querySelector(`.clxSelf [data-selfav="${v}"]`); if (b && v) b.classList.add('on');
     document.querySelectorAll('.accM,.acc .av,.accS .av,#xPic').forEach(el => { delete el.dataset.clxd; if (!v) { el.classList.remove('clxE'); el.style.backgroundColor = ''; el.style.backgroundImage = ''; if (el.dataset.ini != null) el.textContent = el.dataset.ini; } });
-    if (!v) dispatchEvent(new CustomEvent('dc-auth')); else clientSelf();
+    if (!v) dispatchEvent(new CustomEvent('dc-auth')); else clientSelf(); dispatchEvent(new Event('dc-photo'));
   }
 
   /* ---------------- finestre ---------------- */

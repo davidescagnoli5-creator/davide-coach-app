@@ -191,7 +191,7 @@
       ${tiles ? `<div class="pfK">${tiles}</div>` : ''}
       ${info}
       ${a.missing.length ? `<p class="note" style="margin:8px 0 0">Mancano: ${esc(a.missing.join(', '))} — completali con "Modifica dati"${pro ? ' per avere BMI sempre aggiornato' : ' per BMI e fabbisogni sempre aggiornati'}.</p>` : ''}
-      <div class="pfRow"><button type="button" class="btn" data-pf="edit">Modifica dati e foto</button>${pro ? '' : '<button type="button" class="btn ghost" data-pf="prog">Aggiungi un progresso</button>'}</div>`;
+      <div class="pfRow"><button type="button" class="btn" data-pf="edit">${pro ? 'Modifica dati e foto' : 'Modifica dati, foto e icona'}</button>${pro ? '' : '<button type="button" class="btn ghost" data-pf="prog">Aggiungi un progresso</button>'}</div>`;
   }
 
   async function paint(box) {
@@ -202,7 +202,7 @@
     const cachedCirc = pro ? null : circCacheGet(); // primo paint con l'ultimo ritmo calcolato, aggiornamento in sottofondo
     const circ = '<div id="pfCircBox">' + (cachedCirc || '<h2 style="margin:0 0 6px">Ritmo circadiano</h2><p class="note">Calcolo il ritmo circadiano dai tuoi dati…</p>') + '</div>';
     box.innerHTML = `
-      <div class="c" style="margin-bottom:14px"><div class="pfH"><div class="pic" id="pfPic">${esc(ini(prof.name))}</div>
+      <div class="c" style="margin-bottom:14px"><div class="pfH"><div class="pic" id="pfPic" data-pf="edit" role="button" tabindex="0" title="Cambia foto${pro ? '' : ' o icona'}" style="cursor:pointer">${esc(ini(prof.name))}</div>
         <div style="flex:1;min-width:200px"><h2>${esc(prof.name || 'Il mio profilo')}</h2>
         <p class="note" style="margin:2px 0 0">${esc(me.email || '')} · ${isPro() ? 'Professionista' : 'Cliente'}</p></div>
         <div class="pfRow" style="margin:0"><button type="button" class="btn ghost" data-pf="dash">Dashboard</button><button type="button" class="btn ghost" data-pf="dev">Dispositivi</button></div></div></div>
