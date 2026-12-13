@@ -94,8 +94,6 @@
     ['progressi', 'Foto progressi', 'foto prima dopo', 'Foto progressi', 'c'],
     ['progressi', 'Composizione corporea', 'massa grassa massa magra bilancia', 'Composizione corporea', 'c'],
     ['progressi', 'Nuova misurazione', 'misure peso circonferenze', 'Nuova misurazione', 'c'],
-    ['dashboard', 'Clone 3D video', 'avatar 3d clone video gemini', 'Clone 3D', 'p'],
-    ['oggi', 'Clone 3D video', 'avatar 3d clone video gemini', 'Clone 3D', 'c'],
     ['integrazione', 'Aderenza integrazione', 'aderenza 30 giorni', 'Aderenza', 'c']
   ];
 
