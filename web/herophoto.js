@@ -17,13 +17,17 @@
     const { sb, prof } = dc(); const path = prof && prof.avatar_path;
     let url = null;
     if (path && sb) { try { const { data } = await sb.storage.from(prof.role === 'pro' ? 'media' : 'files').createSignedUrl(path, 3600); url = data && data.signedUrl; } catch (e) {} }
-    const key = (url ? path : '') + '|' + (prof && prof.name);
+    const av = prof && prof.role !== 'pro' ? String((prof.prefs || {}).av || '') : '';
+    const pre = av.startsWith('p:') && window.CLX && (CLX.presets || []).find(p => p[0] === av.slice(2));
+    if (pre) url = null;
+    const key = (url ? path : '') + '|' + (prof && prof.name) + '|' + av;
     if (key === last && box.childElementCount) return; last = key;
     box.className = url ? '' : 'empty';
     box.innerHTML = url
       ? '<img id="hpImg" alt="La tua foto"><button type="button" class="btn lt" id="hpBtn">Cambia foto</button>'
       : '<div id="hpIni"></div><p>Aggiungi una tua foto: la vedi qui e nel tuo profilo.</p><button type="button" class="btn lt" id="hpBtn">Aggiungi la tua foto</button>';
-    if (url) box.querySelector('#hpImg').src = url; else box.querySelector('#hpIni').textContent = ini(prof && prof.name);
+    if (url) box.querySelector('#hpImg').src = url;
+    else { const i = box.querySelector('#hpIni'); if (pre) { i.textContent = pre[1]; i.style.background = pre[2]; i.style.fontSize = '72px'; box.querySelector('p').textContent = 'Hai scelto un\'icona. Puoi cambiarla o mettere una tua foto.'; box.querySelector('#hpBtn').textContent = 'Cambia foto o icona'; } else i.textContent = ini(prof && prof.name); }
     box.querySelector('#hpBtn').onclick = () => { if (window.openProfile) window.openProfile(); };
   }
   addEventListener('dc-auth', () => { last = null; draw(); });
