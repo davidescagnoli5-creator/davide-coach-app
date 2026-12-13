@@ -46,7 +46,10 @@ export default async function handler(req, res) {
   }
   if (req.method === 'GET' && /[?&]ping=assist/.test(req.url || '')) { // prova dell'assistente del professionista su una schermata finta
     const t0 = Date.now();
-    try { const r = await assist(SAMPLE, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
+    // &q=...: stessa schermata finta con un'altra richiesta (dati finti, nessun cliente vero), per provare il modello su compiti diversi
+    const q = (() => { try { return new URL(req.url, 'http://x').searchParams.get('q'); } catch (e) { return null; } })();
+    const S = q ? { ...SAMPLE, screen: { section: 'Dashboard', text: 'Dashboard\nSegnali importanti\nCliente 1: cliente mai partito', els: [] }, messages: [{ role: 'user', content: String(q).slice(0, 1500) }] } : SAMPLE;
+    try { const r = await assist(S, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=foodprof/.test(req.url || '')) { // prova dell'esito dello screening alimentare su un profilo finto
