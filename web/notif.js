@@ -132,7 +132,9 @@
         return `<details class="ntS" data-k2="${k}" ${op ? 'open' : ''}><summary><span class="t"><b>${esc(SEC[k][0])}</b><small>${esc(SEC[k][1])}${all ? ` · ${all} aperti, ${n} nuovi` : ''}${off(k) ? ' · escluso dal numero rosso' : ''}</small></span><span class="ntN ${off(k) ? 'x' : n ? '' : 'z'}">${n}</span></summary>${it || `<p class="note ntSub">${n ? 'Apri la sezione per vederle.' : 'Niente di nuovo.'}</p>`}<div class="cpRow ntSub"><a class="btn ghost" href="#${k}">Vai a ${esc(SEC[k][0])}</a>${(k === 'segnali' || k === 'agenda') && n ? `<button class="btn ghost" data-nsee="${k}">Segna come visti</button>` : ''}</div></details>`;
       }).join('')}</div>`;
     }).join('');
-    box.innerHTML = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel numero rosso. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.</span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}`;
+    const html = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel numero rosso. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.</span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}`;
+    if (html === box._ntHtml && box.querySelector('.ntTot')) return; // niente è cambiato: non ridisegno, la pagina resta ferma
+    box._ntHtml = html; box.innerHTML = html;
   }
 
   /* ---------- Numero rosso ---------- */
