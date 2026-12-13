@@ -11,6 +11,7 @@
 // POST { action: 'clone3d_start', image, mime, prompt, anthro } -> Clone 3D video: avvia la generazione video Gemini (Omni) da 1 foto + misure; job in clone3d_jobs
 // POST { action: 'clone3d_status', job_id } -> stato job; a completamento salva il video in Storage (bucket clone3d) e ritorna URL firmato
 // POST { action: 'clone3d_latest' } -> ultimo job dell'utente (ripresa polling tra dispositivi)
+// POST { action: 'clone3d_image', image, mime, prompt, anthro } -> clone realistico: Nano Banana 3 via OpenRouter, davanti e di spalle (PNG trasparenti)
 // POST { action: 'clone3d_upload_url', mime, size, prompt, anthro } / { action: 'clone3d_upload_done', job_id } -> clone gratuito creato dall'utente con il suo Gemini e caricato qui
 // POST { action: 'map', client_id, structure, person_info, free_prompt, inputs } -> mappa strategica (solo professionista proprietario del cliente): contesto assemblato lato server, struttura fasi vincolante, candidato validato (non salvato)
 // POST { action: 'map_edit', client_id, instruction, current, inputs } -> modifica mappa in linguaggio naturale: candidato validato da applicare in anteprima lato app
@@ -603,6 +604,59 @@ async function cloneStartOr(uid: string, key: string, b: any, image: string, mim
   await db.from('clone3d_jobs').update({ interaction_id: String(j.id), updated_at: new Date().toISOString() }).eq('id', job.id);
   return J({ ok: true, status: 'running', job_id: job.id, model: CLONE_OR_MODEL, key_source: 'byok', via: 'openrouter' });
 }
+/* Clone realistico: Nano Banana 3 (Gemini image) via OpenRouter dell'utente crea dalla sua foto due immagini
+   fotorealistiche a figura intera su sfondo trasparente (davanti e di spalle). Il browser le mette sul piedistallo.
+   Costo sul conto OpenRouter dell'utente: circa 0,05 $ a immagine 2K. */
+const CLONE_IMG_MODEL = Deno.env.get('OPENROUTER_IMAGE_MODEL') || 'google/gemini-nano-banana-3';
+function cloneImgPrompt(view: 'front' | 'back', outfit: string, an: any): string {
+  const m: string[] = [];
+  if (an.altezza) m.push(`height ${an.altezza} cm`); if (an.peso) m.push(`weight ${an.peso} kg`);
+  if (an.grasso) m.push(`body fat ${an.grasso}%`); if (an.vita) m.push(`waist ${an.vita} cm`);
+  return [
+    view === 'front'
+      ? 'Photorealistic full-body studio photograph of the exact same person shown in the first reference image: same face, hair, skin tone and body shape.'
+      : 'Photorealistic full-body studio photograph of the exact same person as in the reference images, seen exactly from behind (back view, the camera behind the person), same hair, same outfit, same body shape and pose.',
+    view === 'front' ? 'Standing upright facing the camera, neutral relaxed expression, arms relaxed and slightly away from the body, feet flat and slightly apart.' : 'Standing upright, arms relaxed and slightly away from the body, feet flat and slightly apart.',
+    'The whole body from the top of the head to the soles of the shoes is fully inside the frame with a small margin, nothing cropped, camera at chest height, straight-on, no perspective distortion.',
+    m.length ? `Body proportions must match these real measurements, not slimmer and not more muscular: ${m.join(', ')}.` : 'Keep the body proportions exactly as in the reference photo.',
+    outfit ? `Clothing: ${outfit}.` : 'Clothing: fitted athletic wear (t-shirt or tank top and shorts or leggings) and sneakers.',
+    'Soft even studio lighting, sharp focus, natural skin texture. Transparent background, no floor, no shadow, no props, no text, no watermark.',
+  ].join(' ');
+}
+async function cloneImageOne(key: string, prompt: string, refs: string[]): Promise<{ ok: boolean; b64?: string; mime?: string; cost?: number; code?: string; msg?: string; http?: number }> {
+  let r: Response;
+  try {
+    r = await fetch('https://openrouter.ai/api/v1/images', {
+      method: 'POST', signal: AbortSignal.timeout(110000),
+      headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', 'HTTP-Referer': 'https://app-salute-davide.vercel.app', 'X-Title': 'Meridian' },
+      body: JSON.stringify({ model: CLONE_IMG_MODEL, prompt, n: 1, aspect_ratio: '9:16', resolution: '2K', background: 'transparent', output_format: 'png', response_format: 'b64_json', input_references: refs.map(u => ({ type: 'image_url', image_url: { url: u } })) }),
+    });
+  } catch (_) { return { ok: false, code: 'unreachable', http: 502, msg: 'OpenRouter irraggiungibile o troppo lento: riprova tra qualche minuto.' }; }
+  const raw = await r.text().catch(() => ''); let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* noop */ }
+  const d = j && Array.isArray(j.data) ? j.data[0] : null;
+  if (!r.ok || !d || !(d.b64_json || d.url)) {
+    console.error('clone image', r.status, raw.slice(0, 400));
+    const e = cloneOrError(r.status, raw);
+    return { ok: false, code: e.code, http: e.http, msg: e.msg.replace('un video di 8 secondi costa circa 0,20 $', 'un clone costa circa 0,10 $').replace('La richiesta video', 'La richiesta').replace('non ha avviato il video', 'non ha creato l’immagine') };
+  }
+  let b64 = String(d.b64_json || ''); let mime = String(d.media_type || 'image/png');
+  if (!b64 && d.url) { try { const ir = await fetch(String(d.url), { signal: AbortSignal.timeout(60000) }); const buf = new Uint8Array(await ir.arrayBuffer()); let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000)); b64 = btoa(bin); mime = ir.headers.get('content-type') || mime; } catch (_) { return { ok: false, code: 'provider_error', http: 502, msg: 'Immagine creata ma non scaricata: riprova.' }; } }
+  const cost = Number(j?.usage?.cost); return { ok: true, b64, mime, cost: isFinite(cost) ? cost : undefined };
+}
+async function cloneImage(uid: string, sec: any, b: any) {
+  if (!clonePlanOk(sec)) return J({ ok: false, code: 'not_included', error: 'Il clone realistico è incluso nei piani con AI: attiva l’add-on AI o passa a un piano che lo include.' });
+  const { key, via } = cloneKey(sec);
+  if (!key || via !== 'openrouter') return J({ ok: false, code: 'no_key', error: 'Per il clone realistico collega la tua AI: in «La tua AI» accedi con il tuo account OpenRouter (un tocco). Costa circa 0,10 $ a clone sul tuo account.' });
+  const image = String(b.image || ''); const mime = String(b.mime || 'image/jpeg');
+  if (!image || image.length > 9000000 || !/^image\/(jpeg|png|webp)$/.test(mime)) return J({ ok: false, code: 'invalid', error: 'Carica una foto valida (JPG o PNG).' }, 400);
+  const an = cloneAnthro(b.anthro); const outfit = String(b.prompt || '').trim().slice(0, 300);
+  const photo = `data:${mime};base64,${image}`;
+  const f = await cloneImageOne(key, cloneImgPrompt('front', outfit, an), [photo]);
+  if (!f.ok) return J({ ok: false, code: f.code, error: f.msg }, f.http || 502);
+  const bk = await cloneImageOne(key, cloneImgPrompt('back', outfit, an), [photo, `data:${f.mime};base64,${f.b64}`]);
+  console.log('clone image', uid.slice(0, 8), 'front', f.cost ?? '?', 'back', bk.ok ? (bk.cost ?? '?') : 'fail:' + bk.code);
+  return J({ ok: true, model: CLONE_IMG_MODEL, front: { b64: f.b64, mime: f.mime }, back: bk.ok ? { b64: bk.b64, mime: bk.mime } : null, cost: (f.cost || 0) + (bk.ok ? (bk.cost || 0) : 0) });
+}
 async function cloneStart(uid: string, sec: any, b: any) {
   if (!clonePlanOk(sec)) return J({ ok: false, code: 'not_included', error: 'Il Clone 3D video è incluso nei piani con AI: attiva l\u2019add-on AI o passa a un piano che lo include (sezione Abbonamento).' });
   const { key, source, via } = cloneKey(sec);
@@ -690,11 +744,12 @@ Deno.serve(async (req: Request) => {
   try { sec = await secretFor(uid); } catch (e) { return J({ error: String((e as Error).message || e) }, 502); }
 
 
-  if (action === 'clone3d_start' || action === 'clone3d_status' || action === 'clone3d_latest' || action === 'clone3d_upload_url' || action === 'clone3d_upload_done') {
+  if (action === 'clone3d_start' || action === 'clone3d_status' || action === 'clone3d_latest' || action === 'clone3d_upload_url' || action === 'clone3d_upload_done' || action === 'clone3d_image') {
     if (internal) return J({ error: 'azione riservata all\u2019utente' }, 403);
     if (action === 'clone3d_upload_url') return await cloneUploadUrl(uid, b);
     if (action === 'clone3d_upload_done') return await cloneUploadDone(uid, String(b.job_id || ''));
     if (action === 'clone3d_start') return await cloneStart(uid, sec, b);
+    if (action === 'clone3d_image') return await cloneImage(uid, sec, b);
     if (action === 'clone3d_status') return await cloneStatus(uid, sec, String(b.job_id || ''));
     const { data: last } = await db.from('clone3d_jobs').select('id,status,prompt,model,created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (!last) return J({ ok: true, status: 'none' });
