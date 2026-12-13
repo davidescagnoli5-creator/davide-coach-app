@@ -2,16 +2,20 @@
 // mode "reply": legge la conversazione cliente-coach (vocali già trascritti) e propone una risposta al coach.
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
-import { tokenOf, userOf, body, aiAllowed, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
-import { assist, SAMPLE } from './_assist.mjs';
+import { assist, looks, SAMPLE } from './_assist.mjs';
 import { aiComplete, aiGate } from './_byok.mjs';
+import live, { cors, ping as livePing } from './_live.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
 
 export default async function handler(req, res) {
+  cors(req, res); // Quasar (altro dominio) chiama mode 'live'
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method === 'GET' && /[?&]ping=live/.test(req.url || '')) return livePing(res);
   if (req.method === 'GET' && /[?&]ping=1/.test(req.url || '')) { // verifica del collegamento AI, senza dati
     if (!hasGemini()) return res.json({ ok: false, provider: 'gateway', error: 'GEMINI_API_KEY assente' });
     try { const r = await gemini({ parts: [{ text: 'Rispondi solo: ok' }], maxTokens: 20 }); return res.json({ ok: true, provider: /gemini/.test(r.model) ? 'gemini' : 'cloudflare', cf: hasCF(), cfError: cfError() || undefined, model: r.model }); }
@@ -27,6 +31,15 @@ export default async function handler(req, res) {
     try { const r = await assist(SAMPLE, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'GET' && /[?&]ping=vision/.test(req.url || '')) { // prova degli allegati dell'assistente: griglia di fotogrammi finta (omino che fa squat)
+    const t0 = Date.now();
+    try {
+      const im = await fetch(`https://${req.headers.host}/img/prova-visione.jpg`); if (!im.ok) throw new Error('immagine di prova ' + im.status);
+      const data = Buffer.from(await im.arrayBuffer()).toString('base64');
+      const r = await assist({ ...SAMPLE, attach: [{ kind: 'video', name: 'squat.mp4', frames: 6, dur: 10, data }], messages: [{ role: 'user', content: 'Guarda il video: cosa fa e cosa correggeresti?' }] }, null);
+      return res.json({ ok: true, ms: Date.now() - t0, ...r });
+    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
   if (fk) { // passi AI delle automazioni: chiamata dal motore flows (Supabase) con la chiave condivisa FLOWS_AI_KEY
@@ -39,6 +52,7 @@ export default async function handler(req, res) {
     try { const r = await gemini({ system: String(fb.system || '').slice(0, 8000), parts, maxTokens: Math.min(+fb.maxTokens || 500, 1000) }); return res.json({ text: r.text, model: r.model }); }
     catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'POST' && /[?&]live=1/.test(req.url || '')) return live(req, res); // Quasar dal vivo: voce, streaming, correzioni
   const user = await userOf(tokenOf(req));
   const b = await body(req);
   const gate = await aiGate(tokenOf(req)); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
@@ -73,7 +87,7 @@ export default async function handler(req, res) {
   if (b.mode === 'reply') {
     if (!user) return res.status(401).json({ error: 'accesso richiesto' });
     // GDPR: la chat del cliente va all'AI solo se lui ha dato il consenso; il nome non si invia
-    if (!b.client_id || !(await aiAllowed(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
+    if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
     const conv = (Array.isArray(b.conv) ? b.conv : []).slice(-30).map(m => `${m.from === 'coach' ? 'COACH' : 'CLIENTE'}: ${String(m.text || '').slice(0, 2000)}`).join('\n');
     system = `${voice}\nSei l'assistente di ${b.coach || 'Davide'}. Leggi la chat con il cliente (chiamalo {NOME} se serve il nome; i messaggi marcati [vocale] sono vocali trascritti) e scrivi la bozza della prossima risposta del coach, pronta da inviare. Rispondi solo con il testo del messaggio, al massimo 120 parole. Se manca un dato per rispondere bene, fai una domanda precisa.`;
     messages = [{ role: 'user', content: `Chat:\n${conv || '(vuota)'}\n\nScrivi la risposta del coach.` }];

@@ -25,6 +25,25 @@ export async function aiAllowed(token, clientId) {
     return (await r.json()) === true;
   } catch (e) { return false; }
 }
+// Il coach usa l'AI sui dati dei suoi clienti anche senza il consenso AI del cliente (scelta di Davide 13/12, come fa già l'assistente Dave).
+// Chi chiama dev'essere il professionista del cliente (profiles.pro_id) o un suo collaboratore attivo; letture con il suo token (RLS).
+// I dati inviati restano senza nome né identificativi (pseudonimi).
+export async function coachOf(token, clientId) {
+  if (!token || !clientId || !/^[0-9a-f-]{36}$/i.test(String(clientId))) return false;
+  try {
+    const u = await userOf(token); if (!u) return false;
+    const r = await fetch(`${SB}/rest/v1/profiles?or=(id.eq.${u.id},id.eq.${clientId})&select=id,role,pro_id`, { headers: hdr(token) });
+    if (!r.ok) return false; const rows = await r.json();
+    const me = rows.find(x => x.id === u.id), cl = rows.find(x => x.id === clientId);
+    if (!me || me.role !== 'pro' || !cl || cl.id === u.id || !cl.pro_id) return false;
+    if (cl.pro_id === u.id) return true; // cliente suo
+    // collaboratore attivo del titolare del cliente
+    const t = await fetch(`${SB}/rest/v1/team_members?member_id=eq.${u.id}&owner_id=eq.${cl.pro_id}&status=eq.active&select=owner_id&limit=1`, { headers: hdr(token) });
+    return t.ok && (await t.json()).length > 0;
+  } catch (e) { return false; }
+}
+// AI del coach su un cliente: consenso del cliente oppure coach di quel cliente
+export async function coachAiOk(token, clientId) { return (await aiAllowed(token, clientId)) || (await coachOf(token, clientId)); }
 // AI solo nei piani a pagamento (rpc ai_plan_ok, step 26). Funzione mancante: non blocca durante l'aggiornamento.
 export async function planOk(token) {
   if (!token) return false;

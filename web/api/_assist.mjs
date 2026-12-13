@@ -31,7 +31,7 @@ Regole:
 - "more": true solo se dopo le azioni devi rivedere la schermata per continuare (per esempio hai aperto una finestra e poi devi compilarla). Al massimo 12 azioni per risposta.
 - Domande senza modifiche: "actions": [].
 - Se manca un'informazione essenziale, chiedila in reply senza azioni.
-- I nomi "Cliente N" sono pseudonimi: usali così.`;
+- Il professionista usa l'AI su tutti i suoi clienti per sua scelta: non chiedere mai il consenso AI del cliente e non rimandare ad Account → Privacy. Se due persone hanno lo stesso nome (per esempio il professionista c0 e il suo account cliente), distinguile con la key.`;
 
 export async function assist(b, C, token) {
   const coach = (C && C.name) || 'il professionista';
@@ -56,10 +56,39 @@ ${RULES}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, fra
   const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-16).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: String(m.content || '').slice(0, 3000) }));
   while (msgs.length && msgs[0].role === 'model') msgs.shift();
   const last = msgs.pop() || { text: b.done ? 'Continua il compito.' : 'Cosa vedi?' };
-  const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }];
+  const seen = await looks(b.attach, last.text);
+  const att = seen.length ? `\n\nALLEGATI CARICATI ORA DAL PROFESSIONISTA (descritti da un modello con visione; usali per rispondere, citando cosa si vede):\n${seen.map((x, i) => `[${i + 1}] ${x.kind === 'video' ? 'video' : 'foto'}${x.name ? ' "' + x.name + '"' : ''}: ${x.text}`).join('\n\n')}` : '';
+  const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}${att}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }];
   const r = token ? await aiComplete(token, { system: sys, messages, json: true, maxTokens: 2500 })
     : await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: messages[messages.length - 1].content }] });
-  return { ...parse(r.text), model: r.model };
+  return { ...parse(r.text), model: r.model, ...(seen.length ? { seen } : {}) };
+}
+
+/* Allegati (foto e video) dell'assistente: il browser riduce le foto a JPEG e trasforma ogni video in una griglia
+   di fotogrammi chiave con il tempo scritto sopra. Qui ogni immagine va da sola al modello con visione dell'app
+   (Cloudflare llama-4-scout, gratis; un'immagine per chiamata, in parallelo), che la descrive tenendo conto della domanda.
+   La descrizione entra nel contesto del modello dell'assistente (Gemma o l'AI collegata dall'utente), che risponde nel formato con le azioni. */
+const VIS = `Sei gli occhi dell'assistente di un coach di allenamento, nutrizione e salute. Descrivi in italiano, in modo preciso e concreto, cosa si vede nell'immagine, concentrandoti su ciò che serve per rispondere alla domanda del professionista.
+- Esercizio o postura: esercizio, attrezzo, carico se leggibile, fase del movimento, allineamento di schiena, ginocchia, piedi, spalle, gomiti, profondità e ampiezza, errori tecnici visibili e cosa correggere.
+- Cibo: alimenti riconoscibili, porzioni stimate in grammi, cottura, condimenti, stima di kcal e macro con un margine onesto.
+- Fisico o foto progressi: postura, distribuzione del grasso, cosa è cambiato se sono più foto; niente giudizi offensivi.
+- Documenti, schermate, etichette, esami: trascrivi testi e numeri leggibili parola per parola.
+Se qualcosa non si vede bene dillo. Non inventare. Al massimo 220 parole, senza introduzioni.`;
+export async function looks(attach, question) {
+  const list = (Array.isArray(attach) ? attach : []).filter(a => a && typeof a.data === 'string' && a.data.length > 100 && a.data.length <= 2500000).slice(0, 4);
+  if (!list.length) return [];
+  return Promise.all(list.map(async a => {
+    const kind = a.kind === 'video' ? 'video' : 'image', name = String(a.name || '').replace(/[\r\n"]/g, ' ').slice(0, 80);
+    const mime = /^image\/(png|webp)$/.test(a.mime || '') ? a.mime : 'image/jpeg';
+    const data = a.data.replace(/^data:[^,]*,/, '');
+    const what = kind === 'video'
+      ? `L'immagine è una griglia di ${+a.frames || 'alcuni'} fotogrammi presi in ordine da un video di ${Math.round(+a.dur || 0) || '?'} secondi: si legge da sinistra a destra e dall'alto in basso, il numero in alto a sinistra di ogni riquadro è il secondo del video. Descrivi cosa succede nel tempo (movimento, ripetizioni, cambi) citando i secondi.`
+      : 'È una foto caricata dal professionista.';
+    try {
+      const r = await gemini({ system: VIS, maxTokens: 700, parts: [{ text: `${what}\nDomanda del professionista: ${String(question || 'analizza').slice(0, 600)}` }, { inline_data: { mime_type: mime, data } }] });
+      return { kind, name, text: String(r.text || '').trim().slice(0, 2500), model: r.model };
+    } catch (e) { return { kind, name, text: `(analisi non riuscita: ${String(e.message || e).slice(0, 120)}. Dillo al professionista e chiedigli di riprovare.)`, error: true }; }
+  }));
 }
 
 export function parse(t) {

@@ -54,6 +54,13 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     ids.push(r.pro_id);
     return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', title: 'Nuovo post in community', body: 'Apri la community per leggerlo.', url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
   }
+  if (t === 'com_space_requests') { // proposte di nuovi spazi: nuova → coach, esito → cliente
+    if (op === 'INSERT') { const c = await prof(r.client_id);
+      return { to: [r.pro_id], cat: 'community', type: 'space_request', title: `${first(c?.name) || 'Un cliente'} propone un nuovo spazio`, body: 'Apri la community per approvarlo, modificarlo o rifiutarlo.', url: '/#community', tag: 'spreq-' + r.id, ref: 'spreq:' + r.id }; }
+    if (r.status === 'approved' || r.status === 'approved_edit') return { to: [r.client_id], cat: 'community', type: 'space_request_ok', title: r.status === 'approved' ? 'Il tuo spazio è attivo' : 'Il tuo spazio è attivo, con qualche modifica', body: 'Il coach ha approvato la tua proposta: lo trovi nella community.', url: '/#community', tag: 'spreq-' + r.id, ref: 'spreqok:' + r.id };
+    if (r.status === 'rejected') return { to: [r.client_id], cat: 'community', type: 'space_request_no', title: 'Proposta di spazio non approvata', body: 'Apri la community per leggere la risposta del coach.', url: '/#community', tag: 'spreq-' + r.id, ref: 'spreqno:' + r.id };
+    return null;
+  }
   if (t === 'com_comments') {
     const { data: p } = await sb.from('com_posts').select('author').eq('id', r.post_id).maybeSingle();
     return p && p.author !== r.author ? { to: [p.author], cat: 'community', type: 'com_comment', title: 'Nuovo commento al tuo post', body: 'Apri la community per leggerlo.', url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id } : null;
@@ -154,7 +161,7 @@ async function fcmToken(sa: any) {
 }
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
-const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
 const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
 async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
@@ -262,7 +269,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
     if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
-    const ALLOWED = ['messages','map_notes','com_posts','com_comments','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics'];
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics'];
     if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
       const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();
