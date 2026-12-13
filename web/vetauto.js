@@ -85,13 +85,16 @@
       } else if (G.gbp && (G.locs || []).length) {
         h += `<p class="note">Profilo Google collegato. Scegli quale attività mostrare:</p><div class="vaList">${G.locs.map(l => `<div class="vaRow"><div class="vaH"><b>${esc(l.title)}</b><button type="button" class="chip" data-g="pick" data-loc="${esc(l.loc)}" style="flex:0 0 auto">Scegli</button></div>${l.addr ? `<small class="note">${esc(l.addr)}</small>` : ''}</div>`).join('')}</div>`;
       } else {
-        h += `<p class="note">Ora la vetrina mostra media, totale e le 5 recensioni che Google sceglie come più utili, sempre aggiornate. Per mostrarle <b>tutte</b>, nuove comprese, collega il profilo Google Business con l'account che lo gestisce.</p>
-          ${G.oauth ? '<button type="button" class="btn" data-g="gbp">Collega il profilo Google Business</button>' : ''}`;
+        const tot = total || 0, gu = g.place_url || live?.url || '';
+        h += `<p class="note">Google dà a tutte le app al massimo 5 recensioni per scheda, scelte da Google: in vetrina compaiono queste, dalla più recente, con media e totale sempre aggiornati. Sotto c'è il tasto che apre tutte le ${tot || ''} recensioni sulla tua scheda Google.</p>
+          ${gu ? `<a class="btn" href="${esc(gu)}" target="_blank" rel="noopener" style="text-align:center">Vedi tutte le ${tot || ''} recensioni su Google</a>` : ''}
+          ${G.gbp_ready && G.oauth ? '<button type="button" class="chip" data-g="gbp">Collega il profilo Google Business (tutte le recensioni dentro la vetrina)</button>' : ''}
+          ${G.admin && !G.gbp_ready ? `<p class="note" style="margin:0">Solo per te (amministratore): per avere tutte le recensioni dentro la vetrina serve l'accesso alle API del Profilo dell'attività, che Google approva su richiesta in qualche settimana: <a href="https://support.google.com/business/contact/api_default" target="_blank" rel="noopener">modulo di richiesta</a>. Quando arriva, dimmelo e attivo il collegamento per tutti.</p>` : ''}`;
       }
       if (g.error) h += `<p class="note" style="color:var(--tx-err,#a42020)">${esc(g.error)}</p>`;
-      let list = live?.reviews || [];
+      let list = (live?.reviews || []).slice().sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
       if (g.last_sync) { const { sb, me } = dc(); const r = await sb.from('ext_reviews').select('author,author_photo,stars,body,created').eq('pro_id', me.id).order('created', { ascending: false }).limit(5); list = (r.data || []).map(x => ({ author: x.author, photo: x.author_photo, stars: x.stars, body: x.body, date: x.created })); }
-      if (list.length) h += `<details><summary style="cursor:pointer;font-weight:700">Ultime recensioni (${list.length})</summary><div class="vaList" style="margin-top:8px">${revHtml(list)}</div></details>`;
+      if (list.length) h += `<details><summary style="cursor:pointer;font-weight:700">Recensioni mostrate in vetrina (${list.length})</summary><div class="vaList" style="margin-top:8px">${revHtml(list)}</div></details>`;
       else if (G.live?.error) h += `<p class="note">Google non ha risposto: ${esc(G.live.error)}</p>`;
     }
     host.innerHTML = h + '</div><p class="note" style="margin:4px 0 0">Recensioni aggiunte a mano (per esempio da WhatsApp o email):</p>';

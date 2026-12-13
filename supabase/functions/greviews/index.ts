@@ -24,7 +24,7 @@ const J = (o: unknown, s = 200, h: Record<string, string> = {}) => new Response(
 const STARS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
 async function cfg() {
-  const { data } = await db.from('push_cfg').select('k,v').in('k', ['gcal_client_id', 'gcal_client_secret', 'gcal_key', 'admin_id', 'places_key']);
+  const { data } = await db.from('push_cfg').select('k,v').in('k', ['gcal_client_id', 'gcal_client_secret', 'gcal_key', 'admin_id', 'places_key', 'gbp_ok']);
   const C: Record<string, string> = {}; (data || []).forEach((r: any) => C[r.k] = r.v);
   C.id = Deno.env.get('GOOGLE_CLIENT_ID') || C.gcal_client_id || ''; C.secret = Deno.env.get('GOOGLE_CLIENT_SECRET') || C.gcal_client_secret || '';
   C.places = Deno.env.get('PLACES_KEY') || C.places_key || ''; return C;
@@ -54,7 +54,8 @@ async function liveReviews(placeId: string, key: string) {
   const p = await places('/places/' + encodeURIComponent(placeId) + '?languageCode=it', key, 'displayName,rating,userRatingCount,googleMapsUri,reviews');
   return { src: 'places', name: p.displayName?.text || '', rating: p.rating ?? null, total: p.userRatingCount ?? 0, url: p.googleMapsUri || '', place_id: placeId, write_url: 'https://search.google.com/local/writereview?placeid=' + encodeURIComponent(placeId),
     reviews: (p.reviews || []).map((v: any) => ({ author: v.authorAttribution?.displayName || 'Utente Google', photo: v.authorAttribution?.photoUri || '', author_url: v.authorAttribution?.uri || '',
-      stars: v.rating || 0, body: v.text?.text || v.originalText?.text || '', when: v.relativePublishTimeDescription || '', date: v.publishTime || null, url: v.googleMapsUri || '' })) };
+      stars: v.rating || 0, body: v.text?.text || v.originalText?.text || '', when: v.relativePublishTimeDescription || '', date: v.publishTime || null, url: v.googleMapsUri || '' }))
+      .sort((a: any, b: any) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)) };
 }
 
 /* ---------- profilo Google Business (OAuth del titolare) ---------- */
@@ -167,7 +168,7 @@ Deno.serve(async req => {
       let live: any = null;
       if (G?.place_id && !G.last_sync && C.places && b.live) { try { live = await liveReviews(G.place_id, C.places); } catch (e) { live = { error: String((e as Error).message || e) }; } }
       let locs: any[] | null = null; if (T && G && !G.gbp_loc) { try { locs = await locations(await gtoken(user.id, C)); } catch (e) { locs = []; } }
-      return J({ admin, places: !!C.places, oauth: !!(C.id && C.secret), redirect: FN, g: G || null, gbp: !!T, live, locs });
+      return J({ admin, places: !!C.places, oauth: !!(C.id && C.secret), gbp_ready: C.gbp_ok === '1', redirect: FN, g: G || null, gbp: !!T, live, locs });
     }
     if (b.a === 'setup') {
       if (!admin) return J({ error: 'solo l\'amministratore' }, 403);
