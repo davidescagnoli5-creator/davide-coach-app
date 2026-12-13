@@ -51,8 +51,8 @@
       var mk = function (del) { return mod.ImageSegmenter.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL_URL, delegate: del }, runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true }); };
       var mkPose = function (del) { return mod.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: POSE_URL, delegate: del }, runningMode: 'IMAGE', numPoses: 4, outputSegmentationMasks: true }); };
       var seg, pose = null;
-      try { seg = await mk('GPU'); } catch (e) { seg = await mk('CPU'); }
-      try { pose = await mkPose('GPU'); } catch (e) { try { pose = await mkPose('CPU'); } catch (e2) { pose = null; } }
+      seg = await mk('CPU'); // CPU sempre: su alcuni telefoni Android la GPU restituisce maschere sbagliate
+      try { pose = await mkPose('CPU'); } catch (e2) { pose = null; }
       return { seg: seg, pose: pose };
     })();
     segP.catch(function () { segP = null; });
@@ -93,9 +93,9 @@
         }
       }
     } catch (e) {
-      used = 'key';
-      var id = sg.getImageData(0, 0, mw, mh), km = window.CLONE3D._pure.keyMask(id.data, mw, mh);
-      for (var j = 0; j < mw * mh; j++) alpha[j] = km.bg[j] ? 0 : 1;
+      // niente più ripiego sul colore di sfondo: su foto vere produceva ritagli sporchi
+      console.error('clone segmenter', e);
+      throw new Error('Il riconoscimento della persona non è partito su questo dispositivo (' + String((e && e.message) || e).slice(0, 60) + '). Usa «Crea il clone realistico».');
     }
     var on = new Uint8Array(mw * mh); for (var k = 0; k < on.length; k++) on[k] = alpha[k] > 0.5 ? 1 : 0;
     var keep = mainBlob(on, mw, mh);
@@ -112,6 +112,12 @@
     var x0 = mw, y0 = mh, x1 = -1, y1 = -1;
     for (var y = 0; y < mh; y++) for (var x = 0; x < mw; x++) if (pa.alpha[y * mw + x] > 0.5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) throw new Error('Non trovo una persona nella foto: usa una foto a figura intera, in piedi.');
+    // controllo qualità: una persona in piedi riempie meno di 2/3 del suo riquadro e non tocca tutti i bordi della foto
+    var fill = 0; for (var qy = y0; qy <= y1; qy++) for (var qx = x0; qx <= x1; qx++) if (pa.alpha[qy * mw + qx] > 0.5) fill++;
+    fill /= Math.max(1, (x1 - x0 + 1) * (y1 - y0 + 1));
+    var allEdges = x0 <= 1 && x1 >= mw - 2 && y0 <= 1 && y1 >= mh - 2;
+    if (pa.used !== 'png' && y1 >= mh - 2) throw new Error('La foto non mostra i piedi: serve una foto a figura intera. Con «Crea il clone realistico» l’AI completa il corpo anche da una foto a mezzo busto.');
+    if (fill > 0.7 || allEdges || (x1 - x0 + 1) > (y1 - y0 + 1) * 1.1) throw new Error('Non riesco a staccare la persona dallo sfondo: usa una foto a figura intera, in piedi, su uno sfondo semplice.');
     var mk = cv(mw, mh), mg = mk.getContext('2d'), md = mg.createImageData(mw, mh);
     for (var i = 0; i < mw * mh; i++) md.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (pa.alpha[i] - 0.25) / 0.5)) * 255);
     mg.putImageData(md, 0, 0);
@@ -128,7 +134,7 @@
     var sf = Math.min((tw - 4) / front.canvas.width, (th - 4) / front.canvas.height), fw = front.canvas.width * sf, fh = front.canvas.height * sf;
     g.drawImage(front.canvas, (tw - fw) / 2, th - 2 - fh, fw, fh);
     if (back) g.drawImage(back.canvas, tw + (tw - fw) / 2, th - 2 - fh, fw, fh); // dietro stirato sulla sagoma davanti
-    var meta = { kind: 'vol', tw: tw, th: th, back: !!back, v: Date.now() };
+    var meta = { kind: 'vol', q: 2, tw: tw, th: th, back: !!back, v: Date.now() };
     for (var key in extra) meta[key] = extra[key];
     return { canvas: at, meta: meta };
   }
@@ -192,7 +198,7 @@
     var m = await st.createSignedUrl(uid + '/model.json', 300);
     if (m.error || !m.data) return null;
     var r = await fetch(m.data.signedUrl, { cache: 'no-store' }); if (!r.ok) return null;
-    var meta = await r.json().catch(function () { return null; }); if (!meta || !meta.file || meta.kind !== 'vol') return null;
+    var meta = await r.json().catch(function () { return null; }); if (!meta || !meta.file || meta.kind !== 'vol' || meta.q !== 2) return null; // i cloni creati prima del controllo qualità non si mostrano
     var a = await st.createSignedUrl(uid + '/' + meta.file, 3600);
     if (a.error || !a.data) return null;
     return { meta: meta, url: a.data.signedUrl };
