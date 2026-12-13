@@ -21,8 +21,9 @@
   /* ---------------- stile ---------------- */
   const st = document.createElement('style');
   st.textContent = `
-#asFab{position:fixed;right:16px;bottom:calc(var(--sab,0px) + 96px);width:58px;height:58px;border-radius:50%;border:3px solid #fff;padding:0;background:var(--blu,#1572e8);box-shadow:0 8px 24px rgba(11,79,176,.35),0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:2147480000;overflow:visible}
-#asFab img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+#asFab{position:fixed;right:16px;bottom:calc(var(--sab,0px) + 96px);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;width:58px;height:58px;border-radius:50%;border:3px solid #fff;padding:0;background:var(--blu,#1572e8);box-shadow:0 8px 24px rgba(11,79,176,.35),0 2px 6px rgba(0,0,0,.18);cursor:pointer;z-index:2147480000;overflow:visible}
+#asFab.drag{cursor:grabbing;transform:scale(1.08);box-shadow:0 14px 34px rgba(11,79,176,.45),0 4px 10px rgba(0,0,0,.2);transition:none}
+#asFab img{pointer-events:none;-webkit-user-drag:none;width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 #asFab.busy::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:3px solid transparent;border-top-color:var(--cry,#5fb4ff);border-right-color:var(--blu,#1572e8);animation:asSp 1s linear infinite}
 #asFab .n{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#d93025;color:var(--tx-onacc,#fff);font:700 11px/20px system-ui;text-align:center;padding:0 5px;border:2px solid #fff}
 #asFab[hidden],.asOff #asFab{display:none}
@@ -92,13 +93,57 @@
 
   /* ---------------- pulsante fisso e icone nelle sezioni ---------------- */
   const fab = document.createElement('button'); fab.id = 'asFab'; fab.type = 'button'; fab.hidden = true;
-  fab.onclick = () => openPanel(null);
   document.body.appendChild(fab);
+  /* Icona trascinabile (dito, mouse, penna): un tocco senza spostamento apre il pannello; trascinata resta dove la lasci,
+     anche dopo il riavvio (localStorage asFabPos, frazioni dello schermo), sempre dentro l'area sicura (--sab e intaglio in alto). */
+  const POS_K = 'asFabPos', DRAG_PX = 8, FM = 8;
+  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;visibility:hidden;pointer-events:none;height:var(--sab,0px);padding-top:env(safe-area-inset-top,0px);box-sizing:content-box';
+  document.body.appendChild(probe);
+  const insets = () => ({ b: probe.offsetHeight - (parseFloat(getComputedStyle(probe).paddingTop) || 0), t: parseFloat(getComputedStyle(probe).paddingTop) || 0 });
+  const fabBox = (x, y) => {
+    const w = fab.offsetWidth || 58, h = fab.offsetHeight || 58, vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight, i = insets();
+    return { x: Math.min(Math.max(x, FM), Math.max(FM, vw - w - FM)), y: Math.min(Math.max(y, i.t + FM), Math.max(i.t + FM, vh - i.b - h - FM)) };
+  };
+  const placeFab = (x, y) => { const p = fabBox(x, y); fab.style.left = p.x + 'px'; fab.style.top = p.y + 'px'; fab.style.right = 'auto'; fab.style.bottom = 'auto'; return p; };
+  const readPos = () => { try { const p = JSON.parse(localStorage.getItem(POS_K) || 'null'); return p && isFinite(p.fx) && isFinite(p.fy) ? p : null; } catch (e) { return null; } };
+  const restoreFab = () => { const p = readPos(); if (!p || fab.hidden) return; const w = fab.offsetWidth || 58, h = fab.offsetHeight || 58; placeFab(p.fx * ((document.documentElement.clientWidth || innerWidth) - w), p.fy * (innerHeight - h)); };
+  const D = { id: null, sx: 0, sy: 0, ox: 0, oy: 0, moved: false, eat: 0 };
+  fab.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    if (e.pointerType === 'mouse') e.preventDefault(); /* niente selezione/trascinamento nativo del browser, che annullerebbe il puntatore */
+    const r = fab.getBoundingClientRect();
+    D.id = e.pointerId; D.sx = e.clientX; D.sy = e.clientY; D.ox = r.left; D.oy = r.top; D.moved = false;
+    try { fab.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  fab.addEventListener('pointermove', e => {
+    if (D.id !== e.pointerId) return;
+    const dx = e.clientX - D.sx, dy = e.clientY - D.sy;
+    if (!D.moved && Math.hypot(dx, dy) < DRAG_PX) return;
+    if (!D.moved) { D.moved = true; fab.classList.add('drag'); }
+    e.preventDefault(); placeFab(D.ox + dx, D.oy + dy);
+  });
+  const endDrag = (e, cancel) => {
+    if (D.id !== e.pointerId) return;
+    D.id = null; fab.classList.remove('drag');
+    try { fab.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (!D.moved) return;
+    D.eat = Date.now();
+    const r = fab.getBoundingClientRect(), w = r.width || 58, h = r.height || 58;
+    const vw = (document.documentElement.clientWidth || innerWidth) - w, vh = innerHeight - h;
+    try { localStorage.setItem(POS_K, JSON.stringify({ fx: vw > 0 ? r.left / vw : 1, fy: vh > 0 ? r.top / vh : 1 })); } catch (_) {}
+  };
+  fab.addEventListener('pointerup', e => endDrag(e));
+  fab.addEventListener('pointercancel', e => endDrag(e, true));
+  fab.addEventListener('contextmenu', e => e.preventDefault());
+  fab.addEventListener('dragstart', e => e.preventDefault());
+  fab.addEventListener('click', e => { if (D.eat && Date.now() - D.eat < 400) { D.eat = 0; e.preventDefault(); e.stopPropagation(); return; } openPanel(null); });
+  addEventListener('resize', () => restoreFab());
+  addEventListener('orientationchange', () => setTimeout(restoreFab, 250));
   const paintFab = () => {
     const w = who(), busy = T.some(t => t.busy), un = T.filter(t => t.unread).length;
     fab.title = w.nome + ': chiedimi qualcosa su questa schermata'; fab.setAttribute('aria-label', fab.title);
     fab.innerHTML = `<img src="${esc(w.img)}" alt="">${un ? `<span class="n">${un}</span>` : ''}`;
-    fab.classList.toggle('busy', busy); fab.hidden = !isPro() || open;
+    fab.classList.toggle('busy', busy); { const was = fab.hidden; fab.hidden = !isPro() || open; if (was && !fab.hidden) restoreFab(); }
     document.querySelectorAll('.asI img').forEach(i => { if (i.getAttribute('src') !== w.img) i.src = w.img; });
     document.querySelectorAll('.asI').forEach(b => { b.title = 'Chiedi a ' + w.nome; b.setAttribute('aria-label', b.title); });
   };
