@@ -33,7 +33,7 @@ let ok = 0; const t = async (n, f) => { try { await f(); ok++; console.log('✓'
     const s = await pro.functions.invoke('greviews', { body: { a: 'set', id: f.data.places[0].id } }); assert(!s.error, s.error?.message);
     const g = (await pro.from('showcase_google').select('*').single()).data; assert.equal(g.place_name, 'Studio Test Coach'); assert.equal(g.show, true); });
   await t('Pagina pubblica: media, totale e 5 recensioni dal vivo (niente salvato)', async () => {
-    const r = await (await fetch(U + '/functions/v1/greviews?s=davide')).json(); assert.equal(r.src, 'places'); assert.equal(r.total, 57); assert.equal(r.reviews.length, 5); assert.equal(r.reviews[0].author, 'Autore 1');
+    const r = await (await fetch(U + '/functions/v1/greviews?s=davide')).json(); assert.equal(r.src, 'places'); assert.equal(r.total, 57); assert.equal(r.reviews.length, 5); assert.equal(r.reviews[0].author, 'Autore 5'); // dalla più recente
     assert.equal((await P.query('select count(*)::int n from ext_reviews')).rows[0].n, 0); });
   await t('Pagina pubblica: vetrina non pubblicata = 404', async () => { await P.query(`update showcase set published=false where slug='altro'`); const r = await fetch(U + '/functions/v1/greviews?s=altro'); assert.equal(r.status, 404); });
   await t('Coach: "show" modificabile, il resto no', async () => {

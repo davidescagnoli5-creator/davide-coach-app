@@ -23,7 +23,7 @@ async function ctx(b, uid, mobile) {
   // ---- coach ----
   let p = await ctx(b, PRO); await p.goto(B + '/#vetrina'); await p.waitForSelector('#vtGoo .vaBox h3', { timeout: 20000 });
   await p.waitForSelector('#vaQ'); await p.fill('#vaQ', 'Studio Test Coach Milano'); await p.click('#vtGoo [data-g=find]'); await p.click('#vtGoo [data-g=set]');
-  await p.waitForSelector('#vtGoo details'); const gtxt = await p.textContent('#vtGoo'); assert(/4,8 · 57 recensioni/.test(gtxt), gtxt); assert(/Collega il profilo Google Business/.test(gtxt));
+  await p.waitForSelector('#vtGoo details'); const gtxt = await p.textContent('#vtGoo'); assert(/4,8 · 57 recensioni/.test(gtxt), gtxt); assert(/Vedi tutte le 57 recensioni su Google/.test(gtxt), gtxt); assert(!/Collega il profilo Google Business/.test(gtxt));
   await p.click('#vtAuto [data-r=new]'); await p.selectOption('#vtAuto select[data-f=client]', CLI); await p.waitForSelector('#vtAuto [data-ph]');
   await p.click('#vtAuto [data-m=muscle]'); await p.waitForFunction(() => /kg/.test(document.getElementById('vaPrev')?.textContent || ''));
   const prev = await p.textContent('#vaPrev'); console.log('anteprima coach:', prev); assert(/kg/.test(prev) && /settimane/.test(prev), prev);
