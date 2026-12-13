@@ -78,6 +78,7 @@
           if (sc > bestA) { bestA = sc; bestM = Float32Array.from(pm); }
         }
         if (pr.close) pr.close();
+        if (bestM) for (var fi = 0; fi < alpha.length; fi++) if (bestM[fi] > alpha[fi]) alpha[fi] = bestM[fi]; // la posa recupera piedi e mani che la sagoma fine perde
         if (bestM && ms.length > 1) { // più persone: tiene solo la zona della persona principale (allargata di poco)
           var zone = new Uint8Array(mw * mh);
           for (var zy = 0; zy < mh; zy++) for (var zx = 0; zx < mw; zx++) if (bestM[zy * mw + zx] > 0.35) for (var ey = -3; ey <= 3; ey++) for (var ex = -3; ex <= 3; ex++) { var X = zx + ex, Y = zy + ey; if (X >= 0 && Y >= 0 && X < mw && Y < mh) zone[Y * mw + X] = 1; }
