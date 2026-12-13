@@ -530,7 +530,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const tplAsgTxt = t => { const l = tplAsg(t); return l.length ? 'Assegnato a: ' + l.map(a => esc(nm(a.id))).join(', ') : 'Non assegnato'; };
   async function tplMarkAssigned(t, ids) { try { const { sb } = dc(); const cur = tplAsg(t); const now = new Date().toISOString(); const merged = [...cur]; ids.forEach(id => { const e = merged.find(a => a.id === id); if (e) e.at = now; else merged.push({ id, at: now }); });
     await sb.from('nutrition_templates').update({ data: Object.assign({}, t.data || {}, { assigned: merged }) }).eq('id', t.id); } catch (e) { /* traccia best-effort: l'assegnazione resta valida */ } }
-  const TK = { wk: 'Allenamento', plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni' };
+  const TK = { wk: 'Allenamento', plan: 'Piani alimentari', day: 'Giornate e pasti', supp: 'Integrazione', advice: 'Raccomandazioni', map: 'Mappe strategiche' };
   async function drawModelli(box) {
     await prime(box, () => drawModelli(box), false); const { sb, me } = dc();
     if (mTab === 'wk') {
@@ -538,6 +538,12 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <div class="caSeg">${Object.entries(TK).map(([k, v]) => `<button type="button" data-mt="${k}" class="${mTab === k ? 'on' : ''}">${v}</button>`).join('')}</div>
         <p class="note">Programmi a settimane e singoli workout. Assegna crea le schede nel profilo dei clienti scelti, da lunedì prossimo; poi le ritocchi per ciascuno.</p><div id="wtplBox"></div>`;
       if (window.WTPL) return WTPL.draw($('wtplBox'), { pickClients, sendMsg });
+      return;
+    }
+    if (mTab === 'map') { // percorsi tipo della mappa strategica (mapnew.js): 20 di base + salvati dal coach
+      box.innerHTML = `<h1>Modelli</h1><p class="sub">La tua libreria: crei una volta, assegni quando serve.</p>
+        <div class="caSeg">${Object.entries(TK).map(([k, v]) => `<button type="button" data-mt="${k}" class="${mTab === k ? 'on' : ''}">${v}</button>`).join('')}</div><div id="mapTplBox"></div>`;
+      if (window.MAPNEW && MAPNEW.libSection) MAPNEW.libSection($('mapTplBox')); else $('mapTplBox').innerHTML = '<p class="note">Libreria non disponibile: ricarica la pagina.</p>';
       return;
     }
     const T = await q(sb.from('nutrition_templates').select('*').eq('pro_id', me.id).order('folder').order('name'));
@@ -984,7 +990,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     nav: groupNav, dash, clientTab, tabs: PTABS, load: how => how === 'cache' ? prime(null, () => {}, false).then(() => D) : load(true),
     meta: id => meta(id), data: () => D, pickClients: (t, ok, o) => pickClients(t, ok, o), sendMsg: (id, body) => sendMsg(id, body), openTasks: id => D ? D.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok),
-    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, navModes: () => ({ list: MODES, cur: mode }), nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
+    signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, groupsNow: () => groups(), navModes: () => ({ list: MODES, cur: mode }), nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
   };
   addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });
   addEventListener('hashchange', () => { if (location.hash === '#progressi') clientProgress(); });

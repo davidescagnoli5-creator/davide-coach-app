@@ -88,7 +88,16 @@
     else if (guideOn()) bubble('a', '', guideText(), 'cg-guide');
     else if (!EX.length) bubble('a', '', 'Nota: la tua libreria esercizi è vuota, per le schede creerò esercizi nuovi (puoi importare i 25 base da Allenamento › Esercizi).');
     ta.placeholder = 'es. piano per dimagrire, 1.900 kcal, niente lattosio';
+    applyPre();
   }
+  // richiesta preparata da un'altra sezione (es. Profilo alimentare → "Genera il piano"): cliente, tipo e testo già pronti
+  function applyPre() {
+    let p = null; try { p = JSON.parse(sessionStorage.getItem('cgPre') || 'null'); sessionStorage.removeItem('cgPre'); } catch (e) {}
+    if (!p || Date.now() - (p.at || 0) > 120e3 || !CL.find(c => c.id === p.cid)) return;
+    cur = p.cid; if (KL[p.kind]) kind = p.kind; drawBar(); ta.value = p.req || ''; ta.focus();
+    bubble('a', '', 'Ho preparato la richiesta dal profilo alimentare di ' + clName(cur) + ': controllala, aggiungi calorie o vincoli se vuoi, poi invia.');
+  }
+  window.COACHGEN = { prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
   function drawBar() {
     $('cgBar').className = 'cg-bar';
     $('cgBar').innerHTML = `<select id="cgC" aria-label="Cliente">${CL.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('') || '<option value="">Nessun cliente</option>'}</select>
@@ -116,6 +125,7 @@
       sb.from('form_assign').select('title,questions,answers,done_at').eq('client_id', id).eq('status', 'done').order('done_at', { ascending: false }).limit(5),
       sb.from('health_days').select('day,data').eq('client_id', id).order('day', { ascending: false }).limit(14)
     ]);
+    const fp = window.FOODPROF ? await FOODPROF.aiSummary(id).catch(() => null) : null;
     return {
       nome: 'il cliente (nome non inviato)',
       dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); ['telefono', 'citta', 'email', 'nome', 'cognome', 'indirizzo', 'cp_id', 'codice_fiscale'].forEach(k => delete i[k]); /* GDPR: niente identificativi all'AI */ if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
@@ -129,6 +139,7 @@
         const ids = window.QX ? new Set(window.QX.active(f.questions, f.answers).map(x => x.id)) : null; // condizioni multiple e domande ripetute per voce (forms2.js)
         return { titolo: f.title, data: f.done_at, risposte: (f.questions || []).filter(x => x.t !== 'info').map(x => { const v = (f.answers || {})[x.id];
           return { domanda: x.q, risposta: (ids ? ids.has(x.id) : act(x)) ? (x.t === 'sign' ? (v ? 'firmato' : null) : x.t === 'file' ? (v || []).map(y => y.name) : (v ?? null)) : 'non applicabile (domanda condizionale non attivata)' }; }) }; }),
+      profilo_alimentare: fp, // screening del profilo alimentare: tipi, consistenze, motivazioni, strategie
       piano_alimentare_attuale: mp.data ? mpSum(mp.data.plan) : null,
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
       allenamenti_completati: (lg.data || []).map(l => ({ scheda: l.name, data: String(l.done_at || '').slice(0, 10), sensazione_1_5: l.feeling, nota: l.note, esercizi: (l.data || []).map(x => `${x.name}${x.swapped ? ' (alternativa)' : ''}: ${(x.sets || []).filter(s => s.done).map(s => `${s.load || 0}x${s.reps || 0}`).join(', ')}${x.note ? ' · nota: ' + x.note : ''}`) })),

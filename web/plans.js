@@ -433,6 +433,8 @@
     const autoOn = () => window.PLANHIST ? PLANHIST.resolveAuto(P.autosave) : false;
     const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
     const o = overlay('', 'plEd', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved'))), bx = o.querySelector('.plB');
+    // trascinamento dei pasti con pressione prolungata (reorder.js), anche a pasti chiusi
+    o._roMove = (key, from, to) => { if (key !== 'meal' || !P.meals[from]) return false; if (hist) hist.label('Sposta pasto'); act = {}; const om = [...openM].map(k => P.meals[k]); const [x] = P.meals.splice(from, 1); P.meals.splice(to, 0, x); openM.clear(); om.forEach(m => { const k = P.meals.indexOf(m); if (k >= 0) openM.add(k); }); draw(); return true; };
     const onAltRef = e => { if (!o.isConnected) { removeEventListener('dc-altref', onAltRef); return; } PROREF = e.detail || PROREF; reAll(); draw(); };
     addEventListener('dc-altref', onAltRef);
     const sumMeals = () => P.meals.reduce((a, m) => ({ kcal: a.kcal + (+m.kcal || 0), p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
@@ -949,6 +951,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const histTick = (label, key) => { if (!hist) return; if (hist.commit(label, key)) { if (saver) saver.schedule(); } if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); };
     const o = overlay('', '', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved'))), bx = o.querySelector('.plB');
     let sv = 0; const openS = new Set(P.items.length === 1 ? [0] : []);
+    // trascinamento degli integratori con pressione prolungata (reorder.js), anche chiusi
+    o._roMove = (key, from, to) => { if (key !== 'supp' || !P.items[from]) return false; sync(); if (hist) hist.label('Sposta integratore'); const op = [...openS].map(k => P.items[k]); const [x] = P.items.splice(from, 1); P.items.splice(to, 0, x); openS.clear(); op.forEach(i => { const k = P.items.indexOf(i); if (k >= 0) openS.add(k); }); draw(); return true; };
     // ricerca nell'editor: prima gli integratori presenti nel protocollo (vai alla riga), poi il catalogo
     let sqText = '', sqSeq = 0, sqTm = null;
     const normS2 = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
