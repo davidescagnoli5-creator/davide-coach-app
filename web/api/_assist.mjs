@@ -32,11 +32,15 @@ Regole:
 - Se è aperta una finestra di modifica (vedi FINESTRA APERTA), preferisci azioni "ui" sui suoi campi e alla fine tocca il suo pulsante Salva: così non si perdono modifiche non salvate. Senza finestre aperte usa "patch".
 - "more": true quando dopo le azioni devi rivedere la schermata per continuare (per esempio hai aperto una finestra e poi devi compilarla). Metti più azioni possibili in ogni risposta (al massimo 12) per finire in pochi passi.
 - Domande senza modifiche: "actions": [].
-- Se manca un'informazione essenziale, chiedila in reply senza azioni.
+§MISS§
+- Cliente giusto: il cliente su cui agire è quello nominato nella richiesta (DATI.cliente_della_richiesta), anche se la chat, la schermata o la conversazione precedente parlano di un altro cliente. Nomi scritti male o trascritti male dalla voce ("Spagnoli" per "Scagnoli") = il nome più vicino in DATI.clienti. Non scambiare mai un cliente per un altro con iniziali simili.
+- Non chiedere MAI al professionista chiavi, ID, codici o "la chiave cliente": le chiavi sono in DATI.clienti e le usi tu nelle azioni.
 - Il professionista usa l'AI su tutti i suoi clienti per sua scelta: non chiedere mai il consenso AI del cliente e non rimandare ad Account → Privacy. Se due persone hanno lo stesso nome (per esempio il professionista c0 e il suo account cliente), distinguile con la key solo nelle azioni.
 - In "reply" chiama le persone per nome e cognome come sono in DATI.clienti: mai le key (c0, c12…) e mai soprannomi inventati (niente "clone", "doppione", "copia"). L'omonimo del professionista è "il tuo account cliente".
 - Inviare al cliente: se il professionista chiede di mandare, inviare, assegnare o avvisare il cliente (per esempio "invia tutto a Mario"), aggiungi "send": true a ogni azione generate: il piano viene salvato sul cliente e il cliente riceve il messaggio automatico dell'app che glielo annuncia. Senza questa richiesta non mettere send.`;
 
+const MISS_AUTO = '- Dati mancanti: non chiedere mai al professionista sesso, età, peso, altezza, obiettivi, restrizioni o altri dati del cliente. "generate" legge da solo profilo, questionari, misure e storico del cliente; quello che manca lo decide con valori ragionevoli per la richiesta. Tu parti subito con le azioni e in reply scrivi in una riga i valori di partenza scelti dove mancavano (es. "profilo vuoto: ho usato uomo adulto, 180 g di proteine"). Chiedi solo se non capisci proprio cosa vuole fare, mai per dettagli.';
+const MISS_ASK = "- Se manca un'informazione essenziale che non puoi decidere tu, chiedila in reply senza azioni (mai chiavi o ID, mai dati che generate legge da solo dal profilo del cliente).";
 const CONF_ASK = 'Se proponi modifiche, il professionista le conferma con un tasto: non dire che sono già fatte.';
 const CONF_AUTO = 'MODALITÀ AUTONOMA: il professionista ti ha dato un compito e vuole che tu lo porti a termine da solo, subito. Le tue azioni vengono eseguite appena rispondi, senza conferme. Non chiedere mai "vuoi che…", "confermi?" o il permesso di procedere: fai. Se il compito richiede più passi usa "more": true e continua finché è finito; nell\'ultimo passo "more": false e in reply riassumi cosa hai fatto. Chiedi qualcosa solo se manca un dato senza il quale non puoi proprio partire (non chiedere dettagli che puoi decidere tu con buon senso e con il metodo del professionista). I messaggi ai clienti (msg) restano gli unici che il professionista conferma.';
 export async function assist(b, C, token) {
@@ -46,7 +50,7 @@ export async function assist(b, C, token) {
   const prof = (C && aiText(C.ai, C.name)) || '';
   const sys = `Sei ${nome}, l'assistente digitale di ${coach} dentro la sua app di coaching (clienti, allenamento con macrocicli/mesocicli/microcicli, piani alimentari, integrazione, mappe strategiche, questionari, automazioni). Parli con il professionista, non con i clienti. Vedi esattamente la schermata che sta guardando.
 ${prof ? `\nCome ragiona e lavora ${coach} (segui il suo metodo; per i messaggi ai clienti usa il suo tono):\n${prof.slice(0, 5000)}\n` : ''}
-${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK)}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. ' + (auto ? 'Non chiedere conferme: di\' cosa hai fatto. ' : 'Se proponi modifiche chiudi con "Confermi?". ') + 'Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}`;
+${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', auto ? MISS_AUTO : MISS_ASK)}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. ' + (auto ? 'Non chiedere conferme: di\' cosa hai fatto. ' : 'Se proponi modifiche chiudi con "Confermi?". ') + 'Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}`;
   const s = b.screen || {};
   const ctx = [
     `SEZIONE: ${String(s.section || '').slice(0, 80)}`,
@@ -66,9 +70,19 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK)}${b.voice ? '\n- Conver
   const seen = await looks(b.attach, last.text);
   const att = seen.length ? `\n\nALLEGATI CARICATI ORA DAL PROFESSIONISTA (descritti da un modello con visione; usali per rispondere, citando cosa si vede):\n${seen.map((x, i) => `[${i + 1}] ${x.kind === 'video' ? 'video' : 'foto'}${x.name ? ' "' + x.name + '"' : ''}: ${x.text}`).join('\n\n')}` : '';
   const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}${att}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }];
-  const r = token ? await aiComplete(token, { system: sys, messages, json: true, maxTokens: 2500, budget: 55000 }) // se l'AI personale è lenta, dopo ~33 s risponde l'AI dell'app
-    : await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: messages[messages.length - 1].content }] });
-  return { ...parse(r.text), model: r.model, ...(seen.length ? { seen } : {}) };
+  const once = async (extra, budget) => {
+    const ms = extra ? [...messages.slice(0, -1), { role: 'user', content: messages[messages.length - 1].content + extra }] : messages;
+    return token ? await aiComplete(token, { system: sys, messages: ms, json: true, maxTokens: 2500, budget }) // se l'AI personale è lenta, dopo ~33 s risponde l'AI dell'app
+      : await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: ms[ms.length - 1].content }] });
+  };
+  const t0 = Date.now();
+  let r = await once('', 55000), out = parse(r.text);
+  // Davide 14/12: Dave chiedeva età, peso e "la chiave cliente" invece di creare i piani. In modalità autonoma, se a un ordine
+  // risponde solo con domande, rifaccio subito la richiesta dicendogli di agire con valori ragionevoli.
+  if (stalls(auto, last.text, out) && Date.now() - t0 < 40000) {
+    try { const r2 = await once(NUDGE, 30000), o2 = parse(r2.text); if (o2.actions.length) { r = r2; out = o2; } } catch (e) {}
+  }
+  return { ...out, model: r.model, ...(seen.length ? { seen } : {}) };
 }
 
 /* Allegati (foto e video) dell'assistente: il browser riduce le foto a JPEG e trasforma ogni video in una griglia
@@ -98,6 +112,11 @@ export async function looks(attach, question) {
   }));
 }
 
+const NUDGE = `\n\nATTENZIONE: nella risposta precedente hai fatto domande invece di eseguire. Il professionista ti ha dato un ordine: eseguilo ORA con le azioni (per piani nuovi "generate" sul cliente nominato, con send:true se ha chiesto di inviarlo). I dati del cliente li legge il generatore; dove mancano usa valori ragionevoli e scrivili in reply. Non chiedere chiavi, ID, età, peso o altri dati.`;
+const ORDER = /\b(crea|creal[aoie]|fai|fa'|fallo|falla|genera|prepara|invia|inviagli\w*|manda|mandagli\w*|aggiungi|modifica|cambia|sposta|togli|metti|imposta|assegna|scrivi|procedi|vai|esegui|tutto)\b/i;
+const ASKS = /\?|ho bisogno|mi servono|mi serve|puoi fornir|potresti (fornir|dirmi|indicar)|fornirmi|indicami|dimmi|chiave/i;
+export function stalls(auto, text, o) { return !!auto && !(o.actions || []).length && ORDER.test(String(text || '')) && ASKS.test(String(o.reply || '')); }
+
 export function parse(t) {
   let s = String(t || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   const a = s.indexOf('{'), z = s.lastIndexOf('}');
@@ -117,4 +136,21 @@ export const SAMPLE = {
     { key: 'w1', client: 'c1', name: 'Upper 1', weeks: 2, start_date: '2026-12-09', items: [{ name: 'Leg curl', sets: 4, reps: '10', weeks: [{ sets: 4, reps: '10' }, { sets: 4, reps: '10' }] }, { name: 'Lento avanti manubri', sets: 4, reps: '10', weeks: [{ sets: 4, reps: '10' }, { sets: 4, reps: '10' }] }, { name: 'Panca piana bilanciere', sets: 4, reps: '10', weeks: [{ sets: 4, reps: '10' }, { sets: 4, reps: '10' }] }] },
     { key: 'w2', client: 'c1', name: 'Lower 1', weeks: 2, start_date: '2026-12-09', items: [{ name: 'Squat', sets: 4, reps: '8', weeks: [{ sets: 4, reps: '8' }, { sets: 4, reps: '8' }] }, { name: 'Stacco rumeno', sets: 3, reps: '10', weeks: [{ sets: 3, reps: '10' }, { sets: 3, reps: '10' }] }] }] },
   messages: [{ role: 'user', content: 'Togli il leg curl da Upper 1 e aggiungi un terzo allenamento copiando Lower 1' }]
+};
+
+// prova ?ping=assist&case=cliente: nomi finti, stessa situazione della schermata di Davide del 14/12
+export const SAMPLE_CLIENT = {
+  name: 'Dave',
+  screen: { section: 'Dashboard', text: 'Dashboard\nCrea la scheda di Paolo Neri\nnessuna scheda di allenamento\nClienti\nAlessandra Rossi · Ultimo allenamento - · Piano ✓', els: ['[1] button "Clienti"'] },
+  data: {
+    clienti: [{ key: 'c0', nome: 'Luca Verdi (sei tu, il professionista)' }, { key: 'c1', nome: 'Alessandra Rossi' }, { key: 'c2', nome: 'LV Studio' }, { key: 'c3', nome: 'Luca Verdi (account cliente con lo stesso nome del professionista: chiamalo "il tuo account cliente")' }, { key: 'c4', nome: 'Paolo Neri' }],
+    cliente_in_vista: 'c3 · Luca Verdi',
+    cliente_della_richiesta: 'c3 · Luca Verdi: è il cliente nominato nella richiesta, agisci su di lui anche se la chat o la schermata sono su un altro',
+    scheda_cliente: 'profilo senza dati anagrafici: generate usa valori ragionevoli, non chiederli'
+  },
+  messages: [
+    { role: 'user', content: 'Crea un programma di allenamento per Luca Verdy da otto settimane con progressione ondulata giornaliera associato a un piano alimentare di otto settimane che parte da quattromila calorie con una riduzione progressiva fino ad arrivare a 3.500 dopo otto settimane e un\'integrazione alimentare di base. crea tutto inviaglielo' },
+    { role: 'assistant', content: 'Ho bisogno di conoscere il genere, l\'età, il peso, gli obiettivi di composizione corporea e le eventuali restrizioni alimentari di LV Studio per creare un piano alimentare adeguato.' },
+    { role: 'user', content: 'no è un test di prova: fai tutto, piano alimentare con 180g di proteine' }
+  ]
 };
