@@ -252,8 +252,10 @@ function devs(){const host=dEl('devs');if(!host)return;if(!ensureS()){paintStati
  '<p class="note s12" style="grid-column:1/-1">I dati restano tuoi: i token dei dispositivi sono cifrati sul server e non tornano mai al browser. Ogni dato mostra la sua fonte; scollegando un dispositivo i dati già importati restano, finché non li cancelli tu.</p>'}
 async function pull(k){try{const r=await fetchT(`/api/wear?a=data&p=${k}&days=60`,{},10000),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);S.wd[k]=j.days;save();applyLive()}catch(e){toast(`${(DV.find(d=>d.k===k)||{}).n}: ${e.message}`);if(/collega|non collegato/.test(e.message)){WS[k].connected=false}}devs()}
 const nat=m=>{try{window.ReactNativeWebView.postMessage(JSON.stringify(m))}catch(e){}};
-window.__nativeHealth=m=>{if(!m||!ensureS())return;if(m.t==='days'){S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(window.HCBG)HCBG.on(m.ask!==false);if(m.ask!==false)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='status'){const b=document.querySelector('[data-hc],[data-hcs]');if(b)b.textContent=m.msg}else if(m.t==='error'){toast(m.msg);const b=document.querySelector('[data-hc]');if(b)b.textContent='Collega'}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
+window.__nativeHealth=m=>{if(!m||!ensureS())return;if(m.t==='days'){clearTimeout(window._hcSt);if(m.days||!S.wd.phone)S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(window.HCBG)HCBG.on(m.ask!==false);if(m.ask!==false)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='status'){if(!S.hcOn&&/sonno/i.test(m.msg||'')){S.hcOn=1;save();devs();if(window.HCBG)HCBG.on(true)}const b=document.querySelector('[data-hc],[data-hcs]');if(b){b.textContent=m.msg;clearTimeout(window._hcSt);window._hcSt=setTimeout(()=>{const x=document.querySelector('[data-hc],[data-hcs]');if(x&&/Leggo/.test(x.textContent))x.textContent=S.hcOn?'Aggiorna':'Collega'},60000)}}else if(m.t==='error'){toast(m.msg);const b=document.querySelector('[data-hc]');if(b)b.textContent='Collega'}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
 if(window.__NATIVE_APP&&sOk()&&S.hcOn)setTimeout(()=>nat({t:'health-sync'}),800);
+/* se il segno "collegato" si è perso (pulizia dati, riavvio) ma il telefono ha ancora la sincronizzazione attiva, lo recupero dal telefono */
+if(window.__NATIVE_APP&&window.__NATIVE_APP.hcbg)setTimeout(async()=>{try{if(!ensureS()||S.hcOn||!window.NATIVE)return;const r=await NATIVE.call('hc-bg-status',{},8000);if(r&&r.on&&!S.hcOn){S.hcOn=1;save();devs();nat({t:'health-sync'});if(window.HCBG)HCBG.refresh()}}catch(e){}},1200);
 function initDevices(){
  const host=dEl('devs');if(!host)return;
  if(host._devBound)return;host._devBound=true;
@@ -414,5 +416,5 @@ window.HCBG=(()=>{const SBU='https://cprxonxsgbtfdvszyais.supabase.co',ANON='sb_
   await refresh()}catch(e){st={on:false,err:e.message};paint()}finally{busy=0}}
  async function off(){if(!can())return;localStorage.removeItem(LK);try{await NATIVE.call('hc-bg-off',{},8000)}catch(e){}try{window.DC&&DC.sb&&DC.me&&await DC.sb.rpc('hc_key_off')}catch(e){}st={on:false};paint()}
  // cambio account sullo stesso telefono: la chiave del vecchio account si spegne
- addEventListener('dc-auth',()=>{if(!can())return;const u=uid(),old=localStorage.getItem(LK);if(old&&old!==u){localStorage.removeItem(LK);NATIVE.call('hc-bg-off',{},8000).catch(()=>{})}else if(u&&sOk()&&S.hcOn)on(false)});
+ addEventListener('dc-auth',()=>{if(!can())return;const u=uid(),old=localStorage.getItem(LK);if(u&&old&&old!==u){localStorage.removeItem(LK);NATIVE.call('hc-bg-off',{},8000).catch(()=>{})}else if(u&&sOk()&&S.hcOn)on(false)});
  return{on,off,refresh,note,get st(){return st}}})();
