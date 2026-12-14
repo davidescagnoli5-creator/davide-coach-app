@@ -5,6 +5,7 @@ import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'reac
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect, read, source } from './health';
+import * as Bg from './bgsync';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
@@ -23,7 +24,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 16;
+const NATIVE_BUILD = 17;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -125,6 +126,10 @@ function App() {
       if (m.t === 'share-text') { await shareText(m.text, m.url); return reply(m.id, { ok: true }); }
       // immagini condivise verso Meridian da un'altra app (report della bilancia): la pagina le chiede quando è pronta
       if (m.t === 'share-take') return reply(m.id, { ok: true, images: Sharex ? await Sharex.take() : [] });
+      // pesate in automatico ad app chiusa (build 17): la pagina passa la chiave di questo telefono
+      if (m.t === 'hc-bg-on') return reply(m.id, await Bg.enable(String(m.key || ''), String(m.sb || ''), String(m.anon || '')));
+      if (m.t === 'hc-bg-off') return reply(m.id, await Bg.disable());
+      if (m.t === 'hc-bg-status') return reply(m.id, await Bg.status());
       if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60, m.back || 7)) });
       if (m.t === 'cal-push') return reply(m.id, { ok: true, ...(await pushEvents(m.events || [])) });
       if (m.t === 'cal-save') return reply(m.id, { ok: true, ...(await saveEvent(m.ev || {})) });
@@ -136,7 +141,7 @@ function App() {
 
   const onMessage = useCallback((e: WebViewMessageEvent) => {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
-    if (m?.id && /^(share-|cal-)/.test(m?.t || '')) { bridge(m); return; }
+    if (m?.id && /^(share-|cal-|hc-bg-)/.test(m?.t || '')) { bridge(m); return; }
     if (m?.t === 'health-connect') sync(true);
     if (m?.t === 'health-sync') sync(false);
     if (m?.t === 'stt-start') sttStart(m.lang);
@@ -182,7 +187,7 @@ function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex, hcbg: Platform.OS === 'android' })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
