@@ -196,9 +196,9 @@ function draw() {
   try { const t = sessionStorage.getItem('trTab'); if (t) { sessionStorage.removeItem('trTab'); tab = t; } } catch (e) {} // D5: alias #esecuzioni → Completati
   const n = unseen(); trBadge();
   box.innerHTML = `<h1>Allenamento</h1><p class="sub">Area coach: esercizi, schede dei clienti, allenamenti completati.</p>
-  <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['prog', 'Progressioni'], ['cyc', 'Periodizzazione'], ['groups', 'Gruppi']].map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
+  <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['prog', 'Progressioni'], ['cyc', 'Periodizzazione'], ['groups', 'Gruppi']].concat(window.PCAT ? [['all', 'Tutti i programmi']] : []).map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
   box.querySelector('.tr-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
-  ({ done: drawDone, plans: drawPlans, ex: drawEx, prog: drawProg, cyc: drawCyc, groups: drawGroups })[tab]();
+  ({ done: drawDone, plans: drawPlans, ex: drawEx, prog: drawProg, cyc: drawCyc, groups: drawGroups, all: drawAll })[tab]();
 }
 
 /* ---- completati + domande (D5: unificati qui filtri e record della vecchia Esecuzioni) ---- */
@@ -364,6 +364,11 @@ const cycDone = async cid => { selClient = cid; tab = 'plans'; try { await reloa
 function drawCyc() {
   if (!window.CYC) { $('trBody').innerHTML = '<p class="note">Periodizzazione non disponibile.</p>'; return; }
   CYC.lib($('trBody'), { CL, client: selClient && !selClient.startsWith('g:') ? selClient : '', done: cycDone });
+}
+// tutti i programmi di tutti i clienti, raggruppabili per data, cliente o categoria (web/plancat.js); tocco = schede del cliente
+function drawAll() {
+  if (!window.PCAT) { tab = 'plans'; return drawPlans(); }
+  PCAT.wkList($('trBody'), { CL, open: cid => cycDone(cid) });
 }
 function drawPlans() {
   const opt = `<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
