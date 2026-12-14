@@ -19,6 +19,10 @@
   // un elemento è "occupato" se l'utente ci sta scrivendo dentro: allora non lo ridisegniamo sotto le dita
   const busy = el => { const a = document.activeElement; return !!(el && a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
   window.SWR = { get, set, clear, same, busy };
+  /* three.js + GLTFLoader (700 KB) solo quando serve una vista 3D: prima bloccavano l'apertura dell'app per ~1 s su tablet */
+  let p3 = null;
+  const js = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('3D non scaricato')); document.head.appendChild(s); });
+  window.load3D = () => window.THREE && window.THREE.GLTFLoader ? Promise.resolve(window.THREE) : (p3 || (p3 = js('/vendor/three.min.js?v=20261212r58').then(() => js('/vendor/GLTFLoader.js?v=20261212r58')).then(() => window.THREE, e => { p3 = null; throw e; })));
   addEventListener('dc-auth', () => { const D = window.DC; if (D && !D.me) clear(); });
 
   /* ---- service worker: file dell'app dalla rete (network-first in sw.js), cache solo offline ---- */

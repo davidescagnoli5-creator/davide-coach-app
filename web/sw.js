@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261213r76cp';
+const BUILD = '20261214r77fast';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|v\/|mcp(\/|$)|\.well-known\/|app-version\.json)/;
@@ -55,7 +55,16 @@ self.addEventListener('fetch', e => {
        la nuova build arriva col controllo versione esistente (app-version.json, mai in cache).
        Navigazione: cache subito se presente, rete in sottofondo (timeout breve). */
     if (!nav && u.searchParams.has('v')) { e.respondWith(cacheFirst(req, u)); return; }
-    if (nav || NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, nav ? 2500 : 4000)); return; }
+    if (nav) { // pagina: subito dalla cache della build attiva, copia nuova scaricata in sottofondo (prima si aspettava la rete fino a 2,5 s a ogni apertura)
+      e.respondWith((async () => {
+        const hit = await (await caches.open(CACHE)).match(new Request(u.origin + '/'));
+        if (!hit) return netFirst(req, u, 2500);
+        e.waitUntil(netFirst(req, u, 15000).catch(() => {}));
+        return hit;
+      })());
+      return;
+    }
+    if (NET_FIRST.test(u.pathname)) { e.respondWith(netFirst(req, u, 4000)); return; }
     e.respondWith(cacheFirst(req, u));
     return;
   }
