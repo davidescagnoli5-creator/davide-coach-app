@@ -137,10 +137,10 @@
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
     loading = (async () => {
       // Solo i campi del riepilogo: i piani interi (giornate, opzioni, varianti) pesano MB e li apre l'editor.
-      const MPSEL = 'client_id,updated_at,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,w0k:plan->weeks->0->kcal,w0p:plan->weeks->0->p,w0c:plan->weeks->0->c,w0f:plan->weeks->0->f,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
-      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, weeks0: r.w0k != null ? { kcal: r.w0k, p: r.w0p, c: r.w0c, f: r.w0f } : null, meals: new Array(n).fill({}) } }; };
+      const MPSEL = 'client_id,updated_at,pn:plan->>name,mode:plan->>mode,kcal:plan->kcal,p:plan->p,c:plan->c,f:plan->f,nweeks:plan->nweeks,w0k:plan->weeks->0->kcal,w0p:plan->weeks->0->p,w0c:plan->weeks->0->c,w0f:plan->weeks->0->f,' + Array.from({ length: 12 }, (_, k) => `m${k}:plan->meals->${k}->>kcal`).join(',') + ',' + Array.from({ length: 12 }, (_, k) => `n${k}:plan->meals->${k}->>name`).join(',');
+      const mpRow = r => { let n = 0; for (let k = 0; k < 12; k++) if (r['m' + k] != null || r['n' + k] != null) n = k + 1; return { client_id: r.client_id, updated_at: r.updated_at, plan: { name: r.pn || '', mode: r.mode, kcal: r.kcal, p: r.p, c: r.c, f: r.f, nweeks: r.nweeks, weeks0: r.w0k != null ? { kcal: r.w0k, p: r.w0p, c: r.w0c, f: r.w0f } : null, meals: new Array(n).fill({}) } }; };
       // riepilogo precalcolato (colonna summ, SQL meal-plans-summ): una sola colonna piccola invece di 37 campi letti dentro piani da 200 KB
-      const smRow = r => { const S = r.summ || {}, W = Array.isArray(S.weeks) && S.weeks[0]; return { client_id: r.client_id, updated_at: r.updated_at, plan: { mode: S.mode, kcal: S.kcal, p: S.p, c: S.c, f: S.f, nweeks: S.nweeks, weeks0: W && W.kcal != null ? { kcal: W.kcal, p: W.p, c: W.c, f: W.f } : null, meals: new Array(+S.nm || 0).fill({}) } }; };
+      const smRow = r => { const S = r.summ || {}, W = Array.isArray(S.weeks) && S.weeks[0]; return { client_id: r.client_id, updated_at: r.updated_at, plan: { name: S.name || '', wks: Array.isArray(S.weeks) ? S.weeks.map(w => w && !w.brk && w.kcal != null ? +w.kcal : null) : null, mode: S.mode, kcal: S.kcal, p: S.p, c: S.c, f: S.f, nweeks: S.nweeks, weeks0: W && W.kcal != null ? { kcal: W.kcal, p: W.p, c: W.c, f: W.f } : null, meals: new Array(+S.nm || 0).fill({}) } }; };
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('name')).then(r => r || q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name'))),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
@@ -405,11 +405,31 @@
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
       <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="cb">🔗 Progressione integrata</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
       <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
-      ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : `<div class="caL">${rows.map(({ c, m, s }) => {
+      ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : window.PCAT ? pcatList(rows) : `<div class="caL">${rows.map(({ c, m, s }) => {
         if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
         const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
     const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
+    if (window.PCAT && pView !== 'tpl') window.PCAT.bind(box, () => drawPiani(), (kind, ref) => pcatInfo(kind, ref.slice(2)));
+  }
+  /* Piani per cliente con «Raggruppa per» (più recenti, meno recenti, cliente A-Z, categoria) e categoria su ogni piano (web/plancat.js) */
+  function pcatInfo(kind, cid) {
+    if (kind === 'meal') { const m = D.meals.find(x => x.client_id === cid), P = m && m.plan; return P ? { name: P.name || '', wks: P.wks || null } : null; }
+    const s = D.supps.find(x => x.client_id === cid), I = s && s.plan; return I ? { name: I.name || '', items: (I.items || []).map(x => x && (x.name || x.n)).filter(Boolean) } : null;
+  }
+  function pcatList(rows) {
+    const kind = pTab === 'meal' ? 'meal' : 'supp';
+    const R = rows.map(({ c, m, s }) => {
+      const info = pcatInfo(kind, c.id), P = m && m.plan, I = s && s.plan;
+      const sub = kind === 'meal'
+        ? (P ? `${P.name ? P.name + ' · ' : ''}${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare')
+        : (I ? `${I.name ? I.name + ' · ' : ''}${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione');
+      const has = kind === 'meal' ? !!P : !!I;
+      return { ref: 'c:' + c.id, info: has ? info || {} : null, date: has ? (kind === 'meal' ? m.updated_at : s.updated_at) : null, who: c.name || 'Senza nome',
+        html: item(c.name, c.name || 'Senza nome', sub, (kind === 'meal' ? 'meal:' : 'supp:') + c.id, has ? 'Modifica' : 'Crea') };
+    });
+    const mode = window.PCAT.sortOf(kind, 'who');
+    return window.PCAT.bar(kind, { kind, def: 'who' }) + window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
   }
 
   /* ---------------- Abbonamento ---------------- */
