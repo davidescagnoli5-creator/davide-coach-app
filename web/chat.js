@@ -10,7 +10,7 @@ const q = new URLSearchParams(location.search);
 if (q.get('coach')) { try { localStorage.setItem('coachCode', q.get('coach').toUpperCase()); } catch (e) {} }
 const coachCode = () => { try { return localStorage.getItem('coachCode') || ''; } catch (e) { return ''; } };
 
-let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() ? 'up' : 'in', upRole = 'client', mobileList = true;
+let seenTh = null, sb, me = null, prof = null, peers = [], cur = null, msgs = [], chan = null, mode = coachCode() && !(() => { try { return localStorage.getItem('dcSignedIn'); } catch (e) { return ''; } })() ? 'generic' : 'in', upRole = 'client', mobileList = true;
 /* Atterraggio: i parametri coach/ruolo/primo preselezionano accesso/registrazione, ma non forzano
    più Messaggi a ogni apertura. Chi ha già una sessione atterra sulla Dashboard; chi non è
    collegato e arriva con quei parametri va al modulo di accesso in Messaggi, e dopo l'accesso
@@ -26,9 +26,11 @@ const firstTok = (q.get('primo') || '').trim(); let firstEmail = null;
 if (q.has('primo')) { mode = 'first'; }
 /* AM: link generico clienti gia creati (?coach=CODICE&accesso=1) e riconoscimento
    dal link personale (ac_personal_info: «Ciao Nome Cognome», primo/rigenera). */
-const genCode = q.get('accesso') ? (q.get('coach') || '').toUpperCase() : '';
-let genCoach = null, persInfo = null, persTried = false;
-if (genCode) { mode = 'generic'; }
+/* 14/12: qualunque link del coach (?coach=CODICE, con o senza &accesso=1) apre «Prima volta qui»:
+   i clienti importati non hanno ancora una password, quindi «Accedi» per loro fallisce sempre. */
+let genCode = (q.get('coach') || coachCode() || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+let genCoach = null, persInfo = null, persTried = false, keepEmail = '';
+if (q.get('accesso') && genCode) { mode = 'generic'; }
 
 const st = document.createElement('style');
 st.textContent = `
@@ -153,6 +155,7 @@ async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
   if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); if (wantAuth && !location.hash) { forcedMsg = true; location.hash = '#messaggi'; } return authView(); }
+  try { localStorage.setItem('dcSignedIn', '1'); } catch (e) {} // chi è già entrato una volta riparte da «Ho già la password»
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
   const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
@@ -179,15 +182,16 @@ async function boot() {
 function authView() {
   const cc = coachCode();
   root.innerHTML = `<div class="c ch-auth">
-    <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Accedi</button><button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Registrati con il codice del tuo coach</button><button type="button" data-m="first" class="${mode === 'first' ? 'on' : ''}">Primo accesso con link personale</button></div>
-    ${mode === 'generic' ? `<h2 style="margin:0 0 4px">Accedi al tuo profilo</h2><p class="note" style="margin:0 0 8px">${genCoach ? 'Il tuo coach è <b>' + esc(genCoach) + '</b>. ' : ''}Scrivi nome e cognome, email e password: se sei già cliente ti riconosce ed entri nel tuo profilo, altrimenti il profilo viene creato adesso. Se è la prima volta, la password che scrivi diventa la tua password di accesso.</p>` : ''}
+    <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Ho già la password</button><button type="button" data-m="generic" class="${mode === 'generic' ? 'on' : ''}">Prima volta qui</button>${mode === 'first' ? '<button type="button" data-m="first" class="on">Link personale</button>' : `<button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Nuovo account</button>`}</div>
+    ${mode === 'generic' ? `<h2 style="margin:0 0 4px">Prima volta nell'app</h2><p class="note" style="margin:0 0 8px">${genCoach ? 'Il tuo coach è <b>' + esc(genCoach) + '</b>. ' : ''}Scrivi nome e cognome e l'email che hai dato al tuo coach, poi <b>scegli tu una password</b> (almeno 8 caratteri): da ora in poi entrerai con quella. Se sei già suo cliente ritrovi il tuo profilo, altrimenti viene creato adesso.</p>` : ''}
+    ${mode === 'in' ? '<p class="note" style="margin:0 0 8px">Non hai ancora scelto una password? Tocca <b>Prima volta qui</b>.</p>' : ''}
     ${mode === 'first' ? (persInfo && persInfo.ok ? `<h2 style="margin:0 0 4px">Ciao ${esc(persInfo.name || '')}</h2><p class="note" style="margin:0 0 8px">${persInfo.mode === 'rigenera' ? 'Imposta una nuova password per entrare nel tuo profilo: non serve ricordare la vecchia.' : 'Il tuo coach ' + esc(persInfo.coach_name || '') + ' ti ha già iscritto: imposta la tua password ed entri subito nel tuo profilo.'}</p>` : firstTok && firstEmail ? '<p class="note" style="margin:8px 0 0">Il tuo coach ti ha già iscritto. Scegli la password che userai da ora in poi.</p>' : firstTok && firstEmail === '' ? '<p class="note" style="margin:8px 0 0">Questo link non è più valido: forse la password è già stata scelta (usa Accedi) oppure il coach ha creato un link nuovo. Se non riesci a entrare scrivi al tuo coach.</p>' : '<p class="note" style="margin:8px 0 0">Primo accesso con link personale: se il tuo coach ti ha già iscritto lui, apri il link personale che ti ha mandato e lì scegli la password. Senza quel link il primo accesso non si può fare, per proteggere il tuo account. Se invece nessuno ti ha iscritto, usa «Registrati con il codice del tuo coach».</p>') : ''}
     ${mode === 'first' && !(firstTok && (firstEmail || (persInfo && persInfo.ok))) ? '' : `<form class="ch-f" id="chF" autocomplete="on">
     ${mode === 'up' ? `<div class="ch-role"><button type="button" data-r="client" class="${upRole === 'client' ? 'on' : ''}"><b>Sono un cliente</b><span>Seguo un percorso con un coach</span></button><button type="button" data-r="pro" class="${upRole === 'pro' ? 'on' : ''}"><b>Sono un professionista</b><span>Coach, nutrizionista, trainer · 30 giorni gratis</span></button></div>
     <label>Nome e cognome<input id="chN" required autocomplete="name"></label>` : ''}
-    ${mode === 'generic' ? '<label>Nome e cognome<input id="chN" required autocomplete="name"></label>' : ''}
+    ${mode === 'generic' ? '<label>Nome e cognome<input id="chN" required autocomplete="name"></label>' + (genCode ? '' : '<label>Codice del tuo coach<input id="chGC" required placeholder="es. 4F9A2C" style="text-transform:uppercase" autocomplete="off"></label>') : ''}
     <label>Email<input id="chE" type="email" required autocomplete="email"></label>
-    <label>${mode === 'first' ? (persInfo && persInfo.mode === 'rigenera' ? 'Nuova password (almeno 8 caratteri)' : 'Imposta la tua password (almeno 8 caratteri)') : 'Password'}<input id="chP" type="password" required minlength="${mode === 'in' ? 6 : 8}" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}"></label>
+    <label>${mode === 'first' ? (persInfo && persInfo.mode === 'rigenera' ? 'Nuova password (almeno 8 caratteri)' : 'Imposta la tua password (almeno 8 caratteri)') : mode === 'generic' ? 'Scegli una password (almeno 8 caratteri)' : 'Password'}<input id="chP" type="password" required minlength="${mode === 'in' ? 6 : 8}" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}"></label>
     ${mode === 'first' ? '<label>Ripeti la password<input id="chP2" type="password" required minlength="8" autocomplete="new-password"></label>' : ''}
     ${mode === 'up' && upRole === 'client' ? `<label>Codice del tuo coach (già inserito se arrivi dal suo link)<input id="chC" value="${esc(cc)}" placeholder="es. 4F9A2C" style="text-transform:uppercase"></label><p class="note" style="margin:4px 0 0">Con il codice valido il tuo account nasce già collegato al coach, senza altri passaggi. Senza codice entri in modalità autonoma: usi l'app da solo, con prova gratuita dei piani clienti. Potrai collegarti a un coach quando vuoi.</p><div class="ch-ok" id="chCoachOk"></div>` : ''}
     ${mode === 'up' && upRole === 'pro' ? '<p class="note" style="margin:4px 0 0">Registrazione professionista: crei il tuo studio e ricevi il tuo codice coach da dare ai clienti.</p>' : ''}
@@ -210,8 +214,9 @@ function authView() {
       sb.rpc('coach_code_check', { p_code: genCode }).then(r2 => { if (r2 && r2.data && r2.data.ok) { genCoach = r2.data.name || ''; if (mode === 'generic') authView(); } });
     });
   }
+  if ($('chE') && keepEmail && !$('chE').value) $('chE').value = keepEmail;
   if ($('chE') && mode === 'first' && firstEmail) { $('chE').value = firstEmail; $('chE').readOnly = true; }
-  root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; authView(); });
+  root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if ($('chE')) keepEmail = $('chE').value.trim() || keepEmail; mode = b.dataset.m; authView(); });
   root.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { upRole = b.dataset.r; authView(); });
   if (!$('chF')) return;
   $('chF').onsubmit = async e => {
@@ -220,6 +225,7 @@ function authView() {
     try {
       if (mode === 'generic') {
         const name = $('chN').value.trim();
+        if (!genCode && $('chGC')) { genCode = (window.ACCORE ? window.ACCORE.normCode($('chGC').value) : $('chGC').value.trim().toUpperCase()); if (!genCode) throw new Error('Scrivi il codice del tuo coach.'); try { localStorage.setItem('coachCode', genCode); } catch (e) {} }
         const vErr = window.ACCORE ? window.ACCORE.validateGeneric({ name, email, password }) : '';
         if (vErr) throw new Error(vErr);
         const r = await sb.rpc('ac_generic_claim', { p_coach_code: genCode, p_name: name, p_email: email, p_password: password });
@@ -228,7 +234,7 @@ function authView() {
         if (!d.mode) throw new Error('Dati non riconosciuti: controlla nome, email e coach.');
         try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
         const { error } = await sb.auth.signInWithPassword({ email: d.email || email, password });
-        if (error) { const x = new Error('Email o password sbagliate.'); x.hint = true; throw x; }
+        if (error) { const x = new Error(d.mode === 'signin' ? 'Con questa email hai già scelto una password: usa «Ho già la password».' : 'Email o password sbagliate.'); x.hint = d.mode !== 'signin'; throw x; }
       } else if (mode === 'first') {
         if (password !== $('chP2').value) throw new Error('Le due password non coincidono');
         let claimEmail = null;
@@ -246,7 +252,7 @@ function authView() {
         const { error } = await sb.auth.signInWithPassword({ email: claimEmail, password }); if (error) throw error;
       } else if (mode === 'in') {
         const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) { const x = new Error(error.message); x.hint = true; throw x; }
+        if (error) { const x = new Error(error.message); x.hint = true; x.toGeneric = /Invalid login|sbagliat/i.test(error.message || ''); throw x; }
       } else {
         const coach = upRole === 'client' ? (window.ACCORE ? window.ACCORE.normCode($('chC').value) : ($('chC').value || '').trim().toUpperCase()) : '';
         let coachCheck = null;
@@ -260,7 +266,12 @@ function authView() {
         if (!data.session) { const r2 = await sb.auth.signInWithPassword({ email, password }); if (!r2.error) return; }
         if (!data.session) { err.className = 'ch-ok'; err.textContent = 'Account creato. Ti ho mandato una mail: apri il link per confermarla, poi torna qui e accedi.'; mode = 'in'; }
       }
-    } catch (x) { err.className = 'ch-err'; err.textContent = itErr(x.message || String(x)) + (x.hint ? (mode === 'generic' ? ' Se non ricordi la password, chiedi al tuo coach il tuo link personale: da lì la rigeneri subito.' : ' Se il tuo coach ti ha appena iscritto, apri prima il link personale che ti ha mandato per scegliere la password.') : ''); }
+    } catch (x) {
+      if (mode === 'generic' && $('chGC') && /Link non valido/.test(x.message || '')) { genCode = ''; x = new Error('Codice del coach non trovato: controllalo.'); }
+      err.className = 'ch-err';
+      if (x.toGeneric) { err.innerHTML = esc(itErr(x.message || String(x))) + '<br><b>È la prima volta che entri?</b> Non hai ancora una password: <button type="button" class="chip" id="chToGen" style="margin-top:6px">Scegli la tua password</button>'; $('chToGen').onclick = () => { keepEmail = email; mode = 'generic'; authView(); }; }
+      else err.textContent = itErr(x.message || String(x)) + (x.hint ? (mode === 'generic' ? ' Se non ricordi la password, chiedi al tuo coach il tuo link personale: da lì la rigeneri subito.' : '') : '');
+    }
     $('chGo') && ($('chGo').disabled = false);
   };
 }
