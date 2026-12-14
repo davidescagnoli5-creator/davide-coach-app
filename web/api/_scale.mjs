@@ -63,6 +63,17 @@ export function mergeReads(reads) {
     const key = String(Math.round(n * 100) / 100); (votes[k] = votes[k] || {})[key] = ((votes[k] || {})[key] || 0) + 1;
   }));
   Object.entries(votes).forEach(([k, c]) => { out[k] = +Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; });
+  // coppie % / kg: se la % più votata non torna col peso, prendo un'altra lettura della % che torna;
+  // se il modello ha messo i kg anche nella % (stesso numero), la % si ricava da kg / peso
+  const fixed = [];
+  [['fat', 'fatKg', 1.2], ['water', 'waterKg', 1.5], ['protein', 'proteinKg', 1.2]].forEach(([pk, kk, tol]) => {
+    const w = out.weight, kg = out[kk]; if (!w || kg == null || out[pk] == null) return;
+    if (Math.abs(w * out[pk] / 100 - kg) <= tol) return;
+    const alt = Object.keys(votes[pk] || {}).map(Number).find(v => Math.abs(w * v / 100 - kg) <= tol);
+    if (alt != null) { out[pk] = alt; return; }
+    if (Math.abs(out[pk] - kg) < 0.05) { out[pk] = Math.round(kg / w * 1000) / 10; fixed.push(pk); }
+  });
+  if (fixed.length) Object.defineProperty(out, '_calc', { value: fixed, enumerable: false });
   return out;
 }
 
@@ -90,5 +101,7 @@ export async function readScale(images) {
   if (!reads.some(r => r.ok)) throw new Error(reads[0].err || 'lettura non riuscita');
   const metrics = mergeReads(reads.filter(r => r.ok).map(r => r.j));
   const { date, ...m } = metrics;
-  return { metrics: m, date: date || '', warnings: checks(m), parts: list.length, failed: reads.filter(r => !r.ok).length, model: (reads.find(r => r.ok) || {}).model };
+  const L = { fat: 'Percentuale di grasso', water: 'Acqua %', protein: 'Proteine %' };
+  const calc = (metrics._calc || []).map(k => `${L[k]} ricavata da kg e peso (${m[k]}%): confrontala con il report.`);
+  return { metrics: m, date: date || '', warnings: calc.concat(checks(m)), parts: list.length, failed: reads.filter(r => !r.ok).length, model: (reads.find(r => r.ok) || {}).model };
 }
