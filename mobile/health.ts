@@ -63,6 +63,11 @@ function last(rows: { t: string; v: number }[]) {
   return o;
 }
 const INT = new Set(['steps', 'sleepMin', 'inBedMin', 'awakeMin', 'lightMin', 'deepMin', 'remMin', 'sleepEff', 'sleepHrLow', 'sleepHrAvg', 'activeKcal', 'totalKcal', 'floors', 'elevM', 'exMin', 'exKcal', 'rhr', 'hrv', 'hrAvg', 'hrMin', 'hrMax', 'bpSys', 'bpDia', 'bmr', 'kcalIn', 'protIn', 'carbIn', 'fatIn']);
+// Health Connect dà l'acqua corporea in kg: in Meridian "water" è la percentuale (come nei report), i kg vanno in waterKg
+function waterPct(days: Day[]): Day[] {
+  days.forEach((d: any) => { if (d.water != null && d.waterKg == null) { d.waterKg = d.water; if (d.weight) d.water = Math.round(d.water / d.weight * 1000) / 10; else delete d.water; } });
+  return days;
+}
 function merge(parts: Record<string, Record<string, any>>, B: Bag = {}): Day[] {
   Object.keys(parts).forEach(k => Object.entries(parts[k] || {}).forEach(([d, v]) => put(B, d, k, v)));
   return Object.keys(B).sort().map(d => {
@@ -317,9 +322,9 @@ export async function readBody(days = 3): Promise<BodyRead> {
     height: last(R.Height.map((r: any) => ({ t: r.time, v: r.height.inMeters * 100 }))),
     bmr: last(R.BasalMetabolicRate.map((r: any) => ({ t: r.time, v: r.basalMetabolicRate?.inKilocaloriesPerDay }))),
   });
-  return { days: out, bg: ok.has('BackgroundAccessPermission'), granted: ok.has('Weight') };
+  return { days: waterPct(out), bg: ok.has('BackgroundAccessPermission'), granted: ok.has('Weight') };
 }
 
 export const source = Platform.OS === 'ios' ? 'Apple Salute' : 'Health Connect';
 export const connect = () => (Platform.OS === 'ios' ? iosConnect() : androidConnect());
-export const read = () => (Platform.OS === 'ios' ? iosRead() : androidRead());
+export const read = () => (Platform.OS === 'ios' ? iosRead() : androidRead().then(waterPct));

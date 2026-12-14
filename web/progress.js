@@ -369,12 +369,15 @@
       const idx = PG.entries.findIndex(e => e.day === merged.day);
       if (idx >= 0) PG.entries[idx] = merged; else PG.entries.push(merged);
       PG.entries.sort((a, b) => a.day < b.day ? 1 : -1);
-      lsSave(PG.entries); syncMan(); await mirrorDay(merged.day);
+      lsSave(PG.entries);
+      // il progresso è già salvato: un errore nei passaggi dopo (grafici, copia per il coach) non deve dire "Non salvato"
+      try { syncMan(); } catch (x) { console.warn('[progressi] aggiorno viste', x); }
+      await mirrorDay(merged.day);
       await uploadPhoto(merged);
       toast(editing ? 'Progresso aggiornato' : 'Progresso salvato');
-      resetForm(); renderAll();
-      if (window.CP && CP.clientProgress) CP.clientProgress();
+      try { resetForm(); renderAll(); if (window.CP && CP.clientProgress) CP.clientProgress(); } catch (x) { console.warn('[progressi] dopo il salvataggio', x); }
     } catch (e) {
+      console.warn('[progressi] salvataggio', e && e.stack || e);
       msg.innerHTML = `<div class="pgErr">Non salvato: ${esc(e.message || e)}</div>`;
     } finally { btn.disabled = false; $('pgState').textContent = PG.local ? 'Salvataggio locale su questo dispositivo (sincronizzazione da attivare).' : ''; }
   }
@@ -445,7 +448,8 @@
       return `<div class="pgRow"><div class="g"><b>${fmtD(r.day)}</b><span class="pgTag dv">Dispositivo</span><small>${esc(parts.join(' · '))}${r.sameDayManual ? '<br>Stesso giorno hai anche una voce manuale: nelle viste corpo vale quella.' : ''}</small></div></div>`;
     }).join('');
   }
-  function renderAll() { renderChart(); renderHist(); const st = $('pgState'); if (st) st.textContent = PG.local ? 'Salvataggio locale su questo dispositivo (sincronizzazione da attivare).' : ''; }
+  function renderScale() { const h = $('pgScale'); if (!h || !window.BILANCIA) return; try { const P = dc().prof || {}, inf = P.info || {}; BILANCIA.render(h, window.HDAYS ? HDAYS() : deviceDays(), { h: inf.altezza || inf.height }); } catch (e) { console.warn('[progressi] bilancia', e); } }
+  function renderAll() { renderChart(); renderHist(); renderScale(); const st = $('pgState'); if (st) st.textContent = PG.local ? 'Salvataggio locale su questo dispositivo (sincronizzazione da attivare).' : ''; }
 
   /* ---------- montaggio ---------- */
   function mount() {
@@ -457,6 +461,7 @@
       if (card) { card.className = 'c s12'; card.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; const comp = $('comp'); const cc = comp && comp.closest('.c'); if (cc && cc.parentNode === card.parentNode) cc.after(card); const ch = $('chart'), chc = ch && ch.closest('.c'); if (chc) chc.className = chc.className.replace(/\bs8\b/, 's12'); }
       else if (grid) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; grid.appendChild(c); }
       if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
+      if (!$('pgScale') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Bilancia impedenziometrica</h2><div id="pgScale"></div>'; $('pgForm').closest('.c').after(c); }
     }
     const form = $('pgForm'); if (form && !form.dataset.on) {
       form.dataset.on = '1'; form.innerHTML = formHtml();
