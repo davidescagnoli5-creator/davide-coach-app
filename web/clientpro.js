@@ -98,11 +98,19 @@
       </div>`;
   }
 
+  // valori della bilancia impedenziometrica del cliente, con la statistica di ognuno (bilancia.js)
+  function scaleBox(after, o) {
+    if (!window.BILANCIA || after.parentNode.querySelector('#cpxScale')) return;
+    const days = (o.H || []).map(r => Object.assign({}, r.data || {}, { day: String(r.day).slice(0, 10) }));
+    const c = document.createElement('div'); c.id = 'cpxScale'; c.className = 'c'; c.innerHTML = '<h2 style="margin:0 0 6px">Bilancia impedenziometrica</h2><div></div>';
+    after.after(c);
+    try { BILANCIA.render(c.lastChild, days, { h: o.info.altezza || o.info.height || o.info.cp_altezza, who: 'cliente' }); } catch (e) { c.remove(); }
+  }
   async function mountProf(b, cid) {
     if (!b || b.querySelector('#cpxProf')) return;
     const box = document.createElement('div'); box.id = 'cpxProf'; box.className = 'c'; box.dataset.cid = cid; box.innerHTML = '<p class="note">Carico il profilo…</p>';
     b.prepend(box);
-    try { const o = await load(cid); if (o && box.isConnected) box.innerHTML = profHtml(o); else if (!o) box.remove(); } catch (e) { box.remove(); }
+    try { const o = await load(cid); if (o && box.isConnected) { box.innerHTML = profHtml(o); scaleBox(box, o); } else if (!o) box.remove(); } catch (e) { box.remove(); }
   }
 
   function clinPanel(b, cid) {

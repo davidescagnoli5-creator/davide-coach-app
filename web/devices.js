@@ -16,7 +16,7 @@ const dEl=id=>document.getElementById(id);
 const dEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function paintStatic(err){try{const dd=dEl('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';const h=dEl('devs');if(h)h.innerHTML=staticCardsHtml(err)}catch(e){}}
 const sOk=()=>{try{return typeof S!=='undefined'&&!!S&&typeof S==='object'}catch(e){return false}};
-const ensureS=()=>{if(!sOk())return false;S.wd=S.wd||{};S.csv=Array.isArray(S.csv)?S.csv:[];S.man=Array.isArray(S.man)?S.man:[];return true};
+const ensureS=()=>{if(!sOk())return false;S.wd=S.wd||{};S.csv=Array.isArray(S.csv)?S.csv:[];S.man=Array.isArray(S.man)?S.man:[];if(!Array.isArray(S.pr))S.pr=[];return true};
 window.__DEVICES_OK=true;
 paintStatic();
 ensureS();
@@ -252,7 +252,7 @@ function devs(){const host=dEl('devs');if(!host)return;if(!ensureS()){paintStati
  '<p class="note s12" style="grid-column:1/-1">I dati restano tuoi: i token dei dispositivi sono cifrati sul server e non tornano mai al browser. Ogni dato mostra la sua fonte; scollegando un dispositivo i dati già importati restano, finché non li cancelli tu.</p>'}
 async function pull(k){try{const r=await fetchT(`/api/wear?a=data&p=${k}&days=60`,{},10000),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);S.wd[k]=j.days;save();applyLive()}catch(e){toast(`${(DV.find(d=>d.k===k)||{}).n}: ${e.message}`);if(/collega|non collegato/.test(e.message)){WS[k].connected=false}}devs()}
 const nat=m=>{try{window.ReactNativeWebView.postMessage(JSON.stringify(m))}catch(e){}};
-window.__nativeHealth=m=>{if(!m||!ensureS())return;if(m.t==='days'){clearTimeout(window._hcSt);if(m.days||!S.wd.phone)S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(window.HCBG)HCBG.on(m.ask!==false);if(m.ask!==false)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='status'){if(!S.hcOn&&/sonno/i.test(m.msg||'')){S.hcOn=1;save();devs();if(window.HCBG)HCBG.on(true)}const b=document.querySelector('[data-hc],[data-hcs]');if(b){b.textContent=m.msg;clearTimeout(window._hcSt);window._hcSt=setTimeout(()=>{const x=document.querySelector('[data-hc],[data-hcs]');if(x&&/Leggo/.test(x.textContent))x.textContent=S.hcOn?'Aggiorna':'Collega'},60000)}}else if(m.t==='error'){toast(m.msg);const b=document.querySelector('[data-hc]');if(b)b.textContent='Collega'}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
+window.__nativeHealth=m=>{if(!m||!ensureS())return;if(m.t==='days'){clearTimeout(window._hcSt);if(Array.isArray(m.days))m.days.forEach(d=>{if(d&&d.water!=null&&d.waterKg==null){d.waterKg=d.water;if(d.weight)d.water=Math.round(d.water/d.weight*1000)/10;else delete d.water}});if(m.partial&&Array.isArray(S.wd.phone)&&Array.isArray(m.days)){const W={};S.wd.phone.forEach(d=>W[d.day]=d);m.days.forEach(d=>W[d.day]=Object.assign({},W[d.day]||{},d));S.wd.phone=Object.values(W).sort((a,b)=>a.day<b.day?-1:1)}else if(m.days||!S.wd.phone)S.wd.phone=m.days||[];S.hcOn=1;save();applyLive();devs();if(window.HCBG)HCBG.on(m.ask!==false);if(m.ask!==false&&m.days)toast(`${m.source}: ${S.wd.phone.length} giorni sincronizzati.`)}else if(m.t==='status'){if(!S.hcOn&&/sonno/i.test(m.msg||'')){S.hcOn=1;save();devs();if(window.HCBG)HCBG.on(true)}const b=document.querySelector('[data-hc],[data-hcs]');if(b){b.textContent=m.msg;clearTimeout(window._hcSt);window._hcSt=setTimeout(()=>{const x=document.querySelector('[data-hc],[data-hcs]');if(x&&/Leggo/.test(x.textContent))x.textContent=S.hcOn?'Aggiorna':'Collega'},60000)}}else if(m.t==='error'){toast(m.msg);const b=document.querySelector('[data-hc]');if(b)b.textContent='Collega'}else if(m.t==='resume'&&S.hcOn)nat({t:'health-sync'})};
 if(window.__NATIVE_APP&&sOk()&&S.hcOn)setTimeout(()=>nat({t:'health-sync'}),800);
 /* se il segno "collegato" si è perso (pulizia dati, riavvio) ma il telefono ha ancora la sincronizzazione attiva, lo recupero dal telefono */
 if(window.__NATIVE_APP&&window.__NATIVE_APP.hcbg)setTimeout(async()=>{try{if(!ensureS()||S.hcOn||!window.NATIVE)return;const r=await NATIVE.call('hc-bg-status',{},8000);if(r&&r.on&&!S.hcOn){S.hcOn=1;save();devs();nat({t:'health-sync'});if(window.HCBG)HCBG.refresh()}}catch(e){}},1200);
@@ -343,7 +343,9 @@ function hStack(days,czKey){const ns=days.filter(d=>d.sleepMin!=null&&(d.remMin!
 function hCat(title,head,inner,open){return `<details class="hcat"${open?' open':''}><summary><b>${title}</b>${head?` <span class="note">${head}</span>`:''}</summary>${inner||'<p class="note">Nessun dato in questa categoria: collega Oura o Salute da Dispositivi.</p>'}</details>`}
 function hRow(label,ser,unit,color,fmt,pfx){if(!ser.length)return '';const last=ser[ser.length-1];return `<div style="margin:6px 0"><p class="note" style="margin:0"><b>${label}:</b> ${fmt?fmt(last.v):last.v}${unit||''} <span style="opacity:.6">(${last.day})</span></p>${hLine(ser.slice(-30),unit,color,(pfx||'dev:')+label)}</div>`}
 function renderHealth(){const el=document.getElementById('hsBody');if(el){try{renderHealthIn(el,'dev:')}catch(e){el.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+'). Ricarica la pagina: i dati restano in Dispositivi e Statistiche.</p>'}}
- const pf=document.getElementById('pfHealth');if(pf){try{renderHealthIn(pf,'prof:')}catch(e){pf.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+').</p>'}}}
+ const pf=document.getElementById('pfHealth');if(pf){try{renderHealthIn(pf,'prof:')}catch(e){pf.innerHTML='<p class="note">Dati salute non caricati ('+esc(String(e.message||e))+').</p>'}}
+ /* sezione Bilancia (bilancia.js) in Profilo e Progressi: stessi giorni, si aggiorna con i dati nuovi */
+ if(window.BILANCIA){const inf=((window.DC&&DC.prof)||{}).info||{};['pfScale','pgScale'].forEach(id=>{const h=document.getElementById(id);if(h)try{BILANCIA.render(h,HDAYS(),{h:inf.altezza||inf.height})}catch(e){console.warn('[bilancia]',e)}})}}
 window.renderHealthProfile=()=>renderHealth(); // sezione Profilo (profile.js): stesse categorie della Dashboard
 function renderHealthIn(el,pfx){pfx=pfx||'dev:';const days=HDAYS();
  const _capT0=wearFirstT0||wearLoadT0||0,_capLeft=_capT0?5000-(Date.now()-_capT0):0;
@@ -395,7 +397,7 @@ function applyLive(){if(!ensureS())return;if(window.HDSYNC)window.HDSYNC();const
   if(K2.length)$('kpis').innerHTML=K2.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${esc(k[1])}</b> <em class="${k[3]}">${esc(k[2])}</em></div>`).join('');
   if(v!=null){ring(v,r.readiness!=null?'readiness Oura':'recovery Whoop');$('oH').textContent=`Oggi recupero ${v>=70?'buono':v>=50?'nella media':'basso'}`}
   $('oDemo').hidden=true;$('oSrc').textContent='Fonti: '+DV.filter(d=>(S.wd[d.k]||[]).length).map(d=>d.n).concat(S.csv.length?['bilancia (CSV)']:[]).join(', ')+'. Dati reali.'}
- const sc=days.filter(d=>d.weight);if(sc.length){const wk={};let lf=null;sc.forEach(d=>{const dt=new Date(d.day+'T12:00'),mo=new Date(dt-((dt.getDay()+6)%7)*864e5).toISOString().slice(0,10);if(d.fat)lf=d.fat;wk[mo]=[d.weight,d.fat||lf||(S.pr[S.pr.length-1]||[0,20])[1],d.water,d.visceral]});
+ const sc=days.filter(d=>d.weight);if(sc.length){const wk={};let lf=null;sc.forEach(d=>{const dt=new Date(d.day+'T12:00'),mo=new Date(dt-((dt.getDay()+6)%7)*864e5).toISOString().slice(0,10);if(d.fat)lf=d.fat;wk[mo]=[d.weight,d.fat||lf||((S.pr||[])[(S.pr||[]).length-1]||[0,20])[1],d.water,d.visceral]});
   S.pr=Object.keys(wk).sort().slice(-16).map(k=>wk[k]);S.prReal=1;save();$('pDemo').hidden=true;$('pSub').textContent=`${S.pr.length} settimane dalla bilancia, ultima misurazione della settimana.`;draw();dispatchEvent(new Event('pr'))}renderHealth()}
 try{initDevices()}catch(e){console.error('[devices]',e);paintStatic(e)}
 
@@ -403,18 +405,23 @@ try{initDevices()}catch(e){console.error('[devices]',e);paintStatic(e)}
 /* Pesate in automatico ad app chiusa (app Android build 17): il telefono riceve una chiave sua (rpc hc_key_new)
    e in sottofondo manda a Meridian le misure del corpo lette da Health Connect (rpc hc_push). */
 window.HCBG=(()=>{const SBU='https://cprxonxsgbtfdvszyais.supabase.co',ANON='sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ';
- const can=()=>!!(window.NATIVE&&NATIVE.has('hcbg'));const uid=()=>window.DC&&DC.me&&DC.me.id;const LK='hcbg:uid';let st=null,busy=0;
+ const can=()=>!!(window.NATIVE&&NATIVE.has('hcbg'));const uid=()=>window.DC&&DC.me&&DC.me.id;const LK='hcbg2:uid';let st=null,busy=0,offP=null;
  const hm=t=>{try{return new Date(t).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
  function note(){if(!st)return'Pesate automatiche: controllo…';if(!st.on)return st.err?'Pesate automatiche non attive: '+st.err:'Pesate automatiche non attive.';
   return 'Pesate automatiche attive: ogni pesata che arriva in Health Connect entra in Meridian da sola, anche ad app chiusa (controllo ogni 15 minuti circa).'+(st.at?' Ultimo controllo '+hm(st.at)+'.':'')+(st.err?' Ultimo errore: '+st.err:'')}
- const paint=()=>{const e=document.getElementById('hcbgNote');if(e)e.textContent=note()};
+ const bat=()=>!!(window.NATIVE&&NATIVE.has('hcbat'));
+ const stale=()=>st&&st.on&&st.at&&Date.now()-new Date(st.at)>75*60e3;
+ const paint=()=>{const e=document.getElementById('hcbgNote');if(!e)return;e.textContent=note();
+  if(st&&st.on&&stale())e.insertAdjacentHTML('beforeend',' <b>Il telefono non controlla da più di un\'ora: Android sta fermando Meridian ad app chiusa.</b>');
+  if(st&&st.on&&bat())e.insertAdjacentHTML('beforeend','<br><button type="button" class="btn ghost" data-hcbat style="margin-top:6px">Consenti ad app chiusa</button> <span class="note">Apre le impostazioni di Meridian: Batteria → Senza restrizioni.</span>')};
+ document.addEventListener('click',ev=>{if(ev.target.closest&&ev.target.closest('[data-hcbat]'))NATIVE.call('hc-bg-battery',{},8000).catch(()=>{})});
  async function refresh(){if(!can())return;try{st=await NATIVE.call('hc-bg-status',{},8000)}catch(e){st={on:false,err:e.message}}paint()}
- async function on(loud){if(!can()||busy)return;const u=uid();if(!u||!window.DC.sb)return;busy=1;try{
+ async function on(loud){if(!can()||busy)return;const u=uid();if(!u||!window.DC.sb)return;busy=1;try{if(offP)await offP.catch(()=>{});
   if(localStorage.getItem(LK)!==u){const r=await DC.sb.rpc('hc_key_new',{p_device:'android'});if(r.error){st={on:false,err:/hc_key_new|function/.test(r.error.message)?'in arrivo con il prossimo aggiornamento.':r.error.message};paint();return}
    const res=await NATIVE.call('hc-bg-on',{key:r.data,sb:SBU,anon:ANON},60000);if(!res.ok)throw new Error(res.error||'non riuscito');localStorage.setItem(LK,u);
    if(loud){const t=document.getElementById('toast');if(t){t.textContent=res.bg===false?'Pesate automatiche attive. Per riceverle anche ad app chiusa consenti "accesso in background" in Health Connect.':'Pesate automatiche attive: da ora ogni pesata arriva da sola.';t.hidden=false;setTimeout(()=>t.hidden=true,6000)}}}
   await refresh()}catch(e){st={on:false,err:e.message};paint()}finally{busy=0}}
- async function off(){if(!can())return;localStorage.removeItem(LK);try{await NATIVE.call('hc-bg-off',{},8000)}catch(e){}try{window.DC&&DC.sb&&DC.me&&await DC.sb.rpc('hc_key_off')}catch(e){}st={on:false};paint()}
+ function off(){if(!can())return Promise.resolve();localStorage.removeItem(LK);st={on:false};paint();offP=(async()=>{try{window.DC&&DC.sb&&DC.me&&await DC.sb.rpc('hc_key_off')}catch(e){}try{await NATIVE.call('hc-bg-off',{},8000)}catch(e){}})();return offP}
  // cambio account sullo stesso telefono: la chiave del vecchio account si spegne
  addEventListener('dc-auth',()=>{if(!can())return;const u=uid(),old=localStorage.getItem(LK);if(u&&old&&old!==u){localStorage.removeItem(LK);NATIVE.call('hc-bg-off',{},8000).catch(()=>{})}else if(u&&sOk()&&S.hcOn)on(false)});
  return{on,off,refresh,note,get st(){return st}}})();

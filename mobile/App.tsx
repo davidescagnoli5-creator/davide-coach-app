@@ -24,7 +24,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 18;
+const NATIVE_BUILD = 19;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -46,10 +46,12 @@ function App() {
       if (Platform.OS === 'android') {
         send({ t: 'status', msg: 'Leggo le pesate…' });
         const b = await readBody(60).catch(() => null);
-        if (b && b.days.length) { send({ t: 'days', source, days: b.days, ask, partial: true }); ask = false; }
+        // collegata appena i permessi ci sono, anche se in Health Connect non c'è ancora nessuna pesata
+        if (b && (b.days.length || b.granted)) { send({ t: 'days', source, days: b.days, ask, partial: true }); ask = false; }
         send({ t: 'status', msg: 'Leggo sonno e attività…' });
       }
-      const days = await read();
+      // la lettura completa (60 giorni di tutto) su alcuni telefoni non risponde: dopo 60 s si chiude con quello che c'è
+      const days = await Promise.race([read(), new Promise<null>(r => setTimeout(() => r(null), 60000))]).catch(() => null);
       send({ t: 'days', source, days, ask, done: true });
     } catch (e: any) {
       send({ t: 'error', msg: `${source}: ${e?.message || e}` });
@@ -137,6 +139,8 @@ function App() {
       if (m.t === 'hc-bg-on') return reply(m.id, await Bg.enable(String(m.key || ''), String(m.sb || ''), String(m.anon || '')));
       if (m.t === 'hc-bg-off') return reply(m.id, await Bg.disable());
       if (m.t === 'hc-bg-status') return reply(m.id, await Bg.status());
+      // impostazioni dell'app (Batteria → Senza restrizioni) perché Android non fermi i controlli ad app chiusa
+      if (m.t === 'hc-bg-battery') { await Linking.openSettings(); return reply(m.id, { ok: true }); }
       if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60, m.back || 7)) });
       if (m.t === 'cal-push') return reply(m.id, { ok: true, ...(await pushEvents(m.events || [])) });
       if (m.t === 'cal-save') return reply(m.id, { ok: true, ...(await saveEvent(m.ev || {})) });
@@ -194,7 +198,7 @@ function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex, hcbg: Platform.OS === 'android' })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex, hcbg: Platform.OS === 'android', hcbat: Platform.OS === 'android' })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
