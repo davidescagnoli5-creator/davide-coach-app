@@ -131,8 +131,11 @@ async function androidConnect(): Promise<string> {
   const perms = HC_TYPES.map(t => ({ accessType: 'read', recordType: t }));
   const base = perms.filter(p => p.recordType !== 'SkinTemperature');
   // alcune versioni di Health Connect non conoscono la temperatura cutanea: riprovo senza
-  await H.requestPermission([...perms, { accessType: 'read', recordType: 'ReadHealthDataHistory' }])
-    .catch(() => H.requestPermission([...base, { accessType: 'read', recordType: 'ReadHealthDataHistory' }]))
+  // lettura in background (Android 14+ con Health Connect recente): le pesate arrivano anche ad app chiusa
+  const extra = [{ accessType: 'read', recordType: 'ReadHealthDataHistory' }, { accessType: 'read', recordType: 'BackgroundAccessPermission' }];
+  await H.requestPermission([...perms, ...extra])
+    .catch(() => H.requestPermission([...base, ...extra]))
+    .catch(() => H.requestPermission([...base, extra[0]]))
     .catch(() => H.requestPermission(base));
   return '';
 }
@@ -284,6 +287,32 @@ async function iosRead(): Promise<Day[]> {
     weight: lastQ(weight), fat: lastQ(fat, pct), lean: lastQ(lean), height: lastQ(height),
     hydrL: sumQ(water), kcalIn: sumQ(kcalIn), protIn: sumQ(prot), carbIn: sumQ(carb), fatIn: sumQ(fatIn),
   }, B);
+}
+
+/* ---------- Android: solo misure del corpo degli ultimi giorni (sincronizzazione in background) ---------- */
+const BODY_TYPES = ['Weight', 'BodyFat', 'BodyWaterMass', 'LeanBodyMass', 'BoneMass', 'BasalMetabolicRate', 'Height'] as const;
+export type BodyRead = { days: Day[]; bg: boolean; granted: boolean };
+export async function readBody(days = 3): Promise<BodyRead> {
+  if (Platform.OS !== 'android') return { days: [], bg: false, granted: false };
+  const H: any = await hc();
+  if ((await H.getSdkStatus()) !== H.SdkAvailabilityStatus.SDK_AVAILABLE) return { days: [], bg: false, granted: false };
+  await H.initialize();
+  const granted: any[] = await H.getGrantedPermissions();
+  const ok = new Set(granted.map(g => g.recordType));
+  const s = new Date(Date.now() - days * 864e5).toISOString(), e = new Date().toISOString();
+  const R: Record<string, any[]> = {};
+  const all = await Promise.all(BODY_TYPES.map(t => (ok.has(t) ? hcReadAll(H, t, s, e).catch(() => []) : Promise.resolve([]))));
+  BODY_TYPES.forEach((t, i) => { R[t] = all[i]; });
+  const out = merge({
+    weight: last(R.Weight.map((r: any) => ({ t: r.time, v: r.weight.inKilograms }))),
+    fat: last(R.BodyFat.map((r: any) => ({ t: r.time, v: r.percentage }))),
+    water: last(R.BodyWaterMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
+    lean: last(R.LeanBodyMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
+    bone: last(R.BoneMass.map((r: any) => ({ t: r.time, v: r.mass.inKilograms }))),
+    height: last(R.Height.map((r: any) => ({ t: r.time, v: r.height.inMeters * 100 }))),
+    bmr: last(R.BasalMetabolicRate.map((r: any) => ({ t: r.time, v: r.basalMetabolicRate?.inKilocaloriesPerDay }))),
+  });
+  return { days: out, bg: ok.has('BackgroundAccessPermission'), granted: ok.has('Weight') };
 }
 
 export const source = Platform.OS === 'ios' ? 'Apple Salute' : 'Health Connect';

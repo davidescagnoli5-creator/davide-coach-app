@@ -57,7 +57,8 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.CAMERA",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
       ],
       "intentFilters": [
         {
@@ -122,7 +123,8 @@
         {
           "calendarPermission": "Meridian legge i tuoi impegni e aggiunge appuntamenti e spesa al calendario."
         }
-      ]
+      ],
+      "expo-background-task"
     ]
   }
 }
