@@ -111,6 +111,8 @@ const HC_TYPES = ['Steps', 'SleepSession', 'RestingHeartRate', 'HeartRateVariabi
 const EX: Record<number, string> = { 0: 'Allenamento', 2: 'Badminton', 5: 'Basket', 8: 'Bici', 9: 'Cyclette', 10: 'Bootcamp', 11: 'Boxe', 13: 'Calistenia', 16: 'Ballo', 25: 'Ellittica', 26: 'Corso fitness', 32: 'Golf', 33: 'Respirazione guidata', 34: 'Ginnastica', 36: 'HIIT', 37: 'Escursione', 39: 'Pattinaggio su ghiaccio', 41: 'Salto della corda', 44: 'Arti marziali', 46: 'Pagaia', 48: 'Pilates', 50: 'Racquetball', 51: 'Arrampicata', 53: 'Canottaggio', 54: 'Vogatore', 55: 'Rugby', 56: 'Corsa', 57: 'Tapis roulant', 58: 'Vela', 59: 'Sub', 60: 'Pattinaggio', 61: 'Sci', 62: 'Snowboard', 64: 'Calcio', 66: 'Squash', 68: 'Scale', 69: 'Stepper', 70: 'Forza', 71: 'Stretching', 72: 'Surf', 73: 'Nuoto in acque libere', 74: 'Nuoto in piscina', 75: 'Ping pong', 76: 'Tennis', 78: 'Pallavolo', 79: 'Camminata', 80: 'Pallanuoto', 81: 'Pesi', 83: 'Yoga' };
 
 async function hc() { return await import('react-native-health-connect'); }
+// Un tipo di dato che non risponde (o ha troppi campioni) non deve bloccare il collegamento.
+const within = <T,>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, new Promise<T>(r => setTimeout(() => r(fallback), ms))]);
 
 async function hcReadAll(H: any, type: string, start: string, end: string) {
   const out: any[] = []; let pageToken: string | undefined;
@@ -133,10 +135,11 @@ async function androidConnect(): Promise<string> {
   // alcune versioni di Health Connect non conoscono la temperatura cutanea: riprovo senza
   // lettura in background (Android 14+ con Health Connect recente): le pesate arrivano anche ad app chiusa
   const extra = [{ accessType: 'read', recordType: 'ReadHealthDataHistory' }, { accessType: 'read', recordType: 'BackgroundAccessPermission' }];
-  await H.requestPermission([...perms, ...extra])
+  // se la finestra dei permessi non restituisce risposta, si va avanti con quelli concessi
+  await within(H.requestPermission([...perms, ...extra])
     .catch(() => H.requestPermission([...base, ...extra]))
     .catch(() => H.requestPermission([...base, extra[0]]))
-    .catch(() => H.requestPermission(base));
+    .catch(() => H.requestPermission(base)), 120000, null);
   return '';
 }
 
@@ -147,7 +150,9 @@ async function androidRead(): Promise<Day[]> {
   const ok = new Set(granted.map(g => g.recordType));
   const end = new Date(), start = new Date(Date.now() - DAYS * 864e5);
   const s = start.toISOString(), e = end.toISOString();
-  const get = async (t: string) => (ok.has(t) ? hcReadAll(H, t, s, e).catch(() => []) : []);
+  // battito: tanti campioni al minuto, bastano gli ultimi 7 giorni (serve per il sonno); ogni tipo ha al massimo 25 s
+  const s7 = new Date(Date.now() - 7 * 864e5).toISOString();
+  const get = async (t: string) => (ok.has(t) ? within(hcReadAll(H, t, t === 'HeartRate' ? s7 : s, e).catch(() => []), 25000, [] as any[]) : []);
   const R: Record<string, any[]> = {};
   const all = await Promise.all(HC_TYPES.map(get));
   HC_TYPES.forEach((t, i) => { R[t] = all[i]; });

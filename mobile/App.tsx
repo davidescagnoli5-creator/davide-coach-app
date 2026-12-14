@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { connect, read, source } from './health';
+import { connect, read, readBody, source } from './health';
 import * as Bg from './bgsync';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
@@ -24,7 +24,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 17;
+const NATIVE_BUILD = 18;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -42,8 +42,15 @@ function App() {
   const sync = useCallback(async (ask: boolean) => {
     try {
       if (ask) { const err = await connect(); if (err) { send({ t: 'error', msg: err }); return; } }
+      // prima le misure del corpo (veloci): la scheda si collega subito e parte la sincronizzazione automatica
+      if (Platform.OS === 'android') {
+        send({ t: 'status', msg: 'Leggo le pesate…' });
+        const b = await readBody(60).catch(() => null);
+        if (b && b.days.length) { send({ t: 'days', source, days: b.days, ask, partial: true }); ask = false; }
+        send({ t: 'status', msg: 'Leggo sonno e attività…' });
+      }
       const days = await read();
-      send({ t: 'days', source, days, ask });
+      send({ t: 'days', source, days, ask, done: true });
     } catch (e: any) {
       send({ t: 'error', msg: `${source}: ${e?.message || e}` });
     }
