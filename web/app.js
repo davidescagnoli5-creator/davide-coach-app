@@ -140,7 +140,7 @@ $('adh').innerHTML=SU.map(s=>`<div style="margin-bottom:10px"><div style="displa
 /* PROGRESSI */
 S.pr=S.pr||[[83.6,18.9],[83.2,18.6],[82.9,18.3],[82.7,18.1],[82.1,17.7],[81.9,17.4],[81.6,17.2],[81.2,16.9],[81.0,16.6],[80.8,16.3],[80.5,16.1],[80.2,15.8]];
 const chart=$('chart');
-function draw(){const W=chart.clientWidth,H=chart.clientHeight;if(!W)return;const p=S.pr,pl=40,pr=44,pt=14,pb=26,n=p.length;
+function draw(){const W=chart.clientWidth,H=chart.clientHeight;if(!W||!Array.isArray(S.pr)||!S.pr.length)return;const p=S.pr,pl=40,pr=44,pt=14,pb=26,n=p.length;
  const w=p.map(v=>v[0]),f=p.map(v=>v[1]);const wl=Math.floor(Math.min(...w)-1),wh=Math.ceil(Math.max(...w)+1),fl=Math.floor(Math.min(...f)-1),fh=Math.ceil(Math.max(...f)+1);
  const x=i=>pl+(W-pl-pr)*i/Math.max(n-1,1),yw=v=>pt+(H-pt-pb)*(1-(v-wl)/(wh-wl)),yf=v=>pt+(H-pt-pb)*(1-(v-fl)/(fh-fl));
  let g='';for(let k=0;k<=4;k++){const yy=pt+(H-pt-pb)*k/4;g+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${pl-6}" y="${yy+4}" text-anchor="end" font-size="12" fill="var(--blu2)">${(wh-(wh-wl)*k/4).toFixed(0)}</text><text x="${W-pr+6}" y="${yy+4}" font-size="12" fill="var(--mut)">${(fh-(fh-fl)*k/4).toFixed(0)}%</text>`}

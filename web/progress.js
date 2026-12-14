@@ -14,8 +14,22 @@
     ['fat', 'Massa grassa', '%', 'corpo', 2, 70, 1],
     ['muscle', 'Massa muscolare', 'kg', 'corpo', 10, 120, 1],
     ['water', 'Acqua corporea', '%', 'corpo', 20, 80, 1],
-    ['visceral', 'Grasso viscerale', '', 'corpo', 1, 60, 0],
-    ['bone', 'Massa ossea', 'kg', 'corpo', 0.5, 8, 1]
+    ['visceral', 'Grasso viscerale', '', 'corpo', 1, 60, 1],
+    ['bone', 'Massa ossea', 'kg', 'corpo', 0.5, 8, 1],
+    // valori in più dei report delle bilance impedenziometriche (Starfit, Fitdays, Renpho…), letti anche dal report
+    ['lean', 'Massa magra', 'kg', 'corpo', 15, 200, 1],
+    ['bmi', 'BMI', '', 'corpo', 10, 70, 1],
+    ['fatKg', 'Massa grassa', 'kg', 'corpo', 1, 200, 1],
+    ['waterKg', 'Acqua corporea', 'kg', 'corpo', 10, 150, 1],
+    ['musclePct', 'Muscolo', '%', 'corpo', 10, 95, 1],
+    ['skmPct', 'Muscolo scheletrico', '%', 'corpo', 10, 80, 1],
+    ['skm', 'Muscolo scheletrico', 'kg', 'corpo', 5, 90, 1],
+    ['protein', 'Proteine', '%', 'corpo', 5, 30, 1],
+    ['proteinKg', 'Massa proteica', 'kg', 'corpo', 2, 40, 1],
+    ['subcut', 'Grasso sottocutaneo', '%', 'corpo', 1, 60, 1],
+    ['bmr', 'Metabolismo basale', 'kcal', 'corpo', 600, 5000, 0],
+    ['bodyAge', 'Età corporea', 'anni', 'corpo', 10, 100, 0],
+    ['stdWeight', 'Peso standard', 'kg', 'corpo', 25, 200, 1]
   ];
   const CIRC = [
     ['waist', 'Vita', 'cm', 'circ', 30, 250, 1],
@@ -29,7 +43,7 @@
   ];
   const ALL = BODY.concat(CIRC);
   const byKey = k => ALL.find(m => m[0] === k) || null;
-  const leanOf = m => (m && m.weight != null && m.fat != null) ? Math.round(m.weight * (1 - m.fat / 100) * 10) / 10 : null;
+  const leanOf = m => (m && m.lean != null && !isNaN(+m.lean)) ? +m.lean : (m && m.weight != null && m.fat != null) ? Math.round(m.weight * (1 - m.fat / 100) * 10) / 10 : null;
 
   const num = v => { if (v === null || v === undefined || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; };
   const isoDay = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -82,7 +96,7 @@
   function toHealthData(entry) {
     const m = (entry && entry.metrics) || {}, o = {}, man = [];
     BODY.forEach(([k]) => { if (m[k] != null) { o[k] = m[k]; man.push(k); } });
-    const ln = leanOf(m); if (ln != null) { o.lean = ln; man.push('lean'); }
+    const ln = leanOf(m); if (ln != null && o.lean == null) { o.lean = ln; man.push('lean'); }
     if (m.circ && Object.keys(m.circ).length) { o.circ = Object.assign({}, m.circ); man.push('circ'); }
     if (man.length) o._man = man;
     return o;
@@ -137,7 +151,7 @@
   function summarize(metrics) {
     const parts = [];
     BODY.forEach(([k, l, u, g, mn, mx, dec]) => { if (metrics && metrics[k] != null) parts.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '')); });
-    const ln = leanOf(metrics || {}); if (ln != null) parts.push('Massa magra ' + fmtV(ln, 1) + ' kg (calcolata)');
+    const ln = leanOf(metrics || {}); if (ln != null && (metrics || {}).lean == null) parts.push('Massa magra ' + fmtV(ln, 1) + ' kg (calcolata)');
     CIRC.forEach(([k, l]) => { if (metrics && metrics.circ && metrics.circ[k] != null) parts.push(l + ' ' + fmtV(metrics.circ[k], 1) + ' cm'); });
     ((metrics && metrics.custom) || []).forEach(c => parts.push(c.n + ' ' + fmtV(c.v, 2) + (c.u ? ' ' + c.u : '')));
     return parts.join(' · ');
@@ -167,14 +181,17 @@
 .pgRow .g{flex:1 1 220px;min-width:0}.pgRow small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
 .pgTag{display:inline-block;font-size:12px;border-radius:99px;padding:2px 9px;background:var(--ice,#e7f1fd);color:var(--blu2,#0b4fb0);margin-left:6px;vertical-align:1px}
 .pgTag.dv{background:var(--bg);border:1px solid var(--line);color:var(--mut)}
-.pgChart svg{display:block;width:100%;height:auto}`;
+.pgChart svg{display:block;width:100%;height:auto}
+.pgScale{border:1.5px dashed var(--blu,#1572e8);border-radius:12px;padding:10px 12px;margin-bottom:6px;font-size:15px}`;
   document.head.appendChild(css);
 
   function formHtml() {
     const today = isoDay(Date.now());
     const field = ([k, l, u]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="0.1" inputmode="decimal" data-pg="${k}" placeholder="—"></label>`;
     const cfield = ([k, l]) => `<label>${l} (cm)<input type="number" step="0.1" inputmode="decimal" data-pgc="${k}" placeholder="—"></label>`;
-    return `<div class="pgF">
+    return `<div class="pgScale"><b>Hai pesato con la bilancia?</b> Carica lo screenshot del report (Starfit, Fitdays, Renpho, Zepp, Eufy…): leggo io tutti i valori, tu controlli e salvi.
+      <div class="pgH" style="margin-top:8px"><label class="btn" for="pgScaleIn">Leggi report bilancia</label><input type="file" id="pgScaleIn" accept="image/*" multiple hidden><span class="note" id="pgScaleSt"></span></div></div>
+      <div class="pgF">
       <label>Data<input type="date" id="pgDay" value="${today}" max="${today}"></label>
       ${BODY.slice(0, 2).map(field).join('')}
       </div>
@@ -267,6 +284,63 @@
       if (r.error) throw r.error;
       return true;
     } catch (e) { toast('Progresso salvato, foto non caricata: ' + (e.message || e)); return false; }
+  }
+
+  /* ---------- report della bilancia (screenshot o immagine condivisa dall'app della bilancia) ---------- */
+  // il report è una pagina lunga: la porto a 768 px di larghezza e la taglio in fasce sovrapposte (max 8),
+  // ognuna letta a parte dal server; così i numeri piccoli restano leggibili per il modello con visione
+  function bands(src) {
+    return new Promise((ok, ko) => {
+      const im = new Image();
+      im.onload = () => {
+        const W = 768, s = W / im.width, H = Math.round(im.height * s), bh = Math.min(H, Math.round(W * 0.9));
+        let step = Math.round(bh * 0.7); if (H > bh && Math.ceil((H - bh) / step) + 1 > 8) step = Math.ceil((H - bh) / 7);
+        const out = [];
+        for (let y = 0; ; y += step) {
+          const y0 = Math.min(y, H - bh), c = document.createElement('canvas'); c.width = W; c.height = bh;
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, bh); g.drawImage(im, 0, -y0, W, H);
+          out.push(c.toDataURL('image/jpeg', 0.85));
+          if (y0 + bh >= H || out.length >= 8) break;
+        }
+        ok(out);
+      };
+      im.onerror = () => ko(new Error('immagine non leggibile'));
+      im.src = src;
+    });
+  }
+  const toUrl = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+  async function readReport(srcs) {
+    const st = $('pgScaleSt'), msg = $('pgMsg'); if (!srcs.length) return;
+    const d = dc(); if (!d.sb) { toast('Accedi per leggere il report.'); return; }
+    if (st) st.textContent = 'Leggo il report…';
+    try {
+      let images = []; for (const s of srcs.slice(0, 3)) images = images.concat(await bands(s)); images = images.slice(0, 8);
+      const { data } = await d.sb.auth.getSession();
+      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 60000);
+      const r = await fetch('/api/coach', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'scale', images }) }).finally(() => clearTimeout(to));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+      const m = j.metrics || {}, keys = Object.keys(m).filter(k => byKey(k));
+      if (!keys.length) { msg.innerHTML = '<div class="pgErr">Non trovo valori in questa immagine. Prova con lo screenshot della pagina del report, dove si vedono peso e percentuali.</div>'; return; }
+      resetForm();
+      keys.forEach(k => { const i = document.querySelector(`[data-pg="${k}"]`); if (i) i.value = m[k]; });
+      const today = isoDay(Date.now());
+      if (j.date && j.date <= today) $('pgDay').value = j.date;
+      if (!$('pgNote').value) $('pgNote').value = 'Dal report della bilancia';
+      document.querySelectorAll('#pgForm details').forEach((x, i) => { if (i === 0) x.open = true; });
+      const warn = (j.warnings || []).concat(j.failed ? ['Una parte del report non è stata letta: controlla che ci siano tutti i valori.'] : []);
+      msg.innerHTML = `<div class="pgWarn">Ho letto ${keys.length} valori${j.date ? ' del ' + esc(fmtD(j.date)) : ''}. Controllali con il report e tocca <b>Salva progresso</b>.${warn.length ? '<br>' + warn.map(esc).join('<br>') : ''}</div>`;
+      $('pgForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      msg.innerHTML = `<div class="pgErr">Lettura non riuscita: ${esc(e.name === 'AbortError' ? 'nessuna risposta in 60 secondi' : (e.message || e))}. Riprova o inserisci i valori a mano.</div>`;
+    } finally { if (st) st.textContent = ''; }
+  }
+  // immagini condivise dall'app della bilancia verso Meridian (app Android: Condividi → Meridian)
+  async function readShared(srcs) {
+    if (location.hash !== '#progressi') location.hash = '#progressi';
+    for (let i = 0; i < 100 && !$('pgScaleIn'); i++) { mount(); await new Promise(r => setTimeout(r, 150)); }
+    if (!$('pgScaleIn')) { toast('Apri Progressi per leggere il report.'); return; }
+    return readReport(srcs);
   }
 
   async function saveForm() {
@@ -375,16 +449,25 @@
   /* ---------- montaggio ---------- */
   function mount() {
     const host = $('v-progressi'); if (!host || !isClient()) return;
+    // la pagina ha solo il riquadro dimostrativo "Nuova misurazione" (peso e grasso): lo sostituisco con il modulo completo
+    // e aggiungo andamento per metrica e storico, una volta sola
+    if (!$('pgForm')) {
+      const old = $('addM'), card = old && old.closest('.c'), grid = host.querySelector('.grid');
+      if (card) { card.className = 'c s12'; card.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; const comp = $('comp'); const cc = comp && comp.closest('.c'); if (cc && cc.parentNode === card.parentNode) cc.after(card); const ch = $('chart'), chc = ch && ch.closest('.c'); if (chc) chc.className = chc.className.replace(/\bs8\b/, 's12'); }
+      else if (grid) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; grid.appendChild(c); }
+      if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
+    }
     const form = $('pgForm'); if (form && !form.dataset.on) {
       form.dataset.on = '1'; form.innerHTML = formHtml();
       $('pgSave').onclick = saveForm;
+      $('pgScaleIn').onchange = async ev => { const fs = Array.from(ev.target.files || []); ev.target.value = ''; const urls = []; for (const f of fs) urls.push(await toUrl(f)); readReport(urls); };
       $('pgCancel').onclick = () => { resetForm(); renderAll(); };
       const old = $('addM'); if (old) old.onclick = saveForm;
     }
     const sel = $('pgMetric');
     if (sel && !sel.dataset.on) {
       sel.dataset.on = '1';
-      sel.innerHTML = ALL.concat([['lean', 'Massa magra (calcolata)', 'kg']]).map(([k, l, u]) => `<option value="${k}" ${k === PG.metric ? 'selected' : ''}>${l}${u ? ' (' + u + ')' : ''}</option>`).join('');
+      sel.innerHTML = ALL.map(([k, l, u]) => `<option value="${k}" ${k === PG.metric ? 'selected' : ''}>${l}${u ? ' (' + u + ')' : ''}</option>`).join('');
       sel.onchange = () => { PG.metric = sel.value; renderChart(); };
     }
     const hist = $('pgHist');
@@ -411,5 +494,18 @@
   addEventListener('dc-auth', () => { PG.loaded = false; mount(); });
   if (document.readyState !== 'loading') mount(); else addEventListener('DOMContentLoaded', mount);
 
-  window.PROGRESSI = { mount, openNew, saveForm, loadEntries, entries: () => PG.entries, core: api };
+  window.PROGRESSI = { mount, openNew, saveForm, loadEntries, readReport, readShared, entries: () => PG.entries, core: api };
+  // app Android (build 16+): immagini condivise verso Meridian da Starfit o da un'altra app; la pagina le chiede
+  // all'avvio, quando l'app torna in primo piano e quando il telefono avvisa di una nuova condivisione
+  let taking = false;
+  async function takeShared() {
+    const n = window.__NATIVE_APP; if (taking || !n || !n.scale || !window.ReactNativeWebView || !window.NATIVE || !NATIVE.call) return;
+    if (!dc().me) return; taking = true;
+    try { const r = await NATIVE.call('share-take', {}, 30000); const imgs = (r && r.images) || []; if (imgs.length) { if (!isClient()) { toast('Il report della bilancia si legge dall\'account del cliente, in Progressi.'); return; } await readShared(imgs); } }
+    catch (e) { console.warn('[progressi] condivisione', e); } finally { taking = false; }
+  }
+  window.__nativeShared = takeShared;
+  addEventListener('dc-auth', () => setTimeout(takeShared, 800));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(takeShared, 400); });
+  if (dc().me) setTimeout(takeShared, 800);
 })();
