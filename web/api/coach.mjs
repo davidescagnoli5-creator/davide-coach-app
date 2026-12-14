@@ -8,6 +8,7 @@ import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE, SAMPLE_CLIENT } from './_assist.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
+import { readScale } from './_scale.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
@@ -73,6 +74,19 @@ export default async function handler(req, res) {
       return res.json({ ok: true, ms: Date.now() - t0, ...r });
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'GET' && /[?&]ping=scale/.test(req.url || '')) { // prova della lettura report bilancia su un report Starfit vero (senza nome)
+    const t0 = Date.now();
+    try {
+      const im = await fetch(`https://${req.headers.host}/img/prova-bilancia.jpg`); if (!im.ok) throw new Error('immagine di prova ' + im.status);
+      const buf = Buffer.from(await im.arrayBuffer());
+      const q = (() => { try { return new URL(req.url, 'http://x').searchParams.get('n'); } catch (e) { return null; } })();
+      // senza ritaglio lato server: n=1 manda il report intero, altrimenti le fasce già pronte in /img/prova-bilancia-<i>.jpg
+      let imgs = ['data:image/jpeg;base64,' + buf.toString('base64')];
+      if (q !== '1') { imgs = []; for (let i = 1; i <= 8; i++) { const f = await fetch(`https://${req.headers.host}/img/prova-bilancia-${i}.jpg`); if (!f.ok) break; imgs.push('data:image/jpeg;base64,' + Buffer.from(await f.arrayBuffer()).toString('base64')); } }
+      const r = await readScale(imgs);
+      return res.json({ ok: true, ms: Date.now() - t0, ...r });
+    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
   if (fk) { // passi AI delle automazioni: chiamata dal motore flows (Supabase) con la chiave condivisa FLOWS_AI_KEY
@@ -90,6 +104,11 @@ export default async function handler(req, res) {
   if (req.method === 'POST' && /[?&]live=1/.test(req.url || '')) return live(req, res); // Quasar dal vivo: voce, streaming, correzioni
   const user = await userOf(tokenOf(req));
   const b = await body(req);
+  if (b.mode === 'scale') { // report della bilancia: trascrizione dei numeri, il cliente li rivede prima di salvare (non è coaching AI)
+    if (!user) return res.status(401).json({ error: 'Accedi per leggere il report' });
+    try { return res.json(await readScale(b.images)); }
+    catch (e) { return res.status(502).json({ error: 'Lettura non riuscita: ' + String(e.message || e).slice(0, 160) }); }
+  }
   const gate = await aiGate(tokenOf(req)); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
   if (!gate.ok) return res.status(403).json({ error: gate.error });
   if (b.mode === 'palette') { // palette colori dell'app da una descrizione

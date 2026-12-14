@@ -470,7 +470,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const { sb } = dc(); if (!sb) return '';
     const r = await q(sb.from('progress_entries').select('day,metrics,note,created_at').eq('client_id', cid).order('day', { ascending: false }).limit(30));
     if (!r || !r.length) return '<div class="cpBox"><h3>Progressi inseriti dal cliente</h3><p class="note" style="margin:0">Nessuna voce manuale ancora. Il cliente li aggiunge dalla sua sezione Progressi; peso e composizione compaiono anche nel Profilo qui sopra.</p></div>';
-    const sum = m => { m = m || {}; const P = [];
+    // tutte le metriche (anche i 18 valori del report della bilancia) con il catalogo di Progressi, se caricato
+    const sum = m => { const core = window.PROGRESSI && PROGRESSI.core; if (core && core.summarize) return core.summarize(m || {}); m = m || {}; const P = [];
       if (m.weight != null) P.push('Peso ' + m.weight + ' kg'); if (m.fat != null) P.push('Massa grassa ' + m.fat + '%');
       if (m.muscle != null) P.push('Muscolo ' + m.muscle + ' kg'); if (m.water != null) P.push('Acqua ' + m.water + '%');
       if (m.visceral != null) P.push('Viscerale ' + m.visceral); if (m.bone != null) P.push('Ossa ' + m.bone + ' kg');

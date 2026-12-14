@@ -10,6 +10,7 @@ import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import Voicex from './modules/voicex';
 import { shareFile, shareText, readEvents, pushEvents, saveEvent, deleteEvent, eventColors, syncNow } from './native';
+import Sharex from './modules/sharex';
 
 // Notifiche push: token Expo (Expo Push API) su Android e iOS; su Android, se manca il progetto EAS,
 // si ripiega sul token FCM diretto quando la build contiene la configurazione Firebase.
@@ -22,7 +23,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 15;
+const NATIVE_BUILD = 16;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -122,6 +123,8 @@ function App() {
     try {
       if (m.t === 'share-file') { await shareFile(m.data, m.name, m.mime, m.text); return reply(m.id, { ok: true }); }
       if (m.t === 'share-text') { await shareText(m.text, m.url); return reply(m.id, { ok: true }); }
+      // immagini condivise verso Meridian da un'altra app (report della bilancia): la pagina le chiede quando è pronta
+      if (m.t === 'share-take') return reply(m.id, { ok: true, images: Sharex ? await Sharex.take() : [] });
       if (m.t === 'cal-read') return reply(m.id, { ok: true, ...(await readEvents(!!m.ask, m.days || 60, m.back || 7)) });
       if (m.t === 'cal-push') return reply(m.id, { ok: true, ...(await pushEvents(m.events || [])) });
       if (m.t === 'cal-save') return reply(m.id, { ok: true, ...(await saveEvent(m.ev || {})) });
@@ -159,6 +162,13 @@ function App() {
     return () => sub.remove();
   }, []);
 
+  // Condivisione ricevuta con l'app già aperta: avvisa la pagina, che chiede le immagini con share-take.
+  useEffect(() => {
+    if (!Sharex) return;
+    const sub = Sharex.addListener('onShare', () => { web.current?.injectJavaScript(`window.__nativeShared&&window.__nativeShared();true;`); });
+    return () => sub.remove();
+  }, []);
+
   // Quando l'app torna in primo piano la pagina chiede un nuovo sync.
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s === 'active') send({ t: 'resume' }); });
@@ -172,7 +182,7 @@ function App() {
         ref={web}
         source={{ uri: APP_URL }}
         onMessage={onMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex })};true;`}
+        injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex })};true;`}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled
         domStorageEnabled
