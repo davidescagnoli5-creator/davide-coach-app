@@ -5,7 +5,7 @@
 const CF = () => ({ acc: String(process.env.CF_ACCOUNT_ID || '').trim(), tok: String(process.env.CF_AI_TOKEN || '').trim() });
 let cfLast = ''; export const cfError = () => cfLast;
 export const hasCF = () => !!(CF().acc && CF().tok);
-async function viaCloudflare({ system, parts, history = [], json = false, maxTokens = 2048, ms = 0 }) {
+async function viaCloudflare({ system, parts, history = [], json = false, maxTokens = 2048, ms = 0, temperature = 0.6 }) {
   const { acc, tok } = CF(); const base = `https://api.cloudflare.com/client/v4/accounts/${acc}/ai`;
   const H = { authorization: `Bearer ${tok}`, 'content-type': 'application/json' };
   const sig = AbortSignal.timeout(ms > 0 ? ms : (maxTokens > 4000 ? 100000 : 45000)); // ms: tempo che resta alla funzione (niente 504)
@@ -23,7 +23,7 @@ async function viaCloudflare({ system, parts, history = [], json = false, maxTok
   const sys = (system || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '');
   const messages = [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
   const model = img ? (process.env.CF_VISION || '@cf/meta/llama-4-scout-17b-16e-instruct') : (process.env.CF_MODEL || '@cf/google/gemma-4-26b-a4b-it');
-  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature: 0.6, ...(img ? {} : { chat_template_kwargs: { enable_thinking: false } }) }) });
+  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature, ...(img ? {} : { chat_template_kwargs: { enable_thinking: false } }) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Cloudflare: ' + String((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status).slice(0, 160));
   let text = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
@@ -62,12 +62,12 @@ async function models() {
 }
 
 // parts: [{text}] o [{inline_data:{mime_type,data(base64)}}]; history: [{role:'user'|'model', text}]
-export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048, ms = 0 }) {
+export async function gemini({ system, parts, history = [], json = false, maxTokens = 2048, ms = 0, temperature = 0.6 }) {
   let cfErr = '';
-  if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens, ms }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!KEY()) throw e; } }
+  if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens, ms, temperature }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!KEY()) throw e; } }
   if (!KEY()) throw new Error('manca la configurazione AI su Vercel (CF_ACCOUNT_ID/CF_AI_TOKEN, oppure GEMINI_API_KEY con GEMINI_PAID=1)');
   const contents = [...history.map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] })), { role: 'user', parts }];
-  const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) } };
+  const body = { contents, generationConfig: { maxOutputTokens: maxTokens, temperature, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   let last = '';
   const list = await models(); const order = good && list.includes(good) ? [good, ...list.filter(x => x !== good)] : list;
