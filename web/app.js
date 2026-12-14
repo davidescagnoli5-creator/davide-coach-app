@@ -40,7 +40,7 @@ window.S=S;window.save=save;window.esc=esc;window.$=$;window.route=route;window.
    precedente utente vengono purgati prima di qualsiasi rendering, e senza login non si mostra nulla. */
 const AW_HEALTH_KEYS=['wd','csv','man','pr','prReal','hcOn','map','mapI','myPlan','myPlanAt','wantPlan','cliMeal'];
 function awPurgeHealth(){let ch=false;AW_HEALTH_KEYS.forEach(k=>{if(k in S){delete S[k];ch=true}});try{localStorage.removeItem('hdSent')}catch(e){}if(ch)save();return ch}
-function awBindUid(){const me=window.DC&&DC.me;if(!me){if(S._uid)awPurgeHealth();return}
+function awBindUid(){const me=window.DC&&DC.me;if(!me){if(S._uid){const h=S.hcOn;awPurgeHealth();if(h){S.hcOn=h;save()}}return}
  if(S._uid!==me.id){awPurgeHealth();S._uid=me.id;save();if(window.DCACHE&&DCACHE.purgeForeign)try{DCACHE.purgeForeign(me.id)}catch(e){}if(window.HDAYS)try{draw()}catch(e){}}}
 window.__awBindUid=awBindUid;window.__awPurgeHealth=awPurgeHealth;
 addEventListener('dc-auth',awBindUid);
