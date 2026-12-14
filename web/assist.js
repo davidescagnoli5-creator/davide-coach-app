@@ -406,12 +406,36 @@
     const byName = txt => { const t = String(txt || '').toLowerCase(); let b = null; CL.forEach(c => { const n = c.name.toLowerCase(); if (n.length > 3 && t.includes(n) && (!b || n.length > b.name.length)) b = c; }); return b; };
     return byName(snap.screen.focus) || (sels[0] && ids.get(sels[0].value)) || byName(snap.screen.dialog) || byName(snap.screen.section) || byName((document.querySelector('.view.on h2') || {}).innerText) || byName(snap.screen.text.slice(0, 600)) || null;
   }
+  // Cliente nominato nella richiesta (Davide 14/12: "crea per Davide Spagnoli…" in una chat aperta su Alessandra): vince su chat e schermata.
+  // Nomi scritti o trascritti male: ogni parola del nome deve combaciare con una parola del testo a meno di 1-2 lettere.
+  const nrm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const lev = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; };
+  const near = (w, n) => n.length <= 2 ? w === n : lev(w, n) <= (n.length >= 7 ? 2 : n.length >= 4 ? 1 : 0);
+  function namedClient(CL, text) {
+    const W = nrm(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (!W.length) return null;
+    const Cap = new Set((String(text || '').match(/(^|[^\p{L}])\p{Lu}\p{Ll}{3,}/gu) || []).map(x => nrm(x.replace(/^[^\p{L}]/u, ''))));
+    const me = /\b(per me|a me|il mio|la mia|i miei|le mie|mio programma|mia scheda)\b/i.test(text);
+    const firsts = new Map(); CL.forEach(c => { const f = nrm(c.name).split(/\s+/)[0]; firsts.set(f, (firsts.get(f) || 0) + 1); });
+    let best = null;
+    CL.forEach(c => {
+      const T = nrm(c.name).split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (!T.length) return;
+      const hit = T.filter(n => W.some(w => near(w, n))).length; let sc = 0;
+      if (hit === T.length && (T.length > 1 ? T.join('').length >= 5 : T[0].length >= 6 && W.includes(T[0]))) sc = 10 + T.length * 3 - T.reduce((a, n) => a + Math.min(...W.map(w => lev(w, n))), 0);
+      else if (T.length > 1 && T[0].length >= 4 && firsts.get(T[0]) === 1 && Cap.has(T[0])) sc = 5; // solo il nome, scritto con la maiuscola, se è l'unico con quel nome
+      if (!sc) return;
+      if (c.self) sc += me ? 2 : -1; // omonimo del professionista: senza "per me" è il suo account cliente
+      if (!best || sc > best.sc) best = { c, sc };
+    });
+    return best ? best.c : null;
+  }
   const exName = (EX, id) => (EX.find(e => +e.id === +id) || {}).name || '';
   async function gather(snap, t) {
     const { sb, me } = dc(); const CL = await clients(); const keyOf = id => 'c' + CL.findIndex(c => c.id === id);
     // Davide 13/12: il coach usa l'AI sui suoi clienti sempre, anche senza il consenso AI del cliente (l'elenco CL sono solo clienti suoi, pro_id = lui).
     // Niente più pseudonimi "Cliente N": con due persone omonime (es. il coach e il suo account cliente) i nomi finti confondevano l'AI.
-    const pc = pickClient(CL, snap) || (t.cid ? CL.find(c => c.id === t.cid) : null); const okPc = !!pc;
+    const ut = t.msgs.filter(m => m.r === 'u' && !m.card).slice(-3).reverse(); let named = null;
+    for (const m of ut) { named = namedClient(CL, m.x); if (named) break; }
+    const pc = named || pickClient(CL, snap) || (t.cid ? CL.find(c => c.id === t.cid) : null); const okPc = !!pc;
     if (pc && !pc.self && !t.cid) { t.cid = pc.id; t.cname = pc.name; }
     const map = [];
     const pairs = []; map.forEach(([c, a]) => { pairs.push([c.name, a]); const f = c.name.split(/\s+/)[0]; if (f.length >= 4 && CL.filter(x => x.name.split(/\s+/)[0] === f).length === 1) pairs.push([f, a]); });
@@ -428,6 +452,12 @@
     const recs = new Map(); let size = 0; const fits = o => { const n = JSON.stringify(o).length; if (size + n > 24000) return false; size += n; return true; };
     if (pc) {
       data.cliente_in_vista = keyOf(pc.id) + ' · ' + pc.name + (pc.self ? ' (il programma del professionista stesso)' : '');
+      if (named) data.cliente_della_richiesta = keyOf(named.id) + ' · ' + named.name + (named.self ? ' (il professionista stesso)' : '') + ': è il cliente nominato nella richiesta, agisci su di lui anche se la chat o la schermata sono su un altro';
+      // dati base del profilo (se ci sono): così l'assistente non li chiede; quelli mancanti li decide il generatore
+      if (!pc.self) { try { const r = await sb.from('profiles').select('info').eq('id', pc.id).maybeSingle(); const I = (r.data && r.data.info) || {}; const g = (...k) => { for (const x of k) if (I[x] != null && I[x] !== '') return I[x]; return undefined; };
+        const sch = { sesso: g('cp_sesso', 'sesso', 'sex', 'gender'), eta: g('cp_eta', 'eta', 'age'), nascita: g('nascita', 'birth', 'data_nascita'), peso_kg: g('cp_peso', 'peso'), altezza_cm: g('cp_altezza', 'altezza'), obiettivo: g('cp_obiettivo', 'obiettivo', 'goal') };
+        Object.keys(sch).forEach(k => sch[k] === undefined && delete sch[k]);
+        data.scheda_cliente = Object.keys(sch).length ? sch : 'profilo senza dati anagrafici: generate usa valori ragionevoli, non chiederli'; } catch (e) {} }
       const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
       const safe = f => { try { return Promise.resolve(f()).catch(() => null); } catch (e) { return Promise.resolve(null); } };
       const fpx = !pc.self && window.FOODPROF && FOODPROF.aiSummary ? safe(() => FOODPROF.aiSummary(pc.id)) : null; // profilo alimentare, in parallelo
