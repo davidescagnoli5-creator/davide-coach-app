@@ -166,7 +166,8 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const dc = () => window.DC || {};
   const toast = m => (window.toast ? window.toast(m) : console.log(m));
-  const isClient = () => { const d = dc(); return !!(d.me && d.prof && d.prof.role === 'client'); };
+  // Progressi personali: cliente, e anche il professionista sui propri dati (sezione "Il tuo percorso")
+  const isClient = () => { const d = dc(); return !!(d.me && d.prof && (d.prof.role === 'client' || d.prof.role === 'pro')); };
   const MISSING = e => e && /does not exist|42P01|schema cache|PGRST205/i.test((e.message || '') + (e.code || ''));
   const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const PG = { entries: [], local: false, loaded: false, editing: null, metric: 'weight', delArm: null };
@@ -501,7 +502,7 @@
   async function takeShared() {
     const n = window.__NATIVE_APP; if (taking || !n || !n.scale || !window.ReactNativeWebView || !window.NATIVE || !NATIVE.call) return;
     if (!dc().me) return; taking = true;
-    try { const r = await NATIVE.call('share-take', {}, 30000); const imgs = (r && r.images) || []; if (imgs.length) { if (!isClient()) { toast('Il report della bilancia si legge dall\'account del cliente, in Progressi.'); return; } await readShared(imgs); } }
+    try { const r = await NATIVE.call('share-take', {}, 30000); const imgs = (r && r.images) || []; if (imgs.length) { await readShared(imgs); } }
     catch (e) { console.warn('[progressi] condivisione', e); } finally { taking = false; }
   }
   window.__nativeShared = takeShared;
