@@ -42,7 +42,7 @@
 .fpZ .x{top:14px;right:14px}.fpZ .pv{left:10px;top:50%}.fpZ .nx{right:10px;top:50%}
 .fpW .fpStrip{padding-top:6px}.fpW .fpI{width:78px}
 .fpW .fpWa{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.fpI.sel{outline:3px solid var(--blu);outline-offset:2px}.fpI .ck{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--blu);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--blu)}
+.fpI.sel{outline:3px solid var(--blu);outline-offset:2px}.fpI .ck{position:absolute;top:4px;right:4px;width:26px;height:26px;box-shadow:0 1px 4px rgba(0,0,0,.35);border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--blu);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--blu)}
 .fpI.sel .ck{background:var(--blu);color:#fff}
 body.fpSelOn #fpBox .fpI{cursor:pointer}
 .fpSB{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab,0px));z-index:70;width:max-content;background:var(--blk,#0b0d12);color:#fff;border-radius:16px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 24px)}
@@ -134,7 +134,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   /* ---------------- pezzi di interfaccia ---------------- */
   let Z = []; // elenco foto per lo schermo intero
   let selOn = false, SEL = []; // scelta libera delle foto da confrontare (ordine = ordine di scelta)
-  const img = (p, opt = {}) => `<button type="button" class="fpI${selOn && SEL.includes(String(p.id)) ? ' sel' : ''}" data-z="${p.id}" title="${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(p.angle || '')}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}${selOn ? `<span class="ck">${SEL.includes(String(p.id)) ? SEL.indexOf(String(p.id)) + 1 : ''}</span>` : ''}</button>`;
+  const img = (p, opt = {}) => `<button type="button" class="fpI${SEL.includes(String(p.id)) ? ' sel' : ''}" data-z="${p.id}" title="${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(p.angle || '')}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}${opt.ck !== false ? `<span class="ck" role="checkbox" aria-checked="${SEL.includes(String(p.id))}" aria-label="Scegli per il confronto" title="Scegli per il confronto">${SEL.includes(String(p.id)) ? SEL.indexOf(String(p.id)) + 1 : ''}</span>` : ''}</button>`;
   const byDay = P => { const m = new Map(); P.slice().sort((a, b) => String(b.taken_on).localeCompare(String(a.taken_on))).forEach(p => { if (!m.has(p.taken_on)) m.set(p.taken_on, []); m.get(p.taken_on).push(p); }); m.forEach(L => L.sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); return [...m.entries()]; };
   const wOf = L => (L.find(p => p.weight) || {}).weight;
   function compare(P, ang) {
@@ -143,7 +143,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     if (days.length < 2) return '';
     const pick = d => Q.filter(p => p.taken_on === d).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))[0];
     const a = pick(days[0]), b = pick(days[days.length - 1]);
-    return `<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div><div class="fpCmpA"><button type="button" class="btn ghost" data-fk="slider" data-ids="${a.id},${b.id}">Slider prima/dopo</button><button type="button" class="btn ghost" data-fk="side" data-ids="${a.id},${b.id}">Affiancate con zoom</button></div>`;
+    return `<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div><div class="fpCmpA"><button type="button" class="btn ghost" data-fk="slider" data-ids="${a.id},${b.id}">Slider prima/dopo</button><button type="button" class="btn ghost" data-fk="side" data-ids="${a.id},${b.id}">Affiancate con zoom</button><button type="button" class="btn ghost" data-fsel>Scegli le foto da confrontare</button></div><p class="note" style="margin:4px 0 0">Per confrontare foto qualsiasi tocca il cerchio in alto a destra di ogni foto (2, 3 o più), poi Slider o Affiancate.</p>`;
   }
 
   /* ---------------- vista professionista ---------------- */
@@ -223,7 +223,9 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     if (my === seq && JSON.stringify(R) !== before) await paint();
   }
   function route() {
+    try { if (sessionStorage.getItem('fpSel')) { sessionStorage.removeItem('fpSel'); selOn = true; const c = sessionStorage.getItem('fpC'); if (c) { vCli = c; open.add(c); sessionStorage.removeItem('fpC'); } } } catch (e) {}
     if (location.hash.slice(1) !== 'foto') return;
+    selBar();
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-foto'));
     document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === 'foto'));
     draw();
@@ -244,6 +246,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
 
   /* ---------------- azioni ---------------- */
   document.addEventListener('click', e => {
+    const zc = e.target.closest('#fpBox .fpI[data-z] .ck'); if (zc) { if (!selOn) selOn = true; toggleSel(zc.closest('.fpI').dataset.z); return; } // il cerchietto sceglie la foto, il resto la apre
     const zs = e.target.closest('#fpBox .fpI[data-z]'); if (zs && selOn) { toggleSel(zs.dataset.z); return; }
     const kb = e.target.closest('#fpBox [data-fk]'); if (kb) { compareOpen(kb.dataset.ids.split(','), kb.dataset.fk); return; }
     if (e.target.closest('#fpBox [data-fsel]')) { selOn = !selOn; if (!selOn) SEL = []; selBar(); draw(); return; }
@@ -286,7 +289,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     if (!el.isConnected) return;
     const nw = L.filter(p => !p.seen_at), nwC = [...new Set(nw.map(p => p.client_id))];
     el.innerHTML = `<div class="c fpW"><div class="fpH"><div class="g"><h3 style="margin:0;font-size:16px">Foto progressi</h3><small>${L.length ? `${L.length} foto di ${new Set(L.map(p => p.client_id)).size} clienti${nw.length ? ` · <b style="color:var(--blu)">${nw.length} nuove</b> (${nwC.slice(0, 3).map(c => esc(nm(c))).join(', ')}${nwC.length > 3 ? '…' : ''})` : ''}` : 'Nessuna foto ancora'}</small></div></div>
-      ${days.length ? `<div class="fpStrip">${days.map(D => `<div class="fpS"><span class="d" style="max-width:78px;overflow:hidden;text-overflow:ellipsis">${esc(nm(D[0].client_id).split(' ')[0])} · ${esc(fmtS(D[0].taken_on))}</span><span class="ims">${img(D[0], { tag: false })}</span></div>`).join('')}</div>` : ''}
+      ${days.length ? `<div class="fpStrip">${days.map(D => `<div class="fpS"><span class="d" style="max-width:78px;overflow:hidden;text-overflow:ellipsis">${esc(nm(D[0].client_id).split(' ')[0])} · ${esc(fmtS(D[0].taken_on))}</span><span class="ims">${img(D[0], { tag: false, ck: false })}</span></div>`).join('')}</div>` : ''}
       <div class="fpWa"><button type="button" class="btn" data-fw="">Apri Foto progressi</button><button type="button" class="btn ghost" data-ftop>${top ? 'Togli dalla cima' : 'Metti come prima cosa'}</button></div></div>`;
   }
   async function dash(el) {
@@ -308,7 +311,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   function selBar() {
     document.body.classList.toggle('fpSelOn', selOn && location.hash.slice(1) === 'foto');
     let b = document.querySelector('.fpSB');
-    if (!selOn || location.hash.slice(1) !== 'foto') { if (b) b.remove(); return; }
+    if (!(selOn || SEL.length) || location.hash.slice(1) !== 'foto') { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('div'); b.className = 'fpSB'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Confronto foto'); document.body.appendChild(b);
       b.addEventListener('click', e => { const x = e.target.closest('button'); if (!x) return;
         if (x.dataset.k === 'esc') { selOn = false; SEL = []; selBar(); draw(); } else if (x.dataset.k === 'clr') { SEL.slice().forEach(toggleSel); } else compareOpen(SEL.slice(), x.dataset.k); }); }
