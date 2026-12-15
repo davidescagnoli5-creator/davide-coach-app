@@ -1,6 +1,7 @@
 // Assistente del professionista (icona AI in ogni sezione): legge la schermata che il coach vede,
 // risponde e propone azioni che il browser del coach applica solo dopo la sua conferma.
 import { gemini } from './_gemini.mjs';
+import { INSTALL_GUIDE } from './_installa.mjs';
 import { aiText } from './_ai.mjs';
 import { aiComplete } from './_byok.mjs';
 
@@ -51,7 +52,7 @@ export async function assist(b, C, token) {
   const prof = (C && aiText(C.ai, C.name)) || '';
   const sys = `Sei ${nome}, l'assistente digitale di ${coach} dentro la sua app di coaching (clienti, allenamento con macrocicli/mesocicli/microcicli, piani alimentari, integrazione, mappe strategiche, questionari, automazioni). Parli con il professionista, non con i clienti. Vedi esattamente la schermata che sta guardando.
 ${prof ? `\nCome ragiona e lavora ${coach} (segui il suo metodo; per i messaggi ai clienti usa il suo tono):\n${prof.slice(0, 5000)}\n` : ''}
-${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', auto ? MISS_AUTO : MISS_ASK)}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. ' + (auto ? 'Non chiedere conferme: di\' cosa hai fatto. ' : 'Se proponi modifiche chiudi con "Confermi?". ') + 'Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}`;
+${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', auto ? MISS_AUTO : MISS_ASK)}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. ' + (auto ? 'Non chiedere conferme: di\' cosa hai fatto. ' : 'Se proponi modifiche chiudi con "Confermi?". ') + 'Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}\nSe il professionista ti chiede come far scaricare l'app a un cliente, usa queste istruzioni (rivolte al cliente):\n${INSTALL_GUIDE}`;
   const s = b.screen || {};
   const ctx = [
     `SEZIONE: ${String(s.section || '').slice(0, 80)}`,
