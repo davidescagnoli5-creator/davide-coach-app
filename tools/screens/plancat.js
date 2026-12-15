@@ -36,7 +36,7 @@ function extra() {
     const tag = w + '';
     await p.goto(origin + '/#piani'); await p.waitForSelector('#caPiani .pcBar', { timeout: 15000 }).catch(() => {});
     ok(await p.locator('#caPiani .pcBar select[data-pcsort="meal"]').count() === 1, tag + ' Piani alimentari: «Raggruppa per» presente');
-    ok(await p.locator('#caPiani [data-pcsort="meal"]').inputValue() === 'who', tag + ' predefinito: cliente A-Z');
+    ok(await p.locator('#caPiani [data-pcsort="meal"]').inputValue() === 'new', tag + ' predefinito: più recenti');
     const chipV = await p.locator('#caPiani .pcR:has(.caI[data-a="meal:' + C(0) + '"]) .pcChip').textContent();
     ok(/Reverse diet/.test(chipV), tag + ' Veronica (calorie in salita) → Reverse diet: ' + chipV.trim());
     ok(/Mini cut/.test(await p.locator('#caPiani .pcR:has(.caI[data-a="meal:' + C(1) + '"]) .pcChip').textContent()), tag + ' Carlo → Mini cut');
