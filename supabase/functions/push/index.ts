@@ -102,6 +102,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     return { to: [r.pro_id], cat: pain ? 'dolore' : 'risposte', type: pain ? 'pain_signal' : 'exercise_note', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha scritto su un esercizio`, body: 'Apri la scheda del cliente per i dettagli.', url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
   }
   if (t === 'workouts') {
+    if (r.archived) return null; // bozza o scheda archiviata: il cliente non la vede, nessun avviso (Bozze e Approvati, 16/12)
     const future = r.start_date && new Date(r.start_date + 'T00:00:00') > new Date(new Date().toDateString());
     const nmw = String(r.cycle?.prog || (String(r.name || '').includes(' · ') ? String(r.name).split(' · ')[0] : '') || '').trim().slice(0, 80); // nome generale del programma
     return { to: [r.client_id], cat: 'piani', type: 'workout_new', title: future ? 'Nuova scheda programmata' : 'Nuova scheda di allenamento', body: (nmw ? '«' + nmw + '». ' : '') + (future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.'), url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };
