@@ -63,6 +63,8 @@
   const DAYS = [[1, 'Lun'], [2, 'Mar'], [3, 'Mer'], [4, 'Gio'], [5, 'Ven'], [6, 'Sab'], [0, 'Dom']];
 
   document.head.insertAdjacentHTML('beforeend', `<style>
+.caSeg .ntTabN{background:#e53935;color:var(--tx-onacc,#fff);border-radius:999px;font-size:11px;font-weight:800;padding:0 6px;line-height:18px;margin-left:4px;display:inline-block}
+.ntBell{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}.ntBell .chip.on{border-color:var(--blu,#1a73e8);background:var(--ice);font-weight:700}
 .ntTot{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:4px 0 12px}.ntTot b{font-size:28px}
 .ntG{border:1px solid var(--line);border-radius:14px;padding:4px 12px 8px;margin:10px 0;background:var(--bg)}
 .ntG>h2{font-size:16px;margin:8px 0 4px;display:flex;align-items:center;gap:8px}.ntG>h2 .n{background:#e53935;color:var(--tx-onacc,#fff);border-radius:999px;font-size:12px;padding:0 8px;line-height:20px}
@@ -132,17 +134,44 @@
         return `<details class="ntS" data-k2="${k}" ${op ? 'open' : ''}><summary><span class="t"><b>${esc(SEC[k][0])}</b><small>${esc(SEC[k][1])}${all ? ` · ${all} aperti, ${n} nuovi` : ''}${off(k) ? ' · escluso dal numero rosso' : ''}</small></span><span class="ntN ${off(k) ? 'x' : n ? '' : 'z'}">${n}</span></summary>${it || `<p class="note ntSub">${n ? 'Apri la sezione per vederle.' : 'Niente di nuovo.'}</p>`}<div class="cpRow ntSub"><a class="btn ghost" href="#${k}">Vai a ${esc(SEC[k][0])}</a>${(k === 'segnali' || k === 'agenda') && n ? `<button class="btn ghost" data-nsee="${k}">Segna come visti</button>` : ''}</div></details>`;
       }).join('')}</div>`;
     }).join('');
-    const mn = window.MINI ? MINI.count() : 0;
-    const html = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel numero rosso. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.</span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}<div class="ntG"><h2>Mini notifiche${mn ? `<span class="n">${mn}</span>` : ''}</h2><p class="note ntSub">Accessi e uscite dei clienti con l'orario esatto, sezioni aperte, messaggi letti, dispositivi nuovi. Non mandano notifiche.</p><div class="cpRow ntSub"><button type="button" class="btn ghost" data-ntab="mini">Apri le mini notifiche</button></div></div>`;
+    const mn = window.MINI ? (MINI.unseen ? MINI.unseen() : MINI.count()) : 0;
+    const outB = window.NB && NB.inBell ? Object.keys(SEC).filter(k => !NB.inBell(k) && cnt(k)).map(k => SEC[k][0]) : [];
+    const html = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel segnalino. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.${outB.length ? ` Fuori dal segnalino (numero solo sulla loro voce): ${esc(outB.join(', '))}${window.NB && !NB.inBell('mini') ? ', mini notifiche' : ''}.` : window.NB && NB.inBell && !NB.inBell('mini') ? ' Le mini notifiche hanno il numero solo nella loro scheda.' : ''} <button type="button" class="chip" data-ntab="badge">Scegli cosa conta</button></span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}<div class="ntG"><h2>Mini notifiche${mn ? `<span class="n">${mn}</span>` : ''}</h2><p class="note ntSub">Accessi e uscite dei clienti con l'orario esatto, sezioni aperte, messaggi letti, dispositivi nuovi. Non mandano notifiche.</p><div class="cpRow ntSub"><button type="button" class="btn ghost" data-ntab="mini">Apri le mini notifiche</button></div></div>`;
     if (html === box._ntHtml && box.querySelector('.ntTot')) return; // niente è cambiato: non ridisegno, la pagina resta ferma
     box._ntHtml = html; box.innerHTML = html;
   }
+
+  /* ---------- Segnalino (campanella, voce Notifiche, icona dell'app) ----------
+     prefs.notify.bell.x = { k: false }   sezioni (e 'mini') che restano fuori dal segnalino: il numero resta solo sulla loro voce
+     prefs.notify.cliBell.x = { k: false } la stessa scelta per i clienti di questo coach (la legge nbadge.js lato cliente) */
+  const MAIN_OFF = { segnali: false, mini: false }; // «solo le principali»: fuori i segnali automatici e le mini notifiche
+  const CLI_SEC = [['oggi', 'Oggi', 'Avvisi del giorno'], ['messaggi', 'Messaggi', 'Messaggi del coach non letti'], ['allenamento', 'Allenamento', 'Nuove schede e progressioni'], ['nutrizione', 'Alimentazione', 'Nuovi piani alimentari'], ['integrazione', 'Integrazione', 'Nuovi piani di integrazione'],
+    ['anamnesi', 'Questionari', 'Questionari da compilare'], ['checkin', 'Check-in', 'Check-in e promemoria'], ['mappa', 'Mappa', 'Novità sulla mappa'], ['progressi', 'Progressi', 'Dati nuovi'], ['community', 'Community', 'Post e commenti nuovi'], ['bacheca', 'Bacheca', 'Avvisi in bacheca'],
+    ['coach', 'Coach AI', 'Risposte e generazioni AI'], ['dispositivi', 'Dispositivi', 'Dati dai dispositivi collegati'], ['abbonamento', 'Abbonamento', 'Pagamenti e rinnovi'], ['idee', 'Idee e segnalazioni', 'Risposte alle segnalazioni']];
+  const CLI_MAIN = ['messaggi', 'allenamento', 'nutrizione', 'integrazione', 'anamnesi', 'checkin', 'abbonamento']; // principali lato cliente
+  const sameX = (a, b) => { const ka = Object.keys(a || {}).filter(k => a[k] === false).sort(), kb = Object.keys(b || {}).filter(k => b[k] === false).sort(); return ka.join() === kb.join(); };
+  function bellBox() {
+    const x = (P().bell || {}).x || {}, G = CP().groups || [], cx = (P().cliBell || {}).x || {};
+    const cliMainX = {}; CLI_SEC.forEach(([k]) => { if (!CLI_MAIN.includes(k)) cliMainX[k] = false; });
+    const isMain = sameX(x, MAIN_OFF), isAll = !Object.values(x).some(v => v === false);
+    const cIsAll = !Object.values(cx).some(v => v === false), cIsMain = sameX(cx, cliMainX);
+    return `<div class="ntBx" id="ntBell"><h3>Segnalino</h3><p class="note" style="margin:0 0 6px">Il numero sulla campanella, sulla voce Notifiche e sull'icona dell'app. Quello che togli da qui tiene il suo numero solo dentro la sua sezione (le mini notifiche nella loro scheda).</p>
+      <div class="ntBell"><button type="button" class="chip ${isMain ? 'on' : ''}" data-nact="bell-main">Solo le principali</button><button type="button" class="chip ${isAll ? 'on' : ''}" data-nact="bell-all">Tutto (come prima)</button>${!isMain && !isAll ? '<span class="chip on">Su misura</span>' : ''}</div>
+      ${G.map(([lab, ks]) => ks.filter(k => SEC[k]).map(k => `<label class="ntChk"><input type="checkbox" data-bl="${k}" ${x[k] === false ? '' : 'checked'}><span><b>${esc(SEC[k][0])}</b> <small>${esc(lab)} · ${esc(SEC[k][1])}</small></span></label>`).join('')).join('')}
+      <label class="ntChk"><input type="checkbox" data-bl="mini" ${x.mini === false ? '' : 'checked'}><span><b>Mini notifiche</b> <small>Contano solo i gruppi con «Numero rosso» acceso nella scheda Mini notifiche</small></span></label>
+      <div class="cpRow"><button class="btn" data-nact="bell-save">Salva il segnalino</button></div>
+      <h3 style="margin-top:16px">Segnalino dei tuoi clienti</h3><p class="note" style="margin:0 0 6px">Cosa conta nel numero sulla campanella e sull'icona dell'app dei tuoi clienti. Le sezioni tolte mostrano il numero solo sulla loro voce. Di base conta tutto.</p>
+      <div class="ntBell"><button type="button" class="chip ${cIsMain ? 'on' : ''}" data-nact="cli-main">Solo le principali</button><button type="button" class="chip ${cIsAll ? 'on' : ''}" data-nact="cli-all">Tutto (come prima)</button>${!cIsMain && !cIsAll ? '<span class="chip on">Su misura</span>' : ''}</div>
+      ${CLI_SEC.map(([k, l, d]) => `<label class="ntChk"><input type="checkbox" data-cbl="${k}" ${cx[k] === false ? '' : 'checked'}><span><b>${esc(l)}</b> <small>${esc(d)}</small></span></label>`).join('')}
+      <div class="cpRow"><button class="btn" data-nact="cli-save">Salva per i clienti</button></div></div>`;
+  }
+  const readBell = attr => { const o = {}; document.querySelectorAll(`#ntBell [${attr}]`).forEach(i => { if (!i.checked) o[i.getAttribute(attr)] = false; }); return o; };
 
   /* ---------- Numero rosso ---------- */
   function drawBadge(box) {
     const b = P().badge || {}, S = window.SIGNALS, sec = b.sections || {}, sc = b.sigCats || {}, sk = b.sigKinds || {};
     const G = CP().groups || [];
-    box.innerHTML = head() + `<p class="sub">Scegli cosa fa salire il numero rosso sul menu e sull'icona dell'app. Di base conta tutto. Quello che togli resta visibile nella sua sezione e qui in Notifiche, solo senza numero.</p>
+    box.innerHTML = head() + bellBox() + `<p class="sub">Numero rosso sulle voci del menu. Di base conta tutto. Quello che togli qui perde il numero anche sulla sua voce: resta visibile nella sezione e in Notifiche, solo senza numero.</p>
       <div class="ntBx" id="ntBadge"><h3>Sezioni</h3>${G.map(([lab, ks]) => ks.filter(k => SEC[k]).map(k => `<label class="ntChk"><input type="checkbox" data-bs="${k}" ${sec[k] === false ? '' : 'checked'}><span><b>${esc(SEC[k][0])}</b> <small>${esc(lab)} · ${esc(SEC[k][1])}</small></span></label>`).join('')).join('')}
       <h3 style="margin-top:14px">Segnali che contano</h3>
       <label class="ntChk"><span style="flex:1"><b>Gravità minima</b><small>Contano i segnali da questa gravità in su</small></span><select data-bsev style="max-width:220px">${[[1, 'Tutti (bassi, medi, critici)'], [2, 'Medi e critici'], [3, 'Solo critici']].map(([v, l]) => `<option value="${v}" ${(+b.sigSev || 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -200,7 +229,7 @@
     return p;
   }
 
-  const head = () => `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Da vedere'], ['mini', 'Mini notifiche'], ['badge', 'Numero rosso'], ['come', 'Come e quando']].map(([k, l]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const head = () => { const mu = window.MINI && MINI.unseen ? MINI.unseen() : 0; return `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Da vedere'], ['mini', 'Mini notifiche'], ['badge', 'Numero rosso'], ['come', 'Come e quando']].map(([k, l]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'mini' && mu ? ` <span class="n ntTabN">${mu > 99 ? '99+' : mu}</span>` : ''}</button>`).join('')}</div>`; };
   function draw(box) {
     box = box || $('cp-notifiche'); if (!box || !dc().me) return;
     if (((dc().prof || {}).role) !== 'pro') { box.innerHTML = '<h1>Notifiche</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
@@ -224,6 +253,14 @@
     }
     const a = e.target.closest('[data-nact]'); if (!a) return; const act = a.dataset.nact;
     if (act === 'badge-save') { if (await save({ badge: readBadge() })) { toast('Numero rosso aggiornato'); setTimeout(() => draw(box), 500); } }
+    else if (act === 'bell-main' || act === 'bell-all' || act === 'bell-save') {
+      const x = act === 'bell-main' ? Object.assign({}, MAIN_OFF) : act === 'bell-all' ? {} : readBell('data-bl');
+      if (await save({ bell: { x } })) { toast('Segnalino aggiornato'); setTimeout(() => draw(box), 300); }
+    }
+    else if (act === 'cli-main' || act === 'cli-all' || act === 'cli-save') {
+      const x = {}; if (act === 'cli-main') CLI_SEC.forEach(([k]) => { if (!CLI_MAIN.includes(k)) x[k] = false; }); else if (act === 'cli-save') Object.assign(x, readBell('data-cbl'));
+      if (await save({ cliBell: { x } })) { toast('Segnalino dei clienti aggiornato'); setTimeout(() => draw(box), 300); }
+    }
     else if (act === 'badge-reset') { if (await save({ badge: {} })) { toast('Ora conta tutto'); setTimeout(() => draw(box), 500); } }
     else if (act === 'hr-add') { const i = document.createElement('input'); i.type = 'time'; i.value = '18:00'; i.dataset.hr = 1; a.before(i); }
     else if (act === 'come-save') { if (await save(readCome())) toast('Preferenze salvate'); }
@@ -237,5 +274,7 @@
   });
   addEventListener('dc-nb', () => { if (location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
 
-  window.NOTIF = { draw, server };
+  // apre Notifiche su una scheda (es. dalla campanella: «Scegli cosa conta nel segnalino»)
+  const openTab = k => { tab = k || 'vedere'; if (location.hash !== '#notifiche') location.hash = '#notifiche'; else draw(); setTimeout(() => { draw(); const b = $('ntBell'); if (b && k === 'badge') b.scrollIntoView({ block: 'start' }); }, 350); };
+  window.NOTIF = { draw, server, open: openTab };
 })();

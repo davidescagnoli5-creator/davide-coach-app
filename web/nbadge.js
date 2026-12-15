@@ -37,6 +37,18 @@
       d.sb.from('profiles').update({ prefs }).eq('id', uid).then(() => {}, () => {});
     }, 1500);
   }
+  /* scelta del coach su cosa conta nel segnalino dei suoi clienti (letta dal profilo del coach, copia locale per l'avvio) */
+  let coachBell = null;
+  async function loadCoachBell() {
+    const d = dc(), p = d.prof; coachBell = null; if (!d.sb || !p || p.role === 'pro' || !p.pro_id) return;
+    const lkc = 'nbCoachBell:' + p.pro_id; try { coachBell = JSON.parse(localStorage.getItem(lkc) || 'null'); } catch (e) {}
+    try {
+      const r = await d.sb.from('profiles').select('prefs').eq('id', p.pro_id).maybeSingle(); if (r.error || !r.data) return;
+      const x = ((((r.data.prefs || {}).notify || {}).cliBell || {}).x) || null;
+      if (JSON.stringify(x) !== JSON.stringify(coachBell)) { coachBell = x; try { localStorage.setItem(lkc, JSON.stringify(x)); } catch (e) {} if (window.NB) NB.resync(); }
+    } catch (e) {}
+  }
+  addEventListener('dc-auth', () => { loadCoachBell(); });
   const keep = {}; // sezione -> Set di chiavi tenute come nuove fino alla prossima apertura
   addEventListener('hashchange', () => { const k = location.hash.slice(1); if (keep[k]) keep[k].clear(); });
   addEventListener('dc-auth', () => { loadS(); tick(); });
@@ -65,10 +77,19 @@
       const side = document.getElementById('side'); const a = side && side.querySelector(`a[data-k="${k}"]`); if (!a || a.hidden) return 0;
       return [...a.querySelectorAll('.ch-badge')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
     },
+    /* Segnalino = totale su campanella, voce Notifiche e icona dell'app. Ogni sezione (e le mini notifiche, chiave 'mini')
+       può restarne fuori pur tenendo il suo numero sulla propria voce. Professionista: prefs.notify.bell.x {k:false}.
+       Cliente: decide il suo coach (prefs.notify.cliBell.x sul profilo del coach); una scelta del cliente stesso, se c'è, vince. */
+    inBell(k) {
+      const p = dc().prof || {}, own = ((((p.prefs || {}).notify || {}).bell || {}).x) || {};
+      if (own[k] === false) return false; if (own[k] === true) return true;
+      if (p.role !== 'pro' && coachBell && coachBell[k] === false) return false;
+      return true;
+    },
     total() {
       const side = document.getElementById('side'); if (!side) return 0; const seen = new Set();
-      let x = 0; try { x = NB.extra ? (+NB.extra() || 0) : 0; } catch (e) {} // mini notifiche, solo se il coach le fa contare
-      return x + [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return s + NB.count(k); }, 0);
+      let x = 0; try { x = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {} // mini notifiche, solo se il coach le fa contare
+      return x + [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return NB.inBell(k) ? s + NB.count(k) : s; }, 0);
     }
   };
 
