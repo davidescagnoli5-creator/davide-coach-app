@@ -5,7 +5,7 @@ import { generateText } from 'ai';
 import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
-import { assist, looks, SAMPLE, SAMPLE_CLIENT } from './_assist.mjs';
+import { assist, looks, SAMPLE, SAMPLE_CLIENT, SAMPLE_BOZZA } from './_assist.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { readScale } from './_scale.mjs';
@@ -78,6 +78,7 @@ export default async function handler(req, res) {
     // &case=cliente: la conversazione vista da Davide il 14/12 (chat aperta su un altro cliente, nome scritto male, profilo vuoto,
     // e prima Dave aveva già chiesto dati): deve partire con tre generate sul cliente nominato, con send, senza domande.
     if (/[?&]case=cliente/.test(req.url || '')) { try { const r = await assist(SAMPLE_CLIENT, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); } }
+    if (/[?&]case=bozza/.test(req.url || '')) { try { const r = await assist(SAMPLE_BOZZA, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); } }
     const S = q ? { ...SAMPLE, screen: { section: 'Dashboard', text: 'Dashboard\nSegnali importanti\nCliente 1: cliente mai partito', els: [] }, messages: [{ role: 'user', content: String(q).slice(0, 1500) }] } : SAMPLE;
     try { const r = await assist(S, null); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
@@ -155,8 +156,9 @@ export default async function handler(req, res) {
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
   }
   if (b.mode === 'assist') { // assistente del professionista: icona AI in ogni sezione
+    if (!user) return res.status(401).json({ error: 'Sessione chiusa su questo dispositivo: esci e rientra' }); // token revocato o scaduto, non un problema di ruolo
     const Ca = await coachAi(tokenOf(req), user);
-    if (!user || !Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
+    if (!Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
     try { return res.json(await assist(b, Ca, tokenOf(req))); }
     catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
