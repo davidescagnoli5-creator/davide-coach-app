@@ -21,6 +21,7 @@
     agenda: 'calendario appuntamenti prenotazioni visite impegni google calendar ical consulenze',
     quasar: 'voce vocale parla dal vivo live assistente vocale chiamata',
     clienti: 'atleti utenti persone iscritti scheda cliente task invita cliente gruppi',
+    foto: 'foto progressi fotografie immagini prima dopo confronto fronte lato retro storico coach plus check fisico',
     archivio: 'ex clienti vecchi clienti archiviati disattivati',
     messaggi: 'chat whatsapp scrivi conversazioni vocali direct dm',
     anamnesi: 'questionari questionario moduli form check sondaggio domande anamnesi',

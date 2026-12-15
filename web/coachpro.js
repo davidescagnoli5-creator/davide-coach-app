@@ -107,7 +107,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* ---------------- barra laterale a gruppi ---------------- */
   const GROUPS = [
     ['Dashboard', ['dashboard', 'notifiche', 'segnali', 'agenda', 'quasar']],
-    ['Clienti', ['clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
+    ['Clienti', ['clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
     ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee']]
@@ -115,7 +115,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* Gruppi lato cliente (Davide, 2026-12-11): stesse tre modalità del professionista.
      Dashboard e Profilo restano le prime due voci in ogni modalità. */
   const GROUPS_CLI = [
-    ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi']],
+    ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi', 'foto']],
     ['I tuoi piani', ['allenamento', 'nutrizione', 'integrazione']],
     ['Comunità', ['messaggi', 'bacheca', 'community', 'coach', 'quasar']],
     ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'idee']]
@@ -308,7 +308,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
             q(sb.from('client_tasks').select('*').eq('pro_id', me.id).order('created_at', { ascending: false })),
             q(sb.from('client_events').select('*').eq('pro_id', me.id).order('day', { ascending: false })),
             q(sb.from('client_goals').select('*').eq('pro_id', me.id).order('created_at', { ascending: false })),
-            q(sb.from('progress_photos').select('id,client_id,pro_id,path,angle,taken_on,weight,note,seen_at').eq('pro_id', me.id).order('taken_on', { ascending: false }).limit(300)),
+            q(sb.from('progress_photos').select('id,client_id,pro_id,path,angle,taken_on,weight,note,seen_at').eq('pro_id', me.id).order('taken_on', { ascending: false }).limit(5000)), // tutto lo storico (394 foto da Coach Plus): con 300 alcuni clienti restavano senza foto nella scheda
             q(sb.from('signal_state').select('*').eq('pro_id', me.id)),
             q(sb.from('appointments').select('*').eq('pro_id', me.id).gte('ends_at', new Date(Date.now() - 60 * DAY).toISOString()).order('starts_at')),
             q(sb.from('workout_logs').select('id,client_id,workout_id,name,data,feeling,note,done_at,seen_at').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(500)),
@@ -810,7 +810,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <div class="cpBox"><h3>Nuovo obiettivo</h3><div class="cpF"><label class="w">Obiettivo<input data-f="gt" placeholder="es. Perdere 5 kg, 10 trazioni, 10.000 passi al giorno"></label><label>Valore di arrivo<input data-f="gv" placeholder="es. 72 kg"></label><label>Entro il<input type="date" data-f="gd"></label></div><button class="btn" data-a="goal-add:${cid}">Aggiungi</button></div>`;
     } else if (tab === 'foto') {
       const P = D.photos.filter(p => p.client_id === cid);
-      b.innerHTML = `<p class="note">Il cliente carica le foto dalla sezione Progressi (fronte, lato, retro). Le nuove compaiono anche in Dashboard.</p>${await photosHtml(P)}`;
+      b.innerHTML = `<p class="note">Il cliente carica le foto dalla sezione Progressi (fronte, lato, retro). Le nuove compaiono anche in Dashboard. <a href="#foto" onclick="try{sessionStorage.setItem('fpC','${cid}')}catch(e){}">Apri in Foto progressi</a></p>${await photosHtml(P)}`;
       wireCompare(b, P);
       const nw = P.filter(p => !p.seen_at).map(p => p.id); if (nw.length) { await q(sb.from('progress_photos').update({ seen_at: new Date().toISOString() }).in('id', nw)); nw.forEach(id => { const p = D.photos.find(x => x.id === id); if (p) p.seen_at = new Date().toISOString(); }); }
     } else if (tab === 'pesi') {

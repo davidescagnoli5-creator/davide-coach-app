@@ -1,0 +1,272 @@
+/* Foto progressi: sezione dedicata (#foto) per professionista e cliente, finestrella in Dashboard.
+   Professionista: tutte le foto dei suoi clienti (anche lo storico importato da Coach Plus, con la data originale),
+   per cliente o per data, filtro vista (fronte/lato/retro), confronto prima/dopo, foto a schermo intero con frecce.
+   Cliente: le sue foto per data, confronto, caricamento.
+   Dati: progress_photos (client_id, pro_id, path nel bucket files, angle, taken_on, weight, seen_at).
+   Apertura immediata: righe in localStorage (fp:<utente>) e link firmati in sessionStorage (55 minuti). */
+(() => {
+  const $ = id => document.getElementById(id);
+  const dc = () => window.DC || {};
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const isPro = () => ((dc().prof || {}).role) === 'pro';
+  const ini = n => String(n || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+  const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : '–';
+  const fmtS = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' }) : '–';
+  const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const ANG = ['fronte', 'lato', 'retro'];
+  const angOrd = a => { const i = ANG.indexOf(a); return i < 0 ? 9 : i; };
+  const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 3200); } };
+
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.fpBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
+.fpBar :is(select,input){width:auto!important;flex:0 1 230px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:inherit;font-size:15px;min-height:42px}
+.fpSeg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;overflow:hidden}.fpSeg button{border:0;background:var(--bg);color:inherit;padding:8px 14px;font-weight:600;cursor:pointer;min-height:40px}
+.fpSeg button.on{background:var(--blu);color:var(--tx-onacc,#fff)}
+.fpC{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 12px;background:var(--bg)}
+.fpH{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.fpH .av{width:42px;height:42px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:700;flex:none;overflow:hidden}
+.fpH .g{flex:1 1 180px;min-width:0}.fpH b{display:block}.fpH small{color:var(--mut);font-size:13px}
+.fpStrip{display:flex;gap:10px;overflow-x:auto;padding:10px 2px 4px;scroll-snap-type:x proximity}
+.fpS{flex:none;scroll-snap-align:start;display:grid;gap:4px}.fpS .d{font-size:12px;color:var(--mut);font-weight:600;white-space:nowrap}
+.fpS .ims{display:flex;gap:4px}
+.fpI{position:relative;border:0;padding:0;background:var(--ice);border-radius:10px;overflow:hidden;cursor:zoom-in;width:92px;aspect-ratio:3/4;display:block}
+.fpI img{width:100%;height:100%;object-fit:cover;display:block}.fpI .t{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.55);color:#fff;font-size:10px;border-radius:6px;padding:0 5px}
+.fpI .nw{position:absolute;top:4px;left:4px;background:var(--blu);color:var(--tx-onacc,#fff);font-size:10px;border-radius:999px;padding:0 6px}
+.fpBig .fpI{width:130px}
+.fpCmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;max-width:560px}.fpCmp figure{margin:0}.fpCmp .fpI{width:100%}
+.fpCmp figcaption{font-size:13px;color:var(--mut);margin-top:4px}
+.fpDay{margin:16px 0 4px;font-size:16px}.fpGrid{display:flex;flex-wrap:wrap;gap:8px}
+.fpZ{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}
+.fpZ img{max-width:100%;max-height:calc(100% - 70px);border-radius:10px;object-fit:contain}
+.fpZ p{color:#fff;margin:8px 0 0;font-size:15px;text-align:center}
+.fpZ button{position:absolute;border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:999px;width:46px;height:46px;font-size:22px;cursor:pointer}
+.fpZ .x{top:14px;right:14px}.fpZ .pv{left:10px;top:50%}.fpZ .nx{right:10px;top:50%}
+.fpW .fpStrip{padding-top:6px}.fpW .fpI{width:78px}
+.fpW .fpWa{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:600px){.fpI{width:78px}.fpBig .fpI{width:104px}}
+</style>`);
+
+  /* ---------------- sezione e voce di menu ---------------- */
+  const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  function mount() {
+    const main = document.querySelector('main') || (document.querySelector('.view') || {}).parentNode; if (!main) return;
+    if (!$('v-foto')) main.insertAdjacentHTML('beforeend', '<section class="view" id="v-foto"><div id="fpBox"><h1>Foto progressi</h1><p class="sub">Entra con il tuo account per vedere le foto.</p></div></section>');
+    [$('side'), $('tabs')].forEach(nav => {
+      if (!nav || nav.querySelector('a[data-k="foto"]')) return;
+      const a = document.createElement('a'); a.href = '#foto'; a.dataset.k = 'foto';
+      a.innerHTML = ICON + (nav.id === 'tabs' ? '<span class="tabL">Foto</span>' : 'Foto progressi');
+      // subito dopo Clienti (coach) o Progressi (cliente); coachapp ridispone comunque l'ordine
+      const after = nav.querySelector('a[data-k="clienti"]') || nav.querySelector('a[data-k="progressi"]');
+      after && after.nextSibling ? nav.insertBefore(a, after.nextSibling) : nav.appendChild(a);
+    });
+  }
+
+  /* ---------------- dati ---------------- */
+  let R = null, N = {}, A = {}, uid = null, loading = null;
+  const ck = () => 'fp:' + ((dc().me || {}).id || '');
+  function fromCache() {
+    const me = dc().me; if (!me || uid === me.id && R) return;
+    uid = me.id; R = null; N = {}; A = {};
+    try { const c = JSON.parse(localStorage.getItem(ck()) || 'null'); if (c && c.r) { R = c.r; N = c.n || {}; A = c.a || {}; } } catch (e) {}
+  }
+  async function load() {
+    if (loading) return loading;
+    loading = (async () => {
+      const { sb, me } = dc(); if (!sb || !me) return;
+      const col = isPro() ? 'pro_id' : 'client_id'; let all = [];
+      for (let from = 0; from < 20000; from += 1000) {
+        const r = await sb.from('progress_photos').select('id,client_id,pro_id,path,angle,taken_on,weight,note,seen_at,created_at').eq(col, me.id).order('taken_on', { ascending: false }).order('id').range(from, from + 999);
+        if (r.error) throw r.error; all = all.concat(r.data || []); if ((r.data || []).length < 1000) break;
+      }
+      const n = {}, a = {};
+      if (isPro()) {
+        const ids = [...new Set(all.map(p => p.client_id))];
+        for (let i = 0; i < ids.length; i += 200) {
+          const r = await sb.from('profiles').select('id,name,avatar_url').in('id', ids.slice(i, i + 200));
+          (r.data || []).forEach(p => { n[p.id] = p.name || 'Cliente'; if (p.avatar_url) a[p.id] = p.avatar_url; });
+        }
+      }
+      R = all; N = n; A = a; uid = me.id;
+      try { localStorage.setItem(ck(), JSON.stringify({ r: R, n: N, a: A })); } catch (e) {}
+    })().finally(() => { loading = null; });
+    return loading;
+  }
+  // link firmati: un solo giro per tutte le foto mancanti, conservati 55 minuti
+  let U = {}; try { U = JSON.parse(sessionStorage.getItem('fpU') || '{}'); } catch (e) {}
+  const fresh = p => U[p] && U[p].e > Date.now();
+  async function sign(paths) {
+    const need = [...new Set(paths)].filter(p => p && !fresh(p)); if (!need.length) return;
+    const { sb } = dc();
+    for (let i = 0; i < need.length; i += 200) {
+      const r = await sb.storage.from('files').createSignedUrls(need.slice(i, i + 200), 3600);
+      (r.data || []).forEach(x => { if (x.signedUrl && x.path) U[x.path] = { u: x.signedUrl, e: Date.now() + 55 * 6e4 }; });
+    }
+    try { sessionStorage.setItem('fpU', JSON.stringify(U)); } catch (e) {}
+  }
+  const url = p => fresh(p) ? U[p].u : '';
+  const nm = id => N[id] || 'Cliente';
+
+  /* ---------------- pezzi di interfaccia ---------------- */
+  let Z = []; // elenco foto per lo schermo intero
+  const img = (p, opt = {}) => `<button type="button" class="fpI" data-z="${p.id}" title="${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(p.angle || '')}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}</button>`;
+  const byDay = P => { const m = new Map(); P.slice().sort((a, b) => String(b.taken_on).localeCompare(String(a.taken_on))).forEach(p => { if (!m.has(p.taken_on)) m.set(p.taken_on, []); m.get(p.taken_on).push(p); }); m.forEach(L => L.sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); return [...m.entries()]; };
+  const wOf = L => (L.find(p => p.weight) || {}).weight;
+  function compare(P, ang) {
+    const Q = P.filter(p => !ang || ang === 'tutte' ? true : p.angle === ang);
+    const days = [...new Set(Q.map(p => p.taken_on))].sort();
+    if (days.length < 2) return '';
+    const pick = d => Q.filter(p => p.taken_on === d).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))[0];
+    const a = pick(days[0]), b = pick(days[days.length - 1]);
+    return `<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div>`;
+  }
+
+  /* ---------------- vista professionista ---------------- */
+  let vMode = 'cliente', vAng = 'tutte', vCli = '', vQ = '', open = new Set();
+  try { const s = sessionStorage.getItem('fpC'); if (s) { vCli = s; sessionStorage.removeItem('fpC'); } } catch (e) {}
+  function proHtml() {
+    const P0 = R.filter(p => vAng === 'tutte' || p.angle === vAng);
+    const cl = [...new Set(R.map(p => p.client_id))].sort((a, b) => nm(a).localeCompare(nm(b), 'it'));
+    const q = vQ.trim().toLowerCase();
+    const P = P0.filter(p => (!vCli || p.client_id === vCli) && (!q || nm(p.client_id).toLowerCase().includes(q)));
+    const head = `<h1>Foto progressi</h1><p class="sub">${R.length} ${R.length === 1 ? 'foto' : 'foto'} di ${cl.length} ${cl.length === 1 ? 'cliente' : 'clienti'}, con la data in cui sono state scattate. Ci sono anche quelle portate da Coach Plus.</p>
+      <div class="fpBar"><span class="fpSeg" role="group" aria-label="Raggruppa"><button type="button" data-fm="cliente" class="${vMode === 'cliente' ? 'on' : ''}">Per cliente</button><button type="button" data-fm="data" class="${vMode === 'data' ? 'on' : ''}">Per data</button></span>
+        <select data-fc aria-label="Cliente"><option value="">Tutti i clienti</option>${cl.map(c => `<option value="${c}" ${c === vCli ? 'selected' : ''}>${esc(nm(c))}</option>`).join('')}</select>
+        <select data-fa aria-label="Vista">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le viste' : a[0].toUpperCase() + a.slice(1)}</option>`).join('')}</select>
+        ${vCli ? '' : `<input data-fq type="search" placeholder="Cerca cliente" value="${esc(vQ)}" aria-label="Cerca cliente">`}</div>`;
+    if (!R.length) return head + '<p class="note">Nessuna foto ancora. I clienti le caricano dalla loro sezione Foto progressi o Progressi.</p>';
+    if (!P.length) return head + '<p class="note">Nessuna foto con questi filtri.</p>';
+    Z = P.slice();
+    if (vMode === 'data') {
+      return head + byDay(P).map(([d, L]) => `<h3 class="fpDay">${esc(fmtD(d))}</h3><div class="fpGrid fpBig">${L.sort((a, b) => nm(a.client_id).localeCompare(nm(b.client_id), 'it') || angOrd(a.angle) - angOrd(b.angle)).map(p => `<div style="display:grid;gap:2px">${img(p)}<small class="note" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm(p.client_id))}</small></div>`).join('')}</div>`).join('');
+    }
+    const by = new Map(); P.forEach(p => { if (!by.has(p.client_id)) by.set(p.client_id, []); by.get(p.client_id).push(p); });
+    const order = [...by.keys()].sort((a, b) => (by.get(b)[0].taken_on || '').localeCompare(by.get(a)[0].taken_on || '')); // chi ha la foto più recente in alto
+    return head + order.map(cid => {
+      const L = by.get(cid), D = byDay(L), first = D[D.length - 1][0], last = D[0][0], nw = L.filter(p => !p.seen_at).length, op = open.has(cid) || !!vCli;
+      return `<div class="fpC" data-cid="${cid}"><div class="fpH"><span class="av" data-cid="${cid}">${A[cid] ? `<img src="${esc(A[cid])}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(ini(nm(cid)))}</span>
+        <div class="g"><b>${esc(nm(cid))}${nw ? ` <span class="cpTag">${nw} ${nw === 1 ? 'nuova' : 'nuove'}</span>` : ''}</b><small>${L.length} foto in ${D.length} ${D.length === 1 ? 'giorno' : 'giorni'} · dal ${esc(fmtD(first))} al ${esc(fmtD(last))}</small></div>
+        <button type="button" class="btn ghost" data-fo="${cid}">${op ? 'Chiudi' : 'Confronta e vedi tutte'}</button><button type="button" class="chip" data-fx="${cid}">Scheda</button></div>
+        ${op ? compare(L, vAng) + D.map(([d, X]) => `<h3 class="fpDay" style="font-size:15px">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('')
+          : `<div class="fpStrip">${D.map(([d, X]) => `<div class="fpS"><span class="d">${esc(fmtS(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</span><span class="ims">${X.map(p => img(p, { tag: vAng === 'tutte' })).join('')}</span></div>`).join('')}</div>`}</div>`;
+    }).join('');
+  }
+  // cosa serve firmare: solo ciò che va disegnato (le strisce chiuse mostrano comunque tutto lo storico del cliente)
+  const visible = () => {
+    if (isPro()) { const q = vQ.trim().toLowerCase(); return R.filter(p => (vAng === 'tutte' || p.angle === vAng) && (!vCli || p.client_id === vCli) && (!q || nm(p.client_id).toLowerCase().includes(q))); }
+    return R;
+  };
+
+  /* ---------------- vista cliente ---------------- */
+  function cliHtml() {
+    const D = byDay(R); Z = R.slice();
+    return `<h1>Foto progressi</h1><p class="sub">${R.length ? `${R.length} foto dal ${esc(fmtD(D[D.length - 1][0]))}. ` : ''}Stessa luce, stessa posizione, ogni 2-4 settimane. Le vede solo il tuo coach.</p>
+      <div class="fpBar"><select id="fpAng" aria-label="Vista">${ANG.map(a => `<option>${a}</option>`).join('')}</select><input id="fpW" inputmode="decimal" placeholder="Peso di oggi, kg (facoltativo)" aria-label="Peso di oggi" style="max-width:220px">
+        <label class="btn" for="fpFile">Carica foto</label><input type="file" id="fpFile" accept="image/*" multiple hidden><span class="note" id="fpSt"></span></div>
+      ${R.length ? compare(R, 'tutte') + D.map(([d, X]) => `<h3 class="fpDay">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('') : '<p class="note">Nessuna foto ancora. Carica la prima: fronte, lato e retro.</p>'}`;
+  }
+  function shrink(file) {
+    return new Promise((ok, ko) => { const im = new Image(); im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('immagine non leggibile')), 'image/jpeg', .85); URL.revokeObjectURL(im.src); }; im.onerror = () => ko(new Error('immagine non leggibile')); im.src = URL.createObjectURL(file); });
+  }
+  async function upload(files) {
+    const { sb, me, prof } = dc(); const st = $('fpSt'); if (!prof || !prof.pro_id) { st.textContent = 'Serve un coach collegato per caricare le foto.'; return; }
+    let ok = 0;
+    for (const f of files) {
+      st.textContent = `Carico ${ok + 1} di ${files.length}…`;
+      try {
+        const blob = await shrink(f); const path = `${me.id}/${prof.pro_id}/progress/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const up = await sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+        const w8 = parseFloat((($('fpW') || {}).value || '').replace(',', '.'));
+        const r = await sb.from('progress_photos').insert({ client_id: me.id, pro_id: prof.pro_id, path, angle: $('fpAng').value, taken_on: iso(new Date()), weight: isFinite(w8) ? w8 : null }); if (r.error) throw r.error; ok++;
+      } catch (er) { st.textContent = 'Non caricata: ' + (er.message || er); return; }
+    }
+    toast(ok === 1 ? 'Foto caricata' : ok + ' foto caricate'); await load(); draw();
+  }
+
+  /* ---------------- disegno ---------------- */
+  let seq = 0;
+  async function draw() {
+    const box = $('fpBox'); if (!box || location.hash.slice(1) !== 'foto') return;
+    const { me } = dc(); if (!me) { box.innerHTML = '<h1>Foto progressi</h1><p class="sub">Entra con il tuo account per vedere le foto.</p>'; return; }
+    const my = ++seq; fromCache();
+    const paint = async () => { await sign(visible().map(p => p.path)).catch(() => {}); if (my !== seq) return; const y = scrollY; box.innerHTML = isPro() ? proHtml() : cliHtml(); scrollTo(0, y); };
+    if (R) await paint(); else box.innerHTML = '<h1>Foto progressi</h1><p class="sub">Carico le foto…</p>';
+    const before = JSON.stringify(R);
+    try { await load(); } catch (e) { if (!R || !R.length) box.innerHTML = `<h1>Foto progressi</h1><p class="note">Non riesco a caricare le foto (${esc(e.message || e)}). <button class="chip" type="button" data-fr>Riprova</button></p>`; return; }
+    if (my === seq && JSON.stringify(R) !== before) await paint();
+  }
+  function route() {
+    if (location.hash.slice(1) !== 'foto') return;
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-foto'));
+    document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === 'foto'));
+    draw();
+  }
+
+  /* ---------------- schermo intero ---------------- */
+  function zoom(id) {
+    let i = Z.findIndex(p => String(p.id) === String(id)); if (i < 0) return;
+    const o = document.createElement('div'); o.className = 'fpZ'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Foto a schermo intero'); document.body.appendChild(o);
+    const show = async () => { const p = Z[i]; await sign([p.path]).catch(() => {});
+      o.innerHTML = `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')}"><p>${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''} <span style="opacity:.6">(${i + 1}/${Z.length})</span></p>
+        <button type="button" class="x" data-zx aria-label="Chiudi">×</button>${i > 0 ? '<button type="button" class="pv" data-zp aria-label="Precedente">‹</button>' : ''}${i < Z.length - 1 ? '<button type="button" class="nx" data-zn aria-label="Successiva">›</button>' : ''}`; };
+    const close = () => { o.remove(); removeEventListener('keydown', key); };
+    const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft' && i > 0) { i--; show(); } else if (e.key === 'ArrowRight' && i < Z.length - 1) { i++; show(); } };
+    o.addEventListener('click', e => { if (e.target.closest('[data-zp]')) { i--; show(); } else if (e.target.closest('[data-zn]')) { i++; show(); } else if (e.target === o || e.target.closest('[data-zx]')) close(); });
+    addEventListener('keydown', key); show();
+  }
+
+  /* ---------------- azioni ---------------- */
+  document.addEventListener('click', e => {
+    const z = e.target.closest('.fpI[data-z]'); if (z && (z.closest('#fpBox') || z.closest('.fpW'))) {
+      // si scorre nell'ordine in cui le foto sono sulla pagina (ogni foto una volta sola)
+      const ids = [...new Set([...z.closest('#fpBox, .fpW').querySelectorAll('.fpI[data-z]')].map(x => x.dataset.z))];
+      Z = ids.map(i => (R || []).find(p => String(p.id) === i)).filter(Boolean); zoom(z.dataset.z); markSeen(z.dataset.z); return; }
+    if (!e.target.closest('#fpBox, .fpW')) return;
+    const b = e.target.closest('[data-fm],[data-fo],[data-fx],[data-fr],[data-fw],[data-ftop]'); if (!b) return;
+    if (b.dataset.fm) { vMode = b.dataset.fm; draw(); }
+    else if (b.dataset.fo) { const c = b.dataset.fo; if (vCli === c) { vCli = ''; open.delete(c); } else open.has(c) ? open.delete(c) : open.add(c); draw(); }
+    else if (b.dataset.fx) { location.hash = '#clienti'; setTimeout(() => { const t = document.querySelector(`[data-c="${b.dataset.fx}"]`); if (t) t.click(); }, 400); }
+    else if (b.dataset.fw !== undefined) { if (b.dataset.fw) { vCli = b.dataset.fw; open.add(b.dataset.fw); } location.hash = '#foto'; }
+    else if (b.dataset.ftop !== undefined) { const L = window.LAYOUT; if (L && L.first) { const on = !L.isFirst('dash', 'foto'); L.first('dash', 'foto', on); toast(on ? 'Foto progressi ora è la prima cosa della Dashboard' : 'Foto progressi torna al suo posto'); paintDash(); } }
+    else if (b.dataset.fr !== undefined) draw();
+  });
+  document.addEventListener('change', e => {
+    if (!e.target.closest('#fpBox')) return;
+    if (e.target.matches('[data-fc]')) { vCli = e.target.value; draw(); }
+    else if (e.target.matches('[data-fa]')) { vAng = e.target.value; draw(); }
+    else if (e.target.id === 'fpFile') { const f = [...e.target.files]; if (f.length) upload(f); }
+  });
+  let qT = 0;
+  document.addEventListener('input', e => { if (!e.target.matches('#fpBox [data-fq]')) return; vQ = e.target.value; clearTimeout(qT); qT = setTimeout(() => { draw().then(() => { const i = document.querySelector('#fpBox [data-fq]'); if (i) { i.focus(); i.setSelectionRange(vQ.length, vQ.length); } }); }, 250); });
+  async function markSeen(id) {
+    if (!isPro() || !R) return; const p = R.find(x => String(x.id) === String(id)); if (!p || p.seen_at) return;
+    const L = R.filter(x => x.client_id === p.client_id && !x.seen_at).map(x => x.id); const t = new Date().toISOString();
+    const r = await dc().sb.from('progress_photos').update({ seen_at: t }).in('id', L); if (r.error) return;
+    R.forEach(x => { if (L.includes(x.id)) x.seen_at = t; }); try { localStorage.setItem(ck(), JSON.stringify({ r: R, n: N, a: A })); } catch (e) {}
+  }
+
+  /* ---------------- finestrella in Dashboard ---------------- */
+  let dashEl = null;
+  async function paintDash() {
+    const el = dashEl; if (!el || !el.isConnected) return;
+    const L = R || [], top = window.LAYOUT && window.LAYOUT.isFirst ? window.LAYOUT.isFirst('dash', 'foto') : false;
+    const days = []; const seen = new Set();
+    for (const p of L) { const k = p.client_id + '|' + p.taken_on; if (seen.has(k)) continue; seen.add(k); days.push(L.filter(x => x.client_id === p.client_id && x.taken_on === p.taken_on).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); if (days.length >= 8) break; }
+    await sign(days.map(d => d[0].path)).catch(() => {});
+    if (!el.isConnected) return;
+    const nw = L.filter(p => !p.seen_at), nwC = [...new Set(nw.map(p => p.client_id))];
+    el.innerHTML = `<div class="c fpW"><div class="fpH"><div class="g"><h3 style="margin:0;font-size:16px">Foto progressi</h3><small>${L.length ? `${L.length} foto di ${new Set(L.map(p => p.client_id)).size} clienti${nw.length ? ` · <b style="color:var(--blu)">${nw.length} nuove</b> (${nwC.slice(0, 3).map(c => esc(nm(c))).join(', ')}${nwC.length > 3 ? '…' : ''})` : ''}` : 'Nessuna foto ancora'}</small></div></div>
+      ${days.length ? `<div class="fpStrip">${days.map(D => `<div class="fpS"><span class="d" style="max-width:78px;overflow:hidden;text-overflow:ellipsis">${esc(nm(D[0].client_id).split(' ')[0])} · ${esc(fmtS(D[0].taken_on))}</span><span class="ims">${img(D[0], { tag: false })}</span></div>`).join('')}</div>` : ''}
+      <div class="fpWa"><button type="button" class="btn" data-fw="">Apri Foto progressi</button><button type="button" class="btn ghost" data-ftop>${top ? 'Togli dalla cima' : 'Metti come prima cosa'}</button></div></div>`;
+  }
+  async function dash(el) {
+    if (!el || !isPro()) return; dashEl = el; fromCache();
+    if (R) paintDash(); else el.innerHTML = '<div class="c fpW"><h3 style="margin:0;font-size:16px">Foto progressi</h3><p class="note">Carico…</p></div>';
+    const before = JSON.stringify(R);
+    try { await load(); } catch (e) { return; }
+    if (JSON.stringify(R) !== before || !el.querySelector('.fpStrip, .fpWa')) paintDash();
+  }
+
+  addEventListener('hashchange', route);
+  addEventListener('dc-auth', () => { R = null; uid = null; mount(); route(); });
+  mount(); route();
+  window.FOTOPROG = { dash, reload: () => { R = null; return draw(); } };
+})();
