@@ -33,6 +33,7 @@ const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Magnante', bo
       if (t === 'gami_comments') return route.fulfill({ json: coms });
       return route.fallback(); });
     await p.goto(`http://localhost:${port}/#community`); await p.addStyleTag({ content: '.upd{display:none!important}' });
+    await p.waitForTimeout(1500); await p.evaluate(() => document.querySelectorAll('.pmO,.pmC').forEach(e => (e.closest('.pmO') || e).remove())); // messaggio di accompagnamento ai piani dei dati finti: non c'entra con i traguardi
     await p.waitForSelector('#gmStrip', { timeout: 15000 }).catch(() => {});
     const tag = `${role}-${w}`;
     const st = await p.evaluate(() => { const s = document.getElementById('gmStrip'); return s ? { t: s.innerText.replace(/\s+/g, ' '), cards: s.querySelectorAll('.gmMini').length, ask: !!s.querySelector('[data-gm="pub1"]'), nb: document.querySelector('[data-k="community"] .cm-nb')?.textContent || '' } : null; });

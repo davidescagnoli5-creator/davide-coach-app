@@ -48,7 +48,7 @@
 .cvG .dh{font-size:12px;text-align:center;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;text-transform:capitalize;line-height:1.2}.cvG .dh b{display:block;font-size:18px}.cvG .dh.cvTd b{color:var(--blu)}
 .cvAD{grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr));border-bottom:1px solid var(--line);min-height:6px}
 .cvAD>div{padding:2px;min-width:0}.cvAD small{font-size:10.5px;color:var(--mut);padding:4px 2px 12px;display:block;line-height:1.15;align-self:center}
-.cvS{max-height:min(62vh,640px);overflow-y:auto;grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
+.cvS{max-height:min(62vh,640px);overflow-y:auto;padding-top:8px;grid-column:1/-1;display:grid;grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
 .cvH{position:relative}.cvH div{height:${HH}px;font-size:10.5px;color:var(--mut);text-align:right;padding-right:6px;transform:translateY(-7px)}
 .cvD{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 ${HH - 1}px,var(--line) ${HH - 1}px ${HH}px);cursor:cell}
 .cvE,.cvChip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
@@ -77,7 +77,7 @@ body.cvDragging,body.cvDragging *{cursor:grabbing!important}
 .cvGhost b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cvDrop{background:color-mix(in srgb,var(--blu) 14%,transparent)!important}
 body.cvDragging{user-select:none;-webkit-user-select:none}
-@media(max-width:600px){.cvChip em{display:none}.cvM .cvC{min-height:64px;padding:2px}.cvChip{font-size:10.5px;padding:0 3px}.cvT .ttl{order:-1;flex-basis:100%}.cvG{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvS,.cvAD{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvH div{font-size:9.5px;padding-right:3px}.cvE{font-size:10.5px;padding:1px 3px}}
+@media(max-width:600px){.cvChip em{display:none}.cvM .cvC{min-height:64px;padding:2px}.cvChip{font-size:10.5px;padding:0 3px}.cvT .ttl{order:-1;flex-basis:100%}.cvG{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvS,.cvAD{grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}.cvH div{font-size:10.5px;padding-right:2px;letter-spacing:-.2px}.cvE{font-size:10.5px;padding:1px 3px}}
 </style>`);
 
   const S = { mode: localStorage.getItem('cvMode') || 'week', d: day0(new Date()), host: null, ev: [], cals: [], gcals: [], gcolors: { event: {}, calendar: {} }, gon: false, hide: new Set(JSON.parse(localStorage.getItem('cvHide') || '[]')), at: 0, loading: false };
@@ -179,7 +179,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       return `<div class="cvD" data-col="${ymd(d)}" style="height:${24 * HH}px">${now}${lanes(L).map(([e, c, k]) => { const top = (e.s - d0) / 36e5 * HH, h = Math.max(MINV / 36e5 * HH - 2, (e.e - e.s) / 36e5 * HH - 2);
         return `<div role="button" tabindex="0" class="cvE${canMove(e._o) ? ' cvMov' : ''}" data-ev="${S.ev.indexOf(e._o)}" data-dck="ev:${e._o.k}:${esc(e._o.calId || '')}:${esc(e._o.id || '')}:${e._o.s.toISOString()}" style="top:${top}px;height:${h}px;left:calc(${c / k * 100}% + 1px);width:calc(${100 / k}% - 3px);background:${e.color};color:${e.fg || ink(e.color)}"><b>${linkify(e.t)}</b>${h > 30 ? `<small>${hm(e._o.s)}–${hm(e._o.e)}</small>` : ''}</div>`; }).join('')}</div>`;
     }).join('');
-    return `<div class="cvG" style="--n:${n}">${head}<div class="cvAD" style="--n:${n}"><small>tutto il g.</small>${ad}</div><div class="cvS" style="--n:${n}">${hours}${cols}</div></div>`;
+    return `<div class="cvG" style="--n:${n}">${head}<div class="cvAD" style="--n:${n}"><small title="Eventi di tutto il giorno">Giorno intero</small>${ad}</div><div class="cvS" style="--n:${n}">${hours}${cols}</div></div>`;
   }
   function legend() {
     // il pallino usa il colore REALE del calendario Google (backgroundColor), non quello del singolo evento

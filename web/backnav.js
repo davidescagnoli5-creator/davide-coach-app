@@ -15,7 +15,9 @@
   const ALIAS = { questionari: 'anamnesi', questionario: 'anamnesi', calendario: 'agenda' };
   const ROOTS = { dashboard: 1, oggi: 1 }; // livelli radice: la pillola indietro non compare mai
   const routeOf = () => { const h = location.hash.slice(1).split('&')[0] || 'oggi'; return ALIAS[h] || h; };
-  const labelOf = h => NAMES[h] || h || 'Indietro';
+  // r100: sezioni senza nome in elenco: nome della voce di menu, altrimenti iniziale maiuscola (mai «‹ quasar» in minuscolo)
+  const navName = h => { try { const a = document.querySelector(`nav a[href="#${h}"], #tabs a[href="#${h}"]`); const t = a && (a.querySelector('.tabL') || a).textContent.replace(/\s+/g, ' ').replace(/\d+$/, '').trim(); return t && t.length < 30 ? t : ''; } catch (e) { return ''; } };
+  const labelOf = h => NAMES[h] || navName(h) || (h ? h.charAt(0).toUpperCase() + h.slice(1) : 'Indietro');
   let stack = []; // [{hash, label, y, fields}] — ultima = sezione corrente
   let traversing = false; // true mentre stiamo tornando indietro (hashchange da back)
   let navJump = false; // true quando il cambio sezione arriva dalla barra di navigazione principale
@@ -176,6 +178,7 @@
     const st = document.createElement('style');
     st.textContent = `.bnBack{position:fixed;left:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:1300;display:none;align-items:center;gap:4px;background:var(--bg,#fff);border:1.5px solid var(--line,#ccc);border-radius:999px;padding:8px 14px 8px 10px;font:inherit;font-size:14px;font-weight:700;color:var(--blu,#1572e8);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.16);min-height:42px}
 .bnBack.on{display:inline-flex}
+.bnBack.on.bnUnder{display:none}
 /* AY r44: con la pillola visibile il contenuto scende sotto di lei: il titolo della sezione (es. «Mappa») non viene più coperto */
 body.bnOn main{padding-top:calc(clamp(18px,3vw,40px) + 54px)}`;
     document.head.appendChild(st);
@@ -192,17 +195,48 @@ body.bnOn main{padding-top:calc(clamp(18px,3vw,40px) + 54px)}`;
     const cur = stack[stack.length - 1];
     const show = !!ov || (!!prev && !(cur && ROOTS[cur.hash])); // mai pillola ai livelli radice (Dashboard/Oggi)
     b.classList.toggle('on', show);
-    document.body.classList.toggle('bnOn', show && !ov); /* AY r44: spazio al titolo solo quando la pillola è sulla pagina (con overlay aperto la pagina è coperta comunque) */
+    document.body.classList.toggle('bnOn', show && !ov);
+    document.body.classList.toggle('bnOv', show && !!ov); // r100: finestra aperta con la pillola: su telefono la finestra parte sotto la pillola /* AY r44: spazio al titolo solo quando la pillola è sulla pagina (con overlay aperto la pagina è coperta comunque) */
     if (!show) return;
     const dest = ov ? (stack[stack.length - 1] ? labelOf(stack[stack.length - 1].hash) : 'Indietro') : labelOf(prev.hash);
     b.innerHTML = '‹ ' + dest;
+    underCheck();
     b.title = 'Torna a ' + dest;
     b.setAttribute('aria-label', 'Torna a ' + dest);
   }
 
+  /* r100: la pillola della pagina non deve finire sopra le finestre aperte non tracciate (es. Traguardi in Community):
+     se un livello fisso a tutto schermo copre il suo angolo, si nasconde finché la finestra resta aperta (X e indietro di Android la chiudono) */
+  let ucT = 0;
+  function coverAt(b) {
+    const r = b.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    if (!r.width) return false;
+    const pts = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    for (const e of pts) {
+      if (e === b || b.contains(e) || e === document.body || e === document.documentElement) continue;
+      for (let a = e; a && a !== document.body; a = a.parentElement) {
+        if (getComputedStyle(a).position !== 'fixed') continue;
+        const q = a.getBoundingClientRect();
+        if (q.width >= W * .85 && q.height >= H * .85) return true;
+      }
+    }
+    return false;
+  }
+  function underCheck() {
+    const b = btn; if (!b || !b.classList.contains('on')) return;
+    const was = b.classList.contains('bnUnder');
+    if (was) b.classList.remove('bnUnder'); // misura con la pillola visibile
+    const want = !topOverlay() && coverAt(b);
+    if (want) b.classList.add('bnUnder'); // toggle solo a stato cambiato: niente giri a vuoto dell'osservatore
+    else if (!was) return;
+  }
+  function watchUnder() {
+    new MutationObserver(ms => { if (ms.every(m => m.target === btn)) return; clearTimeout(ucT); ucT = setTimeout(underCheck, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+  }
+
   // sezione corrente allo stack all'avvio (link diretto incluso)
   stack.push({ hash: routeOf(), label: labelOf(routeOf()), y: 0 });
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { watchOverlays(); paint(); });
-  else { watchOverlays(); paint(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { watchOverlays(); watchUnder(); paint(); });
+  else { watchOverlays(); watchUnder(); paint(); }
   window.BACKNAV = { back: goBack, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, paint, saveViewScroll, restoreViewScroll, scrollRestore, _setStack: s => { stack = s; paint(); } };
 })();

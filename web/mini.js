@@ -166,7 +166,7 @@
   document.head.insertAdjacentHTML('beforeend', `<style>
 .mnTop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
 .mnNow{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0;background:var(--bg);font-size:14px}.mnNow i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1e9e4a;margin-right:6px;vertical-align:middle}
-.mnG{border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;background:var(--bg);color:var(--ink);cursor:pointer;font-size:13px;min-height:34px}.mnG.on{border-color:var(--blu,#1a73e8);background:var(--ice)}.mnG b{margin-left:4px}
+.mnGrp{border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;background:var(--bg);color:var(--ink);cursor:pointer;font-size:13px;min-height:34px}.mnGrp.on{border-color:var(--blu,#1a73e8);background:var(--ice)}.mnGrp b{margin-left:4px}
 .mnDay{font-size:13px;color:var(--blu2,#1a73e8);margin:14px 0 4px;font-weight:700;text-transform:capitalize}
 .mnR{display:flex;gap:10px;align-items:baseline;padding:7px 4px;border-bottom:1px solid var(--line);font-size:14px}.mnR:last-child{border-bottom:0}
 .mnR time{font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px;min-width:62px}.mnR .x{flex:1;min-width:0}.mnR small{display:block;color:var(--mut);font-size:12px}
@@ -212,7 +212,7 @@
       </tbody></table><div class="cpRow"><button class="btn" data-mnact="save">Salva</button></div></details>`;
     return `<p class="sub">Le cose piccole che fanno i tuoi clienti nell'app, con l'orario esatto. Non mandano notifiche: le trovi solo qui.</p>
       ${online(all(), nm)}
-      <div class="mnTop">${act.map(([g, l]) => `<button type="button" class="mnG ${flt.g[g] ? 'on' : ''}" data-mng="${g}">${esc(l)}<b>${A.filter(e => GOF[e.kind] === g).length}</b></button>`).join('')}</div>
+      <div class="mnTop">${act.map(([g, l]) => `<button type="button" class="mnGrp ${flt.g[g] ? 'on' : ''}" data-mng="${g}">${esc(l)}<b>${A.filter(e => GOF[e.kind] === g).length}</b></button>`).join('')}</div>
       <div class="mnTop"><select data-mnc style="max-width:240px" aria-label="Cliente"><option value="all">Tutti i clienti</option>${cIds.map(id => `<option value="${esc(id)}" ${flt.c === id ? 'selected' : ''}>${esc(nm[id] || 'Cliente')}</option>`).join('')}</select>
       <select data-mnp style="max-width:180px" aria-label="Periodo">${[['1', 'Oggi'], ['7', 'Ultimi 7 giorni'], ['30', 'Ultimi 30 giorni']].map(([v, l]) => `<option value="${v}" ${flt.p === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button type="button" class="chip" data-mnact="reload">Aggiorna</button></div>

@@ -67,6 +67,7 @@ body.noTrain :is([data-a^="wk:"],.c[data-sec="al"],[data-mt="wk"],a[href="#allen
 .scCta.ghost{background:var(--bg);color:var(--blu);border:1.5px solid var(--blu)}
 .scCta input{width:18px;height:18px;accent-color:var(--blu)}
 .scCta.dis{opacity:.65;cursor:default}
+label.scCta{color:var(--tx-onacc,#fff);margin:0}label.scCta.ghost{color:var(--blu)} /* r100: la regola generale delle label rendeva grigio il testo sul pulsante blu */
 .scPrev{border:1px dashed var(--line);border-radius:14px;padding:10px 12px;background:var(--bg);font-size:13px;display:grid;gap:4px}
 .scPrev b{font-size:13px}
 .brand img.bzL{width:28px;height:28px;border-radius:8px;object-fit:contain;background:#fff;margin-right:8px;vertical-align:middle}

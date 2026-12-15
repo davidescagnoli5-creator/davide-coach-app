@@ -28,7 +28,7 @@ const AI = 'https://cprxonxsgbtfdvszyais.supabase.co/storage/v1/object/public/sh
     await p.setInputFiles('#thAvAi', tmpImg); await p.waitForTimeout(1500);
     ok(ups.some(u => /\/chat-ai-/.test(u)) && patches.some(x => /chat-ai-/.test(x.avatar_ai_url || '')), tag + ' immagine del Coach AI caricata e salvata');
     ok(await p.evaluate(() => /Salvata/.test(document.querySelector('#thAvAi').closest('label').textContent)), tag + ' scritta "Salvata" sotto l\'immagine AI');
-    const wb = p.locator('#thWelcome + .mvB, #thWelcome ~ .mvB').first();
+    const wb = p.locator('#thWelcome + .mvBar, #thWelcome ~ .mvBar').first();
     ok(await wb.count() === 1, tag + ' chip dei segnaposto sotto il messaggio iniziale AI');
     await p.fill('#thWelcome', 'Ciao , benvenuto!'); await p.evaluate(() => { const t = document.querySelector('#thWelcome'); t.focus(); t.setSelectionRange(5, 5); });
     await wb.locator('[data-mv="nome"]').click(); await p.waitForTimeout(100);
@@ -50,7 +50,7 @@ const AI = 'https://cprxonxsgbtfdvszyais.supabase.co/storage/v1/object/public/sh
     ok(sent && sent.body === 'Ciao Alessandra come va?', tag + ' chat: inviato "' + (sent && sent.body) + '"');
     // 3. Automazioni pronte e flussi
     await p.evaluate(() => location.hash = '#automazioni'); await p.waitForTimeout(2500);
-    const near = "t => { const L = t.closest('label') || t.parentElement; return !!(L && (L.querySelector('.mvB') || (L.nextElementSibling && L.nextElementSibling.classList.contains('mvB')))); }";
+    const near = "t => { const L = t.closest('label') || t.parentElement; return !!(L && (L.querySelector('.mvBar') || (L.nextElementSibling && L.nextElementSibling.classList.contains('mvBar')))); }";
     const nA = await p.evaluate(f => [...document.querySelectorAll('textarea[data-f="message"]')].filter(eval(f)).length, near);
     const tA = await p.evaluate(() => document.querySelectorAll('textarea[data-f="message"]').length);
     ok(tA > 0 && nA === tA, tag + ` automazioni pronte: chip sotto ${nA}/${tA} messaggi`);
@@ -77,7 +77,7 @@ const AI = 'https://cprxonxsgbtfdvszyais.supabase.co/storage/v1/object/public/sh
     const ia = ids.find(x => /Coach AI/.test(x.t)), ic = ids.find(x => /Davide Scagnoli/.test(x.t));
     ok(ia && /chat-ai-1/.test(ia.img), tag + ' messaggio AI: immagine del Coach AI ed etichetta (' + (ia && ia.t + ' ' + ia.img) + ')');
     ok(ic && /chat-coach-1/.test(ic.img), tag + ' messaggio del coach: sua foto e suo nome (' + (ic && ic.img) + ')');
-    ok(await p.locator('.mvT, .mvB').count() === 0, tag + ' il cliente non vede i segnaposto');
+    ok(await p.locator('.mvT, .mvBar').count() === 0, tag + ' il cliente non vede i segnaposto');
     await p.screenshot({ path: path.join(OUT, `msgvars-cliente-${w}.png`) });
     await p.context().close();
   }

@@ -39,7 +39,9 @@
 #asPn.on{transform:none}
 .asH{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 14px;border-bottom:1px solid var(--line,#d6e3f5)}
 .asH .av{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--blu,#1572e8);flex:none}
-.asH .g{flex:1;min-width:0}.asH b{display:block;font-size:17px}.asH small{display:block;color:var(--mut,#566173);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.asH .g{flex:1;min-width:0}.asH b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* r100: telefono stretto: pulsanti più compatti e il ＋ in testa nascosto (c'è già «+ Nuova chat» subito sotto), così il nome dell'assistente resta leggibile */
+@media(max-width:420px){.asH{gap:6px;padding:10px 8px 8px 10px}.asH .av{width:38px;height:38px}.asH .asB{width:36px;height:36px;font-size:16px}.asH .asB[data-a="new"]{display:none}}.asH small{display:block;color:var(--mut,#566173);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .asB{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line,#d6e3f5);background:var(--bg,#fff);color:var(--ink,#0b0d12);display:grid;place-items:center;cursor:pointer;font-size:17px;flex:none}
 .asB svg{width:20px;height:20px}.asB.on{background:var(--blu,#1572e8);border-color:var(--blu,#1572e8);color:var(--tx-onacc,#fff)}
 .asT{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line,#d6e3f5);scrollbar-width:none}
