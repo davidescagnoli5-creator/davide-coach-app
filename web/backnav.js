@@ -128,7 +128,8 @@
   const topOverlay = () => { const L = overlays(); return L.length ? L[L.length - 1] : null; };
   let ovSeq = 0, ovOpen = new Map(); // overlay -> history marker
   function closeOverlay(o) {
-    // usa il percorso di chiusura dell'overlay (conferme «modifiche non salvate» incluse)
+    // usa il percorso di chiusura dell'overlay (conferme «modifiche non salvate» incluse), come il tocco fuori
+    if (window.OUTCLOSE) { OUTCLOSE.dismiss(o); return; }
     const btn = o.querySelector('[data-plx],[data-a="x"],[data-a="close"],[data-x],[data-close],#swX,.plX[data-a]');
     if (btn) { btn.click(); return; }
     o.remove();
