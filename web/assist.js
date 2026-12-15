@@ -734,9 +734,10 @@
     const KN0 = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' };
     const gens = acts.filter(a => a.t === 'generate' && t.keys && t.keys.get(a.client) && window.COACHGEN && COACHGEN.make);
     // "invia tutto a Mario": il piano va al cliente con l'avviso dell'app (anche se il modello dimentica send)
-    const lastU = String(([...t.msgs].reverse().find(m => m.r === 'u') || {}).x || '');
-    const sendAsk = /\b(invia\w*|mand[ai]\w*|assegna\w*|avvis\w*|condividi\w*)\b/i.test(lastU);
-    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !!(sendAsk && (a.send || (fn.length > 2 && lastU.toLowerCase().includes(fn)) || /client[ei]|a lui|a lei/i.test(lastU))); /* mai inviato al cliente se non l'hai chiesto tu */ a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send }); a.__p.catch(() => {}); });
+    // "invia": vale il messaggio che lo dice. Detto prima (es. "crea tutto per Luca e inviaglielo" poi "fai tutto") vale solo per il cliente nominato in quel messaggio
+    const SRX = /\b(invia\w*|mand[ai]\w*|assegna\w*|avvis\w*|condividi\w*)\b/i;
+    const recentU = t.msgs.filter(m => m.r === 'u').slice(-3).map(m => String(m.x || '').toLowerCase()), lastU = recentU[recentU.length - 1] || '';
+    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !!((fn.length > 2 && recentU.some(m => SRX.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send }); a.__p.catch(() => {}); });
     if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in parallelo…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
       for (const a of acts) {
