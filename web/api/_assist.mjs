@@ -84,7 +84,8 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
     try { const r2 = await once(NUDGE, 30000), o2 = parse(r2.text); if (o2.actions.length) { r = r2; out = o2; } } catch (e) {}
   }
   // il piano va al cliente con avviso solo se il professionista l'ha chiesto: il modello a volte mette send da solo
-  if (!SENDRX.test(last.text)) out.actions.forEach(a => { if (a.t === 'generate') delete a.send; });
+  const recentU = [...msgs.filter(m => m.role === 'user').slice(-2).map(m => m.text), last.text].join('\n'); // "crea tutto e inviaglielo" poi "fai tutto": vale ancora
+  if (!SENDRX.test(recentU)) out.actions.forEach(a => { if (a.t === 'generate') delete a.send; });
   return { ...out, model: r.model, ...(seen.length ? { seen } : {}) };
 }
 
