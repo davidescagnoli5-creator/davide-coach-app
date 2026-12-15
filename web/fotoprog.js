@@ -117,7 +117,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     return loading;
   }
   // link firmati: un solo giro per tutte le foto mancanti, conservati 55 minuti
-  let U = {}; try { U = JSON.parse(sessionStorage.getItem('fpU') || '{}'); } catch (e) {}
+  let U = {}; try { U = JSON.parse(localStorage.getItem('fpU') || sessionStorage.getItem('fpU') || '{}'); for (const k in U) if (!(U[k] && U[k].e > Date.now())) delete U[k]; } catch (e) {} // indirizzi firmati validi 55 min: restano anche riaprendo l'app, così le foto compaiono subito
   const fresh = p => U[p] && U[p].e > Date.now();
   async function sign(paths) {
     const need = [...new Set(paths)].filter(p => p && !fresh(p)); if (!need.length) return;
@@ -126,7 +126,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
       const r = await sb.storage.from('files').createSignedUrls(need.slice(i, i + 200), 3600);
       (r.data || []).forEach(x => { if (x.signedUrl && x.path) U[x.path] = { u: x.signedUrl, e: Date.now() + 55 * 6e4 }; });
     }
-    try { sessionStorage.setItem('fpU', JSON.stringify(U)); } catch (e) {}
+    try { localStorage.setItem('fpU', JSON.stringify(U)); } catch (e) {}
   }
   const url = p => fresh(p) ? U[p].u : '';
   const nm = id => N[id] || 'Cliente';
@@ -214,7 +214,9 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     const box = $('fpBox'); if (!box || location.hash.slice(1) !== 'foto') return;
     const { me } = dc(); if (!me) { box.innerHTML = '<h1>Foto progressi</h1><p class="sub">Entra con il tuo account per vedere le foto.</p>'; return; }
     const my = ++seq; fromCache();
-    const paint = async () => { await sign(visible().map(p => p.path)).catch(() => {}); if (my !== seq) return; const y = scrollY; box.innerHTML = isPro() ? proHtml() : cliHtml(); scrollTo(0, y); };
+    const put = () => { if (my !== seq) return; const y = scrollY; box.innerHTML = isPro() ? proHtml() : cliHtml(); scrollTo(0, y); };
+    // disegno subito con gli indirizzi già noti, poi firmo quelli mancanti e ridisegno solo se ne sono arrivati di nuovi
+    const paint = async () => { const ps = visible().map(p => p.path), miss = ps.some(p => p && !fresh(p)); put(); if (!miss) return; await sign(ps).catch(() => {}); put(); };
     if (R) await paint(); else box.innerHTML = '<h1>Foto progressi</h1><p class="sub">Carico le foto…</p>';
     const before = JSON.stringify(R);
     try { await load(); } catch (e) { if (!R || !R.length) box.innerHTML = `<h1>Foto progressi</h1><p class="note">Non riesco a caricare le foto (${esc(e.message || e)}). <button class="chip" type="button" data-fr>Riprova</button></p>`; return; }
@@ -280,7 +282,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     const L = R || [], top = window.LAYOUT && window.LAYOUT.isFirst ? window.LAYOUT.isFirst('dash', 'foto') : false;
     const days = []; const seen = new Set();
     for (const p of L) { const k = p.client_id + '|' + p.taken_on; if (seen.has(k)) continue; seen.add(k); days.push(L.filter(x => x.client_id === p.client_id && x.taken_on === p.taken_on).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); if (days.length >= 8) break; }
-    await sign(days.map(d => d[0].path)).catch(() => {});
+    const dps = days.map(d => d[0].path); if (dps.some(p => p && !fresh(p))) { if (!paintDash.wait && Date.now() - (paintDash.at || 0) > 30000) { paintDash.wait = 1; paintDash.at = Date.now(); sign(dps).catch(() => {}).then(() => { paintDash.wait = 0; if (el.isConnected) paintDash(); }); } }
     if (!el.isConnected) return;
     const nw = L.filter(p => !p.seen_at), nwC = [...new Set(nw.map(p => p.client_id))];
     el.innerHTML = `<div class="c fpW"><div class="fpH"><div class="g"><h3 style="margin:0;font-size:16px">Foto progressi</h3><small>${L.length ? `${L.length} foto di ${new Set(L.map(p => p.client_id)).size} clienti${nw.length ? ` · <b style="color:var(--blu)">${nw.length} nuove</b> (${nwC.slice(0, 3).map(c => esc(nm(c))).join(', ')}${nwC.length > 3 ? '…' : ''})` : ''}` : 'Nessuna foto ancora'}</small></div></div>

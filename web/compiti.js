@@ -111,7 +111,7 @@
   /* ---------- dati ---------- */
   const FSEL = 'id,client_id,title,kind,status,due_date,created_at,done_at,seen_at,period_key,cadence';
   async function load(sb, by, id) {
-    const safe = p => Promise.resolve(p).then(r => (r && !r.error ? r.data : null) || [], () => []);
+    let bad = 0; const safe = p => Promise.resolve(p).then(r => { if (!r || r.error) bad++; return (r && !r.error ? r.data : null) || []; }, () => { bad++; return []; });
     const since = new Date(Date.now() - 35 * DAY).toISOString(), d8 = ymd(new Date(Date.now() - 7 * DAY));
     const [forms, wk, logs, diary] = await Promise.all([
       safe(sb.from('form_assign').select(FSEL).eq(by, id).order('created_at', { ascending: false }).limit(by === 'pro_id' ? 3000 : 300)),
@@ -119,7 +119,7 @@
       safe(sb.from('workout_logs').select('id,client_id,workout_id,name,done_at,feeling').eq(by, id).gte('done_at', since).order('done_at', { ascending: false }).limit(by === 'pro_id' ? 3000 : 200)),
       safe(sb.from('food_diary').select('client_id,day').eq(by, id).gte('day', d8).limit(by === 'pro_id' ? 20000 : 2000))
     ]);
-    return { forms, wk, logs, diary };
+    return bad ? { forms, wk, logs, diary, bad } : { forms, wk, logs, diary };
   }
   const split = (all, cid) => ({ forms: all.forms.filter(x => x.client_id === cid), wk: all.wk.filter(x => x.client_id === cid), logs: all.logs.filter(x => x.client_id === cid), diary: all.diary.filter(x => x.client_id === cid) });
 
@@ -213,11 +213,15 @@
   /* ---------- coach: scheda del cliente ---------- */
   async function mountClient(el, cid) {
     const D = window.DC || {}; if (!el || !D.sb) return;
-    el.innerHTML = '<h3>Da fare e completati</h3><p class="note">Carico…</p>';
-    const data = await load(D.sb, 'client_id', cid);
-    if (!el.isConnected) return;
-    const m = build(data, new Date(), { pro: true });
-    el.innerHTML = `<h3>Da fare e completati</h3><p class="note" style="margin:0 0 8px">${m.lastDone ? 'Ultima cosa completata: ' + fmtDW(m.lastDone) : 'Ancora niente completato.'}</p>${html(m, { pro: true, cid })}`;
+    // ultima versione vista subito (IndexedDB), poi i dati aggiornati; se il server non risponde resta quella
+    const ck = 'cmpC:' + cid, S = typeof window !== 'undefined' && window.SWR;
+    let data = S ? await S.get(ck).catch(() => null) : null;
+    const paint = d => { if (!el.isConnected) return; const m = build(d, new Date(), { pro: true }); el.innerHTML = `<h3>Da fare e completati</h3><p class="note" style="margin:0 0 8px">${m.lastDone ? 'Ultima cosa completata: ' + fmtDW(m.lastDone) : 'Ancora niente completato.'}</p>${html(m, { pro: true, cid })}`; };
+    if (data) paint(data); else el.innerHTML = '<h3>Da fare e completati</h3><p class="note">Carico…</p>';
+    const fresh = await load(D.sb, 'client_id', cid);
+    if (fresh.bad && data) return;
+    if (S) S.set(ck, fresh);
+    if (!data || !S.same(data, fresh)) paint(fresh);
   }
   if (typeof document !== 'undefined') document.addEventListener('click', e => {
     const el = e.target.closest('#caCmp,#caCmpAll'); if (!el) return;
@@ -232,9 +236,14 @@
     const D = window.DC || {}; if (!el || !D.sb || !D.me) return;
     A.clients = (clients || []).map(c => ({ id: c.id, name: c.name }));
     if (A.data && Date.now() - A.at < 60e3) return drawAll(el);
-    if (!el.innerHTML) el.innerHTML = '<h2 style="font-size:18px">Compiti dei clienti</h2><p class="note">Carico…</p>';
-    A.data = await load(D.sb, 'pro_id', D.me.id); A.at = Date.now();
-    if (el.isConnected) drawAll(el);
+    const ck = 'cmpA:' + D.me.id, S = window.SWR;
+    if (!A.data && S) { A.data = await S.get(ck).catch(() => null); if (A.data && el.isConnected) drawAll(el); }
+    if (!A.data && !el.innerHTML) el.innerHTML = '<h2 style="font-size:18px">Compiti dei clienti</h2><p class="note">Carico…</p>';
+    const fresh = await load(D.sb, 'pro_id', D.me.id);
+    if (fresh.bad && A.data) return; // server lento o in errore: resta l'ultima tabella vista
+    const same = A.data && S && S.same(A.data, fresh);
+    A.data = fresh; A.at = Date.now(); if (S) S.set(ck, fresh);
+    if (el.isConnected && !same) drawAll(el);
   }
   const cell = (n, cls) => `<span class="cm-t ${cls}">${n}</span>`;
   function drawAll(el) {
