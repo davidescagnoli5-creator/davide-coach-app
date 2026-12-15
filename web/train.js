@@ -160,7 +160,7 @@ async function loadPro() {
   ]);
   try { await PROG.load(true); } catch (x) {}
   if (!selClient && CL[0]) selClient = CL[0].id;
-  if (selClient && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at'));
+  if (selClient && selClient !== '*' && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at'));
   else WK = [];
 }
 // apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
@@ -359,29 +359,35 @@ function grEditor(g) {
 
 /* ---- schede ---- */
 const gPath = g => { const n = [g.name]; let p = g.parent_id, k = 0; while (p && k++ < 9) { const x = GR.find(y => y.id === p); if (!x) break; n.unshift(x.name); p = x.parent_id; } return n.join(' › '); };
-const reloadWK = async () => { WK = selClient && !selClient.startsWith('g:') ? await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')) : []; };
+const reloadWK = async () => { WK = selClient && selClient !== '*' && !selClient.startsWith('g:') ? await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')) : []; };
 const cycDone = async cid => { selClient = cid; tab = 'plans'; try { await reloadWK(); } catch (x) {} draw(); };
 function drawCyc() {
   if (!window.CYC) { $('trBody').innerHTML = '<p class="note">Periodizzazione non disponibile.</p>'; return; }
-  CYC.lib($('trBody'), { CL, client: selClient && !selClient.startsWith('g:') ? selClient : '', done: cycDone });
+  CYC.lib($('trBody'), { CL, client: selClient && selClient !== '*' && !selClient.startsWith('g:') ? selClient : '', done: cycDone });
 }
 // tutti i programmi di tutti i clienti, raggruppabili per data, cliente o categoria (web/plancat.js); tocco = schede del cliente
 function drawAll() {
   if (!window.PCAT) { tab = 'plans'; return drawPlans(); }
   PCAT.wkList($('trBody'), { CL, open: cid => cycDone(cid) });
 }
+// programmi del cliente scelto (stessa chiave di PCAT: cliente|inizio|settimane), per nome e categoria nell'albero
+let trPC = null;
+const trProgs = () => { if (!window.PCAT) return []; if (!trPC || trPC.WK !== WK) trPC = { WK, P: PCAT.programs(WK, CL) }; return trPC.P; };
+const trProg = g => { const w0 = g && g.W && g.W[0]; if (!w0) return null; const k = w0.client_id + '|' + (w0.start_date || '') + '|' + (w0.weeks == null ? '' : w0.weeks); return trProgs().find(p => p.key === k) || null; };
 function drawPlans() {
-  const opt = `<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
-  const isG = selClient.startsWith('g:');
-  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient ? '' : 'disabled'}>+ Nuova scheda</button></div>
-  ${!CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
-  `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, exName: id => (exById(id) || {}).name || '?' })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
-  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
+  const opt = `${window.PCAT ? `<option value="*" ${selClient === '*' ? 'selected' : ''}>Tutti i clienti</option>` : ''}<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
+  const isG = selClient.startsWith('g:'), isAll = selClient === '*' && !!window.PCAT;
+  $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && selClient !== '*' && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient && !isAll ? '' : 'disabled'}>+ Nuova scheda</button></div>
+  ${isAll ? '<div id="trAll"></div>' : !CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
+  `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
+  if (isAll) PCAT.wkList($('trAll'), { CL, noClient: true, open: cid => cycDone(cid) });
+  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') || selClient === '*' ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
-  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
+  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') || selClient === '*' ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = null;
   $('trWM').onclick = () => window.CYC && CYC.pickStruct({ CL, client: selClient, done: cycDone });
-  const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: true,
+  const tr = $('trTree'); if (tr && window.PCAT) PCAT.bind(tr, () => drawPlans(), (kind, ref) => ((trProgs().find(p => p.key === ref)) || {}).info || {});
+  if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: true,
     open: (w, k) => wEditor(w, null, k),
     add: g => wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null }),
     reload: async () => { await reloadWK(); drawPlans(); } });

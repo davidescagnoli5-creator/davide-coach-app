@@ -277,7 +277,7 @@
       const totM = mc.mesos.reduce((a, g) => a + g.weeks, 0), s0 = mc.mesos[0].start, s1 = mc.mesos[mc.mesos.length - 1];
       const mesoH = mc.mesos.map((g, gi) => {
         const n = wkNow(g), cur = n >= 0 && n < g.weeks, past = n >= g.weeks, ph = g.cyc && g.cyc.meso ? g.cyc.meso : null;
-        const nm = ph ? ph.name : (mc.id ? 'Mesociclo ' + (gi + 1) : (g.W.length === 1 ? g.W[0].name : 'Programma'));
+        const nm = ph ? ph.name : (mc.id ? 'Mesociclo ' + (gi + 1) : (g.W.length === 1 ? g.W[0].name : (opts.pname && opts.pname(g)) || 'Programma'));
         const oKey = 'm' + g.key, isO = st[oKey] != null ? st[oKey] : (cur || (!past && !mc.mesos.some(x => { const q = wkNow(x); return q >= 0 && q < x.weeks; }) && gi === 0) || mc.mesos.length === 1 && G.length === 1);
         const micros = [...Array(g.weeks).keys()].map(k => {
           const mi = microOf(g, k), now = cur && k === n, kKey = 'u' + g.key + k, kO = st[kKey] != null ? st[kKey] : now || g.weeks === 1 || (!cur && k === 0);
@@ -286,7 +286,7 @@
             ${g.W.map((w, j) => { const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[k]) || i; return `${esc(opts.exName(i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? ' · ' + esc(x.note) : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, k) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
               return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${k}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(w.name)}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`; }).join('');
         const end = g.start ? addD(g.start, g.weeks * 7 - 1) : '';
-        return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b><small>${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small></span>${cur ? '<span class="cyTag now">in corso</span>' : ''}<span class="ch">▾</span></summary><div class="in">
+        return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b><small>${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small>${opts.chip && !mc.id ? opts.chip(g) : ''}</span>${cur ? '<span class="cyTag now">in corso</span>' : ''}<span class="ch">▾</span></summary><div class="in">
           ${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
           ${opts.pro ? `<div class="cyAct"><button type="button" class="chip" data-gadd="${esc(g.key)}">+ Allenamento</button><button type="button" class="chip" data-gimp="${esc(g.key)}|tpl">Importa un modello qui</button><button type="button" class="chip" data-gimp="${esc(g.key)}|wk">Importa un allenamento qui</button></div>` : ''}</div></details>`; }).join('');
       if (!mc.id) return mesoH;
