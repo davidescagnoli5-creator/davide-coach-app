@@ -196,17 +196,29 @@ table.cl td.n{text-align:right;white-space:nowrap}
  .s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
 @media(max-width:600px){.hero{grid-template-columns:1fr}.mac{grid-template-columns:repeat(2,minmax(0,1fr))}.m{max-width:90%}
  table.cl .hide{display:none}
- body .tabs a,body.nv-b .tabs a{font-size:9.5px;letter-spacing:-.3px;padding-left:0;padding-right:0;overflow:hidden;white-space:nowrap}}
+ body .tabs a,body.nv-b .tabs a{font-size:10.5px;letter-spacing:-.2px;padding-left:0;padding-right:0;overflow:hidden;white-space:nowrap}}
 .hsel tr[data-hd]{cursor:pointer}.hsel tr.on td{background:var(--ice)}
 .hdet{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:14px}.hdet>b{text-transform:capitalize}
 .hdet h4{margin:14px 0 6px;font-size:14px;color:var(--blu2)}.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
 .hgrid div{background:var(--ice);border-radius:10px;padding:8px 10px}.hgrid small{display:block;color:var(--mut);font-size:12px}.hgrid span{font-weight:700}
 .hbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 6px}.hleg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.hleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+/* r100: su telefono e tablet a fine pagina c'è spazio per i pulsanti flottanti (Dave, chat, Annulla/Ripeti): l'ultimo comando si può sempre portare sopra di loro */
+@media(max-width:900px){main{padding-bottom:calc(var(--tabh) + 96px)}body.nv-h main{padding-bottom:96px}
+ /* r100: in alto a destra ci sono Cerca e il profilo, in alto a sinistra la pillola Indietro: l'inizio di ogni pagina parte sotto di loro (prima le schede di Nutrizione finivano sotto Cerca) */
+ main,body.bnOn main{padding-top:calc(env(safe-area-inset-top,0px) + 62px)}}
+body.nv-b main,body.nv-h main,body.nv-b.bnOn main,body.nv-h.bnOn main{padding-top:calc(env(safe-area-inset-top,0px) + 62px)}
+/* r100: con una finestra aperta su telefono/tablet: la finestra parte sotto la pillola Indietro e Dave e la chat salgono nella fascia in alto a destra,
+   invece di coprire i pulsanti della finestra (Annulla, Salva, nomi dei clienti) */
+@media(max-width:900px){
+ body.ghOv :is(.plO,.pl-ov,.tr-ov,.xo,.dyO,.accS,.pmC,[data-bn-overlay]){padding-top:calc(env(safe-area-inset-top,0px) + 60px)!important}
+ body.ghOv :is(.plO,.pl-ov,.tr-ov,.xo,.dyO,.accS,.pmC,[data-bn-overlay])>*{max-height:100%!important}
+ body.ghOv #asFab{left:auto!important;right:12px!important;top:calc(env(safe-area-inset-top,0px) + 8px)!important;bottom:auto!important;width:44px!important;height:44px!important}
+ body.ghOv #fcBtn{left:auto!important;right:64px!important;top:calc(env(safe-area-inset-top,0px) + 9px)!important;bottom:auto!important;width:42px!important;height:42px!important}}
 </style>
 <script src="/theme.js?v=20261213r70mv"></script>
 <script src="/bgimg.js?v=20261212r58"></script>
 <script src="/swr.js?v=20261215r90mtk"></script>
-<script src="/nbadge.js?v=20261212r58"></script>
+<script src="/nbadge.js?v=20261215r107bl"></script>
 <script src="/errit.js?v=20261212r58"></script>
 </head>
 <body>
@@ -391,7 +403,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 
 <script src="/wav.js?v=20261212r58"></script>
 <script src="/search.js?v=20261212r58"></script>
-<script src="/look.js?v=20261212r58"></script>
+<script src="/look.js?v=20261215r106lg"></script>
 <script src="/elcolor.js?v=20261215r102wa"></script>
 <script src="/findall.js?v=20261215rp"></script>
 <script src="/prog.js?v=20261212r58"></script>
@@ -399,7 +411,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 <script src="/chartzoom.js?v=20261212r58"></script>
 <script src="/perf.js?v=20261212r58"></script>
 <script src="/app.js?v=20261213hp"></script>
-<script src="/backnav.js?v=20261215r93oc"></script>
+<script src="/backnav.js?v=20261215r106lg"></script>
 <script src="/devices.js?v=20261212r58"></script>
 <script src="/metricinfo.js?v=20261212r58"></script>
 <script>/* Watchdog Dispositivi: se devices.js non si è avviato (asset mancante/errore), mostra comunque schede e ricarica guidata invece di restare su "Controllo i collegamenti…". */
@@ -415,7 +427,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/chat.js?v=20261215r102wa"></script>
 <script src="/supp.js?v=20261212r58"></script>
 <script src="/holdmic.js?v=20261215r103hm"></script>
-<script src="/coachvoice.js?v=20261215r103hm"></script>
+<script src="/coachvoice.js?v=20261215r106lg"></script>
 <script src="/coachgen.js?v=20261213dv"></script>
 <script src="/byok.js?v=20261213nc"></script>
 <script src="/mcpconn.js?v=20261213mcp"></script>
@@ -424,7 +436,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/checkin.js?v=20261212r58"></script>
 <script src="/compiti.js?v=20261215cmp"></script>
 <script src="/navpos.js?v=20261212r58"></script>
-<script src="/navedit.js?v=20261212r58"></script>
+<script src="/navedit.js?v=20261215r106lg"></script>
 <script src="/mapviews.js?v=20261212r58"></script>
 <script src="/mapsync.js?v=20261215gm"></script>
 <script src="/mapai.js?v=20261213r65m"></script>
@@ -432,60 +444,61 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/mapnew.js?v=20261213r62"></script>
 <script src="/mapzoom.js?v=20261212r58"></script>
 <script src="/community.js?v=20261215gm"></script>
-<script src="/gami.js?v=20261215gm"></script>
+<script src="/gami.js?v=20261215r106lg"></script>
 <script src="/diary.js?v=20261215r90mtk"></script>
 <script src="/stats.js?v=20261212r58"></script>
 <script src="/morning.js?v=20261212r58"></script>
-<script src="/push.js?v=20261212r58"></script>
+<script src="/push.js?v=20261215r107bl"></script>
 <script src="/archivio.js?v=20261212r58"></script>
 <script src="/home.js?v=20261212r58"></script>
-<script src="/coachapp.js?v=20261215rp"></script>
+<script src="/coachapp.js?v=20261215r106lg"></script>
 <script src="/preview.js?v=20261212r58"></script>
 <script src="/invites.js?v=20261212r58"></script>
 <script src="/clientinvite.js?v=20261213lu"></script>
 <script src="/wtpl.js?v=20261212r58"></script>
 <script src="/signals.js?v=20261212r58"></script>
 <script src="/coachpro.js?v=20261215sel"></script>
-<script src="/notif.js?v=20261213fp2"></script>
-<script src="/mini.js?v=20261215mn"></script>
+<script src="/notif.js?v=20261215r107bl"></script>
+<script src="/mini.js?v=20261215r107bl"></script>
 <script src="/flows.js?v=20261215r93oc"></script>
 <script src="/gcal.js?v=20261212r58"></script>
 <script src="/mealmacro.js?v=20261212r58"></script>
 <script src="/planhist.js?v=20261212r58"></script>
-<script src="/globalhist.js?v=20261215r99gh"></script>
+<script src="/globalhist.js?v=20261215r106lg"></script>
 <script src="/ftmin.js?v=20261215r101pv"></script>
 <script src="/foodpreset.js?v=20261212r58"></script>
 <script src="/plancat.js?v=20261215rp"></script>
 <script src="/plans.js?v=20261215r93oc"></script>
 <script src="/mealtrack.js?v=20261215r90mtk"></script>
-<script src="/bilancia.js?v=1"></script>
+<script src="/bilancia.js?v=20261215r106lg"></script>
 <script src="/progress.js?v=20261212r58"></script>
 <script src="/clientpro.js?v=20261212r58"></script>
 <script src="/combo.js?v=20261212r58"></script>
 <script src="/layout.js?v=20261215fp"></script>
+<script src="/activity.js?v=20261215atv"></script>
 <script src="/fotoprog.js?v=20261215sel"></script>
 <script src="/outclose.js?v=20261215r93oc"></script>
 <script src="/back.js?v=20261215r93oc"></script>
 <script src="/feedback.js?v=20261215r92vfy"></script>
 <script src="/native.js?v=20261212r58"></script>
 <script src="/calsync.js?v=20261212r58"></script>
-<script src="/calview.js?v=20261212r58"></script>
+<script src="/calview.js?v=20261215r106lg"></script>
 <script src="/shop.js?v=20261212r58"></script>
 <script src="/share.js?v=20261212r58"></script>
 <script src="/privacy.js?v=20261212r58"></script>
 <script src="/vetrina.js?v=20261212r58"></script>
 <script src="/vetauto.js?v=20261212r58"></script>
-<script src="/business.js?v=20261212r58"></script>
+<script src="/business.js?v=20261215r106lg"></script>
 <script src="/quasar.js?v=20261212r58"></script>
 <script src="/clienti.js?v=20261213ic"></script>
 <script src="/orgchart.js?v=20261212r58"></script>
 <script src="/icons.js?v=20261215fp"></script>
-<script src="/assist.js?v=20261215rep"></script>
+<script src="/assist.js?v=20261215r106lg"></script>
 <script src="/report.js?v=20261215rep"></script>
 <script src="/copymsg.js?v=20261213r61"></script>
 <script src="/reorder.js?v=20261213r62"></script>
 <script src="/dictate.js?v=20261215r103hm"></script>
-<script src="/msgvars.js?v=20261213r70mv"></script>
+<script src="/msgvars.js?v=20261215r106lg"></script>
 <script src="/planmsg.js?v=20261215pm"></script>
 <script src="/navsearch.js?v=20261215fp"></script>
 <script src="/cnlink.js?v=20261215cn"></script>

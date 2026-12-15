@@ -95,20 +95,20 @@
     return `<div class="bzDet"><div class="bzWin">${[[30, '30 giorni'], [90, '90 giorni'], [182, '6 mesi'], [365, '1 anno'], [0, 'Tutto']].map(([d, l]) => `<button type="button" class="chip${(win || 0) === d ? ' on' : ''}" data-bzwin="${d}">${l}</button>`).join('')}</div>
       ${bigChart(pts, m, win)}
       <p class="note">Minimo ${fmt(s.min, m[3])} · massimo ${fmt(s.max, m[3])} · media ultimi 30 giorni ${fmt(s.avg30, m[3])} · ${s.n} ${s.n === 1 ? 'valore' : 'valori'} dal ${fmtD(s.first.day)}${s.d90 != null ? ' · a 90 giorni ' + (s.d90 >= 0 ? '+' : '−') + fmt(Math.abs(s.d90), m[3]) : ''}</p>
-      <table class="bzT">${rows}</table></div>`;
+      <table class="bzTab">${rows}</table></div>`;
   }
 
   if (typeof document !== 'undefined' && !document.getElementById('bzCss')) {
     const css = document.createElement('style'); css.id = 'bzCss';
-    css.textContent = `.bzG{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:6px 0 14px}
-.bzC{display:block!important;border:1.5px solid var(--line,#dde6ee);border-radius:14px;padding:10px 12px;background:var(--bg,#f7fafd);cursor:pointer;text-align:left;font:inherit;color:inherit}
-.bzC.on{border-color:var(--blu,#1572e8);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu,#1572e8) 25%,transparent)}
-.bzC b,.bzC i{display:inline!important;margin:0!important;line-height:1.1}.bzC .bzR{display:flex;flex-wrap:wrap;gap:0 6px;margin-top:2px}.bzC small{display:block;line-height:1.25;font-size:13px;color:var(--mut,#667)}.bzC b{font-size:21px}.bzC i{font-style:normal;font-size:13px;margin-left:3px}
-.bzC em{display:inline-block;font-style:normal;font-size:11px;padding:1px 6px;border-radius:8px;background:var(--line,#e4ecf3);margin-left:4px;vertical-align:2px}
+    css.textContent = `.bzGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:6px 0 14px}
+.bzMc{display:block!important;border:1.5px solid var(--line,#dde6ee);border-radius:14px;padding:10px 12px;background:var(--bg,#f7fafd);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.bzMc.on{border-color:var(--blu,#1572e8);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu,#1572e8) 25%,transparent)}
+.bzMc b,.bzMc i{display:inline!important;margin:0!important;line-height:1.1}.bzMc .bzR{display:flex;flex-wrap:wrap;gap:0 6px;margin-top:2px}.bzMc small{display:block;line-height:1.25;font-size:13px;color:var(--mut,#667)}.bzMc b{font-size:21px}.bzMc i{font-style:normal;font-size:13px;margin-left:3px}
+.bzMc em{display:inline-block;font-style:normal;font-size:11px;padding:1px 6px;border-radius:8px;background:var(--line,#e4ecf3);margin-left:4px;vertical-align:2px}
 .bzD{display:inline-block;font-size:12px;margin-right:6px;color:var(--mut,#667)}.bzD.up{color:#138a4b}.bzD.dn{color:#c0392b}
 .bzSp{width:100%;height:28px;margin-top:4px}.bzDet{grid-column:1/-1;border:1.5px solid var(--blu,#1572e8);border-radius:14px;padding:10px 12px;background:var(--card,#fff)}
 .bzWin{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.bzWin .chip.on{background:var(--blu,#1572e8);color:#fff}
-.bzT{width:100%;border-collapse:collapse;font-size:14px}.bzT td{padding:4px 6px;border-top:1px solid var(--line,#e4ecf3)}
+.bzTab{width:100%;border-collapse:collapse;font-size:14px}.bzTab td{padding:4px 6px;border-top:1px solid var(--line,#e4ecf3)}
 .bzH{margin:12px 0 2px;font-size:15px}`;
     document.head.appendChild(css);
   }
@@ -126,9 +126,9 @@
     let html = `<p class="note" style="margin:0">Ultima pesata ${fmtD(lastDay)}. Tocca un valore per il grafico e lo storico. <span class="bzD">misurato</span> arriva dalla bilancia o dal report, <em style="font-style:normal">calcolato</em> si ricava con una formula esatta, <em style="font-style:normal">stima</em> è un'approssimazione.</p>`;
     Object.keys(G).forEach(g => {
       const ms = has.filter(m => m[4] === g); if (!ms.length) return;
-      html += `<h3 class="bzH">${G[g]}</h3><div class="bzG">` + ms.map(m => {
+      html += `<h3 class="bzH">${G[g]}</h3><div class="bzGrid">` + ms.map(m => {
         const pts = S[m[0]], s = stats(pts), on = st.sel === m[0];
-        const card = `<div role="button" tabindex="0" class="bzC${on ? ' on' : ''}" data-bz="${m[0]}"><small>${esc(m[1])}${m[2] === '%' ? ' %' : ''}${s.last.s !== 'm' ? `<em>${SRC[s.last.s]}</em>` : ''}</small><b>${fmt(s.last.v, m[3])}</b><i>${m[2] && m[2] !== '%' ? esc(m[2]) : ''}</i><span class="bzR">${delta(s.dPrev, m, 'ultima')}${delta(s.d30, m, '30 gg')}${s.dAll != null && s.d30 == null ? delta(s.dAll, m, 'inizio') : ''}${s.last.day !== lastDay ? `<span class="bzD">al ${fmtD(s.last.day)}</span>` : ''}</span>${spark(pts)}</div>`;
+        const card = `<div role="button" tabindex="0" class="bzMc${on ? ' on' : ''}" data-bz="${m[0]}"><small>${esc(m[1])}${m[2] === '%' ? ' %' : ''}${s.last.s !== 'm' ? `<em>${SRC[s.last.s]}</em>` : ''}</small><b>${fmt(s.last.v, m[3])}</b><i>${m[2] && m[2] !== '%' ? esc(m[2]) : ''}</i><span class="bzR">${delta(s.dPrev, m, 'ultima')}${delta(s.d30, m, '30 gg')}${s.dAll != null && s.d30 == null ? delta(s.dAll, m, 'inizio') : ''}${s.last.day !== lastDay ? `<span class="bzD">al ${fmtD(s.last.day)}</span>` : ''}</span>${spark(pts)}</div>`;
         return card + (on ? detail(pts, m, st.win) : '');
       }).join('') + '</div>';
     });

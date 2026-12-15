@@ -54,10 +54,10 @@
 
   /* ---------- interfaccia: chip sotto il campo ---------- */
   const st = document.createElement('style');
-  st.textContent = `.mvB{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px;font-size:12px}
-.mvB>span{color:var(--mut,#5b6675);font-weight:600;margin-right:2px}
-.mvB button,.mvP button{border:1px solid color-mix(in srgb,var(--blu,#1572E8) 35%,var(--line,#cfd8e3));background:color-mix(in srgb,var(--blu,#1572E8) 7%,var(--bg,#fff));color:var(--ink,#0b0d12);border-radius:99px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;line-height:1.2}
-.mvB button:hover,.mvP button:hover{background:color-mix(in srgb,var(--blu,#1572E8) 16%,var(--bg,#fff))}
+  st.textContent = `.mvBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px;font-size:12px}
+.mvBar>span{color:var(--mut,#5b6675);font-weight:600;margin-right:2px}
+.mvBar button,.mvP button{border:1px solid color-mix(in srgb,var(--blu,#1572E8) 35%,var(--line,#cfd8e3));background:color-mix(in srgb,var(--blu,#1572E8) 7%,var(--bg,#fff));color:var(--ink,#0b0d12);border-radius:99px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;line-height:1.2}
+.mvBar button:hover,.mvP button:hover{background:color-mix(in srgb,var(--blu,#1572E8) 16%,var(--bg,#fff))}
 .mvT{flex:0 0 auto;align-self:flex-end;width:38px;height:38px;border-radius:50%;border:1.5px solid var(--line,#cfd8e3);background:var(--bg,#fff);color:var(--blu,#1572E8);font:700 13px/1 ui-monospace,monospace;cursor:pointer;padding:0}
 .mvP{position:fixed;z-index:90;background:var(--bg,#fff);color:var(--ink,#0b0d12);border:1px solid var(--line,#cfd8e3);border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.2);padding:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:min(360px,92vw)}
 .mvP>b{flex:1 1 100%;font-size:13px;margin-bottom:2px}`;
@@ -94,7 +94,7 @@
       el.parentNode.insertBefore(btn, el);
       return;
     }
-    const bar = document.createElement('div'); bar.className = 'mvB'; bar.dataset.mvBar = '1';
+    const bar = document.createElement('div'); bar.className = 'mvBar'; bar.dataset.mvBar = '1';
     bar.innerHTML = `<span>Inserisci:</span>${chips()}`;
     bar.addEventListener('mousedown', e => e.preventDefault());
     bar.onclick = e => { const b = e.target.closest('[data-mv]'); if (!b) return; e.preventDefault(); e.stopPropagation(); insert(el, b.dataset.mv); };

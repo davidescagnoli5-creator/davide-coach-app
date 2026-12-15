@@ -45,13 +45,23 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'profilo', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
+  const CLIENT = ['oggi', 'profilo', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'attivita', 'nutrizione', 'integrazione', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
   const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Genera piani con AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
   const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
   const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin'];
   const LAB_SHORT = { mappa: 'Mappa', idee: 'Idee', integrazione: 'Integr.', abbonamento: 'Abbonam.', collaboratori: 'Collabor.' }; /* AY r44: etichette corte solo per la barra in basso: «Mappa strategica» (16 caratteri) non entra nella casella da 64px */
+  /* r100: ogni etichetta della barra in basso dentro span.tabL, anche quelle aggiunte dai moduli (Archivio clienti, Vetrina, Agenda…):
+     senza lo span il testo centrato si tagliava da entrambi i lati («rchivio clien») */
+  function wrapTabLabels() {
+    const t = document.getElementById('tabs'); if (!t) return;
+    t.querySelectorAll('a').forEach(a => { if (a.querySelector('.tabL')) return;
+      const n = [...a.childNodes].find(x => x.nodeType === 3 && x.textContent.trim()); if (!n) return;
+      const sp = document.createElement('span'); sp.className = 'tabL'; sp.textContent = n.textContent.trim(); a.replaceChild(sp, n); if (!a.title) a.title = sp.textContent; });
+  }
+  (function watchTabs() { const t = document.getElementById('tabs'); if (!t) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchTabs); return; }
+    wrapTabLabels(); new MutationObserver(() => wrapTabLabels()).observe(t, { childList: true, subtree: true, characterData: false }); })();
   function setLabel(a, txt, short) {
     const sp = a.querySelector('.tabL'); /* AY r44: l'etichetta della barra in basso vive in span.tabL (ellipsis sulla sola fine) */
     const t = sp || [...a.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
@@ -388,7 +398,7 @@
     const b = $('caCB');
     if (cTab === 'sum') {
       b.innerHTML = `<div class="caG" data-lay="ccard" data-lay-l="Scheda cliente">
-        <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'} · ${esc(P.kcal)} kcal · P ${esc(P.p)} C ${esc(P.c)} G ${esc(P.f)}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : `<p class="note">${D.mealsOk ? 'Nessun piano.' : 'Carico il piano…'}</p>`}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
+        <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + esc(P.kcal) + ' kcal' : ''}${P.p != null ? ' · P ' + esc(P.p) + ' C ' + esc(P.c) + ' G ' + esc(P.f) : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : `<p class="note">${D.mealsOk ? 'Nessun piano.' : 'Carico il piano…'}</p>`}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
         <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
         <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
@@ -412,7 +422,7 @@
       <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="cb">🔗 Progressione integrata</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
       <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
       ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : window.PCAT ? pcatList(rows) : `<div class="caL">${rows.map(({ c, m, s }) => {
-        if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
+        if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + P.kcal + ' kcal' : ''}${P.p != null ? ' · P ' + P.p + ' C ' + P.c + ' G ' + P.f : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
         const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
     const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
@@ -440,7 +450,7 @@
     const R = rows.map(({ c, m, s }) => {
       const info = pcatInfo(kind, c.id), P = m && m.plan, I = s && s.plan;
       const sub = kind === 'meal'
-        ? (P ? `${P.name ? P.name + ' · ' : ''}${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'} · ${P.kcal} kcal · P ${P.p} C ${P.c} G ${P.f}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare')
+        ? (P ? `${P.name ? P.name + ' · ' : ''}${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + P.kcal + ' kcal' : ''}${P.p != null ? ' · P ' + P.p + ' C ' + P.c + ' G ' + P.f : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare')
         : (I ? `${I.name ? I.name + ' · ' : ''}${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione');
       const has = kind === 'meal' ? !!P : !!I;
       return { ref: 'c:' + c.id, info: has ? info || {} : null, date: has ? (kind === 'meal' ? m.updated_at : s.updated_at) : null, who: c.name || 'Senza nome',

@@ -183,7 +183,7 @@ body.ghOv .ghBar{display:none}body.ghOv .asI{visibility:hidden}
   addEventListener('resize', () => restoreBar());
   addEventListener('orientationchange', () => setTimeout(restoreBar, 250));
   /* AY r44: nascondi la toolbar quando un overlay/conferma è nel DOM (editor .plO, conferme, overlay allenamento): la conferma resta interamente visibile e cliccabile */
-  const OV_SEL = '.plO,.pl-ov,.tr-ov,.xo,.dyO,.accS,[data-bn-overlay]';
+  const OV_SEL = '.plO,.pl-ov,.tr-ov,.xo,.dyO,.accS,.pmC,[data-bn-overlay]';
   function syncOv() { if (document.body) document.body.classList.toggle('ghOv', !!document.querySelector(OV_SEL)); }
   if (typeof MutationObserver !== 'undefined') { let ovT = null; new MutationObserver(() => { clearTimeout(ovT); ovT = setTimeout(syncOv, 30); }).observe(document.documentElement, { childList: true, subtree: true }); }
   function paint() {

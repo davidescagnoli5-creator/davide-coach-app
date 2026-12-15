@@ -215,7 +215,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
     const show = !!(r && r.width && r.height) && !hid && !document.querySelector('.nvE');
     tog(btn, 'on', show); if (!show) return;
     const R = 15; let x, y;
-    if (r.width >= r.height) { x = r.left + 4; y = r.top - R; } // barra orizzontale: sopra il bordo, a sinistra
+    if (r.width >= r.height) { x = r.left + 4; y = r.top - 8; } // barra orizzontale: sul bordo, a sinistra (r100: sporge 8 px invece di 15, copre meno la pagina)
     else if (b.classList.contains('nv-r')) { x = r.left - R; y = r.top + 12; } // a destra: sul bordo sinistro, in cima
     else { x = r.right - R; y = r.top + 12; } // a sinistra: sul bordo destro, in cima
     const L = Math.round(x) + 'px', T = Math.round(y) + 'px'; if (btn.style.left !== L) btn.style.left = L; if (btn.style.top !== T) btn.style.top = T;

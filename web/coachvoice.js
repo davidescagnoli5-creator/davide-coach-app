@@ -11,7 +11,7 @@
 .cv-bar button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
 .cv-bar button.on{background:var(--ice);border-color:var(--blu);color:var(--ink)}
 .cv-st{font-size:14px;color:var(--mut);font-weight:600}.cv-st.err{color:var(--tx-err,#c62828)}
-.m.a .cv-say{display:inline-flex;align-items:center;gap:4px;margin-top:8px;border:1.5px solid var(--line);background:var(--bg);border-radius:999px;color:var(--blu);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:6px 12px;min-height:36px}
+.m.a .cv-say{display:flex;width:fit-content;align-items:center;gap:4px;margin-top:8px;border:1.5px solid var(--line);background:var(--bg);border-radius:999px;color:var(--blu);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:6px 12px;min-height:36px}
 .cv-say.on{background:#c0392b;color:#fff;border-color:#c0392b;font-weight:700}`;
   document.head.appendChild(st);
 
