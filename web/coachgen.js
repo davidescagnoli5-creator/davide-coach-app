@@ -154,6 +154,7 @@
       sb.from('health_days').select('day,data').eq('client_id', id).order('day', { ascending: false }).limit(14)
     ]);
     const fp = window.FOODPROF ? await FOODPROF.aiSummary(id).catch(() => null) : null;
+    const cs = window.CIRCSCR ? await CIRCSCR.aiSummary(id).catch(() => null) : null;
     return {
       nome: 'il cliente (nome non inviato)',
       dati_personali: (() => { const i = Object.assign({}, (pf && pf.data && pf.data.info) || {}); ['telefono', 'citta', 'email', 'nome', 'cognome', 'indirizzo', 'cp_id', 'codice_fiscale'].forEach(k => delete i[k]); /* GDPR: niente identificativi all'AI */ if (i.nascita) { i.eta = Math.floor((Date.now() - new Date(i.nascita)) / 31557600000); delete i.nascita; } return i; })(),
@@ -168,6 +169,7 @@
         return { titolo: f.title, data: f.done_at, risposte: (f.questions || []).filter(x => x.t !== 'info').map(x => { const v = (f.answers || {})[x.id];
           return { domanda: x.q, risposta: (ids ? ids.has(x.id) : act(x)) ? (x.t === 'sign' ? (v ? 'firmato' : null) : x.t === 'file' ? (v || []).map(y => y.name) : (v ?? null)) : 'non applicabile (domanda condizionale non attivata)' }; }) }; }),
       profilo_alimentare: fp, // screening del profilo alimentare: tipi, consistenze, motivazioni, strategie
+      screening_circadiano: cs, // cronotipo, orari di sonno e pasti, luce, caffeina, allenamento (solo risposte del cliente)
       piano_alimentare_attuale: mp.data ? mpSum(mp.data.plan) : null,
       schede_attuali: (wk.data || []).filter(w => !w.archived).map(w => ({ nome: w.name, nota: w.note, esercizi: (w.items || []).map(i => `${exName(i.ex) || 'esercizio ' + i.ex}: ${i.sets}x${i.reps}${i.load !== '' && i.load != null ? ' @' + i.load + 'kg' : ''}${i.rpe ? ' RPE ' + i.rpe : ''}`) })),
       allenamenti_completati: (lg.data || []).map(l => ({ scheda: l.name, data: String(l.done_at || '').slice(0, 10), sensazione_1_5: l.feeling, nota: l.note, esercizi: (l.data || []).map(x => `${x.name}${x.swapped ? ' (alternativa)' : ''}: ${(x.sets || []).filter(s => s.done).map(s => `${s.load || 0}x${s.reps || 0}`).join(', ')}${x.note ? ' · nota: ' + x.note : ''}`) })),

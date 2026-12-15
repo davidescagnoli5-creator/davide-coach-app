@@ -462,6 +462,7 @@
       const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
       const safe = f => { try { return Promise.resolve(f()).catch(() => null); } catch (e) { return Promise.resolve(null); } };
       const fpx = !pc.self && window.FOODPROF && FOODPROF.aiSummary ? safe(() => FOODPROF.aiSummary(pc.id)) : null; // profilo alimentare, in parallelo
+      const csx = !pc.self && window.CIRCSCR && CIRCSCR.aiSummary ? safe(() => CIRCSCR.aiSummary(pc.id)) : null; // screening circadiano (solo risposte, niente dati dei dispositivi)
       const ex = Promise.all([!pc.self && window.CIRC && CIRC.aiSummary ? safe(() => CIRC.aiSummary(pc.id)) : null, !pc.self && window.CALCLI && CALCLI.aiSummary ? safe(() => CALCLI.aiSummary(pc.id)) : null]);
       const [w, m, s] = await Promise.all([
         sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
@@ -478,6 +479,7 @@
       { const [cx, kx] = await ex; if (cx && fits(cx)) data.ritmo_circadiano = cx; if (kx && fits(kx)) data.calendario_cliente = kx; }
       // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie
       { const fx = await fpx; if (fx && fits(fx)) data.profilo_alimentare = fx; }
+      { const sx = await csx; if (sx && fits(sx)) data.screening_circadiano = sx; }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();

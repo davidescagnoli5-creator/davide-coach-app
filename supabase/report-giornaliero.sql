@@ -1,4 +1,4 @@
--- Step 54 (15/12): report quotidiano dell'AI per il coach, nella chat di Dave.
+-- Step 56 (15/12): report quotidiano dell'AI per il coach, nella chat di Dave.
 -- Ogni mattina (ora scelta, Roma) il server legge per ogni cliente wearable, allenamenti, check-in e calendario condiviso,
 -- prepara il report con considerazioni e indicazioni per oggi e lo mette nella chat dell'assistente del coach (assist_chats).
 -- Il coach risponde "sì" (o tocca "Applica") e le indicazioni arrivano ai clienti in Oggi con una notifica; oppure scrive cosa cambiare.
