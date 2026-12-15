@@ -26,6 +26,7 @@
 .fcD{text-align:center;font-size:11.5px;opacity:.6;margin:8px 0 4px}
 .fcB{max-width:85%;margin:3px 0;padding:7px 10px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word;line-height:1.35;background:var(--card,#fff);border:1px solid rgba(11,79,176,.1);width:fit-content}
 .fcB.out{margin-left:auto;background:var(--blu,#1572e8);color:#fff;border-color:transparent}
+.fcB.out .ch-tk{color:rgba(255,255,255,.72)}.fcB.out .ch-tk.r{color:#7df3ff;filter:drop-shadow(0 0 1px rgba(0,0,0,.35))}
 .fcB.ai{border-style:dashed}
 .fcB small{display:block;font-size:10.5px;opacity:.7;margin-top:3px;text-align:right}
 .fcB img{max-width:100%;border-radius:8px;display:block;cursor:pointer}
@@ -131,7 +132,7 @@
         if (win(m.client_id)) { paintMsgs(m.client_id); markRead(m.client_id); }
       }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `pro_id=eq.${me.id}` }, ({ new: m }) => {
         const box = M[m.client_id]; const x = box && box.list.find(y => y.id === m.id); if (!x) return;
-        const ch = x.read_at !== m.read_at || x.transcript !== m.transcript || x.body !== m.body; Object.assign(x, m); if (ch && win(m.client_id)) paintMsgs(m.client_id);
+        const ch = x.read_at !== m.read_at || x.delivered_at !== m.delivered_at || x.transcript !== m.transcript || x.body !== m.body; Object.assign(x, m); if (ch && win(m.client_id)) paintMsgs(m.client_id);
       }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old: o }) => {
         if (!o || !o.id) return; for (const cid in M) { const i = M[cid].list.findIndex(x => x.id === o.id); if (i >= 0) { M[cid].list.splice(i, 1); if (win(cid)) paintMsgs(cid); } }
       }).subscribe();
@@ -147,7 +148,7 @@
     if (m.kind === 'audio') inner = `<button type="button" class="fcPl" data-au="${esc(m.id)}">▶ Messaggio vocale${m.duration ? ' · ' + Math.floor(m.duration / 60) + ':' + String(Math.round(m.duration % 60)).padStart(2, '0') : ''}</button>${m.transcript ? `<div class="fcTr">${esc(m.transcript)}</div>` : ''}`;
     else if (m.kind === 'file' || m.file_path) { const img = /^image\//.test(m.file_type || ''); inner = (img ? `<img data-fp="${esc(m.file_path)}" alt="${esc(m.file_name || 'immagine')}">` : `<a data-fp="${esc(m.file_path)}" target="_blank" rel="noopener">📎 ${esc(m.file_name || 'Allegato')}</a>`) + (m.body ? `<div>${esc(m.body)}</div>` : ''); }
     else inner = esc(m.body || '');
-    return `<div class="fcB ${out ? 'out' : 'in'}${ai ? ' ai' : ''}">${inner}<small>${ai ? 'Coach AI · ' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}</small></div>`;
+    return `<div class="fcB ${out ? 'out' : 'in'}${ai ? ' ai' : ''}">${inner}<small>${ai ? 'Coach AI · ' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? (window.CHTICK ? window.CHTICK(m, true) : m.read_at ? ' · letto' : '') : ''}</small></div>`;
   }
   function paintMsgs(cid, toEnd) {
     const d = DOM[cid]; if (!d || !d.w) return; const box = M[cid]; const ms = d.w.querySelector('.fcM'); if (!ms) return;

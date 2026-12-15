@@ -810,7 +810,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <div class="cpBox"><h3>Nuovo obiettivo</h3><div class="cpF"><label class="w">Obiettivo<input data-f="gt" placeholder="es. Perdere 5 kg, 10 trazioni, 10.000 passi al giorno"></label><label>Valore di arrivo<input data-f="gv" placeholder="es. 72 kg"></label><label>Entro il<input type="date" data-f="gd"></label></div><button class="btn" data-a="goal-add:${cid}">Aggiungi</button></div>`;
     } else if (tab === 'foto') {
       const P = D.photos.filter(p => p.client_id === cid);
-      b.innerHTML = `<p class="note">Il cliente carica le foto dalla sezione Progressi (fronte, lato, retro). Le nuove compaiono anche in Dashboard. <a href="#foto" onclick="try{sessionStorage.setItem('fpC','${cid}')}catch(e){}">Apri in Foto progressi</a></p>${await photosHtml(P)}`;
+      b.innerHTML = `<p class="note">Il cliente carica le foto dalla sezione Progressi (fronte, lato, retro). Le nuove compaiono anche in Dashboard. <a href="#foto" onclick="try{sessionStorage.setItem('fpC','${cid}')}catch(e){}">Apri in Foto progressi</a></p><p><a class="btn" href="#foto" onclick="try{sessionStorage.setItem('fpC','${cid}');sessionStorage.setItem('fpSel','1')}catch(e){}">Confronta foto a scelta: slider o affiancate</a></p>${await photosHtml(P)}`;
       wireCompare(b, P);
       const nw = P.filter(p => !p.seen_at).map(p => p.id); if (nw.length) { await q(sb.from('progress_photos').update({ seen_at: new Date().toISOString() }).in('id', nw)); nw.forEach(id => { const p = D.photos.find(x => x.id === id); if (p) p.seen_at = new Date().toISOString(); }); }
     } else if (tab === 'pesi') {
@@ -841,7 +841,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const [G, P] = await Promise.all([q(sb.from('client_goals').select('*').eq('client_id', me.id).order('created_at')), q(sb.from('progress_photos').select('*').eq('client_id', me.id).order('taken_on', { ascending: false }))]);
     if (P === null) { el.innerHTML = ''; return; }
     el.innerHTML = `${(G || []).length ? `<h2 style="font-size:18px;margin-top:22px">I tuoi obiettivi</h2><div class="cpL">${G.map(g => `<div class="cpI"><span class="av" style="background:${g.done_at ? 'var(--ok)' : 'var(--blu)'}">${g.done_at ? '✓' : '◎'}</span><div class="g"><b>${esc(g.title)}</b><small>${g.target ? esc(g.target) + ' · ' : ''}${g.done_at ? 'raggiunto il ' + fmtD(g.done_at) : g.due ? 'entro il ' + fmtD(g.due) : ''}</small></div></div>`).join('')}</div>` : ''}
-      <h2 style="font-size:18px;margin-top:22px">Foto progressi</h2><p class="note">Stessa luce, stessa posizione, ogni 2-4 settimane. Le vede solo il tuo coach.</p>
+      <h2 style="font-size:18px;margin-top:22px">Foto progressi</h2><p class="note">Stessa luce, stessa posizione, ogni 2-4 settimane. Le vede solo il tuo coach. <a class="btn ghost" href="#foto" onclick="try{sessionStorage.setItem('fpSel','1')}catch(e){}" style="margin-left:6px">Confronta foto a scelta: slider o affiancate</a></p>
       <div class="cpF"><label>Vista<select id="cpPA"><option>fronte</option><option>lato</option><option>retro</option></select></label><label>Peso di oggi (facoltativo)<input id="cpPW" inputmode="decimal" placeholder="kg"></label><label>Foto<input type="file" id="cpPF" accept="image/*" multiple></label></div>
       <p class="note" id="cpPS"></p><div id="cpPL">${await photosHtml(P)}</div>`;
     wireCompare(el, P);

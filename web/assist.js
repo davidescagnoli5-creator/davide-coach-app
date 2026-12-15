@@ -110,7 +110,7 @@
   // Ogni chat può essere legata a un cliente (cid): nella scheda del cliente c'è il collegamento diretto alle sue chat.
   const cardTxt = m => (m.st === 'ok' ? 'Applicato: ' : m.st === 'no' ? 'Annullato: ' : 'Proposta non confermata: ') + (m.desc || []).map(h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).join('; ').slice(0, 400);
   const slim = t => ({ id: t.id, title: t.title, cid: t.cid || null, cname: t.cname || '', at: t.at || Date.now(), up: t.up || t.at || Date.now(),
-    msgs: t.msgs.slice(-150).map(m => m.card ? { r: 's', x: cardTxt(m) } : { r: m.r, x: m.x, ...(m.att ? { att: m.att.map(a => ({ k: a.k, th: String(a.th || '').length < 40000 ? a.th : '' })) } : {}), ...(m.vis ? { vis: m.vis } : {}) }) });
+    msgs: t.msgs.slice(-150).map(m => m.card ? { r: 's', x: cardTxt(m) } : { r: m.r, x: m.x, ...(m.rep ? { rep: m.rep } : {}), ...(m.att ? { att: m.att.map(a => ({ k: a.k, th: String(a.th || '').length < 40000 ? a.th : '' })) } : {}), ...(m.vis ? { vis: m.vis } : {}) }) });
   const save = () => { const all = T.slice().sort((a, b) => (a.up || a.at) - (b.up || b.at)).slice(-300); try { localStorage.setItem(KEY(), JSON.stringify(all.map(slim))); } catch (e) { try { localStorage.setItem(KEY(), JSON.stringify(all.slice(-80).map(slim))); } catch (x) {} } syncSoon(); };
   let DBX = null, syncT = 0; const synced = {};
   function syncSoon() { if (DBX === false) return; clearTimeout(syncT); syncT = setTimeout(syncUp, 1500); }
@@ -264,6 +264,7 @@
     if (m.card) return cardEl(t, m);
     const d = document.createElement('div'); d.className = 'asMs ' + (m.r === 'u' ? 'u' : m.r === 's' ? 's' : 'a'); d.textContent = m.x;
     if (m.att && m.att.length) { const g = document.createElement('div'); g.className = 'ath'; g.innerHTML = m.att.map(a => `<span><img src="${esc(a.th)}" alt="${a.k === 'video' ? 'Video allegato' : 'Foto allegata'}">${a.k === 'video' ? '<i>video</i>' : ''}</span>`).join(''); d.prepend(g); }
+    if (m.rep && window.DAYREP) try { DAYREP.decorate(d, m, t); } catch (e) {} // report del giorno: tasti Applica / Non mandare
     if (m.r === 'a') { const b = document.createElement('button'); b.type = 'button'; b.className = 'say'; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); /* AX r43: sempre presente (speak usa voce nativa o sintesi); secondo tocco ferma la lettura */ b.onclick = () => { if (b.dataset.on) { hush(); b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); return; } b.dataset.on = '1'; b.textContent = '⏹ Ferma la lettura'; b.setAttribute('aria-label', 'Ferma la lettura'); speak(m.x, () => { b.dataset.on = ''; b.textContent = '▶ Ascolta'; b.setAttribute('aria-label', 'Ascolta la risposta'); }); }; d.appendChild(b); }
     return d;
   }
@@ -461,6 +462,7 @@
       const sec = (document.querySelector('.view.on') || { id: '' }).id.slice(2);
       const safe = f => { try { return Promise.resolve(f()).catch(() => null); } catch (e) { return Promise.resolve(null); } };
       const fpx = !pc.self && window.FOODPROF && FOODPROF.aiSummary ? safe(() => FOODPROF.aiSummary(pc.id)) : null; // profilo alimentare, in parallelo
+      const csx = !pc.self && window.CIRCSCR && CIRCSCR.aiSummary ? safe(() => CIRCSCR.aiSummary(pc.id)) : null; // screening circadiano (solo risposte, niente dati dei dispositivi)
       const ex = Promise.all([!pc.self && window.CIRC && CIRC.aiSummary ? safe(() => CIRC.aiSummary(pc.id)) : null, !pc.self && window.CALCLI && CALCLI.aiSummary ? safe(() => CALCLI.aiSummary(pc.id)) : null]);
       const [w, m, s] = await Promise.all([
         sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
@@ -477,6 +479,7 @@
       { const [cx, kx] = await ex; if (cx && fits(cx)) data.ritmo_circadiano = cx; if (kx && fits(kx)) data.calendario_cliente = kx; }
       // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie
       { const fx = await fpx; if (fx && fits(fx)) data.profilo_alimentare = fx; }
+      { const sx = await csx; if (sx && fits(sx)) data.screening_circadiano = sx; }
       if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();
@@ -574,6 +577,8 @@
   async function ask(text, opts = {}) {
     if (!booted) boot();
     let t = task(); if (!t) t = newTask();
+    // report del giorno (report.js): "sì" lo applica, altro testo lo modifica; finito il report la chat torna a Dave
+    if (!t.busy && window.DAYREP && DAYREP.owns(t) && !(opts.attach || []).length) { try { if (await DAYREP.intercept(t, text)) return; } catch (e) {} }
     if (t.busy) { t = newTask(); toast('Il compito precedente è ancora in corso: apro un nuovo compito'); }
     if (t.title === 'Nuova chat' || t.title === 'Nuovo compito') t.title = text.replace(/\s+/g, ' ').slice(0, 34);
     const at = (opts.attach || []).filter(a => a && a.data);
@@ -1045,5 +1050,8 @@
   if (window.DC && isPro()) { boot(); spots(); }
   paintFab();
 
-  window.ASSIST = { open: openPanel, openClient, hist, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _tasks: () => T };
+  window.ASSIST = { open: openPanel, openClient, hist, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _tasks: () => T,
+    // per report.js (report del giorno nella chat): chat corrente, messaggi, selezione, rilettura dal database
+    _cur: () => cur, _push: (id, m) => { const t = task(id); if (t) push(t, m); }, _busy: (id, n, step) => { const t = task(id); if (t) setBusy(t, n, step); },
+    _select: id => { boot(); cur = id; if (open) paintAll(); }, _sync: () => { boot(); return syncDown(); }, _isOpen: () => open, _repaint: () => { if (open) paintAll(); } };
 })();

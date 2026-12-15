@@ -35,6 +35,28 @@ export async function foodprof(token, C, profile) {
   return { titolo: S(j.titolo, 120), testo: S(j.testo, 5000), aree, partenza: S(j.partenza, 3000), operativa: S(j.operativa, 4000), strategie: (Array.isArray(j.strategie) ? j.strategie : []).map(x => String(x).slice(0, 400)).slice(0, 10), nota_coach: S(j.nota_coach, 2000), model: r.model };
 }
 
+const CS_SAMPLE = { cronotipo: 'Tendente gufo', rmeq: '10/25', orari: { addormentamento_lavoro: '01:00', risveglio_lavoro: '06:30', addormentamento_liberi: '02:00', risveglio_liberi: '10:30', sonno_lavoro: '5 h 30', sonno_liberi: '8 h 30', jet_lag_sociale: '2 h 30', meta_sonno_liberi_corretta: '05:11' },
+  lavoro: 'Orari fissi di giorno', inizio_lavoro: '08:00', sveglia_nei_liberi: 'No', minuti_per_addormentarsi: 26, minuti_svegli_di_notte: 15, efficienza_stimata: '86%',
+  tipi: ['Tendente gufo', 'Jet lag sociale', 'Serate illuminate', 'Dormitore corto per necessità'], equilibrio_globale: '52%',
+  aree_equilibrio: { 'Allineamento dell\'orologio': '28% (critico: Jet lag sociale, Orologio contro orari)', 'Durata e qualità del sonno': '48% (critico: Sonno corto)', 'Energia di giorno': '58%', 'Luce e ambiente': '30% (critico: Poca luce naturale, Schermi e luce la sera)', 'Caffeina, alcol e serate': '72%', 'Orari dei pasti': '45% (critico: Ultimo pasto tardi)', 'Mente e stress': '55%' },
+  energia_nella_giornata: { 'Primo mattino (dal risveglio alle 9)': '4%', 'Metà mattina (9-12)': '9%', 'Dopo pranzo (12-15)': '9%', 'Pomeriggio (15-18)': '23%', 'Sera (18-21)': '28%', 'Tarda sera (dopo le 21)': '27%' }, momento_migliore: 'Sera (18-21)',
+  minuti_all_aperto: 15, caffe_al_giorno: 4, ultimo_caffe: '19:30', ultimo_pasto: '22:30', allenamento: { quando: 'Dopo le 19', quando_rende_meglio: 'Sera' },
+  segnali_da_valutare: [], indicazioni_calcolate: ['Luce naturale al mattino: entro un\'ora dal risveglio 20-30 minuti all\'aperto', 'Stessa sveglia anche nel weekend', 'Ultimo pasto entro le 22:00'] };
+
+// esito dello screening circadiano: JSON con titolo, testo per il cliente, commenti per area, strategie, nota per il coach.
+// Riceve solo le risposte dello screening, mai i valori dei dispositivi (termini Oura).
+export async function circscr(token, C, profile) {
+  const voice = (C && aiText(C.ai, C.name)) || VOICE;
+  const P = JSON.stringify(profile || {}).slice(0, 9000);
+  const system = `${voice}\nSei l'assistente del coach. Ricevi i risultati di uno screening circadiano compilato dal cliente: cronotipo (mattutino/serotino), orari di sonno nei giorni di lavoro e liberi (stile MCTQ), jet lag sociale, criticità 0-100, equilibrio percentuale per area (100 = nessuna criticità) con le voci critiche, distribuzione percentuale dell'energia nella giornata, abitudini (luce, schermi, caffeina, alcol, pasti, allenamento), segnali da valutare, indicazioni calcolate. Scrivi l'esito che il coach rivedrà e manderà al cliente. Questo è il punto di partenza: dopo, i dati di anello e orologio lo aggiorneranno giorno per giorno, puoi dirlo. Regole: dai del tu, italiano semplice e concreto, orari precisi (es. "luce entro le 7:30", "ultimo caffè entro le 15"), niente diagnosi né etichette patologiche, nessun giudizio. Puoi citare le percentuali di equilibrio e di energia, non i punteggi grezzi. Se ci sono segnali da valutare con il medico NON nominarli nei testi per il cliente: mettili solo nella nota per il coach. Rispondi SOLO con JSON valido: {"titolo": max 80 caratteri, "testo": 4-7 frasi per il cliente su come funziona il suo orologio e cosa cambiamo per primo, "aree": {"allineamento","sonno","energia","luce","abitudini","pasti","mente"} un commento di 1-2 frasi per area, "partenza": spiegazione tecnica della situazione di partenza (cronotipo, jet lag sociale, durata del sonno, aree più basse) in 4-6 frasi, "operativa": come imposteremo orari di sonno, luce, pasti, caffeina e allenamento, 5-8 frasi con orari, "strategie": 4-7 azioni concrete con orari, "nota_coach": cosa approfondire e i segnali da valutare}.`;
+  const msgs = [{ role: 'user', content: 'Risultati dello screening circadiano (cliente anonimo):\n' + P }];
+  const r = token ? await aiComplete(token, { json: true, maxTokens: 3000, system, messages: msgs }) : await appComplete({ json: true, maxTokens: 3000, system, messages: msgs });
+  let t = String(r.text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim(); const a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a >= 0) t = t.slice(a, z + 1);
+  const j = JSON.parse(t), S = (v, n) => String(v || '').slice(0, n);
+  const aree = {}; ['allineamento', 'sonno', 'energia', 'luce', 'abitudini', 'pasti', 'mente'].forEach(k => { if (j.aree && j.aree[k]) aree[k] = S(j.aree[k], 800); });
+  return { titolo: S(j.titolo, 120), testo: S(j.testo, 5000), aree, partenza: S(j.partenza, 3000), operativa: S(j.operativa, 4000), strategie: (Array.isArray(j.strategie) ? j.strategie : []).map(x => String(x).slice(0, 400)).slice(0, 10), nota_coach: S(j.nota_coach, 2000), model: r.model };
+}
+
 export default async function handler(req, res) {
   cors(req, res); // Quasar (altro dominio) chiama mode 'live'
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -63,6 +85,11 @@ export default async function handler(req, res) {
   if (req.method === 'GET' && /[?&]ping=foodprof/.test(req.url || '')) { // prova dell'esito dello screening alimentare su un profilo finto
     const t0 = Date.now();
     try { const r = await foodprof(null, null, FP_SAMPLE); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
+    catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
+  if (req.method === 'GET' && /[?&]ping=circscr/.test(req.url || '')) { // prova dell'esito dello screening circadiano su un profilo finto
+    const t0 = Date.now();
+    try { const r = await circscr(null, null, CS_SAMPLE); return res.json({ ok: true, ms: Date.now() - t0, ...r }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=vision/.test(req.url || '')) { // prova degli allegati dell'assistente: griglia di fotogrammi finta (omino che fa squat)
@@ -138,6 +165,13 @@ export default async function handler(req, res) {
     if (!user || !Cf || Cf.role !== 'pro') return res.status(403).json({ error: 'Funzione riservata al professionista' });
     if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI }); // il coach usa sempre l'AI sui suoi clienti (decisione 13/12)
     try { return res.json(await foodprof(tokenOf(req), Cf, b.profile)); }
+    catch (e) { if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message }); return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
+  }
+  if (b.mode === 'circscr') { // screening circadiano: esito per il cliente dalle risposte, che il coach rivede
+    const Cc = await coachAi(tokenOf(req), user);
+    if (!user || !Cc || Cc.role !== 'pro') return res.status(403).json({ error: 'Funzione riservata al professionista' });
+    if (!b.client_id || !(await coachAiOk(tokenOf(req), b.client_id))) return res.status(403).json({ error: NO_AI });
+    try { return res.json(await circscr(tokenOf(req), Cc, b.profile)); }
     catch (e) { if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message }); return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
   let system, messages;

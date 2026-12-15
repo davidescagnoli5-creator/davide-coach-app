@@ -33,6 +33,12 @@ type Msg = { to: string[]; cat: string; type: string; title: string; body: strin
 async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'messages') {
     const to = r.sender === r.client_id ? r.pro_id : r.client_id, s = await prof(r.sender);
+    const pk = /^plan\/(.+)$/.exec(String(r.file_type || '')); // messaggio di accompagnamento ai piani (web/planmsg.js): il cliente apre l'app e lo vede per primo
+    if (pk && r.sender === r.pro_id) {
+      const L = pk[1].split(',').filter(k => ['wk', 'meal', 'supp'].includes(k)), N: any = { wk: 'il programma di allenamento', meal: 'il piano alimentare', supp: 'il protocollo di integrazione' };
+      const w = L.length === 1 ? 'ti ha inviato ' + N[L[0]] : 'ti ha inviato i nuovi piani';
+      return { to: [to], cat: 'piani', type: 'plan_msg', title: first(s?.name) ? `${first(s.name)} ${w}` : 'Il coach ' + w, body: 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
+    }
     const body = r.kind === 'audio' ? 'Hai ricevuto un messaggio vocale.' : r.kind === 'file' ? 'Hai ricevuto un allegato.' : 'Hai ricevuto un nuovo messaggio.';
     return { to: [to], cat: 'messaggi', type: 'message', title: first(s?.name) ? `Messaggio da ${first(s.name)}` : 'Nuovo messaggio', body, url: '/#messaggi', tag: 'chat-' + r.sender, ref: 'msg:' + r.id };
   }
@@ -166,7 +172,7 @@ async function fcmToken(sa: any) {
 }
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
-const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
 const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
 async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };

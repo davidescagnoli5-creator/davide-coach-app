@@ -8,6 +8,14 @@
   const dc = () => window.DC || {};
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  // ricerca intelligente (search.js): parole in qualsiasi ordine, nome o cognome, accenti, singolare/plurale, piccoli errori
+  // ricerca intelligente: prima i riscontri esatti (parola intera, inizio o pezzo di parola, accenti e maiuscole ignorati, parole in qualsiasi ordine);
+  // solo se non c'è niente, quelli con piccoli errori di battitura (SMART), così «carlo» non tira dentro «carb» o «carla»
+  const qw = q => (window.SMART ? SMART.qWords(q) : norm(q).split(/\s+/).filter(Boolean).map(w => ({ w, s: w })));
+  const strictOk = (Q, text) => { const H = window.SMART ? SMART.prep(String(text || '')) : norm(text).split(/\s+/).map(w => ({ w, s: w })); return Q.every(x => H.some(h => h.w.startsWith(x.w) || h.s === x.s || (x.w.length >= 3 && h.w.includes(x.w)))); };
+  const smartOk = (q, text) => { if (!String(q || '').trim()) return true; if (window.SMART) return SMART.score(q, String(text || '')) > 0; return strictOk(qw(q), text); };
+  // filtra un elenco: riscontri esatti se ce ne sono, altrimenti tolleranti
+  const smartFind = (list, q, textOf) => { if (!String(q || '').trim()) return list; const Q = qw(q); if (!Q.length) return list; const T = list.map(textOf); const a = list.filter((x, i) => strictOk(Q, T[i])); return a.length || !window.SMART ? a : list.filter((x, i) => SMART.score(Q, T[i]) > 0); };
   const toast = m => (window.toast ? window.toast(m) : console.log(m));
   const COLORS = ['#1572E8', '#0E9F8E', '#D98A00', '#D64545', '#7A5AF8', '#2E9D4E', '#D6457A', '#5B6578', '#0891B2', '#E8590C'];
 
@@ -85,11 +93,25 @@
   }
   const cats = kind => st().cats[kind] || [];
   const catById = (kind, id) => cats(kind).find(c => c.id === id) || null;
+  // sottocategorie: c.p = id della categoria madre; il nome mostrato è il percorso «Madre › Figlia»
+  const cpath = (kind, c, d) => { if (!c) return ''; const p = c.p && (d || 0) < 6 ? catById(kind, c.p) : null; return p && p !== c ? cpath(kind, p, (d || 0) + 1) + ' › ' + c.name : c.name; };
+  const depth = (kind, c) => { let n = 0; for (let x = c; x && x.p && n < 6; x = catById(kind, x.p)) n++; return n; };
+  // il suggerimento automatico usa id fissi (reverse, acc…): vale anche per le categorie del coach che dichiarano def = quegli id (separati da virgola)
+  const catFor = (kind, id) => id ? (catById(kind, id) || cats(kind).find(c => c.def && String(c.def).split(',').includes(id)) || null) : null;
+  // parole chiave del coach (c.kw, separate da virgola): vince quella che compare per prima nel nome, a parità la più lunga
+  function kwGuess(kind, info) {
+    const n = norm((info || {}).name); if (!n) return null; let best = null, pos = 1e9, len = 0, word = '';
+    cats(kind).forEach(c => { if (!c.kw) return; String(c.kw).split(',').map(w => norm(w).trim()).filter(w => w.length > 1).forEach(w => { const i = n.indexOf(w); if (i >= 0 && (i < pos || (i === pos && w.length > len))) { pos = i; len = w.length; best = c; word = w; } }); });
+    return best ? { cat: best, why: 'parola chiave «' + word + '» nel nome' } : null;
+  }
+  function auto(kind, info) {
+    const k = kwGuess(kind, info); if (k) return { cat: k.cat, why: k.why };
+    const g = guess(kind, info); return { cat: g ? catFor(kind, g.id) : null, why: g && g.why, doubt: g && g.doubt };
+  }
   function of(kind, ref, info) {
     const o = st().of[kind] || {};
     if (ref in o) return { cat: o[ref] ? catById(kind, o[ref]) : null, auto: false };
-    const g = guess(kind, info); const c = g ? catById(kind, g.id) : null;
-    return { cat: c, auto: true, why: g && g.why, doubt: g && g.doubt };
+    const a = auto(kind, info); return { cat: a.cat, auto: true, why: a.why, doubt: a.cat ? a.doubt : '' };
   }
   function set(kind, ref, id) { const o = st().of[kind]; if (id === undefined) delete o[ref]; else o[ref] = id || ''; save(); }
 
@@ -102,10 +124,10 @@
     opts = opts || {}; const m = sortOf(key, opts.def), modes = opts.modes || ['new', 'old', 'who', 'cat'], L = Object.assign({}, MODES, opts.labels || {});
     return `<div class="pcBar"><label>Raggruppa per <select data-pcsort="${esc(key)}">${modes.map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${esc(L[k])}</option>`).join('')}</select></label>${opts.kind ? `<button type="button" class="chip" data-pcman="${opts.kind}">🏷️ Gestisci categorie</button>` : ''}${opts.extra || ''}</div>`;
   }
-  function chip(kind, ref, info) {
+  function chip(kind, ref, info, inl) {
     const r = of(kind, ref, info), c = r.cat;
     const tip = c ? (r.auto ? 'Categoria suggerita dal contenuto (' + (r.why || '') + (r.doubt ? '; da verificare: ' + r.doubt : '') + '). Tocca per cambiarla' : 'Categoria scelta da te. Tocca per cambiarla') : 'Tocca per scegliere una categoria';
-    return `<button type="button" class="pcChip${c ? '' : ' none'}${r.auto && c ? ' auto' : ''}${r.doubt ? ' dub' : ''}" data-pcset="${kind}|${esc(ref)}" title="${esc(tip)}" style="--pc:${c ? c.color : '#8a93a3'}"><i></i>${c ? esc(c.name) : 'Categoria'}${r.doubt ? ' ?' : ''}</button>`;
+    return `<button type="button" class="pcChip${inl ? ' inl' : ''}${c ? '' : ' none'}${r.auto && c ? ' auto' : ''}${r.doubt ? ' dub' : ''}" data-pcset="${kind}|${esc(ref)}" title="${esc(tip)}" style="--pc:${c ? c.color : '#8a93a3'}"><i></i>${c ? esc(cpath(kind, c)) : 'Categoria'}${r.doubt ? ' ?' : ''}</button>`;
   }
   /* rows: [{ ref, info, date, who, html }]; mode da bar(). Restituisce l'HTML con le intestazioni dei gruppi.
      opts.whoHead: intestazione per cliente in modalità who (liste con più piani per cliente). */
@@ -117,7 +139,7 @@
     if (mode === 'cat') {
       const C = cats(kind), map = new Map(C.map(c => [c.id, []])), none = [], nop = [];
       R.forEach(r => { if (r.info === null) return nop.push(r); const c = of(kind, r.ref, r.info).cat; (c && map.has(c.id) ? map.get(c.id) : none).push(r); });
-      groups = C.map(c => ({ h: c.name, color: c.color, rows: map.get(c.id).sort(byDate) })).filter(g => g.rows.length);
+      groups = C.map(c => ({ h: cpath(kind, c), color: c.color, rows: map.get(c.id).sort(byDate) })).filter(g => g.rows.length);
       if (none.length) groups.push({ h: 'Senza categoria', color: '#8a93a3', rows: none.sort(byDate) });
       if (nop.length) groups.push({ h: opts.noneLabel || 'Senza piano', rows: nop.sort((a, b) => coll.compare(a.who || '', b.who || '')) });
     } else if (mode === 'who') {
@@ -144,40 +166,40 @@
     const k = e => { if (e.key === 'Escape') { o.remove(); removeEventListener('keydown', k); } }; addEventListener('keydown', k); return o;
   }
   function pick(kind, ref, info, done) {
-    const r = of(kind, ref, info), g = guess(kind, info), gc = g ? catById(kind, g.id) : null, cur = r.auto ? '__auto' : (r.cat ? r.cat.id : '');
+    const r = of(kind, ref, info), g = auto(kind, info), gc = g.cat, cur = r.auto ? '__auto' : (r.cat ? r.cat.id : '');
     const o = pop(`<h2>Categoria</h2>${info && info.name ? `<p class="note" style="margin-top:0">${esc(info.name)}</p>` : ''}<div class="pcList">
-      <button type="button" data-pcv="__auto" class="${cur === '__auto' ? 'on' : ''}"><i style="background:${gc ? gc.color : '#8a93a3'}"></i><span>Automatica: <b>${gc ? esc(gc.name) : 'nessuna'}</b><small>${g ? 'dal ' + esc(g.why) + (g.doubt ? ' · da verificare: ' + esc(g.doubt) : '') : 'il contenuto non basta per sceglierla'}</small></span></button>
-      ${cats(kind).map(c => `<button type="button" data-pcv="${esc(c.id)}" class="${cur === c.id ? 'on' : ''}"><i style="background:${c.color}"></i><span>${esc(c.name)}</span></button>`).join('')}
+      <button type="button" data-pcv="__auto" class="${cur === '__auto' ? 'on' : ''}"><i style="background:${gc ? gc.color : '#8a93a3'}"></i><span>Automatica: <b>${gc ? esc(cpath(kind, gc)) : 'nessuna'}</b><small>${gc ? 'dal ' + esc(g.why) + (g.doubt ? ' · da verificare: ' + esc(g.doubt) : '') : 'il contenuto non basta per sceglierla'}</small></span></button>
+      ${cats(kind).map(c => `<button type="button" data-pcv="${esc(c.id)}" class="${cur === c.id ? 'on' : ''}" style="margin-left:${depth(kind, c) * 18}px"><i style="background:${c.color}"></i><span>${esc(c.name)}${c.p ? `<small>${esc(cpath(kind, catById(kind, c.p)))}</small>` : ''}</span></button>`).join('')}
       <button type="button" data-pcv="" class="${cur === '' ? 'on' : ''}"><i style="background:#c5ccd6"></i><span>Nessuna categoria</span></button></div>
       <div class="pcNew"><input id="pcNN" placeholder="Nuova categoria, es. Ciclizzazione dei carboidrati" maxlength="60"><button type="button" class="btn" id="pcNA">Aggiungi e scegli</button></div>
       <div class="pcFt"><button type="button" class="chip" data-pcman="${kind}">🏷️ Gestisci categorie</button><span style="flex:1"></span><button type="button" class="chip" data-pcx>Chiudi</button></div>`);
-    o.querySelector('.pcList').onclick = e => { const b = e.target.closest('[data-pcv]'); if (!b) return; const v = b.dataset.pcv; set(kind, ref, v === '__auto' ? undefined : v); o.remove(); toast(v === '__auto' ? 'Categoria automatica' : v ? 'Categoria: ' + catById(kind, v).name : 'Senza categoria'); done && done(); };
+    o.querySelector('.pcList').onclick = e => { const b = e.target.closest('[data-pcv]'); if (!b) return; const v = b.dataset.pcv; set(kind, ref, v === '__auto' ? undefined : v); o.remove(); toast(v === '__auto' ? 'Categoria automatica' : v ? 'Categoria: ' + cpath(kind, catById(kind, v)) : 'Senza categoria'); done && done(); };
     const add = () => { const nm = o.querySelector('#pcNN').value.trim(); if (!nm) return o.querySelector('#pcNN').focus(); const c = addCat(kind, nm); set(kind, ref, c.id); o.remove(); toast('Categoria creata: ' + nm); done && done(); };
     o.querySelector('#pcNA').onclick = add; o.querySelector('#pcNN').onkeydown = e => { if (e.key === 'Enter') add(); };
     o.querySelector('[data-pcman]').onclick = () => { o.remove(); manage(kind, done); };
   }
-  function addCat(kind, name) { const C = cats(kind), c = { id: 'c' + Date.now().toString(36), name, color: COLORS[C.length % COLORS.length] }; C.push(c); save(); return c; }
+  function addCat(kind, name, p) { const C = cats(kind), c = { id: 'c' + Date.now().toString(36), name, color: COLORS[C.length % COLORS.length] }; if (p) { c.p = p; const par = catById(kind, p); if (par) c.color = par.color; let i = C.indexOf(par); while (i + 1 < C.length && depth(kind, C[i + 1]) > depth(kind, par)) i++; C.splice(i + 1, 0, c); } else C.push(c); save(); return c; }
   function manage(kind, done) {
     let tab = kind;
     const o = pop('');
     const draw = () => {
       const C = cats(tab);
       o.querySelector('.pcB').innerHTML = `<h2>Categorie dei piani</h2><div class="caSeg pcSeg">${['meal', 'supp', 'wk'].map(k => `<button type="button" data-pck="${k}" class="${tab === k ? 'on' : ''}">${{ meal: 'Alimentazione', supp: 'Integrazione', wk: 'Allenamento' }[k]}</button>`).join('')}</div>
-        <p class="note">Rinomina, cambia colore, riordina o elimina. Eliminando una categoria i ${KIND_L[tab]} che la usavano tornano alla categoria automatica.</p>
-        <div class="pcMan">${C.map((c, i) => `<div class="pcMr" data-i="${i}"><button type="button" class="pcSw" data-pccol="${i}" style="background:${c.color}" title="Cambia colore" aria-label="Cambia colore"></button><input value="${esc(c.name)}" data-pcnm="${i}" maxlength="60" aria-label="Nome categoria"><button type="button" class="chip" data-pcup="${i}" ${i ? '' : 'disabled'} aria-label="Su">↑</button><button type="button" class="chip" data-pcdn="${i}" ${i < C.length - 1 ? '' : 'disabled'} aria-label="Giù">↓</button><button type="button" class="chip pcDel" data-pcdel="${i}" aria-label="Elimina">×</button></div>`).join('') || '<p class="note">Nessuna categoria.</p>'}</div>
-        <div class="pcNew"><input id="pcMN" placeholder="Nuova categoria" maxlength="60"><button type="button" class="btn" id="pcMA">Aggiungi</button></div>
+        <p class="note">Rinomina, cambia colore, riordina o elimina. Le parole chiave (separate da virgola) assegnano da sole la categoria ai ${KIND_L[tab]} che le hanno nel nome. Eliminando una categoria i ${KIND_L[tab]} che la usavano tornano alla categoria automatica.</p>
+        <div class="pcMan">${C.map((c, i) => `<div class="pcMw" style="margin-left:${depth(tab, c) * 18}px"><div class="pcMr" data-i="${i}"><button type="button" class="pcSw" data-pccol="${i}" style="background:${c.color}" title="Cambia colore" aria-label="Cambia colore"></button><input value="${esc(c.name)}" data-pcnm="${i}" maxlength="80" aria-label="Nome categoria"><button type="button" class="chip" data-pcup="${i}" ${i ? '' : 'disabled'} aria-label="Su">↑</button><button type="button" class="chip" data-pcdn="${i}" ${i < C.length - 1 ? '' : 'disabled'} aria-label="Giù">↓</button><button type="button" class="chip pcDel" data-pcdel="${i}" aria-label="Elimina">×</button></div><input class="pcKw" value="${esc(c.kw || '')}" data-pckw="${i}" placeholder="Parole chiave, es. accumulo, volume" aria-label="Parole chiave di ${esc(c.name)}"></div>`).join('') || '<p class="note">Nessuna categoria.</p>'}</div>
+        <div class="pcNew"><input id="pcMN" placeholder="Nuova categoria" maxlength="80"><select id="pcMP" aria-label="Dentro a"><option value="">Principale</option>${C.map(c => `<option value="${esc(c.id)}">Dentro a: ${esc(cpath(tab, c))}</option>`).join('')}</select><button type="button" class="btn" id="pcMA">Aggiungi</button></div>
         <div class="pcFt"><button type="button" class="chip" id="pcRs" title="Rimette le categorie iniziali di questo tipo">Ripristina iniziali</button><span style="flex:1"></span><button type="button" class="btn" data-pcx>Fatto</button></div>`;
     };
     draw();
-    o.addEventListener('change', e => { const x = e.target.closest('[data-pcnm]'); if (!x) return; const v = x.value.trim(); if (!v) return draw(); cats(tab)[+x.dataset.pcnm].name = v; save(); });
+    o.addEventListener('change', e => { const k = e.target.closest('[data-pckw]'); if (k) { const c = cats(tab)[+k.dataset.pckw], v = k.value.trim(); if (v) c.kw = v; else delete c.kw; return save(); } const x = e.target.closest('[data-pcnm]'); if (!x) return; const v = x.value.trim(); if (!v) return draw(); cats(tab)[+x.dataset.pcnm].name = v; save(); });
     o.addEventListener('click', async e => {
       const t = e.target.closest('[data-pck],[data-pccol],[data-pcup],[data-pcdn],[data-pcdel],#pcMA,#pcRs'); if (!t) return; const C = cats(tab);
       if (t.dataset.pck) { tab = t.dataset.pck; return draw(); }
       if (t.dataset.pccol) { const c = C[+t.dataset.pccol]; c.color = COLORS[(COLORS.indexOf(c.color) + 1) % COLORS.length]; save(); return draw(); }
       if (t.dataset.pcup) { const i = +t.dataset.pcup; [C[i - 1], C[i]] = [C[i], C[i - 1]]; save(); return draw(); }
       if (t.dataset.pcdn) { const i = +t.dataset.pcdn; [C[i + 1], C[i]] = [C[i], C[i + 1]]; save(); return draw(); }
-      if (t.dataset.pcdel) { const i = +t.dataset.pcdel, c = C[i]; const ok = window.chConfirm ? await window.chConfirm(`Eliminare la categoria «${c.name}»?`) : confirm(`Eliminare la categoria «${c.name}»?`); if (!ok) return; C.splice(i, 1); const of = st().of[tab]; Object.keys(of).forEach(r => { if (of[r] === c.id) delete of[r]; }); save(); return draw(); }
-      if (t.id === 'pcMA') { const v = o.querySelector('#pcMN').value.trim(); if (!v) return o.querySelector('#pcMN').focus(); addCat(tab, v); return draw(); }
+      if (t.dataset.pcdel) { const i = +t.dataset.pcdel, c = C[i]; const ok = window.chConfirm ? await window.chConfirm(`Eliminare la categoria «${c.name}»?`) : confirm(`Eliminare la categoria «${c.name}»?`); if (!ok) return; C.splice(i, 1); C.forEach(x => { if (x.p === c.id) { if (c.p) x.p = c.p; else delete x.p; } }); const of = st().of[tab]; Object.keys(of).forEach(r => { if (of[r] === c.id) delete of[r]; }); save(); return draw(); }
+      if (t.id === 'pcMA') { const v = o.querySelector('#pcMN').value.trim(); if (!v) return o.querySelector('#pcMN').focus(); addCat(tab, v, o.querySelector('#pcMP').value); return draw(); }
       if (t.id === 'pcRs') { const ids = new Set(C.map(c => c.id)); DEF[tab].forEach(([id, name], i) => { if (!ids.has(id)) C.push({ id, name, color: COLORS[i % COLORS.length] }); }); save(); return draw(); }
     });
     const mo = new MutationObserver(() => { if (!o.isConnected) { mo.disconnect(); done && done(); } }); mo.observe(document.body, { childList: true });
@@ -224,32 +246,34 @@
       const sess = ws.map(w => { const s = String(w.name || ''); const i = s.indexOf(' · '); return i > 0 ? s.slice(i + 3) : s; });
       const note = (ws.find(w => w.note) || {}).note || '';
       return { key, client_id: w0.client_id, who: nm(w0.client_id), name, start, end, weeks, n: ws.length, active, archived: ws.every(w => w.archived), sess,
-        date: start || w0.created_at, info: { name, note, text: sess.join(' · '), phase: meso && (meso.phase || meso.name) } };
+        date: ws.reduce((m, w) => (w.created_at && (!m || w.created_at < m) ? w.created_at : m), null) || start, info: { name, note, text: sess.join(' · '), phase: meso && (meso.phase || meso.name) } };
     });
   }
   const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   async function wkList(el, ctx) {
     ctx = ctx || {}; el.innerHTML = '<p class="note">Carico i programmi…</p>';
     let W; try { W = await loadWk(); } catch (e) { el.innerHTML = `<p class="note">Programmi non caricati: ${esc(e.message || e)}. <button type="button" class="chip" data-pcre="1">Riprova</button></p>`; el.querySelector('[data-pcre]').onclick = () => wkList(el, ctx); return; }
-    const P = programs(W, ctx.CL); let qy = '', stF = 'all'; el._pcLim = 80;
+    const P = programs(W, ctx.CL); let qy = ctx.q || '', stF = 'all', cF = ctx.client || ''; el._pcLim = 80;
+    const CLs = (ctx.CL || []).filter(c => P.some(p => p.client_id === c.id)).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
+    const catTxt = p => { const c = of('wk', p.key, p.info).cat; return c ? cpath('wk', c) : ''; };
     const byKey = new Map(P.map(p => [p.key, p]));
     const draw = () => {
       const mode = sortOf('wk', 'new'), qn = norm(qy);
-      const F = P.filter(p => (stF === 'all' || (stF === 'on' ? p.active : !p.active)) && (!qn || norm(p.name + ' ' + p.who + ' ' + p.sess.join(' ')).includes(qn)));
+      const F = smartFind(P.filter(p => (stF === 'all' || (stF === 'on' ? p.active : !p.active)) && (!cF || p.client_id === cF)), qn ? qy : '', p => [p.name, p.who, p.sess.join(' '), catTxt(p), p.info.note ? String(p.info.note).replace(/<[^>]+>/g, ' ').slice(0, 400) : ''].join(' '));
       const rows = F.map(p => ({ ref: p.key, info: p.info, date: p.date, who: p.who,
         html: `<button type="button" class="caI" data-pcopen="${esc(p.client_id)}"><span class="g"><b>${esc(p.name)}</b><small>${esc(p.who)} · ${p.start ? 'dal ' + fmtD(p.start) + (p.end ? ' al ' + fmtD(p.end) : '') : 'senza data'} · ${p.weeks} ${p.weeks === 1 ? 'settimana' : 'settimane'} · ${p.n} ${p.n === 1 ? 'scheda' : 'schede'}</small></span><span class="pcSt ${p.active ? 'on' : ''}">${p.active ? 'In corso' : 'Concluso'}</span></button>` }));
       const counts = { all: P.length, on: P.filter(p => p.active).length }; counts.off = counts.all - counts.on;
-      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `<label>Mostra <select data-pcst>${[['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi']].map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label><input data-pcq placeholder="Cerca programma, cliente o scheda" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
+      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${[['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi']].map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label> <input data-pcq type="search" class="pcQ" placeholder="Cerca programma, cliente o categoria" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
         <p class="note" style="margin:4px 0 8px">${F.length} ${F.length === 1 ? 'programma' : 'programmi'} di ${new Set(F.map(p => p.client_id)).size} clienti. Tocca un programma per aprire le schede del cliente.</p>
         ${F.length ? group('wk', rows, mode, { whoHead: true, limit: el._pcLim, noneLabel: 'Senza data' }) : '<p class="note">Nessun programma corrisponde.</p>'}`;
       const qi = el.querySelector('[data-pcq]'); if (qi && el._pcFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
     };
     bind(el, draw, (kind, ref) => (byKey.get(ref) || {}).info || {});
-    if (!el._pcW) {
-      el._pcW = 1;
-      el.addEventListener('input', e => { const x = e.target.closest('[data-pcq]'); if (!x) return; qy = x.value; el._pcLim = 80; el._pcFocus = 1; clearTimeout(el._pcT); el._pcT = setTimeout(() => { el._pcB.redraw(); }, 200); });
-      el.addEventListener('change', e => { const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); });
-      el.addEventListener('click', e => { const b = e.target.closest('[data-pcopen]'); if (b && ctx.open) ctx.open(b.dataset.pcopen); });
+    { // un solo gruppo di ascoltatori per contenitore, legato all'ultima chiamata (stato di ricerca e filtri di questa lista)
+      if (el._pcAC) el._pcAC.abort(); const ac = el._pcAC = new AbortController(), sig = { signal: ac.signal };
+      el.addEventListener('input', e => { const x = e.target.closest('[data-pcq]'); if (!x) return; qy = x.value; el._pcLim = 80; el._pcFocus = 1; clearTimeout(el._pcT); el._pcT = setTimeout(() => { el._pcB.redraw(); }, 200); }, sig);
+      el.addEventListener('change', e => { const c = e.target.closest('[data-pccl]'); if (c) { cF = c.value; el._pcLim = 80; el._pcFocus = 0; if (ctx.onClient) ctx.onClient(cF); return el._pcB.redraw(); } const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); }, sig);
+      el.addEventListener('click', e => { const b = e.target.closest('[data-pcopen]'); if (b && ctx.open) ctx.open(b.dataset.pcopen); }, sig);
     }
     draw();
   }
@@ -260,6 +284,7 @@
 .pcL{margin-top:4px}.pcR{position:relative}.pcR>.caI,.pcR>.plC{padding-bottom:30px}
 .pcChip{position:absolute;right:10px;bottom:6px;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 20px);border:1px solid color-mix(in srgb,var(--pc) 45%,transparent);background:color-mix(in srgb,var(--pc) 12%,var(--bg,#fff));color:var(--ink,inherit);border-radius:999px;padding:2px 10px;font:600 12px/1.6 inherit;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcChip i{width:8px;height:8px;border-radius:50%;background:var(--pc);flex:none}.pcChip.auto{border-style:dashed}.pcChip.none{color:var(--mut);background:transparent}.pcChip.dub{border-color:#D98A00}
+.pcBar input.pcQ{flex:1 1 100%;order:-1;min-height:44px;font-size:16px}.pcChip.inl{position:static;margin:4px 0 0;max-width:100%;width:max-content}.pcMw{display:grid;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}.pcKw{font-size:13px;min-height:32px}.pcNew select{width:auto;max-width:40%}.pcList small{display:block}
 .pcSt{font-size:12px;font-weight:700;color:var(--mut);white-space:nowrap}.pcSt.on{color:var(--ok,#2E9D4E)}.pcMore{margin:6px 0 16px}
 .pcO{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}.pcB{background:var(--bg,#fff);color:var(--ink,inherit);border-radius:16px;padding:18px;width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.25)}.pcB h2{margin:0 0 8px;font-size:18px}
 .pcList{display:grid;gap:6px}.pcList button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}.pcList button.on{border-color:var(--blu,#1572E8);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu,#1572E8) 25%,transparent)}.pcList i{width:12px;height:12px;border-radius:50%;flex:none}.pcList span{display:grid}.pcList small{color:var(--mut);font-size:12px}
@@ -267,5 +292,5 @@
 .pcMan{display:grid;gap:6px}.pcMr{display:flex;gap:6px;align-items:center}.pcMr input{flex:1;min-width:0}.pcSw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);flex:none;cursor:pointer}.pcDel{color:#c62828}.pcSeg{margin-bottom:6px}`;
   document.head.appendChild(css);
 
-  window.PCAT = { DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, _reset: () => { S = null; } };
+  window.PCAT = { smartOk, smartFind, DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, _reset: () => { S = null; } };
 })();

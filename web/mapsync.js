@@ -215,7 +215,7 @@
     return r.error ? null : (r.data || []);
   }
   function stats(P) {
-    const c = { total: 0 }; P.forEach(p => { c.total += p.pts; c[p.kind] = (c[p.kind] || 0) + 1; });
+    const c = { total: 0 }; P.forEach(p => { c.total += p.pts; c[p.kind] = (c[p.kind] || 0) + 1; if (p.kind === 'community' && /^gc/.test(p.ref)) { c.community--; c.cheer = (c.cheer || 0) + 1; } });
     const M = API().get(); const weeks = new Set(P.filter(p => p.kind === 'map_week').map(p => +String(p.ref).replace(/\D/g, '')));
     if (M && M.phases) { c.phase1 = M.phases[0] && [...Array(M.phases[0].w1).keys()].every(w => weeks.has(w)); c.half = weeks.size >= Math.ceil(M.weeks / 2); }
     return c;
@@ -224,7 +224,7 @@
     if (!me || isPro() || !list.length) return;
     const rows = list.map(x => Object.assign({ user_id: me.id, pro_id: prof.pro_id || null }, x));
     const r = await dc().sb.from('points').upsert(rows, { onConflict: 'user_id,kind,ref', ignoreDuplicates: true });
-    if (!r.error) { const P = await loadPts(me.id); if (P) { const before = lvOf(stats(pts).total).l; pts = P; const after = lvOf(stats(pts).total).l; if (after > before) notify('Livello ' + after + ' raggiunto', LVN[after - 1]); paintBar(); } }
+    if (!r.error) { const P = await loadPts(me.id); if (P) { const before = lvOf(stats(pts).total).l; pts = P; const after = lvOf(stats(pts).total).l; if (after > before && !window.GAMI) notify('Livello ' + after + ' raggiunto', LVN[after - 1]); paintBar(); } } // con gami.js i livelli (1-50) li annuncia il server
   }
   async function autoAward() {
     if (!me || isPro() || !prof.pro_id) return;
@@ -236,6 +236,8 @@
     (fa.data || []).forEach(a => L.push({ kind: 'checkin', ref: String(a.id), pts: 15 }));
     const wkOf = d => Math.floor((new Date(d) - new Date('2024-01-01')) / (7 * 864e5)); const S = new Set(logs.map(l => wkOf(l.created_at)));
     [...S].forEach(w => { if ([1, 2, 3].every(k => S.has(w - k)) && (w % 4 === 0 || !S.has(w + 1))) L.push({ kind: 'streak', ref: 'k' + w, pts: 30 }); });
+    // traguardi della mappa per la gamification (step 55): fase completata e metà percorso
+    const c0 = stats(pts); if (c0.phase1) L.push({ kind: 'badge', ref: 'phase1', pts: 0 }); if (c0.half) L.push({ kind: 'badge', ref: 'half', pts: 0 });
     if (L.length) await award(L);
   }
   window.DCPOINTS = { award: (kind, ref, p) => award([{ kind, ref: String(ref), pts: p }]) };
@@ -244,8 +246,8 @@
   async function loadBlock() {
     if (!me || isPro()) { window.MAPBLOCK = {}; return; }
     try {
-      const r = await dc().sb.from('form_assign').select('kind,status').eq('client_id', me.id).neq('status', 'done').limit(20);
-      const pend = (r.data || []).filter(a => a.status !== 'done');
+      const r = await dc().sb.from('form_assign').select('kind,status,period_key,cadence').eq('client_id', me.id).neq('status', 'done').limit(20);
+      const pend = (r.data || []).filter(a => a.status !== 'done' && (!window.COMPITI || window.COMPITI.isPending(a)));
       const kinds = [...new Set(pend.map(a => a.kind === 'check' ? 'il check-in' : 'il questionario'))];
       window.MAPBLOCK = { pending: pend.length, pendingTxt: kinds.join(' e ') };
     } catch (e) { window.MAPBLOCK = {}; }
@@ -297,7 +299,8 @@
       ${err ? `<span class="note" style="color:var(--tx-err,#c62828)">${/does not exist|schema cache|could not find the (table|function)|42p01|pgrst205|relation .* does not exist/i.test(err) ? 'Mappa condivisa non attiva: manca l\'aggiornamento del database (supabase/step8-mappa-condivisa.sql). La mappa resta visibile in locale; commenti e sincronizzazione si attivano dopo l\'aggiornamento.' : 'Sincronizzazione mappa momentaneamente non riuscita (rete o sessione): la mappa resta visibile, riprova tra poco.'}</span>` : ''}`;
     const s = $('msWho'); if (s) s.onchange = () => pick(s.value);
     const n = $('msNotes'); if (n) n.onclick = panel;
-    const l = $('msLv'); if (l) l.onclick = levelPanel;
+    const l = $('msLv'); if (l) l.onclick = () => (!isPro() && window.GAMI && window.GAMI.me()) ? window.GAMI.open('me') : levelPanel();
+    if (l && !isPro() && window.GAMI && window.GAMI.me()) { const g = window.GAMI.me(); l.textContent = `⭐ Liv. ${g.lvl} · ${window.GAMI.tierOf(g.lvl)[0]} · ▲ +${Math.max(0, g.lvl - g.start_lvl)}`; }
     const ed = $('mEdit'); if (ed) { ed.hidden = !isPro() && !!me; if (ed.nextElementSibling) ed.nextElementSibling.hidden = ed.hidden; }
   }
 

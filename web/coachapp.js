@@ -312,9 +312,11 @@
       <div data-sec="foto" data-sec-l="Foto progressi" id="caFoto"></div>
       <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px">Da fare</h2>
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
+      <div data-sec="compiti" data-sec-l="Compiti dei clienti" id="caCmpAll"></div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
       ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
     if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
+    if (window.COMPITI) window.COMPITI.mountAll($('caCmpAll'), D.cl); // da fare / completati di tutti i clienti
     if (window.FOTOPROG) window.FOTOPROG.dash($('caFoto')); // foto progressi dei clienti: con Personalizza o «Metti come prima cosa» va in cima
   }
   // le notifiche push funzionano con Web Push standard su telefono, tablet e desktop: nessun servizio esterno da collegare
@@ -391,7 +393,9 @@
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
         <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
         <div class="c" data-sec="dm" data-sec-l="Diario e mappa"><h3>Diario e mappa</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.notes.length ? i.notes.length + ' commenti o proposte aperti sulla mappa.' : 'Nessuna proposta aperta sulla mappa.'}</p><button class="btn ghost" data-a="map:${c.id}">Apri mappa</button></div>
+        <div class="c" id="caCmp" data-sec="cmp" data-sec-l="Da fare e completati" style="grid-column:1/-1"></div>
       </div>`;
+      if (window.COMPITI) window.COMPITI.mountClient($('caCmp'), c.id); // compiti assegnati: da fare / completati con date (web/compiti.js)
     } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); }
     else if (cTab === 'st') { borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
     else if (window.COACHPRO) { b.innerHTML = '<p class="note">Carico…</p>'; window.COACHPRO.clientTab(cTab, c.id, b); }
@@ -399,7 +403,7 @@
 
   const wk1Txt = P => { const W = P && P.weeks0; return W && (+W.kcal !== +P.kcal || +W.p !== +P.p || +W.c !== +P.c || +W.f !== +P.f) ? ` · settimana 1 (vista cliente): ${esc(W.kcal)} kcal · P ${esc(W.p)} C ${esc(W.c)} G ${esc(W.f)}` : ''; };
   /* ---------------- Piani ---------------- */
-  let pTab = 'meal', pView = 'cli';
+  let pTab = 'meal', pView = 'cli', pCli = '', pQ = '', pRows = [];
   async function drawPiani() {
     const box = $('caPiani'); await prime(box, drawPiani);
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
@@ -419,8 +423,20 @@
     if (kind === 'meal') { const m = D.meals.find(x => x.client_id === cid), P = m && m.plan; return P ? { name: P.name || '', wks: P.wks || null } : null; }
     const s = D.supps.find(x => x.client_id === cid), I = s && s.plan; return I ? { name: I.name || '', items: (I.items || []).map(x => x && (x.name || x.n)).filter(Boolean) } : null;
   }
+  // filtro cliente (Tutti i clienti o uno) e ricerca per nome del piano, cliente o categoria: ridisegna solo l'elenco, il campo resta attivo
   function pcatList(rows) {
-    const kind = pTab === 'meal' ? 'meal' : 'supp';
+    const kind = pTab === 'meal' ? 'meal' : 'supp'; pRows = rows;
+    const CLs = rows.map(r => r.c).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
+    const ctl = `<label>Cliente <select data-pcli><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${pCli === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><input data-pq type="search" class="pcQ" value="${esc(pQ)}" placeholder="Cerca piano, cliente o categoria" autocomplete="off" aria-label="Cerca un piano">`;
+    return window.PCAT.bar(kind, { kind, def: 'new', extra: ctl }) + `<div id="caPLb">${pcatBody(rows)}</div>`;
+  }
+  function pcatBody(rows) {
+    const kind = pTab === 'meal' ? 'meal' : 'supp', PC = window.PCAT, hasQ = !!pQ.trim();
+    rows = rows.filter(({ c }) => !pCli || c.id === pCli);
+    if (hasQ) rows = (PC.smartFind || ((l, q, t) => l.filter(x => PC.smartOk(q, t(x)))))(rows, pQ, ({ c, m, s }) => {
+      const P = kind === 'meal' ? m && m.plan : s && s.plan, info = pcatInfo(kind, c.id), cat = P ? PC.of(kind, 'c:' + c.id, info || {}).cat : null;
+      return [c.name, P && P.name, cat && PC.cpath(kind, cat), kind === 'supp' && P ? (P.items || []).map(x => x && (x.name || x.n)).join(' ') : ''].filter(Boolean).join(' '); });
+    if (!rows.length) return `<p class="note">Nessun piano trovato${pQ ? ' per «' + esc(pQ) + '»' : ''}.</p>`;
     const R = rows.map(({ c, m, s }) => {
       const info = pcatInfo(kind, c.id), P = m && m.plan, I = s && s.plan;
       const sub = kind === 'meal'
@@ -430,8 +446,8 @@
       return { ref: 'c:' + c.id, info: has ? info || {} : null, date: has ? (kind === 'meal' ? m.updated_at : s.updated_at) : null, who: c.name || 'Senza nome',
         html: item(c.name, c.name || 'Senza nome', sub, (kind === 'meal' ? 'meal:' : 'supp:') + c.id, has ? 'Modifica' : 'Crea') };
     });
-    const mode = window.PCAT.sortOf(kind, 'who');
-    return window.PCAT.bar(kind, { kind, def: 'who' }) + window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
+    const mode = window.PCAT.sortOf(kind, 'new');
+    return window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
   }
 
   /* ---------------- Abbonamento ---------------- */
@@ -505,6 +521,8 @@
   }
 
   /* ---------------- azioni ---------------- */
+  document.addEventListener('input', e => { const q = e.target.closest('#caPiani [data-pq]'); if (!q) return; pQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); }, 150); });
+  document.addEventListener('change', e => { const c = e.target.closest('#caPiani [data-pcli]'); if (!c) return; pCli = c.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
   document.addEventListener('click', async e => {
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
     const seg = e.target.closest('.caSeg [data-t]');

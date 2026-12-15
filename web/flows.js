@@ -258,7 +258,7 @@
   function fit() { const cv = ed.el.querySelector('.flCv'), i = ed.el.querySelector('.flIn'); const W = cv.clientWidth, w0 = i.scrollWidth, h0 = i.scrollHeight; ed.z = Math.min(1, Math.max(0.45, (W - 16) / w0)); ed.x = (W - w0 * ed.z) / 2; ed.y = 0; applyZ(); }
 
   function openEditor(f) {
-    const o = document.createElement('div'); o.className = 'flEd'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Editor del flusso');
+    const o = document.createElement('div'); o.className = 'flEd'; o.__ocGuard = () => !!(ed && ed.dirty); o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Editor del flusso');
     ed = { f: clone(f), sel: null, add: null, z: 1, x: 0, y: 0, el: o, dirty: !f.id };
     ed.f.trigger = ed.f.trigger || { type: 'manual' }; ed.f.steps = ed.f.steps || [];
     o.innerHTML = `<div class="flTop"><button class="chip" data-x="back" aria-label="Chiudi l'editor">‹ Flussi</button><input data-f="name" value="${esc(ed.f.name)}" maxlength="120" aria-label="Nome del flusso"><span class="note flDirty"></span><button class="btn ghost" data-x="act"></button><button class="btn" data-x="save">Salva</button></div>

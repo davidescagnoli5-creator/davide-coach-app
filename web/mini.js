@@ -138,7 +138,7 @@
     if (loading) return loading;
     const { sb } = dc();
     loading = sb.from('mini_events').select('id,user_id,kind,at,meta').gte('at', new Date(Date.now() - 30 * 864e5).toISOString()).order('at', { ascending: false }).limit(2000)
-      .then(({ data, error }) => { loading = null; if (error) { EV.err = error.message; return EV; } EV = data || []; loadedAt = Date.now(); return EV; });
+      .then(({ data, error }) => { loading = null; if (error) { if (!EV.length) EV.err = error.message; return EV; } EV = data || []; loadedAt = Date.now(); if (window.SWR && coachUid) window.SWR.set('mini:' + coachUid, EV); return EV; }, () => { loading = null; return EV; });
     return loading;
   }
   const all = () => EV.concat(readEvents(), devEvents()).sort((a, b) => new Date(b.at) - new Date(a.at));
@@ -152,6 +152,8 @@
   function startCoach() {
     const d = dc(); if (!d.me || !isPro() || coachUid === d.me.id) return;
     coachUid = d.me.id; EV = []; loadedAt = 0;
+    // ultime mini notifiche viste: subito dal telefono/PC (IndexedDB), le nuove arrivano in sottofondo
+    if (window.SWR) { const u = coachUid; window.SWR.get('mini:' + u).then(c => { if (c && c.length && coachUid === u && !loadedAt && !EV.length) { EV = c; poke(); redrawIfOpen(); } }).catch(() => {}); }
     if (window.NB) NB.extra = () => count();
     load(true).then(poke);
     if (!rt) rt = d.sb.channel('mini-' + d.me.id)
@@ -220,7 +222,7 @@
   let host = null, seenT = null;
   async function draw(box, head) {
     host = box; box._mnHead = head;
-    if (!loadedAt) box.innerHTML = head + '<p class="note">Carico le mini notifiche…</p>';
+    if (!loadedAt && EV.length) paint(box); else if (!loadedAt) box.innerHTML = head + '<p class="note">Carico le mini notifiche…</p>';
     await load();
     if (host !== box || !box.isConnected) return;
     paint(box);

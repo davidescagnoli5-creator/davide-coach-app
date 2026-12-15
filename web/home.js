@@ -28,21 +28,26 @@ async function draw() {
   if (!sb || !me || !prof || prof.role === 'pro' || !prof.pro_id) { if (h1 && /Marco/.test(h1.textContent)) h1.textContent = saluto(); box.hidden = true; return; }
   /* saluto subito dal profilo caricato, prima delle query: mai un nome di esempio o di un altro utente */
   if (h1) { const nm0 = String(prof.name || '').trim().split(/\s+/)[0] || ''; const t0 = saluto() + (nm0 ? ' ' + nm0 : ''); if (!h1.textContent.startsWith(t0)) h1.textContent = t0; }
+  /* apertura istantanea: l'ultima Home vista (IndexedDB) compare subito, quella aggiornata arriva in sottofondo */
+  const ck = 'home:' + me.id;
+  if (window.SWR && (box.hidden || !box.innerHTML)) { try { const c = await window.SWR.get(ck); if (c && c.html && box.hidden && dc().me && dc().me.id === me.id) { box.innerHTML = c.html; box.hidden = false; head(prof, c.wn ? [{ name: c.wn }] : [], null, c.kcal ? { kcal: c.kcal } : null); } } catch (e) {} }
   if (busy) return; busy = true;
   try {
-    const safe = p => p.then(r => r, () => ({ data: null }));
+    const safe = p => p.then(r => r, e => ({ data: null, error: e || 'rete' }));
     const [msg, wk, lg, mp, sp, fa, po] = await Promise.all([
       safe(sb.from('messages').select('id,read_at,sender').eq('client_id', me.id).neq('sender', me.id).is('read_at', null).limit(99)),
       safe(sb.from('workouts').select('id,name,items').eq('client_id', me.id).eq('archived', false).order('pos')),
       safe(sb.from('workout_logs').select('name,done_at').eq('client_id', me.id).order('done_at', { ascending: false }).limit(1)),
       safe(sb.from('meal_plans').select('plan').eq('client_id', me.id).maybeSingle()),
       safe(sb.from('supp_plans').select('plan').eq('client_id', me.id).maybeSingle()),
-      safe(sb.from('form_assign').select('id,title,status').eq('client_id', me.id).neq('status', 'done')),
+      safe(sb.from('form_assign').select('id,title,status,period_key,cadence').eq('client_id', me.id).neq('status', 'done')),
       safe(sb.from('posts').select('id,title,created_at').eq('pro_id', prof.pro_id).order('created_at', { ascending: false }).limit(20))
     ]);
+    // server lento o non raggiungibile: resta l'ultima Home vista invece di «Nessuna scheda» / «Piano non assegnato» falsi
+    if ([wk, mp, sp, fa].some(r => r && r.error) && !box.hidden && box.innerHTML) return;
     const seen = localStorage.getItem('boardSeen:' + me.id) || '';
     const newPosts = n0(po).filter(p => p.created_at > seen);
-    const W = n0(wk), last = n0(lg)[0], P = mp.data && mp.data.plan, S = sp.data && sp.data.plan, F = n0(fa), M = n0(msg);
+    const W = n0(wk), last = n0(lg)[0], P = mp.data && mp.data.plan, S = sp.data && sp.data.plan, F = n0(fa).filter(a => a.status !== 'done' && !a.period_key), CK = n0(fa).filter(a => a.status !== 'done' && a.period_key && (!window.COMPITI || window.COMPITI.isPending(a))), M = n0(msg);
     const draft = W.find(w => Object.keys(localStorage).some(k => k.startsWith('trDraft:' + me.id + ':' + w.id)));
     const T = [];
     T.push({ k: 'allenamento', i: '🏋️', t: 'Allenamento', s: draft ? `In corso: ${draft.name}` : W.length ? `${W.length} ${W.length === 1 ? 'scheda' : 'schede'}${last ? ' · ultimo ' + fmt(last.done_at) : ''}` : 'Nessuna scheda ancora', hot: !!draft });
@@ -51,12 +56,14 @@ async function draw() {
     T.push({ k: 'messaggi', i: '💬', t: 'Messaggi', s: M.length ? `${M.length} da leggere` : 'Tutto letto', n: M.length, hot: M.length > 0 });
     T.push({ k: 'bacheca', i: '📣', t: 'Bacheca', s: newPosts.length ? newPosts[0].title : n0(po)[0] ? 'Ultimo: ' + n0(po)[0].title : 'Nessun aggiornamento', n: newPosts.length, hot: newPosts.length > 0 });
     T.push({ k: 'anamnesi', i: '📝', t: 'Questionari', s: F.length ? F.map(x => x.title).slice(0, 2).join(', ') : 'Niente da compilare', n: F.length, hot: F.length > 0 });
+    if (CK.length) T.push({ k: 'checkin', i: '✅', t: 'Check-in', s: 'Da compilare per questo periodo', n: CK.length, hot: true });
     T.push({ k: 'progressi', i: '📈', t: 'Progressi', s: 'Peso, sonno, allenamento e diario' });
     T.push({ k: 'mappa', i: '🗺️', t: 'Mappa', s: 'Il tuo percorso e la fase attuale' });
     box.innerHTML = `${newPosts.length ? `<a class="hm-new" href="#bacheca"><span class="i">📣</span><span><b>Novità dal tuo coach: ${esc(newPosts[0].title)}</b><small>${newPosts.length > 1 ? newPosts.length + ' aggiornamenti nuovi in bacheca' : 'Tocca per leggerlo in bacheca'}</small></span></a>` : ''}
       <h2>La tua situazione</h2><div class="hm-g">${T.map(x => `<a class="hm-t ${x.hot ? 'hot' : ''}" href="#${x.k}"><span class="i">${x.i}</span><b>${x.t}</b><small>${esc(x.s)}</small>${x.n ? `<span class="n">${x.n}</span>` : ''}</a>`).join('')}</div>`;
     box.hidden = false;
     head(prof, W, last, P);
+    if (window.SWR) window.SWR.set(ck, { html: box.innerHTML, wn: W[0] ? W[0].name : '', kcal: P && P.kcal ? P.kcal : 0 });
   } finally { busy = false; }
 }
 /* intestazione vera (nome e data di oggi) e immagine del cliente in alto, prima del riepilogo */

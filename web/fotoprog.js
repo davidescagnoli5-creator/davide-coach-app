@@ -35,13 +35,39 @@
 .fpCmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;max-width:560px}.fpCmp figure{margin:0}.fpCmp .fpI{width:100%}
 .fpCmp figcaption{font-size:13px;color:var(--mut);margin-top:4px}
 .fpDay{margin:16px 0 4px;font-size:16px}.fpGrid{display:flex;flex-wrap:wrap;gap:8px}
-.fpZ{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}
+.fpZ{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}
 .fpZ img{max-width:100%;max-height:calc(100% - 70px);border-radius:10px;object-fit:contain}
 .fpZ p{color:#fff;margin:8px 0 0;font-size:15px;text-align:center}
 .fpZ button{position:absolute;border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:999px;width:46px;height:46px;font-size:22px;cursor:pointer}
 .fpZ .x{top:14px;right:14px}.fpZ .pv{left:10px;top:50%}.fpZ .nx{right:10px;top:50%}
 .fpW .fpStrip{padding-top:6px}.fpW .fpI{width:78px}
 .fpW .fpWa{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.fpI.sel{outline:3px solid var(--blu);outline-offset:2px}.fpI .ck{position:absolute;top:4px;right:4px;width:26px;height:26px;box-shadow:0 1px 4px rgba(0,0,0,.35);border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--blu);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--blu)}
+.fpI.sel .ck{background:var(--blu);color:#fff}
+body.fpSelOn #fpBox .fpI{cursor:pointer}
+.fpSB{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab,0px));z-index:70;width:max-content;background:var(--blk,#0b0d12);color:#fff;border-radius:16px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 24px)}
+.fpSB span{font-weight:700;margin-right:4px}.fpSB button{border:0;border-radius:999px;padding:9px 14px;font-weight:700;cursor:pointer;min-height:40px;background:var(--blu);color:#fff}.fpSB button.g{background:rgba(255,255,255,.14)}.fpSB button:disabled{opacity:.4;cursor:default}
+@media(min-width:901px){.fpSB{bottom:22px}}
+@media(max-width:600px){.fpSB{width:calc(100vw - 24px);justify-content:center}.fpSB span{flex-basis:100%;text-align:center}.fpKh{gap:6px;padding:8px}.fpKh .b{min-width:36px;height:36px;padding:0 9px}.fpKh select{max-width:100%;flex:1 1 140px}.fpKh .sp{display:none}}
+.fpK{position:fixed;inset:0;z-index:2147483000;background:#0b0d12;color:#fff;display:flex;flex-direction:column}
+.fpKh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.12)}
+.fpKh .fpSeg{border-color:rgba(255,255,255,.25)}.fpKh .fpSeg button{background:transparent;color:#fff}.fpKh .fpSeg button.on{background:var(--blu)}
+.fpKh select{background:#1a1e27;color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:7px 8px;min-height:40px;max-width:46vw;font-size:14px}
+.fpKh .sp{flex:1}.fpKh .b{border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;min-width:40px;height:40px;padding:0 12px;font-size:16px;font-weight:700;cursor:pointer}
+.fpKh label{display:flex;gap:6px;align-items:center;font-size:14px}
+.fpKb{flex:1;min-height:0;padding:10px;overflow:auto}
+.fpKg{display:grid;gap:10px;height:100%;min-height:300px}
+.fpKp{position:relative;overflow:hidden;border-radius:12px;background:#1a1e27;touch-action:none;min-height:200px;display:flex;flex-direction:column}
+.fpKp .vw{position:relative;flex:1;overflow:hidden;cursor:grab}.fpKp .vw:active{cursor:grabbing}
+.fpKp img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.fpKp .cap{font-size:13px;padding:6px 8px;background:rgba(0,0,0,.5);text-align:center}
+.fpKs{position:relative;height:100%;min-height:300px;max-width:min(900px,calc((100vh - 140px) * .75));margin:0 auto;border-radius:12px;overflow:hidden;background:#1a1e27;touch-action:none;cursor:ew-resize;user-select:none}
+.fpKs .ly{position:absolute;inset:0;overflow:hidden}.fpKs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;pointer-events:none;-webkit-user-drag:none}
+.fpKs .ln{position:absolute;top:0;bottom:0;width:3px;background:#fff;transform:translateX(-1.5px);pointer-events:none;box-shadow:0 0 8px rgba(0,0,0,.6)}
+.fpKs .hd{position:absolute;top:50%;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid #fff;backdrop-filter:blur(4px);color:#fff;letter-spacing:-2px;font-size:13px!important;display:grid;place-items:center;transform:translate(-50%,-50%);font-weight:800;font-size:18px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.fpKs .tg{position:absolute;top:10px;background:rgba(0,0,0,.6);border-radius:8px;padding:3px 8px;font-size:13px;pointer-events:none}.fpKs .tg.l{left:10px}.fpKs .tg.r{right:10px}
+.fpKn{font-size:13px;opacity:.75;padding:0 12px 10px;text-align:center}
+.fpCmpA{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 @media(max-width:600px){.fpI{width:78px}.fpBig .fpI{width:104px}}
 </style>`);
 
@@ -91,7 +117,7 @@
     return loading;
   }
   // link firmati: un solo giro per tutte le foto mancanti, conservati 55 minuti
-  let U = {}; try { U = JSON.parse(sessionStorage.getItem('fpU') || '{}'); } catch (e) {}
+  let U = {}; try { U = JSON.parse(localStorage.getItem('fpU') || sessionStorage.getItem('fpU') || '{}'); for (const k in U) if (!(U[k] && U[k].e > Date.now())) delete U[k]; } catch (e) {} // indirizzi firmati validi 55 min: restano anche riaprendo l'app, così le foto compaiono subito
   const fresh = p => U[p] && U[p].e > Date.now();
   async function sign(paths) {
     const need = [...new Set(paths)].filter(p => p && !fresh(p)); if (!need.length) return;
@@ -100,14 +126,15 @@
       const r = await sb.storage.from('files').createSignedUrls(need.slice(i, i + 200), 3600);
       (r.data || []).forEach(x => { if (x.signedUrl && x.path) U[x.path] = { u: x.signedUrl, e: Date.now() + 55 * 6e4 }; });
     }
-    try { sessionStorage.setItem('fpU', JSON.stringify(U)); } catch (e) {}
+    try { localStorage.setItem('fpU', JSON.stringify(U)); } catch (e) {}
   }
   const url = p => fresh(p) ? U[p].u : '';
   const nm = id => N[id] || 'Cliente';
 
   /* ---------------- pezzi di interfaccia ---------------- */
   let Z = []; // elenco foto per lo schermo intero
-  const img = (p, opt = {}) => `<button type="button" class="fpI" data-z="${p.id}" title="${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(p.angle || '')}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}</button>`;
+  let selOn = false, SEL = []; // scelta libera delle foto da confrontare (ordine = ordine di scelta)
+  const img = (p, opt = {}) => `<button type="button" class="fpI${SEL.includes(String(p.id)) ? ' sel' : ''}" data-z="${p.id}" title="${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(p.angle || '')}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}${opt.ck !== false ? `<span class="ck" role="checkbox" aria-checked="${SEL.includes(String(p.id))}" aria-label="Scegli per il confronto" title="Scegli per il confronto">${SEL.includes(String(p.id)) ? SEL.indexOf(String(p.id)) + 1 : ''}</span>` : ''}</button>`;
   const byDay = P => { const m = new Map(); P.slice().sort((a, b) => String(b.taken_on).localeCompare(String(a.taken_on))).forEach(p => { if (!m.has(p.taken_on)) m.set(p.taken_on, []); m.get(p.taken_on).push(p); }); m.forEach(L => L.sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); return [...m.entries()]; };
   const wOf = L => (L.find(p => p.weight) || {}).weight;
   function compare(P, ang) {
@@ -116,7 +143,7 @@
     if (days.length < 2) return '';
     const pick = d => Q.filter(p => p.taken_on === d).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))[0];
     const a = pick(days[0]), b = pick(days[days.length - 1]);
-    return `<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div>`;
+    return `<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div><div class="fpCmpA"><button type="button" class="btn ghost" data-fk="slider" data-ids="${a.id},${b.id}">Slider prima/dopo</button><button type="button" class="btn ghost" data-fk="side" data-ids="${a.id},${b.id}">Affiancate con zoom</button><button type="button" class="btn ghost" data-fsel>Scegli le foto da confrontare</button></div><p class="note" style="margin:4px 0 0">Per confrontare foto qualsiasi tocca il cerchio in alto a destra di ogni foto (2, 3 o più), poi Slider o Affiancate.</p>`;
   }
 
   /* ---------------- vista professionista ---------------- */
@@ -131,7 +158,7 @@
       <div class="fpBar"><span class="fpSeg" role="group" aria-label="Raggruppa"><button type="button" data-fm="cliente" class="${vMode === 'cliente' ? 'on' : ''}">Per cliente</button><button type="button" data-fm="data" class="${vMode === 'data' ? 'on' : ''}">Per data</button></span>
         <select data-fc aria-label="Cliente"><option value="">Tutti i clienti</option>${cl.map(c => `<option value="${c}" ${c === vCli ? 'selected' : ''}>${esc(nm(c))}</option>`).join('')}</select>
         <select data-fa aria-label="Vista">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le viste' : a[0].toUpperCase() + a.slice(1)}</option>`).join('')}</select>
-        ${vCli ? '' : `<input data-fq type="search" placeholder="Cerca cliente" value="${esc(vQ)}" aria-label="Cerca cliente">`}</div>`;
+        ${vCli ? '' : `<input data-fq type="search" placeholder="Cerca cliente" value="${esc(vQ)}" aria-label="Cerca cliente">`}<button type="button" class="btn${selOn ? '' : ' ghost'}" data-fsel>${selOn ? 'Fine scelta' : 'Scegli foto da confrontare'}</button></div>`;
     if (!R.length) return head + '<p class="note">Nessuna foto ancora. I clienti le caricano dalla loro sezione Foto progressi o Progressi.</p>';
     if (!P.length) return head + '<p class="note">Nessuna foto con questi filtri.</p>';
     Z = P.slice();
@@ -160,7 +187,7 @@
     const D = byDay(R); Z = R.slice();
     return `<h1>Foto progressi</h1><p class="sub">${R.length ? `${R.length} foto dal ${esc(fmtD(D[D.length - 1][0]))}. ` : ''}Stessa luce, stessa posizione, ogni 2-4 settimane. Le vede solo il tuo coach.</p>
       <div class="fpBar"><select id="fpAng" aria-label="Vista">${ANG.map(a => `<option>${a}</option>`).join('')}</select><input id="fpW" inputmode="decimal" placeholder="Peso di oggi, kg (facoltativo)" aria-label="Peso di oggi" style="max-width:220px">
-        <label class="btn" for="fpFile">Carica foto</label><input type="file" id="fpFile" accept="image/*" multiple hidden><span class="note" id="fpSt"></span></div>
+        <label class="btn" for="fpFile">Carica foto</label><input type="file" id="fpFile" accept="image/*" multiple hidden><button type="button" class="btn${selOn ? '' : ' ghost'}" data-fsel>${selOn ? 'Fine scelta' : 'Scegli foto da confrontare'}</button><span class="note" id="fpSt"></span></div>
       ${R.length ? compare(R, 'tutte') + D.map(([d, X]) => `<h3 class="fpDay">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('') : '<p class="note">Nessuna foto ancora. Carica la prima: fronte, lato e retro.</p>'}`;
   }
   function shrink(file) {
@@ -187,14 +214,18 @@
     const box = $('fpBox'); if (!box || location.hash.slice(1) !== 'foto') return;
     const { me } = dc(); if (!me) { box.innerHTML = '<h1>Foto progressi</h1><p class="sub">Entra con il tuo account per vedere le foto.</p>'; return; }
     const my = ++seq; fromCache();
-    const paint = async () => { await sign(visible().map(p => p.path)).catch(() => {}); if (my !== seq) return; const y = scrollY; box.innerHTML = isPro() ? proHtml() : cliHtml(); scrollTo(0, y); };
+    const put = () => { if (my !== seq) return; const y = scrollY; box.innerHTML = isPro() ? proHtml() : cliHtml(); scrollTo(0, y); };
+    // disegno subito con gli indirizzi già noti, poi firmo quelli mancanti e ridisegno solo se ne sono arrivati di nuovi
+    const paint = async () => { const ps = visible().map(p => p.path), miss = ps.some(p => p && !fresh(p)); put(); if (!miss) return; await sign(ps).catch(() => {}); put(); };
     if (R) await paint(); else box.innerHTML = '<h1>Foto progressi</h1><p class="sub">Carico le foto…</p>';
     const before = JSON.stringify(R);
     try { await load(); } catch (e) { if (!R || !R.length) box.innerHTML = `<h1>Foto progressi</h1><p class="note">Non riesco a caricare le foto (${esc(e.message || e)}). <button class="chip" type="button" data-fr>Riprova</button></p>`; return; }
     if (my === seq && JSON.stringify(R) !== before) await paint();
   }
   function route() {
+    try { if (sessionStorage.getItem('fpSel')) { sessionStorage.removeItem('fpSel'); selOn = true; const c = sessionStorage.getItem('fpC'); if (c) { vCli = c; open.add(c); sessionStorage.removeItem('fpC'); } } } catch (e) {}
     if (location.hash.slice(1) !== 'foto') return;
+    selBar();
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-foto'));
     document.querySelectorAll('[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === 'foto'));
     draw();
@@ -215,6 +246,10 @@
 
   /* ---------------- azioni ---------------- */
   document.addEventListener('click', e => {
+    const zc = e.target.closest('#fpBox .fpI[data-z] .ck'); if (zc) { if (!selOn) selOn = true; toggleSel(zc.closest('.fpI').dataset.z); return; } // il cerchietto sceglie la foto, il resto la apre
+    const zs = e.target.closest('#fpBox .fpI[data-z]'); if (zs && selOn) { toggleSel(zs.dataset.z); return; }
+    const kb = e.target.closest('#fpBox [data-fk]'); if (kb) { compareOpen(kb.dataset.ids.split(','), kb.dataset.fk); return; }
+    if (e.target.closest('#fpBox [data-fsel]')) { selOn = !selOn; if (!selOn) SEL = []; selBar(); draw(); return; }
     const z = e.target.closest('.fpI[data-z]'); if (z && (z.closest('#fpBox') || z.closest('.fpW'))) {
       // si scorre nell'ordine in cui le foto sono sulla pagina (ogni foto una volta sola)
       const ids = [...new Set([...z.closest('#fpBox, .fpW').querySelectorAll('.fpI[data-z]')].map(x => x.dataset.z))];
@@ -250,11 +285,11 @@
     const L = R || [], top = window.LAYOUT && window.LAYOUT.isFirst ? window.LAYOUT.isFirst('dash', 'foto') : false;
     const days = []; const seen = new Set();
     for (const p of L) { const k = p.client_id + '|' + p.taken_on; if (seen.has(k)) continue; seen.add(k); days.push(L.filter(x => x.client_id === p.client_id && x.taken_on === p.taken_on).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); if (days.length >= 8) break; }
-    await sign(days.map(d => d[0].path)).catch(() => {});
+    const dps = days.map(d => d[0].path); if (dps.some(p => p && !fresh(p))) { if (!paintDash.wait && Date.now() - (paintDash.at || 0) > 30000) { paintDash.wait = 1; paintDash.at = Date.now(); sign(dps).catch(() => {}).then(() => { paintDash.wait = 0; if (el.isConnected) paintDash(); }); } }
     if (!el.isConnected) return;
     const nw = L.filter(p => !p.seen_at), nwC = [...new Set(nw.map(p => p.client_id))];
     el.innerHTML = `<div class="c fpW"><div class="fpH"><div class="g"><h3 style="margin:0;font-size:16px">Foto progressi</h3><small>${L.length ? `${L.length} foto di ${new Set(L.map(p => p.client_id)).size} clienti${nw.length ? ` · <b style="color:var(--blu)">${nw.length} nuove</b> (${nwC.slice(0, 3).map(c => esc(nm(c))).join(', ')}${nwC.length > 3 ? '…' : ''})` : ''}` : 'Nessuna foto ancora'}</small></div></div>
-      ${days.length ? `<div class="fpStrip">${days.map(D => `<div class="fpS"><span class="d" style="max-width:78px;overflow:hidden;text-overflow:ellipsis">${esc(nm(D[0].client_id).split(' ')[0])} · ${esc(fmtS(D[0].taken_on))}</span><span class="ims">${img(D[0], { tag: false })}</span></div>`).join('')}</div>` : ''}
+      ${days.length ? `<div class="fpStrip">${days.map(D => `<div class="fpS"><span class="d" style="max-width:78px;overflow:hidden;text-overflow:ellipsis">${esc(nm(D[0].client_id).split(' ')[0])} · ${esc(fmtS(D[0].taken_on))}</span><span class="ims">${img(D[0], { tag: false, ck: false })}</span></div>`).join('')}</div>` : ''}
       <div class="fpWa"><button type="button" class="btn" data-fw="">Apri Foto progressi</button><button type="button" class="btn ghost" data-ftop>${top ? 'Togli dalla cima' : 'Metti come prima cosa'}</button></div></div>`;
   }
   async function dash(el) {
@@ -265,8 +300,91 @@
     if (JSON.stringify(R) !== before || !el.querySelector('.fpStrip, .fpWa')) paintDash();
   }
 
+
+  /* ---------------- confronto libero: 2, 3 o più foto, affiancate con zoom o slider prima/dopo ---------------- */
+  const byId = id => (R || []).find(p => String(p.id) === String(id));
+  function toggleSel(id) {
+    id = String(id); const i = SEL.indexOf(id); if (i >= 0) SEL.splice(i, 1); else SEL.push(id);
+    document.querySelectorAll('#fpBox .fpI[data-z]').forEach(b => { const k = SEL.indexOf(b.dataset.z), ck = b.querySelector('.ck'); b.classList.toggle('sel', k >= 0); if (ck) ck.textContent = k >= 0 ? k + 1 : ''; });
+    selBar();
+  }
+  function selBar() {
+    document.body.classList.toggle('fpSelOn', selOn && location.hash.slice(1) === 'foto');
+    let b = document.querySelector('.fpSB');
+    if (!(selOn || SEL.length) || location.hash.slice(1) !== 'foto') { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.className = 'fpSB'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Confronto foto'); document.body.appendChild(b);
+      b.addEventListener('click', e => { const x = e.target.closest('button'); if (!x) return;
+        if (x.dataset.k === 'esc') { selOn = false; SEL = []; selBar(); draw(); } else if (x.dataset.k === 'clr') { SEL.slice().forEach(toggleSel); } else compareOpen(SEL.slice(), x.dataset.k); }); }
+    const n = SEL.length;
+    b.innerHTML = `<span>${n ? n + (n === 1 ? ' foto scelta' : ' foto scelte') : 'Tocca le foto da confrontare'}</span><button type="button" data-k="side" ${n < 2 ? 'disabled' : ''}>Affiancate</button><button type="button" data-k="slider" ${n < 2 ? 'disabled' : ''}>Slider</button>${n ? '<button type="button" class="g" data-k="clr">Svuota</button>' : ''}<button type="button" class="g" data-k="esc">Chiudi</button>`;
+  }
+  addEventListener('hashchange', selBar);
+  const capOf = p => `${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}`;
+  const optOf = (p, i) => `${i + 1}. ${isPro() ? nm(p.client_id).split(' ')[0] + ' · ' : ''}${p.angle || ''} · ${fmtS(p.taken_on)}`;
+  /* zoom e spostamento: rotella, pizzico a due dita, trascinamento, doppio clic/tocco */
+  function zoomer(view, imgs, onChange) {
+    const st = { s: 1, x: 0, y: 0 }; const pts = new Map(); let last = null, pinch = null, tap = 0;
+    const clamp = () => { st.s = Math.min(8, Math.max(1, st.s)); const w = view.clientWidth, h = view.clientHeight; st.x = Math.min(0, Math.max(w - w * st.s, st.x)); st.y = Math.min(0, Math.max(h - h * st.s, st.y)); };
+    const apply = (silent) => { clamp(); imgs().forEach(im => im.style.transform = `translate(${st.x}px,${st.y}px) scale(${st.s})`); if (!silent && onChange) onChange(st); };
+    const zoomAt = (f, cx, cy) => { const r = view.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, ns = Math.min(8, Math.max(1, st.s * f)); st.x = px - (px - st.x) * ns / st.s; st.y = py - (py - st.y) * ns / st.s; st.s = ns; apply(); };
+    view.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+    view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = { x: e.clientX, y: e.clientY };
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: st.s }; }
+      const now = Date.now(); if (pts.size === 1 && now - tap < 300) { if (st.s > 1.05) { st.s = 1; st.x = 0; st.y = 0; apply(); } else zoomAt(2.5, e.clientX, e.clientY); } tap = now; });
+    view.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt((pinch.s * d / pinch.d) / st.s, (a.x + b.x) / 2, (a.y + b.y) / 2); }
+      else if (pts.size === 1 && last && st.s > 1) { st.x += e.clientX - last.x; st.y += e.clientY - last.y; apply(); }
+      last = { x: e.clientX, y: e.clientY }; });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; last = pts.size ? [...pts.values()][0] : null; };
+    view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+    return { st, apply, set: o => { Object.assign(st, o); apply(true); }, by: f => { const r = view.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); }, reset: () => { st.s = 1; st.x = 0; st.y = 0; apply(); } };
+  }
+  async function compareOpen(ids, mode) {
+    const P = ids.map(byId).filter(Boolean); if (P.length < 2) { toast('Scegli almeno 2 foto'); return; }
+    await sign(P.map(p => p.path)).catch(() => {});
+    P.forEach(p => markSeen(p.id));
+    const o = document.createElement('div'); o.className = 'fpK'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Confronto foto'); document.body.appendChild(o);
+    let L = 0, Rr = P.length - 1, pos = 50, sync = true, zs = [];
+    const close = () => { o.remove(); removeEventListener('keydown', key); };
+    const key = e => { if (e.key === 'Escape') close(); else if (mode === 'slider' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { pos = Math.min(100, Math.max(0, pos + (e.key === 'ArrowLeft' ? -5 : 5))); place(); } };
+    addEventListener('keydown', key);
+    let place = () => {};
+    const paint = () => {
+      zs = [];
+      const head = `<div class="fpKh"><span class="fpSeg" role="group" aria-label="Modo"><button type="button" data-m="side" class="${mode === 'side' ? 'on' : ''}">Affiancate</button><button type="button" data-m="slider" class="${mode === 'slider' ? 'on' : ''}">Slider</button></span>
+        ${mode === 'slider' && P.length > 2 ? `<select data-s="l" aria-label="Foto a sinistra">${P.map((p, i) => `<option value="${i}" ${i === L ? 'selected' : ''}>${esc(optOf(p, i))}</option>`).join('')}</select><select data-s="r" aria-label="Foto a destra">${P.map((p, i) => `<option value="${i}" ${i === Rr ? 'selected' : ''}>${esc(optOf(p, i))}</option>`).join('')}</select>` : ''}
+        ${mode === 'side' ? `<label><input type="checkbox" data-sync ${sync ? 'checked' : ''}> Zoom insieme</label>` : ''}
+        <span class="sp"></span><button type="button" class="b" data-z="out" aria-label="Riduci">−</button><button type="button" class="b" data-z="in" aria-label="Ingrandisci">+</button><button type="button" class="b" data-z="0">1:1</button><button type="button" class="b" data-x aria-label="Chiudi">×</button></div>`;
+      if (mode === 'side') {
+        const n = P.length, cols = innerWidth < 700 ? Math.min(n, 2) : Math.min(n, n === 4 ? 2 : 3), rows = Math.ceil(n / cols);
+        o.innerHTML = head + `<div class="fpKb"><div class="fpKg" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},minmax(${innerWidth < 700 ? 240 : 280}px,1fr))">${P.map(p => `<div class="fpKp"><div class="vw"><img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')}" draggable="false"></div><div class="cap">${capOf(p)}</div></div>`).join('')}</div></div><p class="fpKn">Rotella o due dita per ingrandire, trascina per spostarti, doppio tocco per ingrandire o tornare indietro.</p>`;
+        o.querySelectorAll('.fpKp .vw').forEach((v, i) => { const z = zoomer(v, () => [v.querySelector('img')], st => { if (sync) zs.forEach((q, j) => { if (j !== i) q.set({ s: st.s, x: st.x * q.w / v.clientWidth, y: st.y * q.h / v.clientHeight }); }); }); z.w = v.clientWidth; z.h = v.clientHeight; zs.push(z); });
+      } else {
+        const a = P[L], b = P[Rr];
+        o.innerHTML = head + `<div class="fpKb"><div class="fpKs" tabindex="0" aria-label="Slider: trascina a destra e a sinistra"><div class="ly"><img src="${esc(url(b.path))}" alt="Destra" draggable="false"></div><div class="ly" data-top><img src="${esc(url(a.path))}" alt="Sinistra" draggable="false"></div><span class="tg l">${capOf(a)}</span><span class="tg r">${capOf(b)}</span><span class="ln"></span><span class="hd" aria-hidden="true">◀▶</span></div></div><p class="fpKn">Trascina con il dito o con il mouse a destra e a sinistra. Rotella o due dita per ingrandire, frecce della tastiera per spostare la linea.</p>`;
+        const box = o.querySelector('.fpKs'), top = box.querySelector('[data-top]'), ln = box.querySelector('.ln'), hd = box.querySelector('.hd');
+        place = () => { top.style.clipPath = `inset(0 ${100 - pos}% 0 0)`; ln.style.left = pos + '%'; hd.style.left = pos + '%'; };
+        place();
+        // un dito: sposta la linea; due dita o rotella: zoom uguale sulle due foto
+        const z = zoomer(box, () => [...box.querySelectorAll('img')]); zs.push(z);
+        let drag = false, nP = 0;
+        box.addEventListener('pointerdown', e => { nP++; if (nP === 1) { drag = true; move(e); } else drag = false; }, true);
+        const move = e => { if (!drag) return; const r = box.getBoundingClientRect(); pos = Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)); place(); };
+        box.addEventListener('pointermove', e => { if (drag && nP === 1) { e.stopImmediatePropagation(); move(e); } }, true);
+        const end = () => { nP = Math.max(0, nP - 1); if (!nP) drag = false; };
+        box.addEventListener('pointerup', end, true); box.addEventListener('pointercancel', end, true);
+      }
+    };
+    o.addEventListener('click', e => {
+      if (e.target.closest('[data-x]')) return close();
+      const m = e.target.closest('[data-m]'); if (m) { mode = m.dataset.m; paint(); return; }
+      const zb = e.target.closest('[data-z]'); if (zb) { zs.forEach((z, i) => { if (mode === 'side' && !sync && i) return; zb.dataset.z === '0' ? z.reset() : z.by(zb.dataset.z === 'in' ? 1.4 : 1 / 1.4); }); return; }
+    });
+    o.addEventListener('change', e => { if (e.target.matches('[data-sync]')) sync = e.target.checked; else if (e.target.dataset.s === 'l') { L = +e.target.value; paint(); } else if (e.target.dataset.s === 'r') { Rr = +e.target.value; paint(); } });
+    paint();
+  }
   addEventListener('hashchange', route);
   addEventListener('dc-auth', () => { R = null; uid = null; mount(); route(); });
   mount(); route();
-  window.FOTOPROG = { dash, reload: () => { R = null; return draw(); } };
+  window.FOTOPROG = { dash, compare: compareOpen, reload: () => { R = null; return draw(); } };
 })();

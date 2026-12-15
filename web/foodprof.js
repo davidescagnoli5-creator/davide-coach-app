@@ -356,6 +356,7 @@
     if (!m || m.missing) { el.hidden = true; return; }
     const show = m.sent.length || m.A.length; el.hidden = !show; if (!show) return;
     el.innerHTML = clientHtml(m);
+    { const l = m.sent[0], td = m.A.find(a => a.status !== 'done'); const x = el.querySelector('.fpx'); if (x && ((l && !l.seen_at) || (td && !m.A.find(a => a.status === 'done' && new Date(a.created_at) > new Date(td.created_at))))) x.setAttribute('data-fold-new', ''); }
     const last = m.sent[0]; if (last && !last.seen_at) { last.seen_at = new Date().toISOString(); dc().sb.from('food_prof_sent').update({ seen_at: last.seen_at }).eq('id', last.id).then(() => {}, () => {}); }
   }
   // Profilo: card dopo il ritmo circadiano. Progressi: riquadro in fondo.
