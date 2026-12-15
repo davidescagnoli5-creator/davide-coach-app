@@ -39,13 +39,15 @@ button.dcM.busy{opacity:.6}
 
   function start(el, btn) {
     if (A) { const same = A.el === el; A.stop(); if (same) return; }
-    const base = el.value;
+    let base = el.value; const base0 = base;
     btn.classList.add('rec'); btn.title = 'Sto ascoltando: tocca per fermare';
     if (natStt()) {
       let acc = '';
-      A = { el, btn, mode: 'stt', stop: () => { natPost({ t: 'stt-stop' }); done(); }, kill: () => { A.onStt = null; natPost({ t: 'stt-abort' }); done(); } };
+      A = { el, btn, mode: 'stt', base0, stop: () => { natPost({ t: 'stt-stop' }); done(); }, kill: () => { A.onStt = null; natPost({ t: 'stt-abort' }); done(); } };
+      const me = A;
       A.onStt = m => {
         if (m.ev === 'result') { const x = String(m.text || '').trim(); if (m.final) acc = join(acc, x); setVal(el, join(base, cap(base, join(acc, m.final ? '' : x)))); }
+        else if ((m.ev === 'end' || (m.ev === 'error' && /no-speech|speech-timeout/.test(m.error))) && me.held && A === me) { base = el.value; acc = ''; natPost({ t: 'stt-start', lang: 'it-IT' }); } // dito ancora sul microfono: continua ad ascoltare dopo una pausa
         else if (m.ev === 'end' || m.ev === 'error') done();
       };
       natPost({ t: 'stt-start', lang: 'it-IT' }); return;
@@ -53,10 +55,11 @@ button.dcM.busy{opacity:.6}
     if (SR) {
       const r = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true;
       let fin = '', got = false;
-      A = { el, btn, mode: 'sr', stop: () => { try { r.stop(); } catch (e) {} }, kill: () => { r.onresult = null; r.onend = null; r.onerror = null; try { r.abort(); } catch (e) {} done(); } };
+      A = { el, btn, mode: 'sr', base0, stop: () => { try { r.stop(); } catch (e) {} }, kill: () => { r.onresult = null; r.onend = null; r.onerror = null; try { r.abort(); } catch (e) {} done(); } };
       r.onresult = ev => { got = true; let part = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin = join(fin, x); else part = join(part, x); } setVal(el, join(base, cap(base, join(fin, part)))); };
       r.onerror = ev => { if (/not-allowed|service-not-allowed/.test(ev.error)) { toast('Permesso del microfono negato'); } else if (!got && canRec && ev.error !== 'no-speech' && ev.error !== 'aborted') { const a = A; r.onend = null; done(); return rec(el, btn); } };
-      r.onend = () => { if (A && A.el === el) done(); };
+      const me = A;
+      r.onend = () => { if (A === me && me.held) { base = el.value; fin = ''; try { r.start(); return; } catch (e) {} } if (A && A.el === el) done(); }; // dito ancora sul microfono: continua dopo una pausa
       try { r.start(); } catch (e) { done(); if (canRec) rec(el, btn); }
       return;
     }
@@ -67,12 +70,15 @@ button.dcM.busy{opacity:.6}
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { btn.classList.remove('rec'); return toast('Microfono non disponibile: ' + (e.message || e)); }
     const chunks = [], mr = new MediaRecorder(stream), t0 = Date.now();
     btn.classList.add('rec'); btn.title = 'Registro: tocca per fermare e scrivere';
-    A = { el, btn, mode: 'rec', stop: () => { try { mr.stop(); } catch (e) {} } };
+    A = { el, btn, mode: 'rec', base0: el.value, stop: () => { try { mr.stop(); } catch (e) {} } };
+    const me = A;
     A.fin = new Promise(ok => { A.finOk = ok; });
     const cap2 = setTimeout(() => { try { mr.stop(); } catch (e) {} }, 120e3);
     mr.ondataavailable = e => e.data.size && chunks.push(e.data);
     mr.onstop = async () => {
-      clearTimeout(cap2); stream.getTracks().forEach(x => x.stop()); btn.classList.remove('rec'); btn.classList.add('busy');
+      clearTimeout(cap2); stream.getTracks().forEach(x => x.stop()); btn.classList.remove('rec');
+      if (me.cancel) { done(); return; } // annullato scorrendo a sinistra: niente trascrizione
+      btn.classList.add('busy');
       const ph = el.placeholder; el.placeholder = 'Trascrivo…';
       try { const txt = await transcribe(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); if (txt && !/^\[audio non comprensibile\]$/.test(txt)) setVal(el, join(el.value, cap(el.value, txt))); else toast('Non ho capito, riprova'); }
       catch (e) { toast('Vocale non trascritto: ' + (e.message || e)); }
@@ -100,9 +106,29 @@ button.dcM.busy{opacity:.6}
     b.setAttribute('aria-label', 'Detta a voce'); b.title = 'Detta a voce';
     b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); start(el, b); });
     par.insertBefore(w, el); w.appendChild(el); w.appendChild(b);
+    hold(b, el);
+  }
+  // tieni premuto come i vocali di WhatsApp (holdmic.js); il tocco breve resta come prima
+  let recWait = null; // registrazione che sta aprendo il microfono
+  function hold(b, el, onStop) {
+    if (!window.HOLDMIC || b._hm) return;
+    HOLDMIC.wire(b, {
+      active: () => !!(A && A.btn === b) || recWait === b,
+      start: () => { const p = start(el, b); if (p && p.then) { recWait = b; p.then(() => { if (recWait === b) recWait = null; if (A && A.btn === b && b._hmPend) { const c = b._hmPend; b._hmPend = null; c === 'x' ? cancel(b) : A.stop(); } }); } },
+      stop: () => { if (A && A.btn === b) { A.held = false; A.stop(); if (onStop) onStop(); } else if (recWait === b) b._hmPend = 's'; },
+      cancel: () => { if (A && A.btn === b) cancel(b); else if (recWait === b) b._hmPend = 'x'; },
+      held: on => { if (A && A.btn === b) A.held = on; }
+    });
+  }
+  function cancel(b) {
+    if (!A || A.btn !== b) return; const a = A; a.held = false; a.cancel = true;
+    if (a.mode === 'rec') { a.stop(); setVal(a.el, a.base0); return; }
+    a.kill ? a.kill() : a.stop(); setVal(a.el, a.base0);
   }
   let q = 0;
-  const scan = () => { q = 0; document.querySelectorAll(SEL).forEach(el => { if ((el.tagName === 'INPUT' && ['text', 'search'].includes(el.type)) || el.tagName === 'TEXTAREA') attach(el); }); };
+  const scan = () => { q = 0; document.querySelectorAll(SEL).forEach(el => { if ((el.tagName === 'INPUT' && ['text', 'search'].includes(el.type)) || el.tagName === 'TEXTAREA') attach(el); });
+    // microfono di Dave (assist.js): stessa dettatura, ora anche tenendo premuto
+    document.querySelectorAll('.asF [data-a="mic"]:not(.hmB)').forEach(b => { const ta = b.closest('form') && b.closest('form').querySelector('textarea'); if (ta) hold(b, ta, () => { try { ta.focus({ preventScroll: true }); } catch (e) {} }); }); };
   new MutationObserver(() => { if (!q) q = requestAnimationFrame(scan); }).observe(document.documentElement, { childList: true, subtree: true });
   scan();
   // Invia mentre si sta ancora dettando: ferma subito l'ascolto e restituisce il testo del campo (con le parole appena dette).

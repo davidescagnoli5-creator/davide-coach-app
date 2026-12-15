@@ -423,7 +423,9 @@ function wEditor(w, draft, tv0) {
   // riscaldamento (web/warmup.js): uguale per tutto il mesociclo o per giornata, eventualmente diverso per microciclo
   let wuOpen = !!(window.WARM && WARM.has(W)), wuLast = null;
   const wuOthers = () => WK.filter(x => !x.archived && (!w || x.id !== w.id) && x.client_id === target && (x.start_date || '') === (W.start_date || '') && (+x.weeks || 1) === W.weeks);
-  const wuCtx = { tv: () => tv, others: wuOthers, isOpen: () => wuOpen, setOpen: v => { wuOpen = v; }, exName: id => (exById(id) || {}).name || 'Esercizio', video: id => exVideo(exById(id)), toast,
+  const wuNew = !w; // scheda nuova: il riscaldamento adatto (upper/lower/total, casa/palestra) si inserisce da solo (warmup.js)
+  const wuSibs = () => { const L = WK.filter(x => x.client_id === target && (!w || x.id !== w.id) && !x.archived); const same = L.filter(x => (x.start_date || '') === (W.start_date || '')); return (same.length ? same : L.slice().sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || ''))).slice(0, 6)).map(x => x.name).join(' · '); };
+  const wuCtx = { tv: () => tv, others: wuOthers, ex: id => exById(id), isNew: () => wuNew, sibs: wuSibs, refresh: () => { if (!bx.isConnected) return; sync(); drawW(); }, isOpen: () => wuOpen, setOpen: v => { wuOpen = v; }, exName: id => (exById(id) || {}).name || 'Esercizio', video: id => exVideo(exById(id)), toast,
     allWK: () => WK.filter(x => (!w || x.id !== w.id) && window.WARM && WARM.has(x)).map(x => ({ ...x, name: x.name + (x.client_id !== target ? ' · ' + clName(x.client_id) : '') })),
     label: t => { if (hist) hist.label(t); }, redraw: () => { wuOpen = true; drawW(); }, changed: () => setTimeout(() => { sync(); histTick(null, 'wu'); }, 0),
     pick: onPick => EXLIB.pick({ sb, me, overlay, single: true, getEX: () => EX, setEX: v => { EX = v; }, onPick }).then(() => { wuOpen = true; drawW(); }) };
