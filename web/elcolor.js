@@ -100,18 +100,46 @@
     menu.querySelector('#ecDone').addEventListener('click', closeMenu);
     menu.addEventListener('pointerdown', e => e.stopPropagation());
   }
-  document.addEventListener('contextmenu', e => {
+  /* Valutazione generale: il menu colore si apre solo se la pressione lunga (o il tasto destro) non ha già un significato.
+     Niente menu quando l'elemento:
+     - dichiara un suo gesto: [data-lp] (es. anteprima della chat), [draggable=true], [data-noelcolor];
+     - fa parte di un elenco che si riordina trascinando (reorder.js) o un trascinamento è già partito;
+     - è un messaggio di una chat (lì tenere premuto serve a selezionare e copiare il testo);
+     - c'era già del testo evidenziato prima della pressione;
+     - un altro modulo risponde all'evento 'dc-longpress' con preventDefault() (modo per i moduli futuri di prenotare il gesto).
+     Il tasto destro rispetta anche chi l'ha già gestito prima (preventDefault di un altro menu, es. nomi clienti). */
+  const GESTURE = '[data-lp],[draggable="true"],[data-noelcolor],.ch-m,.fcB,.asMs,#msgs .m,.ch-pvO,.fcW .fcH,.fcBub';
+  function ownGesture(t, touch) {
+    if (!t || !t.closest) return true;
+    if (t.closest(GESTURE)) return true;
+    if (document.documentElement.classList.contains('roOn')) return true;
+    if (touch && window.REORDER && window.REORDER.blockAt) { try { if (window.REORDER.blockAt(t)) return true; } catch (e) {} }
+    const ev = new CustomEvent('dc-longpress', { bubbles: true, cancelable: true, detail: { touch } });
+    t.dispatchEvent(ev); return ev.defaultPrevented;
+  }
+  window.ELCOLOR_SKIP = ownGesture; // usato dai test
+  // in ascolto sulla window (ultima a ricevere l'evento): se un altro gestore del tasto destro l'ha già usato, non apro
+  window.addEventListener('contextmenu', e => {
+    if (e.defaultPrevented) return;
+    if (lpOpened && Date.now() - lpAt < 1500) { lpOpened = false; e.preventDefault(); return; } // menu già aperto dalla pressione lunga
     const el = colorable(e.target); if (!el) return;
+    const touch = e.pointerType === 'touch' || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) || Date.now() - lpDown < 1500;
+    if (ownGesture(e.target, touch)) return;
+    if (touch && hadSel) return;
     e.preventDefault(); openMenu(el, e.clientX, e.clientY);
   });
   // pressione lunga su touch: 550 ms senza muoversi; il tap normale e lo scroll restano intatti
-  let lpT = null, lpX = 0, lpY = 0, lpEl = null;
+  let lpT = null, lpX = 0, lpY = 0, lpEl = null, lpTgt = null, lpOpened = false, lpAt = 0, lpDown = 0, hadSel = false;
   document.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return;
+    lpDown = Date.now(); clearTimeout(lpT);
+    const sel = window.getSelection && getSelection(); hadSel = !!(sel && !sel.isCollapsed && String(sel).trim());
     lpEl = colorable(e.target); if (!lpEl) return;
-    lpX = e.clientX; lpY = e.clientY;
-    clearTimeout(lpT);
-    lpT = setTimeout(() => { suppressClick = true; openMenu(lpEl, lpX, lpY); if (navigator.vibrate) navigator.vibrate(12); }, 550);
+    lpTgt = e.target; lpX = e.clientX; lpY = e.clientY;
+    lpT = setTimeout(() => {
+      if (hadSel || ownGesture(lpTgt, true)) return;
+      suppressClick = true; lpOpened = true; lpAt = Date.now(); openMenu(lpEl, lpX, lpY); if (navigator.vibrate) navigator.vibrate(12);
+    }, 550);
   }, { passive: true });
   const lpCancel = e => { if (e && (Math.abs(e.clientX - lpX) > 10 || Math.abs(e.clientY - lpY) > 10)) clearTimeout(lpT); };
   document.addEventListener('pointermove', lpCancel, { passive: true });
