@@ -37,7 +37,9 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     if (pk && r.sender === r.pro_id) {
       const L = pk[1].split(',').filter(k => ['wk', 'meal', 'supp'].includes(k)), N: any = { wk: 'il programma di allenamento', meal: 'il piano alimentare', supp: 'il protocollo di integrazione' };
       const w = L.length === 1 ? 'ti ha inviato ' + N[L[0]] : 'ti ha inviato i nuovi piani';
-      return { to: [to], cat: 'piani', type: 'plan_msg', title: first(s?.name) ? `${first(s.name)} ${w}` : 'Il coach ' + w, body: 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
+      let nm: any = {}; try { nm = JSON.parse(String(r.file_name || 'null')) || {}; } catch (_) { nm = {}; } // nomi generali dei piani (web/planmsg.js + pname.js)
+      const tl = L.map(k => String(nm[k] || '').trim()).filter(Boolean).map(x => '«' + x.slice(0, 80) + '»').join(', ');
+      return { to: [to], cat: 'piani', type: 'plan_msg', title: first(s?.name) ? `${first(s.name)} ${w}` : 'Il coach ' + w, body: (tl ? tl + '. ' : '') + 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
     }
     const body = r.kind === 'audio' ? 'Hai ricevuto un messaggio vocale.' : r.kind === 'file' ? 'Hai ricevuto un allegato.' : 'Hai ricevuto un nuovo messaggio.';
     return { to: [to], cat: 'messaggi', type: 'message', title: first(s?.name) ? `Messaggio da ${first(s.name)}` : 'Nuovo messaggio', body, url: '/#messaggi', tag: 'chat-' + r.sender, ref: 'msg:' + r.id };
@@ -101,7 +103,8 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   }
   if (t === 'workouts') {
     const future = r.start_date && new Date(r.start_date + 'T00:00:00') > new Date(new Date().toDateString());
-    return { to: [r.client_id], cat: 'piani', type: 'workout_new', title: future ? 'Nuova scheda programmata' : 'Nuova scheda di allenamento', body: future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.', url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };
+    const nmw = String(r.cycle?.prog || (String(r.name || '').includes(' · ') ? String(r.name).split(' · ')[0] : '') || '').trim().slice(0, 80); // nome generale del programma
+    return { to: [r.client_id], cat: 'piani', type: 'workout_new', title: future ? 'Nuova scheda programmata' : 'Nuova scheda di allenamento', body: (nmw ? '«' + nmw + '». ' : '') + (future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.'), url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };
   }
   if (t === 'meal_plans' || t === 'supp_plans') {
     const meal = t === 'meal_plans';
@@ -109,7 +112,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     const future = start && new Date(start + 'T00:00:00') > new Date(new Date().toDateString());
     return { to: [r.client_id], cat: 'piani', type: meal ? 'meal_plan' : 'supp_plan',
       title: meal ? (op === 'INSERT' ? 'Hai un nuovo piano alimentare' : 'Piano alimentare aggiornato') : (op === 'INSERT' ? 'Hai un nuovo protocollo di integrazione' : 'Protocollo di integrazione aggiornato'),
-      body: future ? 'Il tuo coach ha programmato il piano: lo trovi in app con la data di inizio.' : 'Lo trovi aggiornato in app.',
+      body: (r.plan && String(r.plan.name || '').trim() ? '«' + String(r.plan.name).trim().slice(0, 80) + '». ' : '') + (future ? 'Il tuo coach ha programmato il piano: lo trovi in app con la data di inizio.' : 'Lo trovi aggiornato in app.'),
       url: meal ? '/#nutrizione' : '/#integrazione', tag: (meal ? 'meal-' : 'supp-') + r.client_id, ref: (meal ? 'meal:' : 'supp:') + r.client_id + ':' + (r.updated_at || '') };
   }
   if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
