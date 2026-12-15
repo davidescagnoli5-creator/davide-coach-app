@@ -244,8 +244,8 @@
   async function loadBlock() {
     if (!me || isPro()) { window.MAPBLOCK = {}; return; }
     try {
-      const r = await dc().sb.from('form_assign').select('kind,status').eq('client_id', me.id).neq('status', 'done').limit(20);
-      const pend = (r.data || []).filter(a => a.status !== 'done');
+      const r = await dc().sb.from('form_assign').select('kind,status,period_key,cadence').eq('client_id', me.id).neq('status', 'done').limit(20);
+      const pend = (r.data || []).filter(a => a.status !== 'done' && (!window.COMPITI || window.COMPITI.isPending(a)));
       const kinds = [...new Set(pend.map(a => a.kind === 'check' ? 'il check-in' : 'il questionario'))];
       window.MAPBLOCK = { pending: pend.length, pendingTxt: kinds.join(' e ') };
     } catch (e) { window.MAPBLOCK = {}; }

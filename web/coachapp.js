@@ -312,9 +312,11 @@
       <div data-sec="foto" data-sec-l="Foto progressi" id="caFoto"></div>
       <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px">Da fare</h2>
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
+      <div data-sec="compiti" data-sec-l="Compiti dei clienti" id="caCmpAll"></div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
       ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
     if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
+    if (window.COMPITI) window.COMPITI.mountAll($('caCmpAll'), D.cl); // da fare / completati di tutti i clienti
     if (window.FOTOPROG) window.FOTOPROG.dash($('caFoto')); // foto progressi dei clienti: con Personalizza o «Metti come prima cosa» va in cima
   }
   // le notifiche push funzionano con Web Push standard su telefono, tablet e desktop: nessun servizio esterno da collegare
@@ -391,7 +393,9 @@
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
         <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
         <div class="c" data-sec="dm" data-sec-l="Diario e mappa"><h3>Diario e mappa</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.notes.length ? i.notes.length + ' commenti o proposte aperti sulla mappa.' : 'Nessuna proposta aperta sulla mappa.'}</p><button class="btn ghost" data-a="map:${c.id}">Apri mappa</button></div>
+        <div class="c" id="caCmp" data-sec="cmp" data-sec-l="Da fare e completati" style="grid-column:1/-1"></div>
       </div>`;
+      if (window.COMPITI) window.COMPITI.mountClient($('caCmp'), c.id); // compiti assegnati: da fare / completati con date (web/compiti.js)
     } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); }
     else if (cTab === 'st') { borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
     else if (window.COACHPRO) { b.innerHTML = '<p class="note">Carico…</p>'; window.COACHPRO.clientTab(cTab, c.id, b); }
