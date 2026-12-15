@@ -27,6 +27,7 @@ t('giornata buona senza segnali', !Hg.flags.length && Hg.pos.length === 1);
 // allenamenti
 const Tr = C.analyzeTraining([{ done_at: '2026-12-05T17:00:00Z', name: 'A' }], [{ archived: false }], today);
 t('allenamenti fermi', Tr.flags.some(f => f.k === 'allenamenti' && /10 giorni/.test(f.text)));
+t('mai registrato in app: nessun segnale', !C.analyzeTraining([], [{ archived: false }], today).flags.length);
 const Tr2 = C.analyzeTraining([{ done_at: '2026-12-14T17:00:00Z', name: 'Gambe', feeling: 3, note: 'ginocchio un po\' dolorante' }], [{ archived: false }], today);
 t('allenamento di ieri', Tr2.facts[0] === 'ieri 1 allenamento registrati' || /ieri 1 allenamento/.test(Tr2.facts[0]));
 t('note allenamento', Tr2.notes.some(n => /ginocchio/.test(n)));

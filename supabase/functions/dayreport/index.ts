@@ -120,7 +120,13 @@ async function chooseAI(pro: string, pref: string) {
   const owner = await isOwnerAcc(pro);
   let sec: any = {}; try { sec = await secretFor(pro); } catch (_) { sec = {}; }
   const byok = sec.connected && sec.key && sec.enabled && (sec.byok_ok || owner);
-  if (byok && sec.provider === 'openrouter' && (owner || pref === 'free')) { const cfg = { ...(sec as Cfg), model: OR_FREE }; return { provider: 'openrouter', model: OR_FREE, call: (s: string, u: string) => callProvider(cfg, s, [{ role: 'user', content: u }], true, 6000) }; }
+  if (byok && sec.provider === 'openrouter' && (owner || pref === 'free')) {
+    const cfg = { ...(sec as Cfg), model: OR_FREE }; const o: any = { provider: 'openrouter', model: OR_FREE };
+    // owner: se OpenRouter gratuito non risponde passo all'AI gratuita dell'app, così il report arriva comunque con l'AI
+    o.call = async (s: string, u: string) => { try { return await callProvider(cfg, s, [{ role: 'user', content: u }], true, 6000); }
+      catch (e) { if (!owner) throw e; console.log('openrouter giù, uso AI app', String((e as Error).message || e).slice(0, 120)); const r = await appFreeCall(s, u); o.provider = 'app'; o.model = r.model; return r; } };
+    return o;
+  }
   if (byok && !owner) return { provider: sec.provider, model: sec.model, call: (s: string, u: string) => callProvider(sec as Cfg, s, [{ role: 'user', content: u }], true, 6000) };
   if (owner) { const o: any = { provider: 'app', model: '' }; o.call = async (s: string, u: string) => { const r = await appFreeCall(s, u); o.model = r.model; return r; }; return o; }
   return null;
@@ -196,7 +202,7 @@ async function runReport(id: string, dry = false) {
   const keys: Record<string, string> = {}, names: Record<string, string> = {};
   const ds: any[] = [];
   ids.forEach((cid, i) => {
-    const key = 'c' + (i + 1); keys[key] = cid; names[key] = String(P.get(cid).name || 'Cliente').replace(/\b\w/g, (s: string) => s.toUpperCase());
+    const key = 'c' + (i + 1); keys[key] = cid; names[key] = String(P.get(cid).name || 'Cliente').trim().split(/\s+/).map((w: string) => w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w).join(' ');
     const cal = (CAL as any[]).find(x => x.client_id === cid);
     let calR = null;
     if (cal && calOn.includes(cid)) {

@@ -72,7 +72,8 @@ export function analyzeTraining(logs, programs, today) {
   if (yN) facts.push(`ieri ${yN} ${yN === 1 ? 'allenamento' : 'allenamenti'} registrati`);
   const last = L[0] ? romeDay(Date.parse(L[0].done_at)) : null;
   const days = last ? Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(last + 'T12:00:00Z')) / DAY) : null;
-  if (active && (days == null || days >= 7)) flags.push({ k: 'allenamenti', sev: 1, coach: true, text: days == null ? 'ha un programma ma nessun allenamento registrato' : `nessun allenamento registrato da ${days} giorni` });
+  // solo chi registrava e ha smesso: chi non ha mai registrato in app (clienti importati) non è un segnale
+  if (active && days != null && days >= 7 && days <= 30) flags.push({ k: 'allenamenti', sev: 1, coach: true, text: `nessun allenamento registrato da ${days} giorni` });
   L.filter(l => Date.parse(l.done_at) > Date.parse(addDays(today, -2) + 'T00:00:00Z')).forEach(l => {
     const f = [l.feeling != null && l.feeling !== '' ? 'sensazione ' + l.feeling : '', l.note ? String(l.note).slice(0, 160) : ''].filter(Boolean).join(', ');
     if (f) notes.push(`${l.name || 'Allenamento'}: ${f}`);
@@ -135,6 +136,7 @@ export function fallback(d) {
   d.flags.filter(f => !f.coach && !f.info).forEach(f => why.push(f.text));
   if (d.cal && d.cal.items.length) why.push(`${d.cal.items.length} ${d.cal.items.length === 1 ? 'impegno si scontra' : 'impegni si scontrano'} con il piano di oggi`);
   if (d.answers.length) why.push('ha compilato un check-in nelle ultime 36 ore');
+  if (d.notes.length) why.push('note sugli allenamenti: ' + d.notes.slice(0, 2).join('; '));
   return { key: d.key, considerazioni: why.length ? why.join('; ') + '.' : 'Niente di particolare.', oggi: oggi.slice(0, 3), coach: coach.slice(0, 3) };
 }
 
