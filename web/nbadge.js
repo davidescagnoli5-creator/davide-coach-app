@@ -67,7 +67,8 @@
     },
     total() {
       const side = document.getElementById('side'); if (!side) return 0; const seen = new Set();
-      return [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return s + NB.count(k); }, 0);
+      let x = 0; try { x = NB.extra ? (+NB.extra() || 0) : 0; } catch (e) {} // mini notifiche, solo se il coach le fa contare
+      return x + [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return s + NB.count(k); }, 0);
     }
   };
 
@@ -116,6 +117,7 @@
   /* ---------- numero sull'icona dell'app ---------- */
   let last = -1, lastSig = '', tT = null;
   NB.resync = () => { last = -1; lastSig = ''; tick(); };
+  NB.poke = () => tick(); // ricontrolla i numeri senza forzare (mini notifiche)
   function tick() { clearTimeout(tT); tT = setTimeout(sync, 400); }
   function sync() {
     document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
