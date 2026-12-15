@@ -75,6 +75,12 @@
   }
   async function other(i, txt) {
     const m = meals()[i]; txt = String(txt || '').trim(); if (!m || !txt) return toast('Scrivi cosa hai mangiato'); if (!on()) return;
+    if (editing.has(i)) { // modifica di un "altro" già salvato: aggiorna solo il testo, la riga resta
+      const id = editing.get(i), x = (H || []).find(z => z.id === id); if (!x) { editing.delete(i); return toast('Voce non trovata: ricarica'); }
+      const r = await dc().sb.from('food_diary').update({ name: txt.slice(0, 300) }).eq('id', id).eq('client_id', dc().me.id).select('id,day,meal,kind,name,note,data,created_at').single();
+      if (r.error) return toast('Non salvato: ' + r.error.message);
+      Object.assign(x, r.data); editing.delete(i); formOpen.delete(i); rerun(); toast('Modificato: il coach vede la versione nuova'); if (window.DIARY && DIARY.refresh) DIARY.refresh(); return;
+    }
     const d = dc(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
     const row = { day: today(), meal: String(m.n || 'Pasto').slice(0, 200), kind: 'food', name: txt.slice(0, 300), note: 'Fuori piano', kcal: 0, p: 0, c: 0, f: 0,
       data: { src: 'pv', off: 1, mi: i, di: P._day > 0 ? P._day : 0 }, client_id: d.me.id, pro_id: d.prof.pro_id || null };
@@ -84,7 +90,7 @@
   }
 
   /* ---------- sotto ogni pasto: storico delle scelte e "Ho mangiato altro" ---------- */
-  const formOpen = new Set(); let asked = false;
+  const formOpen = new Set(), editing = new Map(); let asked = false;
   const DW = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
   const dLbl = s => { if (s === today()) return 'oggi'; if (s === iso(Date.now() - 864e5)) return 'ieri'; const d = new Date(s + 'T12:00'); return DW[d.getDay()] + ' ' + d.getDate(); };
   const what = x => x.data && x.data.src === 'pv' ? (x.data.off ? 'altro: ' + x.name : x.name + ((x.data.foods || []).some(f => f.of) ? ' con ' + x.data.foods.filter(f => f.of).map(f => f.name).join(', ') : ''))
@@ -94,10 +100,12 @@
     if (!H) { if (!asked) { asked = true; load().then(rerun); } return ''; }
     const L = H.filter(x => mine(m, x)), days = []; L.forEach(x => { let d = days.find(z => z.d === x.day); if (!d) days.push(d = { d: x.day, w: [] }); const t = what(x); if (!d.w.includes(t)) d.w.push(t); });
     const hist = days.slice(0, 7).map(d => `<b>${esc(dLbl(d.d))}</b> ${esc(d.w.join(' + '))}`).join(' · ');
-    const f = formOpen.has(i);
+    const f = formOpen.has(i), ed = editing.has(i) ? (H.find(z => z.id === editing.get(i)) || {}).name || '' : '';
+    // le note "Ho mangiato altro" degli ultimi 7 giorni si possono correggere
+    const offs = L.filter(x => x.data && x.data.off && days.slice(0, 7).some(d => d.d === x.day));
     return `<div class="mtk" data-mtk="${i}"><div class="mtkH">${hist ? 'Le tue scelte: ' + hist : 'Quando segni il pasto come fatto, qui resta cosa hai scelto (opzione e alternative) e lo vede anche il coach.'}</div>
-      ${f ? `<div class="mtkF"><input data-mtki="${i}" placeholder="Cosa hai mangiato al posto del piano o in più?" maxlength="300" aria-label="Cosa hai mangiato"><div><button type="button" class="ok" data-mtks="${i}">Salva</button>${window.DIARY && DIARY.pick ? `<button type="button" data-mtkd="${i}">Cerca l'alimento con i valori</button>` : ''}<button type="button" data-mtkx="${i}">Annulla</button></div></div>`
-        : `<div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro</button></div>`}</div>`;
+      ${f ? `<div class="mtkF"><input data-mtki="${i}" value="${esc(ed)}" placeholder="Cosa hai mangiato al posto del piano o in più?" maxlength="300" aria-label="Cosa hai mangiato"><div><button type="button" class="ok" data-mtks="${i}">${ed ? 'Salva la modifica' : 'Salva'}</button>${!ed && window.DIARY && DIARY.pick ? `<button type="button" data-mtkd="${i}">Cerca l'alimento con i valori</button>` : ''}<button type="button" data-mtkx="${i}">Annulla</button></div></div>`
+        : `<div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
   }
 
   // la spunta del pasto (app.js la gestisce in #meals): leggiamo lo stato prima che cambi
@@ -107,9 +115,10 @@
     setTimeout(() => (was ? unmark(i) : mark(i)), 0);
   }, true);
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-mtko],[data-mtks],[data-mtkx],[data-mtkd]'); if (!b) return;
-    if (b.dataset.mtko != null) { formOpen.add(+b.dataset.mtko); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${b.dataset.mtko}"]`); if (x) x.focus(); }, 30); return; }
-    if (b.dataset.mtkx != null) { formOpen.delete(+b.dataset.mtkx); return rerun(); }
+    const b = e.target.closest('[data-mtko],[data-mtks],[data-mtkx],[data-mtkd],[data-mtke]'); if (!b) return;
+    if (b.dataset.mtke != null) { const i = +b.dataset.mtke, id = (H || []).find(z => String(z.id) === b.dataset.id); if (!id) return; editing.set(i, id.id); formOpen.add(i); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${i}"]`); if (x) { x.focus(); x.select(); } }, 30); return; }
+    if (b.dataset.mtko != null) { editing.delete(+b.dataset.mtko); formOpen.add(+b.dataset.mtko); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${b.dataset.mtko}"]`); if (x) x.focus(); }, 30); return; }
+    if (b.dataset.mtkx != null) { formOpen.delete(+b.dataset.mtkx); editing.delete(+b.dataset.mtkx); return rerun(); }
     if (b.dataset.mtks != null) { const i = +b.dataset.mtks, x = document.querySelector(`[data-mtki="${i}"]`); return other(i, x && x.value); }
     if (b.dataset.mtkd != null) { const i = +b.dataset.mtkd, m = meals()[i]; formOpen.delete(i); rerun(); if (m && window.DIARY && DIARY.pick) DIARY.pick(m.n); }
   });
