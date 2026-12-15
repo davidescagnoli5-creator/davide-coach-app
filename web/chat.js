@@ -145,6 +145,7 @@ async function init() {
   if (!CFG.url) { try { const r = await fetch('/api/config'); if (r.ok) Object.assign(CFG, await r.json()); } catch (e) {} }
   if (!CFG.url || !CFG.key || !window.supabase) { root.innerHTML = '<div class="c"><p>La chat si sta attivando: manca solo il collegamento al database.</p></div>'; return; }
   sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  if (window.SIGCACHE) window.SIGCACHE(sb); // indirizzi firmati delle foto riusati finché valgono (swr.js)
   sb.auth.onAuthStateChange((ev, s) => { const u = s && s.user; if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } });
   const { data } = await sb.auth.getSession();
   me = data.session ? data.session.user : null;
