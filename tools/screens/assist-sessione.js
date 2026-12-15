@@ -23,6 +23,14 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if 
   await run('ottimizza il piano'); const m2 = await last();
   ok(/sessione/i.test(m2) && !/per i professionisti/.test(m2), '2 messaggio chiaro: ' + m2.slice(0, 90));
   ok(calls <= 2, '2 nessun giro infinito (' + calls + ' chiamate)');
+  // 4) "ottimizza il piano di X": anche se il modello mette send:true, niente invio al cliente; con "invialo" sì
+  mode = 'gen'; await p.evaluate(() => { __alive = true; window.__mk = []; COACHGEN.make = async (k, cid, req, o) => { __mk.push(!!(o && o.send)); return 'ok'; }; });
+  await p.unroute(/\/api\/coach/); await p.route(/\/api\/coach/, r => r.fulfill({ json: { reply: 'Rifaccio il programma', actions: [{ t: 'generate', client: 'c1', kind: 'workout', request: 'x', send: true }], more: false } }));
+  const k1 = await p.evaluate(() => Object.keys(ASSIST._tasks()[0] || {}).length);
+  await run('ottimizza il piano di Alessandra Pilloni in bozza');
+  ok((await p.evaluate(() => __mk)).join() === 'false', '4 send messo dal modello ignorato senza richiesta (' + (await p.evaluate(() => __mk)).join() + ')');
+  await run('rifai il piano di Alessandra Pilloni e invialo ad Alessandra');
+  ok((await p.evaluate(() => __mk)).slice(-1)[0] === true, '4 con "invialo" il piano va al cliente');
   await p.evaluate(() => { try { Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true }); } catch (e) {} DC.sb.auth.signOut(); return 1; }); await p.waitForTimeout(4000);
   ok(logout.length > 0 && logout.every(u => /scope=local/.test(u)), '3 Esci con scope local (' + (logout.join(' ') || 'nessuna chiamata globale') + ')');
   await b.close(); srv.close(); console.log(fail ? fail + ' ERRORI' : 'tutto OK'); process.exit(fail ? 1 : 0);
