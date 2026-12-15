@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261215r94pc';
+const BUILD = '20261215r97pc';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|v\/|mcp(\/|$)|\.well-known\/|app-version\.json)/;
@@ -54,7 +54,10 @@ self.addEventListener('fetch', e => {
     /* AK perf: gli asset con ?v=<build> sono immutabili per build: cache-first immediato,
        la nuova build arriva col controllo versione esistente (app-version.json, mai in cache).
        Navigazione: cache subito se presente, rete in sottofondo (timeout breve). */
-    if (!nav && u.searchParams.has('v')) { e.respondWith(cacheFirst(req, u)); return; }
+    /* file con ?v=<impronta>: immutabili (header immutable in vercel.json), li serve direttamente la cache del browser.
+       Prima passavano da Cache Storage con ricerca ignoreSearch: 120 file in fila = 2-3 s di attesa anche sul PC (misura 15/12).
+       Offline restano disponibili: la cache del browser li tiene un anno senza ricontrollarli. */
+    if (!nav && u.searchParams.has('v')) return;
     if (nav) { // pagina: subito dalla cache della build attiva, copia nuova scaricata in sottofondo (prima si aspettava la rete fino a 2,5 s a ogni apertura)
       e.respondWith((async () => {
         const hit = await (await caches.open(CACHE)).match(new Request(u.origin + '/'));
@@ -77,11 +80,14 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('install', e => { // copia subito pagina e script freschi, così anche offline l'app parte con l'ultima versione
   self.skipWaiting();
+  /* Chrome 123+: i file con ?v= non svegliano nemmeno il service worker (static routing), vanno dritti alla cache del browser */
+  try { if (e.addRoutes && self.URLPattern) e.waitUntil(e.addRoutes([{ condition: { urlPattern: new URLPattern({ search: 'v=*' }), requestMethod: 'GET' }, source: 'network' }]).catch(() => {})); } catch (x) {}
   e.waitUntil((async () => { try {
     const c = await caches.open(CACHE); const r = await fetch('/', { cache: 'no-cache' }); if (!r.ok) return;
     const html = await r.clone().text(); await c.put(new Request(self.location.origin + '/'), r);
     const src = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
     await Promise.all(src.map(u => {
+      if (u[0] === '/' && /[?&]v=/.test(u)) return fetch(u).then(x => x.arrayBuffer()).catch(() => {}); // scalda la cache del browser: dopo un aggiornamento solo i file cambiati arrivano dalla rete
       if (u[0] === '/') { const p = u.split('?')[0]; return fetch(u, { cache: 'no-cache' }).then(x => x.ok && c.put(new Request(self.location.origin + p), x)).catch(() => {}); }
       if (CDN.test(u)) return fetch(new Request(u, { mode: 'no-cors' })).then(x => (x.ok || x.type === 'opaque') && c.put(u, x)).catch(() => {});
       return null;
