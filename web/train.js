@@ -371,16 +371,18 @@ function drawAll() {
   PCAT.wkList($('trBody'), { CL, open: cid => cycDone(cid) });
 }
 // programmi del cliente scelto (stessa chiave di PCAT: cliente|inizio|settimane), per nome e categoria nell'albero
-let trPC = null;
+let trPC = null, trQ0 = ''; // trQ0: testo scritto nella ricerca delle schede di un cliente, passa all'elenco di tutti i clienti
 const trProgs = () => { if (!window.PCAT) return []; if (!trPC || trPC.WK !== WK) trPC = { WK, P: PCAT.programs(WK, CL) }; return trPC.P; };
 const trProg = g => { const w0 = g && g.W && g.W[0]; if (!w0) return null; const k = w0.client_id + '|' + (w0.start_date || '') + '|' + (w0.weeks == null ? '' : w0.weeks); return trProgs().find(p => p.key === k) || null; };
 function drawPlans() {
   const opt = `${window.PCAT ? `<option value="*" ${selClient === '*' ? 'selected' : ''}>Tutti i clienti</option>` : ''}<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
   const isG = selClient.startsWith('g:'), isAll = selClient === '*' && !!window.PCAT;
   $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && selClient !== '*' && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient && !isAll ? '' : 'disabled'}>+ Nuova scheda</button></div>
+  ${!isAll && window.PCAT ? '<div class="pcBar"><input id="trQ" type="search" class="pcQ" placeholder="Cerca un programma tra tutti i clienti: nome, cognome, parola del programma o categoria" autocomplete="off" aria-label="Cerca un programma"></div>' : ''}
   ${isAll ? '<div id="trAll"></div>' : !CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
   `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
-  if (isAll) PCAT.wkList($('trAll'), { CL, noClient: true, open: cid => cycDone(cid) });
+  if (isAll) { const a = $('trAll'); if (trQ0) a._pcFocus = 1; PCAT.wkList(a, { CL, noClient: true, q: trQ0, open: cid => { trQ0 = ''; cycDone(cid); } }); trQ0 = ''; }
+  const tq = $('trQ'); if (tq) tq.oninput = () => { if (!tq.value.trim()) return; trQ0 = tq.value; selClient = '*'; WK = []; drawPlans(); };
   $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') || selClient === '*' ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
   $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') || selClient === '*' ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');

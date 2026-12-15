@@ -427,14 +427,15 @@
   function pcatList(rows) {
     const kind = pTab === 'meal' ? 'meal' : 'supp'; pRows = rows;
     const CLs = rows.map(r => r.c).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
-    const ctl = `<label>Cliente <select data-pcli><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${pCli === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><input data-pq type="search" value="${esc(pQ)}" placeholder="Cerca piano, cliente o categoria" autocomplete="off" aria-label="Cerca un piano">`;
-    return window.PCAT.bar(kind, { kind, def: 'who', extra: ctl }) + `<div id="caPLb">${pcatBody(rows)}</div>`;
+    const ctl = `<label>Cliente <select data-pcli><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${pCli === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><input data-pq type="search" class="pcQ" value="${esc(pQ)}" placeholder="Cerca piano, cliente o categoria" autocomplete="off" aria-label="Cerca un piano">`;
+    return window.PCAT.bar(kind, { kind, def: 'new', extra: ctl }) + `<div id="caPLb">${pcatBody(rows)}</div>`;
   }
   function pcatBody(rows) {
-    const kind = pTab === 'meal' ? 'meal' : 'supp', PC = window.PCAT, qw = PC.norm(pQ).split(/\s+/).filter(Boolean);
-    rows = rows.filter(({ c, m, s }) => { if (pCli && c.id !== pCli) return false; if (!qw.length) return true;
+    const kind = pTab === 'meal' ? 'meal' : 'supp', PC = window.PCAT, hasQ = !!pQ.trim();
+    rows = rows.filter(({ c }) => !pCli || c.id === pCli);
+    if (hasQ) rows = (PC.smartFind || ((l, q, t) => l.filter(x => PC.smartOk(q, t(x)))))(rows, pQ, ({ c, m, s }) => {
       const P = kind === 'meal' ? m && m.plan : s && s.plan, info = pcatInfo(kind, c.id), cat = P ? PC.of(kind, 'c:' + c.id, info || {}).cat : null;
-      const h = PC.norm([c.name, P && P.name, cat && PC.cpath(kind, cat)].filter(Boolean).join(' ')); return qw.every(w => h.includes(w)); });
+      return [c.name, P && P.name, cat && PC.cpath(kind, cat), kind === 'supp' && P ? (P.items || []).map(x => x && (x.name || x.n)).join(' ') : ''].filter(Boolean).join(' '); });
     if (!rows.length) return `<p class="note">Nessun piano trovato${pQ ? ' per «' + esc(pQ) + '»' : ''}.</p>`;
     const R = rows.map(({ c, m, s }) => {
       const info = pcatInfo(kind, c.id), P = m && m.plan, I = s && s.plan;
@@ -445,7 +446,7 @@
       return { ref: 'c:' + c.id, info: has ? info || {} : null, date: has ? (kind === 'meal' ? m.updated_at : s.updated_at) : null, who: c.name || 'Senza nome',
         html: item(c.name, c.name || 'Senza nome', sub, (kind === 'meal' ? 'meal:' : 'supp:') + c.id, has ? 'Modifica' : 'Crea') };
     });
-    const mode = window.PCAT.sortOf(kind, 'who');
+    const mode = window.PCAT.sortOf(kind, 'new');
     return window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
   }
 

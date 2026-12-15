@@ -22,7 +22,7 @@ function extra() {
     .map(([i, name, items], k) => ({ client_id: C(i), pro_id: PRO, updated_at: day(k * 9 + 1), plan: { name, items: items.map(x => ({ name: x })) } }));
   const nutrition_templates = [['plan', 'Reverse Diet 3700-4000 kcal - 6 settimane', { weeks: [3690, 3750, 3810].map(k => ({ kcal: k })) }, ''], ['plan', 'Bulk - UOMO - 3500Kcal', {}, 'Coach Plus'], ['plan', 'UOMO - 3000Kcal', {}, 'Coach Plus'], ['supp', 'Sonno e recupero', { items: [{ name: 'Melatonina' }] }, 'Modelli pronti']]
     .map(([kind, name, data, folder], i) => ({ id: 100 + i, pro_id: PRO, kind, name, folder, data: Object.assign({ kcal: 3000, meals: [] }, data), updated_at: day(i * 5), created_at: day(i * 5 + 1) }));
-  const W = []; const prog = (ci, name, start, weeks, sess, note, arch) => sess.forEach(s => W.push({ id: W.length + 1, pro_id: PRO, client_id: C(ci), name: name ? name + ' · ' + s : s, note, weeks, start_date: start, archived: arch, items: [], updated_at: day(1), created_at: day(5) }));
+  const W = []; const prog = (ci, name, start, weeks, sess, note, arch) => sess.forEach(s => W.push({ id: W.length + 1, pro_id: PRO, client_id: C(ci), name: name ? name + ' · ' + s : s, note, weeks, start_date: start, archived: arch, items: [], updated_at: day(1), created_at: day(30 - W.length) }));
   prog(0, 'Blocco di Accumulo - Avanzato 1 - Veronica', '2026-07-06', 6, ['Upper A', 'Lower A', 'Upper B'], '', true);
   prog(0, 'Blocco di Intensificazione - 4xweek - DONNA', '2026-08-17', 6, ['Upper A', 'Lower A'], '', true);
   prog(0, 'Blocco di Realizzazione - 4xweek + Cardio', new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), 6, ['Upper A', 'Lower A'], '', false);
@@ -87,6 +87,18 @@ function extra() {
     await tap(p, '#trAll [data-pcopen]'); await p.waitForTimeout(800);
     ok(await p.locator('#trC').inputValue() === C(0), tag + ' tocco sul programma → schede del cliente');
     await p.screenshot({ path: path.join(OUT, tag + '-schede-albero.png'), fullPage: !mob });
+    // ricerca in cima alle Schede di un cliente: cerca tra tutti i clienti (nome, cognome, parola del programma)
+    ok(await p.locator('#trQ').count() === 1, tag + ' Schede di un cliente: barra di ricerca in cima');
+    ok(await p.evaluate(() => ![...document.querySelectorAll('.fdBox')].some(b => b.parentElement && b.parentElement.querySelector(':scope > .tr-tabs'))), tag + ' nessun «Cerca» generico sulle schede di Allenamento');
+    await p.fill('#trQ', 'regnicoli'); await p.waitForSelector('#trAll .pcBar', { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(500);
+    ok(await p.locator('#trC').inputValue() === '*' && await p.locator('#trAll .pcR').count() === 2, tag + ' «regnicoli» (cognome) → Tutti i clienti, 2 programmi di Carlo: ' + await p.locator('#trAll .pcR').count());
+    ok(await p.evaluate(() => document.activeElement && document.activeElement.matches('#trAll [data-pcq]')), tag + ' il cursore resta nella ricerca');
+    for (const [q, n] of [['Enza', 1], ['colombo', 1], ['phat', 1], ['ONDULATA giornaliera', 1], ['veronica realizzazione', 1], ['upper', 4], ['xyzq', 0]]) {
+      await p.fill('#trAll [data-pcq]', q); await p.waitForTimeout(400);
+      const c = await p.locator('#trAll .pcR').count(); ok(c === n, tag + ' ricerca «' + q + '»: ' + c + ' (attesi ' + n + ')');
+    }
+    await p.fill('#trAll [data-pcq]', ''); await p.selectOption('#trAll [data-pcsort="wk"]', 'new'); await p.waitForTimeout(400);
+    const first = (await p.locator('#trAll .pcR').first().textContent()) || ''; ok(/Davide Scagnoli/.test(first), tag + ' «Più recenti» = creato per ultimo in cima: ' + first.trim().slice(0, 60));
     const errs = (p._errs || []).filter(x => !/realtime|postgres_changes/.test(x)); ok(!errs.length, tag + ' nessun errore JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
     await p.context().close();
   }

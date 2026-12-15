@@ -8,6 +8,14 @@
   const dc = () => window.DC || {};
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  // ricerca intelligente (search.js): parole in qualsiasi ordine, nome o cognome, accenti, singolare/plurale, piccoli errori
+  // ricerca intelligente: prima i riscontri esatti (parola intera, inizio o pezzo di parola, accenti e maiuscole ignorati, parole in qualsiasi ordine);
+  // solo se non c'è niente, quelli con piccoli errori di battitura (SMART), così «carlo» non tira dentro «carb» o «carla»
+  const qw = q => (window.SMART ? SMART.qWords(q) : norm(q).split(/\s+/).filter(Boolean).map(w => ({ w, s: w })));
+  const strictOk = (Q, text) => { const H = window.SMART ? SMART.prep(String(text || '')) : norm(text).split(/\s+/).map(w => ({ w, s: w })); return Q.every(x => H.some(h => h.w.startsWith(x.w) || h.s === x.s || (x.w.length >= 3 && h.w.includes(x.w)))); };
+  const smartOk = (q, text) => { if (!String(q || '').trim()) return true; if (window.SMART) return SMART.score(q, String(text || '')) > 0; return strictOk(qw(q), text); };
+  // filtra un elenco: riscontri esatti se ce ne sono, altrimenti tolleranti
+  const smartFind = (list, q, textOf) => { if (!String(q || '').trim()) return list; const Q = qw(q); if (!Q.length) return list; const T = list.map(textOf); const a = list.filter((x, i) => strictOk(Q, T[i])); return a.length || !window.SMART ? a : list.filter((x, i) => SMART.score(Q, T[i]) > 0); };
   const toast = m => (window.toast ? window.toast(m) : console.log(m));
   const COLORS = ['#1572E8', '#0E9F8E', '#D98A00', '#D64545', '#7A5AF8', '#2E9D4E', '#D6457A', '#5B6578', '#0891B2', '#E8590C'];
 
@@ -238,7 +246,7 @@
       const sess = ws.map(w => { const s = String(w.name || ''); const i = s.indexOf(' · '); return i > 0 ? s.slice(i + 3) : s; });
       const note = (ws.find(w => w.note) || {}).note || '';
       return { key, client_id: w0.client_id, who: nm(w0.client_id), name, start, end, weeks, n: ws.length, active, archived: ws.every(w => w.archived), sess,
-        date: start || w0.created_at, info: { name, note, text: sess.join(' · '), phase: meso && (meso.phase || meso.name) } };
+        date: ws.reduce((m, w) => (w.created_at && (!m || w.created_at < m) ? w.created_at : m), null) || start, info: { name, note, text: sess.join(' · '), phase: meso && (meso.phase || meso.name) } };
     });
   }
   const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -251,12 +259,11 @@
     const byKey = new Map(P.map(p => [p.key, p]));
     const draw = () => {
       const mode = sortOf('wk', 'new'), qn = norm(qy);
-      const qw = qn.split(/\s+/).filter(Boolean);
-      const F = P.filter(p => (stF === 'all' || (stF === 'on' ? p.active : !p.active)) && (!cF || p.client_id === cF) && (!qw.length || (h => qw.every(w => h.includes(w)))(norm(p.name + ' ' + p.who + ' ' + p.sess.join(' ') + ' ' + catTxt(p)))));
+      const F = smartFind(P.filter(p => (stF === 'all' || (stF === 'on' ? p.active : !p.active)) && (!cF || p.client_id === cF)), qn ? qy : '', p => [p.name, p.who, p.sess.join(' '), catTxt(p), p.info.note ? String(p.info.note).replace(/<[^>]+>/g, ' ').slice(0, 400) : ''].join(' '));
       const rows = F.map(p => ({ ref: p.key, info: p.info, date: p.date, who: p.who,
         html: `<button type="button" class="caI" data-pcopen="${esc(p.client_id)}"><span class="g"><b>${esc(p.name)}</b><small>${esc(p.who)} · ${p.start ? 'dal ' + fmtD(p.start) + (p.end ? ' al ' + fmtD(p.end) : '') : 'senza data'} · ${p.weeks} ${p.weeks === 1 ? 'settimana' : 'settimane'} · ${p.n} ${p.n === 1 ? 'scheda' : 'schede'}</small></span><span class="pcSt ${p.active ? 'on' : ''}">${p.active ? 'In corso' : 'Concluso'}</span></button>` }));
       const counts = { all: P.length, on: P.filter(p => p.active).length }; counts.off = counts.all - counts.on;
-      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${[['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi']].map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label> <input data-pcq type="search" placeholder="Cerca programma, cliente o categoria" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
+      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${[['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi']].map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label> <input data-pcq type="search" class="pcQ" placeholder="Cerca programma, cliente o categoria" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
         <p class="note" style="margin:4px 0 8px">${F.length} ${F.length === 1 ? 'programma' : 'programmi'} di ${new Set(F.map(p => p.client_id)).size} clienti. Tocca un programma per aprire le schede del cliente.</p>
         ${F.length ? group('wk', rows, mode, { whoHead: true, limit: el._pcLim, noneLabel: 'Senza data' }) : '<p class="note">Nessun programma corrisponde.</p>'}`;
       const qi = el.querySelector('[data-pcq]'); if (qi && el._pcFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
@@ -277,7 +284,7 @@
 .pcL{margin-top:4px}.pcR{position:relative}.pcR>.caI,.pcR>.plC{padding-bottom:30px}
 .pcChip{position:absolute;right:10px;bottom:6px;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 20px);border:1px solid color-mix(in srgb,var(--pc) 45%,transparent);background:color-mix(in srgb,var(--pc) 12%,var(--bg,#fff));color:var(--ink,inherit);border-radius:999px;padding:2px 10px;font:600 12px/1.6 inherit;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pcChip i{width:8px;height:8px;border-radius:50%;background:var(--pc);flex:none}.pcChip.auto{border-style:dashed}.pcChip.none{color:var(--mut);background:transparent}.pcChip.dub{border-color:#D98A00}
-.pcChip.inl{position:static;margin:4px 0 0;max-width:100%;width:max-content}.pcMw{display:grid;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}.pcKw{font-size:13px;min-height:32px}.pcNew select{width:auto;max-width:40%}.pcList small{display:block}
+.pcBar input.pcQ{flex:1 1 100%;order:-1;min-height:44px;font-size:16px}.pcChip.inl{position:static;margin:4px 0 0;max-width:100%;width:max-content}.pcMw{display:grid;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}.pcKw{font-size:13px;min-height:32px}.pcNew select{width:auto;max-width:40%}.pcList small{display:block}
 .pcSt{font-size:12px;font-weight:700;color:var(--mut);white-space:nowrap}.pcSt.on{color:var(--ok,#2E9D4E)}.pcMore{margin:6px 0 16px}
 .pcO{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}.pcB{background:var(--bg,#fff);color:var(--ink,inherit);border-radius:16px;padding:18px;width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.25)}.pcB h2{margin:0 0 8px;font-size:18px}
 .pcList{display:grid;gap:6px}.pcList button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}.pcList button.on{border-color:var(--blu,#1572E8);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu,#1572E8) 25%,transparent)}.pcList i{width:12px;height:12px;border-radius:50%;flex:none}.pcList span{display:grid}.pcList small{color:var(--mut);font-size:12px}
@@ -285,5 +292,5 @@
 .pcMan{display:grid;gap:6px}.pcMr{display:flex;gap:6px;align-items:center}.pcMr input{flex:1;min-width:0}.pcSw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);flex:none;cursor:pointer}.pcDel{color:#c62828}.pcSeg{margin-bottom:6px}`;
   document.head.appendChild(css);
 
-  window.PCAT = { DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, _reset: () => { S = null; } };
+  window.PCAT = { smartOk, smartFind, DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, _reset: () => { S = null; } };
 })();
