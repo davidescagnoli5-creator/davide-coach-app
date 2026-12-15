@@ -116,7 +116,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
      Dashboard e Profilo restano le prime due voci in ogni modalità. */
   const GROUPS_CLI = [
     ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi', 'foto']],
-    ['I tuoi piani', ['allenamento', 'nutrizione', 'integrazione']],
+    ['I tuoi piani', ['allenamento', 'attivita', 'nutrizione', 'integrazione']],
     ['Comunità', ['messaggi', 'bacheca', 'community', 'coach', 'quasar']],
     ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'idee']]
   ];
