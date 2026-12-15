@@ -37,7 +37,9 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     if (pk && r.sender === r.pro_id) {
       const L = pk[1].split(',').filter(k => ['wk', 'meal', 'supp'].includes(k)), N: any = { wk: 'il programma di allenamento', meal: 'il piano alimentare', supp: 'il protocollo di integrazione' };
       const w = L.length === 1 ? 'ti ha inviato ' + N[L[0]] : 'ti ha inviato i nuovi piani';
-      return { to: [to], cat: 'piani', type: 'plan_msg', title: first(s?.name) ? `${first(s.name)} ${w}` : 'Il coach ' + w, body: 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
+      let nm: any = {}; try { nm = JSON.parse(String(r.file_name || 'null')) || {}; } catch (_) { nm = {}; } // nomi generali dei piani (web/planmsg.js + pname.js)
+      const tl = L.map(k => String(nm[k] || '').trim()).filter(Boolean).map(x => '«' + x.slice(0, 80) + '»').join(', ');
+      return { to: [to], cat: 'piani', type: 'plan_msg', title: first(s?.name) ? `${first(s.name)} ${w}` : 'Il coach ' + w, body: (tl ? tl + '. ' : '') + 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
     }
     const body = r.kind === 'audio' ? 'Hai ricevuto un messaggio vocale.' : r.kind === 'file' ? 'Hai ricevuto un allegato.' : 'Hai ricevuto un nuovo messaggio.';
     return { to: [to], cat: 'messaggi', type: 'message', title: first(s?.name) ? `Messaggio da ${first(s.name)}` : 'Nuovo messaggio', body, url: '/#messaggi', tag: 'chat-' + r.sender, ref: 'msg:' + r.id };
@@ -101,7 +103,8 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   }
   if (t === 'workouts') {
     const future = r.start_date && new Date(r.start_date + 'T00:00:00') > new Date(new Date().toDateString());
-    return { to: [r.client_id], cat: 'piani', type: 'workout_new', title: future ? 'Nuova scheda programmata' : 'Nuova scheda di allenamento', body: future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.', url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };
+    const nmw = String(r.cycle?.prog || (String(r.name || '').includes(' · ') ? String(r.name).split(' · ')[0] : '') || '').trim().slice(0, 80); // nome generale del programma
+    return { to: [r.client_id], cat: 'piani', type: 'workout_new', title: future ? 'Nuova scheda programmata' : 'Nuova scheda di allenamento', body: (nmw ? '«' + nmw + '». ' : '') + (future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.'), url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };
   }
   if (t === 'meal_plans' || t === 'supp_plans') {
     const meal = t === 'meal_plans';
@@ -109,10 +112,11 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     const future = start && new Date(start + 'T00:00:00') > new Date(new Date().toDateString());
     return { to: [r.client_id], cat: 'piani', type: meal ? 'meal_plan' : 'supp_plan',
       title: meal ? (op === 'INSERT' ? 'Hai un nuovo piano alimentare' : 'Piano alimentare aggiornato') : (op === 'INSERT' ? 'Hai un nuovo protocollo di integrazione' : 'Protocollo di integrazione aggiornato'),
-      body: future ? 'Il tuo coach ha programmato il piano: lo trovi in app con la data di inizio.' : 'Lo trovi aggiornato in app.',
+      body: (r.plan && String(r.plan.name || '').trim() ? '«' + String(r.plan.name).trim().slice(0, 80) + '». ' : '') + (future ? 'Il tuo coach ha programmato il piano: lo trovi in app con la data di inizio.' : 'Lo trovi aggiornato in app.'),
       url: meal ? '/#nutrizione' : '/#integrazione', tag: (meal ? 'meal-' : 'supp-') + r.client_id, ref: (meal ? 'meal:' : 'supp:') + r.client_id + ':' + (r.updated_at || '') };
   }
   if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
+    const o: any = r._old || null; // valori prima della modifica (trigger push_event_fb)
     const ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', verify: 'risolta: verificala tu', done: 'fatta', rejected: 'non prevista' };
     if (op === 'INSERT') { // nuova → amministratore e coach di chi l'ha scritta
       const C = await cfg(); const u = await prof(r.user_id);
@@ -120,8 +124,21 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       return { to, cat: 'idee', type: 'feedback', title: `Nuova ${r.kind === 'bug' ? 'segnalazione di errore' : 'richiesta'} da ${first(u?.name) || 'un utente'}`, body: 'Apri Idee e segnalazioni per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
     // risposta dell'autore alla verifica: l'avviso all'amministratore parte dal messaggio nella conversazione, non qui
     if ((r.status === 'done' || r.status === 'doing') && r.verified && r.verified_at && Date.now() - Date.parse(r.verified_at) < 5 * 60e3) return null;
-    if (r.status === 'verify') return { to: [r.user_id], cat: 'idee', type: 'feedback', title: 'Risolta: ora verificala tu', body: 'Risolta non vuol dire chiusa: prova se funziona e conferma, oppure riaprila.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':verify:' + (r.verify_at || '') };
-    return { to: [r.user_id], cat: 'idee', type: 'feedback', title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: 'Apri la sezione Idee per i dettagli.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':' + r.status };
+    if (r.status === 'verify' && (!o || o.status !== 'verify')) return { to: [r.user_id], cat: 'idee', type: 'feedback', title: 'Risolta: ora verificala tu', body: 'Risolta non vuol dire chiusa: prova se funziona e conferma, oppure riaprila.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':verify:' + (r.verify_at || '') };
+    // ogni azione sulla segnalazione avvisa chi l'ha scritta (stato, risposta, unione, pubblicazione, priorità)
+    const stamp = String(r.updated_at || Date.now()), fb = (title: string, body: string, k: string) => ({ to: [r.user_id], cat: 'idee', type: 'feedback', title, body, url: '/#idee', tag: 'fb-' + r.id, ref: 'fb' + k + ':' + r.id + ':' + stamp + ':' + r.status + ':' + String(r.reply || '').length + ':' + String(r.prio ?? '') + ':' + String(r.dup_of ?? '') + ':' + (r.shared ? 1 : 0) });
+    const replied = !!r.reply && (!o || o.reply !== r.reply);
+    if (!o || o.status !== r.status) return fb(`La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, replied ? 'C\'è anche una risposta: apri Idee e segnalazioni.' : 'Apri la sezione Idee per i dettagli.', 'st');
+    if (replied) return fb(o.reply ? 'Risposta aggiornata alla tua segnalazione' : 'Risposta alla tua segnalazione', 'Apri Idee e segnalazioni per leggerla.', 'r');
+    if (o.dup_of == null && r.dup_of != null) return fb('La tua segnalazione è stata unita a una simile', 'I voti restano validi: la trovi in Idee e segnalazioni.', 'dup');
+    if (!o.shared && r.shared) return fb('La tua segnalazione ora è visibile a tutti', 'Gli altri utenti possono votarla e commentarla.', 'pub');
+    if (o.prio !== r.prio) return fb('Priorità aggiornata sulla tua segnalazione', 'Apri Idee e segnalazioni per i dettagli.', 'pr');
+    return null;
+  }
+  if (t === 'feedback_comments') { // commento pubblico → chi ha scritto la segnalazione (e l'amministratore)
+    const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
+    const to = [f.user_id, C.admin_id].filter((x: any) => x && x !== r.user_id); if (!to.length) return null;
+    return { to, cat: 'idee', type: 'feedback_msg', title: 'Nuovo commento su una segnalazione', body: 'Apri Idee e segnalazioni per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbc:' + r.id };
   }
   if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
@@ -280,7 +297,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
     if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
-    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics'];
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics'];
     if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
       const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();
@@ -296,14 +313,14 @@ Deno.serve(async req => {
       ? await sb.from(t).select('*').eq('client_id', cid || id).maybeSingle()
       : await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
-    const key = `${t}:${byClient || byDay ? row.client_id : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || row.day || ''}`;
+    const key = `${t}:${byClient || byDay ? row.client_id : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || row.day || ''}${t === 'feedback' && b.old ? ':' + JSON.stringify(b.old).length + ':' + String(b.old.status || '') + ':' + String(row.prio ?? '') + ':' + String(row.dup_of ?? '') + ':' + (row.shared ? 1 : 0) + ':' + String(row.reply || '').length : ''}`;
     const { error: dup } = await sb.from('push_log').insert({ k: key }); if (dup) return J({ ok: true, skip: 'già inviata' });
     if (byClient && op === 'UPDATE') { // il coach può salvare più volte di fila: una sola notifica ogni 15 minuti
       const since = new Date(Date.now() - 15 * 60e3).toISOString();
       const { data: recent } = await sb.from('notifications').select('id').eq('user_id', row.client_id).eq('type', t === 'meal_plans' ? 'meal_plan' : 'supp_plan').gte('created_at', since).limit(1);
       if (recent && recent.length) return J({ ok: true, skip: 'aggiornamento ravvicinato' });
     }
-    const m = await plan(t, op, row); if (!m) return J({ ok: true, skip: 'nessun destinatario' });
+    const m = await plan(t, op, t === 'feedback' && b.old ? { ...row, _old: b.old } : row); if (!m) return J({ ok: true, skip: 'nessun destinatario' });
     return J({ ok: true, sent: await notify(m) });
   } catch (e: any) { return J({ ok: false, error: String(e?.message || e).slice(0, 200) }, 500); }
 });

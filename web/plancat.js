@@ -223,10 +223,10 @@
   /* ---------------- Allenamento → Tutti i programmi ---------------- */
   // programma = schede dello stesso cliente con stessa data di inizio e stesse settimane (come l'albero dei mesocicli)
   async function loadWk() {
-    const { sb, me } = dc(); const out = []; const SEL = 'id,client_id,name,note,weeks,start_date,archived,updated_at,created_at,meso:cycle->meso';
+    const { sb, me } = dc(); const out = []; const SEL = 'id,client_id,name,note,weeks,start_date,archived,updated_at,created_at,meso:cycle->meso,prog:cycle->prog';
     for (let from = 0; from < 20000; from += 1000) {
       let r = await sb.from('workouts').select(SEL).eq('pro_id', me.id).order('id').range(from, from + 999);
-      if (r.error && /cycle|meso/i.test(r.error.message || '')) r = await sb.from('workouts').select(SEL.replace(',meso:cycle->meso', '')).eq('pro_id', me.id).order('id').range(from, from + 999);
+      if (r.error && /cycle|meso/i.test(r.error.message || '')) r = await sb.from('workouts').select(SEL.replace(',meso:cycle->meso,prog:cycle->prog', '')).eq('pro_id', me.id).order('id').range(from, from + 999);
       if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break;
     }
     return out;
@@ -239,7 +239,8 @@
       const pre = {}; ws.forEach(w => { const s = String(w.name || ''); const i = s.indexOf(' · '); const p = i > 0 ? s.slice(0, i).trim() : ''; if (p) pre[p] = (pre[p] || 0) + 1; });
       const top = Object.keys(pre).sort((a, b) => pre[b] - pre[a])[0];
       const meso = (ws.find(w => w.meso && w.meso.name) || {}).meso;
-      const name = top || (meso && meso.name) || [...new Set(ws.map(w => w.name).filter(Boolean))].slice(0, 3).join(' · ') || 'Programma senza nome';
+      const set = ws.map(w => String(w.prog || (w.cycle && w.cycle.prog) || '').trim()).find(Boolean); // nome generale scritto dal coach (pname.js)
+      const name = set || top || (meso && meso.name) || [...new Set(ws.map(w => w.name).filter(Boolean))].slice(0, 3).join(' · ') || 'Programma senza nome';
       const w0 = ws[0], start = w0.start_date, weeks = +w0.weeks || 1;
       const end = start ? new Date(new Date(start + 'T12:00').getTime() + (weeks * 7 - 1) * 864e5) : null;
       const active = ws.some(w => !w.archived) && (!end || end >= new Date(Date.now() - 864e5));
