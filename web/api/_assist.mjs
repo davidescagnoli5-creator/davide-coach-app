@@ -116,17 +116,24 @@ export async function looks(attach, question) {
 }
 
 export const SENDRX = /\b(invia\w*|mand[ai]\w*|assegna\w*|avvis\w*|condividi\w*|pubblica\w*|consegna\w*)\b/i;
-const NUDGE = `\n\nATTENZIONE: nella risposta precedente hai fatto domande invece di eseguire. Il professionista ti ha dato un ordine: eseguilo ORA con le azioni (per piani nuovi "generate" sul cliente nominato, con send:true se ha chiesto di inviarlo). I dati del cliente li legge il generatore; dove mancano usa valori ragionevoli e scrivili in reply. Non chiedere chiavi, ID, età, peso o altri dati.`;
-const ORDER = /\b(crea|creal[aoie]|fai|fa'|fallo|falla|genera|prepara|invia|inviagli\w*|manda|mandagli\w*|aggiungi|modifica|cambia|sposta|togli|metti|imposta|assegna|scrivi|procedi|vai|esegui|tutto)\b/i;
+const NUDGE = `\n\nATTENZIONE: nella risposta precedente non hai messo azioni valide in "actions" (domande, oppure azioni scritte dentro reply). Rispondi con JSON valido e le azioni nel campo "actions". Il professionista ti ha dato un ordine: eseguilo ORA con le azioni (per piani nuovi "generate" sul cliente nominato, con send:true se ha chiesto di inviarlo). I dati del cliente li legge il generatore; dove mancano usa valori ragionevoli e scrivili in reply. Non chiedere chiavi, ID, età, peso o altri dati.`;
+const ORDER = /\b(ottimizza|rifai|rifallo|ristruttura|riorganizza|sistema|migliora|crea|creal[aoie]|fai|fa'|fallo|falla|genera|prepara|invia|inviagli\w*|manda|mandagli\w*|aggiungi|modifica|cambia|sposta|togli|metti|imposta|assegna|scrivi|procedi|vai|esegui|tutto)\b/i;
 const ASKS = /\?|ho bisogno|mi servono|mi serve|puoi fornir|potresti (fornir|dirmi|indicar)|fornirmi|indicami|dimmi|chiave/i;
-export function stalls(auto, text, o) { return !!auto && !(o.actions || []).length && ORDER.test(String(text || '')) && ASKS.test(String(o.reply || '')); }
+const CLAIMS = /\b(ho (creato|ottimizzato|ristrutturato|modificato|generato|aggiornato|preparato|rifatto)|sto (creando|generando|ristrutturando|preparando)|genero|creo|preparo|rifaccio)\b/i; // dice di fare ma non ha azioni
+export function stalls(auto, text, o) { return !!auto && !(o.actions || []).length && ORDER.test(String(text || '')) && (ASKS.test(String(o.reply || '')) || CLAIMS.test(String(o.reply || ''))); }
 
 export function parse(t) {
   let s = String(t || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   const a = s.indexOf('{'), z = s.lastIndexOf('}');
   if (a >= 0 && z > a) s = s.slice(a, z + 1);
+  // Gemma a volte scappa le virgolette dopo il primo campo ("reply":"…\",\"actions\":[…]): senza questa riparazione
+  // le azioni andavano perse e Dave diceva "fatto" senza fare niente (prova del 15/12 sulla bozza)
+  const fix = x => { try { return JSON.parse(x); } catch (e) { return null; } };
+  let j0 = fix(s);
+  if (!j0 && /\\"(actions|more|t)\\"/.test(s)) j0 = fix(s.replace(/\\"/g, '"'));
+  if (!j0 && /\\"(actions|more|t)\\"/.test(s)) j0 = fix(s.replace(/\\\\"/g, '"').replace(/\\"/g, '"'));
   try {
-    const j = JSON.parse(s);
+    const j = j0 || JSON.parse(s);
     const acts = (Array.isArray(j.actions) ? j.actions : []).filter(x => x && typeof x === 'object' && typeof x.t === 'string').slice(0, 12);
     return { reply: String(j.reply || j.text || '').trim(), actions: acts, more: !!j.more && acts.length > 0 };
   } catch (e) { return { reply: String(t || '').replace(/^\{?\s*"reply"\s*:\s*"/, '').slice(0, 3000), actions: [], more: false }; }
