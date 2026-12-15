@@ -140,7 +140,7 @@
   const linkOf = i => i.link || (String(i.why || '').match(/https?:\/\/[^\s"<>]+/) || [])[0] || '';
   const whyTxt = i => String(i.why || '').replace(/(Link:\s*)?https?:\/\/[^\s"<>]+/g, '').trim();
   function overlay(html, cls, guard) { // guard: chiede conferma prima di chiudere toccando fuori (editor con modifiche)
-    const o = document.createElement('div'); o.className = 'plO'; o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
+    const o = document.createElement('div'); o.className = 'plO'; if (guard) o.__ocGuard = guard; /* outclose.js: se il modulo vede modifiche, la conferma la fa lui */ o.innerHTML = `<div class="plB ${cls || ''}">${html}</div>`; document.body.appendChild(o);
     o.addEventListener('click', async e => { const g = typeof guard === 'function' ? guard() : guard; if (e.target.closest('[data-plx]')) return o.remove(); if (e.target === o) { if (!g || await plConfirm('Modifiche non salvate', 'Ci sono modifiche non salvate: se chiudi ora, le perdi.', 'Chiudi senza salvare')) o.remove(); } }); return o;
   }
   function plConfirm(title, body, okLabel) { // conferma in-app (il confirm() nativo in alcune sessioni viene annullato in automatico)
