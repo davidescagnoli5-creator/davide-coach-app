@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/w/style.css"></head><body>
+<nav id="side"><a data-k="oggi" href="#oggi">Oggi</a><a data-k="nutrizione" href="#nutrizione">Piano alimentare</a><a data-k="messaggi" href="#messaggi">Messaggi<span class="ch-badge">2</span></a><a data-k="notifiche" href="#notifiche">Notifiche</a></nav>
+<main><section id="cp-notifiche"></section></main><div id="toast" hidden></div>
+<script>
+// finto Supabase: from().select().gte().order().limit() e REST via fetch (intercettato dal test)
+window.__DB = []; window.__prefSaves = [];
+const role = new URLSearchParams(location.search).get('r');
+const me = { id: role === 'pro' ? 'P1' : 'C1', email: 'x@y.z' };
+const prof = role === 'pro' ? { id: 'P1', role: 'pro', prefs: {} } : { id: 'C1', role: 'client', pro_id: 'P1', prefs: {} };
+const chain = (res) => { const o = { select: () => o, gte: () => o, order: () => o, limit: () => Promise.resolve(res()), eq: () => o, is: () => o, like: () => o, update: (v) => { __prefSaves.push(v); return Promise.resolve({}); } , then: (f) => Promise.resolve(res()).then(f) }; return o; };
+const sb = { supabaseUrl: location.origin + '/sb', supabaseKey: 'anon',
+  auth: { getSession: async () => ({ data: { session: { access_token: 'TOK' } } }), onAuthStateChange: () => {}, signOut: async () => { window.__signedOut = 1; } },
+  from: t => chain(() => ({ data: t === 'mini_events' ? __DB.slice().sort((a,b)=>b.at.localeCompare(a.at)) : [], error: null })),
+  rpc: () => Promise.resolve({}), channel: () => { const c = { on: () => c, subscribe: () => c }; return c; } };
+window.COACHPRO = { data: () => ({ cl: [{ id: 'C1', name: 'Anna Rossi' }, { id: 'C2', name: 'Luca Bianchi' }], msg: window.__MSG || [] }), groups: [['Dashboard', ['notifiche', 'messaggi']]],
+  savePrefs: async p => { prof.prefs = Object.assign({}, prof.prefs, p); __prefSaves.push(p); return true; }, nbCoach: () => {}, signals: () => [], sigBadge: () => [], sigKey: s => s };
+window.__boot = () => { window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); };
+</script>
+<script src="/w/nbadge.js"></script><script src="/w/notif.js"></script><script src="/w/mini.js"></script>
+</body></html>
