@@ -61,10 +61,10 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
 .fpKp .vw{position:relative;flex:1;overflow:hidden;cursor:grab}.fpKp .vw:active{cursor:grabbing}
 .fpKp img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;user-select:none;-webkit-user-drag:none;pointer-events:none}
 .fpKp .cap{font-size:13px;padding:6px 8px;background:rgba(0,0,0,.5);text-align:center}
-.fpKs{position:relative;height:100%;min-height:300px;max-width:900px;margin:0 auto;border-radius:12px;overflow:hidden;background:#1a1e27;touch-action:none;cursor:ew-resize;user-select:none}
+.fpKs{position:relative;height:100%;min-height:300px;max-width:min(900px,calc((100vh - 140px) * .75));margin:0 auto;border-radius:12px;overflow:hidden;background:#1a1e27;touch-action:none;cursor:ew-resize;user-select:none}
 .fpKs .ly{position:absolute;inset:0;overflow:hidden}.fpKs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;pointer-events:none;-webkit-user-drag:none}
 .fpKs .ln{position:absolute;top:0;bottom:0;width:3px;background:#fff;transform:translateX(-1.5px);pointer-events:none;box-shadow:0 0 8px rgba(0,0,0,.6)}
-.fpKs .hd{position:absolute;top:50%;width:46px;height:46px;border-radius:50%;background:#fff;color:#0b0d12;display:grid;place-items:center;transform:translate(-50%,-50%);font-weight:800;font-size:18px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.fpKs .hd{position:absolute;top:50%;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid #fff;backdrop-filter:blur(4px);color:#fff;letter-spacing:-2px;font-size:13px!important;display:grid;place-items:center;transform:translate(-50%,-50%);font-weight:800;font-size:18px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.5)}
 .fpKs .tg{position:absolute;top:10px;background:rgba(0,0,0,.6);border-radius:8px;padding:3px 8px;font-size:13px;pointer-events:none}.fpKs .tg.l{left:10px}.fpKs .tg.r{right:10px}
 .fpKn{font-size:13px;opacity:.75;padding:0 12px 10px;text-align:center}
 .fpCmpA{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -356,7 +356,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
         o.querySelectorAll('.fpKp .vw').forEach((v, i) => { const z = zoomer(v, () => [v.querySelector('img')], st => { if (sync) zs.forEach((q, j) => { if (j !== i) q.set({ s: st.s, x: st.x * q.w / v.clientWidth, y: st.y * q.h / v.clientHeight }); }); }); z.w = v.clientWidth; z.h = v.clientHeight; zs.push(z); });
       } else {
         const a = P[L], b = P[Rr];
-        o.innerHTML = head + `<div class="fpKb"><div class="fpKs" tabindex="0" aria-label="Slider: trascina a destra e a sinistra"><div class="ly"><img src="${esc(url(b.path))}" alt="Destra" draggable="false"></div><div class="ly" data-top><img src="${esc(url(a.path))}" alt="Sinistra" draggable="false"></div><span class="tg l">${capOf(a)}</span><span class="tg r">${capOf(b)}</span><span class="ln"></span><span class="hd">‹›</span></div></div><p class="fpKn">Trascina con il dito o con il mouse a destra e a sinistra. Rotella o due dita per ingrandire, frecce della tastiera per spostare la linea.</p>`;
+        o.innerHTML = head + `<div class="fpKb"><div class="fpKs" tabindex="0" aria-label="Slider: trascina a destra e a sinistra"><div class="ly"><img src="${esc(url(b.path))}" alt="Destra" draggable="false"></div><div class="ly" data-top><img src="${esc(url(a.path))}" alt="Sinistra" draggable="false"></div><span class="tg l">${capOf(a)}</span><span class="tg r">${capOf(b)}</span><span class="ln"></span><span class="hd" aria-hidden="true">◀▶</span></div></div><p class="fpKn">Trascina con il dito o con il mouse a destra e a sinistra. Rotella o due dita per ingrandire, frecce della tastiera per spostare la linea.</p>`;
         const box = o.querySelector('.fpKs'), top = box.querySelector('[data-top]'), ln = box.querySelector('.ln'), hd = box.querySelector('.hd');
         place = () => { top.style.clipPath = `inset(0 ${100 - pos}% 0 0)`; ln.style.left = pos + '%'; hd.style.left = pos + '%'; };
         place();
