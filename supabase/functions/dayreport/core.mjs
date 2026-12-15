@@ -1,4 +1,4 @@
-// Report quotidiano del coach (step 54, 15/12): analisi pura, senza database né rete, provata in Node (tools/dayreport/core.test.mjs).
+// Report quotidiano del coach (step 56, 15/12): analisi pura, senza database né rete, provata in Node (tools/dayreport/core.test.mjs).
 // Per ogni cliente legge wearable (health_days), allenamenti, check-in e calendario condiviso e decide cosa segnalare.
 // L'AI riceve solo i clienti con qualcosa da dire, con chiavi anonime (c1, c2…): i nomi li rimette il server.
 // Se l'AI non risponde il report parte lo stesso con le proposte a regole fisse (fallback): mai un giorno senza report.

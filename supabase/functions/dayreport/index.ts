@@ -1,4 +1,4 @@
-// Edge Function "dayreport" (verify_jwt: false): report quotidiano dell'AI per il coach (step 54, 15/12).
+// Edge Function "dayreport" (verify_jwt: false): report quotidiano dell'AI per il coach (step 56, 15/12).
 //  - dal motore: pg_cron -> day_report_tick() -> pg_net POST { report_id } con header x-flows-key
 //  - dall'app del coach (token dell'utente): { action: 'revise', report_id, instruction } per cambiare il report a parole
 // Legge per ogni cliente attivo del coach wearable (health_days), allenamenti, check-in e calendario condiviso (rilegge il link iCal),

@@ -1,4 +1,4 @@
-/* Report del giorno (step 54, 15/12). window.DAYREP.
+/* Report del giorno (step 56, 15/12). window.DAYREP.
    Coach: ogni mattina il server (Edge dayreport) mette nella chat di Dave il report con considerazioni e indicazioni per oggi.
    Nella chat: "sì" (o il tasto) manda le indicazioni ai clienti, "no" non manda niente, qualsiasi altra frase modifica il report.
    Impostazioni per coach (ora, clienti esclusi, regole): sono del singolo professionista, ognuno ha le sue.
