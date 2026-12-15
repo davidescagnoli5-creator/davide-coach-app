@@ -16,9 +16,9 @@ drop policy if exists "vocali: carico nella mia conversazione" on storage.object
 create policy "vocali: carico nella mia conversazione" on storage.objects for insert to authenticated
   with check (
     bucket_id = 'voice' and (
-      ((storage.foldername(name))[1] = auth.uid()::text and (storage.foldername(name))[2] = public.my_pro()::text)
-      or ((storage.foldername(name))[2] = auth.uid()::text and exists (
-            select 1 from public.profiles p where p.id::text = (storage.foldername(name))[1] and p.pro_id = auth.uid()))
+      ((storage.foldername(objects.name))[1] = auth.uid()::text and (storage.foldername(objects.name))[2] = public.my_pro()::text)
+      or ((storage.foldername(objects.name))[2] = auth.uid()::text and exists (
+            select 1 from public.profiles p where p.id::text = (storage.foldername(objects.name))[1] and p.pro_id = auth.uid()))
     ));
 
 drop policy if exists "vocali: ascolto la mia conversazione" on storage.objects;
