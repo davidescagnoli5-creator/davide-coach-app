@@ -492,17 +492,28 @@
 
   /* ---------------- richiesta all'AI (in parallelo, anche a pannello chiuso) ---------------- */
   // il server risponde entro ~60 s (se l'AI personale è lenta passa all'AI dell'app); se cade o va oltre, un nuovo tentativo automatico
+  // Token sempre valido: rinfresca se scade entro 60 s o se il server ha rifiutato la sessione (force).
+  async function tok(force) {
+    const { sb } = dc(); let s = (await sb.auth.getSession().catch(() => null) || {}).data; s = s && s.session;
+    const exp = s && s.expires_at ? s.expires_at * 1000 : 0;
+    if (force || !s || (exp && exp - Date.now() < 60000)) { const r = await sb.auth.refreshSession().catch(() => null); s = (r && r.data && r.data.session) || (force ? null : s); }
+    return (s && s.access_token) || '';
+  }
+  const DEAD = 'La sessione su questo dispositivo è stata chiusa (di solito dopo "Esci" da un altro telefono o tablet). Esci e rientra con email e password: la chat con Dave resta salvata.';
   async function call(t, body, ms) {
-    const { sb } = dc();
+    let auth = 0;
     for (let k = 0; ; k++) {
-      const { data } = await sb.auth.getSession();
+      const tk = await tok(auth > 0);
+      if (!tk) throw new Error(DEAD);
       const ctl = new AbortController(); const wd = setTimeout(() => ctl.abort(), ms || 75000); // mai bloccato in "Penso…"
       let err = null, again = false;
       try {
-        const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'assist', name: who().nome, auto: AUTO(), ...body }) });
+        const r = await fetch('/api/coach', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tk }, body: JSON.stringify({ mode: 'assist', name: who().nome, auto: AUTO(), ...body }) });
         const j = await r.json().catch(() => ({})); if (r.ok) return j;
         err = new Error(j.error || 'errore ' + r.status); again = r.status >= 500;
-      } catch (e) { again = true; err = e.name === 'AbortError' ? new Error('l\'AI non ha risposto in tempo') : e; } finally { clearTimeout(wd); }
+        // 401 = token rifiutato dal server: un solo tentativo con sessione rinfrescata, poi messaggio chiaro
+        if (r.status === 401) { if (auth++ < 1) { k--; continue; } throw new Error(DEAD); }
+      } catch (e) { if (e.message === DEAD) throw e; again = true; err = e.name === 'AbortError' ? new Error('l\'AI non ha risposto in tempo') : e; } finally { clearTimeout(wd); }
       if (!again || k >= 1) throw err;
       setBusy(t, t.busy || 1, 'Riprovo…');
     }

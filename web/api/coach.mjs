@@ -155,8 +155,9 @@ export default async function handler(req, res) {
     } catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 120) }); }
   }
   if (b.mode === 'assist') { // assistente del professionista: icona AI in ogni sezione
+    if (!user) return res.status(401).json({ error: 'Sessione chiusa su questo dispositivo: esci e rientra' }); // token revocato o scaduto, non un problema di ruolo
     const Ca = await coachAi(tokenOf(req), user);
-    if (!user || !Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
+    if (!Ca || Ca.role !== 'pro') return res.status(403).json({ error: 'L\'assistente è per i professionisti' });
     try { return res.json(await assist(b, Ca, tokenOf(req))); }
     catch (e) { return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) }); }
   }
