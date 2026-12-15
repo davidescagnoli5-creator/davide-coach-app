@@ -25,6 +25,50 @@
   window.load3D = () => window.THREE && window.THREE.GLTFLoader ? Promise.resolve(window.THREE) : (p3 || (p3 = js('/vendor/three.min.js?v=20261212r58').then(() => js('/vendor/GLTFLoader.js?v=20261212r58')).then(() => window.THREE, e => { p3 = null; throw e; })));
   addEventListener('dc-auth', () => { const D = window.DC; if (D && !D.me) clear(); });
 
+  /* Indirizzi firmati delle foto (profilo, chat, progressi, video…): ogni sezione chiedeva al server un indirizzo nuovo
+     a ogni apertura (oggi la stessa foto profilo 146 volte in 30 minuti) e il browser riscaricava l'immagine perché
+     l'indirizzo cambiava. Qui li teniamo finché valgono (meno 10 minuti di margine), anche riaprendo l'app:
+     meno richieste al server e immagini dalla cache del browser. Solo se chi chiama non passa opzioni (download, ridimensiona). */
+  window.SIGCACHE = sb => {
+    try {
+      if (!sb || !sb.storage || sb.storage.__sig) return sb;
+      const KEY = 'dcSig'; let S = {};
+      try { S = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; const n = Date.now(); for (const k in S) if (!(S[k] && S[k].e > n)) delete S[k]; } catch (e) { S = {}; }
+      let tw = 0; const save = () => { clearTimeout(tw); tw = setTimeout(() => { try { const ks = Object.keys(S); if (ks.length > 600) ks.sort((a, b) => S[a].e - S[b].e).slice(0, ks.length - 600).forEach(k => delete S[k]); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, 300); };
+      const hit = k => { const v = S[k]; return v && v.e > Date.now() ? v.u : ''; };
+      const keep = (k, u, sec) => { if (!u) return; S[k] = { u, e: Date.now() + Math.max(0, (+sec || 3600) - 600) * 1000 }; save(); };
+      const inflight = {};
+      const of = sb.storage.from.bind(sb.storage);
+      sb.storage.from = bucket => {
+        const api = of(bucket);
+        const one = api.createSignedUrl && api.createSignedUrl.bind(api), many = api.createSignedUrls && api.createSignedUrls.bind(api);
+        if (one) api.createSignedUrl = (path, sec, opt) => {
+          if (opt) return one(path, sec, opt);
+          const k = bucket + '/' + path, u = hit(k); if (u) return Promise.resolve({ data: { signedUrl: u }, error: null });
+          if (inflight[k]) return inflight[k];
+          const pr = one(path, sec).then(r => { if (r && r.data && r.data.signedUrl) keep(k, r.data.signedUrl, sec); return r; }).finally(() => { delete inflight[k]; });
+          return (inflight[k] = pr);
+        };
+        if (many) api.createSignedUrls = (paths, sec, opt) => {
+          if (opt || !Array.isArray(paths)) return many(paths, sec, opt);
+          const need = [...new Set(paths.filter(p => p && !hit(bucket + '/' + p)))];
+          const done = () => ({ data: paths.map(p => { const u = hit(bucket + '/' + p); return { path: p, signedUrl: u || null, error: u ? null : 'not found' }; }), error: null });
+          if (!need.length) return Promise.resolve(done());
+          return many(need, sec).then(r => {
+            if (!r || r.error || !Array.isArray(r.data)) return r; // errore: risposta originale, come prima
+            r.data.forEach(x => { if (x && x.path && x.signedUrl) keep(bucket + '/' + x.path, x.signedUrl, sec); });
+            const byP = {}; r.data.forEach(x => { if (x && x.path) byP[x.path] = x; });
+            return { data: paths.map(p => byP[p] || (hit(bucket + '/' + p) ? { path: p, signedUrl: hit(bucket + '/' + p), error: null } : { path: p, signedUrl: null, error: 'not found' })), error: null };
+          });
+        };
+        return api;
+      };
+      sb.storage.__sig = true;
+      addEventListener('dc-auth', () => { const D = window.DC; if (D && !D.me) { S = {}; try { localStorage.removeItem(KEY); } catch (e) {} } });
+    } catch (e) {}
+    return sb;
+  };
+
   /* ---- service worker: file dell'app dalla rete (network-first in sw.js), cache solo offline ---- */
   if (!('serviceWorker' in navigator) || (location.protocol !== 'https:' && location.hostname !== 'localhost')) return;
   let pending = false;
@@ -38,12 +82,23 @@
     } catch (e) {}
     location.reload();
   };
+  /* Versione nuova: mai ricaricare sotto le dita mentre si usa l'app (oggi 8 pubblicazioni = 8 ricariche da 1-3 s).
+     Si ricarica quando l'app va in sottofondo (invisibile, al ritorno è già aggiornata), oppure dopo 2 minuti senza
+     tocchi né scrittura, oppure entro 1 secondo dall'apertura se non è ancora stata toccata. */
+  let lastAct = Date.now(); const bootAt = Date.now();
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(t => addEventListener(t, () => { lastAct = Date.now(); }, { capture: true, passive: true }));
+  const tryApply = () => {
+    if (!pending) return;
+    const b = pending;
+    const idle = Date.now() - lastAct > 120000, fresh = Date.now() - bootAt < 1500 && lastAct === bootAt;
+    if ((document.visibilityState === 'hidden' || idle || fresh) && !typing()) { pending = false; apply(b === true ? null : b); }
+  };
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.t !== 'sw-updated') return;
-    // nuova versione attiva: ricarica subito, salvo se l'utente sta scrivendo (allora alla prossima riapertura/focus)
-    if (typing()) pending = e.data.build || true; else apply(e.data.build);
+    pending = e.data.build || true; tryApply();
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pending) { const b = pending; pending = false; apply(b === true ? null : b); } });
+  document.addEventListener('visibilitychange', tryApply);
+  setInterval(tryApply, 30000);
   addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(reg => {
       reg.update().catch(() => {});
