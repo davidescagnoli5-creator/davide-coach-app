@@ -403,7 +403,7 @@
 
   const wk1Txt = P => { const W = P && P.weeks0; return W && (+W.kcal !== +P.kcal || +W.p !== +P.p || +W.c !== +P.c || +W.f !== +P.f) ? ` · settimana 1 (vista cliente): ${esc(W.kcal)} kcal · P ${esc(W.p)} C ${esc(W.c)} G ${esc(W.f)}` : ''; };
   /* ---------------- Piani ---------------- */
-  let pTab = 'meal', pView = 'cli';
+  let pTab = 'meal', pView = 'cli', pCli = '', pQ = '', pRows = [];
   async function drawPiani() {
     const box = $('caPiani'); await prime(box, drawPiani);
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
@@ -423,8 +423,19 @@
     if (kind === 'meal') { const m = D.meals.find(x => x.client_id === cid), P = m && m.plan; return P ? { name: P.name || '', wks: P.wks || null } : null; }
     const s = D.supps.find(x => x.client_id === cid), I = s && s.plan; return I ? { name: I.name || '', items: (I.items || []).map(x => x && (x.name || x.n)).filter(Boolean) } : null;
   }
+  // filtro cliente (Tutti i clienti o uno) e ricerca per nome del piano, cliente o categoria: ridisegna solo l'elenco, il campo resta attivo
   function pcatList(rows) {
-    const kind = pTab === 'meal' ? 'meal' : 'supp';
+    const kind = pTab === 'meal' ? 'meal' : 'supp'; pRows = rows;
+    const CLs = rows.map(r => r.c).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
+    const ctl = `<label>Cliente <select data-pcli><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${pCli === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><input data-pq type="search" value="${esc(pQ)}" placeholder="Cerca piano, cliente o categoria" autocomplete="off" aria-label="Cerca un piano">`;
+    return window.PCAT.bar(kind, { kind, def: 'who', extra: ctl }) + `<div id="caPLb">${pcatBody(rows)}</div>`;
+  }
+  function pcatBody(rows) {
+    const kind = pTab === 'meal' ? 'meal' : 'supp', PC = window.PCAT, qw = PC.norm(pQ).split(/\s+/).filter(Boolean);
+    rows = rows.filter(({ c, m, s }) => { if (pCli && c.id !== pCli) return false; if (!qw.length) return true;
+      const P = kind === 'meal' ? m && m.plan : s && s.plan, info = pcatInfo(kind, c.id), cat = P ? PC.of(kind, 'c:' + c.id, info || {}).cat : null;
+      const h = PC.norm([c.name, P && P.name, cat && PC.cpath(kind, cat)].filter(Boolean).join(' ')); return qw.every(w => h.includes(w)); });
+    if (!rows.length) return `<p class="note">Nessun piano trovato${pQ ? ' per «' + esc(pQ) + '»' : ''}.</p>`;
     const R = rows.map(({ c, m, s }) => {
       const info = pcatInfo(kind, c.id), P = m && m.plan, I = s && s.plan;
       const sub = kind === 'meal'
@@ -435,7 +446,7 @@
         html: item(c.name, c.name || 'Senza nome', sub, (kind === 'meal' ? 'meal:' : 'supp:') + c.id, has ? 'Modifica' : 'Crea') };
     });
     const mode = window.PCAT.sortOf(kind, 'who');
-    return window.PCAT.bar(kind, { kind, def: 'who' }) + window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
+    return window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
   }
 
   /* ---------------- Abbonamento ---------------- */
@@ -509,6 +520,8 @@
   }
 
   /* ---------------- azioni ---------------- */
+  document.addEventListener('input', e => { const q = e.target.closest('#caPiani [data-pq]'); if (!q) return; pQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); }, 150); });
+  document.addEventListener('change', e => { const c = e.target.closest('#caPiani [data-pcli]'); if (!c) return; pCli = c.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
   document.addEventListener('click', async e => {
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
     const seg = e.target.closest('.caSeg [data-t]');
