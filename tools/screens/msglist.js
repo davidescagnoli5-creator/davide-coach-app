@@ -19,13 +19,13 @@ const touch = (p, sel, ms) => p.evaluate(([sel, ms]) => new Promise(res => { con
 (async () => { const srv = await serve(8700 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
   // ---------- professionista, telefono ----------
   let p = await page(b, { role: 'pro', w: 390, h: 844, mobile: true, extra: () => ({ messages: msgs() }) });
-  const patches = []; p.on('request', r => { if (r.method() === 'PATCH' && /messages/.test(r.url())) patches.push(r.url() + ' ' + (r.postData() || '')); });
+  const patches = [], rpcs = []; p.on('request', r => { if (/rpc\/mark_delivered/.test(r.url())) rpcs.push(r.url()); if (r.method() === 'PATCH' && /messages/.test(r.url())) patches.push(r.url() + ' ' + (r.postData() || '')); });
   await p.goto(`${origin}/#messaggi`); await p.waitForTimeout(3500);
   const N0 = await p.locator('#chLi [data-p]').count(); ok(N0 >= 6, 'lista: ' + N0 + ' chat');
   // foto: simulo quella messa da clienti.js (style sullo span)
   const av = await p.evaluate(() => { const a = document.querySelectorAll('#chLi .ch-av'); a[0].style.backgroundImage = 'url("/icon-192.png")'; a[0].classList.add('clxP'); a[1].style.backgroundImage = 'url("/icon-512.png")'; a[1].classList.add('clxP'); return [...a].slice(0, 3).map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).borderRadius]; }); });
   ok(av.every(([w, h]) => w === h && w === 48), 'foto tonde, non ovali: ' + JSON.stringify(av));
-  ok(patches.some(u => /delivered_at/.test(u)), 'all\'apertura i messaggi ricevuti diventano "consegnati"');
+  ok(rpcs.some(u => /mark_delivered/.test(u)), 'all\'apertura i messaggi ricevuti diventano "consegnati"');
   // anteprima lunga
   const lines = await p.evaluate(() => { const lm = document.querySelector(`#chLi [data-p$="100"] .lm`); return Math.round(lm.getBoundingClientRect().height / parseFloat(getComputedStyle(lm).lineHeight)); });
   ok(lines >= 3, 'anteprima nella lista su ' + lines + ' righe');

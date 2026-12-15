@@ -331,11 +331,8 @@ async function lastMsgs(f, col, n) {
 /* consegnato: appena l'app di chi riceve li ha caricati (qualunque sezione), i messaggi a lui diretti passano a due spunte */
 async function markDelivered(ids) {
   if (!hasDeliv || !me || !prof) return;
-  const now = new Date().toISOString();
-  let q = sb.from('messages').update({ delivered_at: now }).neq('sender', me.id).is('delivered_at', null);
-  q = prof.role === 'pro' ? q.eq('pro_id', me.id) : q.eq('client_id', me.id);
-  if (ids) q = q.in('id', ids);
-  try { const r = await q; if (r && r.error && /delivered_at/.test(r.error.message || '')) hasDeliv = false; } catch (e) {}
+  // funzione sul database (SQL step 56b): segna solo i messaggi ricevuti da me, mai i miei
+  try { const r = await sb.rpc('mark_delivered', { p_ids: ids || null }); if (r && r.error && /mark_delivered|function|delivered_at/i.test(r.error.message || '')) console.warn('[chat] consegna non segnata', r.error.message); } catch (e) {}
 }
 async function loadPeers() {
   if (prof.role === 'pro') {
