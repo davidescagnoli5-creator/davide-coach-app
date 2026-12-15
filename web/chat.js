@@ -131,6 +131,48 @@ st.textContent = `
 .ch-list .ch-av{width:46px;height:46px}.ch-list button{min-height:68px}
 .ch-list .ch-badge{margin-left:0;flex:none}
 .ch-none{padding:24px 16px;text-align:center;opacity:.65;font-size:14px}
+/* foto sempre tonde: paint() di clienti.js mette uno style sullo span e la regola "button>span[style]{flex:1}" lo allargava a ovale */
+.ch-list button>.ch-av,.ch-hd>.ch-av,.ch-pv .ch-av{flex:none!important;aspect-ratio:1/1;border-radius:50%;overflow:hidden;background-size:cover;background-position:center}
+.ch-list button>.ch-av{width:48px!important;height:48px!important;min-width:48px}
+.ch-list button>span.ch-txt{flex:1;min-width:0}
+/* Da leggere / Tutti */
+.ch-flt{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2;background:var(--bg);flex-wrap:wrap;align-items:center}
+.ch-list .ch-flt button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 13px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-height:34px;display:inline-flex;gap:6px;align-items:center;width:auto;flex:none}
+.ch-list .ch-flt button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
+.ch-list .ch-flt button i{font-style:normal;background:var(--blu);color:var(--tx-onacc,#fff);border-radius:99px;padding:0 7px;font-size:12px;line-height:18px}
+.ch-list .ch-flt button.on i{background:var(--bg);color:var(--blu)}
+.ch-list .ch-flt .ch-rr{margin-left:auto;border-style:dashed;font-weight:600;font-size:12.5px}
+/* anteprima lunga: fino a 3 righe di messaggio nella lista */
+.ch-list .r2{align-items:flex-start}
+.ch-list .r2 .lm{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;word-break:break-word}
+.ch-list button{align-items:flex-start;padding-top:12px;padding-bottom:12px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.ch-list button>.ch-av{margin-top:2px}
+.ch-list .r2 .ch-badge{margin-top:2px}
+.ch-list .lm .ch-tk{vertical-align:-3px;margin-right:3px}
+/* spunte */
+.ch-tk{display:inline-block;width:18px;height:12px;vertical-align:-2px;margin-left:3px;color:#8a94a3}
+.ch-tk.d{color:#8a94a3}.ch-tk.r{color:#1a9cf0}
+.ch-m.out .ch-tk{color:rgba(255,255,255,.72)}.ch-m.out .ch-tk.r{color:#7df3ff;filter:drop-shadow(0 0 1px rgba(0,0,0,.35))}
+.ch-tk svg{width:100%;height:100%;display:block}
+/* anteprima tenendo premuto */
+.ch-pvO{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:2147471000;display:flex;align-items:flex-end;justify-content:center;padding:10px;padding-bottom:calc(10px + var(--sab,0px));animation:chpvIn .14s ease-out}
+@media(min-width:700px){.ch-pvO{align-items:center}}
+@keyframes chpvIn{from{opacity:0}to{opacity:1}}
+.ch-pv{background:var(--bg);border-radius:20px;width:100%;max-width:480px;max-height:72vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.ch-pvH{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:800}
+.ch-pvH .ch-av{width:40px;height:40px}
+.ch-pvH small{display:block;font-weight:500;font-size:12px;color:var(--mut)}
+.ch-pvB{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(var(--ice2),var(--bg));min-height:90px}
+.ch-pvB .ch-m{max-width:88%}
+.ch-pvF{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.ch-pvF .btn{flex:1}
+.ch-pvN{font-size:12px;color:var(--mut);padding:0 14px 8px}
+/* conferme di lettura (impostazione del coach) */
+.ch-rrB{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:2147471000;display:flex;align-items:center;justify-content:center;padding:14px}
+.ch-rrB>div{background:var(--bg);border-radius:18px;padding:18px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.ch-rrB label{display:flex;gap:10px;align-items:flex-start;font-weight:600;margin:12px 0;cursor:pointer}
+.ch-rrB input{width:20px;height:20px;margin-top:2px;flex:none}
+
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
 @media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}}
 `;
@@ -176,6 +218,7 @@ async function boot() {
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
   await loadPeers();
   subscribe();
+  markDelivered();
   // Messaggi parte sempre dalla lista contatti (come WhatsApp): la chat si apre al tocco // niente benvenuto automatico AI (rimosso su richiesta di Davide, 2026-12-11): i messaggi esistenti restano
   render();
 }
@@ -277,19 +320,33 @@ function authView() {
   };
 }
 
+/* ultimi messaggi per la lista: con id, trascrizione e consegna (spunte); senza la colonna delivered_at (SQL step 56 non ancora eseguito) riprova senza */
+let hasDeliv = true;
+async function lastMsgs(f, col, n) {
+  const base = col + ',id,sender,body,kind,file_name,duration,transcript,created_at,read_at';
+  let r = hasDeliv ? await f(sb.from('messages').select(base + ',delivered_at')).order('created_at', { ascending: false }).limit(n) : { error: 1 };
+  if (r.error) { if (hasDeliv && /delivered_at/.test((r.error && r.error.message) || '')) hasDeliv = false; r = await f(sb.from('messages').select(base)).order('created_at', { ascending: false }).limit(n); }
+  return r.data || [];
+}
+/* consegnato: appena l'app di chi riceve li ha caricati (qualunque sezione), i messaggi a lui diretti passano a due spunte */
+async function markDelivered(ids) {
+  if (!hasDeliv || !me || !prof) return;
+  // funzione sul database (SQL step 56b): segna solo i messaggi ricevuti da me, mai i miei
+  try { const r = await sb.rpc('mark_delivered', { p_ids: ids || null }); if (r && r.error && /mark_delivered|function|delivered_at/i.test(r.error.message || '')) console.warn('[chat] consegna non segnata', r.error.message); } catch (e) {}
+}
 async function loadPeers() {
   if (prof.role === 'pro') {
     let _pr = await sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('created_at');
     if (_pr.error) _pr = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at'); // pre-SQL archivio
     const data = (_pr.data || []).filter(x => !x.deleted_at);
     peers = data || [];
-    const { data: m } = await sb.from('messages').select('client_id,sender,body,kind,file_name,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500);
+    const m = await lastMsgs(c => c.eq('pro_id', me.id), 'client_id', 500);
     peers.forEach(p => { const mm = (m || []).filter(x => x.client_id === p.id); p.last = mm[0]; p.unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; });
     peers.sort((a, b) => ((b.last && b.last.created_at) || b.created_at).localeCompare((a.last && a.last.created_at) || a.created_at));
   } else if (prof.pro_id) {
     const { data } = await sb.from('profiles').select('*').eq('id', prof.pro_id).maybeSingle();
     peers = data ? [data] : [];
-    if (peers[0]) { const { data: m } = await sb.from('messages').select('pro_id,sender,body,kind,file_name,created_at,read_at').eq('client_id', me.id).eq('pro_id', prof.pro_id).order('created_at', { ascending: false }).limit(300); const mm = m || []; peers[0].last = mm[0]; peers[0].unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; }
+    if (peers[0]) { const m = await lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 300); const mm = m || []; peers[0].last = mm[0]; peers[0].unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; }
   } else peers = [];
 }
 
@@ -307,6 +364,20 @@ const aiName = pp => { const n = pp && pp.ai && String(pp.ai.nome || '').trim();
 function idRow(m) { const k = senderKind(m); if (k === 'client') return ''; const pp = proProf(); return k === 'ai' ? `<div class="ch-id">${avHtml(pp, true)}<span class="who-ai">${esc(aiName(pp))}</span></div>` : `<div class="ch-id">${avHtml(pp, false)}<span>${esc((pp && pp.name) || 'Il tuo coach')}</span></div>`; }
 async function insMsg(row) { const st = row.sender === row.pro_id ? 'coach' : 'client'; const r = await sb.from('messages').insert({ ...row, sender_type: st }).select().single(); if (!r.error) return r; if (/sender_type/.test(r.error.message || '')) return sb.from('messages').insert(row).select().single(); return r; }
 
+/* Spunte come WhatsApp: una = inviato (salvato), due grigie = consegnato sul dispositivo di chi riceve, due azzurre = letto.
+   Il professionista vede sempre le conferme dei clienti (il cliente non può toglierle); i clienti vedono quelle del coach
+   solo se il coach le lascia attive (profiles.read_receipts, predefinito sì). */
+const TK1 = '<svg viewBox="0 0 16 11" aria-hidden="true"><path d="M1.5 6.2l3 3 7-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TK2 = '<svg viewBox="0 0 20 11" aria-hidden="true"><path d="M1 6.2l3 3 7-8M8.6 8.4l.8.8 7-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const seeRead = () => !prof || prof.role === 'pro' || !peers[0] || peers[0].read_receipts !== false;
+function tickHtml(m, see) {
+  if (!m || m.pending || String(m.id || '').startsWith('tmp')) return '';
+  const rd = !!m.read_at && (see != null ? see : seeRead()), dl = !!(m.delivered_at || m.read_at);
+  if (rd) return `<span class="ch-tk r" title="Letto${m.read_at ? ' alle ' + tm(m.read_at) : ''}" aria-label="Letto">${TK2}</span>`;
+  if (dl) return `<span class="ch-tk d" title="Consegnato" aria-label="Consegnato">${TK2}</span>`;
+  return `<span class="ch-tk s" title="Inviato" aria-label="Inviato">${TK1}</span>`;
+}
+window.CHTICK = tickHtml;
 const pair = () => prof.role === 'pro' ? { client_id: cur, pro_id: me.id } : { client_id: me.id, pro_id: cur };
 
 const MSG_PAGE = 150; // AK perf: ultimi messaggi subito, storico a richiesta
@@ -360,21 +431,23 @@ function subscribe() {
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();
     const pe = peers.find(p => p.id === other);
     if (pe) { pe.last = m; if (m.sender !== me.id && !(other === cur && visible() && !keepU.has(other))) pe.unread = (pe.unread || 0) + 1; }
+    if (m.sender !== me.id && !m.delivered_at) { m.delivered_at = new Date().toISOString(); markDelivered([m.id]); }
     const tmp = m.sender === me.id && msgs.find(x => x.pending && x.body === m.body && !x.kind);
     if (tmp) msgs[msgs.indexOf(tmp)] = m; // il mio messaggio appena inviato: sostituisce quello provvisorio
     else if (other === cur && !msgs.find(x => x.id === m.id)) { msgs.push(m); if (visible()) markRead(); }
     if (prof.role === 'pro') peers.sort((a, b) => ((b.last && b.last.created_at) || '').localeCompare((a.last && a.last.created_at) || ''));
     render(true);
   }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, ({ new: m }) => {
-    const x = msgById(m.id); if (!x) return;
-    const changed = x.transcript !== m.transcript || x.read_at !== m.read_at; Object.assign(x, m); if (changed) render(true);
+    let lc = false; peers.forEach(p => { if (p.last && String(p.last.id) === String(m.id)) { lc = lc || p.last.read_at !== m.read_at || p.last.delivered_at !== m.delivered_at || p.last.transcript !== m.transcript; Object.assign(p.last, m); } });
+    const x = msgById(m.id); if (!x) { if (lc && $('chLi')) refreshList(); return; }
+    const changed = lc || x.transcript !== m.transcript || x.read_at !== m.read_at || x.delivered_at !== m.delivered_at; Object.assign(x, m); if (changed) render(true);
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old: o }) => {
     if (o && o.id && msgById(o.id)) dropMsg(o.id);
   }).subscribe();
 }
 
 const visible = () => location.hash === '#messaggi' && !document.hidden;
-document.addEventListener('visibilitychange', () => { if (visible() && cur) markRead(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && prof) markDelivered(); if (visible() && cur) markRead(); });
 let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); } } });
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') keepU.clear(); if (visible() && cur) { markRead(); render(true); } });
@@ -407,7 +480,7 @@ function msgsHtml() {
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
-    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out && m.read_at ? ' · letto' : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
+    h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
 
@@ -442,7 +515,10 @@ function render(soft) {
   $('chOut').onclick = () => sb.auth.signOut();
   resolveAvatars(root);
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
-  if ($('chL')) $('chL').onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); };
+  if ($('chL')) { wireLP($('chL')); $('chL').onclick = async e => {
+    const f = e.target.closest('[data-flt]'); if (f) { FLT = f.dataset.flt; try { localStorage.setItem('chFlt', FLT); } catch (x) {} refreshList(); return; }
+    if (e.target.closest('[data-rr]')) { rrDialog(); return; }
+    const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); }; }
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
   if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) scrollBy(0, r.top - 8); }); }
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
@@ -815,16 +891,90 @@ async function planEditor(cid, cname) {
 }
 function toastOk(m) { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
 
-const lastTxt = l => l ? (l.sender === me.id ? 'Tu: ' : '') + (l.kind === 'audio' ? '🎤 Messaggio vocale' : l.kind === 'file' ? '📎 ' + (l.file_name || 'Allegato') : (l.body || '')) : '';
+const lastTxt = l => l ? (l.kind === 'audio' ? '🎤 Messaggio vocale' + (l.duration ? ' (' + fmt(l.duration) + ')' : '') + (l.transcript ? ': ' + l.transcript : '') : l.kind === 'file' ? '📎 ' + (l.file_name || 'Allegato') + (l.body ? ' · ' + l.body : '') : (l.body || '')) : '';
 const whenTxt = d => { if (!d) return ''; const t = new Date(d), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(t)) / 864e5); if (diff <= 0) return tm(d); if (diff === 1) return 'ieri'; if (diff < 7) return t.toLocaleDateString('it-IT', { weekday: 'long' }); return t.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
-function listRows() {
-  const pro = prof.role === 'pro', L = peers;
-  if (!L.length) return `<div class="ch-none">${pro ? 'Nessun cliente ancora.' : 'Nessun contatto ancora.'}</div>`;
-  return L.map(p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente' : 'Il tuo coach · scrivi il primo messaggio');
-    return `<button type="button" data-p="${p.id}" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span style="min-width:0;flex:1"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${esc(sub)}</span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</span></span></button>`; }).join('');
+/* filtro della lista: "Tutti" o "Da leggere", ricordato sul dispositivo */
+let FLT = (() => { try { return localStorage.getItem('chFlt') === 'un' ? 'un' : 'all'; } catch (e) { return 'all'; } })();
+function fltHtml() {
+  const nU = peers.filter(p => p.unread).length, pro = prof.role === 'pro';
+  if (!pro && peers.length < 2) return ''; // il cliente ha una sola chat (il coach): il filtro non serve
+  return `<div class="ch-flt" role="tablist" aria-label="Filtro chat" data-nocn data-noreorder data-noic><button type="button" role="tab" data-flt="all" class="${FLT === 'all' ? 'on' : ''}" aria-selected="${FLT === 'all'}">Tutti</button><button type="button" role="tab" data-flt="un" class="${FLT === 'un' ? 'on' : ''}" aria-selected="${FLT === 'un'}">Da leggere${nU ? ` <i>${nU}</i>` : ''}</button>${pro ? `<button type="button" class="ch-rr" data-rr="1" title="Decidi se i clienti vedono quando hai letto i loro messaggi">Conferme di lettura: ${prof.read_receipts === false ? 'nascoste' : 'visibili'}</button>` : ''}</div>`;
 }
-function refreshList() { const L = $('chLi'); if (L) L.innerHTML = listRows(); else if ($('chL')) $('chL').innerHTML = listHtml(); const X = $('chL'); if (X) resolveAvatars(X); }
-function listHtml() { return `<div id="chLi">${listRows()}</div>`; } // la casella Cerca la aggiunge findall.js
+function listRows() {
+  const pro = prof.role === 'pro';
+  if (!peers.length) return `<div class="ch-none">${pro ? 'Nessun cliente ancora.' : 'Nessun contatto ancora.'}</div>`;
+  const L = FLT === 'un' ? peers.filter(p => p.unread || p.id === cur) : peers;
+  if (!L.length) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;
+  return L.map(p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente' : 'Il tuo coach · scrivi il primo messaggio');
+    const mine = p.last && p.last.sender === me.id;
+    return `<button type="button" data-p="${p.id}" data-lp="anteprima" title="Tieni premuto per leggere senza aprire la chat" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span class="ch-txt"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${mine ? tickHtml(p.last) + 'Tu: ' : ''}${esc(sub)}</span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</span></span></button>`; }).join('');
+}
+function refreshList() { const L = $('chLi'); if (L) { L.innerHTML = listRows(); const F = $('chL') && $('chL').querySelector('.ch-flt'), h = fltHtml(); if (F) { if (h) F.outerHTML = h; else F.remove(); } } else if ($('chL')) $('chL').innerHTML = listHtml(); const X = $('chL'); if (X) resolveAvatars(X); }
+function listHtml() { return `${fltHtml()}<div id="chLi">${listRows()}</div>`; } // la casella Cerca la aggiunge findall.js
+
+/* ---- anteprima tenendo premuto (o tasto destro) su una chat della lista: si legge senza aprirla e senza segnarla come letta ---- */
+const LP = { t: null, x: 0, y: 0, fired: false, el: null };
+function wireLP(box) {
+  if (box._lp) return; box._lp = 1;
+  box.addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-p]'); if (!b || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    LP.fired = false; LP.x = e.clientX; LP.y = e.clientY; LP.el = b; clearTimeout(LP.t);
+    LP.t = setTimeout(() => { LP.fired = true; if (navigator.vibrate) try { navigator.vibrate(12); } catch (x) {} peek(b.dataset.p); }, 450);
+  });
+  const stop = () => clearTimeout(LP.t);
+  box.addEventListener('pointermove', e => { if (Math.abs(e.clientX - LP.x) > 10 || Math.abs(e.clientY - LP.y) > 10) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => box.addEventListener(t, stop));
+  box.addEventListener('scroll', stop, true);
+  // tasto destro sul computer, e il "menu" del sistema che Android lancia dopo la pressione lunga: anteprima, mai il menu colore
+  box.addEventListener('contextmenu', e => { const b = e.target.closest('[data-p]'); if (!b) return; e.preventDefault(); if (LP.fired) return; clearTimeout(LP.t); LP.fired = e.pointerType === 'touch' || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents); peek(b.dataset.p); });
+}
+// un'altra parte dell'app (menu colore, trascinamento) chiede se questo elemento ha già un suo gesto: la riga della chat sì
+addEventListener('dc-longpress', e => { const t = e.target; if (t && t.closest && t.closest('#chL [data-p]')) e.preventDefault(); });
+async function peek(pid) {
+  const p = peers.find(x => x.id === pid); if (!p) return;
+  document.querySelectorAll('.ch-pvO').forEach(o => o.remove());
+  const o = document.createElement('div'); o.className = 'ch-pvO'; o.setAttribute('data-keep-open', ''); o.setAttribute('data-nocn', '');
+  const av = prof.role === 'pro' ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false);
+  o.innerHTML = `<div class="ch-pv" role="dialog" aria-label="Anteprima chat con ${esc(p.name || '')}"><div class="ch-pvH">${av}<span style="min-width:0;flex:1">${esc(p.name || 'Senza nome')}<small>${p.unread ? p.unread + (p.unread === 1 ? ' messaggio da leggere' : ' messaggi da leggere') + ' · restano da leggere' : 'Anteprima'}</small></span></div><div class="ch-pvB"><div class="ch-empty">Carico…</div></div><div class="ch-pvF"><button type="button" class="btn ghost" data-pv="x">Chiudi</button><button type="button" class="btn" data-pv="open">Apri la chat</button></div></div>`;
+  document.body.appendChild(o);
+  resolveAvatars(o);
+  const close = () => { o.remove(); removeEventListener('keydown', onK, true); };
+  const onK = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  addEventListener('keydown', onK, true);
+  // il rilascio del dito che ha aperto l'anteprima non deve chiuderla né premere un pulsante
+  let armed = false; o.addEventListener('pointerdown', () => { armed = true; });
+  o.addEventListener('click', e => { if (!armed) return; const b = e.target.closest('[data-pv]'); if (e.target === o || (b && b.dataset.pv === 'x')) return close();
+    if (b && b.dataset.pv === 'open') { close(); cur = pid; keepU.delete(cur); msgs = []; render(); loadMsgs().then(() => render()); } });
+  const c = prof.role === 'pro' ? { client_id: pid, pro_id: me.id } : { client_id: me.id, pro_id: pid };
+  const { data, error } = await sb.from('messages').select('*').eq('client_id', c.client_id).eq('pro_id', c.pro_id).order('created_at', { ascending: false }).limit(12);
+  const B = o.querySelector('.ch-pvB'); if (!B) return;
+  if (error) { B.innerHTML = '<div class="ch-empty">Anteprima non disponibile.</div>'; return; }
+  const L = (data || []).reverse();
+  if (!L.length) { B.innerHTML = '<div class="ch-empty">Nessun messaggio ancora.</div>'; return; }
+  const firstU = L.findIndex(m => m.sender !== me.id && !m.read_at);
+  B.innerHTML = L.map((m, i) => { const out = m.sender === me.id, k = senderKind(m);
+    const body = m.kind === 'audio' ? '🎤 Messaggio vocale' + (m.duration ? ' (' + fmt(m.duration) + ')' : '') + (m.transcript ? '\n' + esc(m.transcript) : '') : m.kind === 'file' ? '📎 ' + esc(m.file_name || 'Allegato') + (m.body ? '\n' + esc(m.body) : '') : esc(m.body);
+    return (i === firstU ? '<div class="ch-day" style="font-weight:700;opacity:.85">Da leggere</div>' : '') + `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}">${body}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${whenTxt(m.created_at)}${out ? tickHtml(m) : ''}</small></div>`; }).join('');
+  B.scrollTop = 1e9;
+}
+/* conferme di lettura: scelta del professionista, vale per tutti i suoi clienti */
+function rrDialog() {
+  if (prof.role !== 'pro') return;
+  const o = document.createElement('div'); o.className = 'ch-rrB'; o.setAttribute('data-keep-open', '');
+  const on = prof.read_receipts !== false;
+  o.innerHTML = `<div role="dialog" aria-label="Conferme di lettura"><h2 style="margin:0 0 6px">Conferme di lettura</h2><p class="note" style="margin:0">Tu vedi sempre le spunte dei clienti: una = inviato, due grigie = consegnato, due azzurre = letto. I clienti non possono nasconderle.</p>
+    <label><input type="checkbox" id="chRrOn" ${on ? 'checked' : ''}><span>I miei clienti vedono quando ho letto i loro messaggi (spunte azzurre)<br><small class="note" style="font-weight:500">Se lo togli, ai clienti arrivano al massimo due spunte grigie (consegnato).</small></span></label>
+    <div class="ch-err" id="chRrE"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-rx="1">Chiudi</button><button type="button" class="btn" data-rs="1">Salva</button></div></div>`;
+  document.body.appendChild(o);
+  o.addEventListener('click', async e => {
+    if (e.target === o || e.target.closest('[data-rx]')) return o.remove();
+    if (!e.target.closest('[data-rs]')) return;
+    const v = o.querySelector('#chRrOn').checked;
+    const r = await sb.from('profiles').update({ read_receipts: v }).eq('id', me.id);
+    if (r.error) { o.querySelector('#chRrE').textContent = /read_receipts/.test(r.error.message || '') ? 'Manca un passaggio sul database (SQL step 56): la scelta si potrà salvare dopo.' : r.error.message; return; }
+    prof.read_receipts = v; if (window.SWR) window.SWR.set('prof:' + me.id, prof); o.remove(); refreshList(); toastOk(v ? 'I clienti vedono quando leggi' : 'I clienti non vedono più quando leggi');
+  });
+}
 
 window.chConfirm = chConfirm;
 function chConfirm(msg) { // conferma in-app: il confirm() nativo in alcune sessioni viene annullato in automatico
