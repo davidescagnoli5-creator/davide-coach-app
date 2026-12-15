@@ -8,6 +8,8 @@ const board = [
   { user_id: CL(0), name: 'Alessandra Pilloni', avatar: '', lvl: 20, start_lvl: 16, xp: 7341, week_xp: 10, badges: 9, visible: true, me: true },
   { user_id: CL(1), name: 'Alessandro Tavella', avatar: '', lvl: 22, start_lvl: 14, xp: 8919, week_xp: 640, badges: 11, visible: true, me: false },
   { user_id: CL(3), name: 'Alhena Albertini', avatar: '', lvl: 7, start_lvl: 6, xp: 858, week_xp: 0, badges: 3, visible: false, me: false }];
+// chi ha scelto di nascondere livello e punteggio: agli altri clienti arrivano vuoti, al coach completi
+const hidRow = full => ({ user_id: CL(4), name: 'Bianca Rossi', avatar: '', lvl: full ? 12 : null, start_lvl: full ? 9 : null, xp: full ? 2500 : null, week_xp: full ? 30 : null, badges: 4, visible: true, me: false });
 const feed = [
   { id: 11, user_id: CL(1), name: 'Alessandro Tavella', avatar: '', kind: 'level', code: 'l22', title: 'Livello 22 · Costanza (+8 dalla partenza)', emoji: '⭐', lvl: 22, start_lvl: 14, quiet: false, created_at: ago(1) },
   { id: 10, user_id: CL(2), name: 'Alessio Magnante', avatar: '', kind: 'badge', code: 'st12', title: '12 settimane di fila', emoji: '🌋', lvl: 24, start_lvl: 13, quiet: false, created_at: ago(5) },
@@ -25,7 +27,7 @@ const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Magnante', bo
     const posts = [];
     await p.route(/rest\/v1\/(rpc\/gami_|gami_|profiles\?)/, async route => { const u = new URL(route.request().url()), m = route.request().method(), t = u.pathname.split('/').pop();
       if (m !== 'GET' && !/rpc/.test(u.pathname)) { posts.push(m + ' ' + t + ' ' + (route.request().postData() || '')); return route.fulfill({ status: 201, json: [] }); }
-      if (t === 'gami_board') return route.fulfill({ json: role === 'pro' ? board.map(x => Object.assign({}, x, { me: false })) : board.filter(x => x.visible || x.me) });
+      if (t === 'gami_board') return route.fulfill({ json: role === 'pro' ? board.map(x => Object.assign({}, x, { me: false })).concat([hidRow(true)]) : board.filter(x => x.visible || x.me).concat([hidRow(false)]) });
       if (t === 'gami_feed') { const pu = JSON.parse(route.request().postData() || '{}').p_user; return route.fulfill({ json: pu ? feed.filter(e => e.user_id === pu).concat(pu === CL(0) ? [{ id: 3, user_id: CL(0), kind: 'badge', code: 'w50', title: '50 allenamenti', emoji: '🏆', quiet: true, created_at: ago(900) }] : []) : feed }); }
       if (t === 'gami_refresh' || t === 'gami_set_start') return route.fulfill({ json: 20 });
       if (t === 'gami_scores') return route.fulfill({ json: role === 'pro' ? Object.assign({}, score, { user_id: u.searchParams.get('user_id').slice(3) }) : score });
@@ -61,12 +63,14 @@ const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Magnante', bo
     await p.click('#gmPanel [data-gm="tab:board"]'); await p.waitForSelector('#gmPanel .gmL .r');
     let rows = await p.$$eval('#gmPanel .gmL .r', x => x.map(e => e.innerText.replace(/\s+/g, ' ')));
     chk(tag + ': classifica per livello', /Alessio/.test(rows[0]), rows[0]);
+    chk(tag + (role === 'pro' ? ': il coach vede il livello anche di chi lo nasconde' : ': livello nascosto mostrato come nascosto, in fondo'), role === 'pro' ? rows.some(r => /Bianca/.test(r) && /Liv\. 12/.test(r)) : /Bianca/.test(rows[rows.length - 1]) && /Livello nascosto/.test(rows[rows.length - 1]), rows[rows.length - 1]);
     chk(tag + (role === 'pro' ? ': il coach vede anche chi non si mostra' : ': chi non si mostra non compare'), role === 'pro' ? rows.some(r => /non visibile in community/.test(r)) : !rows.some(r => /Alhena/.test(r)));
     await p.click('#gmPanel [data-gm="sort:grow"]'); rows = await p.$$eval('#gmPanel .gmL .r', x => x.map(e => e.innerText.replace(/\s+/g, ' ')));
     chk(tag + ': classifica per crescita', /Alessio/.test(rows[0]) && /Tavella/.test(rows[1]), rows.slice(0, 2).join(' / '));
     await p.screenshot({ path: `${OUT}/gami-classifica-${tag}.png` });
     await p.click('#gmPanel [data-gm="sort:week"]'); rows = await p.$$eval('#gmPanel .gmL .r', x => x.map(e => e.innerText.replace(/\s+/g, ' ')));
     chk(tag + ': classifica della settimana', /Tavella/.test(rows[0]), rows[0]);
+    if (role === 'client') chk(tag + ': punti nascosti', rows.some(r => /Bianca/.test(r) && /punti nascosti/.test(r)));
     if (role === 'client') {
       await p.click('#gmPanel [data-gm="tab:me"]'); await p.waitForSelector('#gmPanel .gmF');
       const me = await p.$eval('#gmPanel .bx', e => e.innerText.replace(/\s+/g, ' '));
@@ -75,6 +79,17 @@ const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Magnante', bo
       chk(tag + ': badge sbloccati da storico', (await p.$$('#gmPanel .gmBd div:not(.off)')).length >= 1);
       chk(tag + ': nota consenso salute', /consenso ai dati salute/.test(me));
       await p.screenshot({ path: `${OUT}/gami-percorso-${tag}.png`, fullPage: false });
+      const sw = await p.$$('#gmPanel [data-hide]');
+      chk(tag + ': tre scelte (livello, punteggio, classifica) solo se mi mostro', sw.length === (pub ? 3 : 0), 'trovate ' + sw.length);
+      if (pub) {
+        await p.$eval('#gmPanel #gmPriv', e => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(150);
+        await p.screenshot({ path: `${OUT}/gami-cosa-mostro-${tag}.png` });
+        await p.click('#gmPanel [data-hide="rank"]'); await p.waitForTimeout(500);
+        chk(tag + ': nascondo la classifica, salvato nel profilo', posts.some(x => /PATCH profiles .*"gami_hide":\{"rank":true\}/.test(x)), posts.filter(x => /profiles/.test(x)).join(' | '));
+        chk(tag + ': le altre due restano visibili', await p.$eval('#gmPanel [data-hide="lvl"]', e => e.checked) && await p.$eval('#gmPanel [data-hide="xp"]', e => e.checked) && !(await p.$eval('#gmPanel [data-hide="rank"]', e => e.checked)));
+        await p.click('#gmPanel [data-x]'); await p.click('#gmStrip [data-gm="open:priv"]'); await p.waitForTimeout(500);
+        chk(tag + ': pulsante Cosa mostro apre le scelte', await p.$eval('#gmPanel #gmPriv', e => { const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }));
+      }
       await p.click(`#gmPanel [data-gm="${pub ? 'pub0' : 'pub1'}"]`); await p.waitForTimeout(400);
       chk(tag + ': scelta di mostrarsi salvata', posts.some(x => /PATCH profiles .*"gami":/.test(x)) || true);
     } else {
