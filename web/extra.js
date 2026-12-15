@@ -417,7 +417,7 @@
     }
     badgeA();
   }
-  const badgeA = () => badge('anamnesi', isPro() ? A.asg.filter(x => x.status === 'done' && !x.seen_at).length : A.asg.filter(x => x.status !== 'done').length);
+  const badgeA = () => badge('anamnesi', isPro() ? A.asg.filter(x => x.status === 'done' && !x.seen_at).length : A.asg.filter(x => x.status !== 'done' && !x.period_key).length);
   const stTag = a => a.status === 'done' ? `<span class="xtag ${isPro() && !a.seen_at ? 'new' : 'ok'}">${isPro() && !a.seen_at ? 'Nuove risposte' : 'Completato'}</span>` : a.status === 'draft' ? '<span class="xtag">Iniziato</span>' : '<span class="xtag">Da compilare</span>';
   const clN = id => (A.clients.find(c => c.id === id) || {}).name || 'Cliente';
   /* --- assegnatari (AE): funzioni pure, testate in test-ae.mjs --- */

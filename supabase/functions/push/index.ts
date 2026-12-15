@@ -107,15 +107,20 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       url: meal ? '/#nutrizione' : '/#integrazione', tag: (meal ? 'meal-' : 'supp-') + r.client_id, ref: (meal ? 'meal:' : 'supp:') + r.client_id + ':' + (r.updated_at || '') };
   }
   if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
-    const ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', done: 'fatta', rejected: 'non prevista' };
-    if (op === 'INSERT') { const C = await cfg(); if (!C.admin_id || C.admin_id === r.user_id) return null; const u = await prof(r.user_id);
-      return { to: [C.admin_id], cat: 'idee', type: 'feedback', title: `Nuova segnalazione da ${first(u?.name) || 'un utente'}`, body: 'Apri la sezione Idee per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
+    const ST: any = { new: 'ricevuta', planned: 'in programma', doing: 'in lavorazione', verify: 'risolta: verificala tu', done: 'fatta', rejected: 'non prevista' };
+    if (op === 'INSERT') { // nuova → amministratore e coach di chi l'ha scritta
+      const C = await cfg(); const u = await prof(r.user_id);
+      const to = [C.admin_id, u && u.role === 'client' ? u.pro_id : null].filter((x: any) => x && x !== r.user_id); if (!to.length) return null;
+      return { to, cat: 'idee', type: 'feedback', title: `Nuova ${r.kind === 'bug' ? 'segnalazione di errore' : 'richiesta'} da ${first(u?.name) || 'un utente'}`, body: 'Apri Idee e segnalazioni per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
+    // risposta dell'autore alla verifica: l'avviso all'amministratore parte dal messaggio nella conversazione, non qui
+    if ((r.status === 'done' || r.status === 'doing') && r.verified && r.verified_at && Date.now() - Date.parse(r.verified_at) < 5 * 60e3) return null;
+    if (r.status === 'verify') return { to: [r.user_id], cat: 'idee', type: 'feedback', title: 'Risolta: ora verificala tu', body: 'Risolta non vuol dire chiusa: prova se funziona e conferma, oppure riaprila.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':verify:' + (r.verify_at || '') };
     return { to: [r.user_id], cat: 'idee', type: 'feedback', title: `La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, body: 'Apri la sezione Idee per i dettagli.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':' + r.status };
   }
   if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
     const fromAdmin = r.sender === C.admin_id, to = fromAdmin ? f.user_id : C.admin_id; if (!to || to === r.sender) return null;
-    return { to: [to], cat: 'idee', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
+    return { to: [to], cat: 'idee', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : /^✓ Verificata/.test(String(r.body || '')) ? 'Segnalazione verificata: funziona' : /^✗ Verificata/.test(String(r.body || '')) ? 'Segnalazione riaperta: non funziona ancora' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
   }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], cat: 'sistema', type: 'points', title: `Il coach ti ha dato +${r.pts} punti`, body: 'Li trovi sulla tua mappa.', url: '/#mappa', tag: 'pt-' + r.id, ref: 'pt:' + r.id };
   if (t === 'appointments') {
