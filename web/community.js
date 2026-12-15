@@ -79,9 +79,10 @@
   const spOf = p => p.space_id == null ? null : p.space_id;
   const unread = k => { const s = seenOf(k); return posts.filter(p => sKey(spOf(p)) === k && p.author !== me.id && p.created_at > s).length; };
   function badge() {
-    const n = on() && me ? posts.filter(p => p.author !== me.id && p.created_at > seenOf(sKey(spOf(p)))).length + (isPro() ? propsPending().length : 0) : 0;
+    const n = on() && me ? posts.filter(p => p.author !== me.id && p.created_at > seenOf(sKey(spOf(p)))).length + (isPro() ? propsPending().length : 0) + (window.GAMI ? window.GAMI.unread() : 0) : 0;
     document.querySelectorAll('[data-k="community"]').forEach(a => { let b = a.querySelector('.cm-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge cm-nb'; a.appendChild(b); } b.textContent = n; });
   }
+  window.__cmBadge = () => badge(); // gami.js: traguardi nuovi nel numero della voce Community
   const space = id => (spaces || []).find(s => s.id === id);
   const propsPending = () => (reqs || []).filter(r => r.status === 'pending');
   const canWrite = () => cur == null ? (isPro() || !bans.me) : (isPro() || !!(space(cur) || {}).can_write);
