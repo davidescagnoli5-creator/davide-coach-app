@@ -148,6 +148,11 @@
     if (!isPro() || !GR.some(g => gcfg(g[0]).badge && !gcfg(g[0]).off)) return 0;
     const s = seenAt(); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && gcfg(g).badge && new Date(e.at) > s; }).length;
   }
+  // mini notifiche nuove nei gruppi visibili, a prescindere dal numero rosso: è il numeretto dentro la sezione Mini notifiche
+  function unseen() {
+    if (!isPro()) return 0;
+    const s = seenAt(); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && new Date(e.at) > s; }).length;
+  }
   const poke = () => { if (window.NB && NB.poke) NB.poke(); };
   function startCoach() {
     const d = dc(); if (!d.me || !isPro() || coachUid === d.me.id) return;
@@ -239,6 +244,8 @@
     const L = all(); if (!L.length) return; const last = new Date(L[0].at).getTime(); if (last <= seenAt()) return;
     const m = Object.assign({}, MP(), { seen: last });
     if (CP().savePrefs) await CP().savePrefs({ notify: Object.assign({}, ((dc().prof || {}).prefs || {}).notify || {}, { mini: m }) });
+    // numeretto sulla scheda Mini notifiche: viste, lo tolgo senza ridisegnare la pagina
+    if (host && !unseen()) host.querySelectorAll('[data-ntab="mini"] .n').forEach(n => n.remove());
     poke();
   }
   document.addEventListener('click', async e => {
@@ -260,5 +267,5 @@
     else if (e.target.matches('[data-mnp]')) { flt.p = e.target.value; paint(box); }
   });
 
-  window.MINI = { draw, count, load, device, _state: () => ({ on, S, EV }) };
+  window.MINI = { draw, count, unseen, load, device, _state: () => ({ on, S, EV }) };
 })();

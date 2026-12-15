@@ -43,7 +43,10 @@
   const css = document.createElement('style'); css.textContent = `
 .pshO{position:fixed;inset:0;background:rgba(11,13,18,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
 @media(min-width:760px){.pshO{align-items:center}.pshO .bx{border-radius:18px!important}}
-.pshO .bx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + var(--sab));display:grid;gap:12px}
+.pshO .bx{background:var(--bg);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:0 20px calc(20px + var(--sab));display:grid;gap:12px;max-height:calc(100dvh - 24px - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media(min-width:760px){.pshO{padding:16px}.pshO .bx{max-height:calc(100dvh - 32px)}}
+.pshH{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;align-items:center;gap:8px;padding:16px 0 8px;border-bottom:1px solid var(--line)}.pshH b{flex:1;font-size:17px}
+.pshH button{border:0;background:var(--ice);color:var(--ink);border-radius:999px;min-width:36px;height:36px;font-size:18px;cursor:pointer}
 .pshO p{margin:0;color:var(--mut);font-size:14px}.pshO .btn{width:100%}.pshO .ghost{background:var(--ice);color:var(--ink)}
 .pshO .pshM{color:var(--ink);background:var(--ice);border-radius:10px;padding:8px 10px}
 .pshSw{display:flex;gap:10px;align-items:center;font-weight:600;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
@@ -52,11 +55,11 @@
 .pshT{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--blk);color:var(--tx-onacc,#fff);padding:10px 14px;border-radius:12px;z-index:70;font-size:14px;max-width:90vw}
 .pshAsk{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--bg);border:1.5px solid var(--line);box-shadow:0 8px 30px rgba(11,13,18,.18);border-radius:14px;padding:10px 12px;z-index:55;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:94vw;font-size:14px}
 .pshAsk span{flex:1 1 180px;font-weight:600}.pshAsk .btn{padding:7px 12px}.pshAsk .ghost{background:var(--ice);color:var(--ink)}
-.pshCats{display:grid;gap:8px;max-height:44vh;overflow:auto}
+.pshCats{display:grid;gap:8px}
 .pshCat{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:9px 12px}
 .pshCatT{flex:1;min-width:0}.pshCatT small{display:block;color:var(--mut);font-size:12px}
 .pshTgl{display:flex;gap:5px;align-items:center;font-size:13px;font-weight:600;white-space:nowrap}.pshTgl input{width:20px;height:20px;accent-color:var(--blu)}
-.pshList{display:grid;gap:8px;max-height:46vh;overflow:auto}
+.pshList{display:grid;gap:8px;max-height:min(46vh,420px);overflow:auto;overscroll-behavior:contain}
 .pshIt{text-align:left;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);cursor:pointer;display:grid;gap:2px;width:100%}
 .pshIt.unread{border-color:var(--blu);background:var(--ice)}.pshIt b{font-size:14px}.pshIt span{color:var(--mut);font-size:13px}.pshIt small{color:var(--mut);font-size:12px}
 .pshBd{position:absolute;top:-4px;right:-4px;background:#d33;color:var(--tx-onacc,#fff);border-radius:999px;font-size:11px;font-weight:700;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center;padding:0 4px}
@@ -236,12 +239,14 @@
   const isPro = () => ((dc().prof || {}).role) === 'pro';
   async function openPanel() {
     document.querySelectorAll('.accS').forEach(x => x.remove());
-    const o = document.createElement('div'); o.className = 'pshO';
+    const o = document.createElement('div'); o.className = 'pshO'; o.setAttribute('data-bn-overlay', '');
     const paint = async (msg) => {
       const st = await status();
       const notifs = await listNotifs();
       const cc = cats();
-      o.innerHTML = `<div class="bx" role="dialog" aria-label="Notifiche"><b>Notifiche</b>
+      const nbN = window.NB ? NB.total() : 0;
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="Notifiche"><div class="pshH"><b>Notifiche</b><button type="button" id="pshX2" aria-label="Chiudi">✕</button></div>
+        ${isPro() ? `<p>Nel segnalino: <b>${nbN}</b>. <button type="button" class="chip" id="pshBell">Scegli cosa conta nel segnalino</button></p>` : ''}
         ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
           ${notifs.some(n => !n.read_at) ? '<button type="button" class="btn ghost" id="pshAllRead">Segna tutte come lette</button>' : ''}`
         : '<p>Nessuna notifica per ora. Qui trovi piani, risposte del coach, check-in e promemoria.</p>'}
@@ -268,6 +273,8 @@
       const ar = o.querySelector('#pshAllRead'); if (ar) ar.onclick = async () => { await markRead(null); await paint('Tutte segnate come lette.'); };
       const t = o.querySelector('#pshTest'); if (t) t.onclick = async () => { t.disabled = true; t.textContent = 'Invio…'; await paint(await test()); };
       o.querySelector('#pshX').onclick = () => o.remove();
+      o.querySelector('#pshX2').onclick = () => o.remove();
+      const bl = o.querySelector('#pshBell'); if (bl) bl.onclick = () => { o.remove(); if (window.NOTIF && NOTIF.open) NOTIF.open('badge'); else location.hash = '#notifiche'; };
     };
     o.onclick = e => { if (e.target === o) o.remove(); };
     document.body.appendChild(o); await paint();

@@ -70,4 +70,4 @@ async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, 
     return route.fulfill({ json: {} }); });
   const p = await ctx.newPage(); p.on('pageerror', e => (p._errs = p._errs || []).push(e.message)); return p;
 }
-module.exports = { serve, page, PRO };
+module.exports = { serve, page, PRO, fx };
