@@ -9,7 +9,7 @@
 .kpi,.tr-it,.plC,.caI,.plSec,.tr-ex,.hdet,.ex{border-radius:18px}
 /* Finestrelle in rilievo (richiesta Davide 9/12): fondo pieno, bordo chiaro, ombra blu sotto (--sh1 in index.html).
    Le voci dentro un'altra finestrella hanno l'ombra corta (--sh0), così non si sommano. Nuove finestrelle: aggiungere la classe qui. */
-:is(.c,.kpi,.chat,.hdet,.lkTile,.lkCard,table.lkCards tr,.trAcc,.xi,.xpost,.bzC,.cvW,.caI,.cg-card,.cpI,.cpBox,.cbS,.cbI,.cmS,.cmC,.cyC,.cyM,.fbC,.flC,.hm-t,.mvBox,.plSc,.plM,.plSec,.plC,.plS,.plR,.plW,.pshIt,.shC,.shG,.stCh,.tr-it,.tr-tile,.tr-wk,.vtC,.vtIt,.xl-it,.xl-side,.msN,.cc,.ex,.pt){box-shadow:var(--sh1)!important}
+:is(.c,.kpi,.chat,.hdet,.lkTile,.lkCard,table.lkCards tr,.trAcc,.xi,.xpost,.bzC,.bzMc,.cvW,.caI,.cg-card,.cpI,.cpBox,.cbS,.cbI,.cmS,.cmC,.cyC,.cyM,.fbC,.flC,.hm-t,.mvBox,.plSc,.plM,.plSec,.plC,.plS,.plR,.plW,.pshIt,.shC,.shG,.stCh,.tr-it,.tr-tile,.tr-wk,.vtC,.vtIt,.xl-it,.xl-side,.msN,.cc,.ex,.pt){box-shadow:var(--sh1)!important}
 :is(.c,.kpi,.hdet,.lkTile,.lkCard,.trAcc,.cpBox,.cyC,.plSec,.plS,.shC,.stCh,.vtC,.cvW,.mvBox,.xpost,.cmC,.bzC,.fbC,.flC,.cg-card) :is(.c,.kpi,.hdet,.lkTile,.lkCard,table.lkCards tr,.trAcc,.xi,.xpost,.cvW,.caI,.cg-card,.cpI,.cpBox,.cbI,.cyM,.fbC,.flC,.hm-t,.plSc,.plM,.plSec,.plC,.plS,.plR,.plW,.pshIt,.shG,.stCh,.tr-it,.tr-tile,.tr-wk,.vtIt,.xl-it,.msN,.cc,.ex,.pt){box-shadow:var(--sh0)!important}
 :is(.xi,.caI,.cpI,.tr-it,.tr-tile,.lkTile,table.lkCards tr,.xl-it,.vtIt,.plC,.cbI,.hm-t,.pt):is(button,a,[data-cid],[data-id],[role=button]):hover{box-shadow:var(--sh2)!important}
 .c.ice{border:1px solid color-mix(in srgb,var(--blu) 16%,transparent)}

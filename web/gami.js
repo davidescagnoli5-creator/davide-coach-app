@@ -54,7 +54,7 @@
 .gmK{margin-top:8px;border-top:1px solid var(--line);padding-top:6px;display:grid;gap:4px}.gmK .k{font-size:14px}.gmK .k b{margin-right:6px}.gmK .k small{color:var(--mut);margin-left:6px}
 .gmK form{display:flex;gap:6px}.gmK input{flex:1;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:inherit;font:inherit;font-size:16px;min-width:0}
 .gmL{display:grid;gap:6px}.gmL .r{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:8px 10px;cursor:pointer}.gmL .r.me{border-color:var(--blu);background:var(--ice2,var(--ice))}
-.gmL .n{width:26px;text-align:center;font-weight:800;color:var(--mut)}.gmL .r .tx{flex:1;min-width:0}.gmL .r .tx b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gmL .r .tx small{color:var(--mut);font-size:12px}
+.gmL .n{width:26px;flex:none;text-align:center;font-weight:800;color:var(--mut)}.gmL .r .tx{flex:1 1 140px;min-width:0}.gmL .r .rt{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:100%}.gmL .r .tx b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gmL .r .tx small{color:var(--mut);font-size:12px}
 .gmBar{height:9px;border-radius:99px;background:var(--ice);overflow:hidden}.gmBar i{display:block;height:100%;background:var(--blu);border-radius:99px}
 .gmF{display:grid;gap:8px}.gmF .f{display:grid;grid-template-columns:120px 1fr 64px;gap:8px;align-items:center;font-size:13.5px}.gmF .two{display:grid;gap:3px}
 .gmF .two .gmBar{height:7px}.gmF .two .gmBar.s i{background:color-mix(in srgb,var(--mut) 55%,transparent)}
@@ -64,7 +64,7 @@
 .gmConf{position:fixed;inset:0;z-index:1300;pointer-events:none;overflow:hidden}.gmConf i{position:absolute;top:-30px;font-style:normal;font-size:26px;animation:gmFall 2.6s linear forwards}
 .gmCel{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:1301;background:var(--bg);border-radius:22px;padding:20px 26px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);pointer-events:auto}
 @keyframes gmFall{to{transform:translateY(110vh) rotate(540deg)}}
-@media(max-width:600px){.gmF .f{grid-template-columns:96px 1fr 52px}.gmMini{width:170px}}
+@media(max-width:600px){.gmF .f{grid-template-columns:96px 1fr 52px}.gmMini{width:170px}.gmL .r{display:grid;grid-template-columns:22px 38px minmax(0,1fr);column-gap:10px;row-gap:6px}.gmL .r .rt{grid-column:3;justify-content:flex-start}.gmL .r .tx small{display:block}.gmL .r .tx b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.gmO{padding:8px}.gmO .bx{padding:14px 14px calc(14px + var(--sab,0px));max-height:94vh}.gmTabs .gmB{flex:1 1 auto}}
 </style>`);
 
   let me = null, prof = null, board = [], feed = [], cheers = [], coms = [], mine = null, chan = null, started = null, loading = null, tab = 'news', sortBy = 'lvl';
@@ -136,7 +136,7 @@
   /* ---------- pannello ---------- */
   async function open(t) {
     tab = t || tab; if (tab === 'me') await loadMine(); let o = $('gmPanel');
-    if (!o) { o = document.createElement('div'); o.id = 'gmPanel'; o.className = 'gmO'; o.innerHTML = '<div class="bx" role="dialog" aria-label="Traguardi e classifica"></div>'; document.body.appendChild(o); wire(o); }
+    if (!o) { o = document.createElement('div'); o.id = 'gmPanel'; o.className = 'gmO'; o.dataset.bnOverlay = ''; o.innerHTML = '<div class="bx" role="dialog" aria-label="Traguardi e classifica"></div>'; document.body.appendChild(o); wire(o); }
     if (tab === 'news') markSeen(); renderPanel();
   }
   function evCard(e) {
@@ -162,7 +162,7 @@
       body = `<div class="gmTabs">${[['lvl', 'Livello'], ['grow', 'Crescita dalla partenza'], ['week', 'Questa settimana']].map(([k, t]) => `<button type="button" class="gmB ${sortBy === k ? 'on' : ''}" data-gm="sort:${k}">${t}</button>`).join('')}</div>
         <p class="note" style="margin:0 0 8px;color:var(--mut);font-size:13px">${sortBy === 'grow' ? 'Conta quanti livelli ognuno ha guadagnato dal suo punto di partenza: qui chi parte da zero vale quanto chi parte forte.' : sortBy === 'week' ? 'Punti fatti negli ultimi 7 giorni: ogni settimana si riparte.' : 'Il livello raggiunto, con accanto da dove si è partiti.'}</p>
         <div class="gmL">${L.map((r, i) => `<div class="r ${r.me ? 'me' : ''}" data-gu="${esc(r.user_id)}"><span class="n">${i + 1}</span>${av(r.user_id, r.name, r.avatar)}<span class="tx"><b>${esc(r.me ? 'Tu' : r.name || 'Utente')}</b><small>partito dal ${r.start_lvl} · ${r.badges} badge${isPro() && !r.visible ? ' · non visibile in community' : ''}</small></span>
-          ${sortBy === 'week' ? `<b>${r.week_xp} pt</b>` : ''}${grow(r.lvl, r.start_lvl)}${chip(r.lvl)}</div>`).join('') || '<p class="note">Nessuno si mostra ancora in community.</p>'}</div>`;
+          <span class="rt">${sortBy === 'week' ? `<b>${r.week_xp} pt</b>` : ''}${grow(r.lvl, r.start_lvl)}${chip(r.lvl)}</span></div>`).join('') || '<p class="note">Nessuno si mostra ancora in community.</p>'}</div>`;
     } else body = meHtml(mine, true);
     bx.innerHTML = `<div class="hd"><h2>🏆 Traguardi</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
       <div class="gmTabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="gmB ${tab === k ? 'pri' : ''}" data-gm="tab:${k}">${t}</button>`).join('')}</div>${body}`;
@@ -198,7 +198,7 @@
     const [f, s] = await Promise.all([sb.rpc('gami_feed', { p_user: uid, p_limit: 200 }), isPro() ? sb.from('gami_scores').select('*').eq('user_id', uid).maybeSingle() : { data: null }]);
     const E = f.data || [], got = E.filter(e => e.kind === 'badge').map(e => e.code), pub = E.filter(e => !e.quiet).slice(0, 15);
     await social(pub.map(e => e.id).concat(feed.map(e => e.id)));
-    const o = document.createElement('div'); o.className = 'gmO'; o.id = 'gmPerson';
+    const o = document.createElement('div'); o.className = 'gmO'; o.id = 'gmPerson'; o.dataset.bnOverlay = '';
     const draw = () => { o.innerHTML = `<div class="bx" role="dialog"><div class="hd">${av(uid, r.name, r.avatar)}<h2>${esc(r.name || 'Utente')}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
       ${isPro() && s.data ? meHtml(s.data, false, got) + `<h3 style="font-size:15px;margin:14px 0 6px">Livello di partenza</h3><div class="gmAsk"><span>Calcolato: ${s.data.start_auto}${s.data.start_override ? ' · impostato da te: ' + s.data.start_override : ''}. Correggilo se conosci il cliente meglio dei dati.</span><input type="number" min="1" max="50" value="${s.data.start_override || ''}" placeholder="${s.data.start_auto}" style="width:80px;border:1.5px solid var(--line);border-radius:10px;padding:7px;font-size:16px;background:var(--bg);color:inherit" data-st><button class="gmB" data-gm="st:${uid}">Salva</button>${s.data.start_override ? `<button class="gmB" data-gm="st0:${uid}">Torna automatico</button>` : ''}</div>
         <h3 style="font-size:15px;margin:14px 0 6px">Premia</h3><div class="gmAsk"><input data-why placeholder="Motivo, es. ottima costanza a dicembre" style="flex:1;min-width:180px;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-size:16px;background:var(--bg);color:inherit">${[10, 25, 50, 100].map(v => `<button class="gmB" data-bon="${v}">+${v}</button>`).join('')}</div>`
