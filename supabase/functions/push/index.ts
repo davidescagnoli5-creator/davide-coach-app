@@ -123,7 +123,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     if ((r.status === 'done' || r.status === 'doing') && r.verified && r.verified_at && Date.now() - Date.parse(r.verified_at) < 5 * 60e3) return null;
     if (r.status === 'verify' && (!o || o.status !== 'verify')) return { to: [r.user_id], cat: 'idee', type: 'feedback', title: 'Risolta: ora verificala tu', body: 'Risolta non vuol dire chiusa: prova se funziona e conferma, oppure riaprila.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':verify:' + (r.verify_at || '') };
     // ogni azione sulla segnalazione avvisa chi l'ha scritta (stato, risposta, unione, pubblicazione, priorità)
-    const stamp = String(r.updated_at || Date.now()), fb = (title: string, body: string, k: string) => ({ to: [r.user_id], cat: 'idee', type: 'feedback', title, body, url: '/#idee', tag: 'fb-' + r.id, ref: 'fb' + k + ':' + r.id + ':' + stamp });
+    const stamp = String(r.updated_at || Date.now()), fb = (title: string, body: string, k: string) => ({ to: [r.user_id], cat: 'idee', type: 'feedback', title, body, url: '/#idee', tag: 'fb-' + r.id, ref: 'fb' + k + ':' + r.id + ':' + stamp + ':' + r.status + ':' + String(r.reply || '').length + ':' + String(r.prio ?? '') + ':' + String(r.dup_of ?? '') + ':' + (r.shared ? 1 : 0) });
     const replied = !!r.reply && (!o || o.reply !== r.reply);
     if (!o || o.status !== r.status) return fb(`La tua segnalazione è ${ST[r.status] || 'aggiornata'}`, replied ? 'C\'è anche una risposta: apri Idee e segnalazioni.' : 'Apri la sezione Idee per i dettagli.', 'st');
     if (replied) return fb(o.reply ? 'Risposta aggiornata alla tua segnalazione' : 'Risposta alla tua segnalazione', 'Apri Idee e segnalazioni per leggerla.', 'r');
