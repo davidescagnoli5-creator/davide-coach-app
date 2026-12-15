@@ -71,6 +71,7 @@
   const seenK = () => 'gmSeen:' + (me ? me.id : '');
   const seen = () => localStorage.getItem(seenK()) || '';
   const isPub = () => !!((prof && prof.prefs) || {}).gami;
+  const hid = k => !!((((prof && prof.prefs) || {}).gami_hide) || {})[k];
   const comOn = () => isPro() || !!(((prof && prof.prefs) || {}).community);
   const unread = () => !me || !comOn() ? 0 : feed.filter(e => e.user_id !== me.id && !e.quiet && e.created_at > seen()).length;
   const lineOf = r => `Liv. ${r.lvl} · ${tierOf(r.lvl)[0]} · partito dal ${r.start_lvl}`;
@@ -108,13 +109,27 @@
     prof.prefs = prefs; toast(v ? 'Ora la community vede il tuo livello e i tuoi traguardi' : 'I tuoi traguardi ora li vedete solo tu e il coach'); await load(); renderPanel();
   }
 
+  // cosa mostro alla community: livello (con categoria e crescita), punteggio, posizione in classifica
+  const SHOW = [['lvl', 'Livello, categoria e crescita', 'gli altri vedono a che livello sei e quanto sei salito'], ['xp', 'Punteggio', 'i tuoi punti totali e quelli della settimana'], ['rank', 'Posizione in classifica', 'compari nella classifica della community']];
+  async function setHide(k, v) {
+    const sb = dc().sb, h = Object.assign({}, (prof.prefs || {}).gami_hide || {}, { [k]: v }), prefs = Object.assign({}, prof.prefs || {}, { gami_hide: h });
+    const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); renderPanel(); return; }
+    prof.prefs = prefs; const t = SHOW.find(x => x[0] === k)[1]; toast(v ? t + ': ora lo vedete solo tu e il coach' : t + ': ora lo vede la community'); await load(); renderPanel();
+  }
+  function privHtml() {
+    return `<div id="gmPriv"><h3 style="font-size:15px;margin:14px 0 6px">Cosa vede la community di te</h3>
+      <div class="gmAsk"><span>${isPub() ? 'Ti mostri in community. Scegli qui sotto cosa far vedere: i badge e i traguardi restano visibili, i dati di salute e le misure mai.' : 'Ora i tuoi traguardi li vedete solo tu e il coach.'}</span><button type="button" class="gmB ${isPub() ? '' : 'pri'}" data-gm="${isPub() ? 'pub0' : 'pub1'}">${isPub() ? 'Nascondimi del tutto' : 'Mostrami alla community'}</button></div>
+      ${isPub() ? `<div class="gmL gmSw">${SHOW.map(([k, t, d]) => `<label class="r" style="cursor:pointer"><span class="tx"><b style="font-weight:600">${t}</b><small>${d}</small></span><input type="checkbox" data-hide="${k}" ${hid(k) ? '' : 'checked'} aria-label="Mostra ${t}" style="width:22px;height:22px;accent-color:var(--acc,#2a7de1)"></label>`).join('')}</div>
+        <p class="note" style="color:var(--mut);font-size:12.5px;margin:4px 0 0">Spunta = visibile agli altri clienti. Tu e il coach vedete sempre tutto.</p>` : ''}</div>`;
+  }
+
   /* ---------- riquadro in cima alla community ---------- */
   function stripHtml() {
     const r = isPro() ? null : board.find(x => x.me) || (mine ? { lvl: mine.lvl, start_lvl: mine.start_lvl, xp: mine.xp } : null);
     const n = unread(), last = feed.slice(0, 10);
     const head = r ? `<span class="gmRing" style="--c:${tierOf(r.lvl)[1]};--p:${pct(r.xp, r.lvl)}"><span>${r.lvl}</span></span><div class="tx"><b>Il tuo livello: ${r.lvl} · ${tierOf(r.lvl)[0]}</b><small>Partito dal ${r.start_lvl} ${grow(r.lvl, r.start_lvl)} · ${r.lvl < 50 ? (xpOf(r.lvl + 1) - r.xp) + ' punti al ' + (r.lvl + 1) : 'livello massimo'}</small></div>`
       : `<span class="gmRing"><span>🏆</span></span><div class="tx"><b>Traguardi dei tuoi clienti</b><small>${board.filter(x => x.visible).length} su ${board.length} si mostrano in community. Fai i complimenti: arrivano a loro come notifica.</small></div>`;
-    return `<div class="gmTop">${head}<button type="button" class="gmB pri" data-gm="open:news">🏆 Traguardi e classifica${n ? `<span class="gmNb">${n}</span>` : ''}</button></div>
+    return `<div class="gmTop">${head}<button type="button" class="gmB pri" data-gm="open:news">🏆 Traguardi e classifica${n ? `<span class="gmNb">${n}</span>` : ''}</button>${!isPro() && isPub() ? '<button type="button" class="gmB" data-gm="open:priv">👁 Cosa mostro</button>' : ''}</div>
       ${!isPro() && !isPub() ? `<div class="gmAsk"><span>Vuoi mostrare il tuo livello e i tuoi traguardi alla community? Gli altri vedono solo livello, categoria e badge, mai i tuoi dati di salute o le misure.</span><button type="button" class="gmB pri" data-gm="pub1">Mostrami</button></div>` : ''}
       ${last.length ? `<div class="gmRow">${last.map(e => `<button type="button" class="gmMini" data-gm="ev:${e.id}"><span class="em">${esc(e.emoji)}</span><b>${esc(e.user_id === me.id ? 'Tu' : e.name || 'Utente')}</b><span class="t">${esc(e.title)}</span><small>${ago(e.created_at)}${cheerN(e.id) ? ' · 👏 ' + cheerN(e.id) : ''}</small></button>`).join('')}</div>` : '<small class="note" style="color:var(--mut)">Qui compaiono i traguardi di chi si mostra: nuovi livelli, categorie, badge. Il primo potrebbe essere il tuo.</small>'}`;
   }
@@ -135,9 +150,11 @@
 
   /* ---------- pannello ---------- */
   async function open(t) {
+    const priv = t === 'priv'; if (priv) t = 'me';
     tab = t || tab; if (tab === 'me') await loadMine(); let o = $('gmPanel');
     if (!o) { o = document.createElement('div'); o.id = 'gmPanel'; o.className = 'gmO'; o.dataset.bnOverlay = ''; o.innerHTML = '<div class="bx" role="dialog" aria-label="Traguardi e classifica"></div>'; document.body.appendChild(o); wire(o); }
     if (tab === 'news') markSeen(); renderPanel();
+    if (priv) setTimeout(() => { const p = document.querySelector('#gmPanel #gmPriv'); if (p) p.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
   }
   function evCard(e) {
     const C = cheers.filter(c => c.event_id === e.id), K = coms.filter(c => c.event_id === e.id), own = e.user_id === me.id;
@@ -157,12 +174,13 @@
       body = `${!isPro() && !isPub() ? `<div class="gmAsk" style="margin-bottom:10px"><span>Ti stai perdendo i complimenti: i tuoi traguardi li vedete solo tu e il coach.</span><button type="button" class="gmB pri" data-gm="pub1">Mostrami alla community</button></div>` : ''}
         ${feed.map(evCard).join('') || '<p class="note">Ancora nessun traguardo condiviso. Appena qualcuno sale di livello o sblocca un badge, compare qui.</p>'}`;
     } else if (tab === 'board' || tab === 'clients') {
-      const key = { lvl: r => r.lvl * 1e6 + r.xp, grow: r => (r.lvl - r.start_lvl) * 1e6 + r.xp, week: r => r.week_xp }[sortBy];
+      const N = v => v == null ? -1 : v;
+      const key = { lvl: r => r.lvl == null ? -1e9 : r.lvl * 1e6 + N(r.xp), grow: r => r.lvl == null ? -1e9 : (r.lvl - r.start_lvl) * 1e6 + N(r.xp), week: r => r.week_xp == null ? -1e9 : r.week_xp }[sortBy];
       const L = board.filter(r => tab === 'clients' || isPro() ? true : (r.visible || r.me)).slice().sort((a, b) => key(b) - key(a));
       body = `<div class="gmTabs">${[['lvl', 'Livello'], ['grow', 'Crescita dalla partenza'], ['week', 'Questa settimana']].map(([k, t]) => `<button type="button" class="gmB ${sortBy === k ? 'on' : ''}" data-gm="sort:${k}">${t}</button>`).join('')}</div>
         <p class="note" style="margin:0 0 8px;color:var(--mut);font-size:13px">${sortBy === 'grow' ? 'Conta quanti livelli ognuno ha guadagnato dal suo punto di partenza: qui chi parte da zero vale quanto chi parte forte.' : sortBy === 'week' ? 'Punti fatti negli ultimi 7 giorni: ogni settimana si riparte.' : 'Il livello raggiunto, con accanto da dove si è partiti.'}</p>
-        <div class="gmL">${L.map((r, i) => `<div class="r ${r.me ? 'me' : ''}" data-gu="${esc(r.user_id)}"><span class="n">${i + 1}</span>${av(r.user_id, r.name, r.avatar)}<span class="tx"><b>${esc(r.me ? 'Tu' : r.name || 'Utente')}</b><small>partito dal ${r.start_lvl} · ${r.badges} badge${isPro() && !r.visible ? ' · non visibile in community' : ''}</small></span>
-          <span class="rt">${sortBy === 'week' ? `<b>${r.week_xp} pt</b>` : ''}${grow(r.lvl, r.start_lvl)}${chip(r.lvl)}</span></div>`).join('') || '<p class="note">Nessuno si mostra ancora in community.</p>'}</div>`;
+        <div class="gmL">${L.map((r, i) => `<div class="r ${r.me ? 'me' : ''}" data-gu="${esc(r.user_id)}"><span class="n">${i + 1}</span>${av(r.user_id, r.name, r.avatar)}<span class="tx"><b>${esc(r.me ? 'Tu' : r.name || 'Utente')}</b><small>${r.lvl == null ? 'livello nascosto' : 'partito dal ' + r.start_lvl} · ${r.badges} badge${isPro() && !r.visible ? ' · non visibile in community' : ''}</small></span>
+          <span class="rt">${sortBy === 'week' ? `<b>${r.week_xp == null ? 'punti nascosti' : r.week_xp + ' pt'}</b>` : ''}${r.lvl == null ? '<span class="gmChip" style="background:#8a94a6">🔒 Livello nascosto</span>' : grow(r.lvl, r.start_lvl) + chip(r.lvl)}</span></div>`).join('') || '<p class="note">Nessuno si mostra ancora in community.</p>'}</div>`;
     } else body = meHtml(mine, true);
     bx.innerHTML = `<div class="hd"><h2>🏆 Traguardi</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
       <div class="gmTabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="gmB ${tab === k ? 'pri' : ''}" data-gm="tab:${k}">${t}</button>`).join('')}</div>${body}`;
@@ -184,7 +202,7 @@
       <h3 style="font-size:15px;margin:14px 0 6px">Da dove arrivano i tuoi punti</h3>
       <div class="gmL">${PARTS.filter(([k]) => P[k]).map(([k, t]) => `<div class="r" style="cursor:default"><span class="tx"><b style="font-weight:600">${t}</b></span><b>+${P[k]}</b></div>`).join('') || '<p class="note">Ancora nessun punto: il primo allenamento registrato vale 20.</p>'}</div>
       <h3 style="font-size:15px;margin:14px 0 6px">Badge</h3><div class="gmBd">${BADGES.map(b => `<div class="${got.has(b[0]) ? '' : 'off'}"><b>${b[2]}</b>${esc(b[1])}</div>`).join('')}</div>
-      ${self && !isPro() ? `<h3 style="font-size:15px;margin:14px 0 6px">Chi vede i tuoi traguardi</h3><div class="gmAsk"><span>${isPub() ? 'La community vede livello, categoria, crescita e badge. Mai i dati qui sopra.' : 'Solo tu e il coach.'}</span><button type="button" class="gmB ${isPub() ? '' : 'pri'}" data-gm="${isPub() ? 'pub0' : 'pub1'}">${isPub() ? 'Nascondimi' : 'Mostrami alla community'}</button></div>
+      ${self && !isPro() ? `${privHtml()}
         <p class="note" style="color:var(--mut);font-size:12.5px">Come si sale: allenamento 20 punti, check-in settimanale 15, check giornaliero 2, giorno nel diario 8, foto dei progressi 10, settimana attiva 15 più un bonus se è di fila, aumento dei carichi e miglioramento dei fattori rispetto alla partenza, post e complimenti in community.</p>` : ''}`;
   }
   let myEarned = [];
@@ -194,7 +212,7 @@
   // profilo di un'altra persona: livello, partenza, crescita, badge e traguardi (il coach vede anche fattori e può correggere/premiare)
   async function person(uid) {
     if (uid === me.id && !isPro()) { if ($('gmPerson')) $('gmPerson').remove(); return open('me'); }
-    const sb = dc().sb, r = board.find(x => x.user_id === uid); if (!r) return;
+    const sb = dc().sb, ev = feed.find(x => x.user_id === uid), r = board.find(x => x.user_id === uid) || (ev && { user_id: uid, name: ev.name, avatar: ev.avatar, lvl: null, start_lvl: null, xp: null, norank: true }); if (!r) return;
     const [f, s] = await Promise.all([sb.rpc('gami_feed', { p_user: uid, p_limit: 200 }), isPro() ? sb.from('gami_scores').select('*').eq('user_id', uid).maybeSingle() : { data: null }]);
     const E = f.data || [], got = E.filter(e => e.kind === 'badge').map(e => e.code), pub = E.filter(e => !e.quiet).slice(0, 15);
     await social(pub.map(e => e.id).concat(feed.map(e => e.id)));
@@ -202,7 +220,8 @@
     const draw = () => { o.innerHTML = `<div class="bx" role="dialog"><div class="hd">${av(uid, r.name, r.avatar)}<h2>${esc(r.name || 'Utente')}</h2><button class="x" data-x aria-label="Chiudi">×</button></div>
       ${isPro() && s.data ? meHtml(s.data, false, got) + `<h3 style="font-size:15px;margin:14px 0 6px">Livello di partenza</h3><div class="gmAsk"><span>Calcolato: ${s.data.start_auto}${s.data.start_override ? ' · impostato da te: ' + s.data.start_override : ''}. Correggilo se conosci il cliente meglio dei dati.</span><input type="number" min="1" max="50" value="${s.data.start_override || ''}" placeholder="${s.data.start_auto}" style="width:80px;border:1.5px solid var(--line);border-radius:10px;padding:7px;font-size:16px;background:var(--bg);color:inherit" data-st><button class="gmB" data-gm="st:${uid}">Salva</button>${s.data.start_override ? `<button class="gmB" data-gm="st0:${uid}">Torna automatico</button>` : ''}</div>
         <h3 style="font-size:15px;margin:14px 0 6px">Premia</h3><div class="gmAsk"><input data-why placeholder="Motivo, es. ottima costanza a dicembre" style="flex:1;min-width:180px;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-size:16px;background:var(--bg);color:inherit">${[10, 25, 50, 100].map(v => `<button class="gmB" data-bon="${v}">+${v}</button>`).join('')}</div>`
-      : `<div class="gmVs"><span class="gmRing big" style="--c:${tierOf(r.lvl)[1]};--p:${pct(r.xp, r.lvl)}"><span>${r.lvl}</span></span><div>${chip(r.lvl)} ${grow(r.lvl, r.start_lvl)}<div style="color:var(--mut);font-size:13px;margin-top:6px">Partito dal livello ${r.start_lvl}, oggi al ${r.lvl}: ${r.lvl - r.start_lvl > 0 ? '+' + (r.lvl - r.start_lvl) + ' livelli costruiti nel suo percorso.' : 'il suo percorso è appena iniziato.'}</div></div></div>
+      : r.lvl == null ? `<p class="note" style="color:var(--mut)">🔒 ${r.norank ? 'Ha scelto di non comparire in classifica.' : 'Ha scelto di non mostrare livello e crescita.'} Puoi comunque fargli i complimenti per i suoi traguardi.${r.xp != null ? ' Punti: ' + r.xp + '.' : ''}</p>`
+      : `<div class="gmVs"><span class="gmRing big" style="--c:${tierOf(r.lvl)[1]};--p:${r.xp == null ? 0 : pct(r.xp, r.lvl)}"><span>${r.lvl}</span></span><div>${chip(r.lvl)} ${grow(r.lvl, r.start_lvl)}<div style="color:var(--mut);font-size:13px;margin-top:6px">Partito dal livello ${r.start_lvl}, oggi al ${r.lvl}: ${r.lvl - r.start_lvl > 0 ? '+' + (r.lvl - r.start_lvl) + ' livelli costruiti nel suo percorso.' : 'il suo percorso è appena iniziato.'}${r.xp != null ? ' ' + r.xp + ' punti.' : ''}</div></div></div>
         <h3 style="font-size:15px;margin:14px 0 6px">Badge (${got.length})</h3><div class="gmBd">${BADGES.filter(b => got.includes(b[0])).map(b => `<div><b>${b[2]}</b>${esc(b[1])}</div>`).join('') || '<span class="note">Ancora nessuno.</span>'}</div>`}
       <h3 style="font-size:15px;margin:14px 0 6px">Ultimi traguardi</h3>${pub.map(evCard).join('') || '<p class="note">Nessun traguardo condiviso per ora.</p>'}</div>`; };
     draw(); document.body.appendChild(o); wire(o, async () => { await social(pub.map(e => e.id).concat(feed.map(e => e.id))); draw(); });
@@ -235,6 +254,7 @@
         if (!had) toast(x + ' Complimenti inviati'); await re(); return; }
       const rk = e.target.closest('[data-rk]'); if (rk) { const r = await sb().from('gami_comments').delete().eq('id', +rk.dataset.rk); if (r.error) return toast(r.error.message); await re(); }
     });
+    o.addEventListener('change', e => { const c = e.target.closest('[data-hide]'); if (c) { c.disabled = true; setHide(c.dataset.hide, !c.checked); } });
     o.addEventListener('submit', async e => {
       const f = e.target.closest('[data-k]'); if (!f) return; e.preventDefault();
       const id = +f.closest('[data-ev]').dataset.ev, inp = f.querySelector('input'), body = inp.value.trim(); if (!body) return;
