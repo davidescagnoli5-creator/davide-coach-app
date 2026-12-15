@@ -42,6 +42,22 @@
     } catch (e) {}
     return out;
   }
+  // nomi generali dei piani inviati (pname.js): salvati nel messaggio (file_name, JSON) per la scheda del cliente e la notifica
+  async function names(cid, L) {
+    const { sb } = dc(), P = window.PNAME, out = {}; if (!P) return out;
+    try {
+      if (L.includes('wk')) { const r = await sb.from('workouts').select('id,client_id,name,weeks,start_date,archived,cycle').eq('client_id', cid).or('archived.is.null,archived.eq.false');
+        const W = r.data || []; const td = new Date().toISOString().slice(0, 10), end = w => { const d = new Date((w.start_date || td) + 'T12:00:00'); d.setDate(d.getDate() + (+w.weeks || 1) * 7 - 1); return d.toISOString().slice(0, 10); };
+        const cur = W.filter(w => (!w.start_date || w.start_date <= td) && end(w) >= td), fut = W.filter(w => w.start_date && w.start_date > td).sort((a, b) => a.start_date.localeCompare(b.start_date));
+        const pick = cur.sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0] || fut[0] || W.slice().sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0];
+        if (pick) out.wk = P.wk(P.group(W, pick)); }
+      if (L.includes('meal')) { const r = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle(); if (r.data) out.meal = P.meal(r.data.plan); }
+      if (L.includes('supp')) { const r = await sb.from('supp_plans').select('plan').eq('client_id', cid).maybeSingle(); if (r.data) out.supp = P.supp(r.data.plan); }
+    } catch (e) {}
+    Object.keys(out).forEach(k => { out[k] = String(out[k] || '').slice(0, 200); if (!out[k]) delete out[k]; });
+    return out;
+  }
+  const namesOf = m => { try { const o = JSON.parse(m && m.file_name || 'null'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
   function compose(opts) {
     opts = opts || {}; const { sb, me } = dc(); if (!sb || !me || !opts.cid) return Promise.resolve(false);
     addCss();
@@ -76,7 +92,8 @@
           busy = true; t.disabled = true; t.textContent = 'Invio…';
           try {
             if (opts.save) await opts.save();
-            const r = await sb.from('messages').insert({ client_id: opts.cid, pro_id: me.id, sender: me.id, body: body.slice(0, 4000), file_type: 'plan/' + L.join(',') });
+            const N = await names(opts.cid, L);
+            const r = await sb.from('messages').insert({ client_id: opts.cid, pro_id: me.id, sender: me.id, body: body.slice(0, 4000), file_type: 'plan/' + L.join(','), ...(Object.keys(N).length ? { file_name: JSON.stringify(N) } : {}) });
             if (r.error) throw new Error(r.error.message);
             try { localStorage.setItem(lastKey, body); } catch (e) {}
             toast(`Inviato${opts.cname ? ' a ' + opts.cname : ''}: ${L.map(k => K(k).l.toLowerCase()).join(' + ')} con il tuo messaggio`);
@@ -104,13 +121,13 @@
     return coachP;
   }
   async function show(m, opts) {
-    addCss(); const L = kindsOf(m.file_type) || []; const c = await coach(), nm = (c && c.name) || 'Il tuo coach';
+    addCss(); const L = kindsOf(m.file_type) || [], NM = namesOf(m); const c = await coach(), nm = (c && c.name) || 'Il tuo coach';
     const av = c ? (c.avatar_url || (c.prefs || {}).avatar_url || '') : '';
     const when = m.created_at ? new Date(m.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
     const o = document.createElement('div'); o.className = 'pmC'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.innerHTML = `<div class="pmCard"><div class="pmH">${av ? `<img src="${esc(av)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : `<span class="pmA">${esc(nm.trim()[0] || 'C')}</span>`}<span><b>${esc(nm.split(' ')[0])} ti ha inviato ${esc(what(L))}</b><small>${esc(when)}</small></span></div>
       <div class="pmTx">${esc(m.body)}</div>
-      <div class="pmBt">${order(L).map(k => `<button type="button" class="btn" data-go="${k}">${K(k).ic} ${K(k).open}</button>`).join('')}<button type="button" class="chip" data-go="">${opts && opts.again ? 'Chiudi' : 'Ho letto, chiudi'}</button></div></div>`;
+      <div class="pmBt">${order(L).map(k => `<button type="button" class="btn" data-go="${k}">${K(k).ic} ${NM[k] ? 'Apri «' + esc(NM[k]) + '»' : K(k).open}</button>`).join('')}<button type="button" class="chip" data-go="">${opts && opts.again ? 'Chiudi' : 'Ho letto, chiudi'}</button></div></div>`;
     document.body.appendChild(o); showing = true;
     o.addEventListener('click', e => {
       const b = e.target.closest('[data-go]'); if (!b) return;
@@ -120,7 +137,7 @@
   }
   async function latest() {
     const { sb, me } = dc();
-    const r = await sb.from('messages').select('id,body,created_at,file_type,read_at').eq('client_id', me.id).like('file_type', 'plan/%').order('id', { ascending: false }).limit(1);
+    const r = await sb.from('messages').select('id,body,created_at,file_type,file_name,read_at').eq('client_id', me.id).like('file_type', 'plan/%').order('id', { ascending: false }).limit(1);
     return (r.data || [])[0] || null;
   }
   async function check() {
@@ -130,7 +147,7 @@
   }
   async function again() { const { me } = dc(); if (!me) return; try { const m = await latest(); if (m) show(m, { again: true }); else toast('Nessun messaggio del coach sui piani'); } catch (e) {} }
 
-  window.PLANMSG = { compose, check, show, again, kindsOf, what, KINDS };
+  window.PLANMSG = { compose, check, show, again, kindsOf, what, KINDS, names, namesOf };
   addEventListener('dc-auth', () => setTimeout(check, 300));
   addEventListener('hashchange', () => { if (/^#(allenamento|nutrizione|integrazione|oggi|messaggi)?$/.test(location.hash)) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });

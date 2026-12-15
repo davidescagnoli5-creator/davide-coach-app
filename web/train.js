@@ -373,6 +373,20 @@ function drawAll() {
 // programmi del cliente scelto (stessa chiave di PCAT: cliente|inizio|settimane), per nome e categoria nell'albero
 let trPC = null, trQ0 = ''; // trQ0: testo scritto nella ricerca delle schede di un cliente, passa all'elenco di tutti i clienti
 const trProgs = () => { if (!window.PCAT) return []; if (!trPC || trPC.WK !== WK) trPC = { WK, P: PCAT.programs(WK, CL) }; return trPC.P; };
+// nome generale del programma (pname.js): lo scrive il coach, vale per tutte le schede del programma, il cliente lo vede come titolo
+function renameProg(rows, done) {
+  if (!window.PNAME || !rows || !rows.length) return;
+  const cur = PNAME.wk(rows), cid = rows[0].client_id;
+  const o = overlay(`<h2>Nome del programma</h2><p class="note">Vale per tutte le ${rows.length === 1 ? 'schede' : rows.length + ' schede'} del programma (stesso inizio e stessi microcicli). È il titolo che vede ${esc(clName(cid).split(' ')[0])} in Allenamento, nella notifica e nel messaggio di invio.</p>
+    <input type="text" id="pnI" value="${esc(PNAME.wk(rows, { def: false }))}" placeholder="es. Forza · Blocco 1" maxlength="200"><p class="note" id="pnW" hidden style="color:var(--tx-err,#c62828)"></p>
+    <div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="pnS">Salva nome</button></div>`);
+  const i = o.querySelector('#pnI'); PNAME.watch(i, o.querySelector('#pnW'), cid, CL); setTimeout(() => { i.focus(); i.select(); }, 30);
+  const save = async () => { const v = i.value.trim(); if (!v) return toast('Scrivi il nome del programma'); const b = o.querySelector('#pnS'); b.disabled = true;
+    try { const live = rows.map(r => WK.find(x => x.id === r.id) || r); const n = await PNAME.setWk(sb, live, v); trPC = null; o.remove(); toast(n ? `Nome del programma salvato su ${live.length} ${live.length === 1 ? 'scheda' : 'schede'}` : 'Il nome era già questo'); if (done) done(v); }
+    catch (x) { b.disabled = false; toast('Nome non salvato: ' + (x.message || x)); } };
+  o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); if (e.target.id === 'pnS') save(); });
+  i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+}
 const trProg = g => { const w0 = g && g.W && g.W[0]; if (!w0) return null; const k = w0.client_id + '|' + (w0.start_date || '') + '|' + (w0.weeks == null ? '' : w0.weeks); return trProgs().find(p => p.key === k) || null; };
 function drawPlans() {
   const opt = `${window.PCAT ? `<option value="*" ${selClient === '*' ? 'selected' : ''}>Tutti i clienti</option>` : ''}<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
@@ -380,7 +394,7 @@ function drawPlans() {
   $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && selClient !== '*' && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient && !isAll ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!isAll && window.PCAT ? '<div class="pcBar"><input id="trQ" type="search" class="pcQ" placeholder="Cerca un programma tra tutti i clienti: nome, cognome, parola del programma o categoria" autocomplete="off" aria-label="Cerca un programma"></div>' : ''}
   ${isAll ? '<div id="trAll"></div>' : !CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
-  `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, full: true, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
+  `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, full: true, ren: !!window.PNAME, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
   if (isAll) { const a = $('trAll'); if (trQ0) a._pcFocus = 1; PCAT.wkList(a, { CL, noClient: true, q: trQ0, open: cid => { trQ0 = ''; cycDone(cid); } }); trQ0 = ''; }
   const tq = $('trQ'); if (tq) tq.oninput = () => { if (!tq.value.trim()) return; trQ0 = tq.value; selClient = '*'; WK = []; drawPlans(); };
   $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') || selClient === '*' ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
@@ -392,6 +406,7 @@ function drawPlans() {
   if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: true,
     open: (w, k) => wEditor(w, null, k),
     full: (g, k) => progView(g.key, k),
+    ren: g => renameProg(g.W, () => drawPlans()),
     add: g => wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null }),
     reload: async () => { await reloadWK(); drawPlans(); } });
 }
@@ -496,9 +511,9 @@ function progView(gkey, k0) {
     saving = false; paintSt();
   }
   const head = () => { const s = slot(), g = s.g, d0 = g.start ? addD(g.start, s.k * 7) : '', de = deOf(g, s.k), ph = g.cyc && g.cyc.meso;
-    const P0 = trProg(g), nm = (P0 && P0.name) || (ph && ph.name) || (g.W.length === 1 ? g.W[0].name : 'Programma'), multi = P.mesos.length > 1;
+    const P0 = trProg(g), gW = g.W.map(w => WK.find(x => x.id === w.id) || w), nm = (window.PNAME && PNAME.wk(gW, { def: false })) || (P0 && P0.name) || (ph && ph.name) || (g.W.length === 1 ? g.W[0].name : 'Programma'), multi = P.mesos.length > 1;
     let mk = ''; P.slots.forEach((x, j) => { if (multi && x.k === 0) mk += `<span class="sep">${esc((x.g.cyc && x.g.cyc.meso && x.g.cyc.meso.name) || 'Meso ' + (P.mesos.indexOf(x.g) + 1))}</span>`; mk += `<button type="button" data-pvs="${j}" class="${j === si ? 'on' : ''}${deOf(x.g, x.k) ? ' de' : ''}">Micro ${x.k + 1}${deOf(x.g, x.k) ? ' ↓' : ''}</button>`; });
-    return `<div class="pgvH"><div class="pgvT"><span style="flex:1"></span><button type="button" data-pv="undo" title="Annulla">↩</button><button type="button" data-pv="redo" title="Ripeti">↪</button><button type="button" class="pgvSv" data-pv="save">Salva</button><button type="button" data-pv="x" aria-label="Chiudi la vista completa">✕</button></div><h2 class="pgvTt" title="${esc(nm)}">${esc(nm)} · ${esc(clName(g.W[0] && g.W[0].client_id))}</h2>
+    return `<div class="pgvH"><div class="pgvT"><span style="flex:1"></span><button type="button" data-pv="undo" title="Annulla">↩</button><button type="button" data-pv="redo" title="Ripeti">↪</button><button type="button" class="pgvSv" data-pv="save">Salva</button><button type="button" data-pv="x" aria-label="Chiudi la vista completa">✕</button></div><h2 class="pgvTt" title="${esc(nm)}">${esc(nm)} · ${esc(clName(g.W[0] && g.W[0].client_id))}${window.PNAME ? ' <button type="button" data-pv="ren" title="Cambia il nome generale del programma: lo vede il cliente" aria-label="Cambia il nome del programma" style="border:0;background:none;color:inherit;cursor:pointer;font-size:.8em;padding:0 4px">✎</button>' : ''}</h2>
       <div class="pgvNv"><button type="button" data-pvd="-1" ${si ? '' : 'disabled'} aria-label="Microciclo prima">‹</button><div class="g"><b>Microciclo ${s.k + 1} di ${g.weeks}${de ? ' · scarico' : ''}</b><small>${multi && ph ? esc(ph.name) + ' · ' : ''}${d0 ? fD(d0) + ' – ' + fD(addD(d0, 6)) + ' · ' : ''}${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} · <span class="pgvSt"></span></small></div><button type="button" data-pvd="1" ${si < P.slots.length - 1 ? '' : 'disabled'} aria-label="Microciclo dopo">›</button></div>
       <div class="pgvMk">${mk}</div>
       <div class="pgvMd"><button type="button" data-pvm="micro" class="${mode === 'micro' ? 'on' : ''}">Allenamenti del microciclo</button><button type="button" data-pvm="wk" class="${mode === 'wk' ? 'on' : ''}">Un allenamento in tutti i microcicli</button></div>
@@ -529,6 +544,7 @@ function progView(gkey, k0) {
     const pv = t.closest('[data-pv]'); if (pv) { const a = pv.dataset.pv;
       if (a === 'x') { if (dirty.size) { if (autoOn()) await saveAll(); else if (!(window.PLANHIST ? await PLANHIST.confirmClose() : confirm('Chiudere senza salvare?'))) return; } o.remove(); drawPlans(); return; }
       if (a === 'save') return saveAll();
+      if (a === 'ren') { const g = slot().g; return renameProg(g.W.map(w => WK.find(x => x.id === w.id) || w), () => { Object.values(L).forEach(c => { const f = WK.find(x => x.id === c.id); if (f) c.cycle = f.cycle; }); draw(true); }); }
       if (a === 'undo' && U.length) { R.push(JSON.stringify(L)); L = JSON.parse(U.pop()); Object.keys(L).forEach(id => touched(+id)); toast('Annullato'); return draw(true); }
       if (a === 'redo' && R.length) { U.push(JSON.stringify(L)); L = JSON.parse(R.pop()); Object.keys(L).forEach(id => touched(+id)); toast('Ripetuto'); return draw(true); }
       return; }
@@ -573,6 +589,9 @@ function wEditor(w, draft, tv0) {
   const parseC = v => { v = String(v); const pc = v.match(/([\d.,]+)\s*%/); v = v.replace(/[\d.,]+\s*%/, ' '); const m = v.match(/(\d+)\s*[x×]\s*([\d\-–]+)(?:\s*@\s*([\d.,]+))?(?:\s*R(?:PE)?\s*([\d.,]+))?/i); return m ? { sets: +m[1], reps: m[2], load: m[3] ? +m[3].replace(',', '.') : '', rpe: m[4] ? +m[4].replace(',', '.') : '', pct: pc ? +pc[1].replace(',', '.') : '' } : null; };
   const grid = () => W.weeks < 2 || !W.items.length ? '' : `<label>Settimane <span class="note" style="font-weight:400">(serie x ripetizioni @kg R rpe: scrivi in una casella per cambiarla a mano)</span></label><div class="tr-wk"><table><tr><th>Esercizio</th>${[...Array(W.weeks).keys()].map(k => { const de = W.items.some(i => i.weeks && i.weeks[k] && i.weeks[k].deload); return `<th class="${de ? 'de' : ''}">Sett. ${k + 1}${de ? ' · scarico' : ''}</th>`; }).join('')}</tr>${W.items.map((i, r) => `<tr><td>${esc((exById(i.ex) || {}).name || '?')}</td>${(i.weeks || []).map((x, k) => `<td class="${x.deload ? 'de' : ''}"><input data-c="${r}:${k}" value="${esc(fmtC(x))}"></td>`).join('')}</tr>`).join('')}</table></div>`;
   const target = selClient;
+  // nome generale del programma (pname.js): uguale su tutte le schede con stesso cliente, inizio e microcicli
+  const pnSib = () => window.PNAME && !String(target).startsWith('g:') ? PNAME.group(WK, { client_id: target, start_date: W.start_date || null, weeks: W.weeks }).filter(x => !w || x.id !== w.id) : [];
+  let PN0 = window.PNAME ? PNAME.wk([...pnSib(), W], { def: false }) : '', PN = PN0, pnExp = window.PNAME ? PNAME.explicit([...pnSib(), W]) : false;
   let hist = null, saver = null;
   const o = overlay('', () => !!(hist && hist.isDirty() && !(saver && saver.state() === 'saved')));
   const bx = o.querySelector('.tr-bx');
@@ -604,7 +623,8 @@ function wEditor(w, draft, tv0) {
     <div class="full tr-pm"><span class="note">Parametri:</span>${PM.map(p => `<button type="button" class="chip ${pmOf(i).includes(p.k) ? 'on' : ''}" data-pmt="${k}|${p.k}">${p.l.replace(/ \(.*\)/, '')}</button>`).join('')}</div><label class="full">Nota per il cliente<input data-k="${k}" data-f="note" value="${esc(i.note)}" placeholder="es. 3 secondi in discesa"></label></div>`}</div>`; }).join('');
   const drawW = () => {
     bx.innerHTML = `<h2>${w ? 'Modifica scheda' : 'Nuova scheda'}${target.startsWith('g:') ? ' per il gruppo ' + esc((GR.find(g => 'g:' + g.id === target) || {}).name) : ' per ' + esc(clName(target))}</h2>
-    <label>Nome</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
+    ${window.PNAME ? `<label>Nome del programma <span class="note" style="font-weight:400">(vale per tutte le schede del programma: è il titolo che vede il cliente)</span></label><input type="text" id="wPN" value="${esc(PN)}" placeholder="es. Forza · Blocco 1" maxlength="200"><p class="note" id="wPNw" hidden style="color:var(--tx-err,#c62828);margin:4px 0 0"></p>` : ''}
+    <label>${window.PNAME ? 'Nome dell\'allenamento' : 'Nome'}</label><input type="text" id="wN" value="${esc(W.name)}" placeholder="es. Giorno A · Spinta">
     <label>Nota generale</label><input type="text" id="wT" value="${esc(W.note)}" placeholder="es. riscaldamento 10 minuti di cyclette">
     <div class="tr-row"> <label style="flex:0 1 190px" title="1 microciclo = 1 settimana: la sequenza degli allenamenti che si ripete">Microcicli (settimane)<input id="wW" value="${W.weeks}" inputmode="numeric"></label><label style="flex:0 1 180px">Inizio<input type="date" id="wD0" value="${esc(W.start_date || '')}"></label><button type="button" class="chip" id="wWm">− microciclo</button><button type="button" class="chip" id="wWp">+ microciclo</button>${[4, 6, 8, 12].map(n => `<button type="button" class="chip" data-wn="${n}">${n}</button>`).join('')}</div>
     ${window.WARM ? WARM.editorHtml(W, wuCtx) : ''}
@@ -624,13 +644,16 @@ function wEditor(w, draft, tv0) {
     bx.querySelectorAll('[data-wn]').forEach(b => b.onclick = () => setW(+b.dataset.wn));
     if (bx.querySelector('#wRc')) bx.querySelector('#wRc').onclick = () => { sync(); W.items.forEach(i => calc(i)); drawW(); };
     bx.querySelector('#wA').onclick = () => { sync(); if (hist) hist.label('Aggiungi esercizio'); EXLIB.pick({ sb, me, overlay, getEX: () => EX, setEX: v => { EX = v; }, onPick: id => { openE.add(W.items.length); W.items.push({ ex: id, sets: 3, reps: '8-10', rest: 90, load: '', rpe: '', step: 2.5, note: '', prog: '', pm: pmDef() }); calc(W.items[W.items.length - 1]); } }).then(() => drawW()); };
+    if (window.PNAME) PNAME.watch(bx.querySelector('#wPN'), bx.querySelector('#wPNw'), target, CL);
     histTick();
   };
-  const sync = () => { W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); if (window.WARM) WARM.syncEditor(bx, W, wuCtx); };
+  const sync = () => { const pi = bx.querySelector('#wPN'); if (pi) PN = pi.value; W.name = bx.querySelector('#wN').value; W.note = bx.querySelector('#wT').value; W.start_date = bx.querySelector('#wD0').value || null; const ch = new Set(); bx.querySelectorAll('[data-f]').forEach(x => { const i = W.items[+x.dataset.k]; if (String(i[x.dataset.f] ?? '') !== x.value) ch.add(+x.dataset.k); i[x.dataset.f] = x.value; }); ch.forEach(k => calc(W.items[k], true)); if (window.WARM) WARM.syncEditor(bx, W, wuCtx); };
   W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
   async function doSaveW(allowGroup) {
     sync(); if (!W.name.trim()) throw new Error('dai un nome alla scheda'); if (!W.items.length) throw new Error('aggiungi almeno un esercizio');
     W.items.forEach(i => { if (!Array.isArray(i.weeks) || i.weeks.length !== W.weeks) calc(i, true); });
+    const pnV = String(PN || '').trim().slice(0, 200), pnDo = !!window.PNAME && (pnV !== String(PN0 || '').trim() || pnExp);
+    if (pnDo) { const c = { ...(W.cycle && typeof W.cycle === 'object' ? W.cycle : {}) }; if (pnV) c.prog = pnV; else delete c.prog; W.cycle = Object.keys(c).length ? c : null; }
     const row = { pro_id: me.id, name: W.name.trim(), note: W.note.trim(), items: clean(W.items), weeks: W.weeks, start_date: W.start_date || null, updated_at: new Date().toISOString() };
     if ('cycle' in W) row.cycle = W.cycle || null;
     if (target.startsWith('g:')) {
@@ -640,6 +663,7 @@ function wEditor(w, draft, tv0) {
       toast(`Scheda assegnata a ${ids.length} clienti`);
     } else if (w) { let r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (r.error && 'cycle' in row && /cycle/i.test(r.error.message || '')) { delete row.cycle; r = await sb.from('workouts').update(row).eq('id', w.id).select().single(); if (!r.error) toast('Scheda salvata, ma il riscaldamento no: manca la colonna cycle nel database'); } if (r.error) throw r.error; const d = r.data; WK = WK.map(x => x.id === d.id ? d : x); }
     else { const nr = { ...row, client_id: target, pos: W.pos != null ? W.pos : WK.length }; if (W.cycle) nr.cycle = W.cycle; let r = await sb.from('workouts').insert(nr).select().single(); if (r.error && /cycle/i.test(r.error.message || '')) { delete nr.cycle; r = await sb.from('workouts').insert(nr).select().single(); } if (r.error) throw r.error; WK.push(r.data); w = r.data; try { if (autoVal != null) localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (e) {} }
+    if (pnDo && w && !target.startsWith('g:')) { const sv = WK.find(x => x.id === w.id); if (sv) { try { const n = await PNAME.setWk(sb, PNAME.group(WK, sv).filter(x => x.id !== sv.id), pnV); if (n) toast(`Nome del programma aggiornato anche ${n === 1 ? 'nell\'altra scheda' : 'nelle altre ' + n + ' schede'}`); } catch (x) { toast('Nome del programma non copiato nelle altre schede: ' + (x.message || x)); } } trPC = null; PN0 = pnV; pnExp = !!pnV; }
     if (window.GHIST && !target.startsWith('g:')) { const after = WK.find(x => w && x.id === w.id); if (after) GHIST.recordRow(sb, 'workouts', after.id, w0Before, { name: after.name, note: after.note, items: after.items, weeks: after.weeks, start_date: after.start_date }, 'Scheda «' + after.name + '»'); }
     if (window.WARM && w && !target.startsWith('g:')) { const cur = WK.find(x => x.id === w.id), wm = cur && cur.cycle && cur.cycle.warm, key = JSON.stringify(wm || null);
       if (wm && wm.scope === 'same' && key !== wuLast) { const oth = wuOthers(); if (oth.length) { try { const n = await WARM.propagate(sb, cur, oth); toast(`Riscaldamento uguale in ${n + 1} allenamenti del mesociclo`); } catch (x) { toast('Riscaldamento non copiato negli altri allenamenti: ' + (x.message || x)); } } }
@@ -657,7 +681,7 @@ function wEditor(w, draft, tv0) {
     addEventListener('dc-autosave', () => { if (o.isConnected && saver) { saver.schedule(); PLANHIST.paint(bx, hist, saver, autoOn()); } });
     bx.addEventListener('change', e => { const t = e.target; if (!hist) return;
       if (t.dataset.phAuto != null && t.matches('select')) { autoVal = t.value === '' ? null : t.value === '1'; try { if (autoVal == null) localStorage.removeItem(autoKey()); else localStorage.setItem(autoKey(), autoVal ? '1' : '0'); } catch (er) {} hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (autoVal == null ? ' (dalle impostazioni)' : ' per questa scheda')); return; }
-      const L = t.dataset.c ? ['Microciclo a mano', 'c:' + t.dataset.c] : t.dataset.f ? ['Modifica esercizio', 'f:' + t.dataset.k + ':' + t.dataset.f] : t.id === 'wN' ? ['Nome scheda', 'wN'] : t.id === 'wT' ? ['Nota scheda', 'wT'] : t.id === 'wD0' ? ['Data di inizio', 'wD0'] : t.id === 'wW' ? ['Numero di microcicli', 'wW'] : null;
+      const L = t.dataset.c ? ['Microciclo a mano', 'c:' + t.dataset.c] : t.dataset.f ? ['Modifica esercizio', 'f:' + t.dataset.k + ':' + t.dataset.f] : t.id === 'wN' ? ['Nome scheda', 'wN'] : t.id === 'wPN' ? ['Nome del programma', 'wPN'] : t.id === 'wT' ? ['Nota scheda', 'wT'] : t.id === 'wD0' ? ['Data di inizio', 'wD0'] : t.id === 'wW' ? ['Numero di microcicli', 'wW'] : null;
       if (L) { hist.label(L[0]); setTimeout(() => { sync(); histTick(null, L[1]); }, 0); }
     });
   }
@@ -922,7 +946,7 @@ function drawSession() {
   const nav = det ? `<div class="tr-nav"><button type="button" class="chip" data-go="${exK - 1}" ${exK ? '' : 'disabled'} aria-label="Esercizio precedente">‹</button><span class="grow">Esercizio ${exK + 1} di ${N}</span><button type="button" class="chip" data-go="${exK + 1}" ${exK < N - 1 ? '' : 'disabled'} aria-label="Esercizio successivo">›</button></div>` : '';
   const wInf = PROG.planInfo(w.start_date, w.weeks || 1), wPh = PROG.exPhase(openW, Math.max(wInf.wk, 0));
   const wBan = wInf.state === 'future' ? `<p class="sub">📅 Scheda programmata: parte il ${wInf.startLbl} (${wInf.inDays === 1 ? 'domani' : 'tra ' + wInf.inDays + ' giorni'}), ${wInf.n} settimane. Questa è l'anteprima della settimana ${(w._wk || 0) + 1}${PROG.exPhase(openW, w._wk || 0) ? ' (fase: ' + esc(PROG.exPhase(openW, w._wk || 0)) + ')' : ''}: puoi già guardare esercizi e video.</p>` : wInf.state === 'done' ? `<p class="sub">Programma concluso il ${wInf.endLbl}. Puoi comunque aprire la scheda e registrarla.</p>` : wPh ? `<p class="sub">Settimana ${wInf.wk + 1} di ${wInf.n} · Fase: ${esc(wPh)}</p>` : '';
-  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button><h1 style="margin-top:12px">${esc(w.name)}</h1>${wBan}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
+  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button>${window.PNAME ? (G => `<p class="note" style="margin:12px 0 0;font-weight:700;letter-spacing:.01em">${esc(PNAME.wk(G))}</p><h1 style="margin-top:2px">${esc(PNAME.sess(w, G))}</h1>`)(PNAME.group(WK, openW)) : `<h1 style="margin-top:12px">${esc(w.name)}</h1>`}${wBan}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
     return `<div class="tr-ex" data-k="${k}"${k === exK ? '' : ' hidden'}><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${pmTxt(it) ? ' · ' + esc(pmTxt(it)) : ''}</div>
