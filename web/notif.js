@@ -132,7 +132,8 @@
         return `<details class="ntS" data-k2="${k}" ${op ? 'open' : ''}><summary><span class="t"><b>${esc(SEC[k][0])}</b><small>${esc(SEC[k][1])}${all ? ` · ${all} aperti, ${n} nuovi` : ''}${off(k) ? ' · escluso dal numero rosso' : ''}</small></span><span class="ntN ${off(k) ? 'x' : n ? '' : 'z'}">${n}</span></summary>${it || `<p class="note ntSub">${n ? 'Apri la sezione per vederle.' : 'Niente di nuovo.'}</p>`}<div class="cpRow ntSub"><a class="btn ghost" href="#${k}">Vai a ${esc(SEC[k][0])}</a>${(k === 'segnali' || k === 'agenda') && n ? `<button class="btn ghost" data-nsee="${k}">Segna come visti</button>` : ''}</div></details>`;
       }).join('')}</div>`;
     }).join('');
-    const html = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel numero rosso. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.</span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}`;
+    const mn = window.MINI ? MINI.count() : 0;
+    const html = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel numero rosso. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.</span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}<div class="ntG"><h2>Mini notifiche${mn ? `<span class="n">${mn}</span>` : ''}</h2><p class="note ntSub">Accessi e uscite dei clienti con l'orario esatto, sezioni aperte, messaggi letti, dispositivi nuovi. Non mandano notifiche.</p><div class="cpRow ntSub"><button type="button" class="btn ghost" data-ntab="mini">Apri le mini notifiche</button></div></div>`;
     if (html === box._ntHtml && box.querySelector('.ntTot')) return; // niente è cambiato: non ridisegno, la pagina resta ferma
     box._ntHtml = html; box.innerHTML = html;
   }
@@ -199,12 +200,13 @@
     return p;
   }
 
-  const head = () => `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Da vedere'], ['badge', 'Numero rosso'], ['come', 'Come e quando']].map(([k, l]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const head = () => `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Da vedere'], ['mini', 'Mini notifiche'], ['badge', 'Numero rosso'], ['come', 'Come e quando']].map(([k, l]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   function draw(box) {
     box = box || $('cp-notifiche'); if (!box || !dc().me) return;
     if (((dc().prof || {}).role) !== 'pro') { box.innerHTML = '<h1>Notifiche</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
     if (tab === 'badge') return drawBadge(box);
     if (tab === 'come') return drawCome(box);
+    if (tab === 'mini') return window.MINI ? MINI.draw(box, head()) : (box.innerHTML = head() + '<p class="note">Mini notifiche non disponibili.</p>');
     drawVedere(box);
     if (window.NB && CP().seeHere) { /* aprire Notifiche non azzera le sezioni: si azzerano aprendo la sezione o con Segna come visti */ }
   }
