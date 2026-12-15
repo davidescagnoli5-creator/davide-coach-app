@@ -14,8 +14,28 @@
   const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(t._d); t._d = setTimeout(() => t.hidden = true, 3500); } };
   const K = [['idea', 'Proposte', 'Un\'idea per migliorare qualcosa che c\'è già'], ['feature', 'Implementazioni', 'Una funzione nuova che manca'], ['bug', 'Correzioni e bug', 'Qualcosa che non funziona o funziona male']];
   const KL = { idea: 'Proposta', feature: 'Implementazione', bug: 'Correzione / bug' };
-  const ST = [['new', 'Ricevuta'], ['planned', 'In programma'], ['doing', 'In lavorazione'], ['done', 'Fatta'], ['rejected', 'Non prevista']];
+  const ST = [['new', 'Ricevuta'], ['planned', 'In programma'], ['doing', 'In lavorazione'], ['verify', 'Risolta, da verificare'], ['done', 'Fatta'], ['rejected', 'Non prevista']];
   const STL = Object.fromEntries(ST);
+  /* "Risolta, da verificare": l'amministratore la segna risolta, chi l'ha scritta riceve una notifica e la prova.
+     Risolta non vuol dire chiusa: conferma (diventa Fatta) oppure la riapre (torna In lavorazione) con una nota.
+     rpc feedback_verify (supabase/feedback_verify.sql) scrive anche la risposta nella conversazione, così arriva all'amministratore. */
+  let stV = false; // filtro "Risolte da verificare"
+  const vbox = x => `<div class="fbVf" data-vfid="${x.id}"><b>Risolta: ora verificala tu</b>
+    <p>Risolta non vuol dire chiusa. Prova se adesso funziona come ti serviva e dicci com'è andata: se non va, la riapriamo.</p>
+    <textarea rows="2" maxlength="2000" placeholder="Com'è andata? (facoltativo, utile se non funziona ancora)"></textarea>
+    <div><button type="button" class="btn" data-vfy="1">✓ Funziona</button><button type="button" class="chip" data-vfy="0">✗ Non funziona ancora</button></div></div>`;
+  const myVerify = () => { const me = (dc().me || {}).id; return rows.filter(x => x.user_id === me && x.status === 'verify'); };
+  async function verify(id, ok, note) {
+    const r = await dc().sb.rpc('feedback_verify', { f: +id, ok, note: note || null });
+    if (r.error) { toast(/feedback_verify|function/i.test(r.error.message) ? 'Verifica non ancora attiva: manca l\'aggiornamento del database' : r.error.message); return false; }
+    const st = r.data || (ok ? 'done' : 'doing'); [rows, pub].forEach(L => { const x = L.find(y => y.id === +id); if (x) Object.assign(x, { status: st, verified: ok ? 'ok' : 'ko', verified_at: new Date().toISOString() }); });
+    const m = await dc().sb.from('feedback_msgs').select('*').eq('feedback_id', +id).order('created_at'); if (!m.error) msgs[+id] = m.data || [];
+    toast(ok ? 'Grazie: segnata come funzionante' : 'Riaperta: Davide riceve la tua nota'); paintBadge(); return true;
+  }
+  document.addEventListener('click', async e => { const b = e.target.closest('[data-vfy]'); if (!b) return; const w = b.closest('[data-vfid]'); if (!w) return;
+    if (b.dataset.vfy === '0' && !w.querySelector('textarea').value.trim()) { w.querySelector('textarea').focus(); return toast('Scrivi in breve cosa non va ancora'); }
+    b.disabled = true; const ok = await verify(w.dataset.vfid, b.dataset.vfy === '1', w.querySelector('textarea').value.trim()); b.disabled = false;
+    if (ok) { if (live && live.paint) live.paint(); const o = w.closest('.fbO'); if (o && o._repaint) o._repaint(); if (location.hash === '#idee') draw(); } });
   const MAXF = 50 * 1024 * 1024, MAXN = 6;
   const fmt = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' + new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   const AREAS = [['allenamento', 'Allenamento'], ['nutrizione', 'Nutrizione e diario'], ['integrazione', 'Integrazione'], ['chat', 'Chat e messaggi'],
@@ -186,7 +206,7 @@
   const rankSort = (a, b) => b.score - a.score || b.up - a.up || b.comments - a.comments || Date.parse(a.created_at) - Date.parse(b.created_at);
   function boardRows() {
     const qt = tok(q);
-    const base = boardAll().filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area));
+    const base = boardAll().filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area) && (!stV || x.status === 'verify'));
     const bySide = base.filter(x => side === 'all' || x.side === side);
     const L = bySide.filter(x => !qt.length || (B => qt.every(w => B.some(b => b.startsWith(w) || w.startsWith(b))))(tok(x.title + ' ' + (x.body || '') + ' ' + (AL[x.area] || ''))));
     const ranked = bySide.slice().sort(rankSort); const pos = new Map(ranked.map((x, i) => [x.id, i + 1]));
@@ -220,19 +240,22 @@
     const { me } = dc();
     if (!me) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="sub">Entra con il tuo account per mandare proposte, richieste di nuove funzioni o segnalare un errore.</p>`; return; }
     if (err) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database.</p>`; return; }
-    const top = `<div class="fbMo" data-noic><button type="button" data-mode="board" class="${mode === 'board' ? 'on' : ''}">Bacheca e classifica</button><button type="button" data-mode="mine" class="${mode === 'mine' ? 'on' : ''}">${admin ? 'Gestione' : 'Le mie richieste'}</button></div>`;
+    const V = myVerify(), vban = V.length ? `<div class="fbVb"><b>Da verificare (${V.length})</b><span>Queste richieste risultano risolte. Provale e conferma se funzionano, oppure riaprile.</span>${V.map(x => `<button type="button" class="chip" data-open="${x.id}">${esc(x.title)}</button>`).join('')}</div>` : '';
+    const nV = (admin ? rows : boardAll()).filter(x => x.status === 'verify').length;
+    const top = vban + `<div class="fbMo" data-noic><button type="button" data-mode="board" class="${mode === 'board' ? 'on' : ''}">Bacheca e classifica</button><button type="button" data-mode="mine" class="${mode === 'mine' ? 'on' : ''}">${admin ? 'Gestione' : 'Le mie richieste'}</button></div>`;
     if (mode === 'board') {
       box.innerHTML = `<h1>Idee e segnalazioni</h1>
         <p class="sub">Tutte le richieste di clienti e professionisti, in tempo reale. Prima di scriverne una nuova cerca se c'è già: votarla conta più di un doppione. Puoi commentare e votare ▲ o ▼ ogni richiesta.</p>
-        ${top}<div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button></div>${drawBoard()}`;
+        ${top}<div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button><button type="button" class="chip${stV ? ' on' : ''}" data-stv>Risolte da verificare${nV ? ' (' + nV + ')' : ''}</button></div>${drawBoard()}`;
       drawList(); const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 }); return;
     }
-    const L = rows.filter(x => (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
+    const L = rows.filter(x => (!stV || x.status === 'verify') && (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
     const cnt = k => rows.filter(x => (k === 'all' || x.kind === k) && (!admin || !['done', 'rejected'].includes(x.status))).length;
     box.innerHTML = `<h1>Idee e segnalazioni</h1>${top}
       <p class="sub">${admin ? 'Tutte le segnalazioni di clienti e coach. Apri una segnalazione per rispondere, chiedere chiarimenti o cambiare lo stato: chi ha scritto riceve una notifica.' : 'Le richieste che hai mandato tu. Qui vedi gli allegati e la conversazione privata con Davide: quella non la vede nessun altro.'}</p>
       <div class="fbK">${[['all', 'Tutte']].concat(K).map(k => `<button type="button" data-k="${k[0]}" class="${tab === k[0] ? 'on' : ''}">${k[1]}${cnt(k[0]) ? ` <span>${cnt(k[0])}</span>` : ''}</button>`).join('')}</div>
       <div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button>
+<button type="button" class="chip${stV ? ' on' : ''}" data-stv>Risolte da verificare${nV ? ' (' + nV + ')' : ''}</button>
         ${admin ? `<select id="fbSt" style="width:auto">${[['open', 'Da gestire'], ['all', 'Tutti gli stati']].concat(ST).map(s => `<option value="${s[0]}" ${stF === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>` : ''}</div>
       <div class="fbL">${L.map(card).join('') || `<p class="note">${admin ? 'Niente da gestire qui.' : 'Non hai ancora mandato niente in questa categoria.'}</p>`}</div>`;
     const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 });
@@ -258,6 +281,7 @@
       o.innerHTML = `<div class="bx"><div class="hd"><h2>${esc(KL[x.kind])}</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
         ${head(x)}<b class="fbTi">${esc(x.title)}</b>${x.body ? `<p>${esc(x.body).replace(/\n/g, '<br>')}</p>` : ''}${media(x.files)}
         <small class="fbM">${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'})` : ''}${x.page ? `${admin ? ' · ' : ''}sezione ${esc(x.page)}` : ''}${admin && x.device ? ' · ' + esc(x.device) : ''}</small>
+        ${mine && x.status === 'verify' ? vbox(x) : ''}${admin && x.status === 'verify' ? `<p class="note">In attesa che ${esc(x.name || 'chi l\'ha scritta')} verifichi${x.verify_at ? ' (richiesta il ' + fmt(x.verify_at) + ')' : ''}.</p>` : ''}${x.verified ? `<p class="note">${x.verified === 'ok' ? '✓ Verificata: funziona' : '✗ Riaperta: non funzionava ancora'}${x.verified_at ? ' · ' + fmt(x.verified_at) : ''}</p>` : ''}
         ${x.reply ? `<div class="fbR"><small>Risposta di Davide${x.replied_at ? ' · ' + fmt(x.replied_at) : ''}</small>${esc(x.reply).replace(/\n/g, '<br>')}</div>` : ''}
         ${admin ? `<div class="fbA"><label>Stato</label><select data-st>${ST.map(s => `<option value="${s[0]}" ${x.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>
           <button type="button" class="chip" data-share>${x.shared ? 'Togli dalla bacheca' : 'Pubblica in bacheca (anonima)'}</button></div>` : ''}
@@ -270,10 +294,10 @@
       const at = o.querySelector('#fbAtt'); if (at) P = picker(at);
       const th = o.querySelector('.fbTh'); if (th && M.length) th.scrollTop = th.scrollHeight;
     };
-    paint();
+    paint(); o._repaint = paint;
     o.addEventListener('change', async e => { if (!e.target.matches('[data-st]')) return;
-      const r = await dc().sb.from('feedback').update({ status: e.target.value, updated_at: new Date().toISOString() }).eq('id', x.id); if (r.error) return toast(r.error.message);
-      x.status = e.target.value; toast('Stato aggiornato' + (mine ? '' : ': chi l\'ha scritta riceve una notifica')); paint(); });
+      const r = await dc().sb.from('feedback').update({ status: e.target.value, updated_at: new Date().toISOString() }).eq('id', x.id); if (r.error) return toast(/check constraint/i.test(r.error.message) ? 'Stato non ancora attivo: manca l\'aggiornamento del database' : r.error.message);
+      x.status = e.target.value; toast(x.status === 'verify' && !mine ? 'Segnata come risolta: chi l\'ha scritta riceve la notifica per verificarla' : 'Stato aggiornato' + (mine ? '' : ': chi l\'ha scritta riceve una notifica')); paint(); });
     o.addEventListener('click', async e => {
       if (e.target === o || e.target.closest('[data-x]')) return close();
       if (e.target.closest('[data-board]')) { o.remove(); return boardDetail(x.id); }
@@ -306,6 +330,7 @@
         <b class="fbTi">${esc(x.title)}</b>${x.body ? `<p>${esc(x.body).replace(/\n/g, '<br>')}</p>` : ''}
         <small class="fbM">${SIDEL[x.side]} · ${x.author ? esc(x.author) : 'Anonimo'}${mine ? ' (tu)' : ''}</small>
         <div class="fbVB" data-noic><button type="button" data-vote="1" data-id="${id}" class="${m === 1 ? 'on' : ''}">▲ Mi serve · ${x.up}</button><button type="button" data-vote="-1" data-id="${id}" class="${m === -1 ? 'on dn' : ''}">▼ Non mi serve · ${x.down}</button><span>Punteggio <b>${x.score}</b></span></div>
+        ${mine && mine.status === 'verify' ? vbox(mine) : x.status === 'verify' ? '<p class="note">Risolta, in attesa della verifica di chi l\'ha chiesta.</p>' : ''}
         ${mine ? `<div class="fbA"><label>Il tuo nome su questa richiesta</label><div class="fbSo" data-noic><button type="button" data-anon="0" class="${x.author ? 'on' : ''}">Visibile</button><button type="button" data-anon="1" class="${x.author ? '' : 'on'}">Anonimo</button></div></div>
           <button type="button" class="lnk" data-priv>Allegati e chat privata con Davide</button>` : ''}
         ${admin ? `<div class="fbA"><label>Stato</label><select data-st>${ST.map(s => `<option value="${s[0]}" ${x.status === s[0] ? 'selected' : ''}>${s[1]}</option>`).join('')}</select>
@@ -322,7 +347,7 @@
     paint(); fetchC();
     o.addEventListener('change', async e => { if (!e.target.matches('[data-st]')) return;
       const r = await sb.from('feedback').update({ status: e.target.value, updated_at: new Date().toISOString() }).eq('id', id); if (r.error) return toast(r.error.message);
-      const x = pub.find(y => y.id === id); if (x) x.status = e.target.value; const w = rows.find(y => y.id === id); if (w) w.status = e.target.value; toast('Stato aggiornato, lo vedono tutti'); paint(); });
+      const x = pub.find(y => y.id === id); if (x) x.status = e.target.value; const w = rows.find(y => y.id === id); if (w) w.status = e.target.value; toast(e.target.value === 'verify' ? 'Segnata come risolta: chi l\'ha chiesta riceve la notifica per verificarla' : 'Stato aggiornato, lo vedono tutti'); paint(); });
     o.addEventListener('click', async e => {
       if (e.target === o || e.target.closest('[data-x]')) return close();
       const vb = e.target.closest('[data-vote]'); if (vb) return vote(id, +vb.dataset.vote);
@@ -396,6 +421,7 @@
     const pb = e.target.closest('[data-pub]'); if (pb) return boardDetail(pb.dataset.pub);
     const k = e.target.closest('[data-k]'); if (k) { tab = k.dataset.k; localStorage.setItem('fbTab', tab); return draw(); }
     if (e.target.closest('[data-new]')) return form();
+    if (e.target.closest('[data-stv]')) { stV = !stV; return draw(); }
     const c = e.target.closest('[data-open]'); if (c) return detail(c.dataset.open);
   });
   box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; draw(); } if (e.target.id === 'fbArea') { area = e.target.value; draw(); } });
@@ -426,6 +452,7 @@
 .fbL{display:grid;gap:10px}.fbC{display:block;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--bg)}.fbC.st-done,.fbC.st-rejected{opacity:.75}.fbC.fbU{border-color:var(--blu);box-shadow:0 0 0 1px var(--blu)}
 .fbH{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.fbH small{margin-left:auto;color:var(--mut);font-size:12px}
 .fbT,.fbS,.fbP{font-size:12px;font-weight:700;border-radius:99px;padding:3px 9px;background:var(--ice)}.fbT.k-bug{background:#fde3e3;color:var(--tx-err,#a11)}.fbT.k-feature{background:var(--blu);color:var(--tx-onacc,#fff)}
+.fbVf,.fbVb{border:1.5px solid var(--blu);border-radius:14px;padding:10px 12px;margin:10px 0;background:color-mix(in srgb,var(--blu) 7%,var(--bg))}.fbVf p{margin:4px 0 8px;font-size:14px}.fbVf textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;background:var(--bg);color:inherit}.fbVf div{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.fbVb{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fbVb b{width:100%}.fbVb span{width:100%;font-size:13px;color:var(--mut)}.st-verify .fbS{background:color-mix(in srgb,var(--blu) 12%,var(--bg));color:var(--blu);border-color:var(--blu)}.fbBar .chip.on{background:var(--blu);color:#fff;border-color:var(--blu)}
 .fbS{border:1px solid var(--line);background:none}.st-done .fbS{background:#e3f6e8;color:var(--tx-ok,#1b7a3a);border-color:var(--tx-ok,#bfe5cb)}.fbP{background:none;color:var(--mut)}
 .fbTi{display:block;font-size:16px}.fbB{display:block;margin:4px 0;color:var(--mut);font-size:14px}.fbM{display:block;color:var(--mut);font-size:12px;margin-top:4px}
 .fbR{margin-top:8px;background:var(--ice);border-radius:12px;padding:8px 10px;font-size:14px}.fbR small{display:block;color:var(--blu2);font-weight:700;font-size:12px;margin-bottom:2px}
