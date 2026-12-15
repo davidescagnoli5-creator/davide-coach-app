@@ -131,7 +131,7 @@ const URLS = {};
 async function signed(bucket, path) { const k = bucket + ':' + path; if (URLS[k]) return URLS[k]; const { data } = await sb.storage.from(bucket).createSignedUrl(path, 60 * 60 * 6); return (URLS[k] = data && data.signedUrl); }
 const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
 const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
-function overlay(html, guard) { const o = document.createElement('div'); o.className = 'tr-ov'; o.innerHTML = `<div class="tr-bx">${html}</div>`; document.body.appendChild(o); o.addEventListener('click', async e => { if (e.target !== o) return; const g = typeof guard === 'function' ? guard() : guard; if (!g || (window.PLANHIST && await PLANHIST.confirmClose())) o.remove(); }); return o; }
+function overlay(html, guard) { const o = document.createElement('div'); o.className = 'tr-ov'; if (guard) o.__ocGuard = guard; o.innerHTML = `<div class="tr-bx">${html}</div>`; document.body.appendChild(o); o.addEventListener('click', async e => { if (e.target !== o) return; const g = typeof guard === 'function' ? guard() : guard; if (!g || (window.PLANHIST && await PLANHIST.confirmClose())) o.remove(); }); return o; }
 
 addEventListener('dc-auth', () => { D = window.DC; sb = D && D.sb; me = D && D.me; prof = D && D.prof; start(); });
 
