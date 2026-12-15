@@ -137,6 +137,9 @@
       const ok = rep.filter(x => x.done.length), names = Object.fromEntries((((CP.data && CP.data()) || {}).cl || []).map(c => [c.id, c.name]));
       toast(`Applicata a ${ok.length} ${ok.length === 1 ? 'cliente' : 'clienti'}: ${W} settimane dal ${new Date(start + 'T12:00').toLocaleDateString('it-IT')}`);
       if (ids.length === 1) tweak(ids[0], names[ids[0]] || 'il cliente', rep[0]);
+      if (ids.length === 1 && !chat && rep[0] && rep[0].done.length && window.PLANMSG) { // messaggio unico per tutti i piani applicati (se non è già partito quello automatico)
+        const d = rep[0].done.join(' '), L = [/piano alimentare/.test(d) && 'meal', /integrazione/.test(d) && 'supp', /scheda|schede/.test(d) && 'wk'].filter(Boolean);
+        PLANMSG.compose({ cid: ids[0], cname: names[ids[0]] || '', kinds: L }); }
     }, { sel: sel ? [sel] : [], btn: 'Applica' });
   }
   function chooseWhen(p) { // data di inizio e durata scelti dal coach (il cliente vede subito il piano come programmato)
