@@ -50,8 +50,8 @@
 .plAb{border:0;background:none;color:var(--blu);font-weight:700;font-size:13px;cursor:pointer;padding:2px 0 2px 54px}
 .plOp,.plDy{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.plOp button,.plDy button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.plOp button.on,.plDy button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .plDyB{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--ice)}
-.pvD,.pvO{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvO button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvO button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
-.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.pvD,.pvOp{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvOp button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvOp button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
 .plM{padding:0!important;overflow:hidden}.plM.on{border-color:var(--blu)!important}
 .plMh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:11px 14px;cursor:pointer;min-height:56px}
 .plMh .t{width:46px;flex:none;font-weight:800;font-size:13px;color:var(--blu2)}.plMh .g{flex:1;min-width:0}.plMh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plMh small{display:block;color:var(--mut);font-size:12px;font-weight:400}
@@ -1300,19 +1300,23 @@ ${setPos === 'bottom' ? setHtml() : ''}
   }
   function dayBar(P) { const k = dayIdx(P); if (k < 0) return ''; return `<div class="pvD" role="group" aria-label="Giornata">${P.days.map((d, j) => `<button type="button" data-pvd="${j}" class="${j === k ? 'on' : ''}">${esc(d.n || 'Giornata ' + (j + 1))}</button>`).join('')}</div>`; }
   const pvOpen = new Set();
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && pvOpen.size) { pvOpen.clear(); if (window.__planView) window.__planView(); } });
   function cliMeal(m, i) {
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
     const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
     const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1, F = foodsOf(base);
-    const tabs = (m.opts || []).length ? `<div class="pvO">${[m, ...m.opts].map((o, k) => `<button type="button" data-pvo="${dk}:${k}" class="${k === oi ? 'on' : ''}">${k ? esc(o.n || 'Opzione ' + 'ABCDEFGH'[k]) : 'Opzione A'}</button>`).join('')}</div>` : '';
+    const tabs = (m.opts || []).length ? `<div class="pvOp">${[m, ...m.opts].map((o, k) => `<button type="button" data-pvo="${dk}:${k}" class="${k === oi ? 'on' : ''}">${k ? esc(o.n || 'Opzione ' + 'ABCDEFGH'[k]) : 'Opzione A'}</button>`).join('')}</div>` : '';
     if (!F.length) return tabs + (oi && base.note ? `<div>${esc(base.note)}</div>` : '');
     const rows = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const ico = z => z.img ? `<img src="${esc(z.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ic">${foodIco(z)}</span>`;
-      return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} <small>${qty(y, r)}</small>${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}</div>` : ''}`; }).join('');
+      return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} <small>${qty(y, r)}</small>${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
     return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '');
   }
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc]'); if (!b) return; const v = getSel(), re = () => { putSel(v); if (window.__planView) window.__planView(); };
+    const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
+    // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
+    if (b && b.dataset.pvx != null) { pvOpen.delete(b.dataset.pvx); if (window.__planView) window.__planView(); return; }
+    if (!b) { if (pvOpen.size && !e.target.closest('.pvL')) { pvOpen.clear(); if (window.__planView) window.__planView(); } return; } const v = getSel(), re = () => { putSel(v); if (window.__planView) window.__planView(); };
     if (b.dataset.pvd) { v.d = +b.dataset.pvd; v.dDate = today(); return re(); }
     if (b.dataset.pvo) { const p = b.dataset.pvo.split(':'); (v.o = v.o || {})[p[0] + ':' + p[1]] = +p[2]; return re(); }
     if (b.dataset.pva) { const k = b.dataset.pva; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); return re(); }
