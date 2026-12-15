@@ -6,12 +6,14 @@
   const vis = el => !!el && el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   function topOverlay() {
     const L = [...document.body.querySelectorAll('body > *, body > * > .fsx, .fsx')].filter(el => {
-      if (!vis(el) || el.id === 'toast' || el.matches('.tabs,.side,script,style')) return false;
+      if (!vis(el) || el.id === 'toast' || el.matches('.tabs,.side,script,style') || el.closest('[data-keep-open]')) return false;
       const s = getComputedStyle(el); if (s.position !== 'fixed') return false; const r = el.getBoundingClientRect();
-      return r.width >= innerWidth * .9 && r.height >= innerHeight * .8; });
+      return Math.min(r.right, innerWidth) - Math.max(r.left, 0) >= innerWidth * .9 && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= innerHeight * .8; }); // solo la parte sullo schermo: il pannello di Dave chiuso (spostato a destra, fuori schermo) non conta
     return L.sort((a, b) => (+getComputedStyle(b).zIndex || 0) - (+getComputedStyle(a).zIndex || 0))[0] || null;
   }
   function closeOverlay(o) {
+    // stesso percorso del tocco fuori (outclose.js): conferme del modulo e «modifiche non salvate» comprese
+    if (!o.classList.contains('fsx') && window.OUTCLOSE) return OUTCLOSE.dismiss(o);
     if (o.classList.contains('fsx')) { const b = o.querySelector('.tr-fs'); if (b) { b.click(); return true; } if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return true; }
     const b = [...o.querySelectorAll('[data-x],[data-close],.x,[aria-label="Chiudi"],button')].find(x => vis(x) && (x.matches('[data-x],[data-close],.x,[aria-label="Chiudi"]') || /^(×|✕|Chiudi|Annulla)$/.test(x.textContent.trim())));
     if (b) { b.click(); if (!o.isConnected || !vis(o)) return true; }
