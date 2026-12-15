@@ -227,7 +227,7 @@
       d.sb.from('food_diary').insert(row).select('*').single().then(r => {
         const i = rows.indexOf(tmp);
         if (r.error) { if (i >= 0) rows.splice(i, 1); toast('Non salvato: ' + r.error.message); }
-        else if (i >= 0) rows[i] = r.data;
+        else { if (i >= 0) rows[i] = r.data; dispatchEvent(new Event('dc-diary')); }
         draw();
       });
     } else { row.id = Date.now() + Math.random(); row.created_at = new Date().toISOString(); rows.push(row); localStorage.setItem(lsKey(day), JSON.stringify(rows)); }
@@ -637,7 +637,9 @@
   addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
   addEventListener('dc-diary', refresh);
   addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
-  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor };
+  // dal piano (mealtrack.js): "Ho mangiato altro" apre la ricerca alimenti sul pasto di oggi; refresh dopo una registrazione fatta dal piano
+  const pickToday = async meal => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, 'cerca'); };
+  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, refresh: () => { dirty = true; return refresh(); } };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });

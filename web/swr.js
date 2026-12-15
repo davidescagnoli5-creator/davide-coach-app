@@ -48,6 +48,9 @@
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(reg => {
       reg.update().catch(() => {});
       setInterval(() => reg.update().catch(() => {}), 5 * 60 * 1000);
+      // app ripresa dallo sfondo (telefono): sul telefono i timer sono fermi, quindi controlliamo subito se c'è una versione nuova
+      let lastUp = Date.now();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastUp > 60000) { lastUp = Date.now(); reg.update().catch(() => {}); } });
     }).catch(() => {});
   });
 })();
