@@ -268,7 +268,7 @@
         ${histBox(mealH, x => card('meal-h:' + x.id, '🗂️', x.plan.name || 'Piano del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + mealSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>
       <div class="plSec"><h3><span>🏋️ Allenamento</span><button type="button" class="chip" data-pa="wk-new">+ Nuova scheda</button></h3>
         ${WK.filter(x => !x.archived).map(x => card('wk:' + x.id, '📋', x.name || 'Scheda', `${(x.items || []).length} esercizi${x.weeks > 1 ? ' · ' + x.weeks + ' settimane' : ''} · ${stLine(x.start_date, x.weeks || 1)} · aggiornata ${fmtD(x.updated_at)}`, stTag(x.start_date, x.weeks || 1), 'now') + actRow([['wk-arch:' + x.id, 'Archivia (resta nello storico)'], ['wk-del:' + x.id, 'Elimina definitivamente', 1]])).join('') || '<p class="note">Nessuna scheda attiva.</p>'}
-        ${(() => { const A = WK.filter(x => x.archived), D = Object.values(gone), V = wkH.filter(x => live.has(x.ref_id)), n = A.length + D.length + V.length;
+        ${(() => { const A = WK.filter(x => x.archived && !(window.PSTATE && PSTATE.hidden(x))), /* bozze: non sono storico (pstate.js) */ D = Object.values(gone), V = wkH.filter(x => live.has(x.ref_id)), n = A.length + D.length + V.length;
           return n ? `<details class="plHi"><summary>Storico schede: ${A.length ? A.length + ' archiviate' : ''}${A.length && (D.length || V.length) ? ', ' : ''}${D.length ? D.length + ' eliminate' : ''}${D.length && V.length ? ', ' : ''}${V.length ? V.length + ' versioni salvate' : ''}</summary>
             ${A.map(x => card('wk:' + x.id, '📦', x.name || 'Scheda', `${(x.items || []).length} esercizi · archiviata · ${fmtD(x.updated_at)}`, '<span class="plTag old">Archiviata</span>')).join('')}
             ${D.map(x => card('wk-h:' + x.id, '🗑️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · eliminata il ${fmtD(x.created_at)}`, '<span class="plTag del">Eliminata</span>')).join('')}
@@ -404,11 +404,38 @@
   }
   function mealFromFoods(m) { if (!allVal(m)) return; const F = foodsOf(m); const t = fTot(F); m.kcal = R(t.kcal); m.p = R(t.p); m.c = R(t.c); m.f = R(t.f); m.fk = m.kcal; }
   // tpl: { id?, name, folder } = modifica di un modello (nutrition_templates) invece del piano di un cliente
-  async function mealEditor(cid, cname, draft, tpl) {
+  /* ---------- Bozze e Approvati nell'editor (pstate.js, Davide 16/12) ---------- */
+  function psHead(DR, data) {
+    if (!DR || !window.PSTATE) return ''; const s = PSTATE.dState(DR);
+    const t = s === 'draft' ? `<b>Bozza</b> ${esc(PSTATE.BY[DR.made_by] || '')}: il cliente non la vede${data ? ' e il suo piano attuale non cambia' : ''} finché non la invii. Le modifiche si salvano nella bozza.`
+      : s === 'ok' ? '<b>Approvato</b>: il cliente lo vede solo quando lo invii.' : `<b>Approvato e inviato</b> il ${esc(fmtDT(DR.sent_at))}. Le modifiche da qui restano nella copia tra gli Approvati: per cambiare il piano del cliente usa «Invia al cliente».`;
+    return `<div class="psAct ${s === 'draft' ? '' : 'ok'}"><p>${t}</p></div>`;
+  }
+  function psFoot(DR) {
+    const s = window.PSTATE ? PSTATE.dState(DR) : 'draft';
+    return `<button type="button" class="chip pcDel" data-a="ddel" title="Elimina questa bozza: il piano del cliente non cambia">Elimina bozza</button>${s === 'draft' ? '<button type="button" class="btn ghost" data-a="dapp" title="L\'hai rivista: passa tra gli Approvati, il cliente non la vede ancora">✓ Approva</button>' : s === 'ok' ? '<button type="button" class="btn ghost" data-a="dback">Rimetti in bozza</button>' : ''}<button type="button" class="btn ghost" data-a="dsave">Salva bozza</button><button type="button" class="btn" data-a="dsend" title="Diventa il piano del cliente: lo vede subito, con il tuo messaggio">✉️ Invia al cliente</button>`;
+  }
+  async function psAct(a, b, kind, cid, cname, getP, setDR, getDR, save, close, redraw) {
+    const PS = window.PSTATE; if (!PS) return; const DR = getDR();
+    try {
+      if (a === 'dnew') { b.disabled = true; const d = await PS.saveDraft(kind, cid, getP(), { by: 'coach' }); setDR(d); toast('Salvato tra le Bozze: il cliente non lo vede'); return redraw(); }
+      if (!DR) return;
+      if (a === 'dsave') { b.disabled = true; await save(false); b.disabled = false; return toast('Bozza salvata'); }
+      if (a === 'dapp' || a === 'dback') { b.disabled = true; await save(false); setDR(await PS.markDraft(DR.id, { status: a === 'dapp' ? 'ok' : 'draft' })); toast(a === 'dapp' ? 'Approvato: il cliente lo vede quando lo invii' : 'Rimesso in bozza'); return redraw(); }
+      if (a === 'ddel') { if (!confirm('Eliminare la bozza? Il piano attuale del cliente non cambia.')) return; await PS.delDraft(DR.id); close(); return toast('Bozza eliminata'); }
+      if (a === 'dsend') {
+        if (window.PLANMSG && cid) return PLANMSG.compose({ cid, cname, kinds: [kind], save: () => save(true), onDone: () => { close(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind } })); } });
+        if (!confirm('Inviare al cliente? Diventa il suo piano e lo vede subito.')) return;
+        b.disabled = true; await save(true); close(); toast('Inviato al cliente'); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind } }));
+      }
+    } catch (x) { b.disabled = false; toast('Non salvato: ' + (x.message || x)); }
+  }
+  async function mealEditor(cid, cname, draft, tpl, po) {
     const { sb, me } = dc(); if (!sb || !me || (!cid && !tpl)) return;
+    let DR = po && po.draft || null; // Bozze (pstate.js): si salva in plan_drafts, il piano del cliente non cambia finché non la invii
     const { data, error } = tpl ? { data: null } : await sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     if (error) { toast(error.message); return; }
-    let P = draft ? clone(draft) : data ? clone(data.plan) : PL_DEF(); delete P.deleted; delete P.off; delete P.offAt; // salvando dall'editor il piano torna attivo
+    let P = draft ? clone(draft) : data ? clone(data.plan) : PL_DEF(); delete P.deleted; delete P.off; delete P.offAt; delete P._note; // salvando dall'editor il piano torna attivo
     if (!data && !draft) plSplit(P);
     P.meals = Array.isArray(P.meals) ? P.meals : []; P.meals.forEach(m => { mealFromFoods(m); (m.opts || []).forEach(optTot); });
     // giornate (es. allenamento / riposo): si modifica una giornata alla volta, P.meals e i target sono quelli della giornata aperta
@@ -575,7 +602,7 @@
         <label style="display:block;font-size:12px;color:var(--mut);margin-top:10px">Nota generale per il cliente<textarea class="plMt" data-k="note" placeholder="Es. bevi almeno 2 litri d'acqua">${esc(P.note || '')}</textarea></label>
 
         ${wkHtmlE()}</details>`;
-      bx.innerHTML = `<div class="plMain"><div class="plHd"><div><h2>${tpl ? 'Modello di piano alimentare' : 'Piano alimentare di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft ? (draft._note != null ? draft._note : 'Stai partendo da una versione dello storico. ') : ''}Aggiungi gli alimenti a ogni pasto: totali e macro si aggiornano subito.</p></div><button class="plX" data-a="close" aria-label="Chiudi">×</button></div>
+      bx.innerHTML = `<div class="plMain"><div class="plHd"><div><h2>${tpl ? 'Modello di piano alimentare' : 'Piano alimentare di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${DR ? '' : (data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : '') + (draft ? (draft._note != null ? draft._note : 'Stai partendo da una versione dello storico. ') : '')}Aggiungi gli alimenti a ogni pasto: totali e macro si aggiornano subito.</p></div><button class="plX" data-a="close" aria-label="Chiudi">×</button></div>${psHead(DR, data)}
         <label class="plLb plNmL">${tpl ? 'Nome del modello <small class="note">(diventa il titolo del piano che vede il cliente)</small>' : 'Nome del piano <small class="note">(è il titolo che vede il cliente)</small>'}<input data-k="name" value="${esc(P.name || '')}" placeholder="Es. Fase 1 · ricomposizione" maxlength="200"></label><p class="note" id="plNmW" hidden style="color:var(--tx-err,#c62828);margin:2px 0 6px"></p>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="plFo" value="${esc(tpl.folder || '')}" placeholder="Es. Dimagrimento"></label>` : ''}
         ${cliHtml()}${window.PROG ? `<div class="plPg"><span class="g">📈 <b>Progressione</b> <small>${P.prog && PROG.byId(P.prog) ? esc(PROG.byId(P.prog).name) + ' · ' + P.nweeks + ' settimane' : 'nessuna: stesse calorie ogni settimana'}</small></span>${P.prog ? '<button type="button" class="chip" data-a="pgEd" title="Vedi e modifica i campi di questa progressione">Modifica</button>' : ''}<button type="button" class="btn" data-a="pgIns" style="min-height:36px;padding:4px 12px">${P.prog ? 'Cambia' : 'Inserisci'}</button>${P.prog ? '<button type="button" class="plX" data-a="pgOff" aria-label="Togli la progressione" title="Togli la progressione">×</button>' : ''}</div>` : ''}
         ${setPos === 'top' ? setHtml() : ''}
@@ -597,7 +624,7 @@
           <textarea class="plMt" data-i="${i}" data-f="note" placeholder="Indicazioni (facoltativo), es. verdura libera">${esc(cur(i).note || '')}</textarea></div>`}</div>`; }).join('')}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="chip" data-a="add">+ Pasto</button><button type="button" class="chip" data-a="mpreAdd" title="Inserisce un tuo pasto preimpostato, completo di varianti">+ Pasto da preset</button><button type="button" class="chip plSideB" data-a="side">📊 Riepilogo e micronutrienti</button><button type="button" class="chip" data-a="mall">${openM.size ? 'Chiudi tutti i pasti' : 'Apri tutti i pasti'}</button><button type="button" class="chip" data-a="split">Ripartisci i macro sui pasti senza alimenti</button><button type="button" class="chip" data-a="goal">Usa la somma dei pasti come obiettivo</button></div>`}
 ${setPos === 'bottom' ? setHtml() : ''}
-        <div class="plFt">${window.PLANHIST ? PLANHIST.barHtml(P.autosave) : ''}${tpl ? '<span class="note">Salvalo come modello oppure come piano di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Chiudi</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il piano dei clienti che scegli">Salva come piano…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo piano tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano anche ad altri clienti">Assegna…</button>' + (window.PLANMSG && cid ? '<button type="button" class="btn ghost" data-a="send" title="Salva e invia al cliente con un tuo messaggio: lo vede per primo quando apre il piano">✉️ Invia con messaggio</button>' : '')}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button></div></div><aside class="plSide" id="plSide">${sideHtml()}</aside>`;
+        <div class="plFt">${window.PLANHIST ? PLANHIST.barHtml(P.autosave) : ''}${tpl ? '<span class="note">Salvalo come modello oppure come piano di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="plN" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="close">Chiudi</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il piano dei clienti che scegli">Salva come piano…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo piano tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo piano anche ad altri clienti">Assegna…</button>' + (DR ? psFoot(DR) : (window.PSTATE && cid ? '<button type="button" class="btn ghost" data-a="dnew" title="Lo salvi tra le Bozze: il cliente non lo vede e il suo piano attuale non cambia">📝 Salva come bozza</button>' : '') + (window.PLANMSG && cid ? '<button type="button" class="btn ghost" data-a="send" title="Salva e invia al cliente con un tuo messaggio: lo vede per primo quando apre il piano">✉️ Invia con messaggio</button>' : ''))}${DR ? '' : `<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva piano'}</button>`}</div></div><aside class="plSide" id="plSide">${sideHtml()}</aside>`;
       bx.scrollTop = sc;
       if (qMeal >= P.meals.length) qMeal = 0;
       if (qText.trim()) runQ();
@@ -664,8 +691,9 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (!P.name) delete P.name;
     };
     const stripMxT = T => { if (!T) return T; delete T.mxT; (T.meals || []).forEach(m => delete m.mxT); (T.days || []).forEach(d => (d.meals || []).forEach(m => delete m.mxT)); return T; };
-    async function doSave(notify) {
+    async function doSave(notify, live) {
       normalize();
+      if (DR && !live) { DR = await PSTATE.saveDraft('meal', cid, stripMxT(clone(P)), { id: DR.id }); if (hist) hist.rebaseline(); return; }
       if (tpl) {
         if (!P.name) throw new Error('dai un nome al modello per salvare automaticamente');
         const foEl = bx.querySelector('#plFo'); let T = clone(P); delete T.start;
@@ -676,6 +704,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
         const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: stripMxT(clone(P)), updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
         if (window.GHIST) { GHIST.recordPlan(sb, 'meal_plans', cid, me.id, prevSaved, clone(P), 'Piano alimentare' + (cname ? ' di ' + cname : '')); prevSaved = clone(P); }
+        if (DR) DR = await PSTATE.markDraft(DR.id, { status: 'ok', sent_at: new Date().toISOString(), plan: stripMxT(clone(P)), name: P.name || null }); // bozza inviata: resta tra gli Approvati
         if (notify && bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
           const nf = P.meals.reduce((a, m) => a + foodsOf(m).length, 0);
           await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi${nf ? ', con gli alimenti di ogni pasto' : ''}. Lo trovi in Nutrizione.` });
@@ -832,7 +861,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (a === 'dup') { const c = clone(P.meals[i]); c.n = (c.n || 'Pasto') + ' (alternativa)'; P.meals.splice(i + 1, 0, c); return draw(); }
       if (a === 'up') { const [x] = P.meals.splice(i, 1); P.meals.splice(i - 1, 0, x); return draw(); }
       if (a === 'del') { if (foodsOf(P.meals[i]).length && !confirm('Togliere il pasto con i suoi alimenti?')) return; P.meals.splice(i, 1); return draw(); }
-      if (a === 'send' && window.PLANMSG && cid && !tpl) { normalize(); return PLANMSG.compose({ cid, cname, kinds: ['meal'], save: () => doSave(false), onDone: () => { o.remove(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'meal' } })); } }); }
+      if (a === 'send' && window.PLANMSG && cid && !tpl) { normalize(); return PLANMSG.compose({ cid, cname, kinds: ['meal'], save: () => doSave(false, true), onDone: () => { o.remove(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'meal' } })); } }); }
+      if (['dnew', 'dsave', 'dapp', 'dback', 'dsend', 'ddel'].includes(a)) { normalize(); return psAct(a, b, 'meal', cid, cname, () => stripMxT(clone(P)), v => { DR = v; }, () => DR, live => doSave(false, live), () => o.remove(), draw); }
       if (a === 'save' || a === 'asg' || a === 'stpl') {
         normalize();
         if (a === 'asg') { const T = clone(P); delete T.start; return assign({ name: P.name || ('Piano ' + P.kcal + ' kcal'), data: T }, true, cid || null, () => o.remove()); }
@@ -940,13 +970,14 @@ ${setPos === 'bottom' ? setHtml() : ''}
   function suppRecalc(P, keep) {
     if (!window.PROG) return; P.items.forEach(i => { const rule = i.prog ? (PROG.byId(i.prog) || {}).rule : null; const fr = PROG.applySupp(i, rule || {}, P.nweeks); i.weeks = keep && Array.isArray(i.weeks) ? fr.map((x, k) => i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x) : fr; });
   }
-  async function suppEditor(cid, cname, draft, tpl) {
+  async function suppEditor(cid, cname, draft, tpl, po) {
     const { sb, me } = dc(); if (!sb || !me || (!cid && !tpl)) return;
+    let DR = po && po.draft || null; // Bozze (pstate.js)
     if (window.PROG) { try { await PROG.load(); } catch (x) {} }
     const { data, error } = tpl ? { data: null } : await sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle();
     let prevSavedS = tpl ? null : (data ? clone(data.plan) : null);
     if (error && !draft) { toast(error.message); return; }
-    const P = draft ? clone(draft) : data ? clone(data.plan) : { items: [], note: '' }; delete P.deleted; delete P.off; delete P.offAt; // salvando dall'editor il protocollo torna attivo
+    const P = draft ? clone(draft) : data ? clone(data.plan) : { items: [], note: '' }; delete P.deleted; delete P.off; delete P.offAt; delete P._note; // salvando dall'editor il protocollo torna attivo
     P.nweeks = Math.max(1, +P.nweeks || 1); if (!P.start && window.PROG) P.start = PROG.nextMonday(); P.items = P.items || [];
     P.items.forEach(i => { const l = linkOf(i); if (l && !i.link) { i.link = l; i.why = whyTxt(i); } if (!i.brand && l) { const h = BRANDS.find(b => l.includes(b[1].split('/')[0])); if (h) i.brand = h[0]; } });
     suppRecalc(P, true);
@@ -977,7 +1008,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const opts = sel => !window.PROG ? '' : `<option value="">Stessa dose ogni settimana</option>${PROG.list().filter(p => p.kind === 'supp').map(p => `<option value="${p.id}" ${+sel === +p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="new">+ Nuova progressione…</option>`;
     const draw = () => {
       const sc = bx.scrollTop;
-      bx.innerHTML = `<div class="plHd"><div><h2>${tpl ? 'Modello di integrazione' : 'Integrazione di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : ''}${draft && draft._note ? draft._note : ''}Scegli dal catalogo o dai prodotti in commercio, filtra per marca: foto e link arrivano al cliente.</p></div><button class="plX" data-a="x" aria-label="Chiudi">×</button></div>
+      bx.innerHTML = `<div class="plHd"><div><h2>${tpl ? 'Modello di integrazione' : 'Integrazione di ' + esc(cname || 'cliente')}</h2><p class="note" style="margin:0">${DR ? '' : (data ? 'Ultimo salvataggio ' + fmtDT(data.updated_at) + '. ' : '') + (draft && draft._note ? draft._note : '')}Scegli dal catalogo o dai prodotti in commercio, filtra per marca: foto e link arrivano al cliente.</p></div><button class="plX" data-a="x" aria-label="Chiudi">×</button></div>${psHead(DR, data)}
         <label class="plLb plNmL">${tpl ? 'Nome del modello <small class="note">(diventa il titolo del protocollo che vede il cliente)</small>' : 'Nome del piano di integrazione <small class="note">(è il titolo che vede il cliente)</small>'}<input id="spNm" value="${esc(P.name || '')}" placeholder="Es. Fase ipocalorica" maxlength="200"></label><p class="note" id="spNmW" hidden style="color:var(--tx-err,#c62828);margin:2px 0 6px"></p>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="spFo" value="${esc(tpl.folder || '')}" placeholder="Es. Energia"></label>` : ''}
         <div class="plSrch"><div class="plSrchRow"><input id="spQ" placeholder="Cerca nel protocollo o aggiungi dal catalogo: es. omega" autocomplete="off" enterkeyhint="search" value="${esc(sqText)}" aria-label="Cerca nel protocollo o aggiungi dal catalogo"></div><div id="spQR"></div></div>
         ${sNav()}${P.items.map((i, k) => { const w = (sv && i.weeks && i.weeks[sv]) || i, op = openS.has(k); return `<div class="plSw${op ? ' on' : ''}" data-srow="${k}"><div class="plSh" data-a="stog" data-k="${k}" role="button" tabindex="0" aria-expanded="${op}">${img(i.img, '💊')}<span class="g"><b>${esc(i.name || 'Integratore')}</b><small>${[i.brand, i.variant].filter(Boolean).map(esc).join(' · ')}</small></span><span class="k">${sv && i.weeks && i.weeks[sv] ? `<input data-c="${k}:${sv}" value="${esc(w.dose || '')}" aria-label="Dose della settimana ${sv + 1}">` : esc(w.dose || '')}<small>${esc(w.timing || i.timing || '')}</small></span><span class="ch">▾</span></div>${!op ? '' : `<div class="plS">${i.img ? `<img class="ph" src="${esc(i.img)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ph>💊</span>'">` : '<span class="ph">💊</span>'}
@@ -997,7 +1028,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
         <details class="plHi" ${P.nweeks > 1 ? 'open' : ''}><summary>Durata e settimane${P.nweeks > 1 ? ': ' + P.nweeks : ''}</summary>
           <div class="plG"><label>Durata (settimane)<input id="spW" value="${P.nweeks}" inputmode="numeric"></label><label>Inizio<input type="date" id="spS" value="${esc(P.start || '')}"></label></div>
           ${P.nweeks > 1 ? '<p class="note">Dose di ogni settimana: frecce in alto, poi la scrivi nel riquadro dell\'integratore.</p>' : ''}</details>
-        <div class="plFt">${window.PLANHIST ? PLANHIST.barHtml(P.autosave) : ''}${tpl ? '<span class="note">Salvalo come modello oppure come protocollo di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Chiudi</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il protocollo dei clienti che scegli">Salva come protocollo…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo protocollo tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo anche ad altri clienti">Assegna…</button>' + (window.PLANMSG && cid ? '<button type="button" class="btn ghost" data-a="send" title="Salva e invia al cliente con un tuo messaggio: lo vede per primo quando apre il protocollo">✉️ Invia con messaggio</button>' : '')}<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button></div>`;
+        <div class="plFt">${window.PLANHIST ? PLANHIST.barHtml(P.autosave) : ''}${tpl ? '<span class="note">Salvalo come modello oppure come protocollo di uno o più clienti.</span>' : '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="spM" checked style="width:auto;min-height:0"> Avvisa in chat</label>'}<button type="button" class="chip" data-a="x">Chiudi</button>${tpl ? '<button type="button" class="btn ghost" data-a="asg" title="Diventa il protocollo dei clienti che scegli">Salva come protocollo…</button>' : '<button type="button" class="btn ghost" data-a="stpl" title="Copia questo protocollo tra i tuoi modelli">Salva come modello</button><button type="button" class="btn ghost" data-a="asg" title="Dai questo protocollo anche ad altri clienti">Assegna…</button>' + (DR ? psFoot(DR) : (window.PSTATE && cid ? '<button type="button" class="btn ghost" data-a="dnew" title="Lo salvi tra le Bozze: il cliente non lo vede e il suo protocollo attuale non cambia">📝 Salva come bozza</button>' : '') + (window.PLANMSG && cid ? '<button type="button" class="btn ghost" data-a="send" title="Salva e invia al cliente con un tuo messaggio: lo vede per primo quando apre il protocollo">✉️ Invia con messaggio</button>' : ''))}${DR ? '' : `<button type="button" class="btn" data-a="save">${tpl ? 'Salva modello' : 'Salva protocollo'}</button>`}</div>`;
       bx.scrollTop = sc;
       if (sqText.trim()) runSQ();
       if (window.PNAME && !tpl) PNAME.watch(bx.querySelector('#spNm'), bx.querySelector('#spNmW'), cid);
@@ -1011,7 +1042,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const add = (x, k) => { const it = { name: x.name, brand: x.brand || '', img: x.img || '', link: x.link || '', dose: x.dose || '', timing: x.timing || '', why: k != null ? P.items[k].why || '' : '' };
       if (k != null) { const old = P.items[k]; it.dose = it.dose || old.dose; it.timing = it.timing || old.timing; it.prog = old.prog; if (old.alts) it.alts = old.alts; P.items[k] = it; } else P.items.push(it); suppRecalc(P, true); draw();
       if (!it.img && it.link) fillImg(it, draw); };
-    async function doSave(notify) {
+    async function doSave(notify, live) {
       sync(); P.items = P.items.filter(i => i.name);
       if (!P.items.length) throw new Error('aggiungi almeno un integratore');
       P.items.forEach(i => { ['brand', 'img', 'link', 'why', 'variant'].forEach(f => { if (!i[f]) delete i[f]; }); }); if (!P.name && !tpl) delete P.name;
@@ -1020,9 +1051,11 @@ ${setPos === 'bottom' ? setHtml() : ''}
         const foEl = bx.querySelector('#spFo'); const T = clone(P); delete T.start; saveCat(P.items).catch(() => {});
         if (!(await saveTpl(tpl, 'supp', T, foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
       } else {
+        if (DR && !live) { DR = await PSTATE.saveDraft('supp', cid, clone(P), { id: DR.id }); if (hist) hist.rebaseline(); return; }
         const { error: er } = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
         if (window.GHIST) { GHIST.recordPlan(sb, 'supp_plans', cid, me.id, prevSavedS, clone(P), 'Protocollo integrazione' + (cname ? ' di ' + cname : '')); prevSavedS = clone(P); }
+        if (DR) DR = await PSTATE.markDraft(DR.id, { status: 'ok', sent_at: new Date().toISOString(), plan: clone(P), name: P.name || null });
         if (notify && bx.querySelector('#spM') && bx.querySelector('#spM').checked) await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il protocollo di integrazione${P.nweeks > 1 ? ' (' + P.nweeks + ' settimane)' : ''}: ${P.items.map(i => i.name + (i.brand ? ' ' + i.brand : '')).join(', ')}. Lo trovi nella sezione Integrazione, con i link ai prodotti.` });
         saveCat(P.items).catch(() => {});
       }
@@ -1080,7 +1113,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
         ks.forEach(k => { P.items[k].prog = d.id; P.items[k].weeks = null; }); if (P.nweeks < Math.max(2, mx)) P.nweeks = Math.max(4, mx); suppRecalc(P); draw();
         const dt = bx.querySelector('details.plHi'); if (dt) dt.open = true; return toast(`${d.name} inserita: ${P.nweeks} settimane, dosi calcolate settimana per settimana`); }
       if (a === 'add') { sync(); return suppPick(x => { openS.add(P.items.length); add(x); }); }
-      if (a === 'send' && window.PLANMSG && cid && !tpl) { sync(); if (!P.items.some(i => i.name)) return toast('Aggiungi almeno un integratore'); return PLANMSG.compose({ cid, cname, kinds: ['supp'], save: () => doSave(false), onDone: () => { o.remove(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'supp' } })); } }); }
+      if (['dnew', 'dsave', 'dapp', 'dback', 'dsend', 'ddel'].includes(a)) { sync(); if (!P.items.some(i => i.name)) return toast('Aggiungi almeno un integratore'); return psAct(a, b, 'supp', cid, cname, () => clone(P), v => { DR = v; }, () => DR, live => doSave(false, live), () => o.remove(), draw); }
+      if (a === 'send' && window.PLANMSG && cid && !tpl) { sync(); if (!P.items.some(i => i.name)) return toast('Aggiungi almeno un integratore'); return PLANMSG.compose({ cid, cname, kinds: ['supp'], save: () => doSave(false, true), onDone: () => { o.remove(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'supp' } })); } }); }
       if (a === 'save' || a === 'asg' || a === 'stpl') {
         sync(); P.items = P.items.filter(i => i.name); if (!P.items.length) return toast('Aggiungi almeno un integratore');
         P.items.forEach(i => { ['brand', 'img', 'link', 'why', 'variant'].forEach(f => { if (!i[f]) delete i[f]; }); }); if (!P.name && !tpl) delete P.name;
@@ -1341,8 +1375,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
   });
 
   /* ---------- collegamenti con il resto dell'app ---------- */
-  window.mealEditor = (id, name, draft, tpl) => mealEditor(id, name, draft, tpl);
-  window.suppEditor = (id, name, draft, tpl) => suppEditor(id, name, draft, tpl);
+  window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
+  window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
   window.PLANS = { askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, cliChoice, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {

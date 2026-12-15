@@ -121,9 +121,9 @@
     const j = await post({ kind: k, client_id: cid, request, client, library: EX, prev: M.prev[k] || null, history: M.hist, progressions });
     if (j.type === 'text' || !(j.meal || j.workouts || j.supp)) throw new Error('il generatore non ha prodotto il piano: ' + String(j.text || j.summary || '').slice(0, 160));
     M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
-    const warn = await save(j.type, j, cid, { quiet: !send }); // send: il cliente riceve l'avviso dell'app
+    const warn = await save(j.type, j, cid, { quiet: !send, draft: !send && !!window.PSTATE, by: 'ai' }); // send: il cliente riceve l'avviso dell'app; altrimenti resta in Bozze (pstate.js), invisibile al cliente
     const what = j.type === 'meal' ? `piano alimentare ${j.meal.kcal} kcal (P ${j.meal.p} · C ${j.meal.c} · G ${j.meal.f})${j.meal.nweeks > 1 ? ', ' + j.meal.nweeks + ' settimane' : ''}` : j.type === 'workout' ? `${j.workouts.length} ${j.workouts.length > 1 ? 'schede' : 'scheda'} (${j.workouts.map(w => w.name + (w.weeks > 1 ? ' ' + w.weeks + ' sett.' : '')).join(', ')})` : `integrazione: ${j.supp.items.map(i => i.name).join(', ')}`;
-    return what + (send ? ' · inviato al cliente con avviso' : '') + (warn ? ' · ' + warn : '');
+    return what + (send ? ' · inviato al cliente con avviso' : window.PSTATE ? ' · salvato in Bozze: il cliente non lo vede finché non lo approvi e lo invii' : '') + (warn ? ' · ' + warn : '');
   }
   window.COACHGEN = { make, prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
   function drawBar() {
@@ -229,7 +229,9 @@
     let k = $('cgDock');
     if (!k) { k = document.createElement('div'); k.id = 'cgDock'; k.className = 'cg-dock'; form.before(k); }
     const ed = act && (j.meal || j.supp || j.workouts) ? `<button type="button" class="btn ghost" data-edit="1">✏️ Apri e modifica prima di mandare</button>` : '';
-    k.hidden = !act; k.innerHTML = act ? `<div class="cg-acts">${ed}${act}</div><div class="cg-dst" id="cgDst"></div>` : '';
+    const dr = act && window.PSTATE && (j.meal || j.supp || j.workouts) ? `<button type="button" class="btn ghost" data-draft="${j.meal ? 'meal' : j.supp ? 'supp' : 'workout'}" title="Il cliente non lo vede: lo ritrovi in Bozze per rivederlo e inviarlo">📝 Salva in bozza</button>` : '';
+    k.hidden = !act; k.innerHTML = act ? `<div class="cg-acts">${ed}${dr}${act}</div><div class="cg-dst" id="cgDst"></div>` : '';
+    const d = k.querySelector('[data-draft]'); if (d) d.onclick = async () => { const st = $('cgDst'); d.disabled = true; try { await save(d.dataset.draft, j, cid, { draft: true, by: 'ai' }); d.textContent = 'In bozza ✓'; st.className = 'cg-dst ok'; st.textContent = d.dataset.draft === 'workout' ? 'La trovi in Allenamento › Schede (Mostra: Bozze): il cliente non la vede finché non la invii.' : 'La trovi in Piani (Mostra: Bozze): il cliente non la vede finché non la invii.'; } catch (x) { d.disabled = false; st.className = 'cg-dst err'; st.textContent = 'Non salvato: ' + (x.message || x); } };
     const e = k.querySelector('[data-edit]'); if (e) e.onclick = () => edit(j, cid).catch(x => { const st = $('cgDst'); st.className = 'cg-dst err'; st.textContent = 'Non riesco ad aprirlo: ' + (x.message || x); });
     const b = k.querySelector('[data-save]'); if (!b) return;
     b.onclick = async () => {
@@ -257,12 +259,14 @@
       } }
   }
   async function save(type, j, cid, opt) {
-    const { sb, me } = dc(); const tell = !(opt && opt.quiet); // quiet: nessun messaggio automatico al cliente (assistente Dave)
+    const { sb, me } = dc(); const draft = !!(opt && opt.draft && window.PSTATE), by = (opt && opt.by) || 'ai';
+    const tell = !(opt && opt.quiet) && !draft; // quiet: nessun messaggio automatico al cliente (assistente Dave); bozza: mai
     const chk = r => { if (r.error) throw r.error; return r.data; };
     let warn = '';
     if (type === 'meal') {
       const plan = { ...j.meal };
       if (plan.nweeks > 1 && window.PROG) { plan.start = PROG.nextMonday(); plan.weeks = PROG.applyMeal(plan, plan.prog ? (PROG.byId(plan.prog) || {}).rule : {}, plan.nweeks); } else { delete plan.nweeks; delete plan.prog; }
+      if (draft) await PSTATE.saveDraft('meal', cid, plan, { by }); else
       chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
       if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
     } else if (type === 'workout') {
@@ -280,6 +284,7 @@
           items.push(it);
         }
         const row = { pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: w.weeks > 1 && window.PROG ? PROG.nextMonday() : null };
+        if (draft) { row.archived = true; row.cycle = { st: 'draft', by, stAt: new Date().toISOString() }; } // bozza: il cliente non la vede
         let r = await sb.from('workouts').insert(row);
         if (r.error && /start_date|weeks/.test(r.error.message || '')) { // database senza l'aggiornamento step5: salvo la scheda senza le settimane
           delete row.weeks; delete row.start_date; r = await sb.from('workouts').insert(row);
@@ -291,6 +296,7 @@
     } else if (type === 'supp') {
       const P = JSON.parse(JSON.stringify(j.supp)); P.start = window.PROG ? PROG.nextMonday() : null;
       if (window.PROG) P.items.forEach(i => { i.weeks = PROG.applySupp(i, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, P.nweeks || 1); });
+      if (draft) { await PSTATE.saveDraft('supp', cid, P, { by }); return warn; }
       const r = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
       if (r.error) { // tabella non ancora creata: il protocollo arriva comunque in chat
         const txt = 'Protocollo di integrazione:\n' + P.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (P.note ? '\n' + P.note : '');
