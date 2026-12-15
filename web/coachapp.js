@@ -45,8 +45,8 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'profilo', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
-  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
+  const CLIENT = ['oggi', 'profilo', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'nutrizione', 'integrazione', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
+  const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Genera piani con AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
   const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
@@ -309,11 +309,13 @@
         ${kpi('Senza piano alimentare', noMeal.length, 'go:piani')}
         ${kpi('Senza scheda', noWk.length, 'go:allenamento')}
       </div>
+      <div data-sec="foto" data-sec-l="Foto progressi" id="caFoto"></div>
       <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px">Da fare</h2>
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
       ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
     if (window.COACHPRO) window.COACHPRO.dash($('cpDashX'));
+    if (window.FOTOPROG) window.FOTOPROG.dash($('caFoto')); // foto progressi dei clienti: con Personalizza o «Metti come prima cosa» va in cima
   }
   // le notifiche push funzionano con Web Push standard su telefono, tablet e desktop: nessun servizio esterno da collegare
   const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';

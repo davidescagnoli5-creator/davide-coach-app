@@ -113,6 +113,7 @@
     [/mappa/, 'map'],
     [/obiettiv|esigenz|traguard/, 'target'],
     [/statistich|andament|grafic|risultati dei|report/, 'chart-line'],
+    [/foto progress|foto storic/, 'camera'],
     [/progress|misurazion|composizione|massa grassa|peso\b|bilanc/, 'scale'],
     [/circonferenz|misure/, 'ruler'],
     [/foto/, 'camera'],

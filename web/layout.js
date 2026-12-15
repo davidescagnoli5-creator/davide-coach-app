@@ -59,6 +59,14 @@
 .layR input{width:20px;height:20px}.layR button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:10px;width:36px;height:36px;cursor:pointer;font-size:16px}.layR button:disabled{opacity:.3}`;
   document.head.appendChild(st);
   addEventListener('dc-auth', () => { const p = window.DC && window.DC.prof, r = p && p.prefs && p.prefs.layout; if (r && JSON.stringify(r) !== JSON.stringify(L)) { L = r; localStorage.setItem('dcLay', JSON.stringify(L)); scan(); } });
-  window.LAYOUT = { apply: scan };
+  /* un riquadro in cima alla sua pagina (es. Foto progressi in Dashboard) o di nuovo al suo posto */
+  function first(k, s, on) {
+    const c = document.querySelector(`[data-lay="${CSS.escape(k)}"]`); const ids = c ? secs(c).map(x => x.dataset.sec) : ((L[k] || {}).o || []).slice();
+    const rest = ids.filter(x => x !== s); const cfg = L[k] = L[k] || {};
+    if (on) cfg.o = [s, ...rest]; else { const def = ((c && c.dataset.layDef) || '').split(',').filter(Boolean); cfg.o = rest; if (cfg.o.length) { const i = Math.min(def.indexOf(s) < 0 ? 1 : def.indexOf(s), cfg.o.length); cfg.o.splice(i, 0, s); } }
+    cfg.h = (cfg.h || []).filter(x => x !== s); save(); if (c) apply(c);
+  }
+  const isFirst = (k, s) => { const c = document.querySelector(`[data-lay="${CSS.escape(k)}"]`); const S = c ? secs(c).filter(x => !x.classList.contains('layH')) : []; return S.length ? S[0].dataset.sec === s : (((L[k] || {}).o || [])[0] === s); };
+  window.LAYOUT = { apply: scan, first, isFirst };
   scan();
 })();
