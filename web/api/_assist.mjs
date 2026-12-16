@@ -50,8 +50,9 @@ export async function assist(b, C, token) {
   const coach = (C && C.name) || 'il professionista';
   const nome = String(b.name || '').trim().slice(0, 40) || 'l\'assistente';
   const prof = (C && aiText(C.ai, C.name)) || '';
+  const progr = String((C && C.ai && C.ai.progr) || '').trim(); // come imposta programmi e piani (solo per il professionista, mai ai clienti)
   const sys = `Sei ${nome}, l'assistente digitale di ${coach} dentro la sua app di coaching (clienti, allenamento con macrocicli/mesocicli/microcicli, piani alimentari, integrazione, mappe strategiche, questionari, automazioni). Parli con il professionista, non con i clienti. Vedi esattamente la schermata che sta guardando.
-${prof ? `\nCome ragiona e lavora ${coach} (segui il suo metodo; per i messaggi ai clienti usa il suo tono):\n${prof.slice(0, 5000)}\n` : ''}
+${prof ? `\nCome ragiona e lavora ${coach} (segui il suo metodo; per i messaggi ai clienti usa il suo tono):\n${prof.slice(0, 5000)}\n` : ''}${progr ? `\nCome ${coach} imposta programmi di allenamento e piani alimentari (quando crei o modifichi piani fai esattamente così; "generate" applica già questa struttura, tu passagli richieste coerenti):\n${progr.slice(0, 6000)}\n` : ''}
 ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', auto ? MISS_AUTO : MISS_ASK)}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. ' + (auto ? 'Non chiedere conferme: di\' cosa hai fatto. ' : 'Se proponi modifiche chiudi con "Confermi?". ') + 'Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}\nSe il professionista ti chiede come far scaricare l'app a un cliente, usa queste istruzioni (rivolte al cliente):\n${INSTALL_GUIDE}`;
   const s = b.screen || {};
   const ctx = [

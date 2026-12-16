@@ -267,7 +267,8 @@
 
   /* ===================== LA MIA AI (solo coach) ===================== */
   const AIF = [['chi', 'Chi sei', 'Formazione, ruolo, storia, perché fai questo lavoro.', 4], ['metodo', 'Il tuo metodo', 'Fasi, principi, come imposti alimentazione, allenamento e integrazione.', 6], ['tono', 'Tono di voce', 'Come parli ai clienti: registro, parole, ritmo.', 4],
-    ['target', 'I tuoi clienti', 'Chi segui, problemi ricorrenti, convinzioni da smontare.', 4], ['sempre', 'Cosa fare sempre', '', 4], ['mai', 'Cosa non fare mai', 'Parole e approcci da evitare.', 4], ['limiti', 'Limiti e sicurezza', 'Quando mandare dal medico, cosa non toccare.', 3], ['esempi', 'Esempi di risposta (facoltativo)', 'Una domanda tipica di un cliente e come risponderesti tu.', 4]];
+    ['target', 'I tuoi clienti', 'Chi segui, problemi ricorrenti, convinzioni da smontare.', 4], ['sempre', 'Cosa fare sempre', '', 4], ['mai', 'Cosa non fare mai', 'Parole e approcci da evitare.', 4], ['limiti', 'Limiti e sicurezza', 'Quando mandare dal medico, cosa non toccare.', 3], ['esempi', 'Esempi di risposta (facoltativo)', 'Una domanda tipica di un cliente e come risponderesti tu.', 4],
+    ['progr', 'Come imposti programmi e piani (lo seguono Dave e Genera piani)', 'Struttura dei programmi, nomi, fasi, RIR, recuperi, note, progressioni; struttura dei piani alimentari, alternative, varianti di giornata. Non lo vedono i clienti.', 8]];
   async function openAI() {
     document.querySelectorAll('.accS').forEach(x => x.remove());
     const { sb, me, prof } = dc(); if (!me || !isPro()) return;
@@ -299,7 +300,7 @@
       try { const { data } = await sb.auth.getSession(); const r = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify({ mode: 'chat', aiPreview: read(), messages: [{ role: 'user', content: qq }] }) });
         const j = await r.json().catch(() => ({})); A2.textContent = j.text || ('Non riuscito: ' + (j.error || r.status)); } catch (x) { A2.textContent = 'Non riuscito: ' + (x.message || x); }
     };
-    o.querySelector('#aiS').onclick = async () => { try { const nai = read(); if (ai.asst) nai.asst = ai.asst; await q(sb.from('profiles').update({ ai: nai }).eq('id', me.id)); if (dc().prof) dc().prof.ai = nai; toast('La tua AI è aggiornata'); o.remove(); } catch (x) { toast('Non salvato: ' + (x.message || x) + (/ai|column/.test(x.message || '') ? ' (manca l\'aggiornamento del database step 7)' : '')); } };
+    o.querySelector('#aiS').onclick = async () => { try { const fk = new Set([...o.querySelectorAll('[data-ai],[data-aib]')].map(x => x.dataset.ai || x.dataset.aib)); const nai = { ...Object.fromEntries(Object.entries(ai || {}).filter(([k]) => !fk.has(k))), ...read() }; await q(sb.from('profiles').update({ ai: nai }).eq('id', me.id)); if (dc().prof) dc().prof.ai = nai; toast('La tua AI è aggiornata'); o.remove(); } catch (x) { toast('Non salvato: ' + (x.message || x) + (/ai|column/.test(x.message || '') ? ' (manca l\'aggiornamento del database step 7)' : '')); } };
   }
   window.openAI = openAI;
 

@@ -78,7 +78,7 @@
     let bar = $('cgBar');
     if (!bar) { bar = document.createElement('div'); bar.id = 'cgBar'; view.querySelector('.chat').before(bar); }
     try {
-      const [c, e] = await Promise.all([sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'), sb.from('exercises').select('id,name,muscle,equipment').eq('pro_id', me.id).order('name')]);
+      const [c, e] = await Promise.all([sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'), sb.from('exercises').select('id,name,muscle,equipment,video_url,video_path,videos,cat_id').eq('pro_id', me.id).order('name')]);
       CL = c.data || []; EX = e.data || [];
     } catch (x) { CL = []; EX = []; }
     if (!CL.find(c => c.id === cur)) cur = CL[0] ? CL[0].id : '';
@@ -97,6 +97,11 @@
     cur = p.cid; if (KL[p.kind]) kind = p.kind; drawBar(); ta.value = p.req || ''; ta.focus();
     bubble('a', '', 'Ho preparato la richiesta dal profilo alimentare di ' + clName(cur) + ': controllala, aggiungi calorie o vincoli se vuoi, poi invia.');
   }
+  // esercizi con video prima di tutto (exvid.js, solo per chi ha prefs.exVideoOnly): al generatore vanno solo quelli con video
+  const vOn = () => !!(window.EXVID && EXVID.on());
+  const libFor = () => (vOn() ? EX.filter(e => EXVID.has(e)) : EX).map(e => ({ id: e.id, name: e.name, muscle: e.muscle, equipment: e.equipment }));
+  const extraFor = cid => ({ videoOnly: vOn(), client_name: clName(cid) });
+  const mthOn = () => { const p = dc().prof; return !!(p && p.ai && String(p.ai.progr || '').trim()); };
   // chiamata al generatore con un nuovo tentativo automatico se il server è lento o cade (502/503/504, rete)
   async function post(payload, onRetry) {
     const { sb } = dc();
@@ -113,12 +118,12 @@
   // usato dall'assistente Dave: genera con lo stesso motore di questa sezione e salva sul cliente, senza messaggi automatici
   async function make(k, cid, request, opt) { const send = !!(opt && opt.send);
     const { sb, me } = dc(); if (!sb || !me) throw new Error('non sei collegato');
-    if (!EX.length) { const e = await sb.from('exercises').select('id,name,muscle,equipment').eq('pro_id', me.id).order('name'); EX = e.data || []; }
+    if (!EX.length) { const e = await sb.from('exercises').select('id,name,muscle,equipment,video_url,video_path,videos,cat_id').eq('pro_id', me.id).order('name'); EX = e.data || []; }
     if (!CL.find(c => c.id === cid)) { const c = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); CL = c.data || CL; }
     const M = MEM[cid] || (MEM[cid] = { hist: [], prev: {} });
     const client = await clientData(cid);
     const progressions = (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) }));
-    const j = await post({ kind: k, client_id: cid, request, client, library: EX, prev: M.prev[k] || null, history: M.hist, progressions });
+    const j = await post({ kind: k, client_id: cid, request, client, library: libFor(), prev: M.prev[k] || null, history: M.hist, progressions, ...extraFor(cid) });
     if (j.type === 'text' || !(j.meal || j.workouts || j.supp)) throw new Error('il generatore non ha prodotto il piano: ' + String(j.text || j.summary || '').slice(0, 160));
     M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
     const warn = await save(j.type, j, cid, { quiet: !send, draft: !send && !!window.PSTATE, by: 'ai' }); // send: il cliente riceve l'avviso dell'app; altrimenti resta in Bozze (pstate.js), invisibile al cliente
@@ -197,7 +202,7 @@
       const { sb } = dc();
       const client = await clientData(cur);
       const prev = kind !== 'auto' ? M.prev[kind] : (M.prev.last || null);
-      const j = await post({ kind, client_id: cur, request: req, client, library: EX, prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })) }, () => { wait.querySelector('span:not(.who)').textContent = 'Ci sta mettendo più del solito, riprovo da solo…'; });
+      const j = await post({ kind, client_id: cur, request: req, client, library: libFor(), prev, history: M.hist, progressions: (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) })), ...extraFor(cur) }, () => { wait.querySelector('span:not(.who)').textContent = 'Ci sta mettendo più del solito, riprovo da solo…'; });
       M.hist.push(req);
       if (j.type !== 'text') { M.prev[j.type] = j.meal || j.workouts || j.supp; M.prev.last = { type: j.type, data: M.prev[j.type] }; }
       wait.remove(); result(j, cur);
@@ -252,6 +257,7 @@
     if (j.workouts && window.wkEdit) { const { sb, me } = dc();
       for (const w of j.workouts) { const items = [];
         for (const i of w.items) { let ex = i.ex;
+          if (vOn()) { const cu = ex && EX.find(e => +e.id === +ex); const a = cu && !EXVID.has(cu) ? EXVID.alt(cu, EX) : !ex && i.new ? EXVID.byName(i.new.name, EX, i.new) : null; if (a) ex = a.id; }
           if (!ex) { const found = EX.find(e => e.name.toLowerCase() === i.new.name.toLowerCase()); if (found) ex = found.id; else { const r = await sb.from('exercises').insert({ pro_id: me.id, name: i.new.name, muscle: i.new.muscle, equipment: i.new.equipment }).select().single(); if (r.error) throw r.error; EX.push(r.data); ex = r.data.id; } }
           items.push({ ex: +ex, sets: i.sets, reps: i.reps, rest: i.rest, load: i.load, rpe: i.rpe, step: i.step, note: i.note, prog: i.prog || '' }); }
         await window.wkEdit(cid, null, { name: w.name, note: w.note || '', items, weeks: w.weeks || 1, start_date: window.PROG ? PROG.nextMonday() : null });
@@ -270,21 +276,38 @@
       chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
       if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
     } else if (type === 'workout') {
+      const vo = vOn(), mth = mthOn(); let swapped = 0;
+      // progressione di ripiego (metodo del coach): la più usata nelle altre voci del programma
+      const pc = {}; j.workouts.forEach(w => (w.items || []).forEach(i => { if (i.prog) pc[i.prog] = (pc[i.prog] || 0) + 1; }));
+      const topProg = Object.keys(pc).sort((a, b) => pc[b] - pc[a])[0] || null;
+      if (window.WARM) await WARM.loadMine().catch(() => []);
       for (const w of j.workouts) {
         const items = [];
         for (const i of w.items) {
           let ex = i.ex;
+          if (vo) { // mai esercizi senza video se esiste una variante con video
+            const cur = ex && EX.find(e => +e.id === +ex);
+            if (cur && !EXVID.has(cur)) { const a = EXVID.alt(cur, EX); if (a) { ex = a.id; swapped++; } }
+            if (!ex && i.new) { const a = EXVID.byName(i.new.name, EX, i.new); if (a) { ex = a.id; swapped++; } }
+          }
           if (!ex) {
             const found = EX.find(e => e.name.toLowerCase() === i.new.name.toLowerCase());
             if (found) ex = found.id;
             else { const d = chk(await sb.from('exercises').insert({ pro_id: me.id, name: i.new.name, muscle: i.new.muscle, equipment: i.new.equipment }).select().single()); EX.push(d); ex = d.id; }
           }
-          const it = { ex: +ex, sets: i.sets, reps: i.reps, rest: i.rest, load: i.load, rpe: i.rpe, step: i.step, note: i.note, prog: i.prog || null };
-          if (w.weeks > 1 && window.PROG) it.weeks = PROG.applyEx(it, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, w.weeks);
+          const it = { ex: +ex, sets: i.sets, reps: i.reps, rest: i.rest, load: i.load, rpe: i.rpe, step: i.step, note: i.note, prog: i.prog || (mth && w.weeks > 1 ? topProg : null) };
+          if (i.rir) { it.rir = String(i.rir).slice(0, 40); if (mth) it.pm = ['load', 'rir']; }
+          if (w.weeks > 1 && window.PROG) it.weeks = PROG.applyEx(it, it.prog ? (PROG.byId(it.prog) || {}).rule : {}, w.weeks);
           items.push(it);
         }
         const row = { pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: w.weeks > 1 && window.PROG ? PROG.nextMonday() : null };
-        if (draft) { row.archived = true; row.cycle = { st: 'draft', by, stAt: new Date().toISOString() }; } // bozza: il cliente non la vede
+        const cyc = {};
+        if (j.program) cyc.prog = String(j.program).slice(0, 200); // nome generale del programma (pname.js)
+        if (j.phase) cyc.meso = { name: String(j.phase).slice(0, 80) };
+        if (window.WARM) { const sg = WARM.suggest(row, { ex: id => EX.find(e => +e.id === +id) }); // riscaldamento del coach adatto (upper/lower/total, casa/palestra)
+          if (sg) cyc.warm = { items: JSON.parse(JSON.stringify(sg.t.items)), note: sg.t.note || '', scope: 'day', micro: {}, src: sg.t.id, auto: { id: sg.t.id, area: sg.c.area, place: sg.c.place } }; }
+        if (Object.keys(cyc).length) row.cycle = cyc;
+        if (draft) { row.archived = true; row.cycle = { ...(row.cycle || {}), st: 'draft', by, stAt: new Date().toISOString() }; } // bozza: il cliente non la vede
         let r = await sb.from('workouts').insert(row);
         if (r.error && /start_date|weeks/.test(r.error.message || '')) { // database senza l'aggiornamento step5: salvo la scheda senza le settimane
           delete row.weeks; delete row.start_date; r = await sb.from('workouts').insert(row);
@@ -292,6 +315,7 @@
         }
         chk(r);
       }
+      if (swapped) warn = (warn ? warn + ' ' : '') + swapped + (swapped > 1 ? ' esercizi senza video sostituiti' : ' esercizio senza video sostituito') + ' con la variante con video.';
       if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato ${j.workouts.length > 1 ? j.workouts.length + ' nuove schede' : 'una nuova scheda'}: ${j.workouts.map(w => w.name).join(', ')}. Le trovi in Allenamento.` }));
     } else if (type === 'supp') {
       const P = JSON.parse(JSON.stringify(j.supp)); P.start = window.PROG ? PROG.nextMonday() : null;
