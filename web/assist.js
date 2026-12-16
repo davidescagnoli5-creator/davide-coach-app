@@ -59,6 +59,7 @@
 .asCard b{display:block;margin-bottom:6px}.asCard ol{margin:0 0 8px;padding-left:20px}.asCard li{margin:3px 0}
 .asCard .d{display:block;color:var(--mut,#566173);font-size:12.5px}.asCard .d del{color:var(--tx-err,#c62828)}.asCard .d ins{color:var(--tx-ok,#1b7f3a);text-decoration:none;font-weight:600}
 .asCard .r{display:flex;gap:8px;flex-wrap:wrap}.asCard .r button{flex:1;min-height:42px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--blu,#1572e8)}
+.asCard textarea.asSp{display:block;width:100%;box-sizing:border-box;min-height:110px;margin:6px 0 2px;font:inherit;font-size:14px;line-height:1.45;padding:8px 10px;border-radius:10px;border:1px solid var(--line,#d6e2f0);background:var(--card,#fff);color:var(--tx,#14213d);resize:vertical}.asCard .spT{white-space:pre-wrap}
 .asCard .ok{background:var(--blu,#1572e8);color:var(--tx-onacc,#fff)}.asCard .no{background:var(--bg,#fff);color:var(--blu,#1572e8)}
 .asCard.done{border-color:var(--line,#d6e3f5);opacity:.8}.asCard .res{font-size:13px;margin-top:6px}.asCard .res.err{color:var(--tx-err,#c62828)}
 .asCtx{display:flex;align-items:center;gap:6px;padding:6px 12px 0;font-size:12.5px;color:var(--mut,#566173)}
@@ -402,6 +403,69 @@
   // il coach stesso è in elenco (c0): può avere il suo programma; i clienti sono c1, c2, …
   async function clients() { const { sb, me, prof } = dc(); if (C.cl && Date.now() - C.at < 300e3) return C.cl; try { const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); C.cl = [{ id: me.id, name: (prof && prof.name) || 'Io', self: true }, ...(r.data || []).filter(x => x.name && x.id !== me.id)]; C.at = Date.now(); } catch (e) { C.cl = C.cl || [{ id: me.id, name: 'Io', self: true }]; } return C.cl; }
   async function exLib(force) { const { sb, me } = dc(); if (C.ex && !force && Date.now() - C.exAt < 120e3) return C.ex; try { const r = await sb.from('exercises').select('id,name').eq('pro_id', me.id); C.ex = r.data || []; C.exAt = Date.now(); } catch (e) { C.ex = C.ex || []; } return C.ex; }
+  /* Bozze del cliente da inviare (Davide 16/12). Allenamento: schede nascoste (archived + cycle.st draft|ok) raggruppate per programma
+     (stessa data di inizio, microcicli, macrociclo). Alimentazione e integrazione: righe di plan_drafts non ancora inviate.
+     Per ognuna un riassunto che serve a Dave per scrivere il messaggio di accompagnamento. */
+  async function draftsOf(cid, W, EX) {
+    const P = window.PSTATE, map = new Map(), list = []; if (!P) return { map, list };
+    const byL = b => (P.BY && P.BY[b]) || '';
+    const H = (W || []).filter(x => P.hidden(x)), G = {};
+    H.forEach(x => { const c = x.cycle || {}; const k = (x.start_date || '') + '|' + (x.weeks || 1) + '|' + ((c.macro && c.macro.id) || ''); (G[k] = G[k] || []).push(x); });
+    Object.values(G).forEach(ws => {
+      const key = 'bw' + ws[0].id, s = P.wkState(ws), nm = window.PNAME ? PNAME.wk(ws) : ws[0].name;
+      map.set(key, { kind: 'wk', cid, ws });
+      const it = i => { const o = (Array.isArray(i.weeks) && i.weeks[0]) || i; return (exName(EX, i.ex) || 'esercizio') + ' ' + (o.sets || i.sets || '') + 'x' + (o.reps || i.reps || '') + (i.rest ? ' rec ' + i.rest + 's' : ''); };
+      const prog = i => { const L = Array.isArray(i.weeks) ? i.weeks : []; if (L.length < 2) return ''; const f = L[0] || {}, z = L[L.length - 1] || {}; return `${f.sets || ''}x${f.reps || ''}${f.rpe ? ' RPE ' + f.rpe : ''} → ${z.sets || ''}x${z.reps || ''}${z.rpe ? ' RPE ' + z.rpe : ''}`; };
+      list.push({ key, tipo: 'allenamento', nome: nm, stato: s === 'ok' ? 'approvato, da inviare' : 'bozza', creata: byL(P.wkBy(ws)), settimane: ws[0].weeks || 1, inizio: ws[0].start_date || null,
+        sedute: ws.map(x => ({ nome: window.PNAME ? PNAME.sess(x, ws) : x.name, note: String(x.note || '').slice(0, 200) || undefined, esercizi: (x.items || []).slice(0, 12).map(it), progressione_esempio: (x.items || []).map(prog).find(Boolean) || undefined })) });
+    });
+    let D = []; try { D = (await P.drafts(true)).filter(d => d.client_id === cid && !d.sent_at && (d.kind === 'meal' || d.kind === 'supp')); } catch (e) {}
+    D.forEach(d => {
+      const key = 'bd' + d.id, pl = d.plan || {}; map.set(key, { kind: d.kind, cid, d });
+      const o = { key, tipo: d.kind === 'meal' ? 'alimentazione' : 'integrazione', nome: d.name || pl.name || (d.kind === 'meal' ? 'Piano alimentare' : 'Piano di integrazione'), stato: d.status === 'ok' ? 'approvato, da inviare' : 'bozza', creata: byL(d.made_by) };
+      if (d.kind === 'meal') { Object.assign(o, { kcal: pl.kcal, proteine_g: pl.p, carboidrati_g: pl.c, grassi_g: pl.f, settimane: pl.nweeks || 1, pasti: (pl.meals || []).map(m => ({ nome: m.name || m.title, ora: m.time || m.ora || undefined, alimenti: (m.foods || m.items || []).slice(0, 8).map(f => (f.name || f.n || '') + (f.g ? ' ' + f.g + ' g' : '')).filter(Boolean) })).slice(0, 8), note: String(pl.note || pl.notes || '').slice(0, 600) || undefined });
+        if (Array.isArray(pl.weeks) && pl.weeks.length > 1) o.calorie_per_settimana = pl.weeks.map(x => x && (x.kcal || x.k)).filter(Boolean); }
+      else Object.assign(o, { settimane: pl.nweeks || 1, integratori: (pl.items || []).slice(0, 15).map(i => [i.name, i.brand, i.dose, i.timing].filter(Boolean).join(' · ')), note: String(pl.note || '').slice(0, 400) || undefined });
+      list.push(o);
+    });
+    return { map, list };
+  }
+  // invio di una o più bozze con il messaggio di accompagnamento (come «Invia al cliente» in planmsg.js), archiviando i programmi precedenti
+  async function sendPlan(t, a) {
+    const { sb, me } = dc(); const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato');
+    const ks = (Array.isArray(a.bozze) ? a.bozze : [a.bozza]).filter(Boolean).map(String);
+    if (ks.some(k => !(t.drafts && t.drafts.get(k)))) { // carta confermata dopo una ricarica della pagina: rileggo le bozze dal database
+      const w = await sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived,cycle,client_id').eq('client_id', cid).eq('pro_id', me.id).order('pos').order('created_at');
+      const R = await draftsOf(cid, w.data || [], await exLib()); t.drafts = new Map([...(t.drafts || new Map()), ...R.map]); }
+    const B = ks.map(k => (t.drafts && t.drafts.get(k)) || null);
+    if (!ks.length || B.some(x => !x)) throw new Error('bozza da inviare non trovata (' + (ks.join(', ') || 'nessuna') + '): riaprimi la richiesta');
+    if (B.some(x => x.cid !== cid)) throw new Error('la bozza è di un altro cliente');
+    const body = String(a.text || '').trim().slice(0, 4000); if (!body) throw new Error('manca il messaggio per il cliente');
+    const L = [], wkIds = []; let na = 0;
+    for (const x of B) {
+      if (x.kind === 'wk') {
+        if (x.sent) continue; const ids = x.ws.map(w => +w.id); wkIds.push(...ids);
+        if (window.PLANMSG && PLANMSG.archivePrev && a.archivia !== false) na += await PLANMSG.archivePrev(cid, ids);
+        await PSTATE.setWk(x.ws, 'ok', true); x.sent = true; if (!L.includes('wk')) L.push('wk');
+      } else {
+        const tb = x.kind === 'meal' ? 'meal_plans' : 'supp_plans';
+        if (!x.sent) {
+          const prev = await sb.from(tb).select('plan').eq('client_id', cid).maybeSingle();
+          const r = await sb.from(tb).upsert({ client_id: cid, pro_id: me.id, plan: x.d.plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }); if (r.error) throw new Error(r.error.message);
+          try { if (window.GHIST) GHIST.recordPlan(sb, tb, cid, me.id, prev.data ? prev.data.plan : null, x.d.plan, (x.kind === 'meal' ? 'Piano alimentare' : 'Protocollo integrazione') + ' di ' + nameOfKey(t, a.client)); } catch (e) {}
+          await PSTATE.markDraft(x.d.id, { status: 'ok', sent_at: new Date().toISOString() }); x.sent = true;
+        }
+        if (!L.includes(x.kind)) L.push(x.kind);
+      }
+    }
+    const O = ['wk', 'meal', 'supp'].filter(k => L.includes(k));
+    const N = window.PLANMSG && PLANMSG.names ? await PLANMSG.names(cid, O, O.includes('wk') ? wkIds : null) : {};
+    const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body, file_type: 'plan/' + O.join(','), ...(Object.keys(N).length ? { file_name: JSON.stringify(N) } : {}) });
+    if (r.error) throw new Error('piano inviato ma messaggio non partito: ' + r.error.message);
+    dispatchEvent(new CustomEvent('dc-drafts', { detail: { client_id: cid } }));
+    const W = { wk: 'programma di allenamento', meal: 'piano alimentare', supp: 'integrazione' };
+    return 'inviato a ' + nameOfKey(t, a.client) + ': ' + O.map(k => W[k]).join(' + ') + ' con il messaggio' + (na ? ` · ${na === 1 ? '1 allenamento precedente' : na + ' allenamenti precedenti'} in archivio` : '');
+  }
   function pickClient(CL, snap) {
     const ids = new Map(CL.map((c, i) => [c.id, c]));
     const sels = [...document.querySelectorAll('select')].filter(s => visible(s) && ids.has(s.value));
@@ -452,6 +516,7 @@
     t.ps = ps; t.unps = unps; t.psd = o => deep(o, ps); t.unpsd = o => deep(o, unps); t.keys = new Map(CL.map((c, i) => ['c' + i, c.id]));
     const selfN = String(CL[0] && CL[0].name || '').trim().toLowerCase();
     const data = { clienti: CL.slice(0, 80).map((c, i) => ({ key: 'c' + i, nome: c.self ? c.name + ' (sei tu, il professionista)' : ps(c.name) + (selfN && String(c.name).trim().toLowerCase() === selfN ? ' (account cliente con lo stesso nome del professionista: chiamalo "il tuo account cliente")' : '') })) };
+    t.drafts = new Map();
     const recs = new Map(); let size = 0; const fits = o => { const n = JSON.stringify(o).length; if (size + n > 24000) return false; size += n; return true; };
     if (pc) {
       data.cliente_in_vista = keyOf(pc.id) + ' · ' + pc.name + (pc.self ? ' (il programma del professionista stesso)' : '');
@@ -467,7 +532,7 @@
       const csx = !pc.self && window.CIRCSCR && CIRCSCR.aiSummary ? safe(() => CIRCSCR.aiSummary(pc.id)) : null; // screening circadiano (solo risposte, niente dati dei dispositivi)
       const ex = Promise.all([!pc.self && window.CIRC && CIRC.aiSummary ? safe(() => CIRC.aiSummary(pc.id)) : null, !pc.self && window.CALCLI && CALCLI.aiSummary ? safe(() => CALCLI.aiSummary(pc.id)) : null]);
       const [w, m, s] = await Promise.all([
-        sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
+        sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived,cycle').eq('client_id', pc.id).eq('pro_id', me.id).order('pos').order('created_at'),
         sb.from('meal_plans').select('plan').eq('client_id', pc.id).maybeSingle(), sb.from('supp_plans').select('plan').eq('client_id', pc.id).maybeSingle()]).catch(() => [{}, {}, {}]);
       const EX = await exLib();
       const wk = (w.data || []).filter(x => !x.archived).map(x => ({ key: 'w' + x.id, client: keyOf(pc.id), name: x.name, note: x.note || '', weeks: x.weeks || 1, start_date: x.start_date, items: (x.items || []).map(i => { const o = { name: exName(EX, i.ex) || 'esercizio ' + i.ex, ex: i.ex }; if (i.exw && Object.keys(i.exw).length) o.diverso_nei_microcicli = Object.fromEntries(Object.entries(i.exw).map(([k, v]) => ['micro ' + (+k + 1), exName(EX, v) || 'esercizio ' + v])); ['sets', 'reps', 'rest', 'load', 'rpe', 'pct', 'note'].forEach(k => { if (i[k] !== '' && i[k] != null) o[k] = i[k]; }); if (Array.isArray(i.weeks)) o.weeks = i.weeks.map(z => { const y = {}; ['sets', 'reps', 'load', 'rpe', 'pct', 'rest', 'deload', 'note'].forEach(k => { if (z[k] !== '' && z[k] != null && z[k] !== false) y[k] = z[k]; }); return y; }); return o; }) }));
@@ -477,6 +542,9 @@
         if (k === 'meal' && m.data && m.data.plan) { const x = { key: 'meal:' + keyOf(pc.id), plan: m.data.plan }; if (fits(x)) { data.piano_alimentare = x; recs.set(x.key, { table: 'meal_plans', client_id: pc.id, view: x }); } else data.piano_alimentare = 'troppo grande: modificalo dalla schermata'; }
         if (k === 'supp' && s.data && s.data.plan) { const x = { key: 'supp:' + keyOf(pc.id), plan: s.data.plan }; if (fits(x)) { data.integrazione = x; recs.set(x.key, { table: 'supp_plans', client_id: pc.id, view: x }); } else data.integrazione = 'troppo grande: modificalo dalla schermata'; }
       }
+      // Bozze e Approvati non ancora inviati (pstate.js): Dave li vede e li può inviare con send_plan, con il messaggio che li descrive
+      // (Davide 16/12: "inviagli con un messaggio per il programma e uno per il piano" dopo averli creati in bozza)
+      try { const B = await draftsOf(pc.id, w.data || [], EX); t.drafts = B.map; if (B.list.length) { const inc = B.list.filter(x => fits(x)); if (!inc.length) inc.push(...B.list.map(x => ({ key: x.key, tipo: x.tipo, nome: x.nome, stato: x.stato }))); data.bozze = inc; data.bozze_nota = 'Bozze e approvati di questo cliente non ancora inviati: il cliente non li vede. Per inviarli usa send_plan con la key della bozza, MAI generate.'; } } catch (e) { t.drafts = new Map(); }
       // ritmo circadiano (tipo, ritmo, indicazioni) e calendario condiviso con "AI": già partiti in parallelo con le schede (ex)
       { const [cx, kx] = await ex; if (cx && fits(cx)) data.ritmo_circadiano = cx; if (kx && fits(kx)) data.calendario_cliente = kx; }
       // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie
@@ -501,7 +569,7 @@
   }
   const DEAD = 'La sessione su questo dispositivo è stata chiusa (di solito dopo "Esci" da un altro telefono o tablet). Esci e rientra con email e password: la chat con Dave resta salvata.';
   async function call(t, body, ms) {
-    let auth = 0;
+    let auth = 0, net = false;
     for (let k = 0; ; k++) {
       const tk = await tok(auth > 0);
       if (!tk) throw new Error(DEAD);
@@ -513,10 +581,20 @@
         err = new Error(j.error || 'errore ' + r.status); again = r.status >= 500;
         // 401 = token rifiutato dal server: un solo tentativo con sessione rinfrescata, poi messaggio chiaro
         if (r.status === 401) { if (auth++ < 1) { k--; continue; } throw new Error(DEAD); }
-      } catch (e) { if (e.message === DEAD) throw e; again = true; err = e.name === 'AbortError' ? new Error('l\'AI non ha risposto in tempo') : e; } finally { clearTimeout(wd); }
-      if (!again || k >= 1) throw err;
-      setBusy(t, t.busy || 1, 'Riprovo…');
+      } catch (e) { if (e.message === DEAD) throw e; again = true; net = e.name !== 'AbortError'; err = e.name === 'AbortError' ? new Error('l\'AI non ha risposto in tempo') : new Error(NETERR); } finally { clearTimeout(wd); }
+      // Davide 16/12: "Non riuscito: Failed to fetch" = connessione caduta (rete del tablet, app in sottofondo, pubblicazione di una
+      // versione nuova in quel momento). Prima un solo tentativo immediato, che cadeva anche lui: ora fino a 3 tentativi con attesa
+      // crescente, aspettando che la rete torni e che l'app sia di nuovo in primo piano.
+      if (!again || k >= (net ? 3 : 1)) throw err;
+      setBusy(t, t.busy || 1, net ? 'Connessione interrotta, riprovo…' : 'Riprovo…');
+      if (net) await backOnline(k);
     }
+  }
+  const NETERR = 'la connessione con il server si è interrotta (rete instabile o app aggiornata in quel momento). Ho riprovato 3 volte: riscrivimi la richiesta tra poco';
+  // attesa prima di un nuovo tentativo: 1,5 s, 4 s, 8 s; se la rete manca o l'app è in sottofondo aspetta che tornino (al massimo 60 s)
+  function backOnline(k) {
+    const ms = [1500, 4000, 8000][Math.min(k, 2)];
+    return new Promise(ok => { const t0 = Date.now(); const tick = () => { if ((navigator.onLine !== false && document.visibilityState !== 'hidden' && Date.now() - t0 >= ms) || Date.now() - t0 > 60000) return ok(); setTimeout(tick, 300); }; tick(); });
   }
   function push(t, m) { t.msgs.push(m); t.up = Date.now(); save(); if (t.id === cur && open) paintMsgs(); }
   function setBusy(t, n, step) { t.busy = n; t.step = step || ''; paintFab(); if (open) { paintTabs(); paintHead(); if (t.id === cur) paintMsgs(); } }
@@ -635,6 +713,7 @@
   const HARD = /salv|elimin|cancell|rimuov|togli|archiv|invi|pubblic|assegn|paga|esci|logout|svuota|applic|conferm|sostitu|importa|ripristin|disattiv|attiv|crea|aggiungi|nuov/i;
   const NAVL = /apri|vai|vedi|mostra|scheda|dettagli|torna|indietro|precedente|successivo|oggi|giorno|settimana|mese|menu|sezione|elenco|lista/i;
   function needsOk(t, a) {
+    if (a.t === 'send_plan') return true; // arriva al cliente: il professionista rilegge il messaggio e conferma, sempre
     if (AUTO()) return a.t === 'msg';
     if (a.t === 'go' || a.t === 'scroll' || a.t === 'open_client' || a.t === 'cal_go' || a.t === 'cal_new') return false; // navigazione pura: subito, senza conferme
     if (a.t === 'ui' && a.do === 'click') { const el = t.refs && t.refs.get(+a.ref); if (!el) return true; const l = labelOf(el) + ' ' + (el.type || '');
@@ -653,6 +732,8 @@
     if (a.t === 'new_workout') return `${L || 'Nuovo allenamento'} <span class="d"><ins>+ ${esc(a.name || 'Allenamento')}</ins>${a.copy_of ? ' (copia di ' + esc(((t.recs.get(a.copy_of) || {}).view || {}).name || a.copy_of) + ')' : ''}</span>`;
     if (a.t === 'archive_workout') return `${L || 'Tolgo un allenamento'} <span class="d"><del>${esc(((t.recs.get(a.key) || {}).view || {}).name || a.key)}</del> (resta nello storico)</span>`;
     if (a.t === 'generate') return `${L || 'Creo ' + ({ meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }[a.kind] || 'il piano')} <span class="d">per ${esc(nameOfKey(t, a.client))}: «${esc(String(a.request || '').slice(0, 160))}»</span>`;
+    if (a.t === 'send_plan') { const ks = (Array.isArray(a.bozze) ? a.bozze : [a.bozza]).filter(Boolean); const nm = ks.map(k => { const x = t.drafts && t.drafts.get(String(k)); return !x ? 'bozza non trovata' : x.kind === 'wk' ? '🏋️ ' + (window.PNAME ? PNAME.wk(x.ws) : 'programma di allenamento') : (x.kind === 'meal' ? '🍽️ ' : '💊 ') + (x.d.name || (x.d.plan || {}).name || (x.kind === 'meal' ? 'Piano alimentare' : 'Integrazione')); }).join(' + ');
+      return `${L || 'Invio al cliente'} <span class="d">a ${esc(nameOfKey(t, a.client))}: ${esc(nm)}${ks.some(k => ((t.drafts && t.drafts.get(String(k))) || {}).kind === 'wk') && a.archivia !== false ? ' · i programmi precedenti vanno in archivio' : ''}</span><span class="d spT">«${esc(String(a.text || '').slice(0, 1500))}»</span>`; }
     if (a.t === 'msg') return `${L || 'Messaggio in chat'} <span class="d">a ${esc(nameOfKey(t, a.client))}: «${esc(String(a.text || '').slice(0, 160))}»</span>`;
     if (a.t === 'flow') return `${L || 'Riscrivo il flusso aperto'} <span class="d">${(a.steps || []).length} passi: poi premi Salva nell'editor</span>`;
     if (a.t === 'go') return `${L || 'Apro'} <span class="d">${esc(SECT[a.section] || a.section)}</span>`;
@@ -668,12 +749,15 @@
   function cardEl(t, c) {
     const d = document.createElement('div'); d.className = 'asCard' + (c.st !== 'wait' ? ' done' : '');
     d.innerHTML = `<b>${c.st === 'wait' ? 'Confermi queste modifiche?' : c.st === 'ok' ? 'Applicate' : c.st === 'no' ? 'Annullate' : 'Modifiche'}</b>${c.acts ? `<ol>${(c.desc || c.acts.map(a => describe(t, a))).map(h => `<li>${h}</li>`).join('')}</ol>` : ''}${c.st === 'wait' ? '<div class="r"><button type="button" class="no">Annulla</button><button type="button" class="ok">Applica</button></div>' : ''}${c.res ? `<div class="res${c.err ? ' err' : ''}">${esc(c.res)}</div>` : ''}`;
+    if (c.st === 'wait' && c.acts) { const li = d.querySelectorAll('ol>li'); c.acts.forEach((a, i) => { if (a.t !== 'send_plan' || !li[i]) return; const q = li[i].querySelector('.spT'); if (q) q.remove();
+      const ta = document.createElement('textarea'); ta.className = 'asSp'; ta.value = String(a.text || ''); ta.setAttribute('aria-label', 'Messaggio per il cliente (puoi modificarlo)'); ta.oninput = () => { a.text = ta.value; save(); }; li[i].appendChild(ta); }); }
     if (c.st === 'wait') { d.querySelector('.ok').onclick = () => decide(t, c, true); d.querySelector('.no').onclick = () => decide(t, c, false); }
     return d;
   }
   async function decide(t, c, yes) {
     if (c.st !== 'wait') return; V.pending = null;
     if (!yes) { c.st = 'no'; save(); paintMsgs(); if (V.on) sayThenListen('Va bene, lascio tutto com\'era.'); return; }
+    if (c.acts && c.acts.some(a => a.t === 'send_plan')) c.desc = c.acts.map(a => describe(t, a)); // il messaggio come l'ha lasciato il professionista
     c.st = 'run'; c.res = 'Applico…'; paintMsgs();
     const r = await execAll(t, c.acts); c.st = r.ok ? 'ok' : 'err'; c.res = r.txt; c.err = !r.ok; delete c.acts_live; save(); if (t.id === cur && open) paintMsgs();
     if (r.ok && c.more && (c.step || 0) < MAXSTEP) return run(t, { voice: c.voice, done: r.txt, step: (c.step || 0) + 1 });
@@ -796,6 +880,7 @@
           try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.__send })); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); }
           catch (x) { done.push(KN[kk] + ' NON creato (' + String(x.message || x).slice(0, 140) + ')'); } // un piano che non riesce non ferma gli altri
           finally { if (!acts.some(b => b.t === 'generate' && b.__p && !b.__done && b !== a)) setBusy(t, 0); a.__done = 1; } continue; }
+        if (a.t === 'send_plan') { done.push(await sendPlan(t, a)); db = true; continue; }
         if (a.t === 'msg') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato'); const body = String(a.text || '').trim().slice(0, 4000); if (!body) throw new Error('messaggio vuoto'); const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }); if (r.error) throw new Error(r.error.message); done.push('messaggio inviato a ' + nameOfKey(t, a.client)); continue; }
         if (a.t === 'flow') { const fe = window.FLOWS && FLOWS.editor && FLOWS.editor(); if (!fe) throw new Error('l\'editor automazioni non è aperto'); fe.set({ name: a.name, trigger: a.trigger, steps: a.steps }); done.push('flusso riscritto nell\'editor: controlla e premi Salva'); continue; }
         done.push('azione sconosciuta ' + a.t);
