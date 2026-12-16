@@ -34,12 +34,15 @@ const PROVIDERS = {
   fitbit: { name: 'Fitbit', auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly https://www.googleapis.com/auth/googlehealth.sleep.readonly https://www.googleapis.com/auth/userinfo.profile', extra: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' } },
   withings: { name: 'Withings', auth: 'https://account.withings.com/oauth2_user/authorize2', token: 'https://wbsapi.withings.net/v2/oauth2', scope: 'user.info,user.metrics,user.activity' },
   polar: { name: 'Polar', auth: 'https://flow.polar.com/oauth2/authorization', token: 'https://polarremote.com/v2/oauth2/token', scope: 'accesslink.read_all', basic: true },
+  garmin: { name: 'Garmin', auth: 'https://connect.garmin.com/oauth2Confirm', token: 'https://connectapi.garmin.com/di-oauth2-service/oauth/token', scope: '', pkce: true },
   whoop: { name: 'Whoop', auth: 'https://api.prod.whoop.com/oauth/oauth2/auth', token: 'https://api.prod.whoop.com/oauth/oauth2/token', scope: 'offline read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile' },
 };
 const redirectUri = (fnBase, p) => fnBase + '?provider=' + p;
 const redirectUriPath = (fnBase, p) => fnBase + '/oauth/callback/' + p;
-function buildAuthorizeUrl(p, clientId, fnBase, state) {
+function buildAuthorizeUrl(p, clientId, fnBase, state, more = {}) {
   const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri(fnBase, p), scope: PROVIDERS[p].scope, state });
+  if (!PROVIDERS[p].scope) q.delete('scope'); // Garmin: nessuno scope, i permessi si scelgono nella pagina di consenso
+  Object.keys(more).forEach(k => q.set(k, more[k]));
   // parametri extra per provider (es. Google: access_type=offline + prompt=consent per ottenere il refresh token)
   const extra = PROVIDERS[p].extra || {}; Object.keys(extra).forEach(k => q.set(k, extra[k]));
   return PROVIDERS[p].auth + '?' + q;
@@ -61,6 +64,16 @@ async function verifyState(key, state, now = Date.now()) {
   let S; try { S = JSON.parse(b64uDec(payload)); } catch { return null; }
   if (!S.u || !PROVIDERS[S.p] || !S.n || S.exp < now) return null;
   return S;
+}
+// PKCE (Garmin): il code_verifier non si salva da nessuna parte, si ricava dal nonce dello state firmato
+// (HMAC con wear_key, 43 caratteri base64url): stesso valore all'avvio e al ritorno dal consenso.
+async function pkceVerifier(key, state) {
+  let S; try { S = JSON.parse(b64uDec(String(state || '').split('.')[0])); } catch { return null; }
+  return S && S.n ? hmacB64u(key, 'pkce|' + S.n) : null;
+}
+async function pkceChallenge(verifier) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  return btoa(String.fromCharCode(...h)).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
 }
 /* OAUTH-END */
 
@@ -313,6 +326,52 @@ function mapWhoop(x) { const { rows, days, D, put } = mkRows();
   return { rows, days }; }
 
 // riassunto giornaliero finale: aggiunge conteggi allenamenti e stringa leggibile
+// Garmin Health API (push/ping): dailies, sleeps, hrv, activities, bodyComps, pulseox, userMetrics.
+// Giorno = calendarDate di Garmin (data locale dell'utente); orari locali = secondi UTC + offset del fuso.
+const gLocal = (sec, off) => new Date((sec + (off || 0)) * 1000).toISOString();
+const gHm = (sec, off) => sec == null ? null : gLocal(sec, off).slice(11, 16);
+const GACT = { RUNNING: 'Corsa', TREADMILL_RUNNING: 'Corsa su tapis roulant', TRAIL_RUNNING: 'Trail', WALKING: 'Camminata', HIKING: 'Escursione', CYCLING: 'Bici', INDOOR_CYCLING: 'Bici indoor', MOUNTAIN_BIKING: 'Mountain bike', LAP_SWIMMING: 'Nuoto in piscina', OPEN_WATER_SWIMMING: 'Nuoto in acque libere', STRENGTH_TRAINING: 'Pesi', CARDIO: 'Cardio', YOGA: 'Yoga', PILATES: 'Pilates', HIIT: 'HIIT', ELLIPTICAL: 'Ellittica', INDOOR_ROWING: 'Vogatore', ROWING: 'Canottaggio', JUMP_ROPE: 'Corda', TENNIS: 'Tennis', PADEL: 'Padel', SOCCER: 'Calcio' };
+function mapGarmin(x) { const { rows, days, D, put } = mkRows();
+  (x.dailies || []).forEach(s => { const day = s.calendarDate; if (!day) return;
+    put(day, 'steps', s.steps, ''); if (s.distanceInMeters != null) put(day, 'distKm', r1(s.distanceInMeters / 1000), 'km');
+    put(day, 'activeKcal', s.activeKilocalories, 'kcal'); if (s.activeKilocalories != null && s.bmrKilocalories != null) put(day, 'totalKcal', s.activeKilocalories + s.bmrKilocalories, 'kcal');
+    put(day, 'rhr', s.restingHeartRateInBeatsPerMinute, 'bpm'); put(day, 'hrAvg', s.averageHeartRateInBeatsPerMinute, 'bpm');
+    put(day, 'hrMin', s.minHeartRateInBeatsPerMinute, 'bpm'); put(day, 'hrMax', s.maxHeartRateInBeatsPerMinute, 'bpm');
+    put(day, 'floors', s.floorsClimbed, '');
+    const am = (s.moderateIntensityDurationInSeconds || 0) + (s.vigorousIntensityDurationInSeconds || 0); if (s.moderateIntensityDurationInSeconds != null || s.vigorousIntensityDurationInSeconds != null) put(day, 'activeMin', Math.round(am / 60), 'min');
+    if (s.averageStressLevel != null && s.averageStressLevel >= 0) put(day, 'stressAvg', s.averageStressLevel, '');
+    put(day, 'bodyBatteryMax', s.bodyBatteryHighestValue, ''); put(day, 'bodyBatteryMin', s.bodyBatteryLowestValue, '');
+    if (s.hydrationInMilliliters) put(day, 'hydrL', r1(s.hydrationInMilliliters / 100) / 10, 'L'); });
+  (x.sleeps || []).forEach(s => { const day = s.calendarDate; if (!day) return; const o = D(day), off = s.startTimeOffsetInSeconds || 0;
+    const deep = s.deepSleepDurationInSeconds, light = s.lightSleepDurationInSeconds, rem = s.remSleepInSeconds, awake = s.awakeDurationInSeconds;
+    const tot = (deep || 0) + (light || 0) + (rem || 0); if (tot) put(day, 'sleepMin', Math.round(tot / 60), 'min'); else if (s.durationInSeconds) put(day, 'sleepMin', Math.round(s.durationInSeconds / 60), 'min');
+    if (deep != null) put(day, 'deepMin', Math.round(deep / 60), 'min'); if (light != null) put(day, 'lightMin', Math.round(light / 60), 'min');
+    if (rem != null) put(day, 'remMin', Math.round(rem / 60), 'min'); if (awake != null) put(day, 'awakeMin', Math.round(awake / 60), 'min');
+    if (s.startTimeInSeconds != null && s.durationInSeconds != null) { const endS = s.startTimeInSeconds + s.durationInSeconds + (awake || 0);
+      put(day, 'inBedMin', Math.round((s.durationInSeconds + (awake || 0)) / 60), 'min');
+      o.bedStart = gHm(s.startTimeInSeconds, off); o.bedEnd = gHm(endS, off);
+      put(day, 'bedStartMin', +o.bedStart.slice(0, 2) * 60 + +o.bedStart.slice(3), 'min'); put(day, 'bedEndMin', +o.bedEnd.slice(0, 2) * 60 + +o.bedEnd.slice(3), 'min');
+      const L = s.sleepLevelsMap || {}, codes = { deep: '1', light: '2', rem: '3', awake: '4' }, n = Math.ceil((endS - s.startTimeInSeconds) / 300);
+      if (n > 0 && n < 400 && Object.keys(codes).some(k => (L[k] || []).length)) { const a = Array(n).fill('2');
+        Object.keys(codes).forEach(k => (L[k] || []).forEach(seg => { for (let t = seg.startTimeInSeconds; t < seg.endTimeInSeconds; t += 300) { const i = Math.floor((t - s.startTimeInSeconds) / 300); if (i >= 0 && i < n) a[i] = codes[k]; } }));
+        put(day, 'hyp5', n, '', undefined, { p: a.join(''), step: 5, t0: gLocal(s.startTimeInSeconds, off).slice(0, 19) }); } }
+    const sc = s.overallSleepScore && typeof s.overallSleepScore === 'object' ? s.overallSleepScore.value : s.overallSleepScore; put(day, 'sleepScore', sc, '');
+    put(day, 'sleepHrAvg', s.averageHeartRate, 'bpm'); put(day, 'sleepHrLow', s.lowestHeartRate, 'bpm');
+    if (s.respirationAvg != null) put(day, 'resp', r1(s.respirationAvg), 'atti/min'); if (s.avgOxygenSaturation != null) put(day, 'spo2', r1(s.avgOxygenSaturation), '%');
+    if (s.sleepHRV != null) put(day, 'hrv', Math.round(s.sleepHRV), 'ms'); });
+  (x.hrv || []).forEach(s => { if (s.calendarDate && s.lastNightAvg != null) put(s.calendarDate, 'hrv', Math.round(s.lastNightAvg), 'ms'); });
+  (x.pulseox || x.pulseOx || []).forEach(s => { const v = Object.values(s.timeOffsetSpo2Values || {}).filter(n => typeof n === 'number'); if (s.calendarDate && v.length) put(s.calendarDate, 'spo2', r1(v.reduce((a, b) => a + b, 0) / v.length), '%'); });
+  (x.userMetrics || []).forEach(s => { if (s.calendarDate && s.vo2Max != null) put(s.calendarDate, 'vo2max', r1(s.vo2Max), ''); });
+  (x.bodyComps || []).forEach(s => { if (s.measurementTimeInSeconds == null) return; const ts = new Date(s.measurementTimeInSeconds * 1000).toISOString(), day = gLocal(s.measurementTimeInSeconds, s.measurementTimeOffsetInSeconds).slice(0, 10);
+    const w = s.weightInGrams != null ? r1(s.weightInGrams / 1000) : null; put(day, 'weight', w, 'kg', ts); put(day, 'fat', s.bodyFatInPercent != null ? r1(s.bodyFatInPercent) : null, '%', ts);
+    if (s.muscleMassInGrams != null) put(day, 'muscle', r1(s.muscleMassInGrams / 1000), 'kg', ts); if (s.boneMassInGrams != null) put(day, 'bone', r1(s.boneMassInGrams / 1000), 'kg', ts);
+    if (s.bodyWaterInPercent != null && w) put(day, 'water', r1(w * s.bodyWaterInPercent / 100), 'kg', ts); if (s.bodyMassIndex != null) put(day, 'bmi', r1(s.bodyMassIndex), '', ts);
+    if (s.basalMetabolicRateInKilocalories != null) put(day, 'bmr', s.basalMetabolicRateInKilocalories, 'kcal', ts); if (s.visceralFatMass != null) put(day, 'visceral', s.visceralFatMass, '', ts); });
+  (x.activities || []).forEach(a => { if (a.startTimeInSeconds == null) return; const day = gLocal(a.startTimeInSeconds, a.startTimeOffsetInSeconds).slice(0, 10), ts = new Date(a.startTimeInSeconds * 1000).toISOString();
+    const min = a.durationInSeconds != null ? Math.round(a.durationInSeconds / 60) : null, t = String(a.activityType || '').toUpperCase();
+    put(day, 'workout', min, 'min', ts, { activity: GACT[t] || a.activityName || (t ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, ' ') : 'Allenamento'), kcal: a.activeKilocalories != null ? Math.round(a.activeKilocalories) : null, distKm: a.distanceInMeters != null ? r1(a.distanceInMeters / 1000) : null, hrAvg: a.averageHeartRateInBeatsPerMinute || null, end: a.durationInSeconds != null ? new Date((a.startTimeInSeconds + a.durationInSeconds) * 1000).toISOString() : null, id: String(a.summaryId || a.activityId || '') }); });
+  return { rows, days }; }
+
 function finishDays(days, rows) { const wk = {}; rows.filter(r => r.metric === 'workout').forEach(r => (wk[r.day] = wk[r.day] || []).push(r));
   Object.keys(wk).forEach(day => { const o = days[day] || (days[day] = { day }); const list = wk[day];
     o.exMin = list.reduce((a, r) => a + (r.value || 0), 0) || null; o.exKcal = list.reduce((a, r) => a + ((r.raw && r.raw.kcal) || 0), 0) || null;
@@ -429,7 +488,23 @@ async function pullWhoop(tok: string, start: Date, end: Date) {
   const [recovery, sleep, cycles, workouts] = await Promise.all(['recovery', 'activity/sleep', 'cycle', 'activity/workout'].map(col));
   return mapWhoop({ recovery, sleep, cycles, workouts });
 }
-const PULL: Record<string, any> = { oura: pullOura, fitbit: pullGoogleHealth, withings: pullWithings, polar: pullPolar, whoop: pullWhoop };
+// Garmin non si interroga a intervalli: manda i dati da sé al webhook (push o ping) appena l'orologio sincronizza.
+// Al primo collegamento (e con "Sincronizza ora") chiedo lo storico con il backfill: Garmin lo consegna al webhook in pochi minuti.
+const GBASE = 'https://apis.garmin.com/wellness-api/rest/';
+const GTYPES = ['dailies', 'sleeps', 'hrv', 'activities', 'bodyComps', 'pulseOx', 'userMetrics'];
+async function pullGarmin(tok: string, start: Date, end: Date, conn: any) {
+  if (conn.last_sync_at && !conn._manual) return { rows: [], days: {} };
+  const from = Math.max(start.getTime(), Date.now() - 30 * DAY); // Garmin: massimo 30 giorni per richiesta
+  const q = `?summaryStartTimeInSeconds=${Math.floor(from / 1000)}&summaryEndTimeInSeconds=${Math.floor(end.getTime() / 1000)}`;
+  let ok = 0, unauthorized = false;
+  for (const t of GTYPES) {
+    try { const r = await fetch(GBASE + 'backfill/' + t + q, { headers: { Authorization: 'Bearer ' + tok } }); if (r.status === 401) unauthorized = true; if (r.status === 202 || r.status === 409 || r.ok) ok++; }
+    catch { /* un tipo non disponibile non blocca gli altri */ }
+  }
+  if (!ok && unauthorized) { const e: any = new Error('unauthorized'); e.code = 401; throw e; }
+  return { rows: [], days: {} };
+}
+const PULL: Record<string, any> = { garmin: pullGarmin, oura: pullOura, fitbit: pullGoogleHealth, withings: pullWithings, polar: pullPolar, whoop: pullWhoop };
 
 /* ---------- sincronizzazione ---------- */
 async function syncConn(conn: any, C: any) {
@@ -438,6 +513,12 @@ async function syncConn(conn: any, C: any) {
   const end = new Date();
   const start = conn.last_sync_at ? new Date(Math.min(Date.parse(conn.last_sync_at) - 2 * DAY, Date.now() - 3 * DAY)) : new Date(Date.now() - 60 * DAY);
   const { rows, days } = await PULL[conn.provider](tok, start, end, conn);
+  await storeData(conn, rows, days);
+  const now = new Date().toISOString();
+  await db.from('wearable_connections').update({ status: 'connected', last_sync_at: now, last_error: '', updated_at: now }).eq('id', conn.id);
+  return { metrics: rows.length, days: Object.keys(days).length };
+}
+async function storeData(conn: any, rows: any[], days: any) {
   finishDays(days, rows);
   const now = new Date().toISOString();
   if (rows.length) {
@@ -456,8 +537,32 @@ async function syncConn(conn: any, C: any) {
     merged._src = [...srcs].join(','); merged._upd = now;
     await db.from('health_days').upsert({ client_id: conn.user_id, day, data: merged, updated_at: now }, { onConflict: 'client_id,day' });
   }
-  await db.from('wearable_connections').update({ status: 'connected', last_sync_at: now, last_error: '', updated_at: now }).eq('id', conn.id);
-  return { metrics: rows.length, days: Object.keys(days).length };
+}
+// Webhook Garmin: { dailies: [...], sleeps: [...], ... , deregistrations: [...], userPermissionsChange: [...] }.
+// Push = dati dentro il messaggio; ping = callbackURL da leggere con il token dell'utente.
+const GKEYS = ['dailies', 'sleeps', 'hrv', 'activities', 'bodyComps', 'pulseox', 'pulseOx', 'userMetrics', 'epochs', 'stressDetails', 'respiration', 'activityDetails', 'moveiq', 'skinTemp', 'healthSnapshot', 'bloodPressures', 'manuallyUpdatedActivities'];
+const isGarminHook = (b: any) => b && typeof b === 'object' && !b.action && (GKEYS.some(k => Array.isArray(b[k])) || Array.isArray(b.deregistrations) || Array.isArray(b.userPermissionsChange));
+async function garminHook(b: any, C: any) {
+  const conns: Record<string, any> = {};
+  const connOf = async (uid: string) => { if (!uid) return null; if (!(uid in conns)) { const { data } = await db.from('wearable_connections').select('*').eq('provider', 'garmin').eq('external_id', String(uid)).neq('status', 'revoked').maybeSingle(); conns[uid] = data || null; } return conns[uid]; };
+  for (const d of (b.deregistrations || [])) { const c = await connOf(d.userId); if (!c) continue;
+    await db.from('wearable_tokens').delete().eq('connection_id', c.id);
+    await db.from('wearable_connections').update({ status: 'revoked', last_error: 'Collegamento tolto da Garmin Connect', updated_at: new Date().toISOString() }).eq('id', c.id); }
+  for (const d of (b.userPermissionsChange || [])) { const c = await connOf(d.userId); if (!c) continue; const perms = d.permissions || [];
+    await db.from('wearable_connections').update({ last_error: perms.includes('HEALTH_EXPORT') ? '' : 'In Garmin Connect è stata tolta la condivisione dei dati salute con Meridian.', updated_at: new Date().toISOString() }).eq('id', c.id); }
+  const per: Record<string, any> = {}; // uid -> { tipo: [riassunti] }
+  for (const k of GKEYS) for (const it of (Array.isArray(b[k]) ? b[k] : [])) {
+    const c = await connOf(it.userId); if (!c) continue; const key = k === 'pulseOx' ? 'pulseox' : k === 'manuallyUpdatedActivities' ? 'activities' : k;
+    let list: any[] = [it];
+    if (it.callbackURL && /^https:\/\/apis\.garmin\.com\//.test(it.callbackURL)) { // ping: leggo i dati dall'URL di Garmin
+      try { const tok = await accessToken(c, C); const r = await fetch(it.callbackURL, { headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); list = r.ok ? await r.json() : []; if (!Array.isArray(list)) list = []; } catch { list = []; } }
+    ((per[it.userId] = per[it.userId] || {})[key] = per[it.userId][key] || []).push(...list);
+  }
+  let n = 0;
+  for (const uid of Object.keys(per)) { const c = conns[uid]; const { rows, days } = mapGarmin(per[uid]); n += rows.length;
+    try { await storeData(c, rows, days); const now = new Date().toISOString(); await db.from('wearable_connections').update({ status: 'connected', last_sync_at: now, updated_at: now }).eq('id', c.id); }
+    catch (e: any) { console.error('[garmin hook]', e.message); } }
+  return n;
 }
 async function syncSafe(conn: any, C: any) {
   try { return { provider: conn.provider, ok: true, ...(await syncConn(conn, C)) }; }
@@ -492,7 +597,9 @@ Deno.serve(async (req) => {
       if (cbProv && cbProv !== S.p) return backTo(S.r, false, S.p);
       if (u.searchParams.get('error') || !u.searchParams.get('code')) return backTo(S.r, false, S.p);
       try {
-        const t = await tokenReq(S.p, C, { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: cbSeg ? redirectUriPath(FN, S.p) : redirectUri(FN, S.p) });
+        const tp: Record<string, string> = { grant_type: 'authorization_code', code: u.searchParams.get('code')!, redirect_uri: cbSeg ? redirectUriPath(FN, S.p) : redirectUri(FN, S.p) };
+        if (P[S.p].pkce) tp.code_verifier = (await pkceVerifier(C.wear_key || '', u.searchParams.get('state') || '')) || '';
+        const t = await tokenReq(S.p, C, tp);
         const tokObj: any = { a: t.access_token, r: t.refresh_token || null, e: Date.now() + ((t.expires_in || 3600) - 120) * 1000 };
         let externalId = String(t.user_id || t.userid || '');
         if (S.p === 'polar') { // registrazione utente AccessLink (member-id = nostro id utente)
@@ -500,6 +607,7 @@ Deno.serve(async (req) => {
           const j = await r.json().catch(() => ({})); externalId = String(j['polar-user-id'] || ''); tokObj.pid = externalId;
         }
         if (S.p === 'oura') { try { const me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', t.access_token); externalId = String(me.id || ''); } catch { /* facoltativo */ } }
+        if (S.p === 'garmin') { try { const me = await getJ(GBASE + 'user/id', t.access_token); externalId = String(me.userId || ''); } catch { /* facoltativo */ } }
         if (S.p === 'fitbit') { try { const me = await getJ('https://www.googleapis.com/oauth2/v3/userinfo', t.access_token); externalId = String(me.sub || ''); } catch { /* facoltativo */ } }
         const conn = await saveConn(S.u, S.p, 'oauth', tokObj, C, externalId);
         await syncSafe(conn, C); // import iniziale (60 giorni)
@@ -509,6 +617,14 @@ Deno.serve(async (req) => {
 
     const b: any = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
+    // webhook Garmin (push/ping): rispondo subito 200 e lavoro in sottofondo, come chiede Garmin
+    if (isGarminHook(b)) {
+      const gid = req.headers.get('garmin-client-id'); if (gid && C.garmin_id && gid !== C.garmin_id) return J({ error: 'client non valido' }, 401);
+      const job = garminHook(b, C).catch((e: any) => console.error('[garmin hook]', e.message));
+      // @ts-ignore EdgeRuntime esiste nel runtime Supabase
+      if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime.waitUntil) EdgeRuntime.waitUntil(job); else await job;
+      return J({ ok: true });
+    }
     // webhook Oura: sincronizza l'utente dell'evento (tempo reale, richiede app OAuth registrata)
     if (b && b.event_type && b.user_id) {
       const { data: conn } = await db.from('wearable_connections').select('*').eq('provider', 'oura').eq('external_id', String(b.user_id)).eq('status', 'connected').maybeSingle();
@@ -534,6 +650,22 @@ Deno.serve(async (req) => {
       // oauth/connected: campi di compatibilità letti dal frontend pubblicato (oauth = credenziali presenti)
       return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C, k), oauth: configured(C, k), connected: !!(mine[k] && mine[k].status === 'connected'), connection: mine[k] || null })) });
     }
+    if (b.action === 'admin_cfg' || b.action === 'admin_set') {
+      const { data: ad } = await db.from('push_cfg').select('v').eq('k', 'admin_id').maybeSingle();
+      if (!ad || ad.v !== user.id) return J({ error: 'solo il proprietario di Meridian' }, 403);
+      if (b.action === 'admin_set') {
+        if (!P[p]) return J({ error: 'dispositivo sconosciuto' }, 400);
+        const id = String(b.client_id || '').trim(), sec = String(b.client_secret || '').trim();
+        if (b.clear) { await db.from('push_cfg').delete().in('k', ['wear_' + p + '_id', 'wear_' + p + '_secret']); }
+        else {
+          if (id.length < 4 || sec.length < 4) return J({ error: 'Incolla sia Client ID sia Client Secret.' }, 400);
+          const { error } = await db.from('push_cfg').upsert([{ k: 'wear_' + p + '_id', v: id }, { k: 'wear_' + p + '_secret', v: sec }], { onConflict: 'k' });
+          if (error) return J({ error: 'salvataggio: ' + error.message }, 500);
+        }
+      }
+      const C2 = await cfg();
+      return J({ providers: Object.keys(P).map(k => ({ provider: k, name: P[k].name, configured: configured(C2, k), from_env: !!Deno.env.get(k.toUpperCase() + '_CLIENT_ID'), redirect_uri: redirectUri(FN, k), webhook: FN, client_id_hint: C2[k + '_id'] ? String(C2[k + '_id']).slice(0, 4) + '…' : '' })) });
+    }
     if (!P[p]) return J({ error: 'dispositivo sconosciuto' }, 400);
 
     if (b.action === 'connect_pat') {
@@ -549,16 +681,19 @@ Deno.serve(async (req) => {
     if (b.action === 'auth_url' || b.action === 'oauth_start') {
       if (!configured(C, p)) return J({ error: P[p].name + ' è in attivazione: riprova a breve.' }, 400);
       const state = await makeState(C.wear_key || '', user.id, p, b.role);
-      return J({ url: buildAuthorizeUrl(p, C[p + '_id'], FN, state), redirect_uri: redirectUri(FN, p) });
+      const more: Record<string, string> = {};
+      if (P[p].pkce) { more.code_challenge = await pkceChallenge((await pkceVerifier(C.wear_key || '', state))!); more.code_challenge_method = 'S256'; }
+      return J({ url: buildAuthorizeUrl(p, C[p + '_id'], FN, state, more), redirect_uri: redirectUri(FN, p) });
     }
     if (b.action === 'sync' || b.action === 'disconnect' || b.action === 'delete_data') {
       const { data: conn } = await db.from('wearable_connections').select('*').eq('user_id', user.id).eq('provider', p).maybeSingle();
       if (!conn) return J({ error: P[p].name + ' non è collegato.' }, 400);
-      if (b.action === 'sync') { const r = await syncSafe(conn, C); return J(r, r.ok ? 200 : 502); }
+      if (b.action === 'sync') { conn._manual = true; const r = await syncSafe(conn, C); return J(r, r.ok ? 200 : 502); }
       if (b.action === 'disconnect') { // revoca presso il provider (best-effort) + cancellazione locale del token; i dati storici restano con la fonte
         try {
           const t = await loadTok(conn, C);
           if (t && t.a && p === 'oura') await fetch('https://api.ouraring.com/oauth/revoke?access_token=' + encodeURIComponent(t.a), { headers: { 'User-Agent': 'DavideCoach/1.0' } });
+          if (p === 'garmin') { const a = await accessToken(conn, C).catch(() => null); if (a) await fetch(GBASE + 'user/registration', { method: 'DELETE', headers: { Authorization: 'Bearer ' + a } }); }
           if (t && (t.r || t.a) && p === 'fitbit') await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: t.r || t.a }) });
         } catch { /* la revoca locale vale comunque */ }
         await db.from('wearable_tokens').delete().eq('connection_id', conn.id);
