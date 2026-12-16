@@ -14,3 +14,13 @@ for (const f of readdirSync('.').filter(x => x.endsWith('.html'))) {
   if (out !== src) writeFileSync(f, out);
 }
 console.log('stamp-versions: ' + n + ' riferimenti aggiornati');
+
+// Versione della pagina: data-build in index.html e app-build.json (mai in cache, escluso dal service worker).
+// swr.js li confronta e ricarica una pagina rimasta alla versione precedente anche se il service worker non si aggiorna.
+if (existsSync('index.html')) {
+  const src = readFileSync('index.html', 'utf8').replace(/data-build="[^"]*"/, 'data-build="dev"');
+  const b = createHash('sha1').update(src).digest('hex').slice(0, 12);
+  writeFileSync('index.html', src.replace('data-build="dev"', 'data-build="' + b + '"'));
+  writeFileSync('app-build.json', JSON.stringify({ b }));
+  console.log('stamp-versions: build ' + b);
+}

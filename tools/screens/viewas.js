@@ -18,6 +18,8 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   const p = await page(b, { role: 'pro', w, h, mobile: mob, extra: () => ({ workouts: WK }) });
   const ctx = p.context(); const LOG = { writes: [], ends: 0, logout: 0, rpc: [], clientReads: 0 };
   const CF = Object.assign(fx('client'), { workouts: WK });
+  // colori scelti dal cliente nella sua app (Aspetto → profiles.prefs.theme): nella vista devono essere i suoi
+  CF.profiles = CF.profiles.map(r => r.id === CL0 ? Object.assign({}, r, { prefs: Object.assign({}, r.prefs || {}, { theme: { txBody: '#123456' } }) }) : r);
   const cuser = { id: CL0, aud: 'authenticated', role: 'authenticated', email: 'cliente@example.com', app_metadata: {}, user_metadata: {}, created_at: iso };
   // richieste fatte con il token del cliente: dati del cliente (come farebbe il database con le sue regole)
   await ctx.route(/supabase\.co/, async route => {
@@ -65,6 +67,10 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   const inner = await p.evaluate(() => { const w = document.querySelector('#vaO iframe').contentWindow; return { me: w.DC.me.id, role: w.DC.prof.role, hash: w.location.hash, coachMenu: [...w.document.querySelectorAll('[data-k="dashboard"],[data-k="clienti"]')].some(a => a.offsetParent), clientMenu: [...w.document.querySelectorAll('[data-k="oggi"]')].some(a => a.offsetParent) }; });
   ok(inner.me === CL0 && inner.role === 'client', tag + ' dentro il riquadro è il cliente', inner);
   ok(inner.clientMenu && !inner.coachMenu, tag + ' menu del cliente, non del coach', inner);
+  const look = await p.evaluate(() => { const w = document.querySelector('#vaO iframe').contentWindow; return { fg: w.getComputedStyle(w.document.body).color, cal: !!w.document.querySelector('[data-k="calendario"],[data-k="calcliente"],[data-k="agenda"]'), n: w.document.querySelectorAll('nav#tabs a[data-k]').length, coachFg: getComputedStyle(document.body).color }; });
+  ok(look.fg === 'rgb(18, 52, 86)', tag + ' colori personalizzati del cliente applicati nella vista', look);
+  ok(look.coachFg !== look.fg, tag + ' i colori del coach restano i suoi', look);
+  ok(look.n >= 8, tag + ' tutte le sezioni del cliente nella barra', look.n);
   const outer = await p.evaluate(() => ({ me: window.DC && DC.me && DC.me.id, tok: localStorage.getItem('sb-cprxonxsgbtfdvszyais-auth-token') }));
   ok(outer.me === PRO && outer.tok === coachTok0, tag + ' la sessione del coach resta la sua');
   ok(await p.locator('#vaO .vaBar').isVisible() && /Alessandra Pilloni/.test(await p.locator('#vaO .vaBar').textContent()), tag + ' barra «Stai vedendo l\'app come …» visibile');
@@ -110,7 +116,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
 }
 
 (async () => { const srv = await serve(8700 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
-  for (const dev of [[1440, 900, false, 'desk'], [1024, 1366, true, 'tablet'], [390, 844, true, 'tel']]) await run(b, origin, dev, 'main');
+  for (const dev of [[1440, 900, false, 'desk'], [1480, 924, true, 'tabletorizz'], [1024, 1366, true, 'tablet'], [390, 844, true, 'tel']]) await run(b, origin, dev, 'main');
   await run(b, origin, [1440, 900, false, 'desk-noacc'], 'noacc');
   await b.close(); srv.close(); console.log(fail ? `\n${fail} controlli falliti` : '\nTutto OK'); process.exit(fail ? 1 : 0);
 })();
