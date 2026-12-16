@@ -279,7 +279,7 @@
       const vo = vOn(), mth = mthOn(); let swapped = 0;
       // progressione di ripiego (metodo del coach): la più usata nelle altre voci del programma
       const pc = {}; j.workouts.forEach(w => (w.items || []).forEach(i => { if (i.prog) pc[i.prog] = (pc[i.prog] || 0) + 1; }));
-      const topProg = Object.keys(pc).sort((a, b) => pc[b] - pc[a])[0] || null;
+      let topProg = Object.keys(pc).sort((a, b) => pc[b] - pc[a])[0] || null; if (topProg && /^\d+$/.test(topProg)) topProg = +topProg;
       if (window.WARM) await WARM.loadMine().catch(() => []);
       for (const w of j.workouts) {
         const items = [];
