@@ -207,6 +207,17 @@ function prevHtml(e, cls) {
 let xvIO = null;
 const ytOn = () => document.querySelectorAll('.xvY iframe').length;
 const drOn = () => document.querySelectorAll('.xvD video').length;
+const saveData = () => !!(navigator.connection && navigator.connection.saveData);
+const drVis = new Set();
+function drStart(el) {
+  if (el.querySelector('video') || drOn() >= 4 || saveData() || !el.isConnected) return;
+  const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-hidden', 'true'); v.setAttribute('muted', '');
+  v.src = `/v/${el.dataset.dr}`;
+  v.addEventListener('canplay', () => v.play().catch(() => {}), { once: true });
+  v.addEventListener('error', () => { v.remove(); el.dataset.drErr = '1'; drFill(); }, { once: true });
+  el.appendChild(v);
+}
+function drFill() { drVis.forEach(el => { if (!el.isConnected) { drVis.delete(el); return; } if (!el.dataset.drErr) drStart(el); }); }
 function playV(el) {
   signAll(el.parentElement || el);
   const go = () => { if (el.dataset.xvOn) el.play().catch(() => {}); };
@@ -231,13 +242,8 @@ function live(root) {
       return;
     }
     if (el.classList.contains('xvD')) { // video su Drive: anteprima in movimento dal file condiviso; se Drive non lo serve, resta la copertina
-      if (en.isIntersecting && !el.querySelector('video') && drOn() < 2) {
-        const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata'; v.setAttribute('aria-hidden', 'true');
-        v.src = `/v/${el.dataset.dr}`;
-        v.addEventListener('canplay', () => v.play().catch(() => {}), { once: true });
-        v.addEventListener('error', () => v.remove(), { once: true });
-        el.appendChild(v);
-      } else if (!en.isIntersecting && el.querySelector('video')) el.querySelector('video').remove();
+      if (en.isIntersecting) { drVis.add(el); if (!el.dataset.drErr) drStart(el); }
+      else { drVis.delete(el); const v = el.querySelector('video'); if (v) { v.removeAttribute('src'); v.load(); v.remove(); drFill(); } }
     }
   }), { rootMargin: '120px', threshold: [0, 0.15, 0.2, 0.5, 0.8] });
   scope.querySelectorAll('.xvV,.xvY,.xvD,video.xdv').forEach(el => { if (el.dataset.xio) return; el.dataset.xio = '1'; xvIO.observe(el); vfit(el); });
