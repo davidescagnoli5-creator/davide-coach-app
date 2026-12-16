@@ -74,6 +74,14 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-msg.me{background:var(--blu);color:var(--tx-onacc,#fff);margin-left:auto}
 #tr .tr-msg.ot{background:var(--ice)}
 #tr .tr-msg small{display:block;font-size:11px;opacity:.7}
+#tr .tr-msg audio{display:block;width:240px;max-width:100%;height:40px;margin:2px 0}
+#tr .trLogR{display:flex;gap:6px;align-items:stretch}
+#tr .trLogR>.tr-it{flex:1;min-width:0}
+#tr .trLogR>.trSeen{flex:0 0 auto;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:14px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:78px;line-height:1.15;text-align:center}
+#tr .trLogR>.trSeen:hover{border-color:var(--blu)}
+#tr .trLogR>.trSeen i{font-style:normal;font-size:17px}
+#tr .trMic.rec{background:#c62828;border-color:#c62828;color:#fff}
+#tr .trRec{color:#c62828;font-weight:700}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
 #tr .tr-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .tr-med{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
@@ -218,21 +226,28 @@ function drawDone() {
   $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale. 🏆 indica un nuovo record personale (stima 1RM).</span>${notif}</div>
   <h2 style="font-size:18px">Allenamenti completati</h2>
   <div class="tr-tabs" style="margin-bottom:10px"><button type="button" data-df="new" class="${doneF === 'new' ? 'on' : ''}">Nuove ${nNew}</button><button type="button" data-df="all" class="${doneF === 'all' ? 'on' : ''}">Tutte</button><select id="trDoneC" aria-label="Cliente" style="min-height:40px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--bg);color:inherit"><option value="">Tutti i clienti</option>${CL.map(c => `<option value="${c.id}" ${doneC === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-  <div class="tr-list">${L.map(l => `<button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button>`).join('') || '<p class="note">Ancora nessun allenamento completato.</p>'}</div>
+  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || '<p class="note">Ancora nessun allenamento completato.</p>'}</div>
   <h2 style="font-size:18px;margin-top:22px">Note e domande sugli esercizi</h2>
   <div class="tr-list">${Object.values(byEx).map(L => { const x = L[0], ex = exById(x.exercise_id) || { name: 'Esercizio' }, nw = L.filter(n => !n.read_at).length; return `<button type="button" class="tr-it ${nw ? 'tr-new' : ''}" data-th="${x.client_id}|${x.exercise_id}"><span class="tr-ic">💬</span><span class="grow"><b>${esc(clName(x.client_id))}</b> · ${esc(ex.name)}<small>${esc((x.body || x.file_name || '').slice(0, 80))} · ${fmtD(x.created_at)}</small></span>${nw ? `<span class="tag">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessuna domanda dai clienti.</p>'}</div>`;
   if ($('trNot')) $('trNot').onclick = async () => { await Notification.requestPermission(); draw(); };
   const dcSel = $('trDoneC'); if (dcSel) dcSel.onchange = () => { doneC = dcSel.value; drawDone(); };
-  $('trBody').onclick = e => { const f = e.target.closest('[data-df]'); if (f) { doneF = f.dataset.df; drawDone(); return; } const b = e.target.closest('[data-log],[data-th]'); if (!b) return; if (b.dataset.log) logDetail(+b.dataset.log); else { const [c, x] = b.dataset.th.split('|'); thread(c, +x); } };
+  $('trBody').onclick = e => { const f = e.target.closest('[data-df]'); if (f) { doneF = f.dataset.df; drawDone(); return; } const sv = e.target.closest('[data-seen]'); if (sv) { const l = LOGS.find(x => x.id === +sv.dataset.seen); if (l) setSeen(l, !l.seen_at); return; } const b = e.target.closest('[data-log],[data-th]'); if (!b) return; if (b.dataset.log) logDetail(+b.dataset.log); else { const [c, x] = b.dataset.th.split('|'); thread(c, +x); } };
+}
+// visto / non visualizzato di un allenamento completato (Davide 16/12): dalla lista e dalla finestra, subito a schermo
+async function setSeen(l, seen) {
+  const was = l.seen_at; l.seen_at = seen ? new Date().toISOString() : null; draw(); toast(seen ? 'Segnato come visto' : 'Segnato come non visualizzato');
+  const r = await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id);
+  if (r.error) { l.seen_at = was; draw(); toast('Non salvato: ' + r.error.message); return; }
+  try { dispatchEvent(new CustomEvent('dc-logseen', { detail: { id: l.id, seen_at: l.seen_at } })); } catch (e) {}
 }
 async function logDetail(id) {
   const l = LOGS.find(x => x.id === id); if (!l) return;
   const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
     ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">Note e risposte su questo esercizio</button></div>`).join('')}
-    <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come da vedere</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
+    <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
   o.addEventListener('click', async e => {
-    if (e.target.closest('[data-unseen]')) { o.remove(); const was = l.seen_at; l.seen_at = null; draw(); toast('Segnato come da vedere'); const r = await sb.from('workout_logs').update({ seen_at: null }).eq('id', l.id); if (r.error) { l.seen_at = was; draw(); toast('Non salvato: ' + r.error.message); } return; }
+    if (e.target.closest('[data-unseen]')) { o.remove(); setSeen(l, false); return; }
     if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { o.remove(); const [c, x] = b.dataset.th.split('|'); thread(c, +x); } });
   if (!l.seen_at) { l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); }
 }
@@ -243,7 +258,7 @@ async function thread(clientId, exId) {
   const proId = prof.role === 'pro' ? me.id : prof.pro_id, cId = prof.role === 'pro' ? clientId : me.id;
   const o = overlay(`<h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
     <div class="tr-row"><textarea id="trTx" rows="2" placeholder="Scrivi una nota"></textarea></div>
-    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label><span id="trFn" class="note"></span><span style="flex:1"></span><button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
+    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label>${vnOk() ? '<button type="button" class="chip trMic" id="trMic" title="Tieni premuto e parla, rilasci per inviare. Oppure tocca per iniziare e ritocca per inviare. Scorri a sinistra per annullare." aria-label="Messaggio vocale">🎤 Vocale</button>' : ''}<span id="trFn" class="note"></span><span style="flex:1"></span><button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
   let file = null, lastIn = null;
   const load = async () => {
     const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
@@ -262,6 +277,15 @@ async function thread(clientId, exId) {
     const r = await sb.from('exercise_notes').update({ read_at: null }).eq('id', n.id); if (r.error) toast('Non salvato: ' + r.error.message);
   };
   o.querySelector('#trFi').onchange = e => { file = e.target.files[0] || null; o.querySelector('#trFn').textContent = file ? file.name : ''; };
+  // vocali di risposta nelle note esercizio (Davide 16/12): coach e cliente, come i vocali della chat
+  const mic = o.querySelector('#trMic'); if (mic) vnWire(mic, o, async (blob, dur) => {
+    const mime = (blob.type || 'audio/webm').split(';')[0], ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+    const nm = 'Vocale ' + Math.floor(dur / 60) + ':' + String(Math.round(dur % 60)).padStart(2, '0');
+    const f = new File([blob], `vocale-${Date.now()}.${ext}`, { type: mime });
+    const fp = await upFile(cId, proId, f);
+    await q(sb.from('exercise_notes').insert({ client_id: cId, pro_id: proId, exercise_id: exId, sender: me.id, body: '', file_path: fp, file_name: nm, file_type: mime, workout_id: openW && openW.id || null }));
+    await load();
+  });
   o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); });
   o.querySelector('#trSe').onclick = async () => {
     const body = o.querySelector('#trTx').value.trim(); if (!body && !file) return;
@@ -284,7 +308,38 @@ async function upFile(cId, proId, file) {
 function fileHtml(path, name, type) {
   if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
   if (/^video\//.test(type || '')) return `<video class="tr-img" controls preload="metadata" data-vid="files:${esc(path)}"></video>`;
+  if (/^audio\//.test(type || '')) return `<audio controls preload="metadata" data-vid="files:${esc(path)}" aria-label="${esc(name || 'Vocale')}"></audio>`;
   return `<button type="button" class="tr-file" data-open="files:${esc(path)}">📎 ${esc(name || 'allegato')}</button>`;
+}
+/* registratore dei vocali nelle note esercizio: tieni premuto (holdmic.js), tocco = inizia/ritocco = invia, sinistra = annulla */
+const vnOk = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+function vnWire(btn, o, send) {
+  let R = null; const fn = o.querySelector('#trFn'), lab = btn.innerHTML;
+  const ui = () => { btn.classList.toggle('rec', !!R); btn.innerHTML = R ? '■ Invia vocale' : lab; if (!R) { fn.classList.remove('trRec'); if (fn.dataset.vn) { fn.textContent = ''; delete fn.dataset.vn; } } };
+  const tick = () => { if (!R) return; const s = Math.floor((Date.now() - R.t0) / 1000); fn.dataset.vn = '1'; fn.classList.add('trRec'); fn.textContent = '● ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' registro… (sinistra annulla)'; if (s >= 300) stop(true); };
+  const stop = sendIt => { const r = R; if (!r) return; r.send = sendIt; R = null; clearInterval(r.timer); ui(); if (r.mr && r.mr.state !== 'inactive') { try { r.mr.stop(); } catch (e) { done(r); } } else if (r.stream) done(r); if (r.stream) r.stream.getTracks().forEach(t => t.stop()); };
+  const done = async r => {
+    const dur = (Date.now() - r.t0) / 1000;
+    if (!r.send || dur < 0.8 || !r.chunks.length) { if (r.send && dur < 0.8) toast('Vocale troppo corto: tieni premuto mentre parli'); return; }
+    const blob = new Blob(r.chunks, { type: (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0] });
+    btn.disabled = true; fn.textContent = 'Invio il vocale…';
+    try { await send(blob, dur); fn.textContent = ''; } catch (x) { fn.textContent = ''; toast('Vocale non inviato: ' + (x.message || x)); }
+    btn.disabled = false;
+  };
+  const start = async () => {
+    if (R) return; const r = R = { t0: Date.now(), chunks: [], send: false }; ui();
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { if (R === r) { R = null; ui(); } toast('Serve il permesso del microfono: attivalo nelle impostazioni del browser o del telefono.'); return; }
+    r.stream = stream; if (R !== r) { stream.getTracks().forEach(t => t.stop()); return; } // fermato prima che il microfono partisse
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    const mr = r.mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+    mr.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); }; mr.onstop = () => done(r);
+    r.t0 = Date.now(); mr.start(250); r.timer = setInterval(tick, 250); tick();
+  };
+  if (window.HOLDMIC) HOLDMIC.wire(btn, { active: () => !!R, start, stop: () => stop(true), cancel: () => stop(false) });
+  else btn.onclick = () => R ? stop(true) : start();
+  // chiudendo la finestra il microfono si spegne e niente parte
+  new MutationObserver((m, ob) => { if (!o.isConnected) { ob.disconnect(); stop(false); } }).observe(document.body, { childList: true });
 }
 function medHtml(files, rm) { // anteprime di foto/video dell'esecuzione
   if (!files || !files.length) return '';
