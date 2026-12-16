@@ -330,8 +330,13 @@ function drawProg() {
   $('trBody').onchange = async e => { const s = e.target.closest('[data-pp]'); if (!s || s.value === '') return; const k = s.dataset.pp, ps = PROG.PRESETS[k][+s.value]; s.value = ''; await PROG.editor(k, { kind: k, name: ps.name, rule: JSON.parse(JSON.stringify(ps.rule)) }); drawProg(); };
 }
 function drawGroups() {
-  const tree = pid => kids(pid).map(g => `<div style="margin:6px 0"><button type="button" class="tr-it" data-g="${g.id}"><span class="tr-ic">👥</span><span class="grow"><b>${esc(g.name)}</b><small>${membersDeep(g.id).length} clienti${kids(g.id).length ? ' · ' + kids(g.id).length + ' sottogruppi' : ''}</small></span></button>${kids(g.id).length ? `<div class="tr-tree">${tree(g.id)}</div>` : ''}</div>`).join('');
-  $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Organizza i clienti in gruppi e sottogruppi (es. "Ricomposizione" → "Principianti"). Una scheda assegnata a un gruppo arriva a tutti i suoi clienti, sottogruppi compresi.</span><button type="button" class="btn" id="trGN">+ Nuovo gruppo</button></div>${tree(null) || '<p class="note">Nessun gruppo.</p>'}`;
+  /* Due tipi di gruppo: "visibili ai clienti" (community, i membri vedono di farne parte) e "categorie organizzative" (solo il coach le vede). */
+  const hasVis = GR.some(g => 'visible' in g), vis = g => !!g.visible;
+  const item = g => `<div style="margin:6px 0"><button type="button" class="tr-it" data-g="${g.id}"><span class="tr-ic">${vis(g) ? '👥' : '🔒'}</span><span class="grow"><b>${esc(g.name)}</b><small>${membersDeep(g.id).length} clienti${kids(g.id).length ? ' · ' + kids(g.id).length + ' sottogruppi' : ''}${hasVis ? (vis(g) ? ' · visibile ai clienti' : ' · solo tu') : ''}</small></span></button>${kids(g.id).length ? `<div class="tr-tree">${tree(g.id)}</div>` : ''}</div>`;
+  const tree = pid => kids(pid).map(item).join('');
+  const top = kids(null), V = top.filter(vis), P = top.filter(g => !vis(g));
+  const sec = (t, d, L) => `<h3 style="margin:18px 0 2px;font-size:16px">${t}</h3><p class="note" style="margin:0 0 6px">${d}</p>${L.map(item).join('') || '<p class="note">Nessuno.</p>'}`;
+  $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Organizza i clienti in gruppi e sottogruppi. Una scheda assegnata a un gruppo arriva a tutti i suoi clienti, sottogruppi compresi.</span><button type="button" class="btn" id="trGN">+ Nuovo gruppo</button></div>${!top.length ? '<p class="note">Nessun gruppo.</p>' : hasVis ? sec('👥 Gruppi visibili ai clienti', 'I membri vedono di farne parte (per esempio nella community).', V) + sec('🔒 Categorie organizzative · solo tu', 'I clienti non le vedono mai e non sanno di farne parte. Servono a te per filtrare, assegnare schede e questionari.', P) : tree(null)}`;
   $('trGN').onclick = () => grEditor(null);
   $('trBody').onclick = e => { const b = e.target.closest('[data-g]'); if (b) grEditor(GR.find(g => g.id === +b.dataset.g)); };
 }
@@ -341,6 +346,7 @@ function grEditor(g) {
   const ban = g ? desc(g.id) : [];
   const o = overlay(`<h2>${g ? 'Gruppo' : 'Nuovo gruppo'}</h2><label>Nome</label><input type="text" id="gN" value="${esc(g ? g.name : '')}">
     <label>Dentro al gruppo (per farlo diventare sottogruppo)</label><select id="gP"><option value="">Nessuno: gruppo principale</option>${GR.filter(x => !ban.includes(x.id)).map(x => `<option value="${x.id}" ${g && g.parent_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    ${GR.some(x => 'visible' in x) ? `<label class="ck" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0 4px"><input type="checkbox" id="gV" ${g && g.visible ? 'checked' : ''} style="margin-top:3px"><span><b>Visibile ai clienti</b><br><small class="note">Spuntato: i membri vedono di far parte del gruppo (per esempio nella community). Non spuntato: è una tua categoria organizzativa, i clienti non la vedono mai.</small></span></label>` : ''}
     <label>Clienti</label><div class="tr-alt" id="gM">${CL.map(c => `<button type="button" data-c="${c.id}" class="${mem.has(c.id) ? 'on' : ''}">${esc(c.name || 'Senza nome')}</button>`).join('') || '<span class="note">Nessun cliente ancora.</span>'}</div>
     <div class="tr-ft">${g ? '<button type="button" class="chip" id="gD" style="color:var(--tx-err,#c62828)">Elimina gruppo</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="gS">Salva</button></div>`);
   o.addEventListener('click', async e => {
@@ -349,9 +355,10 @@ function grEditor(g) {
     if (e.target.id === 'gD') { if (!confirm('Eliminare il gruppo e i suoi sottogruppi? I clienti restano.')) return; await q(sb.from('client_groups').delete().eq('id', g.id)); await loadPro(); o.remove(); draw(); return; }
     if (e.target.id === 'gS') {
       const name = o.querySelector('#gN').value.trim(); if (!name) return toast('Serve il nome');
-      const parent_id = +o.querySelector('#gP').value || null;
+      const parent_id = +o.querySelector('#gP').value || null, vEl = o.querySelector('#gV');
+      const row = Object.assign({ name, parent_id }, vEl ? { visible: vEl.checked } : {});
       try {
-        const d = g ? await q(sb.from('client_groups').update({ name, parent_id }).eq('id', g.id).select().single()) : await q(sb.from('client_groups').insert({ pro_id: me.id, name, parent_id }).select().single());
+        const d = g ? await q(sb.from('client_groups').update(row).eq('id', g.id).select().single()) : await q(sb.from('client_groups').insert(Object.assign({ pro_id: me.id }, row)).select().single());
         await q(sb.from('group_members').delete().eq('group_id', d.id));
         if (mem.size) await q(sb.from('group_members').insert([...mem].map(client_id => ({ group_id: d.id, client_id }))));
         await loadPro(); o.remove(); toast('Gruppo salvato'); draw();

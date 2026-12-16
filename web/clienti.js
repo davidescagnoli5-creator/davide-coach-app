@@ -83,7 +83,7 @@
       const [cl, cc0, groups, members, tasks, mine, team] = await Promise.all([
         q(sb.from('profiles').select('id,name,avatar_path,created_at,av:prefs->>av').eq('pro_id', me.id).order('name')),
         q(sb.from('coach_clients').select('client_id,ctype,active,notes,av,fields').eq('pro_id', me.id)),
-        q(sb.from('client_groups').select('id,parent_id,name').eq('pro_id', me.id).order('name')),
+        q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
         q(sb.from('group_members').select('group_id,client_id')),
         q(sb.from('client_tasks').select('*').eq('pro_id', me.id).order('created_at', { ascending: false })),
         q(sb.from('client_tasks').select('*').eq('assignee_id', me.id).neq('pro_id', me.id).order('created_at', { ascending: false })),
@@ -331,9 +331,9 @@
   function groupsDialog() {
     const draw = o => { const top = X.groups.filter(g => !g.parent_id);
       const row = (g, sub) => { const n = X.members.filter(m => m.group_id === g.id).length; return `<div class="clxGr ${sub ? 'sub' : ''}"><b>${esc(g.name)}</b><small class="note">${n} ${n === 1 ? 'cliente' : 'clienti'}</small>
-        <button type="button" data-gm="${g.id}">Clienti</button>${sub ? '' : `<button type="button" data-gs="${g.id}">Sottogruppo</button>`}<button type="button" data-gr="${g.id}">Rinomina</button><button type="button" data-gd="${g.id}" aria-label="Elimina">✕</button></div>`; };
+        ${'visible' in g ? `<button type="button" data-gv="${g.id}" title="${g.visible ? 'I membri vedono di farne parte. Tocca per renderla una tua categoria privata.' : 'Categoria organizzativa: i clienti non la vedono. Tocca per renderla visibile ai membri.'}">${g.visible ? '👥 Visibile ai clienti' : '🔒 Solo tu'}</button>` : ''}<button type="button" data-gm="${g.id}">Clienti</button>${sub ? '' : `<button type="button" data-gs="${g.id}">Sottogruppo</button>`}<button type="button" data-gr="${g.id}">Rinomina</button><button type="button" data-gd="${g.id}" aria-label="Elimina">✕</button></div>`; };
       o.querySelector('[data-gl]').innerHTML = top.length ? top.map(g => row(g, false) + kids(g.id).map(k => row(k, true)).join('')).join('') : '<p class="note">Nessun gruppo ancora. Creane uno qui sotto: poi lo trovi come filtro in Clienti e in Dashboard.</p>'; };
-    const o = dlg(`<h3>Gruppi e sottogruppi di clienti</h3><p class="note" style="margin:0">Servono a riconoscere i clienti a colpo d'occhio e a filtrarli. Sono gli stessi gruppi usati per assegnare schede e questionari.</p>
+    const o = dlg(`<h3>Gruppi e sottogruppi di clienti</h3><p class="note" style="margin:0">Servono a riconoscere i clienti a colpo d'occhio e a filtrarli. Sono gli stessi gruppi usati per assegnare schede e questionari. 🔒 Solo tu = categoria organizzativa che i clienti non vedono mai; 👥 Visibile ai clienti = i membri vedono di farne parte (per esempio nella community). I nuovi gruppi partono privati.</p>
       <div class="clxGt" data-gl></div><div class="row2"><label>Nuovo gruppo<input data-gn maxlength="60" placeholder="es. Azienda Rossi, Agonisti, Gennaio 2027"></label></div>
       <div class="act"><button type="button" class="btn ghost" data-gadd>Crea gruppo</button><button type="button" class="btn" data-x="close">Fatto</button></div>`, async (e, o) => {
       const { sb, me } = dc(); const t = e.target;
@@ -350,6 +350,10 @@
         const r = await sb.from('client_groups').delete().eq('id', g.id); if (r.error) return toast('Non eliminato: ' + r.error.message);
         const gone = subtree(g.id); X.groups = X.groups.filter(x => !gone.includes(x.id)); X.members = X.members.filter(m => !gone.includes(m.group_id)); ver++;
         if (gone.includes(+String(st.fCl).slice(2))) st.fCl = 'all'; if (gone.includes(+String(st.fDash).slice(2))) st.fDash = 'all';
+      } else if (t.closest('[data-gv]')) {
+        const g = X.groups.find(x => x.id === +t.closest('[data-gv]').dataset.gv); const v = !g.visible;
+        if (v && !confirm(`Rendere «${g.name}» visibile ai clienti? I suoi membri vedranno di farne parte.`)) return;
+        const r = await sb.from('client_groups').update({ visible: v }).eq('id', g.id); if (r.error) return toast('Non salvato: ' + r.error.message); g.visible = v; ver++;
       } else if (t.closest('[data-gm]')) return groupMembers(+t.closest('[data-gm]').dataset.gm);
       else return;
       draw(o); redraw();
