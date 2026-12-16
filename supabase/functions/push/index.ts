@@ -3,7 +3,7 @@
 // rispettando profiles.prefs.push (generale, attiva di default) e profiles.prefs.pushCats (catalogo completo:
 // messaggi, idee, clienti_nuovi, questionari, allenamenti, risposte, dolore, agenda, pagamenti, wearable, ai,
 // piani, promemoria, community, sistema; le vecchie chiavi checkin/messaggi restano lette come ripiego).
-// I testi push sono generici: nessun dettaglio sanitario, i contenuti si leggono solo dentro l'app. Un evento si invia una volta sola (push_log + notifications.ref).
+// Testo push: di base con il contenuto (Msg.detail: testo del messaggio, dati dell'attività…); chi spegne prefs.pushDetail riceve solo il testo generico. Un evento si invia una volta sola (push_log + notifications.ref).
 // Chiavi VAPID: variabili d'ambiente VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT (Supabase secrets) oppure tabella push_cfg (k=vapid_public/vapid_private/vapid_subject).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
@@ -29,7 +29,29 @@ const names: Record<string, any> = {};
 async function prof(id: string) { if (!id) return null; if (names[id]) return names[id]; const { data } = await sb.from('profiles').select('id,name,role,pro_id,prefs').eq('id', id).maybeSingle(); return (names[id] = data); }
 const first = (n?: string) => String(n || '').trim().split(' ')[0] || '';
 
-type Msg = { to: string[]; cat: string; type: string; title: string; body: string; url: string; tag: string; ref: string; force?: boolean };
+type Msg = { to: string[]; cat: string; type: string; title: string; body: string; url: string; tag: string; ref: string; force?: boolean; detail?: string };
+/* Contenuto nella push (Davide 16/12): oltre al testo generico, `detail` porta i dati veri (testo del messaggio, durata/distanza/calorie
+   dell'attività, serie dell'allenamento…). Arriva a chi non ha spento "Mostra il contenuto nelle notifiche" (profiles.prefs.pushDetail). */
+const num = (x: any, d = 1) => { const n = Number(x); return isFinite(n) ? (Math.round(n * 10 ** d) / 10 ** d).toString().replace('.', ',') : ''; };
+const dur = (m: any) => { const n = Math.round(Number(m) || 0); return n ? (n >= 60 ? Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + (n % 60) + ' min' : '') : n + ' min') : ''; };
+const FEEL = ['', 'pessima', 'così così', 'normale', 'bene', 'benissimo'];
+const join = (a: any[]) => a.filter(x => x != null && String(x).trim() !== '').join(' · ');
+function actDetail(a: any) {
+  const pace = a.km && a.min ? (() => { const s = Math.round(Number(a.min) * 60 / Number(a.km)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '/km'; })() : '';
+  const kcal = a.kcal || (a.extra && a.extra.kcalEst);
+  return join([dur(a.min), a.km ? num(a.km, 2) + ' km' : '', kcal ? Math.round(Number(kcal)) + ' kcal' + (a.kcal ? '' : ' (stima)') : '', a.qty ? num(a.qty, 0) + ' ' + (a.qty_unit || '') : '',
+    ['corsa', 'trail', 'camminata'].includes(a.type) ? pace : '', a.avg_hr ? 'FC media ' + Math.round(a.avg_hr) + (a.max_hr ? ' (max ' + Math.round(a.max_hr) + ')' : '') : '',
+    a.steps ? a.steps + ' passi' : '', a.elev_m ? 'dislivello ' + Math.round(a.elev_m) + ' m' : '', a.intensity ? 'intensità ' + a.intensity + '/10' : '',
+    a.feel ? 'sensazione: ' + FEEL[a.feel] : '', a.note ? 'Note: ' + cut(a.note, 160) : '']);
+}
+function logDetail(r: any) {
+  const ex = Array.isArray(r.data) ? r.data : []; const sets = ex.flatMap((x: any) => Array.isArray(x && x.sets) ? x.sets : []);
+  const done = sets.filter((x: any) => x && x.done).length;
+  const notes = ex.filter((x: any) => x && String(x.note || '').trim()).map((x: any) => String(x.name || 'Esercizio').slice(0, 40) + ': ' + cut(x.note, 90));
+  const nm = String(r.name || '').includes(' · ') ? String(r.name).split(' · ').pop() : r.name;
+  return join([nm ? cut(nm, 60) : '', r.note ? cut(r.note, 80) : '', ex.length ? ex.length + ' esercizi' + (sets.length ? ', ' + done + '/' + sets.length + ' serie' : '') : '',
+    r.feeling != null ? 'sensazione ' + r.feeling + '/5' : '', notes.length ? 'Note: ' + notes.slice(0, 3).join(' | ') : '']);
+}
 async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'messages') {
     const to = r.sender === r.client_id ? r.pro_id : r.client_id, s = await prof(r.sender);
@@ -42,13 +64,15 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       return { to: [to], cat: 'piani', type: 'plan_msg', title: first(s?.name) ? `${first(s.name)} ${w}` : 'Il coach ' + w, body: (tl ? tl + '. ' : '') + 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
     }
     const body = r.kind === 'audio' ? 'Hai ricevuto un messaggio vocale.' : r.kind === 'file' ? 'Hai ricevuto un allegato.' : 'Hai ricevuto un nuovo messaggio.';
-    return { to: [to], cat: 'messaggi', type: 'message', title: first(s?.name) ? `Messaggio da ${first(s.name)}` : 'Nuovo messaggio', body, url: '/#messaggi', tag: 'chat-' + r.sender, ref: 'msg:' + r.id };
+    const detail = r.kind === 'audio' ? join(['🎤 Vocale' + (r.duration ? ' ' + Math.floor(r.duration / 60) + ':' + String(Math.round(r.duration % 60)).padStart(2, '0') : ''), r.transcript ? cut(r.transcript, 300) : ''])
+      : r.kind === 'file' ? join(['📎 ' + (r.file_name || 'Allegato'), r.body ? cut(r.body, 300) : '']) : cut(r.body || '', 400);
+    return { to: [to], cat: 'messaggi', type: 'message', title: first(s?.name) ? `Messaggio da ${first(s.name)}` : 'Nuovo messaggio', body, detail, url: '/#messaggi', tag: 'chat-' + r.sender, ref: 'msg:' + r.id };
   }
   if (t === 'map_notes') {
     if (op === 'INSERT') { const fromPro = r.author === r.pro_id, c = await prof(r.client_id);
-      return { to: [fromPro ? r.client_id : r.pro_id], cat: 'messaggi', type: 'map_note', title: fromPro ? 'Il coach ha scritto sulla tua mappa' : `${first(c?.name) || 'Un cliente'} ha scritto sulla mappa`, body: 'Apri la mappa per leggerlo.', url: '/#mappa', tag: 'map-' + r.id, ref: 'map:' + r.id }; }
+      return { to: [fromPro ? r.client_id : r.pro_id], cat: 'messaggi', type: 'map_note', title: fromPro ? 'Il coach ha scritto sulla tua mappa' : `${first(c?.name) || 'Un cliente'} ha scritto sulla mappa`, body: 'Apri la mappa per leggerlo.', detail: cut(r.body || '', 300) || undefined, url: '/#mappa', tag: 'map-' + r.id, ref: 'map:' + r.id }; }
     if (r.status === 'approved' || r.status === 'rejected') return { to: [r.client_id], cat: 'messaggi', type: 'map_status', title: r.status === 'approved' ? 'Proposta approvata dal coach' : 'Proposta non approvata', body: 'Apri la mappa per i dettagli.', url: '/#mappa', tag: 'map-' + r.id, ref: 'mapst:' + r.id + ':' + r.status };
-    if (r.reply) return { to: [r.client_id], cat: 'messaggi', type: 'map_reply', title: 'Il coach ha risposto sulla mappa', body: 'Apri la mappa per leggerla.', url: '/#mappa', tag: 'map-' + r.id, ref: 'maprp:' + r.id + ':' + cut(String(r.reply), 24) };
+    if (r.reply) return { to: [r.client_id], cat: 'messaggi', type: 'map_reply', title: 'Il coach ha risposto sulla mappa', body: 'Apri la mappa per leggerla.', detail: cut(String(r.reply), 300), url: '/#mappa', tag: 'map-' + r.id, ref: 'maprp:' + r.id + ':' + cut(String(r.reply), 24) };
     return null;
   }
   if (t === 'com_posts') {
@@ -60,7 +84,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
     }
     ids.push(r.pro_id);
-    return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', title: 'Nuovo post in community', body: 'Apri la community per leggerlo.', url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
+    return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', title: 'Nuovo post in community', body: 'Apri la community per leggerlo.', detail: join([r.author_name ? r.author_name + ':' : '', cut(r.body || '', 300)]) || undefined, url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
   }
   if (t === 'com_space_requests') { // proposte di nuovi spazi: nuova → coach, esito → cliente
     if (op === 'INSERT') { const c = await prof(r.client_id);
@@ -71,7 +95,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   }
   if (t === 'com_comments') {
     const { data: p } = await sb.from('com_posts').select('author').eq('id', r.post_id).maybeSingle();
-    return p && p.author !== r.author ? { to: [p.author], cat: 'community', type: 'com_comment', title: 'Nuovo commento al tuo post', body: 'Apri la community per leggerlo.', url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id } : null;
+    return p && p.author !== r.author ? { to: [p.author], cat: 'community', type: 'com_comment', title: 'Nuovo commento al tuo post', body: 'Apri la community per leggerlo.', detail: join([r.author_name ? r.author_name + ':' : '', cut(r.body || '', 300)]) || undefined, url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id } : null;
   }
   if (t === 'posts') {
     const { data: cl } = await sb.from('profiles').select('id').eq('pro_id', r.pro_id); let ids = (cl || []).map((p: any) => p.id);
@@ -80,26 +104,26 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       (gs || []).forEach((g: any) => { if (all.has(g.parent_id)) all.add(g.id); });
       const { data: gm } = await sb.from('group_members').select('client_id').in('group_id', [...all]); const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
     }
-    return { to: ids, cat: 'community', type: 'board', title: 'Nuovo avviso in bacheca', body: 'Apri la bacheca per leggerlo.', url: '/#bacheca', tag: 'board-' + r.id, ref: 'board:' + r.id };
+    return { to: ids, cat: 'community', type: 'board', title: 'Nuovo avviso in bacheca', body: 'Apri la bacheca per leggerlo.', detail: join([r.title ? cut(r.title, 80) : '', cut(r.body || '', 300)]) || undefined, url: '/#bacheca', tag: 'board-' + r.id, ref: 'board:' + r.id };
   }
   if (t === 'form_assign') {
     if (op === 'UPDATE') { // questionario completato → coach
       if (r.status !== 'done') return null; const c = await prof(r.client_id);
-      return { to: [r.pro_id], cat: 'questionari', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', url: '/#anamnesi', tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
+      return { to: [r.pro_id], cat: 'questionari', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', detail: r.title ? '«' + cut(r.title, 80) + '». Apri la scheda del cliente per leggere le risposte.' : undefined, url: '/#anamnesi', tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
     }
-    return { to: [r.client_id], cat: 'questionari', type: 'form_new', title: r.kind === 'check' ? 'Nuovo check-in dal coach' : 'Nuovo questionario dal coach', body: 'Bastano pochi minuti: lo trovi in app.', url: '/#anamnesi', tag: 'form-' + r.id, ref: 'form:' + r.id };
+    return { to: [r.client_id], cat: 'questionari', type: 'form_new', title: r.kind === 'check' ? 'Nuovo check-in dal coach' : 'Nuovo questionario dal coach', body: 'Bastano pochi minuti: lo trovi in app.', detail: r.title ? '«' + cut(r.title, 80) + '». Bastano pochi minuti: lo trovi in app.' : undefined, url: '/#anamnesi', tag: 'form-' + r.id, ref: 'form:' + r.id };
   }
   if (t === 'workout_logs') {
     const c = await prof(r.client_id);
     const notes = [r.note || '', ...((Array.isArray(r.data) ? r.data : []).map((x: any) => x && x.note || ''))].join(' ');
     const pain = PAIN.test(notes) || (r.feeling != null && Number(r.feeling) <= 2);
-    return { to: [r.pro_id], cat: pain ? 'dolore' : 'allenamenti', type: pain ? 'pain_signal' : 'workout_done', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha completato un allenamento`, body: pain ? 'Apri la scheda del cliente per i dettagli.' : 'Apri la scheda del cliente per vedere com’è andata.', url: '/#allenamento', tag: 'wl-' + r.id, ref: 'wl:' + r.id };
+    return { to: [r.pro_id], cat: pain ? 'dolore' : 'allenamenti', type: pain ? 'pain_signal' : 'workout_done', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha completato un allenamento`, body: pain ? 'Apri la scheda del cliente per i dettagli.' : 'Apri la scheda del cliente per vedere com’è andata.', detail: logDetail(r) || undefined, url: '/#allenamento', tag: 'wl-' + r.id, ref: 'wl:' + r.id };
   }
   if (t === 'exercise_notes') {
     const fromPro = r.sender === r.pro_id;
-    if (fromPro) return { to: [r.client_id], cat: 'messaggi', type: 'exercise_note', title: 'Il coach ha risposto su un esercizio', body: 'Apri Allenamento per leggerla.', url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
+    if (fromPro) return { to: [r.client_id], cat: 'messaggi', type: 'exercise_note', title: 'Il coach ha risposto su un esercizio', body: 'Apri Allenamento per leggerla.', detail: cut(r.body || '', 300) || undefined, url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
     const c = await prof(r.client_id); const pain = PAIN.test(String(r.body || ''));
-    return { to: [r.pro_id], cat: pain ? 'dolore' : 'risposte', type: pain ? 'pain_signal' : 'exercise_note', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha scritto su un esercizio`, body: 'Apri la scheda del cliente per i dettagli.', url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
+    return { to: [r.pro_id], cat: pain ? 'dolore' : 'risposte', type: pain ? 'pain_signal' : 'exercise_note', title: pain ? `${first(c?.name) || 'Un cliente'} ha segnalato un disagio` : `${first(c?.name) || 'Un cliente'} ha scritto su un esercizio`, body: 'Apri la scheda del cliente per i dettagli.', detail: cut(r.body || '', 300) || undefined, url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
   }
   if (t === 'workouts') {
     if (r.archived) return null; // bozza o scheda archiviata: il cliente non la vede, nessun avviso (Bozze e Approvati, 16/12)
@@ -122,7 +146,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     if (op === 'INSERT') { // nuova → amministratore e coach di chi l'ha scritta
       const C = await cfg(); const u = await prof(r.user_id);
       const to = [C.admin_id, u && u.role === 'client' ? u.pro_id : null].filter((x: any) => x && x !== r.user_id); if (!to.length) return null;
-      return { to, cat: 'idee', type: 'feedback', title: `Nuova ${r.kind === 'bug' ? 'segnalazione di errore' : 'richiesta'} da ${first(u?.name) || 'un utente'}`, body: 'Apri Idee e segnalazioni per leggerla.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
+      return { to, cat: 'idee', type: 'feedback', title: `Nuova ${r.kind === 'bug' ? 'segnalazione di errore' : 'richiesta'} da ${first(u?.name) || 'un utente'}`, body: 'Apri Idee e segnalazioni per leggerla.', detail: join([r.title ? cut(r.title, 80) : '', cut(r.body || '', 240)]) || undefined, url: '/#idee', tag: 'fb-' + r.id, ref: 'fb:' + r.id }; }
     // risposta dell'autore alla verifica: l'avviso all'amministratore parte dal messaggio nella conversazione, non qui
     if ((r.status === 'done' || r.status === 'doing') && r.verified && r.verified_at && Date.now() - Date.parse(r.verified_at) < 5 * 60e3) return null;
     if (r.status === 'verify' && (!o || o.status !== 'verify')) return { to: [r.user_id], cat: 'idee', type: 'feedback', title: 'Risolta: ora verificala tu', body: 'Risolta non vuol dire chiusa: prova se funziona e conferma, oppure riaprila.', url: '/#idee', tag: 'fb-' + r.id, ref: 'fbst:' + r.id + ':verify:' + (r.verify_at || '') };
@@ -139,12 +163,17 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'feedback_comments') { // commento pubblico → chi ha scritto la segnalazione (e l'amministratore)
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
     const to = [f.user_id, C.admin_id].filter((x: any) => x && x !== r.user_id); if (!to.length) return null;
-    return { to, cat: 'idee', type: 'feedback_msg', title: 'Nuovo commento su una segnalazione', body: 'Apri Idee e segnalazioni per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbc:' + r.id };
+    return { to, cat: 'idee', type: 'feedback_msg', title: 'Nuovo commento su una segnalazione', body: 'Apri Idee e segnalazioni per leggerlo.', detail: join([r.anon ? '' : (r.name ? r.name + ':' : ''), cut(r.body || '', 300)]) || undefined, url: '/#idee', tag: 'fb-' + f.id, ref: 'fbc:' + r.id };
   }
   if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
     const fromAdmin = r.sender === C.admin_id, to = fromAdmin ? f.user_id : C.admin_id; if (!to || to === r.sender) return null;
-    return { to: [to], cat: 'idee', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : /^✓ Verificata/.test(String(r.body || '')) ? 'Segnalazione verificata: funziona' : /^✗ Verificata/.test(String(r.body || '')) ? 'Segnalazione riaperta: non funziona ancora' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
+    return { to: [to], cat: 'idee', type: 'feedback_msg', title: fromAdmin ? 'Risposta alla tua segnalazione' : /^✓ Verificata/.test(String(r.body || '')) ? 'Segnalazione verificata: funziona' : /^✗ Verificata/.test(String(r.body || '')) ? 'Segnalazione riaperta: non funziona ancora' : 'Nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', detail: join([f.title ? '«' + cut(f.title, 60) + '»' : '', cut(r.body || '', 300)]) || undefined, url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
+  }
+  if (t === 'activities') { // attività aggiunta a mano dal cliente → coach (le righe da wearable/telefono non avvisano)
+    if (op !== 'INSERT' || r.source !== 'manual' || r.hidden) return null;
+    const c = await prof(r.client_id); if (!c || !c.pro_id) return null;
+    return { to: [c.pro_id], cat: 'allenamenti', type: 'activity', title: `${first(c.name) || 'Un cliente'}: ${cut(r.name || 'attività', 50)}`, body: 'Ha aggiunto un\'attività: apri la sua scheda per i dettagli.', detail: actDetail(r) || undefined, url: '/#clienti', tag: 'act-' + r.id, ref: 'act:' + r.id };
   }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], cat: 'sistema', type: 'points', title: `Il coach ti ha dato +${r.pts} punti`, body: 'Li trovi sulla tua mappa.', url: '/#mappa', tag: 'pt-' + r.id, ref: 'pt:' + r.id };
   if (t === 'appointments') {
@@ -208,7 +237,7 @@ async function withKeep(subs: any[], users: string[]) {
 const dropSub = (s: any) => s.keep ? sb.from('push_keep').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint) : sb.from('push_subs').delete().eq('id', s.id);
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
-const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', activity: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
 const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
 async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
@@ -224,6 +253,8 @@ async function deliver(m: Msg & { force?: boolean }) {
     // scelte del coach in Notifiche > Come e quando (prefs.notify.ch): push spenta per quel tipo di avviso
     const nc = (pr.notify || {}).ch || {}, k = NOTIFY_CAT[m.type]; return !(k && nc[k] && nc[k].push === false);
   }).map((p: any) => p.id); if (!on.length) return out;
+  const plain = new Set((ps || []).filter((p: any) => (p.prefs || {}).pushDetail === false).map((p: any) => p.id)); // chi vuole solo il testo generico
+  const bodyFor = (u: string) => m.detail && !plain.has(u) ? m.detail : m.body;
   const { data: subs0 } = await sb.from('push_subs').select('*').in('user_id', on);
   const subs: any[] = await withKeep(subs0 || [], on); if (!subs.length) return out;
   const badge: Record<string, number> = {};
@@ -236,7 +267,7 @@ async function deliver(m: Msg & { force?: boolean }) {
   const expoSubs = subs.filter((s: any) => s.kind === 'expo');
   if (expoSubs.length) { // Expo Push API: un'unica chiamata per tutti i token Expo
     try {
-      const msgs = expoSubs.map((s: any) => ({ to: s.endpoint, title: m.title, body: m.body, sound: 'default', badge: badge[s.user_id] || 1, channelId: 'default', data: { url: m.url } }));
+      const msgs = expoSubs.map((s: any) => ({ to: s.endpoint, title: m.title, body: bodyFor(s.user_id), sound: 'default', badge: badge[s.user_id] || 1, channelId: 'default', data: { url: m.url } }));
       const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(msgs) });
       const j = await r.json().catch(() => ({}));
       const tickets = Array.isArray(j.data) ? j.data : [];
@@ -250,12 +281,12 @@ async function deliver(m: Msg & { force?: boolean }) {
     } catch (e: any) { out.err.push('expo ' + String(e?.message || e).slice(0, 120)); }
   }
   await Promise.all(subs.filter((s: any) => s.kind !== 'expo').map(async (s: any) => {
-    const payload = { title: m.title, body: m.body, url: m.url, tag: m.tag, badge: badge[s.user_id] || 1 };
+    const payload = { title: m.title, body: bodyFor(s.user_id), url: m.url, tag: m.tag, badge: badge[s.user_id] || 1 };
     try {
       if (s.kind === 'web') { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 86400, urgency: 'high' }); out.web++; }
       else if (s.kind === 'fcm' && sa) {
         const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, { method: 'POST', headers: { authorization: 'Bearer ' + await fcmToken(sa), 'content-type': 'application/json' },
-          body: JSON.stringify({ message: { token: s.endpoint, notification: { title: m.title, body: m.body }, data: { url: m.url, badge: String(payload.badge) }, android: { priority: 'high', notification: { tag: m.tag, notification_count: payload.badge, channel_id: 'default' } } } }) });
+          body: JSON.stringify({ message: { token: s.endpoint, notification: { title: m.title, body: payload.body }, data: { url: m.url, badge: String(payload.badge) }, android: { priority: 'high', notification: { tag: m.tag, notification_count: payload.badge, channel_id: 'default' } } } }) });
         if (r.status === 404 || r.status === 400) { const j = await r.json().catch(() => ({})); if (/UNREGISTERED|INVALID_ARGUMENT/.test(JSON.stringify(j))) { await dropSub(s); out.gone++; } else out.err.push(JSON.stringify(j).slice(0, 200)); }
         else if (!r.ok) out.err.push('fcm ' + r.status); else out.fcm++;
       }
@@ -269,7 +300,7 @@ async function deliver(m: Msg & { force?: boolean }) {
 // crea le righe nel centro notifiche (una per destinatario, anti-doppioni su ref) e poi invia le push
 async function notify(m: Msg) {
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[], saved: 0 };
-  const rows = to.map(u => ({ user_id: u, category: m.cat, type: m.type, title: m.title, body: m.body, url: m.url, ref: m.ref }));
+  const rows = to.map(u => ({ user_id: u, category: m.cat, type: m.type, title: m.title, body: m.detail || m.body, url: m.url, ref: m.ref })); // dentro l'app si legge il contenuto
   const { data: ins, error } = await sb.from('notifications').upsert(rows, { onConflict: 'user_id,ref', ignoreDuplicates: true }).select('user_id');
   const saved = (ins || []).map((x: any) => x.user_id);
   if (error) { /* centro non disponibile (SQL non ancora eseguito): la push parte comunque */ const d = await deliver(m); return { ...d, saved: 0, center: error.message.slice(0, 120) }; }
@@ -317,7 +348,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
     if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
-    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics','wearable_connections'];
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics','wearable_connections','activities'];
     if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
       const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();

@@ -89,6 +89,12 @@
     else { const k = keepGet(); let q = sb.from('push_keep').delete().eq('user_id', me.id); if (k && k.endpoint) q = q.eq('endpoint', k.endpoint); await q; try { localStorage.removeItem(KEEP); } catch (e) {} }
     return true;
   }
+  async function setDetail(v) { // contenuto nella push (testo del messaggio, dati dell'attività…): prefs.pushDetail, attivo di default
+    const { sb, me, prof } = dc(); if (!sb || !me) return false;
+    const prefs = Object.assign({}, prof.prefs || {}, { pushDetail: v });
+    const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
+    prof.prefs = prefs; return true;
+  }
   async function setCat(k, v) {
     const { sb, me, prof } = dc(); if (!sb || !me) return false;
     const pushCats = Object.assign({}, cats(), { [k]: v });
@@ -274,9 +280,10 @@
         ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
           ${notifs.some(n => !n.read_at) ? '<button type="button" class="btn ghost" id="pshAllRead">Segna tutte come lette</button>' : ''}`
         : '<p>Nessuna notifica per ora. Qui trovi piani, risposte del coach, check-in e promemoria.</p>'}
-        ${st.can ? `<p>Le notifiche sono attive di default su telefono, tablet e desktop: ricevi un avviso anche ad app chiusa. Il numero sull'icona conta quelle non ancora viste. Nei testi push non ci sono dettagli sanitari: i contenuti si leggono solo in app.</p>
+        ${st.can ? `<p>Le notifiche sono attive di default su telefono, tablet e desktop: ricevi un avviso anche ad app chiusa. Il numero sull'icona conta quelle non ancora viste. Di base la notifica mostra anche il contenuto (testo, dati dell'attività): se non vuoi che si legga a telefono bloccato, spegni «Mostra il contenuto nella notifica».</p>
           <label class="pshSw"><input type="checkbox" id="pshOn" ${st.on ? 'checked' : ''}><span>${st.on ? 'Attive su questo dispositivo' : 'Disattivate'}</span></label>
           ${isPro() && nativePush() ? `<label class="pshSw"><input type="checkbox" id="pshKeep" ${keepOn() ? 'checked' : ''}><span>Ricevi sempre su questo telefono gli avvisi del profilo professionista, anche se esci o entri con un altro account</span></label>` : ''}
+          <label class="pshSw"><input type="checkbox" id="pshDetail" ${((dc().prof || {}).prefs || {}).pushDetail !== false ? 'checked' : ''}><span>Mostra il contenuto nella notifica: testo dei messaggi, durata, distanza e calorie delle attività, serie degli allenamenti</span></label>
           <button type="button" class="btn ghost" id="pshTest">Manda una notifica di prova</button>
           <p><b>Cosa vuoi ricevere</b><br><small>Per ogni tipo di avviso scegli la notifica push e il numero rosso sul menu. Di base è tutto attivo.</small></p>
           <div class="pshCats">${CATS.filter(([, , , , role]) => role === 'both' || (role === 'pro') === isPro()).map(([k, lbl, dsc, secs]) => `<div class="pshCat"><span class="pshCatT"><b>${lbl}</b><small>${dsc}</small></span><label class="pshTgl"><input type="checkbox" data-cat="${k}" ${catOn(k) ? 'checked' : ''}> Push</label>${secs.length ? `<label class="pshTgl"><input type="checkbox" data-bcat="${k}" ${badgeOn(secs) ? 'checked' : ''}> Numero</label>` : ''}</div>`).join('')}</div>`
@@ -289,6 +296,8 @@
         try { if (on.checked) { await enable(); await paint('Notifiche attivate.'); } else { await disable(); await paint('Notifiche disattivate su tutti i tuoi dispositivi.'); } }
         catch (e) { await paint(/bloccate/.test(e.message) ? WHY.denied : 'Non attivate: ' + e.message); }
       };
+      const dt = o.querySelector('#pshDetail');
+      if (dt) dt.onchange = async () => { dt.disabled = true; await setDetail(dt.checked); dt.disabled = false; };
       const kp = o.querySelector('#pshKeep');
       if (kp) kp.onchange = async () => { kp.disabled = true; await setKeep(kp.checked); await paint(kp.checked ? 'Questo telefono riceve sempre gli avvisi del profilo professionista.' : 'Fatto: dopo l\'uscita dal profilo professionista questo telefono non riceve più i suoi avvisi.'); };
       o.querySelectorAll('[data-cat]').forEach(cb => cb.onchange = async () => { cb.disabled = true; await setCat(cb.dataset.cat, cb.checked); cb.disabled = false; });
