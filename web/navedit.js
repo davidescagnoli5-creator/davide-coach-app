@@ -30,18 +30,21 @@
   const norm = x => { const o = Object.assign(blank(), x || {}); if (!Array.isArray(o.order)) o.order = []; if (!Array.isArray(o.items)) o.items = []; if (!o.vis || typeof o.vis !== 'object') o.vis = {}; return o; };
   function load() {
     const p = dc().prof, r = p && p.prefs && p.prefs.navEdit;
-    let v = r; if (!v) { try { v = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) {} }
+    let loc = null; try { loc = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) {}
+    // r143: vince la scelta più recente (at) tra account e copia del dispositivo; senza data, come prima l'account
+    let v = r; if (!v || (loc && (+loc.at || 0) > (+r.at || 0))) v = loc || r;
     E = { side: norm(v && v.side), tabs: v && v.tabs ? norm(v.tabs) : null };
   }
   let svT = 0;
   function save() {
-    const v = { side: E.side, tabs: E.tabs };
+    const v = { side: E.side, tabs: E.tabs, at: Date.now() };
     try { localStorage.setItem(lsKey(), JSON.stringify(v)); } catch (e) {}
     clearTimeout(svT);
     svT = setTimeout(() => {
       const d = dc(); if (!(d.sb && d.me && d.prof)) return;
-      const prefs = Object.assign({}, d.prof.prefs || {}, { navEdit: v }); d.prof.prefs = prefs;
-      d.sb.from('profiles').update({ prefs }).eq('id', d.me.id).then(r => { if (r && r.error) toast('Barra non salvata sull\'account: ' + r.error.message); }, () => {});
+      d.prof.prefs = Object.assign({}, d.prof.prefs || {}, { navEdit: v });
+      const put = window.PREFS_PUT ? window.PREFS_PUT('navEdit', v) : d.sb.from('profiles').update({ prefs: d.prof.prefs }).eq('id', d.me.id);
+      put.then(r => { if (r && r.error) toast('Barra non salvata sull\'account: ' + (r.error.message || r.error)); }, () => {});
     }, 500);
   }
   const C = w => (w === 'tabs' && E.tabs) ? E.tabs : E.side;
@@ -330,6 +333,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
     new MutationObserver(() => later()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     addEventListener('resize', later); addEventListener('hashchange', later); addEventListener('dc-nb', later);
     addEventListener('dc-auth', () => { load(); relayout(); });
+    addEventListener('dc-prof', () => { load(); relayout(); }); // r143: arriva il profilo aggiornato dal server
     apply(); setTimeout(apply, 400);
   }
   window.NAVED = { off, sort, open, apply, get: () => JSON.parse(JSON.stringify(E)), reset: () => { E = { side: blank(), tabs: null }; save(); relayout(); } };
