@@ -223,7 +223,7 @@ async function boot() {
     $('chOut').onclick = () => sb.auth.signOut(); return;
   }
   if (window.SWR) window.SWR.set('prof:' + who, p);
-  if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; }
+  if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; dispatchEvent(new Event('dc-prof')); }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
   // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)

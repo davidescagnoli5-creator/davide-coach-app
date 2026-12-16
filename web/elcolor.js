@@ -26,7 +26,33 @@
     }
     return n;
   }
+  // voci delle barre (laterale e in basso): la posizione tra i fratelli cambia a ogni apertura (moduli che
+  // aggiungono voci, Altro, Avvisi, ordine scelto in "Modifica la barra") e il testo contiene il numero degli
+  // avvisi: la chiave usa l'identità della voce (data-k o la sua classe), così il colore resta dopo la riapertura
+  const NAVID = { side: 1, tabs: 1 };
+  function navAnchor(el) {
+    const nav = el.closest && el.closest('nav#tabs,nav#side'); if (!nav) return null;
+    let a = el; while (a && a.parentElement !== nav) a = a.parentElement;
+    if (!a || a === nav) return null;
+    const id = a.dataset && a.dataset.k ? 'k:' + a.dataset.k : ['nvCfg', 'nvMore', 'nvBell', 'brand', 'cpMB', 'acc'].find(c => a.classList.contains(c));
+    return id && NAVID[nav.id] ? { nav, a, id } : null;
+  }
+  function navKey(el) {
+    const n = navAnchor(el); if (!n) return '';
+    if (el === n.a) return 'nav:' + n.nav.id + ':' + n.id;
+    const cls = (el.className && typeof el.className === 'string') ? el.className.trim().split(/\s+/).filter(c => c && !/^on$|^sel$|^n$|^ch-badge$/.test(c)).slice(0, 2).join('.') : '';
+    return 'nav:' + n.nav.id + ':' + n.id + '>' + el.tagName.toLowerCase() + (cls ? '.' + cls : '');
+  }
+  // chiavi salvate prima di r143 (con :nth-of-type e testo): si usano solo se riconducibili a una sola voce
+  const strip = k => k.replace(/:nth-of-type\(\d+\)/g, '').replace(/\|\|(.*?)\d*$/, '||$1');
+  function legacy(els) {
+    const cnt = {}, val = {};
+    Object.keys(els).forEach(k => { if (!/^nav#(tabs|side)>/.test(k)) return; const s = strip(k); cnt[s] = (cnt[s] || 0) + 1; val[s] = els[k]; });
+    const out = {}; Object.keys(cnt).forEach(s => { if (cnt[s] === 1) out[s] = val[s]; });
+    return out;
+  }
   function keyOf(el) {
+    const nk = navKey(el); if (nk) return nk;
     // chiave stabile per le card rigenerate a ogni render (Agenda, schede, libreria): data-dck è l'identità
     // dell'elemento (id appuntamento/evento/esercizio), non cambia con ordine, filtri o ricaricamenti
     if (el.dataset && el.dataset.dck) return 'dck:' + el.dataset.dck;
@@ -51,6 +77,18 @@
     const disc = (el.dataset && (el.dataset.a || el.dataset.gc)) || '';
     const txt = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     return seg.join('>') + '|' + disc + '|' + txt;
+  }
+  function oldKey(el) {
+    const seg = []; let n = el;
+    while (n && n !== document.body && seg.length < 8) {
+      let s = n.tagName.toLowerCase();
+      if (n.id) { seg.unshift(s + '#' + n.id); break; }
+      const cls = (n.className && typeof n.className === 'string') ? n.className.trim().split(/\s+/).filter(c => c && !/^on$|^sel$/.test(c)).slice(0, 2) : [];
+      if (cls.length) s += '.' + cls.join('.');
+      seg.unshift(s); n = n.parentElement;
+    }
+    const disc = (el.dataset && (el.dataset.a || el.dataset.gc)) || '';
+    return seg.join('>') + '|' + disc + '|' + (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   }
   // i colori scritti direttamente nell'elemento dal suo modulo (es. il rosso di "Elimina utente") vengono ricordati
   // la prima volta e rimessi quando la scelta si toglie o non tocca quella proprietà
@@ -88,7 +126,11 @@
     const grp = Object.keys(els).filter(k => k.startsWith('grp:')).sort((x, y) => ORD[x[4]] - ORD[y[4]]);
     grp.forEach(k => { const sel = k.slice(k.indexOf('|') + 1); let list = []; try { list = document.querySelectorAll(sel); } catch (e) {}
       list.forEach(el => { if (el.closest('.ecM')) return; want.set(el, Object.assign(want.get(el) || {}, els[k])); }); });
-    if (Object.keys(els).some(k => !k.startsWith('grp:'))) document.querySelectorAll(CAND).forEach(el => { const v = els[keyOf(el)]; if (v) want.set(el, Object.assign(want.get(el) || {}, v)); });
+    let lg = null;
+    if (Object.keys(els).some(k => !k.startsWith('grp:'))) document.querySelectorAll(CAND).forEach(el => {
+      let v = els[keyOf(el)];
+      if (!v && navAnchor(el)) { lg = lg || legacy(els); v = lg[strip(oldKey(el))]; }
+      if (v) want.set(el, Object.assign(want.get(el) || {}, v)); });
     document.querySelectorAll('[data-dc-el]').forEach(el => { if (!want.has(el)) applyOne(el, null); });
     want.forEach((v, el) => applyOne(el, v));
   }
