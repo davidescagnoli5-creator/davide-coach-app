@@ -42,10 +42,9 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (K
   // 2) cliente Android nel browser, Garmin non ancora attivo
   { const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true }); await p.addInitScript(ua => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), ANDROID);
     await wear(p, { cfg: { oura: 1 } });
-    await p.goto(`http://localhost:${port}/#dispositivi`); await p.waitForSelector('#dev-garmin [data-explain]', { timeout: 15000 }).catch(() => {});
-    await p.click('#dev-garmin [data-explain]'); await p.waitForTimeout(300);
+    await p.goto(`http://localhost:${port}/#dispositivi`); await p.waitForSelector('#dev-garmin a.btn', { timeout: 15000 }).catch(() => {});
     const t = await p.evaluate(() => ({ g: document.querySelector('#dev-garmin')?.innerText.replace(/\s+/g, ' '), sg: document.querySelector('#dev-samsung')?.innerText.replace(/\s+/g, ' ') }));
-    chk('Android: Garmin in attivazione spiega Health Connect', /Health Connect/.test(t.g || '') && /si sta attivando/.test(t.g || ''));
+    chk('Android browser: Garmin propone l\'app Meridian e Health Connect, senza attese', /Scarica l'app Meridian/.test(t.g || '') && /Health Connect/.test(t.g || '') && !/si sta attivando/.test(t.g || ''));
     chk('Android: Samsung propone di scaricare l\'app Meridian', /Scarica l'app Meridian/.test(t.sg || ''));
     await p.screenshot({ path: `${OUT}/garmin-android-attivazione.png` });
     chk('nessun errore JS', !(p._errs || []).filter(e => !/postgres_changes/.test(e)).length, (p._errs || []).filter(e => !/postgres_changes/.test(e)).join(' | ').slice(0, 200));
@@ -56,7 +55,10 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (K
     await wear(p, { cfg: { oura: 1 } });
     await p.goto(`http://localhost:${port}/#dispositivi`); await p.waitForSelector('#dev-samsung [data-hc]', { timeout: 15000 }).catch(() => {});
     await p.click('#dev-samsung [data-hc]').catch(() => {}); await p.waitForTimeout(300);
+    await p.click('#dev-garmin [data-hc]').catch(() => {}); await p.waitForTimeout(300);
     const sent = await p.evaluate(() => window.__sent);
+    chk('app Android: Collega Garmin apre Health Connect', sent.filter(m => m.t === 'health-connect').length >= 2, JSON.stringify(sent).slice(0, 120));
+    await p.evaluate(() => document.getElementById('dev-garmin').scrollIntoView({ block: 'start' })); await p.screenshot({ path: `${OUT}/garmin-app-android.png` });
     chk('app Android: Collega Samsung chiede Health Connect', sent.some(m => m.t === 'health-connect'), JSON.stringify(sent).slice(0, 80));
     await p.context().close(); }
   // 4) proprietario: pannello attivazione
