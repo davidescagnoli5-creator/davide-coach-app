@@ -21,6 +21,7 @@
     ['clienti_nuovi', 'Nuovi clienti', 'Quando un cliente si collega al tuo codice coach', ['clienti'], 'pro'],
     ['questionari', 'Questionari e check-in', 'Questionari assegnati e compilati, check-in', ['anamnesi'], 'both'],
     ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento', ['allenamento', 'esecuzioni'], 'pro'],
+    ['progressi', 'Diario, foto, peso e misure', 'Quando un cliente compila il diario alimentare o aggiorna foto progressi, peso e misure', [], 'pro'],
     ['risposte', 'Risposte e commenti dei clienti', 'Note sugli esercizi, commenti sulle mappe e risposte', ['allenamento', 'mappa'], 'pro'],
     ['dolore', 'Dolore e malessere', 'Segnalazioni di dolore, fastidio o malessere dai clienti', ['segnali', 'allenamento'], 'pro'],
     ['agenda', 'Appuntamenti', 'Richieste, conferme e modifiche degli appuntamenti', ['agenda'], 'both'],
