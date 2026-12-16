@@ -41,6 +41,15 @@
 .fcE{opacity:.65;text-align:center;padding:20px 8px;font-size:13px}
 .fcMore{display:block;margin:0 auto 6px;border:0;background:none;color:var(--blu,#1572e8);font:600 12.5px system-ui;cursor:pointer}
 .fcF{flex:none;display:flex;gap:6px;align-items:flex-end;padding:8px;border-top:1px solid rgba(11,79,176,.1);background:var(--card,#fff)}
+.fcF .fcMic{flex:none;width:36px;height:36px;padding:0;border-radius:50%;background:var(--card,#fff);color:var(--blu,#1572e8);border:1px solid rgba(11,79,176,.25);display:grid;place-items:center;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.fcF .fcMic svg{width:19px;height:19px;pointer-events:none}
+.fcF.rec .fcMic{background:#e53935;color:#fff;border-color:#e53935;transform:scale(1.15)}
+.fcRec{display:none;flex:1;align-items:center;gap:8px;min-height:36px;font-weight:700;font-variant-numeric:tabular-nums;overflow:hidden}
+.fcRec i{width:10px;height:10px;border-radius:50%;background:#e53935;flex:none;animation:fcRp 1s infinite}@keyframes fcRp{50%{opacity:.3}}
+.fcRec .h{font-weight:500;font-size:12px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcF .fcRec .fcRx{display:none;margin-left:auto;background:transparent;color:inherit;border:1px solid rgba(11,79,176,.25);height:32px;padding:0 10px;font-weight:600}
+.fcF.rec .fcRec{display:flex}.fcF.rec textarea{display:none}.fcF.rec.lock .fcRec .h{display:none}.fcF.rec.lock .fcRx{display:block}
+.fcF:not(.rec):not(.lock) .fcRec{display:none}
 .fcF textarea{flex:1;resize:none;border:1px solid rgba(11,79,176,.2);border-radius:10px;padding:8px 10px;font:inherit;max-height:120px;min-height:36px;background:var(--card,#fff);color:inherit}
 .fcF button{flex:none;border:0;border-radius:10px;background:var(--blu,#1572e8);color:#fff;font:600 13.5px system-ui;padding:0 12px;height:36px;cursor:pointer}
 .fcBub{position:fixed;z-index:${Z};width:52px;height:52px;border-radius:50%;border:3px solid #fff;background:var(--blu,#1572e8);color:#fff;display:grid;place-items:center;font:700 15px/1 system-ui;box-shadow:0 8px 22px rgba(11,79,176,.35),0 2px 6px rgba(0,0,0,.18);touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;padding:0;overflow:visible}
@@ -75,6 +84,7 @@
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 4h6v6M20 4l-8 8M10 20H4v-6M4 20l8-8"/></svg>',
     min: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 15l6-6 6 6"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
     find: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1.1-4.6A8 8 0 1121 12z"/><path d="M12 9v6M9 12h6"/></svg>'
@@ -123,6 +133,69 @@
     if (error) { if (i >= 0) box.list.splice(i, 1); paintMsgs(cid); const t = DOM[cid] && DOM[cid].w && DOM[cid].w.querySelector('textarea'); if (t && !t.value) t.value = text; toast('Messaggio non inviato: ' + error.message); return; }
     if (i >= 0) { if (data && box.list.find(x => x.id === data.id)) box.list.splice(i, 1); else box.list[i] = data || Object.assign(tmp, { pending: false }); }
     paintMsgs(cid);
+  }
+  /* ---------- vocali (come nella chat di Messaggi) ----------
+     Tieni premuto il microfono e parla: rilasci = invia, scorri a sinistra = annulla.
+     Un tocco breve: registra a mani libere, poi «Invia» (o Annulla). Stesso bucket voice e stessa trascrizione di chat.js. */
+  const canRec = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  let VR = null; // {cid, f, mr, stream, chunks, t0, timer, send, lock}
+  function wireMic(cid, f) {
+    const b = f.querySelector('.fcMic'); if (!b) return;
+    f.querySelector('.fcRx').addEventListener('click', () => stopVoice(false));
+    let P = null;
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    b.addEventListener('pointerdown', async e => {
+      if (e.button > 0) return; e.preventDefault(); e.stopPropagation();
+      if (VR) { if (VR.cid === cid && VR.lock) stopVoice(true); return; } // a mani libere: il microfono invia
+      P = { id: e.pointerId, x: e.clientX, t: Date.now(), up: false }; try { b.setPointerCapture(e.pointerId); } catch (x) {}
+      const ok = await startVoice(cid, f); if (!ok) { P = null; return; }
+      if (P && P.up) { if (Date.now() - P.t < 350 && !P.cancel) setLock(); else stopVoice(!P.cancel); P = null; } // rilasciato mentre il microfono si accendeva
+    });
+    b.addEventListener('pointermove', e => { if (!P || P.id !== e.pointerId) return; if (P.x - e.clientX > 70) { P.cancel = true; P = null; if (VR) stopVoice(false); toast('Vocale annullato'); } });
+    const up = e => { if (!P || P.id !== e.pointerId) return; P.up = true; if (!VR) return; if (Date.now() - P.t < 350) setLock(); else stopVoice(true); P = null; };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', e => { if (P && P.id === e.pointerId) { P = null; if (VR && !VR.lock) stopVoice(false); } });
+  }
+  function setLock() { if (!VR) return; VR.lock = true; VR.f.classList.add('lock'); }
+  async function startVoice(cid, f) {
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { toast('Microfono non disponibile: consenti l\'accesso al microfono per mandare vocali.'); return false; }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    let mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); } catch (e) { stream.getTracks().forEach(t => t.stop()); toast('Registrazione non disponibile su questo dispositivo.'); return false; }
+    VR = { cid, f, mr, stream, chunks: [], t0: Date.now(), send: false, lock: false };
+    mr.ondataavailable = e => { if (e.data && e.data.size && VR) VR.chunks.push(e.data); };
+    const me0 = VR; mr.onstop = () => finishVoice(me0);
+    mr.start(250); f.classList.add('rec');
+    const tl = f.querySelector('.fcRec .t'); tl.textContent = '0:00';
+    VR.timer = setInterval(() => { const s = Math.floor((Date.now() - me0.t0) / 1000); tl.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (s >= 600) stopVoice(true); }, 250);
+    return true;
+  }
+  function stopVoice(send) { const r = VR; if (!r) return; r.send = send; clearInterval(r.timer); r.f.classList.remove('rec', 'lock'); VR = null; try { r.mr.stop(); } catch (e) { finishVoice(r); } r.stream.getTracks().forEach(t => t.stop()); }
+  async function finishVoice(r) {
+    if (r.done) return; r.done = true;
+    const dur = (Date.now() - r.t0) / 1000; if (!r.send) return;
+    if (dur < 0.8 || !r.chunks.length) { toast('Vocale troppo corto: tieni premuto mentre parli.'); return; }
+    const mime = (r.mr.mimeType || r.chunks[0].type || 'audio/webm').split(';')[0];
+    const ext = /mp4|aac|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm';
+    const blob = new Blob(r.chunks, { type: mime }); const cid = r.cid;
+    const path = `${cid}/${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const box = M[cid] || (M[cid] = { list: [] }); const tmp = { client_id: cid, pro_id: me.id, sender: me.id, kind: 'audio', duration: Math.round(dur * 10) / 10, body: '', id: 'tmp' + Date.now(), created_at: new Date().toISOString(), pending: true };
+    box.list.push(tmp); paintMsgs(cid, true);
+    const drop = m => { const i = box.list.indexOf(tmp); if (i >= 0) box.list.splice(i, 1); paintMsgs(cid); toast(m); };
+    const up = await sb.storage.from('voice').upload(path, blob, { contentType: mime === 'audio/m4a' ? 'audio/mp4' : mime, upsert: false });
+    if (up.error) return drop('Vocale non inviato: ' + up.error.message);
+    const { data, error } = await insMsg({ client_id: cid, pro_id: me.id, sender: me.id, kind: 'audio', audio_path: path, duration: tmp.duration, body: '' });
+    if (error) { sb.storage.from('voice').remove([path]).catch(() => {}); return drop('Vocale non inviato: ' + error.message); }
+    const i = box.list.indexOf(tmp); if (i >= 0) { if (data && box.list.find(x => x.id === data.id)) box.list.splice(i, 1); else box.list[i] = data; }
+    paintMsgs(cid);
+    if (data) transcribeVoice(cid, data, blob);
+  }
+  async function transcribeVoice(cid, m, blob) { // come chat.js: il testo del vocale serve al coach, alla bozza AI e alle anteprime
+    try {
+      const { data } = await sb.auth.getSession(); let payload = { id: m.id };
+      try { if (window.toWav) { const wv = await window.toWav(blob, 180, 8000); payload = { id: m.id, audio: wv.b64, mime: wv.mime }; } } catch (x) {}
+      const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) }, body: JSON.stringify(payload) });
+      const j = await r.json().catch(() => ({})); if (r.ok && j.text) { m.transcript = j.text; paintMsgs(cid); }
+    } catch (e) {}
   }
   function toast(m) { const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 4000); } }
   function subscribe() {
@@ -206,7 +279,7 @@
       const av = avOf(cid);
       w.innerHTML = `<div class="fcH"><span class="fcAv">${av ? `<img src="${esc(av)}" alt="">` : esc(ini(o.name))}</span><span class="fcN"><span class="cnL" data-cnid="${esc(cid)}" role="link" tabindex="0" title="Apri la scheda cliente">${esc(o.name || 'Cliente')}</span></span><button type="button" data-a="find" title="Cerca nei messaggi" aria-label="Cerca nei messaggi" aria-pressed="false">${IC.find}</button><button type="button" data-a="full" title="Apri nella sezione Messaggi (vocali, allegati, AI)" aria-label="Apri in Messaggi">${IC.full}</button><button type="button" data-a="min" title="Riduci" aria-label="Riduci">${IC.min}</button><button type="button" data-a="x" title="Chiudi" aria-label="Chiudi">${IC.x}</button></div>
         <div class="fcM"></div>
-        <form class="fcF"><textarea rows="1" placeholder="Scrivi a ${esc(String(o.name || '').split(' ')[0] || 'cliente')}…" aria-label="Messaggio"></textarea><button type="submit">Invia</button></form>`;
+        <form class="fcF">${canRec() ? `<button type="button" class="fcMic" data-noelcolor data-lp="vocale" aria-label="Messaggio vocale: tieni premuto e parla" title="Vocale: tieni premuto e parla, rilascia per inviare (scorri a sinistra per annullare). Un tocco: registra a mani libere">${IC.mic}</button>` : ''}<div class="fcRec" aria-live="polite"><i></i><span class="t">0:00</span><span class="h">‹ scorri per annullare</span><button type="button" class="fcRx">Annulla</button></div><textarea rows="1" placeholder="Scrivi a ${esc(String(o.name || '').split(' ')[0] || 'cliente')}…" aria-label="Messaggio"></textarea><button type="submit">Invia</button></form>`;
       document.body.appendChild(w); d.w = w; wireWin(w, cid);
       if (window.ResizeObserver) { let t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { const o2 = win(cid); if (!o2 || o2.min || mobile() || !w.isConnected) return; const r = w.getBoundingClientRect(); if (r.width && r.height && (Math.abs(r.width - (o2.w || 0)) > 2 || Math.abs(r.height - (o2.h || 0)) > 2)) { o2.w = Math.round(r.width); o2.h = Math.round(r.height); save(); } }, 250); }).observe(w); }
     }
@@ -257,7 +330,8 @@
     t.addEventListener('input', () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; });
     t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); f.requestSubmit(); } });
     t.addEventListener('focus', () => markRead(cid));
-    f.addEventListener('submit', e => { e.preventDefault(); const v = t.value.trim(); if (!v) return; t.value = ''; t.style.height = 'auto'; send(cid, v); t.focus(); });
+    wireMic(cid, f);
+    f.addEventListener('submit', e => { e.preventDefault(); if (VR && VR.cid === cid) { stopVoice(true); return; } const v = t.value.trim(); if (!v) return; t.value = ''; t.style.height = 'auto'; send(cid, v); t.focus(); });
   }
   // dopo un trascinamento iniziato sul nome il clic non deve aprire la scheda (cnlink.js ascolta in cattura su document)
   function eatClick() { const f = e => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', f, { capture: true, once: true }); setTimeout(() => removeEventListener('click', f, true), 300); }
@@ -300,7 +374,7 @@
     if (on) { if (inp) inp.focus(); else { b.title = 'Pochi messaggi: niente da cercare'; setTimeout(() => { w.classList.remove('fcS'); b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.title = 'Cerca nei messaggi'; }, 1800); } }
     else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); }
   }
-  function close(cid) { S.wins = S.wins.filter(w => w.cid !== cid); if (S.act === cid) S.act = null; remove(cid); save(); relayout(); }
+  function close(cid) { if (VR && VR.cid === cid) stopVoice(false); S.wins = S.wins.filter(w => w.cid !== cid); if (S.act === cid) S.act = null; remove(cid); save(); relayout(); }
   function toggleMin(cid) {
     const o = win(cid); if (!o) return;
     if (mobile()) { S.act = null; save(); relayout(); return; }
@@ -328,15 +402,22 @@
     btn.addEventListener('contextmenu', e => e.preventDefault());
     btn.addEventListener('click', e => { if (D.eat && Date.now() - D.eat < 400) { D.eat = 0; return; } e.stopPropagation(); pk ? closePk() : picker(btn); });
   }
-  function closePk() { if (pk) { pk.remove(); pk = null; } }
+  let pkTok = 0;
+  // chiude sempre TUTTI gli elenchi: due tocchi veloci sul pulsante creavano due elenchi e uno restava orfano, impossibile da chiudere
+  function closePk() { pkTok++; document.querySelectorAll('.fcPk').forEach(x => x.remove()); pk = null; }
+  function hookBack() { // tasto indietro del telefono: prima chiude l'elenco
+    const prev = window.__nativeBack; if (!prev || prev.__fcPk) return;
+    const f = function () { if (pk || document.querySelector('.fcPk')) { closePk(); return true; } return prev.apply(this, arguments); }; f.__fcPk = true; window.__nativeBack = f;
+  }
   async function clientList() {
     let L = window.CNLINK ? CNLINK.clients() : [];
     if (!L.length) { try { const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); L = (r.data || []).filter(x => x.name); } catch (e) {} }
     return L.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'it'));
   }
   async function picker(anchor) {
-    closePk(); const L = await clientList();
-    pk = document.createElement('div'); pk.className = 'fcPk'; pk.dataset.nocn = ''; pk.dataset.keepOpen = '';
+    closePk(); const tok = pkTok; const L = await clientList(); if (tok !== pkTok) return; // nel frattempo è stato chiuso o riaperto
+    hookBack();
+    pk = document.createElement('div'); pk.className = 'fcPk'; pk.dataset.nocn = ''; pk.dataset.keepOpen = ''; pk.dataset.nosearch = ''; // ha già la sua casella Cerca cliente
     pk.innerHTML = `<b>Apri una chat in finestra</b><input type="search" placeholder="Cerca cliente…" aria-label="Cerca cliente"><div class="l" role="listbox"></div>`;
     document.body.appendChild(pk);
     const inp = pk.querySelector('input'), box = pk.querySelector('.l');
@@ -352,8 +433,9 @@
     box.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = cur.find(x => x.id === b.dataset.c); closePk(); if (c) open(c.id, c.name); });
     if (matchMedia('(pointer:fine)').matches) inp.focus();
   }
-  document.addEventListener('pointerdown', e => { if (pk && !e.target.closest('.fcPk,#fcBtn')) closePk(); }, true);
-  addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'M' || e.key === 'm') && isPro()) { e.preventDefault(); pk ? closePk() : picker(btn && !btn.hidden ? btn : null); } });
+  document.addEventListener('pointerdown', e => { if (document.querySelector('.fcPk') && !e.target.closest('.fcPk,#fcBtn')) closePk(); }, true);
+  addEventListener('hashchange', () => { if (pk) closePk(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && pk) { closePk(); return; } if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'M' || e.key === 'm') && isPro()) { e.preventDefault(); pk ? closePk() : picker(btn && !btn.hidden ? btn : null); } });
 
   /* ---------- pulsanti nelle altre sezioni ---------- */
   function inject() {
