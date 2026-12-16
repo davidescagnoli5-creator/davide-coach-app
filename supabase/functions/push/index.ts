@@ -84,7 +84,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       const ok = new Set((gm || []).map((m: any) => m.client_id)); ids = ids.filter((i: string) => ok.has(i));
     }
     ids.push(r.pro_id);
-    return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', title: 'Nuovo post in community', body: 'Apri la community per leggerlo.', detail: join([r.author_name ? r.author_name + ':' : '', cut(r.body || '', 300)]) || undefined, url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
+    return { to: ids.filter((i: string) => i !== r.author), cat: 'community', type: 'com_post', title: 'Nuovo post in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + cut(r.body || '', 300)).trim() || undefined, url: '/#community', tag: 'com-' + r.id, ref: 'com:' + r.id };
   }
   if (t === 'com_space_requests') { // proposte di nuovi spazi: nuova → coach, esito → cliente
     if (op === 'INSERT') { const c = await prof(r.client_id);
@@ -94,8 +94,10 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     return null;
   }
   if (t === 'com_comments') {
-    const { data: p } = await sb.from('com_posts').select('author').eq('id', r.post_id).maybeSingle();
-    return p && p.author !== r.author ? { to: [p.author], cat: 'community', type: 'com_comment', title: 'Nuovo commento al tuo post', body: 'Apri la community per leggerlo.', detail: join([r.author_name ? r.author_name + ':' : '', cut(r.body || '', 300)]) || undefined, url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id } : null;
+    const { data: p } = await sb.from('com_posts').select('author,pro_id').eq('id', r.post_id).maybeSingle(); if (!p) return null;
+    // all'autore del post e al coach della community: il coach riceve ogni commento, anche sotto i post dei clienti (Davide 16/12)
+    const to = [...new Set([p.author, p.pro_id])].filter((x: any) => x && x !== r.author) as string[]; if (!to.length) return null;
+    return { to, cat: 'community', type: 'com_comment', title: to.length === 1 && to[0] === p.author ? 'Nuovo commento al tuo post' : `${first(r.author_name) || 'Qualcuno'} ha commentato in community`, body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + cut(r.body || '', 300)).trim() || undefined, url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id };
   }
   if (t === 'posts') {
     const { data: cl } = await sb.from('profiles').select('id').eq('pro_id', r.pro_id); let ids = (cl || []).map((p: any) => p.id);
@@ -163,7 +165,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'feedback_comments') { // commento pubblico → chi ha scritto la segnalazione (e l'amministratore)
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
     const to = [f.user_id, C.admin_id].filter((x: any) => x && x !== r.user_id); if (!to.length) return null;
-    return { to, cat: 'idee', type: 'feedback_msg', title: 'Nuovo commento su una segnalazione', body: 'Apri Idee e segnalazioni per leggerlo.', detail: join([r.anon ? '' : (r.name ? r.name + ':' : ''), cut(r.body || '', 300)]) || undefined, url: '/#idee', tag: 'fb-' + f.id, ref: 'fbc:' + r.id };
+    return { to, cat: 'idee', type: 'feedback_msg', title: 'Nuovo commento su una segnalazione', body: 'Apri Idee e segnalazioni per leggerlo.', detail: ((r.anon || !r.name ? '' : r.name + ': ') + cut(r.body || '', 300)).trim() || undefined, url: '/#idee', tag: 'fb-' + f.id, ref: 'fbc:' + r.id };
   }
   if (t === 'feedback_msgs') { // conversazione dentro una segnalazione: admin ↔ chi l'ha aperta
     const C = await cfg(); const { data: f } = await sb.from('feedback').select('id,user_id,title').eq('id', r.feedback_id).maybeSingle(); if (!f) return null;
@@ -174,6 +176,38 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     if (op !== 'INSERT' || r.source !== 'manual' || r.hidden) return null;
     const c = await prof(r.client_id); if (!c || !c.pro_id) return null;
     return { to: [c.pro_id], cat: 'allenamenti', type: 'activity', title: `${first(c.name) || 'Un cliente'}: ${cut(r.name || 'attività', 50)}`, body: 'Ha aggiunto un\'attività: apri la sua scheda per i dettagli.', detail: actDetail(r) || undefined, url: '/#clienti', tag: 'act-' + r.id, ref: 'act:' + r.id };
+  }
+  if (t === 'food_diary') { // diario alimentare: ogni pasto registrato dal cliente → coach, con il totale del giorno (Davide 16/12)
+    const c = await prof(r.client_id); const pro = r.pro_id || c?.pro_id; if (!pro || pro === r.client_id) return null;
+    const { data: day } = await sb.from('food_diary').select('meal,name,kcal,p,c,f,grams').eq('client_id', r.client_id).eq('day', r.day);
+    const rows = day || [], meal = rows.filter((x: any) => x.meal === r.meal), tot = (a: any[], k: string) => Math.round(a.reduce((n, x) => n + (Number(x[k]) || 0), 0));
+    const items = meal.map((x: any) => cut(x.name || '', 40) + (x.grams ? ' ' + num(x.grams, 0) + ' g' : '')).filter(Boolean).slice(0, 5).join(', ');
+    const pm = tot(rows, 'p'), cm = tot(rows, 'c'), fm = tot(rows, 'f');
+    return { to: [pro], cat: 'progressi', type: 'diary', title: `${first(c?.name) || 'Un cliente'} ha compilato il diario: ${cut(r.meal || 'pasto', 40)}`, body: 'Apri la scheda del cliente per vedere la giornata.',
+      detail: join([items, tot(meal, 'kcal') ? tot(meal, 'kcal') + ' kcal' : '', r.note ? 'Note: ' + cut(r.note, 100) : '', 'Oggi ' + rows.length + ' voci, ' + tot(rows, 'kcal') + ' kcal' + (pm || cm || fm ? ' (P ' + pm + ' · C ' + cm + ' · G ' + fm + ')' : '')]),
+      url: '/#clienti', tag: 'fd-' + r.client_id + '-' + r.day, ref: 'fd:' + r.id };
+  }
+  if (t === 'progress_entries') { // peso e misure → coach (una notifica ogni 10 minuti di modifiche)
+    const c = await prof(r.client_id); const pro = r.pro_id || c?.pro_id; if (!pro || pro === r.client_id) return null;
+    const m = r.metrics || {}, L: any = { weight: ['Peso', 'kg'], fat: ['Grasso', '%'], fatKg: ['Grasso', 'kg'], muscle: ['Muscolo', 'kg'], musclePct: ['Muscolo', '%'], water: ['Acqua', '%'], visceral: ['Viscerale', ''], bmi: ['BMI', ''], waist: ['Vita', 'cm'], hips: ['Fianchi', 'cm'], chest: ['Petto', 'cm'], arm: ['Braccio', 'cm'], thigh: ['Coscia', 'cm'], neck: ['Collo', 'cm'], calf: ['Polpaccio', 'cm'] };
+    const known = Object.keys(L).filter(k => m[k] != null && m[k] !== '').map(k => L[k][0] + ' ' + num(m[k], 1) + (L[k][1] ? ' ' + L[k][1] : ''));
+    const CI: any = { waist: 'Vita', hips: 'Fianchi', abdominal: 'Addome', chest: 'Petto', arm: 'Braccio', thigh: 'Coscia', neck: 'Collo', calf: 'Polpaccio' }, ci = m.circ || {};
+    known.push(...Object.keys(ci).filter(k => ci[k] != null && ci[k] !== '').map(k => (CI[k] || k) + ' ' + num(ci[k], 1) + ' cm'));
+    const other = Object.keys(m).filter(k => !L[k] && typeof m[k] === 'number').length;
+    const when = String(r.updated_at || r.created_at || '').slice(0, 15);
+    return { to: [pro], cat: 'progressi', type: 'progress', title: `${first(c?.name) || 'Un cliente'} ha aggiornato peso e misure`, body: 'Apri la scheda del cliente per i dettagli.',
+      detail: join([...known.slice(0, 10), other ? '+' + other + ' altri valori' : '', r.note ? 'Note: ' + cut(r.note, 100) : '']) || undefined, url: '/#clienti', tag: 'pe-' + r.client_id, ref: 'pe:' + r.id + ':' + when };
+  }
+  if (t === 'progress_photos') { // foto progressi → coach, una notifica per caricamento (le foto dello stesso momento insieme)
+    const c = await prof(r.client_id); const pro = r.pro_id || c?.pro_id; if (!pro || pro === r.client_id) return null;
+    await new Promise(res => setTimeout(res, 4000)); // lascia arrivare le altre foto dello stesso caricamento
+    const since = new Date(Date.parse(r.created_at) - 10 * 60e3).toISOString();
+    const { data: ph } = await sb.from('progress_photos').select('id,angle,weight,note,created_at').eq('client_id', r.client_id).gte('created_at', since).order('id');
+    const set = ph || [], firstId = set.length ? set[0].id : r.id; if (firstId !== r.id) return null; // ne avvisa solo la prima foto del gruppo
+    const A: any = { front: 'fronte', side: 'lato', back: 'retro' }, ang = [...new Set(set.map((x: any) => A[x.angle] || x.angle).filter(Boolean))].join(', ');
+    const w = set.find((x: any) => x.weight), n = set.find((x: any) => String(x.note || '').trim());
+    return { to: [pro], cat: 'progressi', type: 'photos', title: `${first(c?.name) || 'Un cliente'} ha caricato ${set.length > 1 ? set.length + ' foto' : 'una foto'} dei progressi`, body: 'Apri Foto progressi per vederle.',
+      detail: join([ang ? 'Foto: ' + ang : '', w ? 'peso ' + num(w.weight, 1) + ' kg' : '', n ? 'Note: ' + cut(n.note, 100) : '']) || undefined, url: '/#foto', tag: 'ph-' + r.client_id, ref: 'ph:' + r.id };
   }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], cat: 'sistema', type: 'points', title: `Il coach ti ha dato +${r.pts} punti`, body: 'Li trovi sulla tua mappa.', url: '/#mappa', tag: 'pt-' + r.id, ref: 'pt:' + r.id };
   if (t === 'appointments') {
@@ -237,7 +271,7 @@ async function withKeep(subs: any[], users: string[]) {
 const dropSub = (s: any) => s.keep ? sb.from('push_keep').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint) : sb.from('push_subs').delete().eq('id', s.id);
 
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
-const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', activity: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
+const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', activity: 'allenamenti', diary: 'progressi', progress: 'progressi', photos: 'progressi', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
 const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
 async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
@@ -300,7 +334,8 @@ async function deliver(m: Msg & { force?: boolean }) {
 // crea le righe nel centro notifiche (una per destinatario, anti-doppioni su ref) e poi invia le push
 async function notify(m: Msg) {
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[], saved: 0 };
-  const rows = to.map(u => ({ user_id: u, category: m.cat, type: m.type, title: m.title, body: m.detail || m.body, url: m.url, ref: m.ref })); // dentro l'app si legge il contenuto
+  // categorie del centro notifiche ammesse dal vincolo notifications_category_check: 'progressi' (diario, foto, misure) vi entra come 'risposte'
+  const rows = to.map(u => ({ user_id: u, category: m.cat === 'progressi' ? 'risposte' : m.cat, type: m.type, title: m.title, body: m.detail || m.body, url: m.url, ref: m.ref })); // dentro l'app si legge il contenuto
   const { data: ins, error } = await sb.from('notifications').upsert(rows, { onConflict: 'user_id,ref', ignoreDuplicates: true }).select('user_id');
   const saved = (ins || []).map((x: any) => x.user_id);
   if (error) { /* centro non disponibile (SQL non ancora eseguito): la push parte comunque */ const d = await deliver(m); return { ...d, saved: 0, center: error.message.slice(0, 120) }; }
@@ -348,7 +383,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
     if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
-    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics','wearable_connections','activities'];
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics','wearable_connections','activities','food_diary','progress_entries','progress_photos'];
     if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
       const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();

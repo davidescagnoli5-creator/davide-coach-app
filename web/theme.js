@@ -85,18 +85,33 @@
     CUR = { B, K, same }; if (window.BGIMG) window.BGIMG.show(t.img); try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
   }
   apply(T);
+  // r143: scrive UNA scelta in profiles.prefs partendo dalle preferenze attuali sul server (non dalla copia in memoria,
+  // che all'apertura è quella dell'ultima visita): così salvare il tema non riporta indietro la barra e viceversa.
+  // Aggiorna anche la copia del profilo usata all'apertura successiva.
+  window.PREFS_PUT = async function (key, val) {
+    const d = window.DC; if (!(d && d.sb && d.me && d.prof)) return { error: null };
+    let base = null;
+    try { const r = await d.sb.from('profiles').select('prefs').eq('id', d.me.id).maybeSingle(); if (r && !r.error && r.data) base = r.data.prefs || {}; } catch (e) {}
+    const prefs = Object.assign({}, base || d.prof.prefs || {}, { [key]: val });
+    d.prof.prefs = prefs;
+    let r; try { r = await d.sb.from('profiles').update({ prefs }).eq('id', d.me.id); } catch (e) { r = { error: e }; }
+    if (r && !r.error && window.SWR) { try { SWR.set('prof:' + d.me.id, JSON.parse(JSON.stringify(d.prof))); } catch (e) {} }
+    return r || { error: null };
+  };
   function save(t, remote) {
     T = Object.assign({}, DEF, t); localStorage.setItem('dcTheme', JSON.stringify(T)); apply(T);
-    const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { theme: T }); dc.prof.prefs = prefs;
-      const put = n => dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id).then(r => { if (r && r.error && n < 2) setTimeout(() => put(n + 1), 1500); }, () => { if (n < 2) setTimeout(() => put(n + 1), 1500); });
+    const dc = window.DC; if (remote && dc && dc.sb && dc.me && dc.prof) { dc.prof.prefs = Object.assign({}, dc.prof.prefs || {}, { theme: T });
+      const v = T, put = n => window.PREFS_PUT('theme', v).then(r => { if (r && r.error && n < 2) setTimeout(() => put(n + 1), 1500); }, () => { if (n < 2) setTimeout(() => put(n + 1), 1500); });
       put(0); }
   }
   // al login il tema del server vince sui colori generali, ma i colori per elemento locali non si perdono:
   // si uniscono (locale vince sulle singole chiavi) e se il server è indietro lo si aggiorna
-  addEventListener('dc-auth', () => { const p = window.DC && window.DC.prof; if (!p || !p.prefs || !p.prefs.theme) { if (T.el && Object.keys(T.el).length) save(T, true); return; }
+  const syncSrv = () => { const p = window.DC && window.DC.prof; if (!p || !p.prefs || !p.prefs.theme) { if (T.el && Object.keys(T.el).length) save(T, true); return; }
     const srv = p.prefs.theme, merged = Object.assign({}, srv, { el: Object.assign({}, srv.el || {}, T.el || {}) });
     if (JSON.stringify(merged) === JSON.stringify(T)) return;
-    save(merged, JSON.stringify(merged) !== JSON.stringify(srv)); });
+    save(merged, JSON.stringify(merged) !== JSON.stringify(srv)); };
+  addEventListener('dc-auth', syncSrv);
+  addEventListener('dc-prof', syncSrv); // r143: profilo aggiornato dal server (dopo quello dell'ultima visita)
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // default professionista per le equivalenze alimentari (livello 1 della cascata): profiles.prefs.altRef + copia locale
