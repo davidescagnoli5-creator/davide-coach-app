@@ -33,6 +33,7 @@
     ft.querySelectorAll('.ftKeep').forEach(x => x.classList.remove('ftKeep'));
     const bt = [...ft.children].filter(x => x.matches('button.btn:not(.ghost)'));
     if (bt.length) bt[bt.length - 1].classList.add('ftKeep');
+    ft.querySelectorAll(':scope > .ftSend').forEach(x => x.classList.add('ftKeep')); // «Invia al cliente» resta anche con la barra ridotta
     [...ft.children].forEach(x => { if (x.matches('label') && x.querySelector('input[type=checkbox]')) x.classList.add('ftKeep'); }); // «Avvisa in chat» resta visibile
   }
   function pillFor(ft) {

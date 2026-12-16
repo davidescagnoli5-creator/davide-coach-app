@@ -24,8 +24,38 @@ button.dcM.busy{opacity:.6}
   document.head.appendChild(st);
 
   let A = null; // dettatura attiva: { el, btn, stop }
-  const join = (a, b) => { a = String(a || ''); b = String(b || '').trim(); if (!b) return a; return a && !/\s$/.test(a) ? a + ' ' + b : a + b; };
-  const cap = (base, s) => (!String(base).trim() || /[.!?]\s*$/.test(base)) ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  // unisce il testo dettato a quello che c'è: niente spazio prima di punteggiatura o di un a capo
+  const join = (a, b) => { a = String(a || ''); b = String(b || '').replace(/^[ \t]+|[ \t]+$/g, ''); if (!b) return a;
+    if (/^[\n.,;:!?]/.test(b)) return a.replace(/[ \t]+$/, '') + b; return a && !/\s$/.test(a) ? a + ' ' + b : a + b; };
+  // maiuscola all'inizio, dopo un punto o dopo un a capo (anche se la frase comincia in grassetto)
+  const cap = (base, s) => (!String(base).trim() || /[.!?\n][ \t]*$/.test(base)) ? s.replace(/^([\s*]*)(\p{Ll})/u, (m, p, c) => p + c.toUpperCase()) : s;
+  /* Comandi a voce nei campi di testo lunghi (Davide 16/12):
+     «a capo» / «vai a capo» = riga nuova; «nuovo paragrafo» / «riga vuota» = riga vuota in mezzo; «punto e a capo» = punto e riga nuova.
+     Solo nei campi con data-dictfmt (messaggio dell'invio piani): «scrivi in grassetto …» mette in **grassetto** le parole che seguono
+     fino a «fine grassetto» (o «chiudi grassetto»), alla fine della frase, a un a capo o alla fine della dettatura. */
+  const RX = {
+    pac: /[ \t]*[,;.]?[ \t]*\b(?:punto e a capo|punto a capo)\b[ \t]*[,.;:]?[ \t]*/gi,
+    par: /[ \t]*[,;.]?[ \t]*\b(?:nuovo paragrafo|nuovo capoverso|riga vuota|doppio a capo)\b[ \t]*[,.;:]?[ \t]*/gi,
+    nl: /[ \t]*,?[ \t]*\b(?:(?:vai|va|andare|torna|tornare)\s+)?a capo\b[ \t]*[,.;:]?[ \t]*/gi,
+    bOpen: /[ \t]*\b(?:scrivi|scrivere|scriviamo|metti|mettere)\s+(?:in\s+|il\s+)?grassetto\b[ \t]*[,.;:]?[ \t]*/i,
+    bClose: /[ \t]*[,.;]?[ \t]*\b(?:fine|chiudi|chiudere|stop|basta|togli|termina)\s+(?:il\s+|del\s+)?grassetto\b[ \t]*[,;:]?/i
+  };
+  function voiceCmd(el, s) {
+    if (!el || el.tagName !== 'TEXTAREA') return s;
+    s = String(s || '').replace(RX.pac, '.\n').replace(RX.par, '\n\n').replace(RX.nl, '\n');
+    if (el.hasAttribute('data-dictfmt')) {
+      let out = '', rest = s, m, guard = 0;
+      while ((m = RX.bOpen.exec(rest)) && guard++ < 20) {
+        out += rest.slice(0, m.index).replace(RX.bClose, '') + (m.index ? ' ' : ''); rest = rest.slice(m.index + m[0].length);
+        const c = RX.bClose.exec(rest), e = /[.!?\n]/.exec(rest);
+        let end = rest.length, skip = 0;
+        if (c && (!e || c.index <= e.index)) { end = c.index; skip = c[0].length; } else if (e) end = e.index;
+        const w = rest.slice(0, end).trim(); out += w ? '**' + w + '**' : ''; rest = rest.slice(end + skip); if (w && /^[^\s.,;:!?]/.test(rest)) out += ' ';
+      }
+      s = out + rest.replace(new RegExp(RX.bClose.source, 'gi'), '');
+    } else s = s.replace(RX.bOpen, ' ');
+    return s.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/ {2,}/g, ' ').replace(/([.!?][ \t]+|\n)(\**)(\p{Ll})/gu, (m, a, b, c) => a + b + c.toUpperCase());
+  }
   function setVal(el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
   function done() { if (!A) return; const { el, btn } = A; btn.classList.remove('rec', 'busy'); btn.title = btn.getAttribute('aria-label'); el.dispatchEvent(new Event('change', { bubbles: true })); A = null; }
 
@@ -46,7 +76,7 @@ button.dcM.busy{opacity:.6}
       A = { el, btn, mode: 'stt', base0, stop: () => { natPost({ t: 'stt-stop' }); done(); }, kill: () => { A.onStt = null; natPost({ t: 'stt-abort' }); done(); } };
       const me = A;
       A.onStt = m => {
-        if (m.ev === 'result') { const x = String(m.text || '').trim(); if (m.final) acc = join(acc, x); setVal(el, join(base, cap(base, join(acc, m.final ? '' : x)))); }
+        if (m.ev === 'result') { const x = String(m.text || '').trim(); if (m.final) acc = join(acc, x); setVal(el, join(base, cap(base, voiceCmd(el, join(acc, m.final ? '' : x))))); }
         else if ((m.ev === 'end' || (m.ev === 'error' && /no-speech|speech-timeout/.test(m.error))) && me.held && A === me) { base = el.value; acc = ''; natPost({ t: 'stt-start', lang: 'it-IT' }); } // dito ancora sul microfono: continua ad ascoltare dopo una pausa
         else if (m.ev === 'end' || m.ev === 'error') done();
       };
@@ -56,7 +86,7 @@ button.dcM.busy{opacity:.6}
       const r = new SR(); r.lang = 'it-IT'; r.continuous = true; r.interimResults = true;
       let fin = '', got = false;
       A = { el, btn, mode: 'sr', base0, stop: () => { try { r.stop(); } catch (e) {} }, kill: () => { r.onresult = null; r.onend = null; r.onerror = null; try { r.abort(); } catch (e) {} done(); } };
-      r.onresult = ev => { got = true; let part = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin = join(fin, x); else part = join(part, x); } setVal(el, join(base, cap(base, join(fin, part)))); };
+      r.onresult = ev => { got = true; let part = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const x = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin = join(fin, x); else part = join(part, x); } setVal(el, join(base, cap(base, voiceCmd(el, join(fin, part))))); };
       r.onerror = ev => { if (/not-allowed|service-not-allowed/.test(ev.error)) { toast('Permesso del microfono negato'); } else if (!got && canRec && ev.error !== 'no-speech' && ev.error !== 'aborted') { const a = A; r.onend = null; done(); return rec(el, btn); } };
       const me = A;
       r.onend = () => { if (A === me && me.held) { base = el.value; fin = ''; try { r.start(); return; } catch (e) {} } if (A && A.el === el) done(); }; // dito ancora sul microfono: continua dopo una pausa
@@ -80,7 +110,7 @@ button.dcM.busy{opacity:.6}
       if (me.cancel) { done(); return; } // annullato scorrendo a sinistra: niente trascrizione
       btn.classList.add('busy');
       const ph = el.placeholder; el.placeholder = 'Trascrivo…';
-      try { const txt = await transcribe(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); if (txt && !/^\[audio non comprensibile\]$/.test(txt)) setVal(el, join(el.value, cap(el.value, txt))); else toast('Non ho capito, riprova'); }
+      try { const txt = await transcribe(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); if (txt && !/^\[audio non comprensibile\]$/.test(txt)) setVal(el, join(el.value, cap(el.value, voiceCmd(el, txt)))); else toast('Non ho capito, riprova'); }
       catch (e) { toast('Vocale non trascritto: ' + (e.message || e)); }
       finally { el.placeholder = ph; const fo = A && A.finOk; done(); if (fo) fo(el.value); }
     };
@@ -139,5 +169,5 @@ button.dcM.busy{opacity:.6}
     if (a.mode === 'rec') { const p = a.fin || Promise.resolve(e.value); a.stop(); return p; }
     a.kill ? a.kill() : a.stop(); return Promise.resolve(e.value);
   }
-  window.DICT = { attach, SEL, start, finish, active: () => A };
+  window.DICT = { attach, SEL, start, finish, active: () => A, voiceCmd, join, cap };
 })();

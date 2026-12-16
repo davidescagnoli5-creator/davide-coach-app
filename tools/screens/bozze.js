@@ -61,7 +61,9 @@ const D0 = () => [
     // Invia al cliente con messaggio
     WR.length = 0; await dm2.locator('[data-gps$="|send"]').click(); await p.waitForSelector('.pmOv #pmT'); await p.fill('#pmT', 'Ciao, ecco il nuovo programma.'); await p.click('#pmS'); await p.waitForTimeout(1500);
     const ps = WR.filter(x => x.t === 'workouts' && x.m === 'PATCH'), ms = WR.find(x => x.t === 'messages');
-    ok(ps.length === 3 && ps.every(x => x.body.archived === false && x.body.cycle.st === 'ok' && x.body.cycle.sentAt), tag + ' Invia: schede visibili al cliente', JSON.stringify(ps.map(x => x.body.archived)));
+    const psV = ps.filter(x => x.body.archived === false), psA = ps.filter(x => x.body.archived === true); // gli altri programmi del cliente vanno in archivio (opzione attiva di default, planmsg.js)
+    ok(psV.length === 3 && psV.every(x => x.body.cycle.st === 'ok' && x.body.cycle.sentAt), tag + ' Invia: schede visibili al cliente', JSON.stringify(ps.map(x => x.body.archived)));
+    ok(psA.every(x => x.body.cycle.st === 'arch') && psV.length + psA.length === ps.length, tag + ' Invia: programmi precedenti in archivio (st arch)', JSON.stringify(psA.map(x => x.body)));
     ok(!!ms, tag + ' Invia: messaggio al cliente');
     const dm3 = p.locator('#trTree details.cyM', { hasText: 'Calisthenics Base' }).first();
     ok(await dm3.locator('.psAct').count() === 0 && /Approvato/.test(await dm3.locator(':scope > summary').textContent()), tag + ' dopo l\'invio: niente barra bozza, etichetta Approvato');

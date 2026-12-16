@@ -1,7 +1,11 @@
 /* Colore per singolo elemento, stile Canva: tasto destro (desktop) o pressione lunga (touch) su una casella o un testo
    apre il menu colore (testo + sfondo, palette + selettore libero, ripristina predefinito).
    Le scelte vivono nel tema personale (profiles.prefs.theme.el, via TH.setEl): restano al reload e sugli altri dispositivi.
-   Il click normale non cambia: il menu si apre solo con tasto destro o pressione lunga. */
+   Il click normale non cambia: il menu si apre solo con tasto destro o pressione lunga.
+   In blocco (16/12): "Applica a" sceglie Solo questo / Questo gruppo / Tutta la sezione / Tutta l'app. Le regole di gruppo
+   stanno nello stesso T.el con chiave 'grp:<livello>|<selettore CSS>' (livello a=app, s=sezione, g=gruppo): valgono anche
+   per gli elementi che compaiono dopo. Precedenza: app < sezione < gruppo < singolo elemento (le scelte singole restano).
+   "Rendi leggibile" mette sfondo bianco e, se serve, testo scuro su tutto l'ambito scelto. */
 (function () {
   const PAL = ['#0b0d12', '#5b6472', '#ffffff', '#1572e8', '#0f9d6e', '#7b4dff', '#e8553f', '#c28a12', '#c62828', '#1b7f3a', '#e7f1fd', '#fff3cd', '#fdece8', '#e3f6ee', '#efe9ff', '#eceff3'];
   const SKIP = 'input,textarea,select,[contenteditable="true"],.ecM,.thO,.cvOv,.gcOv,.cvPop,.voiceOv';
@@ -48,18 +52,45 @@
     const txt = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     return seg.join('>') + '|' + disc + '|' + txt;
   }
+  // i colori scritti direttamente nell'elemento dal suo modulo (es. il rosso di "Elimina utente") vengono ricordati
+  // la prima volta e rimessi quando la scelta si toglie o non tocca quella proprietà
   function applyOne(el, v) {
-    if (v && v.fg) el.style.setProperty('color', v.fg, 'important'); else el.style.removeProperty('color');
-    if (v && v.bg) el.style.setProperty('background', v.bg, 'important'); else el.style.removeProperty('background');
-    if (v && [400, 500, 600, 700, 800].includes(+v.w)) el.style.setProperty('font-weight', String(+v.w), 'important'); else el.style.removeProperty('font-weight');
-    el.dataset.dcEl = v ? '1' : '';
-    if (!v) delete el.dataset.dcEl;
+    if (v && el.dataset.dcO === undefined) el.dataset.dcO = JSON.stringify(['color', 'background', 'font-weight'].map(p => [el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]));
+    const o = el.dataset.dcO ? JSON.parse(el.dataset.dcO) : null;
+    const put = (i, prop, val) => { if (val) el.style.setProperty(prop, val, 'important'); else if (o && o[i][0]) el.style.setProperty(prop, o[i][0], o[i][1]); else el.style.removeProperty(prop); };
+    put(0, 'color', v && v.fg);
+    put(1, 'background', v && v.bg);
+    put(2, 'font-weight', v && [400, 500, 600, 700, 800].includes(+v.w) ? String(+v.w) : '');
+    if (v) el.dataset.dcEl = '1'; else { delete el.dataset.dcEl; delete el.dataset.dcO; }
   }
+  const STATE = /^(on|sel|active|open|cur|show|hidden|dis|is-|has-|ecHi|hmB|clxP)/;
+  const sigOf = n => { const cls = (n.className && typeof n.className === 'string') ? n.className.trim().split(/\s+/).filter(c => c && !STATE.test(c)).slice(0, 3) : []; return { tag: n.tagName.toLowerCase(), cls, s: n.tagName.toLowerCase() + cls.map(c => '.' + CSS.escape(c)).join('') }; };
+  function scopesOf(el) {
+    const me = sigOf(el), out = [{ lv: 'o', label: 'Solo questo' }];
+    const qa = sel => { try { return document.querySelectorAll(sel).length; } catch (e) { return 0; } };
+    // gruppo: i fratelli simili nello stesso contenitore (es. la riga di pulsanti della scheda cliente)
+    let p = el.parentElement, depth = 0, psel = '';
+    while (p && p !== document.body && depth < 4) {
+      if (p.id) { psel = '#' + CSS.escape(p.id); break; }
+      const ps = sigOf(p); if (ps.cls.length) { psel = ps.s; break; }
+      p = p.parentElement; depth++;
+    }
+    if (psel) { const sel = psel + (depth === 0 ? ' > ' : ' ') + me.s; const n = qa(sel); if (n > 1) out.push({ lv: 'g', sel, n, label: 'Questo gruppo' }); }
+    const sec = el.closest('section.view[id]');
+    if (sec) { const sel = '#' + CSS.escape(sec.id) + ' ' + me.s; const n = qa(sel); if (n > 1 && !out.some(o => o.n === n)) out.push({ lv: 's', sel, n, label: 'Tutta la sezione' }); }
+    if (me.cls.length) { const n = qa(me.s); if (n > 1) out.push({ lv: 'a', sel: me.s, n, label: "Tutta l'app" }); }
+    return out;
+  }
+  const ORD = { a: 0, s: 1, g: 2 };
   function applyAll() {
     const els = (window.TH && TH.els()) || {};
-    document.querySelectorAll('[data-dc-el]').forEach(el => { if (!els[keyOf(el)]) applyOne(el, null); });
-    const keys = Object.keys(els); if (!keys.length) return;
-    document.querySelectorAll(CAND).forEach(el => { const k = keyOf(el); if (els[k]) applyOne(el, els[k]); });
+    const want = new Map();
+    const grp = Object.keys(els).filter(k => k.startsWith('grp:')).sort((x, y) => ORD[x[4]] - ORD[y[4]]);
+    grp.forEach(k => { const sel = k.slice(k.indexOf('|') + 1); let list = []; try { list = document.querySelectorAll(sel); } catch (e) {}
+      list.forEach(el => { if (el.closest('.ecM')) return; want.set(el, Object.assign(want.get(el) || {}, els[k])); }); });
+    if (Object.keys(els).some(k => !k.startsWith('grp:'))) document.querySelectorAll(CAND).forEach(el => { const v = els[keyOf(el)]; if (v) want.set(el, Object.assign(want.get(el) || {}, v)); });
+    document.querySelectorAll('[data-dc-el]').forEach(el => { if (!want.has(el)) applyOne(el, null); });
+    want.forEach((v, el) => applyOne(el, v));
   }
   let moT = null;
   const mo = new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(applyAll, 250); });
@@ -67,39 +98,66 @@
   if (document.body) watch(); else addEventListener('DOMContentLoaded', watch);
   addEventListener('dc-theme', () => setTimeout(applyAll, 60));
 
-  function closeMenu() { if (menu) { menu.remove(); menu = null; } target = null; }
+  const hiOff = () => document.querySelectorAll('.ecHi').forEach(x => x.classList.remove('ecHi'));
+  function closeMenu() { if (menu) { menu.remove(); menu = null; } hiOff(); target = null; }
+  const lum = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return 1; const v = [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   function openMenu(el, x, y) {
     closeMenu(); target = el;
-    const k = keyOf(el); const cur = Object.assign({}, (TH.els() || {})[k] || {});
+    const els0 = TH.els() || {}, scopes = scopesOf(el);
+    // parte dall'ambito più stretto che ha già una regola su questo elemento
+    let sc = els0[keyOf(el)] ? scopes[0] : ([...scopes].reverse().find(o => o.sel && els0['grp:' + o.lv + '|' + o.sel]) || scopes[0]);
+    const keyFor = o => o.lv === 'o' ? keyOf(el) : 'grp:' + o.lv + '|' + o.sel;
+    let k = keyFor(sc), cur = Object.assign({}, els0[k] || {});
     const cs = getComputedStyle(el);
-    const toHex = c => { const m = /rgb\((\d+), (\d+), (\d+)\)/.exec(c || ''); return m ? '#' + m.slice(1).map(v => (+v).toString(16).padStart(2, '0')).join('') : '#1572e8'; };
-    const fg0 = cur.fg || toHex(cs.color), bg0 = cur.bg || toHex(cs.backgroundColor);
+    const toHex = c => { if (/rgba\([^)]*,\s*0\)|transparent/.test(c || '')) return '#ffffff'; const m = /rgba?\((\d+), (\d+), (\d+)/.exec(c || ''); return m ? '#' + m.slice(1, 4).map(v => (+v).toString(16).padStart(2, '0')).join('') : '#1572e8'; };
+    const fgNow = () => cur.fg || toHex(getComputedStyle(el).color), bgNow = () => cur.bg || toHex(getComputedStyle(el).backgroundColor);
     menu = document.createElement('div'); menu.className = 'ecM';
-    menu.innerHTML = `<style>.ecM{position:fixed;z-index:95;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.28);padding:14px;width:264px;font:inherit}
+    menu.innerHTML = `<style>.ecM{position:fixed;z-index:100000;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.28);padding:14px;width:280px;max-height:calc(100vh - 16px);overflow:auto;font:inherit}
 .ecM h4{margin:0 0 2px;font-size:14px}.ecM p{margin:0 0 10px;font-size:12px;color:var(--mut)}
 .ecM .ecS{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.ecM .ecS button{width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(0,0,0,.18);cursor:pointer;padding:0}
 .ecM .ecR{display:flex;gap:8px;align-items:center;margin:4px 0 2px}.ecM .ecR b{font-size:13px;flex:1}
 .ecM input[type=color]{width:40px;height:32px;border:0;padding:0;background:none;cursor:pointer}
-.ecM .ecW{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.ecM .ecW button{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:34px}.ecM .ecW button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+.ecM .ecW,.ecM .ecA{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.ecM .ecW button,.ecM .ecA button{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:34px}.ecM .ecW button.on,.ecM .ecA button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+.ecM .ecA button i{font-style:normal;opacity:.75;margin-left:4px}
+.ecM .ecL{width:100%;margin:4px 0 10px;border:1.5px solid var(--blu);background:#fff;color:#0b0d12;border-radius:12px;padding:9px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}
+.ecM .ecWarn{font-size:12px;color:#b45309;margin:-4px 0 6px}
 .ecM .ecF{display:flex;gap:8px;margin-top:12px}.ecM .ecF button{flex:1;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}
-.ecM .ecF button.ecOk{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}</style>
-<h4>Colore e spessore elemento</h4><p>${(el.textContent || '').trim().slice(0, 46) || 'Casella selezionata'}</p>
-<div class="ecR"><b>Colore testo</b><input type="color" id="ecFg" value="${fg0}"></div><div class="ecS" data-t="fg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
-<div class="ecR"><b>Colore sfondo</b><input type="color" id="ecBg" value="${bg0}"></div><div class="ecS" data-t="bg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
-<div class="ecR"><b>Spessore testo</b></div><div class="ecW" id="ecW">${[['', 'Predefinito'], [400, '400'], [500, '500'], [600, '600'], [700, '700'], [800, '800']].map(([v, l]) => `<button type="button" data-w="${v}" class="${String(cur.w || '') === String(v) ? 'on' : ''}" style="font-weight:${v || 400}">${l}</button>`).join('')}</div><div class="ecF"><button type="button" id="ecReset">Ripristina predefinito</button><button type="button" class="ecOk" id="ecDone">Fatto</button></div>`;
+.ecM .ecF button.ecOk{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+.ecHi{outline:2px dashed var(--blu,#1572e8)!important;outline-offset:2px!important}</style>
+<h4>Colore e spessore elemento</h4><p>${(el.textContent || '').trim().slice(0, 46).replace(/</g, '&lt;') || 'Casella selezionata'}</p>
+${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" id="ecA">${scopes.map((o, i) => `<button type="button" data-i="${i}" class="${o === sc ? 'on' : ''}">${o.label}${o.n ? `<i>(${o.n})</i>` : ''}</button>`).join('')}</div>` : ''}
+<div class="ecWarn" id="ecWarn" hidden>Testo poco leggibile su questo sfondo</div>
+<button type="button" class="ecL" id="ecLeg">Rendi leggibile (sfondo bianco)</button>
+<div class="ecR"><b>Colore testo</b><input type="color" id="ecFg" value="${fgNow()}"></div><div class="ecS" data-t="fg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
+<div class="ecR"><b>Colore sfondo</b><input type="color" id="ecBg" value="${bgNow()}"></div><div class="ecS" data-t="bg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
+<div class="ecR"><b>Spessore testo</b></div><div class="ecW" id="ecW">${[['', 'Predefinito'], [400, '400'], [500, '500'], [600, '600'], [700, '700'], [800, '800']].map(([v, l]) => `<button type="button" data-w="${v}" style="font-weight:${v || 400}">${l}</button>`).join('')}</div><div class="ecF"><button type="button" id="ecReset">Ripristina predefinito</button><button type="button" class="ecOk" id="ecDone">Fatto</button></div>`;
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
     menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
-    const save = () => { const has = cur.fg || cur.bg || cur.w; TH.setEl(k, has ? cur : null); applyOne(el, has ? cur : null); };
-    menu.querySelectorAll('.ecS').forEach(s => s.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; cur[s.dataset.t] = b.dataset.c; menu.querySelector(s.dataset.t === 'fg' ? '#ecFg' : '#ecBg').value = b.dataset.c; save(); }));
-    menu.querySelector('#ecFg').addEventListener('input', e => { cur.fg = e.target.value; save(); });
-    menu.querySelector('#ecBg').addEventListener('input', e => { cur.bg = e.target.value; save(); });
-    menu.querySelector('#ecW').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (!b) return; if (b.dataset.w) cur.w = +b.dataset.w; else delete cur.w; menu.querySelectorAll('#ecW button').forEach(x => x.classList.toggle('on', x === b)); save(); });
-    menu.querySelector('#ecReset').addEventListener('click', () => { delete cur.fg; delete cur.bg; delete cur.w; save(); closeMenu(); });
-    menu.querySelector('#ecDone').addEventListener('click', closeMenu);
+    const $m = s => menu.querySelector(s);
+    const paint = () => {
+      $m('#ecFg').value = fgNow(); $m('#ecBg').value = bgNow();
+      menu.querySelectorAll('#ecW button').forEach(b => b.classList.toggle('on', String(cur.w || '') === String(b.dataset.w)));
+      // avviso contrasto solo quando lo sfondo dell'elemento è pieno (con sfondo trasparente sopra un'immagine non si può misurare)
+      const bgc = getComputedStyle(el).backgroundColor, solid = /rgb\(/.test(bgc) || /rgba\([^)]*,\s*1\)/.test(bgc);
+      $m('#ecWarn').hidden = !(solid && ratio(toHex(getComputedStyle(el).color), toHex(bgc)) < 3);
+      hiOff(); if (sc.sel) { try { document.querySelectorAll(sc.sel).forEach(n => n.classList.add('ecHi')); } catch (e) {} }
+    };
+    const save = () => { const has = cur.fg || cur.bg || cur.w; TH.setEl(k, has ? cur : null); applyAll(); paint(); };
+    const ea = $m('#ecA'); if (ea) ea.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; sc = scopes[+b.dataset.i]; k = keyFor(sc); cur = Object.assign({}, (TH.els() || {})[k] || {}); ea.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    $m('#ecLeg').addEventListener('click', () => { cur.bg = '#ffffff'; const f = cur.fg || toHex(getComputedStyle(el).color); if (ratio(f, '#ffffff') < 4.5) cur.fg = '#0b0d12'; save(); /* il testo resta il suo (anche il rosso di Elimina) se su bianco si legge */ });
+    menu.querySelectorAll('.ecS').forEach(s => s.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; cur[s.dataset.t] = b.dataset.c; save(); }));
+    $m('#ecFg').addEventListener('input', e => { cur.fg = e.target.value; save(); });
+    $m('#ecBg').addEventListener('input', e => { cur.bg = e.target.value; save(); });
+    $m('#ecW').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (!b) return; if (b.dataset.w) cur.w = +b.dataset.w; else delete cur.w; save(); });
+    $m('#ecReset').addEventListener('click', () => { delete cur.fg; delete cur.bg; delete cur.w; save(); closeMenu(); });
+    $m('#ecDone').addEventListener('click', closeMenu);
     menu.addEventListener('pointerdown', e => e.stopPropagation());
+    paint();
   }
+  window.ELCOLOR = { scopesOf, applyAll, open: openMenu }; // usato dai test
   /* Valutazione generale: il menu colore si apre solo se la pressione lunga (o il tasto destro) non ha già un significato.
      Niente menu quando l'elemento:
      - dichiara un suo gesto: [data-lp] (es. anteprima della chat), [draggable=true], [data-noelcolor];

@@ -482,6 +482,9 @@ function badge() {
   document.querySelectorAll('[data-k="messaggi"]').forEach(a => { let b = a.querySelector('.ch-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge ch-nb'; a.appendChild(b); } b.textContent = n; });
 }
 
+// grassetto **parole** dei messaggi del coach (planmsg.js): in chat si vede in grassetto, nell'elenco senza asterischi
+const bmd = s => (window.PLANMSG && PLANMSG.fmt) ? PLANMSG.fmt(s) : esc(s);
+const unb = s => (window.PLANMSG && PLANMSG.plain) ? PLANMSG.plain(s) : s;
 function msgsHtml() {
   if (!msgs.length) return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`;
   let last = '', h = '', lastK = '';
@@ -490,7 +493,7 @@ function msgsHtml() {
     if (!out && k !== 'client' && k !== lastK) h += idRow(m); // chi sta scrivendo: Coach AI o coach vero, a ogni cambio di mittente
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
-    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : esc(m.body);
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : bmd(m.body);
     h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
@@ -902,7 +905,7 @@ async function planEditor(cid, cname) {
 }
 function toastOk(m) { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
 
-const lastTxt = l => l ? (l.kind === 'audio' ? '🎤 Messaggio vocale' + (l.duration ? ' (' + fmt(l.duration) + ')' : '') + (l.transcript ? ': ' + l.transcript : '') : l.kind === 'file' ? '📎 ' + (l.file_name || 'Allegato') + (l.body ? ' · ' + l.body : '') : (l.body || '')) : '';
+const lastTxt = l => l ? (l.kind === 'audio' ? '🎤 Messaggio vocale' + (l.duration ? ' (' + fmt(l.duration) + ')' : '') + (l.transcript ? ': ' + l.transcript : '') : l.kind === 'file' ? '📎 ' + (l.file_name || 'Allegato') + (l.body ? ' · ' + l.body : '') : unb(l.body || '')) : '';
 const whenTxt = d => { if (!d) return ''; const t = new Date(d), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(t)) / 864e5); if (diff <= 0) return tm(d); if (diff === 1) return 'ieri'; if (diff < 7) return t.toLocaleDateString('it-IT', { weekday: 'long' }); return t.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
 /* filtro della lista: "Tutti" o "Da leggere", ricordato sul dispositivo */
 let FLT = (() => { try { return localStorage.getItem('chFlt') === 'un' ? 'un' : 'all'; } catch (e) { return 'all'; } })();
@@ -964,7 +967,7 @@ async function peek(pid) {
   if (!L.length) { B.innerHTML = '<div class="ch-empty">Nessun messaggio ancora.</div>'; return; }
   const firstU = L.findIndex(m => m.sender !== me.id && !m.read_at);
   B.innerHTML = L.map((m, i) => { const out = m.sender === me.id, k = senderKind(m);
-    const body = m.kind === 'audio' ? '🎤 Messaggio vocale' + (m.duration ? ' (' + fmt(m.duration) + ')' : '') + (m.transcript ? '\n' + esc(m.transcript) : '') : m.kind === 'file' ? '📎 ' + esc(m.file_name || 'Allegato') + (m.body ? '\n' + esc(m.body) : '') : esc(m.body);
+    const body = m.kind === 'audio' ? '🎤 Messaggio vocale' + (m.duration ? ' (' + fmt(m.duration) + ')' : '') + (m.transcript ? '\n' + esc(m.transcript) : '') : m.kind === 'file' ? '📎 ' + esc(m.file_name || 'Allegato') + (m.body ? '\n' + esc(m.body) : '') : bmd(m.body);
     return (i === firstU ? '<div class="ch-day" style="font-weight:700;opacity:.85">Da leggere</div>' : '') + `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}">${body}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${whenTxt(m.created_at)}${out ? tickHtml(m) : ''}</small></div>`; }).join('');
   B.scrollTop = 1e9;
 }
