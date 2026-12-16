@@ -334,7 +334,8 @@ async function deliver(m: Msg & { force?: boolean }) {
 // crea le righe nel centro notifiche (una per destinatario, anti-doppioni su ref) e poi invia le push
 async function notify(m: Msg) {
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[], saved: 0 };
-  const rows = to.map(u => ({ user_id: u, category: m.cat, type: m.type, title: m.title, body: m.detail || m.body, url: m.url, ref: m.ref })); // dentro l'app si legge il contenuto
+  // categorie del centro notifiche ammesse dal vincolo notifications_category_check: 'progressi' (diario, foto, misure) vi entra come 'risposte'
+  const rows = to.map(u => ({ user_id: u, category: m.cat === 'progressi' ? 'risposte' : m.cat, type: m.type, title: m.title, body: m.detail || m.body, url: m.url, ref: m.ref })); // dentro l'app si legge il contenuto
   const { data: ins, error } = await sb.from('notifications').upsert(rows, { onConflict: 'user_id,ref', ignoreDuplicates: true }).select('user_id');
   const saved = (ins || []).map((x: any) => x.user_id);
   if (error) { /* centro non disponibile (SQL non ancora eseguito): la push parte comunque */ const d = await deliver(m); return { ...d, saved: 0, center: error.message.slice(0, 120) }; }
