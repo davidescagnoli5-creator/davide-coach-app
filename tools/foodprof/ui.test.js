@@ -9,7 +9,7 @@ const Q = C.questions(), by = Object.fromEntries(Q.map(q => [q.id, q])); const m
 const ANS = { fp_m1: ['Con le mani'], fp_m1c: 'Quasi mai', fp_m3: 'Molto grande, mi riempio la bocca', fp_m4: 'Meno di 5 minuti', fp_m5: 'Per primo', fp_m6: mx('fp_m6', [4, 3, 0, 3, 4, 2, 1]), fp_m7: ['Davanti a TV o computer'], fp_m7b: '8-14',
   fp_t1: mx('fp_t1', [4, 4, 3, 2, 0, 0, 3, 2, 3, 2, 3]), fp_t2: 'La mordo e la frantumo subito', fp_t4: 'A volte', fp_t4b: 'No', fp_c1: { 'Sentire lo stomaco pieno': 50, 'Conforto, calmarmi': 50 }, fp_c2: 'Ho la pancia piena, quasi tesa', fp_c5: 'Meno di 1 ora',
   fp_f1: mx('fp_f1', [1, 0, 0, 0, 3, 4, 3, 2, 2, 3, 3, 3]), fp_e1: 'Spesso', fp_e2: mx('fp_e2', [4, 3, 3, 4, 3, 1]), fp_e5: mx('fp_e5', [1, 1, 0, 2, 2, 2, 1]), fp_e6: 'Mai', fp_v1: 'A volte', fp_v2: ['Salato (patatine, snack)'] };
-function store() { return { forms: [], form_assign: [], food_profiles: [], food_prof_sent: [], messages: [] }; }
+function store() { return { forms: [], form_assign: [], food_profiles: [], food_prof_sent: [], messages: [], plan_drafts: [] }; }
 function apply(rows, u) {
   for (const [k, v] of u.searchParams) { if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
     const m = /^(eq|gte|lte|gt|lt|is|neq)\.(.*)$/.exec(v); if (!m) continue; const [, op, x] = m;
@@ -24,7 +24,9 @@ async function mkPage(b, role, w, D, W, ai) {
     if (body.mode !== 'foodprof') return route.fulfill({ json: { text: 'ok' } });
     if (ai === 'fail') return route.fulfill({ status: 403, json: { error: 'Il cliente non ha dato il consenso' } });
     return route.fulfill({ json: { titolo: 'Veloce e in cerca di pienezza', testo: 'Mangi in fretta e ti senti a posto solo con la pancia piena.\n\nLavoriamo su volume e tempi.', strategie: ['Posate da dessert', 'Primo piatto di verdure'], aree: { psico: 'Le emozioni pesano la sera.', storia: 'Mancano le risposte sulla storia.' }, partenza: 'Partenza tecnica finta', operativa: 'Cinque pasti, volume alto', nota_coach: 'Attenzione alla sera', model: 'finto' } }); });
-  await p.context().route(/supabase\.co\/rest\/v1\/(forms|form_assign|food_profiles|food_prof_sent|messages)(\?|$)/, async route => {
+  await p.context().route(/\/api\/generate/, async route => { const body = route.request().postDataJSON() || {}; W.push({ tb: 'gen', body }); await new Promise(r => setTimeout(r, 600));
+    return route.fulfill({ json: { type: 'meal', meal: { name: 'Piano dal profilo', kcal: 1900, p: 140, c: 200, f: 60, meals: [{ name: 'Colazione', items: [], note: 'Posate piccole, 15 minuti' }] } } }); });
+  await p.context().route(/supabase\.co\/rest\/v1\/(forms|form_assign|food_profiles|food_prof_sent|messages|plan_drafts)(\?|$)/, async route => {
     const rq = route.request(), u = new URL(rq.url()), tb = u.pathname.split('/')[3], m = rq.method(); const T = D[tb];
     if (m === 'GET') { const rows = apply(T, u); const one = (rq.headers()['accept'] || '').includes('pgrst.object'); return route.fulfill({ json: one ? (rows[0] || null) : rows }); }
     const body = rq.postDataJSON(); const arr = Array.isArray(body) ? body : [body]; W.push({ tb, m, body }); let out = [];
@@ -84,7 +86,7 @@ const openTab = async p => { await p.goto(p._base + '/#clienti'); await p.waitFo
   const nAi = W.filter(w => w.tb === 'api').length; await p.click('.caSeg button[data-t="note"]').catch(() => {}); await p.waitForTimeout(300); await p.click('.caSeg button[data-t="alim"]'); await p.waitForTimeout(1500);
   t('nessuna nuova AI', W.filter(w => w.tb === 'api').length === nAi); t('bozza tenuta', await p.$eval('[data-fpf="testo"]', e => e.value) === 'Mangi in fretta, ma ci lavoriamo insieme.');
   // piano su misura
-  await p.click('[data-fpx="plan"]'); await p.waitForTimeout(2500);
+  await p.click('[data-fpx="planedit"]'); await p.waitForTimeout(2500);
   const cg = await p.evaluate(() => ({ h: location.hash, ta: (document.getElementById('ci') || {}).value || '', sel: (document.getElementById('cgC') || {}).value }));
   t('Genera piani precompilato', cg.h === '#coach' && /profilo alimentare/.test(cg.ta) && /Posate e bocconi/.test(cg.ta) && cg.sel === CL0, cg);
   const fs = await p.evaluate(id => window.FOODPROF.aiSummary(id), CL0); t('aiSummary per Dave/Genera piani', fs && fs.profilo && fs.profilo.tipi.includes('Mangiatore veloce') && fs.esito_inviato_al_cliente.titolo, fs);
@@ -94,7 +96,22 @@ const openTab = async p => { await p.goto(p._base + '/#clienti'); await p.waitFo
   if (fpo) { await fpo.click(); await p.waitForTimeout(1500); const ot = await p.$eval('.fpOv', e => e.innerText).catch(() => ''); t('profilo aperto sopra la pagina', /Equilibrio del profilo alimentare/.test(ot) && /Profilo da inviare al cliente/.test(ot), ot.slice(0, 300));
     await p.screenshot({ path: OUT + 'fp-coach-dai-questionari.png' });
     await p.click('.fpOv .fpGen [data-fpx="answers"]'); await p.waitForTimeout(800); t('risposte leggibili sopra il profilo', await p.evaluate(() => { const x = document.querySelector('.xo'); return !!x && getComputedStyle(x).zIndex > getComputedStyle(document.querySelector('.fpOv')).zIndex; }));
-    await p.evaluate(() => document.querySelectorAll('.xo,.fpOv').forEach(x => x.remove())); }
+    await p.evaluate(() => document.querySelectorAll('.xo').forEach(x => x.remove()));
+    // Davide 16/12: "Genera il piano" dentro la finestra del profilo deve funzionare (prima portava a #coach sotto la finestra)
+    const hb = await p.evaluate(() => location.hash); const nm0 = D => D.messages.length; const msgs0 = D.messages.length;
+    await p.click('.fpOv [data-fpx="plan"]'); await p.waitForTimeout(300);
+    t('in generazione si vede', /Sto generando/.test(await p.$eval('.fpOv [data-fpx="plan"]', e => e.textContent)) && /AI sta creando/.test(await p.$eval('.fpOv [data-fpplanst]', e => e.innerText)));
+    await p.waitForFunction(() => /Piano creato|Non riuscito/.test((document.querySelector('.fpOv [data-fpplanst]') || {}).innerText || ''), null, { timeout: 15000 }).catch(() => {});
+    const stx = await p.$eval('.fpOv [data-fpplanst]', e => e.innerText).catch(() => '');
+    t('piano creato in Bozze', /Piano creato/.test(stx) && /Bozze/.test(stx) && D.plan_drafts.length === 1 && D.plan_drafts[0].kind === 'meal' && D.plan_drafts[0].client_id === CL0 && D.plan_drafts[0].made_by === 'ai', { stx, d: D.plan_drafts });
+    t('richiesta dal profilo', W.some(w => w.tb === 'gen' && w.body.kind === 'meal' && w.body.client_id === CL0 && /Posate e bocconi/.test(w.body.request)), W.filter(w => w.tb === 'gen').map(w => w.body.request));
+    t('nessun messaggio al cliente', D.messages.length === msgs0); t('resta sulla pagina', await p.evaluate(() => location.hash) === hb);
+    await p.screenshot({ path: OUT + 'fp-piano-creato.png' });
+    await p.click('.fpOv [data-fpx="opendraft"]'); await p.waitForTimeout(2500);
+    const ed = await p.evaluate(() => ({ ov: !!document.querySelector('.fpOv'), h: (document.querySelector('.plHd h2') || {}).textContent || '', b: document.body.innerText.includes('Bozza') }));
+    t('Apri la bozza: editor del piano in bozza', !ed.ov && /Piano alimentare di/.test(ed.h) && ed.b, ed);
+    await p.screenshot({ path: OUT + 'fp-bozza-aperta.png' });
+    await p.evaluate(() => document.querySelectorAll('.xo,.fpOv,.plOv,.pl-ov').forEach(x => x.remove())); }
   console.log('errori coach', [...new Set(p._errs || [])].slice(0, 5));
   // ---------- AI non disponibile: esito dai punteggi ----------
   const D3 = store(), W3 = []; D3.form_assign.push({ id: 7, client_id: CL0, pro_id: PRO, kind: 'profilo_alim', title: 'x', questions: Q, answers: ANS, status: 'done', created_at: new Date().toISOString(), done_at: new Date().toISOString() });
