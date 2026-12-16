@@ -745,6 +745,7 @@ function recUI() { // ridisegna lo stato di registrazione dopo un render
   else { $('chS').hidden = false; $('chR').hidden = true; $('chS').classList.add('hold'); }
 }
 function micWire(b) {
+  b.setAttribute('data-noelcolor', ''); // tenere premuto = vocale: mai il menu colore (segnalato da Tiziano 16/12)
   b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('pointerdown', e => {
     if (rec || hold || (e.button != null && e.button > 0)) return; e.preventDefault();

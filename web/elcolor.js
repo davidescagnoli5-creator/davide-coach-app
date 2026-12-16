@@ -166,7 +166,7 @@ ${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" i
      - c'era già del testo evidenziato prima della pressione;
      - un altro modulo risponde all'evento 'dc-longpress' con preventDefault() (modo per i moduli futuri di prenotare il gesto).
      Il tasto destro rispetta anche chi l'ha già gestito prima (preventDefault di un altro menu, es. nomi clienti). */
-  const GESTURE = '[data-lp],[draggable="true"],[data-noelcolor],.ch-m,.fcB,.asMs,#msgs .m,.ch-pvO,.fcW .fcH,.fcBub';
+  const GESTURE = '.ch-in,.ch-hold,[data-lp],[draggable="true"],[data-noelcolor],.ch-m,.fcB,.asMs,#msgs .m,.ch-pvO,.fcW .fcH,.fcBub';
   function ownGesture(t, touch) {
     if (!t || !t.closest) return true;
     if (t.closest(GESTURE)) return true;
