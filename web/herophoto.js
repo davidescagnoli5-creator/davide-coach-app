@@ -24,11 +24,12 @@
     if (key === last && box.childElementCount) return; last = key;
     box.className = url ? '' : 'empty';
     box.innerHTML = url
-      ? '<img id="hpImg" alt="La tua foto"><button type="button" class="btn lt" id="hpBtn">Cambia foto</button>'
+      ? '<img id="hpImg" alt="La tua foto: tocca per cambiarla nel profilo" role="button" tabindex="0" style="cursor:pointer">' // segnalazione #16: niente pulsante "Cambia foto" in dashboard, la foto si cambia dal profilo (o toccandola)
       : '<div id="hpIni"></div><p>Aggiungi una tua foto: la vedi qui e nel tuo profilo.</p><button type="button" class="btn lt" id="hpBtn">Aggiungi la tua foto</button>';
     if (url) box.querySelector('#hpImg').src = url;
     else { const i = box.querySelector('#hpIni'); if (pre) { i.textContent = pre[1]; i.style.background = pre[2]; i.style.fontSize = '72px'; box.querySelector('p').textContent = 'Hai scelto un\'icona. Puoi cambiarla o mettere una tua foto.'; box.querySelector('#hpBtn').textContent = 'Cambia foto o icona'; } else i.textContent = ini(prof && prof.name); }
-    box.querySelector('#hpBtn').onclick = () => { if (window.openProfile) window.openProfile(); };
+    const go = () => { if (window.openProfile) window.openProfile(); };
+    const btn = box.querySelector('#hpBtn') || box.querySelector('#hpImg'); btn.onclick = go; btn.onkeydown = e => { if (e.key === 'Enter') go(); };
   }
   addEventListener('dc-auth', () => { last = null; draw(); });
   addEventListener('dc-photo', () => { last = null; draw(); });
