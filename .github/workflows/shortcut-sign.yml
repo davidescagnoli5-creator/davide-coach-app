@@ -1,0 +1,20 @@
+name: Firma Comando rapido iPhone
+on:
+  push:
+    branches: [claude/project-thread-reoknd]
+    paths: ['tools/shortcut/**', '.github/workflows/shortcut-sign.yml']
+jobs:
+  sign:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versione e comandi
+        run: sw_vers; which shortcuts; shortcuts help sign || true
+      - name: Crea e firma
+        run: |
+          mkdir -p out
+          for f in tools/shortcut/*.py; do n=$(basename $f .py); python3 $f out/$n-unsigned.shortcut; done
+          for f in out/*-unsigned.shortcut; do n=$(basename $f -unsigned.shortcut); shortcuts sign -m anyone -i "$f" -o "out/$n.shortcut" && echo "FIRMATO $n" || echo "NON FIRMATO $n"; done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: shortcut, path: out/ }
