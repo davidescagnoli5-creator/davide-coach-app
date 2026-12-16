@@ -24,6 +24,11 @@ const NATIVE = (keep) => { // finta app Android: ponte nativo che risponde al pu
   await p.evaluate(() => window.DCPUSH.open()); await p.waitForTimeout(1200);
   t(await p.isVisible('#pshKeep') && await p.isChecked('#pshKeep'), 'pannello Notifiche: interruttore «Ricevi sempre su questo telefono…» acceso');
   await p.screenshot({ path: OUT + '/pushkeep-pro-390.png' });
+  t(await p.isVisible('#pshDetail') && await p.isChecked('#pshDetail'), 'pannello: «Mostra il contenuto nella notifica» acceso di base');
+  await p.evaluate(() => document.querySelector('#pshDetail').click()); await p.waitForTimeout(800);
+  t(await p.evaluate(() => (window.DC.prof.prefs || {}).pushDetail) === false, 'contenuto spento: salvato prefs.pushDetail = false');
+  await p.evaluate(() => document.querySelector('#pshDetail').click()); await p.waitForTimeout(800);
+  t(await p.evaluate(() => (window.DC.prof.prefs || {}).pushDetail) === true, 'contenuto riacceso: prefs.pushDetail = true');
   // uscita dal profilo pro: push_subs del telefono tolta (come prima), push_keep resta
   R.length = 0; await p.evaluate(() => window.DCPUSH.detach()); await p.waitForTimeout(600);
   t(R.some(r => /push_subs/.test(r.u) && r.m === 'DELETE'), 'uscita: iscrizione normale del telefono tolta come prima');
