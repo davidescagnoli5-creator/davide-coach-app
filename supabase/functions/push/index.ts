@@ -197,6 +197,16 @@ async function fcmToken(sa: any) {
   const j = await r.json(); fcmTok = { t: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 }; return fcmTok.t;
 }
 
+// Telefono del professionista (Davide 16/12): push_keep lega un telefono (token FCM/Expo) al profilo pro anche quando
+// sull'app è aperto un altro account o il pro è uscito. Le sue notifiche arrivano lì comunque; doppioni per lo stesso utente e token esclusi.
+async function withKeep(subs: any[], users: string[]) {
+  const { data: keep, error } = await sb.from('push_keep').select('user_id,endpoint,kind').in('user_id', users);
+  if (error || !keep || !keep.length) return subs;
+  const have = new Set(subs.map((s: any) => s.user_id + '|' + s.endpoint));
+  return subs.concat(keep.filter((k: any) => !have.has(k.user_id + '|' + k.endpoint)).map((k: any) => ({ ...k, id: null, keep: true })));
+}
+const dropSub = (s: any) => s.keep ? sb.from('push_keep').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint) : sb.from('push_subs').delete().eq('id', s.id);
+
 // invia la push a chi ha le notifiche attive e la categoria abilitata; badge = notifiche non lette nel centro
 const NOTIFY_CAT: Record<string, string> = { message: 'messaggi', form_done: 'questionari', form_new: 'questionari', workout_done: 'allenamenti', pain_signal: 'dolore', exercise_note: 'risposte', map_note: 'risposte', map_status: 'risposte', map_reply: 'risposte', com_post: 'community', com_comment: 'community', space_request: 'community', space_request_ok: 'community', space_request_no: 'community', board: 'community', feedback: 'idee', feedback_msg: 'idee', appt_request: 'agenda', appt_status: 'agenda', new_client: 'clienti_nuovi', payment: 'pagamenti', wearable: 'wearable', ai_done: 'ai', workout_new: 'piani', plan_msg: 'piani', meal_plan: 'piani', supp_plan: 'piani', points: 'sistema', test: 'sistema' };
 const LEGACY_CAT: Record<string, string> = { questionari: 'checkin', allenamenti: 'checkin', dolore: 'checkin', risposte: 'messaggi' };
@@ -214,7 +224,8 @@ async function deliver(m: Msg & { force?: boolean }) {
     // scelte del coach in Notifiche > Come e quando (prefs.notify.ch): push spenta per quel tipo di avviso
     const nc = (pr.notify || {}).ch || {}, k = NOTIFY_CAT[m.type]; return !(k && nc[k] && nc[k].push === false);
   }).map((p: any) => p.id); if (!on.length) return out;
-  const { data: subs } = await sb.from('push_subs').select('*').in('user_id', on); if (!subs || !subs.length) return out;
+  const { data: subs0 } = await sb.from('push_subs').select('*').in('user_id', on);
+  const subs: any[] = await withKeep(subs0 || [], on); if (!subs.length) return out;
   const badge: Record<string, number> = {};
   for (const u of new Set(subs.map((s: any) => s.user_id))) {
     const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', u).is('read_at', null);
@@ -245,11 +256,11 @@ async function deliver(m: Msg & { force?: boolean }) {
       else if (s.kind === 'fcm' && sa) {
         const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, { method: 'POST', headers: { authorization: 'Bearer ' + await fcmToken(sa), 'content-type': 'application/json' },
           body: JSON.stringify({ message: { token: s.endpoint, notification: { title: m.title, body: m.body }, data: { url: m.url, badge: String(payload.badge) }, android: { priority: 'high', notification: { tag: m.tag, notification_count: payload.badge, channel_id: 'default' } } } }) });
-        if (r.status === 404 || r.status === 400) { const j = await r.json().catch(() => ({})); if (/UNREGISTERED|INVALID_ARGUMENT/.test(JSON.stringify(j))) { await sb.from('push_subs').delete().eq('id', s.id); out.gone++; } else out.err.push(JSON.stringify(j).slice(0, 200)); }
+        if (r.status === 404 || r.status === 400) { const j = await r.json().catch(() => ({})); if (/UNREGISTERED|INVALID_ARGUMENT/.test(JSON.stringify(j))) { await dropSub(s); out.gone++; } else out.err.push(JSON.stringify(j).slice(0, 200)); }
         else if (!r.ok) out.err.push('fcm ' + r.status); else out.fcm++;
       }
     } catch (e: any) {
-      if (e && (e.statusCode === 404 || e.statusCode === 410)) { await sb.from('push_subs').delete().eq('id', s.id); out.gone++; } else out.err.push(String(e?.message || e).slice(0, 160));
+      if (e && (e.statusCode === 404 || e.statusCode === 410)) { await dropSub(s); out.gone++; } else out.err.push(String(e?.message || e).slice(0, 160));
     }
   }));
   return out;

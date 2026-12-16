@@ -151,7 +151,8 @@
     if (sig !== lastSig) { lastSig = sig; dispatchEvent(new CustomEvent('dc-nb', { detail: { total: n } })); }
     if (n === last) return; last = n;
     try { if (navigator.setAppBadge) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
-    try { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n })); } catch (e) {}
+    // app Android con un altro account aperto sul telefono del professionista: il numero sull'icona resta quello del profilo pro (push_keep)
+    try { if (window.ReactNativeWebView && !(window.DCPUSH && DCPUSH.keepOther && DCPUSH.keepOther())) window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n })); } catch (e) {}
     const { sb, me } = dc();
     // il server riparte da questo numero quando arriva una nuova notifica push
     if (sb && me) sb.rpc('push_seen', { n }).then(r => { if (r && r.error) sb.rpc('push_seen').then(() => {}, () => {}); }, () => {});

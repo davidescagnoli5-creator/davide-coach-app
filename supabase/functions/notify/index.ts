@@ -52,7 +52,11 @@ async function sendPush(uid: string, title: string, body: string, url: string, t
   const C = await cfg(); let n = 0;
   if (C.vapid_public && C.vapid_private) webpush.setVapidDetails(C.vapid_subject || 'mailto:noreply@example.com', C.vapid_public, C.vapid_private);
   const { data: p } = await sb.from('profiles').select('prefs').eq('id', uid).maybeSingle(); if (p && p.prefs && p.prefs.push === false) return 0;
-  const { data: subs } = await sb.from('push_subs').select('*').eq('user_id', uid); if (!subs || !subs.length) return 0;
+  const { data: subs0 } = await sb.from('push_subs').select('*').eq('user_id', uid);
+  // telefono del professionista legato al profilo pro anche con un altro account aperto (push_keep, Davide 16/12)
+  const { data: keep } = await sb.from('push_keep').select('user_id,endpoint,kind').eq('user_id', uid);
+  const subs: any[] = [...(subs0 || [])]; for (const k of (keep || [])) if (!subs.some((s: any) => s.endpoint === k.endpoint)) subs.push({ ...k, id: null, keep: true });
+  if (!subs.length) return 0;
   const sa = C.fcm_sa ? JSON.parse(C.fcm_sa) : null;
   for (const s of subs) {
     try {
@@ -62,7 +66,7 @@ async function sendPush(uid: string, title: string, body: string, url: string, t
           body: JSON.stringify({ message: { token: s.endpoint, notification: { title, body }, data: { url }, android: { priority: 'high', notification: { tag, channel_id: 'default' } } } }) });
         if (r.ok) n++;
       }
-    } catch (e: any) { if (e && (e.statusCode === 404 || e.statusCode === 410)) await sb.from('push_subs').delete().eq('id', s.id); }
+    } catch (e: any) { if (e && (e.statusCode === 404 || e.statusCode === 410)) { if (s.keep) await sb.from('push_keep').delete().eq('user_id', uid).eq('endpoint', s.endpoint); else await sb.from('push_subs').delete().eq('id', s.id); } }
   }
   return n;
 }
