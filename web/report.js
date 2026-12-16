@@ -23,7 +23,7 @@
 .drSh textarea{min-height:90px;border:1.5px solid var(--line,#d6e3f5);border-radius:12px;padding:10px;font:inherit}.drSh select{min-height:42px;border-radius:12px}
 .drCl{max-height:220px;overflow:auto;border:1px solid var(--line,#d6e3f5);border-radius:12px;padding:8px;display:grid;gap:4px}.drCl label{font-weight:500}
 .drSh .note{color:var(--mut,#566173);font-size:13px;font-weight:400;margin:0}
-#drOggi .drI{border-left:3px solid var(--blu,#1572e8);padding:3px 0 3px 9px;margin-top:8px;line-height:1.4}#drOggi .drI b{display:block}
+#drOggi .drI{border-left:3px solid var(--blu,#1572e8);padding:3px 0 3px 9px;margin-top:8px;line-height:1.4}#drOggi .drI b{display:block}#drOggi .drI.drPast{opacity:.6;border-left-color:var(--line,#ccd)}
 #drOggi .drR{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}#drOggi .drR input{flex:1;min-width:160px}
 #drDash .drD{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 </style>`);
@@ -154,6 +154,8 @@
 
   /* ---------- cliente: indicazioni del coach in Oggi ---------- */
   let ogAt = 0, ogRow = null, ogBusy = false;
+  // indicazione con orari tutti già passati (es. arrivata dopo pranzo per un impegno delle 10): la mostro attenuata, non come cosa da fare
+  const isPast = t => { const x = [...String(t).matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g)].map(m => +m[1] * 60 + +m[2]); if (!x.length) return false; const d = new Date(); return Math.max(...x) < d.getHours() * 60 + d.getMinutes() - 10; };
   async function paintOggi(force) {
     if (isPro() || ogBusy) return; const v = $('v-oggi'); const { sb, me } = dc(); if (!v || !sb || !me) return;
     ogBusy = true;
@@ -168,7 +170,7 @@
       if (!el) { el = document.createElement('div'); el.id = 'drOggi'; el.className = 'c'; el.dataset.sec = 'droggi'; el.dataset.secL = 'Indicazioni del coach'; const ref = v.querySelector('.sub') || v.firstElementChild; if (ref) ref.after(el); else v.prepend(el); }
       const o = ogRow;
       const html = `<div data-nosearch><b>Indicazioni del coach per oggi</b><br><small>Si aggiungono al tuo piano per oggi, in base a sonno, recupero, allenamenti e impegni.</small>
-        ${o.items.map(i => `<div class="drI"><b>${esc(i.titolo || i.title || 'Per oggi')}</b>${esc(i.testo || i.text || '')}</div>`).join('')}
+        ${o.items.map(i => { const past = isPast((i.titolo || '') + ' ' + (i.testo || i.text || '')); return `<div class="drI${past ? ' drPast' : ''}"><b>${esc(i.titolo || i.title || 'Per oggi')}</b>${esc(i.testo || i.text || '')}${past ? '<small style="display:block">Orario già passato: vale come promemoria per la prossima volta.</small>' : ''}</div>`; }).join('')}
         ${o.reply ? `<small style="display:block;margin-top:8px">Hai risposto: ${esc(o.reply)}</small>` : `<div class="drR"><input type="text" id="drRp" maxlength="300" placeholder="Rispondi al coach (facoltativo)"><button type="button" class="btn" data-dro="ok">${o.seen_at ? 'Invia' : 'Ok, visto'}</button></div>`}</div>`;
       if (el._h !== html) { el._h = html; el.innerHTML = html; }
     } finally { ogBusy = false; }

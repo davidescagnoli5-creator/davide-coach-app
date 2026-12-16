@@ -10,7 +10,7 @@ const touch = (p, sel, ms) => p.evaluate(([sel, ms]) => new Promise(res => { con
 const bgs = p => p.evaluate(() => [...document.querySelectorAll('.caA button.btn.ghost')].map(b => getComputedStyle(b).backgroundColor));
 (async () => { const srv = await serve(8600 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
   for (const [w, h, mob, tag] of [[390, 844, true, 'tel'], [1440, 900, false, 'pc']]) {
-    const p = await page(b, { role: 'pro', w, h, mobile: mob });
+    const p = await page(b, { role: 'pro', w, h, mobile: mob }); await p.addInitScript(() => localStorage.setItem('ecLp', '1')); // pressione lunga attivata da Aspetto (come sul profilo di Davide)
     await p.goto(`${origin}/#clienti`); await p.waitForTimeout(2500);
     await p.evaluate(id => window.COACHAPP && COACHAPP.open(id), CL0); await p.waitForSelector('.caA [data-a^="map:"]'); await p.waitForTimeout(1500);
     // personalizzazione già esistente su un solo pulsante: deve restare
@@ -51,7 +51,7 @@ const bgs = p => p.evaluate(() => [...document.querySelectorAll('.caA button.btn
     await p.context().close();
   }
   // cliente, telefono: la pressione lunga offre il blocco anche nella sua app
-  { const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true });
+  { const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true }); await p.addInitScript(() => localStorage.setItem('ecLp', '1'));
     await p.goto(`${origin}/#oggi`); await p.waitForTimeout(3000); await p.evaluate(() => document.querySelectorAll('.pmC').forEach(x => (x.closest('[data-bn-overlay]') || x).remove()));
     const sel = await p.evaluate(() => { const c = [...document.querySelectorAll('#v-oggi button, #v-oggi .chip, #v-oggi .btn')].filter(e => e.offsetParent && e.getBoundingClientRect().top > 60 && e.getBoundingClientRect().bottom < innerHeight - 90 && !e.closest('[data-lp],[data-noelcolor]'));
       for (const e of c) { const s = ELCOLOR.scopesOf(e); if (s.length > 1) { e.setAttribute('data-ectest', '1'); return s.map(o => o.label + (o.n ? ' ' + o.n : '')); } } return null; });

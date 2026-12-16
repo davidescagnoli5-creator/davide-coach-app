@@ -62,4 +62,9 @@ t('prompt con regole', /tono diretto/.test(pr.user) && /Non cambiare calorie/.te
 const txt = C.reportText({ today, sintesi: 'Giornata tranquilla.', clienti: [fb], names: { c1: 'Tiziano Belli' }, regular: ['Mario Rossi'], stale: ['Luca'], noData: 3, total: 5, ai: false });
 t('testo report', /Report del giorno, martedì 15 dicembre/.test(txt) && /1\. Tiziano Belli/.test(txt) && /Rispondi "sì"/.test(txt) && /Tutto regolare: Mario Rossi/.test(txt) && /regole fisse/.test(txt));
 t('ora di Roma', C.romeDay(Date.parse('2026-12-15T23:30:00Z')) === '2026-12-16');
+t('cena al mattino scartata (Tiziano 16/12)', !C.mealTimeOk('Pasti e Rulli Oggi per i rulli (10:00-11:30) anticipa la cena alle 09:40 con le stesse quantità.'));
+t('cena spostata di sera ok', C.mealTimeOk('Cena: 20:00 → 19:15. Alle 20:00 sei impegnato, anticipa alle 19:15.'));
+t('pranzo vicino ad allenamento mattutino ok', C.mealTimeOk('Allenamento 10:00-11:30, poi pranzo alle 13:00.'));
+t('spuntino al mattino ok', C.mealTimeOk('Spuntino: 10:30 → 09:40, stesse quantità.'));
+t('safe toglie solo il testo sbagliato', C.safe([{ key: 'c1', oggi: [{ titolo: 'Pasti', testo: 'anticipa la cena alle 09:40' }, { titolo: 'Focus', testo: 'Bevi 2 litri di acqua.' }], coach: [] }])[0].oggi.length === 1);
 console.log(`${ok} ok, ${ko} falliti`); process.exit(ko ? 1 : 0);
