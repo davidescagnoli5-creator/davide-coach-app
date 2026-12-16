@@ -115,12 +115,19 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   /* Gruppi lato cliente (Davide, 2026-12-11): stesse tre modalità del professionista.
      Dashboard e Profilo restano le prime due voci in ogni modalità. */
   const GROUPS_CLI = [
-    ['Il tuo percorso', ['oggi', 'profilo', 'mappa', 'checkin', 'progressi', 'foto']],
+    ['Il tuo percorso', ['oggi', 'profilo', 'agenda', 'mappa', 'checkin', 'progressi', 'foto']], /* 16/12: Appuntamenti mancava da ogni gruppo e spariva con il menu a gruppi o a fisarmonica */
     ['I tuoi piani', ['allenamento', 'attivita', 'nutrizione', 'integrazione']],
     ['Comunità', ['messaggi', 'bacheca', 'community', 'coach', 'quasar']],
-    ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'idee']]
+    ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'trova', 'idee']]
   ];
-  const groups = () => isPro() ? GROUPS : GROUPS_CLI;
+  /* Rete di sicurezza: una voce di barra che non è in nessun gruppo finisce nell'ultimo gruppo, così una sezione nuova
+     non sparisce mai con il menu «A gruppi» o «A fisarmonica» (prima succedeva ad Appuntamenti lato cliente). */
+  function withRest(G) {
+    const side = $('side'); if (!side) return G; const known = new Set(G.flatMap(g => g[1]));
+    const rest = [...side.querySelectorAll('a[data-k]')].map(a => a.dataset.k).filter(k => k && !known.has(k));
+    return rest.length ? G.map((g, i) => i === G.length - 1 ? [g[0], [...g[1], ...rest]] : g) : G;
+  }
+  const groups = () => withRest(isPro() ? GROUPS : GROUPS_CLI);
   let closed = []; try { closed = JSON.parse(localStorage.getItem('cpNavC') || '[]'); } catch (e) {}
   const MODES = [['gruppi', 'A gruppi', 'Gruppi che apri e chiudi; sul telefono un tasto per gruppo apre l\'elenco.'], ['fisa', 'A fisarmonica', 'Tocchi un gruppo e le sue voci si aprono sotto; gli altri si chiudono.'], ['tutto', 'Tutto visibile', 'Tutte le voci sempre in vista, come prima.']];
   const modeKey = () => { const id = (dc().me || {}).id; return (isPro() ? 'cpNavM' : 'cpNavMcli') + (id ? ':' + id : ''); }; /* AX r43: scelta legata all'account; chi ha scelto esplicitamente la ritrova in prefs.navMode, chi non ha scelto parte da «Tutto visibile» */
