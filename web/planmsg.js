@@ -9,6 +9,9 @@
   if (typeof window === 'undefined' || window.PLANMSG) return;
   const dc = () => window.DC || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // grassetto: **parole** (pulsante B o dettatura «scrivi in grassetto … fine grassetto») → <b>parole</b> per il cliente
+  const fmt = s => esc(s).replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<b>$1</b>');
+  const plain = s => String(s ?? '').replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '$1');
   const toast = m => (window.toast ? window.toast(m) : alert(m));
   const KINDS = [
     { k: 'wk', ic: '🏋️', l: 'Allenamento', the: 'il programma di allenamento', url: '#allenamento', open: 'Apri l\'allenamento' },
@@ -22,6 +25,9 @@
   const css = `.pmOv{z-index:120!important}.pmBx{max-width:560px;width:100%}
 .pmK{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.pmK label{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;white-space:nowrap;margin:0!important;font-weight:600;color:var(--tx,#14213d)!important;border:1px solid var(--line,#d6e2f0);border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer;background:var(--card,#fff)}
 .pmK label.on{border-color:var(--acc,#1e6fd9);background:color-mix(in srgb,var(--acc,#1e6fd9) 10%,var(--card,#fff))}.pmK label.off{opacity:.5;cursor:default}.pmK input{width:auto!important;min-height:0!important;height:auto!important;margin:0!important;flex:none}
+.pmTb{display:flex;align-items:center;gap:8px;margin:0 0 6px;flex-wrap:wrap}.pmTb button.pmB{width:38px;height:38px;min-height:38px!important;padding:0!important;border-radius:10px!important;border:1.5px solid var(--line,#d6e2f0)!important;background:var(--card,#fff)!important;color:var(--tx,#14213d)!important;font:800 17px/1 Georgia,serif;cursor:pointer;flex:none}.pmTb button.pmB:active{background:color-mix(in srgb,var(--acc,#1e6fd9) 14%,var(--card,#fff))!important}.pmTb small{color:var(--mut,#5b6b82);font-size:12.5px;line-height:1.35;flex:1;min-width:180px}
+.pmPv{white-space:pre-wrap;font-size:14.5px;line-height:1.5;background:color-mix(in srgb,var(--acc,#1e6fd9) 7%,var(--card,#fff));border-radius:12px;padding:10px 12px;margin:8px 0 0;max-height:180px;overflow:auto}.pmPv>i{display:block;font-style:normal;font-size:12px;color:var(--mut,#5b6b82);margin-bottom:4px}
+.pmAr{display:flex!important;flex-direction:row!important;gap:10px;align-items:flex-start;margin:10px 0 0!important;padding:10px 12px;border:1px solid var(--line,#d6e2f0);border-radius:12px;cursor:pointer;font-weight:400!important;color:var(--tx,#14213d)!important}.pmAr input{width:auto!important;min-height:0!important;height:auto!important;margin:3px 0 0!important;flex:none}.pmAr b{display:block;font-size:14.5px}.pmAr small{display:block;color:var(--mut,#5b6b82);font-size:12.5px;line-height:1.35;margin-top:2px}
 .pmBx textarea{width:100%;box-sizing:border-box;min-height:150px;font:inherit;font-size:15px;line-height:1.45;padding:10px;border-radius:10px;border:1px solid var(--line,#d6e2f0);resize:vertical}
 .pmC{position:fixed;inset:0;z-index:130;background:rgba(11,13,18,.62);display:flex;align-items:center;justify-content:center;padding:14px}
 .pmCard{background:var(--card,#fff);color:var(--tx,#14213d);border-radius:18px;max-width:520px;width:100%;max-height:calc(100dvh - 28px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.35);padding:20px 18px calc(16px + var(--sab,0px))}
@@ -43,26 +49,43 @@
     return out;
   }
   // nomi generali dei piani inviati (pname.js): salvati nel messaggio (file_name, JSON) per la scheda del cliente e la notifica
-  async function names(cid, L) {
+  async function names(cid, L, wkIds) {
     const { sb } = dc(), P = window.PNAME, out = {}; if (!P) return out;
     try {
       if (L.includes('wk')) { const r = await sb.from('workouts').select('id,client_id,name,weeks,start_date,archived,cycle').eq('client_id', cid).or('archived.is.null,archived.eq.false');
         const W = r.data || []; const td = new Date().toISOString().slice(0, 10), end = w => { const d = new Date((w.start_date || td) + 'T12:00:00'); d.setDate(d.getDate() + (+w.weeks || 1) * 7 - 1); return d.toISOString().slice(0, 10); };
         const cur = W.filter(w => (!w.start_date || w.start_date <= td) && end(w) >= td), fut = W.filter(w => w.start_date && w.start_date > td).sort((a, b) => a.start_date.localeCompare(b.start_date));
-        const pick = cur.sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0] || fut[0] || W.slice().sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0];
+        const sent = wkIds && wkIds.length ? W.find(w => wkIds.includes(w.id)) : null; // il programma appena inviato, non quello in corso
+        const pick = sent || cur.sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0] || fut[0] || W.slice().sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))[0];
         if (pick) out.wk = P.wk(P.group(W, pick)); }
       if (L.includes('meal')) { const r = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle(); if (r.data) out.meal = P.meal(r.data.plan); }
       if (L.includes('supp')) { const r = await sb.from('supp_plans').select('plan').eq('client_id', cid).maybeSingle(); if (r.data) out.supp = P.supp(r.data.plan); }
     } catch (e) {}
     Object.keys(out).forEach(k => { out[k] = String(out[k] || '').slice(0, 200); if (!out[k]) delete out[k]; });
+    if (L.includes('wk') && wkIds && wkIds.length) out.ids = wkIds.slice(0, 60); // il pulsante del messaggio apre proprio questo programma
     return out;
   }
   const namesOf = m => { try { const o = JSON.parse(m && m.file_name || 'null'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+  /* Archivio dei programmi precedenti (Davide 16/12): all'invio di un nuovo programma gli altri programmi visibili al cliente
+     passano in archivio (archived = true, cycle.st = 'arch'). Il cliente li ritrova in Allenamento › Archivio e restano nella
+     mappa strategica; tra i suoi programmi attivi vede solo quello nuovo. st 'arch' serve perché un programma «Approvato e inviato»
+     (st 'ok') archiviato senza cambiare st verrebbe scambiato per una bozza e nascosto anche dall'archivio (step 59). */
+  async function prevWk(cid, keep) {
+    const { sb } = dc(); try { const r = await sb.from('workouts').select('id,name,cycle,start_date,weeks,archived').eq('client_id', cid).or('archived.is.null,archived.eq.false'); return (r.data || []).filter(w => !w.archived && !keep.includes(w.id)); } catch (e) { return []; }
+  }
+  async function archivePrev(cid, keep) {
+    const { sb } = dc(); const L = await prevWk(cid, keep), now = new Date().toISOString(); let n = 0;
+    for (const w of L) { const c = Object.assign({}, w.cycle && typeof w.cycle === 'object' ? w.cycle : {}, { st: 'arch', archAt: now });
+      const r = await sb.from('workouts').update({ archived: true, cycle: c }).eq('id', w.id); if (!r.error) n++; }
+    return n;
+  }
+  const progCount = L => { const k = new Set(L.map(w => (w.start_date || '') + '|' + (w.weeks || 1) + '|' + (w.cycle && w.cycle.macro ? w.cycle.macro.id : ''))); return k.size; };
   function compose(opts) {
     opts = opts || {}; const { sb, me } = dc(); if (!sb || !me || !opts.cid) return Promise.resolve(false);
     addCss();
     return new Promise(async done => {
       const sel = new Set(opts.kinds || []); let H = { wk: true, meal: true, supp: true }; let busy = false;
+      const keep = (opts.wkIds || []).map(Number); let PV = [], arch = opts.archivePrev !== false; // archivio dei precedenti: attivo di default
       const lastKey = 'pmLast:' + me.id; let last = ''; try { last = localStorage.getItem(lastKey) || ''; } catch (e) {}
       const o = document.createElement('div'); o.className = 'tr-ov pmOv'; document.body.appendChild(o);
       const close = v => { o.remove(); done(v); };
@@ -72,17 +95,36 @@
           <p class="note" style="margin-top:0">Scrivi il messaggio che accompagna l'invio. ${esc(opts.cname ? opts.cname.split(' ')[0] : 'Il cliente')} lo vede per primo, a schermo intero, quando apre l'app dalla notifica. Se invii più piani insieme il messaggio è uno solo.</p>
           <label style="font-size:13px;color:var(--mut)">Cosa invii</label>
           <div class="pmK">${KINDS.map(x => { const ok = H[x.k] || sel.has(x.k); return `<label class="${sel.has(x.k) ? 'on' : ''} ${ok ? '' : 'off'}" title="${ok ? '' : 'Non c\'è ancora: crealo prima'}"><input type="checkbox" data-pk="${x.k}" ${sel.has(x.k) ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${x.ic} ${x.l}</label>`; }).join('')}</div>
-          <textarea id="pmT" data-mvars data-dict placeholder="Es. Ciao {nome}, ecco il nuovo programma: cosa cambia, come iniziare, a cosa fare attenzione…">${esc(txt || '')}</textarea>
+          <div class="pmTb"><button type="button" class="pmB" id="pmB" title="Grassetto: seleziona le parole e tocca B" aria-label="Grassetto">B</button><small>Seleziona le parole e tocca <b>B</b> per il grassetto. A voce: «a capo», «nuovo paragrafo», «scrivi in grassetto … fine grassetto».</small></div>
+          <textarea id="pmT" data-mvars data-dict data-dictfmt placeholder="Es. Ciao {nome}, ecco il nuovo programma: cosa cambia, come iniziare, a cosa fare attenzione…">${esc(txt || '')}</textarea>
+          <div class="pmPv" id="pmPv" hidden></div>
+          ${PV.length ? `<label class="pmAr"><input type="checkbox" id="pmAr" ${arch ? 'checked' : ''}> <span><b>Metti in archivio i programmi precedenti</b><small>${PV.length === 1 ? '1 allenamento' : PV.length + ' allenamenti'} di ${progCount(PV) === 1 ? '1 programma' : progCount(PV) + ' programmi'}: ${esc(opts.cname ? opts.cname.split(' ')[0] : 'il cliente')} vede solo il nuovo, i vecchi li ritrova in Allenamento › Archivio e nella mappa strategica.</small></span></label>` : ''}
           ${last && !txt ? '<button type="button" class="lnk" id="pmL" style="margin-top:4px">Riusa l\'ultimo messaggio inviato</button>' : ''}
           <div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" id="pmX">Annulla</button><button type="button" class="btn" id="pmS">${opts.save ? 'Salva e invia' : 'Invia'}</button></div></div>`;
         if (window.MVARS && MVARS.attach) try { MVARS.attach(o.querySelector('#pmT')); } catch (e) {}
         if (window.DICT && DICT.attach) try { DICT.attach(o.querySelector('#pmT')); } catch (e) {}
+        const ta = o.querySelector('#pmT'); ta.addEventListener('input', pv); pv();
+        const bb = o.querySelector('#pmB'); bb.addEventListener('mousedown', e => e.preventDefault()); bb.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') sl = [ta.selectionStart, ta.selectionEnd]; });
       };
+      let sl = null; // selezione del campo al momento del tocco su B (sul telefono il tocco può toglierla)
+      // anteprima come la vede il cliente: compare solo quando c'è del grassetto
+      const pv = () => { const ta = o.querySelector('#pmT'), p = o.querySelector('#pmPv'); if (!ta || !p) return; const v = ta.value; const on = /\*\*(?=\S)[^*\n]+?\*\*/.test(v);
+        p.hidden = !on; if (on) p.innerHTML = '<i>Come lo vede ' + esc(opts.cname ? opts.cname.split(' ')[0] : 'il cliente') + '</i>' + fmt(v); };
+      // pulsante B: mette (o toglie) ** intorno alle parole selezionate; senza selezione apre il grassetto dove sei
+      const bold = () => { const ta = o.querySelector('#pmT'); let [a, b] = sl || [ta.selectionStart, ta.selectionEnd]; sl = null; const v = ta.value;
+        while (a < b && /\s/.test(v[a])) a++; while (b > a && /\s/.test(v[b - 1])) b--;
+        let nv, na, nb;
+        if (v.slice(a - 2, a) === '**' && v.slice(b, b + 2) === '**') { nv = v.slice(0, a - 2) + v.slice(a, b) + v.slice(b + 2); na = a - 2; nb = b - 2; }
+        else if (a === b) { nv = v.slice(0, a) + '****' + v.slice(a); na = nb = a + 2; }
+        else { const sel = v.slice(a, b); if (/^\*\*[\s\S]*\*\*$/.test(sel) && sel.length >= 4) { nv = v.slice(0, a) + sel.slice(2, -2) + v.slice(b); na = a; nb = b - 4; } else { nv = v.slice(0, a) + '**' + sel + '**' + v.slice(b); na = a + 2; nb = b + 2; } }
+        ta.value = nv; ta.dispatchEvent(new Event('input', { bubbles: true })); try { ta.focus({ preventScroll: true }); ta.setSelectionRange(na, nb); } catch (e) {} };
       draw(''); setTimeout(() => { const t = o.querySelector('#pmT'); if (t) t.focus(); }, 50);
-      have(opts.cid).then(h => { H = h; const t = (o.querySelector('#pmT') || {}).value || ''; draw(t); });
+      Promise.all([have(opts.cid), keep.length ? prevWk(opts.cid, keep) : []]).then(([h, pv]) => { H = h; PV = pv; const t = (o.querySelector('#pmT') || {}).value || ''; draw(t); });
       o.addEventListener('click', async e => {
         if (e.target === o) return; const t = e.target;
         if (t.id === 'pmX') return close(false);
+        if (t.id === 'pmB') return bold();
+        if (t.id === 'pmAr') { arch = t.checked; return; }
         if (t.id === 'pmL') { const ta = o.querySelector('#pmT'); ta.value = last; t.remove(); ta.focus(); return; }
         if (t.dataset && t.dataset.pk) { if (t.checked) sel.add(t.dataset.pk); else sel.delete(t.dataset.pk); t.closest('label').classList.toggle('on', t.checked); return; }
         if (t.id === 'pmS') {
@@ -92,11 +134,12 @@
           busy = true; t.disabled = true; t.textContent = 'Invio…';
           try {
             if (opts.save) await opts.save();
-            const N = await names(opts.cid, L);
+            let na = 0; if (L.includes('wk') && keep.length && arch && PV.length) na = await archivePrev(opts.cid, keep);
+            const N = await names(opts.cid, L, L.includes('wk') ? keep : null);
             const r = await sb.from('messages').insert({ client_id: opts.cid, pro_id: me.id, sender: me.id, body: body.slice(0, 4000), file_type: 'plan/' + L.join(','), ...(Object.keys(N).length ? { file_name: JSON.stringify(N) } : {}) });
             if (r.error) throw new Error(r.error.message);
             try { localStorage.setItem(lastKey, body); } catch (e) {}
-            toast(`Inviato${opts.cname ? ' a ' + opts.cname : ''}: ${L.map(k => K(k).l.toLowerCase()).join(' + ')} con il tuo messaggio`);
+            toast(`Inviato${opts.cname ? ' a ' + opts.cname : ''}: ${L.map(k => K(k).l.toLowerCase()).join(' + ')} con il tuo messaggio${na ? ` · ${na === 1 ? '1 allenamento precedente' : na + ' allenamenti precedenti'} in archivio` : ''}`);
             close(true); if (opts.onDone) opts.onDone();
           } catch (x) { busy = false; t.disabled = false; t.textContent = opts.save ? 'Salva e invia' : 'Invia'; toast('Non inviato: ' + (x.message || x)); }
         }
@@ -126,13 +169,14 @@
     const when = m.created_at ? new Date(m.created_at).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
     const o = document.createElement('div'); o.className = 'pmC'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.innerHTML = `<div class="pmCard"><div class="pmH">${av ? `<img src="${esc(av)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : `<span class="pmA">${esc(nm.trim()[0] || 'C')}</span>`}<span><b>${esc(nm.split(' ')[0])} ti ha inviato ${esc(what(L))}</b><small>${esc(when)}</small></span></div>
-      <div class="pmTx">${esc(m.body)}</div>
+      <div class="pmTx">${fmt(m.body)}</div>
       <div class="pmBt">${order(L).map(k => `<button type="button" class="btn" data-go="${k}">${K(k).ic} ${NM[k] ? 'Apri «' + esc(NM[k]) + '»' : K(k).open}</button>`).join('')}<button type="button" class="chip" data-go="">${opts && opts.again ? 'Chiudi' : 'Ho letto, chiudi'}</button></div></div>`;
     document.body.appendChild(o); showing = true;
     o.addEventListener('click', e => {
       const b = e.target.closest('[data-go]'); if (!b) return;
       o.remove(); showing = false; markSeen(m);
-      const k = b.dataset.go; if (k && location.hash !== K(k).url) location.hash = K(k).url;
+      const k = b.dataset.go; if (k === 'wk' && Array.isArray(NM.ids)) try { sessionStorage.setItem('trFocusWk', JSON.stringify(NM.ids)); } catch (e) {}
+      if (k && location.hash !== K(k).url) location.hash = K(k).url; else if (k === 'wk') dispatchEvent(new CustomEvent('dc-trfocus'));
     });
   }
   async function latest() {
@@ -147,7 +191,7 @@
   }
   async function again() { const { me } = dc(); if (!me) return; try { const m = await latest(); if (m) show(m, { again: true }); else toast('Nessun messaggio del coach sui piani'); } catch (e) {} }
 
-  window.PLANMSG = { compose, check, show, again, kindsOf, what, KINDS, names, namesOf };
+  window.PLANMSG = { fmt, plain, archivePrev, compose, check, show, again, kindsOf, what, KINDS, names, namesOf };
   addEventListener('dc-auth', () => setTimeout(check, 300));
   addEventListener('hashchange', () => { if (/^#(allenamento|nutrizione|integrazione|oggi|messaggi)?$/.test(location.hash)) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
