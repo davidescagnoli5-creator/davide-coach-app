@@ -19,6 +19,7 @@
   const st = document.createElement('style');
   st.textContent = `.mtk{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:13px}
 .mtk .mtkH{color:var(--mut);line-height:1.45}.mtk .mtkH b{color:inherit;font-weight:700}
+.mtk .mtkA{margin:0 0 6px;padding:6px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}.mtk .mtkA div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.mtk .mtkA small{color:var(--mut)}.mtk .mtkA i{font-style:normal;font-size:11px;color:var(--blu);font-weight:700}
 .mtk .mtkB{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .mtk .mtkB button,.mtk .mtkF button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
 .mtk .mtkF{display:flex;flex-direction:column;gap:6px;margin-top:6px}.mtk .mtkF input{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;background:var(--bg);color:inherit;width:100%;box-sizing:border-box}
@@ -30,7 +31,7 @@
   function load(force) {
     if (!on()) return Promise.resolve([]); const uid = dc().me.id;
     if (H && !force && uidH === uid) return Promise.resolve(H); if (loading) return loading;
-    loading = dc().sb.from('food_diary').select('id,day,meal,kind,name,note,data,created_at').eq('client_id', uid).gte('day', iso(Date.now() - 20 * 864e5))
+    loading = dc().sb.from('food_diary').select('id,day,meal,kind,name,note,data,created_at,grams,kcal').eq('client_id', uid).gte('day', iso(Date.now() - 20 * 864e5))
       .order('day', { ascending: false }).order('created_at', { ascending: false }).limit(400)
       .then(r => { loading = null; H = r.error ? (H || []) : (r.data || []); uidH = uid; return H; }, () => { loading = null; return H || []; });
     return loading;
@@ -56,7 +57,7 @@
     if (pvToday(m).length) return update(i);
     const d = dc(), row = Object.assign(rowFor(m, i), { client_id: d.me.id, pro_id: d.prof.pro_id || null });
     const tmp = Object.assign({ id: 'tmp' + Date.now(), created_at: new Date().toISOString() }, row); H = [tmp, ...(H || [])]; rerun();
-    const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at').single();
+    const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal').single();
     const k = H.indexOf(tmp); if (r.error) { if (k >= 0) H.splice(k, 1); rerun(); return toast('Scelta non salvata: ' + r.error.message); }
     if (k >= 0) H[k] = r.data; rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
@@ -79,14 +80,14 @@
     const m = meals()[i]; txt = String(txt || '').trim(); if (!m || !txt) return toast('Scrivi cosa hai mangiato'); if (!on()) return;
     if (editing.has(i)) { // modifica di un "altro" già salvato: aggiorna solo il testo, la riga resta
       const id = editing.get(i), x = (H || []).find(z => z.id === id); if (!x) { editing.delete(i); return toast('Voce non trovata: ricarica'); }
-      const r = await dc().sb.from('food_diary').update({ name: txt.slice(0, 300) }).eq('id', id).eq('client_id', dc().me.id).select('id,day,meal,kind,name,note,data,created_at').single();
+      const r = await dc().sb.from('food_diary').update({ name: txt.slice(0, 300) }).eq('id', id).eq('client_id', dc().me.id).select('id,day,meal,kind,name,note,data,created_at,grams,kcal').single();
       if (r.error) return toast('Non salvato: ' + r.error.message);
       Object.assign(x, r.data); editing.delete(i); formOpen.delete(i); rerun(); toast('Modificato: il coach vede la versione nuova'); if (window.DIARY && DIARY.refresh) DIARY.refresh(); return;
     }
     const d = dc(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
     const row = { day: today(), meal: String(m.n || 'Pasto').slice(0, 200), kind: 'food', name: txt.slice(0, 300), note: 'Fuori piano', kcal: 0, p: 0, c: 0, f: 0,
       data: { src: 'pv', off: 1, mi: i, di: P._day > 0 ? P._day : 0 }, client_id: d.me.id, pro_id: d.prof.pro_id || null };
-    const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at').single();
+    const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal').single();
     if (r.error) return toast('Non salvato: ' + r.error.message);
     H = [r.data, ...(H || [])]; formOpen.delete(i); rerun(); toast('Salvato nel diario: il coach lo vede'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
@@ -105,7 +106,10 @@
     const f = formOpen.has(i), ed = editing.has(i) ? (H.find(z => z.id === editing.get(i)) || {}).name || '' : '';
     // le note "Ho mangiato altro" degli ultimi 7 giorni si possono correggere
     const offs = L.filter(x => x.data && x.data.off && days.slice(0, 7).some(d => d.d === x.day));
-    return `<div class="mtk" data-mtk="${i}"><div class="mtkH">${hist ? 'Le tue scelte: ' + hist : 'Quando segni il pasto come fatto, qui resta cosa hai scelto (opzione e alternative) e lo vede anche il coach.'}</div>
+    // alimenti aggiunti oggi a questo pasto ("Ho mangiato altro" o ricerca del Diario): in lista sotto quelli del piano (segnalazione #11)
+    const add = L.filter(x => x.day === today() && (x.kind === 'food' || (x.data && x.data.off)));
+    const addH = add.length ? `<div class="mtkA"><small>Aggiunti da te oggi</small>${add.map(x => `<div><b>${esc(x.name)}</b>${x.grams ? ` <small>${esc(String(Math.round(x.grams)))} g</small>` : ''}${+x.kcal ? ` <small>· ${Math.round(+x.kcal)} kcal</small>` : ''} <i>aggiunto</i></div>`).join('')}</div>` : '';
+    return `<div class="mtk" data-mtk="${i}">${addH}<div class="mtkH">${hist ? 'Le tue scelte: ' + hist : 'Quando segni il pasto come fatto, qui resta cosa hai scelto (opzione e alternative) e lo vede anche il coach.'}</div>
       ${f ? `<div class="mtkF"><input data-mtki="${i}" value="${esc(ed)}" placeholder="Cosa hai mangiato al posto del piano o in più?" maxlength="300" aria-label="Cosa hai mangiato"><div><button type="button" class="ok" data-mtks="${i}">${ed ? 'Salva la modifica' : 'Salva'}</button>${!ed && window.DIARY && DIARY.pick ? `<button type="button" data-mtkd="${i}">Cerca l'alimento con i valori</button>` : ''}<button type="button" data-mtkx="${i}">Annulla</button></div></div>`
         : `<div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
   }
