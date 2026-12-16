@@ -6,7 +6,7 @@ import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, 
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
-import { loadBases, summarize, build as buildMeal } from './_dsmeal.mjs';
+import { loadBases, summarize, build as buildMeal, monthNow } from './_dsmeal.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const METHOD = `Metodo di Davide, coach italiano di nutrizione e allenamento: prima i dati, poi la mappa. Evidenze prima delle mode: proteine 1,6-2,2 g/kg, grassi almeno 0,7-0,8 g/kg, deficit moderato (circa 15-25%) per dimagrire, surplus piccolo (5-10%) per la massa, progressione doppia (range di ripetizioni, poi carico), RPE 7-9 sulle serie allenanti, 10-20 serie settimanali per gruppo muscolare, creatina 3-5 g al giorno, vitamina D solo se carente o poca esposizione, niente integratori inutili. Non fai diagnosi, non tocchi farmaci: con patologie, gravidanza, dolore o disturbi alimentari scrivi nel campo "attenzione" di sentire il medico.`;
@@ -51,7 +51,7 @@ function tidy(o, lib, progs = []) {
     const p = meals.reduce((s, m) => s + m.p, 0), c = meals.reduce((s, m) => s + m.c, 0), f = meals.reduce((s, m) => s + m.f, 0);
     out.meal = { p, c, f, kcal: p * 4 + c * 4 + f * 9, meals, nweeks: Math.max(1, Math.min(52, Math.round(num(o.meal.nweeks)) || 1)), prog: pids.has(+o.meal.prog) ? +o.meal.prog : null };
   }
-  if (out.type === 'workout') { if (o.program) out.program = String(o.program).slice(0, 200); if (o.phase) out.phase = String(o.phase).slice(0, 80); }
+  if (out.type === 'workout') { if (o.program) out.program = monthNow(String(o.program).slice(0, 200)); if (o.phase) out.phase = String(o.phase).slice(0, 80); }
   if (out.type === 'workout') out.workouts = (o.workouts || []).slice(0, 7).map(w => ({ name: String(w.name || 'Scheda'), note: String(w.note || ''), weeks: Math.max(1, Math.min(52, Math.round(num(w.weeks)) || 1)), items: (w.items || []).slice(0, 15).map(i => ({ ex: ids.has(+i.ex) ? +i.ex : null, new: ids.has(+i.ex) ? null : (i.new && i.new.name ? { name: String(i.new.name), muscle: String(i.new.muscle || ''), equipment: String(i.new.equipment || '') } : null), sets: Math.max(1, Math.min(12, Math.round(num(i.sets)) || 3)), reps: String(i.reps || '10'), rest: Math.round(num(i.rest)), load: i.load === '' || i.load == null ? '' : num(i.load), rpe: i.rpe === '' || i.rpe == null ? '' : num(i.rpe), step: num(i.step) || 2.5, note: String(i.note || ''), prog: pids.has(+i.prog) ? +i.prog : null, ...(i.rir != null && String(i.rir).trim() ? { rir: String(i.rir).slice(0, 40) } : {}) })).filter(i => i.ex || i.new) }));
   if (out.type === 'supp' && o.supp) out.supp = { nweeks: Math.max(1, Math.min(52, Math.round(num(o.supp.nweeks)) || 1)), items: (o.supp.items || []).slice(0, 12).map(s => ({ name: String(s.name || ''), dose: String(s.dose || ''), timing: String(s.timing || ''), why: String(s.why || ''), prog: pids.has(+s.prog) ? +s.prog : null })).filter(s => s.name), note: String(o.supp.note || '') };
   if (out.type === 'text') out.text = String(o.text || o.summary || '');
