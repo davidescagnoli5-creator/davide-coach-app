@@ -223,10 +223,10 @@
   /* ---------------- Allenamento → Tutti i programmi ---------------- */
   // programma = schede dello stesso cliente con stessa data di inizio e stesse settimane (come l'albero dei mesocicli)
   async function loadWk() {
-    const { sb, me } = dc(); const out = []; const SEL = 'id,client_id,name,note,weeks,start_date,archived,updated_at,created_at,meso:cycle->meso,prog:cycle->prog';
+    const { sb, me } = dc(); const out = []; const SEL = 'id,client_id,name,note,weeks,start_date,archived,updated_at,created_at,meso:cycle->meso,prog:cycle->prog,st:cycle->>st,by:cycle->>by';
     for (let from = 0; from < 20000; from += 1000) {
       let r = await sb.from('workouts').select(SEL).eq('pro_id', me.id).order('id').range(from, from + 999);
-      if (r.error && /cycle|meso/i.test(r.error.message || '')) r = await sb.from('workouts').select(SEL.replace(',meso:cycle->meso,prog:cycle->prog', '')).eq('pro_id', me.id).order('id').range(from, from + 999);
+      if (r.error && /cycle|meso/i.test(r.error.message || '')) r = await sb.from('workouts').select(SEL.replace(',meso:cycle->meso,prog:cycle->prog,st:cycle->>st,by:cycle->>by', '')).eq('pro_id', me.id).order('id').range(from, from + 999);
       if (r.error) throw r.error; out.push(...(r.data || [])); if (!r.data || r.data.length < 1000) break;
     }
     return out;
@@ -246,10 +246,14 @@
       const active = ws.some(w => !w.archived) && (!end || end >= new Date(Date.now() - 864e5));
       const sess = ws.map(w => { const s = String(w.name || ''); const i = s.indexOf(' · '); return i > 0 ? s.slice(i + 3) : s; });
       const note = (ws.find(w => w.note) || {}).note || '';
-      return { key, client_id: w0.client_id, who: nm(w0.client_id), name, start, end, weeks, n: ws.length, active, archived: ws.every(w => w.archived), sess,
+      const ps = window.PSTATE ? PSTATE.wkState(ws) : ''; // draft | ok (approvato, da inviare) | sent | ''
+      return { key, client_id: w0.client_id, who: nm(w0.client_id), name, start, end, weeks, n: ws.length, active, archived: ws.every(w => w.archived), sess, ps, by: window.PSTATE ? PSTATE.wkBy(ws) : '', ids: ws.map(w => w.id),
         date: ws.reduce((m, w) => (w.created_at && (!m || w.created_at < m) ? w.created_at : m), null) || start, info: { name, note, text: sess.join(' · '), phase: meso && (meso.phase || meso.name) } };
     });
   }
+  // Mostra: Tutti, In corso, Conclusi, Bozze (da rivedere), Approvati (rivisti dal coach, inviati o da inviare). Bozze e approvati da inviare non sono «Conclusi».
+  const ST = [['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi'], ['draft', 'Bozze'], ['ok', 'Approvati']];
+  const stOk = (p, k) => k === 'all' ? true : k === 'on' ? p.active : k === 'off' ? !p.active && p.ps !== 'draft' && p.ps !== 'ok' : k === 'draft' ? p.ps === 'draft' : k === 'ok' ? p.ps === 'ok' || p.ps === 'sent' : true;
   const fmtD = d => d ? new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   async function wkList(el, ctx) {
     ctx = ctx || {}; el.innerHTML = '<p class="note">Carico i programmi…</p>';
@@ -260,11 +264,11 @@
     const byKey = new Map(P.map(p => [p.key, p]));
     const draw = () => {
       const mode = sortOf('wk', 'new'), qn = norm(qy);
-      const F = smartFind(P.filter(p => (stF === 'all' || (stF === 'on' ? p.active : !p.active)) && (!cF || p.client_id === cF)), qn ? qy : '', p => [p.name, p.who, p.sess.join(' '), catTxt(p), p.info.note ? String(p.info.note).replace(/<[^>]+>/g, ' ').slice(0, 400) : ''].join(' '));
+      const F = smartFind(P.filter(p => stOk(p, stF) && (!cF || p.client_id === cF)), qn ? qy : '', p => [p.name, p.who, p.sess.join(' '), catTxt(p), p.info.note ? String(p.info.note).replace(/<[^>]+>/g, ' ').slice(0, 400) : ''].join(' '));
       const rows = F.map(p => ({ ref: p.key, info: p.info, date: p.date, who: p.who,
-        html: `<button type="button" class="caI" data-pcopen="${esc(p.client_id)}"><span class="g"><b>${esc(p.name)}</b><small>${esc(p.who)} · ${p.start ? 'dal ' + fmtD(p.start) + (p.end ? ' al ' + fmtD(p.end) : '') : 'senza data'} · ${p.weeks} ${p.weeks === 1 ? 'settimana' : 'settimane'} · ${p.n} ${p.n === 1 ? 'scheda' : 'schede'}</small></span><span class="pcSt ${p.active ? 'on' : ''}">${p.active ? 'In corso' : 'Concluso'}</span></button>` }));
-      const counts = { all: P.length, on: P.filter(p => p.active).length }; counts.off = counts.all - counts.on;
-      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${[['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi']].map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label> <input data-pcq type="search" class="pcQ" placeholder="Cerca programma, cliente o categoria" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
+        html: `<button type="button" class="caI" data-pcopen="${esc(p.client_id)}" data-pcids="${esc(p.ids.join(','))}"><span class="g"><b>${esc(p.name)}</b><small>${esc(p.who)} · ${p.start ? 'dal ' + fmtD(p.start) + (p.end ? ' al ' + fmtD(p.end) : '') : 'senza data'} · ${p.weeks} ${p.weeks === 1 ? 'settimana' : 'settimane'} · ${p.n} ${p.n === 1 ? 'scheda' : 'schede'}</small></span><span class="pcSt ${p.active ? 'on' : ''}">${p.ps === 'draft' || p.ps === 'ok' ? PSTATE.tag(p.ps, p.by) : (p.active ? 'In corso' : 'Concluso') + (p.ps === 'sent' ? ' ' + PSTATE.tag('sent') : '')}</span></button>` }));
+      const counts = {}; ST.forEach(([k]) => { counts[k] = P.filter(p => stOk(p, k)).length; });
+      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${ST.map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label> <input data-pcq type="search" class="pcQ" placeholder="Cerca programma, cliente o categoria" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
         <p class="note" style="margin:4px 0 8px">${F.length} ${F.length === 1 ? 'programma' : 'programmi'} di ${new Set(F.map(p => p.client_id)).size} clienti. Tocca un programma per aprire le schede del cliente.</p>
         ${F.length ? group('wk', rows, mode, { whoHead: true, limit: el._pcLim, noneLabel: 'Senza data' }) : '<p class="note">Nessun programma corrisponde.</p>'}`;
       const qi = el.querySelector('[data-pcq]'); if (qi && el._pcFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
@@ -274,7 +278,7 @@
       if (el._pcAC) el._pcAC.abort(); const ac = el._pcAC = new AbortController(), sig = { signal: ac.signal };
       el.addEventListener('input', e => { const x = e.target.closest('[data-pcq]'); if (!x) return; qy = x.value; el._pcLim = 80; el._pcFocus = 1; clearTimeout(el._pcT); el._pcT = setTimeout(() => { el._pcB.redraw(); }, 200); }, sig);
       el.addEventListener('change', e => { const c = e.target.closest('[data-pccl]'); if (c) { cF = c.value; el._pcLim = 80; el._pcFocus = 0; if (ctx.onClient) ctx.onClient(cF); return el._pcB.redraw(); } const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); }, sig);
-      el.addEventListener('click', e => { const b = e.target.closest('[data-pcopen]'); if (b && ctx.open) ctx.open(b.dataset.pcopen); }, sig);
+      el.addEventListener('click', e => { const b = e.target.closest('[data-pcopen]'); if (b && ctx.open) ctx.open(b.dataset.pcopen, String(b.dataset.pcids || '').split(',').filter(Boolean).map(Number)); }, sig);
     }
     draw();
   }
@@ -293,5 +297,5 @@
 .pcMan{display:grid;gap:6px}.pcMr{display:flex;gap:6px;align-items:center}.pcMr input{flex:1;min-width:0}.pcSw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);flex:none;cursor:pointer}.pcDel{color:#c62828}.pcSeg{margin-bottom:6px}`;
   document.head.appendChild(css);
 
-  window.PCAT = { smartOk, smartFind, DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, _reset: () => { S = null; } };
+  window.PCAT = { smartOk, smartFind, DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, ST, stOk, _reset: () => { S = null; } };
 })();

@@ -258,8 +258,9 @@
   /* ================== VISTA DEL PROGRAMMA A TENDINE ================== */
   // raggruppa le schede: macrociclo › mesociclo (stessa data di inizio e durata) › microcicli › allenamenti
   function groups(WK) {
-    const act = WK.filter(w => !w.archived), M = new Map();
-    act.forEach(w => { const c = w.cycle || null, key = (w.start_date || '') + '|' + (w.weeks || 1) + '|' + (c && c.macro ? c.macro.id : '');
+    const PS = window.PSTATE, hid = w => !!(PS && PS.hidden(w)); // bozze e approvati da inviare: visibili al coach (il cliente non le riceve mai)
+    const act = WK.filter(w => !w.archived || hid(w)), M = new Map();
+    act.forEach(w => { const c = w.cycle || null, key = (w.start_date || '') + '|' + (w.weeks || 1) + '|' + (c && c.macro ? c.macro.id : '') + (hid(w) ? '|h' : '');
       if (!M.has(key)) M.set(key, { key, start: w.start_date, weeks: Math.max(1, w.weeks || 1), cyc: c, W: [] }); M.get(key).W.push(w); });
     const mesos = [...M.values()].sort((a, b) => (a.start || '').localeCompare(b.start || ''));
     mesos.forEach(g => g.W.sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || String(a.created_at).localeCompare(String(b.created_at))));
@@ -270,7 +271,15 @@
   const fmtX = x => `${x.sets}×${esc(x.reps)}${x.pct !== '' && x.pct != null ? ' @' + esc(x.pct) + '%' : ''}${x.load !== '' && x.load != null ? ' ' + esc(x.load) + ' kg' : ''}${x.rpe !== '' && x.rpe != null ? ' RPE ' + esc(x.rpe) : ''}`;
   const microOf = (g, k) => { const c = g.cyc; const mc = c && c.micro && c.micro[k]; const de = mc ? mc.deload : g.W.some(w => (w.items || []).some(i => i.weeks && i.weeks[k] && i.weeks[k].deload)); return { de, note: mc && mc.note }; };
 
-  /* opts: { pro, exName(id), open(w, k), add(g), imp(g, kind), sel } */
+  // Bozze e Approvati (pstate.js): etichetta sul programma e azioni del coach
+  const psTag = g => { const PS = window.PSTATE; if (!PS) return ''; const s = PS.wkState(g.W); return s ? ' ' + PS.tag(s, PS.wkBy(g.W)) : ''; };
+  function psBar(g, opts) {
+    const PS = window.PSTATE; if (!PS || !opts.pro) return ''; const s = PS.wkState(g.W), k = esc(g.key);
+    if (s === 'draft') return `<div class="psAct"><p><b>Bozza</b> ${esc(PS.BY[PS.wkBy(g.W)] || '')}: il cliente non la vede e non riceve avvisi. Rivedila, poi approvala o inviala.</p><button type="button" class="chip" data-gps="${k}|ok">✓ Approva</button><button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
+    if (s === 'ok') return `<div class="psAct ok"><p><b>Approvato</b>: il cliente lo vede solo quando lo invii.</p><button type="button" class="chip" data-gps="${k}|draft">Rimetti in bozza</button><button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
+    return '';
+  }
+  /* opts: { pro, exName(id), open(w, k), add(g), imp(g, kind), sel, pstate(g, azione) } */
   function tree(WK, opts) {
     const G = groups(WK); if (!G.length) return '';
     const st = tree.st || (tree.st = {});
@@ -289,8 +298,8 @@
             ${g.W.map((w, j) => { if (window.MCP && !MCP.on(w, k)) return ''; const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[k]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? ' · ' + esc(x.note) : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, k) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
               return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${k}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`; }).join('');
         const end = g.start ? addD(g.start, g.weeks * 7 - 1) : '';
-        return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b><small>${phSub}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small>${opts.chip && !mc.id ? opts.chip(g) : ''}</span>${cur ? '<span class="cyTag now">in corso</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" title="Apri tutto il programma: allenamenti e microcicli insieme, modificabili" aria-label="Apri tutto il programma">›</button>` : ''}<span class="ch">▾</span></summary><div class="in">
-          ${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
+        return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b>${psTag(g)}<small>${phSub}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small>${opts.chip && !mc.id ? opts.chip(g) : ''}</span>${cur ? '<span class="cyTag now">in corso</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" title="Apri tutto il programma: allenamenti e microcicli insieme, modificabili" aria-label="Apri tutto il programma">›</button>` : ''}<span class="ch">▾</span></summary><div class="in">
+          ${psBar(g, opts)}${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
           ${opts.pro ? `<div class="cyAct">${opts.ren && !mc.id ? `<button type="button" class="chip" data-gren="${esc(g.key)}" title="Il nome generale del programma: vale per tutte le schede ed è il titolo che vede il cliente">✎ Nome del programma</button>` : ''}<button type="button" class="chip" data-gadd="${esc(g.key)}">+ Allenamento</button><button type="button" class="chip" data-gimp="${esc(g.key)}|tpl">Importa un modello qui</button><button type="button" class="chip" data-gimp="${esc(g.key)}|wk">Importa un allenamento qui</button></div>` : ''}</div></details>`; }).join('');
       if (!mc.id) return mesoH;
       return `<details class="cyM" data-st="${esc('M' + mc.id)}" ${st['M' + mc.id] !== false ? 'open' : ''} style="border-width:2px"><summary data-noic><span class="g"><b>Macrociclo: ${esc(mc.name)}</b><small>${mc.mesos.length} mesocicli · ${totM} settimane · ${fD(s0)} → ${fD(addD(s1.start, s1.weeks * 7 - 1))}</small><span class="cyBar">${mc.mesos.map(g => `<i style="flex:${g.weeks};background:${phC(g.cyc && g.cyc.meso && g.cyc.meso.phase)}"></i>`).join('')}</span></span><span class="ch">▾</span></summary><div class="in">${mesoH}</div></details>`;
@@ -303,6 +312,7 @@
       const fu = e.target.closest('[data-gfull]'); if (fu) { e.preventDefault(); e.stopPropagation(); if (opts.full) opts.full({ key: fu.dataset.gfull }, fu.dataset.gk == null ? null : +fu.dataset.gk); return; }
       const b = e.target.closest('[data-ow]'); if (b) { const w = WKf().find(x => x.id === +b.dataset.ow); if (w) opts.open(w, +b.dataset.ok); return; }
       const rn = e.target.closest('[data-gren]'); if (rn) { const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === rn.dataset.gren); if (g && opts.ren) opts.ren(g); return; }
+      const ps = e.target.closest('[data-gps]'); if (ps) { e.preventDefault(); const v = ps.dataset.gps, x = v.lastIndexOf('|'); const g = groups(WKf()).flatMap(m => m.mesos).find(m => m.key === v.slice(0, x)); if (g && opts.pstate) opts.pstate(g, v.slice(x + 1), ps); return; }
       const a = e.target.closest('[data-gadd]'); if (a) { const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === a.dataset.gadd); if (g) opts.add(g); return; }
       const im = e.target.closest('[data-gimp]'); if (im) { const v = im.dataset.gimp, x = v.lastIndexOf('|'), k = v.slice(0, x), kind = v.slice(x + 1); const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === k); if (g) importInto(g, kind, opts); }
     });

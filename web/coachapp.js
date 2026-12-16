@@ -413,9 +413,10 @@
 
   const wk1Txt = P => { const W = P && P.weeks0; return W && (+W.kcal !== +P.kcal || +W.p !== +P.p || +W.c !== +P.c || +W.f !== +P.f) ? ` · settimana 1 (vista cliente): ${esc(W.kcal)} kcal · P ${esc(W.p)} C ${esc(W.c)} G ${esc(W.f)}` : ''; };
   /* ---------------- Piani ---------------- */
-  let pTab = 'meal', pView = 'cli', pCli = '', pQ = '', pRows = [];
+  let pTab = 'meal', pView = 'cli', pCli = '', pQ = '', pRows = [], pSt = 'all';
   async function drawPiani() {
     const box = $('caPiani'); await prime(box, drawPiani);
+    if (window.PSTATE) await PSTATE.drafts().catch(() => []); // Bozze e Approvati dei piani (pstate.js, tabella plan_drafts)
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
     box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
@@ -438,15 +439,43 @@
     const kind = pTab === 'meal' ? 'meal' : 'supp'; pRows = rows;
     const CLs = rows.map(r => r.c).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
     const ctl = `<label>Cliente <select data-pcli><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${pCli === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><input data-pq type="search" class="pcQ" value="${esc(pQ)}" placeholder="Cerca piano, cliente o categoria" autocomplete="off" aria-label="Cerca un piano">`;
-    return window.PCAT.bar(kind, { kind, def: 'new', extra: ctl }) + `<div id="caPLb">${pcatBody(rows)}</div>`;
+    return window.PCAT.bar(kind, { kind, def: 'new', extra: ctl + pstSel(rows) }) + `<div id="caPLb">${pcatBody(rows)}</div>`;
+  }
+  /* Mostra: Tutti, In corso, Conclusi (piano sospeso), Bozze, Approvati (Davide 16/12). Le bozze stanno in plan_drafts: il cliente non le vede. */
+  const PST = [['all', 'Tutti'], ['on', 'In corso'], ['off', 'Conclusi'], ['draft', 'Bozze'], ['ok', 'Approvati']];
+  const pPlan = (kind, r) => { const x = kind === 'meal' ? r.m : r.s; return x && x.plan && !x.plan.deleted ? x.plan : null; };
+  const pDr = kind => (window.PSTATE ? PSTATE.list() : []).filter(d => d.kind === kind);
+  function pstCount(kind, rows, k) {
+    if (k === 'draft' || k === 'ok') return pDr(kind).filter(d => PSTATE.dState(d) === k || (k === 'ok' && PSTATE.dState(d) === 'sent')).length;
+    return rows.filter(r => { const P = pPlan(kind, r); return k === 'all' ? true : k === 'on' ? P && !P.off : P && P.off; }).length;
+  }
+  function pstSel(rows) {
+    if (!window.PSTATE) return ''; const kind = pTab === 'meal' ? 'meal' : 'supp';
+    return `<label>Mostra <select data-pst>${PST.map(([k, l]) => `<option value="${k}" ${pSt === k ? 'selected' : ''}>${l} (${pstCount(kind, rows, k)})</option>`).join('')}</select></label>`;
+  }
+  function draftRows(kind, list) {
+    const PC = window.PCAT; let L = list.filter(d => !pCli || d.client_id === pCli);
+    if (pQ.trim()) L = (PC.smartFind || ((l, q, t) => l.filter(x => PC.smartOk(q, t(x)))))(L, pQ, d => [nm(d.client_id), d.name, kind === 'supp' ? ((d.plan || {}).items || []).map(x => x && (x.name || x.n)).join(' ') : ''].filter(Boolean).join(' '));
+    return L.map(d => { const P = d.plan || {}, s = PSTATE.dState(d), who = nm(d.client_id) || 'Senza cliente';
+      const sub = kind === 'meal' ? `${P.kcal != null ? P.kcal + ' kcal' : ''}${P.p != null ? ' · P ' + P.p + ' C ' + P.c + ' G ' + P.f : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}` : `${(P.items || []).length} ${(P.items || []).length === 1 ? 'integratore' : 'integratori'}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}`;
+      return { ref: 'd:' + d.id, info: null, date: d.updated_at, who,
+        html: `<button type="button" class="caI" data-a="pd:${d.id}"><span class="av" data-cid="${esc(d.client_id || '')}">${esc(ini(who))}</span><span class="g"><b>${esc(P.name || d.name || (kind === 'meal' ? 'Piano alimentare' : 'Integrazione'))}</b><small>${esc(who)} · ${esc(sub)} · ${esc(PSTATE.BY[d.made_by] || '')}${s === 'sent' ? ' · inviato ' + esc(ago(d.sent_at)) : ' · aggiornata ' + esc(ago(d.updated_at))}</small></span><span class="go">${PSTATE.tag(s, d.made_by)} ›</span></button>` }; });
   }
   function pcatBody(rows) {
     const kind = pTab === 'meal' ? 'meal' : 'supp', PC = window.PCAT, hasQ = !!pQ.trim();
+    if (window.PSTATE && (pSt === 'draft' || pSt === 'ok')) {
+      const R = draftRows(kind, pDr(kind).filter(d => pSt === 'draft' ? PSTATE.dState(d) === 'draft' : PSTATE.dState(d) !== 'draft'));
+      if (!PSTATE.ready()) return '<p class="note">Le bozze dei piani si attivano con l\'aggiornamento del database (step 59).</p>';
+      return R.length ? PC.group(kind, R, PC.sortOf(kind, 'new'), {}) : `<p class="note">${pSt === 'draft' ? 'Nessuna bozza da rivedere' : 'Nessun piano approvato'}${pQ ? ' per «' + esc(pQ) + '»' : ''}. Le bozze arrivano dall'AI (Dave, Claude) o da «Salva come bozza» nell'editor del piano: il cliente non le vede finché non le invii.</p>`;
+    }
+    if (pSt === 'on' || pSt === 'off') rows = rows.filter(r => { const P = pPlan(kind, r); return pSt === 'on' ? P && !P.off : P && P.off; });
+    const pend = window.PSTATE && pSt === 'all' ? draftRows(kind, pDr(kind).filter(d => PSTATE.dState(d) !== 'sent')) : [];
+    const pendH = pend.length ? `<h3 class="pcH" style="margin-top:6px">Bozze e approvati da inviare <small>${pend.length}</small></h3><div class="caL">${pend.map(r => r.html).join('')}</div><h3 class="pcH">Piani dei clienti</h3>` : '';
     rows = rows.filter(({ c }) => !pCli || c.id === pCli);
     if (hasQ) rows = (PC.smartFind || ((l, q, t) => l.filter(x => PC.smartOk(q, t(x)))))(rows, pQ, ({ c, m, s }) => {
       const P = kind === 'meal' ? m && m.plan : s && s.plan, info = pcatInfo(kind, c.id), cat = P ? PC.of(kind, 'c:' + c.id, info || {}).cat : null;
       return [c.name, P && P.name, cat && PC.cpath(kind, cat), kind === 'supp' && P ? (P.items || []).map(x => x && (x.name || x.n)).join(' ') : ''].filter(Boolean).join(' '); });
-    if (!rows.length) return `<p class="note">Nessun piano trovato${pQ ? ' per «' + esc(pQ) + '»' : ''}.</p>`;
+    if (!rows.length) return pendH + `<p class="note">Nessun piano trovato${pQ ? ' per «' + esc(pQ) + '»' : ''}.</p>`;
     const R = rows.map(({ c, m, s }) => {
       const info = pcatInfo(kind, c.id), P = m && m.plan, I = s && s.plan;
       const sub = kind === 'meal'
@@ -457,7 +486,7 @@
         html: item(c.name, c.name || 'Senza nome', sub, (kind === 'meal' ? 'meal:' : 'supp:') + c.id, has ? 'Modifica' : 'Crea') };
     });
     const mode = window.PCAT.sortOf(kind, 'new');
-    return window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
+    return pendH + window.PCAT.group(kind, R, mode, { noneLabel: kind === 'meal' ? 'Senza piano alimentare' : 'Senza protocollo di integrazione' });
   }
 
   /* ---------------- Abbonamento ---------------- */
@@ -532,6 +561,8 @@
 
   /* ---------------- azioni ---------------- */
   document.addEventListener('input', e => { const q = e.target.closest('#caPiani [data-pq]'); if (!q) return; pQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); }, 150); });
+  document.addEventListener('change', e => { const t = e.target.closest('#caPiani [data-pst]'); if (!t) return; pSt = t.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
+  addEventListener('dc-drafts', () => { const box = document.getElementById('caPiani'); if (box && box.offsetParent && pView !== 'tpl') drawPiani(); });
   document.addEventListener('change', e => { const c = e.target.closest('#caPiani [data-pcli]'); if (!c) return; pCli = c.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
   document.addEventListener('click', async e => {
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
@@ -563,6 +594,7 @@
     else if (a === 'chat') window.chatOpen ? window.chatOpen(x) : (location.hash = '#messaggi');
     else if (a === 'preview') window.CLIENTPREVIEW && window.CLIENTPREVIEW(x, name(x));
     else if (a === 'cb') window.COMBO && COMBO.apply(null);
+    else if (a === 'pd' && window.PSTATE && window.PLANS) { const d = PSTATE.list().find(z => z.id === +x); if (d) (d.kind === 'meal' ? PLANS.mealEditor : PLANS.suppEditor)(d.client_id, name(d.client_id), d.plan, null, { draft: d }); }
     else if (a === 'meal') window.mealEditor && window.mealEditor(x, name(x));
     else if (a === 'supp') window.suppEditor && window.suppEditor(x, name(x));
     else if (a === 'wk') window.trainOpen ? window.trainOpen(x) : (location.hash = '#allenamento');
