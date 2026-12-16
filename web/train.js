@@ -32,7 +32,8 @@ st.textContent = `
 #tr .tr-tile{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg);cursor:pointer;text-align:left;color:inherit;padding:0;font:inherit;min-width:0}
 #tr .tr-tile:hover{border-color:var(--blu)}
 #tr .tr-tile .tim{position:relative;aspect-ratio:16/10;background:var(--ice);display:grid;place-items:center;font-size:30px;overflow:hidden}
-#tr .tr-tile .tim img,#tr .tr-tile .tim .xvV,#tr .tr-tile .tim .xvY{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#tr .tr-tile .tim img,#tr .tr-tile .tim .xvV,#tr .tr-tile .tim .xvY,#tr .tr-tile .tim .xvD,#tr .tr-tile .tim .xvD video,#tr .tr-tile .tim .xvY iframe{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0}
+#tr .tr-tile .tim .xvY iframe{pointer-events:none}
 #tr .tr-tile .tim i{position:absolute;right:6px;bottom:6px;width:28px;height:28px;border-radius:50%;background:rgba(11,13,18,.7);color:var(--tx-onacc,#fff);font-style:normal;font-size:12px;display:grid;place-items:center}
 #tr .tr-tile .tn{position:absolute;left:6px;top:6px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--blk,#0b0d12);color:var(--tx-onacc,#fff);font-size:13px;font-weight:800;display:grid;place-items:center}
 #tr .tr-tile .ttx{padding:8px 10px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -1007,6 +1008,16 @@ function restT(sec) {
   el.onclick = e => { const b = e.target.closest('[data-rs]'); if (!b) return; e.stopPropagation(); const a = +b.dataset.rs; if (!a) { clearInterval(restI); el.remove(); } else restT(Math.max(0, Math.round((end - Date.now()) / 1000)) + a); };
   tick(); restI = setInterval(tick, 500);
 }
+/* apertura di un esercizio (Prossimo, ‹ ›, riquadro): titolo in alto e video subito sotto, che parte da solo muto */
+function toEx(k) {
+  const ex = box.querySelector(`.tr-ex[data-k="${k}"]`); if (!ex) return scrollTo(0, 0);
+  const top = () => Math.max(0, ex.getBoundingClientRect().top + scrollY - 10);
+  scrollTo(0, top());
+  requestAnimationFrame(() => { if (Math.abs(ex.getBoundingClientRect().top - 10) > 4) scrollTo(0, top()); });
+  // YouTube nel lettore grande: al posto della copertina, riproduzione muta (l'audio si attiva dai controlli)
+  const fold = ex.querySelector('.tr-fold'); if (fold && fold.hidden) return;
+  const pl = ex.querySelector('.tr-vid [data-play]'); if (pl && !(navigator.connection && navigator.connection.saveData)) { const u = pl.dataset.play; pl.dataset.play = u + (u.includes('mute=') ? '' : '&mute=1'); pl.click(); }
+}
 function drawSession() {
   const w = effW(openW);
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
@@ -1017,7 +1028,7 @@ function drawSession() {
   if (exK != null && !(exK >= 0 && exK < w.items.length)) exK = null;
   const N = w.items.length, det = exK != null;
   const tiles = () => `<div class="tr-tiles">${w.items.map((it, k) => { const s = S.items[k] || { ex: it.ex, sets: [] }; const ex = exById(s.ex) || { name: 'Esercizio' }; const im = window.EXLIB && EXLIB.thumb ? EXLIB.thumb(ex) : ''; const tot = s.sets.length, dn = s.sets.filter(x => x.done).length;
-    return `<button type="button" class="tr-tile${tot && dn === tot ? ' ok' : ''}" data-ek="${k}" data-dck="ex:${s.ex}"><span class="tim" data-xvp="${s.ex}" role="button" aria-label="Guarda il video di ${esc(ex.name)}" title="Guarda il video">🏋️${(window.EXLIB && EXLIB.prevHtml ? EXLIB.prevHtml(ex, '') : '') || (im ? `<img src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><i>▶</i>` : '')}<span class="tn">${tot && dn === tot ? '✓' : k + 1}</span></span><span class="ttx"><b>${esc(ex.name)}</b><small>${it.sets} × ${esc(it.reps)}${it.rest ? ' · ' + it.rest + ' s' : ''}</small><small>${dn}/${tot} serie</small><span class="tbar"><span style="width:${tot ? Math.round(dn / tot * 100) : 0}%"></span></span></span></button>`; }).join('')}</div>`;
+    return `<button type="button" class="tr-tile${tot && dn === tot ? ' ok' : ''}" data-ek="${k}" data-dck="ex:${s.ex}"><span class="tim" data-xvp="${s.ex}" role="button" aria-label="Guarda il video di ${esc(ex.name)}" title="Guarda il video">${(window.EXLIB && EXLIB.prevHtml ? EXLIB.prevHtml(ex, '') : '') || (im ? `<img src="${esc(im)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><i>▶</i>` : '🏋️')}<span class="tn">${tot && dn === tot ? '✓' : k + 1}</span></span><span class="ttx"><b>${esc(ex.name)}</b><small>${it.sets} × ${esc(it.reps)}${it.rest ? ' · ' + it.rest + ' s' : ''}</small><small>${dn}/${tot} serie</small><span class="tbar"><span style="width:${tot ? Math.round(dn / tot * 100) : 0}%"></span></span></span></button>`; }).join('')}</div>`;
   const nav = det ? `<div class="tr-nav"><button type="button" class="chip" data-go="${exK - 1}" ${exK ? '' : 'disabled'} aria-label="Esercizio precedente">‹</button><span class="grow">Esercizio ${exK + 1} di ${N}</span><button type="button" class="chip" data-go="${exK + 1}" ${exK < N - 1 ? '' : 'disabled'} aria-label="Esercizio successivo">›</button></div>` : '';
   const wInf = PROG.planInfo(w.start_date, w.weeks || 1), wPh = PROG.exPhase(openW, Math.max(wInf.wk, 0));
   const wBan = wInf.state === 'future' ? `<p class="sub">📅 Scheda programmata: parte il ${wInf.startLbl} (${wInf.inDays === 1 ? 'domani' : 'tra ' + wInf.inDays + ' giorni'}), ${wInf.n} settimane. Questa è l'anteprima della settimana ${(w._wk || 0) + 1}${PROG.exPhase(openW, w._wk || 0) ? ' (fase: ' + esc(PROG.exPhase(openW, w._wk || 0)) + ')' : ''}: puoi già guardare esercizi e video.</p>` : wInf.state === 'done' ? `<p class="sub">Programma concluso il ${wInf.endLbl}. Puoi comunque aprire la scheda e registrarla.</p>` : wPh ? `<p class="sub">Settimana ${wInf.wk + 1} di ${wInf.n} · Fase: ${esc(wPh)}</p>` : '';
@@ -1040,7 +1051,7 @@ function drawSession() {
   box.onclick = async e => {
     const xp = e.target.closest('[data-xvp]'); if (xp) { e.stopPropagation(); return exVideo(exById(xp.dataset.xvp)); }
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.ek != null || t.dataset.go != null || t.id === 'trAll') { const k = t.id === 'trAll' ? -1 : +(t.dataset.ek ?? t.dataset.go); const prev = exK; exK = k >= 0 && k < w.items.length ? k : null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0, k: exK })); drawSession(); if (exK == null && prev != null) { const el = box.querySelector(`[data-ek="${prev}"]`); if (el) { el.scrollIntoView({ block: 'center' }); return; } } return scrollTo(0, 0); }
+    if (t.dataset.ek != null || t.dataset.go != null || t.id === 'trAll') { const k = t.id === 'trAll' ? -1 : +(t.dataset.ek ?? t.dataset.go); const prev = exK; exK = k >= 0 && k < w.items.length ? k : null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0, k: exK })); drawSession(); if (exK == null && prev != null) { const el = box.querySelector(`[data-ek="${prev}"]`); if (el) { el.scrollIntoView({ block: 'center' }); return; } } if (exK != null) return toEx(exK); return scrollTo(0, 0); }
     if (t.id === 'trBack') { openW = null; exK = null; sessionStorage.removeItem('trOpen'); drawClient(); return scrollTo(0, 0); }
     if (t.dataset.fold) { const id = +t.dataset.fold, L = foldGet(), f = !L.includes(id); localStorage.setItem('trFold', JSON.stringify(f ? L.concat(id) : L.filter(x => x !== id))); box.querySelectorAll(`[data-fold="${id}"]`).forEach(b => { b.textContent = f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'; b.setAttribute('aria-expanded', String(!f)); b.nextElementSibling.hidden = f; }); return; }
     if (t.dataset.done != null) { const x = S.items[+t.dataset.i].sets[+t.dataset.j]; x.done = !x.done; if (x.done && !x.reps) { const it = w.items[+t.dataset.i]; x.reps = String(range(it.reps)[1] || ''); } saveS(); t.classList.toggle('on', x.done); if (x.done) restT(+w.items[+t.dataset.i].rest || 0); const ri = box.querySelector(`input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="reps"]`); if (ri) ri.value = x.reps; return; }
