@@ -42,7 +42,9 @@
   function describe(m, i) {
     const c = window.PLANS && PLANS.cliChoice ? PLANS.cliChoice(m, i) : { foods: [], alts: {}, opt: 0, optName: '' };
     const sw = c.foods.filter(f => f.of).map(f => `${f.name} al posto di ${f.of}`);
-    return { c, name: (c.optName || 'Come da piano').slice(0, 300), note: (sw.length ? 'Varianti: ' + sw.join(', ') : 'Come da piano').slice(0, 1000) };
+    const gr = c.foods.filter(f => f.eaten).map(f => `${f.name} ${f.eaten} (piano ${f.qty})`);
+    const nt = [sw.length ? 'Varianti: ' + sw.join(', ') : '', gr.length ? 'Quantità diverse: ' + gr.join(', ') : ''].filter(Boolean).join(' · ');
+    return { c, name: (c.optName || 'Come da piano').slice(0, 300), note: (nt || 'Come da piano').slice(0, 1000) };
   }
   function rowFor(m, i) {
     const d = describe(m, i), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
@@ -93,7 +95,7 @@
   const formOpen = new Set(), editing = new Map(); let asked = false;
   const DW = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
   const dLbl = s => { if (s === today()) return 'oggi'; if (s === iso(Date.now() - 864e5)) return 'ieri'; const d = new Date(s + 'T12:00'); return DW[d.getDay()] + ' ' + d.getDate(); };
-  const what = x => x.data && x.data.src === 'pv' ? (x.data.off ? 'altro: ' + x.name : x.name + ((x.data.foods || []).some(f => f.of) ? ' con ' + x.data.foods.filter(f => f.of).map(f => f.name).join(', ') : ''))
+  const what = x => x.data && x.data.src === 'pv' ? (x.data.off ? 'altro: ' + x.name : x.name + ((x.data.foods || []).some(f => f.of) ? ' con ' + x.data.foods.filter(f => f.of).map(f => f.name).join(', ') : '') + ((x.data.foods || []).some(f => f.eaten) ? ' (grammi cambiati)' : ''))
     : x.kind === 'plan' ? 'come da piano' : x.kind === 'partial' ? x.name : 'altro: ' + x.name;
   function html(m, i) {
     if (!on()) return '';

@@ -69,7 +69,15 @@
       if (tx('txWarn')) v.push(`--tx-warn:${tx('txWarn')}`);
       txCss = `:root{${v.join(';')}}` + (tx('txAcc') ? `.lnk,.btn.ghost{color:${tx('txAcc')}}` : '');
     }
-    tag.textContent = txWeightCss(t.txW) + (same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
+    // barra di navigazione sempre leggibile (segnalazione #14): se il testo scelto per pulsanti e menu si confonde con lo sfondo
+    // della barra (es. nero su nero o su blu scuro), sulla barra si usa bianco o nero, quello che si legge meglio. Le scelte restano salvate.
+    const lum = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0); };
+    const ctr = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
+    const best = bg => ctr('#ffffff', bg) >= ctr('#0b0d12', bg) ? '#ffffff' : '#0b0d12';
+    const on = tx('txOnacc'); let navCss = '';
+    if (on && ctr(on, K) < 3) navCss += `.tabs a:not(.on),nav.side a:not(.on){color:${best(K)}!important}`;
+    if (on && ctr(on, B) < 3) navCss += `.tabs a.on,nav.side a.on{color:${best(B)}!important}`;
+    tag.textContent = navCss + txWeightCss(t.txW) + (same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
 --ink:light-dark(color-mix(in srgb,${K} 92%,black),#eef3fa);--line:light-dark(color-mix(in srgb,${B} 18%,${W}),color-mix(in srgb,${B} 24%,${D}));
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
 --blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`) + txCss;

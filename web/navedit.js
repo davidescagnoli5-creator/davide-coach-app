@@ -103,8 +103,10 @@ nav.side.nvAccTop .acc{position:static;margin:0 0 6px;padding-bottom:12px;border
 .nvEdB svg{width:16px;height:16px}.nvEdB.on{display:grid}.nvEdB:hover{filter:brightness(1.1)}
 .nvE{position:fixed;inset:0;z-index:80;background:rgba(11,13,18,.4);display:flex;justify-content:flex-end;align-items:stretch}
 .nvE .bx{background:var(--bg);color:var(--ink);width:min(420px,100%);height:100%;overflow:hidden;padding:18px 16px 16px;box-shadow:-10px 0 40px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:10px}
-.nvE .sc{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;margin:0 -4px;padding:0 4px 4px}
-@media(max-width:900px){.nvE{align-items:flex-end}.nvE .bx{height:auto;max-height:88%;width:100%;border-radius:18px 18px 0 0;padding-bottom:calc(20px + var(--sab,0px))}}
+.nvE .sc{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:12px;margin:0 -4px;padding:0 4px 4px}
+html:has(.nvE),html:has(.nvMs){overflow:hidden}html:has(.nvE) body,html:has(.nvMs) body{overflow:hidden;overscroll-behavior:none}
+.nvE,.nvMs{overscroll-behavior:contain;touch-action:pan-y}
+@media(max-width:900px){.nvE{align-items:flex-end}.nvE .bx{height:auto;max-height:88%;max-height:88dvh;width:100%;border-radius:18px 18px 0 0;padding-bottom:calc(20px + var(--sab,0px))}}
 .nvE h3{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}.nvE h3 span{flex:1}
 .nvE .nvX{border:0;background:var(--ice);color:var(--ink);width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer}.nvE .nvX svg{width:18px;height:18px}
 .nvE p.nt{margin:0;color:var(--mut);font-size:13px;line-height:1.4}
@@ -128,7 +130,7 @@ nav.side.nvAccTop .acc{position:static;margin:0 0 6px;padding-bottom:12px;border
 .nvE .ft button{flex:1;min-height:46px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .nvE .ft button.ok{background:var(--blu);border-color:var(--blu);color:#fff}
 .nvMs{position:fixed;inset:0;z-index:60;background:rgba(11,13,18,.35);display:flex;align-items:flex-end;justify-content:center}
-.nvMs .bx{background:var(--bg);color:var(--ink);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + var(--sab,0px));display:flex;flex-direction:column;gap:6px;max-height:80%;overflow-y:auto}
+.nvMs .bx{background:var(--bg);color:var(--ink);width:100%;max-width:460px;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + var(--sab,0px));display:flex;flex-direction:column;gap:6px;max-height:80%;max-height:80dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media(min-width:901px){.nvMs{align-items:center}.nvMs .bx{border-radius:18px}}
 html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
 .nvMs .bx>b{font-size:16px;margin-bottom:4px}
@@ -237,6 +239,19 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
   const icOf = k => { const a = $('side') && $('side').querySelector(`a[data-k="${k}"] svg`); return a ? a.outerHTML : ''; };
   const BLK_IC = { brand: SV('<rect x="4" y="4" width="16" height="16" rx="4"/>'), nvCfg: SV('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/>'), bell: IC.bell, cpMB: SV('<path d="M4 6h16M4 12h16M4 18h16"/>'), more: IC.more, acc: SV('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>') };
   const BLK_NOTE = { bell: 'Accesa: sta qui e non più nel riquadro dell\'account', more: 'Compare solo se nascondi qualcosa', acc: 'In fondo di solito; puoi portarlo in cima' };
+  /* barra semplice (segnalazione #14): poche voci fisse in basso, le altre in "Altro"; solo la barra del telefono, si torna indietro con Ripristina */
+  function simpleKeys() {
+    const keys = roleKeys(), want = isPro() ? ['clienti', 'messaggi', 'piani', 'agenda', 'dashboard'] : ['nutrizione', 'allenamento', 'integrazione', 'messaggi', 'oggi'];
+    return want.filter(k => keys.includes(k)).slice(0, 4);
+  }
+  function simplify() {
+    const sk = simpleKeys(); if (!sk.length) return; const c = own('tabs');
+    roleKeys().forEach(k => { c.vis['k:' + k] = sk.includes(k); });
+    groups().forEach(([lab]) => { c.vis['g:' + lab] = false; });
+    c.vis.more = true; c.vis.nvCfg = false; c.vis.bell = false; // la posizione della barra resta nel pulsante ✎ e in "Altro" > Modifica la barra
+    const R = rows('tabs'), first = [...sk.map(k => 'k:' + k).filter(id => R.includes(id)), 'more'];
+    c.order = [...first, ...R.filter(id => !first.includes(id))];
+  }
   function rowHtml(w, id, i, n, sub) {
     let ic = '', lab = '', note = '', canHide = true;
     if (id.startsWith('k:')) { const k = id.slice(2); ic = icOf(k); lab = esc(labOf(k)); }
@@ -258,6 +273,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
     if (w === 'tabs') h += `<label class="ck"><input type="checkbox" data-same ${E.tabs ? '' : 'checked'}> Uguale alla barra laterale</label>`;
     h += `<h4>Posizione</h4><div class="nvSg">${[['l', 'Sinistra'], ['b', 'In basso'], ['r', 'Destra']].map(([k, t]) => `<button type="button" data-pos="${k}" class="${P.pos === k && !P.hid ? 'on' : ''}">${t}</button>`).join('')}<button type="button" data-pos="h" class="${P.hid ? 'on' : ''}">Nascosta</button></div>`;
     if (modes) h += `<h4>Stile del menu</h4><div class="nvSg">${modes.list.map(([k, t]) => `<button type="button" data-md="${k}" class="${modes.cur === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
+    if (w === 'tabs') { const sk = simpleKeys(); if (sk.length) h += `<h4>Barra semplice</h4><p class="nt">Tieni in basso solo ${esc(sk.map(labOf).join(', '))}; tutte le altre sezioni restano in "Altro".</p><div class="nvSg"><button type="button" data-simple>Usa la barra semplice</button></div>`; }
     h += `<h4>Voci e blocchi</h4><p class="nt">Frecce per spostare più in alto o più in basso, occhio per mostrare o nascondere.</p><div class="nvL">`;
     R.forEach((id, i) => {
       if (!BLOCKS[id] || BLOCKS[id][1] === 'both' || BLOCKS[id][1] === w) {
@@ -292,6 +308,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
       if (t.matches('[data-same]')) { E.tabs = t.checked ? null : JSON.parse(JSON.stringify(E.side)); save(); relayout(); return draw(); }
       if (t.dataset.pos) { if (!window.NAVPOS) return; if (t.dataset.pos === 'h') NAVPOS.hide(); else NAVPOS.set(t.dataset.pos); setTimeout(() => { apply(); draw(); }, 30); return; }
       if (t.dataset.md) { setTimeout(() => { relayout(); draw(); }, 30); return; } // lo gestisce coachpro.js
+      if (t.matches('[data-simple]')) { simplify(); save(); relayout(); draw(); return toast('Barra semplice attiva: le altre sezioni sono in "Altro". "Ripristina com\'era" la riporta come prima'); }
       if (t.matches('[data-rs]')) { E = { side: blank(), tabs: null }; save(); if (window.NAVPOS) NAVPOS.set(null); relayout(); draw(); return toast('Barra ripristinata'); }
       const r = t.closest('.nvR'); if (!r) return; const id = r.dataset.id, sub = r.dataset.sub;
       if (t.dataset.mv) { move(ew, id, +t.dataset.mv, sub); save(); relayout(); draw(); const nb = document.querySelector(`.nvE .nvR[data-id="${CSS.escape(id)}"] [data-mv="${t.dataset.mv}"]`); if (nb && !nb.disabled) nb.focus(); return; }

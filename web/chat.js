@@ -174,7 +174,9 @@ st.textContent = `
 .ch-rrB input{width:20px;height:20px;margin-top:2px;flex:none}
 
 .ch-empty{margin:auto;text-align:center;opacity:.65;padding:20px;max-width:320px}
-@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}}
+@media(max-width:900px){.ch-wrap{grid-template-columns:1fr;height:calc(100vh - 250px);height:calc(100dvh - 118px - var(--sab));min-height:380px;scroll-margin-top:8px}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 40px)}
+/* segnalazione #12: in alto a destra ci sono Cerca e il profilo (fissi): la chat aperta parte sotto di loro, così il nome e il primo messaggio non finiscono coperti */
+.ch-wrap{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 62px);height:calc(100dvh - 172px - var(--sab))}body.nv-h .ch-wrap,body:not(.nv-b) .ch-wrap{height:calc(100dvh - 94px)}.ch-ft{display:none}.ch-wrap.th .ch-list{display:none}.ch-wrap:not(.th) .ch-th{display:none}.ch-back{display:block}}
 `;
 document.head.appendChild(st);
 
@@ -529,7 +531,7 @@ function render(soft) {
     if (e.target.closest('[data-rr]')) { rrDialog(); return; }
     const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); }; }
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
-  if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) scrollBy(0, r.top - 8); }); }
+  if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); const top = 62 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0); if (r.bottom > innerHeight || r.top < top - 8) scrollBy(0, r.top - top); }); } // #12: sotto Cerca e profilo fissi in alto a destra
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
   if ($('chAi')) $('chAi').onclick = aiDraft;
   if ($('chUn')) $('chUn').onclick = () => markUnread();
