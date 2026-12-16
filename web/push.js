@@ -80,6 +80,15 @@
     const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
     prof.prefs = prefs; return true;
   }
+  async function setKeep(v) { // telefono del professionista legato al profilo pro (prefs.pushKeep, attivo di default)
+    const { sb, me, prof } = dc(); if (!sb || !me) return false;
+    const prefs = Object.assign({}, prof.prefs || {}, { pushKeep: v });
+    const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
+    prof.prefs = prefs;
+    if (v) { if (nativePush()) await subscribeNative().catch(() => {}); }
+    else { const k = keepGet(); let q = sb.from('push_keep').delete().eq('user_id', me.id); if (k && k.endpoint) q = q.eq('endpoint', k.endpoint); await q; try { localStorage.removeItem(KEEP); } catch (e) {} }
+    return true;
+  }
   async function setCat(k, v) {
     const { sb, me, prof } = dc(); if (!sb || !me) return false;
     const pushCats = Object.assign({}, cats(), { [k]: v });
@@ -165,6 +174,19 @@
     await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe().catch(() => {});
   }
 
+  /* Telefono del professionista (Davide 16/12): nell'app Android il dispositivo resta legato al profilo pro anche quando
+     si esce o si entra con un altro account (per esempio un account cliente di prova). Gli avvisi del profilo pro
+     continuano ad arrivare come push su quel telefono. Riga in push_keep (user_id = pro, endpoint = token del telefono),
+     che il logout non cancella; si toglie da Notifiche ("Ricevi sempre qui gli avvisi del profilo professionista") o spegnendo le notifiche. */
+  const KEEP = 'pushKeepPro';
+  const keepGet = () => { try { return JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch (e) { return null; } };
+  const keepOn = () => ((dc().prof || {}).prefs || {}).pushKeep !== false;
+  const keepOther = () => { const k = keepGet(), me = dc().me; return !!(k && k.uid && native() && me && k.uid !== me.id); };
+  async function keepSave(sb, me, m) {
+    if (!isPro() || !keepOn() || !m.token) return;
+    const r = await sb.from('push_keep').upsert({ user_id: me.id, endpoint: m.token, kind: m.kind || 'fcm', ua: m.ua || 'app', platform: m.platform || '', last_seen_at: new Date().toISOString() }, { onConflict: 'user_id,endpoint' });
+    if (!r.error) try { localStorage.setItem(KEEP, JSON.stringify({ uid: me.id, endpoint: m.token })); } catch (e) {}
+  }
   // app Android: il ponte nativo restituisce il token FCM con window.__nativePush({token, kind})
   let nativeWait = null;
   window.__nativePush = async m => {
@@ -172,6 +194,7 @@
     if (m.error) { if (nativeWait) nativeWait.rej(new Error(m.error)); nativeWait = null; return; }
     if (m.token && sb && me) {
       const r = await upSub(sb, { user_id: me.id, kind: m.kind || 'expo', endpoint: m.token, ua: m.ua || 'app', platform: m.platform || '', last_seen_at: new Date().toISOString() });
+      await keepSave(sb, me, m).catch(() => {});
       if (nativeWait) { r.error ? nativeWait.rej(new Error(r.error.message)) : nativeWait.res(true); nativeWait = null; }
     }
   };
@@ -196,6 +219,7 @@
   }
   async function disable() {
     try { nativePush() ? await unsubscribeNative() : await unsubscribeWeb(); } catch (e) {}
+    try { const { sb, me } = dc(); if (sb && me && isPro()) { await sb.from('push_keep').delete().eq('user_id', me.id); localStorage.removeItem(KEEP); } } catch (e) {}
     await setPref(false); clearBadge();
   }
 
@@ -216,7 +240,7 @@
   function clearBadge() {
     if (window.NB) return window.NB.resync(); // numero = notifiche ancora da vedere nell'app
     try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {}
-    if (native()) try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n: 0 })); } catch (e) {}
+    if (native() && !keepOther()) try { window.ReactNativeWebView.postMessage(JSON.stringify({ t: 'badge', n: 0 })); } catch (e) {} // con un altro account aperto non si cancellano gli avvisi del profilo pro
     const { sb, me } = dc(); if (sb && me) sb.rpc('push_seen').then(() => {}, () => {});
   }
 
@@ -252,6 +276,7 @@
         : '<p>Nessuna notifica per ora. Qui trovi piani, risposte del coach, check-in e promemoria.</p>'}
         ${st.can ? `<p>Le notifiche sono attive di default su telefono, tablet e desktop: ricevi un avviso anche ad app chiusa. Il numero sull'icona conta quelle non ancora viste. Nei testi push non ci sono dettagli sanitari: i contenuti si leggono solo in app.</p>
           <label class="pshSw"><input type="checkbox" id="pshOn" ${st.on ? 'checked' : ''}><span>${st.on ? 'Attive su questo dispositivo' : 'Disattivate'}</span></label>
+          ${isPro() && nativePush() ? `<label class="pshSw"><input type="checkbox" id="pshKeep" ${keepOn() ? 'checked' : ''}><span>Ricevi sempre su questo telefono gli avvisi del profilo professionista, anche se esci o entri con un altro account</span></label>` : ''}
           <button type="button" class="btn ghost" id="pshTest">Manda una notifica di prova</button>
           <p><b>Cosa vuoi ricevere</b><br><small>Per ogni tipo di avviso scegli la notifica push e il numero rosso sul menu. Di base è tutto attivo.</small></p>
           <div class="pshCats">${CATS.filter(([, , , , role]) => role === 'both' || (role === 'pro') === isPro()).map(([k, lbl, dsc, secs]) => `<div class="pshCat"><span class="pshCatT"><b>${lbl}</b><small>${dsc}</small></span><label class="pshTgl"><input type="checkbox" data-cat="${k}" ${catOn(k) ? 'checked' : ''}> Push</label>${secs.length ? `<label class="pshTgl"><input type="checkbox" data-bcat="${k}" ${badgeOn(secs) ? 'checked' : ''}> Numero</label>` : ''}</div>`).join('')}</div>`
@@ -264,6 +289,8 @@
         try { if (on.checked) { await enable(); await paint('Notifiche attivate.'); } else { await disable(); await paint('Notifiche disattivate su tutti i tuoi dispositivi.'); } }
         catch (e) { await paint(/bloccate/.test(e.message) ? WHY.denied : 'Non attivate: ' + e.message); }
       };
+      const kp = o.querySelector('#pshKeep');
+      if (kp) kp.onchange = async () => { kp.disabled = true; await setKeep(kp.checked); await paint(kp.checked ? 'Questo telefono riceve sempre gli avvisi del profilo professionista.' : 'Fatto: dopo l\'uscita dal profilo professionista questo telefono non riceve più i suoi avvisi.'); };
       o.querySelectorAll('[data-cat]').forEach(cb => cb.onchange = async () => { cb.disabled = true; await setCat(cb.dataset.cat, cb.checked); cb.disabled = false; });
       o.querySelectorAll('[data-bcat]').forEach(cb => cb.onchange = async () => { cb.disabled = true; const c = CATS.find(x => x[0] === cb.dataset.bcat); if (c) await setBadgeSecs(c[3], cb.checked); cb.disabled = false; });
       o.querySelectorAll('[data-nid]').forEach(b => b.onclick = async () => {
@@ -332,5 +359,5 @@
     });
     if (!native() && (wantOn() || ('Notification' in window && Notification.permission === 'granted'))) swReg();
   }
-  window.DCPUSH = { open: openPanel, firebase: openPanel, fnUrl: FN, status, enable, disable, test, clearBadge, refreshUnread, detach, cats: CATS, catOn };
+  window.DCPUSH = { open: openPanel, firebase: openPanel, fnUrl: FN, status, enable, disable, test, clearBadge, refreshUnread, detach, cats: CATS, catOn, keepOther };
 })();

@@ -93,7 +93,7 @@ async function connFromToken(tok: string) {
 }
 
 // ---------- tabelle ----------
-const DENY = /^(_bak_|mcp_)|^(push_cfg|push_subs|push_log|push_state|gcal_links|gcal_calendars|showcase_gtok|wearable_tokens|wearable_oauth_states|wearable_connections|ai_oauth_states|user_ai_connections|first_access_tokens|client_invites|client_placeholders|exlib_admin|ac_attempts|privacy_log|notify_state|notify_sent|cal_feeds|ai_source_connections)$/;
+const DENY = /^(_bak_|mcp_)|^(push_cfg|push_subs|push_keep|push_log|push_state|gcal_links|gcal_calendars|showcase_gtok|wearable_tokens|wearable_oauth_states|wearable_connections|ai_oauth_states|user_ai_connections|first_access_tokens|client_invites|client_placeholders|exlib_admin|ac_attempts|privacy_log|notify_state|notify_sent|cal_feeds|ai_source_connections)$/;
 const SECRET_COL = /(token|secret|ciphertext|password|p256dh|^auth$|endpoint)/i;
 const strip = (v: any): any => Array.isArray(v) ? v.map(strip) : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).filter(([k]) => !SECRET_COL.test(k)).map(([k, x]) => [k, strip(x)])) : v;
 let SCHEMA: Record<string, string[]> | null = null;
