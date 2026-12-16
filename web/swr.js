@@ -70,7 +70,7 @@
   };
 
   /* ---- service worker: file dell'app dalla rete (network-first in sw.js), cache solo offline ---- */
-  if (!('serviceWorker' in navigator) || (location.protocol !== 'https:' && location.hostname !== 'localhost')) return;
+  const SWOK = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
   let pending = false;
   const typing = () => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && String(a.value || '').length); };
   const apply = build => { // una sola ricarica per build pubblicata, mai in loop
@@ -80,6 +80,9 @@
       if (build) sessionStorage.setItem('dcSwBuild', build);
       sessionStorage.setItem('dcSwReloadAt', String(Date.now()));
     } catch (e) {}
+    /* versione vecchia rimasta sul dispositivo (Davide 16/12, tablet ancora con la build di ieri): via le copie in cache,
+       così la pagina ricaricata arriva sicuramente dalla rete */
+    if (build && build.startsWith('x:') && window.caches) { caches.keys().then(K => Promise.all(K.map(k => caches.delete(k)))).catch(() => {}).then(() => location.reload()); return; }
     location.reload();
   };
   /* Versione nuova: mai ricaricare sotto le dita mentre si usa l'app (oggi 8 pubblicazioni = 8 ricariche da 1-3 s).
@@ -90,15 +93,32 @@
   const tryApply = () => {
     if (!pending) return;
     const b = pending;
-    const idle = Date.now() - lastAct > 120000, fresh = Date.now() - bootAt < 1500 && lastAct === bootAt;
+    const idle = Date.now() - lastAct > 120000, fresh = Date.now() - bootAt < (String(b).startsWith('x:') ? 10000 : 1500) && lastAct === bootAt;
     if ((document.visibilityState === 'hidden' || idle || fresh) && !typing()) { pending = false; apply(b === true ? null : b); }
   };
+  /* controllo di riserva, indipendente dal service worker: la pagina conosce la sua versione (data-build, scritta in fase di build)
+     e la confronta con quella pubblicata (app-build.json, mai in cache). Se il service worker non si è aggiornato
+     (app Android in WebView, tablet lasciato aperto) la ricarica avviene comunque, una volta per versione, con le stesse regole: mai sotto le dita. */
+  const myB = document.documentElement.getAttribute('data-build') || '';
+  let lastChk = 0;
+  const chk = () => {
+    if (!myB || myB === 'dev' || (window.VIEWAS && window.VIEWAS.frame) || Date.now() - lastChk < 60000) return; lastChk = Date.now();
+    fetch('/app-build.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => {
+      if (!v || !v.b || v.b === myB) return;
+      if (!pending) pending = 'x:' + v.b;
+      tryApply();
+    }).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', tryApply);
+  setInterval(tryApply, 30000);
+  addEventListener('load', () => setTimeout(chk, 1200));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') chk(); });
+  setInterval(chk, 10 * 60 * 1000);
+  if (!SWOK) return;
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.t !== 'sw-updated') return;
     pending = e.data.build || true; tryApply();
   });
-  document.addEventListener('visibilitychange', tryApply);
-  setInterval(tryApply, 30000);
   addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(reg => {
       reg.update().catch(() => {});
