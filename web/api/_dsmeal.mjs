@@ -101,6 +101,11 @@ function rename(s, from, to) {
 }
 function renameAll(o, from, to) { if (!from) return o; const walk = v => { if (Array.isArray(v)) return v.map(walk); if (v && typeof v === 'object') { for (const k of Object.keys(v)) { if (['n', 'name', 'note'].includes(k) && typeof v[k] === 'string') v[k] = rename(v[k], from, to); else if (typeof v[k] === 'object') v[k] = walk(v[k]); } return v; } return v; }; return walk(o); }
 
+const hasFoods = d => !!(d && (d.meals || []).some(m => (m.foods || []).length));
+// "… - Mese Anno" nel nome: sempre il mese di partenza vero (l'AI a volte inventa la data)
+const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+export function monthNow(name, at) { const d = at || new Date(); const m = MESI[d.getMonth()] + ' ' + d.getFullYear();
+  const rx = new RegExp('(' + MESI.join('|') + ')\\s+\\d{4}\\s*$', 'i'); return rx.test(name) ? name.replace(rx, m) : name; }
 /* choice: { base, name, note, days: [{ from, n, p, c, f, note }], avoid: [parole] }  →  piano completo */
 export function build(bases, choice, clientName) {
   const b = bases.find(x => x.key === String(choice.base)) || bases[0]; if (!b) throw new Error('nessun piano o modello del coach da cui partire');
@@ -108,7 +113,9 @@ export function build(bases, choice, clientName) {
   const want = (Array.isArray(choice.days) && choice.days.length ? choice.days : D0.map((d, i) => ({ from: i }))).slice(0, 8);
   let removed = 0;
   const days = want.map((w, i) => {
-    const d = clone(D0[Math.max(0, Math.min(D0.length - 1, Math.round(n(w.from))))] || D0[0]);
+    let d0 = D0[Math.max(0, Math.min(D0.length - 1, Math.round(n(w.from))))] || D0[0];
+    if (!hasFoods(d0)) d0 = D0.find(hasFoods) || d0; // giornata della base senza alimenti: parto da una che li ha
+    const d = clone(d0);
     if (w.n) d.n = String(w.n).slice(0, 120); if (w.note) d.note = String(w.note).slice(0, 2000);
     removed += avoid(d, choice.avoid);
     const T = { p: n(w.p) || n(d.p), c: n(w.c) || n(d.c), f: n(w.f) || n(d.f) };
@@ -117,7 +124,7 @@ export function build(bases, choice, clientName) {
   });
   const P = { ...src, days, meals: days[0].meals, p: days[0].p, c: days[0].c, f: days[0].f, kcal: days[0].kcal };
   delete P.cp_id; delete P.cp_history; delete P.v; delete P.weeks; delete P.prog; delete P.nweeks; delete P.start; delete P.autosave;
-  if (choice.name) P.name = String(choice.name).slice(0, 200); if (choice.note) P.note = String(choice.note).slice(0, 3000);
+  if (choice.name) P.name = monthNow(String(choice.name).slice(0, 200)); if (choice.note) P.note = String(choice.note).slice(0, 3000);
   P.src = 'ai-' + b.key; P.base = { key: b.key, name: b.name };
   return { plan: P, base: b, removed };
 }
