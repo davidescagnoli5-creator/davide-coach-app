@@ -113,6 +113,18 @@ st.textContent = `
 .ch-del:hover{opacity:1}
 .ch-ai{border:1.5px solid var(--blu);color:var(--blu);background:var(--bg);border-radius:99px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-left:auto}
 .ch-hd{flex-wrap:wrap}
+.ch-hd .ch-nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-tl{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 10px 6px 11px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-height:38px}
+.ch-tl svg{width:18px;height:18px;flex:none}.ch-tl i{display:inline-grid;transition:transform .2s}.ch-tl i svg{width:14px;height:14px}
+.ch-tl.on{border-color:var(--blu);color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.ch-tl.on i{transform:rotate(180deg)}
+.ch-tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--ice2,var(--bg));animation:chTlIn .16s ease-out}
+.ch-tools[hidden]{display:none}.ch-tools .ch-ai{margin-left:0}.ch-tools .chip.on{border-color:var(--blu);color:var(--blu)}
+@keyframes chTlIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+#chW:not(.srch) #chMs>.fdBox,#chW:not(.srch) #chMs>.fdN,#chW:not(.srch) .ch-th>.fdBox,#chW:not(.srch) .ch-th>.fdN{display:none!important}
+.ch-th>.fdBox{flex:none;margin:0;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--bg)}.ch-th>.fdN{flex:none;margin:0;padding:4px 14px}
+@media(max-width:480px){.ch-hd{gap:8px;padding:10px 10px;flex-wrap:nowrap}.ch-tl{padding:6px 9px}.ch-tools{padding:8px 10px;gap:6px}.ch-tools>button{flex:1 1 calc(50% - 6px);justify-content:center;text-align:center;min-height:38px}
+ .ch-tools>button{white-space:nowrap;font-size:13px;padding-left:8px;padding-right:8px}
+ .ch-in{gap:6px;padding:8px}.ch-in .ch-mic{width:40px;min-width:40px;height:40px}.ch-in textarea{min-width:0}#chSend{font-size:0!important;gap:0;padding:0 13px;min-width:48px}#chSend svg{width:20px!important;height:20px!important;margin:0!important}.ch-in textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .pl-ov{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px}
 .pl-bx{background:var(--bg);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .pl-bx h2{margin:0 0 4px}
@@ -459,6 +471,22 @@ function subscribe() {
 
 const visible = () => location.hash === '#messaggi' && !document.hidden;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && prof) markDelivered(); if (visible() && cur) markRead(); });
+/* Strumenti della chat (lato professionista): In finestra, Segna non letto, Piano alimentare, Integrazione,
+   Bozza risposta AI e Cerca nei messaggi stanno in un pannello chiuso di default, aperto dal pulsante «Strumenti»,
+   così su telefono la testata è una riga sola e i messaggi restano visibili. */
+let toolsOpen = false, srchOn = false, toolsFor = null;
+const TL_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+const TL_AR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+function setSearch(on) {
+  srchOn = on; const w = $('chW'), b = $('chSr'); if (w) w.classList.toggle('srch', on); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  const ms = $('chMs'); if (!ms) return;
+  const boxOf = () => ms.querySelector(':scope>.fdBox') || (ms.parentElement && ms.parentElement.querySelector(':scope>.fdBox')); // dentro l'elenco se scorre, altrimenti subito sopra
+  let box = boxOf();
+  if (on && !box && window.FINDALL) { FINDALL.scan(); box = boxOf(); }
+  const inp = box && box.querySelector('input');
+  if (on) { if (inp) { ms.scrollTop = 0; inp.focus(); } else if (b) { b.textContent = 'Pochi messaggi: niente da cercare'; setTimeout(() => { if ($('chSr')) $('chSr').textContent = 'Cerca nei messaggi'; setSearch(false); }, 2200); } }
+  else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); } // chiudendo la ricerca tornano visibili tutti i messaggi
+}
 let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); } } });
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') keepU.clear(); if (visible() && cur) { markRead(); render(true); } });
@@ -516,11 +544,12 @@ function render(soft) {
       <form class="ch-f" id="chJ"><label>Codice<input id="chJC" value="${esc(coachCode())}" required style="text-transform:uppercase"></label><div class="ch-err" id="chJE"></div><button class="btn">Collega</button></form></div>`;
   } else {
     const solo = prof.role === 'client';
-    body = `<div class="ch-wrap ${cur ? 'th' : ''}" id="chW">
+    if (toolsFor !== cur) { toolsFor = cur; toolsOpen = false; srchOn = false; } // ogni chat si apre con gli strumenti chiusi
+    body = `<div class="ch-wrap ${cur ? 'th' : ''}${srchOn ? ' srch' : ''}" id="chW">
       <div class="ch-list" id="chL">${listHtml()}</div>
-      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}${esc(peer.name || 'Senza nome')}${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button>' : '<button type="button" class="chip" id="chFl" style="margin-left:auto" title="Apri questa chat in una finestra che resta aperta mentre usi il resto dell\'app (piani, scheda cliente…)">⧉ In finestra</button><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" style="margin-left:8px" id="chAi" title="L\'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button>'}</div>
+      <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}<span class="ch-nm">${esc(peer.name || 'Senza nome')}</span>${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button></div>' : `<button type="button" class="ch-tl${toolsOpen ? ' on' : ''}" id="chTl" aria-expanded="${toolsOpen}" aria-controls="chTools" title="In finestra, Segna non letto, Piano alimentare, Integrazione, Bozza risposta AI, Cerca nei messaggi">${TL_IC}<span>Strumenti</span><i aria-hidden="true">${TL_AR}</i></button></div><div class="ch-tools" id="chTools"${toolsOpen ? '' : ' hidden'}><button type="button" class="chip" id="chFl" title="Apri questa chat in una finestra che resta aperta mentre usi il resto dell'app (piani, scheda cliente…)">⧉ In finestra</button><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" id="chAi" title="L'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button><button type="button" class="chip${srchOn ? ' on' : ''}" id="chSr" aria-pressed="${srchOn}" title="Mostra la casella per cercare tra i messaggi di questa chat">Cerca nei messaggi</button></div>`}
         ${solo ? '<div class="ch-legend">I messaggi con l\'etichetta <b>Coach AI</b> sono dell\'assistente automatico del tuo coach; quelli con il suo nome e la sua foto sono scritti personalmente da lui.</div>' : ''}<div class="ch-ms" id="chMs">${msgsHtml()}</div>
-        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
+        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli una chat dalla lista.' : solo ? 'Nessun contatto ancora.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
@@ -536,6 +565,9 @@ function render(soft) {
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
   if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); const top = 62 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0); if (r.bottom > innerHeight || r.top < top - 8) scrollBy(0, r.top - top); }); } // #12: sotto Cerca e profilo fissi in alto a destra
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
+  if ($('chTl')) $('chTl').onclick = () => { toolsOpen = !toolsOpen; const t = $('chTools'), b = $('chTl'); if (t) t.hidden = !toolsOpen; b.classList.toggle('on', toolsOpen); b.setAttribute('aria-expanded', toolsOpen); if (!toolsOpen && srchOn) setSearch(false); };
+  if ($('chSr')) $('chSr').onclick = () => setSearch(!srchOn);
+  if (srchOn) setSearch(true);
   if ($('chAi')) $('chAi').onclick = aiDraft;
   if ($('chUn')) $('chUn').onclick = () => markUnread();
   if ($('chFl')) $('chFl').onclick = () => { if (!window.FCHAT || !cur) return; const p = peers.find(x => x.id === cur); FCHAT.open(cur, p && p.name); };
