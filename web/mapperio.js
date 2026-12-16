@@ -253,7 +253,7 @@
       const L = [];
       if (m.data && m.data.plan && !m.data.plan.off) L.push({ kind: 'ali', name: m.data.plan.name || 'Piano alimentare', start: m.data.plan.start, n: Math.max(1, +m.data.plan.nweeks || 1), plan: m.data.plan, href: '#nutrizione' });
       if (s.data && s.data.plan && !s.data.plan.off) L.push({ kind: 'int', name: s.data.plan.name || 'Protocollo di integrazione', start: s.data.plan.start, n: Math.max(1, +s.data.plan.nweeks || 1), plan: s.data.plan, href: '#integrazione' });
-      (w.data || []).filter(x => !x.archived).forEach(x => L.push({ kind: 'all', name: x.name || 'Scheda', start: x.start_date, n: Math.max(1, +x.weeks || 1), wk: x, href: '#allenamento' }));
+      (w.data || []).filter(x => !x.archived || (x.cycle && x.cycle.st === 'arch')).forEach(x => L.push({ kind: 'all', name: x.name || 'Scheda', start: x.start_date, n: Math.max(1, +x.weeks || 1), wk: x, href: '#allenamento', arch: !!x.archived })); // archiviati all'invio di un nuovo programma (planmsg.js): restano nella mappa
       plansCache = { who, L }; return L;
     } catch (e) { return plansCache ? plansCache.L : []; }
   }
