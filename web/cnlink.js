@@ -95,12 +95,13 @@
   function showMenu(id, x, y) {
     closeMenu();
     menu = document.createElement('div'); menu.className = 'cnMn'; menu.dataset.keepOpen = ''; menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<b></b><button type="button" data-m="card">👤 Apri scheda cliente</button><button type="button" data-m="float">💬 Chat in finestra (resta aperta)</button><button type="button" data-m="chat">↗ Chat in Messaggi</button>`;
+    menu.innerHTML = `<b></b><button type="button" data-m="card">👤 Apri scheda cliente</button><button type="button" data-m="float">💬 Chat in finestra (resta aperta)</button><button type="button" data-m="chat">↗ Chat in Messaggi</button>${window.VIEWAS_OPEN ? '<button type="button" data-m="viewas">👁 Entra nell\'app come lui/lei</button>' : ''}`;
     menu.querySelector('b').textContent = nameOf(id);
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px'; menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
     menu.onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m; closeMenu();
+      if (m === 'viewas') { window.VIEWAS_OPEN(id, nameOf(id)); return; }
       if (m === 'card') openCard(id); else if (m === 'float') window.FCHAT ? FCHAT.open(id, nameOf(id)) : window.chatOpen && chatOpen(id); else if (window.chatOpen) chatOpen(id); else location.hash = '#messaggi'; };
   }
   document.addEventListener('click', e => {

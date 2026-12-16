@@ -186,10 +186,16 @@ const itErr = m => (window.ACCORE ? window.ACCORE.errIt(m) : m);
 async function init() {
   if (!CFG.url) { try { const r = await fetch('/api/config'); if (r.ok) Object.assign(CFG, await r.json()); } catch (e) {} }
   if (!CFG.url || !CFG.key || !window.supabase) { root.innerHTML = '<div class="c"><p>La chat si sta attivando: manca solo il collegamento al database.</p></div>'; return; }
-  sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  const VA = window.VIEWAS && window.VIEWAS.frame; // vista «come il cliente»: chiave di sessione a parte, così la sessione del coach (stessa origine) non sente nulla
+  sb = window.supabase.createClient(CFG.url, CFG.key, { auth: Object.assign({ persistSession: true, autoRefreshToken: true, detectSessionInUrl: !VA }, VA ? { storageKey: 'dc-viewas-auth' } : {}) });
   // Esci chiude solo questo dispositivo: con lo scope predefinito (global) uscire dal telefono revocava anche
   // la sessione del tablet, che restava aperta a vista ma ogni chiamata al server falliva (session_not_found).
   { const so = sb.auth.signOut.bind(sb.auth); sb.auth.signOut = (o) => so(Object.assign({ scope: 'local' }, o || {})); }
+  // «Vedi come il cliente» (viewas.js): dentro il riquadro si entra con la sessione in sola lettura del cliente
+  if (window.VIEWAS && window.VIEWAS.frame) {
+    if (window.VIEWAS.expired) { root.innerHTML = '<div class="c"><h2>Vista scaduta</h2><p>Chiudi questa vista e riaprila dalla scheda del cliente.</p></div>'; return; }
+    try { await sb.auth.setSession({ access_token: window.VIEWAS.at, refresh_token: window.VIEWAS.rt }); } catch (e) {}
+  }
   if (window.SIGCACHE) window.SIGCACHE(sb); // indirizzi firmati delle foto riusati finché valgono (swr.js)
   sb.auth.onAuthStateChange((ev, s) => { const u = s && s.user; if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } });
   const { data } = await sb.auth.getSession();

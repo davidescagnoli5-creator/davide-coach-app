@@ -30,6 +30,7 @@
 .caSeg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}.caSeg button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer}
 .caSeg button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .caH{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.caH .av{width:52px;height:52px;font-size:19px}.caH h1{margin:0}
+.caVa{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0;padding:10px 12px;border-radius:14px;background:linear-gradient(90deg,rgba(21,114,232,.10),rgba(21,114,232,.03));border:1px solid rgba(21,114,232,.18)}.caVa .btn{font-weight:800}.caVa .note{margin:0;font-size:13px;flex:1;min-width:180px}
 .caA{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.caA .btn{font-size:14px;padding:8px 14px}
 .caG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.caG .c h3{margin:0 0 6px;font-size:16px}
 .caP{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0}
@@ -392,7 +393,8 @@
     giveBack(); // diario/statistiche tornano a casa prima del re-render, così non vengono distrutti
     box.innerHTML = `<button type="button" class="caBack" data-a="back">‹ Tutti i clienti</button>
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
-      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">👁 Vedi come cliente</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
+      ${window.VIEWAS_OPEN ? `<div class="caVa"><button type="button" class="btn" data-a="viewas:${c.id}">👁 Entra nell'app come ${esc(String(c.name || 'il cliente').split(' ')[0])}</button><span class="note">Vedi esattamente le sue schermate, i suoi piani e i suoi dati, in sola lettura.</span></div>` : ''}
+      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">📋 Riepilogo come lo vede</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
       <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div id="caCB"></div>`;
     const b = $('caCB');
@@ -602,6 +604,7 @@
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');
     else if (a === 'csub') csubForm(x);
     else if (a === 'asclient') asClient(x);
+    else if (a === 'viewas') window.VIEWAS_OPEN ? window.VIEWAS_OPEN(x, name(x), () => asClient(x)) : asClient(x);
     else if (a === 'na') window.PLANS && window.PLANS.assignFrom(x);
     else if (a === 'np') window.PLANS ? window.PLANS.newPlan(x) : (x === 'meal' ? window.mealEditor : window.suppEditor);
     else if (a === 'foods') window.FOODS && window.FOODS.open();
