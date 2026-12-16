@@ -220,7 +220,7 @@
         <div class="fpRow"><button type="button" class="btn" data-fpx="publish">${last ? 'Invia la versione aggiornata' : 'Invia al cliente'}</button><button type="button" class="btn ghost" data-fpx="save">Salva bozza</button><button type="button" class="chip" data-fpx="base">Riparti dai punteggi</button></div>`}
       </div>
       <div class="fpB" style="margin-top:12px"><h4>Indicazioni per il piano</h4>${sc.hints.map(h => `<div class="fpHint"><b>${esc(h.t)}</b><p>${esc(h.x)}</p>${srcLink(h.src)}</div>`).join('') || '<p class="note">Nessuna indicazione specifica: profilo equilibrato.</p>'}
-        <div class="fpRow"><button type="button" class="btn" data-fpx="plan">Genera il piano alimentare da questo profilo</button></div></div>
+        <div class="fpRow"><button type="button" class="btn" data-fpx="plan">Genera il piano alimentare da questo profilo</button><button type="button" class="chip" data-fpx="planedit">Modifica prima la richiesta</button></div><p class="note" data-fpplanst aria-live="polite" hidden></p></div>
       <details><summary>Risposte del cliente</summary><div class="fpRow"><button type="button" class="chip" data-fpx="answers">Apri le risposte complete</button></div></details>
       ${o.sent.length ? `<details ${o.sent.length > 1 ? 'open' : ''}><summary>Versioni inviate (${o.sent.length})</summary><div class="fpHist">${o.sent.map(s => `<div><b>${fmtD(s.at)}</b> · ${esc((s.result && s.result.titolo) || '')}${s.seen_at ? ' · letto il ' + fmtD(s.seen_at) : ''}</div>`).join('')}</div></details>` : ''}
       <div class="fpRow">${o.pending ? '<button type="button" class="btn ghost" data-fpx="remind">Ricorda l\'aggiornamento in chat</button>' : '<button type="button" class="btn ghost" data-fpx="send">Rimanda lo screening (aggiornamento)</button>'}<button type="button" class="chip" data-fpx="sources">Fonti</button></div>
@@ -281,14 +281,38 @@
       await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: o.sent.length > 1 ? 'Ho aggiornato il tuo profilo alimentare: lo trovi nel tuo Profilo.' : 'Ho analizzato il tuo screening: il tuo profilo alimentare è pronto e lo trovi nel tuo Profilo. Da qui costruiamo il piano su misura.' });
       draw(b, o); return toast('Esito inviato al cliente');
     }
-    if (a === 'plan') {
+    if (a === 'plan' || a === 'planedit') {
       const sm = K().summary(o.sc);
       const req = 'Piano alimentare su misura per il profilo alimentare del cliente (screening): ' + [sm.tipi.length ? 'tipi ' + sm.tipi.join(', ') : '', sm.consistenze_preferite.length ? 'consistenze preferite ' + sm.consistenze_preferite.join(', ') : '', sm.consistenze_evitate.length ? 'consistenze da evitare ' + sm.consistenze_evitate.join(', ') : '', o.sc.dryIssue >= 1 ? 'cibi asciutti da rendere morbidi o accompagnare con liquidi' : ''].filter(Boolean).join('; ') + '. Applica queste indicazioni: ' + o.sc.hints.map(h => h.t).join('; ') + '. Scrivi nelle note di ogni pasto alimenti, consistenze e come mangiarli (posate, ordine, durata).';
-      try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: 'meal', req, at: Date.now() })); } catch (e) {}
-      if (window.COACHGEN && COACHGEN.prefill) COACHGEN.prefill(cid, 'meal', req);
-      location.hash = '#coach'; return;
+      // Davide 16/12: il pulsante "non cliccava" perché portava a #coach lasciando sopra la finestra del profilo (fpOv, z 58).
+      // Ora genera subito il piano qui (in Bozze, il cliente non lo vede); "Modifica prima la richiesta" chiude la finestra e apre Genera piani.
+      if (a === 'planedit' || !(window.COACHGEN && COACHGEN.make)) {
+        try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: 'meal', req, at: Date.now() })); } catch (e) {}
+        if (window.COACHGEN && COACHGEN.prefill) COACHGEN.prefill(cid, 'meal', req);
+        closeOv(b); if (location.hash !== '#coach') location.hash = '#coach'; return;
+      }
+      const st = b.querySelector('[data-fpplanst]'), say = h => { if (st) { st.hidden = false; st.innerHTML = h; } };
+      const bb = b.querySelectorAll('[data-fpx="plan"],[data-fpx="planedit"]'); bb.forEach(x => { x.disabled = true; });
+      const btn = b.querySelector('[data-fpx="plan"]'), lbl = btn && btn.textContent; if (btn) btn.textContent = 'Sto generando il piano…';
+      say('L\'AI sta creando il piano alimentare dal profilo: di solito ci vuole meno di un minuto. Puoi restare qui.');
+      try {
+        const w = await COACHGEN.make('meal', cid, req, { send: false });
+        const dr = window.PSTATE ? ((await PSTATE.drafts(true).catch(() => PSTATE.list())) || []).find(x => x.kind === 'meal' && x.client_id === cid) : null;
+        o.planDraft = dr ? dr.id : null;
+        say('Piano creato: ' + esc(w) + (dr ? ' <button type="button" class="chip" data-fpx="opendraft">Apri la bozza</button>' : ''));
+        toast('Piano alimentare creato in Bozze');
+      } catch (err) { say('Non riuscito: ' + esc(err.message || err) + '. Riprova o usa "Modifica prima la richiesta".'); }
+      if (btn) btn.textContent = lbl; bb.forEach(x => { x.disabled = false; });
+      return;
+    }
+    if (a === 'opendraft') {
+      const dr = window.PSTATE && (PSTATE.list() || []).find(x => x.id === o.planDraft);
+      if (!dr || !window.mealEditor) { closeOv(b); location.hash = '#piani'; return; }
+      let nm = ''; try { const r = await sb.from('profiles').select('name').eq('id', cid).maybeSingle(); nm = (r.data && r.data.name) || ''; } catch (e) {}
+      closeOv(b); return window.mealEditor(cid, nm, dr.plan, false, { draft: dr });
     }
   }
+  function closeOv(b) { const ov = b && b.closest('.fpOv'); if (ov) ov.remove(); }
 
   // apre il profilo alimentare del cliente da qualsiasi punto (risposte del questionario, notifiche, Questionari)
   function openCoach(cid, name) {
