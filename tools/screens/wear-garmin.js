@@ -39,13 +39,32 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (K
     chk('ritorno: messaggio «Garmin collegato»', /Garmin collegato/.test(toast), toast);
     chk('nessun errore JS', !(p._errs || []).filter(e => !/postgres_changes/.test(e)).length, (p._errs || []).filter(e => !/postgres_changes/.test(e)).join(' | ').slice(0, 200));
     await p.context().close(); }
+  // 1b) scheda Salute su iPhone e Android dal browser: niente "non si può collegare", collegamento con un tocco
+  { const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true }); await p.addInitScript(ua => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), IPHONE);
+    await wear(p, { cfg: { oura: 1, garmin: 1 } });
+    await p.goto(`http://localhost:${port}/#dispositivi`); await p.waitForSelector('#dev-phone [data-oauth="garmin"]', { timeout: 15000 }).catch(() => {});
+    const s = await p.evaluate(() => document.querySelector('#dev-phone')?.innerText.replace(/\s+/g, ' ') || '');
+    chk('iPhone Salute: niente «non si può collegare»', !/non si può collegare/i.test(s), s.slice(0, 160));
+    chk('iPhone Salute: pulsanti Collega con Garmin e Oura', /Collega con Garmin/.test(s) && /Collega con Oura/.test(s));
+    await p.evaluate(() => document.getElementById('dev-phone').scrollIntoView({ block: 'start' })); await p.waitForTimeout(300);
+    await p.screenshot({ path: `${OUT}/salute-iphone.png` });
+    await p.click('#dev-phone [data-oauth="garmin"]'); await p.waitForURL(/connect\.garmin\.com/, { timeout: 8000 }).catch(() => {});
+    chk('iPhone Salute: un tocco apre il consenso Garmin', /connect\.garmin\.com\/oauth2Confirm/.test(p.url()));
+    await p.context().close(); }
+  { const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true }); await p.addInitScript(ua => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), ANDROID);
+    await wear(p, { cfg: { oura: 1 } });
+    await p.goto(`http://localhost:${port}/#dispositivi`); await p.waitForSelector('#dev-phone a.btn', { timeout: 15000 }).catch(() => {});
+    const h = await p.evaluate(() => { const a = document.querySelector('#dev-phone a.btn'); return { t: a?.innerText, h: a?.getAttribute('href'), s: document.querySelector('#dev-phone')?.innerText || '' }; });
+    chk('Android Salute: «Apri l\'app Meridian» apre l\'app o scarica l\'APK', /Apri l'app Meridian/.test(h.t || '') && /^intent:\/\/dispositivi#Intent;scheme=davidecoach;package=com\.davidecoach\.app;S\.browser_fallback_url=https%3A%2F%2Fgithub\.com.*DavideCoach\.apk;end$/.test(h.h || ''), h.h);
+    chk('Android Salute: niente «non si può collegare»', !/non si può collegare/i.test(h.s));
+    await p.context().close(); }
   // 2) cliente Android nel browser, Garmin non ancora attivo
   { const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true }); await p.addInitScript(ua => Object.defineProperty(navigator, 'userAgent', { get: () => ua }), ANDROID);
     await wear(p, { cfg: { oura: 1 } });
     await p.goto(`http://localhost:${port}/#dispositivi`); await p.waitForSelector('#dev-garmin a.btn', { timeout: 15000 }).catch(() => {});
     const t = await p.evaluate(() => ({ g: document.querySelector('#dev-garmin')?.innerText.replace(/\s+/g, ' '), sg: document.querySelector('#dev-samsung')?.innerText.replace(/\s+/g, ' ') }));
-    chk('Android browser: Garmin propone l\'app Meridian e Health Connect, senza attese', /Scarica l'app Meridian/.test(t.g || '') && /Health Connect/.test(t.g || '') && !/si sta attivando/.test(t.g || ''));
-    chk('Android: Samsung propone di scaricare l\'app Meridian', /Scarica l'app Meridian/.test(t.sg || ''));
+    chk('Android browser: Garmin propone l\'app Meridian e Health Connect, senza attese', /Apri l'app Meridian/.test(t.g || '') && /Health Connect/.test(t.g || '') && !/si sta attivando/.test(t.g || ''));
+    chk('Android: Samsung propone di scaricare l\'app Meridian', /Apri l'app Meridian/.test(t.sg || ''));
     await p.screenshot({ path: `${OUT}/garmin-android-attivazione.png` });
     chk('nessun errore JS', !(p._errs || []).filter(e => !/postgres_changes/.test(e)).length, (p._errs || []).filter(e => !/postgres_changes/.test(e)).join(' | ').slice(0, 200));
     await p.context().close(); }
