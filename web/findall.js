@@ -88,6 +88,7 @@
     b.innerHTML = `<input type="search" class="fdQ" placeholder="${ph.replace(/"/g, '&quot;')}" autocomplete="off" enterkeyhint="search" aria-label="${ph.replace(/"/g, '&quot;')}"><button type="button" class="fdX" aria-label="Cancella ricerca">×</button>`;
     const n = document.createElement('div'); n.className = 'fdN fdH';
     where.insertBefore(b, before); where.insertBefore(n, before);
+    { const cs = getComputedStyle(where); if (cs.display.includes('flex') && cs.flexDirection.startsWith('column')) { b.style.flex = 'none'; n.style.flex = 'none'; } } // in una colonna flex «flex-basis:100%» prendeva tutta l'altezza (chat in finestra con spazio bianco)
     const st = { box: b, note: n, scope, groups, key: keyOf(scope, scope ? null : groups[0]), q: '' };
     b._fd = st; BOX.add(st);
     if (scope) byScope.set(scope, st); else groups.forEach(g => byGroup.set(g, st));
@@ -157,7 +158,7 @@
         else apply(st);
       }
       const all = groupsIn(document.body);
-      const hasDlg = all.some(g => dialogOf(g)); // con una finestra aperta: niente barre di pagina dietro il velo
+      const hasDlg = all.some(g => dialogOf(g) && !g.closest('.fcW')); // le chat flottanti non sono un velo: le ricerche della pagina restano // con una finestra aperta: niente barre di pagina dietro il velo
       for (const st of BOX) st.box.style.display = hasDlg && !dialogOf(st.box) ? 'none' : '';
       const seenDlg = new Set();
       for (const g of all) {

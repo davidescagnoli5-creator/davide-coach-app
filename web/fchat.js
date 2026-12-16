@@ -22,7 +22,10 @@
 .fcH button{flex:none;width:30px;height:30px;border:0;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;font:600 16px/1 system-ui;cursor:pointer;display:grid;place-items:center;padding:0}
 .fcH button:hover{background:rgba(255,255,255,.28)}
 .fcH button svg{width:16px;height:16px}
-.fcM{flex:1;overflow-y:auto;padding:10px;background:var(--bg2,#f3f7fd);overscroll-behavior:contain}
+.fcW>.fdBox{flex:none!important;margin:0!important;padding:6px 8px;background:var(--card,#fff);border-bottom:1px solid rgba(11,79,176,.1)}.fcW>.fdBox input.fdQ{min-height:38px}.fcW>.fdN{flex:none;margin:0;padding:2px 10px 4px}
+.fcW:not(.fcS)>.fdBox,.fcW:not(.fcS)>.fdN,.fcW.min>.fdBox,.fcW.min>.fdN{display:none!important}
+.fcH button.on{background:#fff;color:var(--blu,#1572e8)}
+.fcM{flex:1;min-height:0;overflow-y:auto;padding:10px;background:var(--bg2,#f3f7fd);overscroll-behavior:contain}
 .fcD{text-align:center;font-size:11.5px;opacity:.6;margin:8px 0 4px}
 .fcB{max-width:85%;margin:3px 0;padding:7px 10px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word;line-height:1.35;background:var(--card,#fff);border:1px solid rgba(11,79,176,.1);width:fit-content}
 .fcB.out{margin-left:auto;background:var(--blu,#1572e8);color:#fff;border-color:transparent}
@@ -72,6 +75,7 @@
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 4h6v6M20 4l-8 8M10 20H4v-6M4 20l8-8"/></svg>',
     min: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 15l6-6 6 6"/></svg>',
+    find: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1.1-4.6A8 8 0 1121 12z"/><path d="M12 9v6M9 12h6"/></svg>'
   };
@@ -200,7 +204,7 @@
       const w = document.createElement('div'); w.className = 'fcW'; w.dataset.fc = cid; w.dataset.nocn = ''; w.dataset.keepOpen = '';
       w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Chat con ' + (o.name || 'cliente'));
       const av = avOf(cid);
-      w.innerHTML = `<div class="fcH"><span class="fcAv">${av ? `<img src="${esc(av)}" alt="">` : esc(ini(o.name))}</span><span class="fcN"><span class="cnL" data-cnid="${esc(cid)}" role="link" tabindex="0" title="Apri la scheda cliente">${esc(o.name || 'Cliente')}</span></span><button type="button" data-a="full" title="Apri nella sezione Messaggi (vocali, allegati, AI)" aria-label="Apri in Messaggi">${IC.full}</button><button type="button" data-a="min" title="Riduci" aria-label="Riduci">${IC.min}</button><button type="button" data-a="x" title="Chiudi" aria-label="Chiudi">${IC.x}</button></div>
+      w.innerHTML = `<div class="fcH"><span class="fcAv">${av ? `<img src="${esc(av)}" alt="">` : esc(ini(o.name))}</span><span class="fcN"><span class="cnL" data-cnid="${esc(cid)}" role="link" tabindex="0" title="Apri la scheda cliente">${esc(o.name || 'Cliente')}</span></span><button type="button" data-a="find" title="Cerca nei messaggi" aria-label="Cerca nei messaggi" aria-pressed="false">${IC.find}</button><button type="button" data-a="full" title="Apri nella sezione Messaggi (vocali, allegati, AI)" aria-label="Apri in Messaggi">${IC.full}</button><button type="button" data-a="min" title="Riduci" aria-label="Riduci">${IC.min}</button><button type="button" data-a="x" title="Chiudi" aria-label="Chiudi">${IC.x}</button></div>
         <div class="fcM"></div>
         <form class="fcF"><textarea rows="1" placeholder="Scrivi a ${esc(String(o.name || '').split(' ')[0] || 'cliente')}…" aria-label="Messaggio"></textarea><button type="submit">Invia</button></form>`;
       document.body.appendChild(w); d.w = w; wireWin(w, cid);
@@ -243,7 +247,7 @@
     const end = e => { if (D.id !== e.pointerId) return; D.id = null; w.classList.remove('drag'); try { H.releasePointerCapture(e.pointerId); } catch (_) {} if (D.moved) { save(); eatClick(); } };
     H.addEventListener('pointerup', end); H.addEventListener('pointercancel', end);
     H.addEventListener('dblclick', e => { if (e.target.closest('button,.cnL') || mobile()) return; toggleMin(cid); });
-    H.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; e.preventDefault(); const a = b.dataset.a; if (a === 'x') close(cid); else if (a === 'min') toggleMin(cid); else if (a === 'full') full(cid); });
+    H.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; e.preventDefault(); const a = b.dataset.a; if (a === 'x') close(cid); else if (a === 'min') toggleMin(cid); else if (a === 'full') full(cid); else if (a === 'find') find(cid, b); });
     const ms = w.querySelector('.fcM');
     ms.addEventListener('click', async e => {
       const mo = e.target.closest('[data-more]'); if (mo) { mo.textContent = 'Carico…'; const before = ms.scrollHeight; await fetchMsgs(cid, true); paintMsgs(cid); ms.scrollTop = ms.scrollHeight - before; return; }
@@ -287,6 +291,15 @@
     if (!mobile() && !(opts && opts.quiet)) { const t = DOM[cid].w.querySelector('textarea'); if (t && matchMedia('(pointer:fine)').matches) t.focus({ preventScroll: true }); }
   }
   function remove(cid) { const d = DOM[cid]; if (d) { d.w && d.w.remove(); d.b && d.b.remove(); delete DOM[cid]; } }
+  // Cerca nei messaggi: la casella (findall.js) resta nascosta finché non si tocca la lente, così i messaggi hanno tutto lo spazio
+  function find(cid, b) {
+    const d = DOM[cid]; if (!d || !d.w) return; const w = d.w; const on = !w.classList.contains('fcS');
+    w.classList.toggle('fcS', on); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    let box = w.querySelector(':scope>.fdBox'); if (on && !box && window.FINDALL) { FINDALL.scan(); box = w.querySelector(':scope>.fdBox'); }
+    const inp = box && box.querySelector('input');
+    if (on) { if (inp) inp.focus(); else { b.title = 'Pochi messaggi: niente da cercare'; setTimeout(() => { w.classList.remove('fcS'); b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.title = 'Cerca nei messaggi'; }, 1800); } }
+    else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); }
+  }
   function close(cid) { S.wins = S.wins.filter(w => w.cid !== cid); if (S.act === cid) S.act = null; remove(cid); save(); relayout(); }
   function toggleMin(cid) {
     const o = win(cid); if (!o) return;
