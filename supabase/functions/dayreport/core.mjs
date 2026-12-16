@@ -148,6 +148,7 @@ Regole fisse (non derogabili):
 - Niente diagnosi. Se i dati suggeriscono malessere (febbre, temperatura alta, battito molto alto) consiglia riposo e, se persiste, il medico.
 - I testi "oggi" sono messaggi al cliente, al tu, firmati implicitamente dal coach: concreti, con numeri e orari, max 280 caratteri ciascuno, max 3 per cliente. Se non serve dire niente al cliente lascia "oggi" vuoto.
 - "coach" sono proposte per il coach da valutare lui (modifiche ai piani, messaggi da mandare, cose da controllare), max 3.
+- Pasti e orari: usa i nomi dei pasti e gli orari esattamente come li trovi in conflitti_col_piano, senza rinominare o inventare pasti. Mai una cena prima delle 17:00, un pranzo prima delle 11:00 o dopo le 16:00, una colazione dopo le 11:30.
 - Usa solo i dati forniti. Italiano semplice. Rispondi SOLO con JSON valido.`;
   const user = `OGGI: ${dayLabel(today)}
 ${rules ? 'REGOLE DEL COACH PER IL REPORT (rispettale sempre):\n' + String(rules).slice(0, 1500) + '\n' : ''}
@@ -170,7 +171,23 @@ export function validateAI(j, keys) {
 }
 // regole fisse controllate dal codice anche sui testi dell'AI: niente dosi o grammature nuove, niente integratori nuovi nei messaggi al cliente
 const BAD = /\b\d+\s?(mg|mcg|µg|ui|iu)\b|aggiungi (un |l')?integrator|aumenta (le )?calorie|riduci (le )?calorie|salta (la |il )?(colazione|pranzo|cena)/i;
-export function safe(list) { return list.map(c => ({ ...c, oggi: c.oggi.filter(o => !BAD.test(o.testo)) })); }
+// orari dei pasti credibili (Tiziano 16/12: l'AI aveva scritto «anticipa la cena alle 09:40»): se un testo nomina un pasto
+// con un orario fuori dalla sua fascia, il testo non parte
+const MEALWIN = [[/\bcolazion\w*/i, 300, 690], [/\bpranz\w*/i, 660, 960], [/\bcen[ae]\b/i, 1020, 1410]];
+export function mealTimeOk(t) {
+  const s = String(t || '');
+  for (const [re, a, b] of MEALWIN) {
+    const g = new RegExp(re.source, 'gi'); let m;
+    while ((m = g.exec(s))) {
+      const near = s.slice(Math.max(0, m.index - 30), m.index + m[0].length + 40);
+      const times = [...near.matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g)].map(x => +x[1] * 60 + +x[2]);
+      // il pasto è credibile se almeno un orario vicino sta nella sua fascia (es. «cena: 20:00 → 19:30»); se tutti ne sono fuori, no
+      if (times.length && !times.some(x => x >= a && x <= b)) return false;
+    }
+  }
+  return true;
+}
+export function safe(list) { return list.map(c => ({ ...c, oggi: c.oggi.filter(o => !BAD.test(o.testo) && mealTimeOk(o.titolo + ' ' + o.testo)) })); }
 
 /* ---------- testo del report ---------- */
 export function reportText({ today, sintesi, clienti, names, regular, stale, noData, total, ai, pending = true }) {

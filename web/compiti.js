@@ -128,7 +128,7 @@
   if (typeof document !== 'undefined' && !document.getElementById('cmpCss')) {
     const st = document.createElement('style'); st.id = 'cmpCss';
     st.textContent = `.cm-box h2{font-size:18px;margin:0 0 4px}.cm-box>p.note{margin:0 0 10px}
-.cm-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.cm-sum span{border-radius:99px;padding:6px 12px;font-weight:800;font-size:13px}
+.cm-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.cm-sum span,.cm-sum button{border-radius:99px;padding:6px 12px;font-weight:800;font-size:13px;border:0;font-family:inherit}.cm-sum button{cursor:pointer;min-height:32px}.cm-flash{outline:2px solid var(--blu);outline-offset:2px;border-radius:10px}
 .cm-sum .a{background:var(--blu);color:var(--tx-onacc,#fff)}.cm-sum .b{background:#e6f4ea;color:var(--tx-ok,#1b7f3a)}.cm-sum .c{background:#fdecea;color:#b3261e}
 .cm-g{border:1px solid var(--line);border-radius:14px;margin:0 0 8px;background:var(--bg)}.cm-g>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;font-weight:800}
 .cm-g>summary::-webkit-details-marker{display:none}.cm-g>summary .grow{flex:1;min-width:0}.cm-g>summary small{display:block;font-weight:600;color:var(--mut);font-size:12.5px}
@@ -160,7 +160,7 @@
   };
   const itemHtml = (i, pro, cid) => {
     const tg = TAG[i.st] || TAG.todo;
-    const act = i.kind === 'form' || i.kind === 'check' ? `data-cmf="${i.id}"` : i.kind === 'log' ? (pro ? `data-a="log:${cid}:${i.id}"` : 'data-cmh="allenamento"') : i.kind === 'wk' ? (pro ? `data-a="wk:${cid}"` : 'data-cmh="allenamento"') : 'data-cmd="1"';
+    const act = i.kind === 'form' || i.kind === 'check' ? `data-cmf="${i.id}"` : i.kind === 'log' ? (pro ? `data-a="log:${cid}:${i.id}"` : 'data-cmh="allenamento"') : i.kind === 'wk' ? (pro ? `data-a="wk:${cid}"` : 'data-cmh="allenamento"') : i.kind === 'msg' ? 'data-cmh="messaggi"' : i.kind === 'adj' ? 'data-cmadj="1"' : 'data-cmd="1"';
     return `<button type="button" class="cm-i ${i.st}" ${act}><span class="ck">${i.st === 'done' ? '✓' : i.st === 'late' ? '!' : i.st === 'miss' ? '–' : ''}</span><span class="grow"><b>${esc(i.t)}</b><small>${esc(i.sub)}</small></span>${i.unread ? '<span class="cm-t cm-todo">Da leggere</span>' : ''}<span class="cm-t ${tg[1]}">${tg[0]}</span></button>`;
   };
   function groupBody(g, pro, cid) {
@@ -175,11 +175,22 @@
   function html(m, opt) {
     const pro = !!opt.pro, cid = opt.cid || '';
     const doneAll = m.groups.reduce((a, g) => a + (g.k === 'di' ? 0 : g.done), 0);
-    return `<div class="cm-sum">${m.todo ? `<span class="a">${m.todo} da fare</span>` : '<span class="b">Niente in sospeso</span>'}${m.late ? `<span class="c">${m.late} in ritardo</span>` : ''}<span class="b">${doneAll} completati</span></div>
+    const tot = m.todo + (opt.extra || 0);
+    return `<div class="cm-sum">${tot ? `<button type="button" class="a" data-cmgo="todo">${tot} da fare</button>` : '<span class="b">Niente in sospeso</span>'}${m.late ? `<button type="button" class="c" data-cmgo="late">${m.late} in ritardo</button>` : ''}<button type="button" class="b" data-cmgo="done">${doneAll} completati</button></div>
       ${m.groups.map(g => `<details class="cm-g" data-cmg="${g.k}" ${g.todo || g.unread ? 'open' : ''}><summary>${groupHead(g)}</summary>${groupBody(g, pro, cid)}</details>`).join('')}`;
   }
   const keepOpen = (el, fn) => { const o = new Set([...el.querySelectorAll('details[data-cmg]')].filter(d => d.open).map(d => d.dataset.cmg)), had = el.querySelector('details[data-cmg]'); fn(); if (had) el.querySelectorAll('details[data-cmg]').forEach(d => { d.open = o.has(d.dataset.cmg); }); };
 
+  /* cose a cui rispondere (Tiziano 16/12): messaggi del coach non letti e indicazioni di oggi non ancora viste.
+     Solo nel riquadro del cliente; i conteggi dei compiti (coach, Dashboard) non cambiano. */
+  async function extrasClient(sb, me) {
+    const out = [], today = ymd(new Date());
+    try { const r = await sb.from('messages').select('id').eq('client_id', me.id).neq('sender', me.id).is('read_at', null).limit(99); const n = (!r.error && r.data) ? r.data.length : 0;
+      if (n) out.push({ st: 'todo', t: n === 1 ? 'Un messaggio del coach da leggere' : n + ' messaggi del coach da leggere', sub: 'Apri la chat e rispondi', kind: 'msg' }); } catch (e) {}
+    try { const r = await sb.from('day_adjust').select('id').eq('client_id', me.id).eq('status', 'sent').eq('day', today).is('seen_at', null).limit(1);
+      if (!r.error && r.data && r.data.length) out.push({ st: 'todo', t: 'Indicazioni del coach per oggi', sub: 'Leggile e segna «Ok, visto» o rispondi', kind: 'adj' }); } catch (e) {}
+    return out;
+  }
   /* ---------- cliente: riquadro in Oggi ---------- */
   let cBusy = false, cData = null;
   async function drawClient() {
@@ -188,16 +199,33 @@
     if (!sb || !me || !prof || prof.role === 'pro' || !prof.pro_id) { if (box) box.hidden = true; return; }
     const view = document.getElementById('v-oggi'); if (!view) return;
     if (!box) { box = document.createElement('div'); box.id = 'cmpBox'; box.className = 'c cm-box'; box.setAttribute('data-sec', 'compiti'); box.setAttribute('data-sec-l', 'Da fare e completati'); box.style.margin = '0 0 18px'; }
-    const anchor = view.querySelector('.hero.hmIn') || document.getElementById('hmBox');
-    if (anchor && box.previousElementSibling !== anchor) anchor.after(box); else if (!box.parentNode) (view.querySelector('p.sub') || view.firstElementChild).after(box);
+    // posto: se c'è qualcosa da fare va in cima a Oggi (subito sotto le indicazioni del coach), altrimenti dopo la panoramica
+    const place = top => {
+      if (top) { const ref = document.getElementById('drOggi') || view.querySelector('p.sub') || view.firstElementChild; if (ref && ref !== box && box.previousElementSibling !== ref) ref.after(box); return; }
+      const anchor = view.querySelector('.hero.hmIn') || document.getElementById('hmBox');
+      if (anchor && box.previousElementSibling !== anchor) anchor.after(box); else if (!box.parentNode) (view.querySelector('p.sub') || view.firstElementChild).after(box);
+    };
+    if (!box.parentNode) place(false);
     if (cBusy) return; cBusy = true;
     try {
-      cData = await load(sb, 'client_id', me.id);
+      const [d, ex] = await Promise.all([load(sb, 'client_id', me.id), extrasClient(sb, me)]);
+      cData = d;
       const m = build(cData, new Date());
-      keepOpen(box, () => { box.innerHTML = `<h2>Da fare e completati</h2><p class="note">Quello che ti ha assegnato il coach: questionari, check-in, allenamenti della settimana e diario alimentare.</p>${html(m, { pro: false })}`; });
+      const now = [...ex, ...m.groups.flatMap(g => g.items.filter(i => i.st === 'late' || i.st === 'todo' || i.st === 'draft'))];
+      keepOpen(box, () => { box.innerHTML = `<h2>${now.length ? 'Da fare adesso' : 'Da fare e completati'}</h2><p class="note">${now.length ? 'Tocca una voce per farla subito. Sotto trovi tutto quello che ti ha assegnato il coach.' : 'Quello che ti ha assegnato il coach: questionari, check-in, allenamenti della settimana e diario alimentare.'}</p>${now.length ? `<div class="cm-l cm-now" style="padding:0 0 8px">${now.map(i => itemHtml(i, false, '')).join('')}</div>` : ''}${html(m, { pro: false, extra: ex.length })}`; });
+      place(now.length > 0);
       box.hidden = false;
     } finally { cBusy = false; }
   }
+  // conteggi in alto («N da fare», «in ritardo», «completati»): toccandoli si aprono i gruppi giusti e si arriva alla prima voce
+  if (typeof document !== 'undefined') document.addEventListener('click', e => {
+    const go = e.target.closest('[data-cmgo]'); if (!go) return;
+    const box = go.closest('#cmpBox,#caCmp,.cm-box') || go.parentElement.parentElement;
+    const k = go.dataset.cmgo, sel = k === 'done' ? '.cm-i.done' : k === 'late' ? '.cm-i.late' : '.cm-i.todo,.cm-i.late,.cm-i.draft';
+    box.querySelectorAll('details[data-cmg]').forEach(dt => { if (dt.querySelector(sel)) dt.open = true; });
+    const first = [...box.querySelectorAll(sel)].find(x => x.offsetParent);
+    if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); first.classList.add('cm-flash'); setTimeout(() => first.classList.remove('cm-flash'), 1800); }
+  });
   if (typeof document !== 'undefined') document.addEventListener('click', async e => {
     const box = e.target.closest('#cmpBox'); if (!box) return;
     const f = e.target.closest('[data-cmf]'), h = e.target.closest('[data-cmh]'), d = e.target.closest('[data-cmd]');
@@ -207,6 +235,8 @@
       location.hash = r && r.data && r.data.period_key ? '#checkin' : '#anamnesi'; return;
     }
     if (h) { location.hash = '#' + h.dataset.cmh; return; }
+    if (e.target.closest('[data-cmadj]')) { const t = document.getElementById('drOggi'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.add('cm-flash'); setTimeout(() => t.classList.remove('cm-flash'), 1800); const i = t.querySelector('#drRp'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 500); } return; }
+
     if (d) { location.hash = '#nutrizione'; setTimeout(() => { const b = document.querySelector('#nSeg button[data-n="dia"]'); if (b) b.click(); }, 120); }
   });
 

@@ -99,7 +99,7 @@
   addEventListener('dc-theme', () => setTimeout(applyAll, 60));
 
   const hiOff = () => document.querySelectorAll('.ecHi').forEach(x => x.classList.remove('ecHi'));
-  function closeMenu() { if (menu) { menu.remove(); menu = null; } hiOff(); target = null; }
+  function closeMenu() { if (menu) { menu.remove(); menu = null; } hiOff(); target = null; document.documentElement.classList.remove('ecOpen'); }
   const lum = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return 1; const v = [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   function openMenu(el, x, y) {
@@ -124,6 +124,7 @@
 .ecM .ecWarn{font-size:12px;color:#b45309;margin:-4px 0 6px}
 .ecM .ecF{display:flex;gap:8px;margin-top:12px}.ecM .ecF button{flex:1;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}
 .ecM .ecF button.ecOk{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
+html.ecOpen #asFab,html.ecOpen #fcBtn{visibility:hidden!important}
 .ecHi{outline:2px dashed var(--blu,#1572e8)!important;outline-offset:2px!important}</style>
 <h4>Colore e spessore elemento</h4><p>${(el.textContent || '').trim().slice(0, 46).replace(/</g, '&lt;') || 'Casella selezionata'}</p>
 ${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" id="ecA">${scopes.map((o, i) => `<button type="button" data-i="${i}" class="${o === sc ? 'on' : ''}">${o.label}${o.n ? `<i>(${o.n})</i>` : ''}</button>`).join('')}</div>` : ''}
@@ -132,7 +133,7 @@ ${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" i
 <div class="ecR"><b>Colore testo</b><input type="color" id="ecFg" value="${fgNow()}"></div><div class="ecS" data-t="fg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
 <div class="ecR"><b>Colore sfondo</b><input type="color" id="ecBg" value="${bgNow()}"></div><div class="ecS" data-t="bg">${PAL.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
 <div class="ecR"><b>Spessore testo</b></div><div class="ecW" id="ecW">${[['', 'Predefinito'], [400, '400'], [500, '500'], [600, '600'], [700, '700'], [800, '800']].map(([v, l]) => `<button type="button" data-w="${v}" style="font-weight:${v || 400}">${l}</button>`).join('')}</div><div class="ecF"><button type="button" id="ecReset">Ripristina predefinito</button><button type="button" class="ecOk" id="ecDone">Fatto</button></div>`;
-    document.body.appendChild(menu);
+    document.body.appendChild(menu); document.documentElement.classList.add('ecOpen'); // i pulsanti flottanti (Dave, chat) non coprono «Fatto»
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
     menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
@@ -157,7 +158,40 @@ ${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" i
     menu.addEventListener('pointerdown', e => e.stopPropagation());
     paint();
   }
-  window.ELCOLOR = { scopesOf, applyAll, open: openMenu }; // usato dai test
+  /* Modalità "Personalizza colori" (Davide 16/12, dopo il feedback di Tiziano): la pressione lunga non apre più i colori
+     per sbaglio. Il menu si apre:
+     - in modalità Personalizza colori (accesa da Aspetto): ogni tocco su un elemento apre il pannello, niente altro si attiva;
+       barra in alto «Stai personalizzando i colori · Fine»;
+     - con pressione lunga / tasto destro solo per chi l'ha scelto in Aspetto (profiles.prefs.lpColor === true, predefinito spento).
+     I colori già salvati restano sempre applicati. */
+  const lpOn = () => { const p = window.DC && DC.prof && DC.prof.prefs; if (p && typeof p.lpColor === 'boolean') return p.lpColor; try { return localStorage.getItem('ecLp') === '1'; } catch (e) { return false; } };
+  let modeOn = false, bar = null;
+  function mode(on) {
+    on = !!on; if (on === modeOn) return; modeOn = on; closeMenu();
+    document.documentElement.classList.toggle('ecMode', on);
+    if (on) {
+      bar = document.createElement('div'); bar.className = 'ecBar'; bar.setAttribute('data-keep-open', ''); bar.setAttribute('role', 'status');
+      bar.innerHTML = `<style>.ecBar{position:fixed;z-index:100001;left:8px;right:8px;margin:0 auto;width:fit-content;top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;align-items:center;gap:10px;background:#0b0d12;color:#fff;border-radius:99px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3);font:600 14px/1.25 system-ui,-apple-system,sans-serif;max-width:calc(100vw - 16px)}
+.ecBar span{min-width:0}.ecBar small{display:block;font-weight:500;opacity:.8;font-size:12px}.ecBar button{border:0;background:#fff;color:#0b0d12;border-radius:99px;padding:8px 16px;font:inherit;font-weight:800;cursor:pointer;min-height:38px;flex:none}
+html.ecMode body *:not(.ecBar):not(.ecBar *):not(.ecM):not(.ecM *){cursor:crosshair}</style><span>🎨 Stai personalizzando i colori<small>Tocca un elemento per cambiarne colore e spessore</small></span><button type="button" id="ecEnd">Fine</button>`;
+      document.body.appendChild(bar);
+      bar.querySelector('#ecEnd').addEventListener('click', e => { e.stopPropagation(); mode(false); });
+    } else if (bar) { bar.remove(); bar = null; }
+    try { dispatchEvent(new CustomEvent('dc-ecmode', { detail: on })); } catch (e) {}
+  }
+  // in modalità: il tocco va al pannello colori e non attiva pulsanti, link o gesti dell'app (registrato prima di tutti, sulla window)
+  const inUi = t => !!(t && t.closest && t.closest('.ecBar,.ecM'));
+  ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'dblclick', 'contextmenu'].forEach(type => window.addEventListener(type, e => {
+    if (!modeOn || inUi(e.target)) return;
+    e.stopImmediatePropagation(); if (type !== 'touchstart' && type !== 'pointerdown' && e.cancelable) e.preventDefault();
+  }, { capture: true, passive: false }));
+  window.addEventListener('click', e => {
+    if (!modeOn || inUi(e.target)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const el = colorable(e.target); if (el) openMenu(el, e.clientX, e.clientY); else closeMenu();
+  }, true);
+  window.addEventListener('keydown', e => { if (modeOn && e.key === 'Escape') { e.stopImmediatePropagation(); if (menu) closeMenu(); else mode(false); } }, true);
+  window.ELCOLOR = { scopesOf, applyAll, open: openMenu, mode, active: () => modeOn, lpOn }; // usato dai test e da Aspetto
   /* Valutazione generale: il menu colore si apre solo se la pressione lunga (o il tasto destro) non ha già un significato.
      Niente menu quando l'elemento:
      - dichiara un suo gesto: [data-lp] (es. anteprima della chat), [draggable=true], [data-noelcolor];
@@ -178,7 +212,7 @@ ${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" i
   window.ELCOLOR_SKIP = ownGesture; // usato dai test
   // in ascolto sulla window (ultima a ricevere l'evento): se un altro gestore del tasto destro l'ha già usato, non apro
   window.addEventListener('contextmenu', e => {
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || !lpOn()) return;
     if (lpOpened && Date.now() - lpAt < 1500) { lpOpened = false; e.preventDefault(); return; } // menu già aperto dalla pressione lunga
     const el = colorable(e.target); if (!el) return;
     const touch = e.pointerType === 'touch' || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) || Date.now() - lpDown < 1500;
@@ -191,6 +225,7 @@ ${scopes.length > 1 ? `<div class="ecR"><b>Applica a</b></div><div class="ecA" i
   document.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'touch') return;
     lpDown = Date.now(); clearTimeout(lpT);
+    if (!lpOn() || modeOn) return;
     const sel = window.getSelection && getSelection(); hadSel = !!(sel && !sel.isCollapsed && String(sel).trim());
     lpEl = colorable(e.target); if (!lpEl) return;
     lpTgt = e.target; lpX = e.clientX; lpY = e.clientY;

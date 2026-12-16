@@ -150,7 +150,9 @@
         <h3 id="thSecTema">Tema</h3><div class="thS" id="thMode">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, n]) => `<button type="button" data-m="${k}" class="${cur.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
         <h3>Colori</h3><div class="thS">${PRESETS.map(([n, p], i) => `<button type="button" data-p="${i}" class="${p.blu === cur.blu && p.blk === cur.blk && p.ice === cur.ice && p.bg === cur.bg ? 'on' : ''}"><i style="background:${p.blu}"></i>${n}</button>`).join('')}</div>
         <div class="thC" style="margin-top:10px">${C.map(([k, n, d]) => `<label><input type="color" data-c="${k}" value="${esc(cur[k])}"><span>${n}<small>${d}</small></span></label>`).join('')}</div>
-        <h3>Colori e spessore dei testi</h3><p class="note" style="margin:0 0 8px">Ogni testo può avere il suo colore e il suo spessore. Se lasci «Automatico» resta l'originale. Per un singolo testo specifico: tasto destro o pressione lunga sul testo.</p>
+        <h3>Colori e spessore dei testi</h3><p class="note" style="margin:0 0 8px">Ogni testo può avere il suo colore e il suo spessore. Se lasci «Automatico» resta l'originale.</p>
+        <div class="thEc" style="border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px"><b style="display:block;font-size:14px">Colori dei singoli elementi</b><p class="note" style="margin:2px 0 8px">Per cambiare colore a un pulsante, un titolo o una casella precisa: accendi la modalità e tocca l'elemento. Tocchi «Fine» quando hai finito.</p><button type="button" class="btn" id="thEcMode">🎨 Personalizza colori</button>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:10px"><input type="checkbox" id="thLpColor" ${(window.ELCOLOR && ELCOLOR.lpOn()) ? 'checked' : ''}> Anche tenendo premuto un elemento (o col tasto destro) si aprono i colori</label><p class="note" style="margin:4px 0 0">Di norma è spento, così tenendo premuto non compare il pannello per sbaglio. Vale solo per il tuo account.</p><div class="thM" id="thLpMsg"></div></div>
         <div class="thT">${TX.map(([k, n, d]) => { const e = eff(cur)[k]; const dark = cur.mode === 'dark' || (cur.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); const val = hex(cur[k]) || e.fg[dark ? 1 : 0]; return `<div class="thTi"><b>${n}</b><small>${d}</small><div class="thRow"><input type="color" data-tx="${k}" value="${val}"><input type="text" data-txh="${k}" placeholder="Automatico" maxlength="7" value="${hex(cur[k]) || ''}" spellcheck="false">${hex(cur[k]) ? `<button type="button" class="chip" data-txauto="${k}">Automatico</button>` : ''}</div><div class="thRow" style="margin-top:6px"><span style="font-size:12px;color:var(--mut)">Spessore</span><select data-txwgt="${k}" aria-label="Spessore ${n}">${[['', 'Automatico'], [400, '400 Normale'], [500, '500 Medio'], [600, '600 Semibold'], [700, '700 Bold'], [800, '800 Extra Bold']].map(([v, l]) => `<option value="${v}" ${String((cur.txW || {})[k] || '') === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select><span data-txpv="${k}" style="font-size:14px;font-weight:${(cur.txW || {})[k] || 400}">Testo di prova</span></div><div class="thW" data-txw="${k}"></div></div>`; }).join('')}</div>
         <div id="thImgSlot"></div>
         ${(window.DC && DC.prof && DC.prof.role === 'pro') ? `<h3>Piani alimentari</h3><p class="note" style="margin:0 0 8px">Le equivalenze tra alimenti alternativi si calcolano per questo criterio: è il punto di partenza di ogni tuo piano. Nel piano, sul gruppo di un alimento e sulla singola variante puoi sempre scegliere diversamente.</p><label style="display:block;font-size:14px">Equivalenze calcolate per<select id="thAltRef" style="margin-top:4px">${[['kcal', 'calorie'], ['p', 'proteine'], ['c', 'carboidrati'], ['f', 'grassi']].map(([k, n]) => `<option value="${k}" ${altRefCur() === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="thM" id="thAltMsg"></div>
@@ -223,6 +225,12 @@
         const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : (v ? 'Salvato: il messaggio guida è visibile.' : 'Salvato: il messaggio guida non apparirà più.'); }
       else if (m) m.textContent = 'Salvato su questo dispositivo.';
       try { dispatchEvent(new CustomEvent('dc-cgguide', { detail: v })); } catch (x) {} return; }
+      if (e.target.id === 'thLpColor') { const v = e.target.checked, m = box.querySelector('#thLpMsg'); const dc = window.DC;
+      try { localStorage.setItem('ecLp', v ? '1' : '0'); } catch (er) {}
+      if (dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { lpColor: v }); dc.prof.prefs = prefs;
+        const r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); if (m) m.textContent = r.error ? 'Salvato su questo dispositivo (sincronizzazione non riuscita: ' + r.error.message + ')' : (v ? 'Salvato: tenendo premuto un elemento si aprono i colori.' : 'Salvato: i colori si cambiano solo con «Personalizza colori».'); }
+      else if (m) m.textContent = 'Salvato su questo dispositivo.';
+      return; }
       if (e.target.id === 'thCvAuto') { const v = e.target.checked, m = box.querySelector('#thCvMsg'); const dc = window.DC;
       try { localStorage.setItem('cvSpeak', v ? '1' : '0'); } catch (er) {}
       if (dc && dc.sb && dc.me && dc.prof) { const prefs = Object.assign({}, dc.prof.prefs || {}, { cvAutoRead: v }); dc.prof.prefs = prefs;
@@ -267,6 +275,10 @@
         if (r.error) { const prefs = Object.assign({}, dc.prof.prefs || {}, { welcome_text: v }); dc.prof.prefs = prefs; r = await dc.sb.from('profiles').update({ prefs }).eq('id', dc.me.id); }
         else dc.prof.welcome_text = v || null;
         if (m) m.textContent = r.error ? 'Benvenuto non salvato: ' + r.error.message : 'Testo salvato: parte al primo collegamento dei nuovi clienti solo se «Messaggio iniziale AI» è attivo.'; return; }
+      if (t.id === 'thEcMode') { // le modifiche al tema fatte qui si tengono (come Salva), poi parte la modalità
+        if (cur.img && /^pend:/.test(cur.img.path || '')) { msg('Prima tocca Salva per caricare l\'immagine di sfondo, poi riapri Aspetto.', true); return; }
+        if (JSON.stringify(cur) !== JSON.stringify(start)) save(cur, true);
+        close(); if (window.ELCOLOR && ELCOLOR.mode) ELCOLOR.mode(true); return; }
       if (t.id === 'thR') { Object.assign(cur, DEF, { mode: cur.mode }); live(); draw(); } // l'immagine resta: si toglie con Rimuovi immagine
       if (t.id === 'thX') { if (window.BGIMG) window.BGIMG.discard(); apply(start); close(); }
       if (t.id === 'thOk') {
