@@ -172,6 +172,14 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     const c = await prof(uid); const to = [uid]; if (c && c.pro_id) to.push(c.pro_id);
     return { to, cat: 'wearable', type: 'wearable', title: 'Nuovi dati dal dispositivo', body: 'Sonno, recupero e attività aggiornati in app.', url: '/#progressi', tag: 'wr-' + uid, ref: 'wr:' + uid + ':' + day };
   }
+  if (t === 'wearable_connections') { // dispositivo da ricollegare (solo al cliente, una volta al giorno)
+    if (!r.user_id) return null;
+    const dev = String(r.provider || 'dispositivo'); const name = dev.charAt(0).toUpperCase() + dev.slice(1);
+    const day = new Date().toISOString().slice(0, 10);
+    // 'connected': l'ha appena fatto il cliente stesso e la sincronizzazione lo riscrive più volte al giorno: nessun avviso
+    if (r.status === 'error' || r.status === 'expired' || r.status === 'revoked') return { to: [r.user_id], cat: 'wearable', type: 'wearable', title: `Ricollega ${name}`, body: 'Il collegamento si è interrotto: aprilo e tocca Collega per riprendere i dati.', url: '/#dispositivi', tag: 'wc-' + r.id, ref: 'wc:' + r.id + ':' + r.status + ':' + day };
+    return null;
+  }
   return null;
 }
 
@@ -298,7 +306,7 @@ Deno.serve(async req => {
     }
     const t = String(b.t || ''), op = String(b.op || 'INSERT'), id = b.id, cid = b.cid;
     if (!t || (id == null && !cid)) return J({ ok: false, error: 'evento vuoto' }, 400);
-    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics'];
+    const ALLOWED = ['messages','map_notes','com_posts','com_comments','com_space_requests','posts','form_assign','workout_logs','workouts','points','feedback','feedback_msgs','feedback_comments','meal_plans','supp_plans','exercise_notes','notifications','appointments','profiles','client_subs','automation_runs','health_days','wearable_metrics','wearable_connections'];
     if (!ALLOWED.includes(t)) return J({ ok: false, error: 'tabella non ammessa' }, 400);
     if (t === 'notifications') { // riga già creata dal job giornaliero: invia solo la push
       const { data: row } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();
@@ -309,12 +317,12 @@ Deno.serve(async req => {
     const byClient = t === 'meal_plans' || t === 'supp_plans'; // PK = client_id
     const byDay = t === 'health_days' || t === 'wearable_metrics'; // niente id: ultima riga del cliente
     const { data: row } = byDay
-      ? (await sb.from(t).select('*').eq('client_id', cid || id).order('day', { ascending: false }).limit(1)).data?.[0]
+      ? { data: (await sb.from(t).select('*').eq(t === 'wearable_metrics' ? 'user_id' : 'client_id', cid || id).order('day', { ascending: false }).limit(1)).data?.[0] }
       : byClient
       ? await sb.from(t).select('*').eq('client_id', cid || id).maybeSingle()
       : await sb.from(t).select('*').eq('id', id).maybeSingle(); // la riga vera, non quella ricevuta
     if (!row) return J({ ok: false, error: 'riga assente' });
-    const key = `${t}:${byClient || byDay ? row.client_id : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || row.day || ''}${t === 'feedback' && b.old ? ':' + JSON.stringify(b.old).length + ':' + String(b.old.status || '') + ':' + String(row.prio ?? '') + ':' + String(row.dup_of ?? '') + ':' + (row.shared ? 1 : 0) + ':' + String(row.reply || '').length : ''}`;
+    const key = `${t}:${byClient || byDay ? (row.client_id || row.user_id) : id}:${op}:${row.status || ''}:${row.reply ? 1 : 0}:${row.updated_at || row.day || ''}${t === 'feedback' && b.old ? ':' + JSON.stringify(b.old).length + ':' + String(b.old.status || '') + ':' + String(row.prio ?? '') + ':' + String(row.dup_of ?? '') + ':' + (row.shared ? 1 : 0) + ':' + String(row.reply || '').length : ''}`;
     const { error: dup } = await sb.from('push_log').insert({ k: key }); if (dup) return J({ ok: true, skip: 'già inviata' });
     if (byClient && op === 'UPDATE') { // il coach può salvare più volte di fila: una sola notifica ogni 15 minuti
       const since = new Date(Date.now() - 15 * 60e3).toISOString();

@@ -51,7 +51,7 @@
 .plOp,.plDy{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.plOp button,.plDy button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.plOp button.on,.plDy button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .plDyB{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--ice)}
 .pvD,.pvOp{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvOp button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvOp button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
-.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
 .plM{padding:0!important;overflow:hidden}.plM.on{border-color:var(--blu)!important}
 .plMh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:11px 14px;cursor:pointer;min-height:56px}
 .plMh .t{width:46px;flex:none;font-weight:800;font-size:13px;color:var(--blu2)}.plMh .g{flex:1;min-width:0}.plMh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plMh small{display:block;color:var(--mut);font-size:12px;font-weight:400}
@@ -1340,7 +1340,29 @@ ${setPos === 'bottom' ? setHtml() : ''}
   }
   function dayBar(P) { const k = dayIdx(P); if (k < 0) return ''; return `<div class="pvD" role="group" aria-label="Giornata">${P.days.map((d, j) => `<button type="button" data-pvd="${j}" class="${j === k ? 'on' : ''}">${esc(d.n || 'Giornata ' + (j + 1))}</button>`).join('')}</div>`; }
   const pvOpen = new Set();
+  document.addEventListener('keydown', e => { const x = e.target.closest && e.target.closest('[data-pvgi]'); if (x && e.key === 'Enter') { e.preventDefault(); const b = document.querySelector(`[data-pvgs="${x.dataset.pvgi}"]`); if (b) b.click(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && pvOpen.size) { pvOpen.clear(); if (window.__planView) window.__planView(); } });
+  /* grammi davvero mangiati (segnalazione #11): il cliente tocca la quantità e scrive i suoi grammi.
+     Valgono solo per oggi (salvati nella scelta del dispositivo, come le varianti) e finiscono nel Diario con la spunta.
+     Sotto il pasto un suggerimento facoltativo: kcal in meno o in più da compensare nel pasto dopo. Il piano del coach non cambia. */
+  const pvGOpen = new Set();
+  const gOf = (v, key) => { const G = v.g && v.g.d === today() ? v.g.k || {} : {}; return G[key]; };
+  const gUnit = y => /^ml$/i.test(y.u || '') ? 'ml' : 'g';
+  function gq(y, r, key) {
+    const q = qty(y, r); if (isU(y)) return `<small>${q}</small>`;
+    const e = gOf(getSel(), key);
+    return e != null ? `<button type="button" class="pvG on" data-pvg="${key}" title="Cambia i grammi"><s>${q}</s> ${e} ${gUnit(y)} ✎</button>` : `<button type="button" class="pvG" data-pvg="${key}" title="Hai mangiato una quantità diversa? Tocca e scrivila">${q} ✎</button>`;
+  }
+  function gEd(y, r, key) {
+    if (!pvGOpen.has(key) || isU(y)) return ''; const e = gOf(getSel(), key), pl = Math.round((+y.g || 0) * (r || 1));
+    return `<div class="pvGE"><label>Quanti ${gUnit(y) === 'ml' ? 'ml' : 'grammi'} hai mangiato? <input type="number" inputmode="decimal" min="0" max="5000" step="5" value="${e != null ? e : pl}" data-pvgi="${key}"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${e != null ? `<button type="button" data-pvgr="${key}">Come da piano (${pl} ${gUnit(y)})</button>` : ''}<button type="button" data-pvgx="${key}">Annulla</button></div>`;
+  }
+  function gHint(F, v, dk, oi, r) {
+    let d = 0; F.forEach((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
+      const e = gOf(v, key); if (e == null || isU(y) || !hasVal(y)) return; d += fVal(Object.assign({}, y, { g: e })).kcal - fVal(Object.assign({}, y, { g: (+y.g || 0) * (r || 1) })).kcal; });
+    d = Math.round(d); if (Math.abs(d) < 30) return '';
+    return `<small class="pvGH">${d < 0 ? `Hai mangiato circa ${-d} kcal meno del piano: se vuoi recuperale nel prossimo pasto.` : `Hai mangiato circa ${d} kcal più del piano: se vuoi alleggerisci un po' il prossimo pasto.`}</small>`;
+  }
   function cliMeal(m, i) {
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
     const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
@@ -1349,8 +1371,8 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (!F.length) return tabs + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
     const rows = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const ico = z => z.img ? `<img src="${esc(z.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ic">${foodIco(z)}</span>`;
-      return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} <small>${qty(y, r)}</small>${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
-    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
+      return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} ${gq(y, r, key)}${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${gEd(y, r, key)}${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
+    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
   }
   // scelta registrabile (mealtrack.js): spunta, storico delle scelte, "ho mangiato altro"
   const track = (m, i) => { try { return window.MEALTRACK ? MEALTRACK.html(m, i) : ''; } catch (e) { return ''; } };
@@ -1360,12 +1382,20 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
     const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1, alts = {};
     const foods = foodsOf(base).map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
-      if (ai) alts[j] = ai; return { name: String(y.name || y.n || ''), qty: qty(y, r), of: ai ? String(x.name || x.n || '') : '' }; });
+      if (ai) alts[j] = ai; const e = isU(y) ? null : gOf(v, key); return Object.assign({ name: String(y.name || y.n || ''), qty: qty(y, r), of: ai ? String(x.name || x.n || '') : '' }, e != null ? { eaten: e + ' ' + gUnit(y) } : {}); });
     return { day: P._day > 0 ? P._day : 0, dayName: P.days && P.days[P._day] ? P.days[P._day].n || '' : '', opt: oi, optName: (m.opts || []).length ? (oi ? (base.n || 'Opzione ' + 'ABCDEFGH'[oi]) : 'Opzione A') : '', alts, foods };
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
     // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
+    const g = e.target.closest('[data-pvg],[data-pvgs],[data-pvgr],[data-pvgx]');
+    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx, v = getSel(), done = () => { putSel(v); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
+      if (ds.pvg != null) { pvGOpen.has(key) ? pvGOpen.delete(key) : pvGOpen.add(key); if (window.__planView) window.__planView(); setTimeout(() => { const x = document.querySelector(`[data-pvgi="${key}"]`); if (x) { x.focus(); x.select(); } }, 30); return; }
+      if (ds.pvgx != null) { pvGOpen.delete(key); if (window.__planView) window.__planView(); return; }
+      if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} };
+      if (ds.pvgr != null) { delete v.g.k[key]; return done(); }
+      const x = document.querySelector(`[data-pvgi="${key}"]`), n = Math.round(parseFloat(String(x && x.value || '').replace(',', '.')));
+      if (!isFinite(n) || n < 0 || n > 5000) { if (x) x.focus(); return; } v.g.k[key] = n; return done(); }
     if (b && b.dataset.pvx != null) { pvOpen.delete(b.dataset.pvx); if (window.__planView) window.__planView(); return; }
     if (!b) { if (pvOpen.size && !e.target.closest('.pvL')) { pvOpen.clear(); if (window.__planView) window.__planView(); } return; } const v = getSel(), re = () => { putSel(v); if (window.__planView) window.__planView(); if (b.dataset.pvo || b.dataset.pvc) dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: b.dataset.pvo || b.dataset.pvc } })); };
     if (b.dataset.pvd) { v.d = +b.dataset.pvd; v.dDate = today(); return re(); }
