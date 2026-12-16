@@ -91,13 +91,18 @@ function filter(EX, opt = {}) {
     if (inCat && !(e.cat_id && inCat.has(+e.cat_id))) return false;
     if (ui.cat === 0 && e.cat_id) return false;
     for (const [k] of FIELDS) if (ui.f[k] && !vals(e, k).includes(ui.f[k])) return false;
-    if (ui.f.video && !(e.video_url || e.video_path)) return false;
+    if (ui.f.video && !(e.video_url || e.video_path || (e.videos || []).some(Boolean))) return false;
+    if (vOnly() && !ui.allV && window.EXVID.hidden(e, EX)) return false; // profilo con "solo esercizi con video": nascosti quelli che hanno una variante con video
     if (ui.f.link && !(e.links || []).length) return false;
     if (Q.length) { const v = SMART.score(Q, hay(e), e.name); if (!v) return false; sc.set(e, v); }
     return true;
   });
   return Q.length ? L.map((e, i) => [sc.get(e), i, e]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(r => r[2]) : L;
 }
+const vOnly = () => !!(window.EXVID && EXVID.on());
+// quanti esercizi senza video sono nascosti perché hanno una variante con video (solo profili con la regola attiva)
+const hidN = EX => vOnly() ? EX.filter(e => EXVID.hidden(e, EX)).length : 0;
+const hidTxt = EX => { const n = hidN(EX); return n ? ` <button type="button" class="chip" data-allv="1" title="Esercizi senza video che hanno una variante con video">${ui.allV ? '🎬 Nascondi i ' + n + ' senza video' : '+ ' + n + ' senza video nascosti · Mostra'}</button>` : ''; };
 function facets(EX) {
   const out = {};
   FIELDS.forEach(([k]) => { const m = {}; const keep = ui.f[k]; ui.f[k] = ''; filter(EX).forEach(e => vals(e, k).forEach(v => m[v] = (m[v] || 0) + 1)); ui.f[k] = keep; out[k] = Object.entries(m).sort((a, b) => a[0].localeCompare(b[0])); });
@@ -133,7 +138,7 @@ function draw(el) {
         <button type="button" class="chip" id="xlSel">${ui.sel ? 'Fine selezione' : 'Seleziona più esercizi'}</button></div>
       <div class="xl-f">${FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('')}
         <button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button><button type="button" class="chip ${ui.f.link ? 'on' : ''}" data-tg="link">🔗 Con link</button>${anyF ? '<button type="button" class="chip" id="xlClr">Azzera filtri</button>' : ''}</div>
-      ${crumb}<p class="note" style="margin:0 0 8px">${L.length} esercizi${L.length !== EX.length ? ' su ' + EX.length : ''}</p>
+      ${crumb}<p class="note" style="margin:0 0 8px">${L.length} esercizi${L.length !== EX.length ? ' su ' + EX.length : ''}${hidTxt(EX)}</p>
       <div class="xl-list">${L.slice(0, lim).map(e => row(e)).join('') || '<p class="note">Nessun esercizio con questi filtri.</p>'}</div>
       ${L.length > lim ? `<div class="tr-row"><button type="button" class="chip" id="xlMore">Mostra altri ${Math.min(150, L.length - lim)}</button></div>` : ''}
       ${ui.sel ? `<div class="xl-bulk"><b>${ui.sel.size} selezionati</b><select id="xlMv"><option value="">Sposta in categoria…</option><option value="0">— Senza categoria</option>${catOpts()}</select><button type="button" class="chip" id="xlAll">Seleziona tutti i ${L.length}</button><button type="button" class="chip" id="xlDelS" style="color:var(--tx-err,#ffb4b4)">Elimina</button></div>` : ''}
@@ -146,6 +151,7 @@ function draw(el) {
     const ck = ev.target.closest('[data-ck]'); if (ck) { const id = +ck.dataset.ck; ck.checked ? ui.sel.add(id) : ui.sel.delete(id); const b = el.querySelector('.xl-bulk b'); if (b) b.textContent = ui.sel.size + ' selezionati'; }
   };
   el.onclick = async ev => {
+    if (ev.target.closest('[data-allv]')) { ui.allV = !ui.allV; return draw(el); }
     const t = ev.target;
     if (t.closest('[data-ck]')) return;
     const c = t.closest('[data-cat]'); if (c) { ui.cat = c.dataset.cat === '' ? null : +c.dataset.cat; if (ui.cat) pathOf(ui.cat).forEach(x => ui.open[x.id] = true); ui.more = 0; return draw(el); }
@@ -420,7 +426,7 @@ async function pick(ctx) {
     const paint = () => {
       const EX = S.getEX(), L = filter(EX), F = facets(EX);
       o.querySelector('#pF').innerHTML = `<select data-pc><option value="">Categoria: tutte</option>${catOpts(ui.cat)}</select>` + FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('') + `<button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button>`;
-      o.querySelector('#pC').textContent = L.length + ' esercizi' + (added ? ' · ' + added + ' aggiunti alla scheda' : '');
+      o.querySelector('#pC').innerHTML = esc(L.length + ' esercizi' + (added ? ' · ' + added + ' aggiunti alla scheda' : '')) + hidTxt(EX);
       o.querySelector('#pL').innerHTML = L.slice(0, 80).map(e => `<div class="xl-it" data-pk="${e.id}" role="button" tabindex="0">${thHtml(e)}<span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : [e.muscle, e.equipment].filter(Boolean).join(' · '))}</small></span><span class="chip">${ctx.single ? 'Scegli' : '+ Aggiungi'}</span></div>`).join('') || '<p class="note">Nessun esercizio.</p>'; signAll(o.querySelector('#pL')); live(o.querySelector('#pL'));
     };
     paint();
@@ -429,6 +435,7 @@ async function pick(ctx) {
     o.onclick = ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) { o.remove(); return res(null); }
       const tg = ev.target.closest('[data-tg]'); if (tg) { ui.f[tg.dataset.tg] = !ui.f[tg.dataset.tg]; return paint(); }
+      if (ev.target.closest('[data-allv]')) { ui.allV = !ui.allV; return paint(); }
       if (ev.target.closest('.xl-pv')) return;
       const xv = ev.target.closest('[data-xv]'); if (xv) { const e = S.getEX().find(x => +x.id === +xv.dataset.xv); return e && togglePv(o, xv.closest('.xl-it'), e); }
       const p = ev.target.closest('[data-pk]'); if (p && ctx.single) { o.remove(); ctx.onPick && ctx.onPick(+p.dataset.pk); return res(+p.dataset.pk); } if (p) { added++; ctx.onPick && ctx.onPick(+p.dataset.pk); p.querySelector('.chip').textContent = '✓ Aggiunto'; o.querySelector('#pC').textContent = o.querySelector('#pC').textContent.replace(/ · .*$/, '') + ' · ' + added + ' aggiunti alla scheda'; }
