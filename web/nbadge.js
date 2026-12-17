@@ -93,7 +93,11 @@
         let miniBell = 0, miniAll = 0;
         try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
         try { miniAll = NB.miniCount ? (+NB.miniCount() || 0) : miniBell; } catch (e) {}
-        const big = NB.notifBig != null ? NB.notifBig : Math.max(0, NB.total() - miniBell); // r161: principali reali da notifications
+        // r163: UNA sola definizione di principali = totale segnalino (somma voci inBell, come pagina Notifiche)
+        // meno le mini se contano nel segnalino. Prima il grande contava le righe non lette della tabella
+        // notifications (88) mentre la pagina dichiarava il totale segnalino (28): numeri diversi, stessa icona.
+        const tot = NB.total();
+        const big = tot ? Math.max(0, tot - miniBell) : (NB.ready ? 0 : (NB.cachedBig || 0)); // all'avvio ultimo valore noto; a conteggi pronti lo zero è vero
         return { big, small: miniAll };
       }
       return { big: NB.count(k), small: 0 };
@@ -142,7 +146,7 @@
     const { sb, me } = dc(); if (!sb || !me) return;
     const { data, error } = await sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(500);
     if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
-    NB.notifBig = (data || []).length; saveBadgeCache(); // principali da leggere (grande), mini = piccolo
+    NB.ready = true; // conteggi veri arrivati: da qui il badge segue solo i numeri reali
     const cnt = {};
     (data || []).forEach(n => { const k = String(n.url || '').split('#')[1]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
     genSecs().forEach(k => { if (!LIVE.has(k)) NB.set(k, cnt[k] || 0); });
@@ -187,8 +191,8 @@
   }
   let msgT = null, rtMsg = null;
   // r162: ultimi conteggi noti dipinti subito all'apertura, poi aggiornati dal DB
-  try { const c = JSON.parse(localStorage.getItem('dc-badge-cache') || 'null'); if (c && c.msg) NB.msgPair = c.msg; if (c && c.big != null) NB.notifBig = c.big; } catch (e) {}
-  const saveBadgeCache = () => { try { localStorage.setItem('dc-badge-cache', JSON.stringify({ msg: NB.msgPair || null, big: NB.notifBig != null ? NB.notifBig : null })); } catch (e) {} };
+  try { const c = JSON.parse(localStorage.getItem('dc-badge-cache') || 'null'); if (c && c.msg) NB.msgPair = c.msg; if (c && c.pr != null) NB.cachedBig = c.pr; } catch (e) {}
+  const saveBadgeCache = () => { try { localStorage.setItem('dc-badge-cache', JSON.stringify({ msg: NB.msgPair || null, pr: NB.cachedBig != null ? NB.cachedBig : null })); } catch (e) {} };
   async function msgSync() {
     const { sb, me, prof } = dc(); if (!sb || !me || !prof) return;
     let q = sb.from('messages').select('client_id,pro_id').is('read_at', null).neq('sender', me.id).limit(1000);
@@ -212,6 +216,7 @@
     Object.keys(lastSet).forEach(k => { if (k !== 'notifiche' && lastSet[k]) NB.set(k, lastSet[k]); }); // badge rimessi dopo ridisegno barra/menu
     document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
     const n = NB.total();
+    if (n || NB.ready) { NB.cachedBig = NB.pair('notifiche').big; saveBadgeCache(); } // principali persistenti subito alla prossima apertura
     NB.set('notifiche', n);
     // avvisa le altre parti (pagina Notifiche, campanella, gruppi) solo se un numero è cambiato davvero:
     // prima partiva a ogni giro e la pagina Notifiche si ridisegnava ogni 400 ms (la casella Cerca spariva e ricompariva, la pagina saliva e scendeva)
