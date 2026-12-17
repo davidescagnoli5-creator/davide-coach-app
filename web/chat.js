@@ -582,7 +582,7 @@ function render(soft) {
       <div class="ch-list" id="chL">${listHtml()}</div>
       <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}<span class="ch-nm">${esc(peer.name || 'Senza nome')}</span>${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button></div>' : `<button type="button" class="ch-tl${toolsOpen ? ' on' : ''}" id="chTl" aria-expanded="${toolsOpen}" aria-controls="chTools" title="In finestra, Segna non letto, Piano alimentare, Integrazione, Bozza risposta AI, Cerca nei messaggi">${TL_IC}<span>Strumenti</span><i aria-hidden="true">${TL_AR}</i></button></div><div class="ch-tools" id="chTools"${toolsOpen ? '' : ' hidden'}><button type="button" class="chip" id="chFl" title="Apri questa chat in una finestra che resta aperta mentre usi il resto dell'app (piani, scheda cliente…)">⧉ In finestra</button><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" id="chAi" title="L'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button><button type="button" class="chip${srchOn ? ' on' : ''}" id="chSr" aria-pressed="${srchOn}" title="Mostra la casella per cercare tra i messaggi di questa chat">Cerca nei messaggi</button></div>`}
         ${solo ? '<div class="ch-legend">I messaggi con l\'etichetta <b>Coach AI</b> sono dell\'assistente automatico del tuo coach; quelli con il suo nome e la sua foto sono scritti personalmente da lui.</div>' : ''}<div class="ch-ms" id="chMs">${msgsHtml()}</div>
-        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div>${canRec() ? `<button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ''}<button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
+        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div><button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli una chat dalla lista.' : solo ? 'Nessun contatto ancora.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
@@ -818,9 +818,15 @@ function micWire(b) {
     try { b.setPointerCapture(e.pointerId); } catch (x) {}
     hold = { x: e.clientX, y: e.clientY, id: e.pointerId, up: false };
     $('chS').classList.add('hold'); $('chHt').textContent = '0:00';
-    startRec().then(ok => { if (!ok) { hold = null; $('chS') && $('chS').classList.remove('hold'); return; } if (hold && hold.up) endHold(hold.cancel ? false : true); });
+    // r149 (Mirko, app Android): se il dito si alza prima che la registrazione parta (tocco breve o finestra del permesso)
+    // la registrazione resta accesa a mani libere invece di sparire; se qualcosa si blocca il microfono torna sempre usabile.
+    const h0 = hold;
+    startRec().then(ok => { if (!ok) { if (hold === h0) hold = null; $('chS') && $('chS').classList.remove('hold'); return; }
+      if (hold && hold.up) { if (hold.swipe) endHold(false); else { hold = null; $('chS') && $('chS').classList.remove('hold'); lockRec(); handsFreeTip(); } } },
+      () => { if (hold === h0) hold = null; $('chS') && $('chS').classList.remove('hold'); alertBox('il microfono non è partito. Riprova: se succede ancora chiudi e riapri l\'app.'); });
   });
 }
+function handsFreeTip() { alertTip('Sto registrando a mani libere: parla e tocca Invia quando hai finito (oppure Annulla).'); }
 addEventListener('pointermove', e => {
     if (!hold || e.pointerId !== hold.id) return;
     const dy = hold.y - e.clientY, dx = hold.x - e.clientX;
@@ -828,12 +834,13 @@ addEventListener('pointermove', e => {
     if (dx > 110) { hold.cancel = true; if (rec) endHold(false); else hold.up = true; }
 });
 const holdUp = e => { if (!hold || e.pointerId !== hold.id) return; if (!rec) { hold.up = true; return; } endHold(!hold.cancel); };
-addEventListener('pointerup', holdUp); addEventListener('pointercancel', e => { if (hold && e.pointerId === hold.id) { hold.cancel = true; holdUp(e); } });
+// pointercancel = il sistema si prende il dito (finestra del permesso, gesto di Android): non è un "annulla" dell'utente
+addEventListener('pointerup', holdUp); addEventListener('pointercancel', e => { if (!hold || e.pointerId !== hold.id) return; if (!rec) { hold.up = true; return; } hold = null; if ($('chS')) $('chS').classList.remove('hold'); lockRec(); handsFreeTip(); });
 function endHold(send) {
   hold = null; if ($('chS')) $('chS').classList.remove('hold');
   if (!rec) return;
   const dur = (Date.now() - rec.t0) / 1000;
-  if (send && dur < 0.8) { stopRec(false); alertTip('Tieni premuto il microfono mentre parli, poi rilascia per inviare. Scorri in su per registrare senza tenere premuto.'); return; }
+  if (send && dur < 0.8) { lockRec(); alertTip('Registrazione a mani libere: parla, poi premi Invia. Oppure tieni premuto e rilascia per inviare subito.'); return; }
   stopRec(send);
 }
 function lockRec() { if (!rec) return; rec.locked = true; rec.voiced = false; rec.quiet = 0; recUI(); }
@@ -847,11 +854,17 @@ function vad(stream) { // misura il volume per l'invio automatico dopo una pausa
 }
 async function startRec() {
   if (rec) return false;
+  if (!canRec()) { alertBox('Microfono non disponibile qui: apri Meridian nel browser del telefono (Chrome/Safari aggiornato) e consenti il microfono.'); return false; }
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { alertBox('serve il permesso del microfono. Attivalo nelle impostazioni del browser o del telefono.'); return false; }
+  const gum = () => Promise.race([navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
+    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 30000))]);
+  try { stream = await gum(); }
+  catch (e) {
+    if (await natMicPerm()) { try { stream = await gum(); } catch (e2) { stream = null; } }
+    if (!stream) { alertBox(window.ReactNativeWebView ? 'Per i vocali serve il permesso del microfono: Impostazioni del telefono › App › Meridian › Autorizzazioni › Microfono › Consenti, poi riprova.' : e && e.name === 'NotAllowedError' ? 'Permesso microfono negato: nelle impostazioni del sito nel browser consenti il microfono per Meridian e riprova.' : e && e.name === 'NotFoundError' ? 'Nessun microfono trovato su questo dispositivo.' : 'Microfono non avviato: chiudi altre app che lo usano e riprova.'); return false; }
+  }
   const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-  const mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+  let mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); } catch (e) { try { mr = new MediaRecorder(stream); } catch (e2) { stream.getTracks().forEach(t => t.stop()); alertBox('Registrazione non supportata su questo dispositivo/browser.'); return false; } }
   const chunks = []; const t0 = Date.now();
   const v = vad(stream);
   rec = { mr, stream, chunks, t0, v, send: false, locked: false, voiced: false, quiet: 0, timer: setInterval(() => {
@@ -864,6 +877,16 @@ async function startRec() {
   $('chRt') && ($('chRt').textContent = '0:00');
   if (!hold) lockRec(); else recUI();
   return true;
+}
+function natMicPerm() {
+  const NA = window.__NATIVE_APP || {}; if (!window.ReactNativeWebView || !NA.stt) return Promise.resolve(false);
+  return new Promise(res => {
+    const prev = window.__nativeStt; let done = false;
+    const post = m => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+    const fin = ok => { if (done) return; done = true; window.__nativeStt = prev; post({ t: 'stt-abort' }); setTimeout(() => res(ok), 600); };
+    window.__nativeStt = m => { m = m || {}; if (m.ev === 'error') fin(!/not-allowed|negato/i.test(String(m.error || '') + ' ' + String(m.message || ''))); else fin(true); };
+    post({ t: 'stt-start', lang: 'it-IT' }); setTimeout(() => fin(false), 20000);
+  });
 }
 function stopRec(send) { if (!rec) return; rec.send = send; clearInterval(rec.timer); try { rec.v && rec.v.ac.close(); } catch (e) {} try { rec.mr.stop(); } catch (e) { finishRec(); } rec.stream.getTracks().forEach(t => t.stop()); }
 async function finishRec() {

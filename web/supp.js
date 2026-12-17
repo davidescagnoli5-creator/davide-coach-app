@@ -23,7 +23,8 @@
     const draw = () => {
       o.innerHTML = `<div class="tr-bx"><h2>Integrazione di ${esc(cname || 'cliente')}</h2>
         ${P.items.map((i, k) => `<div class="tr-it2" style="grid-template-columns:repeat(3,1fr)"><div class="w"><span style="flex:1">${k + 1}.</span><button type="button" class="tr-x" data-rm="${k}" aria-label="Togli">×</button></div>
-          <label>Integratore<input data-k="${k}" data-f="name" value="${esc(i.name)}"></label><label>Dose<input data-k="${k}" data-f="dose" value="${esc(i.dose)}"></label><label>Quando<input data-k="${k}" data-f="timing" value="${esc(i.timing)}"></label>
+          <label>Integratore<input data-k="${k}" data-f="name" value="${esc(i.name)}"></label><label>Dose<input data-k="${k}" data-f="dose" value="${esc(i.dose)}" placeholder="es. 2 gocce (1000 UI a goccia)"></label><label>Quando<input data-k="${k}" data-f="timing" value="${esc(i.timing)}"></label>
+          <label>Quantità<input data-k="${k}" data-f="qty" inputmode="decimal" value="${esc(i.qty||'')}" placeholder="es. 2"></label><label>Unità<select data-k="${k}" data-f="unit">${['','g','mg','mcg','UI (unità)','gocce','capsule','compresse','ml','cucchiaini','misurini'].map(u=>`<option ${i.unit===u?'selected':''} value="${u}">${u||'— scegli —'}</option>`).join('')}</select></label><label>Per unità (es. UI a goccia)<input data-k="${k}" data-f="per" inputmode="decimal" value="${esc(i.per||'')}" placeholder="es. 1000"></label>
           <label class="full">Perché (lo legge il cliente)<input data-k="${k}" data-f="why" value="${esc(i.why || '')}"></label>
           <label class="full">Progressione nelle settimane<select data-pk="${k}">${opts(i.prog)}</select></label></div>`).join('')}
         <div class="tr-row"><button type="button" class="chip" data-a="add">+ Integratore</button></div>
@@ -35,6 +36,7 @@
     };
     const sync = () => {
       o.querySelectorAll('[data-f]').forEach(x => { P.items[+x.dataset.k][x.dataset.f] = x.value; });
+      P.items.forEach(i => { if (i.qty && i.unit) { const tot = i.per && +i.qty && +i.per ? ` = ${(+i.qty * +i.per).toLocaleString('it-IT')} UI` : ''; i.dose = `${i.qty} ${i.unit}${i.per ? ` (${(+i.per).toLocaleString('it-IT')} UI a ${i.unit === 'gocce' ? 'goccia' : 'unità'})` : ''}${tot}`; } });
       P.note = o.querySelector('#spN').value; P.start = o.querySelector('#spS').value || P.start;
       const nw = Math.max(1, Math.min(52, parseInt(o.querySelector('#spW').value) || 1)); if (nw !== P.nweeks) P.nweeks = nw;
       recalc(P, true);

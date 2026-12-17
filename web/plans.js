@@ -1414,6 +1414,23 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (ai) alts[j] = ai; const e = isU(y) ? null : gOf(v, key), hu = hmOf(y), u = uOf(v, key); return Object.assign({ name: String(y.name || y.n || ''), qty: hu ? fmtN(hu.n * (r || 1)) + ' ' + hu.lab + ' (' + qty(y, r) + ')' : qty(y, r), of: ai ? String(x.name || x.n || '') : '' }, e === 0 ? { eaten: 'non mangiato', skip: true } : e != null ? { eaten: (u != null && hu ? fmtN(u) + ' ' + hu.lab + ' (' + e + ' ' + gUnit(y) + ')' : e + ' ' + gUnit(y)) } : {}); });
     return { day: P._day > 0 ? P._day : 0, dayName: P.days && P.days[P._day] ? P.days[P._day].n || '' : '', opt: oi, optName: (m.opts || []).length ? (oi ? (base.n || 'Opzione ' + 'ABCDEFGH'[oi]) : 'Opzione A') : '', alts, foods };
   }
+  /* r149 (Mirko): calorie e macro di quello che il cliente ha DAVVERO mangiato nel pasto i (opzione, varianti, grammi cambiati,
+     "non l'ho mangiato"). Servono al Diario e al conteggio "Mangiato oggi". Se un alimento non ha valori si usano quelli del piano. */
+  function cliTot(m, i) {
+    const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
+    const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
+    const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1, F = foodsOf(base);
+    const plan = () => { const src = base !== m && base.kcal != null && base.kcal !== '' ? base : m, k = base !== m && src === base ? r : 1;
+      return { kcal: R((+src.kcal || 0) * k), p: R1((+src.p || 0) * k), c: R1((+src.c || 0) * k), f: R1((+src.f || 0) * k), real: false }; };
+    if (!F.length) return plan();
+    const Y = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0; return { y: ai && x.alts[ai - 1] ? x.alts[ai - 1] : x, key }; });
+    if (!Y.every(z => hasVal(z.y))) return plan();
+    const t = { kcal: 0, p: 0, c: 0, f: 0 };
+    Y.forEach(({ y, key }) => { const e = isU(y) ? null : gOf(v, key);
+      const val = isU(y) ? fVal(Object.assign({}, y, { q: (+y.q || 0) * r })) : fVal(Object.assign({}, y, { g: e != null ? e : (+y.g || 0) * r }));
+      t.kcal += val.kcal; t.p += val.p; t.c += val.c; t.f += val.f; });
+    return { kcal: Math.round(t.kcal), p: R1(t.p), c: R1(t.c), f: R1(t.f), real: true };
+  }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
     // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
@@ -1443,7 +1460,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, cliChoice, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);

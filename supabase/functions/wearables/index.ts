@@ -55,7 +55,7 @@ async function hmacB64u(key, msg) {
 }
 async function makeState(key, userId, p, role, now = Date.now()) {
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
-  const payload = b64uEnc(JSON.stringify({ u: userId, p, n: nonce, r: role === 'pro' ? 'pro' : 'client', exp: now + 10 * 60000 }));
+  const payload = b64uEnc(JSON.stringify({ u: userId, p, n: nonce, r: role === 'pro' ? 'pro' : 'client', exp: now + 30 * 60000 }));
   return payload + '.' + await hmacB64u(key, payload);
 }
 async function verifyState(key, state, now = Date.now()) {
@@ -124,8 +124,9 @@ async function userOf(req: Request) {
 
 /* ---------- connessioni e token ---------- */
 async function saveConn(userId: string, p: string, authType: string, tokObj: any, C: any, externalId = '') {
+  if (!externalId) { const { data: prev } = await db.from('wearable_connections').select('external_id').eq('user_id', userId).eq('provider', p).maybeSingle(); externalId = (prev && prev.external_id) || ''; }
   const { data: conn, error } = await db.from('wearable_connections').upsert(
-    { user_id: userId, provider: p, auth_type: authType, status: 'connected', external_id: externalId || '', last_error: '', updated_at: new Date().toISOString() },
+    { user_id: userId, provider: p, auth_type: authType, status: 'connected', external_id: externalId || '', last_error: externalId ? '' : 'Collegato, ma Garmin non ha restituito il tuo ID: i dati automatici potrebbero non arrivare, riprova Collega tra poco.', updated_at: new Date().toISOString() },
     { onConflict: 'user_id,provider' }).select().single();
   if (error) throw new Error('salvataggio connessione: ' + error.message);
   const { error: e2 } = await db.from('wearable_tokens').upsert({ connection_id: conn.id, ciphertext: await enc(C, tokObj), updated_at: new Date().toISOString() }, { onConflict: 'connection_id' });
@@ -607,7 +608,7 @@ Deno.serve(async (req) => {
           const j = await r.json().catch(() => ({})); externalId = String(j['polar-user-id'] || ''); tokObj.pid = externalId;
         }
         if (S.p === 'oura') { try { const me = await getJ('https://api.ouraring.com/v2/usercollection/personal_info', t.access_token); externalId = String(me.id || ''); } catch { /* facoltativo */ } }
-        if (S.p === 'garmin') { try { const me = await getJ(GBASE + 'user/id', t.access_token); externalId = String(me.userId || ''); } catch { /* facoltativo */ } }
+        if (S.p === 'garmin') { for (let i = 0; i < 2 && !externalId; i++) { try { const me = await getJ(GBASE + 'user/id', t.access_token); externalId = String(me.userId || me.userID || me.id || ''); } catch (e: any) { console.error('[garmin user/id]', e.message); } } }
         if (S.p === 'fitbit') { try { const me = await getJ('https://www.googleapis.com/oauth2/v3/userinfo', t.access_token); externalId = String(me.sub || ''); } catch { /* facoltativo */ } }
         const conn = await saveConn(S.u, S.p, 'oauth', tokObj, C, externalId);
         await syncSafe(conn, C); // import iniziale (60 giorni)
