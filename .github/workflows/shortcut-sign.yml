@@ -4,6 +4,8 @@ on:
     branches: [claude/project-thread-reoknd]
     paths: ['tools/shortcut/**', '.github/workflows/shortcut-sign.yml']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   sign:
     runs-on: ubuntu-latest
@@ -19,5 +21,11 @@ jobs:
             https://sign.shortcuty.app/api/v1/sign)
           echo "HTTP $code"; head -c 4 out/meridian-salute.shortcut | xxd
           head -c 4 out/meridian-salute.shortcut | grep -q AEA1 && echo FIRMATO || { echo NON FIRMATO; head -c 400 out/meridian-salute.shortcut; exit 1; }
+      - name: Salva il file firmato in web/
+        run: |
+          cp out/meridian-salute.shortcut web/meridian-salute.shortcut
+          git config user.name 'meridian-ci'; git config user.email 'meridian-ci@users.noreply.github.com'
+          git add web/meridian-salute.shortcut
+          git diff --cached --quiet && echo "nessun cambio" || { git commit -m "Comando Meridian Salute firmato (Shortcuty)"; git push; }
       - uses: actions/upload-artifact@v4
         with: { name: shortcut, path: out/ }
