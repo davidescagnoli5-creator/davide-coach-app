@@ -23,8 +23,51 @@
     const b = document.createElement('button'); b.type = 'button'; b.className = 'layBtn'; b.textContent = '⚙ Personalizza'; b.title = 'Scegli cosa vedere in questa pagina e in che ordine';
     b.onclick = () => panel(v); v.prepend(b);
   }
+
+  /* Estensione a tutte le pagine (Davide 2026-12-17): viste senza data-lay ricevono contenitore e
+     riquadri automatici dai blocchi diretti; pulsanti principali riordinabili/nascondibili dal pannello. */
+  const slug = t => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+  const CRIT = /salva|invia|esci|elimina|conferma|accedi|registrati|paga|acquista/i;
+  const headTxt = x => { const h = x.querySelector && x.querySelector('h1,h2,h3,h4,legend,.hd b,.ttl'); return h ? h.textContent.trim() : ''; };
+  function autoTag(v) {
+    if (v.querySelector('[data-lay]')) return; // pagina già personalizzabile a mano (Dashboard ecc.)
+    const kids = [...v.children].filter(x => !x.classList.contains('layBtn'));
+    let c = v;
+    if (kids.length === 1 && kids[0].tagName === 'DIV') c = kids[0];
+    const blocks = [...c.children].filter(x => ['DIV','SECTION','ARTICLE','FORM','UL'].includes(x.tagName) && !x.classList.contains('layBtn'));
+    if (blocks.length < 2) return;
+    if (!c.dataset.lay) { c.dataset.lay = 'pg-' + (v.id || 'pagina'); const t = v.querySelector('h1'); c.dataset.layL = t ? t.textContent.trim() : 'Pagina'; }
+    const used = new Set(secs(c).map(x => x.dataset.sec));
+    blocks.forEach((x, i) => { if (x.dataset.sec) return;
+      let id = slug(headTxt(x)) || slug(x.id) || slug((x.className||'').split(' ')[0]) || ('blocco-' + (i+1));
+      let base = id, n = 2; while (used.has(id)) id = base + '-' + (n++);
+      used.add(id); x.dataset.sec = id; x.dataset.secL = (headTxt(x) || x.id || ('Blocco ' + (i+1))).slice(0, 60); });
+  }
+  const btnId = b => slug(b.textContent) || slug(b.title) || slug(b.getAttribute('aria-label')) || 'tasto';
+  function pageBtns(v) {
+    const seen = new Map();
+    return [...v.querySelectorAll('button')]
+      .filter(b => !b.classList.contains('layBtn') && !b.closest('.layO') && (b.offsetParent !== null || b.classList.contains('layH')))
+      .filter(b => { const t = b.textContent.trim(); return t && t.length <= 40 && !/^[×✕‹›↑↓←→]$/.test(t); }).slice(0, 30)
+      .map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b); return { b, id, label: b.textContent.trim().slice(0,40), crit: CRIT.test(b.textContent) }; });
+  }
+  function applyBtns(v) {
+    const k = 'btn-' + (v.id || 'pagina'), cfg = L[k] || {}, H = new Set(cfg.h || []), O = cfg.o || [];
+    const B = pageBtns(v);
+    B.forEach(({b, id, crit}) => { const hid = !crit && H.has(id); if (b.classList.contains('layH') !== hid) b.classList.toggle('layH', hid); });
+    if (!O.length) return;
+    // riordino dentro il genitore di ciascun tasto (ordine salvato globale della pagina)
+    const byParent = new Map();
+    B.forEach(x => { const p = x.b.parentElement; if (!p) return; if (!byParent.has(p)) byParent.set(p, []); byParent.get(p).push(x); });
+    byParent.forEach(list => { if (list.length < 2) return;
+      const pos = id => { const i = O.indexOf(id); return i < 0 ? 1e3 + list.findIndex(x => x.id === id) : i; };
+      const want = list.slice().sort((a,b) => pos(a.id) - pos(b.id));
+      if (want.every((x,i) => x === list[i])) return;
+      const slots = list.map(x => { const m = document.createComment('b'); x.b.parentElement.insertBefore(m, x.b); return m; });
+      want.forEach((x,i) => x.b.parentElement.insertBefore(x.b, slots[i])); slots.forEach(m => m.remove()); });
+  }
   let busy = false, q = 0;
-  function scan() { if (busy) return; busy = true; try { document.querySelectorAll('[data-lay]').forEach(c => { apply(c); if (secs(c).length) button(view(c)); }); } finally { busy = false; } }
+  function scan() { if (busy) return; busy = true; try { document.querySelectorAll('.view').forEach(v => { autoTag(v); applyBtns(v); }); document.querySelectorAll('[data-lay]').forEach(c => { apply(c); if (secs(c).length) button(view(c)); }); } finally { busy = false; } }
   new MutationObserver(() => { if (busy) return; cancelAnimationFrame(q); q = requestAnimationFrame(scan); }).observe(document.body, { childList: true, subtree: true });
   function panel(v) {
     const o = document.createElement('div'); o.className = 'layO'; document.body.appendChild(o);
@@ -35,15 +78,24 @@
         <p class="note">Togli la spunta per nascondere un riquadro, usa le frecce per cambiare l'ordine. Vale solo per te, su tutti i tuoi dispositivi.</p>
         ${C.map(c => `<div class="layG">${C.length > 1 && c.dataset.layL ? `<h3>${esc(c.dataset.layL)}</h3>` : ''}${secs(c).map((x, i, A) => `<div class="layR"><label><input type="checkbox" data-k="${esc(c.dataset.lay)}" data-s="${esc(x.dataset.sec)}" ${x.classList.contains('layH') ? '' : 'checked'}> ${esc(x.dataset.secL || x.dataset.sec)}</label>
           <button type="button" data-up="${esc(c.dataset.lay)}|${esc(x.dataset.sec)}" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" data-dn="${esc(c.dataset.lay)}|${esc(x.dataset.sec)}" ${i < A.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button></div>`).join('')}</div>`).join('')}
+        ${(() => { const B = pageBtns(v); if (!B.length) return ''; const k = 'btn-' + (v.id || 'pagina');
+          return `<div class="layG"><h3>Pulsanti della pagina</h3>${B.map(({b,id,label,crit}, i, A) => `<div class="layR"><label><input type="checkbox" data-bk="${esc(k)}" data-bs="${esc(id)}" ${b.classList.contains('layH') ? '' : 'checked'} ${crit ? 'disabled title="Azione essenziale: non si nasconde"' : ''}> ${esc(label)}${crit ? ' (essenziale)' : ''}</label>
+          <button type="button" data-bup="${esc(k)}|${esc(id)}" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" data-bdn="${esc(k)}|${esc(id)}" ${i < A.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button></div>`).join('')}</div>`; })()}
         <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn ghost" data-rs>Ripristina</button><button type="button" class="btn" data-x style="flex:1">Fatto</button></div></div>`;
     };
     const cont = k => v.matches(`[data-lay="${CSS.escape(k)}"]`) ? v : v.querySelector(`[data-lay="${CSS.escape(k)}"]`);
-    o.addEventListener('change', e => { const t = e.target; if (!t.dataset.k) return; const cfg = L[t.dataset.k] = L[t.dataset.k] || {}; const H = new Set(cfg.h || []);
+    o.addEventListener('change', e => { const t = e.target;
+      if (t.dataset.bk) { const cfg = L[t.dataset.bk] = L[t.dataset.bk] || {}; const H = new Set(cfg.h || []);
+        t.checked ? H.delete(t.dataset.bs) : H.add(t.dataset.bs); cfg.h = [...H]; save(); applyBtns(v); return; }
+      if (!t.dataset.k) return; const cfg = L[t.dataset.k] = L[t.dataset.k] || {}; const H = new Set(cfg.h || []);
       t.checked ? H.delete(t.dataset.s) : H.add(t.dataset.s); cfg.h = [...H]; save(); apply(cont(t.dataset.k)); });
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) return close();
+      const bb = e.target.closest('[data-bup],[data-bdn]'); if (bb) { const [k, s2] = (bb.dataset.bup || bb.dataset.bdn).split('|');
+        const ids = pageBtns(v).map(x => x.id), i = ids.indexOf(s2), j = i + (bb.dataset.bup ? -1 : 1);
+        if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; (L[k] = L[k] || {}).o = ids; save(); applyBtns(v); draw(); return; }
       const b = e.target.closest('[data-up],[data-dn]'); if (b) { const [k, s] = (b.dataset.up || b.dataset.dn).split('|'), c = cont(k); const ids = secs(c).map(x => x.dataset.sec), i = ids.indexOf(s), j = i + (b.dataset.up ? -1 : 1);
         if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; (L[k] = L[k] || {}).o = ids; save(); apply(c); draw(); return; }
-      if (e.target.closest('[data-rs]')) { [v, ...v.querySelectorAll('[data-lay]')].forEach(c => c.dataset && c.dataset.lay && delete L[c.dataset.lay]); save(); location.reload(); } });
+      if (e.target.closest('[data-rs]')) { [v, ...v.querySelectorAll('[data-lay]')].forEach(c => c.dataset && c.dataset.lay && delete L[c.dataset.lay]); delete L['btn-' + (v.id || 'pagina')]; save(); location.reload(); } });
     draw();
   }
   const st = document.createElement('style');
