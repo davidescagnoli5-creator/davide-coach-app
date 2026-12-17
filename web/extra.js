@@ -624,6 +624,9 @@
     if (a.status === 'done' && !a.seen_at) { a.seen_at = new Date().toISOString(); await dc().sb.from('form_assign').update({ seen_at: a.seen_at }).eq('id', a.id); badgeA(); drawA(); }
   }
   /* compilazione: anche anteprima del professionista (status 'preview', niente salvataggi) */
+  /* r145 (Mirko, 17/12: screening inviato ma in Questionari ancora «da fare»): il questionario aperto da Oggi, da una notifica
+     o dal Profilo è una copia; inviato o salvato, si aggiorna anche la voce dell'elenco Questionari */
+  const syncA = a => { const x = (A.asg || []).find(y => y.id === a.id); if (x && x !== a) Object.assign(x, { status: a.status, answers: a.answers, done_at: a.done_at }); };
   window.XFORMS = { fill: a => fillForm(a), reload: async () => { await loadA(); drawA(); } };
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
@@ -657,7 +660,7 @@
         if (miss.length) { const el = o.querySelector(`[data-qid="${CSS.escape(miss[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(miss[0].t === 'alloc' ? 'Distribuisci esattamente il 100%' : miss[0].t === 'contact' ? 'Inserisci almeno un campo in un contatto' : miss[0].per ? 'Rispondi per ogni voce che hai scelto' : 'Rispondi alle domande con *'); return; }
         const bad = QX.validate ? QX.validate(QS, ans) : [];
         if (bad.length) { const el = o.querySelector(`[data-qid="${CSS.escape(bad[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(bad[0].msg); return; }
-        t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); o.remove(); badgeA(); drawA(); if (window.FOODPROF && FOODPROF.isScreening(a)) FOODPROF.afterSubmit(a); else if (window.CIRCSCR && CIRCSCR.isScreening(a)) CIRCSCR.afterSubmit(a); else toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
+        t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); syncA(a); o.remove(); badgeA(); drawA(); try { dispatchEvent(new CustomEvent('dc-forms', { detail: { id: a.id } })); } catch (e) {} if (window.FOODPROF && FOODPROF.isScreening(a)) FOODPROF.afterSubmit(a); else if (window.CIRCSCR && CIRCSCR.isScreening(a)) CIRCSCR.afterSubmit(a); else toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
   }
 
   /* ===================== BACHECA ===================== */

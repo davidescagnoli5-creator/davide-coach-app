@@ -89,6 +89,7 @@ function head(prof, W, last, P) {
 }
 window.HOMEDRAW = draw;
 addEventListener('dc-auth', draw);
+addEventListener('dc-forms', () => draw()); // r145: questionario appena inviato
 addEventListener('hashchange', () => { if (location.hash === '#oggi' || location.hash === '') draw(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (location.hash === '#oggi' || location.hash === '')) draw(); });
 if (window.DC) draw();
