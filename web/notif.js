@@ -124,7 +124,7 @@
   }
   function drawVedere(box) {
     const G = CP().groups || [], was = new Set([...box.querySelectorAll('details.ntS')].map(d => d.open ? d.dataset.k2 : "-" + d.dataset.k2));
-    const tot = window.NB ? NB.total() : 0;
+    const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // r163: stesso numero grande del badge (solo principali, mini a parte)
     const gHtml = G.map(([lab, ks]) => {
       const rows = ks.filter(k => SEC[k]).map(k => [k, cnt(k)]).filter(([k, n]) => n || k === 'segnali' || k === 'agenda'); if (!rows.length) return '';
       const gn = rows.reduce((a, [k, n]) => a + (off(k) ? 0 : n), 0);
