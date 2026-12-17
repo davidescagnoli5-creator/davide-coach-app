@@ -203,7 +203,11 @@
   let dirty = true, day = iso(new Date()), rows = [], useDb = false, err = '', who = null, clients = [], proPlan = null, me = null;
   const lsKey = d => 'diary:' + d;
   const plan = () => isPro() ? proPlan : (window.NUTRI && window.NUTRI.plan());
-  const mealsOf = P => { if (!P || P.mode === 'macros' || !Array.isArray(P.meals) || !P.meals.length) return DEFM; return window.NUTRI ? window.NUTRI.fill(P) : P.meals; };
+  const customMeals = () => { try { return JSON.parse(localStorage.getItem('diaryMeals:' + day) || '[]'); } catch (e) { return []; } };
+  const mealsOf = P => { const base = (!P || P.mode === 'macros' || !Array.isArray(P.meals) || !P.meals.length) ? DEFM : (window.NUTRI ? window.NUTRI.fill(P) : P.meals);
+    const extra = customMeals().filter(m => m && m.n && !base.some(b => b.n === m.n));
+    const fromRows = [...new Set(rows.map(r => r.meal).filter(n => n && !base.some(b => b.n === n) && !extra.some(b => b.n === n)))].map(n => ({ n, custom: 1 }));
+    return base.concat(extra, fromRows); };
   const showK = P => isPro() || !P || P.show_kcal !== false, showM = P => isPro() || !P || P.show_macros !== false;
 
   async function load() {
@@ -360,13 +364,16 @@
       ${pBan}
       ${P && (P._wk != null || P._day != null) ? `<p class="note" style="margin:0 0 6px">Target del piano${P._wk != null ? ': settimana ' + (P._wk + 1) + ' di ' + pN : ''}${P._day != null && P.days && P.days[P._day] ? ' · giornata ' + esc(P.days[P._day].n || P._day + 1) : ''}</p>` : ''}
       <div class="c ice">${cells.length ? `<div class="dyT" style="grid-template-columns:repeat(${cells.length},1fr)">${cells.join('')}</div>` : `<b>${rows.length} ${rows.length === 1 ? 'voce registrata' : 'voci registrate'}</b>`}
-        ${P && P.mode === 'macros' && !ro ? '<p class="note" style="margin:8px 0 0">Il coach ti ha dato i macro del giorno: componi i pasti come preferisci.</p>' : ''}</div>
+        ${P && P.mode === 'macros' && !ro ? '<p class="note" style="margin:8px 0 0">Il coach ti ha dato i macro del giorno: componi i pasti come preferisci.</p>' : ''}
+        ${T && T.kcal ? (() => { const d = (l,k,u) => { const v = R(tot[k]) - R(T[k]); return `${l} ${v > 0 ? '+' : ''}${v}${u}`; };
+          return `<p class="note" style="margin:8px 0 0"><b>Previsto dal piano</b> ${R(T.kcal)} kcal · <b>Mangiato</b> ${R(tot.kcal)} kcal · <b>Scostamento:</b> ${d('kcal','kcal','')}${showM(P) ? ' · ' + d('P','p',' g') + ' · ' + d('C','c',' g') + ' · ' + d('F','f',' g') : ''}</p>`; })() : ''}</div>
       ${M.map((m, i) => { const L = mealRows(m.n), hasPlan = P && P.mode !== 'macros' && m.kcal;
         return `<div class="dyM" data-mi="${i}"><h3>${esc(m.n)}<span>${m.t ? esc(m.t) : ''}</span></h3>
-          ${hasPlan ? `<div class="dyP">${m.note ? esc(m.note) : 'Pasto del piano'}${pFut ? ' (anteprima settimana 1)' : ''}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
-          ${L.map(entry).join('')}
+          ${hasPlan ? `<div class="dyP"><b>Previsto:</b> ${m.note ? esc(m.note) : 'Pasto del piano'}${pFut ? ' (anteprima settimana 1)' : ''}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
+          ${L.length ? '<div class="dyP" style="margin-bottom:0"><b>Mangiato:</b></div>' : ''}${L.map(entry).join('')}
           ${ro ? (L.length ? '' : '<div class="dyP">Niente registrato</div>') : `<div class="dyA">${hasPlan ? `<button type="button" class="ok" data-pl="${i}">✓ Come da piano</button><button type="button" data-pa="${i}">½ In parte</button>` : ''}<button type="button" data-fo="${i}">+ Alimento</button><button type="button" data-sc="${i}">▦ Scansiona</button></div><div class="dyX" data-x="${i}" hidden></div>`}</div>`; }).join('')}
       ${extra.length ? `<div class="dyM"><h3>Altro</h3>${extra.map(entry).join('')}</div>` : ''}
+      ${ro ? '' : `<div class="dyA" style="margin-top:12px"><button type="button" data-addmeal="1">+ Aggiungi pasto</button><span class="note">Pasto o spuntino imprevisto, o spezza un pasto in due</span></div>`}
       <div class="dyM" data-st="1"><h3>Andamento: kcal, macro e micronutrienti</h3><div id="dyStats"></div></div>`}`;
     const sx = host.querySelector('#dyStats'); if (sx && window.STATS) { window.STATS.mini(sx, dirty); dirty = false; }
   }
@@ -381,6 +388,10 @@
       x.innerHTML = `<span class="note">Quanto ne hai mangiato?</span>${[25, 50, 75].map(v => `<button type="button" data-pp="${v}" data-pi="${i}">${v}%</button>`).join('')}<input placeholder="Cosa hai cambiato (facoltativo)" data-pn="${i}">`; return; }
     if (b.dataset.pp) { const i = +b.dataset.pi, m = M[i], k = +b.dataset.pp / 100, note = (host.querySelector(`[data-pn="${i}"]`) || {}).value || '';
       add({ meal: m.n, kind: 'partial', name: `In parte (${b.dataset.pp}%)`, kcal: m.kcal * k, p: m.p * k, c: m.c * k, f: m.f * k, note }); return; }
+    if (b.dataset.addmeal) { const n = (prompt('Nome del pasto (es. Spuntino extra, Pre-workout, Pasto libero)') || '').trim().slice(0, 60); if (!n) return;
+      if (M.some(m => m.n.toLowerCase() === n.toLowerCase())) return toast('Questo pasto c\'è già oggi');
+      const t = (prompt('A che ora? (facoltativo, es. 16:30)') || '').trim().slice(0, 10);
+      const L = customMeals(); L.push({ n, t, custom: 1 }); localStorage.setItem('diaryMeals:' + day, JSON.stringify(L)); draw(); return picker(n, 'cerca'); }
     if (b.dataset.fo != null) return picker(M[+b.dataset.fo].n, 'cerca');
     if (b.dataset.sc != null) return picker(M[+b.dataset.sc].n, 'scan');
   });
