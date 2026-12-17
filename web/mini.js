@@ -143,15 +143,18 @@
   }
   const all = () => EV.concat(readEvents(), devEvents()).sort((a, b) => new Date(b.at) - new Date(a.at));
   const seenAt = () => +MP().seen || 0;
+  // r164: «da vedere» = nuove di oggi non ancora viste (come elenco Mini, periodo Oggi di default).
+  // Prima contava tutti gli eventi 30 giorni mai segnati visti (402) e, prima del caricamento, solo i messaggi letti in memoria (1).
+  const floorAt = () => Math.max(seenAt(), new Date(new Date().toDateString()).getTime());
   // quante mini notifiche nuove contano nel numero rosso (solo i gruppi scelti dal coach)
   function count() {
     if (!isPro() || !GR.some(g => gcfg(g[0]).badge && !gcfg(g[0]).off)) return 0;
-    const s = seenAt(); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && gcfg(g).badge && new Date(e.at) > s; }).length;
+    const s = floorAt(); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && gcfg(g).badge && new Date(e.at) > s; }).length;
   }
   // mini notifiche nuove nei gruppi visibili, a prescindere dal numero rosso: è il numeretto dentro la sezione Mini notifiche
   function unseen() {
     if (!isPro()) return 0;
-    const s = seenAt(); return all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && new Date(e.at) > s; }).length;
+    if (!loadedAt && !EV.length) return +localStorage.getItem('miniUnseen:' + (coachUid || '')) || 0; const s = floorAt(); const n = all().filter(e => { const g = GOF[e.kind]; return g && !gcfg(g).off && new Date(e.at) > s; }).length; try { localStorage.setItem('miniUnseen:' + (coachUid || ''), n); } catch (e) {} return n;
   }
   const poke = () => { if (window.NB && NB.poke) NB.poke(); };
   function startCoach() {

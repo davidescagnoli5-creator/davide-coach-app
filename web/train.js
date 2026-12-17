@@ -591,12 +591,22 @@ function progView(gkey, k0) {
 .pgvTb th.now{color:var(--blu)}.pgvTb th.de,.pgvTb td.de input{background:var(--ice,#eef5ff)}
 .pgvTb input{width:104px;min-height:38px;border:1.5px solid var(--line);border-radius:9px;padding:4px 6px;font-size:14px;text-align:center;background:var(--bg);color:inherit;font-family:inherit}
 @media (max-width:700px){
-.pgvCols{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding:10px 6vw 14px}
-.pgvCol{flex:0 0 88vw;scroll-snap-align:center}
-.pgvR{grid-template-columns:40px 1fr 100px 26px;gap:6px;padding:8px}
-.pgvR .th,.pgvR .tr-th,.pgvR img.tr-th{width:40px;height:40px}
-.pgvA{padding-left:54px}
-.pgvTt{font-size:16px}
+/* r164 Davide smartphone: scroll unico, testata programma scorre via (resta solo toolbar Salva/Invia sottile), sedute in verticale, esercizio apribile */
+.pgvOv>.tr-bx{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.pgvH{position:static;padding:0 10px 8px;gap:6px}
+.pgvT{position:sticky;top:0;z-index:6;background:var(--bg);padding:8px 0 6px}
+.pgvTt{font-size:15px;white-space:normal}
+.pgvNv .g b{font-size:15px}.pgvNv button{min-width:38px;min-height:38px}
+.pgvMd button{font-size:12.5px;min-height:32px;padding:3px 9px}
+.pgvB{flex:none;overflow:visible}
+.pgvCols{display:flex;flex-direction:column;gap:12px;padding:10px}
+.pgvCol{flex:none;width:auto}
+.pgvR{grid-template-columns:44px 1fr 104px 30px;gap:7px;padding:9px 8px;cursor:pointer}
+.pgvR .th,.pgvR .tr-th,.pgvR img.tr-th{width:44px;height:44px}
+.pgvR .nm{font-size:15px}
+.pgvDet{padding:2px 10px 10px 59px;font-size:13.5px;line-height:1.55;color:inherit}
+.pgvDet small{display:block;color:var(--mut,#666)}
+.pgvA{padding-left:59px}
 }`; document.head.appendChild(st); }
   let ids = null; // id delle schede del programma, per ritrovarlo anche se l'editor completo cambia data o durata
   const progOf = () => { const G = CYC.groups(WK); const all = G.flatMap(m => m.mesos.map(g => ({ m, g })));
@@ -649,7 +659,7 @@ function progView(gkey, k0) {
       return `<section class="pgvCol" data-pvcol="${j}"><div class="pgvCh"><span class="lt">${String.fromCharCode(65 + j)}</span><b>${esc(W.name)}</b><button type="button" data-pvopen="${W.id}" title="Apri la scheda completa su questo microciclo: note, parametri, riscaldamento, microcicli">Apri ✎</button></div>${wu ? `<div class="pgvWu">${esc(wu)}</div>` : ''}
         ${(W.items || []).map((i, r) => { const ex = exById(window.EXSWAP ? EXSWAP.at(i, k) : i.ex) || { name: '?' }, x = cell(W, i, k), pn = i.prog ? ((PROG.byId(i.prog) || {}).name || 'Progressione') : '', key = W.id + '|' + r;
           return `<div class="pgvR"><button type="button" class="th" data-pvvid="${key}" aria-label="Video di ${esc(ex.name)}">${thumb(ex)}</button><div><button type="button" class="nm" data-pvsw="${key}" title="Tocca per sostituire l'esercizio">${r + 1}. ${esc(ex.name)}</button><small>${i.rest ? esc(i.rest) + ' s' : ''}${pn ? (i.rest ? ' · ' : '') + '📈 ' + esc(pn) : ''}${x.note && x.note !== 'Scarico' ? ' · ' + esc(x.note) : ''}</small></div><input data-pvc="${key}|${k}" class="${x.deload ? 'de' : ''}" value="${esc(pgvFmt(x))}" aria-label="${esc(ex.name)}: serie x ripetizioni del microciclo ${k + 1}"><button type="button" class="mo" data-pvmo="${key}" aria-label="Altre azioni" aria-expanded="${openR === key}">⋯</button></div>
-          ${openR === key ? `<div class="pgvA"><button type="button" data-pvpg="${key}">📈 ${pn ? esc(pn) : 'Progressione'}</button><button type="button" data-pvsw="${key}">⇄ Sostituisci</button><button type="button" data-pvmv="${key}|-1" ${r ? '' : 'disabled'}>↑</button><button type="button" data-pvmv="${key}|1" ${r < W.items.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="rm" data-pvrm="${key}">× Togli</button></div>` : ''}`; }).join('') || '<p class="note" style="padding:10px 12px">Nessun esercizio ancora.</p>'}
+          ${openR === key ? `<div class="pgvDet"><b>${esc(pgvFmt(x))}</b>${i.rest ? ' · recupero ' + esc(i.rest) + ' s' : ''}${pn ? ' · 📈 ' + esc(pn) : ''}${i.tempo ? ' · tempo ' + esc(i.tempo) : ''}${x.note ? `<small>Nota: ${esc(x.note)}</small>` : ''}${i.note && i.note !== x.note ? `<small>${esc(i.note)}</small>` : ''}<small>Tocca la foto per il video, ⋯ per progressione/sostituisci/sposta/togli.</small></div><div class="pgvA"><button type="button" data-pvpg="${key}">📈 ${pn ? esc(pn) : 'Progressione'}</button><button type="button" data-pvsw="${key}">⇄ Sostituisci</button><button type="button" data-pvmv="${key}|-1" ${r ? '' : 'disabled'}>↑</button><button type="button" data-pvmv="${key}|1" ${r < W.items.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="rm" data-pvrm="${key}">× Togli</button></div>` : ''}`; }).join('') || '<p class="note" style="padding:10px 12px">Nessun esercizio ancora.</p>'}
         <div class="pgvAdd"><button type="button" data-pvadd="${W.id}">+ Esercizio</button></div></section>`; }).join('')}</div>`; };
   const tblHtml = () => { const g = slot().g; if (!selW || !g.W.some(w => w.id === selW)) selW = (g.W[0] || {}).id; const w0 = g.W.find(w => w.id === selW); if (!w0) return ''; const W = loc(w0), nW = Math.max(1, +W.weeks || 1), cur = slot().k;
     return `<div class="pgvTb"><div class="pgvCh" style="border-radius:14px;margin-bottom:8px"><b>${esc(W.name)}</b><button type="button" data-pvopen="${W.id}">Apri ✎</button></div><table><tr><th>Esercizio</th>${[...Array(nW).keys()].map(k => `<th class="${k === cur ? 'now' : ''}${deOf(g, k) ? ' de' : ''}">Micro ${k + 1}${deOf(g, k) ? ' ↓' : ''}</th>`).join('')}</tr>
@@ -690,6 +700,7 @@ function progView(gkey, k0) {
       const n0 = document.querySelectorAll('.tr-ov').length; wEditor(w, null, slot().k); const eo = [...document.querySelectorAll('.tr-ov')].slice(n0).pop() || [...document.querySelectorAll('.tr-ov')].pop();
       if (eo && eo !== o) { const mo2 = new MutationObserver(() => { if (!eo.isConnected) { mo2.disconnect(); L = {}; if (o.isConnected) draw(true); } }); mo2.observe(document.body, { childList: true }); }
       return; }
+    const nmR = t.closest('.pgvR .nm[data-pvsw]'); if (nmR && innerWidth <= 700) { const key = nmR.dataset.pvsw; openR = openR === key ? '' : key; return draw(true); }
     const sw = t.closest('[data-pvsw]'); if (sw) { const key = sw.dataset.pvsw, { W, i, id } = itemOf(key); if (!i) return; let nid = null; const nW = Math.max(1, +W.weeks || 1), k = Math.min(nW - 1, slot().k);
       return EXLIB.pick({ sb, me, overlay, single: true, title: 'Cambia esercizio', getEX: () => EX, setEX: v => { EX = v; }, onPick: x => { if (x) nid = x; } }).then(async () => { if (!nid) return draw(true); const ks = window.EXSWAP && nW > 1 ? await EXSWAP.where({ W, i, nid, k, nW, overlay, name: x => (exById(x) || {}).name }) : null; if (ks === undefined) return draw(true); snap(); if (window.EXSWAP) EXSWAP.apply(i, nid, ks, nW); else { i.ex = nid; delete i.swapped; } touched(id); if (ks) toast(ks.length === 1 ? 'Esercizio cambiato solo nel microciclo ' + (ks[0] + 1) : 'Esercizio cambiato in ' + ks.length + ' microcicli'); draw(true); }); }
     const pg = t.closest('[data-pvpg]'); if (pg) { const { W, i, id } = itemOf(pg.dataset.pvpg); if (!i) return; const dd = await PROG.pick('exercise', 'Progressione per ' + ((exById(i.ex) || {}).name || 'l\'esercizio')); if (!dd) return;
