@@ -362,17 +362,31 @@ async function markDelivered(ids) {
   // funzione sul database (SQL step 56b): segna solo i messaggi ricevuti da me, mai i miei
   try { const r = await sb.rpc('mark_delivered', { p_ids: ids || null }); if (r && r.error && /mark_delivered|function|delivered_at/i.test(r.error.message || '')) console.warn('[chat] consegna non segnata', r.error.message); } catch (e) {}
 }
+let peersState = 'idle', peersAt = 0; // r161: idle|loading|ok|error — lista vuota solo dopo carico riuscito con zero contatti
 async function loadPeers() {
+  if (peersState === 'loading') return;
+  peersState = 'loading';
+  for (let i = 0; ; i++) {
+    try { await loadPeersOnce(); peersState = 'ok'; peersAt = Date.now(); return; }
+    catch (e) {
+      if (i >= 2) { peersState = peers.length ? 'ok' : 'error'; return; } // mai svuotare una lista già buona
+      await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+    }
+  }
+}
+async function loadPeersOnce() {
   if (prof.role === 'pro') {
     let _pr = await sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('created_at');
     if (_pr.error) _pr = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at'); // pre-SQL archivio
+    if (_pr.error) throw _pr.error; // r161: abort/timeout non deve diventare elenco vuoto definitivo
     const data = (_pr.data || []).filter(x => !x.deleted_at);
     peers = data || [];
     const m = await lastMsgs(c => c.eq('pro_id', me.id), 'client_id', 500);
     peers.forEach(p => { const mm = (m || []).filter(x => x.client_id === p.id); p.last = mm[0]; p.unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; });
     peers.sort((a, b) => ((b.last && b.last.created_at) || b.created_at).localeCompare((a.last && a.last.created_at) || a.created_at));
   } else if (prof.pro_id) {
-    const { data } = await sb.from('profiles').select('*').eq('id', prof.pro_id).maybeSingle();
+    const { data, error } = await sb.from('profiles').select('*').eq('id', prof.pro_id).maybeSingle();
+    if (error) throw error;
     peers = data ? [data] : [];
     if (peers[0]) { const m = await lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 300); const mm = m || []; peers[0].last = mm[0]; peers[0].unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; }
   } else peers = [];
@@ -493,7 +507,11 @@ function setSearch(on) {
   else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); } // chiudendo la ricerca tornano visibili tutti i messaggi
 }
 let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
-addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); } } });
+addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); }
+  // r161: entrando in Messaggi, se i contatti non sono mai arrivati (o sono vecchi) ricaricali:
+  // prima un primo carico fallito lasciava l'elenco vuoto per sempre. Non segna nulla come letto.
+  if (prof && (peersState !== 'ok' || !peers.length || Date.now() - peersAt > 60000)) loadPeers().then(() => { if (location.hash === '#messaggi') render(true); });
+} });
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') keepU.clear(); if (visible() && cur) { markRead(); render(true); } });
 
 // "Segna come non letto": dall'ultimo messaggio ricevuto, o da quello scelto in poi
@@ -574,6 +592,7 @@ function render(soft) {
   resolveAvatars(root);
   if ($('chCp')) $('chCp').onclick = async () => { try { await navigator.clipboard.writeText(link); $('chCp').textContent = 'Copiato'; } catch (e) { prompt('Link invito', link); } };
   if ($('chL')) { wireLP($('chL')); $('chL').onclick = async e => {
+    if (e.target.closest('[data-retry-peers]')) { loadPeers().then(() => render(true)); return; }
     const f = e.target.closest('[data-flt]'); if (f) { FLT = f.dataset.flt; try { localStorage.setItem('chFlt', FLT); } catch (x) {} refreshList(); return; }
     if (e.target.closest('[data-rr]')) { rrDialog(); return; }
     const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); }; }
@@ -964,6 +983,9 @@ function fltHtml() {
 }
 function listRows() {
   const pro = prof.role === 'pro';
+  if (!peers.length && peersState !== 'ok') return peersState === 'error'
+    ? `<div class="ch-none">Le chat non sono ancora arrivate: il database sta rispondendo lentamente. <button type="button" class="chip" data-retry-peers="1">Riprova</button></div>`
+    : `<div class="ch-none">Carico le chat…</div>`;
   if (!peers.length) return `<div class="ch-none">${pro ? 'Nessun cliente ancora.' : 'Nessun contatto ancora.'}</div>`;
   const L = FLT === 'un' ? peers.filter(p => p.unread || p.id === cur) : peers;
   if (!L.length) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;

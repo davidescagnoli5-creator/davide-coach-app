@@ -15,6 +15,7 @@
 [data-k].nbOff .ch-badge{display:none!important}
 [data-k="notifiche"] .ch-badge{background:var(--blu,#1a73e8)!important;color:var(--tx-onacc,#fff);box-shadow:0 0 0 1.5px #fff}
 .ch-badge.nbSm{font-size:9px!important;line-height:13px!important;padding:0 4px!important;margin-left:3px!important;opacity:.75;font-weight:700!important}
+.tabs a .ch-badge.nbSm,.cpSub a .ch-badge.nbSm{position:absolute;top:auto;bottom:2px;right:6px;margin:0;background:#fff;color:#c62828;opacity:1;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 </style>`);
 
   /* ---------- memoria visto ---------- */
@@ -68,7 +69,9 @@
     set(k, n) {
       lastSet[k] = n;
       document.querySelectorAll(`[data-k="${k}"]`).forEach(a => {
-        let b = a.querySelector('.nb-x'); if (!n) { b && b.remove(); const s0 = a.querySelector('.nbSm'); s0 && s0.remove(); return; }
+        let b = a.querySelector('.nb-x');
+        const pr0 = k === 'notifiche' ? NB.pair(k) : null; // r161: mini presenti => piccolo resta anche se totale rosso = 0
+        if (!n && !(pr0 && (pr0.big || pr0.small))) { b && b.remove(); const s0 = a.querySelector('.nbSm'); s0 && s0.remove(); return; }
         if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); }
         // Notifiche (Davide 2026-12-17): grande = principali, piccolo = mini
         const pr = k === 'notifiche' ? NB.pair(k) : null;
@@ -90,7 +93,8 @@
         let miniBell = 0, miniAll = 0;
         try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
         try { miniAll = NB.miniCount ? (+NB.miniCount() || 0) : miniBell; } catch (e) {}
-        return { big: Math.max(0, NB.total() - miniBell), small: miniAll };
+        const big = NB.notifBig != null ? NB.notifBig : Math.max(0, NB.total() - miniBell); // r161: principali reali da notifications
+        return { big, small: miniAll };
       }
       return { big: NB.count(k), small: 0 };
     },
@@ -137,7 +141,8 @@
   async function genSync() {
     const { sb, me } = dc(); if (!sb || !me) return;
     const { data, error } = await sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(500);
-    if (error) return;
+    if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
+    NB.notifBig = (data || []).length; // principali da leggere (grande), mini = piccolo
     const cnt = {};
     (data || []).forEach(n => { const k = String(n.url || '').split('#')[1]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
     genSecs().forEach(k => { if (!LIVE.has(k)) NB.set(k, cnt[k] || 0); });
@@ -185,7 +190,7 @@
     const { sb, me, prof } = dc(); if (!sb || !me || !prof) return;
     let q = sb.from('messages').select('client_id,pro_id').is('read_at', null).neq('sender', me.id).limit(1000);
     q = prof.role === 'pro' ? q.eq('pro_id', me.id) : q.eq('client_id', me.id);
-    const { data, error } = await q; if (error || !data) return;
+    const { data, error } = await q; if (error || !data) { setTimeout(() => NB.msgSync(), 3000); return; } // r161: riprova, badge mai assenti per un timeout
     const key = prof.role === 'pro' ? 'client_id' : 'pro_id';
     NB.msgPair = { people: new Set(data.map(m => m[key])).size, total: data.length };
     paintMsg(); tick();
@@ -224,4 +229,8 @@
     tick();
   }
   watch();
+  // r161: barra in basso, fisarmonica e menu si ridisegnano perdendo i badge: rimettiti ogni 2 s
+  // (paintMsg/NB.set toccano il DOM solo se il numero cambia o manca) e riconta senza aprire le sezioni.
+  setInterval(() => { if (document.hidden) return; paintMsg(); const pr = NB.pair('notifiche'); if (pr.big || pr.small) NB.set('notifiche', NB.total()); }, 2000);
+  setInterval(() => { if (!document.hidden) NB.notifySync(); }, 60000);
 })();
