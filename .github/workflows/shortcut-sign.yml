@@ -16,10 +16,12 @@ jobs:
         run: mkdir -p out && python3 -c "import plistlib,sys; sys.path.insert(0,'tools/shortcut'); import meridian_salute as m; plistlib.dump(m.build(), open('out/Meridian Salute.shortcut','wb'), fmt=plistlib.FMT_BINARY)"
       - name: Firma gratuita con Shortcuty (modo "anyone", nessuna chiave)
         run: |
-          code=$(curl -sS -o out/meridian-salute.shortcut -w '%{http_code}' -A 'meridian-ci' \
-            -F "file=@out/Meridian Salute.shortcut;filename=Meridian Salute.shortcut" \
-            https://sign.shortcuty.app/api/v1/sign)
-          echo "HTTP $code"; head -c 4 out/meridian-salute.shortcut | xxd
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sS -o out/meridian-salute.shortcut -w '%{http_code}' -A 'meridian-ci' \
+              -F "file=@out/Meridian Salute.shortcut;filename=Meridian Salute.shortcut" \
+              https://sign.shortcuty.app/api/v1/sign || true)
+            echo "tentativo $i: HTTP $code"; head -c 4 out/meridian-salute.shortcut | grep -q AEA1 && break; sleep 20
+          done
           head -c 4 out/meridian-salute.shortcut | grep -q AEA1 && echo FIRMATO || { echo NON FIRMATO; head -c 400 out/meridian-salute.shortcut; exit 1; }
       - name: Salva il file firmato in web/
         run: |
