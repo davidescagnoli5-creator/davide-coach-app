@@ -96,7 +96,7 @@
   const formOpen = new Set(), editing = new Map(); let asked = false;
   const DW = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
   const dLbl = s => { if (s === today()) return 'oggi'; if (s === iso(Date.now() - 864e5)) return 'ieri'; const d = new Date(s + 'T12:00'); return DW[d.getDay()] + ' ' + d.getDate(); };
-  const what = x => x.data && x.data.src === 'pv' ? (x.data.off ? 'altro: ' + x.name : x.name + ((x.data.foods || []).some(f => f.of) ? ' con ' + x.data.foods.filter(f => f.of).map(f => f.name).join(', ') : '') + ((x.data.foods || []).some(f => f.eaten) ? ' (grammi cambiati)' : ''))
+  const what = x => x.data && x.data.src === 'pv' ? (x.data.off ? 'altro: ' + x.name : x.name + ((x.data.foods || []).some(f => f.of) ? ' con ' + x.data.foods.filter(f => f.of).map(f => f.name).join(', ') : '') + ((x.data.foods || []).some(f => f.eaten) ? ' (quantità cambiate)' : ''))
     : x.kind === 'plan' ? 'come da piano' : x.kind === 'partial' ? x.name : 'altro: ' + x.name;
   function html(m, i) {
     if (!on()) return '';
