@@ -24,8 +24,12 @@
  #mobTop button{position:relative;width:42px;height:42px;border:0;border-radius:11px;background:rgba(255,255,255,.14);
   color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
  #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px}
- #mobTop .mtB{position:absolute;top:-4px;right:-4px;background:#e53935;color:#fff;font-size:11px;font-weight:800;
-  line-height:17px;min-width:17px;padding:0 4px;border-radius:99px;text-align:center}
+ #mobTop .mtB{position:absolute;top:-6px;right:-6px;background:#e53935;color:#fff;font-size:13px;font-weight:800;
+  line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
+ #mobTop .mtS{position:absolute;bottom:-5px;right:-6px;background:#fff;color:#c62828;font-size:9px;font-weight:800;
+  line-height:13px;min-width:13px;padding:0 3px;border-radius:99px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+ #mobMenu .mmS{margin-left:4px;background:rgba(255,255,255,.25);color:#fff;font-size:10px;font-weight:700;
+  line-height:15px;min-width:15px;padding:0 4px;border-radius:99px;text-align:center}
  #mobMenu{position:fixed;inset:0;z-index:1300;background:var(--bar,#0b2a4a);color:#fff;overflow:auto;
   padding:14px 18px 40px;display:none}
  #mobMenu.on{display:block}
@@ -53,13 +57,17 @@
     <button type="button" data-mt="menu" aria-label="Menu">☰</button>`;
   const menu = document.createElement('div'); menu.id = 'mobMenu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Menu');
   document.body.append(bar, menu);
-  const badge = (btn, n) => { let b = btn.querySelector('.mtB'); if (n > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } b.textContent = n > 99 ? '99+' : n; } else if (b) b.remove(); };
+  const pair = k => { try { return window.NB && NB.pair ? NB.pair(k) : { big: cnt(k), small: 0 }; } catch (e) { return { big: cnt(k), small: 0 }; } };
+  const badge = (btn, k) => { const p = pair(k);
+    let b = btn.querySelector('.mtB'), s = btn.querySelector('.mtS');
+    if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } b.textContent = p.big > 99 ? '99+' : p.big; } else if (b) b.remove();
+    if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'mtS'; btn.appendChild(s); } s.textContent = p.small > 99 ? '99+' : p.small; } else if (s) s.remove(); };
   function paint() {
     const on = isPro() && mobile();
     document.body.classList.toggle('mobPro', on);
     if (!on) { menu.classList.remove('on'); return; }
-    badge(bar.querySelector('[data-mt="messaggi"]'), cnt('messaggi'));
-    badge(bar.querySelector('[data-mt="notifiche"]'), cnt('notifiche'));
+    badge(bar.querySelector('[data-mt="messaggi"]'), 'messaggi');
+    badge(bar.querySelector('[data-mt="notifiche"]'), 'notifiche');
     const p = dc().prof || {};
     bar.querySelector('.mtAv').textContent = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (menu.classList.contains('on')) paintMenu();
@@ -79,7 +87,7 @@
         const gn = ks.reduce((s, k) => s + (k === 'notifiche' ? 0 : cnt(k)), 0);
         const open = items.some(a => a.dataset.k === cur) || gi === 0;
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
-        <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const n = cnt(a.dataset.k); return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${n ? `<span class="mmN">${n}</span>` : ''}</a>`; }).join('')}</div>`;
+        <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small}</span>` : ''}</a>`; }).join('')}</div>`;
       }).join('');
   }
   bar.onclick = e => {
