@@ -1,8 +1,38 @@
-// Build Vercel: ?v= di ogni file locale nelle pagine HTML = impronta del contenuto.
+// Build Vercel: minificazione leggera + ?v= di ogni file locale nelle pagine HTML = impronta del contenuto.
 // Così i file possono restare in cache nel browser per sempre (header immutable in vercel.json)
 // e un file cambiato ha sempre un indirizzo nuovo, anche se chi l'ha modificato non ha aggiornato ?v= a mano.
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+//
+// Minificazione (r172, ottimizzazione traffico Vercel): solo whitespace e sintassi, MAI i nomi:
+// gli script classici condividono i nomi globali tra file e con gli handler inline, rinominarli
+// romperebbe l'app. I sorgenti nel repo restano leggibili: si minifica solo la copia servita.
+// Se esbuild manca o un file non si minifica, quel file resta com'è: la build non si rompe mai.
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+
+try {
+  const { transformSync } = await import('esbuild');
+  let files = 0, before = 0, after = 0;
+  for (const f of readdirSync('.')) {
+    if (!/\.(js|css)$/.test(f) || f === 'sw.js') continue;
+    if (!statSync(f).isFile()) continue;
+    try {
+      const src = readFileSync(f, 'utf8');
+      const out = transformSync(src, {
+        loader: f.endsWith('.css') ? 'css' : 'js',
+        minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: false,
+        target: 'es2020', legalComments: 'none'
+      }).code;
+      if (out && out.length < src.length) {
+        writeFileSync(f, out);
+        files++; before += Buffer.byteLength(src); after += Buffer.byteLength(out);
+      }
+    } catch (e) { console.log('minify saltato per ' + f + ': ' + String(e.message || e).split('\n')[0]); }
+  }
+  console.log('minify: ' + files + ' file, ' + before + ' -> ' + after + ' byte');
+} catch (e) {
+  console.log('minify non disponibile, file serviti come sono: ' + String(e.message || e).split('\n')[0]);
+}
+
 const hash = {};
 const h = p => hash[p] || (hash[p] = createHash('sha1').update(readFileSync(p)).digest('hex').slice(0, 10));
 let n = 0;
