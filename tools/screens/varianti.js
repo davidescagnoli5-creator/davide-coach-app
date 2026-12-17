@@ -10,7 +10,7 @@ const plan = { name: 'Piano', kcal: 1850, p: 130, c: 180, f: 60, meals: [
   for (const [w, h, mob] of [[390, 844, true], [1440, 900, false]]) {
     const p = await page(b, { role: 'client', w, h, mobile: mob, sab: mob ? 48 : 0, extra: () => ({ meal_plans: [{ id: 1, client_id: '00000000-0000-4000-8000-000000000100', pro_id: '00000000-0000-4000-8000-000000000001', title: 'Piano test', active: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), plan }] }) });
     p.on('pageerror', e => console.log('ERR', e.message));
-    await p.goto(`http://localhost:${port}/#nutrizione`); await p.waitForTimeout(3500); await p.addStyleTag({ content: '.upd{display:none!important}' });
+    await p.goto(`http://localhost:${port}/#nutrizione`); await p.waitForTimeout(3500); await p.addStyleTag({ content: '.upd,.pmC{display:none!important}' });
     for (const mode of ['fin', 'lista']) {
       await p.evaluate(m => { const c = document.querySelector(`[data-lkm="meal:${m}"]`) || [...document.querySelectorAll('.lkM button')].find(x => x.textContent.trim() === (m === 'fin' ? 'Finestre' : 'Elenco')); if (c) c.click(); }, mode); await p.waitForTimeout(400);
       if (mode === 'fin') { await p.click('.lkTile >> nth=0'); await p.waitForTimeout(400); }
