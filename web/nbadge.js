@@ -142,7 +142,7 @@
     const { sb, me } = dc(); if (!sb || !me) return;
     const { data, error } = await sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(500);
     if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
-    NB.notifBig = (data || []).length; // principali da leggere (grande), mini = piccolo
+    NB.notifBig = (data || []).length; saveBadgeCache(); // principali da leggere (grande), mini = piccolo
     const cnt = {};
     (data || []).forEach(n => { const k = String(n.url || '').split('#')[1]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
     genSecs().forEach(k => { if (!LIVE.has(k)) NB.set(k, cnt[k] || 0); });
@@ -186,13 +186,16 @@
     });
   }
   let msgT = null, rtMsg = null;
+  // r162: ultimi conteggi noti dipinti subito all'apertura, poi aggiornati dal DB
+  try { const c = JSON.parse(localStorage.getItem('dc-badge-cache') || 'null'); if (c && c.msg) NB.msgPair = c.msg; if (c && c.big != null) NB.notifBig = c.big; } catch (e) {}
+  const saveBadgeCache = () => { try { localStorage.setItem('dc-badge-cache', JSON.stringify({ msg: NB.msgPair || null, big: NB.notifBig != null ? NB.notifBig : null })); } catch (e) {} };
   async function msgSync() {
     const { sb, me, prof } = dc(); if (!sb || !me || !prof) return;
     let q = sb.from('messages').select('client_id,pro_id').is('read_at', null).neq('sender', me.id).limit(1000);
     q = prof.role === 'pro' ? q.eq('pro_id', me.id) : q.eq('client_id', me.id);
     const { data, error } = await q; if (error || !data) { setTimeout(() => NB.msgSync(), 3000); return; } // r161: riprova, badge mai assenti per un timeout
     const key = prof.role === 'pro' ? 'client_id' : 'pro_id';
-    NB.msgPair = { people: new Set(data.map(m => m[key])).size, total: data.length };
+    NB.msgPair = { people: new Set(data.map(m => m[key])).size, total: data.length }; saveBadgeCache();
     paintMsg(); tick();
   }
   NB.msgSync = () => { clearTimeout(msgT); msgT = setTimeout(msgSync, 250); };
