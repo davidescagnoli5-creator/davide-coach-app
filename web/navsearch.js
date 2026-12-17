@@ -183,10 +183,10 @@
   const css = document.createElement('style');
   css.textContent = `
 .nsSide{padding:2px 4px 10px;position:relative}
-.nsSide input{width:100%;min-height:40px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--blk,#0b0d12) 70%,white);background:color-mix(in srgb,var(--blk,#0b0d12) 85%,white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23aab3c4' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5.5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E") no-repeat 12px center;color:#fff;font:inherit;font-size:14px;padding:8px 44px 8px 36px}
+.nsSide input{width:100%;min-height:40px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--blk,#0b0d12) 70%,white);background:color-mix(in srgb,var(--blk,#0b0d12) 85%,white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23aab3c4' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5.5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E") no-repeat 12px center;color:#fff;font:inherit;font-size:14px;padding:8px 64px 8px 36px}
 .nsSide input::placeholder{color:#aab3c4}.nsSide input:focus{outline:none;border-color:var(--blu)}
 .nsSide input::-webkit-search-cancel-button{display:none}
-.nsSide kbd{position:absolute;right:12px;top:calc(50% - 5px);transform:translateY(-50%);font:600 10px/1 inherit;color:#aab3c4;border:1px solid #4a5263;border-radius:5px;padding:3px 5px;pointer-events:none}
+.nsSide kbd{position:absolute;right:12px;white-space:nowrap;top:calc(50% - 5px);transform:translateY(-50%);font:600 10px/1 inherit;color:#aab3c4;border:1px solid #4a5263;border-radius:5px;padding:3px 5px;pointer-events:none}
 .nsSide.on kbd{display:none}
 .nsBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:62px;z-index:20;width:42px;height:42px;border-radius:50%;border:2px solid #fff;background:var(--bg,#fff);color:var(--blu);display:none;place-items:center;box-shadow:0 4px 14px rgba(11,13,18,.22);cursor:pointer;padding:0}
 .nsBtn svg{width:20px;height:20px}
