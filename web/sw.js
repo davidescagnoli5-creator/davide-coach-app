@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261217r170gm';
+const BUILD = '20261217r172mt';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|v\/|mcp(\/|$)|\.well-known\/|app-(version|build)\.json)/;
@@ -62,7 +62,16 @@ self.addEventListener('fetch', e => {
       e.respondWith((async () => {
         const hit = await (await caches.open(CACHE)).match(new Request(u.origin + '/'));
         if (!hit) return netFirst(req, u, 2500);
-        e.waitUntil(netFirst(req, u, 15000).catch(() => {}));
+        /* r172 traffico: copia nuova in sottofondo al massimo ogni 30 minuti (prima a ogni apertura:
+           index.html intera riscaricata ogni volta). Le nuove build arrivano comunque subito col
+           controllo app-build.json di swr.js, che ricarica la pagina se la versione cambia. */
+        const c = await caches.open(CACHE);
+        const meta = await c.match(new Request(u.origin + '/__nav_refresh__'));
+        const last = meta ? Number(await meta.text()) || 0 : 0;
+        if (Date.now() - last > 1800000) {
+          await c.put(new Request(u.origin + '/__nav_refresh__'), new Response(String(Date.now())));
+          e.waitUntil(netFirst(req, u, 15000).catch(() => {}));
+        }
         return hit;
       })());
       return;
