@@ -85,7 +85,14 @@
 .ntSt{font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;display:inline-block;margin-left:6px}.ntSt.ok{background:#e6f4ea;color:#1e6b34}.ntSt.no{background:#fff3e0;color:var(--tx-warn,#9a5b00)}
 .ntWhen{display:grid;gap:10px}.ntDays{display:flex;gap:6px;flex-wrap:wrap}.ntDays label{border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;display:flex;gap:6px;align-items:center;cursor:pointer}
 .ntHrs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ntHrs input{width:auto!important;min-width:110px}
-@media(max-width:600px){.ntMx td small{display:none}}
+.ntFlt{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}.ntFlt select{width:auto;min-width:180px}
+.ntList{border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden;margin:8px 0}
+.ntRow{display:flex;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:14px;cursor:pointer;color:inherit;font:inherit;align-items:flex-start}
+.ntRow:last-child{border-bottom:0}.ntRow:active{background:var(--ice)}
+.ntAv{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:#00897b;font-size:15px}
+.ntRow .g{flex:1;min-width:0}.ntRow b{display:block;font-size:15px}.ntRow .tx{display:block;margin:2px 0;line-height:1.4}
+.ntRow small{display:block;color:var(--mut);font-size:12px}.ntFrom{font-weight:700}
+@media(max-width:600px){.ntMx td small{display:none}.ntRow{padding:12px}}
 </style>`);
 
   let tab = 'vedere', srv = null, srvT = 0;
@@ -122,22 +129,48 @@
     if (k === 'clienti') { const L = (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !(window.NB && NB.seen('cl:' + c.id))); return L.slice(0, 20).map(c => `<div class="ntIt"><div class="g"><b>${esc(c.name || 'Nuovo cliente')}</b><small>collegato ${ago(c.created_at)}</small></div><a class="chip" href="#clienti">Apri</a></div>`).join(''); }
     return '';
   }
+  let ntFilter = 'all';
+  const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  function entries() {
+    const d = D() || {}, out = [];
+    const nm = id => ((d.cl || []).find(c => c.id === id) || {}).name || 'Cliente';
+    const inB = k => !window.NB || !NB.inBell || NB.inBell(k);
+    if (inB('messaggi')) {
+      const by = {}; (d.msg || []).filter(m => m.sender === m.client_id && !m.read_at).forEach(m => { (by[m.client_id] = by[m.client_id] || []).push(m); });
+      Object.entries(by).forEach(([id, L]) => out.push({ k: 'messaggi', type: 'Messaggio', name: nm(id), at: L[0].created_at, text: `${nm(id)} ti ha scritto ${L.length === 1 ? 'un messaggio' : L.length + ' messaggi'} da leggere`, from: 'Messaggi · chat con ' + nm(id), act: 'chat:' + id }));
+    }
+    if (inB('allenamento') || inB('esecuzioni')) (d.logs || []).filter(l => !l.seen_at).forEach(l => {
+      const notes = (l.data || []).filter(x => x && x.note);
+      out.push({ k: 'allenamento', type: notes.length ? 'Nota esercizio' : 'Allenamento completato', name: nm(l.client_id), at: l.done_at,
+        text: notes.length ? `${nm(l.client_id)} ha commentato ${notes[0].name || 'un esercizio'}: ${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} altre note)` : ''}` : `${nm(l.client_id)} ha completato ${l.name || 'un allenamento'}${l.note ? ': ' + l.note : ''}`,
+        from: 'Allenamento · ' + (l.name || 'seduta') + ' di ' + nm(l.client_id), act: 'log:' + l.client_id + ':' + l.id });
+    });
+    if (inB('anamnesi')) (d.fdone || []).forEach(f => out.push({ k: 'anamnesi', type: 'Questionario compilato', name: nm(f.client_id), at: f.done_at, text: `${nm(f.client_id)} ha compilato ${f.title || 'un questionario'}`, from: 'Questionari · ' + nm(f.client_id), act: 'hash:anamnesi' }));
+    if (inB('agenda')) (CP().reqs ? CP().reqs() : []).filter(a => !(window.NB && NB.seen(CP().apKey(a)))).forEach(a => out.push({ k: 'agenda', type: 'Richiesta appuntamento', name: nm(a.client_id), at: a.created_at || a.starts_at, text: `${nm(a.client_id)} chiede un appuntamento ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, from: 'Agenda · ' + nm(a.client_id), act: 'agenda:' + a.id, seeKey: CP().apKey(a), seeScope: 'agenda' }));
+    if (inB('idee') && window.FEEDBACK && FEEDBACK.unreadList) FEEDBACK.unreadList().forEach(x => out.push({ k: 'idee', type: 'Idea e segnalazione', name: x.name || 'Segnalazione', at: x.at, text: `${x.name ? x.name + ': ' : ''}${x.title || 'Segnalazione'}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}`, from: 'Idee e segnalazioni' + (x.name ? ' · ' + x.name : ''), act: 'hash:idee' }));
+    if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !(window.NB && NB.seen('cl:' + c.id))).forEach(c => out.push({ k: 'clienti', type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} si è collegato al tuo codice coach`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
+    if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().filter(sg => !(window.NB && NB.seen(CP().sigKey(sg)))).forEach(sg => out.push({ k: 'segnali', type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name}: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
+    // sezioni che contano nel segnalino ma senza voci singole disponibili: una riga con derivazione sezione
+    Object.keys(SEC).forEach(k => {
+      if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
+      const n = cnt(k); if (n) out.push({ k, type: SEC[k][0], name: SEC[k][0], at: null, text: `${n} ${n === 1 ? 'novità' : 'novità'} in ${SEC[k][0]}: ${SEC[k][1]}`, from: SEC[k][0], act: 'hash:' + k });
+    });
+    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+  }
   function drawVedere(box) {
-    const G = CP().groups || [], was = new Set([...box.querySelectorAll('details.ntS')].map(d => d.open ? d.dataset.k2 : "-" + d.dataset.k2));
-    const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // r163: stesso numero grande del badge (solo principali, mini a parte)
-    const gHtml = G.map(([lab, ks]) => {
-      const rows = ks.filter(k => SEC[k]).map(k => [k, cnt(k)]).filter(([k, n]) => n || k === 'segnali' || k === 'agenda'); if (!rows.length) return '';
-      const gn = rows.reduce((a, [k, n]) => a + (off(k) ? 0 : n), 0);
-      return `<div class="ntG"><h2>${esc(lab)}${gn ? `<span class="n">${gn}</span>` : ''}</h2>${rows.map(([k, n]) => {
-        const it = items(k), all = k === 'segnali' && CP().signals ? CP().signals().length : 0;
-        const op = was.has(k) || (!was.has('-' + k) && (n > 0 || (k === 'segnali' && all > 0)));
-        return `<details class="ntS" data-k2="${k}" ${op ? 'open' : ''}><summary><span class="t"><b>${esc(SEC[k][0])}</b><small>${esc(SEC[k][1])}${all ? ` · ${all} aperti, ${n} nuovi` : ''}${off(k) ? ' · escluso dal numero rosso' : ''}</small></span><span class="ntN ${off(k) ? 'x' : n ? '' : 'z'}">${n}</span></summary>${it || `<p class="note ntSub">${n ? 'Apri la sezione per vederle.' : 'Niente di nuovo.'}</p>`}<div class="cpRow ntSub"><a class="btn ghost" href="#${k}">Vai a ${esc(SEC[k][0])}</a>${(k === 'segnali' || k === 'agenda') && n ? `<button class="btn ghost" data-nsee="${k}">Segna come visti</button>` : ''}</div></details>`;
-      }).join('')}</div>`;
-    }).join('');
+    const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // grande badge = principali da vedere
     const mn = window.MINI ? (MINI.unseen ? MINI.unseen() : MINI.count()) : 0;
-    const outB = window.NB && NB.inBell ? Object.keys(SEC).filter(k => !NB.inBell(k) && cnt(k)).map(k => SEC[k][0]) : [];
-    const html = head() + `<div class="ntTot"><b>${tot}</b><span>${tot === 1 ? 'notifica da vedere' : 'notifiche da vedere'} nel segnalino. Ogni gruppo mostra da quale sezione arrivano; il numero cala appena le apri.${outB.length ? ` Fuori dal segnalino (numero solo sulla loro voce): ${esc(outB.join(', '))}${window.NB && !NB.inBell('mini') ? ', mini notifiche' : ''}.` : window.NB && NB.inBell && !NB.inBell('mini') ? ' Le mini notifiche hanno il numero solo nella loro scheda.' : ''} <button type="button" class="chip" data-ntab="badge">Scegli cosa conta</button></span></div>${gHtml || '<p class="note">Niente da vedere.</p>'}<div class="ntG"><h2>Mini notifiche${mn ? `<span class="n">${mn}</span>` : ''}</h2><p class="note ntSub">Accessi e uscite dei clienti con l'orario esatto, sezioni aperte, messaggi letti, dispositivi nuovi. Non mandano notifiche.</p><div class="cpRow ntSub"><button type="button" class="btn ghost" data-ntab="mini">Apri le mini notifiche</button></div></div>`;
-    if (html === box._ntHtml && box.querySelector('.ntTot')) return; // niente è cambiato: non ridisegno, la pagina resta ferma
+    const L = entries();
+    const types = [...new Set(L.map(e => e.type))];
+    if (ntFilter !== 'all' && !types.includes(ntFilter)) ntFilter = 'all';
+    const rows = L.filter(e => ntFilter === 'all' || e.type === ntFilter);
+    const html = head() + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi. Tocca una notifica per andare alla sua origine: si segna vista e il numero cala.</p>
+      <div class="ntFlt"><label><b>Filtro</b> <select data-nfilter aria-label="Filtro notifiche"><option value="all">Tutte le principali</option>${types.map(t => `<option value="${esc(t)}" ${ntFilter === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <button type="button" class="chip" data-ntab="badge">Numero rosso · scegli cosa conta</button><button type="button" class="chip" data-ntab="come">Come e quando</button></div>
+      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow" data-nopen="${i}"><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><b>${esc(e.type)}</b><span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span></button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale da vedere.</p>'}`;
+    box._ntRows = rows;
+    if (html === box._ntHtml && box.querySelector('.ntList,.note')) return;
     box._ntHtml = html; box.innerHTML = html;
   }
 
@@ -229,7 +262,7 @@
     return p;
   }
 
-  const head = () => { const mu = window.MINI && MINI.unseen ? MINI.unseen() : 0; return `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Da vedere'], ['mini', 'Mini notifiche'], ['badge', 'Numero rosso'], ['come', 'Come e quando']].map(([k, l]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}${k === 'mini' && mu ? ` <span class="n ntTabN">${mu > 99 ? '99+' : mu}</span>` : ''}</button>`).join('')}</div>`; };
+  const head = () => { const mu = window.MINI && MINI.unseen ? MINI.unseen() : 0; const big = window.NB && NB.pair ? NB.pair('notifiche').big : 0; return `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Notifiche principali', big], ['mini', 'Mini notifiche', mu], ['badge', 'Numero rosso', 0], ['come', 'Come e quando', 0]].map(([k, l, n]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}${n ? ` <span class="n ntTabN">${n > 99 ? '99+' : n}</span>` : ''}</button>`).join('')}</div>`; };
   function draw(box) {
     box = box || $('cp-notifiche'); if (!box || !dc().me) return;
     if (((dc().prof || {}).role) !== 'pro') { box.innerHTML = '<h1>Notifiche</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
@@ -241,9 +274,31 @@
   }
   const save = async patch => { const n = Object.assign({}, P(), patch); const ok = CP().savePrefs ? await CP().savePrefs({ notify: n }) : false; if (ok) { if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); } return ok; };
 
+  document.addEventListener('change', e => {
+    const f = e.target.closest && e.target.closest('[data-nfilter]'); if (!f) return;
+    const box = f.closest('#cp-notifiche'); ntFilter = f.value; if (box) { box._ntHtml = ''; drawVedere(box); }
+  });
   document.addEventListener('click', async e => {
     const box = e.target.closest('#cp-notifiche'); if (!box) return;
-    const t = e.target.closest('[data-ntab]'); if (t) { tab = t.dataset.ntab; return draw(box); }
+    const t = e.target.closest('[data-ntab]'); if (t) { tab = t.dataset.ntab; box._ntHtml = ''; return draw(box); }
+    const op = e.target.closest('[data-nopen]');
+    if (op) {
+      const e2 = (box._ntRows || [])[+op.dataset.nopen]; if (!e2) return;
+      if (e2.seeKey && window.NB) NB.see([e2.seeKey], e2.seeScope);
+      const [kind, a1, a2] = e2.act.split(':');
+      if (kind === 'log') {
+        const d = D(); const l = d && (d.logs || []).find(x => x.id === +a2);
+        if (l && !l.seen_at) { l.seen_at = new Date().toISOString(); const sb = dc().sb; if (sb) sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id).then(() => {}, () => {}); }
+        if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync();
+        return window.trainOpen ? window.trainOpen(a1, +a2) : (location.hash = '#allenamento');
+      }
+      if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync();
+      if (kind === 'chat') return window.chatOpen ? window.chatOpen(a1) : (location.hash = '#messaggi');
+      if (kind === 'segnali') { try { sessionStorage.setItem('cpSigKind', a1); } catch (err) {} return location.hash = '#segnali'; }
+      if (kind === 'agenda') return location.hash = '#agenda';
+      if (kind === 'clienti') return location.hash = '#clienti';
+      return location.hash = '#' + (a1 || e2.k);
+    }
     const sk = e.target.closest('[data-nsk]'); if (sk) { sessionStorage.setItem('cpSigKind', sk.dataset.nsk); return; }
     const ch = e.target.closest('[data-nchat]'); if (ch) return window.chatOpen ? window.chatOpen(ch.dataset.nchat) : (location.hash = '#messaggi');
     const lg = e.target.closest('[data-nlog]'); if (lg) { const [c, id] = lg.dataset.nlog.split(':'); return window.trainOpen ? window.trainOpen(c, +id) : (location.hash = '#allenamento'); }
