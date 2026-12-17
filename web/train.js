@@ -146,13 +146,32 @@ function overlay(html, guard) { const o = document.createElement('div'); o.class
 addEventListener('dc-trfocus', () => { if (prof && prof.role === 'client' && box && !box.hidden) drawClient(); });
 addEventListener('dc-auth', () => { D = window.DC; sb = D && D.sb; me = D && D.me; prof = D && D.prof; start(); });
 
+/* r161: «step4» solo se manca davvero lo schema; abort/timeout/rete lenta = riprova automatica,
+   mai pannello vuoto con falso errore di database non attivo. */
+const isSchemaErr = e => /42P01|PGRST205|relation .* does not exist|could not find the table|schema cache|column .* does not exist/i.test(String((e && (e.code || '') + ' ' + (e.message || '')) || e || ''));
+let startSeq = 0;
 async function start() {
+  const seq = ++startSeq;
   if (chan && sb) { sb.removeChannel(chan); chan = null; }
   if (!me || !prof) { box.hidden = true; demo.hidden = false; return; }
   demo.hidden = true; box.hidden = false;
   box.innerHTML = '<p class="note">Carico…</p>';
-  try { if (prof.role === 'pro') await loadPro(); else await loadClient(); }
-  catch (e) { box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>La sezione allenamento non è ancora attiva sul database (${esc(e.message || e)}). Va eseguito lo SQL "step4".</p></div>`; return; }
+  for (let i = 0; ; i++) {
+    try { if (prof.role === 'pro') await loadPro(); else await loadClient(); break; }
+    catch (e) {
+      if (seq !== startSeq) return;
+      if (isSchemaErr(e)) { box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>La sezione allenamento non è ancora attiva sul database (${esc(e.message || e)}). Va eseguito lo SQL "step4".</p></div>`; return; }
+      if (i >= 2) {
+        box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>Il database sta rispondendo lentamente e i programmi non sono ancora arrivati. Riprova tra qualche secondo.</p><button type="button" class="btn" id="trRetry">Riprova</button></div>`;
+        const b = $('trRetry'); if (b) b.onclick = () => start();
+        return;
+      }
+      box.innerHTML = '<p class="note">Carico i programmi… riprovo</p>';
+      await new Promise(r => setTimeout(r, 1200 * (i + 1)));
+      if (seq !== startSeq) return;
+    }
+  }
+  if (seq !== startSeq) return;
   subscribe();
   draw();
 }

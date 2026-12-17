@@ -281,7 +281,7 @@
     var timer = null, opts = init || {};
     if (ctrl && !(init && init.signal) && !(input && input.signal)) {
       opts = Object.assign({}, init, { signal: ctrl.signal });
-      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
+      if (timeoutMs > 0) timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
     }
     var p = origFetch(input, opts).then(function (res) {
       if (timer) clearTimeout(timer);
@@ -332,8 +332,14 @@
         new Promise(function (ok) { setTimeout(function () { ok(toResponse(rec)); }, 6000); })
       ]).catch(function () { return toResponse(rec); });
     }
-    return attempt(15000).catch(function (e) { // prima visita in timeout/errore rete: un retry con backoff
-      return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return attempt(15000); });
+    // r161: prima visita lenta (database gratuito sotto carico): riprove con backoff e ultimo
+    // tentativo SENZA il nostro abort, così un AbortError da timeout non arriva mai alla sezione
+    // (Allenamento lo scambiava per schema mancante «step4») e i dati reali arrivano appena il DB risponde.
+    var wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+    return attempt(15000).catch(function () {
+      return wait(800).then(function () { return attempt(20000); });
+    }).catch(function () {
+      return wait(1500).then(function () { return attempt(0); }); // 0 = nessun timeout nostro
     });
   };
   /* prefetch: dopo l'accesso, in idle, aggiorna in sottofondo le letture già note (sezioni principali)
