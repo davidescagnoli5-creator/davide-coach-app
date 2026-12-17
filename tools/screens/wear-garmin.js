@@ -48,6 +48,12 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (K
     chk('iPhone Salute: pulsanti Collega con Garmin e Oura', /Collega con Garmin/.test(s) && /Collega con Oura/.test(s));
     await p.evaluate(() => document.getElementById('dev-phone').scrollIntoView({ block: 'start' })); await p.waitForTimeout(300);
     await p.screenshot({ path: `${OUT}/salute-iphone.png` });
+    await p.route(/rpc\/hc_key_new/, r => r.fulfill({ json: 'k'.repeat(48) }));
+    chk('iPhone Salute: pulsante Collega Apple Salute', !!(await p.$('#dev-phone [data-iossal]')));
+    await p.click('#dev-phone [data-iossal]'); await p.waitForSelector('#iosSalSteps:not([hidden])', { timeout: 5000 }).catch(() => {});
+    const ks = await p.evaluate(() => document.getElementById('iosSalSteps')?.innerText.replace(/\s+/g, ' ') || '');
+    chk('iPhone Salute: mostra il codice e i passi (Aggiungi comando, Automazione)', ks.includes('k'.repeat(48)) && /Aggiungi comando/.test(ks) && /Automazione/.test(ks), ks.slice(0, 120));
+    await p.screenshot({ path: `${OUT}/salute-iphone-comando.png` });
     await p.click('#dev-phone [data-oauth="garmin"]'); await p.waitForURL(/connect\.garmin\.com/, { timeout: 8000 }).catch(() => {});
     chk('iPhone Salute: un tocco apre il consenso Garmin', /connect\.garmin\.com\/oauth2Confirm/.test(p.url()));
     await p.context().close(); }

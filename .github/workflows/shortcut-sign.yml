@@ -1,0 +1,33 @@
+name: Firma Comando rapido iPhone
+on:
+  push:
+    branches: [claude/project-thread-reoknd]
+    paths: ['tools/shortcut/**', '.github/workflows/shortcut-sign.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea il comando
+        run: mkdir -p out && python3 -c "import plistlib,sys; sys.path.insert(0,'tools/shortcut'); import meridian_salute as m; plistlib.dump(m.build(), open('out/Meridian Salute.shortcut','wb'), fmt=plistlib.FMT_BINARY)"
+      - name: Firma gratuita con Shortcuty (modo "anyone", nessuna chiave)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sS -o out/meridian-salute.shortcut -w '%{http_code}' -A 'meridian-ci' \
+              -F "file=@out/Meridian Salute.shortcut;filename=Meridian Salute.shortcut" \
+              https://sign.shortcuty.app/api/v1/sign || true)
+            echo "tentativo $i: HTTP $code"; head -c 4 out/meridian-salute.shortcut | grep -q AEA1 && break; sleep 20
+          done
+          head -c 4 out/meridian-salute.shortcut | grep -q AEA1 && echo FIRMATO || { echo NON FIRMATO; head -c 400 out/meridian-salute.shortcut; exit 1; }
+      - name: Salva il file firmato in web/
+        run: |
+          cp out/meridian-salute.shortcut web/meridian-salute.shortcut
+          git config user.name 'meridian-ci'; git config user.email 'meridian-ci@users.noreply.github.com'
+          git add web/meridian-salute.shortcut
+          git diff --cached --quiet && echo "nessun cambio" || { git commit -m "Comando Meridian Salute firmato (Shortcuty)"; git push; }
+      - uses: actions/upload-artifact@v4
+        with: { name: shortcut, path: out/ }
