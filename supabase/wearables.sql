@@ -8,7 +8,7 @@
 create table if not exists public.wearable_connections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
-  provider text not null check (provider in ('oura','fitbit','withings','polar','whoop')),
+  provider text not null check (provider in ('oura','fitbit','withings','polar','whoop','garmin')),
   auth_type text not null default 'oauth' check (auth_type in ('oauth','pat')),
   status text not null default 'connected' check (status in ('connected','error','revoked')),
   external_id text not null default '',
