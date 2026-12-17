@@ -114,6 +114,16 @@
     const a = auto(kind, info); return { cat: a.cat, auto: true, why: a.why, doubt: a.cat ? a.doubt : '' };
   }
   function set(kind, ref, id) { const o = st().of[kind]; if (id === undefined) delete o[ref]; else o[ref] = id || ''; save(); }
+  /* filtro per gruppo (= categoria, sottogruppi inclusi): '' = tutti, '__none' = senza gruppo */
+  const catTxtOf = (kind, ref, info) => { const c = of(kind, ref, info).cat; return c ? cpath(kind, c) : ''; };
+  function inGroup(kind, ref, info, val) {
+    if (!val) return true;
+    const c = of(kind, ref, info).cat;
+    if (val === '__none') return !c;
+    for (let x = c, n = 0; x && n < 6; x = x.p ? catById(kind, x.p) : null, n++) if (x.id === val) return true;
+    return false;
+  }
+  const groupSel = (kind, val) => `<label>Gruppo <select data-pcgrp aria-label="Filtra per gruppo"><option value="">Tutti i gruppi</option>${cats(kind).map(c => `<option value="${esc(c.id)}" ${val === c.id ? 'selected' : ''}>${esc(cpath(kind, c))}</option>`).join('')}<option value="__none" ${val === '__none' ? 'selected' : ''}>Senza gruppo</option></select></label>`;
 
   /* ---------------- ordinamento e raggruppamento ---------------- */
   const MODES = { new: 'Più recenti', old: 'Meno recenti', who: 'Cliente (A-Z)', cat: 'Categoria' };
@@ -258,17 +268,17 @@
   async function wkList(el, ctx) {
     ctx = ctx || {}; el.innerHTML = '<p class="note">Carico i programmi…</p>';
     let W; try { W = await loadWk(); } catch (e) { el.innerHTML = `<p class="note">Programmi non caricati: ${esc(e.message || e)}. <button type="button" class="chip" data-pcre="1">Riprova</button></p>`; el.querySelector('[data-pcre]').onclick = () => wkList(el, ctx); return; }
-    const P = programs(W, ctx.CL); let qy = ctx.q || '', stF = 'all', cF = ctx.client || ''; el._pcLim = 80;
+    const P = programs(W, ctx.CL); let qy = ctx.q || '', stF = 'all', cF = ctx.client || '', gF = ''; el._pcLim = 80;
     const CLs = (ctx.CL || []).filter(c => P.some(p => p.client_id === c.id)).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
     const catTxt = p => { const c = of('wk', p.key, p.info).cat; return c ? cpath('wk', c) : ''; };
     const byKey = new Map(P.map(p => [p.key, p]));
     const draw = () => {
       const mode = sortOf('wk', 'new'), qn = norm(qy);
-      const F = smartFind(P.filter(p => stOk(p, stF) && (!cF || p.client_id === cF)), qn ? qy : '', p => [p.name, p.who, p.sess.join(' '), catTxt(p), p.info.note ? String(p.info.note).replace(/<[^>]+>/g, ' ').slice(0, 400) : ''].join(' '));
+      const F = smartFind(P.filter(p => stOk(p, stF) && (!cF || p.client_id === cF) && inGroup('wk', p.key, p.info, gF)), qn ? qy : '', p => [p.name, p.who, p.sess.join(' '), catTxt(p), p.info.note ? String(p.info.note).replace(/<[^>]+>/g, ' ').slice(0, 400) : ''].join(' '));
       const rows = F.map(p => ({ ref: p.key, info: p.info, date: p.date, who: p.who,
         html: `<button type="button" class="caI" data-pcopen="${esc(p.client_id)}" data-pcids="${esc(p.ids.join(','))}"><span class="g"><b>${esc(p.name)}</b><small>${esc(p.who)} · ${p.start ? 'dal ' + fmtD(p.start) + (p.end ? ' al ' + fmtD(p.end) : '') : 'senza data'} · ${p.weeks} ${p.weeks === 1 ? 'settimana' : 'settimane'} · ${p.n} ${p.n === 1 ? 'scheda' : 'schede'}</small></span><span class="pcSt ${p.active ? 'on' : ''}">${p.ps === 'draft' || p.ps === 'ok' ? PSTATE.tag(p.ps, p.by) : (p.active ? 'In corso' : 'Concluso') + (p.ps === 'sent' ? ' ' + PSTATE.tag('sent') : '')}</span></button>` }));
       const counts = {}; ST.forEach(([k]) => { counts[k] = P.filter(p => stOk(p, k)).length; });
-      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${ST.map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label> <input data-pcq type="search" class="pcQ" placeholder="Cerca programma, cliente o categoria" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
+      el.innerHTML = `${bar('wk', { kind: 'wk', extra: `${ctx.noClient ? '' : `<label>Cliente <select data-pccl><option value="">Tutti i clienti</option>${CLs.map(c => `<option value="${esc(c.id)}" ${cF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label>`}<label>Mostra <select data-pcst>${ST.map(([k, l]) => `<option value="${k}" ${stF === k ? 'selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select></label>${groupSel('wk', gF)} <input data-pcq type="search" class="pcQ" placeholder="Cerca programma, cliente o gruppo" value="${esc(qy)}" autocomplete="off" aria-label="Cerca un programma">` })}
         <p class="note" style="margin:4px 0 8px">${F.length} ${F.length === 1 ? 'programma' : 'programmi'} di ${new Set(F.map(p => p.client_id)).size} clienti. Tocca un programma per aprire le schede del cliente.</p>
         ${F.length ? group('wk', rows, mode, { whoHead: true, limit: el._pcLim, noneLabel: 'Senza data' }) : '<p class="note">Nessun programma corrisponde.</p>'}`;
       const qi = el.querySelector('[data-pcq]'); if (qi && el._pcFocus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
@@ -277,7 +287,7 @@
     { // un solo gruppo di ascoltatori per contenitore, legato all'ultima chiamata (stato di ricerca e filtri di questa lista)
       if (el._pcAC) el._pcAC.abort(); const ac = el._pcAC = new AbortController(), sig = { signal: ac.signal };
       el.addEventListener('input', e => { const x = e.target.closest('[data-pcq]'); if (!x) return; qy = x.value; el._pcLim = 80; el._pcFocus = 1; clearTimeout(el._pcT); el._pcT = setTimeout(() => { el._pcB.redraw(); }, 200); }, sig);
-      el.addEventListener('change', e => { const c = e.target.closest('[data-pccl]'); if (c) { cF = c.value; el._pcLim = 80; el._pcFocus = 0; if (ctx.onClient) ctx.onClient(cF); return el._pcB.redraw(); } const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); }, sig);
+      el.addEventListener('change', e => { const c = e.target.closest('[data-pccl]'); if (c) { cF = c.value; el._pcLim = 80; el._pcFocus = 0; if (ctx.onClient) ctx.onClient(cF); return el._pcB.redraw(); } const g = e.target.closest('[data-pcgrp]'); if (g) { gF = g.value; el._pcLim = 80; el._pcFocus = 0; return el._pcB.redraw(); } const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); }, sig);
       el.addEventListener('click', e => { const b = e.target.closest('[data-pcopen]'); if (b && ctx.open) ctx.open(b.dataset.pcopen, String(b.dataset.pcids || '').split(',').filter(Boolean).map(Number)); }, sig);
     }
     draw();
@@ -297,5 +307,5 @@
 .pcMan{display:grid;gap:6px}.pcMr{display:flex;gap:6px;align-items:center}.pcMr input{flex:1;min-width:0}.pcSw{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);flex:none;cursor:pointer}.pcDel{color:#c62828}.pcSeg{margin-bottom:6px}`;
   document.head.appendChild(css);
 
-  window.PCAT = { smartOk, smartFind, DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, ST, stOk, _reset: () => { S = null; } };
+  window.PCAT = { smartOk, smartFind, catTxtOf, inGroup, groupSel, DEF, guess, trend, cats, of, set, bar, chip, group, bind, pick, manage, sortOf, setSort, wkList, programs, cpath, auto, norm, ST, stOk, _reset: () => { S = null; } };
 })();

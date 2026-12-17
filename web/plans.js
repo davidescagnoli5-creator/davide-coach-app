@@ -1217,7 +1217,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (T === null) { el.innerHTML = '<p class="note">I modelli non sono disponibili su questo database.</p>'; return; }
     const sub = t => { const d = t.data || {}; return meal ? `${d.mode === 'macros' ? 'solo macro' : (d.meals || []).length + ' pasti'}${d.kcal ? ' · ' + R(d.kcal) + ' kcal' : ''}${d.p ? ` · P ${R(d.p)} C ${R(d.c)} G ${R(d.f)}` : ''}${d.nweeks > 1 ? ' · ' + d.nweeks + ' settimane' : ''}` : `${(d.items || []).length} ${(d.items || []).length === 1 ? 'integratore' : 'integratori'}: ${(d.items || []).map(x => x.name).join(', ')}`; };
     const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const render = q => { const F = q ? T.filter(t => norm(t.name + ' ' + (t.folder || '') + ' ' + sub(t)).includes(norm(q))) : T;
+    let gF = '';
+    const render = q => { const PC0 = window.PCAT, pk0 = meal ? 'meal' : 'supp';
+      const catT = t => PC0 ? PC0.catTxtOf(pk0, 't:' + t.id, tplInfo(t)) : '';
+      const F = T.filter(t => (!PC0 || PC0.inGroup(pk0, 't:' + t.id, tplInfo(t), gF)) && (!q || norm(t.name + ' ' + (t.folder || '') + ' ' + catT(t) + ' ' + sub(t)).includes(norm(q))));
       const folders = [...new Set(F.map(t => t.folder || ''))];
       const row = t => `<div class="plC" style="cursor:default;flex-wrap:wrap"><span class="ic">${meal ? '🍽️' : '💊'}</span><span class="g" style="flex:1 1 200px"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span>
         <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="chip" data-tv="${t.id}">Vedi</button><button type="button" class="chip" data-te="${t.id}">Modifica</button><button type="button" class="btn" data-ta="${t.id}" style="min-height:36px;padding:6px 14px">Assegna</button></span></div>`;
@@ -1229,9 +1232,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
       el.querySelector('#tlL').innerHTML = folders.map(f => `<h3 style="font-size:15px;margin:12px 0 4px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${F.filter(t => (t.folder || '') === f).map(t => `<div class="plC" style="cursor:default;flex-wrap:wrap"><span class="ic">${meal ? '🍽️' : '💊'}</span><span class="g" style="flex:1 1 200px"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span>
         <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="chip" data-tv="${t.id}">Vedi</button><button type="button" class="chip" data-te="${t.id}">Modifica</button><button type="button" class="btn" data-ta="${t.id}" style="min-height:36px;padding:6px 14px">Assegna</button></span></div>`).join('')}`).join('') || `<p class="note">${q ? 'Nessun modello corrisponde alla ricerca.' : 'Nessun modello ancora: creane uno da zero, oppure salva come modello il piano di un cliente.'}</p>`; };
     const tplInfo = t => { const d = t.data || {}; return { name: t.name, wks: Array.isArray(d.weeks) ? d.weeks.map(w => w && !w.brk && w.kcal != null ? +w.kcal : null) : null, items: (d.items || []).map(x => x && x.name).filter(Boolean) }; };
-    el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="btn" data-tn="1">+ Nuovo modello di ${meal ? 'piano alimentare' : 'integrazione'}</button><input id="tlQ" placeholder="Cerca un modello: nome, cartella, integratori" autocomplete="off" style="flex:1;min-width:200px" aria-label="Cerca un modello"></div><div id="tlL"></div>`;
+    el.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px"><button type="button" class="btn" data-tn="1">+ Nuovo modello di ${meal ? 'piano alimentare' : 'integrazione'}</button>${window.PCAT ? window.PCAT.groupSel(meal ? 'meal' : 'supp', '') : ''}<input id="tlQ" placeholder="Cerca un modello: nome, gruppo, cartella, integratori" autocomplete="off" style="flex:1;min-width:200px" aria-label="Cerca un modello"></div><div id="tlL"></div>`;
     render('');
     el.querySelector('#tlQ').oninput = e => render(e.target.value.trim());
+    const gs = el.querySelector('[data-pcgrp]'); if (gs) gs.onchange = () => { gF = gs.value; render(el.querySelector('#tlQ').value.trim()); };
     if (window.PCAT) window.PCAT.bind(el, () => render(el.querySelector('#tlQ').value.trim()), (k, ref) => { const t = T.find(x => 't:' + x.id === ref); return t ? tplInfo(t) : {}; });
     const byId = id => T.find(t => t.id === +id);
     const openEd = t => { const d = noted(Object.assign({ name: t.name }, clone(t.data || {})), ''); return (meal ? mealEditor : suppEditor)(null, '', d, { id: t.id, folder: t.folder }); };
@@ -1248,14 +1252,18 @@ ${setPos === 'bottom' ? setHtml() : ''}
     if (!el._tplOn) { el._tplOn = 1; const on = () => { if (!el.isConnected) return removeEventListener('dc-tpl', on); tplList(el, kind); }; addEventListener('dc-tpl', on); }
   }
   // scelta di un modello da una tabella (nutrition_templates o workout_templates): restituisce il modello o null
-  function pickTpl(title, rows, sub) {
+  function pickTpl(title, rows, sub, kind) {
     return new Promise(res => {
       const folders = [...new Set(rows.map(t => t.folder || ''))].sort();
       const o = overlay(`<div class="plHd"><h2>${esc(title)}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>
-        <input id="ptQ" placeholder="Cerca un modello" style="margin-bottom:8px">
-        <div id="ptL">${folders.map(f => `<div class="ptF"><h3 style="font-size:14px;margin:10px 0 2px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${rows.filter(t => (t.folder || '') === f).map(t => `<button type="button" class="plC" data-pt="${t.id}" data-s="${esc((t.name + ' ' + f).toLowerCase())}"><span class="g"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span><span class="ar">›</span></button>`).join('')}</div>`).join('') || '<p class="note">Nessun modello ancora. Lo crei con "+ Nuovo" e scegli "Modello", oppure salvi come modello il piano di un cliente.</p>'}</div>`);
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">${kind && window.PCAT ? window.PCAT.groupSel(kind, '') : ''}<input id="ptQ" placeholder="Cerca un modello: nome o gruppo" style="flex:1;min-width:180px"></div>
+        <div id="ptL">${folders.map(f => `<div class="ptF"><h3 style="font-size:14px;margin:10px 0 2px">${f ? '📁 ' + esc(f) : 'Senza cartella'}</h3>${rows.filter(t => (t.folder || '') === f).map(t => `<button type="button" class="plC" data-pt="${t.id}" data-s="${esc((t.name + ' ' + f + ' ' + (kind && window.PCAT ? window.PCAT.catTxtOf(kind, 't:' + t.id, { name: t.name, items: ((t.data || {}).items || []).map(x => x && x.name).filter(Boolean) }) : '')).toLowerCase())}" data-g="${kind && window.PCAT ? esc((window.PCAT.of(kind, 't:' + t.id, { name: t.name }).cat || {}).id || '') : ''}"><span class="g"><b>${esc(t.name)}</b><small>${esc(sub(t))}</small></span><span class="ar">›</span></button>`).join('')}</div>`).join('') || '<p class="note">Nessun modello ancora. Lo crei con "+ Nuovo" e scegli "Modello", oppure salvi come modello il piano di un cliente.</p>'}</div>`);
       const close = o.remove.bind(o); o.remove = () => { close(); res(null); };
-      o.querySelector('#ptQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); o.querySelectorAll('[data-pt]').forEach(b => { b.style.display = !q || b.dataset.s.includes(q) ? '' : 'none'; }); };
+      const ptF = () => { const q = o.querySelector('#ptQ').value.trim().toLowerCase(), gs2 = o.querySelector('[data-pcgrp]'), gv = gs2 ? gs2.value : '';
+        o.querySelectorAll('[data-pt]').forEach(b => { const gOk = !gv || (gv === '__none' ? !b.dataset.g : b.dataset.g === gv || (window.PCAT && (() => { const C = window.PCAT.cats(kind); let x = C.find(c => c.id === b.dataset.g); for (let n = 0; x && n < 6; n++) { if (x.id === gv) return true; x = x.p ? C.find(c => c.id === x.p) : null; } return false; })()));
+          b.style.display = gOk && (!q || b.dataset.s.includes(q)) ? '' : 'none'; });
+        o.querySelectorAll('.ptF').forEach(f => { f.style.display = [...f.querySelectorAll('[data-pt]')].some(b => b.style.display !== 'none') ? '' : 'none'; }); };
+      o.querySelector('#ptQ').oninput = ptF; const gs3 = o.querySelector('[data-pcgrp]'); if (gs3) gs3.onchange = ptF;
       o.querySelector('#ptL').onclick = e => { const b = e.target.closest('[data-pt]'); if (!b) return; close(); res(rows.find(t => String(t.id) === b.dataset.pt)); };
     });
   }
@@ -1263,13 +1271,13 @@ ${setPos === 'bottom' ? setHtml() : ''}
   // "Assegna un modello" dalla sezione Piani: scegli il modello, poi clienti o gruppi
   async function assignFrom(kind, sel) {
     const meal = kind === 'meal', T = await loadTpl(meal ? 'plan' : 'supp'); if (T === null) return toast('Modelli non disponibili');
-    const t = await pickTpl(meal ? 'Assegna un piano alimentare' : 'Assegna un protocollo di integrazione', T, x => tplSub(meal, x)); if (t) assign(t, meal, sel);
+    const t = await pickTpl(meal ? 'Assegna un piano alimentare' : 'Assegna un protocollo di integrazione', T, x => tplSub(meal, x), meal ? 'meal' : 'supp'); if (t) assign(t, meal, sel);
   }
   // "Assegna un programma" da Allenamento: modelli di workout_templates, assegnati con WTPL
   async function assignWk(sel, done) {
     const { sb, me } = dc(), CP = window.COACHPRO; const r = await sb.from('workout_templates').select('*').eq('pro_id', me.id).order('folder').order('name');
     if (r.error) return toast('Modelli non disponibili: ' + r.error.message);
-    const t = await pickTpl('Assegna un programma o un workout', (r.data || []).filter(x => !(x.data && x.data.cyc)), x => { const d = x.data || {}; return x.kind === 'program' ? `Programma · ${(d.workouts || []).length} workout${d.weeks > 1 ? ' · ' + d.weeks + ' settimane' : ''}` : `Workout · ${(d.items || []).length} esercizi`; });
+    const t = await pickTpl('Assegna un programma o un workout', (r.data || []).filter(x => !(x.data && x.data.cyc)), x => { const d = x.data || {}; return x.kind === 'program' ? `Programma · ${(d.workouts || []).length} workout${d.weeks > 1 ? ' · ' + d.weeks + ' settimane' : ''}` : `Workout · ${(d.items || []).length} esercizi`; }, 'wk');
     if (!t || !window.WTPL || !WTPL.assign || !CP) return; try { await CP.load(); } catch (e) {}
     WTPL.assign(t, { sendMsg: CP.sendMsg, pickClients: (ti, ok, o) => CP.pickClients(ti, async (ids, chat) => { await ok(ids, chat); done && done(ids); }, Object.assign({ sel: sel ? [sel] : [] }, o)) });
   }
