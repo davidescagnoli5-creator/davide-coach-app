@@ -1,0 +1,102 @@
+/* Barra superiore + menu hamburger sul telefono, solo professionista (Davide, 2026-12-17, stile CoachPlus).
+   Sopra: logo Meridian, Cerca, Messaggi e Notifiche con badge reali (NB.count), avatar account, tre lineette.
+   Le tre lineette aprono il menu completo a schermo intero: gruppi a fisarmonica (COACHPRO.groupsNow),
+   voci dalla barra esistente (#side a[data-k], icone ed etichette vere), badge reali per voce e gruppo.
+   Scelta: sul telefono pro la barra superiore + hamburger SOSTITUISCE la barra inferiore (#tabs nascosta
+   solo in questo caso): niente doppioni. Desktop, cliente e tre modalità barra restano invariati. */
+(() => {
+  const dc = () => window.DC || {};
+  const isPro = () => { const p = dc().prof; return !!(p && p.role === 'pro'); };
+  const mobile = () => matchMedia('(max-width:900px)').matches;
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cnt = k => { try { return window.NB ? NB.count(k) : 0; } catch (e) { return 0; } };
+  const st = document.createElement('style');
+  st.textContent = `
+#mobTop{display:none}
+@media (max-width:900px){
+ body.mobPro #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
+  padding:8px 10px calc(8px);background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+ body.mobPro main{padding-top:64px}
+ body.mobPro #tabs{display:none!important}
+ body.mobPro .bnPill{top:64px}
+ #mobTop .mtLogo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:16px;color:#fff;text-decoration:none;margin-right:auto}
+ #mobTop .mtLogo img{width:32px;height:32px;border-radius:8px}
+ #mobTop button{position:relative;width:42px;height:42px;border:0;border-radius:11px;background:rgba(255,255,255,.14);
+  color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+ #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px}
+ #mobTop .mtB{position:absolute;top:-4px;right:-4px;background:#e53935;color:#fff;font-size:11px;font-weight:800;
+  line-height:17px;min-width:17px;padding:0 4px;border-radius:99px;text-align:center}
+ #mobMenu{position:fixed;inset:0;z-index:1300;background:var(--bar,#0b2a4a);color:#fff;overflow:auto;
+  padding:14px 18px 40px;display:none}
+ #mobMenu.on{display:block}
+ #mobMenu .mmHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+ #mobMenu .mmX{width:42px;height:42px;border:0;border-radius:11px;background:rgba(255,255,255,.14);color:#fff;font-size:20px;cursor:pointer}
+ #mobMenu .mmG{width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;color:#fff;
+  font:inherit;font-size:19px;font-weight:700;padding:16px 4px;cursor:pointer;text-align:left}
+ #mobMenu .mmG .chev{margin-left:auto;opacity:.8;transition:transform .2s}
+ #mobMenu .mmG.open .chev{transform:rotate(180deg)}
+ #mobMenu .mmSub{display:none;padding:0 0 8px 38px}
+ #mobMenu .mmSub.on{display:block}
+ #mobMenu .mmSub a{display:flex;align-items:center;gap:10px;color:#eaf2fb;text-decoration:none;font-size:17px;padding:13px 4px}
+ #mobMenu .mmSub a.on{font-weight:800;color:#fff}
+ #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
+ #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,#0b2a4a);font-size:12px;font-weight:800;
+  line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
+}`;
+  document.head.appendChild(st);
+  const bar = document.createElement('div'); bar.id = 'mobTop';
+  bar.innerHTML = `<a class="mtLogo" href="#dashboard"><img src="/icon-192.png" alt="">Meridian</a>
+    <button type="button" data-mt="cerca" aria-label="Cerca">🔍</button>
+    <button type="button" data-mt="messaggi" aria-label="Messaggi">💬</button>
+    <button type="button" data-mt="notifiche" aria-label="Notifiche">🔔</button>
+    <button type="button" class="mtAv" data-mt="account" aria-label="Account"></button>
+    <button type="button" data-mt="menu" aria-label="Menu">☰</button>`;
+  const menu = document.createElement('div'); menu.id = 'mobMenu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Menu');
+  document.body.append(bar, menu);
+  const badge = (btn, n) => { let b = btn.querySelector('.mtB'); if (n > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } b.textContent = n > 99 ? '99+' : n; } else if (b) b.remove(); };
+  function paint() {
+    const on = isPro() && mobile();
+    document.body.classList.toggle('mobPro', on);
+    if (!on) { menu.classList.remove('on'); return; }
+    badge(bar.querySelector('[data-mt="messaggi"]'), cnt('messaggi'));
+    badge(bar.querySelector('[data-mt="notifiche"]'), cnt('notifiche'));
+    const p = dc().prof || {};
+    bar.querySelector('.mtAv').textContent = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    if (menu.classList.contains('on')) paintMenu();
+  }
+  function paintMenu() {
+    const side = document.getElementById('side'); if (!side) return;
+    const cur = location.hash.slice(1);
+    const groups = (window.COACHPRO && COACHPRO.groupsNow) ? COACHPRO.groupsNow() : [];
+    const item = k => side.querySelector(`a[data-k="${k}"]`);
+    const lab = a => (a.dataset.lab || [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).trim() || a.dataset.k;
+    const ic = a => { const s = a.querySelector('svg'); return s ? s.outerHTML : ''; };
+    menu.innerHTML = `<div class="mmHead"><span style="font-weight:800;font-size:17px">Meridian</span>
+      <button type="button" class="mmX" data-mm="x" aria-label="Chiudi">✕</button></div>` +
+      groups.map(([g, ks], gi) => {
+        const items = ks.map(item).filter(a => a && !a.hidden);
+        if (!items.length) return '';
+        const gn = ks.reduce((s, k) => s + (k === 'notifiche' ? 0 : cnt(k)), 0);
+        const open = items.some(a => a.dataset.k === cur) || gi === 0;
+        return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
+        <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const n = cnt(a.dataset.k); return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${n ? `<span class="mmN">${n}</span>` : ''}</a>`; }).join('')}</div>`;
+      }).join('');
+  }
+  bar.onclick = e => {
+    const b = e.target.closest('[data-mt]'); if (!b) return;
+    const act = b.dataset.mt;
+    if (act === 'menu') { paintMenu(); menu.classList.add('on'); }
+    else if (act === 'cerca') { if (window.NAVSEARCH) NAVSEARCH.open(); }
+    else if (act === 'account') { const a = document.querySelector('.acc button, .acc a, [data-acc]'); if (a) a.click(); else location.hash = 'profilo'; }
+    else location.hash = act;
+  };
+  menu.onclick = e => {
+    const g = e.target.closest('[data-mm="g"]');
+    if (g) { const sub = menu.querySelector(`[data-sub="${g.dataset.gi}"]`); const on = sub.classList.toggle('on'); g.classList.toggle('open', on); return; }
+    if (e.target.closest('[data-mm="x"]') || e.target.closest('a[href^="#"]')) menu.classList.remove('on');
+  };
+  addEventListener('resize', paint);
+  addEventListener('hashchange', paint);
+  setInterval(paint, 2000);
+  paint();
+})();
