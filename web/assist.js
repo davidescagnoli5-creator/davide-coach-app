@@ -821,7 +821,12 @@
     // "invia": vale il messaggio che lo dice. Detto prima (es. "crea tutto per Luca e inviaglielo" poi "fai tutto") vale solo per il cliente nominato in quel messaggio
     const SRX = /\b(invia\w*|mand[ai]\w*|assegna\w*|avvis\w*|condividi\w*)\b/i;
     const recentU = t.msgs.filter(m => m.r === 'u').slice(-3).map(m => String(m.x || '').toLowerCase()), lastU = recentU[recentU.length - 1] || '';
-    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !!((fn.length > 2 && recentU.some(m => SRX.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send }); a.__p.catch(() => {}); });
+    // BOZZA (incidente 17/12): se il professionista chiede una bozza o dice senza/non inviare-assegnare-avvisare,
+    // mai invio: le parole invio/avviso dentro una negazione non sono un ordine di invio. Nel dubbio: bozza.
+    const NOSEND = /\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*|messagg\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)|\bniente\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*)/i;
+    const noSend = NOSEND.test(lastU) || gens.some(a => NOSEND.test(String(a.request || '') + ' ' + String(a.label || '')));
+    if (noSend) acts = acts.filter(a => a.t !== 'send_plan' && a.t !== 'msg');
+    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !noSend && !!((fn.length > 2 && recentU.some(m => SRX.test(m) && !NOSEND.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send }); a.__p.catch(() => {}); });
     if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in parallelo…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
       for (const a of acts) {
@@ -871,8 +876,10 @@
           const weeks = o ? o.weeks || 1 : (peers[0] && peers[0].orig.weeks) || 1;
           const items = a.items && a.items.length ? await toItems(a.items, weeks, o && o.items) : o ? o.items : [];
           const row = { pro_id: me.id, client_id: cid, name: String(a.name || (o ? o.name + ' (copia)' : 'Allenamento')).slice(0, 200), note: o ? o.note || '' : '', items, weeks, pos: 100 + Date.now() % 1000 };
+          const wkSend = !noSend && SRX.test(lastU) && /client[ei]|a lui|a lei/i.test(lastU);
+          if (!wkSend) { row.archived = true; row.cycle = { ...((o && o.cycle) || {}), st: 'draft', by: 'ai', stAt: new Date().toISOString() }; delete row.cycle.sentAt; }
           const sd = o ? o.start_date : peers[0] && peers[0].orig.start_date; if (sd) row.start_date = sd;
-          const r = await sb.from('workouts').insert(row).select('id').single(); if (r.error) throw new Error(r.error.message); db = true; done.push('aggiunto l\'allenamento «' + row.name + '»'); continue;
+          const r = await sb.from('workouts').insert(row).select('id').single(); if (r.error) throw new Error(r.error.message); db = true; done.push('aggiunto l\'allenamento «' + row.name + '»' + (row.archived ? ' in Bozza: il cliente non lo vede finché non lo approvi e lo invii' : '')); continue;
         }
         if (a.t === 'archive_workout') { const R = t.recs.get(a.key); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
         if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');

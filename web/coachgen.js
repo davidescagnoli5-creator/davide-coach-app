@@ -116,7 +116,9 @@
     }
   }
   // usato dall'assistente Dave: genera con lo stesso motore di questa sezione e salva sul cliente, senza messaggi automatici
-  async function make(k, cid, request, opt) { const send = !!(opt && opt.send);
+  async function make(k, cid, request, opt) { let send = !!(opt && opt.send);
+    if (/\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)/i.test(String(request || ''))) send = false;
+    if (!send && !window.PSTATE) throw new Error('bozze non disponibili: piano non creato, per non renderlo visibile al cliente');
     const { sb, me } = dc(); if (!sb || !me) throw new Error('non sei collegato');
     if (!EX.length) { const e = await sb.from('exercises').select('id,name,muscle,equipment,video_url,video_path,videos,cat_id').eq('pro_id', me.id).order('name'); EX = e.data || []; }
     if (!CL.find(c => c.id === cid)) { const c = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); CL = c.data || CL; }
@@ -265,7 +267,7 @@
       } }
   }
   async function save(type, j, cid, opt) {
-    const { sb, me } = dc(); const draft = !!(opt && opt.draft && window.PSTATE), by = (opt && opt.by) || 'ai';
+    const { sb, me } = dc(); if (opt && opt.draft && !window.PSTATE) throw new Error('bozze non disponibili: piano non salvato, per non renderlo visibile al cliente'); const draft = !!(opt && opt.draft && window.PSTATE), by = (opt && opt.by) || 'ai';
     const tell = !(opt && opt.quiet) && !draft; // quiet: nessun messaggio automatico al cliente (assistente Dave); bozza: mai
     const chk = r => { if (r.error) throw r.error; return r.data; };
     let warn = '';
