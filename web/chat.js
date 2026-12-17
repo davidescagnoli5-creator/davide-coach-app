@@ -511,8 +511,18 @@ async function markUnread(fromId) {
 }
 
 function badge() {
+  // Davide 2026-12-17: grande = persone con messaggi da leggere, piccolo = totale messaggi
   const n = peers.reduce((s, p) => s + (p.unread || 0), 0);
-  document.querySelectorAll('[data-k="messaggi"]').forEach(a => { let b = a.querySelector('.ch-nb'); if (!n) { b && b.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'ch-badge ch-nb'; a.appendChild(b); } b.textContent = n; });
+  const people = peers.filter(p => p.unread).length;
+  if (window.NB) NB.msgPair = { people, total: n };
+  document.querySelectorAll('[data-k="messaggi"]').forEach(a => {
+    let b = a.querySelector('.ch-nb'), s = a.querySelector('.nbSm');
+    if (!n) { b && b.remove(); s && s.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'ch-badge ch-nb'; a.appendChild(b); }
+    if (b.textContent !== String(people)) b.textContent = people;
+    if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); }
+    if (s.textContent !== String(n)) s.textContent = n;
+  });
 }
 
 // grassetto **parole** dei messaggi del coach (planmsg.js): in chat si vede in grassetto, nell'elenco senza asterischi
