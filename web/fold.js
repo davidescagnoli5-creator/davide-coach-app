@@ -6,10 +6,13 @@
    Dashboard (cliente in Oggi, coach in Dashboard): ogni sezione con titolo proprio ([data-sec] con h2/h3 come figlio diretto: La tua situazione,
    Da fare e completati, Dati salute, Da fare oggi, Nota del coach, Da fare, Compiti dei clienti, Segnali importanti...). Lì resta visibile anche
    quello che sta sopra il titolo (es. il banner "Novità dal tuo coach"); si nasconde solo quello che viene dopo.
+   Altre pagine (17/12, idea #16): Integrazione, Mappa, Attività, Dispositivi, Questionari, Il mio coach, tutte aperte di default.
    Se dentro c'è qualcosa di nuovo ([data-fold-new]: screening da compilare, esito non letto) il riquadro si riapre da solo. */
 (() => {
   const DASH = ['#v-oggi [data-sec]', '#v-dashboard [data-sec]', '#v-dashboard .caG > .c'];
-  const SEL = ['#pfBox .grid > .c', '#v-progressi .grid > .c', '.fpx .fpB', '.crx .crB', ...DASH];
+  // #16 Federica (17/12): stesse sezioni richiudibili nelle altre pagine piene di informazioni (Integrazione, Mappa, Attività, Dispositivi, Questionari, Il mio coach)
+  const MORE = ['#v-integrazione .grid > .c', '#v-integrazione > .c', '#v-mappa #mOut > .c', '#v-mappa > .c', '#v-attivita > .c', '#v-attivita .grid > .c', '#v-dispositivi > .c', '#v-dispositivi .grid > .c', '#v-anamnesi > .c', '#v-anamnesi .grid > .c', '#v-coach > .c', '#v-coach .grid > .c'];
+  const SEL = ['#pfBox .grid > .c', '#v-progressi .grid > .c', '.fpx .fpB', '.crx .crB', ...DASH, ...MORE];
   const isDash = card => DASH.some(s => card.matches(s));
   const SHUT = { pfFoodBox: 1, pfCircScrBox: 1 }; // chiusi di default (finché l'utente non li apre)
   const PFX = 'fold:v1:';
