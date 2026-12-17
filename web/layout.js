@@ -29,6 +29,20 @@
   const slug = t => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
   const CRIT = /salva|invia|esci|elimina|conferma|accedi|registrati|paga|acquista/i;
   const headTxt = x => { const h = x.querySelector && x.querySelector('h1,h2,h3,h4,legend,.hd b,.ttl'); return h ? h.textContent.trim() : ''; };
+  /* Etichetta descrittiva del blocco (solo nome mostrato, id invariati): titolo reale, altrimenti
+     primo testo significativo o pulsante principale; «Blocco N» solo se non esiste testo sensato. */
+  const cleanL = t => String(t || '').replace(/\s+/g, ' ').replace(/^[\s·•\-–—:]+|[\s·•\-–—:]+$/g, '').trim();
+  const sensato = t => { t = cleanL(t); return t.length >= 3 && /[A-Za-zÀ-ÿ]{3}/.test(t) && !/^(carico|caricamento|nessun|vuoto)/i.test(t) ? t : ''; };
+  function bestLabel(x, i) {
+    if (!x.querySelector) return 'Blocco ' + (i + 1);
+    const sel = ['h1,h2,h3,h4,h5,legend', '.hd b,.ttl,[class*="title"],[class*="head"] b,[class*="head"]', 'strong,b', 'button,a.btn,.btn', 'label', '[aria-label]', 'img[alt]'];
+    for (const q of sel) { for (const el of x.querySelectorAll(q)) {
+      const t = sensato(el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('alt')) || el.textContent);
+      if (t) return t.slice(0, 60); } }
+    const ph = x.querySelector('[placeholder]'); if (ph && sensato(ph.placeholder)) return cleanL(ph.placeholder).slice(0, 60);
+    for (const line of String(x.innerText || x.textContent || '').split('\n')) { const t = sensato(line); if (t) return t.slice(0, 60); }
+    return cleanL(x.id) || ('Blocco ' + (i + 1));
+  }
   function autoTag(v) {
     if (v.querySelector('[data-lay]')) return; // pagina già personalizzabile a mano (Dashboard ecc.)
     const kids = [...v.children].filter(x => !x.classList.contains('layBtn'));
@@ -41,7 +55,7 @@
     blocks.forEach((x, i) => { if (x.dataset.sec) return;
       let id = slug(headTxt(x)) || slug(x.id) || slug((x.className||'').split(' ')[0]) || ('blocco-' + (i+1));
       let base = id, n = 2; while (used.has(id)) id = base + '-' + (n++);
-      used.add(id); x.dataset.sec = id; x.dataset.secL = (headTxt(x) || x.id || ('Blocco ' + (i+1))).slice(0, 60); });
+      used.add(id); x.dataset.sec = id; x.dataset.secL = bestLabel(x, i); });
   }
   const btnId = b => slug(b.textContent) || slug(b.title) || slug(b.getAttribute('aria-label')) || 'tasto';
   function pageBtns(v) {
@@ -49,7 +63,13 @@
     return [...v.querySelectorAll('button')]
       .filter(b => !b.classList.contains('layBtn') && !b.closest('.layO') && (b.offsetParent !== null || b.classList.contains('layH')))
       .filter(b => { const t = b.textContent.trim(); return t && t.length <= 40 && !/^[×✕‹›↑↓←→]$/.test(t); }).slice(0, 30)
-      .map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b); return { b, id, label: b.textContent.trim().slice(0,40), crit: CRIT.test(b.textContent) }; });
+      .map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b);
+        let label = cleanL(b.textContent).slice(0, 40);
+        if (n > 2 || [...seen.keys()].filter(k => k === base || k.startsWith(base + '-')).length > 1) {
+          const ctxEl = b.closest('[data-sec]') || b.parentElement;
+          const ctx = ctxEl ? sensato(headTxt(ctxEl)) : '';
+          label = (ctx && cleanL(ctx).toLowerCase() !== label.toLowerCase() ? label + ' · ' + cleanL(ctx).slice(0, 30) : label + ' (' + (n - 1) + ')').slice(0, 60); }
+        return { b, id, label, crit: CRIT.test(b.textContent) }; });
   }
   function applyBtns(v) {
     const k = 'btn-' + (v.id || 'pagina'), cfg = L[k] || {}, H = new Set(cfg.h || []), O = cfg.o || [];
@@ -76,7 +96,7 @@
       const C = (v.matches && v.matches('[data-lay]') ? [v] : []).concat([...v.querySelectorAll('[data-lay]')]).filter(c => secs(c).length);
       o.innerHTML = `<div class="bx"><div class="hd"><h2>Personalizza la pagina</h2><button type="button" class="x" data-x aria-label="Chiudi">×</button></div>
         <p class="note">Togli la spunta per nascondere un riquadro, usa le frecce per cambiare l'ordine. Vale solo per te, su tutti i tuoi dispositivi.</p>
-        ${C.map(c => `<div class="layG">${C.length > 1 && c.dataset.layL ? `<h3>${esc(c.dataset.layL)}</h3>` : ''}${secs(c).map((x, i, A) => `<div class="layR"><label><input type="checkbox" data-k="${esc(c.dataset.lay)}" data-s="${esc(x.dataset.sec)}" ${x.classList.contains('layH') ? '' : 'checked'}> ${esc(x.dataset.secL || x.dataset.sec)}</label>
+        ${C.map(c => `<div class="layG">${C.length > 1 && c.dataset.layL ? `<h3>${esc(c.dataset.layL)}</h3>` : ''}${secs(c).map((x, i, A) => `<div class="layR"><label><input type="checkbox" data-k="${esc(c.dataset.lay)}" data-s="${esc(x.dataset.sec)}" ${x.classList.contains('layH') ? '' : 'checked'}> ${esc(bestLabel(x, i) !== ('Blocco ' + (i + 1)) ? bestLabel(x, i) : (x.dataset.secL || x.dataset.sec))}</label>
           <button type="button" data-up="${esc(c.dataset.lay)}|${esc(x.dataset.sec)}" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" data-dn="${esc(c.dataset.lay)}|${esc(x.dataset.sec)}" ${i < A.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button></div>`).join('')}</div>`).join('')}
         ${(() => { const B = pageBtns(v); if (!B.length) return ''; const k = 'btn-' + (v.id || 'pagina');
           return `<div class="layG"><h3>Pulsanti della pagina</h3>${B.map(({b,id,label,crit}, i, A) => `<div class="layR"><label><input type="checkbox" data-bk="${esc(k)}" data-bs="${esc(id)}" ${b.classList.contains('layH') ? '' : 'checked'} ${crit ? 'disabled title="Azione essenziale: non si nasconde"' : ''}> ${esc(label)}${crit ? ' (essenziale)' : ''}</label>
