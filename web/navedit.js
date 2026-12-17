@@ -231,7 +231,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
     document.querySelectorAll('.nvMs').forEach(x => x.remove());
     const cur = location.hash.slice(1), side = $('side');
     const o = document.createElement('div'); o.className = 'nvMs';
-    o.innerHTML = `<div class="bx" role="dialog" aria-label="Altro"><b>Altro</b>${hiddenKeys(w).map(k => side.querySelector(`a[data-k="${k}"]`)).filter(Boolean).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}<a href="#" class="ed" data-ed>${IC.edit} Modifica la barra</a></div>`;
+    o.innerHTML = `<div class="bx" role="dialog" aria-label="Altro"><b>Altro</b>${hiddenKeys(w).map(k => side.querySelector(`a[data-k="${k}"]`)).filter(Boolean).map(a => `<a href="#${a.dataset.k}" data-k="${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}<a href="#" class="ed" data-ed>${IC.edit} Modifica la barra</a></div>`;
     o.onclick = e => { if (e.target.closest('[data-ed]')) { e.preventDefault(); o.remove(); return open(); } if (e.target === o || e.target.closest('a')) o.remove(); };
     document.body.appendChild(o);
   }

@@ -225,7 +225,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     closeSub(); const [lab, ks] = groups()[gi]; const t = $('tabs'); const cur = location.hash.slice(1);
     const r = document.createElement('div'); r.className = 'cpSub'; r.setAttribute('role', 'menu'); r.setAttribute('aria-label', lab);
     r.style.bottom = (innerHeight - t.getBoundingClientRect().top) + 'px';
-    r.innerHTML = srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('');
+    r.innerHTML = srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" data-k="${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join(''); // r161: data-k anche nelle copie, badge doppi aggiornati
     r.onclick = e => { if (e.target.closest('a')) closeSub(); }; document.body.appendChild(r);
   }
   document.addEventListener('click', e => {
@@ -242,7 +242,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       if (mode === 'fisa') { if (horiz()) { if (document.querySelector('.cpSub') && openG === gi) { openG = -1; return closeSub(); } openG = gi; return subRow(gi); } openG = openG === gi ? -1 : gi; return groupNav(); }
       const [lab, ks] = groups()[gi]; const cur = location.hash.slice(1);
       const o = document.createElement('div'); o.className = 'cpSh';
-      o.innerHTML = `<div class="bx" role="dialog" aria-label="${lab}"><b>${lab}</b>${srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}</div>`;
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="${lab}"><b>${lab}</b>${srt(ks, 'tabs').map(k => $('side').querySelector(`a[data-k="${k}"]`)).filter(a => vis(a, 'tabs')).map(a => `<a href="#${a.dataset.k}" data-k="${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${a.innerHTML}</a>`).join('')}</div>`; // r161
       o.onclick = ev => { if (ev.target === o || ev.target.closest('a')) o.remove(); };
       document.body.appendChild(o);
     }
