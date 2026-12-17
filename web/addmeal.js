@@ -11,11 +11,23 @@
   const st = document.createElement('style');
   st.textContent = `.amB{margin:12px 0 4px}.amB>button.amO{width:100%;border:1.5px dashed var(--blu,#1572e8);background:var(--bg,#fff);color:var(--blu,#1572e8);border-radius:14px;padding:12px;font:inherit;font-weight:700;cursor:pointer;min-height:46px}
 .amF{border:1.5px solid var(--line,#d6e2f0);border-radius:14px;padding:12px;background:var(--bg,#fff);display:grid;gap:8px}
+.amL{border:1px solid var(--line,#d6e2f0);border-radius:14px;padding:8px 10px;margin-bottom:8px;display:grid;gap:6px;font-size:13px}.amL>div{display:flex;gap:8px;align-items:center;justify-content:space-between}.amL small{color:var(--mut,#667)}
+.amX{border:1px solid var(--line,#d6e2f0);background:var(--bg,#fff);color:#c0392b;border-radius:99px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:30px;white-space:nowrap}.amX.ask{background:#c0392b;color:#fff;border-color:#c0392b}
 .amF input,.amF textarea{width:100%;box-sizing:border-box}.amF .amR{display:flex;gap:8px;flex-wrap:wrap}.amF .amR button{flex:1 1 auto;min-height:40px}`;
   document.head.appendChild(st);
   let open = false;
+  // r149: pasti/spuntini extra di oggi (non legati a un pasto del piano) in lista, ognuno con ✕ Togli
+  function extras() {
+    const T = window.MEALTRACK && MEALTRACK.rows ? MEALTRACK.rows() : [], td = window.MEALTRACK && MEALTRACK.today ? MEALTRACK.today() : iso(new Date());
+    const names = ((window.NUTRI && NUTRI.meals && NUTRI.meals()) || []).map(m => m.n || '');
+    return T.filter(x => x.day === td && x.kind === 'food' && !names.includes(x.meal || ''));
+  }
+  function listH() {
+    const L = extras(); if (!L.length) return ''; const ask = window.MEALTRACK && MEALTRACK.delAsk ? MEALTRACK.delAsk() : null;
+    return `<div class="amL"><small>Extra di oggi</small>${L.map(x => `<div><span><b>${esc(x.meal)}</b> · ${esc(x.name)}${+x.kcal ? ` <small>${Math.round(+x.kcal)} kcal</small>` : ' <small>senza valori</small>'}</span>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="amX${ask === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}">${ask === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}</div>`;
+  }
   function html() {
-    if (!open) return '<button type="button" class="amO" data-am="open">+ Aggiungi un pasto o uno spuntino</button>';
+    if (!open) return listH() + '<button type="button" class="amO" data-am="open">+ Aggiungi un pasto o uno spuntino</button>';
     return `<div class="amF"><b>Pasto o spuntino fuori piano</b>
       <input data-am-n placeholder="Nome, es. Spuntino delle 17" maxlength="80" value="Spuntino extra">
       <textarea data-am-t rows="2" maxlength="300" placeholder="Cosa hai mangiato, es. una mela e 20 g di mandorle"></textarea>
@@ -36,7 +48,7 @@
       data: { src: 'pv', off: 1, extra: 1 }, client_id: d.me.id, pro_id: d.prof.pro_id || null };
     const r = await d.sb.from('food_diary').insert(row);
     if (r.error) return toast('Non salvato: ' + r.error.message);
-    open = false; draw(); toast('Salvato nel diario: il coach lo vede'); dispatchEvent(new Event('dc-diary'));
+    open = false; draw(); toast('Salvato nel diario: il coach lo vede. Per contare le calorie usa «Cerca alimento con i valori»'); dispatchEvent(new Event('dc-diary'));
   }
   document.addEventListener('click', e => {
     const x = e.target.closest('[data-am]'); if (!x) return; const a = x.dataset.am;
@@ -46,5 +58,5 @@
     if (a === 'find') { const n = (document.querySelector('[data-am-n]') || {}).value || 'Spuntino extra'; open = false; draw(); if (window.DIARY && DIARY.pick) DIARY.pick(n.trim() || 'Spuntino extra'); }
   });
   let q = 0; new MutationObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(() => { const b = document.getElementById('amBox'), m = document.getElementById('meals'); if (!b || b.previousElementSibling !== m) { if (b) b.remove(); draw(); } }); }).observe(document.body, { childList: true, subtree: true });
-  addEventListener('dc-auth', draw); setTimeout(draw, 1200);
+  addEventListener('dc-auth', draw); addEventListener('dc-mtk', draw); setTimeout(draw, 1200);
 })();

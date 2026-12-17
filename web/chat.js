@@ -95,6 +95,7 @@ st.textContent = `
 .ch-cap{margin-top:4px}
 .ch-rec{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums}
 .ch-rec i{width:12px;height:12px;border-radius:50%;background:#e53935;animation:chp 1s infinite}
+@media (max-width:600px){#chR{flex-wrap:wrap;row-gap:8px}#chR .ch-rec{flex:1 1 100%}#chR .ch-va{flex:1 1 auto;white-space:normal}} /* r149: su telefono il timer della registrazione resta visibile */
 @keyframes chp{50%{opacity:.3}}
 .ch-m.au{padding:8px 10px;min-width:240px}
 .ch-au{display:flex;align-items:center;gap:8px}
@@ -785,26 +786,33 @@ function micWire(b) {
     try { b.setPointerCapture(e.pointerId); } catch (x) {}
     hold = { x: e.clientX, y: e.clientY, id: e.pointerId, up: false };
     $('chS').classList.add('hold'); $('chHt').textContent = '0:00';
-    startRec().then(ok => { if (!ok) { hold = null; $('chS') && $('chS').classList.remove('hold'); return; } if (hold && hold.up) endHold(hold.cancel ? false : true); });
+    // r149 (Mirko, app Android): se il dito si alza prima che la registrazione parta (tocco breve o finestra del permesso)
+    // la registrazione resta accesa a mani libere invece di sparire; se qualcosa si blocca il microfono torna sempre usabile.
+    const h0 = hold;
+    startRec().then(ok => { if (!ok) { if (hold === h0) hold = null; $('chS') && $('chS').classList.remove('hold'); return; }
+      if (hold && hold.up) { if (hold.swipe) endHold(false); else { hold = null; $('chS') && $('chS').classList.remove('hold'); lockRec(); handsFreeTip(); } } },
+      () => { if (hold === h0) hold = null; $('chS') && $('chS').classList.remove('hold'); alertBox('il microfono non è partito. Riprova: se succede ancora chiudi e riapri l\'app.'); });
   });
 }
+function handsFreeTip() { alertTip('Sto registrando a mani libere: parla e tocca Invia quando hai finito (oppure Annulla).'); }
 addEventListener('pointermove', e => {
     if (!hold || e.pointerId !== hold.id) return;
     const dy = hold.y - e.clientY, dx = hold.x - e.clientX;
     if (dy > 60 && rec) { hold = null; lockRec(); return; }
-    if (dx > 110) { hold.cancel = true; if (rec) endHold(false); else hold.up = true; }
+    if (dx > 110) { hold.cancel = true; hold.swipe = true; if (rec) endHold(false); else hold.up = true; }
 });
 const holdUp = e => { if (!hold || e.pointerId !== hold.id) return; if (!rec) { hold.up = true; return; } endHold(!hold.cancel); };
-addEventListener('pointerup', holdUp); addEventListener('pointercancel', e => { if (hold && e.pointerId === hold.id) { hold.cancel = true; holdUp(e); } });
+// pointercancel = il sistema si prende il dito (finestra del permesso, gesto di Android): non è un "annulla" dell'utente
+addEventListener('pointerup', holdUp); addEventListener('pointercancel', e => { if (!hold || e.pointerId !== hold.id) return; if (!rec) { hold.up = true; return; } hold = null; if ($('chS')) $('chS').classList.remove('hold'); lockRec(); handsFreeTip(); });
 function endHold(send) {
   hold = null; if ($('chS')) $('chS').classList.remove('hold');
   if (!rec) return;
   const dur = (Date.now() - rec.t0) / 1000;
-  if (send && dur < 0.8) { stopRec(false); alertTip('Tieni premuto il microfono mentre parli, poi rilascia per inviare. Scorri in su per registrare senza tenere premuto.'); return; }
+  if (send && dur < 0.8) { lockRec(); handsFreeTip(); return; } // tocco breve: registra a mani libere (prima il vocale spariva)
   stopRec(send);
 }
 function lockRec() { if (!rec) return; rec.locked = true; rec.voiced = false; rec.quiet = 0; recUI(); }
-function alertTip(t) { const n = $('chRn'); const el = document.createElement('div'); el.className = 'note'; el.style.cssText = 'padding:6px 14px;font-size:13px'; el.textContent = t; const f = $('chS'); if (f) { f.after(el); setTimeout(() => el.remove(), 4500); } }
+function alertTip(t) { const n = $('chRn'); const el = document.createElement('div'); el.className = 'note'; el.style.cssText = 'padding:6px 14px;font-size:13px'; el.textContent = t; const f = $('chR') && !$('chR').hidden ? $('chR') : $('chS'); if (f) { f.after(el); setTimeout(() => el.remove(), 6000); } }
 function vad(stream) { // misura il volume per l'invio automatico dopo una pausa
   try {
     const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); const src = ac.createMediaStreamSource(stream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
@@ -815,10 +823,18 @@ function vad(stream) { // misura il volume per l'invio automatico dopo una pausa
 async function startRec() {
   if (rec) return false;
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { alertBox('serve il permesso del microfono. Attivalo nelle impostazioni del browser o del telefono.'); return false; }
+  const gum = () => Promise.race([navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
+    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 30000))]);
+  try { stream = await gum(); }
+  catch (e) {
+    // app Android: il permesso del microfono lo chiede il telefono. Lo facciamo chiedere dall'app e riproviamo una volta.
+    if (await natMicPerm()) { try { stream = await gum(); } catch (e2) { stream = null; } }
+    if (!stream) { alertBox(window.ReactNativeWebView ? 'per i vocali serve il permesso del microfono. Apri Impostazioni del telefono › App › Meridian › Autorizzazioni › Microfono › Consenti, poi riprova.' : 'serve il permesso del microfono. Attivalo nelle impostazioni del browser o del telefono.'); return false; }
+  }
   const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-  const mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+  let mr;
+  try { mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined); }
+  catch (e) { try { mr = new MediaRecorder(stream); } catch (e2) { stream.getTracks().forEach(t => t.stop()); alertBox('questo telefono non riesce a registrare l\'audio qui.'); return false; } }
   const chunks = []; const t0 = Date.now();
   const v = vad(stream);
   rec = { mr, stream, chunks, t0, v, send: false, locked: false, voiced: false, quiet: 0, timer: setInterval(() => {
@@ -831,6 +847,18 @@ async function startRec() {
   $('chRt') && ($('chRt').textContent = '0:00');
   if (!hold) lockRec(); else recUI();
   return true;
+}
+// Nell'app Android il permesso del microfono va chiesto dal telefono: lo fa chiedere il riconoscimento vocale dell'app
+// (stt-start chiede il permesso e parte, stt-abort lo ferma subito). true = permesso dato (o già presente).
+function natMicPerm() {
+  const NA = window.__NATIVE_APP || {}; if (!window.ReactNativeWebView || !NA.stt) return Promise.resolve(false);
+  return new Promise(res => {
+    const prev = window.__nativeStt; let done = false;
+    const post = m => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+    const fin = ok => { if (done) return; done = true; window.__nativeStt = prev; post({ t: 'stt-abort' }); setTimeout(() => res(ok), 600); };
+    window.__nativeStt = m => { m = m || {}; if (m.ev === 'error') fin(!/not-allowed|negato/i.test(String(m.error || '') + ' ' + String(m.message || ''))); else fin(true); };
+    post({ t: 'stt-start', lang: 'it-IT' }); setTimeout(() => fin(false), 20000);
+  });
 }
 function stopRec(send) { if (!rec) return; rec.send = send; clearInterval(rec.timer); try { rec.v && rec.v.ac.close(); } catch (e) {} try { rec.mr.stop(); } catch (e) { finishRec(); } rec.stream.getTracks().forEach(t => t.stop()); }
 async function finishRec() {
