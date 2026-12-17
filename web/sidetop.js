@@ -14,8 +14,10 @@
  color:#fff;text-decoration:none;font-weight:700;font-size:14px}
 #sideTop a:hover{background:rgba(255,255,255,.2)}
 #sideTop a.on{background:var(--blu)}
-#sideTop .stB{position:absolute;top:-5px;right:-3px;background:#e53935;color:#fff;font-size:11px;
- font-weight:800;line-height:17px;min-width:17px;padding:0 4px;border-radius:99px;text-align:center}
+#sideTop .stB{position:absolute;top:-7px;right:-4px;background:#e53935;color:#fff;font-size:13px;
+ font-weight:800;line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
+#sideTop .stS{position:absolute;bottom:-6px;right:-4px;background:#fff;color:#c62828;font-size:9px;
+ font-weight:800;line-height:13px;min-width:13px;padding:0 3px;border-radius:99px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 @media (max-width:900px){#sideTop{display:none!important}}`;
   document.head.appendChild(st);
   function paint() {
@@ -33,11 +35,14 @@
     }
     const cur = location.hash.slice(1);
     row.querySelectorAll('a[data-st]').forEach(a => {
-      const k = a.dataset.st, n = cnt(k);
+      const k = a.dataset.st;
+      const p = (() => { try { return window.NB && NB.pair ? NB.pair(k) : { big: cnt(k), small: 0 }; } catch (e) { return { big: cnt(k), small: 0 }; } })();
       a.classList.toggle('on', cur === k);
-      let b = a.querySelector('.stB');
-      if (n > 0) { if (!b) { b = document.createElement('span'); b.className = 'stB'; a.appendChild(b); } b.textContent = n > 99 ? '99+' : n; }
+      let b = a.querySelector('.stB'), s = a.querySelector('.stS');
+      if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'stB'; a.appendChild(b); } b.textContent = p.big > 99 ? '99+' : p.big; }
       else if (b) b.remove();
+      if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'stS'; a.appendChild(s); } s.textContent = p.small > 99 ? '99+' : p.small; }
+      else if (s) s.remove();
     });
   }
   addEventListener('hashchange', paint);

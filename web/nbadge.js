@@ -14,6 +14,7 @@
 .nbKeep:hover{background:var(--ice)}
 [data-k].nbOff .ch-badge{display:none!important}
 [data-k="notifiche"] .ch-badge{background:var(--blu,#1a73e8)!important;color:var(--tx-onacc,#fff);box-shadow:0 0 0 1.5px #fff}
+.ch-badge.nbSm{font-size:9px!important;line-height:13px!important;padding:0 4px!important;margin-left:3px!important;opacity:.75;font-weight:700!important}
 </style>`);
 
   /* ---------- memoria visto ---------- */
@@ -65,17 +66,36 @@
     // numero su una voce di menu (per le sezioni senza un loro contatore)
     set(k, n) {
       document.querySelectorAll(`[data-k="${k}"]`).forEach(a => {
-        let b = a.querySelector('.nb-x'); if (!n) { b && b.remove(); return; }
-        if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); } if (b.textContent !== String(n)) b.textContent = n; // riscrivere lo stesso numero fa scattare l'osservatore della barra
+        let b = a.querySelector('.nb-x'); if (!n) { b && b.remove(); const s0 = a.querySelector('.nbSm'); s0 && s0.remove(); return; }
+        if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); }
+        // Notifiche (Davide 2026-12-17): grande = principali, piccolo = mini
+        const pr = k === 'notifiche' ? NB.pair(k) : null;
+        const big = pr ? pr.big : n;
+        if (big) { if (b.textContent !== String(big)) b.textContent = big; b.style.display = ''; } else b.style.display = 'none';
+        let s = a.querySelector('.nbSm');
+        if (pr && pr.small) { if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); } if (s.textContent !== String(pr.small)) s.textContent = pr.small; }
+        else if (s) s.remove();
       });
+    },
+    // Coppia grande/piccolo (Davide 2026-12-17): messaggi = persone/totale, notifiche = principali/mini
+    pair(k) {
+      if (k === 'messaggi') { const p = NB.msgPair || { people: 0, total: NB.count(k, true) }; return { big: p.people || 0, small: p.total || 0 }; }
+      if (k === 'notifiche') {
+        let miniBell = 0, miniAll = 0;
+        try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
+        try { miniAll = NB.miniCount ? (+NB.miniCount() || 0) : miniBell; } catch (e) {}
+        return { big: Math.max(0, NB.total() - miniBell), small: miniAll };
+      }
+      return { big: NB.count(k), small: 0 };
     },
     // sezioni che il coach ha tolto dal numero rosso (Notifiche > Numero rosso); di base contano tutte
     off: k => { const b = ((((dc().prof || {}).prefs || {}).notify || {}).badge || {}).sections || {}; return b[k] === false; },
     // numero letto dalla barra laterale (sempre presente, anche quando la voce è nascosta in un gruppo); raw = anche se escluso
     count(k, raw) {
       if (!raw && NB.off(k)) return 0;
+      if (k === 'messaggi' && NB.msgPair) return NB.msgPair.total || 0; // totale interno invariato (gruppi/icona app)
       const side = document.getElementById('side'); const a = side && side.querySelector(`a[data-k="${k}"]`); if (!a || a.hidden) return 0;
-      return [...a.querySelectorAll('.ch-badge')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
+      return [...a.querySelectorAll('.ch-badge:not(.nbSm)')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
     },
     /* Segnalino = totale su campanella, voce Notifiche e icona dell'app. Ogni sezione (e le mini notifiche, chiave 'mini')
        può restarne fuori pur tenendo il suo numero sulla propria voce. Professionista: prefs.notify.bell.x {k:false}.

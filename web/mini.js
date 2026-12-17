@@ -159,7 +159,7 @@
     coachUid = d.me.id; EV = []; loadedAt = 0;
     // ultime mini notifiche viste: subito dal telefono/PC (IndexedDB), le nuove arrivano in sottofondo
     if (window.SWR) { const u = coachUid; window.SWR.get('mini:' + u).then(c => { if (c && c.length && coachUid === u && !loadedAt && !EV.length) { EV = c; poke(); redrawIfOpen(); } }).catch(() => {}); }
-    if (window.NB) NB.extra = () => count();
+    if (window.NB) { NB.extra = () => count(); NB.miniCount = () => unseen(); }
     load(true).then(poke);
     if (!rt) rt = d.sb.channel('mini-' + d.me.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mini_events', filter: `pro_id=eq.${d.me.id}` }, p => { if (p.new && !EV.some(e => e.id === p.new.id)) { EV.unshift(p.new); poke(); redrawIfOpen(); } })
