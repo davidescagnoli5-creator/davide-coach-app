@@ -71,15 +71,19 @@
         // Notifiche (Davide 2026-12-17): grande = principali, piccolo = mini
         const pr = k === 'notifiche' ? NB.pair(k) : null;
         const big = pr ? pr.big : n;
-        if (big) { if (b.textContent !== String(big)) b.textContent = big; b.style.display = ''; } else b.style.display = 'none';
+        const bigT = big > 99 ? '99+' : String(big); if (big) { if (b.textContent !== bigT) b.textContent = bigT; b.style.display = ''; } else b.style.display = 'none';
         let s = a.querySelector('.nbSm');
-        if (pr && pr.small) { if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); } if (s.textContent !== String(pr.small)) s.textContent = pr.small; }
+        if (pr && pr.small) { if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); } const smT = pr.small > 99 ? '99+' : String(pr.small); if (s.textContent !== smT) s.textContent = smT; }
         else if (s) s.remove();
       });
     },
     // Coppia grande/piccolo (Davide 2026-12-17): messaggi = persone/totale, notifiche = principali/mini
     pair(k) {
-      if (k === 'messaggi') { const p = NB.msgPair || { people: 0, total: NB.count(k, true) }; return { big: p.people || 0, small: p.total || 0 }; }
+      if (k === 'messaggi') { const p = NB.msgPair; if (p && (p.people || p.total)) return { big: p.people || 0, small: p.total || 0 };
+        const a = document.querySelector('#side a[data-k="messaggi"]');
+        const rd = s => { const e = a && a.querySelector(s); return e ? (parseInt(e.textContent, 10) || 0) : 0; };
+        const big = rd('.ch-nb'), small = rd('.nbSm');
+        return { big: big || (small ? 1 : 0), small }; }
       if (k === 'notifiche') {
         let miniBell = 0, miniAll = 0;
         try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
