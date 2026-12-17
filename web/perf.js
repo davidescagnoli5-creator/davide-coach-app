@@ -214,3 +214,162 @@
   window.DPERF = { navStart: navStart, navData: navData, report: perfReport };
   window.PERF = { log: paintLog, mark: perfMark, prefetch: prefetch, report: perfReportRoutes, last: function () { return paintLog[paintLog.length - 1] || null; } };
 })();
+
+/* r159pf — navigazione istantanea (Davide 2026-12-17): cache SWR globale sulle letture Supabase REST.
+   Prima solo home/mini/chat usavano la cache: Piani/Allenamento/Clienti aspettavano la rete a ogni
+   passaggio (col database gratuito lento: «Carico…» per decine di secondi, timeout Allenamento).
+   Ora ogni GET rest/v1 riusa subito l'ultimo stato (memoria + localStorage, chiave legata all'utente),
+   aggiorna in sottofondo, deduplica richieste identiche, invalida la tabella dopo una scrittura,
+   e in timeout ripiega sullo stato precedente invece di bloccare la pagina. Messaggi/notifiche
+   esclusi dalla risposta stantia (devono essere sempre freschi): solo dedupe. */
+(function () {
+  'use strict';
+  if (!window.fetch || window.__DC_REST_CACHE) return;
+  window.__DC_REST_CACHE = 1;
+  var origFetch = window.fetch.bind(window);
+  var MEM = new Map(), INFLIGHT = new Map();
+  var LS = 'dc-rest-', MAX_AGE = 10 * 60 * 1000, REVAL_AFTER = 4000, LS_MAX_BODY = 500000;
+  function hash(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+  function hdr(init, req, name) {
+    try {
+      var h = (init && init.headers) || (req && req.headers);
+      if (!h) return '';
+      if (typeof h.get === 'function') return h.get(name) || '';
+      return h[name] || h[name.toLowerCase()] || '';
+    } catch (e) { return ''; }
+  }
+  function parse(input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    var m = url.match(/^https:\/\/[^/]+\.supabase\.co\/rest\/v1\/([^/?]+)/);
+    if (!m) return null;
+    var table = decodeURIComponent(m[1]);
+    if (table === 'rpc') return null;
+    var auth = hdr(init, input, 'authorization') + '|' + hdr(init, input, 'apikey');
+    var range = hdr(init, input, 'range') + '|' + hdr(init, input, 'prefer') + '|' + hdr(init, input, 'accept');
+    return { url: url, method: method, table: table, key: hash(auth) + ':' + method + ':' + url + ':' + range };
+  }
+  function lsGet(key) {
+    try { var o = JSON.parse(localStorage.getItem(LS + hash(key)) || 'null'); return o && o.k === key ? o : null; } catch (e) { return null; }
+  }
+  function lsSet(key, rec) {
+    if (rec.body.length > LS_MAX_BODY) return;
+    try { localStorage.setItem(LS + hash(key), JSON.stringify(rec)); }
+    catch (e) { // spazio finito: libera le voci rest più vecchie e riprova una volta
+      try {
+        var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(LS) === 0) ks.push(k); }
+        ks.slice(0, Math.ceil(ks.length / 2)).forEach(function (k) { localStorage.removeItem(k); });
+        localStorage.setItem(LS + hash(key), JSON.stringify(rec));
+      } catch (e2) {}
+    }
+  }
+  function getRec(key) { var r = MEM.get(key); if (!r) { r = lsGet(key); if (r) MEM.set(key, r); } return r || null; }
+  function toResponse(rec) { return new Response(rec.body, { status: rec.status, headers: rec.headers }); }
+  function invalidateTable(table) {
+    MEM.forEach(function (r, k) { if (r.table === table) MEM.delete(k); });
+    try {
+      var rm = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i); if (!k || k.indexOf(LS) !== 0) continue;
+        try { var o = JSON.parse(localStorage.getItem(k) || 'null'); if (o && o.table === table) rm.push(k); } catch (e) {}
+      }
+      rm.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+  }
+  function network(input, init, info, timeoutMs) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = null, opts = init || {};
+    if (ctrl && !(init && init.signal) && !(input && input.signal)) {
+      opts = Object.assign({}, init, { signal: ctrl.signal });
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
+    }
+    var p = origFetch(input, opts).then(function (res) {
+      if (timer) clearTimeout(timer);
+      if ((res.status === 200 || res.status === 206) && info.method === 'GET') {
+        return res.clone().text().then(function (body) {
+          if (body.length < 2000000) {
+            var rec = { k: info.key, table: info.table, t: Date.now(), status: res.status, body: body, url: info.url,
+              reqHeaders: { apikey: hdr(init, input, 'apikey'), range: hdr(init, input, 'range'), prefer: hdr(init, input, 'prefer'), accept: hdr(init, input, 'accept') },
+              headers: { 'content-type': res.headers.get('content-type') || 'application/json',
+                         'content-range': res.headers.get('content-range') || '' } };
+            MEM.set(info.key, rec); lsSet(info.key, rec);
+          }
+          return res;
+        }, function () { return res; });
+      }
+      return res;
+    }, function (e) { if (timer) clearTimeout(timer); throw e; });
+    return p;
+  }
+  function dedupe(key, fn) {
+    if (INFLIGHT.has(key)) return INFLIGHT.get(key).then(function (r) { return r.clone(); });
+    var p = fn(); INFLIGHT.set(key, p);
+    var done = function () { INFLIGHT.delete(key); };
+    p.then(done, done);
+    return p.then(function (r) { return r.clone(); });
+  }
+  window.fetch = function (input, init) {
+    var info = null;
+    try { info = parse(input, init); } catch (e) {}
+    if (!info) return origFetch(input, init);
+    if (info.method !== 'GET') {
+      return origFetch(input, init).then(function (res) {
+        if (res.ok) invalidateTable(info.table);
+        return res;
+      });
+    }
+    var live = /message|notif|chat/i.test(info.table);
+    var rec = live ? null : getRec(info.key);
+    var age = rec ? Date.now() - rec.t : Infinity;
+    if (rec && age < MAX_AGE) {
+      if (age > REVAL_AFTER) dedupe(info.key, function () { return network(input, init, info, 20000); }).catch(function () {});
+      return Promise.resolve(toResponse(rec));
+    }
+    var attempt = function (timeoutMs) { return dedupe(info.key, function () { return network(input, init, info, timeoutMs); }); };
+    if (rec) { // stato vecchio: rete breve, poi comunque lo stato precedente (mai pagina bloccata)
+      return Promise.race([
+        attempt(6000),
+        new Promise(function (ok) { setTimeout(function () { ok(toResponse(rec)); }, 6000); })
+      ]).catch(function () { return toResponse(rec); });
+    }
+    return attempt(15000).catch(function (e) { // prima visita in timeout/errore rete: un retry con backoff
+      return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return attempt(15000); });
+    });
+  };
+  /* prefetch: dopo l'accesso, in idle, aggiorna in sottofondo le letture già note (sezioni principali)
+     così il primo passaggio di scheda trova già dati freschi in cache. Sequenziale, max 12. */
+  var warmed = false;
+  function warm() {
+    if (warmed) return; warmed = true;
+    var idle = window.requestIdleCallback || function (cb) { return setTimeout(cb, 1000); };
+    idle(function () {
+      var keys = [];
+      try {
+        for (var i = 0; i < localStorage.length && keys.length < 12; i++) {
+          var k = localStorage.key(i); if (!k || k.indexOf(LS) !== 0) continue;
+          var o = JSON.parse(localStorage.getItem(k) || 'null');
+          if (o && o.url && Date.now() - o.t > REVAL_AFTER) keys.push(o);
+        }
+      } catch (e) {}
+      var next = function () {
+        var o = keys.shift(); if (!o) return;
+        var rh = Object.assign({}, o.reqHeaders || {});
+        try { for (var j = 0; j < localStorage.length; j++) { var sk = localStorage.key(j);
+          if (sk && /^sb-.*-auth-token$/.test(sk)) { var sess = JSON.parse(localStorage.getItem(sk) || 'null');
+            var tok = sess && (sess.access_token || (sess.currentSession && sess.currentSession.access_token));
+            if (tok) rh.authorization = 'Bearer ' + tok; break; } } } catch (e) {}
+        origFetch(o.url, { headers: rh }).then(function (res) {
+          if (res.status !== 200 && res.status !== 206) return;
+          return res.text().then(function (body) {
+            var rec = { k: o.k, table: o.table, t: Date.now(), status: res.status, body: body, url: o.url, reqHeaders: o.reqHeaders,
+              headers: { 'content-type': res.headers.get('content-type') || 'application/json', 'content-range': res.headers.get('content-range') || '' } };
+            MEM.set(o.k, rec); lsSet(o.k, rec);
+          });
+        }).catch(function () {}).then(next);
+      };
+      next();
+    }, { timeout: 5000 });
+  }
+  window.addEventListener('dc-auth', function () { setTimeout(warm, 1500); });
+  window.addEventListener('load', function () { setTimeout(warm, 4000); });
+})();
