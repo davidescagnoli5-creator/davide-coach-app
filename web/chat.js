@@ -5,6 +5,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const root = $('chat');
 if (!root) return;
+/* 17/12: rimuove alla radice eventuali anteprime pagina (iframe/object/embed) iniettate nelle bolle messaggio */
+new MutationObserver(() => { root.querySelectorAll('.ch-m iframe,.ch-m object,.ch-m embed').forEach(el => el.remove()); }).observe(root, { childList: true, subtree: true });
 
 const q = new URLSearchParams(location.search);
 if (q.get('coach')) { try { localStorage.setItem('coachCode', q.get('coach').toUpperCase()); } catch (e) {} }
@@ -98,6 +100,8 @@ st.textContent = `
 @keyframes chp{50%{opacity:.3}}
 .ch-m.au{padding:8px 10px;min-width:240px}
 .ch-au{display:flex;align-items:center;gap:8px}
+/* 17/12: nessuna anteprima pagina dentro le bolle (riquadro 404 Vercel nei vocali): iframe/object/embed mai visibili in chat */
+.ch-m iframe,.ch-m object,.ch-m embed{display:none!important}
 .ch-pl{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;background:var(--blu);color:var(--tx-onacc,#fff)}
 .ch-m.out .ch-pl{background:var(--bg);color:var(--blu)}
 .ch-pl svg{width:16px;height:16px}
