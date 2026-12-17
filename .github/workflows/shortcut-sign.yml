@@ -11,14 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Crea il comando
-        run: mkdir -p out && python3 -c "import plistlib,sys; sys.path.insert(0,'tools/shortcut'); import meridian_salute as m; plistlib.dump(m.build(), open('out/Meridian Salute.shortcut','wb'), fmt=plistlib.FMT_XML)"
-      - name: Firma con HubSign (RoutineHub)
-        env: { RH_KEY: '${{ secrets.ROUTINEHUB_API_KEY }}' }
+        run: mkdir -p out && python3 -c "import plistlib,sys; sys.path.insert(0,'tools/shortcut'); import meridian_salute as m; plistlib.dump(m.build(), open('out/Meridian Salute.shortcut','wb'), fmt=plistlib.FMT_BINARY)"
+      - name: Firma gratuita con Shortcuty (modo "anyone", nessuna chiave)
         run: |
-          if [ -z "$RH_KEY" ]; then echo "Manca il secret ROUTINEHUB_API_KEY"; exit 1; fi
           code=$(curl -sS -o out/meridian-salute.shortcut -w '%{http_code}' -A 'meridian-ci' \
-            -F shortcut_name="Meridian Salute" --form-string api_key="$RH_KEY" -F "shortcut_file=@out/Meridian Salute.shortcut" \
-            https://routinehub.co/api/v1/sign-shortcut)
+            -F "file=@out/Meridian Salute.shortcut;filename=Meridian Salute.shortcut" \
+            https://sign.shortcuty.app/api/v1/sign)
           echo "HTTP $code"; head -c 4 out/meridian-salute.shortcut | xxd
           head -c 4 out/meridian-salute.shortcut | grep -q AEA1 && echo FIRMATO || { echo NON FIRMATO; head -c 400 out/meridian-salute.shortcut; exit 1; }
       - uses: actions/upload-artifact@v4
