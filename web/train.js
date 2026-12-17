@@ -752,7 +752,7 @@ function wEditor(w, draft, tv0) {
   const dur = () => { let lo = 0, hi = 0; W.items.forEach(i => { const x = W.weeks > 1 && i.weeks && i.weeks[tv] ? i.weeks[tv] : i; const n = +x.sets || +i.sets || 0, r = String(x.reps || i.reps || '10').match(/\d+/g) || [10], a = +r[0], b = +(r[1] || r[0]), rs = +i.rest || 60; lo += n * (a * 3 + rs); hi += n * (b * 5 + rs); });
     return W.items.length ? `${Math.round(lo / 60) + 5}-${Math.round(hi / 60) + 10} min` : ''; };
   // riscaldamento (web/warmup.js): uguale per tutto il mesociclo o per giornata, eventualmente diverso per microciclo
-  let wuOpen = !!(window.WARM && WARM.has(W)), wuLast = null;
+  let wuOpen = false, wuLast = null; // riscaldamento ridotto a icona di default (Davide 17/12): tocco sul 🔥 lo espande
   const wuOthers = () => WK.filter(x => !x.archived && (!w || x.id !== w.id) && x.client_id === target && (x.start_date || '') === (W.start_date || '') && (+x.weeks || 1) === W.weeks);
   const wuNew = !w; // scheda nuova: il riscaldamento adatto (upper/lower/total, casa/palestra) si inserisce da solo (warmup.js)
   const wuSibs = () => { const L = WK.filter(x => x.client_id === target && (!w || x.id !== w.id) && !x.archived); const same = L.filter(x => (x.start_date || '') === (W.start_date || '')); return (same.length ? same : L.slice().sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || ''))).slice(0, 6)).map(x => x.name).join(' · '); };
