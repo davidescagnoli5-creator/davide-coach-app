@@ -228,6 +228,11 @@
   window.__DC_REST_CACHE = 1;
   var origFetch = window.fetch.bind(window);
   var MEM = new Map(), INFLIGHT = new Map();
+  /* r162: max 4 GET REST in parallelo (live prima): il Nano gratuito si satura con decine di query
+     simultanee di sezioni+prefetch+revalidate e tutto va in timeout, badge inclusi. */
+  var gateN=0, gateQ=[];
+  function gate(live,fn){return new Promise(function(ok,ko){var run=function(){gateN++;Promise.resolve().then(fn).then(function(v){gateN--;pump();ok(v);},function(e){gateN--;pump();ko(e);});};if(gateN<4)run();else if(live)gateQ.unshift(run);else gateQ.push(run);});}
+  function pump(){while(gateN<4&&gateQ.length)gateQ.shift()();}
   var LS = 'dc-rest-', MAX_AGE = 10 * 60 * 1000, REVAL_AFTER = 4000, LS_MAX_BODY = 500000;
   function hash(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
   function hdr(init, req, name) {
@@ -322,10 +327,10 @@
     var rec = live ? null : getRec(info.key);
     var age = rec ? Date.now() - rec.t : Infinity;
     if (rec && age < MAX_AGE) {
-      if (age > REVAL_AFTER) dedupe(info.key, function () { return network(input, init, info, 20000); }).catch(function () {});
+      if (age > REVAL_AFTER) dedupe(info.key, function () { return gate(false, function () { return network(input, init, info, 20000); }); }).catch(function () {});
       return Promise.resolve(toResponse(rec));
     }
-    var attempt = function (timeoutMs) { return dedupe(info.key, function () { return network(input, init, info, timeoutMs); }); };
+    var attempt = function (timeoutMs) { return dedupe(info.key, function () { return gate(live, function () { return network(input, init, info, timeoutMs); }); }); };
     if (rec) { // stato vecchio: rete breve, poi comunque lo stato precedente (mai pagina bloccata)
       return Promise.race([
         attempt(6000),
@@ -335,12 +340,9 @@
     // r161: prima visita lenta (database gratuito sotto carico): riprove con backoff e ultimo
     // tentativo SENZA il nostro abort, così un AbortError da timeout non arriva mai alla sezione
     // (Allenamento lo scambiava per schema mancante «step4») e i dati reali arrivano appena il DB risponde.
-    var wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
-    return attempt(15000).catch(function () {
-      return wait(800).then(function () { return attempt(20000); });
-    }).catch(function () {
-      return wait(1500).then(function () { return attempt(0); }); // 0 = nessun timeout nostro
-    });
+    /* r162: UNA sola prova (25 s): i retry tripli moltiplicavano il carico sul Nano e i badge
+       restavano in coda minuti. In errore la sezione riprova da sé con backoff. */
+    return attempt(25000);
   };
   /* prefetch: dopo l'accesso, in idle, aggiorna in sottofondo le letture già note (sezioni principali)
      così il primo passaggio di scheda trova già dati freschi in cache. Sequenziale, max 12. */
