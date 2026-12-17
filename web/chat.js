@@ -86,6 +86,7 @@ st.textContent = `
 .ch-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .ch-legend{padding:7px 14px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:var(--ice2)}
 .ch-in{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.ch-up{padding:8px 12px;font-size:13px;font-weight:600;color:var(--blu);background:var(--ice);border-top:1px solid var(--line)}
 .ch-in textarea{flex:1;resize:none;border:1.5px solid var(--line);border-radius:12px;padding:10px;font:inherit;min-height:44px;max-height:140px}
 .ch-mic{width:46px;min-width:46px;height:46px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;display:grid;place-items:center;color:var(--blu)}
 .ch-mic svg{width:22px;height:22px}
@@ -1052,14 +1053,19 @@ function hydrateFiles() {
   });
 }
 async function sendFile(f) {
-  if (f.size > 25 * 1024 * 1024) { alertBox('File troppo grande: massimo 25 MB.'); return; }
+  if (f.size > 25 * 1024 * 1024) { alertBox(/^video\//.test(f.type || '') ? 'Video troppo grande: massimo 25 MB. Taglialo o registralo più corto (circa 1 minuto) e riprova.' : 'File troppo grande: massimo 25 MB.'); return; }
   const p = pair(), safe = f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
   const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${safe}`;
   let cap = $('chT') ? $('chT').value.trim() : '';
   if (cap && prof.role === 'pro' && window.MVARS && MVARS.has(cap)) { try { cap = await MVARS.fillFor(cap, p.client_id); } catch (x) {} }
   $('chClip').disabled = true;
-  const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
-  if (up.error) { $('chClip') && ($('chClip').disabled = false); alertBox(up.error.message); return; }
+  /* r145 (Mirko, 15/12: video scelto ma «nessun pulsante di invio»): il file parte da solo appena scelto; durante il caricamento
+     (un video può metterci decine di secondi) ora si vede una riga «Invio di … in corso» sopra la casella, finché non arriva in chat */
+  const upEl = document.createElement('div'); upEl.className = 'ch-up'; upEl.setAttribute('role', 'status');
+  upEl.textContent = `Invio di ${f.name} (${(f.size / 1048576).toFixed(f.size < 10485760 ? 1 : 0).replace('.', ',')} MB) in corso…`;
+  const form = $('chS'); if (form && form.parentNode) form.parentNode.insertBefore(upEl, form);
+  let up; try { up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false }); } catch (x) { up = { error: x }; } finally { upEl.remove(); }
+  if (up.error) { $('chClip') && ($('chClip').disabled = false); alertBox(up.error.message || String(up.error)); return; }
   FU[path] = URL.createObjectURL(f);
   const { data, error } = await insMsg({ ...p, sender: me.id, kind: 'file', file_path: path, file_name: f.name, file_type: f.type || '', body: cap });
   $('chClip') && ($('chClip').disabled = false);

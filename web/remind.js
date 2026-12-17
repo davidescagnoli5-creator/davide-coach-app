@@ -55,7 +55,7 @@
     };
     return `<h2>Promemoria</h2><p class="note" style="margin:0">Acqua e integratori: all'orario ti arriva una notifica, la tocchi e confermi o cambi la quantità.</p>
       <div class="rmW"><span><b>${(d / 1000).toFixed(d % 1000 ? 2 : 1).replace('.', ',')} l</b> di ${(g / 1000).toFixed(1).replace('.', ',')} l oggi</span><span class="rmBar" aria-hidden="true"><i style="width:${pc}%"></i></span></div>
-      <div class="rw" style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-rmw="250">+ 250 ml</button><button type="button" data-rmw="500">+ 500 ml</button><button type="button" data-rmw="x">Altro…</button>${Lg.some(l => l.amount_ml && /^man:/.test(l.slot)) ? '<button type="button" data-rmu="1">Annulla l\'ultimo</button>' : ''}</div>
+      <div class="rw" style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-rmw="250">+ 250 ml</button><button type="button" data-rmw="500">+ 500 ml</button><button type="button" data-rmw="x">Altro…</button>${wOther ? '<span class="rmX" style="display:flex;gap:6px;align-items:center;flex-basis:100%"><input type="number" inputmode="numeric" min="1" max="3000" step="10" value="330" data-rmwi aria-label="Quanti ml hai bevuto" style="width:110px;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit"> ml <button type="button" class="ok" data-rmw="ok">Segna</button></span>' : ''}${Lg.some(l => l.amount_ml && /^man:/.test(l.slot)) ? '<button type="button" data-rmu="1">Annulla l\'ultimo</button>' : ''}</div>
       <div class="rmL">${(R || []).map(item).join('')}${edit && !edit.id ? form() : ''}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${!water() ? '<button type="button" data-rmn="water">+ Promemoria acqua</button>' : ''}${!(R || []).some(r => r.kind === 'supp') ? '<button type="button" data-rmn="supp">+ Promemoria integratori</button>' : ''}<button type="button" data-rmn="custom">+ Altro promemoria</button></div>`;
   }
@@ -81,6 +81,8 @@
     box.hidden = false; box.innerHTML = card();
   }
 
+  let wOther = false;
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-rmwi]')) { e.preventDefault(); const b = document.querySelector('[data-rmw="ok"]'); if (b) b.click(); } });
   async function addWater(ml, slot, rid) {
     const { sb, me } = dc(); const w = water(); ml = Math.round(+ml);
     if (!isFinite(ml) || ml <= 0 || ml > 3000) return toast('Scrivi i ml (da 1 a 3000)');
@@ -130,7 +132,11 @@
 
   document.addEventListener('click', async e => {
     const b = e.target.closest('#rmBox button'); if (!b) return; const { sb, me } = dc(), ds = b.dataset;
-    if (ds.rmw) { if (ds.rmw === 'x') { const v = prompt('Quanti ml hai bevuto?', '330'); if (v) addWater(v); return; } return addWater(+ds.rmw); }
+    /* r145 (Mirko, 17/12: «non fa confermare la quantità»): «Altro…» usava prompt(), che nell'app Android non compare.
+       Ora apre una casella nel riquadro con «Segna» (Invio funziona uguale) */
+    if (ds.rmw) { if (ds.rmw === 'x') { wOther = !wOther; draw(); if (wOther) setTimeout(() => { const i = document.querySelector('[data-rmwi]'); if (i) { i.focus(); i.select(); } }, 30); return; }
+      if (ds.rmw === 'ok') { const v = (document.querySelector('[data-rmwi]') || {}).value; if (!(+v > 0)) return toast('Scrivi i ml'); wOther = false; return addWater(v); }
+      return addWater(+ds.rmw); }
     if (ds.rmu) { const L = Lg.filter(l => /^man:/.test(l.slot) && l.amount_ml).sort((a, b) => String(b.slot).localeCompare(String(a.slot)));
       if (!L[0]) return; const r = await sb.from('client_reminder_log').delete().eq('id', L[0].id).eq('user_id', me.id); if (r.error) return toast(r.error.message); Lg = Lg.filter(l => l !== L[0]); return draw(); }
     if (ds.rmt) { const r = R.find(x => x.id === +ds.rmt); if (!r) return; const q = await sb.from('client_reminders').update({ active: !r.active, updated_at: new Date().toISOString() }).eq('id', r.id).eq('user_id', me.id); if (q.error) return toast(q.error.message); r.active = !r.active; return draw(); }
@@ -140,7 +146,7 @@
     if (ds.rmta) { readForm(); edit.times.push(edit.times.length ? edit.times[edit.times.length - 1] : '09:00'); return draw(); }
     if (ds.rmtx != null) { readForm(); edit.times.splice(+ds.rmtx, 1); return draw(); }
     if (ds.rmd) { readForm(); const k = +ds.rmd; edit.days = edit.days.includes(k) ? edit.days.filter(x => x !== k) : [...edit.days, k].sort(); return draw(); }
-    if (ds.rmdel) { if (!confirm('Togliere questo promemoria? Non ti arriveranno più notifiche (quello che hai già segnato resta).')) return;
+    if (ds.rmdel) { if (ds.rmdel !== 'sure') { b.dataset.rmdel = 'sure'; b.textContent = 'Tocca ancora per togliere (quello che hai segnato resta)'; return; } // r145: niente confirm() (nell'app Android può non comparire)
       const q = await sb.from('client_reminders').update({ active: false, times: [], updated_at: new Date().toISOString() }).eq('id', edit.id).eq('user_id', me.id); // in pausa e senza orari: il registro resta
       if (q.error) return toast(q.error.message); edit = null; await load(); return draw(); }
     if (ds.rms) { readForm(); const times = [...new Set(edit.times.filter(t => /^\d\d:\d\d$/.test(t)))].sort();

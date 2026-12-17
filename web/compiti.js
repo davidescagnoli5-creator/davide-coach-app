@@ -298,6 +298,7 @@
   if (typeof window !== 'undefined') {
     window.COMPITI = api;
     addEventListener('dc-auth', drawClient);
+    addEventListener('dc-forms', () => drawClient()); // r145: questionario appena inviato
     addEventListener('hashchange', () => { if (location.hash === '#oggi' || location.hash === '') drawClient(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && (location.hash === '#oggi' || location.hash === '')) drawClient(); });
     if (window.DC) drawClient();
