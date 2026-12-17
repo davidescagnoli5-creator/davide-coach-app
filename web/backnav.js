@@ -101,7 +101,11 @@
     if (ov) { closeOverlay(ov); return; }
     if (stack.length < 2) return;
     traversing = true;
+    const h0 = location.hash, prev = stack[stack.length - 2];
     history.back(); // l'hashchange risultante riallinea lo stack e ripristina lo stato
+    /* r145 (Mirko, 17/12: «‹ Oggi» in alto nella chat non funzionava): se nella cronologia non c'è la voce precedente
+       (sezione aperta con replace, da notifica o nell'app Android) history.back() non cambia pagina: si va lì direttamente */
+    clearTimeout(goBack.t); goBack.t = setTimeout(() => { if (traversing && location.hash === h0 && prev) location.hash = '#' + prev.hash; }, 450);
   }
   addEventListener('hashchange', () => {
     const h = routeOf();

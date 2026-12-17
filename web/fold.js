@@ -51,7 +51,7 @@
     if (h.parentElement === card && isDash(card)) { for (let c = h.nextElementSibling; c; c = c.nextElementSibling) c.classList.add('foldX'); return; }
     for (let n = h; n && n !== card; n = n.parentElement) { const par = n.parentElement; if (!par) break; [...par.children].forEach(c => { if (c !== n) c.classList.add('foldX'); }); if (par === card) break; }
   }
-  function isShut(card, key) { const v = store.getItem(PFX + key); if (v != null) return v === '1'; const inner = card.id || (card.querySelector('[id]') || {}).id; return !!(SHUT[card.id] || SHUT[inner]); }
+  function isShut(card, key) { const v = store.getItem(PFX + key); if (v != null) return v === '1'; const inner = card.id || (card.querySelector('[id]') || {}).id; return !!(SHUT[card.id] || SHUT[inner] || (window.FOLD_DEF && FOLD_DEF(key))); } // FOLD_DEF: chiusi di default aggiunti da altri moduli (vista semplice), la scelta dell'utente vince sempre
   function setup(card) {
     const h = headOf(card); if (!h) return;
     if (!h.hasAttribute('data-foldh')) {
