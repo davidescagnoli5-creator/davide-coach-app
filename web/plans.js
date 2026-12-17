@@ -1348,14 +1348,29 @@ ${setPos === 'bottom' ? setHtml() : ''}
   const pvGOpen = new Set();
   const gOf = (v, key) => { const G = v.g && v.g.d === today() ? v.g.k || {} : {}; return G[key]; };
   const gUnit = y => /^ml$/i.test(y.u || '') ? 'ml' : 'g';
+  /* r144 (#11, Mirko): alimenti con misura casalinga dal piano (es. "4 Uova Medie", campo hm) si scrivono in unità,
+     non in grammi (i grammi si calcolano dal piano: 220 g / 4 = 55 g a uovo). "Non l'ho mangiato" toglie l'alimento
+     per oggi (0 g, riga barrata) e si rimette con "Come da piano". */
+  function hmOf(y) {
+    const m = /^\s*(\d+(?:[.,]\d+)?|\d+\/\d+)\s+(.+?)\s*$/.exec(String(y && y.hm || '')); if (!m || !(+y.g > 0)) return null;
+    const n = m[1].includes('/') ? m[1].split('/')[0] / m[1].split('/')[1] : parseFloat(m[1].replace(',', '.'));
+    return n > 0 ? { n, lab: m[2], per: +y.g / n } : null;
+  }
+  const uOf = (v, key) => { const U = v.g && v.g.d === today() ? v.g.u || {} : {}; return U[key]; };
   function gq(y, r, key) {
     const q = qty(y, r); if (isU(y)) return `<small>${q}</small>`;
-    const e = gOf(getSel(), key);
-    return e != null ? `<button type="button" class="pvG on" data-pvg="${key}" title="Cambia i grammi"><s>${q}</s> ${e} ${gUnit(y)} ✎</button>` : `<button type="button" class="pvG" data-pvg="${key}" title="Hai mangiato una quantità diversa? Tocca e scrivila">${q} ✎</button>`;
+    const v = getSel(), e = gOf(v, key), hu = hmOf(y), pq = hu ? `${fmtN(hu.n * (r || 1))} ${esc(hu.lab)} · ${q}` : q;
+    if (e === 0) return `<button type="button" class="pvG on" data-pvg="${key}" title="Rimetti o cambia la quantità"><s>${pq}</s> non mangiato ✎</button>`;
+    const u = uOf(v, key);
+    return e != null ? `<button type="button" class="pvG on" data-pvg="${key}" title="Cambia la quantità"><s>${pq}</s> ${u != null && hu ? fmtN(u) + ' ' + esc(hu.lab) + ' · ' : ''}${e} ${gUnit(y)} ✎</button>` : `<button type="button" class="pvG" data-pvg="${key}" title="Hai mangiato una quantità diversa o non l'hai mangiato? Tocca">${pq} ✎</button>`;
   }
   function gEd(y, r, key) {
-    if (!pvGOpen.has(key) || isU(y)) return ''; const e = gOf(getSel(), key), pl = Math.round((+y.g || 0) * (r || 1));
-    return `<div class="pvGE"><label>Quanti ${gUnit(y) === 'ml' ? 'ml' : 'grammi'} hai mangiato? <input type="number" inputmode="decimal" min="0" max="5000" step="5" value="${e != null ? e : pl}" data-pvgi="${key}"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${e != null ? `<button type="button" data-pvgr="${key}">Come da piano (${pl} ${gUnit(y)})</button>` : ''}<button type="button" data-pvgx="${key}">Annulla</button></div>`;
+    if (!pvGOpen.has(key) || isU(y)) return ''; const v = getSel(), e = gOf(v, key), pl = Math.round((+y.g || 0) * (r || 1)), hu = hmOf(y);
+    const back = e != null ? `<button type="button" data-pvgr="${key}">Come da piano (${hu ? fmtN(hu.n * (r || 1)) + ' ' + esc(hu.lab) : pl + ' ' + gUnit(y)})</button>` : '';
+    const none = e === 0 ? '' : `<button type="button" data-pvg0="${key}">Non l'ho mangiato</button>`;
+    if (hu) { const u = uOf(v, key), cur = e != null && e > 0 ? (u != null ? u : Math.round(e / hu.per * 2) / 2) : hu.n * (r || 1);
+      return `<div class="pvGE"><label>Quante (${esc(hu.lab)}) hai mangiato? <input type="number" inputmode="decimal" min="0" max="50" step="0.5" value="${String(cur).replace(',', '.')}" data-pvgi="${key}" data-pvgm="u"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${none}${back}<button type="button" data-pvgx="${key}">Annulla</button></div>`; }
+    return `<div class="pvGE"><label>Quanti ${gUnit(y) === 'ml' ? 'ml' : 'grammi'} hai mangiato? <input type="number" inputmode="decimal" min="0" max="5000" step="5" value="${e != null && e > 0 ? e : pl}" data-pvgi="${key}"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${none}${back}<button type="button" data-pvgx="${key}">Annulla</button></div>`;
   }
   function gHint(F, v, dk, oi, r) {
     let d = 0; F.forEach((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
@@ -1376,26 +1391,39 @@ ${setPos === 'bottom' ? setHtml() : ''}
   }
   // scelta registrabile (mealtrack.js): spunta, storico delle scelte, "ho mangiato altro"
   const track = (m, i) => { try { return window.MEALTRACK ? MEALTRACK.html(m, i) : ''; } catch (e) { return ''; } };
+  // alimento mostrato per la chiave giorno:pasto:opzione:riga (con la variante scelta)
+  function foodAt(key) {
+    const [, i, oi, j] = String(key).split(':').map(Number), ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], m = ms[i]; if (!m) return null;
+    const base = oi && m.opts && m.opts[oi - 1] ? m.opts[oi - 1] : m, x = foodsOf(base)[j]; if (!x) return null;
+    const ai = x.alts && x.alts.length ? ((getSel().a || {})[key] || 0) : 0; return ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
+  }
   // cosa ha scelto il cliente per il pasto i: opzione e alimenti (con le varianti al posto degli originali)
   function cliChoice(m, i) {
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
     const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
     const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1, alts = {};
     const foods = foodsOf(base).map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
-      if (ai) alts[j] = ai; const e = isU(y) ? null : gOf(v, key); return Object.assign({ name: String(y.name || y.n || ''), qty: qty(y, r), of: ai ? String(x.name || x.n || '') : '' }, e != null ? { eaten: e + ' ' + gUnit(y) } : {}); });
+      if (ai) alts[j] = ai; const e = isU(y) ? null : gOf(v, key), hu = hmOf(y), u = uOf(v, key); return Object.assign({ name: String(y.name || y.n || ''), qty: hu ? fmtN(hu.n * (r || 1)) + ' ' + hu.lab + ' (' + qty(y, r) + ')' : qty(y, r), of: ai ? String(x.name || x.n || '') : '' }, e === 0 ? { eaten: 'non mangiato', skip: true } : e != null ? { eaten: (u != null && hu ? fmtN(u) + ' ' + hu.lab + ' (' + e + ' ' + gUnit(y) + ')' : e + ' ' + gUnit(y)) } : {}); });
     return { day: P._day > 0 ? P._day : 0, dayName: P.days && P.days[P._day] ? P.days[P._day].n || '' : '', opt: oi, optName: (m.opts || []).length ? (oi ? (base.n || 'Opzione ' + 'ABCDEFGH'[oi]) : 'Opzione A') : '', alts, foods };
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
     // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
-    const g = e.target.closest('[data-pvg],[data-pvgs],[data-pvgr],[data-pvgx]');
-    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx, v = getSel(), done = () => { putSel(v); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
+    const g = e.target.closest('[data-pvg],[data-pvgs],[data-pvgr],[data-pvgx],[data-pvg0]');
+    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx || ds.pvg0, v = getSel(), done = () => { putSel(v); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
       if (ds.pvg != null) { pvGOpen.has(key) ? pvGOpen.delete(key) : pvGOpen.add(key); if (window.__planView) window.__planView(); setTimeout(() => { const x = document.querySelector(`[data-pvgi="${key}"]`); if (x) { x.focus(); x.select(); } }, 30); return; }
       if (ds.pvgx != null) { pvGOpen.delete(key); if (window.__planView) window.__planView(); return; }
       if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} };
-      if (ds.pvgr != null) { delete v.g.k[key]; return done(); }
-      const x = document.querySelector(`[data-pvgi="${key}"]`), n = Math.round(parseFloat(String(x && x.value || '').replace(',', '.')));
-      if (!isFinite(n) || n < 0 || n > 5000) { if (x) x.focus(); return; } v.g.k[key] = n; return done(); }
+      v.g.u = v.g.u || {};
+      if (ds.pvgr != null) { delete v.g.k[key]; delete v.g.u[key]; return done(); }
+      if (ds.pvg0 != null) { v.g.k[key] = 0; delete v.g.u[key]; return done(); }
+      const x = document.querySelector(`[data-pvgi="${key}"]`), raw = parseFloat(String(x && x.value || '').replace(',', '.'));
+      if (x && x.dataset.pvgm === 'u') { // unità (uova, fette…): grammi dal peso di un'unità nel piano
+        const y = foodAt(key); const hu = y && hmOf(y);
+        if (!hu || !isFinite(raw) || raw < 0 || raw > 50) { x.focus(); return; }
+        const un = Math.round(raw * 2) / 2; v.g.k[key] = Math.round(un * hu.per); if (un > 0) v.g.u[key] = un; else delete v.g.u[key]; return done(); }
+      const n = Math.round(raw);
+      if (!isFinite(n) || n < 0 || n > 5000) { if (x) x.focus(); return; } v.g.k[key] = n; delete v.g.u[key]; return done(); }
     if (b && b.dataset.pvx != null) { pvOpen.delete(b.dataset.pvx); if (window.__planView) window.__planView(); return; }
     if (!b) { if (pvOpen.size && !e.target.closest('.pvL')) { pvOpen.clear(); if (window.__planView) window.__planView(); } return; } const v = getSel(), re = () => { putSel(v); if (window.__planView) window.__planView(); if (b.dataset.pvo || b.dataset.pvc) dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: b.dataset.pvo || b.dataset.pvc } })); };
     if (b.dataset.pvd) { v.d = +b.dataset.pvd; v.dDate = today(); return re(); }
