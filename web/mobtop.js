@@ -15,13 +15,14 @@
 #mobTop{display:none}
 @media (max-width:900px){
  body.mobPro #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
-  padding:8px 10px calc(8px);background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+  padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:hidden;background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
  body.mobPro main{padding-top:64px}
  body.mobPro #tabs{display:none!important}
- body.mobPro .bnPill{top:64px}
- #mobTop .mtLogo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:16px;color:#fff;text-decoration:none;margin-right:auto}
- #mobTop .mtLogo img{width:32px;height:32px;border-radius:8px}
- #mobTop button{position:relative;width:42px;height:42px;border:0;border-radius:11px;background:rgba(255,255,255,.14);
+ body.mobPro .bnPill{top:66px;z-index:1100}
+ #mobTop .mtLogo{display:flex;align-items:center;gap:6px;font-weight:800;font-size:15px;color:#fff;text-decoration:none;margin-right:auto;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden}
+ #mobTop .mtLogo img{width:30px;height:30px;border-radius:8px;flex:none}
+ @media (max-width:430px){#mobTop .mtLogo{font-size:0}#mobTop .mtLogo img{width:32px;height:32px}}
+ #mobTop button{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:11px;background:rgba(255,255,255,.14);
   color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
  #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px}
  #mobTop .mtB{position:absolute;top:-6px;right:-6px;background:#e53935;color:#fff;font-size:13px;font-weight:800;
@@ -72,6 +73,7 @@
     bar.querySelector('.mtAv').textContent = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (menu.classList.contains('on')) paintMenu();
   }
+  let openSet=null;
   function paintMenu() {
     const side = document.getElementById('side'); if (!side) return;
     const cur = location.hash.slice(1);
@@ -85,7 +87,8 @@
         const items = ks.map(item).filter(a => a && !a.hidden);
         if (!items.length) return '';
         const gn = ks.reduce((s, k) => s + (k === 'notifiche' ? 0 : cnt(k)), 0);
-        const open = items.some(a => a.dataset.k === cur) || gi === 0;
+        if(!openSet)openSet=new Set(groups.map(([g,ks],i)=>i).filter(i=>i===0||groups[i][1].includes(cur)));
+        const open = openSet.has(gi);
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
         <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small}</span>` : ''}</a>`; }).join('')}</div>`;
       }).join('');
@@ -93,14 +96,14 @@
   bar.onclick = e => {
     const b = e.target.closest('[data-mt]'); if (!b) return;
     const act = b.dataset.mt;
-    if (act === 'menu') { paintMenu(); menu.classList.add('on'); }
+    if (act === 'menu') { openSet=null; paintMenu(); menu.classList.add('on'); }
     else if (act === 'cerca') { if (window.NAVSEARCH) NAVSEARCH.open(); }
     else if (act === 'account') { const a = document.querySelector('.acc button, .acc a, [data-acc]'); if (a) a.click(); else location.hash = 'profilo'; }
     else location.hash = act;
   };
   menu.onclick = e => {
     const g = e.target.closest('[data-mm="g"]');
-    if (g) { const sub = menu.querySelector(`[data-sub="${g.dataset.gi}"]`); const on = sub.classList.toggle('on'); g.classList.toggle('open', on); return; }
+    if (g) { const gi=+g.dataset.gi; if(!openSet)openSet=new Set(); const on=!openSet.has(gi); on?openSet.add(gi):openSet.delete(gi); const sub=menu.querySelector(`[data-sub="${gi}"]`); if(sub)sub.classList.toggle('on',on); g.classList.toggle('open',on); g.setAttribute('aria-expanded',on); return; }
     if (e.target.closest('[data-mm="x"]') || e.target.closest('a[href^="#"]')) menu.classList.remove('on');
   };
   addEventListener('resize', paint);
