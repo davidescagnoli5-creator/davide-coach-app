@@ -199,6 +199,7 @@ function thHtml(e) {
    Drive/altri link = immagine di copertina (il lettore Drive non parte in automatico), il tocco apre il player. Senza video: '' (resta l'immagine/icona). */
 function prevHtml(e, cls) {
   if (!e) return '';
+  if (window.OMINO && OMINO.has(e)) return OMINO.html(e, false); // YouTube esterno -> mini video omino
   const c = cls || '';
   if (e.video_path) { const po = thumb(e); return `<video class="${c} xvV" muted loop playsinline preload="metadata" data-xsv="${esc(e.video_path)}"${po ? ` poster="${esc(po)}"` : ''} aria-hidden="true"></video>`; }
   const urls = [e.video_url, ...(e.videos || [])].filter(Boolean);
@@ -474,6 +475,7 @@ function one(u, name) {
 function media(e) {
   if (!e) return '';
   let h = '';
+  if (window.OMINO && OMINO.has(e)) { h += OMINO.html(e, true); (e.links || []).forEach(l => h += linkCard(l)); return h; }
   if (e.video_url && (ytId(e.video_url) || drId(e.video_url))) h += one(e.video_url, e.name);
   else if (e.video_path) h += `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`;
   else if (e.video_url) h += one(e.video_url, e.name);
@@ -485,6 +487,7 @@ function media(e) {
 /* immagine di copertina per i riquadri: prima anteprima video disponibile */
 function thumb(e) {
   if (!e) return '';
+  if (window.OMINO && OMINO.has(e)) return '';
   for (const u of [e.video_url, ...(e.videos || [])]) { if (!u) continue; const y = ytId(u); if (y) return `https://i.ytimg.com/vi/${y}/mqdefault.jpg`; const d = drId(u); if (d) return `https://drive.google.com/thumbnail?id=${d}&sz=w400`; }
   const l = (e.links || []).find(l => l && l.image); return l ? l.image : '';
 }
