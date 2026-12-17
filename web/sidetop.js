@@ -8,15 +8,15 @@
   const cnt = k => { try { return window.NB ? NB.count(k) : 0; } catch (e) { return 0; } };
   const st = document.createElement('style');
   st.textContent = `
-#sideTop{display:flex;gap:8px;padding:2px 2px 12px}
+#sideTop{display:flex;gap:8px;padding:9px 6px 14px 2px}
 #sideTop a{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:8px;
  min-height:44px;padding:10px 6px;border-radius:11px;background:rgba(255,255,255,.12);
  color:#fff;text-decoration:none;font-weight:700;font-size:14px}
 #sideTop a:hover{background:rgba(255,255,255,.2)}
 #sideTop a.on{background:var(--blu)}
-#sideTop .stB{position:absolute;top:-7px;right:-4px;background:#e53935;color:#fff;font-size:13px;
+#sideTop .stB{position:absolute;top:-8px;right:2px;z-index:3;background:#e53935;color:#fff;font-size:13px;
  font-weight:800;line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
-#sideTop .stS{position:absolute;bottom:-6px;right:-4px;background:#fff;color:#c62828;font-size:9px;
+#sideTop .stS{position:absolute;bottom:-7px;right:2px;z-index:3;background:#fff;color:#c62828;font-size:9px;
  font-weight:800;line-height:13px;min-width:13px;padding:0 3px;border-radius:99px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 @media (max-width:900px){#sideTop{display:none!important}}`;
   document.head.appendChild(st);

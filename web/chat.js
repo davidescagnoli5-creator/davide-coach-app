@@ -519,9 +519,9 @@ function badge() {
     let b = a.querySelector('.ch-nb'), s = a.querySelector('.nbSm');
     if (!n) { b && b.remove(); s && s.remove(); return; }
     if (!b) { b = document.createElement('span'); b.className = 'ch-badge ch-nb'; a.appendChild(b); }
-    if (b.textContent !== String(people)) b.textContent = people;
+    const pT = people > 99 ? '99+' : String(people); if (b.textContent !== pT) b.textContent = pT;
     if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); }
-    if (s.textContent !== String(n)) s.textContent = n;
+    const nT = n > 99 ? '99+' : String(n); if (s.textContent !== nT) s.textContent = nT;
   });
 }
 

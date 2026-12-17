@@ -15,7 +15,7 @@
 #mobTop{display:none}
 @media (max-width:900px){
  body.mobPro #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
-  padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:hidden;background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+  padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:visible;background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
  body.mobPro main{padding-top:64px}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
@@ -25,9 +25,9 @@
  #mobTop button{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:11px;background:rgba(255,255,255,.14);
   color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
  #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px}
- #mobTop .mtB{position:absolute;top:-6px;right:-6px;background:#e53935;color:#fff;font-size:13px;font-weight:800;
+ #mobTop .mtB{position:absolute;top:-7px;right:-2px;z-index:3;background:#e53935;color:#fff;font-size:13px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
- #mobTop .mtS{position:absolute;bottom:-5px;right:-6px;background:#fff;color:#c62828;font-size:9px;font-weight:800;
+ #mobTop .mtS{position:absolute;bottom:-6px;right:-2px;z-index:3;background:#fff;color:#c62828;font-size:9px;font-weight:800;
   line-height:13px;min-width:13px;padding:0 3px;border-radius:99px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.35)}
  #mobMenu .mmS{margin-left:4px;background:rgba(255,255,255,.25);color:#fff;font-size:10px;font-weight:700;
   line-height:15px;min-width:15px;padding:0 4px;border-radius:99px;text-align:center}
@@ -90,7 +90,7 @@
         if(!openSet)openSet=new Set(groups.map(([g,ks],i)=>i).filter(i=>i===0||groups[i][1].includes(cur)));
         const open = openSet.has(gi);
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
-        <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small}</span>` : ''}</a>`; }).join('')}</div>`;
+        <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big > 99 ? '99+' : p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small > 99 ? '99+' : p.small}</span>` : ''}</a>`; }).join('')}</div>`;
       }).join('');
   }
   bar.onclick = e => {
