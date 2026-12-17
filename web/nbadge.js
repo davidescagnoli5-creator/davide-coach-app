@@ -54,6 +54,7 @@
   addEventListener('hashchange', () => { const k = location.hash.slice(1); if (keep[k]) keep[k].clear(); });
   addEventListener('dc-auth', () => { loadS(); tick(); });
 
+  const lastSet = {}; // ultimo numero impostato per sezione: se la barra si ridisegna e perde i badge, il conteggio resta
   const NB = window.NB = {
     seen: k => { if (!uid) loadS(); return !!S[k]; },
     // segna viste le chiavi (salta quelle tenute come nuove)
@@ -65,6 +66,7 @@
     keepNew(k, scope) { if (!uid) loadS(); delete S[k]; (keep[scope] = keep[scope] || new Set()).add(k); saveS(); },
     // numero su una voce di menu (per le sezioni senza un loro contatore)
     set(k, n) {
+      lastSet[k] = n;
       document.querySelectorAll(`[data-k="${k}"]`).forEach(a => {
         let b = a.querySelector('.nb-x'); if (!n) { b && b.remove(); const s0 = a.querySelector('.nbSm'); s0 && s0.remove(); return; }
         if (!b) { b = document.createElement('span'); b.className = 'ch-badge nb-x'; a.appendChild(b); }
@@ -98,8 +100,9 @@
     count(k, raw) {
       if (!raw && NB.off(k)) return 0;
       if (k === 'messaggi' && NB.msgPair) return NB.msgPair.total || 0; // totale interno invariato (gruppi/icona app)
-      const side = document.getElementById('side'); const a = side && side.querySelector(`a[data-k="${k}"]`); if (!a || a.hidden) return 0;
-      return [...a.querySelectorAll('.ch-badge:not(.nbSm)')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
+      const side = document.getElementById('side'); const a = side && side.querySelector(`a[data-k="${k}"]`);
+      if (a && !a.hidden) { const dom = [...a.querySelectorAll('.ch-badge:not(.nbSm)')].reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0); if (dom) return dom; }
+      return lastSet[k] || 0; // badge perso nel ridisegno della barra: vale l'ultimo conteggio vero
     },
     /* Segnalino = totale su campanella, voce Notifiche e icona dell'app. Ogni sezione (e le mini notifiche, chiave 'mini')
        può restarne fuori pur tenendo il suo numero sulla propria voce. Professionista: prefs.notify.bell.x {k:false}.
@@ -164,7 +167,41 @@
   NB.resync = () => { last = -1; lastSig = ''; tick(); };
   NB.poke = () => tick(); // ricontrolla i numeri senza forzare (mini notifiche)
   function tick() { clearTimeout(tT); tT = setTimeout(sync, 400); }
+  // Messaggi: conteggi veri dal database (persone/totale), senza dover aprire la chat:
+  // prima arrivavano solo da chat.js dopo il caricamento contatti, e con la barra ridisegnata sparivano.
+  function paintMsg() {
+    const p = NB.msgPair; if (!p) return;
+    document.querySelectorAll('[data-k="messaggi"]').forEach(a => {
+      let b = a.querySelector('.ch-nb'), s = a.querySelector('.nbSm');
+      if (!p.total) { b && b.remove(); s && s.remove(); return; }
+      if (!b) { b = document.createElement('span'); b.className = 'ch-badge ch-nb'; a.appendChild(b); }
+      const pT = p.people > 99 ? '99+' : String(p.people || 1); if (b.textContent !== pT) b.textContent = pT;
+      if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); }
+      const nT = p.total > 99 ? '99+' : String(p.total); if (s.textContent !== nT) s.textContent = nT;
+    });
+  }
+  let msgT = null, rtMsg = null;
+  async function msgSync() {
+    const { sb, me, prof } = dc(); if (!sb || !me || !prof) return;
+    let q = sb.from('messages').select('client_id,pro_id').is('read_at', null).neq('sender', me.id).limit(1000);
+    q = prof.role === 'pro' ? q.eq('pro_id', me.id) : q.eq('client_id', me.id);
+    const { data, error } = await q; if (error || !data) return;
+    const key = prof.role === 'pro' ? 'client_id' : 'pro_id';
+    NB.msgPair = { people: new Set(data.map(m => m[key])).size, total: data.length };
+    paintMsg(); tick();
+  }
+  NB.msgSync = () => { clearTimeout(msgT); msgT = setTimeout(msgSync, 250); };
+  addEventListener('dc-auth', () => {
+    NB.msgSync();
+    const { sb, me } = dc(); if (!sb || !me || rtMsg) return;
+    rtMsg = sb.channel('nb-msg-' + me.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => NB.msgSync())
+      .subscribe();
+  });
+  setInterval(() => { if (!document.hidden) NB.msgSync(); }, 45000);
   function sync() {
+    paintMsg();
+    Object.keys(lastSet).forEach(k => { if (k !== 'notifiche' && lastSet[k]) NB.set(k, lastSet[k]); }); // badge rimessi dopo ridisegno barra/menu
     document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
     const n = NB.total();
     NB.set('notifiche', n);
