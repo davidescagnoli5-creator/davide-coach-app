@@ -537,6 +537,7 @@ function setSearch(on) {
   else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); } // chiudendo la ricerca tornano visibili tutti i messaggi
 }
 let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
+addEventListener('dc-chat-list',()=>{cur=null;msgs=[];mobileList=true;render();});
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); }
   // r161: entrando in Messaggi, se i contatti non sono mai arrivati (o sono vecchi) ricaricali:
   // prima un primo carico fallito lasciava l'elenco vuoto per sempre. Non segna nulla come letto.
@@ -578,7 +579,7 @@ function badge() {
 const bmd = s => (window.PLANMSG && PLANMSG.fmt) ? PLANMSG.fmt(s) : esc(s);
 const unb = s => (window.PLANMSG && PLANMSG.plain) ? PLANMSG.plain(s) : s;
 function msgsHtml() {
-  if (!msgs.length) return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`;
+  if (!msgs.length) { const p=peers.find(x=>x.id===cur); if(cur&&p&&(p.last||p.preview||p.unread)) return '<div class="ch-empty">Carico i messaggi…</div>'; return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`; }
   let last = '', h = '', lastK = '';
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; lastK = ''; }
     const out = m.sender === me.id, k = senderKind(m);
