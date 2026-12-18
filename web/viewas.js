@@ -101,7 +101,7 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
   const wide = () => innerWidth >= 900;
   const modeOf = () => { try { return localStorage.getItem('vaMode') || 'ph'; } catch (e) { return 'ph'; } };
 
-  async function open(cid, name, fallback) {
+  async function open(cid, name, fallback, hash0) {
     const DC = window.DC; if (!DC || !DC.sb || !DC.me) return toast('Accedi di nuovo per usare questa funzione.');
     if (cur) close();
     style();
@@ -112,7 +112,8 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
       <button type="button" class="vaX" data-x aria-label="Chiudi">Esci dalla vista</button></div>
       <div class="vaBox"><div class="vaLd">Apro l'app di ${esc((name || 'cliente').split(' ')[0])}…</div></div>`;
     document.body.appendChild(o); document.body.classList.add('vaOn');
-    cur = { o, fr: null, sid: null, name };
+    cur = { o, fr: null, sid: null, name, cid };
+    try { sessionStorage.setItem('dcViewAsResume', JSON.stringify({ cid, name, hash: hash0 || '#oggi' })); } catch (e) {}
     o.querySelector('[data-x]').onclick = () => close();
     o.querySelectorAll('[data-vam]').forEach(b => b.onclick = () => {
       const m = b.dataset.vam; try { localStorage.setItem('vaMode', m); } catch (e) {}
@@ -132,14 +133,16 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
     }
     cur.sid = d.session_id;
     try { sessionStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
-    const fr = document.createElement('iframe'); fr.title = 'App di ' + (name || 'cliente'); fr.src = '/?viewas=1#oggi';
+    const fr = document.createElement('iframe'); fr.title = 'App di ' + (name || 'cliente'); fr.src = '/?viewas=1' + (hash0 && /^#[\w-]+$/.test(hash0) ? hash0 : '#oggi');
     fr.setAttribute('allow', 'fullscreen');
     o.querySelector('.vaBox').appendChild(fr); cur.fr = fr;
     fr.addEventListener('load', () => { const l = o.querySelector('.vaLd'); if (l) l.remove(); }, { once: true });
+    cur._iv = setInterval(() => { try { const h = fr.contentWindow && fr.contentWindow.location.hash; if (h) sessionStorage.setItem('dcViewAsResume', JSON.stringify({ cid, name, hash: h })); } catch (e) {} }, 700);
   }
 
   async function close() {
-    const c = cur; if (!c) return; cur = null;
+    const c = cur; if (!c) return; cur = null; if (c._iv) clearInterval(c._iv);
+    try { sessionStorage.removeItem('dcViewAsResume'); } catch (e) {} // uscita esplicita: niente riapertura alla ricarica
     // il riquadro chiude la sua sessione (al massimo 1,5 s di attesa); in ogni caso la revoca la fa anche il server qui sotto
     const done = new Promise(res => { const t = setTimeout(res, 1500); const h = e => { if (e.origin === location.origin && e.data && e.data.va === 'ended') { clearTimeout(t); removeEventListener('message', h); res(); } }; addEventListener('message', h); });
     try { if (c.fr && c.fr.contentWindow) c.fr.contentWindow.postMessage({ va: 'end' }, location.origin); else throw 0; } catch (e) {}
@@ -180,5 +183,7 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
   addEventListener('pagehide', () => { if (cur && cur.sid && window.DC && window.DC.sb) { try { window.DC.sb.functions.invoke('viewas', { body: { action: 'end', session_id: cur.sid } }); } catch (e) {} } });
 
   window.VIEWAS_OPEN = open;
+  // r201: ricarica pagina con vista cliente aperta (es. sezione Idee): riapre la vista stessa sezione, nuova sessione (il vecchio token è revocato a pagehide)
+  if (!window.__vaInner) { let tries = 0; const iv = setInterval(() => { try { const r = JSON.parse(sessionStorage.getItem('dcViewAsResume') || 'null'); if (!r || !r.cid) { clearInterval(iv); return; } if (window.DC && DC.me && DC.prof && DC.prof.role === 'pro' && !cur) { clearInterval(iv); open(r.cid, r.name, null, r.hash); } else if (++tries > 80) clearInterval(iv); } catch (e) { clearInterval(iv); } }, 500); }
   window.VIEWAS_CLOSE = close;
 })();

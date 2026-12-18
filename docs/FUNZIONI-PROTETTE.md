@@ -33,6 +33,7 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Messaggio all'invio dei piani | `planmsg.js` | `planmsg` |
 | Sezioni richiudibili | `fold.js` | `sezioni-richiudibili` |
 | Garmin e wearable | `devices.js` | `wear-garmin` |
+| Agenda di ogni cliente nella scheda (calendario collegato e condiviso = agenda settimana; collegato non condiviso e non collegato detti chiaramente); ricarica vista cliente resta nella sezione (Idee), ricarica Allenamento resta su Esercizi, Idee senza Nuova/filtri duplicati da snapshot, Libreria video+Descrizione tecnica come dettaglio cliente | `calclient.js`, `viewas.js`, `train.js`, `perf.js`, `exlib.js` | `agenda-cliente` |
 | Altri flussi già coperti | vari | vedi `tools/guard-tests.txt` |
 
 Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, barra superiore e menu ☰ del pro su telefono (`mobtop.js`), barra laterale desktop col solo nome (`accpop.js`), riga unica in alto (`pagetop.js`), cache istantanea (`perf.js`).
