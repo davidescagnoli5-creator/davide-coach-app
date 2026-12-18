@@ -173,7 +173,7 @@
     }, 150);
   }
   function go(e) {
-    close();
+    close(); if(e.href){location.hash=e.href;return;}
     const want = '#' + e.k;
     if ((location.hash.split('&')[0] || '#') !== want) location.hash = e.k; else { try { window.route && route(); } catch (x) {} window.scrollTo(0, 0); }
     land(e);
@@ -217,9 +217,36 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
 
   let cur = [], sel = 0, list = null, inp = null, dd = null, ov = null, sideBox = null;
+  let uniSeq=0;
+  async function universal(q){
+    const sb=dc().sb; if(!sb||q.trim().length<2)return [];
+    const like='%'+q.trim().replace(/[%_]/g,'')+'%';
+    const ask=async(t,cols,col)=>{try{const r=await sb.from(t).select(cols).ilike(col,like).limit(5);return r.data||[];}catch(e){return[];}};
+    const [cli,wo,mp,sp,ex,msg,cp,cs,fa]=await Promise.all([
+      ask('profiles','id,name','name'),ask('workouts','id,title,client_id','title'),ask('meal_plans','id,title,client_id','title'),
+      ask('supp_plans','id,title,client_id','title'),ask('exercises','id,name','name'),ask('messages','id,body,client_id,pro_id','body'),
+      ask('com_posts','id,body,author_name,space_id','body'),ask('com_spaces','id,name','name'),ask('form_assign','id,title,client_id','title')]);
+    const R=[];
+    cli.forEach(x=>R.push({grp:'Clienti',label:x.name,sec:'Apri scheda cliente',href:'clienti?c='+x.id,top:1,k:'clienti'}));
+    wo.forEach(x=>R.push({grp:'Allenamenti',label:x.title||'Allenamento',sec:'Apri allenamento',href:'allenamento',top:1,k:'allenamento'}));
+    ex.forEach(x=>R.push({grp:'Esercizi',label:x.name,sec:'Apri libreria esercizi',href:'allenamento',top:0,k:'allenamento',find:'Esercizi'}));
+    mp.forEach(x=>R.push({grp:'Piani alimentari',label:x.title||'Piano alimentare',sec:'Apri piani',href:'piani',top:1,k:'piani'}));
+    sp.forEach(x=>R.push({grp:'Integrazione',label:x.title||'Integrazione',sec:'Apri integrazione',href:'piani',top:1,k:'piani',find:'Integrazione'}));
+    fa.forEach(x=>R.push({grp:'Questionari',label:x.title||'Questionario',sec:'Apri questionari',href:'anamnesi',top:1,k:'anamnesi'}));
+    cs.forEach(x=>R.push({grp:'Gruppi e Community',label:'👥 '+x.name,sec:'Apri gruppo in Messaggi',href:'messaggi',top:1,k:'messaggi'}));
+    msg.forEach(x=>R.push({grp:'Messaggi',label:String(x.body||'').slice(0,80),sec:'Apri Messaggi',href:'messaggi',top:0,k:'messaggi'}));
+    cp.forEach(x=>R.push({grp:'Community',label:String(x.body||'').slice(0,80),sec:'Apri Community',href:'community',top:0,k:'community'}));
+    return R;
+  }
   function render(q) {
     cur = find(q); sel = 0; if (!list) return;
-    if (!cur.length) { list.innerHTML = `<div class="nsE">Nessuna sezione trovata per «${esc(q)}». Prova con un'altra parola (es. pagamenti, recensioni, calendario).</div>`; return; }
+    const seq=++uniSeq;
+    if(q.trim().length>=2) universal(q).then(U=>{ if(seq!==uniSeq||!list||!U.length)return;
+      const secs=cur.map(e=>({...e,grp:'Sezioni'})); cur=U.concat(secs); sel=0;
+      let last=''; list.innerHTML=cur.map((e,i)=>{const h=e.grp!==last?`<div class="nsH">${esc(e.grp)}</div>`:'';last=e.grp;
+        return h+`<button type="button" class="nsI${i===sel?' sel':''}" role="option" data-i="${i}"><span class="ic">${iconOf(e.k)}</span><span class="tx"><b>${esc(e.label)}</b><small>${esc(e.sec||'Apri')} ›</small></span></button>`;}).join('');
+    });
+    if (!cur.length) { list.innerHTML = `<div class="nsE">Nessun risultato per «${esc(q)}». Prova con un'altra parola (es. pagamenti, recensioni, calendario).</div>`; return; }
     const head = q.trim() ? '' : '<div class="nsH">Tutte le tue sezioni</div>';
     list.innerHTML = head + cur.map((e, i) => {
       const where = e.top ? [e.grp && e.grp !== e.label ? 'Menu › ' + e.grp : '', e.hidden ? 'nascosta nella tua barra' : ''].filter(Boolean).join(' · ') || 'Sezione'
@@ -250,7 +277,7 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
   function openSheet(q) {
     close();
     ov = document.createElement('div'); ov.className = 'nsO'; ov.setAttribute('data-nosearch', '');
-    ov.innerHTML = `<div class="bx" role="dialog" aria-label="Cerca sezione"><div class="hd"><input type="search" placeholder="Cerca sezione: vetrina, pagamenti…" autocomplete="off" enterkeyhint="go" aria-label="Cerca sezione"><button type="button" data-x aria-label="Chiudi">Chiudi</button></div><div class="ls" role="listbox"></div></div>`;
+    ov.innerHTML = `<div class="bx" role="dialog" aria-label="Cerca sezione"><div class="hd"><input type="search" placeholder="Cerca tutto: cliente, piano, messaggio, sezione…" autocomplete="off" enterkeyhint="go" aria-label="Cerca sezione"><button type="button" data-x aria-label="Chiudi">Chiudi</button></div><div class="ls" role="listbox"></div></div>`;
     document.body.appendChild(ov);
     inp = ov.querySelector('input'); list = ov.querySelector('.ls'); bindList(list);
     ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-x]')) close(); });
@@ -270,7 +297,7 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
     const side = $('side'); if (!side) return;
     if (sideBox && sideBox.isConnected) return;
     sideBox = document.createElement('div'); sideBox.className = 'nsSide'; sideBox.setAttribute('data-nosearch', '');
-    sideBox.innerHTML = `<input type="search" placeholder="Cerca sezione…" autocomplete="off" enterkeyhint="go" aria-label="Cerca una sezione dell'app"><kbd>${isMac ? '⌘K' : 'Ctrl K'}</kbd>`;
+    sideBox.innerHTML = `<input type="search" placeholder="Cerca tutto…" autocomplete="off" enterkeyhint="go" aria-label="Cerca tutto nell'app"><kbd>${isMac ? '⌘K' : 'Ctrl K'}</kbd>`;
     const i = sideBox.querySelector('input');
     i.addEventListener('focus', openDD);
     i.addEventListener('input', () => { sideBox.classList.toggle('on', !!i.value); if (!dd) openDD(); else render(i.value); });
