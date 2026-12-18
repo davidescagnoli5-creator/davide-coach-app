@@ -387,7 +387,7 @@
 (function(){
   var uid=null,lastHash=(location.hash||'#oggi').slice(1);
   var key=function(k){return 'dc-snap:'+uid+':'+k;};
-  var view=function(k){return document.getElementById('v-'+k);};
+  var alias={questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};var norm=function(k){return alias[k]||k};var view=function(k){return document.getElementById('v-'+norm(k));};
   var BAD=/Carico[^a-zàèéìòù]*…|Caricamento|Ancora nessuna|Nessuna richiesta|Nessun cliente ancora|Nessun piano trovato|Controllo i collegamenti/i;
   var bad=function(el){if(!el)return true;var t=el.textContent||'';
     if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbCard,.ntList .ntRow,table tr td'))return true;
@@ -396,7 +396,7 @@
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
   function prune(el){
     var c=el.cloneNode(true);
-    c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"]').forEach(function(x){x.remove();});
+    c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.layBtn,.ptLine,.ptNewBtn,.ptInvBtn,.bnBack,.ghBar').forEach(function(x){x.remove();});
     c.querySelectorAll('img').forEach(function(x){x.removeAttribute('src');x.removeAttribute('srcset');});
     var h=c.innerHTML;
     if(h.length<=520000)return h;
@@ -422,18 +422,19 @@
         if(kk&&kk.indexOf('dc-snap:')===0&&kk.slice(-k.length-1)===':'+k){raw=localStorage.getItem(kk);break;}}}
       var o=JSON.parse(raw||'null');return o&&o.h?o.h:null;}catch(e){return null;}
   }
-  function restore(k){
-    var el=view(k);if(!el||rich(el))return false;
+  function restore(k){k=norm(k);
+    var el=view(k);if(el&&rich(el))return false;
     var h=rawSnap(k);if(!h)return false;
+    if(!el){el=document.createElement('section');el.className='view on';el.id='v-'+k;document.querySelector('main').appendChild(el);}
     el.innerHTML=h;el.setAttribute('data-snap','1');return true;
   }
-  function enter(k){
+  function enter(k){k=norm(k);
     restore(k);
     /* guardia: se il modulo ridisegna Carico/vuoto sopra lo snapshot, rimettilo;
        si ferma appena arriva contenuto vero (che poi viene salvato) */
     var t0=performance.now(),done=false;
     var chk=function(){if(done)return;var el=view(k);
-      if((location.hash||'').slice(1)!==k){done=true;return;}
+      if(norm((location.hash||'').slice(1))!==k){done=true;return;}
       if(el&&rich(el)&&(el.getAttribute('data-snap')!=='1'||Math.abs((rawSnap(k)||'').length-el.innerHTML.length)>=20)){done=true;el.removeAttribute('data-snap');save(k);
         if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:false});if(PERF.content.length>80)PERF.content.shift();}
         return;}

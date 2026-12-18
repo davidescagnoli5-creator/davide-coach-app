@@ -57,7 +57,7 @@ main .view{min-width:0;max-width:100%}
   };
   const isBar = (v, el) => {
     if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
-    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.caClientActions')) return false;
+    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.caClientActions,#chL,.ch-flt,.ch-top,#chat')) return false;
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
     if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
@@ -130,6 +130,7 @@ main .view{min-width:0;max-width:100%}
       else if (t.startsWith('clienti')) b.classList.toggle('on', want === 'clienti');
     });
   };
+  const dedupe = v => { ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();v.querySelectorAll(sel).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
   const clean = () => {
     /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
     const bb = document.querySelector('.bnBack'), av = document.querySelector('main .view.on');
@@ -139,7 +140,7 @@ main .view{min-width:0;max-width:100%}
       v.querySelectorAll('h1,.sub,.demo').forEach(h => {
         if (!inCard(h) && !h.closest('.caClientHead') && depth(h, v) <= 5) h.classList.add('ptHide');
       });
-      mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v);
+      dedupe(v); mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v); dedupe(v);
       if (v.id === 'v-clienti') { const list = v.querySelector('.caL,.clxBar + .c,table');
         ['ciBox','faBox'].forEach(id => { const bx = v.querySelector('#' + id); if (!bx) return;
           if (id === 'ciBox' && !bx.dataset.ptOpen) bx.classList.add('ptHide');
