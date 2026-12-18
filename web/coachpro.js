@@ -97,6 +97,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       const acc = nav.querySelector('.acc'); acc ? nav.insertBefore(a, acc) : nav.appendChild(a);
     });
   });
+  /* r209: chi ha già una sessione e apre #notifiche (o un'altra sezione del professionista) la vede subito, non «Oggi» per un secondo */
+  try { const k0 = location.hash.slice(1).split(/[?&]/)[0]; const tok = localStorage.getItem('dcSignedIn') === '1' || Object.keys(localStorage).some(x => /^sb-.*-auth-token$/.test(x));
+    if (KEYS.includes(k0) && $('v-' + k0) && tok && !(window.DC && window.DC.prof && window.DC.prof.role !== 'pro')) document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + k0)); } catch (e) {}
   function route() {
     const k = location.hash.slice(1); if (!KEYS.includes(k)) return;
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + k));

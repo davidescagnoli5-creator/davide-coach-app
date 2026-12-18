@@ -639,7 +639,17 @@
   /* r145 (Mirko, 17/12: screening inviato ma in Questionari ancora «da fare»): il questionario aperto da Oggi, da una notifica
      o dal Profilo è una copia; inviato o salvato, si aggiorna anche la voce dell'elenco Questionari */
   const syncA = a => { const x = (A.asg || []).find(y => y.id === a.id); if (x && x !== a) Object.assign(x, { status: a.status, answers: a.answers, done_at: a.done_at }); };
-  window.XFORMS = { fill: a => fillForm(a), reload: async () => { await loadA(); drawA(); } };
+  /* r209: apre un questionario preciso (notifica «questionario completato», campanella, push, Dashboard).
+     Prima ogni notifica portava solo alla lista dei questionari (o a una pagina vuota). Il pro vede le risposte, il cliente il modulo. */
+  async function openAsg(id) { id = +id; if (!id) return false; let a = A.asg.find(x => x.id === id);
+    if (!a) { try { await Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 8000))]); } catch (e) {} a = A.asg.find(x => x.id === id); }
+    if (!a) { try { const r = await dc().sb.from('form_assign').select('*').eq('id', id).maybeSingle(); a = r && r.data; } catch (e) {} }
+    if (!a) return false; document.querySelectorAll('.xo').forEach(x => x.remove());
+    if (isPro() && a.status !== 'preview') answers(a); else fillForm(a); return true; }
+  function pendingAsg() { let id = ''; try { id = sessionStorage.getItem('xfOpen') || ''; sessionStorage.removeItem('xfOpen'); } catch (e) {}
+    try { const u = new URL(location.href); const q = u.searchParams.get('xf'); if (q) { id = q; u.searchParams.delete('xf'); history.replaceState(history.state, '', u.toString()); } } catch (e) {}
+    if (id && dc().me) openAsg(id); }
+  window.XFORMS = { fill: a => fillForm(a), open: openAsg, reload: async () => { await loadA(); drawA(); } };
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
     const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
@@ -759,7 +769,7 @@
   let chan = null, cur = null;
   function route() {
     const k = location.hash.slice(1);
-    if (k === 'anamnesi' && dc().me) Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]).then(drawA).catch(() => setTimeout(route, 4000)); else if (k === 'anamnesi') drawA();
+    if (k === 'anamnesi' && dc().me) { if (A.asg.length) { drawA(); pendingAsg(); } Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]).then(() => { drawA(); pendingAsg(); }).catch(() => setTimeout(route, 4000)); } else if (k === 'anamnesi') drawA();
     if (k === 'bacheca' && dc().me) loadB().then(() => { drawB(); markSeen(); }); else if (k === 'bacheca') drawB();
   }
   addEventListener('hashchange', route);

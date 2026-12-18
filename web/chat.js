@@ -206,6 +206,8 @@ const dy = d => new Date(d).toLocaleDateString('it-IT', { weekday: 'long', day: 
 const itErr = m => (window.ACCORE ? window.ACCORE.errIt(m) : m);
 
 async function init() {
+  /* r209: mai pagina bianca su Messaggi all'avvio: struttura subito, la lista arriva appena c'è la sessione */
+  if (root && !root.innerHTML.trim()) root.innerHTML = '<div class="c"><h2 style="margin:0 0 6px">Messaggi</h2><p class="note">Apro le tue chat…</p></div>';
   if (!CFG.url) { try { const r = await fetch('/api/config'); if (r.ok) Object.assign(CFG, await r.json()); } catch (e) {} }
   // r177 (Mirko 18/12 «messaggi non attivati»): se supabase.js non è arrivato (rete/cache mista
   // dopo una release) la chat restava morta con «si sta attivando». Ora ricarica la libreria

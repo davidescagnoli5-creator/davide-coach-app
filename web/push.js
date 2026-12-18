@@ -134,7 +134,7 @@
   }
   async function listNotifs() {
     const { sb, me } = dc(); if (!sb || !me) return [];
-    const { data, error } = await sb.from('notifications').select('id,category,title,body,url,read_at,created_at').eq('user_id', me.id).order('created_at', { ascending: false }).limit(30);
+    const { data, error } = await sb.from('notifications').select('id,category,title,body,url,ref,read_at,created_at').eq('user_id', me.id).order('created_at', { ascending: false }).limit(30);
     return error ? [] : (data || []);
   }
   async function markRead(ids) {
@@ -278,7 +278,7 @@
       const nbN = window.NB ? NB.total() : 0;
       o.innerHTML = `<div class="bx" role="dialog" aria-label="Notifiche"><div class="pshH"><b>Notifiche</b><button type="button" id="pshX2" aria-label="Chiudi">✕</button></div>
         ${isPro() ? `<p>Nel segnalino: <b>${nbN}</b>. <button type="button" class="chip" id="pshBell">Scegli cosa conta nel segnalino</button></p>` : ''}
-        ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
+        ${notifs.length ? `<div class="pshList">${notifs.map(n => `<button type="button" class="pshIt${n.read_at ? '' : ' unread'}" data-nid="${n.id}" data-url="${esc(n.url || '/')}" data-ref="${esc(n.ref || '')}"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${esc(when(n.created_at))}</small></button>`).join('')}</div>
           ${notifs.some(n => !n.read_at) ? '<button type="button" class="btn ghost" id="pshAllRead">Segna tutte come lette</button>' : ''}`
         : '<p>Nessuna notifica per ora. Qui trovi piani, risposte del coach, check-in e promemoria.</p>'}
         ${st.can ? `<p>Le notifiche sono attive di default su telefono, tablet e desktop: ricevi un avviso anche ad app chiusa. Il numero sull'icona conta quelle non ancora viste. Di base la notifica mostra anche il contenuto (testo, dati dell'attività): se non vuoi che si legga a telefono bloccato, spegni «Mostra il contenuto nella notifica».</p>
@@ -305,7 +305,9 @@
       o.querySelectorAll('[data-bcat]').forEach(cb => cb.onchange = async () => { cb.disabled = true; const c = CATS.find(x => x[0] === cb.dataset.bcat); if (c) await setBadgeSecs(c[3], cb.checked); cb.disabled = false; });
       o.querySelectorAll('[data-nid]').forEach(b => b.onclick = async () => {
         await markRead([+b.dataset.nid]); o.remove();
-        const h = (b.dataset.url || '').split('#')[1]; if (h) location.hash = '#' + h;
+        const raw = (b.dataset.url || '').split('#')[1] || '', h = raw.split(/[?&]/)[0]; /* r209: notifica di un questionario preciso → apre quel questionario */
+        { const xf = /[?&]xf=(\d+)/.exec(b.dataset.url || '') || /^formdone:(\d+)/.exec(b.dataset.ref || ''); if (xf) { try { sessionStorage.setItem('xfOpen', xf[1]); } catch (e) {} if (h === 'anamnesi' && location.hash === '#anamnesi' && window.XFORMS) { sessionStorage.removeItem('xfOpen'); XFORMS.open(xf[1]); } } }
+        if (h) location.hash = '#' + h;
       });
       const ar = o.querySelector('#pshAllRead'); if (ar) ar.onclick = async () => { await markRead(null); await paint('Tutte segnate come lette.'); };
       const t = o.querySelector('#pshTest'); if (t) t.onclick = async () => { t.disabled = true; t.textContent = 'Invio…'; await paint(await test()); };
@@ -363,7 +365,7 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', e => {
       const m = e.data || {};
-      if (m.t === 'go' && m.url) { const u = new URL(m.url); if (u.hash && u.hash !== location.hash) location.hash = u.hash; clearBadge(); }
+      if (m.t === 'go' && m.url) { const u = new URL(m.url); const xf = u.searchParams.get('xf'); if (xf) { try { sessionStorage.setItem('xfOpen', xf); } catch (e) {} if (u.hash === location.hash && window.XFORMS) { sessionStorage.removeItem('xfOpen'); XFORMS.open(xf); } } if (u.hash && u.hash !== location.hash) location.hash = u.hash; clearBadge(); }
       if (m.t === 'push') { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); if (testWait && m.d && m.d.tag === 'test') { const w = testWait; testWait = null; w(true); } }
       if (m.t === 'resub' && wantOn()) subscribeWeb().catch(() => {});
     });

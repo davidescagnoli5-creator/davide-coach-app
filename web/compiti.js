@@ -231,8 +231,10 @@
     const f = e.target.closest('[data-cmf]'), h = e.target.closest('[data-cmh]'), d = e.target.closest('[data-cmd]');
     if (f) {
       const D = window.DC || {}; const r = await D.sb.from('form_assign').select('*').eq('id', +f.dataset.cmf).maybeSingle().then(x => x, () => ({}));
+      const isPro = ((D.prof || {}).role === 'pro'); // r209: il professionista apre le risposte; #checkin è solo del cliente (per il pro era una pagina vuota)
+      if (isPro && window.XFORMS && XFORMS.open) { if (await XFORMS.open(+f.dataset.cmf)) return; try { sessionStorage.setItem('xfOpen', f.dataset.cmf); } catch (x) {} location.hash = '#anamnesi'; return; }
       if (r && r.data && window.XFORMS) return window.XFORMS.fill(r.data);
-      location.hash = r && r.data && r.data.period_key ? '#checkin' : '#anamnesi'; return;
+      location.hash = r && r.data && r.data.period_key && !isPro ? '#checkin' : '#anamnesi'; return;
     }
     if (h) { location.hash = '#' + h.dataset.cmh; return; }
     if (e.target.closest('[data-cmadj]')) { const t = document.getElementById('drOggi'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.add('cm-flash'); setTimeout(() => t.classList.remove('cm-flash'), 1800); const i = t.querySelector('#drRp'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 500); } return; }
@@ -255,7 +257,7 @@
   }
   if (typeof document !== 'undefined') document.addEventListener('click', e => {
     const el = e.target.closest('#caCmp,#caCmpAll'); if (!el) return;
-    if (e.target.closest('[data-cmf]')) { location.hash = '#anamnesi'; return; }
+    { const cf = e.target.closest('[data-cmf]'); if (cf) { if (window.XFORMS && XFORMS.open) { XFORMS.open(+cf.dataset.cmf).then(ok => { if (!ok) location.hash = '#anamnesi'; }); return; } location.hash = '#anamnesi'; return; } } // r209: il questionario di quel cliente
     if (e.target.closest('[data-cmd]')) { const b = document.querySelector('#caCl .caSeg [data-t="dia"]'); if (b) b.click(); return; }
     const f = e.target.closest('[data-cmfl]'); if (f) { A.f = f.dataset.cmfl; drawAll(el); }
   });
