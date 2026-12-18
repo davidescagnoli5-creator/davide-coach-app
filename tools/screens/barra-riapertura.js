@@ -1,4 +1,4 @@
-const R='/home/user/davide-coach-app/tools/screens/'; const { serve, page, fx } = require(R+'mock'); const { chromium } = require('playwright');
+const R=__dirname+'/'; const { serve, page, fx } = require(R+'mock'); const { chromium } = require('playwright');
 const CLID = fx('client').profiles[0].id;
 (async () => { const srv = await serve(9700 + Math.floor(Math.random()*200)); const port = srv.address().port; const b = await chromium.launch();
   const ordA = ['k:oggi','k:nutrizione','k:allenamento'], ordB = ['k:allenamento','k:nutrizione','k:oggi'];
