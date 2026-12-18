@@ -39,7 +39,8 @@ function fx(role) {
 }
 function filt(rows, q) {
   for (const [k, v] of q) { if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
-    const m = /^eq\.(.*)$/.exec(v); if (m) rows = rows.filter(r => !(k in r) || String(r[k]) === m[1]); }
+    const m = /^eq\.(.*)$/.exec(v); if (m) rows = rows.filter(r => !(k in r) || String(r[k]) === m[1]); 
+    if (k === 'or') { const parts = v.replace(/^\(|\)$/g, '').split(','); rows = rows.filter(r => parts.some(c => { const x = /^(\w+)\.(eq|is)\.(.*)$/.exec(c); if (!x) return true; if (!(x[1] in r)) return true; const val = r[x[1]]; return x[2] === 'is' ? (x[3] === 'null' ? val == null : String(val) === x[3]) : String(val) === x[3]; })); } }
   const lim = q.get('limit'); if (lim) rows = rows.slice(0, +lim); return rows;
 }
 function serve(port) {
@@ -70,4 +71,4 @@ async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, 
     return route.fulfill({ json: {} }); });
   const p = await ctx.newPage(); p.on('pageerror', e => (p._errs = p._errs || []).push(e.message)); return p;
 }
-module.exports = { serve, page, PRO, fx };
+module.exports = { serve, page, PRO, fx, filt };

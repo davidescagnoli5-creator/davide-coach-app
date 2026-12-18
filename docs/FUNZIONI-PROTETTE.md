@@ -1,0 +1,35 @@
+# Funzioni protette di Meridian
+
+Queste funzioni le ha chieste Davide e non si tolgono, non si nascondono e non si spostano dove non si trovano più.
+Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sistema di coding.
+
+## Regole
+
+1. Prima di unire su `main` o di pubblicare su Vercel: `bash tools/guard.sh`. Se fallisce non si unisce e non si pubblica.
+2. Se un test fallisce si corregge il codice, non il test. Un test si cambia solo se Davide ha chiesto in modo esplicito di cambiare quella funzione, e nel commit si scrive dove l'ha chiesto.
+3. Si aggiunge, non si sostituisce: una novità grafica (barra superiore, menu, riordino delle barre in alto, cache) non deve togliere pulsanti o contenuti che c'erano. Script che spostano o cancellano elementi del DOM in modo generico (come `pagetop.js`) devono escludere le zone elencate qui sotto e rispettare `data-pt-keep`.
+4. Nuova funzione chiesta da Davide = nuovo test in `tools/screens/` e una riga in `tools/guard-tests.txt` e in questo file.
+5. Su GitHub il controllo «Protezioni Meridian» gira su ogni pull request e su ogni push a `main`. Il ramo `main` accetta solo modifiche che lo superano.
+
+## Elenco
+
+| Funzione | Dove | Test |
+|---|---|---|
+| Allenamento cliente: riquadri esercizi con video a tutto riquadro che partono da soli (max 4 insieme, solo quelli visibili) | `train.js` tiles, `exlib.js` prevHtml/drStart/drFill | `autovideo` |
+| Toccare un esercizio lo apre con titolo in alto, video che parte da solo (muto) e «Descrizione tecnica» | `train.js` toEx, `.tr-tech` | `autovideo` |
+| «Prossimo esercizio ›» e «Tutti gli esercizi» in ogni scheda esercizio; tutte le schede nel DOM, nascoste tranne quella aperta | `train.js` drawSession | `autovideo`, `guard-static` |
+| Allenamento senza «Carico…» infinito o blocchi bianchi: le letture senza cache passano davanti ai rinfreschi in sottofondo | `perf.js` gate | `guard-static` |
+| Video Drive riconosciuti da link stringa o oggetto (`urlOf` non legge `String.prototype.link`) | `exlib.js` | `autovideo`, `guard-static` |
+| Esci sempre raggiungibile: cliente telefono/tablet pulsante account in alto, PC nome in fondo alla barra, pro telefono menu ☰ | `account.js`, `accpop.js`, `mobtop.js`, `pagetop.js` | `esci` |
+| Vedi come cliente: pulsante nella scheda cliente, vista in sola lettura, bozze nascoste, uscita che torna al coach | `viewas.js`, `coachapp.js` | `viewas` |
+| Accesso con link universale | `chat.js` | `accesso-link` |
+| Dave: cliente, dettatura, invio bozze, sessione | `assist.js` | `assist-cliente`, `assist-dict`, `assist-invia`, `assist-sessione` |
+| Attività del cliente | `attivita.js` | `attivita` |
+| Chat flottanti e nomi cliccabili | `fchat.js`, `cnlink.js` | `fchat` |
+| Microfono tieni premuto | `holdmic.js` | `holdmic` |
+| Messaggio all'invio dei piani | `planmsg.js` | `planmsg` |
+| Sezioni richiudibili | `fold.js` | `sezioni-richiudibili` |
+| Garmin e wearable | `devices.js` | `wear-garmin` |
+| Altri flussi già coperti | vari | vedi `tools/guard-tests.txt` |
+
+Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, barra superiore e menu ☰ del pro su telefono (`mobtop.js`), barra laterale desktop col solo nome (`accpop.js`), riga unica in alto (`pagetop.js`), cache istantanea (`perf.js`).
