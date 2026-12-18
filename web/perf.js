@@ -231,9 +231,10 @@
   /* r162: max 4 GET REST in parallelo (live prima): il Nano gratuito si satura con decine di query
      simultanee di sezioni+prefetch+revalidate e tutto va in timeout, badge inclusi. */
   var gateN=0, gateQ=[];
-  function gate(live,fn){return new Promise(function(ok,ko){var run=function(){gateN++;Promise.resolve().then(fn).then(function(v){gateN--;pump();ok(v);},function(e){gateN--;pump();ko(e);});};if(gateN<4)run();else if(live)gateQ.unshift(run);else gateQ.push(run);});}
-  function pump(){while(gateN<4&&gateQ.length)gateQ.shift()();}
-  var LS = 'dc-rest-', MAX_AGE = 10 * 60 * 1000, REVAL_AFTER = 4000, LS_MAX_BODY = 500000;
+  var gateBg=0;
+  function gate(live,fn){return new Promise(function(ok,ko){var run=function(){gateN++;if(!live)gateBg++;Promise.resolve().then(fn).then(function(v){gateN--;if(!live)gateBg--;pump();ok(v);},function(e){gateN--;if(!live)gateBg--;pump();ko(e);});};run._live=live;if(gateN<4&&(live||gateBg<2))run();else if(live)gateQ.unshift(run);else gateQ.push(run);});}
+  function pump(){for(var i=0;i<gateQ.length&&gateN<4;i++){var r=gateQ[i];if(r._live||gateBg<2){gateQ.splice(i,1);i--;r();}}}
+  var LS = 'dc-rest-', REVAL_AFTER = 4000, LS_MAX_BODY = 500000; // r175: nessuno stato scade a vista: ultimo stato subito, rete in sottofondo
   function hash(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
   function hdr(init, req, name) {
     try {
@@ -297,7 +298,8 @@
               reqHeaders: { apikey: hdr(init, input, 'apikey'), range: hdr(init, input, 'range'), prefer: hdr(init, input, 'prefer'), accept: hdr(init, input, 'accept') },
               headers: { 'content-type': res.headers.get('content-type') || 'application/json',
                          'content-range': res.headers.get('content-range') || '' } };
-            MEM.set(info.key, rec); lsSet(info.key, rec);
+            var prev=MEM.get(info.key); MEM.set(info.key, rec); lsSet(info.key, rec);
+            if(prev&&prev.body!==body){try{dispatchEvent(new CustomEvent('dc-rest-revalidated',{detail:{table:info.table,url:info.url}}));}catch(e){}}
           }
           return res;
         }, function () { return res; });
@@ -324,19 +326,13 @@
       });
     }
     var live = /message|notif|chat/i.test(info.table);
-    var rec = live ? null : getRec(info.key);
+    var rec = getRec(info.key); // r175 anche messaggi/notifiche: ultimo stato subito, freschezza in sottofondo + evento dc-rest-revalidated
     var age = rec ? Date.now() - rec.t : Infinity;
-    if (rec && age < MAX_AGE) {
+    if (rec) {
       if (age > REVAL_AFTER) dedupe(info.key, function () { return gate(false, function () { return network(input, init, info, 20000); }); }).catch(function () {});
       return Promise.resolve(toResponse(rec));
     }
     var attempt = function (timeoutMs) { return dedupe(info.key, function () { return gate(live, function () { return network(input, init, info, timeoutMs); }); }); };
-    if (rec) { // stato vecchio: rete breve, poi comunque lo stato precedente (mai pagina bloccata)
-      return Promise.race([
-        attempt(6000),
-        new Promise(function (ok) { setTimeout(function () { ok(toResponse(rec)); }, 6000); })
-      ]).catch(function () { return toResponse(rec); });
-    }
     // r161: prima visita lenta (database gratuito sotto carico): riprove con backoff e ultimo
     // tentativo SENZA il nostro abort, così un AbortError da timeout non arriva mai alla sezione
     // (Allenamento lo scambiava per schema mancante «step4») e i dati reali arrivano appena il DB risponde.
@@ -353,7 +349,7 @@
     idle(function () {
       var keys = [];
       try {
-        for (var i = 0; i < localStorage.length && keys.length < 12; i++) {
+        for (var i = 0; i < localStorage.length && keys.length < 24; i++) {
           var k = localStorage.key(i); if (!k || k.indexOf(LS) !== 0) continue;
           var o = JSON.parse(localStorage.getItem(k) || 'null');
           if (o && o.url && Date.now() - o.t > REVAL_AFTER) keys.push(o);
@@ -380,4 +376,46 @@
   }
   window.addEventListener('dc-auth', function () { setTimeout(warm, 1500); });
   window.addEventListener('load', function () { setTimeout(warm, 4000); });
+})();
+
+/* r175 — istantaneo ovunque: snapshot dell'ultima vista per utente+sezione.
+   Al clic, se la sezione mostra «Carico…» o è vuota, si rimette subito l'ultimo contenuto
+   visto mentre il modulo aggiorna in sottofondo e ridisegna. Skeleton solo primissimo accesso. */
+(function(){
+  var uid=null,lastHash=(location.hash||'#oggi').slice(1),saveT=null;
+  var key=function(k){return 'dc-snap:'+uid+':'+k;};
+  var view=function(k){return document.getElementById('v-'+k);};
+  var rich=function(el){return el&&el.innerHTML.length>400&&!/Carico[^<]{0,30}…/.test(el.textContent.slice(0,300));};
+  function save(k){
+    if(!uid||!k)return;var el=view(k);if(!rich(el))return;
+    try{var h=el.innerHTML;if(h.length>260000)return;
+      h=h.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<iframe[\s\S]*?<\/iframe>/gi,'');
+      localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));
+    }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
+  }
+  function restore(k){
+    if(!uid)return false;var el=view(k);if(!el||rich(el))return false;
+    try{var o=JSON.parse(localStorage.getItem(key(k))||'null');if(!o||!o.h)return false;
+      el.innerHTML=o.h;el.setAttribute('data-snap','1');return true;}catch(e){return false;}
+  }
+  function enter(k){
+    restore(k);
+    [60,250,700].forEach(function(ms){setTimeout(function(){if((location.hash||'').slice(1)===k)restore(k);},ms);});
+    // misura clic->contenuto visibile (non Carico)
+    var t0=performance.now(),done=false;
+    var chk=function(){if(done)return;var el=view(k);
+      if(el&&el.classList.contains('on')&&rich(el)){done=true;
+        if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:el.getAttribute('data-snap')==='1'});if(PERF.content.length>80)PERF.content.shift();}
+        return;}
+      if(performance.now()-t0<30000)setTimeout(chk,50);};
+    chk();
+  }
+  addEventListener('dc-auth',function(){var D=window.DC;uid=D&&D.me?D.me.id:null;
+    if(uid)enter((location.hash||'#oggi').slice(1));});
+  addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)save(lastHash);},true);
+  setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},4000);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});
+  if(window.PERF)PERF.reportContent=function(){var by={};(PERF.content||[]).forEach(function(x){(by[x.route]=by[x.route]||[]).push(x.ms);});
+    return Object.keys(by).map(function(r){var v=by[r].slice().sort(function(a,b){return a-b;});return{sezione:r,campioni:v.length,medianaMs:v[Math.floor(v.length/2)],maxMs:v[v.length-1]};});};
 })();

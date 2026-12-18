@@ -55,6 +55,29 @@
   addEventListener('hashchange', () => { const k = location.hash.slice(1); if (keep[k]) keep[k].clear(); });
   addEventListener('dc-auth', () => { loadS(); tick(); });
 
+  /* r175 watermark Notifiche principali (Davide 2026-12-18): aprire Notifiche azzera il numero;
+     «Segna come non lette» rimette in blocco lo snapshot (es. 12), le nuove successive si sommano.
+     Persistente per utente: localStorage + profiles.prefs.notify.bellSeen (dispositivi).
+     Mini separate: si azzerano aprendo la scheda Mini (mini.js), qui non toccate. */
+  let bellSeen = null, bellSaveT = null;
+  const bellKey = () => 'nbBellSeen:' + uid;
+  function loadBell() {
+    bellSeen = null; if (!uid) return;
+    try { bellSeen = JSON.parse(localStorage.getItem(bellKey()) || 'null'); } catch (e) {}
+    const p = (((dc().prof || {}).prefs || {}).notify || {}).bellSeen;
+    if (p && (!bellSeen || (p.at || 0) > (bellSeen.at || 0))) bellSeen = p;
+  }
+  function saveBell() {
+    if (!uid || !bellSeen) return;
+    try { localStorage.setItem(bellKey(), JSON.stringify(bellSeen)); } catch (e) {}
+    clearTimeout(bellSaveT); bellSaveT = setTimeout(() => {
+      const d = dc(); if (!d.sb || !d.me || !d.prof || d.me.id !== uid) return;
+      const notify = Object.assign({}, (d.prof.prefs || {}).notify || {}, { bellSeen });
+      const prefs = Object.assign({}, d.prof.prefs || {}, { notify }); d.prof.prefs = prefs;
+      d.sb.from('profiles').update({ prefs }).eq('id', uid).then(() => {}, () => {});
+    }, 800);
+  }
+  addEventListener('dc-auth', () => { loadBell(); if (location.hash === '#notifiche') setTimeout(() => NB.openNotifiche(), 600); });
   const lastSet = {}; // ultimo numero impostato per sezione: se la barra si ridisegna e perde i badge, il conteggio resta
   const NB = window.NB = {
     seen: k => { if (!uid) loadS(); return !!S[k]; },
@@ -96,8 +119,8 @@
         // r163: UNA sola definizione di principali = totale segnalino (somma voci inBell, come pagina Notifiche)
         // meno le mini se contano nel segnalino. Prima il grande contava le righe non lette della tabella
         // notifications (88) mentre la pagina dichiarava il totale segnalino (28): numeri diversi, stessa icona.
-        const tot = NB.total();
-        const big = tot ? Math.max(0, tot - miniBell) : (NB.ready ? 0 : (NB.cachedBig || 0)); // all'avvio ultimo valore noto; a conteggi pronti lo zero è vero
+        const raw = NB.rawBig();
+        const big = NB.effBig(raw);
         return { big, small: miniAll };
       }
       return { big: NB.count(k), small: 0 };
@@ -121,10 +144,42 @@
       if (p.role !== 'pro' && coachBell && coachBell[k] === false) return false;
       return true;
     },
-    total() {
+    rawTotal() {
       const side = document.getElementById('side'); if (!side) return 0; const seen = new Set();
-      let x = 0; try { x = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {} // mini notifiche, solo se il coach le fa contare
+      let x = 0; try { x = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
       return x + [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return NB.inBell(k) ? s + NB.count(k) : s; }, 0);
+    },
+    rawBig() {
+      let miniBell = 0; try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
+      const tot = NB.rawTotal();
+      return tot ? Math.max(0, tot - miniBell) : (NB.ready ? 0 : (NB.cachedBig || 0));
+    },
+    effBig(raw) {
+      if (!bellSeen) return raw;
+      return bellSeen.restored ? Math.max(0, (bellSeen.snap || 0) + raw - (bellSeen.base || 0))
+                               : Math.max(0, raw - (bellSeen.base || 0));
+    },
+    bellSnap() { return bellSeen ? { snap: bellSeen.snap || 0, restored: !!bellSeen.restored, eff: NB.effBig(NB.rawBig()) } : { snap: 0, restored: false, eff: NB.rawBig() }; },
+    openNotifiche() {
+      if (!uid) loadS(); if (!uid) return;
+      if (!NB.ready) { setTimeout(() => { if (location.hash === '#notifiche') NB.openNotifiche(); }, 900); return; }
+      loadBell();
+      const raw = NB.rawBig(), eff = NB.effBig(raw);
+      if (!eff && bellSeen && !bellSeen.restored) return; // già azzerato: snapshot resta per «Segna come non lette»
+      bellSeen = { at: Date.now(), base: raw, snap: eff, restored: false };
+      saveBell(); NB.resync();
+      dispatchEvent(new CustomEvent('dc-nb-open'));
+    },
+    restoreNotifiche() {
+      if (!uid || !bellSeen || bellSeen.restored || !(bellSeen.snap > 0)) return false;
+      bellSeen = Object.assign({}, bellSeen, { at: Date.now(), restored: true });
+      saveBell(); NB.resync();
+      dispatchEvent(new CustomEvent('dc-nb-open'));
+      return true;
+    },
+    total() {
+      let miniBell = 0; try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
+      return NB.effBig(NB.rawBig()) + miniBell;
     }
   };
 
@@ -169,7 +224,9 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, () => NB.notifySync())
       .subscribe();
   });
-  addEventListener('hashchange', () => { const k = location.hash.slice(1); setTimeout(() => { if (location.hash === '#' + k && !document.hidden) NB.readSection(k); }, 900); });
+  addEventListener('hashchange', () => { const k = location.hash.slice(1);
+    if (k === 'notifiche') setTimeout(() => { if (location.hash === '#notifiche' && !document.hidden) NB.openNotifiche(); }, 350);
+    setTimeout(() => { if (location.hash === '#' + k && !document.hidden) NB.readSection(k); }, 900); });
 
   /* ---------- numero sull'icona dell'app ---------- */
   let last = -1, lastSig = '', tT = null;
@@ -206,17 +263,18 @@
   addEventListener('dc-auth', () => {
     NB.msgSync();
     const { sb, me } = dc(); if (!sb || !me || rtMsg) return;
+    const prof = dc().prof || {}; const col = prof.role === 'pro' ? 'pro_id' : 'client_id';
     rtMsg = sb.channel('nb-msg-' + me.id)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => NB.msgSync())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: col + '=eq.' + me.id }, () => NB.msgSync())
       .subscribe();
   });
-  setInterval(() => { if (!document.hidden) NB.msgSync(); }, 45000);
+  setInterval(() => { if (!document.hidden) NB.msgSync(); }, 120000); // r175 realtime resta la via fresca
   function sync() {
     paintMsg();
     Object.keys(lastSet).forEach(k => { if (k !== 'notifiche' && lastSet[k]) NB.set(k, lastSet[k]); }); // badge rimessi dopo ridisegno barra/menu
     document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
     const n = NB.total();
-    if (n || NB.ready) { NB.cachedBig = NB.pair('notifiche').big; saveBadgeCache(); } // principali persistenti subito alla prossima apertura
+    if (n || NB.ready) { NB.cachedBig = NB.rawBig(); saveBadgeCache(); } // r175 cache grezza: watermark applicato sopra // principali persistenti subito alla prossima apertura
     NB.set('notifiche', n);
     // avvisa le altre parti (pagina Notifiche, campanella, gruppi) solo se un numero è cambiato davvero:
     // prima partiva a ogni giro e la pagina Notifiche si ridisegnava ogni 400 ms (la casella Cerca spariva e ricompariva, la pagina saliva e scendeva)
@@ -240,5 +298,6 @@
   // r161: barra in basso, fisarmonica e menu si ridisegnano perdendo i badge: rimettiti ogni 2 s
   // (paintMsg/NB.set toccano il DOM solo se il numero cambia o manca) e riconta senza aprire le sezioni.
   setInterval(() => { if (document.hidden) return; paintMsg(); const pr = NB.pair('notifiche'); if (pr.big || pr.small) NB.set('notifiche', NB.total()); }, 2000);
-  setInterval(() => { if (!document.hidden) NB.notifySync(); }, 60000);
+  setInterval(() => { if (!document.hidden) NB.notifySync(); }, 120000);
+  addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t === 'messages') NB.msgSync(); if (t === 'notifications') NB.notifySync(); });
 })();
