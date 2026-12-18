@@ -240,7 +240,11 @@ async function init() {
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
-  if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); if (wantAuth && !location.hash) { forcedMsg = true; location.hash = '#messaggi'; } return authView(); }
+  if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null };
+    document.querySelectorAll('.dcSnap').forEach(x => x.remove()); document.querySelectorAll('.view[data-snap]').forEach(x => x.removeAttribute('data-snap')); delete document.body.dataset.snapRoute;
+    dispatchEvent(new Event('dc-auth'));
+    if (location.hash !== '#messaggi') { forcedMsg = true; location.hash = '#messaggi'; } // r205: scollegato = login chiaro subito, mai sfondo/logo senza contenuto
+    return authView(); }
   try { localStorage.setItem('dcSignedIn', '1'); } catch (e) {} // chi è già entrato una volta riparte da «Ho già la password»
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo

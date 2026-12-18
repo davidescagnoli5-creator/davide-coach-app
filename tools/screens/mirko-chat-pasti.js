@@ -23,5 +23,9 @@ let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + 
   await p.waitForTimeout(800);
   r = await p.evaluate(() => document.querySelector('#meals')?.innerText.slice(0, 300));
   ok(/Colazione/.test(r || '') && /Pranzo/.test(r || ''), 'pasti: Tutti i pasti mostra elenco completo', r);
+  await p.evaluate(() => { Object.keys(localStorage).filter(k => /^sb-.*-auth-token$/.test(k)).forEach(k => localStorage.removeItem(k)); });
+  await p.goto(origin + '/#oggi'); await p.reload(); await p.waitForTimeout(2500);
+  r = await p.evaluate(() => ({ hash: location.hash, snap: !!document.querySelector('.dcSnap'), txt: document.body.innerText.slice(0, 500) }));
+  ok(r.hash === '#messaggi' && !r.snap && /Accedi|password/i.test(r.txt), 'scollegato: login chiaro immediato, niente snapshot/logo senza contenuto', r);
   await b.close(); srv.close(); process.exit(fail ? 1 : 0);
 })();
