@@ -70,7 +70,7 @@
   }
   addEventListener('resize', () => { if (cfg) show(cfg); });
   // nuovo dispositivo: il file arriva da Supabase solo dopo l'accesso
-  addEventListener('dc-auth', () => { const t = window.TH && TH.get && TH.get(); if (t && t.img) show(t.img); });
+  addEventListener('dc-auth', () => { if (!(window.DC && window.DC.me)) { show(null); return; } const t = window.TH && TH.get && TH.get(); if (t && t.img) show(t.img); }); // r205: sfondo personale mai da scollegati
 
   // --- da qualsiasi formato a un'immagine leggera (lato più lungo 2560 px) ---
   let heic = null;
