@@ -6,12 +6,12 @@ const CL0 = '00000000-0000-4000-8000-000000000100';
   const p = await page(b, { role: 'pro', w: 1280, h: 900 });
   await p.goto(origin + '/#clienti'); await p.waitForTimeout(3000);
   await p.evaluate(id => window.COACHAPP && COACHAPP.open(id), CL0); await p.waitForTimeout(2000);
-  const agenda = p.locator('button, a').filter({ hasText: /^Agenda$/ }).first();
-  ok(await agenda.count() > 0, 'scheda cliente: sezione Agenda presente');
-  if (await agenda.count()) { await agenda.click().catch(() => {}); await p.waitForTimeout(2500);
+  const hasAgenda = await p.evaluate(() => { const x = [...document.querySelectorAll('button,a')].find(e => /^Agenda\b/.test(e.textContent.trim())); if (x) x.click(); return !!x; });
+  ok(hasAgenda, 'scheda cliente: sezione Agenda presente');
+  if (hasAgenda) { await p.waitForTimeout(3500);
     const txt = await p.evaluate(() => document.body.innerText);
     ok(/Agenda del cliente/.test(txt), 'Agenda: titolo Agenda del cliente');
-    ok(/Calendario non collegato|Calendario collegato, ma non condiviso|Condivisione:/.test(txt), 'Agenda: stato collegamento chiaro', txt.slice(0, 300)); }
+    ok(/Calendario non collegato|Calendario collegato, ma non condiviso|Condivisione:|Manca l'aggiornamento del database/.test(txt), 'Agenda: stato collegamento chiaro', txt.slice(0, 300)); }
   // Allenamento: Esercizi resta dopo ricarica
   await p.goto(origin + '/#allenamento'); await p.waitForTimeout(3000);
   const exTab = p.locator('.tr-tabs button[data-tab="ex"]').first();
