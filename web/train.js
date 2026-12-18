@@ -26,7 +26,10 @@ st.textContent = `
 #tr .tr-it small{display:block;color:var(--mut);font-size:13px}
 #tr .tr-ic{width:42px;height:42px;border-radius:12px;background:var(--ice);display:grid;place-items:center;flex:none;font-size:20px}
 #tr .tr-new{border-left:4px solid var(--blu)}
-#tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg)}
+#tr .tr-ex{border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg);max-width:100%;box-sizing:border-box;overflow:hidden}
+#tr .tr-tech{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+#tr .tr-novid{aspect-ratio:16/9;display:grid;place-items:center;background:var(--ice);border-radius:12px;color:var(--mut);font-weight:700;text-align:center;padding:16px;margin:8px 0;box-sizing:border-box}
+@media(max-width:700px){#tr .tr-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}#tr table.tr-sets input{width:64px;max-width:100%}#tr .tr-ex{padding:12px}}
 #tr .tr-ex h3{margin:0 0 2px;font-size:18px}
 #tr .tr-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0 16px}
 #tr .tr-tile{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg);cursor:pointer;text-align:left;color:inherit;padding:0;font:inherit;min-width:0}
@@ -50,7 +53,8 @@ body>.tr-rest button{background:none;border:1px solid rgba(255,255,255,.4);color
 @media(min-width:900px){#tr .tr-tiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
 #tr .tr-pres{color:var(--mut);font-size:14px;margin-bottom:8px}
 #tr .tr-sug{display:inline-block;background:#e8f5e9;color:var(--tx-ok,#1b5e20);border-radius:8px;padding:3px 8px;font-size:13px;font-weight:700;margin:4px 0 8px}
-#tr .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
+#tr .tr-vid,.tr-vid{position:relative;width:100%;max-width:min(520px,100%);aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0;box-sizing:border-box}
+.tr-vid iframe,.tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
 #tr .tr-vid iframe,#tr .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
 #tr .tr-fs{position:absolute;top:8px;right:8px;z-index:3;width:44px;height:44px;border-radius:10px;border:0;background:rgba(11,13,18,.6);color:var(--tx-onacc,#fff);font-size:22px;cursor:pointer;display:grid;place-items:center}
 .tr-vid.fsx{position:fixed!important;inset:0!important;max-width:none!important;width:100vw!important;height:100vh!important;aspect-ratio:auto!important;border-radius:0!important;margin:0!important;z-index:2000!important}
@@ -988,10 +992,13 @@ async function loadClient() {
     Promise.resolve([]),
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
-  // archivio: le schede archiviate che il cliente può leggere (le bozze del coach restano escluse dal database, step 59)
-  ARCH = await sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id', me.id).eq('archived', true).order('start_date', { ascending: false }).order('pos').limit(300)
+  // archivio/note in sottofondo con timeout: non devono mai lasciare Allenamento bianco
+  const bgArch = sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id', me.id).eq('archived', true).order('start_date', { ascending: false }).order('pos').limit(300)
     .then(r => (r.data || []).filter(w => !(w.cycle && (w.cycle.st === 'draft' || w.cycle.st === 'ok'))).map(w => ({ ...w, archived: false, arch: true })), () => []);
-  NOTES = await sb.from('exercise_notes').select('id,exercise_id,client_id,sender,body,read_at,created_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200).then(r => r.data || [], () => []);
+  const bgNotes = sb.from('exercise_notes').select('id,exercise_id,client_id,sender,body,read_at,created_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200).then(r => r.data || [], () => []);
+  const race = (p, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), 3500))]);
+  [ARCH, NOTES] = await Promise.all([race(bgArch, ARCH || []), race(bgNotes, NOTES || [])]);
+  Promise.all([bgArch, bgNotes]).then(([a, n]) => { ARCH = a; NOTES = n; if (!openW && !box.hidden) drawClient(); }).catch(() => {});
   // solo gli esercizi delle sue schede e le loro alternative (la libreria del coach può avere migliaia di esercizi)
   const ids = new Set(); WK.concat(ARCH).forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
   if (ids.size) { EX = await q(sb.from('exercises').select('*').in('id', [...ids])); const alt = new Set(); EX.forEach(e => (e.alts || []).forEach(a => !ids.has(+a) && alt.add(+a))); if (alt.size) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', [...alt]))); }
@@ -1173,11 +1180,11 @@ function drawSession() {
   const wInf = PROG.planInfo(w.start_date, w.weeks || 1), wPh = PROG.exPhase(openW, Math.max(wInf.wk, 0));
   const wBan = wInf.state === 'future' ? `<p class="sub">📅 Scheda programmata: parte il ${wInf.startLbl} (${wInf.inDays === 1 ? 'domani' : 'tra ' + wInf.inDays + ' giorni'}), ${wInf.n} settimane. Questa è l'anteprima della settimana ${(w._wk || 0) + 1}${PROG.exPhase(openW, w._wk || 0) ? ' (fase: ' + esc(PROG.exPhase(openW, w._wk || 0)) + ')' : ''}: puoi già guardare esercizi e video.</p>` : wInf.state === 'done' ? `<p class="sub">Programma concluso il ${wInf.endLbl}. Puoi comunque aprire la scheda e registrarla.</p>` : wPh ? `<p class="sub">Settimana ${wInf.wk + 1} di ${wInf.n} · Fase: ${esc(wPh)}</p>` : '';
   box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button>${window.PNAME ? (G => `<p class="note" style="margin:12px 0 0;font-weight:700;letter-spacing:.01em">${esc(PNAME.wk(G))}</p><h1 style="margin-top:2px">${esc(PNAME.sess(w, G))}</h1>`)(PNAME.group(WK, openW)) : `<h1 style="margin-top:12px">${esc(w.name)}</h1>`}${wBan}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
-  ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
-    return `<div class="tr-ex" data-k="${k}"${k === exK ? '' : ' hidden'}><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
+  ${w.items.map((it, k) => { if (det && k !== exK) return ''; if (!det) return ''; const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = NOTES.filter(n => +n.exercise_id === +s.ex).length;
+    return `<div class="tr-ex" data-k="${k}"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${pmTxt(it) ? ' · ' + esc(pmTxt(it)) : ''}</div>
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}
-      ${(() => { const v = video(ex) + (ex.notes ? `<div class="tr-note">${esc(ex.notes)}</div>` : ''); if (!v) return ''; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}${it.note ? `<div class="tr-note"><b>Coach:</b> ${esc(it.note)}</div>` : ''}
+      ${(() => { const vid = video(ex); const tech = [ex.notes, it.note].filter(Boolean).join('\n'); const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + (tech ? `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech)}</div>` : ''); const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
       <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
       ${medHtml(s.files, k)}
