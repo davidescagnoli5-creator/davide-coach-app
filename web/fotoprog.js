@@ -42,6 +42,15 @@
 .fpZ .x{top:14px;right:14px}.fpZ .pv{left:10px;top:50%}.fpZ .nx{right:10px;top:50%}
 .fpW .fpStrip{padding-top:6px}.fpW .fpI{width:78px}
 .fpW .fpWa{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+/* r189: in Dashboard una riga sola, niente striscia foto né tasti sparsi */
+.fpBar1{display:flex;align-items:center;gap:8px;padding:8px 12px;margin:0 0 12px}
+.fpBar1 .g{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpBar1 .btn{flex:none;padding:6px 12px;font-size:13px}
+.fpMenu{position:relative;flex:none}.fpMenu summary{list-style:none;cursor:pointer;border:1.5px solid var(--line);background:var(--bg);border-radius:99px;width:34px;height:34px;display:grid;place-items:center;font-weight:800}
+.fpMenu summary::-webkit-details-marker{display:none}
+.fpMenu .fpMi{position:absolute;right:0;top:40px;z-index:30;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.22);min-width:210px}
+.fpMenu .fpMi button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;font-weight:600;padding:9px 10px;border-radius:8px;cursor:pointer}
+.fpMenu .fpMi button:hover{background:var(--ice)}
 .fpI.sel{outline:3px solid var(--blu);outline-offset:2px}.fpI .ck{position:absolute;top:4px;right:4px;width:26px;height:26px;box-shadow:0 1px 4px rgba(0,0,0,.35);border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--blu);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--blu)}
 .fpI.sel .ck{background:var(--blu);color:#fff}
 body.fpSelOn #fpBox .fpI{cursor:pointer}
@@ -288,16 +297,14 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     const dps = days.map(d => d[0].path); if (dps.some(p => p && !fresh(p))) { if (!paintDash.wait && Date.now() - (paintDash.at || 0) > 30000) { paintDash.wait = 1; paintDash.at = Date.now(); sign(dps).catch(() => {}).then(() => { paintDash.wait = 0; if (el.isConnected) paintDash(); }); } }
     if (!el.isConnected) return;
     const nw = L.filter(p => !p.seen_at), nwC = [...new Set(nw.map(p => p.client_id))];
-    el.innerHTML = `<div class="c fpW"><div class="fpH"><div class="g"><h3 style="margin:0;font-size:16px">Foto progressi</h3><small>${L.length ? `${L.length} foto di ${new Set(L.map(p => p.client_id)).size} clienti${nw.length ? ` · <b style="color:var(--blu)">${nw.length} nuove</b> (${nwC.slice(0, 3).map(c => esc(nm(c))).join(', ')}${nwC.length > 3 ? '…' : ''})` : ''}` : 'Nessuna foto ancora'}</small></div></div>
-      ${days.length ? `<div class="fpStrip">${days.map(D => `<div class="fpS"><span class="d" style="max-width:78px;overflow:hidden;text-overflow:ellipsis">${esc(nm(D[0].client_id).split(' ')[0])} · ${esc(fmtS(D[0].taken_on))}</span><span class="ims">${img(D[0], { tag: false, ck: false })}</span></div>`).join('')}</div>` : ''}
-      <div class="fpWa"><button type="button" class="btn" data-fw="">Apri Foto progressi</button><button type="button" class="btn ghost" data-ftop>${top ? 'Togli dalla cima' : 'Metti come prima cosa'}</button></div></div>`;
+    el.innerHTML = `<div class="c fpW fpBar1"><span class="g"><b>Foto progressi</b> <small>${L.length ? `${L.length} foto di ${new Set(L.map(p => p.client_id)).size} clienti${nw.length ? ` · <b style="color:var(--blu)">${nw.length} nuove</b> (${nwC.slice(0, 3).map(c => esc(nm(c))).join(', ')}${nwC.length > 3 ? '…' : ''})` : ''}` : 'Nessuna foto ancora'}</small></span><button type="button" class="btn" data-fw="">Apri</button><details class="fpMenu"><summary aria-label="Altre azioni foto progressi" title="Altre azioni">⋯</summary><div class="fpMi"><button type="button" data-ftop>${top ? 'Togli dalla cima della Dashboard' : 'Metti come prima cosa in Dashboard'}</button></div></details></div>`;
   }
   async function dash(el) {
     if (!el || !isPro()) return; dashEl = el; fromCache();
-    if (R) paintDash(); else el.innerHTML = '<div class="c fpW"><h3 style="margin:0;font-size:16px">Foto progressi</h3><p class="note">Carico…</p></div>';
+    if (R) paintDash(); else el.innerHTML = '<div class="c fpW fpBar1"><span class="g"><b>Foto progressi</b> <small>Carico…</small></span></div>';
     const before = JSON.stringify(R);
     try { await load(); } catch (e) { return; }
-    if (JSON.stringify(R) !== before || !el.querySelector('.fpStrip, .fpWa')) paintDash();
+    if (JSON.stringify(R) !== before || !el.querySelector('.fpBar1')) paintDash();
   }
 
 

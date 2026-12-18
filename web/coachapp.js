@@ -16,10 +16,15 @@
   const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
   document.head.insertAdjacentHTML('beforeend', `<style>
-.caK{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0 18px}
-.caK button{all:unset;cursor:pointer;background:var(--ice);border-radius:14px;padding:12px 14px;display:grid;gap:2px}
-.caK button:focus-visible{outline:3px solid var(--cry)}.caK b{font-size:26px;line-height:1.1}.caK small{color:var(--mut);font-size:13px}
-.caK button.hot{background:var(--blu);color:var(--tx-onacc,#fff)}.caK button.hot small{color:var(--tx-onacc,#fff);opacity:.85}
+/* r189 Dashboard pro: contatori in UNA riga compatta, etichetta sempre visibile, zero tenue */
+.caK{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin:6px 0 10px;padding:2px}
+.caK::-webkit-scrollbar{display:none}
+.caK button{all:unset;box-sizing:border-box;cursor:pointer;background:var(--ice);border-radius:12px;padding:7px 10px;display:grid;gap:0;flex:1 1 0;min-width:118px}
+.caK button:focus-visible{outline:3px solid var(--cry)}.caK b{font-size:20px;line-height:1.15}.caK small{display:block;color:var(--mut);font-size:12px;line-height:1.2}
+.caK button.hot{background:var(--blu);color:var(--tx-onacc,#fff)}.caK button.hot small{color:var(--tx-onacc,#fff);opacity:.9}
+.caK button.zero{opacity:.72}.caK button.zero b{color:var(--mut)}
+.caK button>svg.aicK{top:7px;right:8px;width:16px;height:16px}
+@media(max-width:700px){.caK button{flex:none;min-width:104px}}
 .caL{display:grid;gap:8px;margin:8px 0 18px}.caI{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);text-align:left;width:100%;color:inherit;font:inherit;cursor:pointer}
 .caI .av,.caH .av{width:38px;height:38px;border-radius:50%;background:var(--blu);color:var(--tx-onacc,#fff);display:grid;place-items:center;font-weight:700;flex:none}
 .caI .g{flex:1}.caI small{display:block;color:var(--mut);font-size:13px}.caI .go{color:var(--blu);font-weight:600;font-size:14px;white-space:nowrap}
@@ -311,19 +316,19 @@
     box.innerHTML = `<h1 class="dc-greet">${h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'}${prof.name ? ', ' + esc(prof.name.split(' ')[0]) : ''}</h1>
       <p class="sub dc-greet-sub">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })} · ${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'} · ${week} allenamenti completati negli ultimi 7 giorni</p>
       <div id="caFb"></div>
-      <div id="cpDashX" data-sec="cp" data-sec-l="Segnali, agenda e foto"></div>
       ${tr && !tr.ok ? `<div class="caBan"><span>${esc(tr.t)}.</span><a class="btn" href="#abbonamento">Vedi abbonamento</a></div>` : ''}
-      <div class="caK" data-sec="kpi" data-sec-l="Contatori">
+      <div class="caK" data-sec="kpi" data-sec-l="Contatori" role="group" aria-label="Contatori da seguire">
         ${kpi('Messaggi da leggere', unread, 'go:messaggi')}
-        ${kpi('Questionari compilati', formsNew.length, 'go:anamnesi')}
-        ${kpi('Allenamenti da vedere', logsNew.length, 'go:allenamento')}
-        ${kpi('Proposte sulla mappa', props.length, 'go:mappa')}
+        ${kpi('Questionari da leggere', formsNew.length, 'go:anamnesi')}
+        ${kpi('Allenamenti da rivedere', logsNew.length, 'go:allenamento')}
+        ${kpi('Proposte mappa', props.length, 'go:mappa')}
         ${kpi('Senza piano alimentare', noMeal.length, 'go:piani')}
-        ${kpi('Senza scheda', noWk.length, 'go:allenamento')}
+        ${kpi('Senza scheda allenamento', noWk.length, 'go:allenamento')}
       </div>
-      <div data-sec="foto" data-sec-l="Foto progressi" id="caFoto"></div>
-      <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px">Da fare</h2>
+      <div data-sec="todo" data-sec-l="Da fare"><h2 style="font-size:18px;margin:4px 0 8px">Da fare</h2>
       ${todo.length ? `<div class="caL">${todo.slice(0, 14).map(x => item(x.av, x.t, x.s, x.a)).join('')}</div>` : '<p class="note">Niente in sospeso. Tutti i clienti sono seguiti.</p>'}</div>
+      <div id="cpDashX" data-sec="cp" data-sec-l="Segnali, agenda e foto"></div>
+      <div data-sec="foto" data-sec-l="Foto progressi" id="caFoto"></div>
       <div data-sec="compiti" data-sec-l="Compiti dei clienti" id="caCmpAll"></div>
       <div data-sec="cl" data-sec-l="Tabella clienti"><h2 style="font-size:18px">Clienti</h2>
       ${window.CLX && C.length ? window.CLX.bar('dash') + window.CLX.table(C.filter(x => window.CLX.match(x.c, 'dash'))) : clientTable(C)}</div>`;
@@ -333,7 +338,7 @@
   }
   // le notifiche push funzionano con Web Push standard su telefono, tablet e desktop: nessun servizio esterno da collegare
   const nm = id => ((D.cl.find(c => c.id === id) || {}).name) || 'Cliente';
-  const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : ''}"><b>${n}</b><small>${l}</small></button>`;
+  const kpi = (l, n, a) => `<button type="button" data-a="${a}" class="${n ? 'hot' : 'zero'}" title="${l}: ${n}" aria-label="${l}: ${n}"><b>${n}</b><small>${l}</small></button>`;
   const item = (av, t, s, a, go = 'Apri') => { const cid = String(a).split(':')[1] || ''; return `<button type="button" class="caI" data-a="${a}"><span class="av"${/^[0-9a-f-]{36}$/i.test(cid) ? ` data-cid="${cid}"` : ''}>${esc(ini(av))}</span><span class="g"><b>${esc(t)}</b><small>${esc(s)}</small></span><span class="go">${go} ›</span></button>`; };
   function clientTable(C) {
     if (!C.length) return `<p class="note">Nessun cliente ancora. ${invite()}</p>`;
