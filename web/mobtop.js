@@ -102,6 +102,9 @@
     if (!on) { menu.classList.remove('on'); return; }
     badge(bar.querySelector('[data-mt="messaggi"]'), 'messaggi');
     badge(bar.querySelector('[data-mt="notifiche"]'), 'notifiche');
+    const nb = bar.querySelector('[data-mt="notifiche"]'), np = pair('notifiche');
+    nb.title = 'Notifiche principali ' + np.big + ' · Mini ' + np.small;
+    nb.setAttribute('aria-label', nb.title);
     const p = dc().prof || {};
     bar.querySelector('.mtAv').textContent = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     if (menu.classList.contains('on')) paintMenu();
