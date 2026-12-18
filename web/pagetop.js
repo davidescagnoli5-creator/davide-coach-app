@@ -43,6 +43,7 @@ main .c h2,main .c h3,main .card h2,main .card h3,main .fbTi,main .xi h2,main .x
 .layBtn{padding:3px 9px!important;font-size:11px!important;min-height:26px!important;margin:0 0 6px auto!important}
 .bnBack{padding:5px 11px!important;font-size:13px!important}
 main .view{min-width:0;max-width:100%}
+.caClientHead,.caClientHead .caH,.caClientHead .caViewAs{display:flex!important;visibility:visible!important;opacity:1!important}.caClientHead h1{display:block!important}
 .ptFocus{outline:3px solid var(--blu)!important;outline-offset:2px}
 `;
   document.head.appendChild(st);
@@ -56,7 +57,7 @@ main .view{min-width:0;max-width:100%}
   };
   const isBar = (v, el) => {
     if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
-    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form')) return false;
+    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead')) return false;
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
     if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
@@ -136,7 +137,7 @@ main .view{min-width:0;max-width:100%}
     if (bb && document.body.classList.contains('bnOv') && bb.parentElement !== document.body) document.body.appendChild(bb);
     document.querySelectorAll('main .view').forEach(v => {
       v.querySelectorAll('h1,.sub,.demo').forEach(h => {
-        if (!inCard(h) && depth(h, v) <= 5) h.classList.add('ptHide');
+        if (!inCard(h) && !h.closest('.caClientHead') && depth(h, v) <= 5) h.classList.add('ptHide');
       });
       mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v);
       if (v.id === 'v-clienti') { const list = v.querySelector('.caL,.clxBar + .c,table');
