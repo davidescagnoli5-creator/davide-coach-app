@@ -90,6 +90,7 @@
 .ntRow{display:flex;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:14px;cursor:pointer;color:inherit;font:inherit;align-items:flex-start}
 .ntRow:last-child{border-bottom:0}.ntRow:active{background:var(--ice)}.ntRow.rd{opacity:.72}.ntDot{flex:none;width:11px;height:11px;border-radius:50%;background:#e53935;margin-top:6px;box-shadow:0 0 0 2px #fff}.ntRow.rd .ntDot{background:transparent;box-shadow:none}.ntN{flex:none;background:#e53935;color:#fff;font-size:11px;font-weight:800;line-height:18px;min-width:18px;padding:0 5px;border-radius:99px;text-align:center;margin-top:4px}
 .ntAv{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:#00897b;font-size:15px}
+.ntType{display:inline-block;border-radius:999px;padding:2px 9px;background:var(--ice);color:var(--blu2);font-weight:800;font-size:13px}.ntProg{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:800;font-size:13px;margin-left:6px}.ntProg.verde{background:#dcf5e3;color:#116b32}.ntProg.giallo{background:#fff3bf;color:#7a5b00}.ntProg.arancio{background:#ffe1c2;color:#8a4500}.ntProg.rosso{background:#ffd9d9;color:#9b1111}
 .ntRow .g{flex:1;min-width:0}.ntRow b{display:block;font-size:15px}.ntRow .tx{display:block;margin:2px 0;line-height:1.4}
 .ntRow small{display:block;color:var(--mut);font-size:12px}.ntFrom{font-weight:700}
 @media(max-width:600px){.ntMx td small{display:none}.ntRow{padding:12px}}
@@ -132,6 +133,7 @@
   let ntFilter = 'all';
   const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  const shortWk = n => { let t = String(n || 'Allenamento').split(' | ')[0].trim(); const parts = t.split(/\s+·\s+/); if (parts.length > 1) t = parts[parts.length - 1].trim(); return t.length > 52 ? t.slice(0, 51) + '…' : t; };
   function entries() {
     const d = D() || {}, out = [];
     const nm = id => ((d.cl || []).find(c => c.id === id) || {}).name || 'Cliente';
@@ -142,11 +144,13 @@
     }
     if (inB('allenamento') || inB('esecuzioni')) (d.logs || []).slice(0, 60).forEach(l => {
       const notes = (l.data || []).filter(x => x && x.note);
-      out.push({ k: 'allenamento', id: 'log:' + l.id, unread: !l.seen_at, type: notes.length ? 'Nota esercizio' : 'Allenamento completato', name: nm(l.client_id), at: l.done_at,
-        text: notes.length ? `${nm(l.client_id)} ha commentato ${notes[0].name || 'un esercizio'}: ${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} altre note)` : ''}` : `${nm(l.client_id)} ha completato ${l.name || 'un allenamento'}${l.note ? ': ' + l.note : ''}`,
-        from: 'Allenamento · ' + (l.name || 'seduta') + ' di ' + nm(l.client_id), act: 'log:' + l.client_id + ':' + l.id });
+      const PG = window.SIGNALS && SIGNALS.progProgress ? SIGNALS.progProgress(d.wk, d.logs, l.client_id, new Date(l.done_at)) : [];
+      const prog = PG.find(g => g.list.some(w => w.id === l.workout_id)) || null;
+      out.push({ k: 'allenamento', id: 'log:' + l.id, unread: !l.seen_at, type: notes.length ? 'Nota esercizio' : 'Allenamento completato', name: nm(l.client_id), at: l.done_at, prog,
+        text: notes.length ? `${nm(l.client_id)} ha commentato ${notes[0].name || 'un esercizio'}: ${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} altre note)` : ''}` : `${nm(l.client_id)} · Completato allenamento ${shortWk(l.name)}${prog ? ` · ${prog.done}/${prog.total}` : ''}${l.note ? ': ' + String(l.note).slice(0, 80) : ''}`,
+        from: 'Allenamento completato · ' + nm(l.client_id), act: 'log:' + l.client_id + ':' + l.id });
     });
-    if (inB('anamnesi')) (d.fdone || []).slice(0, 40).forEach(f => out.push({ k: 'anamnesi', id: 'fd:' + f.id, unread: !f.seen_at, fid: f.id, type: 'Questionario compilato', name: nm(f.client_id), at: f.done_at, text: `${nm(f.client_id)} ha compilato ${f.title || 'un questionario'}`, from: 'Questionari · ' + nm(f.client_id), act: 'hash:anamnesi' }));
+    if (inB('anamnesi')) (d.fdone || []).slice(0, 40).forEach(f => out.push({ k: 'anamnesi', id: 'fd:' + f.id, unread: !f.seen_at, fid: f.id, type: 'Questionario completato', name: nm(f.client_id), at: f.done_at, text: `${nm(f.client_id)} · Questionario completato: ${f.title || 'questionario'}`, from: 'Questionari · ' + nm(f.client_id), act: 'hash:anamnesi' }));
     if (inB('agenda')) (CP().reqs ? CP().reqs() : []).slice(0, 40).forEach(a => out.push({ k: 'agenda', id: 'ag:' + a.id, unread: !(window.NB && NB.seen(CP().apKey(a))), type: 'Richiesta appuntamento', name: nm(a.client_id), at: a.created_at || a.starts_at, text: `${nm(a.client_id)} chiede un appuntamento ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, from: 'Agenda · ' + nm(a.client_id), act: 'agenda:' + a.id, seeKey: CP().apKey(a), seeScope: 'agenda' }));
     if (inB('idee') && window.FEEDBACK && (FEEDBACK.listAll || FEEDBACK.unreadList)) (FEEDBACK.listAll ? FEEDBACK.listAll() : FEEDBACK.unreadList()).forEach(x => out.push({ k: 'idee', id: 'fb:' + x.id, unread: x.attn !== undefined ? !!x.attn : true, n: x.unread || 0, type: 'Idea e segnalazione', name: x.name || 'Segnalazione', at: x.at, text: `${x.name ? x.name + ': ' : ''}${x.title || 'Segnalazione'}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}`, from: 'Idee e segnalazioni' + (x.name ? ' · ' + x.name : ''), act: 'hash:idee', fbid: x.id, seeKey: 'fbnew:' + x.id, seeScope: 'idee' }));
     if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5).forEach(c => out.push({ k: 'clienti', id: 'cl:' + c.id, unread: !(window.NB && NB.seen('cl:' + c.id)), type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} si è collegato al tuo codice coach`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
@@ -169,9 +173,9 @@
     const canRestore = snap.snap > 0 && !snap.restored;
     const unreadBtn = `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-nunread="1" ${canRestore ? '' : 'disabled aria-disabled="true"'} title="${canRestore ? 'Rimette il numero di prima in blocco' : (snap.restored ? 'Già segnate come non lette' : 'Nessuna notifica da rimettere come non letta')}">Segna come non lette (${snap.restored ? tot : (snap.snap || 0)})</button>${canRestore ? '' : ` <small>${snap.restored ? 'Già segnate come non lette: le nuove si sommano.' : 'Nessuna notifica da rimettere: aprendo Notifiche il numero si azzera e qui resta lo snapshot.'}</small>`}</div>`;
     const html = head() + unreadBtn + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi (le mini si azzerano aprendo la loro scheda). Aprendo questa sezione il numero si azzera. Tocca una notifica per andare alla sua origine: la voce resta qui, sparisce solo il suo segnalino rosso.</p>
-      <div class="ntFlt"><label><b>Filtro</b> <select data-nfilter aria-label="Filtro notifiche"><option value="all">Tutte le principali</option>${types.map(t => `<option value="${esc(t)}" ${ntFilter === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <div class="ntFlt"><label><b>Filtro</b> <select data-nfilter aria-label="Filtro notifiche"><option value="all">Tutte le principali</option>${types.map(t => `<option value="${esc(t)}" ${ntFilter === t ? 'selected' : ''}>${esc(t)} (${L.filter(e => e.type === t).length})</option>`).join('')}</select></label>
       <button type="button" class="chip" data-ntab="badge">Numero rosso · scegli cosa conta</button><button type="button" class="chip" data-ntab="come">Come e quando</button></div>
-      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow${e.unread ? '' : ' rd'}" data-nopen="${i}" aria-label="${esc(e.type)}${e.unread ? ', da vedere' : ', vista'}"><span class="ntDot" aria-hidden="true"></span><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><b>${esc(e.type)}${e.unread ? '' : ' · Vista'}</b><span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span>${e.unread && e.n > 1 ? `<span class="ntN">${e.n > 99 ? '99+' : e.n}</span>` : ''}</button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale.</p>'}`;
+      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow${e.unread ? '' : ' rd'}" data-nopen="${i}" aria-label="${esc(e.type)}${e.unread ? ', da vedere' : ', vista'}"><span class="ntDot" aria-hidden="true"></span><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><span class="ntType">${esc(e.type)}</span>${e.prog ? `<span class="ntProg ${e.prog.color}">${e.prog.done}/${e.prog.total} · mancano ${e.prog.remain}</span>` : ''}${e.unread ? '' : ' <small style="display:inline">Vista</small>'}<span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span>${e.unread && e.n > 1 ? `<span class="ntN">${e.n > 99 ? '99+' : e.n}</span>` : ''}</button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale.</p>'}`;
     box._ntRows = rows;
     if (html === box._ntHtml && box.querySelector('.ntList,.note')) return;
     box._ntHtml = html; box.innerHTML = html;
@@ -279,7 +283,7 @@
 
   document.addEventListener('change', e => {
     const f = e.target.closest && e.target.closest('[data-nfilter]'); if (!f) return;
-    const box = f.closest('#cp-notifiche'); ntFilter = f.value; if (box) { box._ntHtml = ''; drawVedere(box); }
+    const box = f.closest('#cp-notifiche') || $('cp-notifiche'); ntFilter = f.value; if (box) { box._ntHtml = ''; drawVedere(box); }
   });
   document.addEventListener('click', async e => {
     const box = e.target.closest('#cp-notifiche'); if (!box) return;
