@@ -479,7 +479,7 @@
 .fbO label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.fbO .fbAt label{margin:0;font-size:14px}.fbO input,.fbO textarea{width:100%;box-sizing:border-box}`;
   document.head.appendChild(st);
 
-  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; paintBadge(); const pf=sessionStorage.getItem('fbFocus'); if(pf) setTimeout(()=>focusIdea(pf),80); setTimeout(markSectionSeen, 1500); };
+  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; try{await load();}catch(e){} draw(); setTimeout(()=>{if(location.hash==='#idee'&&!box.querySelector('.fbL'))draw();},1200); box.dataset.ok = 1; paintBadge(); const pf=sessionStorage.getItem('fbFocus'); if(pf) setTimeout(()=>focusIdea(pf),80); setTimeout(markSectionSeen, 1500); };
   addEventListener('hashchange', show); addEventListener('dc-auth', show); show();
   // classifica per l'assistente AI e per altre sezioni: totale (nessun filtro) o per categoria/area/lato
   async function ranking(o) { o = o || {}; const { sb } = dc(); if (!sb) return [];

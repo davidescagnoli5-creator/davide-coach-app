@@ -35,7 +35,7 @@
 .caSeg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}.caSeg button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer}
 .caSeg button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .caH{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.caH .av{width:52px;height:52px;font-size:19px}.caH h1{margin:0}
-.caClientHead{display:flex!important;align-items:center;gap:8px;flex-wrap:nowrap!important;margin:0 0 8px;min-width:0}.caClientHead .caBack{flex:none;margin:0;white-space:nowrap}.caClientHead .caH{flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin:0}.caClientHead .caH>div{min-width:0}.caClientHead .caH h1{font-size:clamp(19px,4vw,30px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.caClientHead .caH .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.caViewAs{flex:none!important;display:inline-flex!important;visibility:visible!important;opacity:1!important;font-weight:800;white-space:nowrap;min-height:38px;align-items:center}@media(max-width:700px){.caClientHead .caH .av{width:40px;height:40px;font-size:15px}.caClientHead .caH .note{display:none}.caViewAs{font-size:13px;padding:7px 10px}.caClientHead .caBack{font-size:13px}}
+.caClientHead{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap!important;margin:0 0 8px;min-width:0}.caClientHead .caBack{flex:none;margin:0;white-space:nowrap}.caClientHead .caH{flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin:0}.caClientHead .caH>div{min-width:0}.caClientHead .caH h1{font-size:clamp(19px,4vw,30px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.caClientActions .btn.ghost{background:var(--bg)!important;color:var(--blu)!important;border-color:var(--blu)!important}.caClientActions .btn:not(.ghost){background:var(--blu)!important;color:#fff!important}.caClientHead .caH .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.caViewAs{flex:none!important;display:inline-flex!important;visibility:visible!important;opacity:1!important;font-weight:800;white-space:nowrap;min-height:38px;align-items:center}@media(max-width:700px){.caClientHead .caH .av{width:40px;height:40px;font-size:15px}.caClientHead .caH .note{display:none}.caViewAs{font-size:13px;padding:7px 10px}.caClientHead .caBack{font-size:13px}}
 .caA{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.caA .btn{font-size:14px;padding:8px 14px}
 .caClientTabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;gap:6px;margin:0 0 10px;padding:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.caClientTabs::-webkit-scrollbar{display:none}.caClientTabs button{flex:none!important;white-space:nowrap;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:7px 13px;font-weight:700;cursor:pointer;min-height:34px}.caClientTabs button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}#caCl .caG>.c{display:block!important;visibility:visible!important;opacity:1!important}
 .caG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.caG .c h3{margin:0 0 6px;font-size:16px}
@@ -353,6 +353,9 @@
 
   /* ---------------- Clienti ---------------- */
   let selC = null, cTab = 'sum', srch = '', cF = 'all', archView = false;
+  const routeState=()=>{try{const q=new URLSearchParams((location.hash.split('?')[1]||''));const s=JSON.parse(sessionStorage.getItem('caRoute')||'null');const v=q.get('c')||(s&&s.c);if(v){selC=v;cTab=q.get('t')||(s&&s.t)||'sum';cF=q.get('f')||(s&&s.f)||'all';srch=q.get('q')||(s&&s.q)||'';archView=!!(q.get('a')||(s&&s.a));}}catch(e){}};
+  const saveRoute=()=>{try{sessionStorage.setItem('caRoute',JSON.stringify({c:selC,t:cTab,f:cF,q:srch,a:archView?1:0}));if(location.hash.startsWith('#clienti')){const q=new URLSearchParams();if(selC)q.set('c',selC);if(cTab&&cTab!=='sum')q.set('t',cTab);if(cF&&cF!=='all')q.set('f',cF);if(srch)q.set('q',srch);if(archView)q.set('a','1');history.replaceState(null,'','#clienti'+(q.toString()?'?'+q:''));}}catch(e){}};
+  routeState();
   /* AW: archivio utenti eliminati (30 giorni) */
   const AW_ARCHIVE_DAYS = 30;
   const awDaysLeft = deletedAt => { const t = new Date(deletedAt).getTime(); if (!isFinite(t)) return AW_ARCHIVE_DAYS; return Math.max(0, AW_ARCHIVE_DAYS - Math.floor((Date.now() - t) / 86400000)); };
@@ -401,7 +404,7 @@
     if (tab === 'forms') { b.innerHTML = `<div class="c"><h3>Questionari</h3>${i.forms.length ? i.forms.map(f => `<p><b>${esc(f.title)}</b> · ${f.status === 'done' ? (f.seen_at ? 'letto' : 'da leggere') : 'da compilare'}</p>`).join('') : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn" data-a="go:anamnesi">Apri Questionari</button></div>`; return; }
     if (tab === 'prog') { b.innerHTML = `<div class="caG"><div class="c"><h3>Progressi</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.logs.length ? i.logs.length + ' allenamenti completati registrati, ultimo ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-t="pesi">Storico pesi e carichi</button> <button class="btn ghost" data-t="foto">Foto progressi</button> <button class="btn ghost" data-t="obj">Obiettivi</button></div></div>`; return; }
   }
-  async function drawClients() {
+  async function drawClients() { saveRoute();
     const box = $('caCl'); await prime(box, drawClients, !selC);
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
     if (!selC) {
@@ -606,7 +609,7 @@
   document.addEventListener('click', async e => {
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
     const seg = e.target.closest('.caSeg [data-t],.caClientTabs [data-t],#caCB [data-t]');
-    if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
+    if (seg) { if (host.id === 'caCl') { cTab = seg.dataset.t; saveRoute(); } else pTab = seg.dataset.t; return show(); }
     const pv = e.target.closest('[data-pv] [data-pv]'); if (pv) { pView = pv.dataset.pv; return show(); }
     const cf = e.target.closest('[data-cf] [data-cf]'); if (cf) { cF = cf.dataset.cf; return show(); }
     const tr = e.target.closest('tr[data-c]'); if (tr) { saveListY(); selC = tr.dataset.c; cTab = 'sum'; return location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
@@ -615,7 +618,7 @@
     if (a === 'go') location.hash = '#' + x;
     else if (a === 'newclient') { const b = document.getElementById('ciBox'); if (b) { b.dataset.ptOpen = '1'; b.classList.remove('ptHide'); b.scrollIntoView({ behavior: 'smooth', block: 'start' }); const n = document.getElementById('ciName'); if (n) n.focus(); } else if (window.CLIENTINVITE) window.CLIENTINVITE.reload(); }
     else if (a === 'cl') { saveListY(); selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
-    else if (a === 'back') { selC = null; giveBack(); show(); }
+    else if (a === 'back') { selC = null; cTab='sum'; saveRoute(); giveBack(); show(); }
     else if (a === 'archive') { archView = true; show(); }
     else if (a === 'archback') { archView = false; show(); }
     else if (a === 'deluser') {
@@ -674,15 +677,15 @@
   });
 
   function show(force) {
-    const k = location.hash.slice(1);
-    if (k !== 'clienti') giveBack();
+    const k = location.hash.slice(1).split('?')[0];
+    if (k !== 'clienti') giveBack(); else routeState();
     if (!dc().me) { if (k === 'abbonamento') drawSub(); return; }
     if (force) { D = null; mustFetch = true; }
     if (isPro()) { if (k === 'dashboard') drawDash(); else if (k === 'clienti') drawClients(); else if (k === 'piani') drawPiani(); else if (k === 'abbonamento') drawSub(); }
     else if (k === 'abbonamento') drawSub();
   }
   addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
-  addEventListener('dc-auth', () => { D = null; selC = null; giveBack(); paintNav(); show(); });
+  addEventListener('dc-auth', () => { D = null; if(location.hash.startsWith('#clienti')) routeState(); else selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
   window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();
