@@ -54,7 +54,11 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     try { sessionStorage.clear(); } catch (e) {}
     location.hash = '#messaggi'; location.reload(); // ricarica pulita: nessuna copia in memoria del vecchio account
   }
-  function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi';
+  function inVA() { try { return !!(window.VIEWAS && window.VIEWAS.frame) || (window.top !== window && /[?&]viewas=1/.test(location.search)); } catch (e) { return false; } }
+  function vaBack() { closeSheet(); try { window.top.postMessage({ va: 'close' }, location.origin); } catch (e) {}
+    /* se la pagina esterna non risponde entro 1,5 s: la si ricarica senza riaprire la vista */
+    setTimeout(() => { try { window.top.sessionStorage.removeItem('dcViewAsResume'); window.top.sessionStorage.removeItem('dcViewAs'); window.top.location.reload(); } catch (e) {} }, 1500); }
+  function login(role) { if (inVA()) return vaBack(); closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi';
     const same = u.href.split('#')[0] === location.href.split('#')[0];
     location.href = u.toString();
     /* r199: se l'indirizzo non cambia (già su Messaggi) il tocco su Accedi non faceva nulla. Ora porta al modulo
@@ -66,6 +70,13 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
   function sheet() {
     closeSheet();
     const { me, prof } = state; const o = document.createElement('div'); o.className = 'accS';
+    /* r204: dentro «Vedi come il cliente» la finestra account porta sempre fuori dalla vista, al profilo del professionista.
+       Prima mostrava «Non sei collegato» con Accedi che ricaricava solo il riquadro: si restava bloccati nella vista cliente. */
+    if (inVA()) { const nm = (window.VIEWAS && window.VIEWAS.name) || (prof && prof.name) || '';
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="Vista del cliente"><b>Vista del cliente${nm ? ' · ' + esc(nm) : ''}</b><p>Stai vedendo l'app come la vede il cliente, in sola lettura.</p>
+      <button type="button" class="btn" data-a="vaback">Torna al tuo profilo</button><button type="button" class="btn ghost" data-a="x">Chiudi</button></div>`;
+      o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'vaback') vaBack(); else closeSheet(); };
+      document.body.appendChild(o); return; }
     o.innerHTML = `<div class="bx" role="dialog" aria-label="Account">${me && prof ? `<div class="row"><span class="av">${esc(ini(prof.name))}</span><div><b>${esc(prof.name || 'Senza nome')}</b><p>${roleTxt(prof.role)} · ${esc(me.email || '')}</p></div></div>
       <p>Resti collegato su questo dispositivo finché non esci.</p>
       <button type="button" class="btn danger" data-a="out">Esci e cambia account</button>` : `<b>${known ? 'Non sei collegato' : 'Controllo l\'accesso…'}</b><p>${known ? '' : 'Se resta così, tocca Accedi: la pagina si ricarica. '}Entra con il tuo account. Il ruolo (cliente o professionista) dipende dall'account.</p>

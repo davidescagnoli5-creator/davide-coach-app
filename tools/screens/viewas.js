@@ -110,6 +110,18 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   await btn.click(); await p.waitForSelector('#vaO iframe', { timeout: 8000 }); await p.waitForTimeout(2500);
   await p.evaluate(() => window.__nativeBack()); await p.waitForTimeout(2200);
   ok(await p.locator('#vaO').count() === 0, tag + ' tasto indietro dalla pagina iniziale del cliente chiude la vista');
+  // r204: dentro la vista, la finestra account (pulsante in alto o nome in fondo alla barra) porta sempre al profilo del coach,
+  // anche se la sessione del cliente nel riquadro è scaduta («Non sei collegato» con Accedi bloccava nella vista)
+  for (const expire of [false, true]) {
+    await btn.click(); await p.waitForSelector('#vaO iframe', { timeout: 8000 }); await p.waitForTimeout(2500);
+    const frm = p.frames().find(f => /viewas=1/.test(f.url()));
+    if (expire) { await frm.evaluate(() => { window.DC = Object.assign({}, window.DC, { me: null, prof: null }); dispatchEvent(new Event('dc-auth')); }); await p.waitForTimeout(300); }
+    await frm.evaluate(() => window.ACCOUNT && window.ACCOUNT.open()); await p.waitForTimeout(500);
+    const back = frm.locator('.accS [data-a="vaback"]');
+    ok(await back.isVisible().catch(() => false), tag + ' finestra account nella vista: «Torna al tuo profilo»' + (expire ? ' (sessione scaduta)' : ''));
+    await back.click().catch(() => {}); await p.waitForTimeout(2500);
+    ok(await p.locator('#vaO').count() === 0 && await p.evaluate(() => !!(DC.me && DC.prof && DC.prof.role === 'pro')), tag + ' «Torna al tuo profilo» chiude la vista e resta il coach' + (expire ? ' (sessione scaduta)' : ''));
+  }
   const errs = (p._errs || []).filter(e => !/postgres_changes/.test(e)); // «postgres_changes after subscribe()» c'è già su main col Supabase finto
   ok(!errs.length, tag + ' nessun errore JavaScript', errs);
   await p.context().close();
