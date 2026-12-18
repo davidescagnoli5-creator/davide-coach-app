@@ -6,7 +6,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const toast = m => { const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4000); } };
 const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
-const drId = u => { const m = String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/); return m && m[1]; };
+const drId = u => { const s = String((u && u.url) || u || ''); const m = s.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/) || s.match(/drive\.usercontent\.google\.com\/download\?id=([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/); return m && /google\.com/.test(s) ? m[1] : null; };
+const urlOf = u => String((u && (u.url || u.href || u.link)) || u || '').trim();
 const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
 
 const st = document.createElement('style');
@@ -202,7 +203,7 @@ function prevHtml(e, cls) {
   if (window.OMINO && OMINO.has(e)) return OMINO.html(e, false); // YouTube esterno -> mini video omino
   const c = cls || '';
   if (e.video_path) { const po = thumb(e); return `<video class="${c} xvV" muted loop playsinline preload="metadata" data-xsv="${esc(e.video_path)}"${po ? ` poster="${esc(po)}"` : ''} aria-hidden="true"></video>`; }
-  const urls = [e.video_url, ...(e.videos || [])].filter(Boolean);
+  const urls = [e.video_url, ...(e.videos || [])].map(urlOf).filter(Boolean);
   for (const u of urls) { const y = ytId(u); if (y) return `<span class="${c} xvY" data-yt="${y}" aria-hidden="true"><img src="https://i.ytimg.com/vi/${y}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`; }
   for (const u of urls) { const d = drId(u); if (d) return `<span class="${c} xvD" data-dr="${d}" aria-hidden="true"><img src="https://drive.google.com/thumbnail?id=${d}&sz=w400" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`; }
   const im = thumb(e);
@@ -456,7 +457,7 @@ document.addEventListener('click', e => {
 });
 /* Video Drive: lettore del telefono/computer (controlli in basso, sempre visibile) con il file servito dal nostro dominio (/v/ID, api/pushdiag.mjs):
    Drive blocca il <video> diretto da un altro sito (Cross-Origin-Resource-Policy). Se il file non arriva si torna al lettore Drive. */
-const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="none" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
+const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" src="/v/${d}" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
 /* adatta il riquadro alla forma del video (verticale o orizzontale) così si vede intero senza ingrandire */
 function vfit(v) {
   if (!v || v.tagName !== 'VIDEO' || !v.classList.contains('xdv') || v.dataset.fit) return; v.dataset.fit = '1';
@@ -467,19 +468,20 @@ function vfit(v) {
   v.addEventListener('error', () => { const fb = v.dataset.dfb; if (!fb || !v.dataset.dsrc) return; const f = document.createElement('iframe'); f.src = fb; f.allow = 'autoplay; encrypted-media; fullscreen'; f.allowFullscreen = true; f.title = v.getAttribute('aria-label') || 'Video'; v.replaceWith(f); });
   v.addEventListener('volumechange', () => { if (!v.muted) v.dataset.unm = '1'; });
 }
-function one(u, name) {
+function one(u0, name) {
+  const u = urlOf(u0); if (!u) return '';
   const y = ytId(u); if (y) return poster(`https://www.youtube-nocookie.com/embed/${y}?autoplay=1&playsinline=1`, `https://i.ytimg.com/vi/${y}/hqdefault.jpg`, name);
   const d = drId(u); if (d) return dvid(d, name);
-  return u ? `<p><a href="${esc(u)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>` : '';
+  if (/\.(mp4|webm|mov)(\?|#|$)/i.test(u)) return `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" src="${esc(u)}" aria-label="Video ${esc(name)}"></video></div>`;
+  return `<p><a href="${esc(u)}" target="_blank" rel="noopener">▶ Guarda il video</a></p>`;
 }
 function media(e) {
   if (!e) return '';
   let h = '';
   if (window.OMINO && OMINO.has(e)) { h += OMINO.html(e, true); (e.links || []).forEach(l => h += linkCard(l)); return h; }
-  if (e.video_url && (ytId(e.video_url) || drId(e.video_url))) h += one(e.video_url, e.name);
-  else if (e.video_path) h += `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`;
-  else if (e.video_url) h += one(e.video_url, e.name);
-  (e.videos || []).forEach(u => h += one(u, e.name));
+  const seen = new Set(); const add = u => { const s = urlOf(u); const key = ytId(s) || drId(s) || s; if (!s || seen.has(key)) return; seen.add(key); h += one(s, e.name); };
+  if (e.video_path) h += `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" data-vid="media:${esc(e.video_path)}"></video></div>`;
+  add(e.video_url); (e.videos || []).forEach(add);
   (e.links || []).forEach(l => h += linkCard(l));
   return h;
 }

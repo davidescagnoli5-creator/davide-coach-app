@@ -396,7 +396,7 @@
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
   function prune(el){
     var c=el.cloneNode(true);
-    c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.layBtn,.ptLine,.ptNewBtn,.ptInvBtn,.bnBack,.ghBar').forEach(function(x){x.remove();});
+    c.querySelectorAll('.tr-vid').forEach(function(x){var d=document.createElement('div');d.className='tr-vid';d.setAttribute('style','display:grid;place-items:center;color:#fff;font-weight:700');d.textContent='▶ Video esercizio';x.replaceWith(d);});c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.layBtn,.ptLine,.ptNewBtn,.ptInvBtn,.bnBack,.ghBar').forEach(function(x){x.remove();});
     c.querySelectorAll('img').forEach(function(x){x.removeAttribute('src');x.removeAttribute('srcset');});
     var h=c.innerHTML;
     if(h.length<=520000)return h;
