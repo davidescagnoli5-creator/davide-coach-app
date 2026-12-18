@@ -25,3 +25,4 @@ accedi
 bozze
 exvid
 agenda-cliente
+snapclick
