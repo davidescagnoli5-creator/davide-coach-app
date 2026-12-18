@@ -113,7 +113,7 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
     const top = [];
     for (const b of bars) { if (!top.some(t => t.contains(b))) top.push(b); }
     const loose = [...v.querySelectorAll('input[type="search"],input.caSrch,input.pcQ,label')].filter(el =>
-      !el.closest('.ptLine,[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
+      !el.closest('.ptLine,[data-pt-keep],[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
       (el.tagName !== 'LABEL' || el.querySelector('select,input')));
     const lay = [...v.querySelectorAll('.layBtn')].find(x => !x.closest('.dcSnap'));
     if (!top.length && !loose.length && !lay) return;

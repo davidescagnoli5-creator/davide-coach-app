@@ -306,7 +306,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         q(sb.from('meal_plans').select('client_id,updated_at,start:summ->>start,nweeks:summ->>nweeks,weeks:summ->>weeks,summ').eq('pro_id', me.id)).then(r => r && !r.some(x => !x.summ) ? r.map(({ summ, ...x }) => x) : q(sb.from('meal_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks,weeks:plan->>weeks').eq('pro_id', me.id))),
         q(sb.from('supp_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks').eq('pro_id', me.id))
       ]);
-      D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: [], events: [], goals: [], photos: [], ss: [], appts: [], logs: [], msg: [], diary: [], wk: wk || [], csubs: [], health: [], forms: forms || [], fasg: [], groups: groups || [], members: members || [], hours: null, mp: mp || null, sp: sp || null, wi: [], fdone: [] };
+      D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: [], events: [], goals: [], photos: [], ss: [], appts: [], logs: (D && D.logs) || [], msg: (D && D.msg) || [], diary: [], wk: wk || [], csubs: [], health: [], forms: forms || [], fasg: [], groups: groups || [], members: members || [], hours: null, mp: mp || null, sp: sp || null, wi: [], fdone: [] };
       if (!cl && D) { Dload = null; return D; } // rete assente: restano i dati che ci sono
       Dload = null; nbCoach(); groupNav(); if (window.DPERF) DPERF.navData(location.hash.slice(1) || 'dashboard');
       // seconda ondata in sottofondo: completa D e aggiorna badge/segnali senza bloccare la schermata
@@ -330,7 +330,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
             q(sb.from('form_assign').select('id,client_id,title,kind,done_at,seen_at').eq('pro_id', me.id).eq('status', 'done').order('done_at', { ascending: false }).limit(200))
           ]);
           if (!D || !dc().me || dc().me.id !== me.id) return;
-          Object.assign(D, { tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], csubs: csubs || [], health: health || [], fasg: fasg || [], hours, wi: wi || [], fdone: fdone || [] });
+          Object.assign(D, { tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: (logs && logs.length) ? logs : (D.logs || []), msg: msg || [], diary: diary || [], csubs: csubs || [], health: health || [], fasg: fasg || [], hours, wi: wi || [], fdone: fdone || [] });
           if (window.SWR) window.SWR.set('cp:' + me.id, D);
           nbCoach(); groupNav();
           try { dispatchEvent(new CustomEvent('dc-cp-loaded')); } catch (e) {}
@@ -341,6 +341,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     return Dload;
   }
   if (window.PERF) PERF.prefetch(() => { load(true); }); // scalda la cache: il primo click è istantaneo
+  addEventListener('dc-cp-loaded', () => { if (location.hash === '#segnali') { const b = $('cp-segnali'); if (b) drawSegnali(b); } });
   const nm = id => ((D && D.cl.find(c => c.id === id)) || {}).name || 'Cliente';
   const meta = id => (D && D.cc.find(x => x.client_id === id)) || { client_id: id, ctype: '', active: true, notes: '' };
   const sendMsg = async (cid, body) => { const { sb, me, prof } = dc(); return q(sb.from('messages').insert(isPro() ? { client_id: cid, pro_id: me.id, sender: me.id, body } : { client_id: me.id, pro_id: prof.pro_id, sender: me.id, body })); };

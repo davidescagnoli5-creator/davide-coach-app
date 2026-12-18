@@ -1002,10 +1002,10 @@ async function loadClient() {
   // archivio/note in sottofondo con timeout: non devono mai lasciare Allenamento bianco
   const bgArch = sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id', me.id).eq('archived', true).order('start_date', { ascending: false }).order('pos').limit(300)
     .then(r => (r.data || []).filter(w => !(w.cycle && (w.cycle.st === 'draft' || w.cycle.st === 'ok'))).map(w => ({ ...w, archived: false, arch: true })), () => []);
-  const bgNotes = sb.from('exercise_notes').select('id,exercise_id,client_id,sender,body,read_at,created_at').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200).then(r => r.data || [], () => []);
+  const bgNotes = sb.from('exercise_notes').select('id,exercise_id,client_id,sender,body,read_at,created_at,workout_id').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200).then(r => r.data || [], () => []);
   const race = (p, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), 3500))]);
   [ARCH, NOTES] = await Promise.all([race(bgArch, ARCH || []), race(bgNotes, NOTES || [])]);
-  Promise.all([bgArch, bgNotes]).then(([a, n]) => { ARCH = a; NOTES = n; if (!openW && !box.hidden) drawClient(); }).catch(() => {});
+  Promise.all([bgArch, bgNotes]).then(([a, n]) => { ARCH = a; NOTES = n; if (!box.hidden && !box.querySelector('#trReport .tr-report')) { if (openW) drawSession(); else drawClient(); } }).catch(() => {});
   // solo gli esercizi delle sue schede e le loro alternative (la libreria del coach può avere migliaia di esercizi)
   const ids = new Set(); WK.concat(ARCH).forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
   if (ids.size) { EX = await q(sb.from('exercises').select('*').in('id', [...ids])); const alt = new Set(); EX.forEach(e => (e.alts || []).forEach(a => !ids.has(+a) && alt.add(+a))); if (alt.size) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', [...alt]))); }
@@ -1180,7 +1180,7 @@ let guidedI=0;
 const fmtDur=sec=>{sec=Math.max(0,Math.round(sec||0));return Math.floor(sec/3600)?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
 const sessElapsed=S=>S&&S.startedAt?((S.elapsedBase||0)+(S.pausedAt?0:(Date.now()-S.startedAt)/1000)):(S&&S.elapsedBase||0);
 function guidedBar(S,w){const tot=S.items.reduce((a,x)=>a+x.sets.length,0),dn=S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0);
- return `<div class="tr-guided" data-guided-bar><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><span class="grow"><b>${S.startedAt?'Allenamento in corso':'Sessione guidata'}</b><small>${dn}/${tot} serie completate · salvataggio automatico</small></span>${S.startedAt?`<button type="button" class="chip" data-sess-pause>${S.pausedAt?'Riprendi timer':'Pausa'}</button><button type="button" class="btn" data-sess-next>Avanti ›</button>`:`<button type="button" class="btn" data-sess-start>▶ Inizia allenamento</button>`}</div>`}
+ return `<div class="tr-guided" data-guided-bar data-pt-keep><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><span class="grow"><b>${S.startedAt?'Allenamento in corso':'Sessione guidata'}</b><small>${dn}/${tot} serie completate · salvataggio automatico</small></span>${S.startedAt?`<button type="button" class="chip" data-sess-pause>${S.pausedAt?'Riprendi timer':'Pausa'}</button><button type="button" class="btn" data-sess-next>Avanti ›</button>`:`<button type="button" class="btn" data-sess-start>▶ Inizia allenamento</button>`}</div>`}
 function startGuidedTimer(S){clearInterval(guidedI);if(!S.startedAt||S.pausedAt)return;guidedI=setInterval(()=>{const el=box.querySelector('[data-sess-timer]');if(!el||box.hidden||!openW){clearInterval(guidedI);return}el.textContent=fmtDur(sessElapsed(S))},1000)}
 const corrAckKey=id=>'trCorrAck:'+me.id+':'+id;
 function pinnedCorrection(exId){const L=NOTES.filter(n=>+n.exercise_id===+exId&&n.sender&&n.sender!==me.id&&String(n.body||'').trim()).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));const n=L[0];if(!n||/^\[correzione archiviata\]/i.test(n.body))return null;try{if(localStorage.getItem(corrAckKey(n.id)))return null}catch(e){}return n}
@@ -1214,7 +1214,7 @@ function drawSession() {
       ${medHtml(s.files, k)}
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
       <div class="tr-row">${k < N - 1 ? `<button type="button" class="btn" data-go="${k + 1}">Prossimo esercizio ›</button>` : ''}<button type="button" class="chip" data-go="-1">Tutti gli esercizi</button></div></div>`; }).join('')}
-  <div class="c"><b>Termina e report</b><div id="trReport"></div><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
+  <div class="c" data-pt-keep><b>Termina e report</b><div id="trReport"></div><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
     <textarea id="trSN" rows="2" placeholder="Nota sull'allenamento (facoltativa)">${esc(S.note)}</textarea>
     <div class="tr-row"><button type="button" class="btn" id="trEnd">Termina allenamento</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
   hydrate(box); if (window.EXLIB && EXLIB.live) EXLIB.live(box); startGuidedTimer(S);
