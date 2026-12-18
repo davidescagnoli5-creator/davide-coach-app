@@ -24,3 +24,12 @@ wear-garmin
 accedi
 bozze
 exvid
+plancat
+plancat2
+microcp
+msgvars
+notevocali
+pname
+gami
+gami-tel
+gruppi-visibili

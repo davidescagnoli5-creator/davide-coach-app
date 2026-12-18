@@ -5,16 +5,18 @@
 const { serve } = require('./mock'); const { chromium } = require('playwright');
 let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if (!c) fail++; };
 (async () => { const port = 8500 + Math.floor(Math.random() * 90); const srv = await serve(port); const b = await chromium.launch();
-  const mk = async (w, h, mob, nav) => { const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: mob, hasTouch: mob, serviceWorkers: 'block' });
+  const mk = async (w, h, mob, nav, hang) => { const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: mob, hasTouch: mob, serviceWorkers: 'block' });
     await ctx.addInitScript(n => { localStorage.setItem('dc-onb', '1'); localStorage.setItem('dcSignedIn', '1'); if (n) localStorage.setItem('dcNav', JSON.stringify({ pos: n })); sessionStorage.setItem('instSkip', String(Date.now() + 864e5)); }, nav);
+    if (hang) await ctx.addInitScript(() => { let S; Object.defineProperty(window, 'supabase', { configurable: true, get: () => S, set: v => { S = v; const cc = v.createClient; v.createClient = (...a) => { const c = cc(...a); c.auth.getSession = () => new Promise(() => {}); return c; }; } }); });
     await ctx.route(/supabase\.co|\/api\//, r => { const p = new URL(r.request().url()).pathname; if (p.startsWith('/auth/v1/user')) return r.fulfill({ status: 401, json: {} });
       if (p.startsWith('/rest/v1/')) return r.fulfill({ json: [] }); if (p.startsWith('/realtime')) return r.abort(); return r.fulfill({ json: {} }); });
     const p = await ctx.newPage(); p._ctx = ctx; return p; };
   const form = p => p.evaluate(() => [...document.querySelectorAll('#v-messaggi input[type="email"]')].some(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; }));
   const openSheet = async p => { const am = p.locator('.accM:visible, .mtAv:visible').first(); await am.tap().catch(() => am.click().catch(() => {})); await p.waitForTimeout(600); };
   const url = h => `http://localhost:${port}/${h}`;
-  for (const [w, h, nav, start, tag] of [[390, 844, 'b', '#oggi', 'tel'], [390, 844, 'l', '#foto', 'tel-laterale'], [390, 844, 'b', '#messaggi', 'tel-gia-messaggi'], [820, 1180, null, '#dashboard', 'tablet']]) {
-    const p = await mk(w, h, true, nav); await p.goto(url(start)); await p.waitForTimeout(3000);
+  // tel-sessione-bloccata: il controllo della sessione non risponde mai (WebView Android), Accedi deve funzionare lo stesso
+  for (const [w, h, nav, start, tag, hang] of [[390, 844, 'b', '#oggi', 'tel'], [390, 844, 'l', '#foto', 'tel-laterale'], [390, 844, 'b', '#messaggi', 'tel-gia-messaggi'], [820, 1180, null, '#dashboard', 'tablet'], [393, 851, 'l', '#dashboard', 'tel-sessione-bloccata', 1]]) {
+    const p = await mk(w, h, true, nav, hang); if (hang) await p.waitForTimeout(4000); await p.goto(url(start)); await p.waitForTimeout(3000);
     if (start === '#messaggi') await p.evaluate(() => scrollTo(0, 99999));
     await openSheet(p);
     const acc = p.locator('.accS [data-a="in"]');

@@ -24,6 +24,10 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Accedi da scollegati: finestra account con Accedi, Registrati come cliente/professionista, Aspetto, Chiudi; Accedi porta sempre al modulo email/password (anche se si è già su Messaggi) | `account.js`, `chat.js`, `accpop.js` | `accedi` |
 | Bozze/Approvati, Raggruppa per e filtri dei Piani restano nel loro contenitore (la riga in alto di pagetop sposta solo barre sorelle) | `plancat.js`, `pstate.js`, `pagetop.js` | `bozze` |
 | Solo esercizi con video in Dave e libreria | `exvid.js`, `exlib.js` | `exvid` |
+| La copia salvata di una pagina (apertura istantanea) sparisce appena arriva la pagina vera, anche con le schede nella riga in alto | `perf.js` | `plancat`, `plancat2` |
+| + Seduta nel microciclo e Copia microciclo: la seduta nuova segue lo stato del programma (visibile se approvato) | `train.js`, `microcp.js` | `microcp` |
+| Segnaposto {nome}… nei messaggi, note vocali negli esercizi, nome del programma visto dal cliente | `msgvars.js`, `train.js`, `pname.js` | `msgvars`, `notevocali`, `pname` |
+| Livelli e classifica (gamification), categorie private ai clienti | `gami*.js`, `community` | `gami`, `gami-tel`, `gruppi-visibili` |
 | Vedi come cliente: pulsante nella scheda cliente, vista in sola lettura, bozze nascoste, uscita che torna al coach | `viewas.js`, `coachapp.js` | `viewas` |
 | Accesso con link universale | `chat.js` | `accesso-link` |
 | Dave: cliente, dettatura, invio bozze, sessione | `assist.js` | `assist-cliente`, `assist-dict`, `assist-invia`, `assist-sessione` |

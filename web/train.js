@@ -509,7 +509,9 @@ async function sendWkProg(id, saveFirst, onDone) {
   const cur = WK.find(x => x.id === id); if (!cur) return toast('Salva prima la scheda');
   const cid = cur.client_id, cname = (CL.find(c => c.id === cid) || {}).name || '', ids = progIdsOf(id), PS = window.PSTATE;
   const save = async () => { if (saveFirst) await saveFirst();
-    if (PS) { const g = CYC.groups(WK).flatMap(m => m.mesos).filter(g => g.W.some(w => ids.includes(w.id))).flatMap(g => g.W.map(w => WK.find(x => x.id === w.id) || w)); const H = g.filter(PS.hidden); if (H.length) await PS.setWk(H, 'ok', true); } };
+    if (PS) { const g = CYC.groups(WK).flatMap(m => m.mesos).filter(g => g.W.some(w => ids.includes(w.id))).flatMap(g => g.W.map(w => WK.find(x => x.id === w.id) || w));
+      WK.filter(x => ids.includes(x.id) && !g.some(y => y.id === x.id)).forEach(x => g.push(x)); /* r200: tutte le schede del programma, anche se il salvataggio le ha separate nei gruppi */
+      const H = g.filter(PS.hidden); if (H.length) await PS.setWk(H, 'ok', true); } };
   if (!window.PLANMSG || !PLANMSG.compose) { if (!confirm('Inviare il programma al cliente?')) return; await save(); toast('Inviato al cliente'); }
   else if (!(await PLANMSG.compose({ cid, cname, kinds: ['wk'], wkIds: ids, save }))) return;
   await reloadWK(); trPC = null; dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'workout' } })); if (onDone) onDone();
@@ -777,7 +779,9 @@ function wEditor(w, draft, tv0) {
   const parseC = v => { v = String(v); const pc = v.match(/([\d.,]+)\s*%/); v = v.replace(/[\d.,]+\s*%/, ' '); const m = v.match(/(\d+)\s*[x×]\s*([\d\-–]+)(?:\s*@\s*([\d.,]+))?(?:\s*R(?:PE)?\s*([\d.,]+))?/i); return m ? { sets: +m[1], reps: m[2], load: m[3] ? +m[3].replace(',', '.') : '', rpe: m[4] ? +m[4].replace(',', '.') : '', pct: pc ? +pc[1].replace(',', '.') : '' } : null; };
   const grid = () => W.weeks < 2 || !W.items.length ? '' : `<label>Settimane <span class="note" style="font-weight:400">(serie x ripetizioni @kg R rpe: scrivi in una casella per cambiarla a mano)</span></label><div class="tr-wk"><table><tr><th>Esercizio</th>${[...Array(W.weeks).keys()].map(k => { const de = W.items.some(i => i.weeks && i.weeks[k] && i.weeks[k].deload); return `<th class="${de ? 'de' : ''}">Sett. ${k + 1}${de ? ' · scarico' : ''}</th>`; }).join('')}</tr>${W.items.map((i, r) => `<tr><td>${esc((exById(i.ex) || {}).name || '?')}</td>${(i.weeks || []).map((x, k) => `<td class="${x.deload ? 'de' : ''}"><input data-c="${r}:${k}" value="${esc(fmtC(x))}"></td>`).join('')}</tr>`).join('')}</table></div>`;
   const target = selClient;
-  let wkDraft = !w ? !(draft && draft.archived === false) : !!(window.PSTATE && PSTATE.hidden(w));
+  /* r200: scheda nuova da zero = Bozza (regola di Muse r158). Seduta aggiunta a un programma esistente (+ Seduta, Copia microciclo):
+     segue il programma, visibile se il programma è approvato, in Bozza se il programma è in Bozza. */
+  let wkDraft = !w ? (draft ? !!(draft.archived === true || (window.PSTATE && draft.cycle && PSTATE.hidden(draft))) : true) : !!(window.PSTATE && PSTATE.hidden(w));
   // nome generale del programma (pname.js): uguale su tutte le schede con stesso cliente, inizio e microcicli
   const pnSib = () => window.PNAME && !String(target).startsWith('g:') ? PNAME.group(WK, { client_id: target, start_date: W.start_date || null, weeks: W.weeks }).filter(x => !w || x.id !== w.id) : [];
   let swOwn0 = window.EXSWAP ? EXSWAP.own(W) : '';
