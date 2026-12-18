@@ -50,7 +50,7 @@ main .tr-tabs,main .caSeg,main [role="tablist"]{max-width:100%;padding-right:24p
 .bnBack{position:static!important;z-index:auto!important;max-width:100%}
 @media(max-width:900px){main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))!important}
 body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack){display:none!important}
-#asFab{bottom:calc(var(--sab,0px) + 86px)!important}.ghBar{bottom:calc(var(--tabh,64px) + 54px)!important}}
+#asFab{bottom:calc(var(--sab,0px) + 86px)!important}main{padding-bottom:150px!important}.ghBar{bottom:calc(var(--tabh,64px) + 54px)!important}}
 
 .ptTabsWrap{display:flex!important;align-items:center;gap:4px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0 0 10px}
 .ptTabsWrap .caClientTabs{flex:1 1 auto!important;min-width:0!important;width:auto!important;max-width:100%!important;margin:0!important;padding:2px 14px 2px 2px!important;scroll-padding-inline:14px;touch-action:pan-x pan-y;overscroll-behavior-x:contain;scroll-behavior:smooth}
@@ -176,7 +176,7 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
     });
   };
   const dedupe = v => { const seenBtn=new Set(); [...v.querySelectorAll('.ptLine button,.ptLine a.btn')].filter(b=>!b.closest('.dcSnap')).forEach(b=>{const k=b.textContent.trim().replace(/\s+/g,' '); if(/^(Dashboard|\+? ?Nuovo cliente)$/i.test(k)){if(seenBtn.has(k.toLowerCase()))b.remove();else seenBtn.add(k.toLowerCase());}});
-    ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();[...v.querySelectorAll(sel)].filter(x=>!x.closest('.dcSnap')).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
+    ['.layBtn','.ptNewBtn','.ptInvBtn','button[data-new]'].forEach(sel=>{const seen=new Set();[...v.querySelectorAll(sel)].filter(x=>!x.closest('.dcSnap')).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
   const fixDash = v => { // r189: snapshot vecchi con contatori dentro la linea apice o duplicati
     if (v.id !== 'v-dashboard') return;
     const ks = [...v.querySelectorAll('.caK')];
