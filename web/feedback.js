@@ -73,7 +73,7 @@
   }
   let fbChan = null;
   async function badgeLoad() {
-    const { sb, me } = dc(); if (!sb || !me) return;
+    const { sb, me } = dc(); if (!sb || !me || location.hash === '#idee') return; // r193: in sezione carica show(), niente query duplicate che saturano il DB
     const a = await sb.rpc('is_admin'); admin = !a.error && a.data === true;
     const r = await sb.from('feedback').select('id,user_id,status,kind,title,created_at,name,role').order('created_at', { ascending: false }).limit(500);
     if (r.error) return;
@@ -94,16 +94,36 @@
     const need = [...new Set(paths)].filter(p => p && !urls[p]); if (!need.length) return;
     const s = await dc().sb.storage.from('feedback').createSignedUrls(need, 3600); (s.data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
   }
+  let loadP = null, loadedOnce = false;
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 12000))]);
   async function load() {
-    const { sb, me } = dc(); err = ''; rows = []; msgs = {}; if (!me || !sb) return;
-    const a = await sb.rpc('is_admin'); admin = !a.error && a.data === true;
-    const r = await sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(500);
-    if (r.error) { err = r.error.message; return; } rows = r.data || [];
-    const m = await sb.from('feedback_msgs').select('*').order('created_at').limit(5000); msgErr = !!m.error;
-    (m.data || []).forEach(x => (msgs[x.feedback_id] = msgs[x.feedback_id] || []).push(x));
-    await sign(rows.flatMap(x => (x.files || []).map(f => f.path)).concat((m.data || []).flatMap(x => (x.files || []).map(f => f.path))));
-    paintBadge();
-    await loadBoard();
+    if (loadP) return loadP;
+    loadP = (async () => {
+      const { sb, me } = dc(); if (!me || !sb) return;
+      /* r193 reload diretto: essenziale in parallelo e disegno subito; messaggi, allegati,
+         voti e commenti in sottofondo. Prima 6 query in fila potevano tenere l'elenco vuoto >12s. */
+      const [a, r, p] = await Promise.allSettled([
+        withTimeout(sb.rpc('is_admin')),
+        withTimeout(sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(500)),
+        withTimeout(sb.from('feedback_pub').select('*').limit(3000))
+      ]);
+      if (a.status === 'fulfilled') admin = !a.value.error && a.value.data === true;
+      if (r.status === 'fulfilled' && !r.value.error) { err = ''; rows = r.value.data || []; }
+      else if (!rows.length) err = r.status === 'fulfilled' ? r.value.error.message : '';
+      if (p.status === 'fulfilled' && !p.value.error) { boardErr = ''; pub = p.value.data || []; }
+      else if (!pub.length) boardErr = p.status === 'fulfilled' ? p.value.error.message : 'timeout';
+      if (r.status === 'fulfilled' || p.status === 'fulfilled') loadedOnce = true;
+      paintBadge();
+      (async () => {
+        const m = await withTimeout(sb.from('feedback_msgs').select('*').order('created_at').limit(5000), 20000).catch(() => ({ error: 1, data: [] }));
+        msgErr = !!m.error;
+        if (!m.error) { msgs = {}; (m.data || []).forEach(x => (msgs[x.feedback_id] = msgs[x.feedback_id] || []).push(x)); }
+        await sign(rows.flatMap(x => (x.files || []).map(f => f.path)).concat((m.data || []).flatMap(x => (x.files || []).map(f => f.path)))).catch(() => {});
+        await loadBoard().catch(() => {});
+        paintBadge(); if (location.hash === '#idee') draw();
+      })();
+    })().finally(() => { loadP = null; });
+    return loadP;
   }
   async function loadBoard() {
     const { sb, me } = dc(); if (!me || !sb) return;
@@ -244,7 +264,8 @@
   }
   function draw() {
     const { me } = dc();
-    if (!me) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="sub">Entra con il tuo account per mandare proposte, richieste di nuove funzioni o segnalare un errore.</p>`; return; }
+    if (me && !loadedOnce && !rows.length && !pub.length) return; /* r196: mai falso vuoto/contatori 0 prima del primo carico, snapshot resta */
+    if (!me) { if (document.querySelector('#v-idee .dcSnap')) return; box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="sub">Entra con il tuo account per mandare proposte, richieste di nuove funzioni o segnalare un errore.</p>`; return; }
     if (err) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database.</p>`; return; }
     const V = myVerify(), vban = V.length ? `<div class="fbVb"><b>Da verificare (${V.length})</b><span>Queste richieste risultano risolte. Provale e conferma se funzionano, oppure riaprile.</span>${V.map(x => `<button type="button" class="chip" data-open="${x.id}">${esc(x.title)}</button>`).join('')}</div>` : '';
     const nV = (admin ? rows : boardAll()).filter(x => x.status === 'verify').length;
@@ -479,7 +500,7 @@
 .fbO label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.fbO .fbAt label{margin:0;font-size:14px}.fbO input,.fbO textarea{width:100%;box-sizing:border-box}`;
   document.head.appendChild(st);
 
-  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; try{await load();}catch(e){} draw(); setTimeout(()=>{if(location.hash==='#idee'&&!box.querySelector('.fbL'))draw();},1200); box.dataset.ok = 1; paintBadge(); const pf=sessionStorage.getItem('fbFocus'); if(pf) setTimeout(()=>focusIdea(pf),80); setTimeout(markSectionSeen, 1500); };
+  const show = async () => { if (location.hash !== '#idee' || !dc().me) return; if (box.querySelector('.fbL')) draw(); else if (!document.querySelector('#v-idee .dcSnap')) box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; try{await load();}catch(e){} draw(); if (!box.querySelector('.fbL .fbC,.fbL .fbC2')) setTimeout(()=>{if(location.hash==='#idee')show();},4000); box.dataset.ok = 1; paintBadge(); const pf=sessionStorage.getItem('fbFocus'); if(pf) setTimeout(()=>focusIdea(pf),80); setTimeout(markSectionSeen, 1500); };
   addEventListener('hashchange', show); addEventListener('dc-auth', show); show();
   // classifica per l'assistente AI e per altre sezioni: totale (nessun filtro) o per categoria/area/lato
   async function ranking(o) { o = o || {}; const { sb } = dc(); if (!sb) return [];

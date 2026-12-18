@@ -39,9 +39,10 @@ const extra = () => () => ({ exercises: EXS, workouts: [{ id: 50, client_id: CL,
     // tutti gli esercizi: torna al riquadro
     await p.locator('.tr-ex[data-k="1"] [data-go="-1"]').click(); await p.waitForTimeout(600);
     ok(await p.locator('.tr-tiles').isVisible(), tag + ' Tutti gli esercizi torna ai riquadri');
-    // tocco sul video del riquadro apre il lettore grande (funzione esistente)
-    await p.locator('.tr-tile .tim').first().click(); await p.waitForTimeout(700);
-    ok(await p.locator('.tr-ov video.xdv, .tr-ov .tr-vid').count() > 0, tag + ' tocco sul video del riquadro apre il lettore grande');
+    // tocco sul video del riquadro (r194, Davide 18/12): apre l'esercizio con il video che parte da solo e la descrizione tecnica
+    await p.locator('.tr-tile .tim').first().click(); await p.waitForTimeout(2500);
+    const T2 = await p.evaluate(() => { const ex = [...document.querySelectorAll('.tr-ex')].find(x => !x.hidden && x.offsetParent), v = ex && ex.querySelector('video.xdv'); return { play: !!(v && !v.paused && v.currentTime > 0), tech: !!(ex && ex.querySelector('.tr-tech')) }; });
+    ok(T2.play && T2.tech, tag + ' tocco sul video del riquadro: esercizio aperto, video che parte da solo e descrizione tecnica');
     ok(!errs.filter(e => !/postgres_changes/.test(e)).length, tag + ' nessun errore JS ' + errs.slice(0, 2).join(' | '));
     console.log('    richieste video', vreq); await p.close();
   }
