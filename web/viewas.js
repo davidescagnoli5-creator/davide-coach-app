@@ -94,7 +94,7 @@ html.dark #vaO,body.dark #vaO{background:#10151d}
 #vaO.ph iframe{width:390px;height:min(844px,100%);border-radius:34px;box-shadow:0 0 0 10px #0b0d12,0 24px 60px rgba(0,0,0,.35)}
 #vaO .vaLd{position:absolute;inset:auto 0 0 0;top:56px;display:grid;place-items:center;color:#556;font-size:15px;pointer-events:none}
 #vaO .vaMsg{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#0b0d12;color:#fff;padding:10px 16px;border-radius:14px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:92vw;text-align:center}
-@media(max-width:899px){#vaO .vaSeg{display:none}#vaO .vaBar{padding:6px 10px;padding-top:calc(6px + env(safe-area-inset-top,0px))}#vaO .vaT small{display:none}}
+@media(max-width:899px){#vaO .vaSeg{display:none}#vaO .vaBar{flex-wrap:nowrap;padding:6px 10px;padding-top:calc(6px + env(safe-area-inset-top,0px))}#vaO .vaT small{display:none}#vaO .vaT{font-size:13px}#vaO .vaX{flex:none;padding:8px 12px}}
 body.vaOn{overflow:hidden}
 body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
   function style() { if (document.getElementById('vaCss')) return; const s = document.createElement('style'); s.id = 'vaCss'; s.textContent = css; document.head.appendChild(s); }

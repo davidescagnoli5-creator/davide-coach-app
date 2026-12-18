@@ -457,7 +457,7 @@ document.addEventListener('click', e => {
 });
 /* Video Drive: lettore del telefono/computer (controlli in basso, sempre visibile) con il file servito dal nostro dominio (/v/ID, api/pushdiag.mjs):
    Drive blocca il <video> diretto da un altro sito (Cross-Origin-Resource-Policy). Se il file non arriva si torna al lettore Drive. */
-const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="none" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
+const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline autoplay muted loop preload="auto" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
 /* adatta il riquadro alla forma del video (verticale o orizzontale) così si vede intero senza ingrandire */
 function vfit(v) {
   if (!v || v.tagName !== 'VIDEO' || !v.classList.contains('xdv') || v.dataset.fit) return; v.dataset.fit = '1';
