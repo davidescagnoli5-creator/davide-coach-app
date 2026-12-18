@@ -204,7 +204,14 @@ const itErr = m => (window.ACCORE ? window.ACCORE.errIt(m) : m);
 
 async function init() {
   if (!CFG.url) { try { const r = await fetch('/api/config'); if (r.ok) Object.assign(CFG, await r.json()); } catch (e) {} }
-  if (!CFG.url || !CFG.key || !window.supabase) { root.innerHTML = '<div class="c"><p>La chat si sta attivando: manca solo il collegamento al database.</p></div>'; return; }
+  // r177 (Mirko 18/12 «messaggi non attivati»): se supabase.js non è arrivato (rete/cache mista
+  // dopo una release) la chat restava morta con «si sta attivando». Ora ricarica la libreria
+  // con cache-bust e riprova, invece di fermarsi.
+  for (let i = 0; i < 3 && !window.supabase; i++) {
+    root.innerHTML = '<div class="c"><p>Collego i messaggi…</p></div>';
+    await new Promise(res => { const sc = document.createElement('script'); sc.src = '/supabase.js?retry=' + Date.now(); sc.onload = res; sc.onerror = res; document.head.appendChild(sc); setTimeout(res, 8000); });
+  }
+  if (!CFG.url || !CFG.key || !window.supabase) { root.innerHTML = '<div class="c"><p>Messaggi non collegati: controlla la connessione.</p><button class="btn" id="chRetry">Riprova</button></div>'; const rb = $('chRetry'); if (rb) rb.onclick = () => init(); return; }
   const VA = window.VIEWAS && window.VIEWAS.frame; // vista «come il cliente»: chiave di sessione a parte, così la sessione del coach (stessa origine) non sente nulla
   sb = window.supabase.createClient(CFG.url, CFG.key, { auth: Object.assign({ persistSession: true, autoRefreshToken: true, detectSessionInUrl: !VA }, VA ? { storageKey: 'dc-viewas-auth' } : {}) });
   // Esci chiude solo questo dispositivo: con lo scope predefinito (global) uscire dal telefono revocava anche
