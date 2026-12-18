@@ -132,7 +132,7 @@
         catch (e) { if (D) { loaded = true; break; } }
       }
       if (!loaded) { // sblocco UI: errore chiaro + riprova, mai «Carico…» infinito
-        if (!D) { box.innerHTML = '<h1>Clienti</h1><p class="note">Caricamento non riuscito: la rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-ca-retry="1">Riprova</button>';
+        if (!D && !box.querySelector('.caL,.c,table')) { box.innerHTML = '<h1>Clienti</h1><p class="note">Caricamento non riuscito: la rete sta impiegando troppo tempo. Controlla la connessione e riprova: i tuoi dati non sono stati toccati.</p><button type="button" class="btn" data-ca-retry="1">Riprova</button>';
           const rb = box.querySelector('[data-ca-retry]'); if (rb) rb.onclick = () => { loading = null; prime(box, again, fresh).then(() => again && again()); }; }
         return;
       }
@@ -342,7 +342,7 @@
   }
   function invite() {
     const { prof } = dc(); if (!prof || !prof.code) return '';
-    return `Link universale per i tuoi clienti (chi c'è già entra, chi è nuovo viene creato e collegato a te): <code>${esc(location.origin + '/?coach=' + prof.code + '&accesso=1')}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button>`;
+    return `<details class="ptInv"><summary class="chip">🔗 Invito</summary><div class="ptInvBody">Link universale per i tuoi clienti (chi c'è già entra, chi è nuovo viene creato e collegato a te): <code>${esc(location.origin + '/?coach=' + prof.code + '&accesso=1')}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button></div></details>`;
   }
 
   /* ---------------- Clienti ---------------- */
@@ -382,7 +382,7 @@
       }
       box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
         <p style="margin:8px 0"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente / Invita cliente</button> <button type="button" class="btn ghost" data-a="archive">Archivio utenti eliminati${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button></p>
-        <p class="note">Link con codice (il cliente si registra da solo e risulta collegato): ${invite()}</p>${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
+        ${invite()}${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
         ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
         ${CX ? CX.body(C, listHtml) : listHtml}`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };

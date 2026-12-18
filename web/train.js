@@ -163,18 +163,19 @@ async function start() {
   if (chan && sb) { sb.removeChannel(chan); chan = null; }
   if (!me || !prof) { box.hidden = true; demo.hidden = false; return; }
   demo.hidden = true; box.hidden = false;
-  if (!box.querySelector('.tr-tabs,.c,table')) box.innerHTML = '<p class="note">Carico…</p>'; // r182 snapshot resta a schermo
+  if (prof.role==='pro' && trCacheLoad()) { try{draw()}catch(e){} }
+  if (!box.querySelector('.tr-tabs,.c,table,.tr-list')) box.innerHTML = '<p class="note">Carico…</p>';
   for (let i = 0; ; i++) {
     try { if (prof.role === 'pro') await loadPro(); else await loadClient(); break; }
     catch (e) {
       if (seq !== startSeq) return;
       if (isSchemaErr(e)) { box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>La sezione allenamento non è ancora attiva sul database (${esc(e.message || e)}). Va eseguito lo SQL "step4".</p></div>`; return; }
       if (i >= 2) {
-        box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>Il database sta rispondendo lentamente e i programmi non sono ancora arrivati. Riprova tra qualche secondo.</p><button type="button" class="btn" id="trRetry">Riprova</button></div>`;
+        if (box.querySelector('.tr-tabs,.tr-list')) { /* snapshot/cache restano, retry background */ setTimeout(()=>{if(seq===startSeq)start()},8000); return; } box.innerHTML = `<div class="c"><h1>Allenamento</h1><p>Il database sta rispondendo lentamente e i programmi non sono ancora arrivati. Riprova tra qualche secondo.</p><button type="button" class="btn" id="trRetry">Riprova</button></div>`;
         const b = $('trRetry'); if (b) b.onclick = () => start();
         return;
       }
-      box.innerHTML = '<p class="note">Carico i programmi… riprovo</p>';
+      if (!box.querySelector('.tr-tabs,.tr-list,.c')) box.innerHTML = '<p class="note">Carico i programmi… riprovo</p>';
       await new Promise(r => setTimeout(r, 1200 * (i + 1)));
       if (seq !== startSeq) return;
     }
@@ -184,22 +185,30 @@ async function start() {
   draw();
 }
 async function allRows(mk) { let out = [], k = 0; for (;;) { const d = await q(mk().range(k, k + 999)); out = out.concat(d); if (d.length < 1000) return out; k += 1000; } }
-async function q(p) { const r = await Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]); if (r.error) throw r.error; return r.data; } // r182 nessuna query blocca Allenamento oltre 12s
+async function q(p, ms) { const r = await Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 7000))]); if (r.error) throw r.error; return r.data; }
+const trCacheSave=()=>{try{localStorage.setItem('dc-train:'+me.id,JSON.stringify({t:Date.now(),CL,LOGS:LOGS.slice(0,30),NOTES:NOTES.slice(0,100),EX:EX.slice(0,900)}))}catch(e){}};
+const trCacheLoad=()=>{try{const o=JSON.parse(localStorage.getItem('dc-train:'+me.id)||'null');if(!o)return false;CL=o.CL||[];LOGS=o.LOGS||[];NOTES=o.NOTES||[];EX=o.EX||[];return !!(CL.length||LOGS.length)}catch(e){return false}};
 
 /* ===================== PROFESSIONISTA ===================== */
 async function loadPro() {
-  [EX, CL, GR, GM, LOGS, NOTES] = await Promise.all([
+  const essential = await Promise.allSettled([
+    q(sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'),7000),
+    q(sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(30),7000),
+    q(sb.from('exercise_notes').select('id,client_id,pro_id,exercise_id,sender,body,file_name,read_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(100),7000)
+  ]);
+  if (essential[0].status==='fulfilled') CL=essential[0].value;
+  if (essential[1].status==='fulfilled') LOGS=essential[1].value;
+  if (essential[2].status==='fulfilled') NOTES=essential[2].value;
+  if (!CL.length && !LOGS.length && essential.every(x=>x.status==='rejected')) throw essential[0].reason;
+  if (!selClient && CL[0]) selClient = CL[0].id;
+  trCacheSave(); try{draw()}catch(e){}
+  Promise.allSettled([
     allRows(() => sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('pro_id', me.id).order('name').order('id')),
-    q(sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name')),
     q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
     q(sb.from('group_members').select('*')),
-    q(sb.from('workout_logs').select('*').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(30)),
-    q(sb.from('exercise_notes').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(100))
-  ]);
-  try { await PROG.load(true); } catch (x) {}
-  if (!selClient && CL[0]) selClient = CL[0].id;
-  if (selClient && selClient !== '*' && !selClient.startsWith('g:')) WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at'));
-  else WK = [];
+    (selClient && selClient !== '*' && !selClient.startsWith('g:')) ? q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')) : Promise.resolve([])
+  ]).then(async r=>{ if(r[0].status==='fulfilled')EX=r[0].value; if(r[1].status==='fulfilled')GR=r[1].value; if(r[2].status==='fulfilled')GM=r[2].value; if(r[3].status==='fulfilled')WK=r[3].value;
+    try{await PROG.load(true)}catch(x){} trCacheSave(); if(location.hash==='#allenamento')draw(); });
 }
 // apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
 window.trainOpen = async (clientId, logId) => {
@@ -240,7 +249,7 @@ function draw() {
 }
 
 /* ---- completati + domande (D5: unificati qui filtri e record della vecchia Esecuzioni) ---- */
-let doneF = 'new', doneC = '';
+let doneF = 'all', doneC = '';
 const e1rm = s => { const l = parseFloat(String((s || {}).load ?? '').replace(',', '.')), r = parseFloat(String((s || {}).reps ?? '').replace(',', '.')); return l > 0 && r > 0 ? l * (1 + r / 30) : 0; };
 function doneRecords(logs) { const best = {}, pb = {}; [...logs].sort((a, b) => new Date(a.done_at) - new Date(b.done_at)).forEach(l => { (l.data || []).forEach(x => { if (x.swapped) return; const k = l.client_id + '|' + x.ex; const top = Math.max(0, ...(x.sets || []).filter(s => s.done !== false).map(e1rm)); if (top && best[k] && top > best[k] + .01) (pb[l.id] = pb[l.id] || []).push(x.ex); if (top) best[k] = Math.max(best[k] || 0, top); }); }); return pb; }
 function drawDone() {
@@ -253,7 +262,7 @@ function drawDone() {
   $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale. 🏆 indica un nuovo record personale (stima 1RM).</span>${notif}</div>
   <h2 style="font-size:18px">Allenamenti completati</h2>
   <div class="tr-tabs" style="margin-bottom:10px"><button type="button" data-df="new" class="${doneF === 'new' ? 'on' : ''}">Nuove ${nNew}</button><button type="button" data-df="all" class="${doneF === 'all' ? 'on' : ''}">Tutte</button><select id="trDoneC" aria-label="Cliente" style="min-height:40px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--bg);color:inherit"><option value="">Tutti i clienti</option>${CL.map(c => `<option value="${c.id}" ${doneC === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || '<p class="note">Ancora nessun allenamento completato.</p>'}</div>
+  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(l.name)}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || `<p class="note">${LOGS.length?'Nessun allenamento in questo filtro.':'Ancora nessun allenamento completato.'}</p>`}</div>
   <h2 style="font-size:18px;margin-top:22px">Note e domande sugli esercizi</h2>
   <div class="tr-list">${Object.values(byEx).map(L => { const x = L[0], ex = exById(x.exercise_id) || { name: 'Esercizio' }, nw = L.filter(n => !n.read_at).length; return `<button type="button" class="tr-it ${nw ? 'tr-new' : ''}" data-th="${x.client_id}|${x.exercise_id}"><span class="tr-ic">💬</span><span class="grow"><b>${esc(clName(x.client_id))}</b> · ${esc(ex.name)}<small>${esc((x.body || x.file_name || '').slice(0, 80))} · ${fmtD(x.created_at)}</small></span>${nw ? `<span class="tag">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessuna domanda dai clienti.</p>'}</div>`;
   if ($('trNot')) $('trNot').onclick = async () => { await Notification.requestPermission(); draw(); };
