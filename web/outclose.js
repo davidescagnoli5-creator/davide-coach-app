@@ -46,8 +46,11 @@
   /* ---- modifiche non salvate (campi di testo scritti dentro la finestra) ---- */
   const SEARCH = /cerca|search|filtra|trova|find/i;
   const textual = el => el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|color|button|submit|reset|hidden|search)$/i.test(el.type || 'text'));
+  addEventListener('focusin', e => { const t = e.target; if (t && t.nodeType === 1 && textual(t) && t.__ocInit === undefined) t.__ocInit = t.value; }, true);
   addEventListener('input', e => {
     const t = e.target; if (!t || t.nodeType !== 1 || !textual(t) || t.closest('[data-nodirty]')) return;
+    if (t.__ocInit === undefined) t.__ocInit = t.defaultValue ?? '';
+    if (String(t.value) === String(t.__ocInit)) return; // espansione/focus senza cambi: nessuna modifica
     if (SEARCH.test([t.placeholder, t.getAttribute('aria-label'), t.name, t.id, t.className].join(' '))) return;
     const ov = ovOf(t); if (ov) ov.__ocDirty = true;
   }, true);

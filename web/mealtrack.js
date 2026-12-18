@@ -12,6 +12,7 @@
   const today = () => iso(new Date());
   const toast = m => { const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(t._d); t._d = setTimeout(() => t.hidden = true, 3500); } };
   const on = () => { const d = dc(); return !!(d.sb && d.me && d.prof && d.prof.role === 'client'); };
+  const roBlock = () => { if (window.VIEWAS && VIEWAS.frame) { toast('Vista sola lettura: qui vedi come il cliente, il salvataggio è bloccato. Il cliente lo registra dalla sua app.'); return true; } return false; };
   const meals = () => (window.NUTRI && NUTRI.meals ? NUTRI.meals() : []) || [];
   const rerun = () => { if (window.__planView) window.__planView(); };
   const R = n => Math.round((+n || 0) * 10) / 10;
@@ -60,6 +61,7 @@
       data: { src: 'pv', mi: i, di: d.c.day, dayName: d.c.dayName, opt: d.c.opt, optName: d.c.optName, alts: d.c.alts, foods: d.c.foods, plan: P.name || P.title || '' } };
   }
   async function mark(i) {
+    if (roBlock()) return;
     const m = meals()[i]; if (!m || !on()) return; await load();
     if (pvToday(m).length) return update(i);
     const d = dc(), row = Object.assign(rowFor(m, i), { client_id: d.me.id, pro_id: d.prof.pro_id || null });
@@ -69,6 +71,7 @@
     if (k >= 0) H[k] = r.data; rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function unmark(i) {
+    if (roBlock()) return;
     const m = meals()[i]; if (!m || !on()) return; await load();
     const L = pvToday(m).filter(x => !/^tmp/.test(String(x.id))); if (!L.length) return;
     const before = H; H = H.filter(x => !L.includes(x)); rerun();
@@ -84,6 +87,7 @@
     if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function other(i, txt, vals) {
+    if (roBlock()) return;
     const m = meals()[i]; txt = String(txt || '').trim(); if (!m || !txt) return toast('Scrivi cosa hai mangiato'); if (!on()) return;
     if (editing.has(i)) { // modifica di un "altro" già salvato: aggiorna solo il testo, la riga resta
       const id = editing.get(i), x = (H || []).find(z => z.id === id); if (!x) { editing.delete(i); return toast('Voce non trovata: ricarica'); }
@@ -102,6 +106,7 @@
   /* ---------- togliere un'aggiunta (r149, Mirko): solo righe 'food' di oggi del cliente, mai quelle del piano ---------- */
   let delAsk = null, delT = 0;
   async function del(id) {
+    if (roBlock()) return;
     if (!on()) return; const x = (H || []).find(z => String(z.id) === String(id)); if (!x || x.kind !== 'food' || x.day !== today()) return;
     if (delAsk !== String(id)) { delAsk = String(id); clearTimeout(delT); delT = setTimeout(() => { delAsk = null; rerun(); paintDay(); dispatchEvent(new Event('dc-mtk')); }, 4000); rerun(); dispatchEvent(new Event('dc-mtk')); return; }
     delAsk = null; clearTimeout(delT); const before = H; H = H.filter(z => z !== x); rerun(); paintDay(); dispatchEvent(new Event('dc-mtk'));
