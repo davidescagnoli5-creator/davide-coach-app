@@ -20,7 +20,7 @@
   }
   const view = el => el.closest('.view') || el.closest('section') || document.body;
   function button(v) {
-    if (v.querySelector('.layBtn')) return;
+    if ([...v.querySelectorAll('.layBtn')].some(x => !x.closest('.dcSnap'))) return; /* r196 snapshot non blocca Personalizza vera */
     const b = document.createElement('button'); b.type = 'button'; b.className = 'layBtn'; b.textContent = '⚙ Personalizza'; b.title = 'Scegli cosa vedere in questa pagina e in che ordine';
     b.onclick = () => panel(v); v.prepend(b);
   }

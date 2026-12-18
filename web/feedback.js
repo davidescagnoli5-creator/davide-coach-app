@@ -94,7 +94,7 @@
     const need = [...new Set(paths)].filter(p => p && !urls[p]); if (!need.length) return;
     const s = await dc().sb.storage.from('feedback').createSignedUrls(need, 3600); (s.data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
   }
-  let loadP = null;
+  let loadP = null, loadedOnce = false;
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 12000))]);
   async function load() {
     if (loadP) return loadP;
@@ -112,6 +112,7 @@
       else if (!rows.length) err = r.status === 'fulfilled' ? r.value.error.message : '';
       if (p.status === 'fulfilled' && !p.value.error) { boardErr = ''; pub = p.value.data || []; }
       else if (!pub.length) boardErr = p.status === 'fulfilled' ? p.value.error.message : 'timeout';
+      if (r.status === 'fulfilled' || p.status === 'fulfilled') loadedOnce = true;
       paintBadge();
       (async () => {
         const m = await withTimeout(sb.from('feedback_msgs').select('*').order('created_at').limit(5000), 20000).catch(() => ({ error: 1, data: [] }));
@@ -263,6 +264,7 @@
   }
   function draw() {
     const { me } = dc();
+    if (me && !loadedOnce && !rows.length && !pub.length) return; /* r196: mai falso vuoto/contatori 0 prima del primo carico, snapshot resta */
     if (!me) { if (document.querySelector('#v-idee .dcSnap')) return; box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="sub">Entra con il tuo account per mandare proposte, richieste di nuove funzioni o segnalare un errore.</p>`; return; }
     if (err) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database.</p>`; return; }
     const V = myVerify(), vban = V.length ? `<div class="fbVb"><b>Da verificare (${V.length})</b><span>Queste richieste risultano risolte. Provale e conferma se funzionano, oppure riaprile.</span>${V.map(x => `<button type="button" class="chip" data-open="${x.id}">${esc(x.title)}</button>`).join('')}</div>` : '';

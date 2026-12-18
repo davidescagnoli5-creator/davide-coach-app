@@ -388,16 +388,16 @@
 (function(){
   var uid=null,lastHash=(location.hash||'#oggi').slice(1);
   var key=function(k){return 'dc-snap:'+uid+':'+k;};
-  var alias={questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};var norm=function(k){return alias[k]||k};var view=function(k){return document.getElementById('v-'+norm(k));};
+  var alias={questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};var norm=function(k){k=String(k||'').split('?')[0];return alias[k]||k};var view=function(k){return document.getElementById('v-'+norm(k));};
   var BAD=/Carico[^a-zàèéìòù]*…|Caricamento|Ancora nessuna|Nessuna richiesta|Nessun cliente ancora|Nessun piano trovato|Controllo i collegamenti|Entra con il tuo account|Accedi dalla sezione|Niente da gestire|Non hai ancora mandato|Nessun questionario|database sta rispondendo/i;
   var bad=function(el){if(!el)return true;var t=el.textContent||'';
-    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbCard,.ntList .ntRow,table tr td'))return true;
+    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbC,.ntList .ntRow,table tr td,.caClientHead'))return true;
     return t.replace(/\s+/g,' ').trim().length<60;};
   var rich=function(el){return !!el&&el.innerHTML.length>400&&!bad(el)&&
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
   function prune(el){
     var c=el.cloneNode(true);
-    c.querySelectorAll('.tr-vid').forEach(function(x){var d=document.createElement('div');d.className='tr-vid';d.setAttribute('style','display:grid;place-items:center;color:#fff;font-weight:700');d.textContent='▶ Video esercizio';x.replaceWith(d);});c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.layBtn,.ptLine,.ptNewBtn,.ptInvBtn,.bnBack,.ghBar,.dcSnap').forEach(function(x){x.remove();});
+    c.querySelectorAll('.tr-vid').forEach(function(x){var d=document.createElement('div');d.className='tr-vid';d.setAttribute('style','display:grid;place-items:center;color:#fff;font-weight:700');d.textContent='▶ Video esercizio';x.replaceWith(d);});c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.ptNewBtn,.ptInvBtn,.bnBack,.ghBar,.dcSnap').forEach(function(x){x.remove();});
     c.querySelectorAll('img').forEach(function(x){x.removeAttribute('src');x.removeAttribute('srcset');});
     var h=c.innerHTML;
     if(h.length<=520000)return h;
@@ -411,8 +411,11 @@
     for(var i=kids.length-1;i>=0&&c.innerHTML.length>520000;i-=7){if(kids[i].children.length===0)kids[i].remove();}
     h=c.innerHTML; return h.length<=520000?h:null;
   }
-  function save(k){
+  function save(k){k=norm(k);
     if(!uid||!k)return;var el=view(k);if(!el||el.querySelector('.dcSnap')||!rich(el))return;
+    if(k==='idee'&&!el.querySelector('.fbL .fbC'))return; /* r196 mai snapshot Idee vuoto/contatori 0 */
+    if(k==='allenamento'&&!el.querySelector('.tr-tabs,.tr-tiles,#trBody .c'))return;
+    if(k==='clienti'&&!el.querySelector('.caL .caI,.caClientHead'))return;
     try{var h=prune(el);if(!h)return;
       localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));
     }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
