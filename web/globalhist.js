@@ -191,7 +191,7 @@ body.ghOv .ghBar{display:none}body.ghOv .asI{visibility:hidden}
     const b = ensureBar(); if (!b) return;
     const u = b.querySelector('[data-gh="undo"]'), r = b.querySelector('[data-gh="redo"]');
     if (!u || !r) return;
-    u.disabled = !canUndo(); r.disabled = !canRedo(); b.style.display = (canUndo() || canRedo()) ? 'flex' : 'none';
+    u.disabled = !canUndo(); r.disabled = !canRedo(); b.style.display = ''; // r210: sempre visibile (pulsanti spenti se non c'è niente), richiesta di Davide 18/12
     u.title = canUndo() ? 'Annulla: ' + undoLabel() + ' (Ctrl+Z)' : 'Niente da annullare';
     r.title = canRedo() ? 'Ripeti: ' + redoLabel() + ' (Ctrl+Shift+Z)' : 'Niente da ripetere';
     u.setAttribute('aria-label', u.title); r.setAttribute('aria-label', r.title);

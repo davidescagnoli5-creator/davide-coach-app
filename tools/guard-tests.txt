@@ -42,3 +42,5 @@ chatcliente
 trtel
 notifquest
 sezioni
+annulla-piani
+ghbar

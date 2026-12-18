@@ -46,7 +46,7 @@ function filt(rows, q) {
 function serve(port) {
   return new Promise(r => { const s = http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/' || !path.extname(p)) p = '/index.html';
     const f = path.join(ROOT, p); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    const ext = path.extname(f); res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }[ext] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(port, () => r(s)); });
+    const ext = path.extname(f); res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }[ext] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).on('error', e => { if (e.code === 'EADDRINUSE' && !s.__retry) { s.__retry = 1; s.listen(0, () => r(s)); } else throw e; }).listen(port, () => r(s)); }); // porta occupata (test in parallelo): ne prende una libera, i test usano srv.address().port
 }
 async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, sab = 0, extra = null, inst = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +(process.env.DSF || 1), isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block', colorScheme: process.env.DARK ? 'dark' : 'light' });
