@@ -12,6 +12,12 @@ let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + 
     ok(r.bar === 'flex' && ['cerca','messaggi','notifiche','account','menu'].every(k => r.btns.includes(k)), role + ' barra superiore cerca/messaggi/notifiche/avatar/menu', r);
     ok(r.padTop >= 56, role + ' contenuto sotto barra senza vuoto sopra', r);
     if (role === 'client') ok(r.tabs !== 'none', 'cliente barra contatto fondo resta', r);
+    if (role === 'client') { await p.goto(origin + '/#messaggi'); await p.reload(); await p.waitForTimeout(8000); const first = p.locator('[data-p]:not([data-p^="g:"])').first(); if (await first.count()) await first.evaluate(e => e.click()).catch(() => {}); await p.waitForTimeout(1500);
+      const c = await p.evaluate(() => { const nm = document.querySelector('.ch-nm'), hd = document.querySelector('.ch-hd'), inp = document.querySelector('#chT,#gT'), tabs = document.querySelector('#tabs');
+        return { nmW: nm ? Math.round(nm.getBoundingClientRect().width) : 0, hdH: hd ? Math.round(hd.getBoundingClientRect().height) : 0,
+          inpB: inp ? Math.round(inp.getBoundingClientRect().bottom) : 9999, tabsT: tabs ? Math.round(tabs.getBoundingClientRect().top) : 0, vh: innerHeight }; });
+      ok(c.nmW >= 80 && c.hdH <= 72, 'chat cliente intestazione compatta nome orizzontale', c);
+      ok(c.inpB <= c.tabsT + 2 && c.inpB <= c.vh, 'chat cliente campo scrittura visibile sopra barra', c); }
     await p.context().close();
   }
   await b.close(); srv.close(); process.exit(fail ? 1 : 0); })();

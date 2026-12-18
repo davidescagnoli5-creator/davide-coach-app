@@ -21,6 +21,14 @@
  body.mobCli main{padding-bottom:calc(var(--tabh,64px) + env(safe-area-inset-bottom,0px) + 12px);min-height:100dvh;box-sizing:border-box}
  body.mobCli .app{grid-template-columns:minmax(0,1fr)!important}body.mobCli main{padding-left:clamp(12px,4vw,18px)!important;padding-right:clamp(12px,4vw,18px)!important;max-width:100%;width:100%;box-sizing:border-box}
  body.mobCli .nsBtn,body.mobCli .accM{display:none!important} /* avatar in barra superiore cliente */
+ body.mobCli .ch-wrap{height:calc(100dvh - 64px - var(--tabh,64px) - env(safe-area-inset-bottom,0px) - 28px)!important;min-height:320px}
+ body.mobCli .ch-hd{flex-wrap:nowrap!important;gap:8px;padding:10px}
+ body.mobCli .ch-hd .ch-nm{flex:1 1 auto;min-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body.mobCli .ch-hd .note{display:none}
+ body.mobCli .ch-hd .chip{flex:none;white-space:nowrap;padding:6px 9px}
+ body.mobCli .ch-hd .ch-back,body.mobCli .ch-hd .ch-av{flex:none}
+ body.mobCli .tabs a{flex:1 1 0!important;min-width:0;font-size:10px;padding:6px 1px}
+ body.mobCli .tabs .tabL{white-space:normal;line-height:1.1;text-align:center;overflow:visible}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */
