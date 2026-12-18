@@ -578,7 +578,7 @@ function msgsHtml() {
     if (!out && k !== 'client' && k !== lastK) h += idRow(m); // chi sta scrivendo: Coach AI o coach vero, a ogni cambio di mittente
     lastK = out ? '' : k;
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
-    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${SPEED}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : bmd(m.body);
+    const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : bmd(m.body);
     h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
   return h;
 }
@@ -669,8 +669,8 @@ const canRec = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUser
 let rec = null;
 addEventListener('hashchange', () => { if (location.hash !== '#messaggi') seenTh = null; });
 const IC = { play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>', pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>', stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>' };
-const SPEEDS = [1, 1.5, 2, 3];
-let SPEED = +(localStorage.getItem('chSpeed') || 1) || 1;
+const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+let SPEED = +(localStorage.getItem('chSpeed') || 1) || 1; if (!SPEEDS.includes(SPEED)) SPEED = 1;
 const PLAY = { id: null, on: false, pos: 0, a: new Audio() };
 const OPEN = {}, TXW = {};
 PLAY.a.preload = 'auto';
@@ -772,7 +772,7 @@ async function msClick(e) {
   if (b.dataset.unr) { if (msgById(b.dataset.unr) && msgById(b.dataset.unr).read_at) markUnread(b.dataset.unr); return; }
   if (b.dataset.play) return playMsg(b.dataset.play);
   if (b.dataset.seek) { const r = b.getBoundingClientRect(); return playMsg(b.dataset.seek, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); }
-  if (b.dataset.speed) { SPEED = SPEEDS[(SPEEDS.indexOf(SPEED) + 1) % SPEEDS.length]; try { localStorage.setItem('chSpeed', SPEED); } catch (x) {} PLAY.a.playbackRate = SPEED; root.querySelectorAll('.ch-sp').forEach(x => x.textContent = SPEED + 'x'); return; }
+  if (b.dataset.speed) { SPEED = SPEEDS[(SPEEDS.indexOf(SPEED) + 1) % SPEEDS.length]; try { localStorage.setItem('chSpeed', SPEED); } catch (x) {} PLAY.a.playbackRate = SPEED; root.querySelectorAll('.ch-sp').forEach(x => x.textContent = String(SPEED).replace('.', ',') + 'x'); return; }
   if (b.dataset.tx) { const m = msgById(b.dataset.tx); if (!m) return; if (m.transcript) { OPEN[m.id] = !(OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id)); return render(true); } OPEN[m.id] = true; await transcribe(m); return; }
   if (b.dataset.del) return delMsg(b.dataset.del);
 }
