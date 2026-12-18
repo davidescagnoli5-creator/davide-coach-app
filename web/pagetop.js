@@ -30,7 +30,7 @@ main{padding-top:clamp(8px,2vw,16px)}
 .ptLine input[type="search"],.ptLine .caSrch,.ptLine .pcQ{width:150px!important;min-width:120px!important}
 .ptLine label{display:flex!important;align-items:center;gap:5px;white-space:nowrap;font-size:13px;
  color:var(--ink,inherit)!important;font-weight:600}
-.ptLine small{display:none!important}
+.ptLine small{display:none!important}.ptLine .caK small{display:block!important}
 .ptLine .layBtn{order:-1;position:sticky;left:0;z-index:3;background:var(--bg)!important;padding:3px 8px!important;font-size:14px!important;min-height:30px!important;width:auto!important}
 main .caSeg,main .fbMo,main .fbK,main .fbSd,main .fbSo,main .nseg,main .seg,main .tr-tabs,
 main [role="tablist"]{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
@@ -57,7 +57,8 @@ main .view{min-width:0;max-width:100%}
   };
   const isBar = (v, el) => {
     if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
-    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.caClientActions,#chL,.ch-flt,.ch-top,#chat')) return false;
+    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.caClientActions,#chL,.ch-flt,.ch-top,#chat,.caK,#caDash [data-sec]')) return false;
+    if (el.classList.contains('caK') || el.hasAttribute('data-sec')) return false; // r189: contatori e sezioni Dashboard non sono barre controlli
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
     if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
@@ -131,6 +132,13 @@ main .view{min-width:0;max-width:100%}
     });
   };
   const dedupe = v => { ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();v.querySelectorAll(sel).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
+  const fixDash = v => { // r189: snapshot vecchi con contatori dentro la linea apice o duplicati
+    if (v.id !== 'v-dashboard') return;
+    const ks = [...v.querySelectorAll('.caK')];
+    ks.slice(0, -1).forEach(x => x.remove()); // resta solo l'ultimo disegno, valori freschi
+    const k = ks[ks.length - 1], line = k && k.closest('.ptLine');
+    if (k && line) line.after(k);
+  };
   const clean = () => {
     /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
     const bb = document.querySelector('.bnBack'), av = document.querySelector('main .view.on');
@@ -140,7 +148,7 @@ main .view{min-width:0;max-width:100%}
       v.querySelectorAll('h1,.sub,.demo').forEach(h => {
         if (!inCard(h) && !h.closest('.caClientHead') && depth(h, v) <= 5) h.classList.add('ptHide');
       });
-      dedupe(v); mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v); dedupe(v);
+      dedupe(v); fixDash(v); mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v); dedupe(v); fixDash(v);
       if (v.id === 'v-clienti') { const list = v.querySelector('.caL,.clxBar + .c,table');
         ['ciBox','faBox'].forEach(id => { const bx = v.querySelector('#' + id); if (!bx) return;
           if (id === 'ciBox' && !bx.dataset.ptOpen) bx.classList.add('ptHide');

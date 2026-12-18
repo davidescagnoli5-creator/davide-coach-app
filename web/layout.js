@@ -10,7 +10,8 @@
   function apply(c) {
     const k = c.dataset.lay, cfg = L[k] || {}, S = secs(c); if (!S.length) return;
     const H = new Set(cfg.h || []); S.forEach(x => { const hid = H.has(x.dataset.sec); if (x.classList.contains('layH') !== hid) x.classList.toggle('layH', hid); });
-    const O = cfg.o || []; if (!O.length) return;
+    let O = cfg.o || []; if (k === 'dash' && O.join(',') === 'cp,kpi,foto,todo,cl') O = []; // r189: era il vecchio default, vale il nuovo ordine
+    if (!O.length) return;
     const pos = id => { const i = O.indexOf(id); return i < 0 ? 1e3 + S.findIndex(x => x.dataset.sec === id) : i; };
     const want = S.slice().sort((a, b) => pos(a.dataset.sec) - pos(b.dataset.sec));
     if (want.every((x, i) => x === S[i])) return;
