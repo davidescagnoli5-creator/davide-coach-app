@@ -433,7 +433,7 @@
   const needDb = () => A.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
   async function drawA() {
     const v = view(); if (!v) return; const { me } = dc();
-    if (!me) { v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
+    if (!me) { if (!document.querySelector('#v-anamnesi .dcSnap')) v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
     if (isPro()) {
       $('xAnamH').textContent = 'Anamnesi e questionari'; $('xAnamS').textContent = 'Crea anamnesi, check e questionari, assegnali ai clienti o ai gruppi e leggi le risposte. Qui trovi anche il profilo di ogni cliente.';
       v.innerHTML = `${needDb()}<div class="xseg caSeg"><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti</button><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari</button></div><div id="xAB"></div>`;
@@ -747,7 +747,7 @@
   let chan = null, cur = null;
   function route() {
     const k = location.hash.slice(1);
-    if (k === 'anamnesi' && dc().me) loadA().then(drawA); else if (k === 'anamnesi') drawA();
+    if (k === 'anamnesi' && dc().me) Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]).then(drawA).catch(() => setTimeout(route, 4000)); else if (k === 'anamnesi') drawA();
     if (k === 'bacheca' && dc().me) loadB().then(() => { drawB(); markSeen(); }); else if (k === 'bacheca') drawB();
   }
   addEventListener('hashchange', route);
@@ -755,7 +755,7 @@
     const { sb, me, prof } = dc(); if (!me || !prof) { drawA(); drawB(); return; }
     if (cur === me.id) return; cur = me.id;
     paintAv(); addProfileBtn(); syncGLB();
-    await Promise.all([loadA(), loadB()]); route(); bigNews();
+    await Promise.allSettled([Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]), loadB()]); route(); bigNews();
     if (chan) sb.removeChannel(chan);
     chan = sb.channel('x-' + me.id);
     if (isPro()) chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'form_assign', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { const i = A.asg.findIndex(a => a.id === n.id); if (i >= 0) { const was = A.asg[i].status; A.asg[i] = n; if (n.status === 'done' && was !== 'done') toast(`${clN(n.client_id)} ha compilato «${n.title}»`); } badgeA(); if (location.hash === '#anamnesi') drawA(); });

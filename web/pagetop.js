@@ -68,11 +68,11 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
   const inCard = el => el.closest('.c,.card,form,[role="dialog"],.layO,.fbC,.fbO,.ntList,.caL');
   const depth = (el, v) => { let d = 0, n = el; while (n && n !== v) { d++; n = n.parentElement; } return d; };
   const beforeContent = (v, el) => {
-    const c = [...v.querySelectorAll(CONTENT)].find(x => x.textContent.trim().length > 40);
+    const c = [...v.querySelectorAll(CONTENT)].find(x => !x.closest('.dcSnap') && x.textContent.trim().length > 40);
     return !c || (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
   };
   const isBar = (v, el) => {
-    if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
+    if (!el || el.classList.contains('ptLine') || el.closest('.ptLine,.dcSnap')) return false;
     if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.ptTabsWrap,.caClientActions,#chL,.ch-flt,.ch-top,#chat,.caK,#caDash [data-sec]')) return false;
     if (el.classList.contains('caK') || el.hasAttribute('data-sec')) return false; // r189: contatori e sezioni Dashboard non sono barre controlli
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;

@@ -6,7 +6,7 @@ const host = $('v-allenamento'); if (!host) return;
 
 /* la demo resta per chi non ha fatto l'accesso */
 const demo = document.createElement('div'); demo.id = 'trDemo';
-while (host.firstChild) demo.appendChild(host.firstChild);
+[...host.childNodes].forEach(n => { if (!(n.nodeType === 1 && n.classList.contains('dcSnap'))) demo.appendChild(n); }); // r193: snapshot overlay resta in host, mai dentro demo
 host.appendChild(demo);
 const box = document.createElement('div'); box.id = 'tr'; box.hidden = true; host.appendChild(box);
 demo.insertAdjacentHTML('afterbegin', '<div class="c ice" style="margin-bottom:14px;padding:12px 14px">Questa è una scheda di esempio. <a href="#messaggi">Entra con il tuo account</a> per vedere le schede del tuo coach o, se sei un professionista, per crearle.</div>');
@@ -165,8 +165,8 @@ let startSeq = 0;
 async function start() {
   const seq = ++startSeq;
   if (chan && sb) { sb.removeChannel(chan); chan = null; }
-  if (!me || !prof) { box.hidden = true; demo.hidden = false; return; }
-  demo.hidden = true; box.hidden = false;
+  if (!me || !prof) { box.hidden = true; demo.hidden = !!host.querySelector('.dcSnap'); return; }
+  if (!host.querySelector('.dcSnap')) { demo.hidden = true; box.hidden = false; }
   if (prof.role==='pro' && trCacheLoad()) { try{draw()}catch(e){} }
   if (!box.querySelector('.tr-tabs,.c,table,.tr-list')) box.innerHTML = '<p class="note">Carico…</p>';
   for (let i = 0; ; i++) {
@@ -243,6 +243,7 @@ function trBadge() {
 }
 
 function draw() {
+  demo.hidden = true; box.hidden = false;
   if (prof.role !== 'pro') return drawClient();
   try { const t = sessionStorage.getItem('trTab'); if (t) { sessionStorage.removeItem('trTab'); tab = t; } } catch (e) {} // D5: alias #esecuzioni → Completati
   const n = unseen(); trBadge();
@@ -1097,6 +1098,7 @@ function soloEditor(w0) {
   };
 }
 function drawClient() {
+  demo.hidden = true; box.hidden = false;
   try { if (sessionStorage.getItem('trFocusWk')) { openW = null; exK = null; drawClient._r = 1; sessionStorage.removeItem('trOpen'); } } catch (e) {} // aperto dal messaggio del coach: prima l'elenco col programma nuovo
   if (openW) return drawSession();
   if (!drawClient._r) { drawClient._r = 1; try { const so = JSON.parse(sessionStorage.getItem('trOpen') || 'null'); const w = so && WK.concat(ARCH).find(x => x.id === so.w); if (w) { openW = w; exK = Number.isInteger(so.k) ? so.k : null; drawSession(); setTimeout(() => scrollTo(0, so.y || 0), 80); return; } } catch (e) {} }
