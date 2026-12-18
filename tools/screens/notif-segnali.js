@@ -23,6 +23,9 @@ txt=await p.locator('#cp-notifiche').innerText();ok(txt.includes('Questionario c
 await p.goto(origin+'/#segnali');await p.waitForFunction(()=>document.querySelector('#cp-segnali')?.innerText.includes('5/40 svolti'),null,{timeout:10000}).catch(()=>{});await p.waitForTimeout(500);txt=await p.locator('#cp-segnali').innerText();
 ok(txt.includes('Scadenze programmi di allenamento')&&txt.includes('5/40 svolti'),'Segnali scadenza e svolti/previsti');
 ok(txt.indexOf('Alessandra Pilloni')<txt.indexOf('Alessandro Tavella'),'Segnali ordine scadenza crescente, lontano in fondo');
+await p.locator('[data-sk="programma"]').click();await p.waitForTimeout(500);txt=await p.locator('#cp-segnali').innerText();
+ok(txt.includes('Scadenze programmi di allenamento (')&&txt.includes('5/40 svolti')&&txt.indexOf('Alessandra Pilloni')<txt.indexOf('Alessandro Tavella'),'filtro Programma: tutti i programmi in ordine scadenza, non solo segnali entro soglia');
+ok(await p.locator('[data-prog-row]').count()>=2,'filtro Programma: righe programmi presenti');
 await p.screenshot({path:`${__dirname}/out/notif-segnali-tablet.png`});
 ok(!errs.filter(e=>!/postgres_changes/.test(e)).length,'nessun errore JS '+errs.slice(0,2).join(' | '));
 await b.close();srv.close();console.log(fail?fail+' ERRORI':'TUTTO OK');process.exit(fail?1:0)})();
