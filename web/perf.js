@@ -438,7 +438,7 @@
     var el=view(k);if(el&&hasTrue(el))return false;
     var h=rawSnap(k);if(!h)return false;
     if(!el){el=document.createElement('section');el.className='view on';el.id='v-'+k;document.querySelector('main').appendChild(el);}
-    if(el.querySelector('.dcSnap')){el.setAttribute('data-snap','1');el.classList.add('on');return true;}
+    if(el.querySelector('.dcSnap')){el.querySelector('.dcSnap').style.pointerEvents='none';el.setAttribute('data-snap','1');el.classList.add('on');return true;}
     var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=h;ov.querySelectorAll('.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();}); /* r201 snapshot vecchi: controlli clonati morti/duplicati rimossi, overlay non blocca le schede vive */el.prepend(ov);
     el.setAttribute('data-snap','1');el.classList.add('on');return true;
   }
@@ -453,13 +453,14 @@
         if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:false});if(PERF.content.length>80)PERF.content.shift();}
         return;}
       if(el&&bad(el))restore(k);
-      if(performance.now()-t0<90000)setTimeout(chk,150);};
+      if(performance.now()-t0<4000)setTimeout(chk,150);else{var ov2=el&&el.querySelector('.dcSnap');if(ov2)ov2.remove();if(el)el.removeAttribute('data-snap');}};
     chk();
   }
   enter((location.hash||'#oggi').slice(1));
   addEventListener('dc-auth',function(){var D=window.DC;uid=D&&D.me?D.me.id:null;
     if(uid)enter((location.hash||'#oggi').slice(1));else document.querySelectorAll('.dcSnap').forEach(function(x){var v=x.closest('.view');x.remove();if(v)v.removeAttribute('data-snap');});});
   addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
+  document.addEventListener('pointerdown',function(){document.querySelectorAll('.dcSnap').forEach(function(x){var v=x.closest('.view');x.remove();if(v)v.removeAttribute('data-snap');});},true);
   document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)save(lastHash);},true);
   setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},1500);
   document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});addEventListener('pagehide',function(){save((location.hash||'#oggi').slice(1));});addEventListener('beforeunload',function(){save((location.hash||'#oggi').slice(1));});
