@@ -371,7 +371,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const bset = new Set(sigBadge().map(sigKey));
     const isNew = s => window.NB && bset.has(sigKey(s)) && !NB.seen(sigKey(s));
     const cnt = f => All.filter(f).length;
-    const kindsHere = G.ORDER.filter(k => sigCat === 'all' || G.KINDS[k].cat === sigCat).map(k => [k, cnt(s => s.k === k)]).filter(x => x[1]);
+    const progRows = (D.cl || []).flatMap(c => (G.progProgress ? G.progProgress(D.wk, D.logs, c.id) : []).filter(g => g.end).map(g => ({ c, g })))
+      .sort((a, b) => a.g.end - b.g.end || String(a.c.name).localeCompare(String(b.c.name)));
+    const kindsHere = G.ORDER.filter(k => sigCat === 'all' || G.KINDS[k].cat === sigCat).map(k => [k, k === 'programma' ? progRows.length : cnt(s => s.k === k)]).filter(x => x[1]);
     let list = '';
     if (sigView === 'cliente') {
       const by = new Map(); V.forEach(s => { if (!by.has(s.c.id)) by.set(s.c.id, []); by.get(s.c.id).push(s); });
@@ -382,17 +384,15 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         return `<h2 class="sgCH">${esc(cl)}</h2>${ks.map(([k, L]) => `<div class="cpI sgC"><div class="sgH"><div class="g"><b>${esc(G.KINDS[k].label)}</b><small>${L.length === 1 ? '1 cliente' : L.length + ' clienti'}</small></div></div>${L.map(s => sigLine(s, isNew, true)).join('')}</div>`).join('')}`;
       }).join('');
     }
-    const progRows = (D.cl || []).flatMap(c => (G.progProgress ? G.progProgress(D.wk, D.logs, c.id) : []).filter(g => g.end).map(g => ({ c, g })))
-      .sort((a, b) => a.g.end - b.g.end || String(a.c.name).localeCompare(String(b.c.name)));
-    const progHtml = progRows.length ? `<h2 class="sgCH">Scadenze programmi di allenamento</h2><p class="note" style="margin:0 0 6px">Tutti i programmi, dal più vicino alla scadenza al più lontano. Colore sui mancanti: verde oltre 15, giallo 10–15, arancio 5–9, rosso sotto 5.</p><div class="cpL">${progRows.map(({ c, g }) => `<div class="cpI"><span class="av">${esc(ini(c.name))}</span><div class="g"><b>${esc(c.name)}</b><small>Scadenza ${fmtD(g.end)} · ${g.list.length} ${g.list.length === 1 ? 'scheda' : 'schede'} · ${g.weeks} settimane</small></div><span class="progRem ${g.color}" data-prog-remain="${g.remain}">${g.done}/${g.total} svolti · mancano ${g.remain}</span><div class="ac"><button class="btn" data-a="open:${c.id}">Scheda</button></div></div>`).join('')}</div>` : '';
+    const progHtml = progRows.length ? `<h2 class="sgCH">Scadenze programmi di allenamento (${progRows.length})</h2><p class="note" style="margin:0 0 6px">Tutti i programmi, dal più vicino alla scadenza al più lontano. Colore sui mancanti: verde oltre 15, giallo 10–15, arancio 5–9, rosso sotto 5.</p><div class="cpL">${progRows.map(({ c, g }) => `<div class="cpI" data-prog-row data-prog-end="${g.end}"><span class="av">${esc(ini(c.name))}</span><div class="g"><b>${esc(c.name)}</b><small>Scadenza ${fmtD(g.end)} · ${g.list.length} ${g.list.length === 1 ? 'scheda' : 'schede'} · ${g.weeks} settimane</small></div><span class="progRem ${g.color}" data-prog-remain="${g.remain}">${g.done}/${g.total} svolti · mancano ${g.remain}</span><div class="ac"><button class="btn" data-a="open:${c.id}">Scheda</button></div></div>`).join('')}</div>` : '';
     box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, piani, abbonamenti, pesate e dati dei wearable. Scegli tu quali segnali vedere, per quali clienti e con quale soglia.</p>
       <div class="caSeg sgCats">${[['all', 'Tutti', All.length], ...G.CATS.map(c => [c[0], c[3], cnt(s => s.cat === c[0])])].map(t => `<button type="button" data-sc="${t[0]}" class="${sigCat === t[0] ? 'on' : ''}">${esc(t[1])} ${t[2]}</button>`).join('')}</div>
-      ${kindsHere.length > 1 ? `<div class="sgKs">${[['all', 'Tutte le sottocategorie', kindsHere.reduce((a, x) => a + x[1], 0)], ...kindsHere.map(([k, n]) => [k, G.KINDS[k].label, n])].map(t => `<button type="button" class="chip${sigKind === t[0] ? ' on' : ''}" data-sk="${t[0]}">${esc(t[1])} <b>${t[2]}</b></button>`).join('')}</div>` : ''}
+      ${kindsHere.length > 1 ? `<div class="sgKs">${[['all', 'Tutte le sottocategorie', cnt(s => sigCat === 'all' || s.cat === sigCat)], ...kindsHere.map(([k, n]) => [k, G.KINDS[k].label, n])].map(t => `<button type="button" class="chip${sigKind === t[0] ? ' on' : ''}" data-sk="${t[0]}">${esc(t[1])} <b>${t[2]}</b></button>`).join('')}</div>` : ''}
       <div class="cpRow sgBar"><div class="caSeg">${[['all', 'Ogni gravità'], ['3', 'Critici ' + cnt(s => s.sev === 3)], ['2', 'Medi ' + cnt(s => s.sev === 2)], ['1', 'Bassi ' + cnt(s => s.sev === 1)]].map(t => `<button type="button" data-sf="${t[0]}" class="${sigF === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
         <div class="caSeg">${[['cliente', 'Per cliente'], ['tipo', 'Per tipo']].map(t => `<button type="button" data-sv="${t[0]}" class="${sigView === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
         <span style="flex:1"></span><button class="btn ghost" data-a="sig-cfg">${sigCfgOpen ? 'Chiudi personalizzazione' : 'Personalizza segnali'}</button>${V.length ? '<button class="btn ghost" data-a="sig-snoozeall">Rimanda questi di 7 giorni</button>' : ''}</div>
       ${sigCfgOpen ? sigCfgHtml() : ''}
-      ${progHtml}<div class="cpL">${list || '<p class="note">Nessun segnale con questi filtri. Tutti i clienti sono in carreggiata.</p>'}</div>
+      ${progHtml}${sigKind === 'programma' ? '' : `<div class="cpL">${list || '<p class="note">Nessun segnale con questi filtri. Tutti i clienti sono in carreggiata.</p>'}</div>`}
       <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più. Se un programma è diviso in più schede trovi una riga sola, con le schede elencate sotto. Il numero sulla voce Segnali conta i segnali nuovi che hai scelto in Notifiche &gt; Numero rosso e si azzera quando apri questa pagina, tranne quelli che tieni come nuovi.</p>`;
     seeHere('segnali');
   }
