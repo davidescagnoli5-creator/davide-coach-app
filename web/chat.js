@@ -417,12 +417,16 @@ async function loadPeersOnce() {
     sortPeers();
   } else if (prof.pro_id) {
     const [pr, m, un] = await Promise.all([
-      sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,avatar_ai_url,prefs,showcase,ai,read_receipts').eq('id', prof.pro_id).maybeSingle(),
+      /* r207: la colonna profiles.showcase non esiste: la richiesta tornava 400 e il cliente vedeva «il database sta rispondendo lentamente» */
+      sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,avatar_ai_url,prefs,ai,read_receipts').eq('id', prof.pro_id).maybeSingle(),
       lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 60),
       sb.from('messages').select('id').eq('client_id', me.id).eq('pro_id', prof.pro_id).neq('sender', me.id).is('read_at', null).limit(1000)
     ]);
-    if (pr.error) throw pr.error;
-    peers = pr.data ? [pr.data] : [];
+    let _p = pr; // colonna mancante o rinominata: si riprova con i campi minimi invece di lasciare la chat vuota
+    if (_p.error) _p = await sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,prefs').eq('id', prof.pro_id).maybeSingle();
+    if (_p.error) _p = await sb.from('profiles').select('id,name').eq('id', prof.pro_id).maybeSingle();
+    if (_p.error) throw _p.error;
+    peers = _p.data ? [_p.data] : [];
     if (peers[0]) { peers[0].last = (m || [])[0] || null; peers[0].unread = un && !un.error ? (un.data || []).length : 0; }
   } else peers = [];
 }
