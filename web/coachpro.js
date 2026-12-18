@@ -339,7 +339,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     })();
     return Dload;
   }
-  if (window.PERF) PERF.prefetch(() => { load(true); }); // scalda la cache: il primo click è istantaneo
+  if (window.PERF) PERF.prefetch(() => { const dc = window.DC; if (dc && dc.me && dc.prof && dc.prof.role === 'pro') load(true); }); /* r199: niente prefetch senza professionista collegato (errore 'null id' da scollegato) */ // scalda la cache: il primo click è istantaneo
   const nm = id => ((D && D.cl.find(c => c.id === id)) || {}).name || 'Cliente';
   const meta = id => (D && D.cc.find(x => x.client_id === id)) || { client_id: id, ctype: '', active: true, notes: '' };
   const sendMsg = async (cid, body) => { const { sb, me, prof } = dc(); return q(sb.from('messages').insert(isPro() ? { client_id: cid, pro_id: me.id, sender: me.id, body } : { client_id: me.id, pro_id: prof.pro_id, sender: me.id, body })); };

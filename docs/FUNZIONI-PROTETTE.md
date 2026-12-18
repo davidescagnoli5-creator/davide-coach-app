@@ -21,6 +21,9 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Allenamento senza «Carico…» infinito o blocchi bianchi: le letture senza cache passano davanti ai rinfreschi in sottofondo | `perf.js` gate | `guard-static` |
 | Video Drive riconosciuti da link stringa o oggetto (`urlOf` non legge `String.prototype.link`) | `exlib.js` | `autovideo`, `guard-static` |
 | Esci sempre raggiungibile: cliente telefono/tablet pulsante account in alto, PC nome in fondo alla barra, pro telefono menu ☰ | `account.js`, `accpop.js`, `mobtop.js`, `pagetop.js` | `esci` |
+| Accedi da scollegati: finestra account con Accedi, Registrati come cliente/professionista, Aspetto, Chiudi; Accedi porta sempre al modulo email/password (anche se si è già su Messaggi) | `account.js`, `chat.js`, `accpop.js` | `accedi` |
+| Bozze/Approvati, Raggruppa per e filtri dei Piani restano nel loro contenitore (la riga in alto di pagetop sposta solo barre sorelle) | `plancat.js`, `pstate.js`, `pagetop.js` | `bozze` |
+| Solo esercizi con video in Dave e libreria | `exvid.js`, `exlib.js` | `exvid` |
 | Vedi come cliente: pulsante nella scheda cliente, vista in sola lettura, bozze nascoste, uscita che torna al coach | `viewas.js`, `coachapp.js` | `viewas` |
 | Accesso con link universale | `chat.js` | `accesso-link` |
 | Dave: cliente, dettatura, invio bozze, sessione | `assist.js` | `assist-cliente`, `assist-dict`, `assist-invia`, `assist-sessione` |
