@@ -219,24 +219,46 @@
     if (r.error) { err = r.error.message; useDb = isPro() ? true : false; rows = isPro() ? [] : JSON.parse(localStorage.getItem(lsKey(day)) || '[]'); return; }
     rows = r.data || [];
     // righe salvate solo sul telefono (fallback quando l'inserimento nel database è fallito): restano visibili
-    try { const loc = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => /^l/.test(String(x.id)) && !rows.some(y => y.data && x.data && y.data.rcId && y.data.rcId === x.data.rcId && (y.meal || '') === (x.meal || ''))); if (loc.length) rows = rows.concat(loc).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); } catch (e) {}
+    try { const loc = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => /^l/.test(String(x.id)) && !rows.some(y => y.data && x.data && y.data.rcId && y.data.rcId === x.data.rcId && (y.meal || '') === (x.meal || ''))); if (loc.length) rows = rows.concat(loc); syncPending().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); } catch (e) {}
   }
   async function add(e) {
     const row = Object.assign({ day, kind: 'food', grams: null, kcal: 0, p: 0, c: 0, f: 0, note: '', data: {} }, e);
     ['kcal', 'p', 'c', 'f'].forEach(k => row[k] = R1(row[k]));
-    if (useDb && !isPro()) {
-      const d = dc(); row.client_id = d.me.id; row.pro_id = d.prof.pro_id || null;
-      // compare subito nel diario; il salvataggio va in sottofondo e, se fallisce, la riga sparisce con un avviso
-      const tmp = { ...row, id: 'tmp' + Date.now() + Math.random(), created_at: new Date().toISOString() }; rows.push(tmp);
-      d.sb.from('food_diary').insert(row).select('*').single().then(r => {
-        const i = rows.indexOf(tmp);
-        if (r.error) { if (i >= 0) rows.splice(i, 1); toast('Non salvato: ' + r.error.message); }
-        else { if (i >= 0) rows[i] = r.data; dispatchEvent(new Event('dc-diary')); }
-        draw();
-      });
-    } else { row.id = Date.now() + Math.random(); row.created_at = new Date().toISOString(); rows.push(row); localStorage.setItem(lsKey(day), JSON.stringify(rows)); }
+    if (!row.meal) { toast('Scegli prima il pasto'); return false; }
+    const d = dc();
+    const localSave = r => { try { const L = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => String(x.id) !== String(r.id)); L.push(r); localStorage.setItem(lsKey(day), JSON.stringify(L)); } catch (x) {} };
+    if (useDb && !isPro() && d.me && d.sb) {
+      row.client_id = d.me.id; row.pro_id = (d.prof && d.prof.pro_id) || null;
+      // r177 (Mirko 18/12, prodotto Prozis sparito): prima insert in sottofondo, overlay chiuso
+      // con «Aggiunto», e se insert falliva la riga spariva in silenzio. Ora: riga locale
+      // persistente subito (id l…), insert atteso, a errore resta visibile «da sincronizzare»
+      // e viene ritentata al prossimo caricamento (syncPending in load).
+      const tmp = { ...row, id: 'l' + Date.now() + Math.random(), created_at: new Date().toISOString(), _pending: 1 };
+      rows.push(tmp); localSave(tmp); dirty = true; draw();
+      try {
+        const r = await d.sb.from('food_diary').insert(row).select('*').single();
+        const i = rows.findIndex(x => x.id === tmp.id);
+        if (r.error) { toast('«' + (row.name || 'Alimento') + '» è in ' + row.meal + ' sul telefono: sincronizzo appena la connessione torna.'); return true; }
+        if (i >= 0) rows[i] = r.data;
+        try { localStorage.setItem(lsKey(day), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => String(x.id) !== String(tmp.id)))); } catch (x) {}
+        dispatchEvent(new Event('dc-diary')); draw(); return true;
+      } catch (x) { toast('«' + (row.name || 'Alimento') + '» è in ' + row.meal + ' sul telefono: sincronizzo appena la connessione torna.'); return true; }
+    }
+    row.id = 'l' + Date.now() + Math.random(); row.created_at = new Date().toISOString(); rows.push(row); localSave(row);
     if (window.DCPOINTS && useDb) window.DCPOINTS.award('diary', day, 10); dirty = true;
     draw(); return true;
+  }
+  // ritenta le righe locali in attesa (insert fallito) senza duplicare: a successo la locale sparisce
+  async function syncPending() {
+    const d = dc(); if (isPro() || !d.me || !d.sb || !d.prof || d.prof.role !== 'client') return;
+    let L = []; try { L = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => x._pending); } catch (e) {}
+    for (const x of L) {
+      const row = { client_id: d.me.id, pro_id: d.prof.pro_id || null, day: x.day || day, meal: x.meal, kind: x.kind || 'food', name: x.name, grams: x.grams ?? null, kcal: x.kcal || 0, p: x.p || 0, c: x.c || 0, f: x.f || 0, barcode: x.barcode || null, note: x.note || '', data: x.data || {} };
+      try { const r = await d.sb.from('food_diary').insert(row).select('*').single(); if (!r.error) {
+        try { localStorage.setItem(lsKey(day), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(y => String(y.id) !== String(x.id)))); } catch (e) {}
+        const i = rows.findIndex(y => String(y.id) === String(x.id)); if (i >= 0) rows[i] = r.data; dispatchEvent(new Event('dc-diary'));
+      } } catch (e) {}
+    }
   }
   async function del(id) {
     const before = rows; dirty = true; rows = rows.filter(x => String(x.id) !== String(id)); if (!useDb) localStorage.setItem(lsKey(day), JSON.stringify(rows)); draw();
@@ -354,7 +376,7 @@
       : pDone ? `<p class="note">Questo piano si è concluso il ${new Date(new Date(pStart + 'T12:00').getTime() + pN * 7 * 864e5 - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}: i target mostrati sono quelli dell'ultima settimana.</p>` : '';
     const mealRows = n => rows.filter(r => (r.meal || '') === n);
     const extra = rows.filter(r => !M.some(m => m.n === r.meal));
-    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 5).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 5 ? '…' : ''}</small>` : ''}</div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
+    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}${r._pending ? ' · da sincronizzare' : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 5).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 5 ? '…' : ''}</small>` : ''}</div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
     host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
       <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= iso(Date.now() + 7 * 864e5) ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>
       ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
@@ -465,17 +487,17 @@
     o.querySelector('.bx').innerHTML = `<div class="hd"><h2>${esc(x.name)}</h2><button class="x" data-x aria-label="Chiudi">×</button></div><div class="dyPh">${pic(x)}<span>${x.brand ? esc(x.brand) + '<br>' : ''}<small>${R(x.kcal)} kcal · ${R1(x.p)} P · ${R1(x.c)} C · ${R1(x.f)} F per 100 g${x.base ? ' · valori medi' : ''}</small></span></div>
       <label>Quanti grammi?</label><input id="dyG" type="number" inputmode="decimal" value="${R(g0)}"><div class="seg pc">${[50, 100, 150, 200].map(v => `<button type="button" data-g="${v}">${v} g</button>`).join('')}${x.serving ? `<button type="button" data-g="${x.serving}">1 porzione</button>` : ''}</div>
       <div class="gr" id="dyGr"></div>${ingL(x).length ? `<p class="note">Ingredienti: ${ingL(x).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}</p>` : ''}${x.note ? `<p class="note" style="white-space:pre-line">${esc(x.note)}</p>` : ''}${x.src_url ? `<p class="note">Fonte: <a href="${esc(x.src_url)}" target="_blank" rel="noopener">${esc(x.src_url)}</a></p>` : ''}
-      <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn ghost" id="dyB">Indietro</button>${meal ? `<button type="button" class="btn" id="dyOk" style="flex:1">Aggiungi a ${esc(meal)}</button>` : ''}</div>`;
+      <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="btn ghost" id="dyB">Indietro</button>${meal ? `<button type="button" class="btn" id="dyOk" style="flex:1">Aggiungi a ${esc(meal)}</button>` : `<select id="dyMeal" style="flex:1">${mealsOf(plan()).map(m => `<option>${esc(m.n)}</option>`).join('')}</select><button type="button" class="btn" id="dyOk">Aggiungi</button>`}</div>`;
     const gi = o.querySelector('#dyG'), calc = () => { const k = (+gi.value || 0) / 100; return { kcal: x.kcal * k, p: (x.p || 0) * k, c: (x.c || 0) * k, f: (x.f || 0) * k }; };
     const paint = () => { const v = calc(); o.querySelector('#dyGr').innerHTML = [['Kcal', R(v.kcal)], ['Prot.', R1(v.p)], ['Carb.', R1(v.c)], ['Grassi', R1(v.f)]].map(a => `<div><small>${a[0]}</small><b>${a[1]}</b></div>`).join(''); };
     gi.oninput = paint; paint();
     o.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { gi.value = R(b.dataset.g); paint(); });
     rLive(o); const th = o.querySelector('.dyPh .rvV,.dyPh .rvY'); if (th) th.onclick = () => rPlayer(x);
     o.querySelector('#dyB').onclick = back;
-    if (meal) o.querySelector('#dyOk').onclick = async () => { const g = +gi.value; if (!(g > 0)) return gi.focus();
+    o.querySelector('#dyOk').onclick = async () => { const g = +gi.value; if (!(g > 0)) return gi.focus(); const mealSel = meal || (o.querySelector('#dyMeal') || {}).value; if (!mealSel) return toast('Scegli il pasto');
       if (PICK) { PICK(Object.assign({}, x, { g, code: x.barcode || x.code || null })); o.remove(); return; }
       const data = { per100: { kcal: x.kcal, p: x.p, c: x.c, f: x.f } }; if (x.micro && Object.keys(x.micro).length) data.micro = scaleM(x.micro, g / 100); if (x.id && x.kind) data.cf = x.id;
-      if (await add(Object.assign({ meal, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data }, calc()))) { o.remove(); toast('Aggiunto a ' + meal); } };
+      if (await add(Object.assign({ meal: mealSel, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data }, calc()))) { o.remove(); toast('Aggiunto a ' + mealSel + ' · ' + R(calc().kcal) + ' kcal'); } };
   }
 
   /* ---------- crea alimento o ricetta ---------- */
