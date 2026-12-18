@@ -32,6 +32,7 @@
 .caH{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.caH .av{width:52px;height:52px;font-size:19px}.caH h1{margin:0}
 .caClientHead{display:flex!important;align-items:center;gap:8px;flex-wrap:nowrap!important;margin:0 0 8px;min-width:0}.caClientHead .caBack{flex:none;margin:0;white-space:nowrap}.caClientHead .caH{flex:1 1 auto;min-width:0;flex-wrap:nowrap;margin:0}.caClientHead .caH>div{min-width:0}.caClientHead .caH h1{font-size:clamp(19px,4vw,30px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.caClientHead .caH .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.caViewAs{flex:none!important;display:inline-flex!important;visibility:visible!important;opacity:1!important;font-weight:800;white-space:nowrap;min-height:38px;align-items:center}@media(max-width:700px){.caClientHead .caH .av{width:40px;height:40px;font-size:15px}.caClientHead .caH .note{display:none}.caViewAs{font-size:13px;padding:7px 10px}.caClientHead .caBack{font-size:13px}}
 .caA{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.caA .btn{font-size:14px;padding:8px 14px}
+.caClientTabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;gap:6px;margin:0 0 10px;padding:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.caClientTabs::-webkit-scrollbar{display:none}.caClientTabs button{flex:none!important;white-space:nowrap;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:7px 13px;font-weight:700;cursor:pointer;min-height:34px}.caClientTabs button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}#caCl .caG>.c{display:block!important;visibility:visible!important;opacity:1!important}
 .caG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.caG .c h3{margin:0 0 6px;font-size:16px}
 .caP{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0}
 .caP .c{display:grid;gap:6px;align-content:start}.caP .pr{font-size:22px;font-weight:800}.caP .ft{white-space:pre-line;color:var(--mut);font-size:14px}
@@ -364,6 +365,37 @@
     into.appendChild(n); n.hidden = false;
   }
   function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id) || borrowed[id]; if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
+
+  async function clientSection(tab, c, i, b) {
+    const { sb } = dc();
+    if (tab === 'wk') { b.innerHTML = `<div class="c"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button></div>`; return; }
+    if (tab === 'meal') {
+      b.innerHTML = '<div class="c"><h3>Alimentazione</h3><p class="note">Carico il piano…</p></div>';
+      let PE = i.meal && i.meal.plan;
+      try { const r = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', c.id).maybeSingle(); if (r && !r.error && r.data) PE = r.data.plan; } catch (e) {}
+      if (!b.isConnected) return;
+      const mealLi = (m, ix) => { const F = window.PLANS && window.PLANS.foodsOf ? window.PLANS.foodsOf(m) : (m.foods || []); const qty = f => window.PLANS && window.PLANS.qty ? window.PLANS.qty(f) : (f.g ? f.g + ' g' : '');
+        return `<li><b>${esc(m.t ? m.t + ' · ' : '')}${esc(String(m.n || m.name || '').trim() || ('Pasto ' + (ix + 1)))}</b>${F.length ? ': ' + F.map(f => esc(f.name || f.n || '') + (qty(f) ? ' ' + esc(qty(f)) : '')).join(', ') : ''}</li>`; };
+      const meals = PE ? (Array.isArray(PE.days) && PE.days.length > 1 ? PE.days.map(d => `<li style="list-style:none;margin-top:6px"><b>${esc(d.n || 'Giornata')}</b></li>` + (d.meals || []).map(mealLi).join('')).join('') : (PE.meals || []).map(mealLi).join('')) : '';
+      b.innerHTML = `<div class="c"><h3>Alimentazione</h3>${PE ? `<p><b>${esc(PE.name || 'Piano attuale')}</b>${PE.kcal != null ? ' · ' + esc(PE.kcal) + ' kcal' : ''}${PE.p != null ? ' · P ' + esc(PE.p) + ' C ' + esc(PE.c) + ' G ' + esc(PE.f) : ''}${PE.nweeks > 1 ? ' · ' + PE.nweeks + ' settimane' : ''}</p>${meals ? '<ul>' + meals + '</ul>' : '<p class="note">Piano senza pasti dettagliati.</p>'}` : '<p class="note">Nessun piano alimentare.</p>'}<button class="btn" data-a="meal:${c.id}">${PE ? 'Modifica piano alimentare' : 'Crea piano alimentare'}</button></div>`; return;
+    }
+    if (tab === 'supp') {
+      let S = i.supp && i.supp.plan;
+      try { const r = await sb.from('supp_plans').select('plan,updated_at').eq('client_id', c.id).maybeSingle(); if (r && !r.error && r.data) S = r.data.plan; } catch (e) {}
+      if (!b.isConnected) return;
+      const items = S ? (S.items || []).map(x => `<li><b>${esc(x.name || '')}</b>${x.dose ? ' · ' + esc(x.dose) : ''}${x.qty != null ? ' · ' + esc(x.qty) + (x.unit ? ' ' + esc(x.unit) : '') : ''}${x.timing ? ' · ' + esc(x.timing) : ''}${x.note ? ' · ' + esc(x.note) : ''}</li>`).join('') : '';
+      b.innerHTML = `<div class="c"><h3>Integrazione</h3>${S ? (items ? '<ul>' + items + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Nessun protocollo.</p>'}<button class="btn" data-a="supp:${c.id}">${S ? 'Modifica integrazione' : 'Crea protocollo'}</button></div>`; return;
+    }
+    if (tab === 'dev') {
+      b.innerHTML = '<div class="c"><h3>Dispositivi</h3><p class="note">Carico i collegamenti…</p></div>';
+      let rows = null;
+      try { const r = await sb.from('wearable_connections').select('provider,status,last_sync,last_error').eq('patient_id', c.id); if (r && !r.error) rows = r.data || []; } catch (e) {}
+      if (!b.isConnected) return;
+      b.innerHTML = `<div class="c"><h3>Dispositivi</h3>${rows && rows.length ? rows.map(x => `<p><b>${esc(x.provider)}</b> · ${esc(x.status || '')}${x.last_sync ? ' · ultimo sync ' + ago(x.last_sync) : ''}${x.last_error ? ' · ' + esc(x.last_error) : ''}</p>`).join('') : '<p class="note">Nessun dispositivo collegato visibile per questo cliente.</p>'}<button class="btn ghost" data-a="go:dispositivi">Apri Dispositivi</button></div>`; return;
+    }
+    if (tab === 'forms') { b.innerHTML = `<div class="c"><h3>Questionari</h3>${i.forms.length ? i.forms.map(f => `<p><b>${esc(f.title)}</b> · ${f.status === 'done' ? (f.seen_at ? 'letto' : 'da leggere') : 'da compilare'}</p>`).join('') : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn" data-a="go:anamnesi">Apri Questionari</button></div>`; return; }
+    if (tab === 'prog') { b.innerHTML = `<div class="caG"><div class="c"><h3>Progressi</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.logs.length ? i.logs.length + ' allenamenti completati registrati, ultimo ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-t="pesi">Storico pesi e carichi</button> <button class="btn ghost" data-t="foto">Foto progressi</button> <button class="btn ghost" data-t="obj">Obiettivi</button></div></div>`; return; }
+  }
   async function drawClients() {
     const box = $('caCl'); await prime(box, drawClients, !selC);
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
@@ -393,11 +425,12 @@
     box.innerHTML = `<div class="caClientHead"><button type="button" class="caBack" data-a="back">‹ Clienti</button>
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
       <button type="button" class="btn caViewAs" data-a="viewas:${c.id}" title="Vedi esattamente le sue schermate, i suoi piani e i suoi dati, in sola lettura">👁 Vedi come cliente</button></div>
-      <div class="caA"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="meal:${c.id}">Piano alimentare</button><button class="btn ghost" data-a="supp:${c.id}">Integrazione</button><button class="btn ghost" data-a="wk:${c.id}">Schede allenamento</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="go:anamnesi">Questionari</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">📋 Riepilogo come lo vede</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
-      <div class="caSeg">${[['sum', 'Riepilogo'], ['dia', 'Diario alimentare'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      <div class="caClientTabs" role="tablist" aria-label="Sezioni scheda cliente">${[['sum', 'Riepilogo'], ['wk', 'Allenamento'], ['meal', 'Alimentazione'], ['supp', 'Integrazione'], ['dia', 'Diario'], ['dev', 'Dispositivi'], ['forms', 'Questionari'], ['prog', 'Progressi'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      <div class="caA caClientActions"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">📋 Riepilogo come lo vede</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
       <div id="caCB"></div>`;
-    const b = $('caCB');
-    if (cTab === 'sum') {
+    const b = $('caCB'); const onTab = box.querySelector('.caClientTabs button.on'); if (onTab) onTab.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (['wk', 'meal', 'supp', 'dev', 'forms', 'prog'].includes(cTab)) clientSection(cTab, c, i, b);
+    else if (cTab === 'sum') {
       b.innerHTML = `<div class="caG" data-lay="ccard" data-lay-l="Scheda cliente">
         <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + esc(P.kcal) + ' kcal' : ''}${P.p != null ? ' · P ' + esc(P.p) + ' C ' + esc(P.c) + ' G ' + esc(P.f) : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : `<p class="note">${D.mealsOk ? 'Nessun piano.' : 'Carico il piano…'}</p>`}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
         <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
@@ -567,7 +600,7 @@
   document.addEventListener('change', e => { const c = e.target.closest('#caPiani [data-pcli]'); if (!c) return; pCli = c.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
   document.addEventListener('click', async e => {
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
-    const seg = e.target.closest('.caSeg [data-t]');
+    const seg = e.target.closest('.caSeg [data-t],.caClientTabs [data-t],#caCB [data-t]');
     if (seg) { if (host.id === 'caCl') cTab = seg.dataset.t; else pTab = seg.dataset.t; return show(); }
     const pv = e.target.closest('[data-pv] [data-pv]'); if (pv) { pView = pv.dataset.pv; return show(); }
     const cf = e.target.closest('[data-cf] [data-cf]'); if (cf) { cF = cf.dataset.cf; return show(); }

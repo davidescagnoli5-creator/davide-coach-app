@@ -43,7 +43,7 @@ main .c h2,main .c h3,main .card h2,main .card h3,main .fbTi,main .xi h2,main .x
 .layBtn{padding:3px 9px!important;font-size:11px!important;min-height:26px!important;margin:0 0 6px auto!important}
 .bnBack{padding:5px 11px!important;font-size:13px!important}
 main .view{min-width:0;max-width:100%}
-.caClientHead,.caClientHead .caH,.caClientHead .caViewAs{display:flex!important;visibility:visible!important;opacity:1!important}.caClientHead h1{display:block!important}
+.caClientHead,.caClientHead .caH,.caClientHead .caViewAs{display:flex!important;visibility:visible!important;opacity:1!important}.caClientHead h1{display:block!important}.caClientTabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;visibility:visible!important;opacity:1!important}.caClientTabs button{display:inline-flex!important;visibility:visible!important;opacity:1!important;flex:none!important}#caCl .caG>.c{display:block!important;visibility:visible!important;opacity:1!important}
 .ptFocus{outline:3px solid var(--blu)!important;outline-offset:2px}
 `;
   document.head.appendChild(st);
@@ -57,7 +57,7 @@ main .view{min-width:0;max-width:100%}
   };
   const isBar = (v, el) => {
     if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
-    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead')) return false;
+    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.caClientActions')) return false;
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
     if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
