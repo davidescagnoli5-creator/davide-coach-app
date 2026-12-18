@@ -411,7 +411,7 @@
     h=c.innerHTML; return h.length<=520000?h:null;
   }
   function save(k){
-    if(!uid||!k)return;var el=view(k);if(!rich(el)||el.getAttribute('data-snap')==='1')return;
+    if(!uid||!k)return;var el=view(k);if(!rich(el))return;if(el.getAttribute('data-snap')==='1'){var cur=rawSnap(k);if(cur&&Math.abs(cur.length-el.innerHTML.length)<20)return;el.removeAttribute('data-snap');}
     try{var h=prune(el);if(!h)return;
       localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));
     }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
@@ -434,7 +434,7 @@
     var t0=performance.now(),done=false;
     var chk=function(){if(done)return;var el=view(k);
       if((location.hash||'').slice(1)!==k){done=true;return;}
-      if(el&&rich(el)&&el.getAttribute('data-snap')!=='1'){done=true;save(k);
+      if(el&&rich(el)&&(el.getAttribute('data-snap')!=='1'||Math.abs((rawSnap(k)||'').length-el.innerHTML.length)>=20)){done=true;el.removeAttribute('data-snap');save(k);
         if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:false});if(PERF.content.length>80)PERF.content.shift();}
         return;}
       if(el&&bad(el))restore(k);
@@ -447,7 +447,7 @@
   addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
   document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)save(lastHash);},true);
   setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},1500);
-  document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});
+  document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});addEventListener('pagehide',function(){save((location.hash||'#oggi').slice(1));});addEventListener('beforeunload',function(){save((location.hash||'#oggi').slice(1));});
   if(window.PERF)PERF.reportContent=function(){var by={};(PERF.content||[]).forEach(function(x){(by[x.route]=by[x.route]||[]).push(x.ms);});
     return Object.keys(by).map(function(r){var v=by[r].slice().sort(function(a,b){return a-b;});return{sezione:r,campioni:v.length,medianaMs:v[Math.floor(v.length/2)],maxMs:v[v.length-1]};});};
 })();

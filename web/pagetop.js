@@ -31,10 +31,14 @@ main{padding-top:clamp(8px,2vw,16px)}
 .ptLine label{display:flex!important;align-items:center;gap:5px;white-space:nowrap;font-size:13px;
  color:var(--ink,inherit)!important;font-weight:600}
 .ptLine small{display:none!important}
-.ptLine .layBtn{order:99;margin-left:auto!important;padding:3px 8px!important;font-size:14px!important;min-height:30px!important;width:auto!important}
+.ptLine .layBtn{order:-1;position:sticky;left:0;z-index:3;background:var(--bg)!important;padding:3px 8px!important;font-size:14px!important;min-height:30px!important;width:auto!important}
 main .caSeg,main .fbMo,main .fbK,main .fbSd,main .fbSo,main .nseg,main .seg,main .tr-tabs,
 main [role="tablist"]{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
 main .fbHint{display:none!important}
+.ptLine{position:relative;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.ptLine .ptInv summary{list-style:none;white-space:nowrap}.ptLine .ptInv[open]{position:relative}
+.ptLine .ptInv .ptInvBody{position:absolute;left:0;top:36px;z-index:30;width:min(86vw,420px);background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 14px 34px rgba(0,0,0,.22);white-space:normal}
+.ptEmpty{display:none!important}
 main .c h2,main .c h3,main .card h2,main .card h3,main .fbTi,main .xi h2,main .xi h3{color:var(--ink)!important}
 .layBtn{padding:3px 9px!important;font-size:11px!important;min-height:26px!important;margin:0 0 6px auto!important}
 .bnBack{padding:5px 11px!important;font-size:13px!important}
@@ -42,7 +46,7 @@ main .view{min-width:0;max-width:100%}
 .ptFocus{outline:3px solid var(--blu)!important;outline-offset:2px}
 `;
   document.head.appendChild(st);
-  const BAR = '.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
+  const BAR = '.ptInv,.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
   const CONTENT = '.caL,.fbL,.ntList,.caT,table,.pcL,.xi';
   const inCard = el => el.closest('.c,.card,form,[role="dialog"],.layO,.fbC,.fbO,.ntList,.caL');
   const depth = (el, v) => { let d = 0, n = el; while (n && n !== v) { d++; n = n.parentElement; } return d; };
@@ -77,9 +81,9 @@ main .view{min-width:0;max-width:100%}
       const anchor = top[0] || loose[0] || lay;
       if (anchor && anchor.parentElement) anchor.before(line); else v.prepend(line);
     }
-    top.forEach(b => { if (b.parentElement !== line) line.appendChild(b); });
+    top.forEach(b => { b.classList.toggle('ptEmpty',!b.querySelector('button,select,input,a')); if (b.parentElement !== line) line.appendChild(b); });
     loose.forEach(el => { if (!line.contains(el)) line.appendChild(el); });
-    if (lay) {
+    if (lay) { lay.classList.remove('ptHide','layH'); lay.removeAttribute('hidden');
       if (lay.textContent.trim() !== '⚙') { lay.textContent = '⚙'; lay.title = 'Personalizza questa pagina'; lay.setAttribute('aria-label', 'Personalizza'); }
       if (lay.parentElement !== line) line.appendChild(lay);
     }

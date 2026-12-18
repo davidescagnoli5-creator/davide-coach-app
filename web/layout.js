@@ -19,7 +19,7 @@
   }
   const view = el => el.closest('.view') || el.closest('section') || document.body;
   function button(v) {
-    if (v.querySelector(':scope > .layBtn')) return;
+    if (v.querySelector('.layBtn')) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'layBtn'; b.textContent = '⚙ Personalizza'; b.title = 'Scegli cosa vedere in questa pagina e in che ordine';
     b.onclick = () => panel(v); v.prepend(b);
   }
@@ -49,7 +49,7 @@
     let c = v;
     if (kids.length === 1 && kids[0].tagName === 'DIV') c = kids[0];
     const blocks = [...c.children].filter(x => ['DIV','SECTION','ARTICLE','FORM','UL'].includes(x.tagName) && !x.classList.contains('layBtn'));
-    if (blocks.length < 2) return;
+    if (blocks.length < 1) return;
     if (!c.dataset.lay) { c.dataset.lay = 'pg-' + (v.id || 'pagina'); const t = v.querySelector('h1'); c.dataset.layL = t ? t.textContent.trim() : 'Pagina'; }
     const used = new Set(secs(c).map(x => x.dataset.sec));
     blocks.forEach((x, i) => { if (x.dataset.sec) return;
@@ -87,7 +87,7 @@
       want.forEach((x,i) => x.b.parentElement.insertBefore(x.b, slots[i])); slots.forEach(m => m.remove()); });
   }
   let busy = false, q = 0;
-  function scan() { if (busy) return; busy = true; try { document.querySelectorAll('.view').forEach(v => { autoTag(v); applyBtns(v); }); document.querySelectorAll('[data-lay]').forEach(c => { apply(c); if (secs(c).length) button(view(c)); }); } finally { busy = false; } }
+  function scan() { if (busy) return; busy = true; try { document.querySelectorAll('.view').forEach(v => { autoTag(v); applyBtns(v); button(v); }); document.querySelectorAll('[data-lay]').forEach(c => { apply(c); if (secs(c).length) button(view(c)); }); } finally { busy = false; } }
   new MutationObserver(() => { if (busy) return; cancelAnimationFrame(q); q = requestAnimationFrame(scan); }).observe(document.body, { childList: true, subtree: true });
   function panel(v) {
     const o = document.createElement('div'); o.className = 'layO'; document.body.appendChild(o);
