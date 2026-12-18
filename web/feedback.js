@@ -48,7 +48,7 @@
     community: 'community', bacheca: 'community', mappa: 'mappa', notifiche: 'notifiche', segnali: 'notifiche', dispositivi: 'wearable', agenda: 'agenda', progressi: 'progressi',
     anamnesi: 'questionari', checkin: 'questionari', coach: 'coachai', clienti: 'clienti', archivio: 'clienti', abbonamento: 'abbonamenti', collaboratori: 'clienti' };
   let tab = localStorage.getItem('fbTab') || 'all', rows = [], msgs = {}, admin = false, err = '', msgErr = false, stF = 'open', lastPage = '', urls = {};
-  let mode = localStorage.getItem('fbMode') || 'board', sort = localStorage.getItem('fbSort') || 'top', side = localStorage.getItem('fbSide') || '', area = 'all', q = '';
+  let mode = localStorage.getItem('fbMode') || 'board', sort = localStorage.getItem('fbSort') || 'top', side = '', area = 'all', q = '';
   let pub = [], myVotes = {}, myComs = new Set(), boardErr = '', chan = null, live = null;
   const mySide = () => ((dc().prof || {}).role === 'pro' ? 'pro' : 'client');
   const SIDEL = { client: 'Cliente', pro: 'Professionista' };
@@ -214,7 +214,7 @@
     return { base, L, pos };
   }
   function drawBoard() {
-    if (!side) side = mySide();
+    if (!side) side = admin ? 'all' : 'client';
     const sideCnt = k => boardAll().filter(x => (tab === 'all' || x.kind === tab) && (area === 'all' || (x.area || 'altro') === area) && (k === 'all' || x.side === k)).length;
     const kCnt = k => boardAll().filter(x => (k === 'all' || x.kind === k) && (side === 'all' || x.side === side)).length;
     const aCnt = a => boardAll().filter(x => (tab === 'all' || x.kind === tab) && (side === 'all' || x.side === side) && (x.area || 'altro') === a).length;
@@ -409,7 +409,7 @@
       const r = await sb.from('feedback').insert({ user_id: me.id, role: prof && prof.role, name: prof && prof.name, kind, status: 'new', title, body: body || null, prio, files: up, page: lastPage || null, device: dev, shared: true, anon, area: ar }).select('*').single();
       if (r.error) { go.disabled = false; go.textContent = 'Pubblica la richiesta'; return toast('Non inviata: ' + r.error.message); }
       close(); toast(up.length < P.files.length ? 'Pubblicata, ma qualche allegato non è stato caricato' : 'Pubblicata in bacheca. Davide riceve subito una notifica.');
-      tab = kind; localStorage.setItem('fbTab', tab); mode = 'board'; localStorage.setItem('fbMode', mode); side = mySide(); sort = 'new'; localStorage.setItem('fbSort', sort); await load(); draw();
+      tab = kind; localStorage.setItem('fbTab', tab); mode = 'board'; localStorage.setItem('fbMode', mode); side = admin ? 'all' : 'client'; sort = 'new'; localStorage.setItem('fbSort', sort); await load(); draw();
     });
   }
 
@@ -480,5 +480,5 @@
     const r = await sb.rpc('feedback_ranking', { p_kind: o.kind || null, p_area: o.area || null, p_side: o.side || null, p_open: !!o.open, p_limit: o.limit || 50 });
     return (r.data || []).map(x => Object.assign(x, { kind_label: KL[x.kind], area_label: AL[x.area] || 'Altro', side_label: SIDEL[x.side], status_label: STL[x.status] })); }
   async function rankingText(o) { const L = await ranking(o); return L.map(x => `${x.pos}. [${x.kind_label} · ${x.area_label} · ${x.side_label} · ${x.status_label}] ${x.title} — punteggio ${x.score} (${x.up} positivi, ${x.down} negativi, ${x.comments} commenti)`).join('\n'); }
-  window.FEEDBACK = { open: form, ranking, rankingText, areas: AREAS, kinds: K, ready: true, badgeCount, unreadList: () => rows.filter(needsAttn).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), at: x.created_at, name: x.name || '' })), listAll: () => rows.slice(0, 60).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), attn: needsAttn(x), at: x.created_at, name: x.name || '' })), refreshBadge: badgeLoad };
+  window.FEEDBACK = { open: form, ranking, rankingText, areas: AREAS, kinds: K, ready: true, badgeCount, unreadList: () => rows.filter(needsAttn).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), at: x.created_at, name: x.name || '' })), listAll: () => rows.slice(0, 60).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), attn: needsAttn(x), at: x.created_at, name: x.name || '' })), refreshBadge: badgeLoad, markSeen: id => { const x = rows.find(y => String(y.id) === String(id)); const me = dc().me; if (!me) return; const M = msgs[id] || []; localStorage.setItem('fbSeen:' + me.id + ':' + id, M.length ? Date.parse(M[M.length - 1].created_at) : Date.now()); if (window.NB && x) NB.see([fbNewK(x), fbStK(x)], 'idee'); paintBadge(); } };
 })();
