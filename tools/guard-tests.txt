@@ -40,4 +40,3 @@ snapclick
 questionari-modelli
 chatcliente
 trtel
-mirko-chat-pasti
