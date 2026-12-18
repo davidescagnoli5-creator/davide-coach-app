@@ -319,22 +319,22 @@
     const o = { at: Date.now(), row: r.data, ctx: await ctxFor(cid, false) }; CC.set(cid, o); return o;
   }
   async function panel(b, cid) {
-    b.dataset.ccCid = cid; b._off = 0; b.innerHTML = '<p class="note">Carico il calendario del cliente…</p>';
+    b.dataset.ccCid = cid; b._off = 0; b.innerHTML = '<p class="note">Carico l\'agenda del cliente…</p>';
     try { b._o = await coachLoad(cid, true); paintCoach(b); } catch (e) { b.innerHTML = `<p class="note">Errore: ${esc(e.message || e)}</p>`; }
   }
   function paintCoach(b) {
     const o = b._o || {}; const today = isoDay(new Date());
-    if (o.missing) { b.innerHTML = '<div class="cpBox"><h3>Calendario</h3><p class="note">Manca l\'aggiornamento del database (step 42): appena è fatto, qui compare il calendario del cliente.</p></div>'; return; }
+    if (o.missing) { b.innerHTML = '<div class="cpBox"><h3>Agenda del cliente</h3><p class="note">Manca l\'aggiornamento del database (step 42): appena è fatto, qui compare il calendario del cliente.</p></div>'; return; }
     if (o.err) { b.innerHTML = `<p class="note">Errore: ${esc(o.err)}</p>`; return; }
     const row = o.row;
-    if (!row || row.level === 'off') { b.innerHTML = `<div class="cpBox ccx"><h3>Calendario</h3><p class="note">Il cliente non ha condiviso il suo calendario. Può farlo da Appuntamenti → "Condividi il calendario con il coach", dopo aver collegato il calendario del telefono, Google, Apple o Outlook. La scelta è sua e la può revocare quando vuole.</p></div>`; return; }
+    if (!row || row.level === 'off') { const collegato = !!(row && (row.src || row.synced_at || row.consent_at)); b.innerHTML = `<div class="cpBox ccx"><h3>Agenda del cliente</h3><p class="note"><b>${collegato ? 'Calendario collegato, ma non condiviso con il coach.' : 'Calendario non collegato.'}</b> ${collegato ? 'Il cliente ha collegato il calendario ma non lo condivide: qui non si vede nulla finché non attiva la condivisione.' : 'Questo cliente non ha ancora collegato il suo calendario, quindi la sua agenda non è visibile.'} Può collegarlo e condividerlo da Appuntamenti → "Condividi il calendario con il coach" (calendario del telefono, Google, Apple o Outlook). La scelta è sua e la può revocare quando vuole.</p></div>`; return; }
     const ev = (row.events || []).map(e => ({ ...e }));
     const titles = row.level === 'full';
     const from = new Date(); from.setHours(12, 0, 0, 0); from.setDate(from.getDate() + 7 * (b._off || 0));
     const W = week(ev, from, { ...o.ctx, titles }, 7);
     const stale = row.synced_at && Date.now() - Date.parse(row.synced_at) > 3 * DAY;
     b.innerHTML = `<div class="cpBox ccx" ${row.ai ? '' : 'data-noai'}>
-      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h3>Calendario del cliente</h3>
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h3>Agenda del cliente</h3>
         <small>Condivisione: <b>${LV[row.level]}</b>${titles ? '' : ' (vedi quando è occupato, non cosa fa)'} · AI: ${row.ai ? 'sì, con il suo consenso' : 'no'} · ${row.synced_at ? 'aggiornato ' + new Date(row.synced_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'in attesa del primo invio'}${stale ? ' ⚠ da più di 3 giorni: si aggiorna quando il cliente apre l\'app' : ''}</small></div>
         <div class="ccNav"><button type="button" class="chip" data-ccb="wk:-1" ${b._off <= -1 ? 'disabled' : ''}>‹ Settimana prima</button><button type="button" class="chip" data-ccb="wk:1" ${b._off >= 2 ? 'disabled' : ''}>Settimana dopo ›</button>${row.ai && root.ASSIST ? '<button type="button" class="btn" data-ccb="dave" style="min-height:36px;padding:6px 14px">Chiedi all\'AI di adattare i piani</button>' : ''}</div></div>
       ${W.out.length ? `<div>${W.out.map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('')}</div>` : ''}
@@ -343,7 +343,7 @@
   }
   const hook = () => {
     const CP = root.COACHPRO; if (!CP || CP._ccHook) return !!(CP && CP._ccHook);
-    CP._ccHook = 1; if (Array.isArray(CP.tabs) && !CP.tabs.find(t => t[0] === 'ccal')) { const k = CP.tabs.findIndex(t => t[0] === 'circ'); const j = k >= 0 ? k + 1 : CP.tabs.findIndex(t => t[0] === 'note'); CP.tabs.splice(j >= 0 ? j : CP.tabs.length, 0, ['ccal', 'Calendario']); }
+    CP._ccHook = 1; if (Array.isArray(CP.tabs) && !CP.tabs.find(t => t[0] === 'ccal')) { const k = CP.tabs.findIndex(t => t[0] === 'circ'); const j = k >= 0 ? k + 1 : CP.tabs.findIndex(t => t[0] === 'note'); CP.tabs.splice(j >= 0 ? j : CP.tabs.length, 0, ['ccal', 'Agenda']); }
     const orig = CP.clientTab; CP.clientTab = (tab, cid, b) => tab === 'ccal' ? panel(b, cid) : orig(tab, cid, b); return true;
   };
   if (!hook()) { let n = 0; const t = setInterval(() => { if (hook() || ++n > 40) clearInterval(t); }, 250); }

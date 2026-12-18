@@ -260,11 +260,12 @@ let xvMoT = null;
 const xvMo = new MutationObserver(() => { clearTimeout(xvMoT); xvMoT = setTimeout(() => live(document), 300); });
 if (document.body) xvMo.observe(document.body, { childList: true, subtree: true }); else addEventListener('DOMContentLoaded', () => xvMo.observe(document.body, { childList: true, subtree: true }));
 /* Player grande al tocco sul quadrato: controlli e audio attivabile, chiudibile. */
+const notesHtml = e => `<div class="tr-tech" style="margin-top:10px"><b>Descrizione tecnica</b><p style="white-space:pre-wrap;margin:6px 0 0">${esc((e && e.notes) || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</p></div>`;
 function openPlayer(e) {
   if (!e) return;
   const o = document.createElement('div'); o.className = 'xvOv';
-  o.innerHTML = `<style>.xvOv{position:fixed;inset:0;background:rgba(11,13,18,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px}.xvOv .xvB{background:var(--bg);color:var(--ink);border-radius:20px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.xvOv h2{margin:0 0 10px;font-size:18px}</style><div class="xvB"><h2>${esc(e.name)}</h2>${media(e) || '<p class="note">Questo esercizio non ha ancora un video.</p>'}<div style="display:flex;justify-content:flex-end;margin-top:12px"><button type="button" class="chip" data-x>Chiudi</button></div></div>`;
-  document.body.appendChild(o); signAll(o); const b = o.querySelector('[data-play]'); if (b) b.click();
+  o.innerHTML = `<style>.xvOv{position:fixed;inset:0;background:rgba(11,13,18,.62);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px}.xvOv .xvB{background:var(--bg);color:var(--ink);border-radius:20px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.35)}.xvOv h2{margin:0 0 10px;font-size:18px}</style><div class="xvB"><h2>${esc(e.name)}</h2>${media(e) || '<p class="note">Questo esercizio non ha ancora un video.</p>'}${notesHtml(e)}<div style="display:flex;justify-content:flex-end;margin-top:12px"><button type="button" class="chip" data-x>Chiudi</button></div></div>`;
+  document.body.appendChild(o); signAll(o); live(o); const b = o.querySelector('[data-play]'); if (b) b.click(); o.querySelectorAll('video.xdv').forEach(v => { if (!v.src && v.dataset.dsrc) v.src = v.dataset.dsrc; v.play && v.play().catch(() => {}); });
   o.addEventListener('click', ev => { if (ev.target === o || ev.target.closest('[data-x]')) o.remove(); });
 }
 const SIG = {};
@@ -275,8 +276,8 @@ async function signAll(el) {
 function togglePv(el, row, e) {
   const nx = row.nextElementSibling; if (nx && nx.classList.contains('xl-pv')) { nx.remove(); return; }
   el.querySelectorAll('.xl-pv').forEach(x => x.remove());
-  const d = document.createElement('div'); d.className = 'xl-pv'; d.innerHTML = media(e) || '<p class="note">Nessun video per questo esercizio.</p>';
-  row.after(d); signAll(d); const b = d.querySelector('[data-play]'); if (b) b.click();
+  const d = document.createElement('div'); d.className = 'xl-pv'; d.innerHTML = (media(e) || '<p class="note">Nessun video per questo esercizio.</p>') + notesHtml(e);
+  row.after(d); signAll(d); live(d); const b = d.querySelector('[data-play]'); if (b) b.click(); d.querySelectorAll('video.xdv').forEach(v => { if (!v.src && v.dataset.dsrc) v.src = v.dataset.dsrc; v.play && v.play().catch(() => {}); });
 }
 function row(e) {
   const p = e.cat_id ? pathOf(e.cat_id).map(c => c.name).join(' › ') : '';

@@ -33,3 +33,4 @@ pname
 gami
 gami-tel
 gruppi-visibili
+agenda-cliente
