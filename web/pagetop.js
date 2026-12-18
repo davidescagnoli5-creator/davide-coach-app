@@ -1,4 +1,4 @@
-/* r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
+/* r192: selettori scheda cliente scorrevole dito/freccette PC o tutti visibili (Davide 18/12). r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
    classi note e saltava barre dopo la prima card: Allenamento .tr-tabs, Piani
    .caNew+.pcBar, Clienti <p> azioni+invito+ricerca restavano fuori. Ora raccolta
    per posizione prima del contenuto elenco, Personalizza icona in linea. */
@@ -51,6 +51,16 @@ main .tr-tabs,main .caSeg,main [role="tablist"]{max-width:100%;padding-right:24p
 @media(max-width:900px){main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))!important}
 body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack){display:none!important}
 #asFab{bottom:calc(var(--sab,0px) + 86px)!important}.ghBar{bottom:calc(var(--tabh,64px) + 54px)!important}}
+
+.ptTabsWrap{display:flex!important;align-items:center;gap:4px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0 0 10px}
+.ptTabsWrap .caClientTabs{flex:1 1 auto!important;min-width:0!important;width:auto!important;max-width:100%!important;margin:0!important;padding:2px 14px 2px 2px!important;scroll-padding-inline:14px;touch-action:pan-x pan-y;overscroll-behavior-x:contain;scroll-behavior:smooth}
+.ptTabsWrap .caClientTabs button{touch-action:pan-x pan-y}
+.ptTabArrow{display:none;flex:none;width:34px;height:34px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);color:var(--blu);font-size:22px;line-height:1;cursor:pointer;align-items:center;justify-content:center;padding:0}
+.ptTabArrow:disabled{opacity:.28;cursor:default}
+@media(hover:hover) and (min-width:701px){.ptTabsWrap.ptOverflow .ptTabArrow{display:inline-flex}}
+.ptTabsWrap.ptAll .caClientTabs{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible;padding-right:2px!important}
+.ptTabsWrap.ptAll .caClientTabs button{padding:6px 10px!important;font-size:13px!important;min-height:32px!important}
+.ptTabsWrap.ptAll .ptTabArrow{display:none!important}
 `;
   document.head.appendChild(st);
   const BAR = '.ptInv,.caSeg,.xseg,.clxModes,.clxBar,.xopt,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
@@ -63,7 +73,7 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
   };
   const isBar = (v, el) => {
     if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
-    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.caClientActions,#chL,.ch-flt,.ch-top,#chat,.caK,#caDash [data-sec]')) return false;
+    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.ptTabsWrap,.caClientActions,#chL,.ch-flt,.ch-top,#chat,.caK,#caDash [data-sec]')) return false;
     if (el.classList.contains('caK') || el.hasAttribute('data-sec')) return false; // r189: contatori e sezioni Dashboard non sono barre controlli
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
@@ -148,7 +158,40 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
   };
   document.addEventListener('click',e=>{const b=e.target.closest('.ptLine button'); if(b&&/^(Clienti|Questionari)$/.test(b.textContent.trim())&&['#anamnesi','#clienti'].includes(location.hash.split('?')[0])){e.preventDefault();location.hash=b.textContent.trim()==='Clienti'?'#clienti':'#anamnesi';}
     const m=e.target.closest('[data-k="messaggi"],[data-mt="messaggi"]'); if(m&&location.hash==='#messaggi')dispatchEvent(new CustomEvent('dc-chat-list'));},true);
+
+  const tabsMode = () => { try { return JSON.parse(localStorage.getItem('dcLay') || '{}').clientTabsMode === 'all' ? 'all' : 'scroll'; } catch (e) { return 'scroll'; } };
+  const enhanceClientTabs = () => {
+    document.querySelectorAll('.caClientTabs').forEach(tabs => {
+      let wrap = tabs.parentElement && tabs.parentElement.classList.contains('ptTabsWrap') ? tabs.parentElement : null;
+      if (!wrap) {
+        wrap = document.createElement('div'); wrap.className = 'ptTabsWrap';
+        const mk = (dir, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ptTabArrow'; b.textContent = dir < 0 ? '‹' : '›';
+          b.setAttribute('aria-label', label); b.onclick = () => tabs.scrollBy({ left: dir * Math.max(180, tabs.clientWidth * .75), behavior: 'smooth' }); return b; };
+        tabs.before(wrap); wrap.append(mk(-1, 'Sezioni precedenti'), tabs, mk(1, 'Sezioni successive'));
+        tabs.addEventListener('scroll', () => requestAnimationFrame(() => syncTabs(wrap, tabs)), { passive: true });
+      }
+      const mode = tabsMode(); wrap.classList.toggle('ptAll', mode === 'all');
+      syncTabs(wrap, tabs);
+      const on = tabs.querySelector('button.on'), key = on ? (on.dataset.t || on.textContent.trim()) : '';
+      if (mode === 'scroll' && on && tabs.dataset.ptActive !== key) {
+        tabs.dataset.ptActive = key;
+        const max = Math.max(0, tabs.scrollWidth - tabs.clientWidth);
+        tabs.scrollLeft = Math.max(0, Math.min(max, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2));
+        syncTabs(wrap, tabs);
+      }
+    });
+  };
+  const syncTabs = (wrap, tabs) => {
+    const max = Math.max(0, tabs.scrollWidth - tabs.clientWidth), over = max > 2 && !wrap.classList.contains('ptAll');
+    wrap.classList.toggle('ptOverflow', over);
+    const a = wrap.querySelectorAll('.ptTabArrow');
+    if (a[0]) a[0].disabled = !over || tabs.scrollLeft <= 2;
+    if (a[1]) a[1].disabled = !over || tabs.scrollLeft >= max - 2;
+  };
+  addEventListener('dc-client-tabs-mode', () => { document.querySelectorAll('.caClientTabs').forEach(t => delete t.dataset.ptActive); enhanceClientTabs(); });
+  addEventListener('resize', () => document.querySelectorAll('.ptTabsWrap').forEach(w => { const t = w.querySelector('.caClientTabs'); if (t) syncTabs(w, t); }));
   const clean = () => {
+    enhanceClientTabs();
     document.body.classList.toggle('ptChatOpen',location.hash==='#messaggi'&&!!document.querySelector('#chBk'));
     document.querySelectorAll('main .view.on p,main .view.on small,main .view.on span').forEach(el=>{if(el.children.length)return;const t=el.textContent;const n=t.replace(/\b1 nuove\b/g,'1 nuova').replace(/\b1 questionari\b/g,'1 questionario');if(n!==t)el.textContent=n;});
     /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
