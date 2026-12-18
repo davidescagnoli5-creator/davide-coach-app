@@ -71,7 +71,8 @@
 .plC{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:12px;padding:10px 12px;margin-top:6px;cursor:pointer;font:inherit}
 .plC:hover{border-color:var(--blu)}.plC .g{flex:1;min-width:0}.plC small{display:block;color:var(--mut)}.plC .ar{color:var(--mut);font-size:20px}
 .plC img,.plC .ic{width:40px;height:40px;border-radius:9px;object-fit:cover;flex:none;background:var(--ice);display:inline-flex;align-items:center;justify-content:center;font-size:20px}
-.plC.now{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 6%,var(--bg))}.plTag{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--blu);color:var(--tx-onacc,#fff);margin-left:6px;vertical-align:middle}
+.plC.now{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 6%,var(--bg))}.plProg{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:800;font-size:13px;margin:4px 0}.plProg.verde{background:#dcf5e3;color:#116b32}.plProg.giallo{background:#fff3bf;color:#7a5b00}.plProg.arancio{background:#ffe1c2;color:#8a4500}.plProg.rosso{background:#ffd9d9;color:#9b1111}
+.plTag{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--blu);color:var(--tx-onacc,#fff);margin-left:6px;vertical-align:middle}
 .plTag.old{background:var(--ice);color:var(--mut)}.plTag.del{background:#fdecea;color:var(--tx-err,#c62828)}.plTag.fut{background:#fff4d6;color:var(--tx-warn,#8a5a00)}
 .plAct{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.plAct button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;min-height:34px}.plAct button.danger{color:var(--tx-err,#c62828);border-color:var(--tx-err,#f0c4c0)}.plAct button:hover{border-color:var(--blu)}
 .plHi{margin-top:4px}.plHi summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blu);padding:6px 0}
@@ -224,12 +225,13 @@
   async function panel(el, cid) {
     const { sb, me } = dc(); if (!sb || !me || !el || !cid) return;
     el.innerHTML = PCACHE[cid] || '<p class="note">Carico piani e storico…</p>'; // ultima versione vista: subito, poi si aggiorna
-    const [m, s, w, h, pr] = await Promise.all([
+    const [m, s, w, h, pr, lg] = await Promise.all([
       sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle(),
       sb.from('supp_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle(),
       sb.from('workouts').select('*').eq('client_id', cid).order('archived').order('pos').order('created_at'),
       sb.from('plan_history').select('id,kind,ref_id,name,plan,created_at').eq('client_id', cid).order('id', { ascending: false }).limit(400),
-      sb.from('profiles').select('id,name').eq('id', cid).maybeSingle()
+      sb.from('profiles').select('id,name').eq('id', cid).maybeSingle(),
+      sb.from('workout_logs').select('id,client_id,workout_id,done_at').eq('client_id', cid).order('done_at', { ascending: false }).limit(500)
     ]);
     const name = (pr.data && pr.data.name) || 'cliente', H = h.error ? null : (h.data || []), WK = w.data || [];
     const meal = m.data, supp = s.data;
@@ -247,6 +249,16 @@
     const actRow = acts => `<div class="plAct">${acts.map(a => `<button type="button" data-pa="${esc(a[0])}"${a[2] ? ' class="danger"' : ''}>${esc(a[1])}</button>`).join('')}</div>`;
     const card = (a, ic, title, sub, tag, cls) => `<button type="button" class="plC ${cls || ''}" data-pa="${esc(a)}"><span class="ic">${ic}</span><span class="g"><b>${esc(title)}</b>${tag || ''}<small>${esc(sub)}</small></span><span class="ar">›</span></button>`;
     const histBox = (L, render) => L.length ? `<details class="plHi"><summary>Storico: ${L.length} ${L.length === 1 ? 'versione precedente' : 'versioni precedenti'}</summary>${L.map(render).join('')}</details>` : '';
+    const wkLogs = (lg && lg.data) || [];
+    const wkProg = list => window.SIGNALS && SIGNALS.progProgress ? SIGNALS.progProgress(list, wkLogs, cid) : [];
+    const progChip = g => g && g.total ? `<span class="plProg ${g.color}">${g.done}/${g.total} svolti · mancano ${g.remain}${g.end ? ' · scadenza ' + fmtD(g.end) : ''}</span>` : '';
+    const actWk = WK.filter(x => !x.archived);
+    const wkGroupsAll = wkProg(actWk);
+    const nowT = Date.now();
+    const curGroup = wkGroupsAll.filter(g => !g.start || g.start <= nowT).sort((a,b)=>(b.start||0)-(a.start||0))[0] || wkGroupsAll[0] || null;
+    const curIds = new Set(curGroup ? curGroup.list.map(x=>x.id) : actWk.map(x=>x.id));
+    const oldActWk = actWk.filter(x => !curIds.has(x.id));
+    const groupOf = x => wkGroupsAll.find(g => g.list.some(w => w.id === x.id));
     // stato persistente del programma combinato: marcatore scritto da combo.js, o componenti allineati (stessa partenza e durata)
     const comboCard = (() => {
       const mk = (meal && meal.plan.combo) || (supp && supp.plan.combo) || null;
@@ -267,9 +279,11 @@
         ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · ' + stLine(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off) + ' · aggiornato ' + fmtD(meal.updated_at), stTag(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off), meal.plan.off ? '' : 'now') + actRow(meal.plan.off ? [['meal-on', 'Riattiva'], ['meal-del', 'Elimina definitivamente', 1]] : [['meal-off', 'Disattiva (resta nello storico)'], ['meal-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun piano alimentare.</p>'}
         ${histBox(mealH, x => card('meal-h:' + x.id, '🗂️', x.plan.name || 'Piano del ' + fmtD(x.created_at), (x.plan.deleted ? 'eliminato · ' : '') + mealSub(x.plan) + ' · salvato ' + fmtDT(x.created_at)))}</div>
       <div class="plSec"><h3><span>🏋️ Allenamento</span><button type="button" class="chip" data-pa="wk-new">+ Nuova scheda</button></h3>
-        ${WK.filter(x => !x.archived).map(x => card('wk:' + x.id, '📋', x.name || 'Scheda', `${(x.items || []).length} esercizi${x.weeks > 1 ? ' · ' + x.weeks + ' settimane' : ''} · ${stLine(x.start_date, x.weeks || 1)} · aggiornata ${fmtD(x.updated_at)}`, stTag(x.start_date, x.weeks || 1), 'now') + actRow([['wk-arch:' + x.id, 'Archivia (resta nello storico)'], ['wk-del:' + x.id, 'Elimina definitivamente', 1]])).join('') || '<p class="note">Nessuna scheda attiva.</p>'}
-        ${(() => { const A = WK.filter(x => x.archived && !(window.PSTATE && PSTATE.hidden(x))), /* bozze: non sono storico (pstate.js) */ D = Object.values(gone), V = wkH.filter(x => live.has(x.ref_id)), n = A.length + D.length + V.length;
-          return n ? `<details class="plHi"><summary>Storico schede: ${A.length ? A.length + ' archiviate' : ''}${A.length && (D.length || V.length) ? ', ' : ''}${D.length ? D.length + ' eliminate' : ''}${D.length && V.length ? ', ' : ''}${V.length ? V.length + ' versioni salvate' : ''}</summary>
+        ${curGroup ? `<p style="margin:4px 0">${progChip(curGroup)}</p>` : ''}
+        ${actWk.filter(x => curIds.has(x.id)).map(x => card('wk:' + x.id, '📋', x.name || 'Scheda', `${(x.items || []).length} esercizi${x.weeks > 1 ? ' · ' + x.weeks + ' settimane' : ''} · ${stLine(x.start_date, x.weeks || 1)} · aggiornata ${fmtD(x.updated_at)}`, stTag(x.start_date, x.weeks || 1), 'now') + actRow([['wk-arch:' + x.id, 'Archivia (resta nello storico)'], ['wk-del:' + x.id, 'Elimina definitivamente', 1]])).join('') || '<p class="note">Nessuna scheda attiva.</p>'}
+        ${(() => { const A = WK.filter(x => x.archived && !(window.PSTATE && PSTATE.hidden(x))), /* bozze: non sono storico (pstate.js) */ D = Object.values(gone), V = wkH.filter(x => live.has(x.ref_id)), n = oldActWk.length + A.length + D.length + V.length;
+          return n ? `<details class="plHi"><summary>Archivio programmi e schede precedenti: ${oldActWk.length ? oldActWk.length + ' precedenti' : ''}${oldActWk.length && (A.length || D.length || V.length) ? ', ' : ''}${A.length ? A.length + ' archiviate' : ''}${A.length && (D.length || V.length) ? ', ' : ''}${D.length ? D.length + ' eliminate' : ''}${D.length && V.length ? ', ' : ''}${V.length ? V.length + ' versioni salvate' : ''}</summary>
+            ${oldActWk.map(x => { const g = groupOf(x); return card('wk:' + x.id, '📦', x.name || 'Scheda', `${(x.items || []).length} esercizi · programma precedente${g && g.end ? ' · scadenza ' + fmtD(g.end) : ''} · ${g ? g.done + '/' + g.total + ' svolti' : ''}`, '<span class="plTag old">Precedente</span>') + actRow([['wk-arch:' + x.id, 'Archivia (resta nello storico)'], ['wk-del:' + x.id, 'Elimina definitivamente', 1]]); }).join('')}
             ${A.map(x => card('wk:' + x.id, '📦', x.name || 'Scheda', `${(x.items || []).length} esercizi · archiviata · ${fmtD(x.updated_at)}`, '<span class="plTag old">Archiviata</span>')).join('')}
             ${D.map(x => card('wk-h:' + x.id, '🗑️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · eliminata il ${fmtD(x.created_at)}`, '<span class="plTag del">Eliminata</span>')).join('')}
             ${V.map(x => card('wk-h:' + x.id, '🗂️', x.name || 'Scheda', `${(x.plan.items || []).length} esercizi · versione del ${fmtDT(x.created_at)}`)).join('')}</details>` : ''; })()}</div>
