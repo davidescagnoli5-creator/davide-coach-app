@@ -21,3 +21,5 @@ planmsg
 pushkeep
 sezioni-richiudibili
 wear-garmin
+
+session-guidata

@@ -30,6 +30,7 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Messaggio all'invio dei piani | `planmsg.js` | `planmsg` |
 | Sezioni richiudibili | `fold.js` | `sezioni-richiudibili` |
 | Garmin e wearable | `devices.js` | `wear-garmin` |
+| Sessione guidata cliente: Inizia, timer, correzione Davide fissata, Avanti, Termina con report Registrato | `train.js` drawSession/guidedBar/correctionHtml | `session-guidata` |
 | Altri flussi già coperti | vari | vedi `tools/guard-tests.txt` |
 
 Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, barra superiore e menu ☰ del pro su telefono (`mobtop.js`), barra laterale desktop col solo nome (`accpop.js`), riga unica in alto (`pagetop.js`), cache istantanea (`perf.js`).
