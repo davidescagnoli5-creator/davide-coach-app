@@ -227,8 +227,13 @@ async function init() {
   }
   if (window.SIGCACHE) window.SIGCACHE(sb); // indirizzi firmati delle foto riusati finché valgono (swr.js)
   sb.auth.onAuthStateChange((ev, s) => { const u = s && s.user; if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } });
-  const { data } = await sb.auth.getSession();
-  me = data.session ? data.session.user : null;
+  /* r201: su alcuni telefoni (app Android, WebView) getSession può restare appeso per sempre (blocco di sessione mai
+     rilasciato): la pagina restava vuota, "Non sei collegato" e Accedi non portava a niente. Dopo 5 s si usa la sessione
+     salvata sul dispositivo se ancora valida, altrimenti si mostra il modulo di accesso. */
+  const stored = () => { try { const k = Object.keys(localStorage).find(x => /^sb-.*-auth-token$/.test(x) && !/viewas/.test(x)); const o = k && JSON.parse(localStorage.getItem(k) || 'null'); const ss = o && (o.currentSession || o); return ss && ss.user && ss.expires_at && ss.expires_at * 1000 > Date.now() ? ss.user : null; } catch (e) { return null; } };
+  const res = await Promise.race([sb.auth.getSession().then(r => ({ ok: true, r })).catch(() => ({ ok: false })), new Promise(r => setTimeout(() => r({ ok: false, slow: true }), 5000))]);
+  if (res.ok) me = res.r.data && res.r.data.session ? res.r.data.session.user : null;
+  else { me = VA ? null : stored(); if (window.PERF && PERF.log) try { PERF.log('getSession-' + (res.slow ? 'lento' : 'errore')); } catch (e) {} }
   boot();
 }
 
@@ -498,6 +503,9 @@ addEventListener('dc-fchat-read', e => { const d = e.detail || {}; if (!prof || 
 
 function subscribe() {
   const col = prof.role === 'pro' ? 'pro_id' : 'client_id';
+  /* r200: boot() può girare due volte di fila (sessione + evento di accesso): un secondo .on() sullo stesso canale già
+     sottoscritto mandava in errore la pagina. Si chiude il canale precedente con lo stesso nome prima di riaprirlo. */
+  try { if (chan) { sb.removeChannel(chan); chan = null; } (sb.getChannels ? sb.getChannels() : []).filter(c => c.topic === 'realtime:msg-' + me.id).forEach(c => sb.removeChannel(c)); } catch (e) {}
   chan = sb.channel('msg-' + me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, async ({ new: m }) => {
     const other = prof.role === 'pro' ? m.client_id : m.pro_id;
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();

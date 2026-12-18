@@ -392,7 +392,7 @@
   var alias={questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};var norm=function(k){k=String(k||'').split('?')[0];return alias[k]||k};var view=function(k){return document.getElementById('v-'+norm(k));};
   var BAD=/Carico[^a-zàèéìòù]*…|Caricamento|Ancora nessuna|Nessuna richiesta|Nessun cliente ancora|Nessun piano trovato|Controllo i collegamenti|Entra con il tuo account|Accedi dalla sezione|Niente da gestire|Non hai ancora mandato|Nessun questionario|database sta rispondendo/i;
   var bad=function(el){if(!el)return true;var t=el.textContent||'';
-    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbC,.ntList .ntRow,table tr td,.caClientHead'))return true;
+    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbC,.ntList .ntRow,table tr td,.caClientHead,.tr-tabs,.tr-tiles,.tr-list,.pcR'))return true; /* r200: Allenamento con schede vere non è "vuoto" anche se una lista dice "Ancora nessuna…" */
     return t.replace(/\s+/g,' ').trim().length<60;};
   var rich=function(el){return !!el&&el.innerHTML.length>400&&!bad(el)&&
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
@@ -427,7 +427,10 @@
         if(kk&&kk.indexOf('dc-snap:')===0&&kk.slice(-k.length-1)===':'+k){raw=localStorage.getItem(kk);break;}}}
       var o=JSON.parse(raw||'null');return o&&o.h?o.h:null;}catch(e){return null;}
   }
-  function trueEl(el){if(!el)return null;var c=el.cloneNode(true);c.querySelectorAll('.dcSnap,.layBtn,.ptLine').forEach(function(x){x.remove();});return c;}
+  function trueEl(el){if(!el)return null;var c=el.cloneNode(true);c.querySelectorAll('.dcSnap,.layBtn').forEach(function(x){x.remove();});
+    /* r200: la riga in alto (pagetop) può contenere le schede vere della pagina (es. .tr-tabs di Allenamento):
+       toglierla faceva restare per sempre la copia salvata sopra la pagina vera. Si toglie solo se è vuota di contenuto. */
+    c.querySelectorAll('.ptLine').forEach(function(x){if(!x.querySelector('.tr-tabs,[role="tablist"],.caSeg,select,input,.pcBar'))x.remove();});return c;}
   function hasTrue(el){var c=trueEl(el);if(!c||bad(c))return false;
     if(c.querySelector('.fbL .fbC,.fbL .fbC2,.xl .xi,.tr-tabs,.tr-list,.caL .caI,.ntList .ntRow,table tr td'))return true;
     return rich(c);}
