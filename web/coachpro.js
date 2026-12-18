@@ -67,6 +67,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 .cpRow :is(input,select){width:auto;flex:1 1 160px}
 .sgC{display:block}.sgH{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sgL{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
 .sgL .sgT{flex:0 0 150px;display:flex;gap:4px;align-items:center}.sgL .sgT .cpTag{margin:0}.sgL .g{flex:1 1 220px;min-width:0}@media(max-width:600px){.sgL .sgT{flex-basis:100%}}.sgL .g small{display:block;color:var(--mut);font-size:13px}.sgL .sgIt{font-size:12px!important}.sgL .ac{display:flex;gap:6px;flex-wrap:wrap}.sgL .ac button{font-size:13px;padding:6px 10px}
+.progRem{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:800;font-size:13px}.progRem.verde{background:#dcf5e3;color:#116b32}.progRem.giallo{background:#fff3bf;color:#7a5b00}.progRem.arancio{background:#ffe1c2;color:#8a4500}.progRem.rosso{background:#ffd9d9;color:#9b1111}
 .sgKs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.sgKs .chip.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}.sgKs .chip b{margin-left:4px}
 .sgBar .caSeg{margin:0}.sgCH{font-size:17px;margin:16px 0 4px}
 .sgFs{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}.sgFs legend{font-weight:800;padding:0 6px}
@@ -305,7 +306,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         q(sb.from('meal_plans').select('client_id,updated_at,start:summ->>start,nweeks:summ->>nweeks,weeks:summ->>weeks,summ').eq('pro_id', me.id)).then(r => r && !r.some(x => !x.summ) ? r.map(({ summ, ...x }) => x) : q(sb.from('meal_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks,weeks:plan->>weeks').eq('pro_id', me.id))),
         q(sb.from('supp_plans').select('client_id,updated_at,start:plan->>start,nweeks:plan->>nweeks').eq('pro_id', me.id))
       ]);
-      D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: [], events: [], goals: [], photos: [], ss: [], appts: [], logs: [], msg: [], diary: [], wk: wk || [], csubs: [], health: [], forms: forms || [], fasg: [], groups: groups || [], members: members || [], hours: null, mp: mp || null, sp: sp || null, wi: [], fdone: [] };
+      D = { ok: cc !== null, cl: cl || [], cc: cc || [], tasks: [], events: [], goals: [], photos: [], ss: [], appts: [], logs: (D && D.logs) || [], msg: (D && D.msg) || [], diary: [], wk: wk || [], csubs: [], health: [], forms: forms || [], fasg: [], groups: groups || [], members: members || [], hours: null, mp: mp || null, sp: sp || null, wi: [], fdone: [] };
       if (!cl && D) { Dload = null; return D; } // rete assente: restano i dati che ci sono
       Dload = null; nbCoach(); groupNav(); if (window.DPERF) DPERF.navData(location.hash.slice(1) || 'dashboard');
       // seconda ondata in sottofondo: completa D e aggiorna badge/segnali senza bloccare la schermata
@@ -329,7 +330,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
             q(sb.from('form_assign').select('id,client_id,title,kind,done_at,seen_at').eq('pro_id', me.id).eq('status', 'done').order('done_at', { ascending: false }).limit(200))
           ]);
           if (!D || !dc().me || dc().me.id !== me.id) return;
-          Object.assign(D, { tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], csubs: csubs || [], health: health || [], fasg: fasg || [], hours, wi: wi || [], fdone: fdone || [] });
+          Object.assign(D, { tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: (logs && logs.length) ? logs : (D.logs || []), msg: msg || [], diary: diary || [], csubs: csubs || [], health: health || [], fasg: fasg || [], hours, wi: wi || [], fdone: fdone || [] });
           if (window.SWR) window.SWR.set('cp:' + me.id, D);
           nbCoach(); groupNav();
           try { dispatchEvent(new CustomEvent('dc-cp-loaded')); } catch (e) {}
@@ -340,6 +341,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     return Dload;
   }
   if (window.PERF) PERF.prefetch(() => { const dc = window.DC; if (dc && dc.me && dc.prof && dc.prof.role === 'pro') load(true); }); /* r199: niente prefetch senza professionista collegato (errore 'null id' da scollegato) */ // scalda la cache: il primo click è istantaneo
+  addEventListener('dc-cp-loaded', () => { if (location.hash === '#segnali') { const b = $('cp-segnali'); if (b) drawSegnali(b); } });
   const nm = id => ((D && D.cl.find(c => c.id === id)) || {}).name || 'Cliente';
   const meta = id => (D && D.cc.find(x => x.client_id === id)) || { client_id: id, ctype: '', active: true, notes: '' };
   const sendMsg = async (cid, body) => { const { sb, me, prof } = dc(); return q(sb.from('messages').insert(isPro() ? { client_id: cid, pro_id: me.id, sender: me.id, body } : { client_id: me.id, pro_id: prof.pro_id, sender: me.id, body })); };
@@ -359,7 +361,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   let sigF = 'all', sigCat = 'all', sigKind = 'all', sigView = localStorage.getItem('cpSigV') || 'cliente', sigCfgOpen = false;
   const sigFiltered = () => signals().filter(s => (sigF === 'all' || String(s.sev) === sigF) && (sigCat === 'all' || s.cat === sigCat) && (sigKind === 'all' || s.k === sigKind));
   const sigLine = (s, isNew, withName) => `<div class="sgL"><span class="sgT"><span class="cpSev c${s.sev}">${SGN().SEVL[s.sev]}</span>${isNew(s) ? '<span class="cpTag">nuovo</span>' : ''}</span>
-      <div class="g">${withName ? `<b>${esc(s.c.name)}</b> · ` : ''}<b>${esc(SIG[s.k])}</b><small>${esc(s.txt)}</small>${s.items.length ? `<small class="sgIt">${s.items.map(esc).join(' · ')}</small>` : ''}</div>
+      <div class="g">${withName ? `<b>${esc(s.c.name)}</b> · ` : ''}<b>${esc(SIG[s.k])}</b><small>${esc(s.txt)}${s.prog ? ` <span class="progRem ${s.prog.color}">${s.prog.done}/${s.prog.total} · mancano ${s.prog.remain}</span>` : ''}</small>${s.items.length ? `<small class="sgIt">${s.items.map(esc).join(' · ')}</small>` : ''}</div>
       <div class="ac">${withName ? `<button class="btn" data-a="open:${s.c.id}">Scheda</button><button class="btn ghost" data-a="chat:${s.c.id}" title="Scrivi a ${esc(s.c.name)}">Scrivi</button>` : ''}<button class="chip" data-a="sig:${s.c.id}:${s.k}:done">Risolto</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:snoozed">Rimanda</button><button class="chip" data-a="sig:${s.c.id}:${s.k}:ignored" title="Questo segnale per questo cliente non compare più">Non mi interessa</button>${isNew(s) ? `<button class="nbKeep" data-keep="${esc(sigKey(s))}" data-ks="segnali" title="Il numero resta sulla voce Segnali finché non riapri la sezione">Tieni come nuovo</button>` : ''}</div></div>`;
   async function drawSegnali(box) {
     await prime(box, () => drawSegnali(box)); if (!D.ok) { box.innerHTML = '<h1>Segnali</h1>' + dbMissing; return; }
@@ -380,6 +382,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         return `<h2 class="sgCH">${esc(cl)}</h2>${ks.map(([k, L]) => `<div class="cpI sgC"><div class="sgH"><div class="g"><b>${esc(G.KINDS[k].label)}</b><small>${L.length === 1 ? '1 cliente' : L.length + ' clienti'}</small></div></div>${L.map(s => sigLine(s, isNew, true)).join('')}</div>`).join('')}`;
       }).join('');
     }
+    const progRows = (D.cl || []).flatMap(c => (G.progProgress ? G.progProgress(D.wk, D.logs, c.id) : []).filter(g => g.end).map(g => ({ c, g })))
+      .sort((a, b) => a.g.end - b.g.end || String(a.c.name).localeCompare(String(b.c.name)));
+    const progHtml = progRows.length ? `<h2 class="sgCH">Scadenze programmi di allenamento</h2><p class="note" style="margin:0 0 6px">Tutti i programmi, dal più vicino alla scadenza al più lontano. Colore sui mancanti: verde oltre 15, giallo 10–15, arancio 5–9, rosso sotto 5.</p><div class="cpL">${progRows.map(({ c, g }) => `<div class="cpI"><span class="av">${esc(ini(c.name))}</span><div class="g"><b>${esc(c.name)}</b><small>Scadenza ${fmtD(g.end)} · ${g.list.length} ${g.list.length === 1 ? 'scheda' : 'schede'} · ${g.weeks} settimane</small></div><span class="progRem ${g.color}" data-prog-remain="${g.remain}">${g.done}/${g.total} svolti · mancano ${g.remain}</span><div class="ac"><button class="btn" data-a="open:${c.id}">Scheda</button></div></div>`).join('')}</div>` : '';
     box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, piani, abbonamenti, pesate e dati dei wearable. Scegli tu quali segnali vedere, per quali clienti e con quale soglia.</p>
       <div class="caSeg sgCats">${[['all', 'Tutti', All.length], ...G.CATS.map(c => [c[0], c[3], cnt(s => s.cat === c[0])])].map(t => `<button type="button" data-sc="${t[0]}" class="${sigCat === t[0] ? 'on' : ''}">${esc(t[1])} ${t[2]}</button>`).join('')}</div>
       ${kindsHere.length > 1 ? `<div class="sgKs">${[['all', 'Tutte le sottocategorie', kindsHere.reduce((a, x) => a + x[1], 0)], ...kindsHere.map(([k, n]) => [k, G.KINDS[k].label, n])].map(t => `<button type="button" class="chip${sigKind === t[0] ? ' on' : ''}" data-sk="${t[0]}">${esc(t[1])} <b>${t[2]}</b></button>`).join('')}</div>` : ''}
@@ -387,7 +392,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
         <div class="caSeg">${[['cliente', 'Per cliente'], ['tipo', 'Per tipo']].map(t => `<button type="button" data-sv="${t[0]}" class="${sigView === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
         <span style="flex:1"></span><button class="btn ghost" data-a="sig-cfg">${sigCfgOpen ? 'Chiudi personalizzazione' : 'Personalizza segnali'}</button>${V.length ? '<button class="btn ghost" data-a="sig-snoozeall">Rimanda questi di 7 giorni</button>' : ''}</div>
       ${sigCfgOpen ? sigCfgHtml() : ''}
-      <div class="cpL">${list || '<p class="note">Nessun segnale con questi filtri. Tutti i clienti sono in carreggiata.</p>'}</div>
+      ${progHtml}<div class="cpL">${list || '<p class="note">Nessun segnale con questi filtri. Tutti i clienti sono in carreggiata.</p>'}</div>
       <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più. Se un programma è diviso in più schede trovi una riga sola, con le schede elencate sotto. Il numero sulla voce Segnali conta i segnali nuovi che hai scelto in Notifiche &gt; Numero rosso e si azzera quando apri questa pagina, tranne quelli che tieni come nuovi.</p>`;
     seeHere('segnali');
   }
