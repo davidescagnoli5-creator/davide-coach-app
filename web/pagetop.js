@@ -118,8 +118,8 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
     const home = (line && line.parentElement) || (top[0] && top[0].parentElement) || null;
     top = top.filter(b => b.parentElement === home);
     const loose = [...v.querySelectorAll('input[type="search"],input.caSrch,input.pcQ,label')].filter(el =>
-      !el.closest('.ptLine,[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
-      (el.tagName !== 'LABEL' || el.querySelector('select,input')) && el.parentElement === home); /* r199: stessa regola delle barre */
+      !el.closest('.ptLine,[data-pt-keep],[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
+      (el.tagName !== 'LABEL' || el.querySelector('select,input')) && el.parentElement === home); /* r199+r201 */
     const lay = [...v.querySelectorAll('.layBtn')].find(x => !x.closest('.dcSnap'));
     if (!top.length && !loose.length && !lay) return;
     if (!line) {
