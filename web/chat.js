@@ -243,12 +243,12 @@ async function boot() {
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; dispatchEvent(new Event('dc-prof')); }
   else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
-  // collegamento col codice: lo propone business.js con conferma esplicita (niente collegamento automatico)
-  await loadPeers();
+  // r175 istantaneo: ultimo elenco chat subito da cache per utente, aggiornamento in sottofondo senza svuotare
+  restorePeers();
+  render();
   subscribe();
   markDelivered();
-  // Messaggi parte sempre dalla lista contatti (come WhatsApp): la chat si apre al tocco // niente benvenuto automatico AI (rimosso su richiesta di Davide, 2026-12-11): i messaggi esistenti restano
-  render();
+  loadPeers().then(() => { if (me && me.id === who) render(true); });
 }
 
 function authView() {
@@ -351,7 +351,7 @@ function authView() {
 /* ultimi messaggi per la lista: con id, trascrizione e consegna (spunte); senza la colonna delivered_at (SQL step 56 non ancora eseguito) riprova senza */
 let hasDeliv = true;
 async function lastMsgs(f, col, n) {
-  const base = col + ',id,sender,body,kind,file_name,duration,transcript,created_at,read_at';
+  const base = col + ',id,sender,body,kind,file_name,duration,created_at,read_at'; // r175 leggera: niente transcript nell'elenco
   let r = hasDeliv ? await f(sb.from('messages').select(base + ',delivered_at')).order('created_at', { ascending: false }).limit(n) : { error: 1 };
   if (r.error) { if (hasDeliv && /delivered_at/.test((r.error && r.error.message) || '')) hasDeliv = false; r = await f(sb.from('messages').select(base)).order('created_at', { ascending: false }).limit(n); }
   return r.data || [];
@@ -363,11 +363,16 @@ async function markDelivered(ids) {
   try { const r = await sb.rpc('mark_delivered', { p_ids: ids || null }); if (r && r.error && /mark_delivered|function|delivered_at/i.test(r.error.message || '')) console.warn('[chat] consegna non segnata', r.error.message); } catch (e) {}
 }
 let peersState = 'idle', peersAt = 0; // r161: idle|loading|ok|error — lista vuota solo dopo carico riuscito con zero contatti
+/* r175 cache elenco per utente: clic Messaggi mostra subito l'ultimo stato */
+const peersKey = () => 'dc-peers:' + (me && me.id);
+function savePeers() { try { if (!me) return; localStorage.setItem(peersKey(), JSON.stringify({ t: Date.now(), peers: peers.slice(0, 200).map(p => ({ id: p.id, name: p.name, created_at: p.created_at, avatar_url: p.avatar_url, avatar_path: p.avatar_path, unread: p.unread || 0, last: p.last ? { id: p.last.id, sender: p.last.sender, body: String(p.last.body || '').slice(0, 240), kind: p.last.kind, file_name: p.last.file_name, duration: p.last.duration, created_at: p.last.created_at, read_at: p.last.read_at, delivered_at: p.last.delivered_at } : null })) })); } catch (e) {} }
+function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} }
+addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t === 'messages' && prof && peersState !== 'loading') loadPeers().then(() => { if (location.hash === '#messaggi') render(true); badge(); }); });
 async function loadPeers() {
   if (peersState === 'loading') return;
   peersState = 'loading';
   for (let i = 0; ; i++) {
-    try { await loadPeersOnce(); peersState = 'ok'; peersAt = Date.now(); return; }
+    try { await loadPeersOnce(); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); return; }
     catch (e) {
       if (i >= 2) { peersState = peers.length ? 'ok' : 'error'; return; } // mai svuotare una lista già buona
       await new Promise(r => setTimeout(r, 1000 * (i + 1)));
@@ -375,20 +380,32 @@ async function loadPeers() {
   }
 }
 async function loadPeersOnce() {
+  // r175: query in parallelo e leggere — profili minimi, ultimi 250 messaggi per anteprima,
+  // non letti separati (solo id mittente) così il conteggio resta esatto anche con storico lungo
   if (prof.role === 'pro') {
-    let _pr = await sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('created_at');
-    if (_pr.error) _pr = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at'); // pre-SQL archivio
-    if (_pr.error) throw _pr.error; // r161: abort/timeout non deve diventare elenco vuoto definitivo
+    const [pr, m, un] = await Promise.all([
+      sb.from('profiles').select('id,name,created_at,deleted_at,avatar_url,avatar_path').eq('pro_id', me.id).order('created_at'),
+      lastMsgs(c => c.eq('pro_id', me.id), 'client_id', 250),
+      sb.from('messages').select('client_id').eq('pro_id', me.id).neq('sender', me.id).is('read_at', null).limit(1000)
+    ]);
+    let _pr = pr;
+    if (_pr.error) _pr = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at');
+    if (_pr.error) throw _pr.error;
     const data = (_pr.data || []).filter(x => !x.deleted_at);
-    peers = data || [];
-    const m = await lastMsgs(c => c.eq('pro_id', me.id), 'client_id', 500);
-    peers.forEach(p => { const mm = (m || []).filter(x => x.client_id === p.id); p.last = mm[0]; p.unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; });
-    peers.sort((a, b) => ((b.last && b.last.created_at) || b.created_at).localeCompare((a.last && a.last.created_at) || a.created_at));
+    const lastBy = {}, unBy = {};
+    (m || []).forEach(x => { if (!lastBy[x.client_id]) lastBy[x.client_id] = x; });
+    ((un && un.data) || []).forEach(x => { unBy[x.client_id] = (unBy[x.client_id] || 0) + 1; });
+    peers = data.map(p => Object.assign(p, { last: lastBy[p.id] || (peers.find(o => o.id === p.id) || {}).last || null, unread: un && !un.error ? (unBy[p.id] || 0) : ((peers.find(o => o.id === p.id) || {}).unread || 0) }));
+    peers.sort((a, b) => String((b.last && b.last.created_at) || b.created_at || '').localeCompare(String((a.last && a.last.created_at) || a.created_at || '')));
   } else if (prof.pro_id) {
-    const { data, error } = await sb.from('profiles').select('*').eq('id', prof.pro_id).maybeSingle();
-    if (error) throw error;
-    peers = data ? [data] : [];
-    if (peers[0]) { const m = await lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 300); const mm = m || []; peers[0].last = mm[0]; peers[0].unread = mm.filter(x => x.sender !== me.id && !x.read_at).length; }
+    const [pr, m, un] = await Promise.all([
+      sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,avatar_ai_url,prefs,showcase,ai,read_receipts').eq('id', prof.pro_id).maybeSingle(),
+      lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 60),
+      sb.from('messages').select('id').eq('client_id', me.id).eq('pro_id', prof.pro_id).neq('sender', me.id).is('read_at', null).limit(1000)
+    ]);
+    if (pr.error) throw pr.error;
+    peers = pr.data ? [pr.data] : [];
+    if (peers[0]) { peers[0].last = (m || [])[0] || null; peers[0].unread = un && !un.error ? (un.data || []).length : 0; }
   } else peers = [];
 }
 
@@ -510,7 +527,7 @@ let keepCur = false; // true solo quando la chat viene aperta da un altro punto 
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); }
   // r161: entrando in Messaggi, se i contatti non sono mai arrivati (o sono vecchi) ricaricali:
   // prima un primo carico fallito lasciava l'elenco vuoto per sempre. Non segna nulla come letto.
-  if (prof && (peersState !== 'ok' || !peers.length || Date.now() - peersAt > 60000)) loadPeers().then(() => { if (location.hash === '#messaggi') render(true); });
+  if (prof && (peersState !== 'ok' || !peers.length || Date.now() - peersAt > 15000)) loadPeers().then(() => { if (location.hash === '#messaggi') render(true); });
 } });
 addEventListener('hashchange', () => { if (location.hash === '#messaggi') keepU.clear(); if (visible() && cur) { markRead(); render(true); } });
 

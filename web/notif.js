@@ -165,7 +165,8 @@
     const types = [...new Set(L.map(e => e.type))];
     if (ntFilter !== 'all' && !types.includes(ntFilter)) ntFilter = 'all';
     const rows = L.filter(e => ntFilter === 'all' || e.type === ntFilter);
-    const html = head() + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi. Tocca una notifica per andare alla sua origine: si segna vista e il numero cala.</p>
+    const snap = window.NB && NB.bellSnap ? NB.bellSnap() : { snap: 0, restored: false };
+    const html = head() + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi (le mini si azzerano aprendo la loro scheda). Aprendo questa sezione il numero si azzera.${snap.snap && !snap.restored ? ` <button type="button" class="chip" data-nunread="1">Segna come non lette (${snap.snap})</button>` : ''} Tocca una notifica per andare alla sua origine.</p>
       <div class="ntFlt"><label><b>Filtro</b> <select data-nfilter aria-label="Filtro notifiche"><option value="all">Tutte le principali</option>${types.map(t => `<option value="${esc(t)}" ${ntFilter === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
       <button type="button" class="chip" data-ntab="badge">Numero rosso · scegli cosa conta</button><button type="button" class="chip" data-ntab="come">Come e quando</button></div>
       ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow" data-nopen="${i}"><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><b>${esc(e.type)}</b><span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span></button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale da vedere.</p>'}`;
@@ -281,6 +282,7 @@
   document.addEventListener('click', async e => {
     const box = e.target.closest('#cp-notifiche'); if (!box) return;
     const t = e.target.closest('[data-ntab]'); if (t) { tab = t.dataset.ntab; box._ntHtml = ''; return draw(box); }
+    if (e.target.closest('[data-nunread]')) { if (window.NB && NB.restoreNotifiche()) toast('Segnate come non lette'); box._ntHtml = ''; return draw(box); }
     const op = e.target.closest('[data-nopen]');
     if (op) {
       const e2 = (box._ntRows || [])[+op.dataset.nopen]; if (!e2) return;
@@ -328,6 +330,7 @@
     else if (act.startsWith('test:')) { await save(readCome()); a.disabled = true; const r = await call({ action: 'test', ch: act.slice(5) }); a.disabled = false; toast(r.ok ? 'Prova inviata: controlla ' + ({ push: 'le notifiche', email: 'la posta', tg: 'Telegram', wa: 'WhatsApp' })[act.slice(5)] : 'Prova non riuscita: ' + (r.error || 'errore')); }
   });
   addEventListener('dc-nb', () => { if (location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
+  addEventListener('dc-nb-open', () => { if (location.hash === '#notifiche') { const b = $('cp-notifiche'); if (b) { b._ntHtml = ''; draw(b); } } });
 
   // apre Notifiche su una scheda (es. dalla campanella: «Scegli cosa conta nel segnalino»)
   const openTab = k => { tab = k || 'vedere'; if (location.hash !== '#notifiche') location.hash = '#notifiche'; else draw(); setTimeout(() => { draw(); const b = $('ntBell'); if (b && k === 'badge') b.scrollIntoView({ block: 'start' }); }, 350); };
