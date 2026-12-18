@@ -1162,8 +1162,9 @@ function toEx(k) {
   scrollTo(0, top());
   requestAnimationFrame(() => { if (Math.abs(ex.getBoundingClientRect().top - 10) > 4) scrollTo(0, top()); });
   // YouTube nel lettore grande: al posto della copertina, riproduzione muta (l'audio si attiva dai controlli)
-  const fold = ex.querySelector('.tr-fold'); if (fold && fold.hidden) return;
+  const fold = ex.querySelector('.tr-fold'); if (fold && fold.hidden) { fold.hidden = false; const fb = ex.querySelector('[data-fold]'); if (fb) { fb.textContent = 'Nascondi video e tecnica ▴'; fb.setAttribute('aria-expanded', 'true'); try { localStorage.setItem('trFold', JSON.stringify(foldGet().filter(x => x !== +fb.dataset.fold))); } catch (e) {} } }
   const pl = ex.querySelector('.tr-vid [data-play]'); if (pl && !(navigator.connection && navigator.connection.saveData)) { const u = pl.dataset.play; pl.dataset.play = u + (u.includes('mute=') ? '' : '&mute=1'); pl.click(); }
+  ex.querySelectorAll('video.xdv').forEach(v => { v.muted = true; const go = () => v.play().catch(() => {}); go(); v.addEventListener('canplay', go, { once: true }); });
 }
 function drawSession() {
   const w = effW(openW);
@@ -1184,7 +1185,7 @@ function drawSession() {
     return `<div class="tr-ex" data-k="${k}"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${pmTxt(it) ? ' · ' + esc(pmTxt(it)) : ''}</div>
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}
-      ${(() => { const vid = video(ex); const tech = [ex.notes, it.note].filter(Boolean).join('\n'); const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + (tech ? `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech)}</div>` : ''); const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
+      ${(() => { const vid = video(ex); const tech = [ex.notes, it.note].filter(Boolean).join('\n'); const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
       <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
       ${medHtml(s.files, k)}
