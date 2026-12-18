@@ -1,3 +1,7 @@
+/* r209: indirizzi delle notifiche con un elemento preciso, es. #anamnesi?xf=123 (questionario 123). Si toglie la parte dopo «?»
+   prima che le sezioni leggano l'indirizzo e si ricorda l'elemento da aprire. Funziona anche con l'app Android, che cambia solo il #. */
+(function () { function norm() { const m = /^#([\w-]+)[?&]xf=(\d+)/.exec(location.hash); if (!m) return; try { sessionStorage.setItem('xfOpen', m[2]); } catch (e) {} history.replaceState(history.state, '', location.pathname + location.search + '#' + m[1]); }
+  norm(); addEventListener('hashchange', norm); })();
 /* Aspetto: tema chiaro/scuro e colori personali (anche generati dall'AI). Caricato nell'<head> per evitare lampi di colore. */
 (function () {
   const DEF = { mode: 'auto', blu: '#1572e8', blk: '#0b0d12', ice: '#e7f1fd', bg: '#ffffff', txGreet: '', txHero: '', txHead: '', txBody: '', txMut: '', txAcc: '', txOnacc: '', txErr: '', txOk: '', txWarn: '', txW: {}, el: {} }; // tx*: colori dei testi scelti dal coach (vuoto = colore originale); el: colori per singolo elemento (tasto destro / pressione lunga)

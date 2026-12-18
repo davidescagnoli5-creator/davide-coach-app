@@ -53,7 +53,7 @@ main .tr-tabs,main .caSeg,main [role="tablist"]{max-width:100%;padding-right:24p
 .bnBack{position:static!important;z-index:auto!important;max-width:100%}
 @media(max-width:900px){main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))!important}
 body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack){display:none!important}
-#asFab{bottom:calc(var(--sab,0px) + 86px)!important}main{padding-bottom:150px!important}.ghBar{bottom:calc(var(--tabh,64px) + 54px)!important}}
+#asFab{bottom:calc(var(--sab,0px) + 86px)!important}main{padding-bottom:150px!important}.ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--tabh,64px) + 54px)!important}}
 
 .ptTabsWrap{display:flex!important;align-items:center;gap:4px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0 0 10px}
 .ptTabsWrap .caClientTabs{flex:1 1 auto!important;min-width:0!important;width:auto!important;max-width:100%!important;margin:0!important;padding:2px 14px 2px 2px!important;scroll-padding-inline:14px;touch-action:pan-x pan-y;overscroll-behavior-x:contain;scroll-behavior:smooth}
@@ -84,7 +84,7 @@ main .view>.bnBack{display:inline-flex;margin:0 0 8px 2px}
 html.viewas main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))!important}
 html.viewas #toast{bottom:calc(var(--tabh,64px) + 76px)!important;z-index:60!important}
 html.viewas #asFab{bottom:calc(var(--sab,0px) + 150px)!important}
-html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
+html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--tabh,64px) + 118px)!important}
 @media(max-width:900px){#toast{bottom:calc(var(--tabh,64px) + 70px)}}
 .ptLine{cursor:grab;user-select:none;-webkit-user-select:none}.ptLine.ptDrag{cursor:grabbing}.ptLine.ptDrag>*{pointer-events:none}
 `;

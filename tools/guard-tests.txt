@@ -40,3 +40,9 @@ snapclick
 questionari-modelli
 chatcliente
 trtel
+notifquest
+sezioni
+annulla-piani
+ghbar
+indietro
+lista-stabile

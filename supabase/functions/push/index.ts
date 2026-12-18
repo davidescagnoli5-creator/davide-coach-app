@@ -111,7 +111,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
   if (t === 'form_assign') {
     if (op === 'UPDATE') { // questionario completato → coach
       if (r.status !== 'done') return null; const c = await prof(r.client_id);
-      return { to: [r.pro_id], cat: 'questionari', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', detail: r.title ? '«' + cut(r.title, 80) + '». Apri la scheda del cliente per leggere le risposte.' : undefined, url: '/#anamnesi', tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
+      return { to: [r.pro_id], cat: 'questionari', type: 'form_done', title: `${first(c?.name) || 'Un cliente'} ha compilato un questionario`, body: 'Apri la scheda del cliente per leggere le risposte.', detail: r.title ? '«' + cut(r.title, 80) + '». Apri la scheda del cliente per leggere le risposte.' : undefined, url: '/#anamnesi?xf=' + r.id, tag: 'formdone-' + r.id, ref: 'formdone:' + r.id };
     }
     return { to: [r.client_id], cat: 'questionari', type: 'form_new', title: r.kind === 'check' ? 'Nuovo check-in dal coach' : 'Nuovo questionario dal coach', body: 'Bastano pochi minuti: lo trovi in app.', detail: r.title ? '«' + cut(r.title, 80) + '». Bastano pochi minuti: lo trovi in app.' : undefined, url: '/#anamnesi', tag: 'form-' + r.id, ref: 'form:' + r.id };
   }

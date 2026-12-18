@@ -173,6 +173,7 @@
         q(sb.from('sub_offers').select('*').eq('pro_id', me.id).order('pos').order('created_at'))
       ]);
       if (!cl && D) { loading = null; return D; } // rete assente: restano i dati che ci sono
+      if (cl && !cl.length && D && D.cl && D.cl.length && !D.__emptyOnce) { D.__emptyOnce = 1; loading = null; setTimeout(() => { load(true).catch(() => {}); }, 4000); return D; } // r211: elenco vuoto improvviso (sessione in rinnovo): tengo la lista e riprovo; vuoto solo se confermato
       // una query andata in timeout non deve cancellare i dati già caricati (e finire in cache come "Nessun piano")
       const P0 = D || {}, keep = (v, k) => v || P0[k] || [];
       D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: keep(msg, 'msg'), forms: keep(forms, 'forms'), logs: keep(logs, 'logs'), wk: keep(wk, 'wk'), meals: keep(meals, 'meals'), mealsOk: meals !== null || !!P0.mealsOk, supps: keep(supps, 'supps'), notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
