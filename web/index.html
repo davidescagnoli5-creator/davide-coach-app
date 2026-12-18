@@ -229,7 +229,7 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child{dis
 .ghBar{right:8px!important;bottom:calc(var(--tabh,64px) + 8px)!important;padding:3px!important}.ghBar button{min-height:32px!important;padding:5px 8px!important;font-size:12px!important}}
 </style>
 <script src="/theme.js?v=20261216r143bar"></script>
-<script src="/bgimg.js?v=20261212r58"></script>
+<script src="/bgimg.js?v=20261218r207mk"></script>
 <script src="/swr.js?v=20261216r118va"></script>
 <script src="/nbadge.js?v=20261218r178vp"></script>
 <script src="/errit.js?v=20261212r58"></script>
@@ -416,13 +416,13 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child{dis
 
 <script>/* r184 snapshot primo frame, prima di tutti i moduli: ricarica mai splash/Carico se esiste ultimo stato */
 (function(){try{var k=(location.hash||'#oggi').slice(1).split('?')[0];var alias={dashboard:'dashboard',oggi:'oggi',questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};k=alias[k]||k;
-var el=document.getElementById('v-'+k);var raw=null;
+var el=document.getElementById('v-'+k);var raw=null;var hasSess=false;try{for(var j=0;j<localStorage.length;j++){var ak=localStorage.key(j);if(/^sb-.*-auth-token$/.test(ak||'')&&!/viewas/.test(ak)){var ao=JSON.parse(localStorage.getItem(ak)||'null');var ss=ao&&(ao.currentSession||ao);if(ss&&ss.user&&ss.expires_at&&ss.expires_at*1000>Date.now())hasSess=true}}}catch(e){}if(!hasSess)throw 0;
 for(var i=0;i<localStorage.length;i++){var kk=localStorage.key(i);if(kk&&kk.indexOf('dc-snap:')===0&&kk.slice(-k.length-1)===':'+k){raw=localStorage.getItem(kk);break}}
 var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.indexOf('fbC')<0)&&!(k==='allenamento'&&o.h.indexOf('tr-tabs')<0&&o.h.indexOf('tr-tiles')<0)&&!(k==='clienti'&&o.h.indexOf('caClientHead')<0&&o.h.indexOf('caI')<0);if(okH){if(!el){el=document.createElement('section');el.className='view';el.id='v-'+k;document.querySelector('main').appendChild(el)}var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=o.h.replace(/<button[^>]*class="[^"]*(?:ptNewBtn|ptInvBtn)[^"]*"[^>]*>[\s\S]*?<\/button>/g,'');el.prepend(ov);el.setAttribute('data-snap','1');el.classList.add('on');document.body.dataset.snapRoute=k;setTimeout(function(){if(ov.isConnected){ov.remove();el.removeAttribute('data-snap');}},3000);}
 }catch(e){}})();</script>
 <script src="/wav.js?v=20261212r58"></script>
 <script src="/search.js?v=20261212r58"></script>
-<script src="/look.js?v=20261215r106lg"></script>
+<script src="/look.js?v=20261218r207mk"></script>
 <script src="/elcolor.js?v=20261216r143bar"></script>
 <script src="/findall.js?v=20261216r150ct"></script>
 <script src="/prog.js?v=20261212r58"></script>
@@ -446,11 +446,11 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/exswap.js?v=20261216r118mc"></script>
 <script src="/pstate.js?v=20261216r118mc"></script>
 <script src="/microcp.js?v=20261216r118mc"></script>
-<script src="/train.js?v=20261218r204fx"></script>
+<script src="/train.js?v=20261218r207mk"></script>
 <script src="/cycles.js?v=20261216r124iv"></script>
 <script src="/warmup.js?v=20261217r167ck"></script>
 <script src="/ac-core.js?v=20261212r58"></script>
-<script src="/chat.js?v=20261218r204fx"></script>
+<script src="/chat.js?v=20261218r207mk"></script>
 <script src="/supp.js?v=20261217r173gm"></script>
 <script src="/holdmic.js?v=20261215r103hm"></script>
 <script src="/coachvoice.js?v=20261215r106lg"></script>
@@ -548,6 +548,6 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/accpop.js?v=20261217r167ck"></script>
 <script src="/pweye.js?v=20261217r173gm"></script>
 <script src="/addmeal.js?v=20261218r178vp"></script>
-<script src="/pagetop.js?v=20261218r204fx"></script>
+<script src="/pagetop.js?v=20261218r207mk"></script>
 </body>
 </html>

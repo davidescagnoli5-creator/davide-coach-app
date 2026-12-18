@@ -16,6 +16,9 @@ ok((await p.locator('.tr-ex[data-k="0"]').innerText()).includes('Storico eserciz
 await p.locator('.tr-ex[data-k="0"] [data-done]').first().click();await p.waitForTimeout(900);
 ok(await p.locator('[data-guided-bar]').innerText().then(x=>x.includes('1/4')),tag+' serie fatta e avanzamento 1/4');
 await p.locator('[data-sess-next]').click();await p.waitForTimeout(900);ok(await p.locator('.tr-ex[data-k="0"]').isVisible(),tag+' Avanti resta su serie successiva');
+ok(await p.locator('[data-sess-fold]').isVisible(),tag+' sessione riducibile');await p.locator('[data-sess-fold]').click();await p.waitForTimeout(400);ok((await p.locator('[data-guided-bar]').innerText()).includes('Espandi'),tag+' sessione ridotta non fissa');await p.locator('[data-sess-fold]').click();await p.waitForTimeout(400);
+await p.locator('[data-sess-pause]').click();await p.waitForTimeout(400);ok((await p.locator('[data-guided-bar]').innerText()).includes('in pausa'),tag+' pausa visibile');await p.locator('[data-sess-pause]').click();await p.waitForTimeout(400);ok((await p.locator('[data-guided-bar]').innerText()).includes('ripreso'),tag+' ripresa con tempi');
+ok((await p.locator('#trSN').getAttribute('placeholder')).includes('report generale'),tag+' note intera sessione evidenti');await p.locator('#trSN').fill('Report generale test');
 await p.locator('#trEnd').scrollIntoViewIfNeeded();await p.locator('#trEnd').click();await p.waitForTimeout(700);
 const rep=await p.locator('#trReport').innerText().catch(()=> '');ok(rep.includes('Report sessione')&&rep.includes('Registrato'),tag+' Termina report Registrato: '+rep.replace(/\n/g,' | '));
 await p.screenshot({path:`${__dirname}/out/session-${tag}.png`});ok(!errs.filter(e=>!/postgres_changes/.test(e)).length,tag+' nessun errore JS '+errs.slice(0,2).join(' | '));await p.close()}
