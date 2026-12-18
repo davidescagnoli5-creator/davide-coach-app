@@ -88,7 +88,7 @@
 .ntFlt{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}.ntFlt select{width:auto;min-width:180px}
 .ntList{border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden;margin:8px 0}
 .ntRow{display:flex;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:14px;cursor:pointer;color:inherit;font:inherit;align-items:flex-start}
-.ntRow:last-child{border-bottom:0}.ntRow:active{background:var(--ice)}
+.ntRow:last-child{border-bottom:0}.ntRow:active{background:var(--ice)}.ntRow.rd{opacity:.72}.ntDot{flex:none;width:11px;height:11px;border-radius:50%;background:#e53935;margin-top:6px;box-shadow:0 0 0 2px #fff}.ntRow.rd .ntDot{background:transparent;box-shadow:none}.ntN{flex:none;background:#e53935;color:#fff;font-size:11px;font-weight:800;line-height:18px;min-width:18px;padding:0 5px;border-radius:99px;text-align:center;margin-top:4px}
 .ntAv{flex:none;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:#00897b;font-size:15px}
 .ntRow .g{flex:1;min-width:0}.ntRow b{display:block;font-size:15px}.ntRow .tx{display:block;margin:2px 0;line-height:1.4}
 .ntRow small{display:block;color:var(--mut);font-size:12px}.ntFrom{font-weight:700}
@@ -137,26 +137,26 @@
     const nm = id => ((d.cl || []).find(c => c.id === id) || {}).name || 'Cliente';
     const inB = k => !window.NB || !NB.inBell || NB.inBell(k);
     if (inB('messaggi')) {
-      const by = {}; (d.msg || []).filter(m => m.sender === m.client_id && !m.read_at).forEach(m => { (by[m.client_id] = by[m.client_id] || []).push(m); });
-      Object.entries(by).forEach(([id, L]) => out.push({ k: 'messaggi', type: 'Messaggio', name: nm(id), at: L[0].created_at, text: `${nm(id)} ti ha scritto ${L.length === 1 ? 'un messaggio' : L.length + ' messaggi'} da leggere`, from: 'Messaggi · chat con ' + nm(id), act: 'chat:' + id }));
+      const by = {}; (d.msg || []).filter(m => m.sender === m.client_id).forEach(m => { (by[m.client_id] = by[m.client_id] || []).push(m); });
+      Object.entries(by).slice(0, 40).forEach(([id, L]) => { const un = L.filter(m => !m.read_at).length; out.push({ k: 'messaggi', id: 'msg:' + id, unread: un > 0, n: un, type: 'Messaggio', name: nm(id), at: L[0].created_at, text: un ? `${nm(id)} ti ha scritto ${un === 1 ? 'un messaggio' : un + ' messaggi'} da leggere` : `Ultimo messaggio di ${nm(id)} (letto)`, from: 'Messaggi · chat con ' + nm(id), act: 'chat:' + id }); });
     }
-    if (inB('allenamento') || inB('esecuzioni')) (d.logs || []).filter(l => !l.seen_at).forEach(l => {
+    if (inB('allenamento') || inB('esecuzioni')) (d.logs || []).slice(0, 60).forEach(l => {
       const notes = (l.data || []).filter(x => x && x.note);
-      out.push({ k: 'allenamento', type: notes.length ? 'Nota esercizio' : 'Allenamento completato', name: nm(l.client_id), at: l.done_at,
+      out.push({ k: 'allenamento', id: 'log:' + l.id, unread: !l.seen_at, type: notes.length ? 'Nota esercizio' : 'Allenamento completato', name: nm(l.client_id), at: l.done_at,
         text: notes.length ? `${nm(l.client_id)} ha commentato ${notes[0].name || 'un esercizio'}: ${notes[0].note}${notes.length > 1 ? ` (+${notes.length - 1} altre note)` : ''}` : `${nm(l.client_id)} ha completato ${l.name || 'un allenamento'}${l.note ? ': ' + l.note : ''}`,
         from: 'Allenamento · ' + (l.name || 'seduta') + ' di ' + nm(l.client_id), act: 'log:' + l.client_id + ':' + l.id });
     });
-    if (inB('anamnesi')) (d.fdone || []).forEach(f => out.push({ k: 'anamnesi', type: 'Questionario compilato', name: nm(f.client_id), at: f.done_at, text: `${nm(f.client_id)} ha compilato ${f.title || 'un questionario'}`, from: 'Questionari · ' + nm(f.client_id), act: 'hash:anamnesi' }));
-    if (inB('agenda')) (CP().reqs ? CP().reqs() : []).filter(a => !(window.NB && NB.seen(CP().apKey(a)))).forEach(a => out.push({ k: 'agenda', type: 'Richiesta appuntamento', name: nm(a.client_id), at: a.created_at || a.starts_at, text: `${nm(a.client_id)} chiede un appuntamento ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, from: 'Agenda · ' + nm(a.client_id), act: 'agenda:' + a.id, seeKey: CP().apKey(a), seeScope: 'agenda' }));
-    if (inB('idee') && window.FEEDBACK && FEEDBACK.unreadList) FEEDBACK.unreadList().forEach(x => out.push({ k: 'idee', type: 'Idea e segnalazione', name: x.name || 'Segnalazione', at: x.at, text: `${x.name ? x.name + ': ' : ''}${x.title || 'Segnalazione'}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}`, from: 'Idee e segnalazioni' + (x.name ? ' · ' + x.name : ''), act: 'hash:idee' }));
-    if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !(window.NB && NB.seen('cl:' + c.id))).forEach(c => out.push({ k: 'clienti', type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} si è collegato al tuo codice coach`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
-    if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().filter(sg => !(window.NB && NB.seen(CP().sigKey(sg)))).forEach(sg => out.push({ k: 'segnali', type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name}: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
+    if (inB('anamnesi')) (d.fdone || []).slice(0, 40).forEach(f => out.push({ k: 'anamnesi', id: 'fd:' + f.id, unread: !f.seen_at, fid: f.id, type: 'Questionario compilato', name: nm(f.client_id), at: f.done_at, text: `${nm(f.client_id)} ha compilato ${f.title || 'un questionario'}`, from: 'Questionari · ' + nm(f.client_id), act: 'hash:anamnesi' }));
+    if (inB('agenda')) (CP().reqs ? CP().reqs() : []).slice(0, 40).forEach(a => out.push({ k: 'agenda', id: 'ag:' + a.id, unread: !(window.NB && NB.seen(CP().apKey(a))), type: 'Richiesta appuntamento', name: nm(a.client_id), at: a.created_at || a.starts_at, text: `${nm(a.client_id)} chiede un appuntamento ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, from: 'Agenda · ' + nm(a.client_id), act: 'agenda:' + a.id, seeKey: CP().apKey(a), seeScope: 'agenda' }));
+    if (inB('idee') && window.FEEDBACK && (FEEDBACK.listAll || FEEDBACK.unreadList)) (FEEDBACK.listAll ? FEEDBACK.listAll() : FEEDBACK.unreadList()).forEach(x => out.push({ k: 'idee', id: 'fb:' + x.id, unread: x.attn !== undefined ? !!x.attn : true, n: x.unread || 0, type: 'Idea e segnalazione', name: x.name || 'Segnalazione', at: x.at, text: `${x.name ? x.name + ': ' : ''}${x.title || 'Segnalazione'}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}`, from: 'Idee e segnalazioni' + (x.name ? ' · ' + x.name : ''), act: 'hash:idee' }));
+    if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5).forEach(c => out.push({ k: 'clienti', id: 'cl:' + c.id, unread: !(window.NB && NB.seen('cl:' + c.id)), type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} si è collegato al tuo codice coach`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
+    if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().slice(0, 40).forEach(sg => out.push({ k: 'segnali', id: 'sg:' + CP().sigKey(sg), unread: !(window.NB && NB.seen(CP().sigKey(sg))), type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name}: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
     // sezioni che contano nel segnalino ma senza voci singole disponibili: una riga con derivazione sezione
     Object.keys(SEC).forEach(k => {
       if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
-      const n = cnt(k); if (n) out.push({ k, type: SEC[k][0], name: SEC[k][0], at: null, text: `${n} ${n === 1 ? 'novità' : 'novità'} in ${SEC[k][0]}: ${SEC[k][1]}`, from: SEC[k][0], act: 'hash:' + k });
+      const n = cnt(k); if (n) out.push({ k, id: 'sec:' + k, unread: true, n, type: SEC[k][0], name: SEC[k][0], at: null, text: `${n} ${n === 1 ? 'novità' : 'novità'} in ${SEC[k][0]}: ${SEC[k][1]}`, from: SEC[k][0], act: 'hash:' + k });
     });
-    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 120);
   }
   function drawVedere(box) {
     const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // grande badge = principali da vedere
@@ -167,11 +167,11 @@
     const rows = L.filter(e => ntFilter === 'all' || e.type === ntFilter);
     const snap = window.NB && NB.bellSnap ? NB.bellSnap() : { snap: 0, restored: false };
     const canRestore = snap.snap > 0 && !snap.restored;
-    const unreadBtn = `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-nunread="1" ${canRestore ? '' : 'disabled aria-disabled="true"'} title="${canRestore ? 'Rimette il numero di prima in blocco' : (snap.restored ? 'Già segnate come non lette' : 'Nessuna notifica da rimettere come non letta')}">Segna come non lette (${snap.snap || 0})</button>${canRestore ? '' : ` <small>${snap.restored ? 'Già segnate come non lette: le nuove si sommano.' : 'Nessuna notifica da rimettere: aprendo Notifiche il numero si azzera e qui resta lo snapshot.'}</small>`}</div>`;
-    const html = head() + unreadBtn + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi (le mini si azzerano aprendo la loro scheda). Aprendo questa sezione il numero si azzera. Tocca una notifica per andare alla sua origine.</p>
+    const unreadBtn = `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-nunread="1" ${canRestore ? '' : 'disabled aria-disabled="true"'} title="${canRestore ? 'Rimette il numero di prima in blocco' : (snap.restored ? 'Già segnate come non lette' : 'Nessuna notifica da rimettere come non letta')}">Segna come non lette (${snap.restored ? tot : (snap.snap || 0)})</button>${canRestore ? '' : ` <small>${snap.restored ? 'Già segnate come non lette: le nuove si sommano.' : 'Nessuna notifica da rimettere: aprendo Notifiche il numero si azzera e qui resta lo snapshot.'}</small>`}</div>`;
+    const html = head() + unreadBtn + `<p class="sub" style="margin:4px 0 0"><b>${tot}</b> ${tot === 1 ? 'notifica principale' : 'notifiche principali'} da vedere · <b>${mn > 99 ? '99+' : mn}</b> mini di oggi (le mini si azzerano aprendo la loro scheda). Aprendo questa sezione il numero si azzera. Tocca una notifica per andare alla sua origine: la voce resta qui, sparisce solo il suo segnalino rosso.</p>
       <div class="ntFlt"><label><b>Filtro</b> <select data-nfilter aria-label="Filtro notifiche"><option value="all">Tutte le principali</option>${types.map(t => `<option value="${esc(t)}" ${ntFilter === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
       <button type="button" class="chip" data-ntab="badge">Numero rosso · scegli cosa conta</button><button type="button" class="chip" data-ntab="come">Come e quando</button></div>
-      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow" data-nopen="${i}"><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><b>${esc(e.type)}</b><span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span></button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale da vedere.</p>'}`;
+      ${rows.length ? `<div class="ntList">${rows.map((e, i) => `<button type="button" class="ntRow${e.unread ? '' : ' rd'}" data-nopen="${i}" aria-label="${esc(e.type)}${e.unread ? ', da vedere' : ', vista'}"><span class="ntDot" aria-hidden="true"></span><span class="ntAv">${esc(initials(e.name))}</span><span class="g"><b>${esc(e.type)}${e.unread ? '' : ' · Vista'}</b><span class="tx">${esc(e.text)}</span><small>${e.at ? esc(fmtDT(e.at)) + ' · ' : ''}<span class="ntFrom">Da: ${esc(e.from)}</span></small></span>${e.unread && e.n > 1 ? `<span class="ntN">${e.n > 99 ? '99+' : e.n}</span>` : ''}</button>`).join('')}</div>` : '<p class="note">Nessuna notifica principale.</p>'}`;
     box._ntRows = rows;
     if (html === box._ntHtml && box.querySelector('.ntList,.note')) return;
     box._ntHtml = html; box.innerHTML = html;
@@ -288,7 +288,9 @@
     const op = e.target.closest('[data-nopen]');
     if (op) {
       const e2 = (box._ntRows || [])[+op.dataset.nopen]; if (!e2) return;
+      e2.unread = false; e2.n = 0; op.classList.add('rd'); const nn = op.querySelector('.ntN'); if (nn) nn.remove();
       if (e2.seeKey && window.NB) NB.see([e2.seeKey], e2.seeScope);
+      if (e2.k === 'anamnesi' && e2.fid) { const d0 = D(); const f0 = d0 && (d0.fdone || []).find(x => x.id === e2.fid); if (f0 && !f0.seen_at) { f0.seen_at = new Date().toISOString(); const sb0 = dc().sb; if (sb0) sb0.from('form_assign').update({ seen_at: f0.seen_at }).eq('id', f0.id).then(() => {}, () => {}); } }
       const [kind, a1, a2] = e2.act.split(':');
       if (kind === 'log') {
         const d = D(); const l = d && (d.logs || []).find(x => x.id === +a2);

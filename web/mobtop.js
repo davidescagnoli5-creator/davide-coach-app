@@ -20,6 +20,19 @@
  body.mobPro main{padding-top:64px}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
+ /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */
+ body.mobPro .app{grid-template-columns:minmax(0,1fr)!important}
+ body.mobPro main{padding-left:clamp(14px,4vw,18px)!important;padding-right:clamp(14px,4vw,18px)!important;max-width:100%;width:100%;box-sizing:border-box;min-width:0}
+ body.mobPro main .view,body.mobPro main section{min-width:0;max-width:100%;box-sizing:border-box}
+ body.mobPro main h1{padding-right:0!important;max-width:100%;overflow-wrap:anywhere}
+ body.mobPro .nsBtn,body.mobPro .accM{display:none!important}
+ body.mobPro .bnBack{top:calc(env(safe-area-inset-top,0px) + 66px)!important;left:12px;max-width:calc(100vw - 24px);z-index:1100}
+ body.mobPro.bnOn main{padding-top:118px}
+ body.mobPro .layBtn{position:static!important;margin:0 0 8px auto}
+ body.mobPro .xi,body.mobPro .fbCard,body.mobPro .ntRow{min-width:0;max-width:100%;box-sizing:border-box}
+ body.mobPro .xi{flex-wrap:wrap}
+ body.mobPro .xi .g,body.mobPro .fbCard .g{min-width:0;flex:1 1 180px}
+ @media (max-width:600px){body.mobPro .xi{flex-direction:column;align-items:stretch}body.mobPro .xi .chip,body.mobPro .xi button{width:100%;white-space:normal}}
  #mobTop .mtLogo{display:flex;align-items:center;gap:6px;font-weight:800;font-size:15px;color:#fff;text-decoration:none;margin-right:auto;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden}
  #mobTop .mtLogo img{width:30px;height:30px;border-radius:8px;flex:none}
  @media (max-width:430px){#mobTop .mtLogo{font-size:0}#mobTop .mtLogo img{width:32px;height:32px}}

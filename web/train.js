@@ -74,7 +74,15 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-msg.me{background:var(--blu);color:var(--tx-onacc,#fff);margin-left:auto}
 #tr .tr-msg.ot{background:var(--ice)}
 #tr .tr-msg small{display:block;font-size:11px;opacity:.7}
-#tr .tr-msg audio{display:block;width:240px;max-width:100%;height:40px;margin:2px 0}
+#tr .tr-msg audio{display:none}
+#tr .tr-vp{display:flex;align-items:center;gap:8px;width:min(320px,100%);max-width:100%;margin:4px 0;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.16);box-sizing:border-box}
+#tr .tr-msg.ot .tr-vp{background:var(--bg)}
+#tr .tr-vp button{flex:none;border:0;cursor:pointer;font:inherit;font-weight:800}
+#tr .tr-vp .vpP{width:38px;height:38px;border-radius:50%;background:var(--blu);color:#fff;font-size:15px}
+#tr .tr-msg.me .tr-vp .vpP{background:#fff;color:var(--blu)}
+#tr .tr-vp input[type=range]{flex:1;min-width:60px;accent-color:var(--blu);height:28px;margin:0}
+#tr .tr-vp .vpT{flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#tr .tr-vp .vpS{flex:none;border-radius:99px;padding:6px 8px;background:rgba(127,127,127,.18);color:inherit;font-size:12px;min-width:48px}
 #tr .trLogR{display:flex;gap:6px;align-items:stretch}
 #tr .trLogR>.tr-it{flex:1;min-width:0}
 #tr .trLogR>.trSeen{flex:0 0 auto;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:14px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:78px;line-height:1.15;text-align:center}
@@ -327,7 +335,8 @@ async function upFile(cId, proId, file) {
 function fileHtml(path, name, type) {
   if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
   if (/^video\//.test(type || '')) return `<video class="tr-img" controls preload="metadata" data-vid="files:${esc(path)}"></video>`;
-  if (/^audio\//.test(type || '')) return `<audio controls preload="metadata" data-vid="files:${esc(path)}" aria-label="${esc(name || 'Vocale')}"></audio>`;
+  if (/^audio\//.test(type || '')) { const dm = String(name || '').match(/(\d+):(\d{2})/); const ds = dm ? (+dm[1] * 60 + +dm[2]) : 0;
+    return `<span class="tr-vp" data-dur="${ds}"><button type="button" class="vpP" aria-label="Ascolta il vocale">▶</button><input type="range" class="vpR" min="0" max="1000" value="0" step="1" aria-label="Posizione del vocale"><span class="vpT">0:00 / ${ds ? Math.floor(ds/60) + ':' + String(ds%60).padStart(2,'0') : '0:00'}</span><button type="button" class="vpS" aria-label="Velocità del vocale">1x</button><audio preload="metadata" data-vid="files:${esc(path)}" aria-label="${esc(name || 'Vocale')}"></audio></span>`; }
   return `<button type="button" class="tr-file" data-open="files:${esc(path)}">📎 ${esc(name || 'allegato')}</button>`;
 }
 /* registratore dei vocali nelle note esercizio: tieni premuto (holdmic.js), tocco = inizia/ritocco = invia, sinistra = annulla */
@@ -364,7 +373,30 @@ function medHtml(files, rm) { // anteprime di foto/video dell'esecuzione
   if (!files || !files.length) return '';
   return `<div class="tr-med">${files.map((f, n) => `<div class="trm">${f.up ? `<div class="ld">Carico…</div>` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-vid="files:${esc(f.path)}"></video>` : /^image\//.test(f.type || '') ? `<img data-img="files:${esc(f.path)}" alt="${esc(f.name)}">` : `<button type="button" class="tr-file" data-open="files:${esc(f.path)}" style="color:var(--tx-onacc,#fff);padding:8px">📎 ${esc(f.name)}</button>`}${rm != null && !f.up ? `<button type="button" class="rm" data-rmf="${rm}|${n}" aria-label="Rimuovi">×</button>` : ''}</div>`).join('')}</div>`;
 }
+const VP_SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+function vpFmt(s) { s = Math.max(0, Math.floor(+s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function vpWire(el) {
+  el.querySelectorAll('.tr-vp').forEach(w => {
+    if (w._vp) return; w._vp = 1;
+    const a = w.querySelector('audio'), p = w.querySelector('.vpP'), r = w.querySelector('.vpR'), t = w.querySelector('.vpT'), sp = w.querySelector('.vpS');
+    let speed = +localStorage.getItem('trVpSpeed') || 1; if (!VP_SPEEDS.includes(speed)) speed = 1;
+    let scrub = false;
+    const dur = () => (isFinite(a.duration) && a.duration > 0) ? a.duration : (+w.dataset.dur || 0);
+    const paint = () => { const d = dur(); if (!scrub) r.value = d ? Math.round(a.currentTime / d * 1000) : 0; t.textContent = vpFmt(a.currentTime) + ' / ' + vpFmt(d); sp.textContent = String(speed).replace('.', ',') + 'x'; p.textContent = a.paused ? '▶' : '❚❚'; p.setAttribute('aria-label', a.paused ? 'Ascolta il vocale' : 'Metti in pausa il vocale'); };
+    a.playbackRate = speed; a.defaultPlaybackRate = speed;
+    ['loadedmetadata','durationchange','timeupdate','play','pause','ended','seeked'].forEach(ev => a.addEventListener(ev, paint));
+    a.addEventListener('loadedmetadata', () => { if (!isFinite(a.duration)) { const fix = () => { a.removeEventListener('durationchange', fix); try { a.currentTime = 0; } catch (e) {} paint(); }; a.addEventListener('durationchange', fix); try { a.currentTime = 1e7; } catch (e) {} } paint(); });
+    p.onclick = () => { if (a.paused) { document.querySelectorAll('.tr-vp audio').forEach(x => { if (x !== a && !x.paused) x.pause(); }); a.playbackRate = speed; a.play().catch(() => toast('Vocale non avviato: riprova')); } else a.pause(); };
+    r.addEventListener('pointerdown', () => { scrub = true; });
+    r.addEventListener('input', () => { const d = dur(); if (d) t.textContent = vpFmt(r.value / 1000 * d) + ' / ' + vpFmt(d); });
+    const seek = () => { const d = dur(); scrub = false; if (d) { try { a.currentTime = r.value / 1000 * d; } catch (e) {} } paint(); };
+    r.addEventListener('change', seek); r.addEventListener('pointerup', seek);
+    sp.onclick = () => { speed = VP_SPEEDS[(VP_SPEEDS.indexOf(speed) + 1) % VP_SPEEDS.length]; try { localStorage.setItem('trVpSpeed', speed); } catch (e) {} a.playbackRate = speed; a.defaultPlaybackRate = speed; paint(); };
+    paint();
+  });
+}
 function hydrate(el) {
+  vpWire(el);
   el.querySelectorAll('[data-img],[data-vid]').forEach(async x => { const [b, ...p] = (x.dataset.img || x.dataset.vid).split(':'); const u = await signed(b, p.join(':')); if (u) x.src = u; });
   el.querySelectorAll('[data-open]').forEach(x => x.onclick = async () => { const [b, ...p] = x.dataset.open.split(':'); const u = await signed(b, p.join(':')); if (u) window.open(u, '_blank'); });
   el.querySelectorAll('img[data-img]').forEach(x => x.onclick = () => x.src && window.open(x.src, '_blank'));

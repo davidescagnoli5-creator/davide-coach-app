@@ -326,7 +326,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
             q(sb.from('form_assign').select('id,client_id,title,status,due_date,created_at').eq('pro_id', me.id).eq('status', 'todo')),
             q(sb.from('pro_hours').select('*').eq('pro_id', me.id).maybeSingle()),
             cids.length ? q(sb.from('weigh_ins').select('client_id,day,kg').in('client_id', cids).gte('day', iso(new Date(Date.now() - 90 * DAY))).order('day', { ascending: false }).limit(2000)) : Promise.resolve([]),
-            q(sb.from('form_assign').select('id,client_id,title,kind,done_at,seen_at').eq('pro_id', me.id).eq('status', 'done').is('seen_at', null).order('done_at', { ascending: false }).limit(200))
+            q(sb.from('form_assign').select('id,client_id,title,kind,done_at,seen_at').eq('pro_id', me.id).eq('status', 'done').order('done_at', { ascending: false }).limit(200))
           ]);
           if (!D || !dc().me || dc().me.id !== me.id) return;
           Object.assign(D, { tasks: tasks || [], events: events || [], goals: goals || [], photos: photos || [], ss: ss || [], appts: appts || [], logs: logs || [], msg: msg || [], diary: diary || [], csubs: csubs || [], health: health || [], fasg: fasg || [], hours, wi: wi || [], fdone: fdone || [] });
