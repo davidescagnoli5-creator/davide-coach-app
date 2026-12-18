@@ -42,3 +42,9 @@ chatcliente
 trtel
 clienti-stabile
 mobcli
+notifquest
+sezioni
+annulla-piani
+ghbar
+indietro
+lista-stabile

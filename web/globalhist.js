@@ -114,7 +114,9 @@ body.ghOv .ghBar{display:none}body.ghOv .asI{visibility:hidden}
   const insets = () => {
     if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;visibility:hidden;pointer-events:none;height:var(--sab,0px);padding-top:env(safe-area-inset-top,0px);box-sizing:content-box'; document.body.appendChild(probe); }
     const t = parseFloat(getComputedStyle(probe).paddingTop) || 0;
-    return { t, b: Math.max(0, probe.offsetHeight - t) };
+    const mt = document.getElementById('mobTop'); let tb = 0; // r211: mai sotto la barra in alto del telefono (stesso livello, la copriva e i tocchi andavano a Messaggi)
+    if (mt && getComputedStyle(mt).display !== 'none' && getComputedStyle(mt).position === 'fixed') { const r = mt.getBoundingClientRect(); if (r.top <= 1 && r.bottom > 0 && r.bottom < innerHeight / 3) tb = r.bottom; }
+    return { t: Math.max(t, tb), b: Math.max(0, probe.offsetHeight - t) };
   };
   const vw = () => document.documentElement.clientWidth || innerWidth;
   function place(x, y) {
@@ -149,7 +151,7 @@ body.ghOv .ghBar{display:none}body.ghOv .asI{visibility:hidden}
     if (e.button > 0) return;
     if (e.pointerType === 'mouse') e.preventDefault(); // niente selezione nativa che annullerebbe il puntatore
     const r = bar.getBoundingClientRect();
-    D.id = e.pointerId; D.sx = e.clientX; D.sy = e.clientY; D.ox = r.left; D.oy = r.top; D.moved = false; D.eat = 0; // nuovo tocco: il click arriva
+    D.t = e.target; D.id = e.pointerId; D.sx = e.clientX; D.sy = e.clientY; D.ox = r.left; D.oy = r.top; D.moved = false; D.eat = 0; // nuovo tocco: il click arriva
   }
   function dragMove(e) {
     if (D.id == null || D.id !== e.pointerId) return;
@@ -173,7 +175,7 @@ body.ghOv .ghBar{display:none}body.ghOv .asI{visibility:hidden}
     if (D.moved) { savePos(); return; }
     /* tocco col dito: eseguo subito al rilascio. Chrome su Android a volte non manda il click
        se il tocco arriva appena dopo un trascinamento; il click che segue viene ignorato (D.eat) */
-    if (e.type === 'pointerup' && e.pointerType !== 'mouse') act(document.elementFromPoint(e.clientX, e.clientY) || e.target);
+    if (e.type === 'pointerup' && e.pointerType !== 'mouse') { const el = document.elementFromPoint(e.clientX, e.clientY); act(el && bar.contains(el) ? el : (D.t && bar.contains(D.t) ? D.t : e.target)); } // r211: un avviso sopra il dito non fa perdere il tocco
     else D.eat = 0; // mouse/penna: lascio fare al click normale
   }
   // movimento e rilascio ascoltati su tutta la finestra: col mouse il puntatore esce subito dalla barra
@@ -191,7 +193,7 @@ body.ghOv .ghBar{display:none}body.ghOv .asI{visibility:hidden}
     const b = ensureBar(); if (!b) return;
     const u = b.querySelector('[data-gh="undo"]'), r = b.querySelector('[data-gh="redo"]');
     if (!u || !r) return;
-    u.disabled = !canUndo(); r.disabled = !canRedo(); b.style.display = (canUndo() || canRedo()) ? 'flex' : 'none';
+    u.disabled = !canUndo(); r.disabled = !canRedo(); b.style.display = ''; // r210: sempre visibile (pulsanti spenti se non c'è niente), richiesta di Davide 18/12
     u.title = canUndo() ? 'Annulla: ' + undoLabel() + ' (Ctrl+Z)' : 'Niente da annullare';
     r.title = canRedo() ? 'Ripeti: ' + redoLabel() + ' (Ctrl+Shift+Z)' : 'Niente da ripetere';
     u.setAttribute('aria-label', u.title); r.setAttribute('aria-label', r.title);

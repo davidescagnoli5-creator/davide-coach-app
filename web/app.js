@@ -49,11 +49,11 @@ $('side').innerHTML='<div class="brand"><i></i>Meridian</div>'+keys.filter(k=>k!
 $('tabs').innerHTML=['oggi','profilo','messaggi','bacheca','community','anamnesi','mappa','allenamento','nutrizione','progressi','coach','integrazione','checkin','dispositivi','clienti','dashboard','piani','abbonamento','idee'].map(k=>`<a href="#${k}" data-k="${k}">${ic(k)}<span class="tabL">${N[k]}</span></a>`).join(''); /* AY r44: etichetta in span dedicato: con ellipsis taglia solo la fine, mai l'inizio (prima il testo nudo centrato veniva tagliato da entrambi i lati: «1appa strategic») */
 
 const ALIAS={questionari:'anamnesi',questionario:'anamnesi',calendario:'agenda'}; // nomi naturali delle sezioni: la navigazione guidata e i link vecchi devono atterrare sulla sezione vera, non sul prototipo «Oggi»
-function route(){let raw=location.hash.slice(1).split(/[?&]/)[0];const k0=ALIAS[raw]||raw;if(k0!==raw){try{const rest=location.hash.slice(1+raw.length);history.replaceState(null,'','#'+k0+rest)}catch(e){}raw=k0}const k=keys.includes(raw)?raw:'oggi';
+function route(){let raw=location.hash.slice(1).split(/[?&]/)[0];const k0=ALIAS[raw]||raw;if(k0!==raw){try{const rest=location.hash.slice(1+raw.length);history.replaceState(null,'','#'+k0+rest)}catch(e){}raw=k0}/* r209: sezione del professionista (es. #notifiche) aperta prima che l'accesso sia confermato: si mostra subito quella sezione, non «Oggi» dimostrativo per un secondo */let pk=false;try{pk=!keys.includes(raw)&&!!raw&&!!document.getElementById('v-'+raw)&&(localStorage.getItem('dcSignedIn')==='1'||Object.keys(localStorage).some(x=>/^sb-.*-auth-token$/.test(x)))&&!(window.DC&&window.DC.prof&&window.DC.prof.role!=='pro')}catch(e){}const k=keys.includes(raw)||pk?raw:'oggi';
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+k));
  document.querySelectorAll('[data-k]').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
  if(k==='progressi'){try{draw()}catch(e){}}if(k==='mappa'&&typeof loadPlansRT==='function')loadPlansRT(true);if(!window.BACKNAV)window.scrollTo(0,0);try{dispatchEvent(new CustomEvent('dc-route',{detail:k}))}catch(e){}}
-addEventListener('hashchange',route);
+addEventListener('hashchange',route);addEventListener('dc-auth',()=>{const D=window.DC||{};if(!(D.prof&&D.prof.role==='pro')){const raw=location.hash.slice(1).split(/[?&]/)[0];if(raw&&!keys.includes(raw)&&!(ALIAS[raw]))route()}});
 route(); // routing immediato: la pagina diretta (#dispositivi) si apre anche se codice successivo fallisce
 
 /* OGGI */
