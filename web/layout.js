@@ -62,7 +62,7 @@
   function pageBtns(v) {
     const seen = new Map();
     return [...v.querySelectorAll('button')]
-      .filter(b => !b.classList.contains('layBtn') && !b.closest('.layO') && (b.offsetParent !== null || b.classList.contains('layH')))
+      .filter(b => !b.classList.contains('layBtn') && !b.classList.contains('ptTabArrow') && !b.closest('.layO') && (b.offsetParent !== null || b.classList.contains('layH')))
       .filter(b => { const t = b.textContent.trim(); return t && t.length <= 40 && !/^[×✕‹›↑↓←→]$/.test(t); }).slice(0, 30)
       .map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b);
         let label = cleanL(b.textContent).slice(0, 40);
@@ -99,6 +99,9 @@
         <p class="note">Togli la spunta per nascondere un riquadro, usa le frecce per cambiare l'ordine. Vale solo per te, su tutti i tuoi dispositivi.</p>
         ${C.map(c => `<div class="layG">${C.length > 1 && c.dataset.layL ? `<h3>${esc(c.dataset.layL)}</h3>` : ''}${secs(c).map((x, i, A) => `<div class="layR"><label><input type="checkbox" data-k="${esc(c.dataset.lay)}" data-s="${esc(x.dataset.sec)}" ${x.classList.contains('layH') ? '' : 'checked'}> ${esc(bestLabel(x, i) !== ('Blocco ' + (i + 1)) ? bestLabel(x, i) : (x.dataset.secL || x.dataset.sec))}</label>
           <button type="button" data-up="${esc(c.dataset.lay)}|${esc(x.dataset.sec)}" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" data-dn="${esc(c.dataset.lay)}|${esc(x.dataset.sec)}" ${i < A.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button></div>`).join('')}</div>`).join('')}
+        ${(v.querySelector('.caClientTabs') || v.id === 'v-dashboard') ? `<div class="layG"><h3>Sezioni scheda cliente</h3>
+          <div class="layR"><label><input type="radio" name="layClientTabs" data-client-tabs="scroll" ${L.clientTabsMode === 'all' ? '' : 'checked'}> Scorrevole in una linea</label></div>
+          <div class="layR"><label><input type="radio" name="layClientTabs" data-client-tabs="all" ${L.clientTabsMode === 'all' ? 'checked' : ''}> Tutti visibili</label></div></div>` : ''}
         ${(() => { const B = pageBtns(v); if (!B.length) return ''; const k = 'btn-' + (v.id || 'pagina');
           return `<div class="layG"><h3>Pulsanti della pagina</h3>${B.map(({b,id,label,crit}, i, A) => `<div class="layR"><label><input type="checkbox" data-bk="${esc(k)}" data-bs="${esc(id)}" ${b.classList.contains('layH') ? '' : 'checked'} ${crit ? 'disabled title="Azione essenziale: non si nasconde"' : ''}> ${esc(label)}${crit ? ' (essenziale)' : ''}</label>
           <button type="button" data-bup="${esc(k)}|${esc(id)}" ${i ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" data-bdn="${esc(k)}|${esc(id)}" ${i < A.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">↓</button></div>`).join('')}</div>`; })()}
@@ -106,6 +109,7 @@
     };
     const cont = k => v.matches(`[data-lay="${CSS.escape(k)}"]`) ? v : v.querySelector(`[data-lay="${CSS.escape(k)}"]`);
     o.addEventListener('change', e => { const t = e.target;
+      if (t.dataset.clientTabs) { L.clientTabsMode = t.dataset.clientTabs; save(); dispatchEvent(new CustomEvent('dc-client-tabs-mode')); return; }
       if (t.dataset.bk) { const cfg = L[t.dataset.bk] = L[t.dataset.bk] || {}; const H = new Set(cfg.h || []);
         t.checked ? H.delete(t.dataset.bs) : H.add(t.dataset.bs); cfg.h = [...H]; save(); applyBtns(v); return; }
       if (!t.dataset.k) return; const cfg = L[t.dataset.k] = L[t.dataset.k] || {}; const H = new Set(cfg.h || []);
@@ -116,7 +120,7 @@
         if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; (L[k] = L[k] || {}).o = ids; save(); applyBtns(v); draw(); return; }
       const b = e.target.closest('[data-up],[data-dn]'); if (b) { const [k, s] = (b.dataset.up || b.dataset.dn).split('|'), c = cont(k); const ids = secs(c).map(x => x.dataset.sec), i = ids.indexOf(s), j = i + (b.dataset.up ? -1 : 1);
         if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; (L[k] = L[k] || {}).o = ids; save(); apply(c); draw(); return; }
-      if (e.target.closest('[data-rs]')) { [v, ...v.querySelectorAll('[data-lay]')].forEach(c => c.dataset && c.dataset.lay && delete L[c.dataset.lay]); delete L['btn-' + (v.id || 'pagina')]; save(); location.reload(); } });
+      if (e.target.closest('[data-rs]')) { [v, ...v.querySelectorAll('[data-lay]')].forEach(c => c.dataset && c.dataset.lay && delete L[c.dataset.lay]); delete L['btn-' + (v.id || 'pagina')]; delete L.clientTabsMode; save(); location.reload(); } });
     draw();
   }
   const st = document.createElement('style');
@@ -140,6 +144,6 @@
     cfg.h = (cfg.h || []).filter(x => x !== s); save(); if (c) apply(c);
   }
   const isFirst = (k, s) => { const c = document.querySelector(`[data-lay="${CSS.escape(k)}"]`); const S = c ? secs(c).filter(x => !x.classList.contains('layH')) : []; return S.length ? S[0].dataset.sec === s : (((L[k] || {}).o || [])[0] === s); };
-  window.LAYOUT = { apply: scan, first, isFirst };
+  window.LAYOUT = { apply: scan, first, isFirst, clientTabsMode: () => L.clientTabsMode === 'all' ? 'all' : 'scroll' };
   scan();
 })();
