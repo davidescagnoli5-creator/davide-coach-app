@@ -240,7 +240,11 @@ async function init() {
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
-  if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null }; dispatchEvent(new Event('dc-auth')); if (wantAuth && !location.hash) { forcedMsg = true; location.hash = '#messaggi'; } return authView(); }
+  if (!me) { authFlow = true; landed = false; window.DC = { sb, me: null, prof: null };
+    document.querySelectorAll('.dcSnap').forEach(x => x.remove()); document.querySelectorAll('.view[data-snap]').forEach(x => x.removeAttribute('data-snap')); delete document.body.dataset.snapRoute;
+    dispatchEvent(new Event('dc-auth'));
+    if (location.hash !== '#messaggi') { forcedMsg = true; location.hash = '#messaggi'; }
+    return authView(); }
   try { localStorage.setItem('dcSignedIn', '1'); } catch (e) {} // chi è già entrato una volta riparte da «Ho già la password»
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
@@ -383,16 +387,17 @@ const peersKey = () => 'dc-peers:' + (me && me.id);
 function savePeers() { try { if (!me) return; localStorage.setItem(peersKey(), JSON.stringify({ t: Date.now(), peers: peers.slice(0, 200).map(p => ({ id: p.id, name: p.name, created_at: p.created_at, avatar_url: p.avatar_url, avatar_path: p.avatar_path, unread: p.unread || 0, last: p.last ? { id: p.last.id, sender: p.last.sender, body: String(p.last.body || '').slice(0, 240), kind: p.last.kind, file_name: p.last.file_name, duration: p.last.duration, created_at: p.last.created_at, read_at: p.last.read_at, delivered_at: p.last.delivered_at } : null })) })); } catch (e) {} }
 const peerTime = p => String((p.last && p.last.created_at) || p.created_at || '');
 function sortPeers() { peers.sort((a, b) => (!!b.unread - !!a.unread) || (!!b.last - !!a.last) || peerTime(b).localeCompare(peerTime(a))); } // r185: da leggere recenti in cima, senza messaggi in fondo
-function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; sortPeers(); peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} }
+function seedClientPeer() { if (prof && prof.role !== 'pro' && prof.pro_id && !peers.find(x => x.id === prof.pro_id)) peers = [{ id: prof.pro_id, name: 'Il tuo coach', unread: 0, last: null }]; }
+function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; sortPeers(); peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} seedClientPeer(); }
 let peersPending=false;
 addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t !== 'messages' || !prof) return; if (peersState === 'loading') { peersPending = true; return; } loadPeers().then(() => { if (location.hash === '#messaggi') render(true); badge(); }); });
 async function loadPeers() {
   if (peersState === 'loading') return;
   peersState = 'loading';
   for (let i = 0; ; i++) {
-    try { await loadPeersOnce(); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); if (peersPending) { peersPending = false; peersState = 'idle'; return loadPeers(); } return; }
+    try { await Promise.race([loadPeersOnce(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout chat')), 8000))]); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); if (peersPending) { peersPending = false; peersState = 'idle'; return loadPeers(); } return; }
     catch (e) {
-      if (i >= 2) { peersState = peers.length ? 'ok' : 'error'; return; } // mai svuotare una lista già buona
+      seedClientPeer(); if (i >= 2) { peersState = peers.length ? 'ok' : 'error'; return; }
       await new Promise(r => setTimeout(r, 1000 * (i + 1)));
     }
   }
@@ -416,18 +421,22 @@ async function loadPeersOnce() {
     peers = data.map(p => Object.assign(p, { last: lastBy[p.id] || (peers.find(o => o.id === p.id) || {}).last || null, unread: un && !un.error ? (unBy[p.id] || 0) : ((peers.find(o => o.id === p.id) || {}).unread || 0) }));
     sortPeers();
   } else if (prof.pro_id) {
-    const [pr, m, un] = await Promise.all([
+    seedClientPeer(); const prev = peers[0] || {};
+    const [prR, mR, unR] = await Promise.allSettled([
       /* r207: la colonna profiles.showcase non esiste: la richiesta tornava 400 e il cliente vedeva «il database sta rispondendo lentamente» */
       sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,avatar_ai_url,prefs,ai,read_receipts').eq('id', prof.pro_id).maybeSingle(),
-      lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 60),
-      sb.from('messages').select('id').eq('client_id', me.id).eq('pro_id', prof.pro_id).neq('sender', me.id).is('read_at', null).limit(1000)
+      lastMsgs(c => c.eq('client_id', me.id).eq('pro_id', prof.pro_id), 'pro_id', 30),
+      sb.from('messages').select('id').eq('client_id', me.id).eq('pro_id', prof.pro_id).neq('sender', me.id).is('read_at', null).limit(200)
     ]);
-    let _p = pr; // colonna mancante o rinominata: si riprova con i campi minimi invece di lasciare la chat vuota
-    if (_p.error) _p = await sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,prefs').eq('id', prof.pro_id).maybeSingle();
-    if (_p.error) _p = await sb.from('profiles').select('id,name').eq('id', prof.pro_id).maybeSingle();
-    if (_p.error) throw _p.error;
-    peers = _p.data ? [_p.data] : [];
-    if (peers[0]) { peers[0].last = (m || [])[0] || null; peers[0].unread = un && !un.error ? (un.data || []).length : 0; }
+    let _p = prR.status === 'fulfilled' ? prR.value : null;
+    const m = mR.status === 'fulfilled' ? mR.value : null;
+    const un = unR.status === 'fulfilled' ? unR.value : null;
+    if (!_p || _p.error) _p = await sb.from('profiles').select('id,name').eq('id', prof.pro_id).maybeSingle().catch(() => null);
+    peers = [Object.assign({}, prev, (_p && !_p.error && _p.data) || {}, { id: prof.pro_id })];
+    if (!peers[0].name) peers[0].name = 'Il tuo coach';
+    peers[0].last = (m || [])[0] || prev.last || null;
+    peers[0].unread = un && !un.error ? (un.data || []).length : (prev.unread || 0);
+    if ((!_p || _p.error) && !m) throw (_p && _p.error) || new Error('chat non caricata');
   } else peers = [];
 }
 
