@@ -340,7 +340,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     })();
     return Dload;
   }
-  if (window.PERF) PERF.prefetch(() => { load(true); }); // scalda la cache: il primo click è istantaneo
+  if (window.PERF) PERF.prefetch(() => { const dc = window.DC; if (dc && dc.me && dc.prof && dc.prof.role === 'pro') load(true); }); /* r199: niente prefetch senza professionista collegato (errore 'null id' da scollegato) */ // scalda la cache: il primo click è istantaneo
   addEventListener('dc-cp-loaded', () => { if (location.hash === '#segnali') { const b = $('cp-segnali'); if (b) drawSegnali(b); } });
   const nm = id => ((D && D.cl.find(c => c.id === id)) || {}).name || 'Cliente';
   const meta = id => (D && D.cc.find(x => x.client_id === id)) || { client_id: id, ctype: '', active: true, notes: '' };

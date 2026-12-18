@@ -110,11 +110,16 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
     let line = [...v.querySelectorAll('.ptLine')].find(x => !x.closest('.dcSnap')); /* r196 snapshot apice visibile, controlli veri separati */
     const bars = [...v.querySelectorAll(BAR + ',div,nav,p')].filter(el => isBar(v, el) &&
       ![...el.querySelectorAll(BAR)].some(b => b !== el && isBar(v, b)));
-    const top = [];
+    let top = [];
     for (const b of bars) { if (!top.some(t => t.contains(b))) top.push(b); }
+    /* r199: si spostano nella riga in alto solo barre sorelle della riga (stesso contenitore).
+       Una barra più in profondità ha i suoi eventi sul proprio contenitore (es. filtri Piani, Bozze/Approvati,
+       Raggruppa per): spostata fuori smetteva di funzionare e al ridisegno la copia nuova veniva cancellata. */
+    const home = (line && line.parentElement) || (top[0] && top[0].parentElement) || null;
+    top = top.filter(b => b.parentElement === home);
     const loose = [...v.querySelectorAll('input[type="search"],input.caSrch,input.pcQ,label')].filter(el =>
       !el.closest('.ptLine,[data-pt-keep],[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
-      (el.tagName !== 'LABEL' || el.querySelector('select,input')));
+      (el.tagName !== 'LABEL' || el.querySelector('select,input')) && el.parentElement === home); /* r199+r201 */
     const lay = [...v.querySelectorAll('.layBtn')].find(x => !x.closest('.dcSnap'));
     if (!top.length && !loose.length && !lay) return;
     if (!line) {
