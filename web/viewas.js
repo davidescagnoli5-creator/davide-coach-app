@@ -158,6 +158,8 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
   }
 
   addEventListener('message', e => {
+    /* r204: «Torna al tuo profilo» dalla finestra account dentro la vista cliente */
+    if (e.origin === location.origin && e.data && e.data.va === 'close' && !window.__vaInner) { if (cur) close(); else { try { sessionStorage.removeItem('dcViewAsResume'); } catch (x) {} } return; }
     if (e.origin !== location.origin || !e.data || !cur) return;
     if (e.data.va === 'blocked') {
       const old = cur.o.querySelector('.vaMsg'); if (old) old.remove();

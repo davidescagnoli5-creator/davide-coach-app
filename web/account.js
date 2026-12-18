@@ -54,18 +54,58 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     try { sessionStorage.clear(); } catch (e) {}
     location.hash = '#messaggi'; location.reload(); // ricarica pulita: nessuna copia in memoria del vecchio account
   }
-  function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi';
+  function inVA() { try { return !!(window.VIEWAS && window.VIEWAS.frame) || (window.top !== window && /[?&]viewas=1/.test(location.search)); } catch (e) { return false; } }
+  function vaBack() { closeSheet(); try { window.top.postMessage({ va: 'close' }, location.origin); } catch (e) {}
+    /* se la pagina esterna non risponde entro 1,5 s: la si ricarica senza riaprire la vista */
+    setTimeout(() => { try { window.top.sessionStorage.removeItem('dcViewAsResume'); window.top.sessionStorage.removeItem('dcViewAs'); window.top.location.reload(); } catch (e) {} }, 1500); }
+  function login(role) { if (inVA()) return vaBack(); closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi';
     const same = u.href.split('#')[0] === location.href.split('#')[0];
     location.href = u.toString();
     /* r199: se l'indirizzo non cambia (già su Messaggi) il tocco su Accedi non faceva nulla. Ora porta al modulo
        di accesso; se il modulo non c'è ancora (app ancora in caricamento o bloccata) ricarica la pagina. */
-    if (same) setTimeout(() => { const f = [...document.querySelectorAll('#v-messaggi input[type="email"]')].find(x => x.getBoundingClientRect().width > 0);
-      if (f) { f.scrollIntoView({ block: 'center' }); try { f.focus({ preventScroll: true }); } catch (e) {} } else location.reload(); }, 1200); }
+    /* r205: se dopo il tocco il modulo di accesso non compare a schermo (pagina vuota, WebView Android bloccata, sezione nascosta)
+       si apre un modulo email/password dentro questa finestra, che entra senza passare da Messaggi. */
+    setTimeout(() => { const f = formOnScreen();
+      if (f) { if (same) { f.scrollIntoView({ block: 'center' }); try { f.focus({ preventScroll: true }); } catch (e) {} } }
+      else quickLogin(role); }, same ? 1200 : 1500); }
+  function formOnScreen() { return [...document.querySelectorAll('#v-messaggi input[type="email"]')].find(x => { const r = x.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
+    const cx = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), cy = r.top + r.height / 2; if (cy < 0 || cy > innerHeight) { x.scrollIntoView({ block: 'center' }); const r2 = x.getBoundingClientRect(); const e2 = document.elementFromPoint(r2.left + r2.width / 2, r2.top + r2.height / 2); return e2 === x || x.contains(e2); }
+    const e = document.elementFromPoint(cx, cy); return e === x || x.contains(e) || (e && e.closest && e.closest('label') && e.closest('label').contains(x)); }); }
+  const SBK = 'sb-cprxonxsgbtfdvszyais-auth-token', SBU = 'https://cprxonxsgbtfdvszyais.supabase.co', SBP = 'sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ';
+  function quickLogin(role) { if (state.me) return; closeSheet(); const o = document.createElement('div'); o.className = 'accS accQ'; o.setAttribute('data-bn-overlay', '');
+    o.innerHTML = `<form class="bx" role="dialog" aria-label="Accedi" novalidate><b>Accedi</b><p>Entra con email e password del tuo account.</p>
+      <input type="email" name="em" autocomplete="username" placeholder="Email" required style="width:100%;margin:6px 0;padding:12px;border-radius:12px;border:1px solid #cbd5e1;font-size:16px">
+      <input type="password" name="pw" autocomplete="current-password" placeholder="Password" required style="width:100%;margin:6px 0;padding:12px;border-radius:12px;border:1px solid #cbd5e1;font-size:16px">
+      <p class="accQe" role="alert" style="color:#b91c1c;min-height:1em;margin:4px 0"></p>
+      <button type="submit" class="btn">Entra</button>
+      <button type="button" class="btn ghost" data-a="more">Prima volta, password dimenticata o nuovo account</button>
+      <button type="button" class="btn ghost" data-a="x">Chiudi</button></form>`;
+    const fm = o.querySelector('form'), er = o.querySelector('.accQe'), bt = o.querySelector('[type="submit"]');
+    o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return;
+      if (a.dataset.a === 'x') closeSheet(); else { const u = new URL(location.href); if (role) u.searchParams.set('ruolo', role); u.hash = '#messaggi'; location.replace(u.toString()); setTimeout(() => location.reload(), 300); } };
+    fm.onsubmit = async e => { e.preventDefault(); const email = fm.em.value.trim(), password = fm.pw.value; if (!email || !password) { er.textContent = 'Scrivi email e password.'; return; }
+      bt.disabled = true; bt.textContent = 'Entro…'; er.textContent = '';
+      try { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 15000);
+        const r = await fetch(SBU + '/auth/v1/token?grant_type=password', { method: 'POST', signal: ac.signal, headers: { apikey: SBP, 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+        clearTimeout(tm); const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.access_token) { const m = String(d.error_description || d.msg || d.message || d.error || ''); throw new Error(/invalid/i.test(m) ? 'Email o password non corretti.' : /confirm/i.test(m) ? 'Devi prima confermare l\'email (guarda la posta).' : (m || 'Accesso non riuscito.')); }
+        if (!d.expires_at) d.expires_at = Math.floor(Date.now() / 1000) + (d.expires_in || 3600);
+        localStorage.setItem(SBK, JSON.stringify(d)); try { localStorage.setItem('dcSignedIn', '1'); } catch (x) {}
+        bt.textContent = 'Fatto, apro l\'app…'; const u = new URL(location.href); u.searchParams.delete('ruolo'); u.searchParams.delete('coach'); u.hash = '#oggi'; location.replace(u.toString()); setTimeout(() => location.reload(), 200);
+      } catch (x) { bt.disabled = false; bt.textContent = 'Entra'; er.textContent = x.name === 'AbortError' ? 'La rete non risponde. Riprova tra poco.' : (x.message || 'Accesso non riuscito.'); } };
+    document.body.appendChild(o); setTimeout(() => { try { fm.em.focus(); } catch (e) {} }, 50); }
   function closeSheet() { document.querySelectorAll('.accS').forEach(x => x.remove()); document.querySelectorAll('.mtAv,.accM').forEach(b => b.setAttribute('aria-expanded','false')); }
   function toggleSheet() { if (document.querySelector('.accS .bx')) { closeSheet(); return false; } sheet(); document.querySelectorAll('.mtAv,.accM').forEach(b => b.setAttribute('aria-expanded','true')); return true; }
   function sheet() {
     closeSheet();
     const { me, prof } = state; const o = document.createElement('div'); o.className = 'accS';
+    /* r204: dentro «Vedi come il cliente» la finestra account porta sempre fuori dalla vista, al profilo del professionista.
+       Prima mostrava «Non sei collegato» con Accedi che ricaricava solo il riquadro: si restava bloccati nella vista cliente. */
+    if (inVA()) { const nm = (window.VIEWAS && window.VIEWAS.name) || (prof && prof.name) || '';
+      o.innerHTML = `<div class="bx" role="dialog" aria-label="Vista del cliente"><b>Vista del cliente${nm ? ' · ' + esc(nm) : ''}</b><p>Stai vedendo l'app come la vede il cliente, in sola lettura.</p>
+      <button type="button" class="btn" data-a="vaback">Torna al tuo profilo</button><button type="button" class="btn ghost" data-a="x">Chiudi</button></div>`;
+      o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; if (a.dataset.a === 'vaback') vaBack(); else closeSheet(); };
+      document.body.appendChild(o); return; }
     o.innerHTML = `<div class="bx" role="dialog" aria-label="Account">${me && prof ? `<div class="row"><span class="av">${esc(ini(prof.name))}</span><div><b>${esc(prof.name || 'Senza nome')}</b><p>${roleTxt(prof.role)} · ${esc(me.email || '')}</p></div></div>
       <p>Resti collegato su questo dispositivo finché non esci.</p>
       <button type="button" class="btn danger" data-a="out">Esci e cambia account</button>` : `<b>${known ? 'Non sei collegato' : 'Controllo l\'accesso…'}</b><p>${known ? '' : 'Se resta così, tocca Accedi: la pagina si ricarica. '}Entra con il tuo account. Il ruolo (cliente o professionista) dipende dall'account.</p>
@@ -92,7 +132,7 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     m.textContent = me && prof ? ini(prof.name) : '?';
     m.setAttribute('aria-label', me && prof ? 'Account di ' + (prof.name || '') : 'Accedi');
   }
-  window.ACCOUNT = { toggle: toggleSheet, open: sheet, close: closeSheet, out };
+  window.ACCOUNT = { toggle: toggleSheet, open: sheet, close: closeSheet, out, quick: quickLogin };
   addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   addEventListener('dc-auth', () => { known = true; const dc = window.DC || {}; state = { me: dc.me, prof: dc.prof }; paint(); });
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', paint); else paint();
