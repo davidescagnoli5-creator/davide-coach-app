@@ -498,6 +498,9 @@ addEventListener('dc-fchat-read', e => { const d = e.detail || {}; if (!prof || 
 
 function subscribe() {
   const col = prof.role === 'pro' ? 'pro_id' : 'client_id';
+  /* r200: boot() può girare due volte di fila (sessione + evento di accesso): un secondo .on() sullo stesso canale già
+     sottoscritto mandava in errore la pagina. Si chiude il canale precedente con lo stesso nome prima di riaprirlo. */
+  try { if (chan) { sb.removeChannel(chan); chan = null; } (sb.getChannels ? sb.getChannels() : []).filter(c => c.topic === 'realtime:msg-' + me.id).forEach(c => sb.removeChannel(c)); } catch (e) {}
   chan = sb.channel('msg-' + me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, async ({ new: m }) => {
     const other = prof.role === 'pro' ? m.client_id : m.pro_id;
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();
