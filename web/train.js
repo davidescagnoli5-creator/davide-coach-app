@@ -97,6 +97,9 @@ body.tr-fsx .tabs{display:none!important}
 #tr .trLogR>.trSeen{flex:0 0 auto;border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:14px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:78px;line-height:1.15;text-align:center}
 #tr .trLogR>.trSeen:hover{border-color:var(--blu)}
 #tr .trLogR>.trSeen i{font-style:normal;font-size:17px}
+/* r208 telefono: Visto/Non visto sotto la riga (prima una colonna alta accanto), testo introduttivo non coperto dai pulsanti flottanti */
+@media(max-width:600px){#tr .trLogR{flex-wrap:wrap}#tr .trLogR>.trSeen{flex:1 0 100%;flex-direction:row;justify-content:center;gap:6px;padding:6px 10px;min-height:36px}
+#tr .tr-top{padding-right:52px}#tr .tr-it{padding:10px 12px;gap:10px}#tr .tr-it .tr-ic{flex:0 0 auto}}
 #tr .trMic.rec{background:#c62828;border-color:#c62828;color:#fff}
 #tr .trRec{color:#c62828;font-weight:700}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
