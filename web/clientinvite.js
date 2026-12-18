@@ -142,7 +142,7 @@
     const h = host.querySelector('h1'); if (!h || h.textContent.trim() !== 'Clienti' || document.getElementById('ciBox') || failed) return;
     const D = dc(); if (!D.sb || !D.prof || D.prof.role !== 'pro') return;
     const box = document.createElement('div'); box.id = 'ciBox';
-    const sub = host.querySelector('p.sub'); (sub || h).insertAdjacentElement('afterend', box);
+    box.classList.add('ptHide'); host.appendChild(box);
     if (rows === null) await load();
     if (failed) { box.remove(); return; }
     draw();

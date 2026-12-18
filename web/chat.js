@@ -164,7 +164,10 @@ st.textContent = `
 .ch-list .r2 .lm{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;word-break:break-word}
 .ch-list button{align-items:flex-start;padding-top:12px;padding-bottom:12px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .ch-list button>.ch-av{margin-top:2px}
-.ch-list .r2 .ch-badge{margin-top:2px;min-width:26px;height:26px;display:inline-grid;place-items:center;padding:0 8px;font-size:14px;line-height:1;box-shadow:0 2px 8px color-mix(in srgb,var(--blu) 35%,transparent)}
+.ch-list .r2 .ch-badge{margin-top:2px;min-width:26px;height:26px;display:inline-grid;place-items:center;padding:0 8px;font-size:13px;line-height:1;box-shadow:0 2px 8px color-mix(in srgb,var(--blu) 35%,transparent)}
+.ch-list button.un{background:color-mix(in srgb,var(--blu) 12%,var(--bg));border-left:5px solid var(--blu)}
+.ch-list button.un .nm,.ch-list button.un .lm{font-weight:900;color:var(--ink)}
+.ch-list button:not(.un) .lm{opacity:.72}
 .ch-list .lm .ch-tk{vertical-align:-3px;margin-right:3px}
 /* spunte */
 .ch-tk{display:inline-block;width:18px;height:12px;vertical-align:-2px;margin-left:3px;color:#8a94a3}
@@ -374,14 +377,15 @@ let peersState = 'idle', peersAt = 0; // r161: idle|loading|ok|error — lista v
 const peersKey = () => 'dc-peers:' + (me && me.id);
 function savePeers() { try { if (!me) return; localStorage.setItem(peersKey(), JSON.stringify({ t: Date.now(), peers: peers.slice(0, 200).map(p => ({ id: p.id, name: p.name, created_at: p.created_at, avatar_url: p.avatar_url, avatar_path: p.avatar_path, unread: p.unread || 0, last: p.last ? { id: p.last.id, sender: p.last.sender, body: String(p.last.body || '').slice(0, 240), kind: p.last.kind, file_name: p.last.file_name, duration: p.last.duration, created_at: p.last.created_at, read_at: p.last.read_at, delivered_at: p.last.delivered_at } : null })) })); } catch (e) {} }
 const peerTime = p => String((p.last && p.last.created_at) || p.created_at || '');
-function sortPeers() { peers.sort((a, b) => (!!b.unread - !!a.unread) || peerTime(b).localeCompare(peerTime(a))); } // r183: da leggere recenti in cima, poi recenti
+function sortPeers() { peers.sort((a, b) => (!!b.unread - !!a.unread) || (!!b.last - !!a.last) || peerTime(b).localeCompare(peerTime(a))); } // r185: da leggere recenti in cima, senza messaggi in fondo
 function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; sortPeers(); peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} }
-addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t === 'messages' && prof && peersState !== 'loading') loadPeers().then(() => { if (location.hash === '#messaggi') render(true); badge(); }); });
+let peersPending=false;
+addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t !== 'messages' || !prof) return; if (peersState === 'loading') { peersPending = true; return; } loadPeers().then(() => { if (location.hash === '#messaggi') render(true); badge(); }); });
 async function loadPeers() {
   if (peersState === 'loading') return;
   peersState = 'loading';
   for (let i = 0; ; i++) {
-    try { await loadPeersOnce(); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); return; }
+    try { await loadPeersOnce(); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); if (peersPending) { peersPending = false; peersState = 'idle'; return loadPeers(); } return; }
     catch (e) {
       if (i >= 2) { peersState = peers.length ? 'ok' : 'error'; return; } // mai svuotare una lista già buona
       await new Promise(r => setTimeout(r, 1000 * (i + 1)));
@@ -395,7 +399,7 @@ async function loadPeersOnce() {
     const [pr, m, un] = await Promise.all([
       sb.from('profiles').select('id,name,created_at,deleted_at,avatar_url,avatar_path').eq('pro_id', me.id).order('created_at'),
       lastMsgs(c => c.eq('pro_id', me.id), 'client_id', 250),
-      sb.from('messages').select('client_id').eq('pro_id', me.id).neq('sender', me.id).is('read_at', null).limit(1000)
+      sb.from('messages').select('client_id,sender,created_at').eq('pro_id', me.id).neq('sender', me.id).is('read_at', null).order('created_at',{ascending:false}).limit(1000)
     ]);
     let _pr = pr;
     if (_pr.error) _pr = await sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('created_at');
@@ -559,6 +563,7 @@ function badge() {
   const n = peers.reduce((s, p) => s + (p.unread || 0), 0);
   const people = peers.filter(p => p.unread).length;
   if (window.NB) NB.msgPair = { people, total: n };
+  try { dispatchEvent(new CustomEvent('dc-msg-badge',{detail:{people,total:n}})); } catch(e) {}
   document.querySelectorAll('[data-k="messaggi"]').forEach(a => {
     let b = a.querySelector('.ch-nb'), s = a.querySelector('.nbSm');
     if (!n) { b && b.remove(); s && s.remove(); return; }
@@ -1038,9 +1043,9 @@ function listRows() {
   if (!peers.length) return `<div class="ch-none">${pro ? 'Nessun cliente ancora.' : 'Nessun contatto ancora.'}</div>`;
   const L = FLT === 'un' ? peers.filter(p => p.unread || p.id === cur) : peers;
   if (!L.length) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;
-  return L.map(p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente' : 'Il tuo coach · scrivi il primo messaggio');
+  return L.map(p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente · nessun messaggio ancora' : 'Il tuo coach · scrivi il primo messaggio');
     const mine = p.last && p.last.sender === me.id;
-    return `<button type="button" data-p="${p.id}" data-lp="anteprima" title="Tieni premuto per leggere senza aprire la chat" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span class="ch-txt"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${mine ? tickHtml(p.last) + 'Tu: ' : ''}${esc(sub)}</span>${p.unread ? `<span class="ch-badge" aria-label="${p.unread} messaggi da leggere">${p.unread > 99 ? '99+' : p.unread}</span>` : ''}</span></span></button>`; }).join('');
+    return `<button type="button" data-p="${p.id}" data-lp="anteprima" title="Tieni premuto per leggere senza aprire la chat" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span class="ch-txt"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${mine ? tickHtml(p.last) + 'Tu: ' : ''}${esc(sub)}</span>${p.unread ? `<span class="ch-badge" aria-label="${p.unread} messaggi da leggere">${p.unread > 99 ? '99+' : p.unread} da leggere</span>` : ''}</span></span></button>`; }).join('');
 }
 function refreshList() { const L = $('chLi'); if (L) { L.innerHTML = listRows(); const F = $('chL') && $('chL').querySelector('.ch-flt'), h = fltHtml(); if (F) { if (h) F.outerHTML = h; else F.remove(); } } else if ($('chL')) $('chL').innerHTML = listHtml(); const X = $('chL'); if (X) resolveAvatars(X); }
 function listHtml() { return `${fltHtml()}<div id="chLi">${listRows()}</div>`; } // la casella Cerca la aggiunge findall.js

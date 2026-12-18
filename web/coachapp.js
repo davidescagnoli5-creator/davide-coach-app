@@ -380,10 +380,9 @@
           ${arch.length ? `<div class="caL">${arch.map(c => `<div class="caI"><div><b>${esc(c.name || 'Senza nome')}</b><p class="note" style="margin:2px 0">Eliminato il ${fmtD(c.deleted_at)} · restano ${awDaysLeft(c.deleted_at)} giorni</p></div><button type="button" class="btn ghost" data-a="restore:${c.id}">Ripristina</button></div>`).join('')}</div>` : '<p class="note">Nessun utente in archivio.</p>'}`;
         return;
       }
-      box.innerHTML = `<h1>Clienti</h1><p class="sub">${D.cl.length} ${D.cl.length === 1 ? 'cliente' : 'clienti'}. Tocca un cliente per aprire la sua scheda: piani, allenamenti, diario, statistiche, chat.</p>
-        <p style="margin:8px 0"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente / Invita cliente</button> <button type="button" class="btn ghost" data-a="archive">Archivio utenti eliminati${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button></p>
+      box.innerHTML = `<h1>Clienti</h1><div class="ptLine"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente</button><button type="button" class="btn ghost" data-a="archive">Archivio${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button>
         ${invite()}${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
-        ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}
+        ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}</div>
         ${CX ? CX.body(C, listHtml) : listHtml}`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
       restoreListY(); // ritorno dalla scheda: stessa posizione nella lista, anche se il ridisegno è arrivato dopo i dati
@@ -576,7 +575,7 @@
     const b = e.target.closest('[data-a]'); if (!b) return;
     const [a, x, y] = b.dataset.a.split(':'); const name = id => nm(id);
     if (a === 'go') location.hash = '#' + x;
-    else if (a === 'newclient') { const b = document.getElementById('ciBox'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); const n = document.getElementById('ciName'); if (n) n.focus(); } else if (window.CLIENTINVITE) window.CLIENTINVITE.reload(); }
+    else if (a === 'newclient') { const b = document.getElementById('ciBox'); if (b) { b.dataset.ptOpen = '1'; b.classList.remove('ptHide'); b.scrollIntoView({ behavior: 'smooth', block: 'start' }); const n = document.getElementById('ciName'); if (n) n.focus(); } else if (window.CLIENTINVITE) window.CLIENTINVITE.reload(); }
     else if (a === 'cl') { saveListY(); selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     else if (a === 'back') { selC = null; giveBack(); show(); }
     else if (a === 'archive') { archView = true; show(); }
