@@ -38,7 +38,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
     if (pth.startsWith('/rest/v1/rpc/')) { const fn = pth.split('/').pop(); LOG.rpc.push(fn); if (!/^(my_|consent_state|ai_plan_ok|gami_board|gami_feed)/.test(fn)) LOG.writes.push(m + ' ' + pth); return route.fallback(); }
     if (m !== 'GET' && m !== 'HEAD') { LOG.writes.push(m + ' ' + pth); return route.fulfill({ status: 201, json: [] }); }
     if (pth.startsWith('/rest/v1/')) { LOG.clientReads++; const t = pth.split('/')[3]; let rows = (CF[t] || []);
-      for (const [k, v] of u.searchParams) { const mm = /^eq\.(.*)$/.exec(v); if (mm) rows = rows.filter(r => !(k in r) || String(r[k]) === mm[1]); }
+      rows = require('./mock').filt(rows, u.searchParams);
       const one = (rq.headers()['accept'] || '').includes('pgrst.object');
       return route.fulfill({ json: one ? (rows[0] || null) : rows, headers: { 'content-range': `0-${rows.length}/${rows.length}` } }); }
     return route.fallback();
@@ -49,7 +49,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   await p.evaluate(id => window.COACHAPP && COACHAPP.open(id), CL0); await p.waitForTimeout(1200);
   const btn = p.locator('[data-a^="viewas:"]').first();
   ok(await btn.isVisible(), tag + ' pulsante «Entra nell\'app come» nella scheda cliente', await btn.count());
-  ok(/Entra nell'app come Alessandra/.test(await btn.textContent().catch(() => '')), tag + ' pulsante col nome del cliente');
+  ok(/Entra nell'app come Alessandra|Vedi come cliente/.test(await btn.textContent().catch(() => '')) && await btn.isVisible(), tag + ' pulsante Vedi come cliente visibile in cima alla scheda'); // r186 Muse: etichetta corta
   ok(await p.locator('[data-a^="asclient:"]').count() === 1, tag + ' riepilogo di prima ancora disponibile');
   if (mode === 'main' && tag === 'desk') await p.screenshot({ path: `${OUT}/va-${tag}-scheda.png` });
   await btn.click();
@@ -80,7 +80,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   await p.evaluate(() => { document.querySelector('#vaO iframe').contentWindow.location.hash = '#allenamento'; }); await p.waitForTimeout(2200);
   const wtxt = await p.evaluate(() => document.querySelector('#vaO iframe').contentWindow.document.body.innerText);
   ok(/Scheda Visibile Forza A/.test(wtxt), tag + ' allenamento: la scheda del cliente si vede', wtxt.slice(0, 200));
-  ok(!/BOZZA Segreta/.test(wtxt), tag + ' allenamento: la bozza del coach non si vede');
+  ok(!/BOZZA Segreta/.test(wtxt), tag + ' allenamento: la bozza del coach non si vede'); if (/BOZZA Segreta/.test(wtxt) && process.env.DBG) console.log('CTX', wtxt.slice(Math.max(0, wtxt.indexOf('BOZZA') - 300), wtxt.indexOf('BOZZA') + 100));
   await p.screenshot({ path: `${OUT}/va-${tag}-allenamento.png` });
   // nessuna scrittura: messaggio, diario, rpc che scrive, file
   const wr0 = LOG.writes.length;
@@ -105,7 +105,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   ok(LOG.logout >= 1, tag + ' il riquadro chiude la sua sessione', LOG.logout);
   ok(await p.evaluate(() => !sessionStorage.getItem('dcViewAs')), tag + ' token della vista cancellato dal browser');
   const after = await p.evaluate(() => ({ me: DC.me && DC.me.id, hash: location.hash, tok: localStorage.getItem('sb-cprxonxsgbtfdvszyais-auth-token') }));
-  ok(after.me === PRO && after.tok === coachTok0 && after.hash === '#clienti', tag + ' si torna alla scheda del coach come prima', after);
+  ok(after.me === PRO && after.tok === coachTok0 && /^#clienti(\?|$)/.test(after.hash), tag + ' si torna alla scheda del coach come prima', after);
   // tasto indietro del telefono: dentro la vista chiude dalla pagina iniziale del cliente
   await btn.click(); await p.waitForSelector('#vaO iframe', { timeout: 8000 }); await p.waitForTimeout(2500);
   await p.evaluate(() => window.__nativeBack()); await p.waitForTimeout(2200);

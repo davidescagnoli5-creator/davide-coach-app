@@ -1,0 +1,23 @@
+# Test nel browser che devono restare verdi (tools/screens/<nome>.js). Aggiungere, mai togliere.
+autovideo
+esci
+viewas
+accesso-link
+assist-cliente
+assist-dict
+assist-invia
+assist-sessione
+attivita
+barra-riapertura
+build-check
+chatmic-colore
+flows
+fp
+holdmic
+nutri
+ovl
+pasto-unita
+planmsg
+pushkeep
+sezioni-richiudibili
+wear-garmin

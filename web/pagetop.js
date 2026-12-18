@@ -11,7 +11,7 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child,
 main{padding-top:clamp(8px,2vw,16px)}
 @media(max-width:900px){main,body.bnOn main{padding-top:calc(env(safe-area-inset-top,0px) + 56px)}
  body.mobPro main{padding-top:58px}body.mobPro.bnOn main{padding-top:58px}
- .nsBtn,.accM{display:none!important}
+ body.mobPro .nsBtn,body.mobPro .accM{display:none!important} /* r197: solo dove c'è la barra superiore pro (mobtop); il cliente su telefono tiene lente e account con Esci */
  .bnBack{position:static!important;margin:0 0 6px 2px;min-height:32px!important;padding:4px 12px!important;font-size:13px!important;box-shadow:none!important}
  main{padding-bottom:calc(130px + env(safe-area-inset-bottom,0px))!important}}
 .ptLine{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;

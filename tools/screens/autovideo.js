@@ -3,7 +3,7 @@
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const fs = require('fs');
 let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if (!c) fail++; };
 const CL = '00000000-0000-4000-8000-000000000100';
-const VID = fs.readFileSync(process.env.VID || '/tmp/t.webm');
+const VID = fs.readFileSync(process.env.VID || require('path').join(__dirname, 'fixtures/t.webm'));
 const EXS = ['Planche Lean', 'Piegamenti sulle braccia a terra', 'Push-Up Spalle', 'Dips su sedia o panca', 'Push-Up Plus', 'Hollow Hold'].map((name, i) => ({ id: i + 1, name, cat: 'Petto', video_url: `https://drive.google.com/file/d/DRV${i + 1}aaaaaaaaaaaaaaaaaaaa/view`, notes: 'Tecnica: scendi controllato e risali spingendo.' }));
 const it = ex => ({ ex, sets: 3, reps: '8-10', rest: 60, load: '', rpe: '', step: 2.5, note: 'Corpo rigido', prog: null });
 const extra = () => () => ({ exercises: EXS, workouts: [{ id: 50, client_id: CL, pro_id: PRO, name: 'A · Upper', note: '', pos: 0, weeks: 1, start_date: null, archived: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), cycle: null, items: EXS.map(e => it(e.id)) }] });
