@@ -119,7 +119,7 @@
       if (c && !D && dc().me && dc().me.id === me.id) D = c;
     }
     if (!D) {
-      box.innerHTML = '<p class="note">Carico…</p>';
+      if (!box.querySelector('h1,h2,h3,.c,.caL,table')) box.innerHTML = '<p class="note">Carico…</p>'; // r182 snapshot resta
       // AT: al primo carico post-login le query fredde (auth appena rinfrescata, istanza lenta)
       // superano spesso i 12 s e l'errore compariva a ogni login, benché Riprova risolvesse in
       // pochi secondi. Ora: un secondo tentativo silenzioso con tetto più largo (30 s) prima di

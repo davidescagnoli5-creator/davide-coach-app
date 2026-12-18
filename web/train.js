@@ -163,7 +163,7 @@ async function start() {
   if (chan && sb) { sb.removeChannel(chan); chan = null; }
   if (!me || !prof) { box.hidden = true; demo.hidden = false; return; }
   demo.hidden = true; box.hidden = false;
-  box.innerHTML = '<p class="note">Carico…</p>';
+  if (!box.querySelector('.tr-tabs,.c,table')) box.innerHTML = '<p class="note">Carico…</p>'; // r182 snapshot resta a schermo
   for (let i = 0; ; i++) {
     try { if (prof.role === 'pro') await loadPro(); else await loadClient(); break; }
     catch (e) {
@@ -184,17 +184,17 @@ async function start() {
   draw();
 }
 async function allRows(mk) { let out = [], k = 0; for (;;) { const d = await q(mk().range(k, k + 999)); out = out.concat(d); if (d.length < 1000) return out; k += 1000; } }
-async function q(p) { const r = await p; if (r.error) throw r.error; return r.data; }
+async function q(p) { const r = await Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]); if (r.error) throw r.error; return r.data; } // r182 nessuna query blocca Allenamento oltre 12s
 
 /* ===================== PROFESSIONISTA ===================== */
 async function loadPro() {
   [EX, CL, GR, GM, LOGS, NOTES] = await Promise.all([
-    allRows(() => sb.from('exercises').select('*').eq('pro_id', me.id).order('name').order('id')),
+    allRows(() => sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('pro_id', me.id).order('name').order('id')),
     q(sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name')),
     q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
     q(sb.from('group_members').select('*')),
-    q(sb.from('workout_logs').select('*').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(100)),
-    q(sb.from('exercise_notes').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(200))
+    q(sb.from('workout_logs').select('*').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(30)),
+    q(sb.from('exercise_notes').select('*').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(100))
   ]);
   try { await PROG.load(true); } catch (x) {}
   if (!selClient && CL[0]) selClient = CL[0].id;

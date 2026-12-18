@@ -1,5 +1,7 @@
-/* r181: niente scritta nera in alto, contenuto diretto, selettori/azioni/filtri/ricerca
-   in UNA linea compatta scorrevole all'apice, form creazione collassati (Davide 18/12). */
+/* r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
+   classi note e saltava barre dopo la prima card: Allenamento .tr-tabs, Piani
+   .caNew+.pcBar, Clienti <p> azioni+invito+ricerca restavano fuori. Ora raccolta
+   per posizione prima del contenuto elenco, Personalizza icona in linea. */
 (() => {
   const st = document.createElement('style');
   st.textContent = `
@@ -8,72 +10,99 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child,
 #fbBox>h1,#fbBox>.sub,#cp-notifiche>h1,#cp-notifiche>.sub{display:none!important}
 main{padding-top:clamp(8px,2vw,16px)}
 @media(max-width:900px){main,body.bnOn main{padding-top:calc(env(safe-area-inset-top,0px) + 56px)}
- body.mobPro main{padding-top:58px}body.mobPro.bnOn main{padding-top:96px}
- .nsBtn,.accM{display:none!important}}
-/* una sola linea all'apice: selettori, azioni, filtri, ricerca */
+ body.mobPro main{padding-top:58px}body.mobPro.bnOn main{padding-top:58px}
+ .nsBtn,.accM{display:none!important}
+ .bnBack{position:static!important;margin:0 0 6px 2px;min-height:32px!important;padding:4px 12px!important;font-size:13px!important;box-shadow:none!important}
+ main{padding-bottom:calc(130px + env(safe-area-inset-bottom,0px))!important}}
 .ptLine{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;
  scrollbar-width:none;gap:5px!important;align-items:center;margin:0 0 8px!important;padding:2px!important;
- max-width:100%;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+ max-width:100%;box-sizing:border-box;-webkit-overflow-scrolling:touch;color:var(--ink,inherit)}
 .ptLine::-webkit-scrollbar{display:none}
 .ptLine>*{flex:none!important;margin:0!important}
 .ptLine .caSeg,.ptLine .fbMo,.ptLine .fbK,.ptLine .fbSd,.ptLine .fbSo,.ptLine .fbBar,.ptLine .nseg,
-.ptLine .seg,.ptLine .ntFlt,.ptLine .ntUnread,.ptLine .cpRow,.ptLine [role="tablist"]{
+.ptLine .seg,.ptLine .ntFlt,.ptLine .ntUnread,.ptLine .cpRow,.ptLine .tr-tabs,.ptLine .caNew,
+.ptLine .pcBar,.ptLine [role="tablist"]{
  display:flex!important;flex-wrap:nowrap!important;overflow:visible!important;gap:4px!important;
- margin:0!important;padding:2px!important;align-items:center}
+ margin:0!important;padding:2px!important;align-items:center;width:auto!important;max-width:none!important}
 .ptLine button,.ptLine .btn,.ptLine .chip{flex:none!important;white-space:nowrap!important;
- min-height:30px!important;padding:5px 10px!important;font-size:13px!important;line-height:1.15!important}
-.ptLine select,.ptLine input{min-height:30px!important;padding:4px 8px!important;font-size:13px!important}
-.ptLine input[type="search"]{width:150px!important;min-width:120px!important}
-.ptLine label{display:flex!important;align-items:center;gap:5px;white-space:nowrap;font-size:13px}
+ min-height:30px!important;padding:5px 10px!important;font-size:13px!important;line-height:1.15!important;width:auto!important}
+.ptLine select,.ptLine input{min-height:30px!important;padding:4px 8px!important;font-size:13px!important;width:auto!important}
+.ptLine input[type="search"],.ptLine .caSrch,.ptLine .pcQ{width:150px!important;min-width:120px!important}
+.ptLine label{display:flex!important;align-items:center;gap:5px;white-space:nowrap;font-size:13px;
+ color:var(--ink,inherit)!important;font-weight:600}
 .ptLine small{display:none!important}
-main .caSeg,main .fbMo,main .fbK,main .fbSd,main .fbSo,main .nseg,main .seg,main [role="tablist"]{
- flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
+.ptLine .layBtn{order:99;margin-left:auto!important;padding:3px 8px!important;font-size:14px!important;min-height:30px!important;width:auto!important}
+main .caSeg,main .fbMo,main .fbK,main .fbSd,main .fbSo,main .nseg,main .seg,main .tr-tabs,
+main [role="tablist"]{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
 main .fbHint{display:none!important}
-/* titoli dentro card: leggibili, mai neri su sfondo */
-main .c h2,main .c h3,main .card h2,main .card h3,main .fbTi,main .xi h2,main .xi h3{
- color:var(--ink)!important}
+main .c h2,main .c h3,main .card h2,main .card h3,main .fbTi,main .xi h2,main .xi h3{color:var(--ink)!important}
 .layBtn{padding:3px 9px!important;font-size:11px!important;min-height:26px!important;margin:0 0 6px auto!important}
 .bnBack{padding:5px 11px!important;font-size:13px!important}
 main .view{min-width:0;max-width:100%}
 .ptFocus{outline:3px solid var(--blu)!important;outline-offset:2px}
 `;
   document.head.appendChild(st);
-  const BAR = '.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,[role="tablist"]';
-  const inCard = el => el.closest('.c,.card,form,[role="dialog"],.layO,.fbC,.fbO,.ntList');
+  const BAR = '.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
+  const CONTENT = '.caL,.fbL,.ntList,.caT,table,.pcL,.xi';
+  const inCard = el => el.closest('.c,.card,form,[role="dialog"],.layO,.fbC,.fbO,.ntList,.caL');
   const depth = (el, v) => { let d = 0, n = el; while (n && n !== v) { d++; n = n.parentElement; } return d; };
-  const isBar = el => {
-    if (!el || el.classList.contains('ptLine') || inCard(el)) return false;
+  const beforeContent = (v, el) => {
+    const c = [...v.querySelectorAll(CONTENT)].find(x => x.textContent.trim().length > 40);
+    return !c || (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  const isBar = (v, el) => {
+    if (!el || el.classList.contains('ptLine') || el.closest('.ptLine')) return false;
+    if (el.closest('[role="dialog"],.layO,.fbO,.ntList,.caL,form')) return false;
+    if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
-    if (!/^(DIV|NAV|SECTION)$/.test(el.tagName)) return false;
-    const ctrls = el.querySelectorAll(':scope > button,:scope > select,:scope > input,:scope > a.btn,:scope > a.chip,:scope > label');
-    if (ctrls.length < 2 || el.querySelector('.c,.card,ul,table')) return false;
-    return (el.textContent || '').trim().length < 260;
+    if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
+    if (el.querySelector('.c,.card,ul,table,.caL')) return false;
+    const ctrls = el.querySelectorAll(':scope > button,:scope > select,:scope > input,:scope > a.btn,:scope > a.chip');
+    return ctrls.length >= 1 && (el.textContent || '').trim().length < 200 &&
+      ![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 30);
   };
   const mergeBars = v => {
-    /* raccoglie le barre dell'apice (prima del contenuto vero) e le mette in una linea */
-    const bars = [...v.querySelectorAll(BAR + ',div,nav')].filter(el =>
-      isBar(el) && depth(el, v) <= 4 && !el.closest('.ptLine') &&
-      ![...el.querySelectorAll(BAR)].some(b => b !== el && isBar(b) && b.parentElement !== el));
+    let line = v.querySelector('.ptLine');
+    const bars = [...v.querySelectorAll(BAR + ',div,nav,p')].filter(el => isBar(v, el) &&
+      ![...el.querySelectorAll(BAR)].some(b => b !== el && isBar(v, b)));
     const top = [];
-    for (const b of bars) {
-      if (top.some(t => t.contains(b))) continue;
-      /* solo apice: nessuna card/lista di contenuto prima della barra nella vista */
-      const content = v.querySelector('.c,.card,.fbL,.ntList,ul,table,.xi');
-      if (content && (b.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_PRECEDING)) continue;
-      top.push(b);
+    for (const b of bars) { if (!top.some(t => t.contains(b))) top.push(b); }
+    const loose = [...v.querySelectorAll('input[type="search"],input.caSrch,input.pcQ,label')].filter(el =>
+      !el.closest('.ptLine,[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
+      (el.tagName !== 'LABEL' || el.querySelector('select,input')));
+    const lay = v.querySelector('.layBtn');
+    if (!top.length && !loose.length && !lay) return;
+    if (!line) {
+      line = document.createElement('div'); line.className = 'ptLine';
+      const anchor = top[0] || loose[0] || lay;
+      if (anchor && anchor.parentElement) anchor.before(line); else v.prepend(line);
     }
-    if (top.length < 2) { if (top[0]) top[0].classList.add('ptLine'); return; }
-    const line = document.createElement('div'); line.className = 'ptLine';
-    top[0].before(line);
-    top.forEach(b => line.appendChild(b));
+    top.forEach(b => { if (b.parentElement !== line) line.appendChild(b); });
+    loose.forEach(el => { if (!line.contains(el)) line.appendChild(el); });
+    if (lay) {
+      if (lay.textContent.trim() !== '⚙') { lay.textContent = '⚙'; lay.title = 'Personalizza questa pagina'; lay.setAttribute('aria-label', 'Personalizza'); }
+      if (lay.parentElement !== line) line.appendChild(lay);
+    }
+  };
+  const collapseInvite = v => {
+    v.querySelectorAll('p.note,div.note,p').forEach(el => {
+      if (el.dataset.ptInv || el.closest('.caL,[role="dialog"]')) return;
+      const t = el.textContent || '';
+      if (!/link (con codice|universale)|codice.*collegato/i.test(t) || !el.querySelector('code,button')) return;
+      el.dataset.ptInv = '1'; el.classList.add('ptHide');
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'chip ptInvBtn'; btn.textContent = '🔗 Invito';
+      btn.onclick = () => el.classList.toggle('ptHide');
+      const line = v.querySelector('.ptLine');
+      if (line) { line.appendChild(btn); line.after(el); } else el.before(btn);
+    });
   };
   const collapseForms = v => {
     v.querySelectorAll('.c,.card,form,div').forEach(el => {
-      if (el.dataset.ptCol || inCard(el.parentElement || el) && el.tagName !== 'FORM') return;
+      if (el.dataset.ptCol || (inCard(el.parentElement || el) && el.tagName !== 'FORM')) return;
       const h = el.querySelector(':scope > h2,:scope > h3');
       if (!h || !/^(nuov|crea|aggiungi|invita)/i.test(h.textContent.trim())) return;
       if (!el.querySelector('input,select,textarea')) return;
-      const content = v.querySelector('.fbL,.ntList,ul,table');
       el.dataset.ptCol = '1';
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'chip ptNewBtn';
@@ -81,14 +110,11 @@ main .view{min-width:0;max-width:100%}
       el.before(btn); el.classList.add('ptHide');
       btn.onclick = () => { el.classList.toggle('ptHide'); btn.textContent =
         (el.classList.contains('ptHide') ? '+ ' : '− ') + h.textContent.trim(); };
-      /* il tasto + va nella linea dell'apice se esiste */
       const line = v.querySelector('.ptLine'); if (line) line.prepend(btn);
     });
   };
   const fixActive = v => {
-    const hash = (location.hash || '').slice(1);
-    const want = { anamnesi: 'questionari', questionari: 'questionari', clienti: 'clienti',
-      piani: 'piani', allenamento: 'allenamento', idee: 'idee', notifiche: 'notifiche' }[hash];
+    const want = { anamnesi: 'questionari', questionari: 'questionari', clienti: 'clienti' }[(location.hash || '').slice(1)];
     if (!want) return;
     v.querySelectorAll('.ptLine button,.caSeg button,[role="tablist"] button').forEach(b => {
       const t = b.textContent.trim().toLowerCase();
@@ -97,11 +123,15 @@ main .view{min-width:0;max-width:100%}
     });
   };
   const clean = () => {
+    /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
+    const bb = document.querySelector('.bnBack'), av = document.querySelector('main .view.on');
+    if (bb && av && bb.classList.contains('on') && !document.body.classList.contains('bnOv') && bb.parentElement !== av) av.prepend(bb);
+    if (bb && document.body.classList.contains('bnOv') && bb.parentElement !== document.body) document.body.appendChild(bb);
     document.querySelectorAll('main .view').forEach(v => {
       v.querySelectorAll('h1,.sub,.demo').forEach(h => {
-        if (!inCard(h) && depth(h, v) <= 4) h.classList.add('ptHide');
+        if (!inCard(h) && depth(h, v) <= 5) h.classList.add('ptHide');
       });
-      mergeBars(v); collapseForms(v); fixActive(v);
+      mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v);
     });
   };
   let queued = false;

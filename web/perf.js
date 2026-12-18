@@ -378,39 +378,67 @@
   window.addEventListener('load', function () { setTimeout(warm, 4000); });
 })();
 
-/* r175 — istantaneo ovunque: snapshot dell'ultima vista per utente+sezione.
-   Al clic, se la sezione mostra «Carico…» o è vuota, si rimette subito l'ultimo contenuto
-   visto mentre il modulo aggiorna in sottofondo e ridisegna. Skeleton solo primissimo accesso. */
+/* r182 — istantaneo ovunque, snapshot anti-falso-vuoto. Radice r181: rich() contava
+   come contenuto anche tab+«Carico…» e liste vuote, quindi restore era bloccato e
+   save sovrascriveva lo snapshot buono con lo stato di caricamento/vuoto; viste
+   >520KB (Allenamento/Piani/Clienti) non venivano mai salvate. Ora: stati
+   caricamento/vuoto mai salvati, restore li sostituisce e li respinge finche il
+   modulo non disegna contenuto vero, snapshot potato per stare nel tetto. */
 (function(){
-  var uid=null,lastHash=(location.hash||'#oggi').slice(1),saveT=null;
+  var uid=null,lastHash=(location.hash||'#oggi').slice(1);
   var key=function(k){return 'dc-snap:'+uid+':'+k;};
   var view=function(k){return document.getElementById('v-'+k);};
-  var rich=function(el){return el&&el.innerHTML.length>400&&el.textContent.replace(/Carico[^…]*…/g,'').trim().length>80;};
+  var BAD=/Carico[^a-zàèéìòù]*…|Caricamento|Ancora nessuna|Nessuna richiesta|Nessun cliente ancora|Nessun piano trovato|Controllo i collegamenti/i;
+  var bad=function(el){if(!el)return true;var t=el.textContent||'';
+    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbCard,.ntList .ntRow,table tr td'))return true;
+    return t.replace(/\s+/g,' ').trim().length<60;};
+  var rich=function(el){return !!el&&el.innerHTML.length>400&&!bad(el)&&
+    el.textContent.replace(/\s+/g,' ').trim().length>80;};
+  function prune(el){
+    var c=el.cloneNode(true);
+    c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"]').forEach(function(x){x.remove();});
+    c.querySelectorAll('img').forEach(function(x){x.removeAttribute('src');x.removeAttribute('srcset');});
+    var h=c.innerHTML;
+    if(h.length<=520000)return h;
+    /* pota le liste lunghe: prima schermata basta per l'istantaneo */
+    c.querySelectorAll('.caL,.fbL,.ntList,ul,table tbody').forEach(function(l){
+      while(l.children.length>25)l.lastElementChild.remove();});
+    h=c.innerHTML; if(h.length<=520000)return h;
+    c.querySelectorAll('[style]').forEach(function(x){if(x.getAttribute('style').length>120)x.removeAttribute('style');});
+    h=c.innerHTML; if(h.length<=520000)return h;
+    var kids=[].slice.call(c.querySelectorAll('*'));
+    for(var i=kids.length-1;i>=0&&c.innerHTML.length>520000;i-=7){if(kids[i].children.length===0)kids[i].remove();}
+    h=c.innerHTML; return h.length<=520000?h:null;
+  }
   function save(k){
-    if(!uid||!k)return;var el=view(k);if(!rich(el))return;
-    try{var h=el.innerHTML;if(h.length>520000)return; // r176 Piani: snapshot anche se la vista è grande, prima apertura istantanea
-      h=h.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<iframe[\s\S]*?<\/iframe>/gi,'');
+    if(!uid||!k)return;var el=view(k);if(!rich(el)||el.getAttribute('data-snap')==='1')return;
+    try{var h=prune(el);if(!h)return;
       localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));
     }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
   }
-  function restore(k){
-    var el=view(k);if(!el||rich(el))return false;
+  function rawSnap(k){
     try{var raw=uid?localStorage.getItem(key(k)):null;
       if(!raw){for(var i=0;i<localStorage.length;i++){var kk=localStorage.key(i);
         if(kk&&kk.indexOf('dc-snap:')===0&&kk.slice(-k.length-1)===':'+k){raw=localStorage.getItem(kk);break;}}}
-      var o=JSON.parse(raw||'null');if(!o||!o.h)return false;
-      el.innerHTML=o.h;el.setAttribute('data-snap','1');return true;}catch(e){return false;}
+      var o=JSON.parse(raw||'null');return o&&o.h?o.h:null;}catch(e){return null;}
+  }
+  function restore(k){
+    var el=view(k);if(!el||rich(el))return false;
+    var h=rawSnap(k);if(!h)return false;
+    el.innerHTML=h;el.setAttribute('data-snap','1');return true;
   }
   function enter(k){
     restore(k);
-    [30,120,400,1000,2000,4000,7000].forEach(function(ms){setTimeout(function(){if((location.hash||'').slice(1)===k)restore(k);},ms);});
-    // misura clic->contenuto visibile (non Carico)
+    /* guardia: se il modulo ridisegna Carico/vuoto sopra lo snapshot, rimettilo;
+       si ferma appena arriva contenuto vero (che poi viene salvato) */
     var t0=performance.now(),done=false;
     var chk=function(){if(done)return;var el=view(k);
-      if(el&&el.classList.contains('on')&&rich(el)){done=true;
-        if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:el.getAttribute('data-snap')==='1'});if(PERF.content.length>80)PERF.content.shift();}
+      if((location.hash||'').slice(1)!==k){done=true;return;}
+      if(el&&rich(el)&&el.getAttribute('data-snap')!=='1'){done=true;save(k);
+        if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:false});if(PERF.content.length>80)PERF.content.shift();}
         return;}
-      if(performance.now()-t0<30000)setTimeout(chk,50);};
+      if(el&&bad(el))restore(k);
+      if(performance.now()-t0<25000)setTimeout(chk,120);};
     chk();
   }
   enter((location.hash||'#oggi').slice(1));
