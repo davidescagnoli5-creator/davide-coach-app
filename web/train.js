@@ -245,7 +245,7 @@ function trBadge() {
 function draw() {
   demo.hidden = true; box.hidden = false;
   if (prof.role !== 'pro') return drawClient();
-  try { const t = sessionStorage.getItem('trTab'); if (t) { sessionStorage.removeItem('trTab'); tab = t; } else { const k = sessionStorage.getItem('trTabKeep'); if (k && ['done','plans','ex','prog','cyc','groups','all'].includes(k)) tab = k; } } catch (e) {} // D5 alias + r201: ricarica resta sulla scheda scelta (es. Esercizi, non Completati)
+  try { const t = sessionStorage.getItem('trTab'); if (t) { sessionStorage.removeItem('trTab'); tab = t; } else if (!window.__trKeepUsed) { window.__trKeepUsed = 1; const k = sessionStorage.getItem('trTabKeep'); if (k && ['done','plans','ex','prog','cyc','groups','all'].includes(k)) tab = k; } } /* r202: la scheda ricordata vale solo alla riapertura, non a ogni ridisegno (apri programma → Schede) */ catch (e) {} // D5 alias + r201: ricarica resta sulla scheda scelta (es. Esercizi, non Completati)
   const n = unseen(); trBadge();
   box.innerHTML = `<h1>Allenamento</h1><p class="sub">Area coach: esercizi, schede dei clienti, allenamenti completati.</p>
   <div class="tr-tabs">${[['done', 'Completati', n], ['plans', 'Schede'], ['ex', 'Esercizi'], ['prog', 'Progressioni'], ['cyc', 'Periodizzazione'], ['groups', 'Gruppi']].concat(window.PCAT ? [['all', 'Tutti i programmi']] : []).map(t => `<button type="button" data-tab="${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}${t[2] ? `<span class="tr-b">${t[2]}</span>` : ''}</button>`).join('')}</div><div id="trBody"></div>`;
