@@ -34,6 +34,9 @@ main{padding-top:clamp(8px,2vw,16px)}
 .ptLine .layBtn{order:-1;position:sticky;left:0;z-index:3;background:var(--bg)!important;padding:3px 8px!important;font-size:14px!important;min-height:30px!important;width:auto!important}
 main .caSeg,main .fbMo,main .fbK,main .fbSd,main .fbSo,main .nseg,main .seg,main .tr-tabs,
 main [role="tablist"]{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
+/* r208: nelle barre a scorrimento le linguette non si stringono più (scritte tagliate, pulsanti altissimi su telefono) */
+main :is(.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.nseg,.seg,.tr-tabs,[role="tablist"])>:is(button,a,label,[role="tab"]){flex:0 0 auto!important;white-space:nowrap!important;width:auto!important;max-width:none!important}
+main :is(.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.nseg,.seg,.tr-tabs,[role="tablist"])>select{flex:0 0 auto!important;min-width:150px;max-width:70vw}
 main .fbHint{display:none!important}
 .ptLine{position:relative;padding-right:20px!important;scroll-padding-right:20px}
 .ptLine .ptInv summary{list-style:none;white-space:nowrap}.ptLine .ptInv[open]{position:relative}
