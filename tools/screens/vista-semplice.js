@@ -1,4 +1,4 @@
-const R='/home/user/davide-coach-app/tools/screens/'; const { serve, page } = require(R+'mock'); const { chromium } = require('playwright');
+const R=__dirname+'/'; const { serve, page } = require(R+'mock'); const { chromium } = require('playwright');
 const M=(()=>{try{return require('/tmp/s16/mirko.json')}catch(e){return {w:[],ex:[]}}})();
 (async () => { const srv = await serve(9700 + Math.floor(Math.random()*200)); const port = srv.address().port; const b = await chromium.launch();
  for (const w of [393,1440]) {
