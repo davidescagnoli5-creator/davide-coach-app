@@ -8,14 +8,14 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if 
   const sheetEsci = p => p.locator('.accS').getByText(/Esci/).first();
   for (const [role, w, h, mob, tag] of [['client', 390, 844, true, 'cliente-tel'], ['client', 820, 1180, true, 'cliente-tablet'], ['client', 1440, 900, false, 'cliente-pc'], ['pro', 1440, 900, false, 'pro-pc'], ['pro', 390, 844, true, 'pro-tel']]) {
     const p = await page(b, { role, w, h, mobile: mob });
-    await p.goto(`http://localhost:${srv.address().port}/#oggi`); await p.waitForTimeout(3500); await close(p);
+    await p.goto(`http://localhost:${srv.address().port}/#oggi`); await p.waitForTimeout(3500); await close(p); if (mob) await p.waitForSelector('#mobTop [data-mt="account"]', { state: 'visible', timeout: 15000 }).catch(() => {});
     if (role === 'pro' && mob) {
       const ham = p.locator('#mobTop [data-mt="menu"], #mobTop .mtHam, #mobTop button[aria-label*="enu"]').first();
       ok(await ham.isVisible().catch(() => false), tag + ' tre lineette visibili');
       await ham.click().catch(() => {}); await p.waitForTimeout(700);
       ok(await p.locator('#mobMenu .mmOut').first().isVisible().catch(() => false), tag + ' «Esci» nel menu');
     } else if (mob) {
-      const am = p.locator('.accM');
+      const am = p.locator('#mobTop [data-mt="account"], .accM').first();
       ok(await am.isVisible().catch(() => false), tag + ' pulsante account in alto visibile');
       await am.click().catch(() => {}); await p.waitForTimeout(700);
       ok(await sheetEsci(p).isVisible().catch(() => false), tag + ' «Esci» nella finestra account');

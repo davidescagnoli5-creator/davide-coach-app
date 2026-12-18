@@ -1008,7 +1008,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     types: () => D ? [...new Set(D.cc.map(x => x.ctype).filter(Boolean))] : [], ready: () => !!(D && D.ok),
     signals: () => signals(), sigBadge: () => sigBadge(), sigKey: s => sigKey(s), groups: GROUPS, groupsNow: () => groups(), navModes: () => ({ list: MODES, cur: mode }), nbCoach: () => nbCoach(), savePrefs: p => savePrefs(p), reqs: () => reqs(), apKey: a => apKey(a), seeHere: k => seeHere(k)
   };
-  addEventListener('dc-auth', () => { D = null; groupNav(); route(); clientProgress(); if (isPro()) load(true); });
+  let lastUid = null;
+  addEventListener('dc-auth', () => { const uid = dc().me && dc().me.id; if (uid !== lastUid) { D = null; Dload = null; lastUid = uid; } groupNav(); route(); clientProgress(); if (isPro()) load(true); });
   addEventListener('hashchange', () => { if (location.hash === '#progressi') clientProgress(); });
   if (window.COACHAPP && window.COACHAPP.paint) window.COACHAPP.paint();
   if (window.DC && dc().me) { groupNav(); route(); clientProgress(); if (isPro()) { load(true); if (window.COACHAPP && /^#(dashboard|clienti)$/.test(location.hash)) window.COACHAPP.reload(); } }

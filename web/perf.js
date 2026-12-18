@@ -499,14 +499,14 @@
         if(window.PERF){PERF.content=PERF.content||[];PERF.content.push({route:k,ms:Math.round(performance.now()-t0),snap:false});if(PERF.content.length>80)PERF.content.shift();}
         return;}
       if(el&&bad(el))restore(k);
-      if(performance.now()-t0<4000)setTimeout(chk,150);else{var ov2=el&&el.querySelector('.dcSnap');if(ov2)ov2.remove();if(el)el.removeAttribute('data-snap');}};
+      if(performance.now()-t0<20000)setTimeout(chk,150);else{var ov2=el&&el.querySelector('.dcSnap');if(ov2)ov2.remove();if(el)el.removeAttribute('data-snap');}};
     chk();
   }
   enter((location.hash||'#oggi').slice(1));
   addEventListener('dc-auth',function(){var D=window.DC;uid=D&&D.me?D.me.id:null;
     if(uid)enter((location.hash||'#oggi').slice(1));else document.querySelectorAll('.dcSnap').forEach(function(x){var v=x.closest('.view');x.remove();if(v)v.removeAttribute('data-snap');});});
   addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
-  document.addEventListener('pointerdown',function(){document.querySelectorAll('.dcSnap').forEach(function(x){var v=x.closest('.view');x.remove();if(v)v.removeAttribute('data-snap');});},true);
+  document.addEventListener('pointerdown',function(){document.querySelectorAll('.dcSnap').forEach(function(x){var v=x.closest('.view');if(v&&hasTrue(v)){x.remove();v.removeAttribute('data-snap');}});},true); /* r210 tap non cancella elenco prima dati veri */
   document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)save(lastHash);},true);
   setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},1500);
   document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});addEventListener('pagehide',function(){save((location.hash||'#oggi').slice(1));});addEventListener('beforeunload',function(){save((location.hash||'#oggi').slice(1));});

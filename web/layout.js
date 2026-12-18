@@ -9,7 +9,7 @@
   const secs = c => [...c.children].filter(x => x.dataset && x.dataset.sec);
   function apply(c) {
     const k = c.dataset.lay, cfg = L[k] || {}, S = secs(c); if (!S.length) return;
-    const H = new Set(cfg.h || []); S.forEach(x => { const ess = x.id === 'tr' || x.querySelector('#tr,.tr-ex,#hmBox,.tr-tiles'); const hid = !ess && H.has(x.dataset.sec); if (x.classList.contains('layH') !== hid) x.classList.toggle('layH', hid); });
+    const H = new Set(cfg.h || []); S.forEach(x => { const ess = x.id === 'tr' || x.classList.contains('caL') || x.querySelector('#tr,.tr-ex,#hmBox,.tr-tiles,.caL .caI'); /* r210 elenco Clienti essenziale: mai nascosto da personalizzazione/snapshot */ const hid = !ess && H.has(x.dataset.sec); if (x.classList.contains('layH') !== hid) x.classList.toggle('layH', hid); });
     let O = cfg.o || []; if (k === 'dash' && O.join(',') === 'cp,kpi,foto,todo,cl') O = []; // r189: era il vecchio default, vale il nuovo ordine
     if (!O.length) return;
     const pos = id => { const i = O.indexOf(id); return i < 0 ? 1e3 + S.findIndex(x => x.dataset.sec === id) : i; };
