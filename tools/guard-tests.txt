@@ -37,3 +37,4 @@ gami-tel
 gruppi-visibili
 agenda-cliente
 snapclick
+questionari-modelli
