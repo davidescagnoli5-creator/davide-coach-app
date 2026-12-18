@@ -232,8 +232,8 @@
      simultanee di sezioni+prefetch+revalidate e tutto va in timeout, badge inclusi. */
   var gateN=0, gateQ=[];
   var gateBg=0;
-  function gate(live,fn){return new Promise(function(ok,ko){var run=function(){gateN++;if(!live)gateBg++;Promise.resolve().then(fn).then(function(v){gateN--;if(!live)gateBg--;pump();ok(v);},function(e){gateN--;if(!live)gateBg--;pump();ko(e);});};run._live=live;if(gateN<4&&(live||gateBg<2))run();else if(live)gateQ.unshift(run);else gateQ.push(run);});}
-  function pump(){for(var i=0;i<gateQ.length&&gateN<4;i++){var r=gateQ[i];if(r._live||gateBg<2){gateQ.splice(i,1);i--;r();}}}
+  function gate(live,fn){return new Promise(function(ok,ko){var run=function(){gateN++;if(!live)gateBg++;Promise.resolve().then(fn).then(function(v){gateN--;if(!live)gateBg--;pump();ok(v);},function(e){gateN--;if(!live)gateBg--;pump();ko(e);});};run._live=live;if(gateN<6&&(live||gateBg<2))run();else if(live)gateQ.unshift(run);else gateQ.push(run);});}
+  function pump(){for(var i=0;i<gateQ.length&&gateN<6;i++){var r=gateQ[i];if(r._live||gateBg<2){gateQ.splice(i,1);i--;r();}}}
   var LS = 'dc-rest-', REVAL_AFTER = 4000, LS_MAX_BODY = 500000; // r175: nessuno stato scade a vista: ultimo stato subito, rete in sottofondo
   function hash(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
   function hdr(init, req, name) {
@@ -332,7 +332,8 @@
       if (age > REVAL_AFTER) dedupe(info.key, function () { return gate(false, function () { return network(input, init, info, 20000); }); }).catch(function () {});
       return Promise.resolve(toResponse(rec));
     }
-    var attempt = function (timeoutMs) { return dedupe(info.key, function () { return gate(live, function () { return network(input, init, info, timeoutMs); }); }); };
+    /* r193: una lettura senza nulla in cache è quella che l'utente sta aspettando a schermo: passa davanti ai rinfreschi in sottofondo (prima restava in coda dietro di loro = blocchi bianchi) */
+    var attempt = function (timeoutMs) { return dedupe(info.key, function () { return gate(true, function () { return network(input, init, info, timeoutMs); }); }); };
     // r161: prima visita lenta (database gratuito sotto carico): riprove con backoff e ultimo
     // tentativo SENZA il nostro abort, così un AbortError da timeout non arriva mai alla sezione
     // (Allenamento lo scambiava per schema mancante «step4») e i dati reali arrivano appena il DB risponde.

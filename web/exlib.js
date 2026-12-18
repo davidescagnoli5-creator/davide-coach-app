@@ -7,7 +7,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const toast = m => { const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4000); } };
 const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
 const drId = u => { const s = String((u && u.url) || u || ''); const m = s.match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/) || s.match(/drive\.usercontent\.google\.com\/download\?id=([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/); return m && /google\.com/.test(s) ? m[1] : null; };
-const urlOf = u => String((u && (u.url || u.href || u.link)) || u || '').trim();
+const urlOf = u => String(typeof u === 'string' ? u : ((u && typeof u === 'object' && (u.url || u.href || u.link)) || u || '')).trim(); /* r193: una stringa ha .link() nativo, non va letto */
 const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
 
 const st = document.createElement('style');
@@ -457,7 +457,7 @@ document.addEventListener('click', e => {
 });
 /* Video Drive: lettore del telefono/computer (controlli in basso, sempre visibile) con il file servito dal nostro dominio (/v/ID, api/pushdiag.mjs):
    Drive blocca il <video> diretto da un altro sito (Cross-Origin-Resource-Policy). Se il file non arriva si torna al lettore Drive. */
-const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="metadata" src="/v/${d}" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
+const dvid = (d, name) => `<div class="tr-vid tr-vv">${fs}<video class="xdv" controls playsinline muted loop preload="none" disablepictureinpicture controlslist="nodownload" poster="https://drive.google.com/thumbnail?id=${d}&sz=w1000" data-dsrc="/v/${d}" data-dfb="https://drive.google.com/file/d/${d}/preview" aria-label="Video ${esc(name)}"></video></div>`;
 /* adatta il riquadro alla forma del video (verticale o orizzontale) così si vede intero senza ingrandire */
 function vfit(v) {
   if (!v || v.tagName !== 'VIDEO' || !v.classList.contains('xdv') || v.dataset.fit) return; v.dataset.fit = '1';
