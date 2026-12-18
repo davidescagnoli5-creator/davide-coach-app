@@ -41,6 +41,7 @@
     const h = html(); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
   }
   async function save() {
+    if (window.VIEWAS && VIEWAS.frame) return toast('Vista sola lettura: qui vedi come il cliente, il salvataggio è bloccato. Il cliente lo registra dalla sua app.');
     const d = dc(), b = document.getElementById('amBox'); if (!b || !on()) return;
     const name = (b.querySelector('[data-am-n]').value || '').trim() || 'Spuntino extra', txt = (b.querySelector('[data-am-t]').value || '').trim();
     if (!txt) return toast('Scrivi cosa hai mangiato');

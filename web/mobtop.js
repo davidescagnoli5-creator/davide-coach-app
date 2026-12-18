@@ -1,3 +1,4 @@
+/* r174: smartphone Messaggi/Notifiche diretti alla cartella bianca, senza scritte sopra (Davide 18/12). */
 /* Barra superiore + menu hamburger sul telefono, solo professionista (Davide, 2026-12-17, stile CoachPlus).
    Sopra: logo Meridian, Cerca, Messaggi e Notifiche con badge reali (NB.count), avatar account, tre lineette.
    Le tre lineette aprono il menu completo a schermo intero: gruppi a fisarmonica (COACHPRO.groupsNow),
@@ -47,6 +48,24 @@
  #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
  #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,#0b2a4a);font-size:12px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
+
+ /* r174 pulizia smartphone: solo cartella bianca, barra superiore resta */
+ body.mobClean .bnBack{display:none!important}
+ @media (max-width:900px){
+  #v-messaggi>h1,#v-messaggi>.sub,#v-messaggi .ch-top,#v-messaggi .layBtn,
+  #v-notifiche .layBtn,#cp-notifiche>h1,#cp-notifiche>.sub{display:none!important}
+  #v-messaggi,#v-notifiche{padding-top:6px}
+  #v-messaggi .ch-wrap{height:calc(100dvh - 92px - var(--sab,0px));min-height:420px;border-radius:18px;background:var(--bg);color:var(--ink)}
+  #v-messaggi .ch-list,#v-messaggi .ch-th{color:var(--ink)}
+  #cp-notifiche{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:12px;box-sizing:border-box}
+  #cp-notifiche .caSeg{margin:0 0 10px}
+  #cp-notifiche .ntFlt .chip{display:none!important}
+  #cp-notifiche .ntFlt{margin:0 0 8px}
+  #cp-notifiche .ntList{margin:0}
+  #cp-notifiche .ntRow,#cp-notifiche .note,#cp-notifiche label{color:var(--ink)}
+  .mtk,#mtkDay,.amF,.amL{color:var(--ink)}
+  .mtk input,.amF input,.amF textarea{background:var(--bg);color:var(--ink)}
+ }
 }`;
   document.head.appendChild(st);
   const bar = document.createElement('div'); bar.id = 'mobTop';
@@ -64,6 +83,7 @@
     if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } b.textContent = p.big > 99 ? '99+' : p.big; } else if (b) b.remove();
     if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'mtS'; btn.appendChild(s); } s.textContent = p.small > 99 ? '99+' : p.small; } else if (s) s.remove(); };
   function paint() {
+    document.body.classList.toggle('mobClean', mobile() && ['#messaggi','#notifiche'].includes(location.hash));
     const on = isPro() && mobile();
     document.body.classList.toggle('mobPro', on);
     if (!on) { menu.classList.remove('on'); return; }
