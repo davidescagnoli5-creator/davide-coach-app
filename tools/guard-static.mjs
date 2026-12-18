@@ -21,7 +21,7 @@ need(/\.tr-ex,\.tr-fold,\.tr-tiles,\.tr-tile,\[data-pt-keep\]/.test(pagetop), 'p
 need(!/gate\(live, function \(\) \{ return network\(input, init, info, timeoutMs\)/.test(perf), 'perf.js: le letture senza cache non restano in coda dietro ai rinfreschi (blocchi bianchi)');
 
 // Esci sempre raggiungibile (18/12: Davide bloccato nel profilo cliente su telefono)
-need(!/(?<!mobPro )\.accM\{display:none/.test(pagetop) && !/(?<!mobPro )\.accM\{display:none/.test(W('mobtop.js') + W('accpop.js') + W('sidetop.js') + W('layout.js')), 'Esci: il pulsante account .accM non va nascosto al cliente su telefono (solo body.mobPro)');
+need(W('mobtop.js').includes('data-mt="account"') && W('mobtop.js').includes('mobCli'), 'Esci: avatar account in barra superiore cliente/pro telefono');
 need(/data-a="out"/.test(W('account.js')) && /Esci e cambia account|Esci/.test(W('account.js')), 'Esci: finestra account con «Esci» (account.js)');
 need(/mmOut/.test(W('mobtop.js')), 'Esci: voce «Esci» nel menu ☰ del pro su telefono (mobtop.js)');
 

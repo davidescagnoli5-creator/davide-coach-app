@@ -131,7 +131,7 @@
       // pochi secondi. Ora: un secondo tentativo silenzioso con tetto più largo (30 s) prima di
       // mostrare l'errore. Il comportamento di Riprova resta identico.
       let loaded = false;
-      for (const cap of [12000, 30000]) {
+      for (const cap of [6000, 10000]) /* r210 mai elenco bloccato decine di secondi */ {
         // load() riusa la promessa in corso: il secondo giro attende lo stesso caricamento
         // (che di solito completa pochi secondi dopo il primo tetto), senza duplicare query.
         try { await withTimeout(load(true), cap); loaded = true; break; }
@@ -148,7 +148,7 @@
     const was = D, k = location.hash;
     load(true).then(n => { if (!n || n === was || location.hash !== k || window.SWR.same(was, n) || window.SWR.busy(box)) return; noBg = true; Promise.resolve(again()).finally(() => { noBg = false; }); });
   }
-  async function q(p) { try { const r = await withTimeout(p, 10000); return r.error ? null : r.data; } catch (e) { return null; } } // nessuna query blocca la lista oltre 10 s
+  async function q(p) { try { const r = await withTimeout(p, 4000); return r.error ? null : r.data; } catch (e) { return null; } } // nessuna query blocca la lista oltre 10 s
   async function load(force) {
     if (D && !force) return D; if (loading) return loading;
     const { sb, me } = dc(); const since = iso(new Date(Date.now() - 7 * DAY));
@@ -176,7 +176,9 @@
       if (cl && !cl.length && D && D.cl && D.cl.length && !D.__emptyOnce) { D.__emptyOnce = 1; loading = null; setTimeout(() => { load(true).catch(() => {}); }, 4000); return D; } // r211: elenco vuoto improvviso (sessione in rinnovo): tengo la lista e riprovo; vuoto solo se confermato
       // una query andata in timeout non deve cancellare i dati già caricati (e finire in cache come "Nessun piano")
       const P0 = D || {}, keep = (v, k) => v || P0[k] || [];
-      D = { cl: (cl || []).filter(c => !c.deleted_at), archived: (cl || []).filter(c => c.deleted_at), msg: keep(msg, 'msg'), forms: keep(forms, 'forms'), logs: keep(logs, 'logs'), wk: keep(wk, 'wk'), meals: keep(meals, 'meals'), mealsOk: meals !== null || !!P0.mealsOk, supps: keep(supps, 'supps'), notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
+      /* r210: risposta vuota transitoria (auth/RLS) non cancella elenco buono né cache: resta banner+elenco */
+      const clOk = cl && cl.length ? cl : (P0.cl && P0.cl.length ? null : cl);
+      D = { cl: clOk ? clOk.filter(c => !c.deleted_at) : (P0.cl || []), archived: clOk ? clOk.filter(c => c.deleted_at) : (P0.archived || []), msg: keep(msg, 'msg'), forms: keep(forms, 'forms'), logs: keep(logs, 'logs'), wk: keep(wk, 'wk'), meals: keep(meals, 'meals'), mealsOk: meals !== null || !!P0.mealsOk, supps: keep(supps, 'supps'), notes: notes || [], diary: diary || [], sub, subsOk: csubs !== null, csubs: csubs || [], offers: offers || [] };
       loading = null; if (window.SWR && dc().me && dc().me.id === me.id) window.SWR.set('ca:' + me.id, D); return D;
     })();
     return loading;
@@ -406,10 +408,10 @@
     if (tab === 'prog') { b.innerHTML = `<div class="caG"><div class="c"><h3>Progressi</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.logs.length ? i.logs.length + ' allenamenti completati registrati, ultimo ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-t="pesi">Storico pesi e carichi</button> <button class="btn ghost" data-t="foto">Foto progressi</button> <button class="btn ghost" data-t="obj">Obiettivi</button></div></div>`; return; }
   }
   async function drawClients() { routeState(); saveRoute();
-    const box = $('caCl'); await prime(box, drawClients, !selC);
+    const box = $('caCl'); await prime(box, drawClients, !selC); if (!D) return; /* r210 prime in errore/timeout: niente crash, Riprova/snapshot restano */
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
     if (!selC) {
-      const CP = window.COACHPRO; if (CP && !CP.ready()) await CP.load('cache');
+      const CP = window.COACHPRO; if (CP && !CP.ready()) await withTimeout(CP.load('cache'), 1500).catch(() => {}); /* r210 elenco mai bloccato da meta coachpro */
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
       const CX = window.CLX;
@@ -686,7 +688,9 @@
     else if (k === 'abbonamento') drawSub();
   }
   addEventListener('dc-plan', () => { D = null; mustFetch = true; show(); });
-  addEventListener('dc-auth', () => { D = null; if(location.hash.startsWith('#clienti')) routeState(); else selC = null; giveBack(); paintNav(); show(); });
+  let lastUid = null;
+  addEventListener('dc-auth', () => { const uid = dc().me && dc().me.id; if (uid !== lastUid) { D = null; loading = null; lastUid = uid; } /* r210 refresh auth stesso utente: elenco resta, niente Carico/banner soli */
+    if(location.hash.startsWith('#clienti')) routeState(); else selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
   window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
 })();
