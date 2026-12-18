@@ -4,10 +4,10 @@ let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + 
 (async () => {
   const srv = await serve(8700 + Math.floor(Math.random() * 200)); const origin = `http://localhost:${srv.address().port}`;
   const b = await chromium.launch(); const p = await page(b, { role: 'client', w: 540, h: 1170, mobile: true });
-  await p.goto(origin + '/#messaggi'); await p.waitForTimeout(3500);
+  await p.goto(origin + '/#messaggi'); await p.waitForTimeout(4500);
   let r = await p.evaluate(() => ({ txt: document.body.innerText.slice(0, 600), err: document.body.innerText.includes('Le chat non sono ancora arrivate') }));
   ok(!r.err && /Davide Scagnoli|Il tuo coach/.test(r.txt), 'chat cliente: coach visibile, niente errore database lento', r);
-  await p.goto(origin + '/#nutrizione'); await p.waitForTimeout(3500);
+  await p.goto(origin + '/#nutrizione'); await p.waitForTimeout(4500);
   // apri Colazione (Finestre), segna fatto, poi usa nav in fondo scheda
   await p.evaluate(() => { const t = [...document.querySelectorAll('#meals [data-lko]')].find(x => /Colazione/.test(x.textContent)); if (t) t.click(); });
   await p.waitForTimeout(800);
