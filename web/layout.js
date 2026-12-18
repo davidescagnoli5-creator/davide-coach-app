@@ -46,10 +46,10 @@
   }
   function autoTag(v) {
     if (v.querySelector('[data-lay]')) return; // pagina già personalizzabile a mano (Dashboard ecc.)
-    const kids = [...v.children].filter(x => !x.classList.contains('layBtn'));
+    const kids = [...v.children].filter(x => !x.classList.contains('layBtn') && !x.classList.contains('dcSnap'));
     let c = v;
     if (kids.length === 1 && kids[0].tagName === 'DIV') c = kids[0];
-    const blocks = [...c.children].filter(x => ['DIV','SECTION','ARTICLE','FORM','UL'].includes(x.tagName) && !x.classList.contains('layBtn'));
+    const blocks = [...c.children].filter(x => ['DIV','SECTION','ARTICLE','FORM','UL'].includes(x.tagName) && !x.classList.contains('layBtn') && !x.classList.contains('dcSnap') && !x.closest('.dcSnap'));
     if (blocks.length < 1) return;
     if (!c.dataset.lay) { c.dataset.lay = 'pg-' + (v.id || 'pagina'); const t = v.querySelector('h1'); c.dataset.layL = t ? t.textContent.trim() : 'Pagina'; }
     const used = new Set(secs(c).map(x => x.dataset.sec));
@@ -62,7 +62,7 @@
   function pageBtns(v) {
     const seen = new Map();
     return [...v.querySelectorAll('button')]
-      .filter(b => !b.classList.contains('layBtn') && !b.classList.contains('ptTabArrow') && !b.closest('.layO') && (b.offsetParent !== null || b.classList.contains('layH')))
+      .filter(b => !b.classList.contains('layBtn') && !b.classList.contains('ptTabArrow') && !b.closest('.layO,.dcSnap') && (b.offsetParent !== null || b.classList.contains('layH')))
       .filter(b => { const t = b.textContent.trim(); return t && t.length <= 40 && !/^[×✕‹›↑↓←→]$/.test(t); }).slice(0, 30)
       .map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b);
         let label = cleanL(b.textContent).slice(0, 40);
