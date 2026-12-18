@@ -28,3 +28,5 @@ let fail=0; const ok=(c,m,x)=>{console.log((c?'OK  ':'ERR ')+m+(x!==undefined&&!
  if(await cg.count()){await cg.first().evaluate(e=>e.click());await p.waitForTimeout(800);t=await p.evaluate(()=>document.body.innerText);
   ok(t.includes('stessa conversazione dei Messaggi')&&t.includes('Benvenuti nel gruppo'),'Community stessa conversazione gruppo',t.slice(0,500));}
  await b.close();srv.close();process.exit(fail?1:0);})();
+
+// CI rerun r213
