@@ -272,12 +272,31 @@
   const head = () => { const mu = window.MINI && MINI.unseen ? MINI.unseen() : 0; const big = window.NB && NB.pair ? NB.pair('notifiche').big : 0; return `<h1>Notifiche</h1><div class="caSeg" role="tablist">${[['vedere', 'Notifiche principali', big], ['mini', 'Mini notifiche', mu], ['badge', 'Numero rosso', 0], ['come', 'Come e quando', 0]].map(([k, l, n]) => `<button type="button" data-ntab="${k}" class="${tab === k ? 'on' : ''}">${l}${n ? ` <span class="n ntTabN">${n > 99 ? '99+' : n}</span>` : ''}</button>`).join('')}</div>`; };
   function draw(box) {
     box = box || $('cp-notifiche'); if (!box || !dc().me) return;
-    if (((dc().prof || {}).role) !== 'pro') { box.innerHTML = '<h1>Notifiche</h1><p class="sub">Questa sezione è per i professionisti.</p>'; return; }
+    if (((dc().prof || {}).role) !== 'pro') return drawClient(box);
     if (tab === 'badge') return drawBadge(box);
     if (tab === 'come') return drawCome(box);
     if (tab === 'mini') return window.MINI ? MINI.draw(box, head()) : (box.innerHTML = head() + '<p class="note">Mini notifiche non disponibili.</p>');
     drawVedere(box);
     if (window.NB && CP().seeHere) { /* aprire Notifiche non azzera le sezioni: si azzerano aprendo la sezione o con Segna come visti */ }
+  }
+
+  /* r213 Notifiche cliente: solo righe indirizzate a lui, tipo evidente, clic apre origine e segna letta */
+  async function drawClient(box) {
+    box = box || $('cp-notifiche'); const { sb, me } = dc(); if (!box || !me) return;
+    box.innerHTML = '<h1>Notifiche</h1><p class="note">Carico le tue notifiche…</p>';
+    const { data, error } = await sb.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(100);
+    if (location.hash !== '#notifiche') return;
+    if (error) { box.innerHTML = '<h1>Notifiche</h1><p class="note">Non riesco a caricarle ora. Riprova tra poco.</p>'; return; }
+    const rows = data || [], unread = rows.filter(n => !n.read_at).length;
+    const LAB = { messaggi:'Messaggio', community:'Community', nutrizione:'Piano alimentare', piani:'Piano', allenamento:'Allenamento', anamnesi:'Questionario', agenda:'Appuntamento', mappa:'Mappa', integrazione:'Integrazione', progressi:'Progressi', checkin:'Check-in', idee:'Idee e segnalazioni', oggi:'Dashboard' };
+    const sec = n => String(n.url || '').split('#')[1] || n.category || '';
+    const by = {}; rows.filter(n=>!n.read_at).forEach(n=>{const k=LAB[sec(n)]||'Altro';by[k]=(by[k]||0)+1;});
+    box.innerHTML = `<h1>Notifiche</h1><div class="note" style="margin:4px 0 10px">${unread ? unread + ' da vedere per te' : 'Nessuna notifica da vedere'}${Object.keys(by).length ? ' · ' + Object.entries(by).map(([k,n])=>k+' '+n).join(' · ') : ''}</div>
+      <div class="ntList">${rows.map(n=>`<button type="button" class="ntRow${n.read_at?' rd':''}" data-cli-notif="${n.id}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
+        <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(n.title||'Notifica')}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>`).join('') || '<p class="note">Nessuna notifica per te.</p>'}</div>`;
+    box.querySelectorAll('[data-cli-notif]').forEach(b=>b.onclick=async()=>{ const n=rows.find(x=>x.id===+b.dataset.cliNotif); if(!n)return;
+      if(!n.read_at){ await sb.rpc('notifications_read',{ids:[n.id]}).then(()=>{},()=>{}); n.read_at=new Date().toISOString(); if(window.NB){NB.clientNotif=Math.max(0,(NB.clientNotif||1)-1);NB.notifySync();NB.resync();} }
+      const h=String(n.url||'').split('#')[1]; location.hash='#'+(h||'oggi'); });
   }
   const save = async patch => { const n = Object.assign({}, P(), patch); const ok = CP().savePrefs ? await CP().savePrefs({ notify: n }) : false; if (ok) { if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); } return ok; };
 
@@ -340,11 +359,11 @@
     else if (act === 'tg-unlink') { const r = await call({ action: 'tg-unlink' }); toast(r.ok ? 'Telegram scollegato' : (r.error || 'Non riuscito')); paintChannels(await server(true)); }
     else if (act.startsWith('test:')) { await save(readCome()); a.disabled = true; const r = await call({ action: 'test', ch: act.slice(5) }); a.disabled = false; toast(r.ok ? 'Prova inviata: controlla ' + ({ push: 'le notifiche', email: 'la posta', tg: 'Telegram', wa: 'WhatsApp' })[act.slice(5)] : 'Prova non riuscita: ' + (r.error || 'errore')); }
   });
-  addEventListener('dc-nb', () => { if (location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
-  addEventListener('dc-cp-loaded', () => { if (location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
+  addEventListener('dc-nb', () => { if (((dc().prof || {}).role) === 'pro' && location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
+  addEventListener('dc-cp-loaded', () => { if (((dc().prof || {}).role) === 'pro' && location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
   addEventListener('dc-nb-open', () => { if (location.hash === '#notifiche') { const b = $('cp-notifiche'); if (b) { b._ntHtml = ''; draw(b); } } });
 
   // apre Notifiche su una scheda (es. dalla campanella: «Scegli cosa conta nel segnalino»)
   const openTab = k => { tab = k || 'vedere'; if (location.hash !== '#notifiche') location.hash = '#notifiche'; else draw(); setTimeout(() => { draw(); const b = $('ntBell'); if (b && k === 'badge') b.scrollIntoView({ block: 'start' }); }, 350); };
-  window.NOTIF = { draw, server, open: openTab };
+  window.NOTIF = { draw, drawClient, server, open: openTab };
 })();

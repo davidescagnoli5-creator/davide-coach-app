@@ -121,7 +121,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const GROUPS_CLI = [
     ['Il tuo percorso', ['oggi', 'profilo', 'agenda', 'mappa', 'checkin', 'progressi', 'foto']], /* 16/12: Appuntamenti mancava da ogni gruppo e spariva con il menu a gruppi o a fisarmonica */
     ['I tuoi piani', ['allenamento', 'attivita', 'nutrizione', 'integrazione']],
-    ['Comunità', ['messaggi', 'bacheca', 'community', 'coach', 'quasar']],
+    ['Comunità', ['notifiche', 'messaggi', 'bacheca', 'community', 'coach', 'quasar']],
     ['Altro', ['anamnesi', 'dispositivi', 'abbonamento', 'trova', 'idee']]
   ];
   /* Rete di sicurezza: una voce di barra che non è in nessun gruppo finisce nell'ultimo gruppo, così una sezione nuova
@@ -206,7 +206,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       const open = mode === 'tutto' ? true : mode === 'fisa' ? gi === openG : (ks.includes(cur) || !closed.includes(gi));
       const h = document.createElement(mode === 'tutto' ? 'div' : 'button'); if (mode !== 'tutto') h.type = 'button';
       h.className = 'cpGH' + (open ? '' : ' cpC') + (mode === 'tutto' ? ' cpStatic' : ''); h.dataset.g = gi;
-      h.innerHTML = `<span>${lab}</span>${grpN(gi) ? `<span class="n">${grpN(gi)}</span>` : ''}${mode === 'tutto' ? '' : '<i>▾</i>'}`; if (mode !== 'tutto') h.setAttribute('aria-expanded', open);
+      h.title = lab + ': ' + ks.filter(k=>k!=='notifiche'&&NB.count(k)).map(k=>k+' '+NB.count(k)).join(' · '); h.innerHTML = `<span>${lab}</span>${grpN(gi) ? `<span class="n" title="${h.title}">${grpN(gi)}</span>` : ''}${mode === 'tutto' ? '' : '<i>▾</i>'}`; if (mode !== 'tutto') h.setAttribute('aria-expanded', open);
       side.insertBefore(h, items[0]);
       let ref = h; items.forEach(a => { ref.after(a); ref = a; if (!open) a.classList.add('cpHide'); });
     });
@@ -882,7 +882,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const box = $('cp-' + k); if (!box) return;
     if (!dc().me) return;
     if (k === 'agenda') return drawAgenda(box);
-    if (!isPro()) { box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
+    if (!isPro()) { if (k === 'notifiche' && window.NOTIF && NOTIF.drawClient) { NOTIF.drawClient(box); return; } box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
     if (!D && !box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>';
     if (k === 'notifiche') { if (window.NOTIF) prime(box, () => NOTIF.draw(box)).then(() => NOTIF.draw(box)); return; }
     ({ segnali: drawSegnali, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);

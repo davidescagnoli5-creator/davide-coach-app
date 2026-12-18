@@ -116,10 +116,10 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     document.body.classList.toggle('mobCli', on && !isPro());
     bar.querySelector('.mtLogo').href = isPro() ? '#dashboard' : '#oggi';
     if (!on) { menu.classList.remove('on'); return; }
-    badge(bar.querySelector('[data-mt="messaggi"]'), 'messaggi');
+    badge(bar.querySelector('[data-mt="messaggi"]'), 'messaggi'); const mb=bar.querySelector('[data-mt="messaggi"]'), mp=pair('messaggi'); mb.title='Messaggi da leggere: '+mp.small+' da '+mp.big+(mp.big===1?' persona':' persone'); mb.setAttribute('aria-label',mb.title);
     badge(bar.querySelector('[data-mt="notifiche"]'), 'notifiche');
     const nb = bar.querySelector('[data-mt="notifiche"]'), np = pair('notifiche');
-    nb.title = 'Notifiche principali ' + np.big + ' · Mini ' + np.small;
+    nb.title = isPro() ? 'Notifiche principali ' + np.big + ' · Mini ' + np.small : 'Notifiche per te da vedere: ' + np.big;
     nb.setAttribute('aria-label', nb.title);
     const p = dc().prof || {};
     bar.querySelector('.mtAv').textContent = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();

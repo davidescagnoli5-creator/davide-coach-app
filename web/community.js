@@ -68,7 +68,7 @@
   document.head.appendChild(st);
 
   let reqs = null, me = null, prof = null, posts = [], coms = [], reacts = [], groups = [], spaces = null, clients = [], bans = {}, acc = null, offers = [], pms = null, err = '', chan = null, files = [], grp = null, started = null;
-  let cur = null, mView = 'list';
+  let cur = null, mView = 'list', gView = null; // r213 gruppo cliente visibile come conversazione Community
   const owner = () => isPro() ? me.id : prof.pro_id;
   const on = () => isPro() || !!((prof.prefs || {}).community);
   const sKey = s => s == null ? 'g' : String(s);
@@ -145,11 +145,11 @@
   }
   // barra delle community: ogni spazio principale è una community a sé
   function commBar() {
-    const R = roots(); if (!R.length && !isPro()) return '';
+    const R = roots(); if (!R.length && !isPro() && !groups.some(g=>g.visible!==false)) return '';
     const cr = cur == null ? null : rootOf(cur);
     const unC = rid => rid == null ? unread('g') : (spaces || []).filter(x => inComm(x.id, rid)).reduce((a, x) => a + unread(sKey(x.id)), 0);
     const tab = r => { const k = r ? String(r.id) : 'g', n = unC(r ? r.id : null); return `<button type="button" role="tab" aria-selected="${(r ? r.id : null) === cr}" data-co="${k}" class="${(r ? r.id : null) === cr ? 'on' : ''}"><span>${r ? esc(r.icon || '💬') : '💬'}</span>${esc(r ? r.name : 'Generale')}${r && r.locked ? ' 🔒' : ''}${n ? `<span class="nb">${n}</span>` : ''}</button>`; };
-    return `<div class="cmCo" role="tablist" aria-label="Community">${showGen() ? tab(null) : ''}${R.map(tab).join('')}${isPro() && spaces !== null ? '<button type="button" class="add" data-cm="newc">+ Community</button>' : ''}</div>`;
+    const vg = groups.filter(g=>!isPro()||g.visible===true); return `<div class="cmCo" role="tablist" aria-label="Community">${showGen() ? tab(null) : ''}${vg.map(g=>`<button type="button" role="tab" aria-selected="${gView===g.id}" data-cg="${g.id}" class="${gView===g.id?'on':''}"><span>👥</span>${esc(g.name)}</button>`).join('')}${R.map(tab).join('')}${isPro() && spaces !== null ? '<button type="button" class="add" data-cm="newc">+ Community</button>' : ''}</div>`;
   }
   function listHtml() {
     const cr = cur == null ? null : rootOf(cur), r = cr == null ? null : space(cr);
@@ -201,18 +201,18 @@
       box.innerHTML = `<div class="cmC"><h3 style="margin:0 0 6px">Vuoi partecipare?</h3><p class="note" style="margin:0 0 10px">Nella community vedi i post del coach e degli altri clienti che hanno scelto di partecipare, e loro vedono i tuoi post con il tuo nome. I tuoi dati (peso, misure, wearable) restano privati: si vede solo quello che pubblichi tu.</p><button class="btn" id="cmJoin" type="button">Partecipa alla community</button></div>`;
       $('cmJoin').onclick = () => setOn(true); return;
     }
-    const hasSp = (spaces || []).length > 0 || isPro();
+    const hasSp = (spaces || []).length > 0 || isPro() || groups.some(g=>isPro()?g.visible===true:true);
     const S = cur == null ? null : space(cur), k = sKey(cur), seen = seenOf(k);
     const mine = (pid, e) => reacts.some(r => r.post_id === pid && r.user_id === me.id && r.emoji === e);
-    const P = posts.filter(p => sKey(spOf(p)) === k).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.created_at < b.created_at ? 1 : -1));
+    const P = posts.filter(p => gView!=null ? (p.space_id==null && p.group_id===gView) : sKey(spOf(p)) === k).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.created_at < b.created_at ? 1 : -1));
     const info = S ? (S.mode === 'read' ? (isPro() ? 'Spazio di annunci: solo tu pubblichi' + (S.comments ? ', i clienti possono commentare.' : ', i clienti leggono soltanto.') : 'Qui pubblica solo il coach' + (S.can_comment ? ': puoi commentare.' : '.')) : (!S.can_write ? 'Puoi leggere ma non scrivere in questo spazio.' : '')) : (!canWrite() ? 'Puoi leggere ma non scrivere nella community.' : '');
     const feed = `${err ? `<p class="note" style="color:var(--tx-err,#c62828)">Community non ancora attiva: manca l'aggiornamento del database. ${esc(err)}</p>` : ''}
-      <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${S ? esc(S.name) : 'Generale'}</h2><p>${esc(S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${posts.some(p => sKey(spOf(p)) === k && p.author !== me.id) ? '<button class="chip" data-cm="unr" title="La notifica torna finché non riapri lo spazio">Segna non letto</button>' : ''}${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
+      <div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${gView!=null?'👥':S ? esc(S.icon) : '💬'}</span><div style="flex:1"><h2>${gView!=null?esc(gName(gView)):S ? esc(S.name) : 'Generale'}</h2><p>${esc(gView!=null?'Gruppo · stessa conversazione dei Messaggi':S ? S.descr : 'Lo spazio di tutta la community')}</p></div>${posts.some(p => sKey(spOf(p)) === k && p.author !== me.id) ? '<button class="chip" data-cm="unr" title="La notifica torna finché non riapri lo spazio">Segna non letto</button>' : ''}${S && isPro() ? `<button class="chip" data-cm="edit:${S.id}">Modifica</button>` : ''}</div>
       ${isPro() && propsPending().length ? `<div class="cmInfo" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1">💡 ${propsPending().length === 1 ? 'Un cliente propone' : propsPending().length + ' proposte di'} nuovi spazi da valutare.</span><button class="btn" data-cm="props" style="padding:6px 14px">Valuta</button></div>` : ''}${!isPro() && !hasSp && reqs !== null && !bans.me ? `<div class="cmT" style="margin:-4px 0 10px">${propBtn()}</div>` : ''}
       ${info ? `<div class="cmInfo">${esc(info)}</div>` : ''}${S && isPro() && S.lock_preview ? `<div class="cmInfo">🔒 Riservato (${esc(lockTxt(S))}): chi non ha l'accesso vede titolo e anteprima, non i post.</div>` : ''}
       ${canWrite() ? `<div class="cmC"><textarea id="cmTxt" rows="3" placeholder="${isPro() ? 'Scrivi ai tuoi clienti: sfida della settimana, consiglio, domanda…' : 'Racconta un progresso, fai una domanda, condividi una ricetta…'}"></textarea>
         <div class="cmT"><label class="chip" style="cursor:pointer;margin:0">📎 Foto, video o audio<input type="file" id="cmF" accept="image/*,video/*,audio/*" hidden></label><button type="button" class="chip" id="cmMic" style="margin:0">🎤 Vocale</label><span class="note" id="cmFn">${esc(files.map(f => f.name).join(', '))}</span></div>
-        ${cur == null && groups.length ? `<div class="cmT"><span class="note">Chi lo vede:</span><button type="button" data-g="" class="${grp == null ? 'on' : ''}">${isPro() ? 'Tutti' : 'Tutta la community'}</button>${groups.map(g => `<button type="button" data-g="${g.id}" class="${grp === g.id ? 'on' : ''}">${g.parent_id ? '↳ ' : ''}${isPro() && g.visible === false ? '🔒 ' : ''}${esc(g.name)}</button>`).join('')}</div>` : ''}
+        ${cur == null && gView==null && groups.length ? `<div class="cmT"><span class="note">Chi lo vede:</span><button type="button" data-g="" class="${grp == null ? 'on' : ''}">${isPro() ? 'Tutti' : 'Tutta la community'}</button>${groups.map(g => `<button type="button" data-g="${g.id}" class="${grp === g.id ? 'on' : ''}">${g.parent_id ? '↳ ' : ''}${isPro() && g.visible === false ? '🔒 ' : ''}${esc(g.name)}</button>`).join('')}</div>` : ''}
         <div class="cmT" style="justify-content:space-between">${isPro() ? '<span></span>' : '<button type="button" id="cmOff" style="font-weight:600">Esci dalla community</button>'}<button class="btn" id="cmGo" type="button">Pubblica</button></div></div>` : (isPro() ? '' : '<div class="cmT" style="justify-content:flex-start;margin:0 0 12px"><button type="button" id="cmOff" style="font-weight:600">Esci dalla community</button></div>')}
       ${P.map(p => { const K = coms.filter(c => c.post_id === p.id), isNew = p.author !== me.id && p.created_at > seen;
         return `<article class="cmC ${isNew ? 'new' : ''} ${p.pinned ? 'pin' : ''}" data-p="${p.id}"><div class="cmH"><span class="av">${esc(ini(p.author_name))}</span><div style="flex:1"><b>${esc(p.author_name || 'Utente')}${p.author === p.pro_id ? ' · coach' : ''}</b><small>${p.pinned ? '📌 Fissato · ' : ''}${fmt(p.created_at)}${p.space_id == null && (isPro() || (p.group_id != null && groups.some(g => g.id === p.group_id))) ? ' · ' + esc(gName(p.group_id)) : ''}</small></div>
@@ -231,12 +231,13 @@
     const off = $('cmOff'); if (off) off.onclick = () => setOn(false);
     const go = $('cmGo'); if (go) go.onclick = publish;
   }
-  function openSpace(k) { keepC.delete(String(k)); cur = k === 'g' ? null : +k; mView = 'feed'; files = []; draw(); markSeen(); if (innerWidth < 900) scrollTo({ top: 0 }); }
+  function openSpace(k) { keepC.delete(String(k)); gView=null; cur = k === 'g' ? null : +k; mView = 'feed'; files = []; draw(); markSeen(); if (innerWidth < 900) scrollTo({ top: 0 }); }
   // cambio community: su telefono mostra prima l'elenco dei suoi spazi
-  function openComm(k) { keepC.delete(String(k)); cur = k === 'g' ? null : +k; mView = innerWidth < 900 && (k === 'g' ? false : kids(+k).length) ? 'list' : 'feed'; files = []; draw(); markSeen(); }
+  function openComm(k) { keepC.delete(String(k)); gView=null; cur = k === 'g' ? null : +k; mView = innerWidth < 900 && (k === 'g' ? false : kids(+k).length) ? 'list' : 'feed'; files = []; draw(); markSeen(); }
   box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-sp]')) { e.preventDefault(); openSpace(e.target.dataset.sp); } });
   box.addEventListener('click', async e => {
     const sp = e.target.closest('[data-sp]'); if (sp) { openSpace(sp.dataset.sp); return; }
+    const cg = e.target.closest('[data-cg]'); if (cg) { gView=+cg.dataset.cg; grp=gView; cur=null; mView='feed'; files=[]; draw(); return; }
     const co = e.target.closest('[data-co]'); if (co) { openComm(co.dataset.co); return; }
     const cp = e.target.closest('[data-copy]'); if (cp) { e.preventDefault(); try { await navigator.clipboard.writeText(cp.dataset.copy); toast('Copiato'); } catch (x) { toast(cp.dataset.copy); } return; }
     const cm = e.target.closest('[data-cm]'); if (cm) { const [a, id] = cm.dataset.cm.split(':');
@@ -272,7 +273,7 @@
       if (files[0]) { const f = files[0]; if (f.size > 50 * 1024 * 1024) throw new Error('il file supera 50 MB');
         media_path = `${owner()}/${me.id}/${Date.now()}-${safe(f.name)}`; media_type = f.type || 'application/octet-stream';
         const u = await sb.storage.from('community').upload(media_path, f, { contentType: media_type }); if (u.error) throw u.error; }
-      const row = { pro_id: owner(), author: me.id, author_name: prof.name || '', group_id: cur == null ? grp : null, body, media_path, media_type };
+      const row = { pro_id: owner(), author: me.id, author_name: prof.name || '', group_id: cur == null ? (gView!=null ? gView : grp) : null, body, media_path, media_type };
       if (cur != null) row.space_id = cur;
       const r = await sb.from('com_posts').insert(row).select('*').single();
       if (r.error) throw (/row-level/.test(r.error.message) ? new Error('qui non puoi pubblicare') : r.error);

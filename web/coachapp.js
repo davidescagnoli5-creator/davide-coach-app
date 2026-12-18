@@ -52,11 +52,11 @@
 </style>`);
 
   /* ---------------- menu per ruolo ---------------- */
-  const CLIENT = ['oggi', 'profilo', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'attivita', 'nutrizione', 'integrazione', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
+  const CLIENT = ['oggi', 'profilo', 'notifiche', 'messaggi', 'agenda', 'bacheca', 'community', 'anamnesi', 'mappa', 'allenamento', 'attivita', 'nutrizione', 'integrazione', 'progressi', 'foto', 'checkin', 'coach', 'dispositivi', 'abbonamento', 'trova', 'idee']; // C3: Profilo prima voce dopo Dashboard (Davide 2026-12-11)
   const PRO = ['dashboard', 'notifiche', 'segnali', 'agenda', 'clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa', 'allenamento', 'piani', 'modelli', 'community', 'bacheca', 'automazioni', 'vetrina', 'coach', 'dispositivi', 'profilo', 'abbonamento', 'collaboratori', 'idee'];
   const LAB_PRO = { allenamento: 'Allenamenti', coach: 'Genera piani con AI', mappa: 'Mappe clienti' };
   const LAB_CLI = { agenda: 'Appuntamenti', oggi: 'Dashboard' };
-  const PRO_ONLY = ['dashboard', 'notifiche', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
+  const PRO_ONLY = ['dashboard', 'clienti', 'archivio', 'piani', 'segnali', 'modelli', 'automazioni', 'vetrina', 'collaboratori'];
   const CLIENT_ONLY = ['oggi', 'nutrizione', 'integrazione', 'progressi', 'checkin'];
   const LAB_SHORT = { mappa: 'Mappa', idee: 'Idee', integrazione: 'Integr.', abbonamento: 'Abbonam.', collaboratori: 'Collabor.' }; /* AY r44: etichette corte solo per la barra in basso: «Mappa strategica» (16 caratteri) non entra nella casella da 64px */
   /* r100: ogni etichetta della barra in basso dentro span.tabL, anche quelle aggiunte dai moduli (Archivio clienti, Vetrina, Agenda…):
