@@ -51,7 +51,7 @@
 .plOp,.plDy{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.plOp button,.plDy button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.plOp button.on,.plDy button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .plDyB{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--ice)}
 .pvD,.pvOp{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvOp button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvOp button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
-.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvGPv{display:block;flex-basis:100%;font-size:13px;color:var(--mut)}.pvGPv b{color:inherit}.pvAsk{display:block;margin-top:8px;padding:10px 12px;border:1.5px solid var(--blu);border-radius:14px;background:color-mix(in srgb,var(--blu) 7%,var(--bg));font-size:13.5px}.pvAsk b{display:block;margin-bottom:6px}.pvAsk button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;margin-right:6px;min-height:36px}.pvAsk button.ok{background:var(--blu);border-color:var(--blu);color:#fff}.pvDone{display:block;margin-top:8px;color:var(--blu);font-weight:600}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
 .plM{padding:0!important;overflow:hidden}.plM.on{border-color:var(--blu)!important}
 .plMh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:11px 14px;cursor:pointer;min-height:56px}
 .plMh .t{width:46px;flex:none;font-weight:800;font-size:13px;color:var(--blu2)}.plMh .g{flex:1;min-width:0}.plMh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plMh small{display:block;color:var(--mut);font-size:12px;font-weight:400}
@@ -1377,14 +1377,93 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const back = e != null ? `<button type="button" data-pvgr="${key}">Come da piano (${hu ? fmtN(hu.n * (r || 1)) + ' ' + esc(hu.lab) : pl + ' ' + gUnit(y)})</button>` : '';
     const none = e === 0 ? '' : `<button type="button" data-pvg0="${key}">Non l'ho mangiato</button>`;
     if (hu) { const u = uOf(v, key), cur = e != null && e > 0 ? (u != null ? u : Math.round(e / hu.per * 2) / 2) : hu.n * (r || 1);
-      return `<div class="pvGE"><label>Quante (${esc(hu.lab)}) hai mangiato? <input type="number" inputmode="decimal" min="0" max="50" step="0.5" value="${String(cur).replace(',', '.')}" data-pvgi="${key}" data-pvgm="u"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${none}${back}<button type="button" data-pvgx="${key}">Annulla</button></div>`; }
-    return `<div class="pvGE"><label>Quanti ${gUnit(y) === 'ml' ? 'ml' : 'grammi'} hai mangiato? <input type="number" inputmode="decimal" min="0" max="5000" step="5" value="${e != null && e > 0 ? e : pl}" data-pvgi="${key}"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${none}${back}<button type="button" data-pvgx="${key}">Annulla</button></div>`;
+      return `<div class="pvGE"><label>Quante (${esc(hu.lab)}) hai mangiato? <input type="number" inputmode="decimal" min="0" max="50" step="0.5" value="${String(cur).replace(',', '.')}" data-pvgi="${key}" data-pvgm="u"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${none}${back}<button type="button" data-pvgx="${key}">Annulla</button><span class="pvGPv" data-pvgpv="${key}"></span></div>`; }
+    return `<div class="pvGE"><label>Quanti ${gUnit(y) === 'ml' ? 'ml' : 'grammi'} hai mangiato? <input type="number" inputmode="decimal" min="0" max="5000" step="5" value="${e != null && e > 0 ? e : pl}" data-pvgi="${key}"></label><button type="button" class="ok" data-pvgs="${key}">Salva</button>${none}${back}<button type="button" data-pvgx="${key}">Annulla</button><span class="pvGPv" data-pvgpv="${key}"></span></div>`;
   }
   function gHint(F, v, dk, oi, r) {
     let d = 0; F.forEach((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const e = gOf(v, key); if (e == null || isU(y) || !hasVal(y)) return; d += fVal(Object.assign({}, y, { g: e })).kcal - fVal(Object.assign({}, y, { g: (+y.g || 0) * (r || 1) })).kcal; });
     d = Math.round(d); if (Math.abs(d) < 30) return '';
     return `<small class="pvGH">${d < 0 ? `Hai mangiato circa ${-d} kcal meno del piano: se vuoi recuperale nel prossimo pasto.` : `Hai mangiato circa ${d} kcal più del piano: se vuoi alleggerisci un po' il prossimo pasto.`}</small>`;
+  }
+
+  /* r193 (Mirko, follow-up 16/12): cambio peso alimento -> kcal/macro del pasto subito nell'editor,
+     e domanda se ricalcolare i pasti successivi per mantenere kcal e macro della giornata.
+     Il ricalcolo scrive solo le quantità di oggi nella scelta del dispositivo (come i grammi cambiati):
+     il piano del coach non cambia. */
+  let pvAsk = null, pvDone = null;
+  const pvFmt = t => `${R(t.kcal)} kcal · ${R1(t.p)} P · ${R1(t.c)} C · ${R1(t.f)} F`;
+  function pvMealTot(key, grams) {
+    const i = +String(key).split(':')[1], ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], m = ms[i];
+    if (!m) return null;
+    const raw0 = localStorage.getItem(selK());
+    try { const v = getSel(); if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} };
+      v.g.k = v.g.k || {}; v.g.k[key] = grams; putSel(v); return { m, i, t: cliTot(m, i) }; }
+    finally { try { raw0 == null ? localStorage.removeItem(selK()) : localStorage.setItem(selK(), raw0); } catch (e) {} }
+  }
+  function pvPaint(inp) {
+    if (!inp) return; const key = inp.dataset.pvgi, y = foodAt(key); if (!y) return;
+    const raw = parseFloat(String(inp.value || '').replace(',', '.'));
+    const hu = inp.dataset.pvgm === 'u' ? hmOf(y) : null;
+    const grams = hu ? Math.round((isFinite(raw) ? raw : 0) * hu.per) : Math.round(isFinite(raw) ? raw : 0);
+    const box = inp.closest('.pvGE'), pv = box && box.querySelector('[data-pvgpv]'); if (!pv) return;
+    const r = pvMealTot(key, grams); if (!r) return;
+    const fv = hasVal(y) ? fVal(Object.assign({}, y, { g: grams })) : null;
+    pv.innerHTML = `${fv ? `Alimento: <b>${pvFmt(fv)}</b> · ` : ''}Pasto con questa quantità: <b>${pvFmt(r.t)}</b>${r.m.kcal ? ` <small>(piano ${pvFmt(r.m)})</small>` : ''}`;
+  }
+  document.addEventListener('input', e => { const x = e.target.closest && e.target.closest('[data-pvgi]'); if (x) pvPaint(x); });
+  function pvDelta(i) {
+    const ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], D = { kcal: 0, p: 0, c: 0, f: 0 };
+    for (let j = 0; j <= i && j < ms.length; j++) { const t = cliTot(ms[j], j);
+      D.kcal += t.kcal - (+ms[j].kcal || 0); D.p += t.p - (+ms[j].p || 0); D.c += t.c - (+ms[j].c || 0); D.f += t.f - (+ms[j].f || 0); }
+    return D;
+  }
+  function pvMaybeAsk(key) {
+    const i = +String(key).split(':')[1], ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [];
+    pvDone = null;
+    if (!isFinite(i) || i >= ms.length - 1) { pvAsk = null; return; }
+    const D = pvDelta(i);
+    if (Math.abs(D.kcal) < 30 && Math.abs(D.p) < 3 && Math.abs(D.c) < 3 && Math.abs(D.f) < 3) { pvAsk = null; return; }
+    const sg = (v, u) => (v > 0 ? '+' : '') + R1(v) + u;
+    pvAsk = { i, txt: `Finora sei a ${sg(D.kcal, ' kcal')} · ${sg(D.p, ' P')} · ${sg(D.c, ' C')} · ${sg(D.f, ' F')} rispetto al piano. Vuoi che ricalcoli le quantità dei pasti successivi per mantenere kcal e macro della giornata?` };
+  }
+  function pvRecalc(i) {
+    const ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
+    if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} }; v.g.k = v.g.k || {}; v.g.u = v.g.u || {};
+    const D = pvDelta(i), sub = ms.map((m, j) => j).filter(j => j > i);
+    const subK = sub.reduce((a, j) => a + (+ms[j].kcal || 0), 0);
+    let changed = 0;
+    sub.forEach(j => {
+      const m = ms[j], dk = (P._day > 0 ? P._day : 0) + ':' + j;
+      const oi = (m.opts || []).length ? ((v.o || {})[dk] || 0) : 0, base = oi && m.opts[oi - 1] ? m.opts[oi - 1] : m;
+      const r = m.fk && m.kcal && Math.abs(m.kcal / m.fk - 1) > .02 ? m.kcal / m.fk : 1;
+      const share = subK > 0 ? (+m.kcal || 0) / subK : 1 / sub.length;
+      const tgt = { kcal: Math.max(0, (+m.kcal || 0) - D.kcal * share), p: Math.max(0, (+m.p || 0) - D.p * share),
+        c: Math.max(0, (+m.c || 0) - D.c * share), f: Math.max(0, (+m.f || 0) - D.f * share) };
+      const items = foodsOf(base).map((x, q) => { const key = dk + ':' + oi + ':' + q;
+        const ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
+        return { x, y, key }; }).filter(z => hasVal(z.y));
+      const unit = items.filter(z => isU(z.y)).reduce((a, z) => { const w = fVal(Object.assign({}, z.y, { q: (+z.y.q || 0) * r }));
+        a.kcal += w.kcal; a.p += w.p; a.c += w.c; a.f += w.f; return a; }, { kcal: 0, p: 0, c: 0, f: 0 });
+      const gram = items.filter(z => !isU(z.y));
+      if (!gram.length) return;
+      const foods = gram.map(z => Object.assign({}, z.y, { g: gOf(v, z.key) != null ? gOf(v, z.key) : (+z.y.g || 0) * r }));
+      const t2 = { p: Math.max(0, tgt.p - unit.p), c: Math.max(0, tgt.c - unit.c), f: Math.max(0, tgt.f - unit.f) };
+      let qtys = null;
+      if (window.MEALMACRO && MEALMACRO.adapt) { const a = MEALMACRO.adapt(foods, t2); if (a && a.ok) qtys = a.qtys; }
+      if (!qtys) { const cur = foods.reduce((a, y) => a + fVal(y).kcal, 0), k = cur > 0 ? Math.max(0, tgt.kcal - unit.kcal) / cur : 1;
+        qtys = foods.map(y => Math.max(0, Math.round((+y.g || 0) * k))); }
+      gram.forEach((z, q) => { const n = Math.round(qtys[q]), planG = Math.round((+z.y.g || 0) * r);
+        if (Math.abs(n - planG) <= 2) { delete v.g.k[z.key]; delete v.g.u[z.key]; }
+        else { v.g.k[z.key] = n; delete v.g.u[z.key]; changed++; } });
+    });
+    putSel(v); pvAsk = null;
+    const D2 = pvDelta(ms.length - 1);
+    pvDone = { i, txt: changed ? `Pasti successivi ricalcolati per oggi (${changed} quantità cambiate, le vedi nei pasti sotto). Giornata ora: ${D2.kcal > 0 ? '+' : ''}${R(D2.kcal)} kcal · ${D2.p > 0 ? '+' : ''}${R1(D2.p)} P · ${D2.c > 0 ? '+' : ''}${R1(D2.c)} C · ${D2.f > 0 ? '+' : ''}${R1(D2.f)} F rispetto al piano. Il piano del coach non è cambiato.`
+      : 'Nessuna quantità da cambiare nei pasti successivi: restano come da piano.' };
+    if (window.__planView) window.__planView();
+    sub.forEach(j => dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: (P._day > 0 ? P._day : 0) + ':' + j + ':0:0' } })));
+    toast('Pasti successivi ricalcolati per mantenere la giornata');
   }
   function cliMeal(m, i) {
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
@@ -1395,7 +1474,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const rows = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const ico = z => z.img ? `<img src="${esc(z.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ic">${foodIco(z)}</span>`;
       return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} ${gq(y, r, key)}${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${gEd(y, r, key)}${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
-    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
+    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${pvAsk && pvAsk.i === i ? `<span class="pvAsk"><b>Ricalcolo i pasti successivi?</b>${esc(pvAsk.txt)}<br><button type="button" class="ok" data-pvrc="${i}">Sì, ricalcola</button><button type="button" data-pvrcx="${i}">No, lascia così</button></span>` : ''}${pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : ''}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
   }
   // scelta registrabile (mealtrack.js): spunta, storico delle scelte, "ho mangiato altro"
   const track = (m, i) => { try { return window.MEALTRACK ? MEALTRACK.html(m, i) : ''; } catch (e) { return ''; } };
@@ -1434,9 +1513,11 @@ ${setPos === 'bottom' ? setHtml() : ''}
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
     // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
+    const rc = e.target.closest('[data-pvrc],[data-pvrcx]');
+    if (rc) { if (rc.dataset.pvrc != null) pvRecalc(+rc.dataset.pvrc); else { pvAsk = null; if (window.__planView) window.__planView(); } return; }
     const g = e.target.closest('[data-pvg],[data-pvgs],[data-pvgr],[data-pvgx],[data-pvg0]');
-    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx || ds.pvg0, v = getSel(), done = () => { putSel(v); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
-      if (ds.pvg != null) { pvGOpen.has(key) ? pvGOpen.delete(key) : pvGOpen.add(key); if (window.__planView) window.__planView(); setTimeout(() => { const x = document.querySelector(`[data-pvgi="${key}"]`); if (x) { x.focus(); x.select(); } }, 30); return; }
+    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx || ds.pvg0, v = getSel(), done = () => { putSel(v); pvMaybeAsk(key); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
+      if (ds.pvg != null) { pvGOpen.has(key) ? pvGOpen.delete(key) : pvGOpen.add(key); if (window.__planView) window.__planView(); setTimeout(() => { const x = document.querySelector(`[data-pvgi="${key}"]`); if (x) { pvPaint(x); x.focus(); x.select(); } }, 30); return; }
       if (ds.pvgx != null) { pvGOpen.delete(key); if (window.__planView) window.__planView(); return; }
       if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} };
       v.g.u = v.g.u || {};
