@@ -115,7 +115,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
   let openSet=null;
   function paintMenu() {
     const side = document.getElementById('side'); if (!side) return;
-    const cur = location.hash.slice(1);
+    const cur = location.hash.slice(1).split('?')[0];
     const groups = (window.COACHPRO && COACHPRO.groupsNow) ? COACHPRO.groupsNow() : [];
     const item = k => side.querySelector(`a[data-k="${k}"]`);
     const lab = a => (a.dataset.lab || [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).trim() || a.dataset.k;

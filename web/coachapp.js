@@ -102,7 +102,7 @@
   let wasOut = !!window.DC && !window.DC.me, fresh = false; // la chat può aver già detto "fuori" prima che questo file venisse caricato
   addEventListener('dc-auth', () => { const { me } = dc(); if (!me) { wasOut = true; fresh = false; } else if (wasOut) { wasOut = false; fresh = true; } });
   function guard() {
-    const k = location.hash.slice(1); const { me } = dc();
+    const k = location.hash.slice(1).split('?')[0]; const { me } = dc();
     if (k === 'esecuzioni') { try { sessionStorage.setItem('trTab', 'done'); } catch (e) {} location.replace('#allenamento'); return; } // D5: alias storico → Allenamenti · Completati
     if (!me) return; // prima dell'accesso non si sposta nulla
     const justIn = fresh && dc().prof; if (justIn) fresh = false;

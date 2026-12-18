@@ -14,7 +14,7 @@
   const NAMES = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappa strategica', messaggi: 'Messaggi', bacheca: 'Bacheca', community: 'Community', anamnesi: 'Questionari', questionari: 'Questionari', progressi: 'Progressi', coach: 'Assistente del coach', checkin: 'Check-in', dispositivi: 'Dispositivi', profilo: 'Profilo', abbonamento: 'Abbonamento', idee: 'Idee e segnalazioni', agenda: 'Calendario', automazioni: 'Automazioni' };
   const ALIAS = { questionari: 'anamnesi', questionario: 'anamnesi', calendario: 'agenda' };
   const ROOTS = { dashboard: 1, oggi: 1 }; // livelli radice: la pillola indietro non compare mai
-  const routeOf = () => { const h = location.hash.slice(1).split('&')[0] || 'oggi'; return ALIAS[h] || h; };
+  const routeOf = () => { const h = location.hash.slice(1).split(/[?&]/)[0] || 'oggi'; return ALIAS[h] || h; };
   // r100: sezioni senza nome in elenco: nome della voce di menu, altrimenti iniziale maiuscola (mai «‹ quasar» in minuscolo)
   const navName = h => { try { const a = document.querySelector(`nav a[href="#${h}"], #tabs a[href="#${h}"]`); const t = a && (a.querySelector('.tabL') || a).textContent.replace(/\s+/g, ' ').replace(/\d+$/, '').trim(); return t && t.length < 30 ? t : ''; } catch (e) { return ''; } };
   const labelOf = h => NAMES[h] || navName(h) || (h ? h.charAt(0).toUpperCase() + h.slice(1) : 'Indietro');

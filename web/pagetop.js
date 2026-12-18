@@ -1,4 +1,4 @@
-/* r193: freccette PC sempre visibili in overflow, attiva resta in vista dopo il clic, trascinamento mouse senza selezione, nome cliente libero dai widget flottanti. r192: selettori scheda cliente scorrevole dito/freccette PC o tutti visibili (Davide 18/12). r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
+/* r194: ricarica scheda (route query), residui elenco nascosti in scheda, contrasti cristallo, nome chat intero, Idee Nuova visibile, vista cliente floaters sopra barra. r193: freccette PC sempre visibili in overflow, attiva resta in vista dopo il clic, trascinamento mouse senza selezione, nome cliente libero dai widget flottanti. r192: selettori scheda cliente scorrevole dito/freccette PC o tutti visibili (Davide 18/12). r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
    classi note e saltava barre dopo la prima card: Allenamento .tr-tabs, Piani
    .caNew+.pcBar, Clienti <p> azioni+invito+ricerca restavano fuori. Ora raccolta
    per posizione prima del contenuto elenco, Personalizza icona in linea. */
@@ -63,6 +63,24 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
 .ptTabsWrap.ptAll .ptTabArrow{display:none!important}
 .ptTabsWrap .caClientTabs{cursor:grab;user-select:none;-webkit-user-select:none}.ptTabsWrap .caClientTabs.ptDrag{cursor:grabbing;scroll-behavior:auto!important}.ptTabsWrap .caClientTabs.ptDrag button{pointer-events:none}
 @media(min-width:701px){body.nv-b .caClientHead,body.nv-h .caClientHead{padding-right:118px!important;box-sizing:border-box}.caClientHead .caH h1{overflow-wrap:anywhere}}
+/* r194 contrasti cristallo: primario blu scuro/testo bianco, secondario fondo chiaro/testo blu scuro */
+main .btn:not(.ghost),main .btn.ok{background:#0b4fb0!important;color:#fff!important;border-color:#0b4fb0!important}
+main .btn.ghost,main .chip{background:var(--bg)!important;color:#0b4fb0!important;border:1.5px solid #0b4fb0!important}
+html.dark main .btn.ghost,html.dark main .chip,body.dark main .btn.ghost,body.dark main .chip{color:#8cc0ff!important;border-color:#8cc0ff!important}
+main .caClientTabs button.on{background:#0b4fb0!important;color:#fff!important;border-color:#0b4fb0!important}
+/* nome chat intero, mai tagliato */
+.ch-hd .ch-nm{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.2}
+.ch-top>div{min-width:0}.ch-top b{white-space:normal;overflow-wrap:anywhere}
+/* Idee: Nuova richiesta sempre visibile in linea, indietro su riga propria */
+.ptLine .fbBar{order:-1}.ptLine button[data-new]{position:sticky;left:38px;z-index:4;background:#0b4fb0!important;color:#fff!important}
+main .view>.bnBack{display:inline-flex;margin:0 0 8px 2px}
+/* vista cliente: card/avvisi e floaters sopra la barra Messaggi, mai sopra */
+html.viewas main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))!important}
+html.viewas #toast{bottom:calc(var(--tabh,64px) + 76px)!important;z-index:60!important}
+html.viewas #asFab{bottom:calc(var(--sab,0px) + 150px)!important}
+html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
+@media(max-width:900px){#toast{bottom:calc(var(--tabh,64px) + 70px)}}
+.ptLine{cursor:grab;user-select:none;-webkit-user-select:none}.ptLine.ptDrag{cursor:grabbing}.ptLine.ptDrag>*{pointer-events:none}
 `;
   document.head.appendChild(st);
   const BAR = '.ptInv,.caSeg,.xseg,.clxModes,.clxBar,.xopt,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
@@ -208,8 +226,36 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
   };
   addEventListener('dc-client-tabs-mode', () => { document.querySelectorAll('.caClientTabs').forEach(t => delete t.dataset.ptActive); enhanceClientTabs(); });
   addEventListener('resize', () => document.querySelectorAll('.ptTabsWrap').forEach(w => { const t = w.querySelector('.caClientTabs'); if (t) syncTabs(w, t); }));
+  let ptDragWired = false;
+  const wireLineDrag = () => { if (ptDragWired) return; ptDragWired = true; let drag = null;
+    document.addEventListener('pointerdown', e => { const line = e.target.closest && e.target.closest('.ptLine');
+      if (!line || e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input,select,textarea')) return;
+      drag = { line, x: e.clientX, sl: line.scrollLeft, moved: false }; });
+    document.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) > 6) { drag.moved = true; drag.line.classList.add('ptDrag'); }
+      if (drag.moved) { e.preventDefault(); drag.line.scrollLeft = drag.sl - dx; } });
+    const end = () => { if (!drag) return; const { line, moved } = drag; drag = null; line.classList.remove('ptDrag');
+      if (moved) { line.dataset.ptSuppress = '1'; setTimeout(() => delete line.dataset.ptSuppress, 250); } };
+    document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+    document.addEventListener('click', e => { const line = e.target.closest && e.target.closest('.ptLine');
+      if (line && line.dataset.ptSuppress) { e.preventDefault(); e.stopPropagation(); } }, true); };
   const clean = () => {
+    wireLineDrag();
     enhanceClientTabs();
+    // r194: in scheda cliente i controlli dell'elenco (ricerca, Nuovo, filtri, Esci residui) non restano sopra la scheda
+    document.querySelectorAll('main .view').forEach(v => {
+      const inCard = !!v.querySelector('.caClientHead');
+      v.querySelectorAll('.ptLine > *').forEach(el => {
+        if (el.classList.contains('layBtn')) return;
+        if (inCard) { el.dataset.ptResid = '1'; el.classList.add('ptHide'); }
+        else if (el.dataset.ptResid) { delete el.dataset.ptResid; el.classList.remove('ptHide'); }
+      });
+      // duplicati snapshot: una sola ricerca e un solo Esci per vista
+      const seenId = new Set();
+      v.querySelectorAll('input[id],select[id]').forEach(el => { if (seenId.has(el.id)) el.remove(); else seenId.add(el.id); });
+      const esci = [...v.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Esci');
+      esci.slice(1).forEach(b => b.remove());
+    });
     document.body.classList.toggle('ptChatOpen',location.hash==='#messaggi'&&!!document.querySelector('#chBk'));
     document.querySelectorAll('main .view.on p,main .view.on small,main .view.on span').forEach(el=>{if(el.children.length)return;const t=el.textContent;const n=t.replace(/\b1 nuove\b/g,'1 nuova').replace(/\b1 questionari\b/g,'1 questionario');if(n!==t)el.textContent=n;});
     /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
