@@ -15,9 +15,12 @@
   st.textContent = `
 #mobTop{display:none}
 @media (max-width:900px){
- body.mobPro #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
+ body:is(.mobPro,.mobCli) #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
   padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:visible;background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
- body.mobPro main{padding-top:64px}
+ body:is(.mobPro,.mobCli) main{padding-top:calc(64px + env(safe-area-inset-top,0px))}
+ body.mobCli main{padding-bottom:calc(var(--tabh,64px) + env(safe-area-inset-bottom,0px) + 12px);min-height:100dvh;box-sizing:border-box}
+ body.mobCli .app{grid-template-columns:minmax(0,1fr)!important}body.mobCli main{padding-left:clamp(12px,4vw,18px)!important;padding-right:clamp(12px,4vw,18px)!important;max-width:100%;width:100%;box-sizing:border-box}
+ body.mobCli .nsBtn,body.mobCli .accM{display:none!important} /* avatar in barra superiore cliente */
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */
@@ -100,8 +103,10 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'mtS'; btn.appendChild(s); } s.textContent = p.small > 99 ? '99+' : p.small; } else if (s) s.remove(); };
   function paint() {
     document.body.classList.toggle('mobClean', mobile() && ['#messaggi','#notifiche'].includes(location.hash));
-    const on = isPro() && mobile();
-    document.body.classList.toggle('mobPro', on);
+    const on = !!dc().prof && mobile();
+    document.body.classList.toggle('mobPro', on && isPro());
+    document.body.classList.toggle('mobCli', on && !isPro());
+    bar.querySelector('.mtLogo').href = isPro() ? '#dashboard' : '#oggi';
     if (!on) { menu.classList.remove('on'); return; }
     badge(bar.querySelector('[data-mt="messaggi"]'), 'messaggi');
     badge(bar.querySelector('[data-mt="notifiche"]'), 'notifiche');
@@ -116,7 +121,8 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
   function paintMenu() {
     const side = document.getElementById('side'); if (!side) return;
     const cur = location.hash.slice(1).split('?')[0];
-    const groups = (window.COACHPRO && COACHPRO.groupsNow) ? COACHPRO.groupsNow() : [];
+    let groups = (isPro() && window.COACHPRO && COACHPRO.groupsNow) ? COACHPRO.groupsNow() : [];
+    if (!groups.length) groups = [['Menu', [...side.querySelectorAll('a[data-k]')].filter(a => !a.hidden).map(a => a.dataset.k)]];
     const item = k => side.querySelector(`a[data-k="${k}"]`);
     const lab = a => (a.dataset.lab || [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).trim() || a.dataset.k;
     const ic = a => { const s = a.querySelector('svg'); return s ? s.outerHTML : ''; };

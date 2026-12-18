@@ -40,3 +40,5 @@ snapclick
 questionari-modelli
 chatcliente
 trtel
+clienti-stabile
+mobcli
