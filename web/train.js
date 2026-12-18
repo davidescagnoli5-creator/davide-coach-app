@@ -234,7 +234,7 @@ window.wkEdit = async (clientId, id, draft) => {
 };
 const exThumb = ex => { const f = (window.EXLIB && EXLIB.thumb) || (window.PLANS && PLANS.exThumb); try { return f ? f(ex) : ''; } catch (e) { return ''; } };
 // video dell'esercizio in una finestra: parte subito al tocco della miniatura
-function exVideo(ex) { if (!ex) return; const m = window.EXLIB ? EXLIB.media(ex) : ''; const o = overlay(`<h2>${esc(ex.name)}</h2>${m || '<p class="note">Questo esercizio non ha ancora un video.</p>'}${ex.notes ? `<p class="note" style="white-space:pre-wrap">${esc(ex.notes)}</p>` : ''}<div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`); hydrate(o); const b = o.querySelector('[data-play]'); if (b) b.click(); o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); }); }
+function exVideo(ex) { if (!ex) return; const m = window.EXLIB ? EXLIB.media(ex) : ''; const o = overlay(`<h2>${esc(ex.name)}</h2>${m || '<p class="note">Questo esercizio non ha ancora un video.</p>'}<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(ex.notes || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div><div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`); hydrate(o); const b = o.querySelector('[data-play]'); if (b) b.click(); o.addEventListener('click', e => { if (e.target.closest('[data-x]')) o.remove(); }); }
 const unseen = () => LOGS.filter(l => !l.seen_at).length + NOTES.filter(n => n.sender !== me.id && !n.read_at).length;
 // numero sulla voce Allenamento: coach = allenamenti da vedere + note dei clienti; cliente = risposte del coach da leggere
 function trBadge() {
@@ -978,7 +978,7 @@ const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(1
 async function loadClient() {
   if (!prof.pro_id) { // cliente autonomo: schede sue (pro_id = se stesso) ed esercizi suoi
     [WK, EX, LOGS] = await Promise.all([
-      q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).eq('archived', false).order('pos').order('created_at')),
+      q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at')),
       allRows(() => sb.from('exercises').select('*').eq('pro_id', me.id).order('name').order('id')),
       q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
     ]);
@@ -989,7 +989,7 @@ async function loadClient() {
     return;
   }
   [WK, EX, LOGS] = await Promise.all([
-    q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).eq('archived', false).order('pos').order('created_at')),
+    q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at')),
     Promise.resolve([]),
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
@@ -1164,8 +1164,9 @@ function toEx(k) {
   scrollTo(0, top());
   requestAnimationFrame(() => { if (Math.abs(ex.getBoundingClientRect().top - 10) > 4) scrollTo(0, top()); });
   // YouTube nel lettore grande: al posto della copertina, riproduzione muta (l'audio si attiva dai controlli)
-  const fold = ex.querySelector('.tr-fold'); if (fold && fold.hidden) return;
+  const fold = ex.querySelector('.tr-fold'); if (fold && fold.hidden) { fold.hidden = false; const fb = ex.querySelector('[data-fold]'); if (fb) { fb.textContent = 'Nascondi video e tecnica ▴'; fb.setAttribute('aria-expanded', 'true'); try { localStorage.setItem('trFold', JSON.stringify(foldGet().filter(x => x !== +fb.dataset.fold))); } catch (e) {} } }
   const pl = ex.querySelector('.tr-vid [data-play]'); if (pl && !(navigator.connection && navigator.connection.saveData)) { const u = pl.dataset.play; pl.dataset.play = u + (u.includes('mute=') ? '' : '&mute=1'); pl.click(); }
+  ex.querySelectorAll('video.xdv').forEach(v => { v.muted = true; const go = () => v.play().catch(() => {}); go(); v.addEventListener('canplay', go, { once: true }); });
 }
 function drawSession() {
   const w = effW(openW);
@@ -1186,7 +1187,7 @@ function drawSession() {
     return `<div class="tr-ex" data-k="${k}"><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       <div class="tr-pres">${it.sets} × ${esc(it.reps)}${it.rest ? ' · recupero ' + it.rest + ' s' : ''}${pmTxt(it) ? ' · ' + esc(pmTxt(it)) : ''}</div>
       ${sg.why && !s.swapped ? `<div class="tr-sug">${esc(sg.why)}</div>` : ''}
-      ${(() => { const vid = video(ex); const tech = [ex.notes, it.note].filter(Boolean).join('\n'); const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + (tech ? `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech)}</div>` : ''); const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
+      ${(() => { const vid = video(ex); const tech = [ex.notes, it.note].filter(Boolean).join('\n'); const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
       <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e domande${nN ? ' (' + nN + ')' : ''}</button></div>
       ${medHtml(s.files, k)}
@@ -1198,7 +1199,6 @@ function drawSession() {
   hydrate(box); if (window.EXLIB && EXLIB.live) EXLIB.live(box);
   if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
-    const xp = e.target.closest('[data-xvp]'); if (xp) { e.stopPropagation(); return exVideo(exById(xp.dataset.xvp)); }
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.ek != null || t.dataset.go != null || t.id === 'trAll') { const k = t.id === 'trAll' ? -1 : +(t.dataset.ek ?? t.dataset.go); const prev = exK; exK = k >= 0 && k < w.items.length ? k : null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0, k: exK })); drawSession(); if (exK == null && prev != null) { const el = box.querySelector(`[data-ek="${prev}"]`); if (el) { el.scrollIntoView({ block: 'center' }); return; } } if (exK != null) return toEx(exK); return scrollTo(0, 0); }
     if (t.id === 'trBack') { openW = null; exK = null; sessionStorage.removeItem('trOpen'); drawClient(); return scrollTo(0, 0); }
