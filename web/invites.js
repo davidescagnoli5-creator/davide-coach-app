@@ -42,7 +42,7 @@
     const D = dc(); if (!D.sb || !D.prof || D.prof.role !== 'pro') return;
     if (rows && !rows.length) return;
     const box = document.createElement('div'); box.id = 'faBox';
-    const sub = host.querySelector('p.sub'); (sub || h).insertAdjacentElement('afterend', box);
+    host.appendChild(box);
     if (!rows) await loadRows();
     if (!rows.length) { box.remove(); return; }
     draw();

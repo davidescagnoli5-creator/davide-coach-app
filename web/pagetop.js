@@ -19,7 +19,7 @@ main{padding-top:clamp(8px,2vw,16px)}
  max-width:100%;box-sizing:border-box;-webkit-overflow-scrolling:touch;color:var(--ink,inherit)}
 .ptLine::-webkit-scrollbar{display:none}
 .ptLine>*{flex:none!important;margin:0!important}
-.ptLine .caSeg,.ptLine .fbMo,.ptLine .fbK,.ptLine .fbSd,.ptLine .fbSo,.ptLine .fbBar,.ptLine .nseg,
+.ptLine .caSeg,.ptLine .xseg,.ptLine .clxModes,.ptLine .clxBar,.ptLine .xopt,.ptLine .fbMo,.ptLine .fbK,.ptLine .fbSd,.ptLine .fbSo,.ptLine .fbBar,.ptLine .nseg,
 .ptLine .seg,.ptLine .ntFlt,.ptLine .ntUnread,.ptLine .cpRow,.ptLine .tr-tabs,.ptLine .caNew,
 .ptLine .pcBar,.ptLine [role="tablist"]{
  display:flex!important;flex-wrap:nowrap!important;overflow:visible!important;gap:4px!important;
@@ -35,7 +35,7 @@ main{padding-top:clamp(8px,2vw,16px)}
 main .caSeg,main .fbMo,main .fbK,main .fbSd,main .fbSo,main .nseg,main .seg,main .tr-tabs,
 main [role="tablist"]{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}
 main .fbHint{display:none!important}
-.ptLine{position:relative;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.ptLine{position:relative;padding-right:20px!important;scroll-padding-right:20px}
 .ptLine .ptInv summary{list-style:none;white-space:nowrap}.ptLine .ptInv[open]{position:relative}
 .ptLine .ptInv .ptInvBody{position:absolute;left:0;top:36px;z-index:30;width:min(86vw,420px);background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 14px 34px rgba(0,0,0,.22);white-space:normal}
 .ptEmpty{display:none!important}
@@ -46,7 +46,7 @@ main .view{min-width:0;max-width:100%}
 .ptFocus{outline:3px solid var(--blu)!important;outline-offset:2px}
 `;
   document.head.appendChild(st);
-  const BAR = '.ptInv,.caSeg,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
+  const BAR = '.ptInv,.caSeg,.xseg,.clxModes,.clxBar,.xopt,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
   const CONTENT = '.caL,.fbL,.ntList,.caT,table,.pcL,.xi';
   const inCard = el => el.closest('.c,.card,form,[role="dialog"],.layO,.fbC,.fbO,.ntList,.caL');
   const depth = (el, v) => { let d = 0, n = el; while (n && n !== v) { d++; n = n.parentElement; } return d; };
@@ -81,7 +81,10 @@ main .view{min-width:0;max-width:100%}
       const anchor = top[0] || loose[0] || lay;
       if (anchor && anchor.parentElement) anchor.before(line); else v.prepend(line);
     }
-    top.forEach(b => { b.classList.toggle('ptEmpty',!b.querySelector('button,select,input,a')); if (b.parentElement !== line) line.appendChild(b); });
+    const seenBar = new Set([...line.children].map(x => x.className + '|' + x.textContent.trim()));
+    top.forEach(b => { const k = b.className + '|' + b.textContent.trim();
+      if (b.parentElement !== line && seenBar.has(k)) { b.remove(); return; } seenBar.add(k);
+      b.classList.toggle('ptEmpty',!b.querySelector('button,select,input,a')); if (b.parentElement !== line) line.appendChild(b); });
     loose.forEach(el => { if (!line.contains(el)) line.appendChild(el); });
     if (lay) { lay.classList.remove('ptHide','layH'); lay.removeAttribute('hidden');
       if (lay.textContent.trim() !== '⚙') { lay.textContent = '⚙'; lay.title = 'Personalizza questa pagina'; lay.setAttribute('aria-label', 'Personalizza'); }
@@ -136,6 +139,10 @@ main .view{min-width:0;max-width:100%}
         if (!inCard(h) && depth(h, v) <= 5) h.classList.add('ptHide');
       });
       mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v);
+      if (v.id === 'v-clienti') { const list = v.querySelector('.caL,.clxBar + .c,table');
+        ['ciBox','faBox'].forEach(id => { const bx = v.querySelector('#' + id); if (!bx) return;
+          if (id === 'ciBox' && !bx.dataset.ptOpen) bx.classList.add('ptHide');
+          if (list && bx.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) list.after(bx); }); }
     });
   };
   let queued = false;

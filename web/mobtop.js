@@ -46,7 +46,9 @@
  #mobMenu .mmS{margin-left:4px;background:rgba(255,255,255,.25);color:#fff;font-size:10px;font-weight:700;
   line-height:15px;min-width:15px;padding:0 4px;border-radius:99px;text-align:center}
  #mobMenu{position:fixed;inset:0;z-index:1300;background:var(--bar,#0b2a4a);color:#fff;overflow:auto;
-  padding:14px 18px 40px;display:none}
+  padding:14px 18px 120px;display:none}
+body:has(#mobMenu.on) #asFab,body:has(#mobMenu.on) .ghBar,body:has(.accS) #asFab,body:has(.accS) .ghBar{display:none!important}
+#mobMenu .mmHead .mmOut{border:0;border-radius:11px;background:#e53935;color:#fff;font:inherit;font-weight:800;padding:10px 16px;cursor:pointer}
  #mobMenu.on{display:block}
  #mobMenu .mmHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
  #mobMenu .mmX{width:42px;height:42px;border:0;border-radius:11px;background:rgba(255,255,255,.14);color:#fff;font-size:20px;cursor:pointer}
@@ -119,7 +121,7 @@
     const lab = a => (a.dataset.lab || [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).trim() || a.dataset.k;
     const ic = a => { const s = a.querySelector('svg'); return s ? s.outerHTML : ''; };
     menu.innerHTML = `<div class="mmHead"><span style="font-weight:800;font-size:17px">Meridian</span>
-      <button type="button" class="mmX" data-mm="x" aria-label="Chiudi">✕</button></div>` +
+      <span style="display:flex;gap:8px"><button type="button" class="mmOut" data-mm="out">Esci</button><button type="button" class="mmX" data-mm="x" aria-label="Chiudi">✕</button></span></div>` +
       groups.map(([g, ks], gi) => {
         const items = ks.map(item).filter(a => a && !a.hidden);
         if (!items.length) return '';
@@ -148,6 +150,7 @@
   addEventListener('keydown', e => { if (e.key === 'Escape') menu.classList.remove('on'); });
   addEventListener('resize', paint);
   addEventListener('hashchange', paint);
+  addEventListener('dc-msg-badge', paint);
   setInterval(paint, 2000);
   paint();
 })();
