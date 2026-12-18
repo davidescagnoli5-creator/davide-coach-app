@@ -21,6 +21,8 @@ planmsg
 pushkeep
 sezioni-richiudibili
 wear-garmin
+session-guidata
+notif-segnali
 accedi
 bozze
 exvid

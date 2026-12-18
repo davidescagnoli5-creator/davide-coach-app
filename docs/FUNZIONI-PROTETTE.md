@@ -33,6 +33,8 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Messaggio all'invio dei piani | `planmsg.js` | `planmsg` |
 | Sezioni richiudibili | `fold.js` | `sezioni-richiudibili` |
 | Garmin e wearable | `devices.js` | `wear-garmin` |
+| Sessione guidata cliente: Inizia, timer, correzione Davide fissata, Avanti, Termina con report Registrato | `train.js` drawSession/guidedBar/correctionHtml | `session-guidata` |
+| Notifiche filtro/tipo/progresso colorato, Segnali scadenze ordinate, tablet tutta larghezza | `notif.js`/`signals.js`/`coachpro.js`/`plans.js` | `notif-segnali` |
 | Agenda di ogni cliente nella scheda (calendario collegato e condiviso = agenda settimana; collegato non condiviso e non collegato detti chiaramente); ricarica vista cliente resta nella sezione (Idee), ricarica Allenamento resta su Esercizi, Idee senza Nuova/filtri duplicati da snapshot, Libreria video+Descrizione tecnica come dettaglio cliente | `calclient.js`, `viewas.js`, `train.js`, `perf.js`, `exlib.js` | `agenda-cliente` |
 | Questionari professionista: apre su Questionari creati, tutti i modelli visibili (propri e recuperati dalle assegnazioni, screening circadiano incluso) con assegnatari, compilati/da compilare e Assegna ai clienti | `extra.js` loadA/drawA/assignDlg | `questionari-modelli` |
 | Altri flussi già coperti | vari | vedi `tools/guard-tests.txt` |
