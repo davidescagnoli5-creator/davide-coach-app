@@ -24,3 +24,4 @@ wear-garmin
 accedi
 bozze
 exvid
+agenda-cliente

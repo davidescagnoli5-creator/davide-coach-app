@@ -398,7 +398,7 @@
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
   function prune(el){
     var c=el.cloneNode(true);
-    c.querySelectorAll('.tr-vid').forEach(function(x){var d=document.createElement('div');d.className='tr-vid';d.setAttribute('style','display:grid;place-items:center;color:#fff;font-weight:700');d.textContent='▶ Video esercizio';x.replaceWith(d);});c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.ptNewBtn,.ptInvBtn,.bnBack,.ghBar,.dcSnap').forEach(function(x){x.remove();});
+    c.querySelectorAll('.tr-vid').forEach(function(x){var d=document.createElement('div');d.className='tr-vid';d.setAttribute('style','display:grid;place-items:center;color:#fff;font-weight:700');d.textContent='▶ Video esercizio';x.replaceWith(d);});c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.ptNewBtn,.ptInvBtn,.bnBack,.ghBar,.dcSnap,.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();});
     c.querySelectorAll('img').forEach(function(x){x.removeAttribute('src');x.removeAttribute('srcset');});
     var h=c.innerHTML;
     if(h.length<=520000)return h;
@@ -436,7 +436,7 @@
     var h=rawSnap(k);if(!h)return false;
     if(!el){el=document.createElement('section');el.className='view on';el.id='v-'+k;document.querySelector('main').appendChild(el);}
     if(el.querySelector('.dcSnap')){el.setAttribute('data-snap','1');el.classList.add('on');return true;}
-    var ov=document.createElement('div');ov.className='dcSnap';ov.innerHTML=h;el.prepend(ov);
+    var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=h;ov.querySelectorAll('.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();}); /* r201 snapshot vecchi: controlli clonati morti/duplicati rimossi, overlay non blocca le schede vive */el.prepend(ov);
     el.setAttribute('data-snap','1');el.classList.add('on');return true;
   }
   function enter(k){k=norm(k);
