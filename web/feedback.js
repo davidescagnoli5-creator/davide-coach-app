@@ -226,6 +226,12 @@
       <p class="note fbHint">${sort === 'top' ? 'In testa le più votate: ▲ se ti serve, ▼ se non ti serve. Tocca una richiesta per leggere e commentare.' : 'Le ultime arrivate, aggiornate in tempo reale.'}</p>
       <div class="fbL"></div>`;
   }
+  function focusIdea(id){
+    const el=box.querySelector(`[data-open="${id}"],[data-pub="${id}"]`);
+    if(el){el.classList.add('ptFocus');el.scrollIntoView({block:'center'});}
+    if(rows.some(y=>String(y.id)===String(id))) detail(id);
+    try{sessionStorage.removeItem('fbFocus');}catch(e){}
+  }
   function drawList() {
     const el = box.querySelector('.fbL'); if (!el) return;
     if (boardErr) { el.innerHTML = '<p class="note" style="color:var(--tx-err,#c62828)">La bacheca pubblica si attiva con il prossimo aggiornamento del database.</p>'; return; }
@@ -473,12 +479,12 @@
 .fbO label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.fbO .fbAt label{margin:0;font-size:14px}.fbO input,.fbO textarea{width:100%;box-sizing:border-box}`;
   document.head.appendChild(st);
 
-  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; paintBadge(); setTimeout(markSectionSeen, 1500); };
+  const show = async () => { if (location.hash !== '#idee') return; if (box.dataset.ok) draw(); else box.innerHTML = '<h1>Idee e segnalazioni</h1><p class="note">Carico…</p>'; await load(); if (!(window.SWR && window.SWR.busy(box))) draw(); box.dataset.ok = 1; paintBadge(); const pf=sessionStorage.getItem('fbFocus'); if(pf) setTimeout(()=>focusIdea(pf),80); setTimeout(markSectionSeen, 1500); };
   addEventListener('hashchange', show); addEventListener('dc-auth', show); show();
   // classifica per l'assistente AI e per altre sezioni: totale (nessun filtro) o per categoria/area/lato
   async function ranking(o) { o = o || {}; const { sb } = dc(); if (!sb) return [];
     const r = await sb.rpc('feedback_ranking', { p_kind: o.kind || null, p_area: o.area || null, p_side: o.side || null, p_open: !!o.open, p_limit: o.limit || 50 });
     return (r.data || []).map(x => Object.assign(x, { kind_label: KL[x.kind], area_label: AL[x.area] || 'Altro', side_label: SIDEL[x.side], status_label: STL[x.status] })); }
   async function rankingText(o) { const L = await ranking(o); return L.map(x => `${x.pos}. [${x.kind_label} · ${x.area_label} · ${x.side_label} · ${x.status_label}] ${x.title} — punteggio ${x.score} (${x.up} positivi, ${x.down} negativi, ${x.comments} commenti)`).join('\n'); }
-  window.FEEDBACK = { open: form, ranking, rankingText, areas: AREAS, kinds: K, ready: true, badgeCount, unreadList: () => rows.filter(needsAttn).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), at: x.created_at, name: x.name || '' })), listAll: () => rows.slice(0, 60).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), attn: needsAttn(x), at: x.created_at, name: x.name || '' })), refreshBadge: badgeLoad, markSeen: id => { const x = rows.find(y => String(y.id) === String(id)); const me = dc().me; if (!me) return; const M = msgs[id] || []; localStorage.setItem('fbSeen:' + me.id + ':' + id, M.length ? Date.parse(M[M.length - 1].created_at) : Date.now()); if (window.NB && x) NB.see([fbNewK(x), fbStK(x)], 'idee'); paintBadge(); } };
+  window.FEEDBACK = { focus: id => { try{sessionStorage.setItem('fbFocus',id);}catch(e){} mode='mine'; localStorage.setItem('fbMode',mode); if(location.hash!=='#idee')location.hash='#idee'; load().then(()=>{draw(); focusIdea(id);}); }, open: form, ranking, rankingText, areas: AREAS, kinds: K, ready: true, badgeCount, unreadList: () => rows.filter(needsAttn).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), at: x.created_at, name: x.name || '' })), listAll: () => rows.slice(0, 60).map(x => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, unread: unread(x), attn: needsAttn(x), at: x.created_at, name: x.name || '' })), refreshBadge: badgeLoad, markSeen: id => { const x = rows.find(y => String(y.id) === String(id)); const me = dc().me; if (!me) return; const M = msgs[id] || []; localStorage.setItem('fbSeen:' + me.id + ':' + id, M.length ? Date.parse(M[M.length - 1].created_at) : Date.now()); if (window.NB && x) NB.see([fbNewK(x), fbStK(x)], 'idee'); paintBadge(); } };
 })();

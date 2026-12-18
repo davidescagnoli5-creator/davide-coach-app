@@ -385,7 +385,7 @@
   var uid=null,lastHash=(location.hash||'#oggi').slice(1),saveT=null;
   var key=function(k){return 'dc-snap:'+uid+':'+k;};
   var view=function(k){return document.getElementById('v-'+k);};
-  var rich=function(el){return el&&el.innerHTML.length>400&&!/Carico[^<]{0,30}…/.test(el.textContent.slice(0,300));};
+  var rich=function(el){return el&&el.innerHTML.length>400&&el.textContent.replace(/Carico[^…]*…/g,'').trim().length>80;};
   function save(k){
     if(!uid||!k)return;var el=view(k);if(!rich(el))return;
     try{var h=el.innerHTML;if(h.length>520000)return; // r176 Piani: snapshot anche se la vista è grande, prima apertura istantanea
@@ -394,13 +394,16 @@
     }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
   }
   function restore(k){
-    if(!uid)return false;var el=view(k);if(!el||rich(el))return false;
-    try{var o=JSON.parse(localStorage.getItem(key(k))||'null');if(!o||!o.h)return false;
+    var el=view(k);if(!el||rich(el))return false;
+    try{var raw=uid?localStorage.getItem(key(k)):null;
+      if(!raw){for(var i=0;i<localStorage.length;i++){var kk=localStorage.key(i);
+        if(kk&&kk.indexOf('dc-snap:')===0&&kk.slice(-k.length-1)===':'+k){raw=localStorage.getItem(kk);break;}}}
+      var o=JSON.parse(raw||'null');if(!o||!o.h)return false;
       el.innerHTML=o.h;el.setAttribute('data-snap','1');return true;}catch(e){return false;}
   }
   function enter(k){
     restore(k);
-    [60,250,700,1500,3000].forEach(function(ms){setTimeout(function(){if((location.hash||'').slice(1)===k)restore(k);},ms);});
+    [30,120,400,1000,2000,4000,7000].forEach(function(ms){setTimeout(function(){if((location.hash||'').slice(1)===k)restore(k);},ms);});
     // misura clic->contenuto visibile (non Carico)
     var t0=performance.now(),done=false;
     var chk=function(){if(done)return;var el=view(k);
@@ -410,6 +413,7 @@
       if(performance.now()-t0<30000)setTimeout(chk,50);};
     chk();
   }
+  enter((location.hash||'#oggi').slice(1));
   addEventListener('dc-auth',function(){var D=window.DC;uid=D&&D.me?D.me.id:null;
     if(uid)enter((location.hash||'#oggi').slice(1));});
   addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
