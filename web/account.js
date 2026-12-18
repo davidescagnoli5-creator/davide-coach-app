@@ -25,7 +25,7 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
 .accS .btn{width:100%}.accS .ghost{background:var(--ice);color:var(--ink)}.accS .danger{background:var(--bg);color:var(--tx-err,#c62828);border:1.5px solid #f2c4c4}
 .accS p{margin:0;color:var(--mut);font-size:14px}`;
   document.head.appendChild(st);
-  let state = { me: null, prof: null };
+  let state = { me: null, prof: null }, known = false; // known: l'app ha già verificato l'accesso (evento dc-auth)
   const roleTxt = r => r === 'pro' ? 'Professionista' : 'Cliente';
   // conferma in-app: niente confirm() nativo (in alcune sessioni browser viene annullato in automatico e il tasto sembra rotto)
   function ask(title, body, okLabel) {
@@ -49,12 +49,18 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     outBusy = true;
     const dc = window.DC;
     try { if (dc && dc.sb) await dc.sb.auth.signOut(); } catch (e) { try { await dc.sb.auth.signOut({ scope: 'local' }); } catch (x) {} }
-    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|myPlan|coachCode|sb-.*-auth-token)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    try { Object.keys(localStorage).forEach(k => { if (/^(trDraft:|myPlan|coachCode|sb-.*-auth-token|dc-rest-|dc-snap:|dc-train:)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
     try { if (window.PRIVACY) await window.PRIVACY.clearLocal(); } catch (e) {} // GDPR: niente dati di salute lasciati sul dispositivo
     try { sessionStorage.clear(); } catch (e) {}
     location.hash = '#messaggi'; location.reload(); // ricarica pulita: nessuna copia in memoria del vecchio account
   }
-  function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi'; location.href = u.toString(); }
+  function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi';
+    const same = u.href.split('#')[0] === location.href.split('#')[0];
+    location.href = u.toString();
+    /* r199: se l'indirizzo non cambia (già su Messaggi) il tocco su Accedi non faceva nulla. Ora porta al modulo
+       di accesso; se il modulo non c'è ancora (app ancora in caricamento o bloccata) ricarica la pagina. */
+    if (same) setTimeout(() => { const f = [...document.querySelectorAll('#v-messaggi input[type="email"]')].find(x => x.getBoundingClientRect().width > 0);
+      if (f) { f.scrollIntoView({ block: 'center' }); try { f.focus({ preventScroll: true }); } catch (e) {} } else location.reload(); }, 1200); }
   function closeSheet() { document.querySelectorAll('.accS').forEach(x => x.remove()); document.querySelectorAll('.mtAv,.accM').forEach(b => b.setAttribute('aria-expanded','false')); }
   function toggleSheet() { if (document.querySelector('.accS .bx')) { closeSheet(); return false; } sheet(); document.querySelectorAll('.mtAv,.accM').forEach(b => b.setAttribute('aria-expanded','true')); return true; }
   function sheet() {
@@ -62,7 +68,7 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     const { me, prof } = state; const o = document.createElement('div'); o.className = 'accS';
     o.innerHTML = `<div class="bx" role="dialog" aria-label="Account">${me && prof ? `<div class="row"><span class="av">${esc(ini(prof.name))}</span><div><b>${esc(prof.name || 'Senza nome')}</b><p>${roleTxt(prof.role)} · ${esc(me.email || '')}</p></div></div>
       <p>Resti collegato su questo dispositivo finché non esci.</p>
-      <button type="button" class="btn danger" data-a="out">Esci e cambia account</button>` : `<b>Non sei collegato</b><p>Entra con il tuo account. Il ruolo (cliente o professionista) dipende dall'account.</p>
+      <button type="button" class="btn danger" data-a="out">Esci e cambia account</button>` : `<b>${known ? 'Non sei collegato' : 'Controllo l\'accesso…'}</b><p>${known ? '' : 'Se resta così, tocca Accedi: la pagina si ricarica. '}Entra con il tuo account. Il ruolo (cliente o professionista) dipende dall'account.</p>
       <button type="button" class="btn" data-a="in">Accedi</button><button type="button" class="btn ghost" data-a="upc">Registrati come cliente</button><button type="button" class="btn ghost" data-a="upp">Registrati come professionista</button>`}
       <button type="button" class="btn ghost" data-a="x">Chiudi</button></div>`;
     o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; ({ out, in: () => login(''), upc: () => login('cliente'), upp: () => login('pro'), x: closeSheet })[a.dataset.a](); };
@@ -88,6 +94,6 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
   }
   window.ACCOUNT = { toggle: toggleSheet, open: sheet, close: closeSheet, out };
   addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
-  addEventListener('dc-auth', () => { const dc = window.DC || {}; state = { me: dc.me, prof: dc.prof }; paint(); });
+  addEventListener('dc-auth', () => { known = true; const dc = window.DC || {}; state = { me: dc.me, prof: dc.prof }; paint(); });
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', paint); else paint();
 })();

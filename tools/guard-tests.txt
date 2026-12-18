@@ -21,3 +21,6 @@ planmsg
 pushkeep
 sezioni-richiudibili
 wear-garmin
+accedi
+bozze
+exvid
