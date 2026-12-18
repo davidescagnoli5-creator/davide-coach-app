@@ -49,8 +49,8 @@ st.textContent = `
 .ch-f input{width:100%;margin-top:4px}
 .ch-err{color:var(--tx-err,#c62828);font-size:14px;min-height:20px;margin:6px 0}
 .ch-ok{color:var(--blu);font-size:14px}
-.ch-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.ch-inv{background:var(--ice);border-radius:12px;padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ch-top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:8px}.ch-top>*{flex:none}.ch-top::-webkit-scrollbar{display:none}@media(max-width:900px){.ch-top .note{display:none}.ch-top b{font-size:13px}}
+.ch-inv{background:var(--ice);border-radius:99px;padding:4px 6px 4px 10px;font-size:12.5px;display:flex;gap:6px;align-items:center;flex-wrap:nowrap;white-space:nowrap}
 .ch-inv code{font-weight:800;font-size:16px;letter-spacing:.08em}
 .ch-wrap{display:grid;grid-template-columns:280px 1fr;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;height:calc(100vh - 260px);min-height:440px;background:var(--bg)}
 .ch-list{border-right:1px solid var(--line);overflow-y:auto}
@@ -153,7 +153,7 @@ st.textContent = `
 .ch-list button>.ch-av{width:48px!important;height:48px!important;min-width:48px}
 .ch-list button>span.ch-txt{flex:1;min-width:0}
 /* Da leggere / Tutti */
-.ch-flt{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2;background:var(--bg);flex-wrap:wrap;align-items:center}
+.ch-flt{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2;background:var(--bg);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-items:center}.ch-flt::-webkit-scrollbar{display:none}
 .ch-list .ch-flt button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 13px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-height:34px;display:inline-flex;gap:6px;align-items:center;width:auto;flex:none}
 .ch-list .ch-flt button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
 .ch-list .ch-flt button i{font-style:normal;background:var(--blu);color:var(--tx-onacc,#fff);border-radius:99px;padding:0 7px;font-size:12px;line-height:18px}
@@ -1030,6 +1030,7 @@ const lastTxt = l => l ? (l.kind === 'audio' ? '🎤 Messaggio vocale' + (l.dura
 const whenTxt = d => { if (!d) return ''; const t = new Date(d), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(t)) / 864e5); if (diff <= 0) return tm(d); if (diff === 1) return 'ieri'; if (diff < 7) return t.toLocaleDateString('it-IT', { weekday: 'long' }); return t.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
 /* filtro della lista: "Tutti" o "Da leggere", ricordato sul dispositivo */
 let FLT = (() => { try { return localStorage.getItem('chFlt') === 'un' ? 'un' : 'all'; } catch (e) { return 'all'; } })();
+if(!window.__chFltWire){window.__chFltWire=1;document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest('#v-messaggi [data-flt]');if(!f)return;FLT=f.dataset.flt;try{localStorage.setItem('chFlt',FLT)}catch(x){}refreshList();},true);}
 function fltHtml() {
   const nU = peers.filter(p => p.unread).length, pro = prof.role === 'pro';
   if (!pro && peers.length < 2) return ''; // il cliente ha una sola chat (il coach): il filtro non serve
