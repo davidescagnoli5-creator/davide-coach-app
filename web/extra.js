@@ -402,17 +402,28 @@
       Qx('number', 'Peso medio dell\'ultima settimana (kg)'), Qx('scale', 'Aderenza al piano alimentare', [], 1), Qx('scale', 'Aderenza agli allenamenti', [], 1), Qx('scale', 'Energia durante il giorno'), Qx('scale', 'Qualità del sonno'),
       Qx('scale', 'Fame'), Qx('scale', 'Digestione'), Qx('long', 'Cosa è andato bene?'), Qx('long', 'Cosa ti ha messo in difficoltà?'), Qx('long', 'Domande per il coach')] }
   };
-  let A = { forms: [], asg: [], clients: [], groups: [], members: [], tab: 'clienti' };
+  let A = { forms: [], asg: [], clients: [], groups: [], members: [], tab: 'modelli' };
   const view = () => $('xAnam');
   async function loadA() {
     const { sb, me } = dc();
     if (isPro()) {
       /* AK perf: membri solo dei propri gruppi; form_assign con campi necessari e limite */
-      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
+      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,intro,questions,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
         sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id)]);
       const gids = (g.data || []).map(x => x.id);
       const m = gids.length ? await sb.from('group_members').select('group_id,client_id').in('group_id', gids) : { data: [] };
-      A.err = (f.error || a.error) ? (f.error || a.error).message : ''; A.forms = f.data || []; A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
+      A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
+      /* Tutti i modelli visibili: propri + quelli richiamati dalle assegnazioni (anche creati con altro profilo
+         professionista o non più leggibili in forms: si ricostruiscono dallo snapshot dell'assegnazione). */
+      const byId = new Map((f.data || []).map(x => [String(x.id), x]));
+      const missingIds = [...new Set(A.asg.map(x => x.form_id).filter(id => id != null && !byId.has(String(id))))];
+      if (missingIds.length) { const r = await sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').in('id', missingIds); (r.data || []).forEach(x => byId.set(String(x.id), x)); }
+      const seenSynth = new Set();
+      A.asg.forEach(x => { const key = x.form_id != null ? String(x.form_id) : 'titolo:' + (x.title || '') + '|' + (x.kind || '');
+        if (byId.has(key) || seenSynth.has(key)) return; seenSynth.add(key);
+        byId.set(key, { id: x.form_id != null ? x.form_id : -Math.abs([...key].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 7)), title: x.title || 'Questionario', kind: x.kind || 'questionario', intro: x.intro || '', questions: x.questions || [], pro_id: x.pro_id, created_at: x.created_at, updated_at: x.created_at, _fromAssign: true }); });
+      A.forms = [...byId.values()].sort((x, y) => new Date(y.updated_at || y.created_at || 0) - new Date(x.updated_at || x.created_at || 0));
+      A.err = a.error ? a.error.message : (f.error && !A.forms.length ? f.error.message : '');
     } else {
       const a = await sb.from('form_assign').select('id,form_id,pro_id,client_id,title,kind,intro,questions,answers,status,due_date,created_at,done_at,seen_at,period_key,cadence').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200);
       A.err = a.error ? a.error.message : ''; A.asg = a.data || [];
@@ -423,20 +434,20 @@
   const stTag = a => a.status === 'done' ? `<span class="xtag ${isPro() && !a.seen_at ? 'new' : 'ok'}">${isPro() && !a.seen_at ? 'Nuove risposte' : 'Completato'}</span>` : a.status === 'draft' ? '<span class="xtag">Iniziato</span>' : '<span class="xtag">Da compilare</span>';
   const clN = id => (A.clients.find(c => c.id === id) || {}).name || 'Cliente';
   /* --- assegnatari (AE): funzioni pure, testate in test-ae.mjs --- */
-  const asgClients = (asg, formId) => { const seen = new Map(); (asg || []).filter(a => a.form_id === formId).forEach(a => { if (!seen.has(a.client_id)) seen.set(a.client_id, a); }); return [...seen.values()]; };
+  const asgClients = (asg, form) => { const seen = new Map(); const fid = form && typeof form === 'object' ? form.id : form; (asg || []).filter(a => String(a.form_id) === String(fid) || (form && typeof form === 'object' && form._fromAssign && a.form_id == null && a.title === form.title && a.kind === form.kind)).forEach(a => { const prev = seen.get(a.client_id); if (!prev || (prev.status !== 'done' && a.status === 'done')) seen.set(a.client_id, a); }); return [...seen.values()]; };
   const asgLabel = (asg, formId, nameOf) => { const l = asgClients(asg, formId); return l.length ? 'Assegnato a: ' + l.map(a => nameOf(a.client_id)).join(', ') : 'Non assegnato'; };
-  const asgFilter = (forms, asg, f) => !f || f === 'all' ? forms : f === 'none' ? forms.filter(x => !asgClients(asg, x.id).length) : forms.filter(x => asgClients(asg, x.id).some(a => a.client_id === f));
-  const asgGroups = (forms, asg, nameOf) => { const g = new Map(); (forms || []).forEach(x => { const l = asgClients(asg, x.id); if (!l.length) { if (!g.has('')) g.set('', []); g.get('').push(x); } l.forEach(a => { if (!g.has(a.client_id)) g.set(a.client_id, []); g.get(a.client_id).push(x); }); }); return [...g.entries()].map(([id, items]) => ({ id, name: id ? nameOf(id) : 'Non assegnato', items })); };
+  const asgFilter = (forms, asg, f) => !f || f === 'all' ? forms : f === 'none' ? forms.filter(x => !asgClients(asg, x).length) : forms.filter(x => asgClients(asg, x).some(a => a.client_id === f));
+  const asgGroups = (forms, asg, nameOf) => { const g = new Map(); (forms || []).forEach(x => { const l = asgClients(asg, x); if (!l.length) { if (!g.has('')) g.set('', []); g.get('').push(x); } l.forEach(a => { if (!g.has(a.client_id)) g.set(a.client_id, []); g.get(a.client_id).push(x); }); }); return [...g.entries()].map(([id, items]) => ({ id, name: id ? nameOf(id) : 'Non assegnato', items })); };
   /* --- fine assegnatari --- */
-  const asgHtml = f => { const l = asgClients(A.asg, f.id); if (!l.length) return '<small><span class="xtag">Non assegnato</span></small>';
-    return `<small>Assegnato a: ${l.map(a => { const c = A.clients.find(x => x.id === a.client_id) || {}; return `<span class="xasg"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span>${esc(c.name || 'Cliente')}</span>`; }).join(' ')}</small>`; };
+  const asgHtml = f => { const l = asgClients(A.asg, f); if (!l.length) return '<small><span class="xtag">Non assegnato</span></small>';
+    return `<small>Assegnato a: ${l.map(a => { const c = A.clients.find(x => x.id === a.client_id) || {}; const st = a.status === 'done' ? 'compilato' : a.status === 'draft' ? 'iniziato' : 'da compilare'; return `<span class="xasg"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span>${esc(c.name || 'Cliente')} (${st})</span>`; }).join(' ')}</small>`; };
   const needDb = () => A.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
   async function drawA() {
     const v = view(); if (!v) return; const { me } = dc();
     if (!me) { if (!document.querySelector('#v-anamnesi .dcSnap')) v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
     if (isPro()) {
       $('xAnamH').textContent = 'Anamnesi e questionari'; $('xAnamS').textContent = 'Crea anamnesi, check e questionari, assegnali ai clienti o ai gruppi e leggi le risposte. Qui trovi anche il profilo di ogni cliente.';
-      v.innerHTML = `${needDb()}<div class="xseg caSeg"><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti</button><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari</button></div><div id="xAB"></div>`;
+      v.innerHTML = `${needDb()}<div class="xseg caSeg"><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari creati (${A.forms.length})</button><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti (${A.clients.length})</button></div><div id="xAB"></div>`;
       const b = $('xAB');
       const fpDone = window.FOODPROF ? A.asg.filter(a => a.status === 'done' && FOODPROF.isScreening(a) && a.done_at && Date.now() - new Date(a.done_at) < 45 * 864e5).sort((x,y)=>new Date(y.done_at)-new Date(x.done_at)).filter((a, i, arr) => arr.findIndex(x => x.client_id === a.client_id) === i) : [];
       const fpBan = fpDone.length ? `<div class="c" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Screening del profilo alimentare compilati</h3><div class="xl">${fpDone.map(a => `<div class="xi" style="cursor:default"><span class="grow"><b>${esc(clN(a.client_id))}</b><small>Compilato ${fmtD(a.done_at)}</small></span><button type="button" class="btn" data-fpo="${a.client_id}">Apri il profilo alimentare</button></div>`).join('')}</div></div>` : '';
@@ -444,12 +455,12 @@
       const csBan = csDone.length ? `<div class="c" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Screening circadiani compilati</h3><div class="xl">${csDone.map(a => `<div class="xi" style="cursor:default"><span class="grow"><b>${esc(clN(a.client_id))}</b><small>Compilato ${fmtD(a.done_at)}</small></span><button type="button" class="btn" data-cso="${a.client_id}">Apri lo screening circadiano</button></div>`).join('')}</div></div>` : '';
       if (A.tab === 'clienti') b.innerHTML = fpBan + csBan + `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
         return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
-      else { const rowF = f => `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${A.asg.filter(a => a.form_id === f.id).length} volte</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">Modifica</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`;
+      else { const rowF = f => { const mine = A.asg.filter(a => String(a.form_id) === String(f.id) || (f._fromAssign && a.form_id == null && a.title === f.title && a.kind === f.kind)); const doneN = mine.filter(a => a.status === 'done').length; return `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${mine.length} volte · ${doneN} compilati · ${mine.length - doneN} da compilare${f._fromAssign ? ' · recuperato dalle assegnazioni' : ''}</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">${f._fromAssign ? 'Copia e modifica' : 'Modifica'}</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`; };
         const shown = asgFilter(A.forms, A.asg, A.asgF);
         const listHtml = A.asgGroup ? asgGroups(shown, A.asg, clN).map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <small class="note">(${g.items.length})</small></h3><div class="xl">${g.items.map(rowF).join('')}</div>`).join('') : `<div class="xl">${shown.map(rowF).join('')}</div>`;
         b.innerHTML = `<div class="c" id="ckCfg" style="margin:0 0 14px"><h3 style="margin:0 0 4px">Check-in periodico</h3><p class="note" style="margin:0 0 10px">Il check-in che i clienti compilano da soli nella sezione Check-in. Scegli il questionario di tipo Check (le voci si modificano con «Modifica») e la cadenza: giornaliera, settimanale o mensile. Senza scelta vale il check-in base settimanale.</p><div id="ckCfgB"><p class="note">Carico…</p></div></div><div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-new="profilo_alim">Usa lo screening del profilo alimentare</button><button type="button" data-new="screen_circ">Usa lo screening circadiano</button><button type="button" data-imp="1">Importa da JSON</button></div>
         <div class="xopt" style="margin:0 0 12px;align-items:center"><label style="margin:0">Assegnatario <select id="xAsgF" style="width:auto"><option value="all" ${!A.asgF || A.asgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${A.asgF === 'none' ? 'selected' : ''}>Non assegnato</option>${A.clients.map(c => `<option value="${c.id}" ${A.asgF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="xAsgG" ${A.asgGroup ? 'checked' : ''} style="width:auto"> Raggruppa per assegnatario</label></div>
-        ${shown.length ? listHtml : '<p class="note">Nessun questionario con questo assegnatario.</p>'}`;
+        ${shown.length ? listHtml : `<p class="note">${A.forms.length ? 'Nessun questionario con questo assegnatario.' : 'Nessun questionario creato: usa «+ Nuovo questionario» o uno dei modelli qui sopra.'}</p>`}`;
         const sf = b.querySelector('#xAsgF'); if (sf) sf.onchange = () => { A.asgF = sf.value; drawA(); };
         const sg = b.querySelector('#xAsgG'); if (sg) sg.onchange = () => { A.asgGroup = sg.checked; drawA(); }; ckCfgDraw(); }
       v.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
@@ -459,10 +470,10 @@
         if (t.dataset.fpo && window.FOODPROF) return FOODPROF.openCoach(t.dataset.fpo, clN(t.dataset.fpo));
         if (t.dataset.cso && window.CIRCSCR) return CIRCSCR.openCoach(t.dataset.cso, clN(t.dataset.cso));
         if (t.dataset.new != null) return formEditor(t.dataset.new ? Object.assign({}, PRESETS[t.dataset.new], { questions: PRESETS[t.dataset.new].questions() }) : { title: '', kind: 'questionario', intro: '', questions: [Qx('text', '')] });
-        if (t.dataset.ed) return formEditor(A.forms.find(f => f.id === +t.dataset.ed));
-        if (t.dataset.as) return assignDlg(A.forms.find(f => f.id === +t.dataset.as));
+        if (t.dataset.ed) { const f = A.forms.find(x => String(x.id) === String(t.dataset.ed)); return formEditor(f && f._fromAssign ? { title: f.title, kind: f.kind, intro: f.intro, questions: JSON.parse(JSON.stringify(f.questions || [])) } : f); }
+        if (t.dataset.as) return assignDlg(A.forms.find(f => String(f.id) === String(t.dataset.as)));
         if (t.dataset.imp) return importDlg();
-        if (t.dataset.exp) { const f = A.forms.find(x => x.id === +t.dataset.exp); const blob = new Blob([JSON.stringify(formToJson(f), null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = safe(f.title) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return; } };
+        if (t.dataset.exp) { const f = A.forms.find(x => String(x.id) === String(t.dataset.exp)); const blob = new Blob([JSON.stringify(formToJson(f), null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = safe(f.title) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return; } };
     } else {
       $('xAnamH').textContent = 'Questionari'; $('xAnamS').textContent = 'Anamnesi e check che ti manda il coach. Puoi salvare a metà e finire dopo.';
       const plain = A.asg.filter(a => !a.period_key); // i check-in periodici vivono nella sezione Check-in
@@ -578,7 +589,8 @@
       if (t.dataset.c) t.classList.toggle('on');
       if (t.id === 'xGo') { const ids = [...o.querySelectorAll('[data-c].on')].map(b => b.dataset.c); if (!ids.length) { toast('Scegli almeno un cliente'); return; }
         t.disabled = true; const { sb, me } = dc(); const due = o.querySelector('#xDue').value || null;
-        try { const ins = await q(sb.from('form_assign').insert(ids.map(cid => ({ form_id: f.id, pro_id: me.id, client_id: cid, title: f.title, kind: f.kind, intro: f.intro, questions: f.questions, due_date: due }))).select());
+        try { let formId = f.id; if (f._fromAssign) { const nf = await q(sb.from('forms').insert({ title: f.title, kind: f.kind, intro: f.intro || '', questions: f.questions || [], pro_id: me.id, updated_at: new Date().toISOString() }).select().single()); formId = nf.id; }
+          const ins = await q(sb.from('form_assign').insert(ids.map(cid => ({ form_id: formId, pro_id: me.id, client_id: cid, title: f.title, kind: f.kind, intro: f.intro, questions: f.questions, due_date: due }))).select());
           await sb.from('messages').insert(ids.map(cid => ({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho inviato «${f.title}». Lo trovi nella sezione Questionari${due ? ', da compilare entro il ' + fmtD(due) : ''}.` })));
           if (window.GHIST && ins && ins.length) { const rows = JSON.parse(JSON.stringify(ins)), rids = rows.map(r => r.id);
             GHIST.record('Assegnazione questionario «' + f.title + '»',
