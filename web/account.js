@@ -55,7 +55,8 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
     location.hash = '#messaggi'; location.reload(); // ricarica pulita: nessuna copia in memoria del vecchio account
   }
   function login(role) { closeSheet(); const u = new URL(location.href); u.searchParams.delete('coach'); if (role) u.searchParams.set('ruolo', role); else u.searchParams.delete('ruolo'); u.hash = '#messaggi'; location.href = u.toString(); }
-  function closeSheet() { document.querySelectorAll('.accS').forEach(x => x.remove()); }
+  function closeSheet() { document.querySelectorAll('.accS').forEach(x => x.remove()); document.querySelectorAll('.mtAv,.accM').forEach(b => b.setAttribute('aria-expanded','false')); }
+  function toggleSheet() { if (document.querySelector('.accS .bx')) { closeSheet(); return false; } sheet(); document.querySelectorAll('.mtAv,.accM').forEach(b => b.setAttribute('aria-expanded','true')); return true; }
   function sheet() {
     closeSheet();
     const { me, prof } = state; const o = document.createElement('div'); o.className = 'accS';
@@ -65,6 +66,7 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
       <button type="button" class="btn" data-a="in">Accedi</button><button type="button" class="btn ghost" data-a="upc">Registrati come cliente</button><button type="button" class="btn ghost" data-a="upp">Registrati come professionista</button>`}
       <button type="button" class="btn ghost" data-a="x">Chiudi</button></div>`;
     o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; ({ out, in: () => login(''), upc: () => login('cliente'), upp: () => login('pro'), x: closeSheet })[a.dataset.a](); };
+    o.onkeydown = e => { if (e.key === 'Escape') closeSheet(); };
     document.body.appendChild(o);
   }
   function paint() {
@@ -79,11 +81,13 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
       side.appendChild(d);
     }
     let m = document.querySelector('.accM');
-    if (!m) { m = document.createElement('button'); m.type = 'button'; m.className = 'accM'; m.onclick = sheet; document.body.appendChild(m); }
+    if (!m) { m = document.createElement('button'); m.type = 'button'; m.className = 'accM'; m.setAttribute('aria-expanded','false'); m.onclick = toggleSheet; document.body.appendChild(m); }
     m.classList.toggle('out', !(me && prof));
     m.textContent = me && prof ? ini(prof.name) : '?';
     m.setAttribute('aria-label', me && prof ? 'Account di ' + (prof.name || '') : 'Accedi');
   }
+  window.ACCOUNT = { toggle: toggleSheet, open: sheet, close: closeSheet, out };
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   addEventListener('dc-auth', () => { const dc = window.DC || {}; state = { me: dc.me, prof: dc.prof }; paint(); });
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', paint); else paint();
 })();

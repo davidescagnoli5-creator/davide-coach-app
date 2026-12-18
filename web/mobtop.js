@@ -59,6 +59,7 @@
  #mobMenu .mmSub a{display:flex;align-items:center;gap:10px;color:#eaf2fb;text-decoration:none;font-size:17px;padding:13px 4px}
  #mobMenu .mmSub a.on{font-weight:800;color:#fff}
  #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
+ #mobMenu .mmFoot{position:sticky;bottom:0;display:flex;gap:8px;padding:14px 0 calc(10px + env(safe-area-inset-bottom));background:var(--bar,#0b2a4a);border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
  #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,#0b2a4a);font-size:12px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
 
@@ -86,7 +87,7 @@
     <button type="button" data-mt="cerca" aria-label="Cerca">🔍</button>
     <button type="button" data-mt="messaggi" aria-label="Messaggi">💬</button>
     <button type="button" data-mt="notifiche" aria-label="Notifiche">🔔</button>
-    <button type="button" class="mtAv" data-mt="account" aria-label="Account"></button>
+    <button type="button" class="mtAv" data-mt="account" aria-label="Account" aria-expanded="false"></button>
     <button type="button" data-mt="menu" aria-label="Menu">☰</button>`;
   const menu = document.createElement('div'); menu.id = 'mobMenu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Menu');
   document.body.append(bar, menu);
@@ -127,21 +128,24 @@
         const open = openSet.has(gi);
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
         <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big > 99 ? '99+' : p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small > 99 ? '99+' : p.small}</span>` : ''}</a>`; }).join('')}</div>`;
-      }).join('');
+      }).join('') + `<div class="mmFoot"><button type="button" data-mm="aspetto">🎨 Aspetto</button><button type="button" data-mm="ai">🤖 La tua AI</button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
   }
   bar.onclick = e => {
     const b = e.target.closest('[data-mt]'); if (!b) return;
     const act = b.dataset.mt;
     if (act === 'menu') { openSet=null; paintMenu(); menu.classList.add('on'); }
     else if (act === 'cerca') { if (window.NAVSEARCH) NAVSEARCH.open(); }
-    else if (act === 'account') { const a = document.querySelector('.acc button, .acc a, [data-acc]'); if (a) a.click(); else location.hash = 'profilo'; }
+    else if (act === 'account') { if (window.ACCOUNT) ACCOUNT.toggle(); else { const m = document.querySelector('.accM'); if (m) m.click(); else location.hash = 'profilo'; } }
     else location.hash = act;
   };
   menu.onclick = e => {
+    const fa = e.target.closest('[data-mm="aspetto"],[data-mm="ai"],[data-mm="out"]');
+    if (fa) { menu.classList.remove('on'); if (fa.dataset.mm === 'aspetto' && window.openTheme) openTheme(); else if (fa.dataset.mm === 'ai' && window.openMyAI) openMyAI(); else if (fa.dataset.mm === 'out' && window.ACCOUNT) ACCOUNT.out(); else if (window.ACCOUNT) ACCOUNT.open(); return; }
     const g = e.target.closest('[data-mm="g"]');
     if (g) { const gi=+g.dataset.gi; if(!openSet)openSet=new Set(); const on=!openSet.has(gi); on?openSet.add(gi):openSet.delete(gi); const sub=menu.querySelector(`[data-sub="${gi}"]`); if(sub)sub.classList.toggle('on',on); g.classList.toggle('open',on); g.setAttribute('aria-expanded',on); return; }
     if (e.target.closest('[data-mm="x"]') || e.target.closest('a[href^="#"]')) menu.classList.remove('on');
   };
+  addEventListener('keydown', e => { if (e.key === 'Escape') menu.classList.remove('on'); });
   addEventListener('resize', paint);
   addEventListener('hashchange', paint);
   setInterval(paint, 2000);
