@@ -38,4 +38,4 @@ gruppi-visibili
 agenda-cliente
 snapclick
 questionari-modelli
-chatcliente
+mirko-chat-pasti

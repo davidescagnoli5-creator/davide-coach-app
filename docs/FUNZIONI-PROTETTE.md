@@ -22,7 +22,6 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Video Drive riconosciuti da link stringa o oggetto (`urlOf` non legge `String.prototype.link`) | `exlib.js` | `autovideo`, `guard-static` |
 | Esci sempre raggiungibile: cliente telefono/tablet pulsante account in alto, PC nome in fondo alla barra, pro telefono menu ☰ | `account.js`, `accpop.js`, `mobtop.js`, `pagetop.js` | `esci` |
 | Accedi da scollegati: finestra account con Accedi, Registrati come cliente/professionista, Aspetto, Chiudi; Accedi porta sempre al modulo email/password (anche se si è già su Messaggi); se il modulo non compare a schermo, Accedi apre email e password dentro la finestra ed entra davvero (r205) | `account.js`, `chat.js`, `accpop.js` | `accedi` |
-| Chat del cliente: la lista mostra sempre il coach; se il server rifiuta una colonna del profilo si riprova con i campi minimi, mai «database lento» per un errore di richiesta (r207) | `chat.js` | `chatcliente` |
 | Dentro «Vedi come il cliente» la finestra account offre «Torna al tuo profilo» (anche a sessione della vista scaduta) | `account.js`, `viewas.js` | `viewas` |
 | Bozze/Approvati, Raggruppa per e filtri dei Piani restano nel loro contenitore (la riga in alto di pagetop sposta solo barre sorelle) | `plancat.js`, `pstate.js`, `pagetop.js` | `bozze` |
 | Solo esercizi con video in Dave e libreria | `exvid.js`, `exlib.js` | `exvid` |
@@ -48,3 +47,4 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, barra superiore e menu ☰ del pro su telefono (`mobtop.js`), barra laterale desktop col solo nome (`accpop.js`), riga unica in alto (`pagetop.js`), cache istantanea (`perf.js`).
 
 - Snapshot istantaneo mai bloccante: `.dcSnap` pointer-events none, rimozione primo tocco/entro pochi secondi (r204, test `snapclick`).
+| Chat cliente istantanea, navigazione pasti, sessione riducibile/pausa-ripresa/report generale, scollegato login immediato | `chat.js`, `look.js`, `pagetop.js`, `train.js`, `bgimg.js` | `mirko-chat-pasti`, `session-guidata` |
