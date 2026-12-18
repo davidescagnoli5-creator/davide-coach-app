@@ -49,3 +49,4 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, barra superiore e menu ☰ del pro su telefono (`mobtop.js`), barra laterale desktop col solo nome (`accpop.js`), riga unica in alto (`pagetop.js`), cache istantanea (`perf.js`).
 
 - Snapshot istantaneo mai bloccante: `.dcSnap` pointer-events none, rimozione primo tocco/entro pochi secondi (r204, test `snapclick`).
+| Chat cliente istantanea, navigazione pasti, sessione riducibile/pausa-ripresa/report generale, badge note/allegati esercizio, scollegato login immediato | `chat.js`, `look.js`, `pagetop.js`, `train.js`, `bgimg.js` | `mirko-chat-pasti`, `session-guidata` |
