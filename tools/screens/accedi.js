@@ -39,6 +39,26 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if 
     }
     await p.screenshot({ path: `${__dirname}/out/accedi-${tag}.png` }); await p._ctx.close();
   }
+  // r205 tel-pagina-vuota: la sezione Messaggi non compare (pagina vuota come sul telefono di Davide il 18/12):
+  // Accedi deve aprire il modulo email/password nella finestra e far entrare davvero (sessione salvata, app collegata).
+  { const p = await mk(393, 851, true, 'b'); await p._ctx.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '#v-messaggi{display:none!important}'; document.head.appendChild(st); }); });
+    let tok = 0; await p._ctx.route(/\/auth\/v1\/token/, r => { tok++; const b = JSON.parse(r.request().postData() || '{}'); if (b.password !== 'giusta') return r.fulfill({ status: 400, json: { error: 'invalid_grant', error_description: 'Invalid login credentials' } });
+      const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: b.email, app_metadata: {}, user_metadata: {} };
+      return r.fulfill({ json: { access_token: 'x.eyJzdWIiOiIxIn0.x', token_type: 'bearer', expires_in: 3600, refresh_token: 'r', user } }); });
+    await p._ctx.route(/\/rest\/v1\/profiles/, r => r.fulfill({ json: tok >= 2 ? [{ id: '00000000-0000-4000-8000-000000000001', role: 'pro', name: 'Prova' }] : [] }));
+    await p._ctx.route(/\/auth\/v1\/user/, r => tok >= 2 ? r.fulfill({ json: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'a@b.it' } }) : r.fulfill({ status: 401, json: {} }));
+    await p.goto(url('#dashboard')); await p.waitForTimeout(3000); await openSheet(p);
+    await p.locator('.accS [data-a="in"]').tap().catch(() => {}); await p.waitForTimeout(2500);
+    ok(await p.locator('.accQ input[type="email"]').isVisible().catch(() => false), 'tel-pagina-vuota Accedi → modulo nella finestra');
+    if (!(await p.locator('.accQ').count())) { await p._ctx.close(); throw new Error('modulo nella finestra assente'); }
+    await p.fill('.accQ input[type="email"]', 'a@b.it'); await p.fill('.accQ input[type="password"]', 'sbagliata'); await p.locator('.accQ [type="submit"]').tap(); await p.waitForTimeout(800);
+    ok(/non corretti/.test(await p.locator('.accQe').innerText().catch(() => '')), 'tel-pagina-vuota password sbagliata → messaggio chiaro');
+    await p.fill('.accQ input[type="password"]', 'giusta'); await p.locator('.accQ [type="submit"]').tap(); await p.waitForTimeout(4000);
+    const s = await p.evaluate(() => { try { return JSON.parse(localStorage.getItem('sb-cprxonxsgbtfdvszyais-auth-token') || 'null'); } catch (e) { return null; } });
+    ok(tok === 2 && s && s.access_token && s.expires_at > Date.now() / 1000, 'tel-pagina-vuota password giusta → sessione salvata');
+    ok(!(await p.locator('.accQ').count()), 'tel-pagina-vuota dopo l\'accesso la pagina si riapre');
+    ok(await p.evaluate(() => !!(window.DC && DC.me && DC.me.id)), 'tel-pagina-vuota dopo l\'accesso l\'app è collegata');
+    await p.screenshot({ path: `${__dirname}/out/accedi-tel-pagina-vuota.png` }); await p._ctx.close(); }
   { const p = await mk(1440, 900, false, null); await p.goto(url('#oggi')); await p.waitForTimeout(3000);
     const acc = p.locator('nav.side .acc').first(); ok(await acc.isVisible().catch(() => false), 'pc riquadro account in fondo alla barra');
     await acc.click({ position: { x: 20, y: 20 } }).catch(() => {}); await p.waitForTimeout(700);
