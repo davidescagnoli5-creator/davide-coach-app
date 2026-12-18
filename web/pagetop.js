@@ -63,6 +63,9 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
 .ptTabsWrap.ptAll .ptTabArrow{display:none!important}
 .ptTabsWrap .caClientTabs{cursor:grab;user-select:none;-webkit-user-select:none}.ptTabsWrap .caClientTabs.ptDrag{cursor:grabbing;scroll-behavior:auto!important}.ptTabsWrap .caClientTabs.ptDrag button{pointer-events:none}
 @media(min-width:701px){body.nv-b .caClientHead,body.nv-h .caClientHead{padding-right:118px!important;box-sizing:border-box}.caClientHead .caH h1{overflow-wrap:anywhere}}
+/* r196 nome cliente leggibile desktop/telefono: testa scheda su fondo pieno, mai scuro su cristallo scuro */
+.caClientHead{background:var(--bg)!important;border:1.5px solid var(--line);border-radius:16px;padding:10px 12px!important;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.caClientHead .caH h1,.caClientHead .caH .note{color:var(--ink)!important}
 /* r194 contrasti cristallo: primario blu scuro/testo bianco, secondario fondo chiaro/testo blu scuro */
 main .btn:not(.ghost),main .btn.ok{background:#0b4fb0!important;color:#fff!important;border-color:#0b4fb0!important}
 main .btn.ghost,main .chip{background:var(--bg)!important;color:#0b4fb0!important;border:1.5px solid #0b4fb0!important}
@@ -104,7 +107,7 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
       ![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 30);
   };
   const mergeBars = v => {
-    let line = v.querySelector('.ptLine');
+    let line = [...v.querySelectorAll('.ptLine')].find(x => !x.closest('.dcSnap')); /* r196 snapshot apice visibile, controlli veri separati */
     const bars = [...v.querySelectorAll(BAR + ',div,nav,p')].filter(el => isBar(v, el) &&
       ![...el.querySelectorAll(BAR)].some(b => b !== el && isBar(v, b)));
     const top = [];
@@ -112,7 +115,7 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
     const loose = [...v.querySelectorAll('input[type="search"],input.caSrch,input.pcQ,label')].filter(el =>
       !el.closest('.ptLine,[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
       (el.tagName !== 'LABEL' || el.querySelector('select,input')));
-    const lay = v.querySelector('.layBtn');
+    const lay = [...v.querySelectorAll('.layBtn')].find(x => !x.closest('.dcSnap'));
     if (!top.length && !loose.length && !lay) return;
     if (!line) {
       line = document.createElement('div'); line.className = 'ptLine';
@@ -138,7 +141,7 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'chip ptInvBtn'; btn.textContent = '🔗 Invito';
       btn.onclick = () => el.classList.toggle('ptHide');
-      const line = v.querySelector('.ptLine');
+      const line = [...v.querySelectorAll('.ptLine')].find(x => !x.closest('.dcSnap'));
       if (line) { line.appendChild(btn); line.after(el); } else el.before(btn);
     });
   };
@@ -155,7 +158,7 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
       el.before(btn); el.classList.add('ptHide');
       btn.onclick = () => { el.classList.toggle('ptHide'); btn.textContent =
         (el.classList.contains('ptHide') ? '+ ' : '− ') + h.textContent.trim(); };
-      const line = v.querySelector('.ptLine'); if (line) line.prepend(btn);
+      const line = [...v.querySelectorAll('.ptLine')].find(x => !x.closest('.dcSnap')); if (line) line.prepend(btn);
     });
   };
   const fixActive = v => {
@@ -167,8 +170,8 @@ html.viewas .ghBar{bottom:calc(var(--tabh,64px) + 118px)!important}
       else if (t.startsWith('clienti')) b.classList.toggle('on', want === 'clienti');
     });
   };
-  const dedupe = v => { const seenBtn=new Set(); v.querySelectorAll('.ptLine button,.ptLine a.btn').forEach(b=>{const k=b.textContent.trim().replace(/\s+/g,' '); if(/^(Dashboard|\+? ?Nuovo cliente)$/i.test(k)){if(seenBtn.has(k.toLowerCase()))b.remove();else seenBtn.add(k.toLowerCase());}});
-    ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();v.querySelectorAll(sel).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
+  const dedupe = v => { const seenBtn=new Set(); [...v.querySelectorAll('.ptLine button,.ptLine a.btn')].filter(b=>!b.closest('.dcSnap')).forEach(b=>{const k=b.textContent.trim().replace(/\s+/g,' '); if(/^(Dashboard|\+? ?Nuovo cliente)$/i.test(k)){if(seenBtn.has(k.toLowerCase()))b.remove();else seenBtn.add(k.toLowerCase());}});
+    ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();[...v.querySelectorAll(sel)].filter(x=>!x.closest('.dcSnap')).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
   const fixDash = v => { // r189: snapshot vecchi con contatori dentro la linea apice o duplicati
     if (v.id !== 'v-dashboard') return;
     const ks = [...v.querySelectorAll('.caK')];
