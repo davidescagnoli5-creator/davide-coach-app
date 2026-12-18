@@ -73,7 +73,7 @@ body.tr-fsx .tabs{display:none!important}
 #tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
 #tr .tr-note{background:var(--ice);border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0;white-space:pre-wrap}
 #tr .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-#tr .tr-guided{position:sticky;top:8px;z-index:20;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bg);border:2px solid var(--blu);border-radius:16px;padding:10px 12px;margin:12px 0;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+#tr .tr-guided{position:relative;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bg);border:2px solid var(--blu);border-radius:16px;padding:10px 12px;margin:12px 0;box-shadow:0 8px 24px rgba(0,0,0,.14)}
 #tr .tr-guided .tm{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}#tr .tr-guided .grow{flex:1;min-width:150px}#tr .tr-guided small{display:block;color:var(--mut)}
 #tr .tr-corr{border:2px solid #f2a900;background:#fff8e6;color:#4a3200;border-radius:14px;padding:11px 12px;margin:10px 0;white-space:pre-wrap;line-height:1.45}
 #tr .tr-corr small{display:block;opacity:.75;margin-top:5px}#tr .tr-hist{background:var(--ice);border-radius:12px;padding:9px 11px;margin:8px 0;font-size:14px;line-height:1.45}
@@ -1183,8 +1183,14 @@ function toEx(k) {
 let guidedI=0;
 const fmtDur=sec=>{sec=Math.max(0,Math.round(sec||0));return Math.floor(sec/3600)?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
 const sessElapsed=S=>S&&S.startedAt?((S.elapsedBase||0)+(S.pausedAt?0:(Date.now()-S.startedAt)/1000)):(S&&S.elapsedBase||0);
+const fmtWhen=ts=>ts?new Date(ts).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const sessWall=S=>S&&S.firstStartedAt?Math.max(0,(Date.now()-S.firstStartedAt)/1000):sessElapsed(S);
+const sessPaused=S=>Math.max(0,sessWall(S)-sessElapsed(S));
 function guidedBar(S,w){const tot=S.items.reduce((a,x)=>a+x.sets.length,0),dn=S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0);
- return `<div class="tr-guided" data-guided-bar data-pt-keep><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><span class="grow"><b>${S.startedAt?'Allenamento in corso':'Sessione guidata'}</b><small>${dn}/${tot} serie completate · salvataggio automatico</small></span>${S.startedAt?`<button type="button" class="chip" data-sess-pause>${S.pausedAt?'Riprendi timer':'Pausa'}</button><button type="button" class="btn" data-sess-next>Avanti ›</button>`:`<button type="button" class="btn" data-sess-start>▶ Inizia allenamento</button>`}</div>`}
+ let fold=false;try{fold=localStorage.getItem('trGuidedFold')==='1'}catch(e){}
+ const times=S.firstStartedAt?`Iniziato ${fmtWhen(S.firstStartedAt)}${S.pausedAt?' · in pausa dal '+fmtWhen(S.pausedAt):S.lastResumedAt?' · ripreso '+fmtWhen(S.lastResumedAt):''} · effettivo ${fmtDur(sessElapsed(S))} · totale ${fmtDur(sessWall(S))}${sessPaused(S)>59?' · pausa '+fmtDur(sessPaused(S)):''}`:'Timer, avanzamento automatico e ripresa anche il giorno dopo';
+ if(fold)return `<div class="tr-guided" data-guided-bar data-pt-keep><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><span class="grow"><b>${S.pausedAt?'Allenamento in pausa':'Allenamento in corso'}</b><small>${dn}/${tot} serie · ${times}</small></span><button type="button" class="chip" data-sess-fold="0" aria-expanded="false">Espandi ▾</button></div>`;
+ return `<div class="tr-guided" data-guided-bar data-pt-keep><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><span class="grow"><b>${S.pausedAt?'Allenamento in pausa':S.startedAt?'Allenamento in corso':'Sessione guidata'}</b><small>${dn}/${tot} serie completate · salvataggio automatico<br>${times}</small></span><button type="button" class="chip" data-sess-fold="1" aria-expanded="true">Riduci ▴</button>${S.startedAt?`<button type="button" class="chip" data-sess-pause>${S.pausedAt?'▶ Riprendi allenamento':'Pausa'}</button><button type="button" class="btn" data-sess-next>Avanti ›</button>`:`<button type="button" class="btn" data-sess-start>▶ Inizia allenamento</button>`}</div>`}
 function startGuidedTimer(S){clearInterval(guidedI);if(!S.startedAt||S.pausedAt)return;guidedI=setInterval(()=>{const el=box.querySelector('[data-sess-timer]');if(!el||box.hidden||!openW){clearInterval(guidedI);return}el.textContent=fmtDur(sessElapsed(S))},1000)}
 const corrAckKey=id=>'trCorrAck:'+me.id+':'+id;
 function pinnedCorrection(exId){const L=NOTES.filter(n=>+n.exercise_id===+exId&&n.sender&&n.sender!==me.id&&String(n.body||'').trim()).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));const n=L[0];if(!n||/^\[correzione archiviata\]/i.test(n.body))return null;try{if(localStorage.getItem(corrAckKey(n.id)))return null}catch(e){}return n}
@@ -1197,7 +1203,7 @@ function drawSession() {
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
   if (S) S.items.forEach(i => { if (i && i.files) i.files = i.files.filter(f => f.path); });
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
-  S.startedAt=S.startedAt||null;S.elapsedBase=S.elapsedBase||0;S.pausedAt=S.pausedAt||null;S.guided=!!S.guided;
+  S.startedAt=S.startedAt||null;S.elapsedBase=S.elapsedBase||0;S.pausedAt=S.pausedAt||null;S.guided=!!S.guided;S.firstStartedAt=S.firstStartedAt||S.startedAt||null;S.lastResumedAt=S.lastResumedAt||null;S.pauseLog=Array.isArray(S.pauseLog)?S.pauseLog:[];
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
   const video = e => window.EXLIB ? EXLIB.media(e) : '';
   if (exK != null && !(exK >= 0 && exK < w.items.length)) exK = null;
@@ -1218,15 +1224,16 @@ function drawSession() {
       ${medHtml(s.files, k)}
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
       <div class="tr-row">${k < N - 1 ? `<button type="button" class="btn" data-go="${k + 1}">Prossimo esercizio ›</button>` : ''}<button type="button" class="chip" data-go="-1">Tutti gli esercizi</button></div></div>`; }).join('')}
-  <div class="c" data-pt-keep><b>Termina e report</b><div id="trReport"></div><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
-    <textarea id="trSN" rows="2" placeholder="Nota sull'allenamento (facoltativa)">${esc(S.note)}</textarea>
-    <div class="tr-row"><button type="button" class="btn" id="trEnd">Termina allenamento</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
+  <div class="c" data-pt-keep><b>Fine allenamento · report generale</b><div id="trReport"><div class="tr-report">Serie completate ${S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0)}/${S.items.reduce((a,x)=>a+x.sets.length,0)} · Tempo effettivo ${fmtDur(sessElapsed(S))} · Tempo totale ${fmtDur(sessWall(S))}${sessPaused(S)>59?' · Pausa '+fmtDur(sessPaused(S)):''}${S.firstStartedAt?'<br>Iniziato '+fmtWhen(S.firstStartedAt)+(S.pausedAt?' · in pausa dal '+fmtWhen(S.pausedAt):S.lastResumedAt?' · ripreso '+fmtWhen(S.lastResumedAt):''):''}</div></div><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
+    <label for="trSN"><b>Note sull'intera sessione</b></label><textarea id="trSN" rows="3" placeholder="Scrivi qui il report generale per Davide: sensazioni, dolori, cosa è andato bene o male (facoltativo)">${esc(S.note)}</textarea>
+    <div class="tr-row"><button type="button" class="btn" id="trEnd">Invia report e termina</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
   hydrate(box); if (window.EXLIB && EXLIB.live) EXLIB.live(box); startGuidedTimer(S);
   if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.sessStart!=null||t.id==='trStart') { if(!S.startedAt){S.startedAt=Date.now();S.guided=true;saveS()} const nx=nextGuided(S,w); exK=nx?nx.k:0; sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK})); drawSession(); return toEx(exK); }
-    if (t.dataset.sessPause!=null) { if(S.pausedAt){S.startedAt=Date.now();S.pausedAt=null}else{S.elapsedBase=sessElapsed(S);S.pausedAt=Date.now()} saveS(); return drawSession(); }
+    if (t.dataset.sessFold!=null) { try{localStorage.setItem('trGuidedFold',t.dataset.sessFold)}catch(e){} return drawSession(); }
+    if (t.dataset.sessStart!=null||t.id==='trStart') { if(!S.startedAt){S.startedAt=Date.now();S.firstStartedAt=S.firstStartedAt||S.startedAt;S.guided=true;saveS()} const nx=nextGuided(S,w); exK=nx?nx.k:0; sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK})); drawSession(); return toEx(exK); }
+    if (t.dataset.sessPause!=null) { if(S.pausedAt){const now=Date.now();S.pauseLog.push({pausedAt:S.pausedAt,resumedAt:now});S.lastResumedAt=now;S.startedAt=now;S.pausedAt=null}else{S.elapsedBase=sessElapsed(S);S.pausedAt=Date.now()} saveS(); return drawSession(); }
     if (t.dataset.sessNext!=null) { const nx=nextGuided(S,w); if(!nx){exK=null;drawSession();const r=$('trReport');if(r)r.scrollIntoView({behavior:'smooth'});return} exK=nx.k; sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK})); drawSession(); return toEx(exK); }
     if (t.dataset.corrAck) { try{localStorage.setItem(corrAckKey(t.dataset.corrAck),'1')}catch(e){} toast('Correzione confermata'); return drawSession(); }
     if (t.dataset.ek != null || t.dataset.go != null || t.id === 'trAll') { const k = t.id === 'trAll' ? -1 : +(t.dataset.ek ?? t.dataset.go); const prev = exK; exK = k >= 0 && k < w.items.length ? k : null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0, k: exK })); drawSession(); if (exK == null && prev != null) { const el = box.querySelector(`[data-ek="${prev}"]`); if (el) { el.scrollIntoView({ block: 'center' }); return; } } if (exK != null) return toEx(exK); return scrollTo(0, 0); }
@@ -1245,14 +1252,14 @@ function drawSession() {
       S.note = $('trSN').value; saveS();
       const doneSets=S.items.flatMap(x=>x.sets.filter(y=>y.done)), done=doneSets.length;
       if (!done && !confirm('Non hai spuntato nessuna serie. Chiudere lo stesso?')) return;
-      const dur=Math.round(sessElapsed(S)), vol=Math.round(doneSets.reduce((a,x)=>a+(+String(x.load).replace(',','.')||0)*(+x.reps||0),0));
+      const dur=Math.round(sessElapsed(S)), wall=Math.round(sessWall(S)), paused=Math.max(0,wall-dur), vol=Math.round(doneSets.reduce((a,x)=>a+(+String(x.load).replace(',','.')||0)*(+x.reps||0),0));
       const exDone=S.items.filter(x=>x.sets.length&&x.sets.every(y=>y.done)).length;
       const notes=S.items.map((x,k)=>x.note?((exById(x.ex)||{}).name||('Esercizio '+(k+1)))+': '+x.note:'').filter(Boolean);
-      const rep=$('trReport'); if(rep)rep.innerHTML=`<div class="tr-report"><b>Report sessione</b><br>Tempo ${fmtDur(dur)} · Esercizi completati ${exDone}/${S.items.length} · Serie ${done} · Volume ${vol} kg${notes.length?'<br>Note: '+esc(notes.join(' · ')):''}${S.note?'<br>'+esc(S.note):''}<br><span data-reg-state>Invio al coach…</span></div>`;
+      const rep=$('trReport'); if(rep)rep.innerHTML=`<div class="tr-report"><b>Report sessione</b><br>Tempo effettivo ${fmtDur(dur)} · totale ${fmtDur(wall)}${paused>59?' · pausa '+fmtDur(paused):''} · Esercizi completati ${exDone}/${S.items.length} · Serie ${done} · Volume ${vol} kg${notes.length?'<br>Note: '+esc(notes.join(' · ')):''}${S.note?'<br>'+esc(S.note):''}<br><span data-reg-state>Invio al coach…</span></div>`;
       t.disabled = true;
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
-        const note=[dur?'Durata '+fmtDur(dur):'',vol?'Volume '+vol+' kg':'',S.note].filter(Boolean).join(' · ');
+        const note=[dur?'Durata effettiva '+fmtDur(dur):'',wall>dur+59?'totale '+fmtDur(wall)+' (pausa '+fmtDur(paused)+')':'',S.firstStartedAt?'iniziato '+fmtWhen(S.firstStartedAt):'',S.lastResumedAt?'ripreso '+fmtWhen(S.lastResumedAt):'',vol?'Volume '+vol+' kg':'',S.note].filter(Boolean).join(' · ');
         const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note };
         const d=await q(sb.from('workout_logs').insert(row).select().single(),15000);
         LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); clearInterval(guidedI);
@@ -1262,7 +1269,7 @@ function drawSession() {
       } catch (x) { t.disabled=false; saveS(); if(rep){const st=rep.querySelector('[data-reg-state]');if(st)st.textContent='Non registrato: dati salvati in bozza, riprova Termina';} toast('Non salvato ('+(x.message||x)+'): dati ancora nella scheda'); }
     }
   };
-  box.oninput = e => { const x = e.target; if (!x.dataset.f) return; const s = S.items[+x.dataset.i]; if (x.dataset.f === 'note') s.note = x.value; else s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); };
+  box.oninput = e => { const x = e.target; if (x.id==='trSN') { S.note=x.value; saveS(); return; } if (!x.dataset.f) return; const s = S.items[+x.dataset.i]; if (x.dataset.f === 'note') s.note = x.value; else s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); };
   if (!box._upB) { box._upB = 1; box.addEventListener('change', e => box._upH && box._upH(e)); }
   box._upH = async e => {
     const x = e.target; if (x.dataset.upf == null || !x.files.length) return;
