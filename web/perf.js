@@ -388,7 +388,7 @@
   var rich=function(el){return el&&el.innerHTML.length>400&&!/Carico[^<]{0,30}…/.test(el.textContent.slice(0,300));};
   function save(k){
     if(!uid||!k)return;var el=view(k);if(!rich(el))return;
-    try{var h=el.innerHTML;if(h.length>260000)return;
+    try{var h=el.innerHTML;if(h.length>520000)return; // r176 Piani: snapshot anche se la vista è grande, prima apertura istantanea
       h=h.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<iframe[\s\S]*?<\/iframe>/gi,'');
       localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));
     }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
@@ -400,7 +400,7 @@
   }
   function enter(k){
     restore(k);
-    [60,250,700].forEach(function(ms){setTimeout(function(){if((location.hash||'').slice(1)===k)restore(k);},ms);});
+    [60,250,700,1500,3000].forEach(function(ms){setTimeout(function(){if((location.hash||'').slice(1)===k)restore(k);},ms);});
     // misura clic->contenuto visibile (non Carico)
     var t0=performance.now(),done=false;
     var chk=function(){if(done)return;var el=view(k);
@@ -414,7 +414,7 @@
     if(uid)enter((location.hash||'#oggi').slice(1));});
   addEventListener('hashchange',function(){save(lastHash);lastHash=(location.hash||'#oggi').slice(1);enter(lastHash);});
   document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)save(lastHash);},true);
-  setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},4000);
+  setInterval(function(){if(!document.hidden)save((location.hash||'#oggi').slice(1));},1500);
   document.addEventListener('visibilitychange',function(){if(document.hidden)save(lastHash);});
   if(window.PERF)PERF.reportContent=function(){var by={};(PERF.content||[]).forEach(function(x){(by[x.route]=by[x.route]||[]).push(x.ms);});
     return Object.keys(by).map(function(r){var v=by[r].slice().sort(function(a,b){return a-b;});return{sezione:r,campioni:v.length,medianaMs:v[Math.floor(v.length/2)],maxMs:v[v.length-1]};});};
