@@ -144,7 +144,7 @@ st.textContent = `
 @media(max-width:640px){.pl-g{grid-template-columns:1fr 1fr}.pl-m{grid-template-columns:1fr 1fr 1fr}.pl-m .pl-x{grid-column:3}}
 .ch-list .r1,.ch-list .r2{display:flex;align-items:center;gap:8px;min-width:0}.ch-list .r1 .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch-list .r2 .lm{flex:1;min-width:0}.ch-list .tt{font-size:12px;opacity:.6;flex:none;font-variant-numeric:tabular-nums}
-.ch-list button.un .tt{color:var(--blu);opacity:1;font-weight:700}.ch-list button.un .lm{opacity:.9;font-weight:600}
+.ch-list button.un{background:color-mix(in srgb,var(--blu) 10%,var(--bg));box-shadow:inset 4px 0 0 var(--blu)}.ch-list button.un .nm{font-weight:900}.ch-list button.un .tt{color:var(--blu);opacity:1;font-weight:800}.ch-list button.un .lm{opacity:1;font-weight:750}.ch-list button.un .ch-av{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--blu)}
 .ch-list .ch-av{width:46px;height:46px}.ch-list button{min-height:68px}
 .ch-list .ch-badge{margin-left:0;flex:none}
 .ch-none{padding:24px 16px;text-align:center;opacity:.65;font-size:14px}
@@ -164,7 +164,7 @@ st.textContent = `
 .ch-list .r2 .lm{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;word-break:break-word}
 .ch-list button{align-items:flex-start;padding-top:12px;padding-bottom:12px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .ch-list button>.ch-av{margin-top:2px}
-.ch-list .r2 .ch-badge{margin-top:2px}
+.ch-list .r2 .ch-badge{margin-top:2px;min-width:26px;height:26px;display:inline-grid;place-items:center;padding:0 8px;font-size:14px;line-height:1;box-shadow:0 2px 8px color-mix(in srgb,var(--blu) 35%,transparent)}
 .ch-list .lm .ch-tk{vertical-align:-3px;margin-right:3px}
 /* spunte */
 .ch-tk{display:inline-block;width:18px;height:12px;vertical-align:-2px;margin-left:3px;color:#8a94a3}
@@ -373,7 +373,9 @@ let peersState = 'idle', peersAt = 0; // r161: idle|loading|ok|error — lista v
 /* r175 cache elenco per utente: clic Messaggi mostra subito l'ultimo stato */
 const peersKey = () => 'dc-peers:' + (me && me.id);
 function savePeers() { try { if (!me) return; localStorage.setItem(peersKey(), JSON.stringify({ t: Date.now(), peers: peers.slice(0, 200).map(p => ({ id: p.id, name: p.name, created_at: p.created_at, avatar_url: p.avatar_url, avatar_path: p.avatar_path, unread: p.unread || 0, last: p.last ? { id: p.last.id, sender: p.last.sender, body: String(p.last.body || '').slice(0, 240), kind: p.last.kind, file_name: p.last.file_name, duration: p.last.duration, created_at: p.last.created_at, read_at: p.last.read_at, delivered_at: p.last.delivered_at } : null })) })); } catch (e) {} }
-function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} }
+const peerTime = p => String((p.last && p.last.created_at) || p.created_at || '');
+function sortPeers() { peers.sort((a, b) => (!!b.unread - !!a.unread) || peerTime(b).localeCompare(peerTime(a))); } // r183: da leggere recenti in cima, poi recenti
+function restorePeers() { try { const o = JSON.parse(localStorage.getItem(peersKey()) || 'null'); if (o && Array.isArray(o.peers) && o.peers.length) { peers = o.peers; sortPeers(); peersState = 'ok'; peersAt = o.t || 0; } } catch (e) {} }
 addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t === 'messages' && prof && peersState !== 'loading') loadPeers().then(() => { if (location.hash === '#messaggi') render(true); badge(); }); });
 async function loadPeers() {
   if (peersState === 'loading') return;
@@ -403,7 +405,7 @@ async function loadPeersOnce() {
     (m || []).forEach(x => { if (!lastBy[x.client_id]) lastBy[x.client_id] = x; });
     ((un && un.data) || []).forEach(x => { unBy[x.client_id] = (unBy[x.client_id] || 0) + 1; });
     peers = data.map(p => Object.assign(p, { last: lastBy[p.id] || (peers.find(o => o.id === p.id) || {}).last || null, unread: un && !un.error ? (unBy[p.id] || 0) : ((peers.find(o => o.id === p.id) || {}).unread || 0) }));
-    peers.sort((a, b) => String((b.last && b.last.created_at) || b.created_at || '').localeCompare(String((a.last && a.last.created_at) || a.created_at || '')));
+    sortPeers();
   } else if (prof.pro_id) {
     const [pr, m, un] = await Promise.all([
       sb.from('profiles').select('id,name,created_at,avatar_url,avatar_path,avatar_ai_url,prefs,showcase,ai,read_receipts').eq('id', prof.pro_id).maybeSingle(),
@@ -456,7 +458,7 @@ async function loadMsgs() {
   const keep = msgs.filter(m => m.pending && m.client_id === p.client_id && m.pro_id === p.pro_id); // messaggi in invio: restano a schermo
   msgs = (data || []).concat(keep);
   const pe = peers.find(x => x.id === cur); if (pe) pe.unread = msgs.filter(m => m.sender !== me.id && !m.read_at && !m.pending).length;
-  badge();
+  sortPeers(); badge();
   markRead();
 }
 /* AK perf: carica i messaggi più vecchi della finestra corrente (paginazione) */
@@ -481,14 +483,14 @@ async function markRead() {
   if (!ids.length) return;
   const now = new Date().toISOString();
   msgs.forEach(m => { if (ids.includes(m.id)) m.read_at = now; });
-  const pe = peers.find(x => x.id === cur); if (pe) pe.unread = 0;
+  const pe = peers.find(x => x.id === cur); if (pe) pe.unread = 0; sortPeers(); savePeers(); badge(); if ($('chLi')) refreshList();
   const who = cur;
   await sb.from('messages').update({ read_at: now }).in('id', ids);
   badge();
   dispatchEvent(new CustomEvent('dc-chat-read', { detail: { cid: who, at: now } })); // finestre flottanti (fchat.js)
 }
 // letti da una finestra flottante (fchat.js): numeri e "letto" allineati anche qui
-addEventListener('dc-fchat-read', e => { const d = e.detail || {}; if (!prof || prof.role !== 'pro' || !d.cid) return; const ids = new Set(d.ids || []); msgs.forEach(m => { if (ids.has(m.id) && !m.read_at) m.read_at = d.at; }); const pe = peers.find(x => x.id === d.cid); if (pe && pe.unread) { pe.unread = Math.max(0, pe.unread - ids.size); badge(); if ($('chLi')) refreshList(); } });
+addEventListener('dc-fchat-read', e => { const d = e.detail || {}; if (!prof || prof.role !== 'pro' || !d.cid) return; const ids = new Set(d.ids || []); msgs.forEach(m => { if (ids.has(m.id) && !m.read_at) m.read_at = d.at; }); const pe = peers.find(x => x.id === d.cid); if (pe && pe.unread) { pe.unread = Math.max(0, pe.unread - ids.size); sortPeers(); savePeers(); badge(); if ($('chLi')) refreshList(); } });
 
 function subscribe() {
   const col = prof.role === 'pro' ? 'pro_id' : 'client_id';
@@ -501,7 +503,7 @@ function subscribe() {
     const tmp = m.sender === me.id && msgs.find(x => x.pending && x.body === m.body && !x.kind);
     if (tmp) msgs[msgs.indexOf(tmp)] = m; // il mio messaggio appena inviato: sostituisce quello provvisorio
     else if (other === cur && !msgs.find(x => x.id === m.id)) { msgs.push(m); if (visible()) markRead(); }
-    if (prof.role === 'pro') peers.sort((a, b) => ((b.last && b.last.created_at) || '').localeCompare((a.last && a.last.created_at) || ''));
+    sortPeers(); savePeers(); badge();
     render(true);
   }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `${col}=eq.${me.id}` }, ({ new: m }) => {
     let lc = false; peers.forEach(p => { if (p.last && String(p.last.id) === String(m.id)) { lc = lc || p.last.read_at !== m.read_at || p.last.delivered_at !== m.delivered_at || p.last.transcript !== m.transcript; Object.assign(p.last, m); } });
@@ -546,7 +548,7 @@ async function markUnread(fromId) {
   const L = IN.filter(m => m.created_at >= from.created_at), ids = L.map(m => m.id), old = L.map(m => m.read_at);
   const who = cur; keepU.add(who); L.forEach(m => { m.read_at = null; });
   const pe = peers.find(x => x.id === who); if (pe) pe.unread = IN.filter(m => !m.read_at).length;
-  cur = null; mobileList = true;
+  cur = null; mobileList = true; sortPeers(); savePeers(); badge();
   render(); toastOk(ids.length === 1 ? 'Segnato come non letto' : ids.length + ' messaggi segnati come non letti');
   const { error } = await sb.from('messages').update({ read_at: null }).in('id', ids);
   if (error) { L.forEach((m, i) => { m.read_at = old[i]; }); if (pe) pe.unread = IN.filter(m => !m.read_at).length; keepU.delete(who); render(true); alertBox(error.message); }
@@ -619,7 +621,7 @@ function render(soft) {
     if (e.target.closest('[data-retry-peers]')) { loadPeers().then(() => render(true)); return; }
     const f = e.target.closest('[data-flt]'); if (f) { FLT = f.dataset.flt; try { localStorage.setItem('chFlt', FLT); } catch (x) {} refreshList(); return; }
     if (e.target.closest('[data-rr]')) { rrDialog(); return; }
-    const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); msgs = []; render(); await loadMsgs(); render(); }; }
+    const b = e.target.closest('[data-p]'); if (!b) return; if (LP.fired) { LP.fired = false; return; } cur = b.dataset.p; keepU.delete(cur); const _pe = peers.find(x => x.id === cur); if (_pe) _pe.unread = 0; sortPeers(); savePeers(); badge(); msgs = []; render(); await loadMsgs(); render(); }; }
   if ($('chBk')) $('chBk').onclick = () => { cur = null; render(); };
   if ($('chW') && $('chMs') && matchMedia('(max-width:900px)').matches && location.hash === '#messaggi' && cur && seenTh !== cur) { seenTh = cur; requestAnimationFrame(() => { const w = $('chW'); if (!w) return; const r = w.getBoundingClientRect(); const top = 62 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0); if (r.bottom > innerHeight || r.top < top - 8) scrollBy(0, r.top - top); }); } // #12: sotto Cerca e profilo fissi in alto a destra
   if ($('chMs')) { $('chMs').scrollTop = 1e9; requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m && !rec) m.scrollTop = 1e9; }, 400); requestAnimationFrame(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }); setTimeout(() => { const m = $('chMs'); if (m) m.scrollTop = 1e9; }, 400); $('chMs').onclick = msClick; hydrateFiles(); }
@@ -1038,7 +1040,7 @@ function listRows() {
   if (!L.length) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;
   return L.map(p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente' : 'Il tuo coach · scrivi il primo messaggio');
     const mine = p.last && p.last.sender === me.id;
-    return `<button type="button" data-p="${p.id}" data-lp="anteprima" title="Tieni premuto per leggere senza aprire la chat" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span class="ch-txt"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${mine ? tickHtml(p.last) + 'Tu: ' : ''}${esc(sub)}</span>${p.unread ? `<span class="ch-badge">${p.unread}</span>` : ''}</span></span></button>`; }).join('');
+    return `<button type="button" data-p="${p.id}" data-lp="anteprima" title="Tieni premuto per leggere senza aprire la chat" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span class="ch-txt"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${mine ? tickHtml(p.last) + 'Tu: ' : ''}${esc(sub)}</span>${p.unread ? `<span class="ch-badge" aria-label="${p.unread} messaggi da leggere">${p.unread > 99 ? '99+' : p.unread}</span>` : ''}</span></span></button>`; }).join('');
 }
 function refreshList() { const L = $('chLi'); if (L) { L.innerHTML = listRows(); const F = $('chL') && $('chL').querySelector('.ch-flt'), h = fltHtml(); if (F) { if (h) F.outerHTML = h; else F.remove(); } } else if ($('chL')) $('chL').innerHTML = listHtml(); const X = $('chL'); if (X) resolveAvatars(X); }
 function listHtml() { return `${fltHtml()}<div id="chLi">${listRows()}</div>`; } // la casella Cerca la aggiunge findall.js
