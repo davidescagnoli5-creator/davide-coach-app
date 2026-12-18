@@ -45,6 +45,12 @@ main .c h2,main .c h3,main .card h2,main .card h3,main .fbTi,main .xi h2,main .x
 main .view{min-width:0;max-width:100%}
 .caClientHead,.caClientHead .caH,.caClientHead .caViewAs{display:flex!important;visibility:visible!important;opacity:1!important}.caClientHead h1{display:block!important}.caClientTabs{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;visibility:visible!important;opacity:1!important}.caClientTabs button{display:inline-flex!important;visibility:visible!important;opacity:1!important;flex:none!important}#caCl .caG>.c{display:block!important;visibility:visible!important;opacity:1!important}
 .ptFocus{outline:3px solid var(--blu)!important;outline-offset:2px}
+.ptLine{width:100%;padding-right:28px!important;scroll-padding-right:28px}.ptLine>*:last-child{margin-right:18px!important}
+main .tr-tabs,main .caSeg,main [role="tablist"]{max-width:100%;padding-right:24px!important;scroll-padding-right:24px;box-sizing:border-box}
+.bnBack{position:static!important;z-index:auto!important;max-width:100%}
+@media(max-width:900px){main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))!important}
+body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack){display:none!important}
+#asFab{bottom:calc(var(--sab,0px) + 86px)!important}.ghBar{bottom:calc(var(--tabh,64px) + 54px)!important}}
 `;
   document.head.appendChild(st);
   const BAR = '.ptInv,.caSeg,.xseg,.clxModes,.clxBar,.xopt,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
@@ -130,8 +136,13 @@ main .view{min-width:0;max-width:100%}
       else if (t.startsWith('clienti')) b.classList.toggle('on', want === 'clienti');
     });
   };
-  const dedupe = v => { ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();v.querySelectorAll(sel).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
+  const dedupe = v => { const seenBtn=new Set(); v.querySelectorAll('.ptLine button,.ptLine a.btn').forEach(b=>{const k=b.textContent.trim().replace(/\s+/g,' '); if(/^(Dashboard|\+? ?Nuovo cliente)$/i.test(k)){if(seenBtn.has(k.toLowerCase()))b.remove();else seenBtn.add(k.toLowerCase());}});
+    ['.layBtn','.ptNewBtn','.ptInvBtn'].forEach(sel=>{const seen=new Set();v.querySelectorAll(sel).forEach(x=>{const k=x.textContent.trim();if(seen.has(k))x.remove();else seen.add(k);});});};
+  document.addEventListener('click',e=>{const b=e.target.closest('.ptLine button'); if(b&&/^(Clienti|Questionari)$/.test(b.textContent.trim())&&['#anamnesi','#clienti'].includes(location.hash.split('?')[0])){e.preventDefault();location.hash=b.textContent.trim()==='Clienti'?'#clienti':'#anamnesi';}
+    const m=e.target.closest('[data-k="messaggi"],[data-mt="messaggi"]'); if(m&&location.hash==='#messaggi')dispatchEvent(new CustomEvent('dc-chat-list'));},true);
   const clean = () => {
+    document.body.classList.toggle('ptChatOpen',location.hash==='#messaggi'&&!!document.querySelector('#chBk'));
+    document.querySelectorAll('main .view.on p,main .view.on small,main .view.on span').forEach(el=>{if(el.children.length)return;const t=el.textContent;const n=t.replace(/\b1 nuove\b/g,'1 nuova').replace(/\b1 questionari\b/g,'1 questionario');if(n!==t)el.textContent=n;});
     /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
     const bb = document.querySelector('.bnBack'), av = document.querySelector('main .view.on');
     if (bb && av && bb.classList.contains('on') && !document.body.classList.contains('bnOv') && bb.parentElement !== av) av.prepend(bb);
