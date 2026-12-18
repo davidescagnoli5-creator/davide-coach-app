@@ -266,6 +266,30 @@
     else if (useDb && !/^tmp/.test(String(id))) { const r = await dc().sb.from('food_diary').delete().eq('id', id); if (r.error) { rows = before; draw(); return toast('Non eliminato: ' + r.error.message); } }
   }
 
+  // r193 (Mirko): cambia i grammi di un alimento già nel diario; kcal/macro e totale pasto si aggiornano subito
+  async function editGrams(id) {
+    const r = rows.find(x => String(x.id) === String(id)); if (!r || !(+r.grams > 0)) return;
+    const raw = prompt(`Quanti grammi di «${r.name || 'alimento'}» hai mangiato?`, String(Math.round(+r.grams)));
+    if (raw == null) return;
+    const n = Math.round(parseFloat(String(raw).replace(',', '.')));
+    if (!isFinite(n) || n < 0 || n > 5000) return toast('Grammi non validi');
+    const per = r.data && r.data.per100, k = n / 100, sc = n / (+r.grams);
+    const up = per ? { grams: n, kcal: R1(per.kcal * k), p: R1(per.p * k), c: R1(per.c * k), f: R1(per.f * k) }
+      : { grams: n, kcal: R1((+r.kcal || 0) * sc), p: R1((+r.p || 0) * sc), c: R1((+r.c || 0) * sc), f: R1((+r.f || 0) * sc) };
+    if (r.data && r.data.micro && sc) up.data = Object.assign({}, r.data, { micro: scaleM(r.data.micro, sc) });
+    const before = { ...r }; Object.assign(r, up); dirty = true; draw();
+    const mealTot = rows.filter(x => (x.meal || '') === (r.meal || '')).reduce((a, x) => a + (+x.kcal || 0), 0);
+    toast(`${r.name || 'Alimento'}: ${n} g · ${R(r.kcal)} kcal · pasto ${R(mealTot)} kcal`);
+    if (/^l/.test(String(id)) || !useDb) {
+      try { const L = JSON.parse(localStorage.getItem(lsKey(day)) || '[]'); const x = L.find(y => String(y.id) === String(id));
+        if (x) { Object.assign(x, up); localStorage.setItem(lsKey(day), JSON.stringify(L)); } } catch (e) {}
+      dispatchEvent(new Event('dc-diary')); return;
+    }
+    const q = await dc().sb.from('food_diary').update(up).eq('id', id);
+    if (q.error) { Object.assign(r, before); draw(); return toast('Non salvato: ' + q.error.message); }
+    dispatchEvent(new Event('dc-diary'));
+  }
+
   /* ---------- ricette dal ricettario: il piano settimanale scrive nel diario ---------- */
   // Il ricettario (iframe in Nutrizione) invia 'rc-diary-add' quando il cliente fa
   // "Aggiungi al piano settimanale": la ricetta viene scritta in food_diary nel
@@ -376,7 +400,7 @@
       : pDone ? `<p class="note">Questo piano si è concluso il ${new Date(new Date(pStart + 'T12:00').getTime() + pN * 7 * 864e5 - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}: i target mostrati sono quelli dell'ultima settimana.</p>` : '';
     const mealRows = n => rows.filter(r => (r.meal || '') === n);
     const extra = rows.filter(r => !M.some(m => m.n === r.meal));
-    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}${r._pending ? ' · da sincronizzare' : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 5).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 5 ? '…' : ''}</small>` : ''}</div>${ro ? '' : `<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
+    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}${r._pending ? ' · da sincronizzare' : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 5).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 5 ? '…' : ''}</small>` : ''}</div>${ro ? '' : `${r.kind === 'food' && +r.grams > 0 ? `<button type="button" data-grams="${r.id}" aria-label="Cambia grammi" title="Cambia grammi">✎</button>` : ''}<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
     host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
       <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= iso(Date.now() + 7 * 864e5) ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>
       ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
@@ -392,7 +416,7 @@
       ${M.map((m, i) => { const L = mealRows(m.n), hasPlan = P && P.mode !== 'macros' && m.kcal;
         return `<div class="dyM" data-mi="${i}"><h3>${esc(m.n)}<span>${m.t ? esc(m.t) : ''}</span></h3>
           ${hasPlan ? `<div class="dyP"><b>Previsto:</b> ${m.note ? esc(m.note) : 'Pasto del piano'}${pFut ? ' (anteprima settimana 1)' : ''}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
-          ${L.length ? '<div class="dyP" style="margin-bottom:0"><b>Mangiato:</b></div>' : ''}${L.map(entry).join('')}
+          ${L.length ? `<div class="dyP" style="margin-bottom:0"><b>Mangiato:</b>${showK(P) || showM(P) ? (() => { const t = L.reduce((a, r) => { a.kcal += +r.kcal || 0; a.p += +r.p || 0; a.c += +r.c || 0; a.f += +r.f || 0; return a; }, { kcal: 0, p: 0, c: 0, f: 0 }); return ` <b>${showK(P) ? R(t.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(t.p)} P · ${R(t.c)} C · ${R(t.f)} F` : ''}</b> in questo pasto`; })() : ''}</div>` : ''}${L.map(entry).join('')}
           ${ro ? (L.length ? '' : '<div class="dyP">Niente registrato</div>') : `<div class="dyA">${hasPlan ? `<button type="button" class="ok" data-pl="${i}">✓ Come da piano</button><button type="button" data-pa="${i}">½ In parte</button>` : ''}<button type="button" data-fo="${i}">+ Alimento</button><button type="button" data-sc="${i}">▦ Scansiona</button></div><div class="dyX" data-x="${i}" hidden></div>`}</div>`; }).join('')}
       ${extra.length ? `<div class="dyM"><h3>Altro</h3>${extra.map(entry).join('')}</div>` : ''}
       ${ro ? '' : `<div class="dyA" style="margin-top:12px"><button type="button" data-addmeal="1">+ Aggiungi pasto</button><span class="note">Pasto o spuntino imprevisto, o spezza un pasto in due</span></div>`}
@@ -403,6 +427,7 @@
   host.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const P = plan(), M = mealsOf(P);
     if (b.dataset.dd != null) { const n = +b.dataset.dd; day = n === 0 ? iso(new Date()) : iso(new Date(day + 'T12:00').getTime() + n * 864e5); refresh(); return; }
+    if (b.dataset.grams) return editGrams(b.dataset.grams);
     if (b.dataset.del) return del(b.dataset.del);
     if (b.dataset.fm) return picker(null, 'my');
     if (b.dataset.pl != null) { const m = M[+b.dataset.pl]; add({ meal: m.n, kind: 'plan', name: 'Come da piano', kcal: m.kcal, p: m.p, c: m.c, f: m.f, note: '' }); return; }

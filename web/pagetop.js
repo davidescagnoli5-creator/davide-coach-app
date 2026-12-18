@@ -1,4 +1,4 @@
-/* r192: selettori scheda cliente scorrevole dito/freccette PC o tutti visibili (Davide 18/12). r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
+/* r193: freccette PC sempre visibili in overflow, attiva resta in vista dopo il clic, trascinamento mouse senza selezione, nome cliente libero dai widget flottanti. r192: selettori scheda cliente scorrevole dito/freccette PC o tutti visibili (Davide 18/12). r182: apice una linea vera (Davide 18/12). Radice r181: pagetop raccoglieva solo
    classi note e saltava barre dopo la prima card: Allenamento .tr-tabs, Piani
    .caNew+.pcBar, Clienti <p> azioni+invito+ricerca restavano fuori. Ora raccolta
    per posizione prima del contenuto elenco, Personalizza icona in linea. */
@@ -57,10 +57,12 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
 .ptTabsWrap .caClientTabs button{touch-action:pan-x pan-y}
 .ptTabArrow{display:none;flex:none;width:34px;height:34px;border:1.5px solid var(--line);border-radius:99px;background:var(--bg);color:var(--blu);font-size:22px;line-height:1;cursor:pointer;align-items:center;justify-content:center;padding:0}
 .ptTabArrow:disabled{opacity:.28;cursor:default}
-@media(hover:hover) and (min-width:701px){.ptTabsWrap.ptOverflow .ptTabArrow{display:inline-flex}}
+@media(min-width:701px){.ptTabsWrap.ptOverflow .ptTabArrow{display:inline-flex!important;visibility:visible!important;opacity:1}}
 .ptTabsWrap.ptAll .caClientTabs{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible;padding-right:2px!important}
 .ptTabsWrap.ptAll .caClientTabs button{padding:6px 10px!important;font-size:13px!important;min-height:32px!important}
 .ptTabsWrap.ptAll .ptTabArrow{display:none!important}
+.ptTabsWrap .caClientTabs{cursor:grab;user-select:none;-webkit-user-select:none}.ptTabsWrap .caClientTabs.ptDrag{cursor:grabbing;scroll-behavior:auto!important}.ptTabsWrap .caClientTabs.ptDrag button{pointer-events:none}
+@media(min-width:701px){body.nv-b .caClientHead,body.nv-h .caClientHead{padding-right:118px!important;box-sizing:border-box}.caClientHead .caH h1{overflow-wrap:anywhere}}
 `;
   document.head.appendChild(st);
   const BAR = '.ptInv,.caSeg,.xseg,.clxModes,.clxBar,.xopt,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
@@ -169,15 +171,31 @@ body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBa
           b.setAttribute('aria-label', label); b.onclick = () => tabs.scrollBy({ left: dir * Math.max(180, tabs.clientWidth * .75), behavior: 'smooth' }); return b; };
         tabs.before(wrap); wrap.append(mk(-1, 'Sezioni precedenti'), tabs, mk(1, 'Sezioni successive'));
         tabs.addEventListener('scroll', () => requestAnimationFrame(() => syncTabs(wrap, tabs)), { passive: true });
+        // r193: trascinamento col mouse = scorrimento, mai selezione testo né clic accidentale al rilascio
+        let drag = null;
+        tabs.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return;
+          drag = { x: e.clientX, sl: tabs.scrollLeft, moved: false }; });
+        tabs.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x;
+          if (!drag.moved && Math.abs(dx) > 6) { drag.moved = true; tabs.classList.add('ptDrag'); try { tabs.setPointerCapture(e.pointerId); } catch (x) {} }
+          if (drag.moved) { e.preventDefault(); tabs.scrollLeft = drag.sl - dx; } });
+        const endDrag = () => { if (!drag) return; const moved = drag.moved; drag = null; tabs.classList.remove('ptDrag');
+          if (moved) { tabs.dataset.ptSuppress = '1'; setTimeout(() => delete tabs.dataset.ptSuppress, 250); } syncTabs(wrap, tabs); };
+        tabs.addEventListener('pointerup', endDrag); tabs.addEventListener('pointercancel', endDrag);
+        tabs.addEventListener('click', e => { if (tabs.dataset.ptSuppress) { e.preventDefault(); e.stopPropagation(); } }, true);
       }
       const mode = tabsMode(); wrap.classList.toggle('ptAll', mode === 'all');
       syncTabs(wrap, tabs);
+      requestAnimationFrame(() => syncTabs(wrap, tabs)); setTimeout(() => syncTabs(wrap, tabs), 150);
       const on = tabs.querySelector('button.on'), key = on ? (on.dataset.t || on.textContent.trim()) : '';
-      if (mode === 'scroll' && on && tabs.dataset.ptActive !== key) {
-        tabs.dataset.ptActive = key;
-        const max = Math.max(0, tabs.scrollWidth - tabs.clientWidth);
-        tabs.scrollLeft = Math.max(0, Math.min(max, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2));
-        syncTabs(wrap, tabs);
+      if (mode === 'scroll' && on && tabs.dataset.ptActive !== key) { tabs.dataset.ptActive = key; tabs._ptSeenAt = Date.now(); }
+      // r193: appena cliccata (anche l'ultima) l'attiva resta in vista nonostante i ridisegni; dopo, lo scorrimento è dell'utente
+      if (mode === 'scroll' && on && tabs._ptSeenAt && Date.now() - tabs._ptSeenAt < 900 && !tabs.classList.contains('ptDrag')) {
+        const ensure = () => { if (!tabs.isConnected || !on.isConnected) return;
+          const max = Math.max(0, tabs.scrollWidth - tabs.clientWidth);
+          if (on.offsetLeft < tabs.scrollLeft + 36 || on.offsetLeft + on.offsetWidth > tabs.scrollLeft + tabs.clientWidth - 36)
+            tabs.scrollLeft = Math.max(0, Math.min(max, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2));
+          syncTabs(wrap, tabs); };
+        ensure(); requestAnimationFrame(ensure); setTimeout(ensure, 160); setTimeout(ensure, 450);
       }
     });
   };
