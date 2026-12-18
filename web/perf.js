@@ -241,7 +241,9 @@
       var h = (init && init.headers) || (req && req.headers);
       if (!h) return '';
       if (typeof h.get === 'function') return h.get(name) || '';
-      return h[name] || h[name.toLowerCase()] || '';
+      if (Array.isArray(h)) { for (var i = 0; i < h.length; i++) if (String(h[i][0]).toLowerCase() === name.toLowerCase()) return h[i][1] || ''; return ''; }
+      for (var k in h) if (String(k).toLowerCase() === name.toLowerCase()) return h[k] || ''; // Authorization / authorization
+      return '';
     } catch (e) { return ''; }
   }
   function parse(input, init) {
@@ -299,7 +301,11 @@
               reqHeaders: { apikey: hdr(init, input, 'apikey'), range: hdr(init, input, 'range'), prefer: hdr(init, input, 'prefer'), accept: hdr(init, input, 'accept') },
               headers: { 'content-type': res.headers.get('content-type') || 'application/json',
                          'content-range': res.headers.get('content-range') || '' } };
-            var prev=MEM.get(info.key); MEM.set(info.key, rec); lsSet(info.key, rec);
+            var prev=MEM.get(info.key)||lsGet(info.key);
+            if (savedTok() && !userReq(init, input)) return res; // senza utente con sessione attiva: mai in cache
+            var isEmpty=function(b){return /^\s*(\[\s*\]|null)?\s*$/.test(b||'');};
+            if (prev && isEmpty(body) && !isEmpty(prev.body) && !prev.empt) { prev.empt = 1; MEM.set(info.key, prev); lsSet(info.key, prev); return toResponse(prev); } // primo vuoto su lista piena: aspetto conferma
+            MEM.set(info.key, rec); lsSet(info.key, rec);
             if(prev&&prev.body!==body){try{dispatchEvent(new CustomEvent('dc-rest-revalidated',{detail:{table:info.table,url:info.url}}));}catch(e){}}
           }
           return res;
@@ -316,7 +322,47 @@
     p.then(done, done);
     return p.then(function (r) { return r.clone(); });
   }
+  /* r211 (Davide 18/12, lista Clienti che sparisce): i log di Supabase mostrano richieste dell'app senza
+     l'utente (ruolo vuoto) mentre la sessione si rinnova: rispondono 200 con [] per le regole di accesso e
+     quel vuoto sostituiva liste vere (Clienti, Messaggi, Notifiche…) e finiva anche in cache. Ora:
+     1) una richiesta REST/Storage senza token utente riceve il token della sessione salvata (rinnovato se scaduto);
+     2) una risposta senza utente con sessione attiva non entra mai in cache;
+     3) un rinfresco in sottofondo che restituisce vuoto non cancella una lista piena alla prima volta (serve conferma). */
+  function jwtRole(a) { try { var t = String(a || '').replace(/^Bearer\s+/i, ''); if (t.split('.').length !== 3) return ''; var pl = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return pl.role || (pl.sub ? 'authenticated' : ''); } catch (e) { return ''; } }
+  function jwtExp(t) { try { return JSON.parse(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp || 0; } catch (e) { return 0; } }
+  function savedTok() {
+    if (window.VIEWAS && window.VIEWAS.frame) return null; // vista come il cliente: ha la sua sessione
+    try { for (var j = 0; j < localStorage.length; j++) { var sk = localStorage.key(j);
+      if (sk && /^sb-.*-auth-token$/.test(sk)) { var ss = JSON.parse(localStorage.getItem(sk) || 'null'); var tk = ss && (ss.access_token || (ss.currentSession && ss.currentSession.access_token)); if (tk) return tk; } } } catch (e) {}
+    return null;
+  }
+  function userReq(init, input) { var r = jwtRole(hdr(init, input, 'authorization')); return !!r && r !== 'anon'; }
+  window.__dcUserReq = userReq;
+  function withAuth(input, init, tok) {
+    if (typeof Request !== 'undefined' && input instanceof Request && !init) { var h0 = new Headers(input.headers); h0.set('authorization', 'Bearer ' + tok); return [new Request(input, { headers: h0 }), undefined]; }
+    var h = new Headers((init && init.headers) || (input && input.headers) || {}); h.set('authorization', 'Bearer ' + tok);
+    return [input, Object.assign({}, init, { headers: h })];
+  }
+  function fixAuth(input, init) {
+    try {
+      var u = typeof input === 'string' ? input : (input && input.url) || '';
+      if (!/\/(rest|storage)\/v1\//.test(u) || userReq(init, input)) return null;
+      var tok = savedTok(); if (!tok) return null;
+      var ex = jwtExp(tok); if (!ex || ex * 1000 > Date.now() + 15000) return Promise.resolve(withAuth(input, init, tok));
+      // token scaduto: aspetto il rinnovo della sessione (max 6 s), poi uso quello nuovo
+      var D = window.DC, gs = D && D.sb && D.sb.auth && D.sb.auth.getSession ? D.sb.auth.getSession().catch(function () {}) : Promise.resolve();
+      return Promise.race([gs, new Promise(function (r) { setTimeout(r, 6000); })]).then(function (x) {
+        var t2 = (x && x.data && x.data.session && x.data.session.access_token) || savedTok();
+        return t2 && (!jwtExp(t2) || jwtExp(t2) * 1000 > Date.now()) ? withAuth(input, init, t2) : [input, init];
+      });
+    } catch (e) { return null; }
+  }
   window.fetch = function (input, init) {
+    var fx = fixAuth(input, init);
+    if (fx) return fx.then(function (a) { return dcFetch(a[0], a[1]); });
+    return dcFetch(input, init);
+  };
+  var dcFetch = function (input, init) {
     var info = null;
     try { info = parse(input, init); } catch (e) {}
     if (!info) return origFetch(input, init);

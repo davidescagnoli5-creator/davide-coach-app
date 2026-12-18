@@ -44,3 +44,5 @@ notifquest
 sezioni
 annulla-piani
 ghbar
+indietro
+lista-stabile
