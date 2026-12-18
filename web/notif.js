@@ -304,6 +304,7 @@
       if (kind === 'segnali') { try { sessionStorage.setItem('cpSigKind', a1); } catch (err) {} return location.hash = '#segnali'; }
       if (kind === 'agenda') return location.hash = '#agenda';
       if (kind === 'clienti') return location.hash = '#clienti';
+      if(e2.k==='idee'&&e2.fbid){try{sessionStorage.setItem('fbFocus',e2.fbid);}catch(err){} if(window.FEEDBACK&&FEEDBACK.focus)return FEEDBACK.focus(e2.fbid);}
       return location.hash = '#' + (a1 || e2.k);
     }
     const sk = e.target.closest('[data-nsk]'); if (sk) { sessionStorage.setItem('cpSigKind', sk.dataset.nsk); return; }
