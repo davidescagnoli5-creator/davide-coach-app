@@ -51,3 +51,4 @@ lista-stabile
 notiflink
 cliente-notifiche-gruppo
 push-nomi
+community-media
