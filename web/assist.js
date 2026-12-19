@@ -536,6 +536,13 @@
         sb.from('meal_plans').select('plan').eq('client_id', pc.id).maybeSingle(), sb.from('supp_plans').select('plan').eq('client_id', pc.id).maybeSingle()]).catch(() => [{}, {}, {}]);
       const EX = await exLib();
       const wk = (w.data || []).filter(x => !x.archived).map(x => ({ key: 'w' + x.id, client: keyOf(pc.id), name: x.name, note: x.note || '', weeks: x.weeks || 1, start_date: x.start_date, items: (x.items || []).map(i => { const o = { name: exName(EX, i.ex) || 'esercizio ' + i.ex, ex: i.ex }; if (i.exw && Object.keys(i.exw).length) o.diverso_nei_microcicli = Object.fromEntries(Object.entries(i.exw).map(([k, v]) => ['micro ' + (+k + 1), exName(EX, v) || 'esercizio ' + v])); ['sets', 'reps', 'rest', 'load', 'rpe', 'pct', 'note'].forEach(k => { if (i[k] !== '' && i[k] != null) o[k] = i[k]; }); if (Array.isArray(i.weeks)) o.weeks = i.weeks.map(z => { const y = {}; ['sets', 'reps', 'load', 'rpe', 'pct', 'rest', 'deload', 'note'].forEach(k => { if (z[k] !== '' && z[k] != null && z[k] !== false) y[k] = z[k]; }); return y; }); return o; }) }));
+      // MAPPA (Davide 19/12, "Fermato: record c10 non trovato"): la mappa entrava in DATI solo con la schermata Mappe aperta,
+      // così Dave inventava una key. Ora la carica anche quando la richiesta parla di mappa/roadmap/fasi, prima del resto.
+      const lastAsk = String((t.msgs.filter(m => m.r === 'u').slice(-1)[0] || {}).x || '');
+      if (sec === 'mappa' || MAPRX.test(lastAsk)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); const D = r.data && r.data.data;
+        if (D && Array.isArray(D.phases)) { const key = 'map:' + keyOf(pc.id); const full = { key, data: D }; const sum = mapSummary(D); recs.set(key, { table: 'maps', client_id: pc.id, view: full });
+          data.mappa = fits(full) ? Object.assign({}, full, { riassunto: sum }) : Object.assign({ key, nota: 'mappa grande: qui solo il riassunto. Per allungarla usa map_extend; per i testi di una fase patch con path /data/phases/N/...' }, sum); }
+        else data.mappa = 'questo cliente non ha ancora una mappa strategica: per crearla apri la sezione mappa (go mappa) e usa Genera'; } catch (e) {} }
       const order = sec === 'nutrizione' || sec === 'integrazione' ? ['meal', 'supp', 'wk'] : ['wk', 'meal', 'supp'];
       for (const k of order) {
         if (k === 'wk' && wk.length) { const inc = []; wk.forEach(x => { if (fits(x)) { inc.push(x); recs.set(x.key, { table: 'workouts', id: +x.key.slice(1), view: x, orig: (w.data || []).find(y => 'w' + y.id === x.key) }); } }); data.workouts = inc; if (inc.length < wk.length) data.workouts_nota = `altri ${wk.length - inc.length} allenamenti non inclusi per spazio`; }
@@ -550,7 +557,7 @@
       // profilo alimentare (screening): tipi, consistenze, cosa cerca nel cibo, strategie
       { const fx = await fpx; if (fx && fits(fx)) data.profilo_alimentare = fx; }
       { const sx = await csx; if (sx && fits(sx)) data.screening_circadiano = sx; }
-      if (sec === 'mappa' && (okPc || pc.self)) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
+      if (sec === 'mappa' && (okPc || pc.self) && !data.mappa) { try { const r = await sb.from('maps').select('data').eq('client_id', pc.id).maybeSingle(); if (r.data && r.data.data) { const x = { key: 'map:' + keyOf(pc.id), data: r.data.data }; if (fits(x)) { data.mappa = x; recs.set(x.key, { table: 'maps', client_id: pc.id, view: x }); } } } catch (e) {} }
     }
     const fe = window.FLOWS && FLOWS.editor && FLOWS.editor();
     if (fe) { const f = fe.get(); data.flusso_aperto = { key: 'flow', name: f.name, trigger: f.trigger, steps: f.steps, tipi_passo: FLOWS.kinds ? FLOWS.kinds() : undefined }; }
@@ -678,6 +685,7 @@
     await run(t, { voice: !!opts.voice || V.on, attach: at.length ? at.map(({ kind, name, mime, data, frames, dur }) => ({ kind, name, mime, data, frames, dur })) : null, um });
   }
   async function run(t, { voice, done, step = 0, attach, um }) {
+    if (!step) t.fixTry = 0;
     setBusy(t, 1, step ? 'Continuo il compito…' : 'Sto guardando la schermata…');
     try {
       const snap = snapshot(); t.refs = snap.refs;
@@ -697,7 +705,9 @@
       if (acts.length) {
         const need = acts.some(a => needsOk(t, a));
         if (need) { const c = { card: true, acts, more: j.more, step, voice, st: 'wait' }; c.desc = acts.map(a => describe(t, a)); t.msgs.push(c); save(); if (t.id === cur && open) paintMsgs(); notify(t, reply || 'Ho preparato delle modifiche da confermare'); if (V.on && t.id === cur) V.pending = c; }
-        else { const res = await execAll(t, acts); t.doneAll = (step ? (t.doneAll || '') + ' · ' : '') + (res.txt || ''); if (j.more && step < MAXSTEP && res.ok) return run(t, { voice, done: res.txt, step: step + 1 }); if (AUTO() && res.ok && /aggiornat|aggiunt|archiviat|inviato|riscritto|creato per| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
+        else { const res = await execAll(t, acts); t.doneAll = (step && t.doneAll ? t.doneAll + ' · ' : '') + (res.txt || ''); if (j.more && step < MAXSTEP && res.ok) return run(t, { voice, done: res.txt, step: step + 1 });
+          // un'azione non riuscita non chiude la richiesta: Dave riceve il motivo e riprova con azioni valide (una volta)
+          if (!res.ok && step < MAXSTEP && !t.fixTry) { t.fixTry = 1; t.doneAll = ''; return run(t, { voice, done: res.txt + ' → ERRORE: correggi e porta a termine la richiesta originale con azioni valide (key presenti in DATI, map_extend per allungare una mappa, generate per creare piani). Non ripetere le azioni già fatte.', step: step + 1 }); } if (AUTO() && res.ok && /aggiornat|allungat|aggiunt|archiviat|inviato|riscritto|creato per| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
           // conferma vocale di dove siamo arrivati, verificata sulla schermata vera dopo le azioni
           if (voice && res.ok && acts.some(a => ['go', 'open_client', 'cal_go', 'cal_new', 'scroll'].includes(a.t) || (a.t === 'ui' && a.do === 'click'))) { const here = sectionName(); const head = here.split('›')[0].trim().toLowerCase(); if (here && !reply.toLowerCase().includes(head)) spoken = (reply ? reply + ' ' : '') + 'Ora sei in ' + here + '.'; } }
       } else notify(t, reply || '');
@@ -730,6 +740,7 @@
     if (a.t === 'patch') { const R = t.recs && t.recs.get(a.key); const ops = Array.isArray(a.ops) ? a.ops : [];
       return `${L || 'Modifico ' + esc(a.key)}${ops.slice(0, 8).map(o => { const old = R ? getPath(R.view, String(o.path || '')) : undefined; const nm = R && R.view && /^\/items\/\d+/.test(o.path || '') ? (getPath(R.view, String(o.path).split('/').slice(0, 3).join('/')) || {}).name : ''; return `<span class="d">${esc(nm ? nm + ' · ' : '')}${esc(String(o.path || '').replace(/^\//, ''))}: ${o.op === 'remove' ? `<del>${esc(show(old))}</del> tolto` : o.op === 'add' ? `<ins>+ ${esc(show(o.value && o.value.name ? o.value.name : o.value))}</ins>` : `<del>${esc(show(old))}</del> → <ins>${esc(show(o.value))}</ins>`}</span>`; }).join('')}${ops.length > 8 ? `<span class="d">e altre ${ops.length - 8} modifiche</span>` : ''}`; }
     if (a.t === 'new_workout') return `${L || 'Nuovo allenamento'} <span class="d"><ins>+ ${esc(a.name || 'Allenamento')}</ins>${a.copy_of ? ' (copia di ' + esc(((t.recs.get(a.copy_of) || {}).view || {}).name || a.copy_of) + ')' : ''}</span>`;
+    if (a.t === 'map_extend') return `${L || 'Allungo la mappa strategica'} <span class="d">fino al <ins>${esc(a.until || '?')}</ins>${Array.isArray(a.phases) && a.phases.length ? ': ' + esc(a.phases.map(p => (p.name || p.nome) + ' ' + (p.weeks || p.settimane || '') + ' sett.').join(', ')) : ''}</span>`;
     if (a.t === 'archive_workout') return `${L || 'Tolgo un allenamento'} <span class="d"><del>${esc(((t.recs.get(a.key) || {}).view || {}).name || a.key)}</del> (resta nello storico)</span>`;
     if (a.t === 'generate') return `${L || 'Creo ' + ({ meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }[a.kind] || 'il piano')} <span class="d">per ${esc(nameOfKey(t, a.client))}: «${esc(String(a.request || '').slice(0, 160))}»</span>`;
     if (a.t === 'send_plan') { const ks = (Array.isArray(a.bozze) ? a.bozze : [a.bozza]).filter(Boolean); const nm = ks.map(k => { const x = t.drafts && t.drafts.get(String(k)); return !x ? 'bozza non trovata' : x.kind === 'wk' ? '🏋️ ' + (window.PNAME ? PNAME.wk(x.ws) : 'programma di allenamento') : (x.kind === 'meal' ? '🍽️ ' : '💊 ') + (x.d.name || (x.d.plan || {}).name || (x.kind === 'meal' ? 'Piano alimentare' : 'Integrazione')); }).join(' + ');
@@ -812,6 +823,67 @@
     }
     return out;
   }
+  /* ---- record tolleranti e mappe (19/12): una key sbagliata non deve fermare Dave ---- */
+  const MAPRX = /\bmapp\w*|\broad\s?map|\bstrateg\w*|\bfas[ei]\b|\bmacrocicl\w*/i;
+  const DAY = 864e5, iso = d => new Date(d).toISOString().slice(0, 10);
+  const TRS0 = ['ana', 'hyp', 'man', 'acc', 'int', 'real', 'test', 'base'];
+  function mapSummary(D) { const st = D.start || (D.I && D.I.start); const P = D.phases || []; const at = w => st ? iso(Date.parse(st) + w * 7 * DAY) : undefined;
+    return { inizio: st, fine: D.end || at(D.weeks || (P.length ? P[P.length - 1].w1 : 0)), settimane: D.weeks || (P.length ? P[P.length - 1].w1 : 0), fasi: P.map((p, i) => ({ i, nome: p.name, sett: (p.w1 || 0) - (p.w0 || 0), dal: at(p.w0 || 0), al: at(p.w1 || 0) })) }; }
+  // trova il record di una patch anche se il modello usa la key del cliente (c10), "mappa:c10" o un record non caricato: lo legge dal database
+  async function recFor(t, a) {
+    const key = String(a.key || '').trim(); let R = t.recs && t.recs.get(key); if (R) return R;
+    const { sb, me } = dc(); const paths = (a.ops || []).map(o => String(o.path || '')).join(' ');
+    const mw = key.match(/^w(\d+)$/); if (mw) { const r = await sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived,cycle').eq('id', +mw[1]).eq('pro_id', me.id).maybeSingle(); if (r.data) { R = { table: 'workouts', id: r.data.id, view: { key, name: r.data.name, note: r.data.note || '', weeks: r.data.weeks || 1, start_date: r.data.start_date, items: r.data.items || [] }, orig: r.data }; t.recs.set(key, R); return R; } return null; }
+    const m = key.match(/^(?:([a-zà-ù_]+)\s*[:_\-]\s*)?(c\d+)$/i); const cid = m ? t.keys.get(m[2]) : /map|strateg|meal|pian|alim|nutri|supp|integr/i.test(key) ? (t.pc && t.pc.id) : null; if (!cid) return null;
+    const pre = (m && m[1] || key).toLowerCase(), ask = String((t.msgs.filter(x => x.r === 'u').slice(-1)[0] || {}).x || '');
+    const kind = /map|strateg/.test(pre) || /^\/(data|phases)\b/.test(paths) ? 'map' : /supp|integr/.test(pre) ? 'supp' : /meal|pian|alim|nutri/.test(pre) ? 'meal' : /\/plan\b/.test(paths) ? (/integr|supplem/i.test(ask) ? 'supp' : 'meal') : MAPRX.test(ask) ? 'map' : /integr|supplem/i.test(ask) ? 'supp' : /aliment|dieta|pasti|calori|macro/i.test(ask) ? 'meal' : '';
+    const TB = { map: ['maps', 'data'], meal: ['meal_plans', 'plan'], supp: ['supp_plans', 'plan'] }[kind]; if (!TB) return null;
+    R = [...t.recs.values()].find(x => x.table === TB[0] && x.client_id === cid);
+    if (!R) { const r = await sb.from(TB[0]).select(TB[1]).eq('client_id', cid).maybeSingle(); if (!r.data || r.data[TB[1]] == null) return null; R = { table: TB[0], client_id: cid, view: { key, [TB[1]]: r.data[TB[1]] } }; }
+    t.recs.set(key, R); return R;
+  }
+  // il path parte dai campi del record: "/phases/3/name" su una mappa diventa "/data/phases/3/name"
+  function fixOps(R, ops) { const col = R.table === 'maps' ? 'data' : R.table === 'workouts' ? '' : 'plan'; if (!col) return ops || [];
+    return (ops || []).map(o => { const p = String(o.path || ''); return p === '/' + col || p.startsWith('/' + col + '/') ? o : Object.assign({}, o, { path: '/' + col + (p.startsWith('/') ? p : '/' + p) }); }); }
+  function parseDay(v) { const s = String(v || '').trim(); let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return Date.UTC(+m[1], m[2] - 1, +m[3]);
+    m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})/); if (m) return Date.UTC(+m[3], m[2] - 1, +m[1]);
+    const MS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic']; m = s.toLowerCase().match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/); if (m) { const k = MS.findIndex(x => m[2].startsWith(x)); if (k >= 0) return Date.UTC(+m[3], k, +m[1]); } return NaN; }
+  const TRN = { acc: 'Accumulo', int: 'Intensificazione', real: 'Realizzazione', test: 'Scarico e verifica' };
+  const TROB = { acc: 'Costruire volume di lavoro: più serie allenanti sui gruppi prioritari, carichi moderati.', int: 'Alzare l\'intensità: carichi più alti, volume che scende, tecnica sotto controllo.', real: 'Esprimere quanto costruito: carichi vicini al massimo, pochi esercizi chiave.', test: 'Scaricare e verificare: misure, test e check-in per decidere la fase successiva.', base: 'Consolidare tecnica e abitudini.', hyp: 'Crescita muscolare: volume alto e progressione dei carichi.', man: 'Mantenere i risultati con un carico di lavoro sostenibile.', ana: 'Raccolta dati e valutazione.' };
+  // nucleo puro (testabile): aggiunge in coda le fasi indicate o un ciclo accumulo → intensificazione → realizzazione → scarico fino alla data;
+  // non tocca le fasi esistenti né i testi scritti a mano (data.ed)
+  function mapExtendData(D0, until0, phases) {
+    const D = JSON.parse(JSON.stringify(D0)); if (!D || !Array.isArray(D.phases) || !D.phases.length) throw new Error('questo cliente non ha ancora una mappa: creala da Mappe strategiche');
+    const st = Date.parse(D.start || (D.I && D.I.start) || ''); if (isNaN(st)) throw new Error('la mappa non ha una data di inizio');
+    const until = parseDay(until0); if (isNaN(until)) throw new Error('data finale non valida (' + until0 + ')');
+    const P = D.phases, cur = Math.max(+D.weeks || 0, ...P.map(p => +p.w1 || 0)), tot = Math.round((until - st) / (7 * DAY));
+    if (tot <= cur) return { D: null, end: iso(st + cur * 7 * DAY), plan: [], add: 0 };
+    const add = tot - cur; const plan = (Array.isArray(phases) ? phases : []).map(p => ({ name: String(p.name || p.nome || '').trim().slice(0, 80), weeks: Math.max(1, Math.round(+p.weeks || +p.settimane || 4)), tr: TRS0.includes(p.tr) ? p.tr : '', ob: String(p.obiettivo || p.ob || p.notes || '').slice(0, 400) })).filter(p => p.name);
+    if (!plan.length) { const cyc = [['acc', 4], ['int', 4], ['real', 3], ['test', 1]]; let left = add, i = Math.max(0, cyc.findIndex(c => c[0] === (D.phases[D.phases.length - 1] || {}).tr) + 1); while (left > 0) { const [tr, w] = cyc[i % 4]; plan.push({ name: TRN[tr], weeks: Math.min(w, left), tr, ob: '' }); left -= w; i++; } }
+    let sum = plan.reduce((x, p) => x + p.weeks, 0); while (sum > add && plan.length) { const l = plan[plan.length - 1]; const cut = Math.min(l.weeks - 1, sum - add); if (cut > 0) { l.weeks -= cut; sum -= cut; } else { plan.pop(); sum -= l.weeks; } }
+    if (sum < add) plan[plan.length - 1].weeks += add - sum;
+    const last = P[P.length - 1]; let w0 = cur;
+    plan.forEach(p => { const tr = p.tr || (/accum/i.test(p.name) ? 'acc' : /intens/i.test(p.name) ? 'int' : /realiz|picco/i.test(p.name) ? 'real' : /scaric|verific|test/i.test(p.name) ? 'test' : /ipertrof|massa/i.test(p.name) ? 'hyp' : /manten/i.test(p.name) ? 'man' : 'acc'); p.tr = tr;
+      const N = JSON.parse(JSON.stringify(last)); delete N.coachNotes; delete N.cp; delete N.prog; N.n = P.length + 1; N.name = p.name; N.w0 = w0; N.w1 = w0 + p.weeks; N.tr = tr; N.fut = true;
+      N.lab = Object.assign({}, N.lab, { all: p.name }); N.fr = N.fr || {}; N.fr.all = Object.assign({}, N.fr.all, { ob: p.ob || TROB[tr] || TROB.acc, st: 'Struttura prevista: la scheda definitiva la imposto a ridosso della fase, sui dati reali.', pr: 'Previsione: si conferma o si modifica alla verifica del blocco precedente.' });
+      P.push(N); w0 = N.w1; });
+    D.weeks = w0; D.end = iso(st + w0 * 7 * DAY);
+    return { D, end: D.end, plan, add };
+  }
+  async function mapExtend(t, a) {
+    const { sb, me } = dc(); const cid = t.keys.get(a.client) || (t.pc && t.pc.id); if (!cid) throw new Error('cliente non indicato');
+    const r = await sb.from('maps').select('data').eq('client_id', cid).maybeSingle(); if (r.error) throw new Error(r.error.message);
+    const before = r.data && r.data.data; const x = mapExtendData(before, a.until, a.phases);
+    const nm = nameOfKey(t, a.client) || ((C.cl || []).find(c => c.id === cid) || {}).name || 'il cliente';
+    if (!x.D) return 'la mappa di ' + nm + ' arriva già al ' + x.end.split('-').reverse().join('/') + ': nessuna fase aggiunta';
+    const ver = (m, reason) => sb.from('map_versions').insert({ client_id: cid, pro_id: me.id, by_kind: 'ai', reason, sources: [], data: m }).then(() => {}, () => {});
+    await ver(before, 'Prima di: mappa allungata da Dave');
+    const u = await sb.from('maps').update({ data: x.D, updated_at: new Date().toISOString() }).eq('client_id', cid).select('client_id').single(); if (u.error) throw new Error(u.error.message);
+    await ver(x.D, 'Mappa allungata fino al ' + x.end);
+    sb.from('map_ai_log').insert({ client_id: cid, pro_id: me.id, kind: 'modifica', summary: 'Dave ha aggiunto ' + x.plan.length + ' fasi (' + x.add + ' settimane) fino al ' + x.end + ': ' + x.plan.map(p => p.name + ' ' + p.weeks + ' sett.').join(', '), sources: [], provider: 'dave', model: '' }).then(() => {}, () => {});
+    try { if (window.MAPAPI && MAPAPI.get && MAPAPI.set) { const g = MAPAPI.get(); if (g && g.start === x.D.start && (g.phases || []).length === before.phases.length) { MAPAPI.set(x.D, true); dispatchEvent(new Event('dc-map')); } } } catch (e) {}
+    return 'mappa di ' + nm + ' allungata fino al ' + x.end.split('-').reverse().join('/') + ': ' + x.plan.map(p => p.name + ' (' + p.weeks + ' sett.)').join(', ') + ' (la versione precedente è nello storico della mappa)';
+  }
   async function execAll(t, acts) {
     const { sb, me } = dc(); const done = []; let db = false;
     // piani da generare: partono tutti insieme (piano alimentare, allenamento e integrazione in parallelo), poi si raccolgono in ordine
@@ -854,8 +926,8 @@
           await sleep(450); continue;
         }
         if (a.t === 'patch') {
-          const R = t.recs && t.recs.get(a.key); if (!R) throw new Error('record ' + a.key + ' non trovato');
-          const nv = applyOps(R.view, a.ops); db = true;
+          const R = await recFor(t, a); if (!R) throw new Error('non trovo i dati da modificare (' + a.key + ')');
+          const nv = applyOps(R.view, fixOps(R, a.ops)); db = true;
           if (R.table === 'workouts') {
             const weeks = Math.max(1, Math.min(52, +nv.weeks || 1));
             const row = { name: String(nv.name || R.orig.name).slice(0, 200), note: nv.note ?? R.orig.note, weeks, items: await toItems(nv.items, weeks, R.orig.items), updated_at: new Date().toISOString() };
@@ -881,7 +953,8 @@
           const sd = o ? o.start_date : peers[0] && peers[0].orig.start_date; if (sd) row.start_date = sd;
           const r = await sb.from('workouts').insert(row).select('id').single(); if (r.error) throw new Error(r.error.message); db = true; done.push('aggiunto l\'allenamento «' + row.name + '»' + (row.archived ? ' in Bozza: il cliente non lo vede finché non lo approvi e lo invii' : '')); continue;
         }
-        if (a.t === 'archive_workout') { const R = t.recs.get(a.key); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
+        if (a.t === 'map_extend') { done.push(await mapExtend(t, a)); db = true; continue; }
+        if (a.t === 'archive_workout') { const R = await recFor(t, a); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
         if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');
           const KN = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }; const kk = KN[a.kind] ? a.kind : 'meal';
           try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.__send })); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); }
@@ -1156,7 +1229,7 @@
   if (window.DC && isPro()) { boot(); spots(); }
   paintFab();
 
-  window.ASSIST = { open: openPanel, openClient, hist, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _tasks: () => T,
+  window.ASSIST = { open: openPanel, openClient, hist, ask, close: closePanel, snapshot, who, _applyOps: applyOps, _mapExtend: mapExtendData, _fixOps: fixOps, _parseDay: parseDay, _tasks: () => T,
     // per report.js (report del giorno nella chat): chat corrente, messaggi, selezione, rilettura dal database
     _cur: () => cur, _push: (id, m) => { const t = task(id); if (t) push(t, m); }, _busy: (id, n, step) => { const t = task(id); if (t) setBusy(t, n, step); },
     _select: id => { boot(); cur = id; if (open) paintAll(); }, _sync: () => { boot(); return syncDown(); }, _isOpen: () => open, _repaint: () => { if (open) paintAll(); } };
