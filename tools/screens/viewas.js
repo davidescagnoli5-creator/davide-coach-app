@@ -46,8 +46,9 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   // le richieste che un riquadro in sola lettura non deve mai mandare (scritture) restano nel registro anche via rpc POST
   await p.goto(`${origin}/#clienti`); await p.waitForTimeout(2500);
   const coachTok0 = await p.evaluate(() => localStorage.getItem('sb-cprxonxsgbtfdvszyais-auth-token'));
-  await p.evaluate(id => window.COACHAPP && COACHAPP.open(id), CL0); await p.waitForTimeout(1200);
+  await p.evaluate(id => window.COACHAPP && COACHAPP.open(id), CL0);
   const btn = p.locator('[data-a^="viewas:"]').first();
+  await btn.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {}); // r223: attesa reale, la scheda può aprirsi oltre 1,2s
   ok(await btn.isVisible(), tag + ' pulsante «Entra nell\'app come» nella scheda cliente', await btn.count());
   ok(/Entra nell'app come Alessandra|Vedi come cliente/.test(await btn.textContent().catch(() => '')) && await btn.isVisible(), tag + ' pulsante Vedi come cliente visibile in cima alla scheda'); // r186 Muse: etichetta corta
   ok(await p.locator('[data-a^="asclient:"]').count() === 1, tag + ' riepilogo di prima ancora disponibile');

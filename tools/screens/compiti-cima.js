@@ -9,8 +9,8 @@ const CL0 = '00000000-0000-4000-8000-000000000100';
     await p.goto(`${origin}/#oggi`); await p.waitForTimeout(3500); await p.evaluate(() => document.querySelectorAll('.pmC').forEach(x => (x.closest('[data-bn-overlay]') || x).remove()));
     const r = await p.evaluate(() => { const b = document.getElementById('cmpBox'), v = document.getElementById('v-oggi'); if (!b) return null;
       const hero = v.querySelector('.hero.hmIn') || document.getElementById('hmBox');
-      return { h2: b.querySelector('h2').textContent, now: [...b.querySelectorAll('.cm-now .cm-i b')].map(x => x.textContent), top: Math.round(b.getBoundingClientRect().top + scrollY), beforeHero: hero ? !!(b.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING) : null, pill: (b.querySelector('[data-cmgo="todo"]') || {}).textContent || '' }; });
-    ok(r && r.h2 === 'Da fare adesso', w + ': titolo «Da fare adesso»', r);
+      return { h2: b.querySelector('h2').textContent.replace(/\d+|Tocca per aprire/g, '').trim(), now: [...b.querySelectorAll('.cm-now .cm-i b')].map(x => x.textContent), top: Math.round(b.getBoundingClientRect().top + scrollY), beforeHero: hero ? !!(b.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING) : null, pill: (b.querySelector('[data-cmgo="todo"]') || {}).textContent || '' }; });
+    ok(r && r.h2 === 'Da fare ancora', w + ': titolo «Da fare ancora» (19/12, era «Da fare adesso»)', r);
     ok(r && r.now.length >= 1, w + ': voci da fare in elenco: ' + (r && r.now.join(' · ')), r);
     ok(r && r.now.some(t => /messaggio del coach/i.test(t)), w + ': c\'è il messaggio del coach da leggere', r && r.now);
     ok(r && r.beforeHero !== false, w + ': riquadro prima della panoramica, in cima (top ' + (r && r.top) + 'px)', r);
@@ -18,6 +18,7 @@ const CL0 = '00000000-0000-4000-8000-000000000100';
     const past = await p.evaluate(() => [...document.querySelectorAll('#drOggi .drI')].map(x => x.classList.contains('drPast')));
     ok(JSON.stringify(past) === '[true,false]', w + ': indicazione con orario passato attenuata, l\'altra normale', past);
     await p.screenshot({ path: `tools/screens/out/cima-${w}.png` });
+    if (await p.evaluate(() => document.getElementById('cmpBox').classList.contains('folded'))) { await p.locator('#cmpBox h2').click(); await p.waitForTimeout(300); } // 19/12: parte chiuso
     await p.locator('#cmpBox [data-cmgo="todo"]').click(); await p.waitForTimeout(400);
     ok(await p.locator('#cmpBox .cm-flash').count() === 1, w + ': «' + (r && r.pill) + '» porta alla prima voce');
     await p.locator('#cmpBox .cm-now [data-cmh="messaggi"]').click(); await p.waitForTimeout(600);
