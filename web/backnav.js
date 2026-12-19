@@ -256,5 +256,5 @@ body.bnOn main{padding-top:calc(clamp(18px,3vw,40px) + 54px)}`;
   stack.push({ hash: routeOf(), label: labelOf(routeOf()), y: 0 });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { watchOverlays(); watchUnder(); paint(); });
   else { watchOverlays(); watchUnder(); paint(); }
-  window.BACKNAV = { back: goBack, enter, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, paint, saveViewScroll, restoreViewScroll, scrollRestore, _setStack: s => { stack = s; paint(); } };
+  window.BACKNAV = { back: goBack, enter, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, hasInternal: () => !!(stack[stack.length - 1] && stack[stack.length - 1].backFn), paint, saveViewScroll, restoreViewScroll, scrollRestore, _setStack: s => { stack = s; paint(); } };
 })();
