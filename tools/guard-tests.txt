@@ -52,3 +52,4 @@ notiflink
 cliente-notifiche-gruppo
 push-nomi
 cerca-universale
+community-media
