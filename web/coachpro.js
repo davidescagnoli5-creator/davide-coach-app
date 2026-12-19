@@ -344,7 +344,9 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     return Dload;
   }
   if (window.PERF) PERF.prefetch(() => { const dc = window.DC; if (dc && dc.me && dc.prof && dc.prof.role === 'pro') load(true); }); /* r199: niente prefetch senza professionista collegato (errore 'null id' da scollegato) */ // scalda la cache: il primo click è istantaneo
-  addEventListener('dc-cp-loaded', () => { if (location.hash === '#segnali') { const b = $('cp-segnali'); if (b) drawSegnali(b); } });
+  /* r215: ridisegno coi dati appena arrivati SENZA un nuovo caricamento. Prima drawSegnali → prime → load → dc-cp-loaded → drawSegnali
+     girava all'infinito: su PC i tasti di Segnali cambiavano di continuo e il clic cadeva su un tasto già sostituito. */
+  addEventListener('dc-cp-loaded', () => { if (location.hash !== '#segnali' || noBg) return; const b = $('cp-segnali'); if (!b) return; noBg = true; Promise.resolve(drawSegnali(b)).finally(() => { noBg = false; }); });
   const nm = id => ((D && D.cl.find(c => c.id === id)) || {}).name || 'Cliente';
   const meta = id => (D && D.cc.find(x => x.client_id === id)) || { client_id: id, ctype: '', active: true, notes: '' };
   const sendMsg = async (cid, body) => { const { sb, me, prof } = dc(); return q(sb.from('messages').insert(isPro() ? { client_id: cid, pro_id: me.id, sender: me.id, body } : { client_id: me.id, pro_id: prof.pro_id, sender: me.id, body })); };
@@ -388,7 +390,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const progRows = (D.cl || []).flatMap(c => (G.progProgress ? G.progProgress(D.wk, D.logs, c.id) : []).filter(g => g.end).map(g => ({ c, g })))
       .sort((a, b) => a.g.end - b.g.end || String(a.c.name).localeCompare(String(b.c.name)));
     const progHtml = progRows.length ? `<h2 class="sgCH">Scadenze programmi di allenamento</h2><p class="note" style="margin:0 0 6px">Tutti i programmi, dal più vicino alla scadenza al più lontano. Colore sui mancanti: verde oltre 15, giallo 10–15, arancio 5–9, rosso sotto 5.</p><div class="cpL">${progRows.map(({ c, g }) => `<div class="cpI"><span class="av">${esc(ini(c.name))}</span><div class="g"><b>${esc(c.name)}</b><small>Scadenza ${fmtD(g.end)} · ${g.list.length} ${g.list.length === 1 ? 'scheda' : 'schede'} · ${g.weeks} settimane</small></div><span class="progRem ${g.color}" data-prog-remain="${g.remain}">${g.done}/${g.total} svolti · mancano ${g.remain}</span><div class="ac"><button class="btn" data-a="open:${c.id}">Scheda</button></div></div>`).join('')}</div>` : '';
-    box.innerHTML = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, piani, abbonamenti, pesate e dati dei wearable. Scegli tu quali segnali vedere, per quali clienti e con quale soglia.</p>
+    const sgHtml = `<h1>Segnali</h1><p class="sub">I clienti che hanno bisogno di te adesso, calcolati da allenamenti, diario, chat, programmi, piani, abbonamenti, pesate e dati dei wearable. Scegli tu quali segnali vedere, per quali clienti e con quale soglia.</p>
       <div class="caSeg sgCats">${[['all', 'Tutti', All.length], ...G.CATS.map(c => [c[0], c[3], cnt(s => s.cat === c[0])])].map(t => `<button type="button" data-sc="${t[0]}" class="${sigCat === t[0] ? 'on' : ''}">${esc(t[1])} ${t[2]}</button>`).join('')}</div>
       ${kindsHere.length > 1 ? `<div class="sgKs">${[['all', 'Tutte le sottocategorie', kindsHere.reduce((a, x) => a + x[1], 0)], ...kindsHere.map(([k, n]) => [k, G.KINDS[k].label, n])].map(t => `<button type="button" class="chip${sigKind === t[0] ? ' on' : ''}" data-sk="${t[0]}">${esc(t[1])} <b>${t[2]}</b></button>`).join('')}</div>` : ''}
       <div class="cpRow sgBar"><div class="caSeg">${[['all', 'Ogni gravità'], ['3', 'Critici ' + cnt(s => s.sev === 3)], ['2', 'Medi ' + cnt(s => s.sev === 2)], ['1', 'Bassi ' + cnt(s => s.sev === 1)]].map(t => `<button type="button" data-sf="${t[0]}" class="${sigF === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
@@ -397,6 +399,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       ${sigCfgOpen ? sigCfgHtml() : ''}
       ${progHtml}<div class="cpL">${list || '<p class="note">Nessun segnale con questi filtri. Tutti i clienti sono in carreggiata.</p>'}</div>
       <p class="note">Risolto: sparisce finché non succede qualcosa di nuovo (al massimo 7 giorni). Rimanda: torna tra 7 giorni. Non mi interessa: questo tipo di segnale per questo cliente non compare più. Se un programma è diviso in più schede trovi una riga sola, con le schede elencate sotto. Il numero sulla voce Segnali conta i segnali nuovi che hai scelto in Notifiche &gt; Numero rosso e si azzera quando apri questa pagina, tranne quelli che tieni come nuovi.</p>`;
+    if (box._sgHtml !== sgHtml || !box.querySelector('.sgBar')) { box.innerHTML = sgHtml; box._sgHtml = sgHtml; } // r215: stessa pagina = DOM intatto, i tasti restano cliccabili
     seeHere('segnali');
   }
   /* pannello Personalizza: sottocategorie accese, gravità, soglie, clienti tenuti d'occhio */
