@@ -69,7 +69,7 @@
 .pfTrend{width:100%;border-collapse:collapse;font-size:14px}.pfTrend th,.pfTrend td{padding:6px 4px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
 .pfRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .pfChart{width:100%;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--card,var(--bg));padding:8px 6px 4px;margin-top:12px}
-.pfChart svg{display:block;width:100%;height:auto}
+.pfChart svg{display:block;width:100%;height:auto}.pfChartHead{display:flex;gap:10px;align-items:flex-start;margin:0 6px 4px}.pfChartHead b{flex:1;min-width:0;line-height:1.3}.pfRange{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-left:auto}.pfRange button{min-width:64px}
 .pfSrc{width:100%;border-collapse:collapse;font-size:14px}.pfSrc td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}
 .pfSug{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--bg)}
 .pfSug.on{border-color:var(--blu);background:var(--ice,#e7f1fd)}`;
@@ -138,7 +138,7 @@
       </div>
       <h3 style="margin:14px 0 4px">Andamento 7 · 14 · 30 giorni</h3>
       <table class="pfTrend"><tr><th>Finestra</th><th>Punto medio sonno</th><th>Regolarità</th><th>Jet lag sociale</th><th>Cronotipo</th></tr>${trendRows}</table>
-      <div class="pfChart"><div class="pfRow" style="margin:0 6px 4px"><b style="flex:1">Notti, calendario e allenamenti</b>${[7, 14, 30, 60].map(d => `<button type="button" class="chip" data-pfr="${d}" style="min-height:32px;padding:4px 12px;${s.range === d ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">${d} gg</button>`).join('')}</div><div id="pfCircChart"></div></div>
+      <div class="pfChart"><div class="pfChartHead"><b>Notti, calendario e allenamenti</b><div class="pfRange">${[7, 14, 30, 60].map(d => `<button type="button" class="chip" data-pfr="${d}" style="min-height:32px;padding:4px 12px;${s.range === d ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)' : ''}">${d} gg</button>`).join('')}</div></div><div id="pfCircChart"></div></div>
       ${srcRows ? `<h3 style="margin:14px 0 4px">Da dove viene la stima</h3><table class="pfSrc">${srcRows}</table>` : ''}
       ${row.note ? `<div class="pfSug on"><b>Dal tuo coach</b><p style="margin:4px 0 0">${esc(row.note)}</p></div>` : ''}
       ${mods.length ? `<h3 style="margin:14px 0 4px">Indicazioni del coach</h3>${mods.map(x => `<div class="pfSug"><b>${esc(x.t)}</b>${x.x ? `<p style="margin:4px 0 0">${esc(x.x)}</p>` : ''}</div>`).join('')}` : ''}
