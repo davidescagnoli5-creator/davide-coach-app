@@ -282,6 +282,7 @@
     paintMsg();
     Object.keys(lastSet).forEach(k => { if (k !== 'notifiche' && lastSet[k]) NB.set(k, lastSet[k]); }); // badge rimessi dopo ridisegno barra/menu
     document.querySelectorAll('[data-k]').forEach(a => { const o = NB.off(a.dataset.k); if (a.classList.contains('nbOff') !== o) a.classList.toggle('nbOff', o); });
+    bellFollow();
     const n = NB.total();
     if (n || NB.ready) { NB.cachedBig = NB.rawBig(); saveBadgeCache(); } // r175 cache grezza: watermark applicato sopra // principali persistenti subito alla prossima apertura
     NB.set('notifiche', n);
@@ -298,6 +299,23 @@
     // il server riparte da questo numero quando arriva una nuova notifica push
     if (sb && me) sb.rpc('push_seen', { n }).then(r => { if (r && r.error) sb.rpc('push_seen').then(() => {}, () => {}); }, () => {});
   }
+  /* r215 (Davide 19/12: il segnalino mostrava solo le mini). La soglia salvata all'apertura di Notifiche (bellSeen.base)
+     non scendeva mai: aprendo messaggi, questionari, allenamenti il totale calava sotto la soglia e le notifiche nuove
+     non aperte restavano nascoste finché non si tornava sopra (base 59 nel profilo di Davide: numero grande sempre 0).
+     Ora la soglia segue il totale quando scende, così ogni notifica nuova non aperta si somma subito.
+     Solo con i dati caricati davvero (niente conteggi parziali all'avvio) e dopo 2 letture uguali. */
+  let cpReadyAt = 0, lowRaw = null;
+  addEventListener('dc-cp-loaded', () => { if (!cpReadyAt) cpReadyAt = Date.now(); });
+  addEventListener('dc-auth', () => { cpReadyAt = 0; lowRaw = null; });
+  NB.dataReady = () => { if (!NB.ready) return false; if (((dc().prof || {}).role) !== 'pro') return true; return !!cpReadyAt && Date.now() - cpReadyAt > 3000; };
+  function bellFollow() {
+    if (!bellSeen || !NB.dataReady()) { lowRaw = null; return; }
+    const raw = NB.rawBig();
+    if (raw >= (bellSeen.base || 0)) { lowRaw = null; return; }
+    if (lowRaw !== raw) { lowRaw = raw; setTimeout(tick, 1500); return; } // conferma alla lettura successiva
+    bellSeen = Object.assign({}, bellSeen, { base: raw }); lowRaw = null; saveBell();
+  }
+  NB._bellFollow = bellFollow; NB._bell = () => bellSeen;
   function watch() {
     const side = document.getElementById('side'); if (!side) return setTimeout(watch, 300);
     new MutationObserver(tick).observe(side, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
