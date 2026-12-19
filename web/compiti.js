@@ -211,11 +211,23 @@
       const [d, ex] = await Promise.all([load(sb, 'client_id', me.id), extrasClient(sb, me)]);
       cData = d;
       const m = build(cData, new Date());
+      // 19/12 Davide: al cliente le sedute col solo nome (senza il nome del programma davanti), come in Allenamento
+      if (window.PNAME) m.groups.forEach(g => g.items.forEach(i => { if ((i.kind === 'wk' || i.kind === 'log') && i.t) i.t = PNAME.sess({ name: i.t }, [{ name: i.t }]); }));
       const now = [...ex, ...m.groups.flatMap(g => g.items.filter(i => i.st === 'late' || i.st === 'todo' || i.st === 'draft'))];
-      keepOpen(box, () => { box.innerHTML = `<h2>${now.length ? 'Da fare adesso' : 'Da fare e completati'}</h2><p class="note">${now.length ? 'Tocca una voce per farla subito. Sotto trovi tutto quello che ti ha assegnato il coach.' : 'Quello che ti ha assegnato il coach: questionari, check-in, allenamenti della settimana e diario alimentare.'}</p>${now.length ? `<div class="cm-l cm-now" style="padding:0 0 8px">${now.map(i => itemHtml(i, false, '')).join('')}</div>` : ''}${html(m, { pro: false, extra: ex.length })}`; });
+      keepOpen(box, () => { box.innerHTML = `<h2>Da fare ancora${now.length ? ` <span class="cm-cnt" aria-label="${now.length} da fare">${now.length}</span>` : ' <small class="cm-ok">tutto fatto</small>'}</h2><p class="note">${now.length ? 'Tocca una voce per farla subito. Sotto trovi tutto quello che ti ha assegnato il coach.' : 'Quello che ti ha assegnato il coach: questionari, check-in, allenamenti della settimana e diario alimentare.'}</p>${now.length ? `<div class="cm-l cm-now" style="padding:0 0 8px">${now.map(i => itemHtml(i, false, '')).join('')}</div>` : ''}${html(m, { pro: false, extra: ex.length })}`; });
       place(now.length > 0);
       box.hidden = false;
     } finally { cBusy = false; }
+  }
+  /* 19/12 Davide: «Da fare ancora» parte chiuso ogni volta che il cliente entra nella Dashboard (numeretto nel titolo),
+     si apre toccando il titolo e resta aperto finché non esce dalla Dashboard. Usa fold.js (chiave della sezione data-sec="compiti"). */
+  const CMP_FOLD = 'fold:v1:v-oggi::cmpBox'; // fold.js usa l'id del riquadro come chiave
+  const shutOnEntry = () => { try { localStorage.setItem(CMP_FOLD, '1'); } catch (e) {} if (window.FOLD) window.FOLD.scan(); };
+  if (typeof document !== 'undefined') {
+    if (!document.getElementById('cmCntCss')) { const st = document.createElement('style'); st.id = 'cmCntCss'; st.textContent = '#cmpBox h2 .cm-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;margin-left:8px;border-radius:12px;background:#e5484d;color:#fff;font-size:14px;font-weight:700;vertical-align:middle;line-height:1}#cmpBox h2 .cm-ok{font-size:13px;font-weight:500;opacity:.6;margin-left:6px}'; document.head.appendChild(st); }
+    shutOnEntry();
+    let wasOggi = location.hash.startsWith('#oggi') || location.hash === '' || location.hash === '#';
+    addEventListener('hashchange', () => { const isOggi = location.hash.startsWith('#oggi') || location.hash === '' || location.hash === '#'; if (isOggi && !wasOggi) shutOnEntry(); wasOggi = isOggi; });
   }
   // conteggi in alto («N da fare», «in ritardo», «completati»): toccandoli si aprono i gruppi giusti e si arriva alla prima voce
   if (typeof document !== 'undefined') document.addEventListener('click', e => {
