@@ -13,6 +13,7 @@
   st.textContent = `#mnCard{display:flex;gap:12px;align-items:flex-start;margin:0 0 16px;padding:14px 16px}
 #mnCard .av{width:48px;height:48px;border-radius:50%;background:var(--ice) center/cover;flex:none;display:grid;place-items:center;font-weight:800;color:var(--blu2)}
 #mnCard small{color:var(--mut);display:block;font-size:12px;margin-bottom:4px}#mnCard .tx{white-space:pre-wrap;line-height:1.45}
+#mnCard ul.tx{white-space:normal;margin:4px 0 0;padding-left:20px}#mnCard ul.tx li{margin:4px 0}#mnCard ul.tx li b{font-weight:700}
 #mnCard .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#mnCard .ac button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:13px}
 #mnCoachAv{position:absolute;right:10px;bottom:62px;z-index:3}`;
   document.head.appendChild(st);
@@ -48,6 +49,11 @@
     const rd = num(d0.readiness, d1.readiness, d0.recovery, d1.recovery); if (rd != null) F.push({ k: 'readiness', t: `Readiness Oura: ${Math.round(rd)} su 100.`, v: rd });
     const hv = num(d0.hrv, d1.hrv, d0.hrv_ms, d1.hrv_ms); if (hv != null) F.push({ k: 'hrv', t: `HRV: ${Math.round(hv)} ms.`, v: hv });
     const rh = num(d0.rhr, d1.rhr, d0.resting_hr, d1.resting_hr, d0.hrMin, d1.hrMin); if (rh != null) F.push({ k: 'fc', t: `FC a riposo: ${Math.round(rh)} bpm.`, v: rh });
+    // media dei 7 giorni prima (wearable): per dire se oggi HRV e prontezza sono sopra o sotto il solito
+    { const prev = Object.values(W).filter(d => d.day < yest && d.day >= iso(Date.now() - 8 * 864e5)), avg = f => { const v = prev.map(f).filter(x => x != null); return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+      const ha = avg(d => num(d.hrv, d.hrv_ms)), ra = avg(d => num(d.readiness, d.recovery));
+      if (hv != null && ha != null) F.push({ k: 'hrvAvg', t: `HRV media dei 7 giorni prima: ${Math.round(ha)} ms.`, v: ha });
+      if (rd != null && ra != null) F.push({ k: 'rdAvg', t: `Readiness media dei 7 giorni prima: ${Math.round(ra)}.`, v: ra }); }
     const lat = num(d0.latencyMin, d1.latencyMin, d0.latency_min, d1.latency_min); if (lat != null) F.push({ k: 'latenza', t: `Tempo per addormentarsi: ${Math.round(lat)} min.` });
     const stp = num(d1.steps); if (stp != null) F.push({ k: 'passi', t: `Passi ieri: ${Math.round(stp).toLocaleString('it-IT')}.`, v: stp });
     const kt = num(d1.totalKcal, d1.kcalTotal, d1.total_calories); const ka = num(d1.activeKcal, d1.active_calories);
@@ -61,25 +67,62 @@
   }
   function context() { return facts().map(f => f.t).join('\n'); }
   // Riepilogo deterministico dai dati (nessuna AI): usato solo quando l'AI non è disponibile.
-  function fallbackText(F, wk) {
-    const g = f => F.find(x => x.k === f);
+  // 19/12 Davide: elenco puntato delle cose principali, una frase breve per punto. Allenamento = solo il nome della seduta
+  // (niente nome del programma), poi alimentazione, integrazione e com'è la giornata (calendario condiviso, se c'è).
+  function fallbackText(F, wk, sp) {
+    const g = f => F.find(x => x.k === f), L = [];
     const nome = String((prof && prof.name) || '').split(' ')[0];
-    const lines = [`Buongiorno${nome ? ' ' + nome : ''}. Ecco la tua situazione di oggi, dai dati registrati.`];
-    if (wk) lines.push(`Allenamento in programma: ${wk}.`);
-    const sl = g('sonno'), rd = g('readiness');
-    if (sl) lines.push(`Hai dormito ${sl.t.replace('Sonno ultima notte: ', '').replace('.', '')}${rd ? `, readiness ${Math.round(rd.v)} su 100` : ''}.`);
-    else if (rd) lines.push(`Readiness di oggi: ${Math.round(rd.v)} su 100.`);
-    const pri = (sl && sl.v < 360) ? 'Priorità di oggi: recupera. Allenamento leggero o tecnica, cena presto e a letto prima del solito.'
-      : (rd && rd.v < 60) ? 'Priorità di oggi: readiness bassa, tieni l\'intensità moderata e cura sonno e pasti.'
-      : wk ? 'Priorità di oggi: porta a casa l\'allenamento in programma e registra i pasti nel diario.'
-      : g('diarioVuoto') ? 'Priorità di oggi: registra i pasti nel diario, così il coach vede come stai andando.'
-      : 'Priorità di oggi: segui il piano e registra pasti e allenamento, così i dati restano aggiornati.';
-    lines.push(pri);
-    const extra = ['passi', 'kcal', 'peso'].map(k => g(k)).filter(Boolean).map(f => f.t.replace(/\.$/, ''));
-    if (extra.length) lines.push(extra.join(' · ') + '.');
-    return lines.join(' ');
+    if (wk && typeof wk === 'object') L.push(wk.done ? 'Allenamento: settimana completata, oggi recupero.' : `Allenamento: ${wk.name}.`);
+    else if (wk) L.push(`Allenamento: ${wk}.`);
+    const P = window.NUTRI && window.NUTRI.plan();
+    if (P) { const hk = P.show_kcal === false, n = (P.meals || []).length; L.push(`Alimentazione: ${P.mode === 'macros' ? 'pasti liberi sui macro' : n + (n === 1 ? ' pasto' : ' pasti')}${hk ? '' : ', ' + P.kcal + ' kcal'}. Segnali nel diario.`); }
+    else if (g('diarioVuoto')) L.push('Alimentazione: registra i pasti nel diario.');
+    if (sp && sp.length) L.push(`Integrazione: ${sp.slice(0, 4).join(', ')}${sp.length > 4 ? ' e altri ' + (sp.length - 4) : ''}.`);
+    const cal = g('calendario');
+    if (cal) { const m = /impegni ([^.(]+)/.exec(cal.t); L.push(m ? `Giornata: impegni ${m[1].trim()}. Organizza allenamento e pasti attorno.` : 'Giornata: nessun impegno in calendario.'); }
+    // wearable: un punto solo, direzionale (cosa fare oggi), con HRV/prontezza rispetto al solito
+    const sl = g('sonno'), rd = g('readiness'), hv = g('hrv'), ha = g('hrvAvg'), ra = g('rdAvg');
+    const low = (sl && sl.v < 360) || (rd && rd.v < 60) || (hv && ha && hv.v < ha.v * 0.9) || (rd && ra && rd.v < ra.v - 8);
+    const high = !low && ((hv && ha && hv.v > ha.v * 1.08) || (rd && ra && rd.v > ra.v + 5) || (rd && rd.v >= 85));
+    const dat = [hv ? `HRV ${Math.round(hv.v)}${ha ? (hv.v < ha.v * 0.95 ? ' (sotto la media ' + Math.round(ha.v) + ')' : hv.v > ha.v * 1.05 ? ' (sopra la media ' + Math.round(ha.v) + ')' : ' (nella media)') : ''}` : '', rd ? `prontezza ${Math.round(rd.v)}${ra && Math.abs(rd.v - ra.v) >= 5 ? (rd.v > ra.v ? ' ↑' : ' ↓') : ''}` : '', sl ? 'sonno ' + Math.floor(sl.v / 60) + ' h ' + Math.round(sl.v % 60) : ''].filter(Boolean);
+    if (dat.length) L.push(`Corpo: ${dat.join(', ')}. ${low ? 'Oggi intensità moderata, cura sonno e pasti.' : high ? 'Giornata buona per spingere.' : 'Allenati come da programma.'}`);
+    if (!L.length) L.push('Segui il piano e registra pasti e allenamento.');
+    return (nome ? `Buongiorno ${nome}, oggi:\n` : 'Oggi:\n') + L.map(x => '- ' + x).join('\n');
   }
-  async function workoutsToday() { try { const r = await dc().sb.from('workouts').select('name').eq('client_id', me.id).limit(10); return (r.data || []).map(w => w.name).join(', '); } catch (e) { console.warn('[morning] schede non lette', e); return ''; } }
+  // seduta da fare oggi: programma in corso (CYC.nowSplit, come in Allenamento) e prima seduta della settimana non ancora fatta
+  async function workoutsToday() {
+    try {
+      const sb = dc().sb;
+      const r = await sb.from('workouts').select('id,client_id,pro_id,name,items,weeks,start_date,pos,archived,created_at,cycle').eq('client_id', me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at');
+      const WK = (r.data || []).filter(w => !(w.cycle && (w.cycle.st === 'draft' || w.cycle.st === 'ok')));
+      if (!WK.length) return null;
+      const sess = (w, ws) => window.PNAME ? PNAME.sess(w, ws) : String(w.name || '').split(' · ').pop();
+      const S = window.CYC && CYC.nowSplit ? CYC.nowSplit(WK) : null;
+      if (!S || !S.g) return { name: sess(WK[0], WK) };
+      const G = S.g, n = G.start ? Math.floor((new Date(iso(new Date()) + 'T12:00:00') - new Date(G.start + 'T12:00:00')) / (7 * 864e5)) : 0;
+      if (n < 0 || n >= G.weeks) return null; // programma non ancora iniziato o concluso: niente seduta di oggi
+      const d0 = G.start ? iso(new Date(G.start + 'T12:00:00').getTime() + n * 7 * 864e5) : iso(Date.now() - 6 * 864e5);
+      const W = G.W.filter(w => !(window.MCP && !MCP.on(w, n)));
+      const lg = await sb.from('workout_logs').select('workout_id,done_at').eq('client_id', me.id).gte('done_at', d0).limit(50);
+      const done = new Set((lg.data || []).map(l => l.workout_id));
+      const nx = W.find(w => !done.has(w.id));
+      return nx ? { name: sess(nx, G.W) } : (W.length ? { done: true } : null);
+    } catch (e) { console.warn('[morning] schede non lette', e); return null; }
+  }
+  // integratori della settimana in corso (nomi, senza dosi: il dettaglio è in Integrazione)
+  async function suppsToday() {
+    try { const r = await dc().sb.from('supp_plans').select('plan').eq('client_id', me.id).maybeSingle(); const P = r.data && r.data.plan; if (!P || P.off) return [];
+      return (P.items || []).map(i => String(i.name || '').replace(/\s*\(.*?\)\s*/g, ' ').trim()).filter(Boolean); } catch (e) { return []; }
+  }
+  const wkTxt = wk => !wk ? '' : wk.done ? 'settimana di allenamento già completata' : wk.name;
+  // testo con righe «- …» → elenco puntato; altrimenti testo normale (messaggi AI dei giorni passati)
+  function bodyHtml(t) {
+    const L = String(t || '').split('\n').map(x => x.trim()).filter(Boolean), isB = x => /^[-•*]\s+/.test(x);
+    if (L.filter(isB).length < 2) return `<div class="tx">${esc(t)}</div>`;
+    const head = L.filter(x => !isB(x)), items = L.filter(isB).map(x => x.replace(/^[-•*]\s+/, ''));
+    const li = x => { const m = /^([^:]{2,22}):\s*(.+)$/.exec(x); return `<li>${m ? `<b>${esc(m[1])}:</b> ${esc(m[2])}` : esc(x)}</li>`; };
+    return `${head.length ? `<div style="font-weight:600">${esc(head.join(' '))}</div>` : ''}<ul class="tx">${items.map(li).join('')}</ul>`;
+  }
 
   const aiImg = async () => { if (!coach) return ''; const v = coach.avatar_ai_url || ((coach.prefs || {}).avatar_ai_url) || ''; if (!v) return ''; return /^https?:/.test(v) ? v : await signed('media', v); };
   let fallbackShown = false;
@@ -89,8 +132,8 @@
     fallbackShown = !isAI;
     const nm = (coach && ((coach.ai || {}).nome || coach.name)) || 'Coach AI';
     card.hidden = false;
-    const head = isAI ? `Messaggio del mattino · ${esc(nm)} · scritto dall'AI` : `Riepilogo del mattino · dai tuoi dati · messaggio AI non disponibile${opt && opt.why ? ' (' + esc(opt.why) + ')' : ''}`;
-    card.innerHTML = `<div class="av" id="mnAv">${isAI ? esc(String(nm).slice(0, 1)) : '☀'}</div><div style="flex:1;min-width:0"><small>${head}</small><div class="tx">${esc(row.body)}</div>
+    const head = isAI ? `Messaggio del mattino · ${esc(nm)} · scritto dall'AI` : `<span title="Messaggio AI non disponibile${opt && opt.why ? ': ' + esc(opt.why) : ''}">Riepilogo del mattino · dai tuoi dati</span>`;
+    card.innerHTML = `<div class="av" id="mnAv">${isAI ? esc(String(nm).slice(0, 1)) : '☀'}</div><div style="flex:1;min-width:0"><small>${head}</small>${bodyHtml(row.body)}
       <div class="ac"><a class="btn lt" href="#coach" style="padding:5px 12px;font-size:13px">${isAI ? 'Rispondi al Coach AI' : 'Apri Coach AI'}</a>${isAI && coach && coach.glb_path && (coach.ai || {}).show_avatar !== false ? `<button type="button" id="mnAv3">${window.__coachGlbOn ? 'Torna al mio avatar' : 'Vedi l\'avatar del coach'}</button>` : ''}${isAI && coach && (coach.ai || {}).show_avatar !== false ? `<button type="button" id="mnAvT">${showAv() ? 'Nascondi immagine AI' : 'Mostra immagine AI'}</button>` : ''}</div></div>`;
     if (isAI && showAv()) { const u = await aiImg(); if (u) { const a = $('mnAv'); if (a) { a.style.backgroundImage = `url("${u}")`; a.textContent = ''; } } }
     const t = $('mnAvT'); if (t) t.onclick = () => { localStorage.setItem('coachAvOff', showAv() ? '1' : '0'); paint(row, opt); };
@@ -107,10 +150,11 @@
     const d = dc(); me = d.me; prof = d.prof;
     if (!me || !prof || prof.role !== 'client' || !prof.pro_id || busy) { if (!me || !prof || prof.role !== 'client') card.hidden = true; return; }
     busy = true; lastTry = Date.now();
-    const fb = async why => { const F = facts(); const wk = await workoutsToday(); paint({ body: fallbackText(F, wk) }, { fallback: true, why }); };
+    const fb = async why => { const F = facts(); const [wk, sp] = await Promise.all([workoutsToday(), suppsToday()]); paint({ body: fallbackText(F, wk, sp) }, { fallback: true, why }); };
     try {
       let c = await d.sb.from('profiles').select('id,name,ai,avatar_path,avatar_url,avatar_ai_url,prefs,glb_path').eq('id', prof.pro_id).maybeSingle();
       if (c.error && /avatar_ai_url|avatar_url|column/.test(c.error.message || '')) c = await d.sb.from('profiles').select('id,name,ai,avatar_path,prefs,glb_path').eq('id', prof.pro_id).maybeSingle();
+      if (c.error) c = await d.sb.from('profiles').select('id,name,ai,prefs').eq('id', prof.pro_id).maybeSingle(); // colonne opzionali mancanti: bastano nome e impostazioni AI
       if (c.error) { console.warn('[morning] profilo coach non letto', c.error); return fb('dati del coach non disponibili'); }
       coach = c.data || null;
       if (coach && (coach.ai || {}).morning === false) { card.hidden = true; return; } // il coach ha disattivato il messaggio del mattino
@@ -120,12 +164,12 @@
       if (r.data) return paint(r.data);
       // Card giornaliera: compare alla prima apertura del giorno, dalle 00:00 in poi (ai_daily è per giorno: una sola generazione al giorno).
       if (window.PRIVACY && !(await window.PRIVACY.aiOk())) { console.warn('[morning] consenso AI non attivo: riepilogo dati'); return fb('consenso AI non attivo'); }
-      const wk = await workoutsToday();
+      const [wk, sp] = await Promise.all([workoutsToday(), suppsToday()]);
       const F = facts();
-      const ctx = F.map(f => f.t).join('\n') + (wk ? `\nSchede di allenamento assegnate: ${wk}.` : '');
+      const ctx = F.map(f => f.t).join('\n') + (wk ? `\nAllenamento di oggi (nome della seduta, senza nome del programma): ${wkTxt(wk)}.` : '') + (sp.length ? `\nIntegratori del piano: ${sp.join(', ')}.` : '');
       const { data } = await d.sb.auth.getSession();
       const res = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) },
-        body: JSON.stringify({ mode: 'chat', context: `È mattina. Scrivi il messaggio del buongiorno al cliente (se usi il nome scrivi {NOME}): 50-90 parole, una sola priorità per oggi basata sui dati, niente elenchi, niente saluti finali. Se un dato manca non inventarlo.\nDati di oggi:\n${ctx || 'nessun dato registrato'}`, messages: [{ role: 'user', content: 'Scrivimi il messaggio del mattino.' }] }) });
+        body: JSON.stringify({ mode: 'chat', context: `È mattina. Scrivi il messaggio del buongiorno al cliente (se usi il nome scrivi {NOME}): una riga di saluto breve e poi un elenco puntato, ogni punto su una riga che inizia con \"- \", da 3 a 6 punti, frasi brevi (massimo 15 parole), direzionali (cosa fare oggi), non descrittive: Allenamento (solo il nome della seduta, mai il nome del programma), Alimentazione, Integrazione, Giornata (in base al calendario, se c'è), Corpo (dati wearable come HRV, prontezza, sonno e differenze rispetto ai giorni prima, con l'indicazione che ne segue). Inizia ogni punto con la parola chiave e i due punti, es. \"- Allenamento: Upper A.\". Niente saluti finali. Se un dato manca salta il punto, non inventarlo.\nDati di oggi:\n${ctx || 'nessun dato registrato'}`, messages: [{ role: 'user', content: 'Scrivimi il messaggio del mattino.' }] }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.text) { console.warn('[morning] AI non disponibile', res.status, j && j.error); return fb('AI non attiva per il tuo piano o servizio non raggiungibile'); }
       const row = { client_id: me.id, day: today, pro_id: prof.pro_id, body: String(j.text).replace(/\{NOME\}/g, String(prof.name || '').split(' ')[0]).trim().slice(0, 2000) };
