@@ -15,7 +15,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if 
       await ham.click().catch(() => {}); await p.waitForTimeout(700);
       ok(await p.locator('#mobMenu .mmOut').first().isVisible().catch(() => false), tag + ' «Esci» nel menu');
     } else if (mob) {
-      const am = p.locator('#mobTop [data-mt="account"], .accM').first();
+      const am = p.locator('#mobTop [data-mt="account"]:visible, .accM:visible').first(); // r223: su tablet l'account visibile è in barra superiore, .accM è nascosto
       ok(await am.isVisible().catch(() => false), tag + ' pulsante account in alto visibile');
       await am.click().catch(() => {}); await p.waitForTimeout(700);
       ok(await sheetEsci(p).isVisible().catch(() => false), tag + ' «Esci» nella finestra account');
