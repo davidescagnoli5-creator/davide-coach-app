@@ -311,12 +311,12 @@
     const q = p => p.then(x => x, e => ({ error: e }));
     const [se, as] = await Promise.all([
       q(sb.from('circ_scr_sent').select('id,result,at,seen_at').eq('client_id', me.id).order('at', { ascending: false }).limit(20)),
-      q(sb.from('form_assign').select('id,status,created_at,done_at,kind,title,intro,questions,answers,pro_id,due_date').eq('client_id', me.id).eq('kind', K().KIND).order('created_at', { ascending: false }).limit(5))
+      q(sb.from('form_assign').select('id,status,created_at,done_at,kind,title,intro,questions,answers,pro_id,due_date').eq('client_id', me.id).eq('kind', K().KIND).order('created_at', { ascending: false }).limit(20))
     ]);
     me0 = { at: Date.now(), sent: se.data || [], A: as.data || [], missing: MISSING(se.error) };
     const done = me0.A.find(a => a.status === 'done');
     if (done) syncQuest(me.id, done, false, null).catch(() => {});
-    if (me0.sent.length && done) { // evoluzione coi propri dati (stesse fonti del Ritmo circadiano)
+    if (done) { // statistiche dalle risposte anche prima dell'esito del coach; evoluzione coi propri dati
       const since = CC().isoDay(Date.now() - 200 * DAY);
       const [hd, en, cp] = await Promise.all([
         q(sb.from('health_days').select('day,data').eq('client_id', me.id).gte('day', since).order('day', { ascending: false }).limit(220)),
@@ -335,7 +335,16 @@
     const waiting = done && (!last || new Date(last.at) < new Date(done.done_at || done.created_at));
     let h = '<div class="fpx csx" data-nosearch><h2 style="margin:0 0 6px">Il tuo screening circadiano</h2>';
     if (todo && !waiting) h += `<div class="fpWait" style="margin-bottom:10px">📝 <span>Il tuo coach ti ha mandato lo screening circadiano${todo.status === 'draft' ? ' (l\'hai iniziato: puoi finirlo quando vuoi)' : ''}.</span></div><div class="fpRow" style="margin:0 0 10px"><button type="button" class="btn" data-csc="fill:${todo.id}">${todo.status === 'draft' ? 'Continua lo screening' : 'Compila lo screening'}</button></div>`;
-    if (waiting) h += `<div class="fpWait" style="margin-bottom:10px">⏳ <span>Hai inviato lo screening il ${fmtD(done.done_at)}. Il tuo coach sta analizzando i risultati: appena ti manda il tuo profilo lo trovi qui.</span></div>`;
+    if (waiting) h += `<div class="fpWait" style="margin-bottom:10px">⏳ <span>Hai inviato lo screening il ${fmtD(done.done_at)}. Qui sotto vedi già le tue statistiche; il profilo scritto dal coach arriva appena lo manda.</span></div>`;
+    if (!done && !todo) h += '<p class="note">Non hai ancora compilato lo screening circadiano. Quando il coach te lo manda, qui vedrai statistiche e risultati; dopo la prima compilazione potrai aggiornarlo senza ripartire da vuoto.</p>';
+    if (done) { const sc = m.sc || K().score(done.answers, done.questions); const A = {}; AK().forEach(k => { if (sc.areas && sc.areas[k]) A[k] = sc.areas[k]; });
+      h += `<div class="fpB" style="margin:10px 0"><h4>Statistiche dello screening compilato il ${fmtD(done.done_at)}</h4>
+        ${(sc.types||[]).map((k,i)=>`<span class="fpTag ${i===0?'k':''}">${esc(TL(k))}</span>`).join('')}
+        <p class="note">${sc.rmeq ? 'rMEQ ' + sc.rmeq.score + '/25 · ' : ''}${sc.answered} risposte su ${sc.total} domande.</p>${orariHtml(sc)}${eqHtml(A, sc.balance, sc.energy, false)}
+        ${m.ev ? `<h4>Come sta cambiando</h4>${evoHtml(m.ev, m.tl, true)}` : ''}
+        ${!todo ? '<div class="fpRow"><button type="button" class="btn ghost" data-csc="update">Aggiorna screening</button><span class="note">Parte dalle risposte precedenti: cambia solo ciò che è cambiato. La versione precedente resta nello storico.</span></div>' : ''}
+        ${m.A.filter(a=>a.status==='done').length>1 ? `<details><summary>Versioni compilate precedenti (${m.A.filter(a=>a.status==='done').length-1})</summary><div class="fpHist">${m.A.filter(a=>a.status==='done').slice(1).map(a=>`<div><b>${fmtD(a.done_at)}</b> · screening compilato</div>`).join('')}</div></details>` : ''}
+      </div>`; }
     if (last) {
       const r = last.result || {}, o = r.orari;
       h += `<p class="note" style="margin:0 0 6px">${m.sent.length > 1 ? 'Aggiornato' : 'Ricevuto'} il ${fmtD(last.at)}</p><h3 style="margin:4px 0">${esc(r.titolo || '')}</h3>
@@ -355,7 +364,7 @@
     if (!el || isPro()) { if (el) el.hidden = true; return; }
     const m = await loadMe(false).catch(() => null); if (!el.isConnected) return;
     if (!m || m.missing) { el.hidden = true; return; }
-    const show = m.sent.length || m.A.length; el.hidden = !show; if (!show) return;
+    el.hidden = false;
     el.innerHTML = clientHtml(m);
     { const l = m.sent[0], td = m.A.find(a => a.status !== 'done'); const x = el.querySelector('.fpx'); if (x && ((l && !l.seen_at) || (td && !m.A.find(a => a.status === 'done' && new Date(a.created_at) > new Date(td.created_at))))) x.setAttribute('data-fold-new', ''); }
     const last = m.sent[0]; if (last && !last.seen_at) { last.seen_at = new Date().toISOString(); dc().sb.from('circ_scr_sent').update({ seen_at: last.seen_at }).eq('id', last.id).then(() => {}, () => {}); }
@@ -371,6 +380,7 @@
   document.addEventListener('click', async e => {
     const t = e.target.closest('[data-csc]'); if (!t) return; const [a, id] = t.dataset.csc.split(':');
     if (a === 'fill') { const m = me0 || await loadMe(true); const asg = m && m.A.find(x => String(x.id) === id); if (asg && window.XFORMS) XFORMS.fill(asg); }
+    if (a === 'update') { t.disabled = true; const r = await dc().sb.rpc('ensure_circscr_update'); if (r.error) { t.disabled = false; toast('Aggiornamento non ancora attivo: manca SQL supabase/screening-update-r220.sql (' + r.error.message + ')'); return; } me0 = null; const m = await loadMe(true); const asg = m && m.A.find(x => String(x.id) === String(r.data)); if (asg && window.XFORMS) XFORMS.fill(asg); }
   });
 
   // dopo l'invio (extra.js): le risposte entrano subito nel Ritmo circadiano e il cliente vede "il coach analizzerà i risultati"

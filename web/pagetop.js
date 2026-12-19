@@ -87,6 +87,15 @@ html.viewas #asFab{bottom:calc(var(--sab,0px) + 150px)!important}
 html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--tabh,64px) + 118px)!important}
 @media(max-width:900px){#toast{bottom:calc(var(--tabh,64px) + 70px)}}
 .ptLine{cursor:grab;user-select:none;-webkit-user-select:none}.ptLine.ptDrag{cursor:grabbing}.ptLine.ptDrag>*{pointer-events:none}
+.ptLineWrap{display:flex;align-items:center;gap:4px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.ptLineWrap .ptLine{flex:1 1 auto;min-width:0;width:auto;margin:0!important;touch-action:pan-x pan-y;overscroll-behavior-x:contain;scroll-behavior:smooth}
+.ptLineWrap .ptTabArrow{display:none}
+@media(min-width:701px){.ptLineWrap.ptOverflow .ptTabArrow{display:inline-flex!important}}
+.ptScrollHint{height:3px;border-radius:99px;background:var(--line);margin:0 0 8px;overflow:hidden;display:none}
+.ptScrollHint i{display:block;height:100%;background:var(--blu);border-radius:99px}
+.ptLineWrap.ptOverflow + .ptScrollHint{display:block}
+[data-tabbar]{touch-action:pan-x pan-y;overscroll-behavior-x:contain;scrollbar-width:none}
+[data-tabbar]::-webkit-scrollbar{display:none}
 `;
   document.head.appendChild(st);
   const BAR = '.ptInv,.caSeg,.xseg,.clxModes,.clxBar,.xopt,.fbMo,.fbK,.fbSd,.fbSo,.fbBar,.nseg,.seg,.ntFlt,.ntUnread,.cpRow,.tr-tabs,.caNew,.pcBar,[role="tablist"]';
@@ -250,6 +259,31 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     document.addEventListener('click', e => { const line = e.target.closest && e.target.closest('.ptLine');
       if (line && line.dataset.ptSuppress) { e.preventDefault(); e.stopPropagation(); } }, true); };
+  const enhanceLines = () => {
+    document.querySelectorAll('.ptLine').forEach(line => {
+      if (line.closest('.dcSnap')) return;
+      let wrap = line.parentElement && line.parentElement.classList.contains('ptLineWrap') ? line.parentElement : null;
+      if (!wrap) {
+        wrap = document.createElement('div'); wrap.className = 'ptLineWrap';
+        const mk = (dir, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ptTabArrow'; b.textContent = dir < 0 ? '‹' : '›';
+          b.setAttribute('aria-label', label); b.onclick = () => line.scrollBy({ left: dir * Math.max(180, line.clientWidth * .75), behavior: 'smooth' }); return b; };
+        const hint = document.createElement('div'); hint.className = 'ptScrollHint'; hint.innerHTML = '<i></i>'; hint.setAttribute('aria-hidden', 'true');
+        line.before(wrap); wrap.append(mk(-1, 'Schede precedenti'), line, mk(1, 'Schede successive')); wrap.after(hint);
+        line.addEventListener('scroll', () => requestAnimationFrame(() => syncLine(wrap, line)), { passive: true });
+      }
+      syncLine(wrap, line);
+    });
+  };
+  const syncLine = (wrap, line) => {
+    const max = Math.max(0, line.scrollWidth - line.clientWidth), over = max > 2;
+    wrap.classList.toggle('ptOverflow', over);
+    const a = wrap.querySelectorAll(':scope > .ptTabArrow');
+    if (a[0]) a[0].disabled = !over || line.scrollLeft <= 2;
+    if (a[1]) a[1].disabled = !over || line.scrollLeft >= max - 2;
+    const hint = wrap.nextElementSibling && wrap.nextElementSibling.classList.contains('ptScrollHint') ? wrap.nextElementSibling : null;
+    if (hint && hint.firstElementChild) { const w = line.scrollWidth ? Math.max(12, line.clientWidth / line.scrollWidth * 100) : 100;
+      hint.firstElementChild.style.width = w + '%'; hint.firstElementChild.style.marginLeft = (max ? line.scrollLeft / max * (100 - w) : 0) + '%'; }
+  };
   const clean = () => {
     wireLineDrag();
     enhanceClientTabs();
@@ -278,6 +312,7 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
         if (!inCard(h) && !h.closest('.caClientHead') && depth(h, v) <= 5) h.classList.add('ptHide');
       });
       dedupe(v); fixDash(v); mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v); dedupe(v); fixDash(v);
+      enhanceLines();
       if (v.id === 'v-clienti') { const list = v.querySelector('.caL,.clxBar + .c,table');
         ['ciBox','faBox'].forEach(id => { const bx = v.querySelector('#' + id); if (!bx) return;
           if (id === 'ciBox' && !bx.dataset.ptOpen) bx.classList.add('ptHide');

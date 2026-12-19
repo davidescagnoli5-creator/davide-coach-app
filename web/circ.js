@@ -361,17 +361,20 @@
     const { sb } = dc(); const r = await sb.from('circ_entries').upsert({ client_id: cid, kind, day, data, by_pro: !!byPro }, { onConflict: 'client_id,kind,day' });
     if (r.error) throw new Error(MISSING(r.error) ? 'il database non è ancora aggiornato (step 39)' : r.error.message);
   }
-  function questForm(cid, byPro, done) {
+  async function questForm(cid, byPro, done) {
     const R = K().RMEQ;
-    modal(`<h3>Il ritmo sonno-veglia</h3><p class="note">12 domande, 2 minuti. Pensa alle ultime settimane${byPro ? ' (le compili insieme al cliente)' : ''}.</p>
-      <div class="q"><b>1. Quanti giorni a settimana lavori o studi con orari fissi?</b><input type="number" min="0" max="7" step="1" data-t="wd" value="5" style="max-width:120px"></div>
-      <div class="q"><b>2. Nei giorni di lavoro</b><div class="tt"><label>Mi addormento verso le<input type="time" data-t="sw" value="23:30"></label><label>Mi sveglio alle<input type="time" data-t="ww" value="07:00"></label></div></div>
-      <div class="q"><b>3. Nei giorni liberi</b><div class="tt"><label>Mi addormento verso le<input type="time" data-t="sf" value="00:30"></label><label>Mi sveglio alle<input type="time" data-t="wf" value="09:00"></label></div></div>
-      <div class="q"><b>4. Nei giorni liberi usi la sveglia?</b>${radio('alF', [['No', 'no'], ['Sì', 'si']], 'no')}</div>
-      <div class="q"><b>5. Lavori a turni (anche di notte o a rotazione)?</b>${radio('shift', [['No', 'no'], ['Sì', 'si']], 'no')}</div>
-      ${R.map((x, i) => `<div class="q"><b>${i + 6}. ${esc(x.q)}</b>${radio(x.k, x.o.map(o => [o[0], o[1]]))}</div>`).join('')}
-      <div class="q"><b>11. Quante volte a settimana bevi caffè o bevande con caffeina dopo le 16?</b><input type="number" min="0" max="30" step="1" data-t="caf" value="0" style="max-width:120px"></div>
-      <div class="q"><b>12. Quanti minuti al giorno passi all'aperto alla luce del giorno, in media?</b><input type="number" min="0" max="600" step="5" data-t="out" value="30" style="max-width:120px"></div>`,
+    let prev = {}, prevDay = '';
+    try { const r = await dc().sb.from('circ_entries').select('day,data').eq('client_id', cid).eq('kind', 'quest').order('day', { ascending: false }).limit(1); if (r.data && r.data[0]) { prev = r.data[0].data || {}; prevDay = r.data[0].day; } } catch (e) {}
+    const pv = (k, d) => prev[k] != null && prev[k] !== '' ? prev[k] : d;
+    modal(`<h3>Il ritmo sonno-veglia</h3><p class="note">12 domande, 2 minuti. Pensa alle ultime settimane${byPro ? ' (le compili insieme al cliente)' : ''}.${prevDay ? ' Parti dalle risposte del ' + esc(prevDay) + ': aggiorna solo ciò che è cambiato.' : ''}</p>
+      <div class="q"><b>1. Quanti giorni a settimana lavori o studi con orari fissi?</b><input type="number" min="0" max="7" step="1" data-t="wd" value="${esc(pv('wd',5))}" style="max-width:120px"></div>
+      <div class="q"><b>2. Nei giorni di lavoro</b><div class="tt"><label>Mi addormento verso le<input type="time" data-t="sw" value="${esc(pv('sw','23:30'))}"></label><label>Mi sveglio alle<input type="time" data-t="ww" value="${esc(pv('ww','07:00'))}"></label></div></div>
+      <div class="q"><b>3. Nei giorni liberi</b><div class="tt"><label>Mi addormento verso le<input type="time" data-t="sf" value="${esc(pv('sf','00:30'))}"></label><label>Mi sveglio alle<input type="time" data-t="wf" value="${esc(pv('wf','09:00'))}"></label></div></div>
+      <div class="q"><b>4. Nei giorni liberi usi la sveglia?</b>${radio('alF', [['No', 'no'], ['Sì', 'si']], pv('alF','no'))}</div>
+      <div class="q"><b>5. Lavori a turni (anche di notte o a rotazione)?</b>${radio('shift', [['No', 'no'], ['Sì', 'si']], pv('shift','no'))}</div>
+      ${R.map((x, i) => `<div class="q"><b>${i + 6}. ${esc(x.q)}</b>${radio(x.k, x.o.map(o => [o[0], o[1]]), prev[x.k])}</div>`).join('')}
+      <div class="q"><b>11. Quante volte a settimana bevi caffè o bevande con caffeina dopo le 16?</b><input type="number" min="0" max="30" step="1" data-t="caf" value="${esc(pv('caf',0))}" style="max-width:120px"></div>
+      <div class="q"><b>12. Quanti minuti al giorno passi all'aperto alla luce del giorno, in media?</b><input type="number" min="0" max="600" step="5" data-t="out" value="${esc(pv('out',30))}" style="max-width:120px"></div>`,
       async ov => {
         const t = k => (ov.querySelector(`[data-t="${k}"]`) || {}).value;
         const d = { wd: +t('wd'), sw: t('sw'), ww: t('ww'), sf: t('sf'), wf: t('wf'), alF: picked(ov, 'alF') || 'no', shift: picked(ov, 'shift') || 'no', caf: +t('caf') || 0, out: +t('out') || 0 };
@@ -427,7 +430,7 @@
     const row = m.row || {}, t = row.shared === false ? null : (row.type || (row.auto && row.auto.type));
     const mods = row.mods || [];
     const due = [];
-    if (m.qDue) due.push(`<button type="button" class="btn" data-crc="quest">${m.lastQ ? 'Rifai il questionario (2 min)' : 'Rispondi a 12 domande (2 min)'}</button>`);
+    if (m.qDue) due.push(`<button type="button" class="btn" data-crc="quest">${m.lastQ ? 'Aggiorna risposte (2 min)' : 'Rispondi a 12 domande (2 min)'}</button>`);
     if (m.cDue) due.push(`<button type="button" class="btn" data-crc="check">Check veloce (3 domande)</button>`);
     const calOk = window.CALSYNC && window.CALSYNC.linked && window.CALSYNC.linked();
     return `<div class="crx" data-noai data-nosearch><h2 style="margin:0 0 6px">Il tuo ritmo circadiano</h2>
@@ -436,7 +439,7 @@
       ${row.note ? `<div class="crSug on"><b>Dal tuo coach</b><p>${esc(row.note)}</p></div>` : ''}
       ${mods.length ? `<h4 style="margin:12px 0 4px">Indicazioni del coach</h4>${mods.map(x => `<div class="crSug"><b>${esc(x.t)}</b>${x.x ? `<p>${esc(x.x)}</p>` : ''}</div>`).join('')}` : ''}
       ${due.length ? `<div class="crRow">${due.join('')}</div>` : ''}
-      <div class="crRow"><button type="button" class="chip" data-crc="night">🌙 Segna una notte</button>${!m.cDue && m.lastQ ? '<button type="button" class="chip" data-crc="check">Check veloce</button>' : ''}${!m.qDue ? `<button type="button" class="chip" data-crc="quest">Questionario (fatto il ${fmtS(m.lastQ)})</button>` : ''}</div>
+      <div class="crRow"><button type="button" class="chip" data-crc="night">🌙 Segna una notte</button>${!m.cDue && m.lastQ ? '<button type="button" class="chip" data-crc="check">Check veloce</button>' : ''}${!m.qDue ? `<button type="button" class="chip" data-crc="quest">Aggiorna risposte (fatto il ${fmtS(m.lastQ)})</button>` : ''}</div>
       ${m.nights < 3 ? '<p class="note" style="margin:8px 0 0">Con anello, orologio o telefono collegati (Dispositivi) gli orari del sonno arrivano da soli; altrimenti segna le notti qui.</p>' : ''}
       ${calOk ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" data-crc="cal" ${m.pref.cal ? 'checked' : ''} style="margin-top:3px"> <span>Condividi con il coach gli orari dei tuoi impegni (solo l'ora del primo e dell'ultimo impegno di ogni giorno, mai i titoli): serve a capire quali sono i tuoi giorni di lavoro.</span></label>` : ''}
     </div>`;

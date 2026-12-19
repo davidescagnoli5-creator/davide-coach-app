@@ -160,7 +160,7 @@
 #nDia .dyT .bar{height:8px;border-radius:99px;background:var(--ice);overflow:hidden;margin-top:5px}#nDia .dyT .bar i{display:block;height:100%;background:var(--blu)}#nDia .dyT .bar i.ov{background:#e53935}
 #nDia .dyM{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px;background:var(--bg)}
 #nDia .dyM h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px}#nDia .dyM h3 span{color:var(--mut);font-weight:600;font-size:13px}
-#nDia .dyP{color:var(--mut);font-size:13px;margin:4px 0 8px}#nDia .dyA{display:flex;gap:6px;flex-wrap:wrap}
+#nDia .dyP{color:var(--mut);font-size:13px;margin:4px 0 8px}#nDia .dyA{display:flex;gap:6px;flex-wrap:wrap}#nDia .dyPair{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px}#nDia .dyPair button{width:100%;min-height:44px}
 #nDia .dyE{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-size:14px}#nDia .dyE .g{flex:1;min-width:0}#nDia .dyE small{color:var(--mut);display:block}
 #nDia .dyE button{border:0;background:none;color:var(--mut);cursor:pointer;font-size:18px}
 #nDia .dyX{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}#nDia .dyX input{flex:1;min-width:160px}
@@ -202,7 +202,7 @@
 
   let dirty = true, day = iso(new Date()), rows = [], useDb = false, err = '', who = null, clients = [], proPlan = null, me = null;
   const lsKey = d => 'diary:' + d;
-  const plan = () => isPro() ? proPlan : (window.NUTRI && window.NUTRI.plan());
+  const plan = () => isPro() ? proPlan : (window.NUTRI && (window.NUTRI.planToday ? window.NUTRI.planToday() : window.NUTRI.plan()));
   const customMeals = () => { try { return JSON.parse(localStorage.getItem('diaryMeals:' + day) || '[]'); } catch (e) { return []; } };
   const mealsOf = P => { const base = (!P || P.mode === 'macros' || !Array.isArray(P.meals) || !P.meals.length) ? DEFM : (window.NUTRI ? window.NUTRI.fill(P) : P.meals);
     const extra = customMeals().filter(m => m && m.n && !base.some(b => b.n === m.n));
@@ -222,6 +222,8 @@
     try { const loc = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => /^l/.test(String(x.id)) && !rows.some(y => y.data && x.data && y.data.rcId && y.data.rcId === x.data.rcId && (y.meal || '') === (x.meal || ''))); if (loc.length) rows = rows.concat(loc); syncPending().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); } catch (e) {}
   }
   async function add(e) {
+    if (window.VIEWAS && VIEWAS.frame) { toast('Vista sola lettura: il salvataggio è bloccato.'); return false; }
+    if ((e.kind === 'plan' || e.kind === 'partial') && rows.some(r => (r.meal || '') === (e.meal || '') && (r.kind === 'plan' || r.kind === 'partial'))) { toast('Pasto già segnato nel diario: non lo conto due volte.'); draw(); return false; }
     const row = Object.assign({ day, kind: 'food', grams: null, kcal: 0, p: 0, c: 0, f: 0, note: '', data: {} }, e);
     ['kcal', 'p', 'c', 'f'].forEach(k => row[k] = R1(row[k]));
     if (!row.meal) { toast('Scegli prima il pasto'); return false; }
@@ -417,7 +419,7 @@
         return `<div class="dyM" data-mi="${i}"><h3>${esc(m.n)}<span>${m.t ? esc(m.t) : ''}</span></h3>
           ${hasPlan ? `<div class="dyP"><b>Previsto:</b> ${m.note ? esc(m.note) : 'Pasto del piano'}${pFut ? ' (anteprima settimana 1)' : ''}${showK(P) ? ` · ${R(m.kcal)} kcal` : ''}${showM(P) ? ` · ${R(m.p)} P · ${R(m.c)} C · ${R(m.f)} F` : ''}</div>` : ''}
           ${L.length ? `<div class="dyP" style="margin-bottom:0"><b>Mangiato:</b>${showK(P) || showM(P) ? (() => { const t = L.reduce((a, r) => { a.kcal += +r.kcal || 0; a.p += +r.p || 0; a.c += +r.c || 0; a.f += +r.f || 0; return a; }, { kcal: 0, p: 0, c: 0, f: 0 }); return ` <b>${showK(P) ? R(t.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(t.p)} P · ${R(t.c)} C · ${R(t.f)} F` : ''}</b> in questo pasto`; })() : ''}</div>` : ''}${L.map(entry).join('')}
-          ${ro ? (L.length ? '' : '<div class="dyP">Niente registrato</div>') : `<div class="dyA">${hasPlan ? `<button type="button" class="ok" data-pl="${i}">✓ Come da piano</button><button type="button" data-pa="${i}">½ In parte</button>` : ''}<button type="button" data-fo="${i}">+ Alimento</button><button type="button" data-sc="${i}">▦ Scansiona</button></div><div class="dyX" data-x="${i}" hidden></div>`}</div>`; }).join('')}
+          ${ro ? (L.length ? '' : '<div class="dyP">Niente registrato</div>') : `<div class="dyA">${hasPlan ? (L.some(r => r.kind === 'plan' || r.kind === 'partial') ? '<button type="button" class="ok" disabled>✓ Già segnato</button>' : `<button type="button" class="ok" data-pl="${i}">✓ Come da piano</button><button type="button" data-pa="${i}">½ In parte</button>`) : ''}<div class="dyPair"><button type="button" data-fo="${i}">Cerca alimento</button><button type="button" data-sc="${i}">Scansiona</button></div></div><div class="dyX" data-x="${i}" hidden></div>`}</div>`; }).join('')}
       ${extra.length ? `<div class="dyM"><h3>Altro</h3>${extra.map(entry).join('')}</div>` : ''}
       ${ro ? '' : `<div class="dyA" style="margin-top:12px"><button type="button" data-addmeal="1">+ Aggiungi pasto</button><span class="note">Pasto o spuntino imprevisto, o spezza un pasto in due</span></div>`}
       <div class="dyM" data-st="1"><h3>Andamento: kcal, macro e micronutrienti</h3><div id="dyStats"></div></div>`}`;
@@ -430,11 +432,11 @@
     if (b.dataset.grams) return editGrams(b.dataset.grams);
     if (b.dataset.del) return del(b.dataset.del);
     if (b.dataset.fm) return picker(null, 'my');
-    if (b.dataset.pl != null) { const m = M[+b.dataset.pl]; add({ meal: m.n, kind: 'plan', name: 'Come da piano', kcal: m.kcal, p: m.p, c: m.c, f: m.f, note: '' }); return; }
+    if (b.dataset.pl != null) { const m = M[+b.dataset.pl]; add({ meal: m.n, kind: 'plan', name: 'Come da piano', kcal: m.kcal, p: m.p, c: m.c, f: m.f, note: '', data: { src: 'pv', mi: +b.dataset.pl } }); return; }
     if (b.dataset.pa != null) { const i = +b.dataset.pa, x = host.querySelector(`[data-x="${i}"]`); x.hidden = !x.hidden;
       x.innerHTML = `<span class="note">Quanto ne hai mangiato?</span>${[25, 50, 75].map(v => `<button type="button" data-pp="${v}" data-pi="${i}">${v}%</button>`).join('')}<input placeholder="Cosa hai cambiato (facoltativo)" data-pn="${i}">`; return; }
     if (b.dataset.pp) { const i = +b.dataset.pi, m = M[i], k = +b.dataset.pp / 100, note = (host.querySelector(`[data-pn="${i}"]`) || {}).value || '';
-      add({ meal: m.n, kind: 'partial', name: `In parte (${b.dataset.pp}%)`, kcal: m.kcal * k, p: m.p * k, c: m.c * k, f: m.f * k, note }); return; }
+      add({ meal: m.n, kind: 'partial', name: `In parte (${b.dataset.pp}%)`, kcal: m.kcal * k, p: m.p * k, c: m.c * k, f: m.f * k, note, data: { src: 'pv', mi: i } }); return; }
     if (b.dataset.addmeal) { const n = (prompt('Nome del pasto (es. Spuntino extra, Pre-workout, Pasto libero)') || '').trim().slice(0, 60); if (!n) return;
       if (M.some(m => m.n.toLowerCase() === n.toLowerCase())) return toast('Questo pasto c\'è già oggi');
       const t = (prompt('A che ora? (facoltativo, es. 16:30)') || '').trim().slice(0, 10);
@@ -445,9 +447,9 @@
   host.addEventListener('change', e => { if (e.target.id === 'dyWho') { who = e.target.value || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); } });
 
   /* ---------- scelta alimento ---------- */
-  let stopScan = null, PICK = null; // PICK: scelta per il piano del coach (callback) invece del diario
-  function picker(meal, tab, cb) {
-    PICK = cb || null;
+  let stopScan = null, PICK = null, PICKMETA = null; // PICK: scelta per il piano del coach (callback) invece del diario
+  function picker(meal, tab, cb, meta) {
+    PICK = cb || null; PICKMETA = meta || null;
     const o = document.createElement('div'); o.className = 'dyO'; document.body.appendChild(o);
     const close = () => { if (stopScan) stopScan(); o.remove(); };
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) close(); });
@@ -521,7 +523,7 @@
     o.querySelector('#dyB').onclick = back;
     o.querySelector('#dyOk').onclick = async () => { const g = +gi.value; if (!(g > 0)) return gi.focus(); const mealSel = meal || (o.querySelector('#dyMeal') || {}).value; if (!mealSel) return toast('Scegli il pasto');
       if (PICK) { PICK(Object.assign({}, x, { g, code: x.barcode || x.code || null })); o.remove(); return; }
-      const data = { per100: { kcal: x.kcal, p: x.p, c: x.c, f: x.f } }; if (x.micro && Object.keys(x.micro).length) data.micro = scaleM(x.micro, g / 100); if (x.id && x.kind) data.cf = x.id;
+      const data = Object.assign({}, PICKMETA || {}, { per100: { kcal: x.kcal, p: x.p, c: x.c, f: x.f } }); if (x.micro && Object.keys(x.micro).length) data.micro = scaleM(x.micro, g / 100); if (x.id && x.kind) data.cf = x.id;
       if (await add(Object.assign({ meal: mealSel, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data }, calc()))) { o.remove(); toast('Aggiunto a ' + mealSel + ' · ' + R(calc().kcal) + ' kcal'); } };
   }
 
@@ -696,7 +698,7 @@
   addEventListener('dc-diary', refresh);
   addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
   // dal piano (mealtrack.js): "Ho mangiato altro" apre la ricerca alimenti sul pasto di oggi; refresh dopo una registrazione fatta dal piano
-  const pickToday = async meal => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, 'cerca'); };
+  const pickToday = async (meal, tab, meta) => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, tab || 'cerca', null, meta); };
   window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, refresh: () => { dirty = true; return refresh(); } };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })

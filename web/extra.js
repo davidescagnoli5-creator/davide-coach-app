@@ -617,8 +617,14 @@
   }
   async function answers(a) {
     const act = new Set(activeQs(a.questions, a.answers).map(x => x.id)); const AN = a.answers || {}; let n = 0;
+    const ckSummary = (() => { if (!(a.period_key || a.kind === 'check')) return '';
+      const prev = (A.asg || []).filter(x => x.id !== a.id && x.client_id === a.client_id && x.status === 'done' && (x.period_key || x.kind === 'check')).sort((x,y)=>String(y.done_at||y.created_at).localeCompare(String(x.done_at||x.created_at)))[0];
+      const keys = [['ck_peso','Peso',' kg'],['ck_energia','Energia',''],['ck_sonno','Sonno',''],['ck_stress','Stress',''],['ck_aderenza','Aderenza alimentare',''],['ck_all_qualita','Qualità allenamenti',''],['ck_recupero','Recupero','']];
+      const rows = keys.filter(([k]) => AN[k] != null && AN[k] !== '').map(([k,l,u]) => { const v=+AN[k], pv=prev && prev.answers ? +prev.answers[k] : NaN; return `<span>${l}: <b>${esc(AN[k])}${u}</b>${isFinite(pv) ? ` (${v-pv>=0?'+':''}${Math.round((v-pv)*10)/10} vs precedente)` : ''}</span>`; }).join(' · ');
+      const flags=[]; if (AN.ck_dolore && AN.ck_dolore!=='Nessuno') flags.push('Dolore: '+AN.ck_dolore+(AN.ck_dolore_sede?' · '+AN.ck_dolore_sede:'')+(AN.ck_dolore_intensita!=null?' · '+AN.ck_dolore_intensita+'/10':'')); const rf=Array.isArray(AN.ck_dolore_redflag)?AN.ck_dolore_redflag.filter(x=>x!=='Nessuna di queste'):[]; if(rf.length)flags.push('Segnali dolore: '+rf.join(', ')); if(+AN.ck_stress>=8)flags.push('Stress alto'); if(+AN.ck_sonno<=4)flags.push('Sonno basso'); if(+AN.ck_energia<=4)flags.push('Energia bassa'); if(+AN.ck_aderenza<=4)flags.push('Aderenza alimentare bassa'); if(AN.ck_richiesta&&AN.ck_richiesta!=='Niente')flags.push('Richiesta: '+AN.ck_richiesta);
+      return `<div class="note" style="border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0"><b>Riepilogo check-in</b>${rows?'<br>'+rows:''}${flags.length?'<br><b>Da attenzionare:</b> '+esc(flags.join(' · ')):''}${prev?'':'<br>Nessun check-in precedente per il confronto.'}</div>`; })();
     const ac = A.clients.find(x => x.id === a.client_id) || {};
-    const o = overlay(`<h2>${esc(a.title)}</h2><p class="note"><span class="xasg"><span class="ic" data-avp="${esc(ac.avatar_path || '')}">${esc(ini(ac.name))}</span><b>Assegnato a: ${esc(ac.name || clN(a.client_id))}</b></span> · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>
+    const o = overlay(`<h2>${esc(a.title)}</h2><p class="note"><span class="xasg"><span class="ic" data-avp="${esc(ac.avatar_path || '')}">${esc(ini(ac.name))}</span><b>Assegnato a: ${esc(ac.name || clN(a.client_id))}</b></span> · ${a.status === 'done' ? 'compilato il ' + fmtD(a.done_at) : a.status === 'draft' ? 'iniziato, non ancora inviato' : 'non ancora compilato'}</p>${ckSummary}
       ${(a.questions || []).map(x => !QX.answerable(x) ? '' : `<div class="xq"><div class="qt">${++n}. ${QX.title(x)}</div>${QX.mediaHtml(QX.split(x.q).urls)}<div class="xans">${act.has(x.id) || !ansEmpty(AN[x.id]) ? ansTxt(x, AN[x.id], AN) : '<span class="note">Non applicabile: domanda condizionale non attivata dalle risposte precedenti</span>'}</div></div>`).join('')}
       <div class="xft">${a.status !== 'done' ? '<button type="button" class="chip" id="xRm" style="color:var(--tx-err,#c62828)">Ritira</button><span style="flex:1"></span>' : '<button type="button" class="chip" id="xUn" title="Torna tra i questionari da vedere, con il numero sulla voce">Segna da rivedere</button><span style="flex:1"></span>'}${a.status === 'done' && window.FOODPROF && FOODPROF.isScreening(a) ? '<button type="button" class="btn" id="xFp">Genera il profilo alimentare</button>' : ''}${a.status === 'done' && window.CIRCSCR && CIRCSCR.isScreening(a) ? '<button type="button" class="btn" id="xCs">Genera l\'esito dello screening circadiano</button>' : ''}<button type="button" class="${a.status === 'done' && ((window.FOODPROF && FOODPROF.isScreening(a)) || (window.CIRCSCR && CIRCSCR.isScreening(a))) ? 'btn ghost' : 'btn'}" data-close>Chiudi</button></div>`);
     const fpb = o.querySelector('#xFp'); if (fpb) fpb.onclick = () => { o.remove(); FOODPROF.openCoach(a.client_id, ac.name || clN(a.client_id)); };
@@ -653,7 +659,7 @@
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
     const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
-      <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
+      <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<span class="note" id="xAuto" aria-live="polite"></span><button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
     const QS = a.questions || []; const byId = QX.byIdOf(QS);
     const shown = ro ? QS.filter(x => activeQs(QS, ans).includes(x) || !ansEmpty(ans[x.id])) : QS;
     o.querySelector('#xFF').innerHTML = (ro ? '' : '<div class="xprog"><p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden"><div id="xBar" style="height:100%;background:linear-gradient(90deg,var(--cry),var(--blu));width:0%;transition:width .3s"></div></div></div>') +
@@ -671,7 +677,9 @@
       const upload = async f => { const { sb, me, prof } = dc(); if (pv) return { path: '', name: f.name, type: f.type };
         const path = `${me.id}/${prof.pro_id || a.pro_id}/forms/${a.id}/${Date.now()}_${safe(f.name)}`;
         const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if (up.error) throw up.error; return { path, name: f.name, type: f.type || '' }; };
-      B = QX.bind(o.querySelector('#xFF'), ans, { qs: QS, onChange: refresh, upload, toast });
+      let autoT = null;
+      const autoSave = () => { if (pv || ro || !a.id) return; clearTimeout(autoT); autoT = setTimeout(async () => { const el=o.querySelector('#xAuto'); try { await save('draft'); a.answers=payload(); a.status='draft'; syncA(a); if(el)el.textContent='Bozza salvata automaticamente'; } catch(e) { if(el)el.textContent='Bozza non salvata: '+(e.message||e); } }, 900); };
+      B = QX.bind(o.querySelector('#xFF'), ans, { qs: QS, onChange: () => { refresh(); autoSave(); }, upload, toast });
     }
     refresh();
     const payload = () => QX.payload(QS, ans); // le risposte delle domande disattivate non vengono salvate
