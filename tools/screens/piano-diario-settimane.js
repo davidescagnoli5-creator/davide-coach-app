@@ -9,6 +9,7 @@ const meal=p.locator('button').filter({hasText:'Colazione'}).first(); if(await m
 const pair=await p.evaluate(()=>[...document.querySelectorAll('button')].filter(x=>['Cerca alimento','Scansiona'].includes(x.textContent.trim())).map(x=>({t:x.textContent.trim(),w:Math.round(x.getBoundingClientRect().width),y:Math.round(x.getBoundingClientRect().y)})));
 ok(pair.length>=2&&Math.abs(pair[0].w-pair[1].w)<=2&&pair[0].y===pair[1].y,w+' Cerca alimento e Scansiona immediati stessa larghezza',pair);
 const txt=await p.evaluate(()=>document.body.innerText);
-ok(/Segna come fatto/.test(txt)&&/Pasto 1 di 2/.test(txt)&&/Tutti i pasti/.test(txt)&&/Prossimo:/.test(txt),w+' pasto: segna fatto e navigazione leggibile');
+ok(/Ho mangiato altro/.test(txt),w+' pasto: Ho mangiato altro visibile nel Piano');
+ ok(/Segna come fatto/.test(txt)&&/Pasto 1 di 2/.test(txt)&&/Tutti i pasti/.test(txt)&&/Prossimo:/.test(txt),w+' pasto: segna fatto e navigazione leggibile');
 ok(!(p._errs||[]).length,w+' nessun errore JS',p._errs);await p.context().close()}
 await b.close();srv.close();console.log(fail?fail+' ERRORI':'tutto OK');process.exit(fail?1:0)})();
