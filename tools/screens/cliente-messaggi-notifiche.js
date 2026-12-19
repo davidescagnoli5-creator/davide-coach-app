@@ -21,7 +21,7 @@ const extra = (role, { PRO, CL }) => ({
     await p.goto(origin + '/#messaggi'); await p.waitForTimeout(3500);
     const first = await p.evaluate(() => { const rows = [...document.querySelectorAll('#chLi > button')]; return rows.map(r => ({ t: r.innerText.slice(0, 120), un: r.classList.contains('un'), p: r.dataset.p || '', g: r.dataset.gp || '' })); });
     ok(first.length > 0 && first[0].un && /3 da leggere/.test(first[0].t), `${w} Messaggi cliente: chat con 3 non letti in cima`, first);
-    await p.goto(origin + '/#notifiche'); await p.waitForTimeout(3000);
+    await p.goto(origin + '/#notifiche'); await p.waitForTimeout(3000); await p.evaluate(() => document.querySelectorAll('.pmC').forEach(x => x.remove()));
     let t = await p.evaluate(() => (document.getElementById('cp-notifiche') || {}).innerText || '');
     ok(/1 da vedere/.test(t) && /Segna come non lette \(2\)/.test(t), `${w} Notifiche cliente: conteggio e blocco non lette`, t.slice(0, 300));
     const one = p.locator('#cp-notifiche [data-cli-unread]').first();
@@ -33,12 +33,12 @@ const extra = (role, { PRO, CL }) => ({
     if (await all.count()) { await all.click(); await p.waitForTimeout(1200);
       t = await p.evaluate(() => (document.getElementById('cp-notifiche') || {}).innerText || '');
       ok(/3 da vedere/.test(t) && !/Segna come non lette/.test(t), `${w} Notifiche cliente: blocco rimesso non letto`, t.slice(0, 300)); }
-    await p.goto(origin + '/#allenamento'); await p.waitForTimeout(3500);
-    const hist = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); const list = hs && hs.nextElementSibling; return list ? { title: (list.querySelector('b') || {}).textContent || '', txt: list.innerText.slice(0, 300) } : null; });
+    await p.goto(origin + '/#allenamento'); await p.waitForTimeout(3500); await p.evaluate(() => document.querySelectorAll('.pmC').forEach(x => x.remove()));
+    const hist = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); let list = hs && hs.nextElementSibling; while (list && !list.classList.contains('tr-list')) list = list.nextElementSibling; return list ? { title: (list.querySelector('b') || {}).textContent || '', txt: list.innerText.slice(0, 300) } : null; });
     ok(hist && hist.title.trim() === 'Upper' && /Blocco Intensificazione/.test(hist.txt), `${w} Storico allenamenti cliente: titolo seduta Upper, programma secondario`, hist);
     const q = p.locator('.fdBox input.fdQ').last();
     if (await q.count()) { await q.fill('Lower'); await p.waitForTimeout(900);
-      const vis = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); const list = hs && hs.nextElementSibling; return list ? [...list.children].filter(x => !x.classList.contains('fdH') && !x.classList.contains('fdBox') && !x.classList.contains('fdN')).map(x => x.innerText.slice(0, 40)) : []; });
+      const vis = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); let list = hs && hs.nextElementSibling; while (list && !list.classList.contains('tr-list')) list = list.nextElementSibling; return list ? [...list.children].filter(x => !x.classList.contains('fdH') && !x.classList.contains('fdBox') && !x.classList.contains('fdN')).map(x => x.innerText.slice(0, 40)) : []; });
       ok(vis.length === 4 && vis.every(x => /Lower/.test(x)), `${w} Storico allenamenti: ricerca trova per nome seduta Lower`, vis); }
     const arch = await p.evaluate(() => { const titles = [['Blocco Intensificazione', '2026-03-15', 3], ['Realizzazione Aprile', '2026-04-14', 5], ['Metodo PHAT Maggio', '2026-05-18', 5], ['Intensificazione Generalizzata', '2026-07-13', 5], ['Intensificazione+Lavoro Tecnico', '2026-08-31', 1]];
       const rows = titles.flatMap(([t, d0, n], gi) => Array.from({ length: n }, (_, i) => ({ id: gi * 100 + i, name: t + ' · Seduta ' + (i + 1), start_date: d0, weeks: 4, pos: i, items: [] })));

@@ -165,8 +165,8 @@ const sessName = raw => { let n = String(raw || '').trim(); n = n.replace(/\s*·
   const parts = n.split(/\s*·\s*/).filter(Boolean); return parts.length > 1 ? parts[parts.length - 1] : n; };
 const progName = raw => { let n = String(raw || '').trim(); n = n.replace(/\s*·\s*sett\.\s*\d+\s*$/i, '');
   const parts = n.split(/\s*·\s*/).filter(Boolean); return parts.length > 1 ? parts.slice(0, -1).join(' · ') : ''; };
-const logSess = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); return sessName((w && w.name) || l.name) || 'Allenamento'; };
-const logProg = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); const p = progName((w && w.name) || l.name); return p && p !== logSess(l) ? p : ''; };
+const logSess = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); return sessName(l.name || (w && w.name)) || 'Allenamento'; };
+const logProg = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); const p = progName(l.name || (w && w.name)); return p && p !== logSess(l) ? p : ''; };
 /* r219 Archivio cliente consolidato (Davide 19/12): i frammenti importati da CoachPlus dello stesso programma reale
    si mostrano sotto un solo programma con date intere. Solo visualizzazione: nessuna scheda cancellata o modificata,
    ogni frammento/seduta resta apribile dentro il programma. Stesso titolo ma periodo lontano = programma distinto. */
