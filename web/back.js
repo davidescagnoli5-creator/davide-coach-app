@@ -84,6 +84,7 @@
     const fe = document.fullscreenElement || document.webkitFullscreenElement; // video a schermo intero: esce e resta nel punto della pagina
     if (fe) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} return true; }
     const o = topOverlay(); if (o) return closeOverlay(o);
+    if (window.BACKNAV && BACKNAV.depth && BACKNAV.depth() > 1) { BACKNAV.back(); return true; }
     if (undoAction()) return true;
     if (innerBack()) return true;
     if (sectionBack()) { if (depth > 0) depth--; return true; }

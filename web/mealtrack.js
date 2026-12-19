@@ -21,7 +21,7 @@
   st.textContent = `.mtk{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:13px}
 .mtk .mtkH{color:var(--mut);line-height:1.45}.mtk .mtkH b{color:inherit;font-weight:700}
 .mtk .mtkA{margin:0 0 6px;padding:6px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}.mtk .mtkA div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.mtk .mtkA small{color:var(--mut)}.mtk .mtkA i{font-style:normal;font-size:11px;color:var(--blu);font-weight:700}
-.mtk .mtkB{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.mtk .mtkB{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mtk .mtkPair{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px}.mtk .mtkPair button{width:100%;min-height:44px;font-weight:700}
 .mtk .mtkX{margin-left:auto;border:1px solid var(--line);background:var(--bg);color:#c0392b;border-radius:99px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:30px}.mtk .mtkX.ask{background:#c0392b;color:#fff;border-color:#c0392b}
 .mtk .mtkT{margin-top:6px;font-size:12.5px}.mtk .mtkNv{display:block;margin-top:4px;color:var(--mut)}
 #mtkDay{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}#mtkDay .h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}#mtkDay .h b{font-size:15px}
@@ -44,6 +44,8 @@
   }
   const mine = (m, x) => (x.meal || '') === (m.n || '');
   const pvToday = m => (H || []).filter(x => x.day === today() && mine(m, x) && x.data && x.data.src === 'pv' && !x.data.off);
+  const planToday = m => (H || []).filter(x => x.day === today() && mine(m, x) && (x.kind === 'plan' || x.kind === 'partial'));
+  const weekRo = () => { const P = window.NUTRI && NUTRI.plan && NUTRI.plan(); return !!(P && P._ro); };
 
   // testo della scelta: "Porridge: Fiocchi d'avena 30 g, Skyr 150 g (al posto di Yogurt greco)"
   function describe(m, i) {
@@ -61,9 +63,9 @@
       data: { src: 'pv', mi: i, di: d.c.day, dayName: d.c.dayName, opt: d.c.opt, optName: d.c.optName, alts: d.c.alts, foods: d.c.foods, plan: P.name || P.title || '' } };
   }
   async function mark(i) {
-    if (roBlock()) return;
+    if (roBlock()) return; if (weekRo()) return toast('Settimana in sola lettura: torna alla settimana in corso per segnare i pasti.');
     const m = meals()[i]; if (!m || !on()) return; await load();
-    if (pvToday(m).length) return update(i);
+    if (pvToday(m).length) return update(i); if (planToday(m).length) { rerun(); return toast('Pasto già segnato nel Diario: non lo conto due volte.'); }
     const d = dc(), row = Object.assign(rowFor(m, i), { client_id: d.me.id, pro_id: d.prof.pro_id || null });
     const tmp = Object.assign({ id: 'tmp' + Date.now(), created_at: new Date().toISOString() }, row); H = [tmp, ...(H || [])]; rerun();
     const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
@@ -87,7 +89,7 @@
     if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function other(i, txt, vals) {
-    if (roBlock()) return;
+    if (roBlock()) return; if (weekRo()) return toast('Settimana in sola lettura: torna alla settimana in corso.');
     const m = meals()[i]; txt = String(txt || '').trim(); if (!m || !txt) return toast('Scrivi cosa hai mangiato'); if (!on()) return;
     if (editing.has(i)) { // modifica di un "altro" già salvato: aggiorna solo il testo, la riga resta
       const id = editing.get(i), x = (H || []).find(z => z.id === id); if (!x) { editing.delete(i); return toast('Voce non trovata: ricarica'); }
@@ -159,7 +161,7 @@
     const addH = add.length ? `<div class="mtkA"><small>Aggiunti da te oggi</small>${add.map(x => `<div><b>${esc(x.name)}</b>${x.grams ? ` <small>${esc(String(Math.round(x.grams)))} g</small>` : ''}${+x.kcal ? ` <small>· ${Math.round(+x.kcal)} kcal</small>` : ' <small>· senza valori</small>'} <i>aggiunto</i>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="mtkX${delAsk === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}" aria-label="Togli ${esc(x.name)}">${delAsk === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}${totH}${noVal ? `<small class="mtkNv">${noVal === 1 ? 'Un\'aggiunta è' : noVal + ' aggiunte sono'} senza calorie: per contarle usa «Cerca l'alimento con i valori».</small>` : ''}</div>` : '';
     return `<div class="mtk" data-mtk="${i}">${addH}<div class="mtkH">${hist ? 'Le tue scelte: ' + hist : 'Quando segni il pasto come fatto, qui resta cosa hai scelto (opzione e alternative) e lo vede anche il coach.'}</div>
       ${f ? `<div class="mtkF"><input data-mtki="${i}" value="${esc(ed)}" placeholder="Cosa hai mangiato al posto del piano o in più?" maxlength="300" aria-label="Cosa hai mangiato"><div style="display:flex;gap:6px;flex-wrap:wrap">${[['kcal','Kcal'],['p','Proteine g'],['c','Carboidrati g'],['f','Grassi g']].map(v=>`<input data-mtkv="${v[0]}" inputmode="decimal" placeholder="${v[1]}" aria-label="${v[1]}" style="flex:1;min-width:90px">`).join('')}</div><small>Se sai i valori, aggiungili: contano nei totali del giorno.</small><div><button type="button" class="ok" data-mtks="${i}">${ed ? 'Salva la modifica' : 'Salva'}</button>${!ed && window.DIARY && DIARY.pick ? `<button type="button" data-mtkd="${i}">Cerca l'alimento con i valori</button>` : ''}<button type="button" data-mtkx="${i}">Annulla</button></div></div>`
-        : `<div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
+        : weekRo() ? '<div class="mtkH">Settimana in sola lettura: Cerca alimento e Scansiona sono attivi nella settimana in corso.</div>' : `<div class="mtkPair"><button type="button" data-mtkd="${i}">Cerca alimento</button><button type="button" data-mtkscan="${i}">Scansiona</button></div><div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro (scrivilo)</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
   }
 
   // la spunta del pasto (app.js la gestisce in #meals): leggiamo lo stato prima che cambi
@@ -170,17 +172,18 @@
   }, true);
   document.addEventListener('click', e => {
     const dd = e.target.closest('[data-mtkdel]'); if (dd) { e.preventDefault(); return del(dd.dataset.mtkdel); }
-    const b = e.target.closest('[data-mtko],[data-mtks],[data-mtkx],[data-mtkd],[data-mtke]'); if (!b) return;
+    const b = e.target.closest('[data-mtko],[data-mtks],[data-mtkx],[data-mtkd],[data-mtke],[data-mtkscan]'); if (!b) return;
+    if (b.dataset.mtkscan != null) { const i = +b.dataset.mtkscan, m = meals()[i]; if (weekRo()) return toast('Settimana in sola lettura.'); if (m && window.DIARY && DIARY.pick) DIARY.pick(m.n, 'scan', { src: 'pv', off: 1, mi: i }); return; }
     if (b.dataset.mtke != null) { const i = +b.dataset.mtke, id = (H || []).find(z => String(z.id) === b.dataset.id); if (!id) return; editing.set(i, id.id); formOpen.add(i); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${i}"]`); if (x) { x.focus(); x.select(); } }, 30); return; }
     if (b.dataset.mtko != null) { editing.delete(+b.dataset.mtko); formOpen.add(+b.dataset.mtko); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${b.dataset.mtko}"]`); if (x) x.focus(); }, 30); return; }
     if (b.dataset.mtkx != null) { formOpen.delete(+b.dataset.mtkx); editing.delete(+b.dataset.mtkx); return rerun(); }
     if (b.dataset.mtks != null) { const i = +b.dataset.mtks, x = document.querySelector(`[data-mtki="${i}"]`), vals = {}; document.querySelectorAll('[data-mtkv]').forEach(v => vals[v.dataset.mtkv] = parseFloat(String(v.value).replace(',', '.')) || 0); return other(i, x && x.value, vals); }
-    if (b.dataset.mtkd != null) { const i = +b.dataset.mtkd, m = meals()[i]; formOpen.delete(i); rerun(); if (m && window.DIARY && DIARY.pick) DIARY.pick(m.n); }
+    if (b.dataset.mtkd != null) { const i = +b.dataset.mtkd, m = meals()[i]; formOpen.delete(i); rerun(); if (weekRo()) return toast('Settimana in sola lettura.'); if (m && window.DIARY && DIARY.pick) DIARY.pick(m.n, 'cerca', { src: 'pv', off: 1, mi: i }); }
   });
   document.addEventListener('keydown', e => { const x = e.target.closest && e.target.closest('[data-mtki]'); if (x && e.key === 'Enter') { e.preventDefault(); other(+x.dataset.mtki, x.value); } });
   // cambio di opzione o variante dopo la spunta: aggiorna la riga di oggi
   addEventListener('dc-plsel', e => { const k = String((e.detail || {}).key || '').split(':'); const i = +k[1]; if (isFinite(i)) update(i); });
   addEventListener('dc-diary', () => load(true).then(() => { rerun(); paintSoon(); dispatchEvent(new Event('dc-mtk')); }));
   addEventListener('dc-auth', () => { H = null; asked = false; });
-  window.MEALTRACK = { html, load, mark, unmark, del, rows: () => H || [], today, delAsk: () => delAsk };
+  window.MEALTRACK = { html, load, mark, unmark, del, rows: () => H || [], today, delAsk: () => delAsk, done: (m, i) => on() && H ? planToday(m).length > 0 : null };
 })();

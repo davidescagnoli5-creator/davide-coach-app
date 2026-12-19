@@ -96,9 +96,20 @@
     const a = e.target && e.target.closest && e.target.closest('#tabs a[data-k], #side a[data-k], nav a[data-k]');
     if (a) navJump = true;
   }, true);
+  let enterSeq = 0;
+  function enter(label, backFn) {
+    snapshotTop();
+    const id = ++enterSeq;
+    stack.push({ hash: routeOf(), label: label || labelOf(routeOf()), y: 0, backFn, enterId: id });
+    if (stack.length > 40) stack.shift();
+    try { history.pushState({ dcNav: id }, '', location.href); } catch (e) {}
+    paint();
+  }
   function goBack() {
     const ov = topOverlay();
     if (ov) { closeOverlay(ov); return; }
+    const top = stack[stack.length - 1];
+    if (top && top.backFn) { stack.pop(); const fn = top.backFn; paint(); try { fn(); } catch (e) {} if (history.state && history.state.dcNav === top.enterId) { suppressPop = true; history.back(); } paint(); return; }
     if (stack.length < 2) return;
     traversing = true;
     const h0 = location.hash, prev = stack[stack.length - 2];
@@ -109,6 +120,7 @@
   }
   addEventListener('hashchange', () => {
     const h = routeOf();
+    while (stack.length > 1 && stack[stack.length - 1].backFn && stack[stack.length - 1].hash !== h) stack.pop();
     const prev = stack[stack.length - 2];
     if (!traversing && (navJump || ROOTS[h])) {
       // salto dalla barra principale o arrivo a un livello radice: stack nuovo, niente pillola
@@ -170,6 +182,8 @@
   let suppressPop = false;
   addEventListener('popstate', e => {
     if (suppressPop) { suppressPop = false; return; }
+    const top = stack[stack.length - 1];
+    if (top && top.backFn && !(e.state && e.state.dcNav === top.enterId)) { stack.pop(); try { top.backFn(); } catch (x) {} paint(); return; }
     const ov = topOverlay();
     if (ov) { closeOverlay(ov); paint(); }
   });
@@ -197,12 +211,12 @@ body.bnOn main{padding-top:calc(clamp(18px,3vw,40px) + 54px)}`;
     const ov = topOverlay();
     const prev = stack[stack.length - 2];
     const cur = stack[stack.length - 1];
-    const show = !!ov || (!!prev && !(cur && ROOTS[cur.hash])); // mai pillola ai livelli radice (Dashboard/Oggi)
+    const show = !!ov || (!!prev && (!(cur && ROOTS[cur.hash]) || !!(cur && cur.backFn))); // mai pillola ai livelli radice (Dashboard/Oggi)
     b.classList.toggle('on', show);
     document.body.classList.toggle('bnOn', show && !ov);
     document.body.classList.toggle('bnOv', show && !!ov); // r100: finestra aperta con la pillola: su telefono la finestra parte sotto la pillola /* AY r44: spazio al titolo solo quando la pillola è sulla pagina (con overlay aperto la pagina è coperta comunque) */
     if (!show) return;
-    const dest = ov ? (stack[stack.length - 1] ? labelOf(stack[stack.length - 1].hash) : 'Indietro') : labelOf(prev.hash);
+    const dest = ov ? (stack[stack.length - 1] ? (stack[stack.length - 1].label || labelOf(stack[stack.length - 1].hash)) : 'Indietro') : (prev.label || labelOf(prev.hash));
     b.innerHTML = '‹ ' + dest;
     underCheck();
     b.title = 'Torna a ' + dest;
@@ -242,5 +256,5 @@ body.bnOn main{padding-top:calc(clamp(18px,3vw,40px) + 54px)}`;
   stack.push({ hash: routeOf(), label: labelOf(routeOf()), y: 0 });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { watchOverlays(); watchUnder(); paint(); });
   else { watchOverlays(); watchUnder(); paint(); }
-  window.BACKNAV = { back: goBack, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, paint, saveViewScroll, restoreViewScroll, scrollRestore, _setStack: s => { stack = s; paint(); } };
+  window.BACKNAV = { back: goBack, enter, registerState, stack: () => stack.map(s => s.hash), depth: () => stack.length + overlays().length, paint, saveViewScroll, restoreViewScroll, scrollRestore, _setStack: s => { stack = s; paint(); } };
 })();

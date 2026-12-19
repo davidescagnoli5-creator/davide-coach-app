@@ -202,7 +202,7 @@
         <div class="pgF"><label>Nome<input type="text" id="pgCn" placeholder="es. Panca piana 1RM"></label><label>Valore<input type="number" step="0.01" inputmode="decimal" id="pgCv" placeholder="—"></label><label>Unità<input type="text" id="pgCu" placeholder="kg"></label></div></details>
       <div class="pgF"><label class="w">Nota (facoltativa)<textarea id="pgNote" rows="2" placeholder="Come ti senti, contesto della misurazione…"></textarea></label>
       <label>Foto progressi (facoltativa)<input type="file" id="pgPhoto" accept="image/*"></label>
-      <label>Vista foto<select id="pgAngle"><option>fronte</option><option>lato</option><option>retro</option></select></label></div>
+      <label>Categoria foto<select id="pgAngle"><option value="fronte">Fronte</option><option value="lato_sinistro">Lato sinistro</option><option value="lato_destro">Lato destro</option><option value="retro">Retro</option><option value="posa">Posa</option></select></label><p class="note">La foto usa la data del progresso qui sopra.</p></div>
       <div id="pgMsg"></div>
       <div class="pgH"><button type="button" class="btn" id="pgSave">Salva progresso</button>
       <button type="button" class="btn ghost" id="pgCancel" hidden>Annulla modifica</button>

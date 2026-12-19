@@ -22,11 +22,11 @@
     ['sleepScore', 'Punteggio sonno', 'sonno', u(0, ''), 'h'], ['sleepHrLow', 'FC minima notte', 'sonno', u(0, ' bpm'), 'h', 0, 1], ['latencyMin', 'Latenza sonno', 'sonno', u(0, ' min'), 'h', 0, 1], ['moveMin', 'Movimento', 'sonno', u(0, ' min'), 'h'],
     ['readiness', 'Readiness', 'cuore', u(0, ''), 'h'], ['recovery', 'Recovery', 'cuore', u(0, ' %'), 'h'], ['hrv', 'HRV', 'cuore', u(0, ' ms'), 'h'], ['rhr', 'FC a riposo', 'cuore', u(0, ' bpm'), 'h', 0, 1],
     ['spo2', 'SpO2', 'cuore', u(1, ' %'), 'h'], ['resp', 'Respirazione', 'cuore', u(1, ' atti/min'), 'h'], ['skinTemp', 'Temperatura cutanea', 'cuore', v => (v >= 0 ? '+' : '−') + nf(Math.abs(v), 2) + ' °C', 'h'], ['vo2max', 'VO2max', 'cuore', u(1, ''), 'h'],
-    ['steps', 'Passi', 'attivita', u(0, ''), 'h'], ['activeKcal', 'Calorie attive', 'attivita', u(0, ''), 'h'], ['totalKcal', 'Calorie totali', 'attivita', u(0, ''), 'h'], ['distKm', 'Distanza', 'attivita', u(1, ' km'), 'h'],
-    ['exMin', 'Minuti di allenamento', 'attivita', u(0, ' min'), 'h'], ['strain', 'Strain', 'attivita', u(1, ''), 'h'], ['floors', 'Piani saliti', 'attivita', u(0, ''), 'h'],
+    ['steps', 'Passi', 'attivita', u(0, ''), 'h', 1], ['activeKcal', 'Calorie attive', 'attivita', u(0, ''), 'h', 1], ['totalKcal', 'Calorie totali', 'attivita', u(0, ''), 'h', 1], ['distKm', 'Distanza', 'attivita', u(1, ' km'), 'h', 1],
+    ['exMin', 'Minuti di allenamento', 'attivita', u(0, ' min'), 'h', 1], ['strain', 'Strain', 'attivita', u(1, ''), 'h'], ['floors', 'Piani saliti', 'attivita', u(0, ''), 'h', 1],
     ['weight', 'Peso', 'corpo', u(1, ' kg'), 'h', 0, 1], ['fat', 'Massa grassa', 'corpo', u(1, ' %'), 'h', 0, 1], ['lean', 'Massa magra', 'corpo', u(1, ' kg'), 'h'], ['muscle', 'Muscolo', 'corpo', u(1, ' kg'), 'h'],
     ['water', 'Acqua', 'corpo', u(1, ''), 'h'], ['visceral', 'Grasso viscerale', 'corpo', u(0, ''), 'h', 0, 1], ['bmr', 'Metabolismo basale', 'corpo', u(0, ' kcal'), 'h'],
-    ['kcal', 'Kcal', 'alim', u(0, ''), 'f'], ['p', 'Proteine', 'alim', u(0, ' g'), 'f'], ['c', 'Carboidrati', 'alim', u(0, ' g'), 'f'], ['f', 'Grassi', 'alim', u(0, ' g'), 'f'], ['@micro', 'Micronutriente', 'alim', null, 'f'],
+    ['kcal', 'Kcal', 'alim', u(0, ''), 'f', 1], ['p', 'Proteine', 'alim', u(0, ' g'), 'f', 1], ['c', 'Carboidrati', 'alim', u(0, ' g'), 'f', 1], ['f', 'Grassi', 'alim', u(0, ' g'), 'f', 1], ['@micro', 'Micronutriente', 'alim', null, 'f', 1],
     ['sessions', 'Allenamenti', 'allen', u(0, ''), 't', 1], ['sets', 'Serie completate', 'allen', u(0, ''), 't', 1], ['volume', 'Volume (kg × ripetizioni)', 'allen', u(0, ' kg'), 't', 1], ['@ex', 'Massimale stimato', 'allen', u(1, ' kg'), 't']
   ];
   const ZOOM = [7, 14, 30, 90, 180, 365];
@@ -81,20 +81,25 @@
 
   /* ---------- una vista statistiche ---------- */
   function Stats(o) {
-    const S = { cat: localStorage.getItem('stCat' + o.key) || (o.cats ? o.cats[0] : 'all'), N: +localStorage.getItem('stN' + o.key) || 30, end: 0, sel: null, micro: localStorage.getItem('stMicro') || 'fiber', ex: null, D: null, win: {} };
+    const S = { cat: localStorage.getItem('stCat' + o.key) || (o.cats ? o.cats[0] : 'all'), N: +localStorage.getItem('stN' + o.key) || 30, gran: localStorage.getItem('stGran' + o.key) || 'auto', from: '', to: '', end: 0, sel: null, micro: localStorage.getItem('stMicro') || 'fiber', ex: null, D: null, win: {} };
     let host = null, uidOf = o.uid;
     const cats = () => o.cats ? CATS.filter(c => o.cats.includes(c[0])) : CATS;
-    const span = () => { const last = addD(iso(new Date()), -S.end), wk = S.N > 62, first = addD(last, -S.N + 1); const B = [];
-      if (!wk) for (let k = first; k <= last; k = addD(k, 1)) B.push({ a: k, b: k, days: [k] });
-      else { let a = first; const wd = (new Date(a + 'T12:00').getDay() + 6) % 7; a = addD(a, -wd); for (; a <= last; a = addD(a, 7)) { const days = []; for (let i = 0; i < 7; i++) { const k = addD(a, i); if (k >= first && k <= last) days.push(k); } B.push({ a, b: addD(a, 6), days }); } }
-      return { first, last, wk, B }; };
+    const span = () => { let last = addD(iso(new Date()), -S.end), first = addD(last, -S.N + 1);
+      if (S.from && S.to && S.from <= S.to) { first = S.from; last = S.to; }
+      const gran = S.gran === 'auto' ? (S.N > 62 ? 'week' : 'day') : S.gran, wk = gran !== 'day', B = [];
+      if (gran === 'day') for (let k = first; k <= last; k = addD(k, 1)) B.push({ a: k, b: k, days: [k] });
+      else if (gran === 'week') { let a = first; const wd = (new Date(a + 'T12:00').getDay() + 6) % 7; a = addD(a, -wd); for (; a <= last; a = addD(a, 7)) { const days = []; for (let i = 0; i < 7; i++) { const k = addD(a, i); if (k >= first && k <= last) days.push(k); } B.push({ a, b: addD(a, 6), days }); } }
+      else { let a = first.slice(0, 8) + '01'; for (; a <= last;) { const d = new Date(a + 'T12:00'), nx = iso(new Date(d.getFullYear(), d.getMonth() + 1, 1)), days = []; for (let k = a; k < nx; k = addD(k, 1)) if (k >= first && k <= last) days.push(k); B.push({ a, b: addD(nx, -1), days }); a = nx; } }
+      return { first, last, wk, gran, B: B.slice(-120) }; };
     const val = (m, day) => { const D = S.D; if (!D) return null; const [k, , , , src] = m;
       if (src === 'h') { const v = D.H[day] && D.H[day][k]; return v == null || !isFinite(v) ? null : +v; }
       if (src === 'f') { const f = D.F[day]; if (!f) return null; if (k === '@micro') { const v = f.micro[S.micro]; return v == null ? null : v; } return f[k]; }
       if (k === '@ex') { const E = D.EX[S.ex]; return E && E[day] != null ? E[day] : null; }
       const t = D.T[day]; return t ? t[k] : (D.T && Object.keys(D.T).length ? 0 : null); };
-    const agg = (m, days) => { const v = days.map(d => val(m, d)).filter(x => x != null); if (!v.length) return null;
-      if (m[5]) return v.reduce((a, b) => a + b, 0); if (m[0] === '@ex') return Math.max(...v); return v.reduce((a, b) => a + b, 0) / v.length; };
+    const LASTK = ['weight','fat','lean','muscle','water','visceral','bmr','vo2max'];
+    const aggKind = m => m[5] ? 'somma del periodo' : m[0] === '@ex' ? 'massimo del periodo' : LASTK.includes(m[0]) ? 'ultimo valore' : 'media dei giorni con dati';
+    const agg = (m, days) => { const pairs = days.map(d => [d, val(m, d)]).filter(x => x[1] != null); if (!pairs.length) return null; const v = pairs.map(x => x[1]);
+      if (m[5]) return v.reduce((a, b) => a + b, 0); if (m[0] === '@ex') return Math.max(...v); if (LASTK.includes(m[0])) return pairs[pairs.length - 1][1]; return v.reduce((a, b) => a + b, 0) / v.length; };
     const target = m => { const P = S.D && S.D.plan; if (!P || m[4] !== 'f' || !['kcal', 'p', 'c', 'f'].includes(m[0])) return null; return +P[m[0]] || null; };
     const fmt = m => m[0] === '@micro' ? (v => { const x = MIC().find(z => z[0] === S.micro) || ['', '', '']; return nf(v, v < 10 ? 1 : 0) + ' ' + x[2]; }) : m[3];
     const dlab = (k, o2) => new Date(k + 'T12:00').toLocaleDateString('it-IT', o2 || { day: 'numeric', month: 'short' });
@@ -116,8 +121,8 @@
       const selI = S.sel && S.sel[0] === m[0] ? S.sel[1] : null, sv = selI != null ? vals[selI] : null, sb = selI != null ? sp.B[selI] : null;
       const lv = (() => { for (let i = vals.length - 1; i >= 0; i--) { if (vals[i] == null) continue; const dys = sp.B[i].days; for (let j = dys.length - 1; j >= 0; j--) { const vv = val(m, dys[j]); if (vv != null) return { v: vv, d: dys[j] }; } return { v: vals[i], d: sp.B[i].b > sp.last ? sp.last : sp.B[i].b }; } return null; })();
       const lbl = m[0] === '@micro' ? (MIC().find(z => z[0] === S.micro) || [0, 'Micronutriente'])[1] : m[0] === '@ex' ? 'Massimale stimato · ' + (S.ex || '') : m[1];
-      const head = sb ? `<span class="stSel">${sp.wk ? 'Sett. ' + dlab(sb.a) : dlab(sb.a, { weekday: 'short', day: 'numeric', month: 'short' })}: <b>${sv == null ? 'nessun dato' : esc(f(sv))}</b></span>`
-        : `<b>${esc(f(cur))}</b><small>${m[0] === '@ex' ? 'il migliore del periodo' : sum ? 'totale del periodo' : 'media'}</small>${lv ? `<small>ultimo ${esc(f(lv.v))} · ${esc(dlab(lv.d))}</small>` : ''}${dl != null ? `<em class="${good}">${tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : esc(f(Math.abs(dl))).replace(/^[+−]/, ''))} vs periodo prima</em>` : ''}`;
+      const head = sb ? `<span class="stSel">${sp.gran === 'month' ? dlab(sb.a, { month: 'long', year: 'numeric' }) : sp.gran === 'week' ? 'Sett. ' + dlab(sb.a) : dlab(sb.a, { weekday: 'short', day: 'numeric', month: 'short' })}: <b>${sv == null ? 'nessun dato' : esc(f(sv))}</b></span>`
+        : `<b>${esc(f(cur))}</b><small>${aggKind(m)}${sp.B.some(b => b.days.includes(iso(new Date()))) ? ' · oggi parziale' : ''}</small>${lv ? `<small>ultimo ${esc(f(lv.v))} · ${esc(dlab(lv.d))}</small>` : ''}${dl != null ? `<em class="${good}">${tiny ? 'stabile' : (dl >= 0 ? '+' : '−') + (f === hm ? Math.round(Math.abs(dl)) + ' min' : esc(f(Math.abs(dl))).replace(/^[+−]/, ''))} vs periodo prima</em>` : ''}`;
       const xticks = (() => { const spanW = win[1] - win[0], cnt = spanW <= 6 ? Math.max(2, i1 - i0) : 5, idx = [];
         for (let i = 0; i < cnt; i++) { const k = Math.min(nb - 1, Math.max(0, Math.round(win[0] + spanW * i / (cnt - 1)))); if (!idx.includes(k)) idx.push(k); }
         return idx.map(k => `<span>${esc(dlab(sp.B[k].b > sp.last ? sp.last : sp.B[k].a))}</span>`).join(''); })();
@@ -155,7 +160,7 @@
     const emptyTxt = ck => ck === 'alim' ? 'Nessun pasto registrato nel Diario in questo periodo.' : ck === 'allen' ? 'Nessun allenamento completato in questo periodo.' : isPro() ? 'Nessun dato: arriva quando il cliente apre l\'app con i dispositivi collegati (serve l\'app aggiornata).' : 'Nessun dato: collega i dispositivi o la bilancia in Dispositivi.';
     const zlab = n => n === 7 ? '7 g' : n === 14 ? '14 g' : n === 30 ? '1 mese' : n === 90 ? '3 mesi' : n === 180 ? '6 mesi' : n === 365 ? '1 anno' : n + ' g';
     const rangeTxt = () => { const sp = span(); return `${dlab(sp.first)} – ${dlab(sp.last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
-    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + (S.N > 62 ? ' · a settimane' : '');
+    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + ' · ' + ({day:'a giorni',week:'a settimane',month:'a mesi'}[span().gran] || ''); host.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('on', b.dataset.gran === S.gran));
       host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0;
       /* ipnogramma e grafici [data-czk]: aggancio immediato, senza attendere il MutationObserver (vista coach inclusa) */
       if (window.CHARTZOOM && window.CHARTZOOM.scan) window.CHARTZOOM.scan(host); }
@@ -180,6 +185,7 @@
       const chips = o.cats ? '' : `<div class="stK">${[['all', 'Tutte']].concat(cats()).map(c => `<button type="button" data-c="${c[0]}" class="${S.cat === c[0] ? 'on' : ''}">${c[1]}</button>`).join('')}</div>`;
       return `${o.title ? `<div class="stH"><h2 style="margin:0">${o.title}</h2></div>` : ''}${o.picker ? o.picker() : ''}${chips}
         <div class="stZ">${ZOOM.map(n => `<button type="button" data-z="${n}" class="${S.N === n ? 'on' : ''}">${zlab(n)}</button>`).join('')}</div>
+        <div class="stZ" role="group" aria-label="Aggregazione diagrammi">${[['day','Giorni'],['week','Settimane'],['month','Mesi']].map(g => `<button type="button" data-gran="${g[0]}" class="${S.gran === g[0] ? 'on' : ''}">${g[1]}</button>`).join('')}<label style="font-size:12px">Da <input type="date" data-st-from value="${S.from}"></label><label style="font-size:12px">A <input type="date" data-st-to value="${S.to}"></label></div>
         <div class="stN"><button type="button" data-o="-1" aria-label="Indietro nel tempo">‹</button><b class="stRg"></b><button type="button" data-o="1" aria-label="Avanti nel tempo">›</button></div>
         ${o.cats ? '' : '<p class="note stHint">Pizzica o usa la rotella sul grafico per zoomare quel grafico, trascina per spostarti, doppio tocco o ⤾ per reimpostare, tocca una barra per il valore.</p>'}`;
     }
@@ -189,6 +195,7 @@
     const setEnd = e => { S.end = Math.max(0, Math.min(800, Math.round(e))); S.win = {}; paintCharts(); };
     function bind(el) {
       if (el._stBound === o.key) return; el._stBound = o.key;
+      el.addEventListener('change', e => { if (e.target.matches('[data-st-from]')) { S.from = e.target.value; S.sel = null; S.win = {}; paintCharts(); } if (e.target.matches('[data-st-to]')) { S.to = e.target.value; S.sel = null; S.win = {}; paintCharts(); } });
       el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !el.contains(b)) return;
         if (b.dataset.czb) { const mk = b.dataset.m, CZ = window.CHARTZOOM, nb = span().B.length, w = S.win[mk] || [0, nb];
           if (b.dataset.czb === 'in') setWin(mk, CZ ? CZ.zoomAt(w, 1.5, .5, 0, nb, Math.min(2, nb)) : w);
@@ -196,7 +203,8 @@
           else setWin(mk, [0, nb]); return; }
         if (b.dataset.stReload !== undefined) { draw(true); return; }
         if (b.dataset.c) { S.cat = b.dataset.c; localStorage.setItem('stCat' + o.key, S.cat); S.sel = null; el.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); paintCharts(); }
-        else if (b.dataset.z) setN(+b.dataset.z);
+        else if (b.dataset.gran) { S.gran = b.dataset.gran; localStorage.setItem('stGran' + o.key, S.gran); S.sel = null; S.win = {}; paintCharts(); }
+        else if (b.dataset.z) { S.from = ''; S.to = ''; setN(+b.dataset.z); }
         else if (b.dataset.o) { const sp = span(); setEnd(S.end + (b.dataset.o === '1' ? -1 : 1) * Math.max(1, Math.round(S.N / 2))); } });
       el.addEventListener('change', e => { const t = e.target; if (t.dataset.micro != null) { S.micro = t.value; localStorage.setItem('stMicro', S.micro); paintCharts(); } else if (t.dataset.ex != null) { S.ex = t.value; paintCharts(); } });
       // gesti per grafico (CHARTZOOM): pizzico/rotella = zoom su quel grafico, trascina = pan, doppio tocco = zoom/reset, tocco = valore

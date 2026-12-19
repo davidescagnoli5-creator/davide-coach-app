@@ -446,6 +446,25 @@
       return; }
     if (tab === 'prog') { b.innerHTML = `<div class="caG"><div class="c"><h3>Progressi</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.logs.length ? i.logs.length + ' allenamenti completati registrati, ultimo ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-t="pesi">Storico pesi e carichi</button> <button class="btn ghost" data-t="foto">Foto progressi</button> <button class="btn ghost" data-t="obj">Obiettivi</button></div></div>`; return; }
   }
+  const DEVL2 = { garmin: 'Garmin', oura: 'Oura Ring', whoop: 'Whoop', withings: 'Withings', polar: 'Polar', fitbit: 'Fitbit', suunto: 'Suunto', coros: 'Coros', apple: 'Apple Salute', healthkit: 'Apple Salute', hc: 'Health Connect', health_connect: 'Health Connect', google: 'Google Fit' };
+  async function devStrip(c) {
+    const el = $('caDevStrip'); const sb = dc().sb; if (!el || !sb) return;
+    try {
+      const [r1, r2] = await Promise.all([
+        sb.from('wearable_connections').select('provider,status,last_sync,last_sync_at,last_error').eq('user_id', c.id),
+        sb.from('wearable_daily').select('provider,day,updated_at').eq('user_id', c.id).order('updated_at', { ascending: false }).limit(20).then(x => x, () => ({ data: [] }))]);
+      if (!el.isConnected) return;
+      const rows = (r1 && !r1.error && r1.data) || [];
+      const on = rows.filter(x => !/disconn|revok|scolleg/i.test(x.status || ''));
+      const lastDaily = {}; ((r2 && r2.data) || []).forEach(x => { const k = String(x.provider || '').toLowerCase(); if (!lastDaily[k]) lastDaily[k] = x; });
+      if (!on.length && !Object.keys(lastDaily).length) { el.innerHTML = '<small><b>Dispositivo:</b> Nessun dispositivo collegato</small>'; return; }
+      const parts = on.map(x => { const k = String(x.provider || '').toLowerCase(), sy = x.last_sync_at || x.last_sync || (lastDaily[k] && lastDaily[k].updated_at);
+        const stale = sy && Date.now() - new Date(sy) > 48 * 3600e3;
+        return `<b>${esc(DEVL2[k] || x.provider)}</b> · ${/error|errore/i.test(x.status || '') || x.last_error ? 'errore' : 'collegato'}${sy ? ' · ultima sincronizzazione ' + fmtD(sy) + ' ' + new Date(sy).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) + (stale ? ' (da più di 48 ore)' : '') : ' · ultima sincronizzazione non registrata'}`; });
+      Object.keys(lastDaily).filter(k => !on.some(x => String(x.provider || '').toLowerCase() === k)).forEach(k => parts.push(`<b>${esc(DEVL2[k] || k)}</b> · dati ricevuti, collegamento non attivo · ultimo dato ${fmtD(lastDaily[k].day)}`));
+      el.innerHTML = '<small>Dispositivo collegato: ' + parts.join(' &nbsp;·&nbsp; ') + '</small>';
+    } catch (e) { if (el.isConnected) el.innerHTML = '<small>Dispositivo collegato: non riesco a leggerlo adesso</small>'; }
+  }
   async function drawClients() { routeState(); saveRoute();
     const box = $('caCl'); await prime(box, drawClients, !selC); if (!D) return; /* r210 prime in errore/timeout: niente crash, Riprova/snapshot restano */
     if (selC && !D.cl.find(c => c.id === selC)) selC = null;
@@ -475,10 +494,12 @@
     box.innerHTML = `<div class="caClientHead"><button type="button" class="caBack" data-a="back">‹ Clienti</button>
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
       <button type="button" class="btn caViewAs" data-a="viewas:${c.id}" title="Vedi esattamente le sue schermate, i suoi piani e i suoi dati, in sola lettura">👁 Vedi come cliente</button></div>
+      <div class="caDevStrip" id="caDevStrip" style="margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)"><small>Dispositivo collegato: carico…</small></div>
       <div class="caClientTabs" role="tablist" aria-label="Sezioni scheda cliente">${[['sum', 'Riepilogo'], ['wk', 'Allenamento'], ['meal', 'Alimentazione'], ['supp', 'Integrazione'], ['dia', 'Diario'], ['dev', 'Dispositivi'], ['forms', 'Questionari'], ['prog', 'Progressi'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div class="caA caClientActions"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">📋 Riepilogo come lo vede</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
       <div id="caCB"></div>`;
-    const b = $('caCB'); const tabsEl = box.querySelector('.caClientTabs'), onTab = tabsEl && tabsEl.querySelector('button.on'); if (tabsEl && onTab) tabsEl.scrollLeft = Math.max(0, Math.min(Math.max(0, tabsEl.scrollWidth - tabsEl.clientWidth), onTab.offsetLeft - (tabsEl.clientWidth - onTab.offsetWidth) / 2));
+    const b = $('caCB'); devStrip(c);
+    const tabsEl = box.querySelector('.caClientTabs'), onTab = tabsEl && tabsEl.querySelector('button.on'); if (tabsEl && onTab) tabsEl.scrollLeft = Math.max(0, Math.min(Math.max(0, tabsEl.scrollWidth - tabsEl.clientWidth), onTab.offsetLeft - (tabsEl.clientWidth - onTab.offsetWidth) / 2));
     if (['wk', 'meal', 'supp', 'dev', 'forms', 'prog'].includes(cTab)) clientSection(cTab, c, i, b);
     else if (cTab === 'sum') {
       b.innerHTML = `<div class="caG" data-lay="ccard" data-lay-l="Scheda cliente">

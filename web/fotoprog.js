@@ -13,7 +13,9 @@
   const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : '–';
   const fmtS = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' }) : '–';
   const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  const ANG = ['fronte', 'lato', 'retro'];
+  const ANG = ['fronte', 'lato_sinistro', 'lato_destro', 'lato', 'retro', 'posa'];
+  const ANG_L = { fronte: 'Fronte', lato_sinistro: 'Lato sinistro', lato_destro: 'Lato destro', lato: 'Lato (da assegnare)', retro: 'Retro', posa: 'Posa' };
+  const angL = a => ANG_L[a] || a || '';
   const angOrd = a => { const i = ANG.indexOf(a); return i < 0 ? 9 : i; };
   const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 3200); } };
 
@@ -143,7 +145,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   /* ---------------- pezzi di interfaccia ---------------- */
   let Z = []; // elenco foto per lo schermo intero
   let selOn = false, SEL = []; // scelta libera delle foto da confrontare (ordine = ordine di scelta)
-  const img = (p, opt = {}) => `<button type="button" class="fpI${SEL.includes(String(p.id)) ? ' sel' : ''}" data-z="${p.id}" title="${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(p.angle || '')}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}${opt.ck !== false ? `<span class="ck" role="checkbox" aria-checked="${SEL.includes(String(p.id))}" aria-label="Scegli per il confronto" title="Scegli per il confronto">${SEL.includes(String(p.id)) ? SEL.indexOf(String(p.id)) + 1 : ''}</span>` : ''}</button>`;
+  const img = (p, opt = {}) => `<button type="button" class="fpI${SEL.includes(String(p.id)) ? ' sel' : ''}" data-z="${p.id}" title="${esc(angL(p.angle))} · ${esc(fmtD(p.taken_on))}">${url(p.path) ? `<img src="${esc(url(p.path))}" alt="Foto ${esc(angL(p.angle))} del ${esc(fmtD(p.taken_on))}" loading="lazy" decoding="async">` : ''}${opt.tag !== false ? `<span class="t">${esc(angL(p.angle))}</span>` : ''}${isPro() && !p.seen_at ? '<span class="nw">nuova</span>' : ''}${opt.ck !== false ? `<span class="ck" role="checkbox" aria-checked="${SEL.includes(String(p.id))}" aria-label="Scegli per il confronto" title="Scegli per il confronto">${SEL.includes(String(p.id)) ? SEL.indexOf(String(p.id)) + 1 : ''}</span>` : ''}</button>`;
   const byDay = P => { const m = new Map(); P.slice().sort((a, b) => String(b.taken_on).localeCompare(String(a.taken_on))).forEach(p => { if (!m.has(p.taken_on)) m.set(p.taken_on, []); m.get(p.taken_on).push(p); }); m.forEach(L => L.sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); return [...m.entries()]; };
   const wOf = L => (L.find(p => p.weight) || {}).weight;
   function compare(P, ang) {
@@ -152,7 +154,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     if (days.length < 2) return '';
     const pick = d => Q.filter(p => p.taken_on === d).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))[0];
     const a = pick(days[0]), b = pick(days[days.length - 1]);
-    return `<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div><div class="fpCmpA"><button type="button" class="btn ghost" data-fk="slider" data-ids="${a.id},${b.id}">Slider prima/dopo</button><button type="button" class="btn ghost" data-fk="side" data-ids="${a.id},${b.id}">Affiancate con zoom</button><button type="button" class="btn ghost" data-fsel>Scegli le foto da confrontare</button></div><p class="note" style="margin:4px 0 0">Per confrontare foto qualsiasi tocca il cerchio in alto a destra di ogni foto (2, 3 o più), poi Slider o Affiancate.</p>`;
+    return `${a.angle !== b.angle ? '<p class="note">Attenzione: stai confrontando categorie diverse (' + esc(angL(a.angle)) + ' e ' + esc(angL(b.angle)) + ').</p>' : ''}<div class="fpCmp">${[[a, 'Prima'], [b, 'Ultima']].map(([p, l]) => `<figure>${img(p)}<figcaption><b>${l}</b> · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}</figcaption></figure>`).join('')}</div><div class="fpCmpA"><button type="button" class="btn ghost" data-fk="slider" data-ids="${a.id},${b.id}">Slider prima/dopo</button><button type="button" class="btn ghost" data-fk="side" data-ids="${a.id},${b.id}">Affiancate con zoom</button><button type="button" class="btn ghost" data-fsel>Scegli le foto da confrontare</button></div><p class="note" style="margin:4px 0 0">Per confrontare foto qualsiasi tocca il cerchio in alto a destra di ogni foto (2, 3 o più), poi Slider o Affiancate.</p>`;
   }
 
   /* ---------------- vista professionista ---------------- */
@@ -166,7 +168,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     const head = `<h1>Foto progressi</h1><p class="sub">${R.length} ${R.length === 1 ? 'foto' : 'foto'} di ${cl.length} ${cl.length === 1 ? 'cliente' : 'clienti'}, con la data in cui sono state scattate. Ci sono anche quelle portate da Coach Plus.</p>
       <div class="fpBar"><span class="fpSeg" role="group" aria-label="Raggruppa"><button type="button" data-fm="cliente" class="${vMode === 'cliente' ? 'on' : ''}">Per cliente</button><button type="button" data-fm="data" class="${vMode === 'data' ? 'on' : ''}">Per data</button></span>
         <select data-fc aria-label="Cliente"><option value="">Tutti i clienti</option>${cl.map(c => `<option value="${c}" ${c === vCli ? 'selected' : ''}>${esc(nm(c))}</option>`).join('')}</select>
-        <select data-fa aria-label="Vista">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le viste' : a[0].toUpperCase() + a.slice(1)}</option>`).join('')}</select>
+        <select data-fa aria-label="Vista">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le viste' : angL(a)}</option>`).join('')}</select>
         ${vCli ? '' : `<input data-fq type="search" placeholder="Cerca cliente" value="${esc(vQ)}" aria-label="Cerca cliente">`}<button type="button" class="btn${selOn ? '' : ' ghost'}" data-fsel>${selOn ? 'Fine scelta' : 'Scegli foto da confrontare'}</button></div>`;
     if (!R.length) return head + '<p class="note">Nessuna foto ancora. I clienti le caricano dalla loro sezione Foto progressi o Progressi.</p>';
     if (!P.length) return head + '<p class="note">Nessuna foto con questi filtri.</p>';
@@ -188,16 +190,16 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   // cosa serve firmare: solo ciò che va disegnato (le strisce chiuse mostrano comunque tutto lo storico del cliente)
   const visible = () => {
     if (isPro()) { const q = vQ.trim().toLowerCase(); return R.filter(p => (vAng === 'tutte' || p.angle === vAng) && (!vCli || p.client_id === vCli) && (!q || nm(p.client_id).toLowerCase().includes(q))); }
-    return R;
+    return R.filter(p => vAng === 'tutte' || p.angle === vAng);
   };
 
   /* ---------------- vista cliente ---------------- */
   function cliHtml() {
-    const D = byDay(R); Z = R.slice();
+    const RR = R.filter(p => vAng === 'tutte' || p.angle === vAng); const D = byDay(RR); Z = RR.slice();
     return `<h1>Foto progressi</h1><p class="sub">${R.length ? `${R.length} foto dal ${esc(fmtD(D[D.length - 1][0]))}. ` : ''}Stessa luce, stessa posizione, ogni 2-4 settimane. Le vede solo il tuo coach.</p>
-      <div class="fpBar"><select id="fpAng" aria-label="Vista">${ANG.map(a => `<option>${a}</option>`).join('')}</select><input id="fpW" inputmode="decimal" placeholder="Peso di oggi, kg (facoltativo)" aria-label="Peso di oggi" style="max-width:220px">
+      <div class="fpBar"><select data-fa aria-label="Filtro categoria">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le categorie' : angL(a)}</option>`).join('')}</select><select id="fpAng" aria-label="Categoria foto">${ANG.filter(a=>a!=='lato').map(a => `<option value="${a}">${angL(a)}</option>`).join('')}</select><label>Giorno della foto <input type="date" id="fpDay" value="${iso(new Date())}" max="${iso(new Date())}"></label><input id="fpW" inputmode="decimal" placeholder="Peso, kg (facoltativo)" aria-label="Peso" style="max-width:220px">
         <label class="btn" for="fpFile">Carica foto</label><input type="file" id="fpFile" accept="image/*" multiple hidden><button type="button" class="btn${selOn ? '' : ' ghost'}" data-fsel>${selOn ? 'Fine scelta' : 'Scegli foto da confrontare'}</button><span class="note" id="fpSt"></span></div>
-      ${R.length ? compare(R, 'tutte') + D.map(([d, X]) => `<h3 class="fpDay">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('') : '<p class="note">Nessuna foto ancora. Carica la prima: fronte, lato e retro.</p>'}`;
+      ${RR.length ? compare(RR, vAng) + D.map(([d, X]) => `<h3 class="fpDay">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('') : '<p class="note">Nessuna foto in questa categoria. Carica fronte, lato sinistro, lato destro, retro o posa.</p>'}`;
   }
   function shrink(file) {
     return new Promise((ok, ko) => { const im = new Image(); im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('immagine non leggibile')), 'image/jpeg', .85); URL.revokeObjectURL(im.src); }; im.onerror = () => ko(new Error('immagine non leggibile')); im.src = URL.createObjectURL(file); });
@@ -211,7 +213,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
         const blob = await shrink(f); const path = `${me.id}/${prof.pro_id}/progress/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
         const up = await sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error;
         const w8 = parseFloat((($('fpW') || {}).value || '').replace(',', '.'));
-        const r = await sb.from('progress_photos').insert({ client_id: me.id, pro_id: prof.pro_id, path, angle: $('fpAng').value, taken_on: iso(new Date()), weight: isFinite(w8) ? w8 : null }); if (r.error) throw r.error; ok++;
+        const day = ($('fpDay') || {}).value || iso(new Date()); if (day > iso(new Date())) { st.textContent = 'La data della foto non può essere nel futuro.'; return; } const r = await sb.from('progress_photos').insert({ client_id: me.id, pro_id: prof.pro_id, path, angle: $('fpAng').value, taken_on: day, weight: isFinite(w8) ? w8 : null }); if (r.error) throw r.error; ok++;
       } catch (er) { st.textContent = 'Non caricata: ' + (er.message || er); return; }
     }
     toast(ok === 1 ? 'Foto caricata' : ok + ' foto caricate'); await load(); draw();
@@ -245,11 +247,12 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     let i = Z.findIndex(p => String(p.id) === String(id)); if (i < 0) return;
     const o = document.createElement('div'); o.className = 'fpZ'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Foto a schermo intero'); document.body.appendChild(o);
     const show = async () => { const p = Z[i]; await sign([p.path]).catch(() => {});
-      o.innerHTML = `<img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')}"><p>${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''} <span style="opacity:.6">(${i + 1}/${Z.length})</span></p>
+      o.innerHTML = `<img src="${esc(url(p.path))}" alt="Foto ${esc(angL(p.angle))}"><p>${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(angL(p.angle))} · foto del ${esc(fmtD(p.taken_on))}${p.created_at && String(p.created_at).slice(0,10) !== p.taken_on ? ' · caricata il ' + esc(fmtD(String(p.created_at).slice(0,10))) : ''}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''} <span style="opacity:.6">(${i + 1}/${Z.length})</span></p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px"><select data-fp-edit-ang aria-label="Categoria">${ANG.map(a=>`<option value="${a}" ${a===p.angle?'selected':''}>${angL(a)}</option>`).join('')}</select><input type="date" data-fp-edit-day value="${esc(p.taken_on)}" max="${iso(new Date())}" aria-label="Giorno della foto"><input data-fp-edit-w inputmode="decimal" placeholder="Peso kg" value="${p.weight||''}" style="width:90px"><button type="button" data-fp-save style="position:static;width:auto;height:40px;padding:0 14px;font-size:14px">Salva categoria/data</button></div>
         <button type="button" class="x" data-zx aria-label="Chiudi">×</button>${i > 0 ? '<button type="button" class="pv" data-zp aria-label="Precedente">‹</button>' : ''}${i < Z.length - 1 ? '<button type="button" class="nx" data-zn aria-label="Successiva">›</button>' : ''}`; };
     const close = () => { o.remove(); removeEventListener('keydown', key); };
     const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft' && i > 0) { i--; show(); } else if (e.key === 'ArrowRight' && i < Z.length - 1) { i++; show(); } };
-    o.addEventListener('click', e => { if (e.target.closest('[data-zp]')) { i--; show(); } else if (e.target.closest('[data-zn]')) { i++; show(); } else if (e.target === o || e.target.closest('[data-zx]')) close(); });
+    o.addEventListener('click', async e => { if (e.target.closest('[data-fp-save]')) { const p = Z[i], day = o.querySelector('[data-fp-edit-day]').value; if (!day || day > iso(new Date())) { toast('Data foto non valida'); return; } const w = parseFloat(String(o.querySelector('[data-fp-edit-w]').value||'').replace(',', '.')); const upd = { angle: o.querySelector('[data-fp-edit-ang]').value, taken_on: day, weight: isFinite(w) ? w : null }; const r = await dc().sb.from('progress_photos').update(upd).eq('id', p.id); if (r.error) { toast('Non salvato: ' + r.error.message); return; } Object.assign(p, upd); try { localStorage.setItem(ck(), JSON.stringify({ r: R, n: N, a: A })); } catch (x) {} toast('Foto aggiornata'); show(); draw(); return; } if (e.target.closest('[data-zp]')) { i--; show(); } else if (e.target.closest('[data-zn]')) { i++; show(); } else if (e.target === o || e.target.closest('[data-zx]')) close(); });
     addEventListener('keydown', key); show();
   }
 
@@ -326,8 +329,8 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     b.innerHTML = `<span>${n ? n + (n === 1 ? ' foto scelta' : ' foto scelte') : 'Tocca le foto da confrontare'}</span><button type="button" data-k="side" ${n < 2 ? 'disabled' : ''}>Affiancate</button><button type="button" data-k="slider" ${n < 2 ? 'disabled' : ''}>Slider</button>${n ? '<button type="button" class="g" data-k="clr">Svuota</button>' : ''}<button type="button" class="g" data-k="esc">Chiudi</button>`;
   }
   addEventListener('hashchange', selBar);
-  const capOf = p => `${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(p.angle || '')} · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}`;
-  const optOf = (p, i) => `${i + 1}. ${isPro() ? nm(p.client_id).split(' ')[0] + ' · ' : ''}${p.angle || ''} · ${fmtS(p.taken_on)}`;
+  const capOf = p => `${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(angL(p.angle))} · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}`;
+  const optOf = (p, i) => `${i + 1}. ${isPro() ? nm(p.client_id).split(' ')[0] + ' · ' : ''}${angL(p.angle)} · ${fmtS(p.taken_on)}`;
   /* zoom e spostamento: rotella, pizzico a due dita, trascinamento, doppio clic/tocco */
   function zoomer(view, imgs, onChange) {
     const st = { s: 1, x: 0, y: 0 }; const pts = new Map(); let last = null, pinch = null, tap = 0;
@@ -364,7 +367,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
         <span class="sp"></span><button type="button" class="b" data-z="out" aria-label="Riduci">−</button><button type="button" class="b" data-z="in" aria-label="Ingrandisci">+</button><button type="button" class="b" data-z="0">1:1</button><button type="button" class="b" data-x aria-label="Chiudi">×</button></div>`;
       if (mode === 'side') {
         const n = P.length, cols = innerWidth < 700 ? Math.min(n, 2) : Math.min(n, n === 4 ? 2 : 3), rows = Math.ceil(n / cols);
-        o.innerHTML = head + `<div class="fpKb"><div class="fpKg" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},minmax(${innerWidth < 700 ? 240 : 280}px,1fr))">${P.map(p => `<div class="fpKp"><div class="vw"><img src="${esc(url(p.path))}" alt="Foto ${esc(p.angle || '')}" draggable="false"></div><div class="cap">${capOf(p)}</div></div>`).join('')}</div></div><p class="fpKn">Rotella o due dita per ingrandire, trascina per spostarti, doppio tocco per ingrandire o tornare indietro.</p>`;
+        o.innerHTML = head + `<div class="fpKb"><div class="fpKg" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},minmax(${innerWidth < 700 ? 240 : 280}px,1fr))">${P.map(p => `<div class="fpKp"><div class="vw"><img src="${esc(url(p.path))}" alt="Foto ${esc(angL(p.angle))}" draggable="false"></div><div class="cap">${capOf(p)}</div></div>`).join('')}</div></div><p class="fpKn">Rotella o due dita per ingrandire, trascina per spostarti, doppio tocco per ingrandire o tornare indietro.</p>`;
         o.querySelectorAll('.fpKp .vw').forEach((v, i) => { const z = zoomer(v, () => [v.querySelector('img')], st => { if (sync) zs.forEach((q, j) => { if (j !== i) q.set({ s: st.s, x: st.x * q.w / v.clientWidth, y: st.y * q.h / v.clientHeight }); }); }); z.w = v.clientWidth; z.h = v.clientHeight; zs.push(z); });
       } else {
         const a = P[L], b = P[Rr];
