@@ -23,6 +23,8 @@ const MAP = { start: '2026-01-19', end: '2027-01-19', weeks: 52, goal: 'dimagrim
   ok(x.D.ed['1.all.ob'] === 'scritto a mano', '1 testi scritti a mano intatti');
   const y = await p.evaluate(m => ASSIST._mapExtend(m, '2027-06-30', [{ name: 'Ipertrofia', weeks: 10 }, { name: 'Forza', weeks: 30 }]), MAP);
   ok(y.plan.map(q => q.name + q.weeks).join() === 'Ipertrofia10,Forza13', '1 fasi indicate dal coach adattate alla data: ' + y.plan.map(q => q.name + ' ' + q.weeks).join(', '));
+  const y2 = await p.evaluate(m => ASSIST._mapExtend(m, '2028-01-15', [{ name: 'Mantenimento', weeks: 12 }, { name: 'Accumulo', weeks: 8 }, { name: 'Intensificazione', weeks: 6 }]), MAP);
+  ok(y2.D.end >= '2028-01-08' && Math.max(...y2.plan.map(q => q.weeks)) <= 12 && y2.plan.slice(0, 3).map(q => q.weeks).join() === '12,8,6', '1 fasi indicate più corte della data: il resto col ciclo standard (' + y2.plan.map(q => q.name + ' ' + q.weeks).join(', ') + ')');
   const z = await p.evaluate(m => ASSIST._mapExtend(m, '2026-10-01'), MAP); ok(z.D === null, '1 data già coperta: nessuna modifica');
   ok(await p.evaluate(() => ASSIST._parseDay('15/01/2028') === Date.UTC(2028, 0, 15)), '1 data anche in formato 15/01/2028');
   // 2) mappa in DATI anche senza aprire Mappe

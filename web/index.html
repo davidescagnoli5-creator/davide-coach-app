@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it" data-build="dev">
 <head>
-<script src="/viewas.js?v=20261219r221dv"></script>
+<script src="/viewas.js?v=20261219r222dv"></script>
 <script>/* ritorno OpenRouter: salva code/state prima che altri script tocchino l'URL */(function(){try{var h=location.href,c=h.match(/[?&]code=([^&#?]+)/);if(!c)return;var a=/[?&]ai_connect=openrouter/.test(h),p=0;try{p=+sessionStorage.getItem('ai_or_pend')||0}catch(e){}if(!a&&!(p&&Date.now()-p<1800000))return;var s=h.match(/[?&]state=([^&#?]+)/);sessionStorage.setItem('ai_or_ret',JSON.stringify({code:decodeURIComponent(c[1]),state:s?decodeURIComponent(s[1]):'',t:Date.now()}));history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();</script>
 <link rel="preconnect" href="https://cprxonxsgbtfdvszyais.supabase.co" crossorigin>
 <meta charset="utf-8">
@@ -228,10 +228,10 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child{dis
 @media(max-width:900px){#asFab{width:44px!important;height:44px!important;right:10px!important;bottom:calc(var(--sab,0px) + 74px)!important}
 .ghBar:not([style*="left"]):not([style*="inset"]){right:8px!important;bottom:calc(var(--tabh,64px) + 8px)!important}.ghBar{padding:3px!important}.ghBar button{min-height:32px!important;padding:5px 8px!important;font-size:12px!important}}
 </style>
-<script src="/theme.js?v=20261219r221dv"></script>
+<script src="/theme.js?v=20261219r222dv"></script>
 <script src="/bgimg.js?v=20261212r58"></script>
 <script src="/swr.js?v=20261216r118va"></script>
-<script src="/nbadge.js?v=20261219r221dv"></script>
+<script src="/nbadge.js?v=20261219r222dv"></script>
 <script src="/errit.js?v=20261212r58"></script>
 </head>
 <body>
@@ -428,8 +428,8 @@ var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.
 <script src="/prog.js?v=20261212r58"></script>
 <script src="/hypno.js?v=20261212r58"></script>
 <script src="/chartzoom.js?v=20261212r58"></script>
-<script src="/perf.js?v=20261219r221dv"></script>
-<script src="/app.js?v=20261219r221dv"></script>
+<script src="/perf.js?v=20261219r222dv"></script>
+<script src="/app.js?v=20261219r222dv"></script>
 <script src="/backnav.js?v=20261218r195mr"></script>
 <script src="/devices.js?v=20261212r58"></script>
 <script src="/wearadmin.js?v=20261216wa"></script>
@@ -437,7 +437,7 @@ var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.
 <script>/* Watchdog Dispositivi: se devices.js non si è avviato (asset mancante/errore), mostra comunque schede e ricarica guidata invece di restare su "Controllo i collegamenti…". */
 setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getElementById('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';var h=document.getElementById('devs');if(h&&!h.innerHTML)h.innerHTML='<p class="note" style="grid-column:1/-1">La sezione Dispositivi non si è caricata. <button class="btn" type="button" onclick="location.reload()">Ricarica</button></p>';}catch(e){}},5000);</script>
 <script src="/supabase.js?v=20261212r58"></script>
-<script src="/account.js?v=20261219r221dv"></script>
+<script src="/account.js?v=20261219r222dv"></script>
 <script src="/update.js?v=20261212r58"></script>
 <script src="/exvid.js?v=20261216r130dm"></script>
 <script src="/omino.js?v=20261217r168om"></script>
@@ -446,11 +446,11 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/exswap.js?v=20261216r118mc"></script>
 <script src="/pstate.js?v=20261216r118mc"></script>
 <script src="/microcp.js?v=20261216r118mc"></script>
-<script src="/train.js?v=20261219r221dv"></script>
-<script src="/cycles.js?v=20261219r221dv"></script>
+<script src="/train.js?v=20261219r222dv"></script>
+<script src="/cycles.js?v=20261219r222dv"></script>
 <script src="/warmup.js?v=20261217r167ck"></script>
 <script src="/ac-core.js?v=20261212r58"></script>
-<script src="/chat.js?v=20261219r221dv"></script>
+<script src="/chat.js?v=20261219r222dv"></script>
 <script src="/supp.js?v=20261217r173gm"></script>
 <script src="/holdmic.js?v=20261215r103hm"></script>
 <script src="/coachvoice.js?v=20261215r106lg"></script>
@@ -458,9 +458,9 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/byok.js?v=20261213nc"></script>
 <script src="/mcpconn.js?v=20261213mcp"></script>
 <script src="/forms2.js?v=20261212r58"></script>
-<script src="/extra.js?v=20261219r221dv"></script>
+<script src="/extra.js?v=20261219r222dv"></script>
 <script src="/checkin.js?v=20261212r58"></script>
-<script src="/compiti.js?v=20261219r221dv"></script>
+<script src="/compiti.js?v=20261219r222dv"></script>
 <script src="/remind.js?v=20261216r122pm"></script>
 <script src="/navpos.js?v=20261212r58"></script>
 <script src="/navedit.js?v=20261217r164mv"></script>
@@ -471,23 +471,23 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/mapperio.js?v=20261216r124iv"></script>
 <script src="/mapnew.js?v=20261213r62"></script>
 <script src="/mapzoom.js?v=20261212r58"></script>
-<script src="/community.js?v=20261219r221dv"></script>
+<script src="/community.js?v=20261219r222dv"></script>
 <script src="/gami.js?v=20261215r114gv"></script>
 <script src="/diary.js?v=20261218r195mr"></script>
 <script src="/stats.js?v=20261212r58"></script>
 <script src="/morning.js?v=20261212r58"></script>
-<script src="/push.js?v=20261219r221dv"></script>
+<script src="/push.js?v=20261219r222dv"></script>
 <script src="/archivio.js?v=20261212r58"></script>
 <script src="/home.js?v=20261218r204fx"></script>
-<script src="/coachapp.js?v=20261219r221dv"></script>
+<script src="/coachapp.js?v=20261219r222dv"></script>
 <script src="/preview.js?v=20261212r58"></script>
 <script src="/invites.js?v=20261218r188rs"></script>
 <script src="/clientinvite.js?v=20261218r188rs"></script>
 <script src="/wtpl.js?v=20261212r58"></script>
 <script src="/signals.js?v=20261218r204fx"></script>
-<script src="/coachpro.js?v=20261219r221dv"></script>
-<script src="/notif.js?v=20261219r221dv"></script>
-<script src="/notiflink.js?v=20261219r221dv"></script>
+<script src="/coachpro.js?v=20261219r222dv"></script>
+<script src="/notif.js?v=20261219r222dv"></script>
+<script src="/notiflink.js?v=20261219r222dv"></script>
 <script src="/mini.js?v=20261217r164mv"></script>
 <script src="/flows.js?v=20261215r93oc"></script>
 <script src="/gcal.js?v=20261212r58"></script>
@@ -507,8 +507,8 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/activity.js?v=20261215atv"></script>
 <script src="/fotoprog.js?v=20261218r190rx"></script>
 <script src="/outclose.js?v=20261218r178vp"></script>
-<script src="/back.js?v=20261219r221dv"></script>
-<script src="/feedback.js?v=20261219r221dv"></script>
+<script src="/back.js?v=20261219r222dv"></script>
+<script src="/feedback.js?v=20261219r222dv"></script>
 <script src="/native.js?v=20261212r58"></script>
 <script src="/calsync.js?v=20261212r58"></script>
 <script src="/calview.js?v=20261215r106lg"></script>
@@ -529,9 +529,9 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/dictate.js?v=20261216r124iv"></script>
 <script src="/msgvars.js?v=20261215r106lg"></script>
 <script src="/planmsg.js?v=20261216r129dv"></script>
-<script src="/navsearch.js?v=20261219r221dv"></script>
+<script src="/navsearch.js?v=20261219r222dv"></script>
 <script src="/cnlink.js?v=20261216r118va"></script>
-<script src="/fchat.js?v=20261219r221dv"></script>
+<script src="/fchat.js?v=20261219r222dv"></script>
 <script src="/circcore.js?v=20261212r58"></script>
 <script src="/circ.js?v=20261212r58"></script>
 <script src="/calclient.js?v=20261218r204fx"></script>
@@ -544,11 +544,11 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/fold.js?v=20261217r146fd"></script>
 <script src="/simple.js?v=20261217r145vs"></script>
 <script src="/installa.js?v=20261213in"></script>
-<script src="/mobtop.js?v=20261219r221dv"></script>
+<script src="/mobtop.js?v=20261219r222dv"></script>
 <script src="/sidetop.js?v=20261217r152bd"></script>
 <script src="/accpop.js?v=20261217r167ck"></script>
 <script src="/pweye.js?v=20261217r173gm"></script>
 <script src="/addmeal.js?v=20261218r178vp"></script>
-<script src="/pagetop.js?v=20261219r221dv"></script>
+<script src="/pagetop.js?v=20261219r222dv"></script>
 </body>
 </html>
