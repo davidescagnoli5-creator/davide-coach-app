@@ -1,6 +1,10 @@
 /* r209: indirizzi delle notifiche con un elemento preciso, es. #anamnesi?xf=123 (questionario 123). Si toglie la parte dopo «?»
    prima che le sezioni leggano l'indirizzo e si ricorda l'elemento da aprire. Funziona anche con l'app Android, che cambia solo il #. */
-(function () { function norm() { const m = /^#([\w-]+)[?&]xf=(\d+)/.exec(location.hash); if (!m) return; try { sessionStorage.setItem('xfOpen', m[2]); } catch (e) {} history.replaceState(history.state, '', location.pathname + location.search + '#' + m[1]); }
+(function () { function norm() { const m = /^#([\w-]+)\?(.*)$/.exec(location.hash); if (!m) return; const q = new URLSearchParams(m[2]); const xf = q.get('xf'), n = q.get('n'), ref = q.get('ref');
+    if (!xf && !n && !ref) return;
+    try { if (xf) sessionStorage.setItem('xfOpen', xf); if (n || ref) sessionStorage.setItem('nlGo', JSON.stringify({ sec: m[1], n: n || '', ref: ref || '', t: Date.now() })); } catch (e) {}
+    history.replaceState(history.state, '', location.pathname + location.search + '#' + m[1]);
+    if (n || ref) setTimeout(() => { try { dispatchEvent(new Event('dc-nlink')); } catch (e) {} }, 0); } /* r213: n=elemento preciso della notifica (wl-ID, en-ID, chat-ID…), lo apre notiflink.js */
   norm(); addEventListener('hashchange', norm); })();
 /* Aspetto: tema chiaro/scuro e colori personali (anche generati dall'AI). Caricato nell'<head> per evitare lampi di colore. */
 (function () {

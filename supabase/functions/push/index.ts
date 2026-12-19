@@ -332,7 +332,10 @@ async function deliver(m: Msg & { force?: boolean }) {
 }
 
 // crea le righe nel centro notifiche (una per destinatario, anti-doppioni su ref) e poi invia le push
-async function notify(m: Msg) {
+// r213: ogni notifica porta dentro quello che rappresenta: l'indirizzo riceve l'elemento preciso (n=tag, es. wl-123 = allenamento 123)
+const deepUrl = (url: string, tag: string) => { if (!url || !tag || /[?&]n=/.test(url) || !url.includes('#')) return url; return url + (url.split('#')[1].includes('?') ? '&' : '?') + 'n=' + encodeURIComponent(tag); };
+async function notify(m0: Msg) {
+  const m: Msg = { ...m0, url: deepUrl(m0.url, m0.tag) };
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[], saved: 0 };
   // categorie del centro notifiche ammesse dal vincolo notifications_category_check: 'progressi' (diario, foto, misure) vi entra come 'risposte'
   const rows = to.map(u => ({ user_id: u, category: m.cat === 'progressi' ? 'risposte' : m.cat, type: m.type, title: m.title, body: m.detail || m.body, url: m.url, ref: m.ref })); // dentro l'app si legge il contenuto

@@ -307,6 +307,7 @@
         await markRead([+b.dataset.nid]); o.remove();
         const raw = (b.dataset.url || '').split('#')[1] || '', h = raw.split(/[?&]/)[0]; /* r209: notifica di un questionario preciso → apre quel questionario */
         { const xf = /[?&]xf=(\d+)/.exec(b.dataset.url || '') || /^formdone:(\d+)/.exec(b.dataset.ref || ''); if (xf) { try { sessionStorage.setItem('xfOpen', xf[1]); } catch (e) {} if (h === 'anamnesi' && location.hash === '#anamnesi' && window.XFORMS) { sessionStorage.removeItem('xfOpen'); XFORMS.open(xf[1]); } } }
+        if (window.NLINK) return NLINK.open(b.dataset.url || ('/#' + h), b.dataset.ref || ''); /* r213: dentro l'elemento preciso */
         if (h) location.hash = '#' + h;
       });
       const ar = o.querySelector('#pshAllRead'); if (ar) ar.onclick = async () => { await markRead(null); await paint('Tutte segnate come lette.'); };
@@ -365,7 +366,7 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', e => {
       const m = e.data || {};
-      if (m.t === 'go' && m.url) { const u = new URL(m.url); const xf = u.searchParams.get('xf'); if (xf) { try { sessionStorage.setItem('xfOpen', xf); } catch (e) {} if (u.hash === location.hash && window.XFORMS) { sessionStorage.removeItem('xfOpen'); XFORMS.open(xf); } } if (u.hash && u.hash !== location.hash) location.hash = u.hash; clearBadge(); }
+      if (m.t === 'go' && m.url) { const u = new URL(m.url); const xf = u.searchParams.get('xf'); if (xf) { try { sessionStorage.setItem('xfOpen', xf); } catch (e) {} if (u.hash === location.hash && window.XFORMS) { sessionStorage.removeItem('xfOpen'); XFORMS.open(xf); } } if (u.hash && u.hash !== location.hash) location.hash = u.hash; else if (/[?&]n=/.test(u.hash) && window.NLINK) NLINK.check(); clearBadge(); }
       if (m.t === 'push') { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); if (testWait && m.d && m.d.tag === 'test') { const w = testWait; testWait = null; w(true); } }
       if (m.t === 'resub' && wantOn()) subscribeWeb().catch(() => {});
     });
