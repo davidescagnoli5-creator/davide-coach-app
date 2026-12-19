@@ -404,6 +404,15 @@
     if (r.error) { S.err = r.error.message; return null; }
     await load(); return currentState(S.assigns, S.cfg.cadence).current;
   }
+  /* Davide 19/12: snapshot vecchi (6 domande) o form base non aggiornato in produzione:
+     il check-in corrente non compilato si apre sempre con le voci complete r220, risposte già date preservate per id.
+     Lo snapshot salvato si aggiorna insieme alle risposte all'invio (questions nella riga), coach vede le stesse voci. */
+  function upgrade(a) {
+    if (!a || a.status === 'done') return a;
+    const qs = a.questions || [];
+    if (qs.length >= 24 && qs.some(x => x.id === 'ck_all_qualita')) return a;
+    return Object.assign({}, a, { title: a.title || 'Check-in settimanale', intro: 'Circa 2-3 minuti. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.', questions: JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)) });
+  }
   async function render() {
     const host = $('ckHost'); if (!host) return;
     const { me } = dc();
@@ -414,7 +423,7 @@
     if (!S.cfg.active) { const st0 = currentState(S.assigns, S.cfg.cadence);
       const row0 = a => `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : 'Non completato'} · ${(a.questions || []).length} domande</small></span></button>`;
       host.innerHTML = `<p class="sub">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare. Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
-      host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(a); };
+      host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
       return; }
     const cur = await ensureCurrent();
     const st = currentState(S.assigns, S.cfg.cadence);
@@ -423,7 +432,7 @@
     host.innerHTML = `<p class="sub">Check-in ${cad.toLowerCase()} · ${esc(st.period.label)}${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
       <div class="xl">${cur ? row(cur) : '<p class="note">Nessun check-in per questo periodo.</p>'}</div>
       ${st.history.length ? `<h2 style="font-size:18px;margin-top:22px">Storico</h2><div class="xl">${st.history.map(row).join('')}</div>` : ''}`;
-    host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(a); };
+    host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
   }
   function mount() {
     if (!$('ckHost')) return;
