@@ -7,3 +7,4 @@ assert.ok(ok.missing.includes('sintomi') && ok.missing.length === FIELDS.length 
 assert.deepEqual(ok.sources, ['PMID: 12345678']);
 assert.equal(parseExtraction('non json'), null);
 console.log('visiteai test OK');
+// r228: nuovo giro guard (viewas verde da solo, fallimento sotto carico)
