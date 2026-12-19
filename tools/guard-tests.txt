@@ -52,3 +52,4 @@ notiflink
 cliente-notifiche-gruppo
 push-nomi
 scheda-cliente
+community-media
