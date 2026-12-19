@@ -58,7 +58,9 @@ async function sendPush(uid: string, title: string, body: string, url: string, t
   const subs: any[] = [...(subs0 || [])]; for (const k of (keep || [])) if (!subs.some((s: any) => s.endpoint === k.endpoint)) subs.push({ ...k, id: null, keep: true });
   if (!subs.length) return 0;
   const sa = C.fcm_sa ? JSON.parse(C.fcm_sa) : null;
-  for (const s of subs) {
+  const expo = subs.filter((s: any) => s.kind === 'expo');
+  if (expo.length) { try { const r = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(expo.map((s: any) => ({ to: s.endpoint, title, body, sound: 'default', channelId: 'default', data: { url } }))) }); if (r.ok) n += expo.length; } catch (_) {} }
+  for (const s of subs.filter((s: any) => s.kind !== 'expo')) {
     try {
       if (s.kind === 'web') { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url, tag }), { TTL: 86400, urgency: 'high' }); n++; }
       else if (s.kind === 'fcm' && sa) {
@@ -143,18 +145,22 @@ async function events(pro: string, since: string) {
   return out;
 }
 
-// testo breve: di base senza nomi né dettagli di salute (chi vuole i nomi li accende in app)
-function phrase(cat: string, list: { who: string; label?: string }[], names: boolean) {
-  const n = list.length;
-  if (cat.startsWith('sig_')) return names ? `${n} ${LAB[cat]}: ${list.slice(0, 5).map(x => `${x.who} (${(x.label || '').toLowerCase()})`).join(', ')}${n > 5 ? ` e altri ${n - 5}` : ''}` : `${n} ${n === 1 ? LAB[cat].replace('segnali', 'segnale') : LAB[cat]}`;
-  const base: Record<string, string> = { messaggi: n === 1 ? '1 nuovo messaggio' : `${n} nuovi messaggi`, questionari: n === 1 ? '1 questionario compilato' : `${n} questionari compilati`, allenamenti: n === 1 ? '1 allenamento completato' : `${n} allenamenti completati`, agenda: n === 1 ? '1 richiesta di appuntamento' : `${n} richieste di appuntamento`, risposte: n === 1 ? '1 risposta da un cliente' : `${n} risposte dai clienti`, dolore: n === 1 ? '1 segnalazione di disagio' : `${n} segnalazioni di disagio`, idee: n === 1 ? '1 nuova segnalazione' : `${n} nuove segnalazioni`, clienti_nuovi: n === 1 ? '1 nuovo cliente' : `${n} nuovi clienti`, pagamenti: n === 1 ? '1 aggiornamento abbonamenti' : `${n} aggiornamenti abbonamenti` };
-  const who = [...new Set(list.map(x => x.who))];
-  return base[cat] + (names ? ` da ${who.slice(0, 4).join(', ')}${who.length > 4 ? ' e altri' : ''}` : '');
+// Davide 2026-12-18: sempre persona di derivazione, su ogni canale/dispositivo:
+// «Nome Cognome · 1 questionario compilato». Raggruppato per persona, mai totale anonimo.
+function phrase(cat: string, list: { who: string; label?: string }[], _names?: boolean) {
+  const byWho = new Map<string, { who: string; label?: string }[]>();
+  list.forEach(x => { const w = String(x.who || 'Cliente').trim() || 'Cliente'; byWho.set(w, [...(byWho.get(w) || []), x]); });
+  const one = (n: number) => {
+    if (cat.startsWith('sig_')) return `${n} ${n === 1 ? LAB[cat].replace('segnali', 'segnale') : LAB[cat]}`;
+    const base: Record<string, string> = { messaggi: n === 1 ? '1 nuovo messaggio' : `${n} nuovi messaggi`, questionari: n === 1 ? '1 questionario compilato' : `${n} questionari compilati`, allenamenti: n === 1 ? '1 allenamento completato' : `${n} allenamenti completati`, agenda: n === 1 ? '1 richiesta di appuntamento' : `${n} richieste di appuntamento`, risposte: n === 1 ? '1 risposta' : `${n} risposte`, dolore: n === 1 ? '1 segnalazione di disagio' : `${n} segnalazioni di disagio`, idee: n === 1 ? '1 nuova segnalazione' : `${n} nuove segnalazioni`, clienti_nuovi: n === 1 ? '1 nuovo cliente collegato' : `${n} nuovi clienti collegati`, pagamenti: n === 1 ? '1 aggiornamento abbonamento' : `${n} aggiornamenti abbonamento` };
+    return base[cat] || `${n} novità`;
+  };
+  return [...byWho.entries()].map(([who, L]) => `${who} · ${one(L.length)}${cat.startsWith('sig_') && L[0].label ? ` (${String(L[0].label).toLowerCase()})` : ''}`).join('; ');
 }
 
 async function deliver(uid: string, p: any, st: any, byCat: Record<string, any[]>, opts: { title: string; allowPushFor: (c: string) => boolean; L: any; noQuiet?: boolean }) {
   const ch: Record<string, string[]> = { push: [], email: [], tg: [], wa: [] };
-  const w = p.when || {}; const q = !opts.noQuiet && quiet(w, opts.L); const names = !!p.names;
+  const w = p.when || {}; const q = !opts.noQuiet && quiet(w, opts.L); const names = true; // nome derivazione sempre
   for (const [cat, list] of Object.entries(byCat)) {
     if (!list.length) continue; const c = chOf(p, cat); const line = phrase(cat, list, names);
     if (c.push && opts.allowPushFor(cat) && !q) ch.push.push(line);
@@ -164,10 +170,10 @@ async function deliver(uid: string, p: any, st: any, byCat: Record<string, any[]
   }
   const res: Record<string, any> = {};
   const go = async (k: string, f: () => Promise<any>) => { try { res[k] = await f(); } catch (e: any) { res[k] = 'errore: ' + String(e?.message || e).slice(0, 120); } };
-  if (ch.push.length) await go('push', () => sendPush(uid, opts.title, ch.push.join(' · '), '/#notifiche', 'notify'));
-  if (ch.email.length) await go('email', () => sendEmail(p.email, opts.title, ch.email.join('\n')));
-  if (ch.tg.length) await go('tg', () => sendTg(st.tg_chat, opts.title + '\n' + ch.tg.map(l => '• ' + l).join('\n')));
-  if (ch.wa.length) await go('wa', () => sendWa(p.wa, opts.title + ': ' + ch.wa.join(' · ')));
+  if (ch.push.length) await go('push', () => sendPush(uid, ch.push[0].split('; ')[0], ch.push.join(' · '), '/#notifiche', 'notify'));
+  if (ch.email.length) await go('email', () => sendEmail(p.email, ch.email[0].split('; ')[0], ch.email.join('\n')));
+  if (ch.tg.length) await go('tg', () => sendTg(st.tg_chat, ch.tg.map(l => '• ' + l).join('\n')));
+  if (ch.wa.length) await go('wa', () => sendWa(p.wa, ch.wa.join(' · ')));
   return { res, quiet: q };
 }
 

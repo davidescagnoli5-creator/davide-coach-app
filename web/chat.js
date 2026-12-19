@@ -397,7 +397,7 @@ async function loadPeers() {
   if (peersState === 'loading') return;
   peersState = 'loading';
   for (let i = 0; ; i++) {
-    try { await Promise.race([loadPeersOnce(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout chat')), 8000))]); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); loadGroups(); if (peersPending) { peersPending = false; peersState = 'idle'; return loadPeers(); } return; }
+    try { await Promise.race([loadPeersOnce(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout chat')), 8000))]); peersState = 'ok'; peersAt = Date.now(); savePeers(); badge(); if(location.hash==='#messaggi')loadGroups();else setTimeout(loadGroups,1800); /* r213 gruppi non competono con prima apertura altre sezioni */ if (peersPending) { peersPending = false; peersState = 'idle'; return loadPeers(); } return; }
     catch (e) {
       seedClientPeer(); if (i >= 2) { peersState = peers.length ? 'ok' : 'error'; return; }
       await new Promise(r => setTimeout(r, 1000 * (i + 1)));
@@ -623,9 +623,9 @@ async function renderGroup(){ const box=$('v-messaggi'); if(!box||!gCur)return; 
  box.querySelectorAll('[data-gm]').forEach(async el=>{try{const r=await sb.storage.from('community').createSignedUrl(el.dataset.gm,3600);if(r.data&&r.data.signedUrl)el.src=r.data.signedUrl;}catch(e){}});
  $('gBk').onclick=()=>{gCur=null;render();};
  const sendG=async(body,file)=>{let media_path=null,media_type=null;if(file){if(file.size>50*1024*1024)return chToast('File oltre 50 MB');media_path=`${gOwner()}/${me.id}/${Date.now()}-${String(file.name||'file').replace(/[^\w.-]+/g,'_')}`;media_type=file.type||'application/octet-stream';const u=await sb.storage.from('community').upload(media_path,file,{contentType:media_type});if(u.error)return chToast('Non inviato: '+u.error.message);}
-  const r=await sb.from('com_posts').insert({pro_id:gOwner(),space_id:g.id,author:me.id,author_name:prof.name||'',body:body||'',media_path,media_type}).select('*').single();
+  const row={pro_id:gOwner(),author:me.id,author_name:prof.name||'',body:body||'',media_path,media_type};if(g.kind==='client')row.group_id=g.id;else row.space_id=g.id;const r=await sb.from('com_posts').insert(row).select('*').single();
   if(r.error)return chToast('Non inviato: '+(/row-level/.test(r.error.message)?'in questo gruppo non puoi scrivere':r.error.message));
-  gMsgs.push(r.data);const gg=GROUPS.find(x=>x.id===g.id);if(gg)gg.last=r.data;renderGroup();};
+  gMsgs.push(r.data);const gg=GROUPS.find(x=>x.key===g.key);if(gg)gg.last=r.data;renderGroup();};
  $('gS').onsubmit=e=>{e.preventDefault();const t=$('gT'),v=t.value.trim();if(!v)return;t.value='';sendG(v,null);};
  $('gClip').onclick=()=>$('gF').click(); $('gF').onchange=()=>{const f=$('gF').files[0];$('gF').value='';if(f)sendG('',f);};
  $('gMic').onclick=async e=>{const b=e.currentTarget;if(b._mr){b._mr.stop();return;}try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];b._mr=mr;b.textContent='⏹';mr.ondataavailable=x=>ch.push(x.data);mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());b._mr=null;b.textContent='🎤';const mime=(mr.mimeType||'audio/webm').split(';')[0],ext=/mp4|aac/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';sendG('',new File(ch,`vocale-${Date.now()}.${ext}`,{type:mime}));};mr.start();}catch(x){chToast('Microfono non disponibile');}};
@@ -643,7 +643,7 @@ async function renderGroup(){ const box=$('v-messaggi'); if(!box||!gCur)return; 
   if(r.error)return chToast(r.error.message);m.pinned=true;m.pin_until=pin_until;m.pin_notify_hours=+cad||0;renderGroup();chToast('Messaggio fissato e membri avvisati in gruppo');});
  wireListClicks();
 }
-function wireListClicks(box){ const L=$('chL'); if(!L||L._gw)return; L._gw=1; L.addEventListener('click',async e=>{const gb=e.target.closest('[data-gp]');if(gb){gCur=GROUPS.find(x=>x.id===+gb.dataset.gp)||null;cur=null;gMsgs=[];render();await loadGroupMsgs();render();return;}
+function wireListClicks(box){ const L=$('chL'); if(!L||L._gw)return; L._gw=1; L.addEventListener('click',async e=>{const gb=e.target.closest('[data-gp]');if(gb){gCur=GROUPS.find(x=>x.key===gb.dataset.gp)||null;cur=null;gMsgs=[];render();await loadGroupMsgs();render();return;}
  const b=e.target.closest('[data-p]');if(b){gCur=null;}}); }
 function render(soft) {
   if (!prof) return;
@@ -1093,11 +1093,21 @@ function fltHtml() {
 }
 let GROUPS=[],gCur=null,gMsgs=[],gLoaded=false,gReacts=[];
 const gOwner=()=>prof&&prof.role==='pro'?me.id:(prof&&prof.pro_id);
-async function loadGroups(){ if(!prof||!me)return; try{const o=gOwner();const [sp,lp]=await Promise.all([sb.from('com_spaces').select('*').eq('pro_id',o).order('sort').order('id'),sb.from('com_posts').select('id,space_id,body,author_name,media_type,created_at').eq('pro_id',o).order('created_at',{ascending:false}).limit(200)]);
- GROUPS=(sp.data||[]).filter(x=>x.visible!==false).map(x=>({...x,last:(lp.data||[]).find(m=>m.space_id===x.id)||null}));gLoaded=true;if(location.hash==='#messaggi'&&!gCur)refreshList();}catch(e){} }
-async function loadGroupMsgs(){ if(!gCur)return; const r=await sb.from('com_posts').select('*').eq('space_id',gCur.id).order('created_at',{ascending:true}).limit(200); gMsgs=r.data||[]; const ids=gMsgs.map(m=>m.id); gReacts=ids.length?((await sb.from('com_reactions').select('*').in('post_id',ids)).data||[]):[]; }
+async function loadGroups(){ if(!prof||!me)return; try{const o=gOwner();let spaces=[],cgroups=[];
+ if(prof.role==='pro'){const [sp,cg]=await Promise.all([sb.from('com_spaces').select('*').eq('pro_id',o).order('sort').order('id'),sb.from('client_groups').select('*').eq('pro_id',o).order('name')]);
+  spaces=(sp.data||[]).filter(x=>x.visible!==false);cgroups=(cg.data||[]).filter(x=>x.visible===true);}
+ else{let r=await sb.rpc('my_spaces2');if(r.error||!Array.isArray(r.data))r=await sb.rpc('my_spaces');spaces=(Array.isArray(r.data)?r.data:[]).filter(x=>!x.locked);
+  const g=await sb.rpc('my_groups');cgroups=Array.isArray(g.data)?g.data:[];}
+ const lp=await sb.from('com_posts').select('id,space_id,group_id,body,author_name,media_type,created_at').eq('pro_id',o).order('created_at',{ascending:false}).limit(200);
+ const posts=lp.data||[];
+ GROUPS=spaces.map(x=>({...x,kind:'space',key:'s:'+x.id,last:posts.find(m=>m.space_id===x.id)||null}))
+  .concat(cgroups.map(x=>({...x,kind:'client',key:'g:'+x.id,icon:'👥',last:posts.find(m=>m.space_id==null&&m.group_id===x.id)||null})));
+ gLoaded=true;if(location.hash==='#messaggi'&&!gCur)refreshList();}catch(e){} }
+async function loadGroupMsgs(){ if(!gCur)return; let q=sb.from('com_posts').select('*').order('created_at',{ascending:true}).limit(200);
+ q=gCur.kind==='client'?q.eq('group_id',gCur.id).is('space_id',null):q.eq('space_id',gCur.id);
+ const r=await q; gMsgs=r.data||[]; const ids=gMsgs.map(m=>m.id); gReacts=ids.length?((await sb.from('com_reactions').select('*').in('post_id',ids)).data||[]):[]; }
 function groupRows(){ if(FLT==='un')return ''; return GROUPS.map(g=>{const l=g.last,sub=l?((l.author_name?l.author_name+': ':'')+(/audio/.test(l.media_type||'')?'🎤 Vocale':/video/.test(l.media_type||'')?'🎬 Video':/image/.test(l.media_type||'')?'📷 Foto':(l.body||''))):'Gruppo · scrivi il primo messaggio';
- return `<button type="button" data-gp="${g.id}" class="${gCur&&gCur.id===g.id?'on':''}"><span class="ch-av" aria-hidden="true">👥</span><span class="ch-txt"><span class="r1"><span class="nm">${esc(g.icon&&g.icon!=='💬'?g.icon+' ':'')}${esc(g.name)}</span><span class="tt">${esc(whenTxt(l&&l.created_at))}</span></span><span class="r2"><span class="lm">Gruppo · ${esc(sub)}</span></span></span></button>`;}).join(''); }
+ return `<button type="button" data-gp="${g.key}" class="${gCur&&gCur.key===g.key?'on':''}"><span class="ch-av" aria-hidden="true">👥</span><span class="ch-txt"><span class="r1"><span class="nm">${esc(g.icon&&g.icon!=='💬'?g.icon+' ':'')}${esc(g.name)}</span><span class="tt">${esc(whenTxt(l&&l.created_at))}</span></span><span class="r2"><span class="lm">Gruppo · ${esc(sub)}</span></span></span></button>`;}).join(''); }
 function listRows() {
   const pro = prof.role === 'pro';
   if (!peers.length && peersState !== 'ok') return peersState === 'error'

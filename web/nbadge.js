@@ -91,6 +91,7 @@
     // numero su una voce di menu (per le sezioni senza un loro contatore)
     set(k, n) {
       lastSet[k] = n;
+      const LAB={messaggi:'Messaggi da leggere',notifiche:'Notifiche per te da vedere',community:'Post Community nuovi',piani:'Avvisi sui piani',allenamento:'Allenamenti da vedere',anamnesi:'Questionari da leggere',oggi:'Novità Dashboard',agenda:'Appuntamenti da confermare',segnali:'Segnali nuovi',clienti:'Novità clienti',idee:'Idee e risposte nuove'};
       document.querySelectorAll(`[data-k="${k}"]`).forEach(a => {
         let b = a.querySelector('.nb-x');
         const pr0 = k === 'notifiche' ? NB.pair(k) : null; // r161: mini presenti => piccolo resta anche se totale rosso = 0
@@ -99,7 +100,7 @@
         // Notifiche (Davide 2026-12-17): grande = principali, piccolo = mini
         const pr = k === 'notifiche' ? NB.pair(k) : null;
         const big = pr ? pr.big : n;
-        const bigT = big > 99 ? '99+' : String(big); if (big) { if (b.textContent !== bigT) b.textContent = bigT; b.style.display = ''; } else b.style.display = 'none';
+        const bigT = big > 99 ? '99+' : String(big); b.title=(LAB[k]||k)+': '+big; b.setAttribute('aria-label',b.title); if (big) { if (b.textContent !== bigT) b.textContent = bigT; b.style.display = ''; } else b.style.display = 'none';
         let s = a.querySelector('.nbSm');
         if (pr && pr.small) { if (!s) { s = document.createElement('span'); s.className = 'ch-badge nbSm'; a.appendChild(s); } const smT = pr.small > 99 ? '99+' : String(pr.small); if (s.textContent !== smT) s.textContent = smT; }
         else if (s) s.remove();
@@ -121,7 +122,8 @@
         // notifications (88) mentre la pagina dichiarava il totale segnalino (28): numeri diversi, stessa icona.
         const raw = NB.rawBig();
         const big = NB.effBig(raw);
-        return { big, small: miniAll };
+        const isCli = ((dc().prof || {}).role) !== 'pro';
+        return { big, small: isCli ? 0 : miniAll };
       }
       return { big: NB.count(k), small: 0 };
     },
@@ -150,6 +152,7 @@
       return x + [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return NB.inBell(k) ? s + NB.count(k) : s; }, 0);
     },
     rawBig() {
+      if (((dc().prof || {}).role) !== 'pro' && dc().prof) return NB.ready ? (NB.clientNotif || 0) : (NB.cachedBig || 0);
       let miniBell = 0; try { miniBell = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
       const tot = NB.rawTotal();
       return tot ? Math.max(0, tot - miniBell) : (NB.ready ? 0 : (NB.cachedBig || 0));
@@ -201,7 +204,7 @@
     const { sb, me } = dc(); if (!sb || !me) return;
     const { data, error } = await sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(500);
     if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
-    NB.ready = true; // conteggi veri arrivati: da qui il badge segue solo i numeri reali
+    NB.ready = true; NB.clientNotif = (data || []).length; // r213 notifiche cliente = solo righe indirizzate a lui: da qui il badge segue solo i numeri reali
     const cnt = {};
     (data || []).forEach(n => { const k = String(n.url || '').split('#')[1]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
     genSecs().forEach(k => { if (!LIVE.has(k)) NB.set(k, cnt[k] || 0); });
@@ -248,8 +251,14 @@
   }
   let msgT = null, rtMsg = null;
   // r162: ultimi conteggi noti dipinti subito all'apertura, poi aggiornati dal DB
-  try { const c = JSON.parse(localStorage.getItem('dc-badge-cache') || 'null'); if (c && c.msg) NB.msgPair = c.msg; if (c && c.pr != null) NB.cachedBig = c.pr; } catch (e) {}
-  const saveBadgeCache = () => { try { localStorage.setItem('dc-badge-cache', JSON.stringify({ msg: NB.msgPair || null, pr: NB.cachedBig != null ? NB.cachedBig : null })); } catch (e) {} };
+  let badgeUid = null;
+  const loadBadgeCache = () => { const me = dc().me; const id = me ? me.id : null; if (id === badgeUid) return; badgeUid = id;
+    NB.msgPair = null; NB.cachedBig = null; NB.clientNotif = 0; NB.ready = false; Object.keys(lastSet).forEach(k => delete lastSet[k]);
+    document.querySelectorAll('.ch-badge,.nbSm').forEach(b => b.remove()); // r213 numeri dell'altro account mai ereditati
+    if (!id) return;
+    try { const c = JSON.parse(localStorage.getItem('dc-badge-cache:' + id) || 'null'); if (c && c.msg) NB.msgPair = c.msg; if (c && c.pr != null) NB.cachedBig = c.pr; } catch (e) {} };
+  const saveBadgeCache = () => { const me = dc().me; if (!me) return; try { localStorage.setItem('dc-badge-cache:' + me.id, JSON.stringify({ msg: NB.msgPair || null, pr: NB.cachedBig != null ? NB.cachedBig : null })); } catch (e) {} };
+  addEventListener('dc-auth', loadBadgeCache);
   async function msgSync() {
     const { sb, me, prof } = dc(); if (!sb || !me || !prof) return;
     let q = sb.from('messages').select('client_id,pro_id').is('read_at', null).neq('sender', me.id).limit(1000);
