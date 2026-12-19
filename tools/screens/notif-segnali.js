@@ -16,10 +16,10 @@ const p=await page(b,{role:'pro',w:1180,h:820,extra:extra()});const errs=[];p.on
 await p.goto(origin+'/#notifiche');await p.waitForTimeout(3000);
 const mw=await p.evaluate(()=>({main:document.querySelector('main').getBoundingClientRect().width,inner:innerWidth,side:document.querySelector('nav.side')?.getBoundingClientRect().width||0}));
 ok(mw.main+mw.side>=mw.inner-2,'tablet contenuto tutta larghezza '+JSON.stringify(mw));
-let txt=await p.locator('#cp-notifiche').innerText();ok(txt.includes('Allenamento completato')&&txt.includes('Completato allenamento Upper 1')&&txt.includes('5/40'),'notifica allenamento corta 5/40');
+let txt=await p.locator('#cp-notifiche').innerText();ok(txt.includes('Allenamento completato')&&txt.includes('1 allenamento completato: Upper 1')&&txt.includes('5/40'),'notifica allenamento corta 5/40');
 ok(await p.locator('.ntProg.verde').count()>0,'colore verde mancano >15');
 const sel=p.locator('[data-nfilter]').first();await sel.selectOption({label:/Questionario completato/}).catch(async()=>{await sel.evaluate(e=>{e.value='Questionario completato';e.dispatchEvent(new Event('change',{bubbles:true}))})});await p.waitForTimeout(800);
-txt=await p.locator('#cp-notifiche').innerText();ok(txt.includes('Questionario completato')&&!txt.includes('Completato allenamento'),'filtro notifiche filtra davvero');
+txt=await p.locator('#cp-notifiche').innerText();ok(txt.includes('Questionario completato')&&!txt.includes('1 allenamento completato'),'filtro notifiche filtra davvero');
 await p.goto(origin+'/#segnali');await p.waitForFunction(()=>document.querySelector('#cp-segnali')?.innerText.includes('5/40 svolti'),null,{timeout:10000}).catch(()=>{});await p.waitForTimeout(500);txt=await p.locator('#cp-segnali').innerText();
 ok(txt.includes('Scadenze programmi di allenamento')&&txt.includes('5/40 svolti'),'Segnali scadenza e svolti/previsti');
 ok(txt.indexOf('Alessandra Pilloni')<txt.indexOf('Alessandro Tavella'),'Segnali ordine scadenza crescente, lontano in fondo');
