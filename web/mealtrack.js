@@ -146,8 +146,10 @@
   const what = x => x.data && x.data.src === 'pv' ? (x.data.off ? 'altro: ' + x.name : x.name + ((x.data.foods || []).some(f => f.of) ? ' con ' + x.data.foods.filter(f => f.of).map(f => f.name).join(', ') : '') + ((x.data.foods || []).some(f => f.eaten) ? ' (quantità cambiate)' : ''))
     : x.kind === 'plan' ? 'come da piano' : x.kind === 'partial' ? x.name : 'altro: ' + x.name;
   function html(m, i) {
-    if (!on()) return ''; paintSoon();
-    if (!H) { if (!asked) { asked = true; load().then(rerun); } return ''; }
+    // Davide 19/12: i controlli del pasto devono leggersi sempre nel Piano (anche vista cliente del coach,
+    // dati non ancora caricati o settimana in sola lettura): mai sparire. I click restano bloccati in sola lettura.
+    paintSoon();
+    if (!H) { if (!asked && on()) { asked = true; load().then(rerun); } H = H || []; }
     const L = H.filter(x => mine(m, x)), days = []; L.forEach(x => { let d = days.find(z => z.d === x.day); if (!d) days.push(d = { d: x.day, w: [] }); const t = what(x); if (!d.w.includes(t)) d.w.push(t); });
     const hist = days.slice(0, 7).map(d => `<b>${esc(dLbl(d.d))}</b> ${esc(d.w.join(' + '))}`).join(' · ');
     const f = formOpen.has(i), ed = editing.has(i) ? (H.find(z => z.id === editing.get(i)) || {}).name || '' : '';
@@ -161,7 +163,7 @@
     const addH = add.length ? `<div class="mtkA"><small>Aggiunti da te oggi</small>${add.map(x => `<div><b>${esc(x.name)}</b>${x.grams ? ` <small>${esc(String(Math.round(x.grams)))} g</small>` : ''}${+x.kcal ? ` <small>· ${Math.round(+x.kcal)} kcal</small>` : ' <small>· senza valori</small>'} <i>aggiunto</i>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="mtkX${delAsk === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}" aria-label="Togli ${esc(x.name)}">${delAsk === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}${totH}${noVal ? `<small class="mtkNv">${noVal === 1 ? 'Un\'aggiunta è' : noVal + ' aggiunte sono'} senza calorie: per contarle usa «Cerca l'alimento con i valori».</small>` : ''}</div>` : '';
     return `<div class="mtk" data-mtk="${i}">${addH}<div class="mtkH">${hist ? 'Le tue scelte: ' + hist : 'Quando segni il pasto come fatto, qui resta cosa hai scelto (opzione e alternative) e lo vede anche il coach.'}</div>
       ${f ? `<div class="mtkF"><input data-mtki="${i}" value="${esc(ed)}" placeholder="Cosa hai mangiato al posto del piano o in più?" maxlength="300" aria-label="Cosa hai mangiato"><div style="display:flex;gap:6px;flex-wrap:wrap">${[['kcal','Kcal'],['p','Proteine g'],['c','Carboidrati g'],['f','Grassi g']].map(v=>`<input data-mtkv="${v[0]}" inputmode="decimal" placeholder="${v[1]}" aria-label="${v[1]}" style="flex:1;min-width:90px">`).join('')}</div><small>Se sai i valori, aggiungili: contano nei totali del giorno.</small><div><button type="button" class="ok" data-mtks="${i}">${ed ? 'Salva la modifica' : 'Salva'}</button>${!ed && window.DIARY && DIARY.pick ? `<button type="button" data-mtkd="${i}">Cerca l'alimento con i valori</button>` : ''}<button type="button" data-mtkx="${i}">Annulla</button></div></div>`
-        : weekRo() ? '<div class="mtkH">Settimana in sola lettura: Cerca alimento e Scansiona sono attivi nella settimana in corso.</div>' : `<div class="mtkPair"><button type="button" data-mtkd="${i}">Cerca alimento</button><button type="button" data-mtkscan="${i}">Scansiona</button></div><div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro (scrivilo)</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
+        : `${weekRo() ? '<div class="mtkH">Settimana in sola lettura: Cerca alimento, Scansiona e Ho mangiato altro sono attivi nella settimana in corso.</div>' : ''}<div class="mtkPair"><button type="button" data-mtkd="${i}">Cerca alimento</button><button type="button" data-mtkscan="${i}">Scansiona</button></div><div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro (scrivilo)</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
   }
 
   // la spunta del pasto (app.js la gestisce in #meals): leggiamo lo stato prima che cambi
@@ -172,7 +174,7 @@
   }, true);
   document.addEventListener('click', e => {
     const dd = e.target.closest('[data-mtkdel]'); if (dd) { e.preventDefault(); return del(dd.dataset.mtkdel); }
-    const b = e.target.closest('[data-mtko],[data-mtks],[data-mtkx],[data-mtkd],[data-mtke],[data-mtkscan]'); if (!b) return;
+    const b = e.target.closest('[data-mtko],[data-mtks],[data-mtkx],[data-mtkd],[data-mtke],[data-mtkscan]'); if (!b) return; if (!on() && b.dataset.mtkx == null) { roBlock(); if (!(window.VIEWAS && VIEWAS.frame)) toast('Vista sola lettura: il cliente lo registra dalla sua app.'); return; }
     if (b.dataset.mtkscan != null) { const i = +b.dataset.mtkscan, m = meals()[i]; if (weekRo()) return toast('Settimana in sola lettura.'); if (m && window.DIARY && DIARY.pick) DIARY.pick(m.n, 'scan', { src: 'pv', off: 1, mi: i }); return; }
     if (b.dataset.mtke != null) { const i = +b.dataset.mtke, id = (H || []).find(z => String(z.id) === b.dataset.id); if (!id) return; editing.set(i, id.id); formOpen.add(i); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${i}"]`); if (x) { x.focus(); x.select(); } }, 30); return; }
     if (b.dataset.mtko != null) { editing.delete(+b.dataset.mtko); formOpen.add(+b.dataset.mtko); rerun(); setTimeout(() => { const x = document.querySelector(`[data-mtki="${b.dataset.mtko}"]`); if (x) x.focus(); }, 30); return; }
