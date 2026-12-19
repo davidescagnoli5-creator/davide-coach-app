@@ -72,3 +72,5 @@ Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, bar
 | Cliente smartphone barra superiore ricerca universale/messaggi/notifiche/avatar/menu, contenuto tutta altezza, barra fondo safe-area | `mobtop.js` | `mobcli` |
 | Allenamento del cliente semplice: in vista solo «Allenamento da svolgere» (senza titolo lungo), sedute della settimana con Fatto/Da fare, altre settimane e «In arrivo» chiusi, programmi conclusi o archiviati nell'Archivio chiuso (19/12) | `cycles.js` (nowSplit, nowCard), `train.js` (trNowHtml) | `allena-semplice` |
 | Zoom mappa contenuto: su smartphone pinch/gesture ingrandiscono solo timeline/plancia/3D, pagina sempre tutta larghezza senza vuoto laterale | `mapzoom.js` guard gesture/touch + touch-action | `r221-sessione-mappa` |
+
+- Check-in settimanale: snapshot vecchi non compilati si aprono con le voci complete (qualità allenamenti inclusa), scale con numero visibile.
