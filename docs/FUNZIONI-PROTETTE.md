@@ -49,7 +49,7 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Messaggio all'invio dei piani | `planmsg.js` | `planmsg` |
 | Sezioni richiudibili | `fold.js` | `sezioni-richiudibili` |
 | Garmin e wearable | `devices.js` | `wear-garmin` |
-| Sessione guidata cliente: Inizia, timer, correzione Davide fissata, Avanti, Termina con report Registrato | `train.js` drawSession/guidedBar/correctionHtml | `session-guidata` |
+| Sessione guidata cliente: Inizia, timer distanziato dal titolo senza sottotitolo, correzione Davide fissata, Avanti, Termina con report Registrato e faccine multiple (principali + picker completo con +, visibili al coach) | `train.js` drawSession/guidedBar/correctionHtml | `session-guidata` |
 | Notifiche filtro/tipo/progresso colorato, Segnali scadenze ordinate, tablet tutta larghezza | `notif.js`/`signals.js`/`coachpro.js`/`plans.js` | `notif-segnali` |
 | Agenda di ogni cliente nella scheda (calendario collegato e condiviso = agenda settimana; collegato non condiviso e non collegato detti chiaramente); ricarica vista cliente resta nella sezione (Idee), ricarica Allenamento resta su Esercizi, Idee senza Nuova/filtri duplicati da snapshot, Libreria video+Descrizione tecnica come dettaglio cliente | `calclient.js`, `viewas.js`, `train.js`, `perf.js`, `exlib.js` | `agenda-cliente` |
 | Questionari professionista: apre su Questionari creati, tutti i modelli visibili (propri e recuperati dalle assegnazioni, screening circadiano incluso) con assegnatari, compilati/da compilare e Assegna ai clienti | `extra.js` loadA/drawA/assignDlg | `questionari-modelli` |
@@ -71,3 +71,6 @@ Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, bar
 | Elenco Clienti immediato stabile a ricarica, risposta vuota transitoria non cancella elenco/cache, elenco essenziale layout | `coachapp.js`, `layout.js` | `clienti-stabile` |
 | Cliente smartphone barra superiore ricerca universale/messaggi/notifiche/avatar/menu, contenuto tutta altezza, barra fondo safe-area | `mobtop.js` | `mobcli` |
 | Allenamento del cliente semplice: in vista solo «Allenamento da svolgere» (senza titolo lungo), sedute della settimana con Fatto/Da fare, altre settimane e «In arrivo» chiusi, programmi conclusi o archiviati nell'Archivio chiuso (19/12) | `cycles.js` (nowSplit, nowCard), `train.js` (trNowHtml) | `allena-semplice` |
+| Zoom mappa contenuto: su smartphone pinch/gesture ingrandiscono solo timeline/plancia/3D, pagina sempre tutta larghezza senza vuoto laterale | `mapzoom.js` guard gesture/touch + touch-action | `r221-sessione-mappa` |
+
+- Check-in settimanale: snapshot vecchi non compilati si aprono con le voci complete (qualità allenamenti inclusa), scale con numero visibile.
