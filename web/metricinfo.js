@@ -85,11 +85,110 @@
   };
   const norm = s => String(s || '').toLowerCase().replace(/[:ⓘ]/g, '').trim();
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function openInfo(key, val) {
-    const it = I[key]; if (!it) return;
+  /* r225 (Davide 19/12): segnalino ⓘ su OGNI grafico di cliente e coach. Voci in più per i grafici che non avevano una spiegazione
+     (alimentazione, allenamento, statistiche) e, per ogni tipo di grafico, una riga «Come leggere il grafico». Solo aggiunte. */
+  Object.assign(I, {
+    kcal: ['Calorie mangiate', 'Sono le <b>calorie totali dei pasti</b> segnati nel Diario in quel giorno.', 'Confrontale con l\'obiettivo del piano: conta la media della settimana più del singolo giorno.'],
+    proteine: ['Proteine', 'Sono i <b>grammi di proteine</b> mangiati nel giorno (carne, pesce, uova, latticini, legumi, integratori).', 'Servono a costruire e mantenere il muscolo: l\'obiettivo è stare vicino alla quota del piano tutti i giorni.'],
+    carboidrati: ['Carboidrati', 'Sono i <b>grammi di carboidrati</b> mangiati nel giorno (pane, pasta, riso, frutta, dolci).', 'Sono il carburante per allenamento e cervello: la quota giusta dipende dal piano e dai giorni di allenamento.'],
+    grassi: ['Grassi', 'Sono i <b>grammi di grassi</b> mangiati nel giorno (olio, frutta secca, formaggi, carni grasse).', 'Servono per ormoni e assorbimento delle vitamine: meglio restare vicini alla quota del piano, senza eccessi.'],
+    micro: ['Micronutrienti', 'Sono <b>vitamine e minerali</b> dei pasti segnati (ferro, calcio, magnesio, vitamina C e altri). Scegli quale vedere con il menu.', 'Si leggono come media di più giorni: una giornata bassa non è un problema, una settimana bassa sì.'],
+    serie: ['Serie completate', 'È il <b>numero di serie</b> segnate come fatte negli allenamenti di quel giorno o di quella settimana.', 'Dice quanto lavoro hai svolto: se scende per settimane, il programma va seguito con più costanza.'],
+    volume: ['Volume di allenamento', 'È la <b>somma di carico × ripetizioni</b> di tutte le serie (es. 3 serie da 10 con 50 kg = 1.500 kg).', 'Sale quando aumenti carichi, ripetizioni o serie: una crescita graduale indica che stai progredendo.'],
+    massimale: ['Massimale stimato (1RM)', 'È il <b>peso che potresti sollevare per una sola ripetizione</b>, calcolato dalle serie fatte (formula di Epley), senza doverlo provare.', 'Se la linea sale nel tempo stai diventando più forte su quell\'esercizio. Scegli l\'esercizio dal menu.'],
+    movimento: ['Movimento nel sonno', 'Sono i <b>minuti in cui il corpo si è mosso</b> durante la notte, misurati dal dispositivo.', 'Un sonno agitato ha più movimento: valori in salita per più notti spesso accompagnano stress o sere pesanti.'],
+    addormentamento: ['Orario di addormentamento', 'È l\'<b>ora in cui ti sei addormentato</b> ogni sera, presa dal tuo dispositivo.', 'Una linea quasi piatta vuol dire orari regolari, il segnale migliore per il recupero. Salti di oltre un\'ora fra una sera e l\'altra disturbano il ritmo del corpo.'],
+    ipnogramma: ['Fasi del sonno durante la notte', 'È la <b>mappa della tua notte</b>: in ogni momento, in quale fase del sonno eri (veglia, REM, leggero, profondo).', 'Il profondo si concentra nelle prime ore, il REM verso il mattino. Brevi risvegli sono normali.'],
+    circgrafico: ['Notti, calendario e allenamenti', 'Mostra, giorno per giorno, <b>quando hai dormito</b> (barre verticali dalla sera alla mattina), il <b>primo impegno del calendario</b> e l\'<b>ora degli allenamenti</b>. La striscia colorata in alto è il tuo tipo circadiano stimato.', 'Barre blu = notti prima di un giorno di lavoro, azzurre = prima di un giorno libero. Barre allineate alla stessa altezza vogliono dire orari regolari; la fascia verde chiara è la finestra di allenamento consigliata.'],
+    equilibrio: ['Equilibrio per area', 'Riassume le risposte del questionario <b>area per area</b>: ogni punta è un\'area, scritta accanto con la sua percentuale.', '100% (bordo esterno) vuol dire nessuna criticità in quell\'area. Una forma ampia e regolare è un buon equilibrio; le rientranze sono le aree su cui lavorare.'],
+    equiltrend: ['Andamento dell\'equilibrio', 'Mostra il <b>punteggio complessivo</b> di ogni compilazione del questionario, dalla più vecchia alla più recente.', 'La linea tratteggiata verde è il 70%: sopra quella soglia l\'equilibrio è buono. Una linea che sale vuol dire che le abitudini stanno migliorando.'],
+    esercizio: ['Evoluzione dell\'esercizio', 'Mostra, seduta dopo seduta, il <b>carico più alto</b> usato nell\'esercizio (o le ripetizioni, se è a corpo libero) e il <b>massimale stimato</b>.', 'Linee che salgono nel tempo = progressione. Se restano piatte per molte settimane, è il momento di cambiare stimolo.'],
+    generico: ['Grafico', 'Mostra <b>come cambia questo valore nel tempo</b>, con i dati registrati.', 'Guarda la direzione della linea o delle barre nelle settimane più che il singolo giorno.']
+  });
+  Object.assign(AL, {
+    'kcal': 'kcal', 'proteine': 'proteine', 'carboidrati': 'carboidrati', 'grassi': 'grassi', 'micronutriente': 'micro', 'micronutrienti': 'micro',
+    'serie completate': 'serie', 'volume (kg × ripetizioni)': 'volume', 'volume': 'volume', 'massimale stimato': 'massimale', 'massimale per esercizio': 'massimale',
+    'movimento': 'movimento', 'latenza sonno': 'latenza', 'massa grassa': 'grasso', 'orario di addormentamento': 'addormentamento',
+    'fasi del sonno durante la notte': 'ipnogramma', 'notti, calendario e allenamenti': 'circgrafico', 'equilibrio per area': 'equilibrio',
+    'andamento dell\'equilibrio': 'equiltrend', 'evoluzione nel tempo': 'esercizio', 'equilibrio del profilo alimentare': 'equilibrio'
+  });
+  /* come leggere il grafico, per tipo: line = linea con punti, bars = barre, stack = barre divise per colore, hyp = ipnogramma,
+     radar = forma a ragnatela, circ = notti e impegni, stats = statistiche a barre */
+  const RD = {
+    line: 'Ogni punto è un giorno: a sinistra il più vecchio, a destra il più recente. Il numero in alto a sinistra è il valore più alto del periodo mostrato, quello in basso il più basso. Tocca un punto per leggere data e valore; con + e − ingrandisci un periodo, con ⤾ torni a vedere tutto.',
+    bars: 'Ogni barra è un giorno (o una notte): più è alta, più il valore è grande. In alto a sinistra c\'è il valore più alto del periodo, al centro l\'ultimo giorno con il suo valore. Tocca una barra per leggerla; + e − ingrandiscono un periodo.',
+    stack: 'Ogni colonna è una notte divisa per colore nelle fasi, dal basso: profondo (blu scuro), leggero (blu), REM (azzurro) e veglia (beige). L\'altezza totale è la durata della notte. Tocca un blocco per i minuti di quella fase.',
+    hyp: 'Da sinistra (addormentamento) a destra (risveglio): ogni blocco è un periodo passato in una fase, una riga per fase. Più blocchi in basso nella prima parte della notte = buon sonno profondo. Tocca un blocco per durata e orario.',
+    radar: 'Ogni punta è un\'area. Più il punto è vicino al bordo esterno, migliore è il punteggio; più è vicino al centro, più ci sono criticità.',
+    circ: 'Asse verticale: le ore, dalle 20 della sera prima alle 14. Asse orizzontale: i giorni. Ogni barra va da quando ti sei addormentato a quando ti sei svegliato. Tocca un elemento per i dettagli; i pulsanti 30/60/90/180 cambiano il periodo.',
+    stats: 'Ogni barra è un giorno (oltre i due mesi, una settimana). Tocca una barra per leggere data e valore; allarga o stringi il periodo con due dita, con la rotellina o con + e −, e trascina per scorrere.',
+    gen: 'Tocca i punti o le barre per leggere data e valore.'
+  };
+  /* titolo del grafico → chiave della spiegazione: prima l'elenco, poi «Andamento X» (bilancia, progressi) */
+  const chKey = t => { const n = norm(t).replace(/\s*\(.*$/, '').replace(/\s*·.*$/, '').trim(); if (AL[n]) return AL[n]; const m = /^andamento\s+(.+)$/.exec(n); if (m && AL[m[1].trim()]) return AL[m[1].trim()]; return ''; };
+  function chType(svg) {
+    if (svg.classList.contains('hyp')) return 'hyp';
+    if (/notti, impegni/i.test(svg.getAttribute('aria-label') || '')) return 'circ';
+    if (svg.querySelector('polygon') && !svg.querySelector('polyline')) return 'radar';
+    if (svg.querySelector('polyline') || (svg.querySelector('path') && svg.querySelector('circle > title'))) return 'line';
+    const r = svg.querySelectorAll('rect'); if (r.length > 2) { const f = new Set([...r].map(x => x.getAttribute('fill'))); return f.size > 2 ? 'stack' : 'bars'; }
+    return 'gen';
+  }
+  const TSEL = 'p.note,h2,h3,h4,h5,.crHead,.stT,summary,.pgH,.bilH,legend';
+  function titleOf(root) { // il titolo più vicino sopra il grafico, salendo al massimo di 3 contenitori
+    let n = root;
+    for (let up = 0; up < 4 && n && n !== document.body; up++) {
+      let sib = n.previousElementSibling, hops = 0;
+      while (sib && hops < 4) {
+        if (!sib.matches('svg,.czW,.czBtns,style,script') && !sib.querySelector('svg[role=img]')) {
+          const b = sib.matches('p.note') ? sib.querySelector(':scope > b') : sib.matches('.crHead') ? sib.querySelector('b') : null;
+          const el = b || (sib.matches(TSEL) ? sib : null), tx = el ? el.textContent.trim() : '';
+          if (el && tx && tx.length < 90) return el;
+        }
+        sib = sib.previousElementSibling; hops++;
+      }
+      n = n.parentElement;
+    }
+    return null;
+  }
+  function scanCharts(root) {
+    root.querySelectorAll('svg[role=img]').forEach(svg => {
+      if (svg.dataset.miChk || svg.hasAttribute('data-noinfo') || svg.closest('#miOv,.ecM')) return;
+      if (svg.getAttribute('aria-hidden') === 'true' || /^0 0 (16|24) (16|24)$/.test(svg.getAttribute('viewBox') || '')) return;
+      if (!svg.querySelector('polyline,polygon,rect,circle > title')) return; // illustrazioni e icone, non grafici
+      const ty = chType(svg); svg.dataset.miChk = ty;
+      const box = svg.closest('.czW') || svg;
+      let t = titleOf(box);
+      const ak = chKey(svg.getAttribute('aria-label') || '');
+      if (t && ak && !chKey(t.textContent) && !t.hasAttribute('data-mi')) t = null; // il testo trovato sopra non è il titolo di questo grafico: uso la sua descrizione
+      const key = (t && chKey(t.textContent)) || ak;
+      if (t) {
+        if (!t.hasAttribute('data-mi')) mark(t, key || 'generico', '');
+        if (!t.hasAttribute('data-mi-ch')) t.setAttribute('data-mi-ch', ty);
+        if (!key && t.getAttribute('data-mi') === 'generico') t.setAttribute('data-mi-t', t.textContent.replace('ⓘ', '').trim());
+      } else { // grafico senza titolo vicino: piccola riga con il segnalino sopra il grafico
+        const cap = document.createElement('p'); cap.className = 'note miChT'; cap.style.margin = '4px 0 0';
+        const lab = (svg.getAttribute('aria-label') || 'Grafico').trim();
+        cap.innerHTML = `<b>${esc(lab)}</b>`; box.parentNode.insertBefore(cap, box);
+        const b = cap.querySelector('b'); mark(b, key || 'generico', ''); b.setAttribute('data-mi-ch', ty); if (!key) b.setAttribute('data-mi-t', lab);
+      }
+    });
+    root.querySelectorAll('.stCh .stT').forEach(el => { // statistiche: barre fatte con elementi, non svg
+      const l = el.querySelector('.stL'); const lab = l ? l.textContent.split('·')[0] : '';
+      const card = el.closest('.stCh'); const sl = card && card.getAttribute('data-sec-l');
+      if (!el.hasAttribute('data-mi')) mark(el, AL[norm(lab)] || AL[norm(sl)] || 'generico', '');
+      if (!el.hasAttribute('data-mi-ch')) el.setAttribute('data-mi-ch', card && card.classList.contains('stHyp') ? 'hyp' : 'stats');
+      if (el.getAttribute('data-mi') === 'generico' && !el.hasAttribute('data-mi-t')) el.setAttribute('data-mi-t', (sl || lab).trim());
+      el.style.position = 'relative'; el.style.zIndex = '6';
+    });
+  }
+  function openInfo(key, val, ch, tt) {
+    let it = I[key]; if (!it) return;
+    if (key === 'generico' && tt) it = [tt, it[1], it[2]];
+    const rd = ch && RD[ch] ? `<p class="note" style="margin:0 0 12px"><b>Come leggere il grafico:</b> ${RD[ch]}</p>` : '';
     closeInfo();
     const o = document.createElement('div'); o.className = 'plO'; o.id = 'miOv';
-    o.innerHTML = `<div class="plB" role="dialog" aria-label="${esc(it[0])}"><h2 style="margin:0 0 6px">${esc(it[0])}</h2>${val ? `<p style="margin:0 0 8px"><b>Il tuo valore:</b> ${esc(val)}</p>` : ''}<p style="margin:0 0 8px">${it[1]}</p><p class="note" style="margin:0 0 12px"><b>Come leggerlo:</b> ${it[2]}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-mi-x="1">Ho capito</button></div></div>`;
+    o.innerHTML = `<div class="plB" role="dialog" aria-label="${esc(it[0])}"><h2 style="margin:0 0 6px">${esc(it[0])}</h2>${val ? `<p style="margin:0 0 8px"><b>Il tuo valore:</b> ${esc(val)}</p>` : ''}<p style="margin:0 0 8px">${it[1]}</p><p class="note" style="margin:0 0 ${rd ? 8 : 12}px"><b>Come leggerlo:</b> ${it[2]}</p>${rd}<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-mi-x="1">Ho capito</button></div></div>`;
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-mi-x]')) closeInfo(); });
     document.body.appendChild(o);
   }
@@ -99,7 +198,7 @@
     const t = e.target.closest && e.target.closest('[data-mi]');
     if (!t) return;
     e.stopPropagation();
-    openInfo(t.getAttribute('data-mi'), t.getAttribute('data-mi-val') || '');
+    openInfo(t.getAttribute('data-mi'), t.getAttribute('data-mi-val') || '', t.getAttribute('data-mi-ch') || '', t.getAttribute('data-mi-t') || '');
   }, true);
   function mark(el, key, val) {
     if (!key || el.hasAttribute('data-mi')) return;
@@ -136,6 +235,7 @@
           if (key) mark(b, key, '');
         });
         root.querySelectorAll('.pfTrend th').forEach(th => mark(th, AL[norm(th.textContent)], ''));
+        scanCharts(root);
       });
     });
   }
