@@ -153,6 +153,7 @@ document.head.appendChild(st);
 let D = null, me = null, prof = null, sb = null;
 let ARCH = []; // cliente: programmi precedenti in archivio (planmsg.js li archivia all'invio di un programma nuovo)
 let tab = 'done', EX = [], CL = [], GR = [], GM = [], WK = [], LOGS = [], NOTES = [], selClient = '', openW = null, exK = null, chan = null;
+const byDone = (a, b) => new Date(b.done_at || 0) - new Date(a.done_at || 0); /* r213 Completati: l'ultimo completato sempre in alto */
 const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4000); } };
 const fmtD = d => new Date(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const exById = id => EX.find(e => +e.id === +id);
@@ -209,7 +210,7 @@ async function loadPro() {
     q(sb.from('exercise_notes').select('id,client_id,pro_id,exercise_id,sender,body,file_name,read_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(100),7000)
   ]);
   if (essential[0].status==='fulfilled') CL=essential[0].value;
-  if (essential[1].status==='fulfilled') LOGS=essential[1].value;
+  if (essential[1].status==='fulfilled') LOGS=(essential[1].value||[]).slice().sort(byDone);
   if (essential[2].status==='fulfilled') NOTES=essential[2].value;
   if (!CL.length && !LOGS.length && essential.every(x=>x.status==='rejected')) throw essential[0].reason;
   if (!selClient && CL[0]) selClient = CL[0].id;
@@ -223,13 +224,20 @@ async function loadPro() {
     try{await PROG.load(true)}catch(x){} trCacheSave(); if(location.hash==='#allenamento')draw(); });
 }
 // apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
+const trWaitReady = async ms => { const t0 = Date.now(); while ((!prof || !me || !sb) && Date.now() - t0 < (ms || 12000)) await new Promise(r => setTimeout(r, 150)); return !!(prof && me && sb); };
 window.trainOpen = async (clientId, logId) => {
-  if (!prof || prof.role !== 'pro') return;
   if (location.hash !== '#allenamento') location.hash = '#allenamento';
+  if (!(await trWaitReady())) return; /* r213: aperto da notifica a freddo, aspetta l'accesso invece di non fare nulla */
+  if (prof.role !== 'pro') return;
+  if (logId && !LOGS.some(x => x.id === +logId)) { /* r213: allenamento più vecchio degli ultimi 30 → si legge quello preciso */
+    try { const r = await sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('id', +logId).maybeSingle(); if (r.data) { LOGS.push(r.data); LOGS.sort(byDone); if (!clientId) clientId = r.data.client_id; } } catch (e) {} }
   if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
   if (logId) tab = 'done';
-  draw(); if (logId) logDetail(logId);
+  draw(); if (logId) logDetail(+logId);
 };
+// r213: nota di un esercizio aperta da notifica (coach: note del cliente su quell'esercizio; cliente: la scheda e la nota)
+window.trainThread = async (clientId, exId) => { if (!(await trWaitReady())) return; if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!EX.length || !exById(+exId)) { try { const r = await sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('id', +exId).maybeSingle(); if (r.data && !exById(r.data.id)) EX.push(r.data); } catch (e) {} } return thread(prof.role === 'pro' ? clientId : me.id, +exId); };
+window.trainOpenClient = async (workoutId, exId) => { if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!(await trWaitReady())) return; if (prof.role === 'pro') return; if (workoutId) { try { sessionStorage.removeItem('trFocusWk'); sessionStorage.setItem('trOpen', JSON.stringify({ w: +workoutId, y: 0 })); } catch (e) {} drawClient._r = 0; openW = null; const t0 = Date.now(); while (!WK.some(w => w.id === +workoutId) && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 200)); try { drawClient(); } catch (e) {} } if (exId) setTimeout(() => window.trainThread(me.id, exId), 400); };
 // apertura diretta dell'editor di una scheda (dalla scheda cliente: Piani e storico)
 window.wkEdit = async (clientId, id, draft) => {
   if (!prof || prof.role !== 'pro') return;
@@ -271,7 +279,7 @@ function drawDone() {
   const notif = ('Notification' in window) && Notification.permission !== 'granted' ? `<button type="button" class="btn ghost" id="trNot">Attiva notifiche sul dispositivo</button>` : '';
   const PB = doneRecords(LOGS);
   const nNew = LOGS.filter(l => !l.seen_at).length;
-  const L = LOGS.filter(l => (doneF === 'all' || !l.seen_at) && (!doneC || l.client_id === doneC));
+  const L = LOGS.filter(l => (doneF === 'all' || !l.seen_at) && (!doneC || l.client_id === doneC)).sort(byDone);
   $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale. 🏆 indica un nuovo record personale (stima 1RM).</span>${notif}</div>
   <h2 style="font-size:18px">Allenamenti completati</h2>
   <div class="tr-tabs" style="margin-bottom:10px"><button type="button" data-df="new" class="${doneF === 'new' ? 'on' : ''}">Nuove ${nNew}</button><button type="button" data-df="all" class="${doneF === 'all' ? 'on' : ''}">Tutte</button><select id="trDoneC" aria-label="Cliente" style="min-height:40px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--bg);color:inherit"><option value="">Tutti i clienti</option>${CL.map(c => `<option value="${c.id}" ${doneC === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
@@ -1306,7 +1314,7 @@ function subscribe() {
     return;
   }
   chan = sb.channel('tr-p-' + me.id)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { LOGS.unshift(l); notify(`${clName(l.client_id)} ha completato ${l.name}`); draw(); })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { LOGS.unshift(l); LOGS.sort(byDone); notify(`${clName(l.client_id)} ha completato ${l.name}`); draw(); })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender === me.id) return; NOTES.unshift(n); notify(`${clName(n.client_id)} ha scritto su ${(exById(n.exercise_id) || {}).name || 'un esercizio'}`); draw(); })
     .subscribe();
 }

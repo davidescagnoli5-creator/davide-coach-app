@@ -442,10 +442,15 @@
     return t.replace(/\s+/g,' ').trim().length<60;};
   var rich=function(el){return !!el&&el.innerHTML.length>400&&!bad(el)&&
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
+  /* r213: gli id dentro la copia salvata rubavano getElementById ai moduli (#caCl, #caDash, #cp-…):
+     la sezione vera si disegnava DENTRO la copia non cliccabile e i tasti non rispondevano per 20 s. */
+  function deId(r){if(!r||!r.querySelectorAll)return r;r.querySelectorAll('[id]').forEach(function(x){x.setAttribute('data-snap-id',x.id);x.removeAttribute('id');});return r;}
+  window.__snapDeId=deId;
   function prune(el){
     var c=el.cloneNode(true);
     c.querySelectorAll('.tr-vid').forEach(function(x){var d=document.createElement('div');d.className='tr-vid';d.setAttribute('style','display:grid;place-items:center;color:#fff;font-weight:700');d.textContent='▶ Video esercizio';x.replaceWith(d);});c.querySelectorAll('script,iframe,video,canvas,.layO,[role="dialog"],.ptNewBtn,.ptInvBtn,.bnBack,.ghBar,.dcSnap,.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();});
     c.querySelectorAll('img').forEach(function(x){x.removeAttribute('src');x.removeAttribute('srcset');});
+    deId(c); /* r213: la copia non porta gli id veri */
     var h=c.innerHTML;
     if(h.length<=520000)return h;
     /* pota le liste lunghe: prima schermata basta per l'istantaneo */
@@ -484,8 +489,8 @@
     var el=view(k);if(el&&hasTrue(el))return false;
     var h=rawSnap(k);if(!h)return false;
     if(!el){el=document.createElement('section');el.className='view on';el.id='v-'+k;document.querySelector('main').appendChild(el);}
-    if(el.querySelector('.dcSnap')){el.querySelector('.dcSnap').style.pointerEvents='none';el.setAttribute('data-snap','1');el.classList.add('on');return true;}
-    var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=h;ov.querySelectorAll('.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();}); /* r201 snapshot vecchi: controlli clonati morti/duplicati rimossi, overlay non blocca le schede vive */el.prepend(ov);
+    if(el.querySelector('.dcSnap')){deId(el.querySelector('.dcSnap'));el.querySelector('.dcSnap').style.pointerEvents='none';el.setAttribute('data-snap','1');el.classList.add('on');return true;}
+    var ov=document.createElement('div');ov.className='dcSnap';ov.setAttribute('aria-hidden','true');ov.style.pointerEvents='none';ov.innerHTML=h;deId(ov);ov.querySelectorAll('.ptLine,.fbBar,.fbMo,.fbK,.fbSd,.fbSo,.layBtn').forEach(function(x){x.remove();}); /* r201 snapshot vecchi: controlli clonati morti/duplicati rimossi, overlay non blocca le schede vive */el.prepend(ov);
     el.setAttribute('data-snap','1');el.classList.add('on');return true;
   }
   function enter(k){k=norm(k);
