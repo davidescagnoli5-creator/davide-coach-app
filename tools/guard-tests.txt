@@ -51,6 +51,7 @@ lista-stabile
 notiflink
 cliente-notifiche-gruppo
 push-nomi
+cerca-universale
 segnali-bell
 allena-semplice
 community-media

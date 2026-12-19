@@ -23,7 +23,7 @@
   }
   function innerBack() {
     const v = document.querySelector('.view.on') || document.querySelector('.view:not([hidden])') || document;
-    const b = [...v.querySelectorAll('#chBk,#trBack,.caBack,[data-back]')].find(vis);
+    const b = [...v.querySelectorAll('#chBk,#gBk,#trBack,.caBack,[data-back]')].find(vis);
     if (b) { b.click(); return true; }
     return false;
   }
