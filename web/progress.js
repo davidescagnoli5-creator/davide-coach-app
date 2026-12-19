@@ -458,11 +458,18 @@
     // e aggiungo andamento per metrica e storico, una volta sola
     if (!$('pgForm')) {
       const old = $('addM'), card = old && old.closest('.c'), grid = host.querySelector('.grid');
-      if (card) { card.className = 'c s12'; card.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; const comp = $('comp'); const cc = comp && comp.closest('.c'); if (cc && cc.parentNode === card.parentNode) cc.after(card); const ch = $('chart'), chc = ch && ch.closest('.c'); if (chc) chc.className = chc.className.replace(/\bs8\b/, 's12'); }
+      if (card) { card.className = 'c s12' + (card.classList.contains('ptHide') ? ' ptHide' : ''); /* r223: resta chiuso dietro «+ Nuova misurazione» */ card.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; const comp = $('comp'); const cc = comp && comp.closest('.c'); if (cc && cc.parentNode === card.parentNode) cc.after(card); const ch = $('chart'), chc = ch && ch.closest('.c'); if (chc) chc.className = chc.className.replace(/\bs8\b/, 's12'); }
       else if (grid) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; grid.appendChild(c); }
       if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
       if (!$('pgScale') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Bilancia impedenziometrica</h2><div id="pgScale"></div>'; $('pgForm').closest('.c').after(c); }
     }
+    // r223: se i riquadri Nuova misurazione / Bilancia / Andamento erano finiti dentro la riga a scorrimento in alto
+    // (vuoto bianco tra Peso e Composizione), li rimetto nella griglia dopo Composizione corporea, nello stesso ordine
+    { const grid = host.querySelector('.grid'), comp = $('comp'), cc = comp && comp.closest('.c');
+      const cards = ['pgForm', 'pgScale', 'pgHist'].map(id => { const el = $(id); return el && el.closest('.c'); })
+        .filter(c => c && c.parentElement && c.parentElement.closest('.ptLine'));
+      if (grid && cards.length) { let at = cc && cc.parentElement === grid ? cc : null;
+        cards.forEach(c => { if (at) at.after(c); else grid.appendChild(c); at = c; }); } }
     const form = $('pgForm'); if (form && !form.dataset.on) {
       form.dataset.on = '1'; form.innerHTML = formHtml();
       $('pgSave').onclick = saveForm;
@@ -481,7 +488,7 @@
       hist.dataset.on = '1';
       hist.addEventListener('click', ev => {
         const ed = ev.target.closest('[data-pged]'), del = ev.target.closest('[data-pgdel]');
-        if (ed) { const e = PG.entries.find(x => x.day === ed.dataset.pgday); if (e) { PG.editing = e.id || e.day; fillForm(e); $('pgForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+        if (ed) { const e = PG.entries.find(x => x.day === ed.dataset.pgday); if (e) { PG.editing = e.id || e.day; fillForm(e); showForm(); } }
         if (del) { const day = del.dataset.pgday; if (PG.delArm === day) { PG.delArm = null; const e = PG.entries.find(x => x.day === day); if (e) deleteEntry(e.id || day); } else { PG.delArm = day; renderHist(); setTimeout(() => { if (PG.delArm === day) { PG.delArm = null; renderHist(); } }, 4000); } }
       });
     }
@@ -490,13 +497,20 @@
     if (!PG.loaded) loadEntries().then(() => { resetForm(); renderAll(); });
     else renderAll();
   }
+  /* r223: apre il riquadro Nuova misurazione se è chiuso dietro il pulsante «+ Nuova misurazione» e lo porta in vista */
+  function showForm() {
+    const f = $('pgForm'), c = f && f.closest('.c'); if (!c) return;
+    if (c.classList.contains('ptHide')) { c.classList.remove('ptHide');
+      document.querySelectorAll('.ptNewBtn').forEach(b => { if (/Nuova misurazione/.test(b.textContent)) b.textContent = '− Nuova misurazione'; }); }
+    f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   function openNew() {
     try { sessionStorage.setItem('pgNew', '1'); } catch (e) {}
     if (location.hash !== '#progressi') location.hash = '#progressi';
-    setTimeout(() => { mount(); const b = $('pgAddTop'); if (b) b.click(); }, 60);
+    setTimeout(() => { mount(); const b = $('pgAddTop'); if (b) b.click(); else { resetForm(); showForm(); } }, 60);
   }
   document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('[data-pgnew]'); if (a) { ev.preventDefault(); openNew(); } });
-  addEventListener('hashchange', () => { if (location.hash === '#progressi') { mount(); try { if (sessionStorage.getItem('pgNew')) { sessionStorage.removeItem('pgNew'); setTimeout(() => { const b = $('pgAddTop'); if (b) b.click(); }, 80); } } catch (e) {} } });
+  addEventListener('hashchange', () => { if (location.hash === '#progressi') { mount(); try { if (sessionStorage.getItem('pgNew')) { sessionStorage.removeItem('pgNew'); setTimeout(() => { const b = $('pgAddTop'); if (b) b.click(); else { resetForm(); showForm(); } }, 80); } } catch (e) {} } });
   addEventListener('dc-auth', () => { PG.loaded = false; mount(); });
   if (document.readyState !== 'loading') mount(); else addEventListener('DOMContentLoaded', mount);
 
