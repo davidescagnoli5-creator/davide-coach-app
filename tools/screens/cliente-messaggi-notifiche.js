@@ -9,7 +9,7 @@ const extra = (role, { PRO, CL }) => ({
   messages: [0, 1, 2].map(i => ({ id: 100 + i, client_id: CL(0), pro_id: PRO, sender: PRO, body: 'Messaggio del coach ' + (i + 1), created_at: day(2 - i / 10), read_at: null })),
   com_posts: [{ id: 1, pro_id: PRO, space_id: 1, group_id: null, author: PRO, author_name: 'Davide Scagnoli', body: 'Post gruppo recente', created_at: day(0) }],
   workouts: [{ id: 10, client_id: CL(0), pro_id: PRO, name: 'Blocco Intensificazione Avanzato 1 UOMO 4xweek Focus Petto Spalle Addome · Upper', note: '', items: [{ ex: 1, sets: 4, reps: '8-10', rest: 90 }], weeks: 4, start_date: day(20).slice(0, 10), pos: 1, archived: false, created_at: day(20) }],
-  workout_logs: [{ id: 500, workout_id: 10, client_id: CL(0), pro_id: PRO, name: 'Blocco Intensificazione Avanzato 1 UOMO 4xweek Focus Petto Spalle Addome · Upper · sett. 2', done_at: day(1), seen_at: day(0), feeling: 4, data: [{ ex: 1, name: 'Panca piana con bilanciere', sets: [{ done: true, load: 60, reps: 8 }] }] }],
+  workout_logs: Array.from({ length: 8 }, (_, i) => ({ id: 500 + i, workout_id: 10, client_id: CL(0), pro_id: PRO, name: 'Blocco Intensificazione Avanzato 1 UOMO 4xweek Focus Petto Spalle Addome · ' + (i % 2 ? 'Lower' : 'Upper') + ' · sett. ' + (i + 1), done_at: day(i + 1), seen_at: day(0), feeling: 4, data: [{ ex: 1, name: 'Panca piana con bilanciere', sets: [{ done: true, load: 60, reps: 8 }] }] })),
   notifications: [
     { id: 1, user_id: CL(0), category: 'messaggi', type: 'message', title: 'Nuovo messaggio', body: 'Da vedere', url: '/#messaggi', created_at: day(0), read_at: null },
     { id: 2, user_id: CL(0), category: 'allenamento', type: 'workout', title: 'Allenamento aggiornato', body: 'Vista', url: '/#allenamento', created_at: day(1), read_at: day(0) },
@@ -34,8 +34,12 @@ const extra = (role, { PRO, CL }) => ({
       t = await p.evaluate(() => (document.getElementById('cp-notifiche') || {}).innerText || '');
       ok(/3 da vedere/.test(t) && !/Segna come non lette/.test(t), `${w} Notifiche cliente: blocco rimesso non letto`, t.slice(0, 300)); }
     await p.goto(origin + '/#allenamento'); await p.waitForTimeout(3500);
-    const hist = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico'); const list = hs && hs.nextElementSibling; return list ? { title: (list.querySelector('b') || {}).textContent || '', txt: list.innerText.slice(0, 300) } : null; });
-    ok(hist && hist.title.trim() === 'Upper' && /Blocco Intensificazione/.test(hist.txt), `${w} Storico cliente: titolo seduta Upper, programma secondario`, hist);
+    const hist = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); const list = hs && hs.nextElementSibling; return list ? { title: (list.querySelector('b') || {}).textContent || '', txt: list.innerText.slice(0, 300) } : null; });
+    ok(hist && hist.title.trim() === 'Upper' && /Blocco Intensificazione/.test(hist.txt), `${w} Storico allenamenti cliente: titolo seduta Upper, programma secondario`, hist);
+    const q = p.locator('.fdBox input.fdQ').last();
+    if (await q.count()) { await q.fill('Lower'); await p.waitForTimeout(900);
+      const vis = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); const list = hs && hs.nextElementSibling; return list ? [...list.children].filter(x => !x.classList.contains('fdH') && !x.classList.contains('fdBox') && !x.classList.contains('fdN')).map(x => x.innerText.slice(0, 40)) : []; });
+      ok(vis.length === 4 && vis.every(x => /Lower/.test(x)), `${w} Storico allenamenti: ricerca trova per nome seduta Lower`, vis); }
     const badge = await p.evaluate(() => window.NB && NB.pair ? NB.pair('notifiche') : null);
     ok(badge && badge.big >= 3, `${w} Notifiche cliente: badge reale dopo non lette`, badge);
     ok(!(p._errs || []).length, `${w} nessun errore JavaScript`, p._errs);
