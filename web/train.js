@@ -167,6 +167,27 @@ const progName = raw => { let n = String(raw || '').trim(); n = n.replace(/\s*·
   const parts = n.split(/\s*·\s*/).filter(Boolean); return parts.length > 1 ? parts.slice(0, -1).join(' · ') : ''; };
 const logSess = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); return sessName((w && w.name) || l.name) || 'Allenamento'; };
 const logProg = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); const p = progName((w && w.name) || l.name); return p && p !== logSess(l) ? p : ''; };
+/* r219 Archivio cliente consolidato (Davide 19/12): i frammenti importati da CoachPlus dello stesso programma reale
+   si mostrano sotto un solo programma con date intere. Solo visualizzazione: nessuna scheda cancellata o modificata,
+   ogni frammento/seduta resta apribile dentro il programma. Stesso titolo ma periodo lontano = programma distinto. */
+const archProgTitle = w => { const c = w && w.cycle && typeof w.cycle === 'object' ? w.cycle : null;
+  return String((c && c.prog) || progName(w && w.name) || (w && w.name) || 'Programma').trim(); };
+const archNorm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const archEnd = w => { if (!w.start_date) return ''; const d = new Date(w.start_date + 'T12:00:00'); d.setDate(d.getDate() + Math.max(1, w.weeks || 1) * 7 - 1); return d.toISOString().slice(0, 10); };
+function archiveClusters(rows) {
+  const L = [...(rows || [])].sort((a, b) => String(a.start_date || '').localeCompare(String(b.start_date || '')) || (a.pos ?? 0) - (b.pos ?? 0));
+  const out = [];
+  L.forEach(w => { const title = archProgTitle(w), key = archNorm(title), start = w.start_date || '', end = archEnd(w);
+    let g = [...out].reverse().find(x => x.key === key && key && key !== 'programma di allenamento' && (!start || !x.end || (new Date(start) - new Date(x.end)) <= 56 * 864e5));
+    if (!g) { g = { key, title, start, end, W: [] }; out.push(g); }
+    g.W.push(w); if (start && (!g.start || start < g.start)) g.start = start; if (end && end > g.end) g.end = end; });
+  return out.sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+}
+function archiveHtml(rows) {
+  const G = archiveClusters(rows);
+  return G.map(g => `<details class="cyM" data-arch-prog="${esc(g.key)}"><summary data-noic><span class="cyDot" style="background:#8a94a6"></span><span class="g"><b>${esc(g.title)}</b><small>${g.W.length} ${g.W.length === 1 ? 'seduta' : 'sedute'}${g.start ? ' · ' + fmtD(g.start) + (g.end && g.end !== g.start ? ' → ' + fmtD(g.end) : '') : ''}</small></span><span class="ch">▾</span></summary><div class="in">${g.W.map(w => `<button type="button" class="cyS" data-ow="${w.id}" data-ok="0"><span class="g"><b>${esc(sessName(w.name))}</b><small>${w.start_date ? fmtD(w.start_date) + (archEnd(w) !== w.start_date ? ' → ' + fmtD(archEnd(w)) : '') + ' · ' : ''}${Math.max(1, w.weeks || 1)} ${Math.max(1, w.weeks || 1) === 1 ? 'settimana' : 'settimane'} · ${(w.items || []).length} esercizi</small></span><span class="cyGo">Apri ›</span></button>`).join('')}</div></details>`).join('');
+}
+window.TRAIN_ARCHIVE = { clusters: archiveClusters };
 const URLS = {};
 async function signed(bucket, path) { const k = bucket + ':' + path; if (URLS[k]) return URLS[k]; const { data } = await sb.storage.from(bucket).createSignedUrl(path, 60 * 60 * 6); return (URLS[k] = data && data.signedUrl); }
 const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/); return m && m[1]; };
@@ -1171,7 +1192,7 @@ function drawClient() {
   box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub trIntro">Qui c'è l'allenamento da svolgere: toccalo per vedere gli esercizi e registrare serie e carichi, il coach lo vede appena chiudi. I programmi già fatti sono nell'archivio, chiuso qui sotto.</p>
   ${Object.keys(RN).length ? `<h2 style="font-size:18px">Risposte del coach da leggere</h2><div class="tr-list" style="margin-bottom:18px">${Object.entries(RN).map(([ex, L]) => `<button type="button" class="tr-it tr-new" data-thc="${ex}"><span class="tr-ic">💬</span><span class="grow"><b>${esc((exById(ex) || {}).name || 'Esercizio')}</b><small>${esc(String(L[0].body || 'Allegato').slice(0, 90))}</small></span><span class="tr-b">${L.length}</span></button>`).join('')}</div>` : ''}
   <div id="trTree">${(window.CYC && trNowHtml(SPL)) || `<p class="note">${ARCH2.length ? 'Nessun programma attivo in questo momento: i precedenti sono nell\'archivio qui sotto.' : 'Il tuo coach non ti ha ancora assegnato schede.'}</p>`}</div>
-  ${ARCH2.length && window.CYC ? `<details class="trArch" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:18px">📦 Archivio <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma precedente' : n + ' programmi precedenti')(CYC.groups(ARCH2).length)}</small></summary><p class="note" style="margin:6px 0 10px">I programmi che hai già fatto, per il tuo storico. Quello da seguire adesso è sopra.</p><div id="trArchT">${CYC.tree(ARCH2, { pro: false, exName: id => (exById(id) || {}).name || 'Esercizio' })}</div></details>` : ''}
+  ${ARCH2.length && window.CYC ? `<details class="trArch" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:18px">📦 Archivio <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma precedente' : n + ' programmi precedenti')(archiveClusters(ARCH2).length)}</small></summary><p class="note" style="margin:6px 0 10px">I programmi che hai già fatto, per il tuo storico. Quello da seguire adesso è sopra.</p><div id="trArchT">${archiveHtml(ARCH2)}</div></details>` : ''}
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span>${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
   const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: false, open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   const ta = $('trArchT'); if (ta && window.CYC) CYC.bindTree(ta, () => ARCH2, { pro: false, open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });

@@ -40,6 +40,10 @@ const extra = (role, { PRO, CL }) => ({
     if (await q.count()) { await q.fill('Lower'); await p.waitForTimeout(900);
       const vis = await p.evaluate(() => { const hs = [...document.querySelectorAll('h2')].find(x => x.textContent.trim() === 'Storico allenamenti'); const list = hs && hs.nextElementSibling; return list ? [...list.children].filter(x => !x.classList.contains('fdH') && !x.classList.contains('fdBox') && !x.classList.contains('fdN')).map(x => x.innerText.slice(0, 40)) : []; });
       ok(vis.length === 4 && vis.every(x => /Lower/.test(x)), `${w} Storico allenamenti: ricerca trova per nome seduta Lower`, vis); }
+    const arch = await p.evaluate(() => { const titles = [['Blocco Intensificazione', '2026-03-15', 3], ['Realizzazione Aprile', '2026-04-14', 5], ['Metodo PHAT Maggio', '2026-05-18', 5], ['Intensificazione Generalizzata', '2026-07-13', 5], ['Intensificazione+Lavoro Tecnico', '2026-08-31', 1]];
+      const rows = titles.flatMap(([t, d0, n], gi) => Array.from({ length: n }, (_, i) => ({ id: gi * 100 + i, name: t + ' · Seduta ' + (i + 1), start_date: d0, weeks: 4, pos: i, items: [] })));
+      const G = window.TRAIN_ARCHIVE.clusters(rows); return { n: G.length, titles: G.map(g => g.title), counts: G.map(g => g.W.length) }; });
+    ok(arch.n === 5 && arch.counts.join(',') === '3,5,5,5,1', `${w} Archivio cliente: 19 frammenti consolidati in 5 programmi reali`, arch);
     const badge = await p.evaluate(() => window.NB && NB.pair ? NB.pair('notifiche') : null);
     ok(badge && badge.big >= 3, `${w} Notifiche cliente: badge reale dopo non lette`, badge);
     ok(!(p._errs || []).length, `${w} nessun errore JavaScript`, p._errs);
