@@ -8,3 +8,4 @@ assert.deepEqual(ok.sources, ['PMID: 12345678']);
 assert.equal(parseExtraction('non json'), null);
 console.log('visiteai test OK');
 // r228: nuovo giro guard (viewas verde da solo, fallimento sotto carico)
+// terzo giro: 6 test rossi sotto carico tutti verdi singolarmente
