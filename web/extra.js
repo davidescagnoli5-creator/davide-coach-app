@@ -658,11 +658,11 @@
   window.XFORMS = { fill: a => fillForm(a), open: openAsg, reload: async () => { await loadA(); drawA(); } };
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
-    const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
+    const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note" style="color:var(--ink);font-weight:600;opacity:1">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<span class="note" id="xAuto" aria-live="polite"></span><button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
     const QS = a.questions || []; const byId = QX.byIdOf(QS);
     const shown = ro ? QS.filter(x => activeQs(QS, ans).includes(x) || !ansEmpty(ans[x.id])) : QS;
-    o.querySelector('#xFF').innerHTML = (ro ? '' : '<div class="xprog"><p class="note" id="xProg" style="margin:0 0 4px"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden"><div id="xBar" style="height:100%;background:linear-gradient(90deg,var(--cry),var(--blu));width:0%;transition:width .3s"></div></div></div>') +
+    o.querySelector('#xFF').innerHTML = (ro ? '' : '<div class="xprog"><p class="note" id="xProg" style="margin:0 0 4px;color:var(--ink);font-weight:800;opacity:1"></p><div style="height:6px;border-radius:99px;background:var(--ice);overflow:hidden"><div id="xBar" style="height:100%;background:linear-gradient(90deg,var(--cry),var(--blu));width:0%;transition:width .3s"></div></div></div>') +
       shown.map(x => `<div class="xq" data-qid="${esc(x.id)}"><div class="qt">${QX.answerable(x) ? '<span class="qn"></span>. ' : ''}${QX.title(x)}${x.req && !ro && QX.answerable(x) ? ' <span class="req">*</span>' : ''}${x.per ? ' <span class="qx-tag">una risposta per ogni voce</span>' : ''}</div><div class="qx-b">${QX.body(x, ans, byId, ro)}</div></div>${pv && QX.conds(x).length ? `<div class="xph2" data-ph="${esc(x.id)}" hidden></div>` : ''}`).join('');
     QX.hydrate(o);
     let B = null;
@@ -683,7 +683,7 @@
     }
     refresh();
     const payload = () => QX.payload(QS, ans); // le risposte delle domande disattivate non vengono salvate
-    const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: payload(), status }).eq('id', a.id)); };
+    const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: payload(), status, questions: QS, intro: a.intro || '', title: a.title }).eq('id', a.id)); };
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
       if (t.id === 'xDr') { try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
       if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && !QX.answered(x, ans[x.id], ans, byId));

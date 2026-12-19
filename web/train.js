@@ -73,8 +73,8 @@ body.tr-fsx .tabs{display:none!important}
 #tr table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:90px}
 #tr .tr-note{background:var(--ice);border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0;white-space:pre-wrap}
 #tr .tr-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-#tr .tr-guided{position:relative;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bg);border:2px solid var(--blu);border-radius:16px;padding:10px 12px;margin:12px 0;box-shadow:0 8px 24px rgba(0,0,0,.14)}
-#tr .tr-nb{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--blu);color:#fff;font-size:12px;font-weight:900;vertical-align:middle;margin-left:6px}#tr .tr-tile{position:relative}#tr .tr-tile .tr-nb{position:absolute;top:8px;right:8px;margin:0;box-shadow:0 2px 8px rgba(0,0,0,.25)}#tr .tr-guided .tm{position:static;display:block;height:auto;padding:0;border:0;overflow:visible;text-transform:none;color:var(--ink);font-size:26px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;margin:0 0 6px}#tr .tr-guided .grow b{display:block;line-height:1.25}#tr .tr-guided.fold{flex-wrap:nowrap}#tr .tr-guided.fold .grow{min-width:0}#tr .tr-guided.fold .chip{flex:none}@media(max-width:600px){#tr .tr-guided:not(.fold) .grow{flex-basis:100%}}#tr .tr-guided .grow{flex:1;min-width:150px}#tr .tr-guided small{display:block;color:var(--mut)}
+#tr .tr-guided{position:relative;display:flex;gap:12px 16px;align-items:center;flex-wrap:wrap;background:var(--bg);border:2px solid var(--blu);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+#tr .tr-nb{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--blu);color:#fff;font-size:12px;font-weight:900;vertical-align:middle;margin-left:6px}#tr .tr-tile{position:relative}#tr .tr-tile .tr-nb{position:absolute;top:8px;right:8px;margin:0;box-shadow:0 2px 8px rgba(0,0,0,.25)}#tr .tr-guided .trTimer{display:block;font-size:26px;line-height:1;font-weight:900;font-variant-numeric:tabular-nums;margin:0 0 12px}#tr .tr-guided .grow{flex:1;min-width:min(230px,100%)}#tr .tr-guided .grow>b{display:block;line-height:1.25}#tr .tr-guided.fold{flex-wrap:nowrap}#tr .tr-guided.fold .grow{min-width:0}#tr .tr-guided.fold .chip{flex:none}#tr .tr-guided small{display:block;color:var(--mut);margin-top:3px;line-height:1.4}
 #tr .tr-corr{border:2px solid #f2a900;background:#fff8e6;color:#4a3200;border-radius:14px;padding:11px 12px;margin:10px 0;white-space:pre-wrap;line-height:1.45}
 #tr .tr-corr small{display:block;opacity:.75;margin-top:5px}#tr .tr-hist{background:var(--ice);border-radius:12px;padding:9px 11px;margin:8px 0;font-size:14px;line-height:1.45}
 #tr tr.tr-cur td{background:var(--ice)}#tr .tr-report{background:var(--ice);border:2px solid var(--blu);border-radius:16px;padding:14px;margin:12px 0;line-height:1.55}
@@ -111,8 +111,25 @@ body.tr-fsx .tabs{display:none!important}
 .tr-med .trm .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx-onacc,#fff);font-size:12px;font-weight:700;background:rgba(11,13,18,.7)}
 #tr img.tr-img{max-width:220px;max-height:220px;border-radius:10px;display:block;margin-top:4px;cursor:pointer}
 #tr .tr-tree{padding-left:18px;border-left:2px solid var(--line);margin-left:8px}
-#tr .tr-feel button{font-size:24px;border:0;background:none;cursor:pointer;opacity:.35;padding:2px}
-#tr .tr-feel button.on{opacity:1}
+#tr .tr-feel{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:9px 0 12px}
+#tr .tr-feel button{position:relative;width:50px;height:50px;display:grid;place-items:center;font-size:27px;border:2px solid transparent;border-radius:15px;background:var(--ice);cursor:pointer;opacity:.48;padding:0;transition:opacity .15s,border-color .15s,background .15s,transform .15s}
+#tr .tr-feel button:hover{opacity:.85}
+#tr .tr-feel button.on{opacity:1;border-color:var(--blu);background:var(--bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu) 28%,transparent);transform:translateY(-1px)}
+#tr .tr-feel button.on::after{content:'✓';position:absolute;right:-5px;top:-7px;width:19px;height:19px;display:grid;place-items:center;border-radius:50%;background:var(--blu);color:#fff;font-size:12px;font-weight:900;line-height:1}
+#tr .tr-feel button.tr-feelMore{opacity:1;border-style:dashed;border-color:var(--line);background:var(--bg);color:var(--blu);font-size:31px;font-weight:700}
+#tr .tr-feelSel{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 0 12px;color:var(--mut);font-size:13px;font-weight:700}
+#tr .tr-feelSel button{position:relative;width:42px;height:42px;display:grid;place-items:center;font-size:23px;border:2px solid var(--blu);border-radius:13px;background:var(--bg);cursor:pointer;padding:0}
+.trEmojiHead{display:flex;align-items:flex-start;gap:12px}.trEmojiHead h2{flex:1;margin:0}.trEmojiHead p{margin:4px 0 0;color:var(--mut)}
+.trEmojiX{flex:none;width:42px;height:42px;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:inherit;font-size:22px;cursor:pointer}
+.trEmojiSearch{width:100%;box-sizing:border-box;min-height:48px;margin:16px 0 4px;padding:10px 13px;border:1.5px solid var(--line);border-radius:13px;background:var(--bg);color:inherit;font:inherit;font-size:16px}
+.trEmojiCat h3{margin:18px 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.trEmojiGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:7px}
+.trEmojiGrid button{position:relative;min-height:52px;display:grid;place-items:center;font-size:29px;border:2px solid transparent;border-radius:14px;background:var(--ice);cursor:pointer;padding:0}
+.trEmojiGrid button.on{border-color:var(--blu);background:var(--bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--blu) 28%,transparent)}
+.trEmojiGrid button.on::after{content:'✓';position:absolute;right:-4px;top:-6px;width:19px;height:19px;display:grid;place-items:center;border-radius:50%;background:var(--blu);color:#fff;font-size:12px;font-weight:900;line-height:1}
+.trEmojiFoot{position:sticky;bottom:-20px;display:flex;align-items:center;gap:10px;margin:20px -20px -20px;padding:13px 20px;background:var(--bg);border-top:1px solid var(--line)}
+.trEmojiFoot .grow{flex:1;font-weight:800}.trEmojiEmpty{color:var(--mut);padding:18px 0 4px}
+@media(max-width:600px){#tr .tr-guided{padding:14px 13px}#tr .tr-guided .trTimer{margin-bottom:13px}#tr .tr-feel{gap:5px}#tr .tr-feel button{width:47px;height:47px;font-size:25px}.trEmojiGrid{grid-template-columns:repeat(auto-fill,minmax(50px,1fr))}}
 .tr-ov{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px}
 .tr-bx{background:var(--bg);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .tr-bx h2{margin:0 0 10px}
@@ -167,6 +184,51 @@ const progName = raw => { let n = String(raw || '').trim(); n = n.replace(/\s*·
   const parts = n.split(/\s*·\s*/).filter(Boolean); return parts.length > 1 ? parts.slice(0, -1).join(' · ') : ''; };
 const logSess = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); return sessName(l.name || (w && w.name)) || 'Allenamento'; };
 const logProg = l => { const w = WK.concat(typeof ARCH !== 'undefined' ? ARCH : []).find(x => x.id === l.workout_id); const p = progName(l.name || (w && w.name)); return p && p !== logSess(l) ? p : ''; };
+/* Faccine fine allenamento (Davide 19/12): principali sempre in evidenza, selezione multipla e picker completo.
+   La prima principale scelta resta in feeling 1-5 per storico/statistiche; tutte le scelte vanno nel report testuale. */
+const FEEL_MAIN = ['😫', '😕', '🙂', '💪', '🔥'];
+const FEEL_CATS = [
+  ['Facce e sensazioni', 'felice triste stanco dolore energia bene male sorriso pianto rabbia sonno fame nausea caldo freddo', '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🫢 🫣 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😶‍🌫️ 😏 😒 🙄 😬 😮‍💨 🤥 🫨 🙂‍↔️ 🙂‍↕️ 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 😵‍💫 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 🫤 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 🐱 🐶 🐵 🙈 🙉 🙊'],
+  ['Corpo e gesti', 'muscolo forza braccio gamba mano pollice applauso preghiera ok cuore cervello occhi', '💪 🦵 🦶 👍 👎 👏 🙌 👐 🤲 🤝 🙏 ✌️ 🤞 🫰 🤟 🤘 👌 🤌 🤏 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤙 🫶 🧠 🫀 🫁 🦴 👀 👁️ 👂 👃 👄 🦷'],
+  ['Energia e risultato', 'fuoco energia batteria scarica obiettivo coppa medaglia razzo stella fulmine successo errore attenzione', '🔥 ⚡ 💥 💯 ✨ 🌟 ⭐ 🌈 ☀️ 🌙 ❄️ 💦 💨 🫧 🎯 🏆 🥇 🥈 🥉 🚀 ✅ ❌ ⚠️ 🆘 💤 🔋 🪫 📈 📉 ⏱️'],
+  ['Allenamento e sport', 'pesi corsa bici nuoto yoga boxe calcio basket tennis scarpe', '🏋️ 🏃 🚴 🏊 🧘 🤸 ⛹️ 🤾 🚣 🧗 🥊 🥋 ⚽ 🏀 🎾 🏐 🏈 ⚾ 🥎 🏓 🏸 🥅 ⛳ 🎣 🤿 🛹 🛼 🩰 🎽 👟 🧢'],
+  ['Cuori, cibo e altro', 'cuore amore cibo pizza birra vino caffe acqua musica festa', '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❤️‍🔥 💖 💗 💓 💞 💕 💟 🍎 🍌 🥑 🍕 🍔 🍟 🍩 🍺 🍷 ☕ 🥤 🎵 🎉 🎁 🌿 🌊 🏔️']
+];
+const FEEL_ALL = [...new Set(FEEL_CATS.flatMap(c => c[2].split(' ')))];
+const feelList = S => {
+  if (!S) return [];
+  if (!Array.isArray(S.feelings)) S.feelings = S.feeling && FEEL_MAIN[S.feeling - 1] ? [FEEL_MAIN[S.feeling - 1]] : [];
+  S.feelings = [...new Set(S.feelings.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()))];
+  const main = FEEL_MAIN[S.feeling - 1];
+  if (!main || !S.feelings.includes(main)) { const first = S.feelings.find(x => FEEL_MAIN.includes(x)); S.feeling = first ? FEEL_MAIN.indexOf(first) + 1 : 0; }
+  return S.feelings;
+};
+const toggleFeel = (S, emoji) => {
+  const list = feelList(S), i = list.indexOf(emoji);
+  if (i >= 0) { list.splice(i, 1); if (FEEL_MAIN[S.feeling - 1] === emoji) { const first = list.find(x => FEEL_MAIN.includes(x)); S.feeling = first ? FEEL_MAIN.indexOf(first) + 1 : 0; } }
+  else { list.push(emoji); if (FEEL_MAIN.includes(emoji)) S.feeling = FEEL_MAIN.indexOf(emoji) + 1; }
+  return list;
+};
+const logFeel = l => { const m = String((l && l.note) || '').match(/(?:^|·\s*)Faccine:\s*([^·]+)/); const list = m ? m[1].trim().split(/\s+/).filter(Boolean) : []; return list.length ? list : (l && l.feeling && FEEL_MAIN[l.feeling - 1] ? [FEEL_MAIN[l.feeling - 1]] : []); };
+const feelHtml = S => { const list = feelList(S), extra = list.filter(x => !FEEL_MAIN.includes(x)); return `<div class="tr-feel" role="group" aria-label="Come è andata: puoi scegliere più faccine">${FEEL_MAIN.map(f => `<button type="button" data-feel="${f}" class="${list.includes(f) ? 'on' : ''}" aria-pressed="${list.includes(f)}" aria-label="Faccina ${f}">${f}</button>`).join('')}<button type="button" class="tr-feelMore" data-feel-more aria-label="Apri tutte le faccine" title="Tutte le faccine">+</button></div>${extra.length ? `<div class="tr-feelSel"><span>Scelte:</span>${extra.map(f => `<button type="button" data-feel="${f}" aria-pressed="true" aria-label="Togli faccina ${f}">${f}</button>`).join('')}</div>` : ''}`; };
+function openFeelPicker(S, saveS) {
+  const list = feelList(S);
+  const cats = FEEL_CATS.map(([title, keys, emojis]) => `<section class="trEmojiCat" data-emoji-cat><h3>${esc(title)}</h3><div class="trEmojiGrid">${[...new Set(emojis.split(' '))].map(f => `<button type="button" data-emoji="${f}" data-search="${esc((title + ' ' + keys + ' ' + f).toLowerCase())}" class="${list.includes(f) ? 'on' : ''}" aria-pressed="${list.includes(f)}" aria-label="Faccina ${f}">${f}</button>`).join('')}</div></section>`).join('');
+  const o = overlay(`<div class="trEmojiHead"><div class="grow"><h2>Tutte le faccine</h2><p>Puoi sceglierne una o più. Tocca di nuovo per toglierla.</p></div><button type="button" class="trEmojiX" data-emoji-close aria-label="Chiudi">×</button></div><input class="trEmojiSearch" type="search" placeholder="Cerca: stanco, energia, muscolo…" aria-label="Cerca faccina"><div data-emoji-list>${cats}<p class="trEmojiEmpty" data-emoji-empty hidden>Nessuna faccina trovata.</p></div><div class="trEmojiFoot"><span class="grow" data-emoji-count>${list.length ? list.join(' ') + ' · ' + list.length + (list.length === 1 ? ' scelta' : ' scelte') : 'Nessuna scelta'}</span><button type="button" class="btn" data-emoji-done>Fatto</button></div>`);
+  const refresh = () => { const now = feelList(S); o.querySelectorAll('[data-emoji]').forEach(b => { const on = now.includes(b.dataset.emoji); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); o.querySelector('[data-emoji-count]').textContent = now.length ? now.join(' ') + ' · ' + now.length + (now.length === 1 ? ' scelta' : ' scelte') : 'Nessuna scelta'; };
+  o.addEventListener('click', e => {
+    const b = e.target.closest('[data-emoji]');
+    if (b) { toggleFeel(S, b.dataset.emoji); saveS(); refresh(); drawSession(); return; }
+    if (e.target.closest('[data-emoji-close],[data-emoji-done]')) { o.remove(); drawSession(); }
+  });
+  o.querySelector('.trEmojiSearch').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase(); let shown = 0;
+    o.querySelectorAll('[data-emoji-cat]').forEach(cat => { let any = false; cat.querySelectorAll('[data-emoji]').forEach(b => { const ok = !q || b.dataset.search.includes(q); b.hidden = !ok; if (ok) { any = true; shown++; } }); cat.hidden = !any; });
+    o.querySelector('[data-emoji-empty]').hidden = shown > 0;
+  });
+  setTimeout(() => o.querySelector('.trEmojiSearch')?.focus({ preventScroll: true }), 60);
+  return o;
+}
 /* r219 Archivio cliente consolidato (Davide 19/12): i frammenti importati da CoachPlus dello stesso programma reale
    si mostrano sotto un solo programma con date intere. Solo visualizzazione: nessuna scheda cancellata o modificata,
    ogni frammento/seduta resta apribile dentro il programma. Stesso titolo ma periodo lontano = programma distinto. */
@@ -313,7 +375,7 @@ function drawDone() {
   $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale. 🏆 indica un nuovo record personale (stima 1RM).</span>${notif}</div>
   <h2 style="font-size:18px">Allenamenti completati</h2>
   <div class="tr-tabs" style="margin-bottom:10px"><button type="button" data-df="new" class="${doneF === 'new' ? 'on' : ''}">Nuove ${nNew}</button><button type="button" data-df="all" class="${doneF === 'all' ? 'on' : ''}">Tutte</button><select id="trDoneC" aria-label="Cliente" style="min-height:40px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--bg);color:inherit"><option value="">Tutti i clienti</option>${CL.map(c => `<option value="${c.id}" ${doneC === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${['', '😫', '😕', '🙂', '💪', '🔥'][l.feeling || 0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(logSess(l))}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || `<p class="note">${LOGS.length?'Nessun allenamento in questo filtro.':'Ancora nessun allenamento completato.'}</p>`}</div>
+  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${logFeel(l)[0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(logSess(l))}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || `<p class="note">${LOGS.length?'Nessun allenamento in questo filtro.':'Ancora nessun allenamento completato.'}</p>`}</div>
   <h2 style="font-size:18px;margin-top:22px">Note e domande sugli esercizi</h2>
   <div class="tr-list">${Object.values(byEx).map(L => { const x = L[0], ex = exById(x.exercise_id) || { name: 'Esercizio' }, nw = L.filter(n => !n.read_at).length; return `<button type="button" class="tr-it ${nw ? 'tr-new' : ''}" data-th="${x.client_id}|${x.exercise_id}"><span class="tr-ic">💬</span><span class="grow"><b>${esc(clName(x.client_id))}</b> · ${esc(ex.name)}<small>${esc((x.body || x.file_name || '').slice(0, 80))} · ${fmtD(x.created_at)}</small></span>${nw ? `<span class="tag">${nw} nuove</span>` : ''}<span class="tr-nb" data-note-badge="${x.exercise_id}">${L.filter(n=>!/^\[correzione archiviata\]/i.test(String(n.body||''))).length}</span></button>`; }).join('') || '<p class="note">Nessuna domanda dai clienti.</p>'}</div>`;
   if ($('trNot')) $('trNot').onclick = async () => { await Notification.requestPermission(); draw(); };
@@ -329,7 +391,7 @@ async function setSeen(l, seen) {
 }
 async function logDetail(id) {
   const l = LOGS.find(x => x.id === id); if (!l) return;
-  const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
+  const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
     ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
@@ -1170,7 +1232,7 @@ function drawClient() {
     <h2 style="font-size:18px;margin-top:18px">Le tue schede</h2>
     ${own.length ? `<div class="tr-list">${own.map(w => `<div class="tr-it"><button type="button" class="grow" data-w="${w.id}" style="all:unset;cursor:pointer;flex:1"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi</small></button><button type="button" class="chip" data-solo-create data-sw="dup:${w.id}">Duplica</button><button type="button" class="chip" data-solo-create data-sw="del:${w.id}">Elimina</button></div>`).join('')}</div>` : '<p class="note">Nessuna scheda tua per ora: creane una dalla libreria.</p>'}
     ${past.length ? `<h2 style="font-size:18px;margin-top:18px">Schede del percorso precedente</h2><div class="tr-list">${past.map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · puoi ancora eseguirla</small></span></button>`).join('')}</div>` : ''}
-    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie</small></span></div>`).join('')}</div>` : ''}`;
+    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span></div>`).join('')}</div>` : ''}`;
     box.onclick = async e => {
       const sw = e.target.closest('[data-sw]');
       if (sw) { const [a, id] = sw.dataset.sw.split(':');
@@ -1241,8 +1303,8 @@ const noteBadge=(exId,clientId)=>{const n=noteCount(exId,clientId);return n?`<sp
 function guidedBar(S,w){const tot=S.items.reduce((a,x)=>a+x.sets.length,0),dn=S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0);
  let fold=false;try{fold=localStorage.getItem('trGuidedFold')==='1'}catch(e){}
  const times=S.firstStartedAt?`Iniziato ${fmtWhen(S.firstStartedAt)}${S.pausedAt?' · in pausa dal '+fmtWhen(S.pausedAt):S.lastResumedAt?' · ripreso '+fmtWhen(S.lastResumedAt):''} · effettivo ${fmtDur(sessElapsed(S))} · totale ${fmtDur(sessWall(S))}${sessPaused(S)>59?' · pausa '+fmtDur(sessPaused(S)):''}`:'';
- if(fold)return `<div class="tr-guided fold" data-guided-bar data-pt-keep><span class="grow"><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><b>${S.pausedAt?'Allenamento in pausa':'Allenamento in corso'}</b><small>${dn}/${tot} serie</small></span><button type="button" class="chip" data-sess-fold="0" aria-expanded="false">Espandi ▾</button></div>`;
- return `<div class="tr-guided" data-guided-bar data-pt-keep><span class="grow"><span class="tm" data-sess-timer>${fmtDur(sessElapsed(S))}</span><b>${S.pausedAt?'Allenamento in pausa':S.startedAt?'Allenamento in corso':'Sessione guidata'}</b><small>${dn}/${tot} serie completate · salvataggio automatico${times?'<br>'+times:''}</small></span><button type="button" class="chip" data-sess-fold="1" aria-expanded="true">Riduci ▴</button>${S.startedAt?`<button type="button" class="chip" data-sess-pause>${S.pausedAt?'▶ Riprendi allenamento':'Pausa'}</button><button type="button" class="btn" data-sess-next>Avanti ›</button>`:`<button type="button" class="btn" data-sess-start>▶ Inizia allenamento</button>`}</div>`}
+ if(fold)return `<div class="tr-guided fold" data-guided-bar data-pt-keep><span class="grow"><span class="trTimer" data-sess-timer>${fmtDur(sessElapsed(S))}</span><b>${S.pausedAt?'Allenamento in pausa':'Allenamento in corso'}</b><small>${dn}/${tot} serie</small></span><button type="button" class="chip" data-sess-fold="0" aria-expanded="false">Espandi ▾</button></div>`;
+ return `<div class="tr-guided" data-guided-bar data-pt-keep><span class="grow"><span class="trTimer" data-sess-timer>${fmtDur(sessElapsed(S))}</span><b>${S.pausedAt?'Allenamento in pausa':S.startedAt?'Allenamento in corso':'Sessione guidata'}</b><small>${dn}/${tot} serie completate · salvataggio automatico${times?'<br>'+times:''}</small></span><button type="button" class="chip" data-sess-fold="1" aria-expanded="true">Riduci ▴</button>${S.startedAt?`<button type="button" class="chip" data-sess-pause>${S.pausedAt?'▶ Riprendi allenamento':'Pausa'}</button><button type="button" class="btn" data-sess-next>Avanti ›</button>`:`<button type="button" class="btn" data-sess-start>▶ Inizia allenamento</button>`}</div>`}
 function startGuidedTimer(S){clearInterval(guidedI);if(!S.startedAt||S.pausedAt)return;guidedI=setInterval(()=>{const el=box.querySelector('[data-sess-timer]');if(!el||box.hidden||!openW){clearInterval(guidedI);return}el.textContent=fmtDur(sessElapsed(S))},1000)}
 const corrAckKey=id=>'trCorrAck:'+me.id+':'+id;
 function pinnedCorrection(exId){const L=NOTES.filter(n=>+n.exercise_id===+exId&&n.sender&&n.sender!==me.id&&String(n.body||'').trim()).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));const n=L[0];if(!n||/^\[correzione archiviata\]/i.test(n.body))return null;try{if(localStorage.getItem(corrAckKey(n.id)))return null}catch(e){}return n}
@@ -1254,8 +1316,8 @@ function drawSession() {
   const w = effW(openW);
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
   if (S) S.items.forEach(i => { if (i && i.files) i.files = i.files.filter(f => f.path); });
-  if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, note: '' };
-  S.startedAt=S.startedAt||null;S.elapsedBase=S.elapsedBase||0;S.pausedAt=S.pausedAt||null;S.guided=!!S.guided;S.firstStartedAt=S.firstStartedAt||S.startedAt||null;S.lastResumedAt=S.lastResumedAt||null;S.pauseLog=Array.isArray(S.pauseLog)?S.pauseLog:[];
+  if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, feelings: [], note: '' };
+  S.startedAt=S.startedAt||null;S.elapsedBase=S.elapsedBase||0;S.pausedAt=S.pausedAt||null;S.guided=!!S.guided;S.firstStartedAt=S.firstStartedAt||S.startedAt||null;S.lastResumedAt=S.lastResumedAt||null;S.pauseLog=Array.isArray(S.pauseLog)?S.pauseLog:[];feelList(S);
   const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
   const video = e => window.EXLIB ? EXLIB.media(e) : '';
   if (exK != null && !(exK >= 0 && exK < w.items.length)) exK = null;
@@ -1276,7 +1338,7 @@ function drawSession() {
       ${medHtml(s.files, k)}
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
       <div class="tr-row">${k < N - 1 ? `<button type="button" class="btn" data-go="${k + 1}">Prossimo esercizio ›</button>` : ''}<button type="button" class="chip" data-go="-1">Tutti gli esercizi</button></div></div>`; }).join('')}
-  <div class="c" data-pt-keep><b>Fine allenamento · report generale</b><div id="trReport"><div class="tr-report">Serie completate ${S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0)}/${S.items.reduce((a,x)=>a+x.sets.length,0)} · Tempo effettivo ${fmtDur(sessElapsed(S))} · Tempo totale ${fmtDur(sessWall(S))}${sessPaused(S)>59?' · Pausa '+fmtDur(sessPaused(S)):''}${S.firstStartedAt?'<br>Iniziato '+fmtWhen(S.firstStartedAt)+(S.pausedAt?' · in pausa dal '+fmtWhen(S.pausedAt):S.lastResumedAt?' · ripreso '+fmtWhen(S.lastResumedAt):''):''}</div></div><b>Com'è andata?</b><div class="tr-feel">${['😫', '😕', '🙂', '💪', '🔥'].map((f, i) => `<button type="button" data-feel="${i + 1}" class="${S.feeling === i + 1 ? 'on' : ''}">${f}</button>`).join('')}</div>
+  <div class="c" data-pt-keep><b>Fine allenamento · report generale</b><div id="trReport"><div class="tr-report">Serie completate ${S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0)}/${S.items.reduce((a,x)=>a+x.sets.length,0)} · Tempo effettivo ${fmtDur(sessElapsed(S))} · Tempo totale ${fmtDur(sessWall(S))}${sessPaused(S)>59?' · Pausa '+fmtDur(sessPaused(S)):''}${S.firstStartedAt?'<br>Iniziato '+fmtWhen(S.firstStartedAt)+(S.pausedAt?' · in pausa dal '+fmtWhen(S.pausedAt):S.lastResumedAt?' · ripreso '+fmtWhen(S.lastResumedAt):''):''}${feelList(S).length?'<br>Faccine: '+esc(feelList(S).join(' ')):''}</div></div><b>Com'è andata?</b><span class="note"> Puoi segnare più di una faccina.</span>${feelHtml(S)}
     <label for="trSN"><b>Note sull'intera sessione</b></label><textarea id="trSN" rows="3" placeholder="Scrivi qui il report generale per Davide: sensazioni, dolori, cosa è andato bene o male (facoltativo)">${esc(S.note)}</textarea>
     <div class="tr-row"><button type="button" class="btn" id="trEnd">Invia report e termina</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
   hydrate(box); if (window.EXLIB && EXLIB.live) EXLIB.live(box); startGuidedTimer(S);
@@ -1298,7 +1360,8 @@ function drawSession() {
     if (t.dataset.th) { const ex = +t.dataset.th; return thread(me.id, ex); }
     if (t.dataset.rmf) { const [i, n] = t.dataset.rmf.split('|').map(Number); const f = S.items[i].files.splice(n, 1)[0]; saveS(); drawSession();
       if (f && f.note) sb.from('exercise_notes').delete().eq('id', f.note).then(() => {}, () => {}); if (f && f.path) sb.storage.from('files').remove([f.path]).then(() => {}, () => {}); return; }
-    if (t.dataset.feel) { S.feeling = +t.dataset.feel; saveS(); return drawSession(); }
+    if (t.dataset.feelMore != null) { S.note = $('trSN') ? $('trSN').value : S.note; saveS(); return openFeelPicker(S, saveS); }
+    if (t.dataset.feel) { S.note = $('trSN') ? $('trSN').value : S.note; toggleFeel(S, t.dataset.feel); saveS(); return drawSession(); }
     if (t.id === 'trRst') { if (!confirm('Cancellare i dati inseriti per questa scheda?')) return; localStorage.removeItem(draftKey(w.id)); return drawSession(); }
     if (t.id === 'trEnd') {
       S.note = $('trSN').value; saveS();
@@ -1307,11 +1370,11 @@ function drawSession() {
       const dur=Math.round(sessElapsed(S)), wall=Math.round(sessWall(S)), paused=Math.max(0,wall-dur), vol=Math.round(doneSets.reduce((a,x)=>a+(+String(x.load).replace(',','.')||0)*(+x.reps||0),0));
       const exDone=S.items.filter(x=>x.sets.length&&x.sets.every(y=>y.done)).length;
       const notes=S.items.map((x,k)=>x.note?((exById(x.ex)||{}).name||('Esercizio '+(k+1)))+': '+x.note:'').filter(Boolean);
-      const rep=$('trReport'); if(rep)rep.innerHTML=`<div class="tr-report"><b>Report sessione</b><br>Tempo effettivo ${fmtDur(dur)} · totale ${fmtDur(wall)}${paused>59?' · pausa '+fmtDur(paused):''} · Esercizi completati ${exDone}/${S.items.length} · Serie ${done} · Volume ${vol} kg${notes.length?'<br>Note: '+esc(notes.join(' · ')):''}${S.note?'<br>'+esc(S.note):''}<br><span data-reg-state>Invio al coach…</span></div>`;
+      const rep=$('trReport'); if(rep)rep.innerHTML=`<div class="tr-report"><b>Report sessione</b><br>Tempo effettivo ${fmtDur(dur)} · totale ${fmtDur(wall)}${paused>59?' · pausa '+fmtDur(paused):''} · Esercizi completati ${exDone}/${S.items.length} · Serie ${done} · Volume ${vol} kg${feelList(S).length?'<br>Faccine: '+esc(feelList(S).join(' ')):''}${notes.length?'<br>Note: '+esc(notes.join(' · ')):''}${S.note?'<br>'+esc(S.note):''}<br><span data-reg-state>Invio al coach…</span></div>`;
       t.disabled = true;
       try {
         const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
-        const note=[dur?'Durata effettiva '+fmtDur(dur):'',wall>dur+59?'totale '+fmtDur(wall)+' (pausa '+fmtDur(paused)+')':'',S.firstStartedAt?'iniziato '+fmtWhen(S.firstStartedAt):'',S.lastResumedAt?'ripreso '+fmtWhen(S.lastResumedAt):'',vol?'Volume '+vol+' kg':'',S.note].filter(Boolean).join(' · ');
+        const note=[dur?'Durata effettiva '+fmtDur(dur):'',wall>dur+59?'totale '+fmtDur(wall)+' (pausa '+fmtDur(paused)+')':'',S.firstStartedAt?'iniziato '+fmtWhen(S.firstStartedAt):'',S.lastResumedAt?'ripreso '+fmtWhen(S.lastResumedAt):'',vol?'Volume '+vol+' kg':'',feelList(S).length?'Faccine: '+feelList(S).join(' '):'',S.note].filter(Boolean).join(' · ');
         const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note };
         const d=await q(sb.from('workout_logs').insert(row).select().single(),15000);
         LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); clearInterval(guidedI);

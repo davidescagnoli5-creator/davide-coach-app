@@ -10,7 +10,13 @@
   const LIM = { tl: [.5, 6], bd: [.6, 3.5], '3d': [.4, 2.5] };
   const clamp = (k, v) => Math.max(LIM[k][0], Math.min(LIM[k][1], v));
   const st = document.createElement('style');
-  st.textContent = `.mzb{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px;box-shadow:0 2px 8px rgba(11,13,18,.08)}
+  st.textContent = `#v-mappa{max-width:100%;overflow-x:clip;box-sizing:border-box;overscroll-behavior-x:contain}
+#v-mappa,#v-mappa *{touch-action:pan-x pan-y}
+#v-mappa #mOut,#v-mappa .tl,#v-mappa .mvBox{max-width:100%;box-sizing:border-box}
+#v-mappa .tl,#v-mappa .mvB{overscroll-behavior:contain}
+#v-mappa .mv3,#v-mappa .mv3 *,#v-mappa canvas{touch-action:none}
+#v-mappa input,#v-mappa textarea,#v-mappa select,#v-mappa [contenteditable]{touch-action:auto}
+.mzb{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px;box-shadow:0 2px 8px rgba(11,13,18,.08)}
 .mzb button{border:0;background:var(--ice);color:var(--ink);border-radius:99px;min-width:36px;height:34px;font-size:18px;font-weight:800;cursor:pointer;padding:0 10px}
 .mzb button.fit{font-size:12.5px}.mzb span{min-width:46px;text-align:center;font-size:12.5px;font-weight:800;color:var(--mut);font-variant-numeric:tabular-nums}
 .mzrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.mzrow .note{margin:0}
@@ -44,7 +50,7 @@
   function decorateTl() {
     const tl = out.querySelector('.tl'), m = M(); if (!tl || !m) return;
     const z = Z.tl, N = m.weeks, inn = tl.querySelector('.tl-in');
-    if (inn) inn.style.minWidth = `calc(var(--lb) + ${Math.round(N * 30 * z)}px)`;
+    if (inn) inn.style.minWidth = `max(100%, calc(var(--lb) + ${Math.round(N * 30 * z)}px))`;
     tl.classList.toggle('z2', z >= 1.8); tl.classList.toggle('z3', z >= 3.2);
     if (!out.querySelector('.mzrow')) { const r = document.createElement('div'); r.className = 'mzrow'; r.innerHTML = `<span class="note">Zoom: due dita, ctrl + rotella o i tasti. Più ingrandisci, più dettagli vedi dentro le fasi.</span>${bar('tl', 'timeline')}`; tl.before(r); }
     else setTxt(out.querySelector('.mzrow [data-mz] span'), Math.round(z * 100) + '%');
@@ -102,7 +108,7 @@
     const box = document.querySelector('.mvBox'); const sc = box && box.querySelector('.mvB'); const svg = sc && sc.querySelector('svg'); if (!svg) return;
     if (!box.querySelector('[data-mz]')) box.insertAdjacentHTML('afterbegin', bar('bd', 'plancia'));
     setTxt(box.querySelector('[data-mz] span'), Math.round(Z.bd * 100) + '%');
-    const w = Math.round(Math.max(960, sc.clientWidth) * Z.bd) + 'px'; if (svg.style.width !== w) { svg.style.width = w; svg.style.minWidth = '0'; }
+    const w = `max(100%, ${Math.round(Math.max(960, sc.clientWidth) * Z.bd)}px)`; if (svg.style.width !== w) { svg.style.width = w; svg.style.minWidth = '0'; }
     if (!sc._mz) { sc._mz = 1; gestures(sc, 'bd'); }
   }
   function setBd(z, fx, fy) {
@@ -121,6 +127,19 @@
   }
   function set3d(z) { Z['3d'] = clamp('3d', z); const c = window.MAPVIEW && window.MAPVIEW.cam(); if (c) { c.fov = 60 / Z['3d']; c.updateProjectionMatrix(); } setTxt(document.querySelector('.mvBox [data-mz="3d"] span'), Math.round(Z['3d'] * 100) + '%'); }
   const setZ = (k, z, x, y) => k === 'tl' ? setTl(z, x) : k === 'bd' ? setBd(z, x, y) : set3d(z);
+  /* ---------- zoom pagina contenuto nella mappa (Davide 19/12) ----------
+     Su smartphone il pinch deve ingrandire/ridurre solo timeline, plancia o percorso 3D.
+     Fuori da queste superfici non deve ridurre l'intera pagina lasciando vuoto a destra:
+     touch-action sopra esclude pinch-zoom del browser e qui blocchiamo gesture/touch a due dita.
+     Dentro le superfici restano i gesti personalizzati qui sotto. */
+  const mapView = document.getElementById('v-mappa');
+  const zoomSurface = t => t && t.closest && t.closest('.tl,.mvBox');
+  if (mapView) {
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(type => mapView.addEventListener(type, e => { e.preventDefault(); e.stopPropagation(); }, { passive: false, capture: true }));
+    mapView.addEventListener('touchmove', e => {
+      if (e.touches.length > 1 && !zoomSurface(e.target)) { e.preventDefault(); e.stopPropagation(); }
+    }, { passive: false, capture: true });
+  }
   /* ---------- gesti: due dita e ctrl + rotella ---------- */
   function gestures(el, k) {
     el.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); e.stopPropagation(); setZ(k, Z[k] * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY); }, { passive: false });
