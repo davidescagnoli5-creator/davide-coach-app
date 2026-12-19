@@ -173,7 +173,7 @@
     }, 150);
   }
   function go(e) {
-    close(); if(e.href){location.hash=e.href;return;}
+    close(); if (e.open) { try { const r = e.open(); if (r && r.catch) r.catch(() => {}); } catch (x) {} return; } if(e.href){location.hash=e.href;return;}
     const want = '#' + e.k;
     if ((location.hash.split('&')[0] || '#') !== want) location.hash = e.k; else { try { window.route && route(); } catch (x) {} window.scrollTo(0, 0); }
     land(e);
@@ -206,7 +206,8 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
 .nsI .tx small{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nsI.sel,.nsI:hover{background:var(--ice)}.nsI.sel .ic{background:var(--blu);color:#fff}
 .nsH{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:8px 10px 4px;font-weight:700}
-.nsE{padding:14px 10px;color:var(--mut);font-size:14px}
+.nsE{padding:14px 10px;color:var(--mut);font-size:14px}.nsE.nsBusy{font-size:12.5px;padding:10px}
+.nsI .tx small.u{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
 .nsFl{animation:nsFl 2.2s ease}
 @keyframes nsFl{0%,60%{box-shadow:0 0 0 4px color-mix(in srgb,var(--blu) 45%,transparent);border-radius:10px}100%{box-shadow:0 0 0 0 transparent}}`;
   document.head.appendChild(css);
@@ -217,42 +218,100 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
 
   let cur = [], sel = 0, list = null, inp = null, dd = null, ov = null, sideBox = null;
-  let uniSeq=0;
-  async function universal(q){
-    const sb=dc().sb; if(!sb||q.trim().length<2)return [];
-    const like='%'+q.trim().replace(/[%_]/g,'')+'%';
-    const ask=async(t,cols,col)=>{try{const r=await sb.from(t).select(cols).ilike(col,like).limit(5);return r.data||[];}catch(e){return[];}};
-    const [cli,wo,mp,sp,ex,msg,cp,cs,fa]=await Promise.all([
-      ask('profiles','id,name','name'),ask('workouts','id,title,client_id','title'),ask('meal_plans','id,title,client_id','title'),
-      ask('supp_plans','id,title,client_id','title'),ask('exercises','id,name','name'),ask('messages','id,body,client_id,pro_id','body'),
-      ask('com_posts','id,body,author_name,space_id','body'),ask('com_spaces','id,name','name'),ask('form_assign','id,title,client_id','title')]);
-    const R=[];
-    cli.forEach(x=>R.push({grp:'Clienti',label:x.name,sec:'Apri scheda cliente',href:'clienti?c='+x.id,top:1,k:'clienti'}));
-    wo.forEach(x=>R.push({grp:'Allenamenti',label:x.title||'Allenamento',sec:'Apri allenamento',href:'allenamento',top:1,k:'allenamento'}));
-    ex.forEach(x=>R.push({grp:'Esercizi',label:x.name,sec:'Apri libreria esercizi',href:'allenamento',top:0,k:'allenamento',find:'Esercizi'}));
-    mp.forEach(x=>R.push({grp:'Piani alimentari',label:x.title||'Piano alimentare',sec:'Apri piani',href:'piani',top:1,k:'piani'}));
-    sp.forEach(x=>R.push({grp:'Integrazione',label:x.title||'Integrazione',sec:'Apri integrazione',href:'piani',top:1,k:'piani',find:'Integrazione'}));
-    fa.forEach(x=>R.push({grp:'Questionari',label:x.title||'Questionario',sec:'Apri questionari',href:'anamnesi',top:1,k:'anamnesi'}));
-    cs.forEach(x=>R.push({grp:'Gruppi e Community',label:'👥 '+x.name,sec:'Apri gruppo in Messaggi',href:'messaggi',top:1,k:'messaggi'}));
-    msg.forEach(x=>R.push({grp:'Messaggi',label:String(x.body||'').slice(0,80),sec:'Apri Messaggi',href:'messaggi',top:0,k:'messaggi'}));
-    cp.forEach(x=>R.push({grp:'Community',label:String(x.body||'').slice(0,80),sec:'Apri Community',href:'community',top:0,k:'community'}));
-    return R;
+  /* ---------- ricerca universale (r215, Davide 19/12): persone e parole dentro schede, piani, integrazioni, questionari,
+     messaggi, mappe, modelli, esercizi, alimenti, appuntamenti, gruppi. Funzione universal_search nel database (step 67):
+     vede solo ciò che le regole di accesso già mostrano a chi cerca. Ogni risultato apre l'elemento, non solo la sezione. ---------- */
+  let uniSeq = 0, uniT = null, uniCache = new Map();
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const hasSec = k => !!document.querySelector(`#side a[data-k="${k}"]`);
+  const firstSec = (...ks) => ks.find(hasSec) || ks[0];
+  const goSec = (k, find) => go({ k, find: find || '' });
+  const CLI = (id, tab) => { if (window.COACHAPP && COACHAPP.open && id) COACHAPP.open(id, tab); else goSec('clienti'); };
+  const UG = { client: 'Persone', note: 'Persone', workout: 'Schede di allenamento', log: 'Allenamenti completati', meal: 'Piani alimentari', supp: 'Integrazione',
+    draft: 'Bozze', wtpl: 'Modelli', ntpl: 'Modelli', exercise: 'Esercizi', food: 'Alimenti e ricette', form: 'Questionari', formtpl: 'Questionari',
+    map: 'Mappe', msg: 'Messaggi', space: 'Gruppi e Community', group: 'Gruppi e Community', post: 'Gruppi e Community', appt: 'Agenda' };
+  const UK = { client: 'clienti', note: 'clienti', workout: 'allenamento', log: 'allenamento', meal: 'piani', supp: 'piani', draft: 'piani', wtpl: 'modelli', ntpl: 'modelli',
+    exercise: 'allenamento', food: 'piani', form: 'anamnesi', formtpl: 'anamnesi', map: 'mappa', msg: 'messaggi', space: 'community', group: 'community', post: 'community', appt: 'agenda' };
+  const UORD = ['client', 'note', 'workout', 'meal', 'supp', 'draft', 'log', 'form', 'map', 'msg', 'space', 'group', 'post', 'appt', 'wtpl', 'ntpl', 'formtpl', 'exercise', 'food'];
+  function opener(r) {
+    const pro = isPro(), cid = r.client_id, id = r.id;
+    switch (r.kind) {
+      case 'client': return () => pro ? CLI(id, 'sum') : goSec('messaggi');
+      case 'note': return () => CLI(cid, 'sum');
+      case 'workout': return async () => { if (!pro) { if (window.trainOpenClient) return trainOpenClient(+id); return goSec('allenamento', r.title); }
+        if (cid && window.trainOpen) { await trainOpen(cid); land({ k: 'allenamento', find: r.title }); } else goSec('allenamento', r.title); };
+      case 'log': return () => pro && window.trainOpen ? trainOpen(cid, +id) : goSec('allenamento');
+      case 'meal': return () => pro ? CLI(cid, 'meal') : goSec(firstSec('nutrizione', 'piani'));
+      case 'supp': return () => pro ? CLI(cid, 'supp') : goSec(firstSec('integrazione', 'nutrizione', 'piani'));
+      case 'draft': return () => CLI(cid, /meal|alim/i.test(r.snip || '') ? 'meal' : /supp|integr/i.test(r.snip || '') ? 'supp' : 'wk');
+      case 'wtpl': case 'ntpl': return () => goSec(firstSec('modelli', 'allenamento', 'piani'), r.title);
+      case 'exercise': return () => goSec('allenamento', r.title);
+      case 'food': return () => goSec(firstSec('piani', 'nutrizione'), 'Alimenti e ricette');
+      case 'form': return () => window.NLINK ? NLINK.run({ n: (pro ? 'formdone-' : 'form-') + id }) : goSec('anamnesi');
+      case 'formtpl': return () => goSec('anamnesi', r.title);
+      case 'map': return () => window.mapOpen && cid ? mapOpen(cid) : goSec('mappa');
+      case 'msg': return () => pro && cid && window.chatOpen ? chatOpen(cid) : goSec('messaggi');
+      case 'space': return () => window.chatOpenGroup ? chatOpenGroup('s:' + id).then(ok => { if (!ok) goSec('community', r.title); }) : goSec('community', r.title);
+      case 'group': return () => window.chatOpenGroup ? chatOpenGroup('g:' + id).then(ok => { if (!ok) goSec('clienti', r.title); }) : goSec('clienti');
+      case 'post': { const k = /^g/.test(r.snip || '') ? 'g:' + String(r.snip).slice(1) : r.snip ? 's:' + r.snip : '';
+        return () => k && window.chatOpenGroup ? chatOpenGroup(k).then(ok => { if (!ok) goSec('community'); }) : goSec('community'); }
+      case 'appt': return () => goSec(firstSec('agenda', 'calendario'), r.title);
+    }
+    return () => goSec(UK[r.kind] || 'dashboard');
+  }
+  const when = t => { if (!t) return ''; const d = new Date(t); if (isNaN(d)) return ''; return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : '2-digit' }); };
+  function toEntry(r) {
+    const who = r.kind === 'client' ? (r.snip === 'pro' ? 'Professionista' : 'Scheda cliente') : r.kind === 'post' ? (r.client_name ? 'Scritto da ' + r.client_name : 'Post nel gruppo') : r.client_name || '';
+    const snip = r.kind === 'client' || r.kind === 'post' ? '' : String(r.snip || '').replace(/\s+/g, ' ').trim();
+    const sec = [who, snip && snip.length > 2 ? '«' + snip.slice(0, 110) + '»' : '', when(r.ts)].filter(Boolean).join(' · ');
+    return { grp: UG[r.kind] || 'Altro', label: r.title || UG[r.kind] || 'Elemento', sec, k: UK[r.kind] || 'dashboard', uk: r.kind, open: opener(r), top: 1 };
+  }
+  async function universal(q) {
+    const sb = dc().sb; q = q.trim(); if (!sb || q.length < 2) return [];
+    if (uniCache.has(q)) return uniCache.get(q);
+    let rows = null;
+    try { const r = await sb.rpc('universal_search', { q, lim: 6 }); if (!r.error && Array.isArray(r.data)) rows = r.data; } catch (e) {}
+    if (!rows) rows = await fallback(sb, q); // prima che la funzione sia nel database: solo i nomi
+    rows.sort((a, b) => UORD.indexOf(a.kind) - UORD.indexOf(b.kind));
+    const out = rows.map(toEntry); uniCache.set(q, out); if (uniCache.size > 40) uniCache.delete(uniCache.keys().next().value);
+    return out;
+  }
+  async function fallback(sb, q) {
+    const like = '%' + q.replace(/[%_,()]/g, '') + '%';
+    const ask = async (t, cols, col, kind, map) => { try { const r = await sb.from(t).select(cols).ilike(col, like).limit(5); return (r.data || []).map(x => ({ kind, ...map(x) })); } catch (e) { return []; } };
+    const L = await Promise.all([
+      ask('profiles', 'id,name,role', 'name', 'client', x => ({ id: x.id, client_id: x.id, title: x.name, snip: x.role })),
+      ask('workouts', 'id,name,client_id', 'name', 'workout', x => ({ id: String(x.id), client_id: x.client_id, title: x.name })),
+      ask('exercises', 'id,name', 'name', 'exercise', x => ({ id: String(x.id), title: x.name })),
+      ask('form_assign', 'id,title,client_id', 'title', 'form', x => ({ id: String(x.id), client_id: x.client_id, title: x.title })),
+      ask('com_spaces', 'id,name', 'name', 'space', x => ({ id: String(x.id), title: x.name })),
+      ask('messages', 'id,body,client_id', 'body', 'msg', x => ({ id: String(x.id), client_id: x.client_id, title: String(x.body || '').slice(0, 90) }))]);
+    return [].concat(...L);
+  }
+  const rowHtml = (e, i) => {
+    const where = e.uk ? e.sec || 'Apri' : e.top ? [e.grp && e.grp !== e.label ? 'Menu › ' + e.grp : '', e.hidden ? 'nascosta nella tua barra' : ''].filter(Boolean).join(' · ') || 'Sezione'
+      : (e.grp && e.grp !== e.sec ? e.grp + ' › ' : '') + e.sec;
+    return `<button type="button" class="nsI${i === sel ? ' sel' : ''}" role="option" data-i="${i}"><span class="ic">${e.top ? iconOf(e.k) : SUBI}</span><span class="tx"><b>${esc(e.label)}</b><small${e.uk ? ' class="u"' : ''}>${esc(where)}</small></span></button>`;
+  };
+  function paint(q, U, busy) {
+    if (!list) return;
+    const secs = cur.filter(e => !e.uk);
+    if (U) cur = U.concat(secs.map(e => ({ ...e, _sec: 1 })));
+    if (!cur.length) { list.innerHTML = busy ? '<div class="nsE">Cerco dentro schede, piani, messaggi…</div>' : `<div class="nsE">Nessun risultato per «${esc(q)}». Prova con un'altra parola, un nome o una parte di nome.</div>`; return; }
+    let last = '', html = q.trim() ? '' : '<div class="nsH">Tutte le tue sezioni</div>';
+    cur.forEach((e, i) => { const g = e.uk ? e.grp : (q.trim() ? 'Sezioni' : ''); if (g && g !== last) { html += `<div class="nsH">${esc(g)}</div>`; last = g; } html += rowHtml(e, i); });
+    if (busy) html += '<div class="nsE nsBusy">Cerco anche dentro schede, piani, questionari e messaggi…</div>';
+    list.innerHTML = html;
   }
   function render(q) {
     cur = find(q); sel = 0; if (!list) return;
-    const seq=++uniSeq;
-    if(q.trim().length>=2) universal(q).then(U=>{ if(seq!==uniSeq||!list||!U.length)return;
-      const secs=cur.map(e=>({...e,grp:'Sezioni'})); cur=U.concat(secs); sel=0;
-      let last=''; list.innerHTML=cur.map((e,i)=>{const h=e.grp!==last?`<div class="nsH">${esc(e.grp)}</div>`:'';last=e.grp;
-        return h+`<button type="button" class="nsI${i===sel?' sel':''}" role="option" data-i="${i}"><span class="ic">${iconOf(e.k)}</span><span class="tx"><b>${esc(e.label)}</b><small>${esc(e.sec||'Apri')} ›</small></span></button>`;}).join('');
-    });
-    if (!cur.length) { list.innerHTML = `<div class="nsE">Nessun risultato per «${esc(q)}». Prova con un'altra parola (es. pagamenti, recensioni, calendario).</div>`; return; }
-    const head = q.trim() ? '' : '<div class="nsH">Tutte le tue sezioni</div>';
-    list.innerHTML = head + cur.map((e, i) => {
-      const where = e.top ? [e.grp && e.grp !== e.label ? 'Menu › ' + e.grp : '', e.hidden ? 'nascosta nella tua barra' : ''].filter(Boolean).join(' · ') || 'Sezione'
-        : (e.grp && e.grp !== e.sec ? e.grp + ' › ' : '') + e.sec;
-      return `<button type="button" class="nsI${i === sel ? ' sel' : ''}" role="option" data-i="${i}"><span class="ic">${e.top ? iconOf(e.k) : SUBI}</span><span class="tx"><b>${esc(e.label)}</b><small>${esc(where)}</small></span></button>`;
-    }).join('');
+    const seq = ++uniSeq; clearTimeout(uniT);
+    const long = q.trim().length >= 2 && !!dc().sb;
+    paint(q, null, long);
+    if (!long) return;
+    const hit = uniCache.get(q.trim());
+    if (hit) { paint(q, hit, false); return; }
+    uniT = setTimeout(() => universal(q).then(U => { if (seq !== uniSeq || !list) return; sel = 0; paint(q, U, false); }).catch(() => { if (seq === uniSeq) paint(q, [], false); }), 220);
   }
   function mark() { if (!list) return; list.querySelectorAll('.nsI').forEach((b, i) => b.classList.toggle('sel', i === sel)); const b = list.querySelector('.nsI.sel'); b && b.scrollIntoView({ block: 'nearest' }); }
   function keys(e) {
@@ -277,7 +336,7 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
   function openSheet(q) {
     close();
     ov = document.createElement('div'); ov.className = 'nsO'; ov.setAttribute('data-nosearch', '');
-    ov.innerHTML = `<div class="bx" role="dialog" aria-label="Cerca sezione"><div class="hd"><input type="search" placeholder="Cerca tutto: cliente, piano, messaggio, sezione…" autocomplete="off" enterkeyhint="go" aria-label="Cerca sezione"><button type="button" data-x aria-label="Chiudi">Chiudi</button></div><div class="ls" role="listbox"></div></div>`;
+    ov.innerHTML = `<div class="bx" role="dialog" aria-label="Cerca sezione"><div class="hd"><input type="search" placeholder="Cerca tutto: persona, esercizio, alimento, parola…" autocomplete="off" enterkeyhint="go" aria-label="Cerca in tutta l'app"><button type="button" data-x aria-label="Chiudi">Chiudi</button></div><div class="ls" role="listbox"></div></div>`;
     document.body.appendChild(ov);
     inp = ov.querySelector('input'); list = ov.querySelector('.ls'); bindList(list);
     ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-x]')) close(); });
@@ -308,7 +367,7 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
   }
   function mountBtn() {
     if (document.querySelector('.nsBtn')) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'nsBtn'; b.setAttribute('aria-label', 'Cerca una sezione'); b.title = 'Cerca sezione'; b.setAttribute('data-nosearch', '');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nsBtn'; b.setAttribute('aria-label', 'Cerca in tutta l\'app'); b.title = 'Cerca tutto: persone, schede, piani, messaggi, sezioni'; b.setAttribute('data-nosearch', '');
     b.innerHTML = LENS; b.onclick = () => openSheet(); document.body.appendChild(b);
   }
   function mount() { mountSide(); mountBtn(); }

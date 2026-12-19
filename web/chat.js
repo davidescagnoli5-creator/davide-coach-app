@@ -560,8 +560,8 @@ function setSearch(on) {
   else if (inp && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); } // chiudendo la ricerca tornano visibili tutti i messaggi
 }
 let keepCur = false; // true solo quando la chat viene aperta da un altro punto dell'app (chatOpen)
-addEventListener('dc-chat-list',()=>{cur=null;msgs=[];mobileList=true;render();});
-addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if (cur && prof) { cur = null; msgs = []; render(); }
+addEventListener('dc-chat-list',()=>{cur=null;msgs=[];gCur=null;gMsgs=[];mobileList=true;render();});
+addEventListener('hashchange', () => { if (location.hash === '#messaggi') { if (keepCur) keepCur = false; else if ((cur || gCur) && prof) { cur = null; msgs = []; gCur = null; gMsgs = []; render(); }
   // r161: entrando in Messaggi, se i contatti non sono mai arrivati (o sono vecchi) ricaricali:
   // prima un primo carico fallito lasciava l'elenco vuoto per sempre. Non segna nulla come letto.
   if (prof && (peersState !== 'ok' || !peers.length || Date.now() - peersAt > 15000)) loadPeers().then(() => { if (location.hash === '#messaggi') render(true); });
@@ -614,7 +614,7 @@ function msgsHtml() {
   return h;
 }
 
-async function renderGroup(){ const box=$('v-messaggi'); if(!box||!gCur)return; const g=gCur;
+async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCur; // r215: dentro #chat, non al posto della sezione (prima #chat spariva e la lista non tornava più)
  box.innerHTML=`<div class="ch-wrap th" id="chW"><div class="ch-list" id="chL">${listHtml()}</div><div class="ch-th"><div class="ch-hd"><button type="button" class="ch-back" id="gBk" aria-label="Indietro">‹</button><span class="ch-av">👥</span><span style="flex:1;min-width:0"><b>${esc(g.name)}</b><small style="display:block">Gruppo · stessa conversazione della Community</small></span><a class="chip" href="#community">Community</a></div>
  <div class="ch-ms" id="gMs">${(()=>{const pins=gMsgs.filter(m=>m.pinned&&(!m.pin_until||new Date(m.pin_until)>new Date()));const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');const show=pins.filter(m=>!seen[m.id]);return show.length?`<div class="c" data-pin-banner style="margin:8px"><b>📌 Messaggi fissati</b>${show.map(m=>`<div>${esc(m.author_name||'')}: ${esc((m.body||'').slice(0,160))} <button type="button" class="chip" data-pin-seen="${m.id}">Visto</button></div>`).join('')}</div>`:'';})()}${gMsgs.map(m=>{const out=m.author===me.id;const med=m.media_path?(/^video\//.test(m.media_type||'')?`<video controls playsinline preload="metadata" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block"></video>`: /^audio\//.test(m.media_type||'')?`<audio controls preload="metadata" data-gm="${esc(m.media_path)}" style="width:230px;display:block"></audio>`:`<img alt="" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block">`):'';
  return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?bmd(m.body):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div><small>${whenTxt(m.created_at)} ${tm(m.created_at)}</small></div>`;}).join('')||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
@@ -1092,6 +1092,11 @@ function fltHtml() {
   return `<div class="ch-flt" role="tablist" aria-label="Filtro chat" data-nocn data-noreorder data-noic><button type="button" role="tab" data-flt="all" class="${FLT === 'all' ? 'on' : ''}" aria-selected="${FLT === 'all'}">Tutti</button><button type="button" role="tab" data-flt="un" class="${FLT === 'un' ? 'on' : ''}" aria-selected="${FLT === 'un'}">Da leggere${nU ? ` <i>${nU}</i>` : ''}</button>${pro ? `<button type="button" class="ch-rr" data-rr="1" title="Decidi se i clienti vedono quando hai letto i loro messaggi">Conferme di lettura: ${prof.read_receipts === false ? 'nascoste' : 'visibili'}</button>` : ''}</div>`;
 }
 let GROUPS=[],gCur=null,gMsgs=[],gLoaded=false,gReacts=[];
+/* r215: apre una chat di gruppo da un altro punto dell'app (ricerca universale): key 's:ID' spazio community, 'g:ID' gruppo clienti */
+window.chatOpenGroup=async key=>{ if(location.hash!=='#messaggi'){keepCur=true;location.hash='#messaggi';}
+ const t0=Date.now(); while((!prof||!me)&&Date.now()-t0<12000)await new Promise(r=>setTimeout(r,150)); if(!prof)return false;
+ if(!GROUPS.some(x=>x.key===key))await loadGroups(); const g=GROUPS.find(x=>x.key===key); if(!g)return false;
+ gCur=g;cur=null;gMsgs=[];render();await loadGroupMsgs();render();return true; };
 const gOwner=()=>prof&&prof.role==='pro'?me.id:(prof&&prof.pro_id);
 async function loadGroups(){ if(!prof||!me)return; try{const o=gOwner();let spaces=[],cgroups=[];
  if(prof.role==='pro'){const [sp,cg]=await Promise.all([sb.from('com_spaces').select('*').eq('pro_id',o).order('sort').order('id'),sb.from('client_groups').select('*').eq('pro_id',o).order('name')]);

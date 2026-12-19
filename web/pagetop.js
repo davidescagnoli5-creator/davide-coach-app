@@ -267,7 +267,7 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
       const esci = [...v.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Esci');
       esci.slice(1).forEach(b => b.remove());
     });
-    document.body.classList.toggle('ptChatOpen',location.hash==='#messaggi'&&!!document.querySelector('#chBk'));
+    document.body.classList.toggle('ptChatOpen',location.hash==='#messaggi'&&!!document.querySelector('#chBk,#gBk'));
     document.querySelectorAll('main .view.on p,main .view.on small,main .view.on span').forEach(el=>{if(el.children.length)return;const t=el.textContent;const n=t.replace(/\b1 nuove\b/g,'1 nuova').replace(/\b1 questionari\b/g,'1 questionario');if(n!==t)el.textContent=n;});
     /* pillola indietro in flusso nella vista attiva: mai sovrapposta (overlay escluso) */
     const bb = document.querySelector('.bnBack'), av = document.querySelector('main .view.on');
