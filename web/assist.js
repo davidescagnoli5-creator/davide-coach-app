@@ -859,7 +859,9 @@
     const P = D.phases, cur = Math.max(+D.weeks || 0, ...P.map(p => +p.w1 || 0)), tot = Math.round((until - st) / (7 * DAY));
     if (tot <= cur) return { D: null, end: iso(st + cur * 7 * DAY), plan: [], add: 0 };
     const add = tot - cur; const plan = (Array.isArray(phases) ? phases : []).map(p => ({ name: String(p.name || p.nome || '').trim().slice(0, 80), weeks: Math.max(1, Math.round(+p.weeks || +p.settimane || 4)), tr: TRS0.includes(p.tr) ? p.tr : '', ob: String(p.obiettivo || p.ob || p.notes || '').slice(0, 400) })).filter(p => p.name);
-    if (!plan.length) { const cyc = [['acc', 4], ['int', 4], ['real', 3], ['test', 1]]; let left = add, i = Math.max(0, cyc.findIndex(c => c[0] === (D.phases[D.phases.length - 1] || {}).tr) + 1); while (left > 0) { const [tr, w] = cyc[i % 4]; plan.push({ name: TRN[tr], weeks: Math.min(w, left), tr, ob: '' }); left -= w; i++; } }
+    // fasi indicate più corte della data (es. 26 settimane su 52): il resto prosegue col ciclo standard dopo l'ultima indicata, mai una fase allungata a dismisura
+    const cyc = [['acc', 4], ['int', 4], ['real', 3], ['test', 1]], trOf = p => p.tr || (/accum/i.test(p.name) ? 'acc' : /intens/i.test(p.name) ? 'int' : /realiz|picco/i.test(p.name) ? 'real' : /scaric|verific|test/i.test(p.name) ? 'test' : '');
+    { let left = add - plan.reduce((x, p) => x + p.weeks, 0), i = Math.max(0, cyc.findIndex(c => c[0] === (plan.length ? trOf(plan[plan.length - 1]) : (D.phases[D.phases.length - 1] || {}).tr)) + 1); while (left > 0) { const [tr, w] = cyc[i % 4]; plan.push({ name: TRN[tr], weeks: Math.min(w, left), tr, ob: '' }); left -= w; i++; } }
     let sum = plan.reduce((x, p) => x + p.weeks, 0); while (sum > add && plan.length) { const l = plan[plan.length - 1]; const cut = Math.min(l.weeks - 1, sum - add); if (cut > 0) { l.weeks -= cut; sum -= cut; } else { plan.pop(); sum -= l.weeks; } }
     if (sum < add) plan[plan.length - 1].weeks += add - sum;
     const last = P[P.length - 1]; let w0 = cur;
