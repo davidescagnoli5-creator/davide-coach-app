@@ -864,7 +864,7 @@
     if (sum < add) plan[plan.length - 1].weeks += add - sum;
     const last = P[P.length - 1]; let w0 = cur;
     plan.forEach(p => { const tr = p.tr || (/accum/i.test(p.name) ? 'acc' : /intens/i.test(p.name) ? 'int' : /realiz|picco/i.test(p.name) ? 'real' : /scaric|verific|test/i.test(p.name) ? 'test' : /ipertrof|massa/i.test(p.name) ? 'hyp' : /manten/i.test(p.name) ? 'man' : 'acc'); p.tr = tr;
-      const N = JSON.parse(JSON.stringify(last)); delete N.coachNotes; N.n = P.length + 1; N.name = p.name; N.w0 = w0; N.w1 = w0 + p.weeks; N.tr = tr; N.fut = true;
+      const N = JSON.parse(JSON.stringify(last)); delete N.coachNotes; delete N.cp; delete N.prog; N.n = P.length + 1; N.name = p.name; N.w0 = w0; N.w1 = w0 + p.weeks; N.tr = tr; N.fut = true;
       N.lab = Object.assign({}, N.lab, { all: p.name }); N.fr = N.fr || {}; N.fr.all = Object.assign({}, N.fr.all, { ob: p.ob || TROB[tr] || TROB.acc, st: 'Struttura prevista: la scheda definitiva la imposto a ridosso della fase, sui dati reali.', pr: 'Previsione: si conferma o si modifica alla verifica del blocco precedente.' });
       P.push(N); w0 = N.w1; });
     D.weeks = w0; D.end = iso(st + w0 * 7 * DAY);
