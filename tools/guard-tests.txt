@@ -51,9 +51,9 @@ lista-stabile
 notiflink
 cliente-notifiche-gruppo
 push-nomi
+assist-mappa
 cerca-universale
 segnali-bell
-assist-mappa
 scheda-cliente
 cliente-messaggi-notifiche
 allena-semplice
