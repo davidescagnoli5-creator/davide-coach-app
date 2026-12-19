@@ -52,4 +52,5 @@ notiflink
 cliente-notifiche-gruppo
 push-nomi
 assist-mappa
+allena-semplice
 community-media
