@@ -125,6 +125,7 @@
 .cyS{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border-top:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left;font:inherit;color:inherit}.cyS:hover{background:var(--ice)}
 .cyS .lt{width:30px;height:30px;border-radius:10px;background:var(--ice);display:grid;place-items:center;font-weight:900;flex:none;color:var(--blu2,#1c5fd6)}.cyS .g{flex:1;min-width:0}.cyS b{display:block}.cyS small{display:block;color:var(--mut);font-size:12.5px;line-height:1.45}
 .cyFull{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--blu,#1565c0);background:var(--bg,#fff);color:var(--blu,#1565c0);font-size:22px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0 0 2px 2px;margin-left:4px}.cyFull:hover{background:var(--blu,#1565c0);color:var(--tx-onacc,#fff)}
+.cyNow{border:2px solid var(--blu,#1c5fd6)}.cyNow>summary b{font-size:18px}.cyHint{margin:2px 2px 8px;color:var(--mut);font-size:13px}.cyNs{align-items:center;padding:12px;border-radius:14px;border:1px solid var(--line);margin:8px 0;background:var(--bg)}.cyNs+.cyNs{border-top:1px solid var(--line)}.cyNs.nx{border:2px solid var(--blu,#1c5fd6);background:var(--ice)}.cyNs.ok .lt{background:#dff5e6;color:#1c7a3d}.cyGo{font-size:13px;font-weight:800;color:var(--blu2,#1c5fd6);white-space:nowrap;flex:none}.cyNs.ok .cyGo{color:#1c7a3d}.cyOth{margin-top:10px}.cyOth>.in{padding:0 4px 6px}.trMore{margin-top:16px}.trMore>summary{cursor:pointer;font-weight:700;font-size:16px;padding:6px 0}
 .cyTag{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--ice);color:var(--blu2,#1c5fd6);white-space:nowrap}.cyTag.now{background:var(--blu);color:var(--tx-onacc,#fff)}.cyTag.de{background:#fff1d6;color:var(--tx-warn,#8a5a00)}
 .cyAct{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .cyMap{margin-top:12px}.cyMap .tl{display:flex;gap:3px;margin:8px 0}.cyMap .ms{flex:1;min-width:0;border-radius:12px;padding:8px;color:var(--tx-onacc,#fff);font-size:12px;position:relative}.cyMap .ms b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -279,6 +280,44 @@
     if (s === 'ok') return `<div class="psAct ok"><p><b>Approvato</b>: il cliente lo vede solo quando lo invii.</p><button type="button" class="chip" data-gps="${k}|draft">Rimetti in bozza</button><button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
     return '';
   }
+  // un microciclo con le sue sedute (usato dall'albero e dalla scheda «Allenamento da svolgere» del cliente)
+  function microH(g, k, cur, n, opts, st) {
+  const sn = w => window.PNAME ? PNAME.sess(w, g.W) : w.name;
+  const mi = microOf(g, k), now = cur && k === n, kKey = 'u' + g.key + k, kO = st[kKey] != null ? st[kKey] : now || g.weeks === 1 || (!cur && k === 0);
+  const d0 = g.start ? addD(g.start, k * 7) : '';
+  return `<details class="cyMi${now ? ' now' : ''}${mi.de ? ' de' : ''}" data-st="${esc(kKey)}" ${kO ? 'open' : ''}><summary>Microciclo ${k + 1}${d0 ? ` <small>${fD(d0)} – ${fD(addD(d0, 6))}</small>` : ''}<span style="flex:1"></span>${mi.de ? '<span class="cyTag de">scarico</span>' : ''}${now ? '<span class="cyTag now">questa settimana</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" data-gk="${k}" title="Apri tutto il programma su questo microciclo" aria-label="Apri tutto il programma sul microciclo ${k + 1}">›</button>` : ''}</summary>
+    ${g.W.map((w, j) => { if (window.MCP && !MCP.on(w, k)) return ''; const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[k]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? '<span class="cyN"> · ' + esc(x.note) + '</span>' : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, k) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
+      return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${k}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`;
+  }
+
+  /* ---------- vista semplice del cliente: solo l'allenamento da svolgere ---------- */
+  // sceglie il programma attuale (in corso, se no il prossimo, se no l'ultimo); gli altri attivi vanno in «passati» o «in arrivo»
+  function nowSplit(WK) {
+    const ms = groups(WK).flatMap(mc => mc.mesos); if (!ms.length) return null;
+    const n = g => wkNow(g);
+    const cur = ms.find(g => n(g) >= 0 && n(g) < g.weeks) || ms.filter(g => n(g) < 0).sort((a, b) => (a.start || '').localeCompare(b.start || ''))[0] || ms[ms.length - 1];
+    const past = ms.filter(g => g !== cur && n(g) >= g.weeks), next = ms.filter(g => g !== cur && !past.includes(g));
+    const ids = L => new Set(L.flatMap(g => g.W.map(w => w.id)));
+    const pi = ids(past), ni = ids(next);
+    return { g: cur, past: WK.filter(w => pi.has(w.id)), next: WK.filter(w => ni.has(w.id)) };
+  }
+  /* opts: { exName(id), logs (workout_logs del cliente) } — i clic li gestisce bindTree ([data-ow]) */
+  function nowCard(g, opts) {
+    const st = tree.st || (tree.st = {}), n0 = wkNow(g), cur = n0 >= 0 && n0 < g.weeks, past = n0 >= g.weeks;
+    const k = cur ? n0 : past ? g.weeks - 1 : 0, ph = g.cyc && g.cyc.meso ? g.cyc.meso : null;
+    const d0 = g.start ? addD(g.start, k * 7) : '', d1 = d0 ? addD(d0, 6) : '';
+    const sn = w => window.PNAME ? PNAME.sess(w, g.W) : w.name;
+    const doneW = w => (opts.logs || []).some(l => l.workout_id === w.id && (!d0 || (String(l.done_at || '').slice(0, 10) >= d0 && String(l.done_at || '').slice(0, 10) <= d1)));
+    const W = g.W.filter(w => !(window.MCP && !MCP.on(w, k)));
+    const nx = cur ? W.find(w => !doneW(w)) : (n0 < 0 ? W[0] : null);
+    const ses = W.map(w => { const j = g.W.indexOf(w), ok = (cur || past) && doneW(w), its = (w.items || []).map(i => opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : i.ex));
+      return `<button type="button" class="cyS cyNs${ok ? ' ok' : ''}${w === nx ? ' nx' : ''}" data-ow="${w.id}" data-ok="${k}"><span class="lt">${ok ? '✓' : String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.length + (its.length === 1 ? ' esercizio' : ' esercizi') + ' · ' + esc(its.slice(0, 3).join(', ')) + (its.length > 3 ? '…' : '') : 'Il coach sta preparando gli esercizi'}</small></span><span class="cyGo">${ok ? 'Fatto' : w === nx ? 'Da fare ›' : 'Apri ›'}</span></button>`; }).join('');
+    const sub = cur ? `Settimana ${k + 1}${g.weeks > 1 ? ' di ' + g.weeks : ''}${d0 ? ' · ' + fD(d0) + ' – ' + fD(d1) : ''}` : n0 < 0 ? (g.start ? 'Inizia ' + fD(g.start) : 'Prossimo programma') : 'Programma concluso: aspetta il prossimo dal coach';
+    const oth = g.weeks > 1 ? `<details class="cyMi cyOth" data-st="${esc('o' + g.key)}"${st['o' + g.key] ? ' open' : ''}><summary data-noic>📅 Tutte le settimane del programma <small>${g.weeks} settimane</small></summary><div class="in">${[...Array(g.weeks).keys()].map(q => microH(g, q, cur, n0, opts, st)).join('')}</div></details>` : '';
+    const oKey = 'm' + g.key, isO = st[oKey] !== false;
+    return `<details class="cyM cyNow" data-st="${esc(oKey)}" data-now="1" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${past ? 'Ultimo allenamento' : 'Allenamento da svolgere'}</b><small>${esc(sub)}</small></span>${cur ? '<span class="cyTag now">' + (W.length && W.every(doneW) ? 'settimana fatta' : 'in corso') + '</span>' : ''}<span class="ch">▾</span></summary><div class="in">
+      <p class="cyHint">${cur || n0 < 0 ? 'Tocca l\'allenamento per vedere gli esercizi e segnare serie e carichi.' : 'Puoi ancora riaprirlo e ripeterlo.'}</p>${ses}${oth}</div></details>`;
+  }
   /* opts: { pro, exName(id), open(w, k), add(g), imp(g, kind), sel, pstate(g, azione) } */
   function tree(WK, opts) {
     const G = groups(WK); if (!G.length) return '';
@@ -291,12 +330,7 @@
         const nm = mc.id ? (ph ? ph.name : 'Mesociclo ' + (gi + 1)) : (pn || (ph ? ph.name : (g.W.length === 1 ? g.W[0].name : (opts.pname && opts.pname(g)) || (PN ? PN.DEF.wk : 'Programma'))));
         const phSub = !mc.id && ph && ph.name && ph.name !== nm ? esc(ph.name) + ' · ' : '';
         const oKey = 'm' + g.key, isO = st[oKey] != null ? st[oKey] : (cur || (!past && !mc.mesos.some(x => { const q = wkNow(x); return q >= 0 && q < x.weeks; }) && gi === 0) || mc.mesos.length === 1 && G.length === 1);
-        const micros = [...Array(g.weeks).keys()].map(k => {
-          const mi = microOf(g, k), now = cur && k === n, kKey = 'u' + g.key + k, kO = st[kKey] != null ? st[kKey] : now || g.weeks === 1 || (!cur && k === 0);
-          const d0 = g.start ? addD(g.start, k * 7) : '';
-          return `<details class="cyMi${now ? ' now' : ''}${mi.de ? ' de' : ''}" data-st="${esc(kKey)}" ${kO ? 'open' : ''}><summary>Microciclo ${k + 1}${d0 ? ` <small>${fD(d0)} – ${fD(addD(d0, 6))}</small>` : ''}<span style="flex:1"></span>${mi.de ? '<span class="cyTag de">scarico</span>' : ''}${now ? '<span class="cyTag now">questa settimana</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" data-gk="${k}" title="Apri tutto il programma su questo microciclo" aria-label="Apri tutto il programma sul microciclo ${k + 1}">›</button>` : ''}</summary>
-            ${g.W.map((w, j) => { if (window.MCP && !MCP.on(w, k)) return ''; const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[k]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? '<span class="cyN"> · ' + esc(x.note) + '</span>' : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, k) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
-              return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${k}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`; }).join('');
+        const micros = [...Array(g.weeks).keys()].map(k => microH(g, k, cur, n, opts, st)).join('');
         const end = g.start ? addD(g.start, g.weeks * 7 - 1) : '';
         return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b>${opts.pro ? psTag(g) : ""}<small>${phSub}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small>${opts.chip && !mc.id ? opts.chip(g) : ''}</span>${cur ? '<span class="cyTag now">in corso</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" title="Apri tutto il programma: allenamenti e microcicli insieme, modificabili" aria-label="Apri tutto il programma">›</button>` : ''}<span class="ch">▾</span></summary><div class="in">
           ${psBar(g, opts)}${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
@@ -393,5 +427,5 @@
   addEventListener('dc-mapdraw', () => { clearTimeout(mapCard._t); mapCard._t = setTimeout(mapCard, 120); });
   addEventListener('dc-plan', () => { if (location.hash === '#mappa') mapCard(); });
 
-  window.CYC = { pickStruct, LIB, MESO, PH, lib, edit, apply, tree, bindTree, groups, importItems, importInto, mapCard, itemsFor, phN };
+  window.CYC = { pickStruct, LIB, MESO, PH, lib, edit, apply, tree, bindTree, nowSplit, nowCard, groups, importItems, importInto, mapCard, itemsFor, phN };
 })();
