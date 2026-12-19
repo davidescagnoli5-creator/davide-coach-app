@@ -22,7 +22,7 @@ let fail=0; const ok=(c,m,x)=>{console.log((c?'OK  ':'ERR ')+m+(x!==undefined&&!
  ok(!/28/.test(nb.txt||'')&&/Notifiche per te/.test(nb.title||''),'badge notifiche cliente senza 28 pro ed etichettato',nb);
  await p.click('[data-mt="notifiche"]'); await p.waitForTimeout(2500);
  t=await p.evaluate(()=>document.body.innerText);
-  ok(t.includes('2 da vedere per te')&&t.includes('Piano alimentare 1')&&t.includes('Messaggio 1')&&!t.includes('Pro 0'),'elenco notifiche solo cliente riconciliato',t.slice(0,500));
+  ok(t.includes('2 da vedere per te')&&t.includes('Davide Scagnoli · nuovo piano alimentare') && t.includes('Piano alimentare 1')&&t.includes('Messaggio 1')&&!t.includes('Pro 0'),'elenco notifiche solo cliente riconciliato',t.slice(0,500));
  await p.goto(origin+'/#community'); await p.waitForTimeout(5000);
  const cg=p.locator('[data-cg="17"]'); ok(await cg.count()>0,'gruppo Percorso tab Community');
  if(await cg.count()){await cg.first().evaluate(e=>e.click());await p.waitForTimeout(800);t=await p.evaluate(()=>document.body.innerText);
