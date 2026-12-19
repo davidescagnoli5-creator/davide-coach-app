@@ -52,3 +52,4 @@ notiflink
 cliente-notifiche-gruppo
 push-nomi
 segnali-bell
+community-media
