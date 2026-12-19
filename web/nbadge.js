@@ -158,6 +158,7 @@
       return tot ? Math.max(0, tot - miniBell) : (NB.ready ? 0 : (NB.cachedBig || 0));
     },
     effBig(raw) {
+      if (((dc().prof || {}).role) !== 'pro' && dc().prof) return raw; /* r219 cliente: badge = notifiche reali non lette, anche rimesse non lette */
       if (!bellSeen) return raw;
       return bellSeen.restored ? Math.max(0, (bellSeen.snap || 0) + raw - (bellSeen.base || 0))
                                : Math.max(0, raw - (bellSeen.base || 0));
@@ -173,6 +174,7 @@
       saveBell(); NB.resync();
       dispatchEvent(new CustomEvent('dc-nb-open'));
     },
+    clientUnread(n) { NB.clientNotif = Math.max(0, +n || 0); NB.ready = true; bellSeen = null; try { localStorage.removeItem(bellKey()); } catch (e) {} NB.resync(); },
     restoreNotifiche() {
       if (!uid || !bellSeen || bellSeen.restored || !(bellSeen.snap > 0)) return false;
       bellSeen = Object.assign({}, bellSeen, { at: Date.now(), restored: true });

@@ -287,7 +287,7 @@
     const { data, error } = await sb.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(100);
     if (location.hash !== '#notifiche') return;
     if (error) { box.innerHTML = '<h1>Notifiche</h1><p class="note">Non riesco a caricarle ora. Riprova tra poco.</p>'; return; }
-    const rows = data || [], unread = rows.filter(n => !n.read_at).length;
+    const rows = data || [];
     let coachName = ''; const prof0 = dc().prof || {};
     if (prof0.pro_id) { const cp = await sb.from('profiles').select('name').eq('id', prof0.pro_id).maybeSingle(); coachName = (cp.data && cp.data.name) || ''; }
     const titledCli = n => { const t = String(n.title || 'Notifica'); if (t.includes(' · ')) return t;
@@ -295,13 +295,33 @@
       return who + ' · ' + t.charAt(0).toLowerCase() + t.slice(1); };
     const LAB = { messaggi:'Messaggio', community:'Community', nutrizione:'Piano alimentare', piani:'Piano', allenamento:'Allenamento', anamnesi:'Questionario', agenda:'Appuntamento', mappa:'Mappa', integrazione:'Integrazione', progressi:'Progressi', checkin:'Check-in', idee:'Idee e segnalazioni', oggi:'Dashboard' };
     const sec = n => String(n.url || '').split('#')[1] || n.category || '';
+    const paint = () => {
+    const unread = rows.filter(n => !n.read_at).length;
     const by = {}; rows.filter(n=>!n.read_at).forEach(n=>{const k=LAB[sec(n)]||'Altro';by[k]=(by[k]||0)+1;});
+    const readRows = rows.filter(n => n.read_at);
     box.innerHTML = `<h1>Notifiche</h1><div class="note" style="margin:4px 0 10px">${unread ? unread + ' da vedere per te' : 'Nessuna notifica da vedere'}${Object.keys(by).length ? ' · ' + Object.entries(by).map(([k,n])=>k+' '+n).join(' · ') : ''}</div>
-      <div class="ntList">${rows.map(n=>`<button type="button" class="ntRow${n.read_at?' rd':''}" data-cli-notif="${n.id}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
-        <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(titledCli(n))}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>`).join('') || '<p class="note">Nessuna notifica per te.</p>'}</div>`;
+      ${readRows.length ? `<div class="ntUnread" style="margin:0 0 10px"><button type="button" class="chip" data-cli-unread-all="1">Segna come non lette (${readRows.length})</button></div>` : ''}
+      <div class="ntList">${rows.map(n=>`<div class="ntRow${n.read_at?' rd':''}" style="display:flex;gap:10px;width:100%;text-align:left;align-items:flex-start">
+        <button type="button" data-cli-notif="${n.id}" style="display:flex;gap:10px;flex:1;min-width:0;text-align:left;align-items:flex-start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0">
+        <span aria-hidden="true">${n.read_at?'○':'🔴'}</span><span style="flex:1;min-width:0"><span class="chip">${esc(LAB[sec(n)]||'Notifica')}</span> <b>${esc(titledCli(n))}</b>${n.body?`<span style="display:block">${esc(n.body)}</span>`:''}<small>${esc(new Date(n.created_at).toLocaleString('it-IT'))}${n.read_at?' · Vista':' · Da vedere'}</small></span><span aria-hidden="true">›</span></button>
+        ${n.read_at ? `<button type="button" class="chip" data-cli-unread="${n.id}" title="Segna questa notifica come non letta" style="flex:none">Non letta</button>` : ''}</div>`).join('') || '<p class="note">Nessuna notifica per te.</p>'}</div>`;
+    const markUnread = async ids => {
+      if (!ids.length) return false;
+      const r = await sb.from('notifications').update({ read_at: null }).eq('user_id', me.id).in('id', ids).select('id');
+      if (r && r.error) { toast('Non riesco a segnarle come non lette: ' + (r.error.message || r.error)); return false; }
+      const done = new Set(((r && r.data) || []).map(x => x.id));
+      rows.forEach(n => { if (ids.includes(n.id) && (!done.size || done.has(n.id))) n.read_at = null; });
+      if (window.NB) { if (NB.clientUnread) NB.clientUnread(rows.filter(n => !n.read_at).length); NB.notifySync(); NB.resync(); }
+      toast(ids.length === 1 ? 'Segnata come non letta' : 'Segnate come non lette');
+      paint(); return true;
+    };
+    box.querySelectorAll('[data-cli-unread]').forEach(b=>b.onclick=async e=>{ e.preventDefault(); e.stopPropagation(); b.disabled = true; await markUnread([+b.dataset.cliUnread]); });
+    const allB = box.querySelector('[data-cli-unread-all]'); if (allB) allB.onclick = async () => { allB.disabled = true; await markUnread(readRows.map(n => n.id)); };
     box.querySelectorAll('[data-cli-notif]').forEach(b=>b.onclick=async()=>{ const n=rows.find(x=>x.id===+b.dataset.cliNotif); if(!n)return;
       if(!n.read_at){ await sb.rpc('notifications_read',{ids:[n.id]}).then(()=>{},()=>{}); n.read_at=new Date().toISOString(); if(window.NB){NB.clientNotif=Math.max(0,(NB.clientNotif||1)-1);NB.notifySync();NB.resync();} }
       const h=String(n.url||'').split('#')[1]; location.hash='#'+(h||'oggi'); });
+    };
+    paint();
   }
   const save = async patch => { const n = Object.assign({}, P(), patch); const ok = CP().savePrefs ? await CP().savePrefs({ notify: n }) : false; if (ok) { if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); } return ok; };
 

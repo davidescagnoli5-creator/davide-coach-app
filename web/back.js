@@ -23,7 +23,7 @@
   }
   function innerBack() {
     const v = document.querySelector('.view.on') || document.querySelector('.view:not([hidden])') || document;
-    const b = [...v.querySelectorAll('#chBk,#trBack,.caBack,[data-back]')].find(vis);
+    const b = [...v.querySelectorAll('#chBk,#gBk,#trBack,.caBack,[data-back]')].find(vis);
     if (b) { b.click(); return true; }
     return false;
   }
@@ -84,6 +84,7 @@
     const fe = document.fullscreenElement || document.webkitFullscreenElement; // video a schermo intero: esce e resta nel punto della pagina
     if (fe) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} return true; }
     const o = topOverlay(); if (o) return closeOverlay(o);
+    if (window.BACKNAV && BACKNAV.hasInternal && BACKNAV.hasInternal()) { BACKNAV.back(); return true; }
     if (undoAction()) return true;
     if (innerBack()) return true;
     if (sectionBack()) { if (depth > 0) depth--; return true; }

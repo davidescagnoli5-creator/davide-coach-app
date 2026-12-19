@@ -50,7 +50,7 @@
     const rh = num(d0.rhr, d1.rhr, d0.resting_hr, d1.resting_hr, d0.hrMin, d1.hrMin); if (rh != null) F.push({ k: 'fc', t: `FC a riposo: ${Math.round(rh)} bpm.`, v: rh });
     const lat = num(d0.latencyMin, d1.latencyMin, d0.latency_min, d1.latency_min); if (lat != null) F.push({ k: 'latenza', t: `Tempo per addormentarsi: ${Math.round(lat)} min.` });
     const stp = num(d1.steps); if (stp != null) F.push({ k: 'passi', t: `Passi ieri: ${Math.round(stp).toLocaleString('it-IT')}.`, v: stp });
-    const kt = num(d1.totalKcal, d1.kcalTotal, d1.total_calories, d1.kcal, d1.calories); const ka = num(d1.activeKcal, d1.active_calories);
+    const kt = num(d1.totalKcal, d1.kcalTotal, d1.total_calories); const ka = num(d1.activeKcal, d1.active_calories);
     if (!hideK && (kt != null || ka != null)) F.push({ k: 'kcal', t: `Consumo ieri: ${kt != null ? Math.round(kt).toLocaleString('it-IT') + ' kcal totali' : ''}${kt != null && ka != null ? ', ' : ''}${ka != null ? Math.round(ka).toLocaleString('it-IT') + ' attive' : ''}.` });
     if (d1.workouts) F.push({ k: 'allenIeri', t: `Allenamenti ieri: ${d1.workouts}.` });
     const ws = Object.values(W).filter(d => num(d.weight, d.weight_kg) != null).map(d => ({ day: d.day, w: num(d.weight, d.weight_kg) })).sort((a, b) => a.day < b.day ? -1 : 1);

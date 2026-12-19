@@ -52,6 +52,14 @@ notiflink
 cliente-notifiche-gruppo
 push-nomi
 assist-mappa
+cerca-universale
 segnali-bell
+assist-mappa
+scheda-cliente
+cliente-messaggi-notifiche
 allena-semplice
 community-media
+piano-diario-settimane
+indietro-matriosca
+progressi-r220
+checkin-screening-r220
