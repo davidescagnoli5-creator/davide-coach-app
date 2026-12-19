@@ -53,6 +53,8 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
 .cpPh figure{margin:0;border-radius:12px;overflow:hidden;background:var(--ice);position:relative}.cpPh img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;cursor:zoom-in}
 .cpPh figcaption{font-size:12px;padding:4px 6px;color:var(--mut)}.cpPh .nw{position:absolute;top:6px;left:6px;background:var(--blu);color:var(--tx-onacc,#fff);font-size:11px;border-radius:999px;padding:1px 7px}
 .cpCmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cpCmp img{width:100%;border-radius:12px;aspect-ratio:3/4;object-fit:cover}
+.cpExEvo{display:flex;flex-direction:column;gap:8px}.cpExF{border:1px solid var(--line);border-radius:12px;background:var(--card,#fff);overflow:hidden}.cpExF>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none}.cpExF>summary::-webkit-details-marker{display:none}.cpExF[open]>summary{border-bottom:1px solid var(--line)}.cpExF[open] .cpExFi{filter:saturate(1.4)}.cpExFi{font-size:20px;flex:0 0 auto}.cpExFn{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.cpExFn b{overflow-wrap:anywhere}.cpExFt{flex:0 0 auto;font-size:13px;font-weight:600;white-space:nowrap}.cpExB{padding:10px 12px;color:var(--tx,#0b1b2b)}.cpExRows{display:flex;flex-direction:column;margin-top:8px}.cpExR{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line)}.cpExR b{min-width:96px}.cpExR small{flex-basis:100%}@media(min-width:700px){.cpExR small{flex-basis:auto;margin-left:auto}}
+.caFormL{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.caFormI{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}.caFormI:hover{border-color:var(--blu,#1f6fd1)}.caFormI .g{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}.caFormGo{color:var(--blu,#1f6fd1);font-weight:600;white-space:nowrap}.caFormA{color:var(--blu,#1f6fd1);text-decoration:underline;cursor:pointer}.caDevL{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.caDevI .g{display:flex;flex-direction:column}.caDevNone{padding:12px;border:1px dashed var(--line);border-radius:12px;text-align:center;margin:6px 0 10px}
 .cpT{width:100%;border-collapse:collapse;font-size:14px}.cpT th{text-align:left;color:var(--mut);font-size:12px;padding:5px 6px;border-bottom:1px solid var(--line)}.cpT td{padding:6px;border-bottom:1px solid var(--line)}
 .cpI a.chip{text-decoration:none;color:inherit}
 .cpPB{color:var(--tx-warn,#b8860b);font-weight:800}
@@ -499,6 +501,36 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
       return P.join(' · '); };
     return `<div class="cpBox"><h3>Progressi inseriti dal cliente</h3><div class="cpL" style="margin:4px 0">${r.map(x => `<div class="cpI"><div class="g"><b>${fmtD(x.day)}</b><small>${esc(sum(x.metrics))}${x.note ? ' · ' + esc(x.note) : ''}</small></div></div>`).join('')}</div></div>`;
   }
+  /* r215: storico per esercizio. Per ogni allenamento: serie migliore (1RM stimato), carico massimo, ripetizioni massime, volume. */
+  function exHistory(L) { const ex = {};
+    [...(L || [])].sort((a, b) => new Date(a.done_at) - new Date(b.done_at)).forEach(l => (Array.isArray(l.data) ? l.data : []).forEach(x => { if (!x || x.swapped) return;
+      const done = (x.sets || []).filter(s => s && s.done !== false && (num(s.load) || num(s.reps))); if (!done.length) return;
+      const key = x.ex != null ? 'e' + x.ex : 'n' + String(x.name || '').trim().toLowerCase(); if (key === 'n') return;
+      const wl = done.filter(s => num(s.load)); const top = wl.length ? wl.reduce((a, s) => e1(s) > e1(a) ? s : a, wl[0]) : done.reduce((a, s) => (num(s.reps) || 0) > (num(a.reps) || 0) ? s : a, done[0]);
+      const E = ex[key] = ex[key] || { name: x.name || 'Esercizio', h: [] }; E.name = x.name || E.name;
+      E.h.push({ d: l.done_at, s: top, e: e1(top), kg: Math.max(0, ...wl.map(s => num(s.load))), reps: Math.max(0, ...done.map(s => num(s.reps) || 0)), vol: done.reduce((a, s) => a + (num(s.load) || 0) * (num(s.reps) || 0), 0), n: done.length, sets: done }); }));
+    return Object.values(ex).map(r => { r.w = r.h.some(x => x.kg > 0); return r; }).sort((a, b) => b.h.length - a.h.length || new Date(b.h[b.h.length - 1].d) - new Date(a.h[a.h.length - 1].d)); }
+  function exChart(h, w, cw) { // grafico SVG: carico massimo (o ripetizioni) e 1RM stimato nel tempo
+    const W = Math.max(300, Math.min(900, Math.round(cw || 640))), H = W < 500 ? 200 : 230, pl = 40, pr = 12, pt = 14, pb = 30; const P = h.map(x => ({ t: new Date(x.d).getTime(), a: w ? x.kg : x.reps, b: w ? Math.round(x.e) : null }));
+    const vs = P.flatMap(p => [p.a, p.b]).filter(v => v != null && isFinite(v)); let lo = Math.min(...vs), hi = Math.max(...vs); if (hi === lo) { hi += 1; lo = Math.max(0, lo - 1); } const pad = (hi - lo) * 0.12; lo = Math.max(0, lo - pad); hi += pad;
+    const t0 = P[0].t, t1 = P[P.length - 1].t, span = t1 - t0 || 1; const X = t => P.length === 1 ? (pl + W - pr) / 2 : pl + (t - t0) / span * (W - pl - pr), Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+    const line = k => P.filter(p => p[k] != null).map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p[k]).toFixed(1)).join(' ');
+    const ticks = [0, .5, 1].map(f => lo + (hi - lo) * f); const fd = t => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: span > 300 * 864e5 ? '2-digit' : undefined });
+    const xt = P.length > 1 ? [t0, t0 + span / 2, t1] : [t0];
+    return `<svg class="cpExSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evoluzione nel tempo" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;display:block">
+      ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="currentColor" stroke-opacity=".12"/><text x="${pl - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${Math.round(v)}</text>`).join('')}
+      ${xt.map((t, i) => `<text x="${X(t).toFixed(1)}" y="${H - 8}" text-anchor="${xt.length === 1 ? 'middle' : i === 0 ? 'start' : i === xt.length - 1 ? 'end' : 'middle'}" font-size="11" fill="currentColor" fill-opacity=".6">${fd(t)}</text>`).join('')}
+      ${w ? `<path d="${line('b')}" fill="none" stroke="#9ab8d8" stroke-width="2" stroke-dasharray="5 4"/>` : ''}
+      <path d="${line('a')}" fill="none" stroke="#1f6fd1" stroke-width="2.5"/>
+      ${P.map((p, i) => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.a).toFixed(1)}" r="${P.length > 60 ? 2 : 3.5}" fill="#1f6fd1"><title>${fd(p.t)}: ${w ? p.a + ' kg · 1RM ≈ ' + p.b + ' kg' : p.a + ' ripetizioni'}</title></circle>`).join('')}
+    </svg><p class="note cpExLeg" style="margin:2px 0 0;font-size:12px"><span style="color:#1f6fd1">●</span> ${w ? 'carico massimo (kg)' : 'ripetizioni massime'}${w ? ' &nbsp; <span style="color:#9ab8d8">- -</span> 1RM stimato (kg)' : ''}</p>`; }
+  function exEvoHtml(L) { const R = exHistory(L);
+    if (!R.length) return '<p class="note">Nessun esercizio registrato. Compare quando il cliente segna pesi e ripetizioni negli allenamenti.</p>';
+    return `<div class="cpExEvo">${R.map((r, ix) => { const f = r.h[0], l = r.h[r.h.length - 1], best = r.w ? r.h.reduce((a, x) => x.e > a.e ? x : a, f) : r.h.reduce((a, x) => x.reps > a.reps ? x : a, f);
+      const dv = r.w ? Math.round((l.kg - f.kg) * 10) / 10 : l.reps - f.reps; const tr = r.h.length > 1 ? (dv > 0 ? `<span style="color:#1b7a3d">↗ +${dv}${r.w ? ' kg' : ' rip.'}</span>` : dv < 0 ? `<span style="color:#b3261e">↘ ${dv}${r.w ? ' kg' : ' rip.'}</span>` : '<span>→ stabile</span>') : '';
+      return `<details class="cpExF" data-exi="${ix}"><summary><span class="cpExFi" aria-hidden="true">📁</span><span class="cpExFn"><b>${esc(r.name)}</b><small class="note">${r.h.length} ${r.h.length === 1 ? 'volta' : 'volte'} · ${r.w ? 'record ' + esc(best.s.load) + ' kg × ' + esc(best.s.reps) + ' (≈ ' + Math.round(best.e) + ' kg)' : 'massimo ' + best.reps + ' ripetizioni'} · ultima ${fmtD(l.d)}</small></span><span class="cpExFt">${tr}</span></summary><div class="cpExB"></div></details>`; }).join('')}</div>`; }
+  function wireExEvo(box) { box.querySelectorAll('details.cpExF').forEach(dt => dt.addEventListener('toggle', () => { if (!dt.open) return; const bb = dt.querySelector('.cpExB'); if (bb.dataset.ok) return; const r = (box.__R || [])[+dt.dataset.exi]; if (!r) return; bb.dataset.ok = '1';
+      bb.innerHTML = exChart(r.h, r.w, bb.clientWidth - 24) + `<div class="cpExRows">${r.h.slice().reverse().map(x => `<div class="cpExR"><b>${fmtD(x.d)}</b><span>${x.sets.map(s => `${esc(s.load ?? '–')}×${esc(s.reps ?? '–')}`).join(' · ')}</span>${r.w ? `<small class="note">1RM ≈ ${Math.round(x.e)} kg · volume ${Math.round(x.vol)} kg</small>` : ''}</div>`).join('')}</div>`; })); }
   function weightsHtml(cid) {
     const L = D.logs.filter(l => l.client_id === cid); const ex = {};
     [...L].reverse().forEach(l => (l.data || []).forEach(x => { if (x.swapped) return; const done = (x.sets || []).filter(s => s.done !== false && num(s.load)); if (!done.length) return;
@@ -834,7 +866,12 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     } else if (tab === 'pesi') {
       b.innerHTML = '<p class="note">Carico…</p>';
       const mp = await manualProgressHtml(cid);
-      b.innerHTML = mp + '<h3 style="font-size:15px;margin:14px 0 6px">Carichi in allenamento</h3>' + weightsHtml(cid);
+      b.innerHTML = mp + '<h3 style="font-size:15px;margin:14px 0 6px">Evoluzione di ogni esercizio</h3><div id="cpExEvo"><p class="note">Carico lo storico completo…</p></div><h3 style="font-size:15px;margin:14px 0 6px">Carichi in allenamento</h3>' + weightsHtml(cid);
+      /* r215 (Davide 19/12): una cartella per esercizio con il grafico dell'evoluzione nel tempo, su tutto lo storico del cliente
+         (D.logs ha solo gli ultimi 500 allenamenti di tutti i clienti insieme) */
+      let L = await q(sb.from('workout_logs').select('id,client_id,name,data,done_at').eq('client_id', cid).order('done_at', { ascending: false }).limit(1500));
+      if (!L || !L.length) L = D.logs.filter(l => l.client_id === cid);
+      const ev = b.querySelector('#cpExEvo'); if (ev) { ev.__R = exHistory(L); ev.innerHTML = exEvoHtml(L); wireExEvo(ev); }
     }
     else if (tab === 'note') {
       const T = D.tasks.filter(t => t.client_id === cid), E = D.events.filter(x => x.client_id === cid && !String(x.kind || '').startsWith('clin:'));

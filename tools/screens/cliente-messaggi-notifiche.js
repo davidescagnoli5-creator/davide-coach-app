@@ -1,0 +1,39 @@
+// Cliente (Davide 19/12): Messaggi con chat non lette in alto come WhatsApp;
+// Notifiche segnabili come non lette singole e in blocco, badge coerente.
+// node tools/screens/cliente-messaggi-notifiche.js
+const { serve, page } = require('./mock'); const { chromium } = require('playwright');
+let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + (x !== undefined && !c ? ' → ' + JSON.stringify(x) : '')); if (!c) fail++; };
+const day = d => new Date(Date.now() - d * 864e5).toISOString();
+const extra = (role, { PRO, CL }) => ({
+  messages: [0, 1, 2].map(i => ({ id: 100 + i, client_id: CL(0), pro_id: PRO, sender: PRO, body: 'Messaggio del coach ' + (i + 1), created_at: day(2 - i / 10), read_at: null })),
+  com_posts: [{ id: 1, pro_id: PRO, space_id: 1, group_id: null, author: PRO, author_name: 'Davide Scagnoli', body: 'Post gruppo recente', created_at: day(0) }],
+  notifications: [
+    { id: 1, user_id: CL(0), category: 'messaggi', type: 'message', title: 'Nuovo messaggio', body: 'Da vedere', url: '/#messaggi', created_at: day(0), read_at: null },
+    { id: 2, user_id: CL(0), category: 'allenamento', type: 'workout', title: 'Allenamento aggiornato', body: 'Vista', url: '/#allenamento', created_at: day(1), read_at: day(0) },
+    { id: 3, user_id: CL(0), category: 'anamnesi', type: 'form', title: 'Questionario assegnato', body: 'Vista', url: '/#anamnesi', created_at: day(2), read_at: day(1) }
+  ]
+});
+(async () => { const srv = await serve(8990 + Math.floor(Math.random() * 9)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
+  for (const [w, h] of [[1440, 900], [390, 844]]) { const p = await page(b, { role: 'client', w, h, mobile: w < 500, extra });
+    await p.goto(origin + '/#messaggi'); await p.waitForTimeout(3500);
+    const first = await p.evaluate(() => { const rows = [...document.querySelectorAll('#chLi > button')]; return rows.map(r => ({ t: r.innerText.slice(0, 120), un: r.classList.contains('un'), p: r.dataset.p || '', g: r.dataset.gp || '' })); });
+    ok(first.length > 0 && first[0].un && /3 da leggere/.test(first[0].t), `${w} Messaggi cliente: chat con 3 non letti in cima`, first);
+    await p.goto(origin + '/#notifiche'); await p.waitForTimeout(3000);
+    let t = await p.evaluate(() => (document.getElementById('cp-notifiche') || {}).innerText || '');
+    ok(/1 da vedere/.test(t) && /Segna come non lette \(2\)/.test(t), `${w} Notifiche cliente: conteggio e blocco non lette`, t.slice(0, 300));
+    const one = p.locator('#cp-notifiche [data-cli-unread]').first();
+    ok(await one.count() > 0, `${w} Notifiche cliente: pulsante Non letta sulla singola`);
+    if (await one.count()) { await one.click(); await p.waitForTimeout(1200);
+      t = await p.evaluate(() => (document.getElementById('cp-notifiche') || {}).innerText || '');
+      ok(/2 da vedere/.test(t) && /Segna come non lette \(1\)/.test(t), `${w} Notifiche cliente: singola rimessa non letta, conteggio aggiornato`, t.slice(0, 300)); }
+    const all = p.locator('#cp-notifiche [data-cli-unread-all]').first();
+    if (await all.count()) { await all.click(); await p.waitForTimeout(1200);
+      t = await p.evaluate(() => (document.getElementById('cp-notifiche') || {}).innerText || '');
+      ok(/3 da vedere/.test(t) && !/Segna come non lette/.test(t), `${w} Notifiche cliente: blocco rimesso non letto`, t.slice(0, 300)); }
+    const badge = await p.evaluate(() => window.NB && NB.pair ? NB.pair('notifiche') : null);
+    ok(badge && badge.big >= 3, `${w} Notifiche cliente: badge reale dopo non lette`, badge);
+    ok(!(p._errs || []).length, `${w} nessun errore JavaScript`, p._errs);
+    await p.context().close(); }
+  await b.close(); srv.close();
+  console.log(fail ? `\n${fail} controlli falliti` : '\nTutto OK'); process.exit(fail ? 1 : 0);
+})();

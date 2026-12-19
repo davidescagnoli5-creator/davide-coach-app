@@ -161,7 +161,7 @@
       const [cl, msg, forms, logs, wk, meals, supps, notes, diary, sub, csubs, offers] = await Promise.all([
         q(sb.from('profiles').select('id,name,created_at,deleted_at').eq('pro_id', me.id).order('name')).then(r => r || q(sb.from('profiles').select('id,name,created_at').eq('pro_id', me.id).order('name'))),
         q(sb.from('messages').select('client_id,sender,created_at,read_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
-        q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
+        q(sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at,kind').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(1000)),
         q(sb.from('workout_logs').select('id,client_id,name,done_at,seen_at,feeling').eq('pro_id', me.id).order('done_at', { ascending: false }).limit(300)),
         q(sb.from('workouts').select('id,client_id,name,archived,updated_at,weeks,start_date,pos').eq('pro_id', me.id)),
         q(sb.from('meal_plans').select('client_id,updated_at,summ').eq('pro_id', me.id)).then(r => r && !r.some(x => !x.summ) ? r.map(smRow) : q(sb.from('meal_plans').select(MPSEL).eq('pro_id', me.id)).then(r2 => r2 && r2.map(mpRow))),
@@ -377,6 +377,13 @@
   }
   function giveBack() { Object.entries(homes).forEach(([id, h]) => { const n = $(id) || borrowed[id]; if (n && n.parentNode !== h.p) { h.p.insertBefore(n, h.next); if (id === 'nDia') n.hidden = true; } }); }
 
+  /* r215: apre il questionario preciso dalla scheda cliente (screening alimentare/circadiano con le loro schede) */
+  async function openForm(id, kind, cid) {
+    if (kind === 'profilo_alim' && window.FOODPROF && FOODPROF.openCoach && cid) return FOODPROF.openCoach(cid, nm(cid));
+    if (kind === 'screen_circ' && window.CIRCSCR && CIRCSCR.openCoach && cid) return CIRCSCR.openCoach(cid, nm(cid));
+    if (window.XFORMS && XFORMS.open) { try { if (await XFORMS.open(id)) { const f = (D && D.forms || []).find(z => z.id === id); if (f && f.status === 'done' && !f.seen_at) f.seen_at = new Date().toISOString(); return; } } catch (er) {} }
+    try { sessionStorage.setItem('xfOpen', String(id)); } catch (er) {} location.hash = '#anamnesi';
+  }
   async function clientSection(tab, c, i, b) {
     const { sb } = dc();
     if (tab === 'wk') { b.innerHTML = `<div class="c"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button></div>`; return; }
@@ -398,13 +405,45 @@
       b.innerHTML = `<div class="c"><h3>Integrazione</h3>${S ? (items ? '<ul>' + items + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Nessun protocollo.</p>'}<button class="btn" data-a="supp:${c.id}">${S ? 'Modifica integrazione' : 'Crea protocollo'}</button></div>`; return;
     }
     if (tab === 'dev') {
+      /* r215 (Davide 19/12): i collegamenti stanno in user_id (patient_id è vuoto per Garmin/Oura): prima la query su patient_id
+         non trovava nulla e diceva sempre «nessun dispositivo». Ora: collegamenti + ultimi dati ricevuti per fonte. */
       b.innerHTML = '<div class="c"><h3>Dispositivi</h3><p class="note">Carico i collegamenti…</p></div>';
-      let rows = null;
-      try { const r = await sb.from('wearable_connections').select('provider,status,last_sync,last_error').eq('patient_id', c.id); if (r && !r.error) rows = r.data || []; } catch (e) {}
+      const DEVL = { garmin: 'Garmin', oura: 'Oura Ring', whoop: 'Whoop', withings: 'Withings', polar: 'Polar', fitbit: 'Fitbit', suunto: 'Suunto', coros: 'Coros', apple: 'Apple Salute', healthkit: 'Apple Salute', hc: 'Health Connect', health_connect: 'Health Connect', google: 'Google Fit' };
+      const lab = p => DEVL[String(p || '').toLowerCase()] || String(p || 'Dispositivo');
+      const tmo = (pr, ms) => Promise.race([pr, new Promise(r => setTimeout(() => r({ data: null, error: { message: 'timeout' } }), ms))]);
+      const since = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
+      let rows = null, met = [], hd = [];
+      try {
+        const [r1, r2, r3] = await Promise.all([
+          tmo(sb.from('wearable_connections').select('provider,status,last_sync,last_sync_at,last_error,created_at').eq('user_id', c.id), 10000),
+          tmo(sb.from('wearable_metrics').select('provider,day,created_at').eq('user_id', c.id).gte('day', since).order('created_at', { ascending: false }).limit(300), 10000),
+          tmo(sb.from('health_days').select('day,updated_at').eq('client_id', c.id).gte('day', since).order('updated_at', { ascending: false }).limit(1), 10000)]);
+        if (r1 && !r1.error) rows = r1.data || [];
+        if (r2 && !r2.error) met = r2.data || [];
+        if (r3 && !r3.error) hd = r3.data || [];
+      } catch (e) {}
       if (!b.isConnected) return;
-      b.innerHTML = `<div class="c"><h3>Dispositivi</h3>${rows && rows.length ? rows.map(x => `<p><b>${esc(x.provider)}</b> · ${esc(x.status || '')}${x.last_sync ? ' · ultimo sync ' + ago(x.last_sync) : ''}${x.last_error ? ' · ' + esc(x.last_error) : ''}</p>`).join('') : '<p class="note">Nessun dispositivo collegato visibile per questo cliente.</p>'}<button class="btn ghost" data-a="go:dispositivi">Apri Dispositivi</button></div>`; return;
+      const lastBy = {}; met.forEach(m => { const k = String(m.provider || '').toLowerCase(); if (!lastBy[k]) lastBy[k] = { at: m.created_at, days: new Set() }; lastBy[k].days.add(m.day); });
+      const on = (rows || []).filter(x => !/disconn|revok|scolleg/i.test(x.status || ''));
+      const off = (rows || []).filter(x => /disconn|revok|scolleg/i.test(x.status || ''));
+      const devRow = x => { const k = String(x.provider || '').toLowerCase(), L = lastBy[k], sy = x.last_sync_at || x.last_sync;
+        return `<div class="cpI caDevI" data-dev="${esc(k)}"><div class="g"><b>${esc(lab(x.provider))}</b> <span class="cpTag" style="background:#e3f6ea;color:#1b6b3a">collegato</span><small>Collegato il ${fmtD(x.created_at)}${sy ? ' · ultimo aggiornamento ' + ago(sy) : ''}${L ? ' · dati di ' + L.days.size + (L.days.size === 1 ? ' giorno' : ' giorni') + ' negli ultimi 30' : ' · nessun dato ricevuto negli ultimi 30 giorni'}${x.last_error ? ' · errore: ' + esc(x.last_error) : ''}</small></div></div>`; };
+      const extra = Object.keys(lastBy).filter(k => !(rows || []).some(x => String(x.provider || '').toLowerCase() === k));
+      const body = rows === null ? '<p class="note">Non riesco a leggere i collegamenti adesso. Riprova tra poco.</p>'
+        : on.length || extra.length ? `<div class="cpL caDevL">${on.map(devRow).join('')}${extra.map(k => `<div class="cpI caDevI" data-dev="${esc(k)}"><div class="g"><b>${esc(lab(k))}</b><small>dati ricevuti ${ago(lastBy[k].at)} (collegamento non più attivo)</small></div></div>`).join('')}</div>`
+        : '<p class="caDevNone"><b>Nessun dispositivo collegato</b></p>';
+      b.innerHTML = `<div class="c"><h3>Dispositivi</h3>${body}${off.length ? `<p class="note">Scollegati: ${off.map(x => esc(lab(x.provider))).join(', ')}</p>` : ''}${hd.length ? `<p class="note">Dati salute dal telefono o da file (Salute, Health Connect, bilancia): ultimo invio ${ago(hd[0].updated_at)}.</p>` : ''}<button class="btn ghost" data-t="st">Vedi i dati in Statistiche</button> <button class="btn ghost" data-a="go:dispositivi">Apri Dispositivi</button></div>`; return;
     }
-    if (tab === 'forms') { b.innerHTML = `<div class="c"><h3>Questionari</h3>${i.forms.length ? i.forms.map(f => `<p><b>${esc(f.title)}</b> · ${f.status === 'done' ? (f.seen_at ? 'letto' : 'da leggere') : 'da compilare'}</p>`).join('') : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn" data-a="go:anamnesi">Apri Questionari</button></div>`; return; }
+    if (tab === 'forms') { /* r219 (Davide 19/12): nella pagina del cliente, i SUOI questionari recenti e storici, ognuno cliccabile subito
+         sulle sue risposte. Caricamento diretto per questo cliente (non dipende dal limite globale di 1000 assegnazioni). */
+      const st = f => f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : f.status === 'draft' ? 'iniziato, non inviato' : 'da compilare';
+      const paint = L => { if (!b.isConnected) return; b.innerHTML = `<div class="c"><h3>Questionari</h3>${L.length ? `<div class="cpL caFormL">${L.map(f => `<button type="button" class="cpI caFormI" data-a="xf:${f.id}:${esc(f.kind || '')}" title="Apri questo questionario"><div class="g"><b>${esc(f.title)}</b><small>${st(f)}${f.done_at ? ' · compilato il ' + fmtD(f.done_at) : f.created_at ? ' · inviato il ' + fmtD(f.created_at) : ''}</small></div><span class="caFormGo" aria-hidden="true">Apri ›</span></button>`).join('')}</div>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn" data-a="go:anamnesi">Apri Questionari</button></div>`; };
+      paint(i.forms || []);
+      try { const me = dc().me; if (me) { const r = await sb.from('form_assign').select('id,client_id,title,status,seen_at,done_at,created_at,kind').eq('pro_id', me.id).eq('client_id', c.id).order('created_at', { ascending: false }).limit(500);
+        if (r && !r.error && Array.isArray(r.data)) { const seen = new Set(r.data.map(f => f.id)); const all = r.data.concat((i.forms || []).filter(f => !seen.has(f.id)));
+          if (D && Array.isArray(D.forms)) { const ids = new Set(D.forms.map(f => f.id)); r.data.forEach(f => { if (!ids.has(f.id)) D.forms.push(f); }); }
+          paint(all); } } } catch (e) {}
+      return; }
     if (tab === 'prog') { b.innerHTML = `<div class="caG"><div class="c"><h3>Progressi</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.logs.length ? i.logs.length + ' allenamenti completati registrati, ultimo ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-t="pesi">Storico pesi e carichi</button> <button class="btn ghost" data-t="foto">Foto progressi</button> <button class="btn ghost" data-t="obj">Obiettivi</button></div></div>`; return; }
   }
   async function drawClients() { routeState(); saveRoute();
@@ -446,7 +485,7 @@
         <div class="c" data-sec="pa" data-sec-l="Piano alimentare"><h3>Piano alimentare</h3>${P ? `<p>${P.mode === 'macros' ? 'Solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + esc(P.kcal) + ' kcal' : ''}${P.p != null ? ' · P ' + esc(P.p) + ' C ' + esc(P.c) + ' G ' + esc(P.f) : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)}</p><p class="note">Aggiornato ${ago(i.meal.updated_at)}</p>` : `<p class="note">${D.mealsOk ? 'Nessun piano.' : 'Carico il piano…'}</p>`}<button class="btn ghost" data-a="meal:${c.id}">${P ? 'Modifica' : 'Crea piano'}</button></div>
         <div class="c" data-sec="al" data-sec-l="Allenamento"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) + ' · ' + i.logs.filter(l => Date.now() - new Date(l.done_at) < 7 * DAY).length + ' negli ultimi 7 giorni' : 'Nessun allenamento completato.'}</p><button class="btn ghost" data-a="wk:${c.id}">Apri schede</button></div>
         <div class="c" data-sec="in" data-sec-l="Integrazione"><h3>Integrazione</h3>${i.supp ? `<p>${((i.supp.plan || {}).items || []).map(x => esc(x.name)).join(', ') || 'Protocollo vuoto'}</p><p class="note">Aggiornato ${ago(i.supp.updated_at)}</p>` : '<p class="note">Nessun protocollo.</p>'}<button class="btn ghost" data-a="supp:${c.id}">${i.supp ? 'Modifica' : 'Crea protocollo'}</button></div>
-        <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `${esc(f.title)}: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
+        <div class="c" data-sec="qu" data-sec-l="Questionari"><h3>Questionari</h3>${i.forms.length ? `<p>${i.forms.slice(0, 4).map(f => `<a href="#anamnesi" class="caFormA" data-a="xf:${f.id}:${esc(f.kind || '')}">${esc(f.title)}</a>: ${f.status === 'done' ? (f.seen_at ? 'letto' : '<b>da leggere</b>') : 'da compilare'}`).join('<br>')}</p>` : '<p class="note">Nessun questionario inviato.</p>'}<button class="btn ghost" data-a="go:anamnesi">Questionari</button></div>
         <div class="c" data-sec="dm" data-sec-l="Diario e mappa"><h3>Diario e mappa</h3><p>Diario compilato ${i.diaryDays} giorni su 7.</p><p class="note">${i.notes.length ? i.notes.length + ' commenti o proposte aperti sulla mappa.' : 'Nessuna proposta aperta sulla mappa.'}</p><button class="btn ghost" data-a="map:${c.id}">Apri mappa</button></div>
         <div class="c" id="caCmp" data-sec="cmp" data-sec-l="Da fare e completati" style="grid-column:1/-1"></div>
       </div>`;
@@ -619,6 +658,7 @@
     const b = e.target.closest('[data-a]'); if (!b) return;
     const [a, x, y] = b.dataset.a.split(':'); const name = id => nm(id);
     if (a === 'go') location.hash = '#' + x;
+    else if (a === 'xf') { e.preventDefault(); openForm(+x, y, selC); }
     else if (a === 'newclient') { const b = document.getElementById('ciBox'); if (b) { b.dataset.ptOpen = '1'; b.classList.remove('ptHide'); b.scrollIntoView({ behavior: 'smooth', block: 'start' }); const n = document.getElementById('ciName'); if (n) n.focus(); } else if (window.CLIENTINVITE) window.CLIENTINVITE.reload(); }
     else if (a === 'cl') { saveListY(); selC = x; cTab = 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); }
     else if (a === 'back') { selC = null; cTab='sum'; saveRoute(); giveBack(); show(); }
@@ -692,5 +732,5 @@
   addEventListener('dc-auth', () => { const uid = dc().me && dc().me.id; if (uid !== lastUid) { D = null; loading = null; lastUid = uid; } /* r210 refresh auth stesso utente: elenco resta, niente Carico/banner soli */
     if(location.hash.startsWith('#clienti')) routeState(); else selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; location.hash === '#clienti' ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; saveRoute(); /* r215: dentro una scheda l'hash è #clienti?c=…: prima si riapriva il cliente di prima */ location.hash.startsWith('#clienti') ? show() : (location.hash = '#clienti'); } };
 })();
