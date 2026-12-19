@@ -52,4 +52,5 @@ notiflink
 cliente-notifiche-gruppo
 push-nomi
 cerca-universale
+allena-semplice
 community-media

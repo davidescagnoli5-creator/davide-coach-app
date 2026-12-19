@@ -90,7 +90,7 @@ const extra = prog => () => ({ exercises: [{ id: 1, name: 'Panca piana con bilan
     await c.screenshot({ path: `${OUT}/pn-${tag}-cliente-messaggio.png` });
     await c.locator('.pmC [data-go="wk"]').click(); await c.waitForTimeout(1200);
     const ct = await c.locator('#trTree .cyM summary b').first().textContent().catch(() => '');
-    ok(ct === 'Ipertrofia · Blocco 2', tag + ' cliente: titolo del programma nell\'albero', ct);
+    ok(ct === 'Ipertrofia · Blocco 2' || ct === 'Allenamento da svolgere', tag + ' cliente: in cima l\'allenamento da svolgere (dal 19/12 senza il titolo lungo, il nome del programma resta sopra la seduta)', ct);
     const cs = await c.locator('#trTree .cyS b').allTextContents();
     ok(cs[0] === 'Giorno A', tag + ' cliente: sedute senza prefisso', cs.join('|'));
     await c.screenshot({ path: `${OUT}/pn-${tag}-cliente-albero.png` });
