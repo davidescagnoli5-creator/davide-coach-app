@@ -2,6 +2,7 @@
 const fs=require('fs'); const R=p=>fs.readFileSync(p,'utf8');
 const sci=R('web/api/_science.mjs'), byok=R('web/api/_byok.mjs'), coach=R('web/api/coach.mjs'), assist=R('web/api/_assist.mjs'), live=R('web/api/_live.mjs');
 const edge=R('supabase/functions/ai/index.ts'), day=R('supabase/functions/dayreport/index.ts'), map=R('supabase/functions/mapauto/index.ts');
+const qapp=R('quasar/app.js'), qlive=R('web/api/_live.mjs'), qprompt=R('web/api/_quasar.mjs');
 const ok=(n,c)=>{if(!c)throw new Error(n); console.log('ok',n)};
 ok('PubMed Europe PMC autori',/eutils\.ncbi/.test(sci)&&/europepmc/.test(sci)&&/authors:/.test(sci)&&/authors:/.test(edge));
 ok('solo concetti generici',/mai nomi/.test(sci)&&/scienceConcepts/.test(sci));
@@ -11,6 +12,9 @@ ok('science_done solo senza citazioni, validazione sempre',/science === false/.t
 ok('assistente e visione con scienza',/appComplete\(\{ system: sys/.test(assist)&&/withScience\(VIS/.test(assist)&&/validateScienceText/.test(assist));
 ok('Quasar live validato prima invio',/withScience\(p\.system/.test(live)&&/validateScienceText\(r\.text, sci\.evidence\)/.test(live));
 ok('Edge dayreport mapauto con scienza',/scienceEvidence/.test(day)&&/validateScienceText/.test(day)&&/scienceEvidence/.test(map)&&/validateScienceText/.test(map));
+ok('Quasar standalone solo endpoint Vercel live',qapp.includes('https://app-salute-davide.vercel.app')&&qapp.includes('/api/coach?live=1')&&!qapp.includes('functions/v1/coach-ai')&&!qapp.includes("api('/api/coach'"));
+ok('Quasar una domanda deterministica',/enforceOneQuestion/.test(qprompt)&&/enforceOneQuestion\(validateScienceText/.test(qlive));
+ok('entità HTML autori decodificate ovunque',/decodeEntities/.test(sci)&&/sciDecode/.test(edge)&&/sciDecode/.test(day)&&/sciDecode/.test(map));
 ok('cliente qualsiasi domanda declinata',/qualsiasi domanda generica/.test(coach)&&/declinare la risposta/.test(coach)&&/red flag|segnali di allarme/.test(coach));
 ok('mappa triangola dati e stile',/messaggi e trascrizioni/.test(edge)&&/STILE E METODO DEL COACH/.test(edge)&&/science_refresh/.test(edge));
 (async()=>{
@@ -21,6 +25,8 @@ ok('mappa triangola dati e stile',/messaggi e trascrizioni/.test(edge)&&/STILE E
   ok('Schoenfeld Morton Grgic incoerenti rimossi',!/Schoenfeld|Grgic|99999999|10\.9999|Titolo inventato|\[S9\]/.test(out));
   ok('Fonti canoniche titolo autori PMID DOI',out.includes('[S1] Morton RW, Murphy KT. A systematic review')&&out.includes('PMID: 28698222; DOI: 10.1136/bjsports-2017-097608'));
   const grouped=m.validateScienceText('Evidenza coerente [S1, S1]. '+('Dato operativo coerente. '.repeat(12)),ev); ok('citazioni raggruppate normalizzate e Fonti complete',grouped.includes('[S1][S1]')&&grouped.includes('Fonti\n[S1] Morton'));
+  const ent=m.validateScienceText('Dato operativo [S1]. '+('Dato operativo coerente. '.repeat(12)),{papers:[{authors:'Cuyul-V&#xe1;squez I, Ortega-D&#xed;az C',title:'Protein &amp; strength?',journal:'Nutrients',date:'2023',pmid:'37571361',doi:'10.3390/nu15153424',url:'https://pubmed.ncbi.nlm.nih.gov/37571361/'}]});
+  ok('Fonti autori senza entità HTML',ent.includes('Cuyul-Vásquez I, Ortega-Díaz C')&&!ent.includes('&#'));
   const none=m.validateScienceText('Schoenfeld et al. (2017) PMID: 28698222 [S1]',null);
   ok('senza retrieval nessuna citazione',!/Schoenfeld|28698222|\[S1\]/.test(none));
 })().catch(e=>{console.error(e);process.exit(1)});
