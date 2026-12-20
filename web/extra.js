@@ -442,6 +442,26 @@
   const asgHtml = f => { const l = asgClients(A.asg, f); if (!l.length) return '<small><span class="xtag">Non assegnato</span></small>';
     return `<small>Assegnato a: ${l.map(a => { const c = A.clients.find(x => x.id === a.client_id) || {}; const st = a.status === 'done' ? 'compilato' : a.status === 'draft' ? 'iniziato' : 'da compilare'; return `<span class="xasg"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span>${esc(c.name || 'Cliente')} (${st})</span>`; }).join(' ')}</small>`; };
   const needDb = () => A.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
+  /* r237 Davide: Questionari pro riorganizzati: creati categorizzati e ordinabili,
+     subito sotto gli ultimi compilati da visionare, poi gli assegnati. */
+  const qCatOf = f => { const t = (f.title || '').toLowerCase();
+    const cad = [...new Set(A.asg.filter(a => String(a.form_id) === String(f.id)).map(a => a.cadence).filter(Boolean))];
+    if (/giornalier|daily|quotidian/.test(t) || cad.includes('daily')) return 'check-giornaliero';
+    if (/settiman|weekly/.test(t) || cad.includes('weekly')) return 'check-settimanale';
+    if (/mensil|monthly/.test(t) || cad.includes('monthly')) return 'check-mensile';
+    if (f.kind === 'check' || /check.?in|check\b/.test(t)) return 'check';
+    if (f.kind === 'profilo_alim' || f.kind === 'screen_circ' || /screening/.test(t)) return 'screening';
+    if (f.kind === 'anamnesi' || /anamnesi/.test(t)) return 'anamnesi';
+    return 'questionario'; };
+  const QCATS = [['all','Tutti'],['check-giornaliero','Check-in giornaliero'],['check-settimanale','Check-in settimanale'],['check-mensile','Check-in mensile'],['check','Altri check'],['anamnesi','Anamnesi'],['screening','Screening'],['questionario','Questionari']];
+  const qSortForms = (forms, mode) => { const mine = f => A.asg.filter(a => String(a.form_id) === String(f.id));
+    const by = { recenti: (x,y) => new Date(y.updated_at||y.created_at||0)-new Date(x.updated_at||x.created_at||0),
+      cronologico: (x,y) => new Date(x.created_at||0)-new Date(y.created_at||0),
+      nome: (x,y) => String(x.title).localeCompare(String(y.title),'it'),
+      assegnati: (x,y) => mine(y).length-mine(x).length,
+      compilati: (x,y) => mine(y).filter(a=>a.status==='done').length-mine(x).filter(a=>a.status==='done').length,
+      dacompilare: (x,y) => mine(y).filter(a=>a.status!=='done').length-mine(x).filter(a=>a.status!=='done').length };
+    return [...forms].sort(by[mode] || by.recenti); };
   async function drawA() {
     const v = view(); if (!v) return; const { me } = dc();
     if (!me) { if (!document.querySelector('#v-anamnesi .dcSnap')) v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
@@ -456,16 +476,30 @@
       if (A.tab === 'clienti') b.innerHTML = fpBan + csBan + `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
         return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
       else { const rowF = f => { const mine = A.asg.filter(a => String(a.form_id) === String(f.id) || (f._fromAssign && a.form_id == null && a.title === f.title && a.kind === f.kind)); const doneN = mine.filter(a => a.status === 'done').length; return `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${mine.length} volte · ${doneN} compilati · ${mine.length - doneN} da compilare${f._fromAssign ? ' · recuperato dalle assegnazioni' : ''}</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">${f._fromAssign ? 'Copia e modifica' : 'Modifica'}</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`; };
-        const shown = asgFilter(A.forms, A.asg, A.asgF);
+        const catN = c => A.forms.filter(f => qCatOf(f) === c).length;
+        const shown = qSortForms(asgFilter(A.forms, A.asg, A.asgF).filter(f => !A.qCat || A.qCat === 'all' || qCatOf(f) === A.qCat), A.qSort || 'recenti');
         const listHtml = A.asgGroup ? asgGroups(shown, A.asg, clN).map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <small class="note">(${g.items.length})</small></h3><div class="xl">${g.items.map(rowF).join('')}</div>`).join('') : `<div class="xl">${shown.map(rowF).join('')}</div>`;
-        b.innerHTML = `<div class="c" id="ckCfg" style="margin:0 0 14px"><h3 style="margin:0 0 4px">Check-in periodico</h3><p class="note" style="margin:0 0 10px">Il check-in che i clienti compilano da soli nella sezione Check-in. Scegli il questionario di tipo Check (le voci si modificano con «Modifica») e la cadenza: giornaliera, settimanale o mensile. Senza scelta vale il check-in base settimanale.</p><div id="ckCfgB"><p class="note">Carico…</p></div></div><div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-new="profilo_alim">Usa lo screening del profilo alimentare</button><button type="button" data-new="screen_circ">Usa lo screening circadiano</button><button type="button" data-imp="1">Importa da JSON</button></div>
-        <div class="xopt" style="margin:0 0 12px;align-items:center"><label style="margin:0">Assegnatario <select id="xAsgF" style="width:auto"><option value="all" ${!A.asgF || A.asgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${A.asgF === 'none' ? 'selected' : ''}>Non assegnato</option>${A.clients.map(c => `<option value="${c.id}" ${A.asgF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="xAsgG" ${A.asgGroup ? 'checked' : ''} style="width:auto"> Raggruppa per assegnatario</label></div>
-        ${shown.length ? listHtml : `<p class="note">${A.forms.length ? 'Nessun questionario con questo assegnatario.' : 'Nessun questionario creato: usa «+ Nuovo questionario» o uno dei modelli qui sopra.'}</p>`}`;
+        const toSee = A.asg.filter(a => a.status === 'done' && !a.seen_at).sort((x,y) => new Date(y.done_at||y.created_at)-new Date(x.done_at||x.created_at));
+        const assigned = [...A.asg].sort((x,y) => new Date(y.created_at)-new Date(x.created_at));
+        const asgRow = a => `<button type="button" class="xi" data-ans="${a.id}"><span class="ic">📋</span><span class="grow"><b>${esc(clN(a.client_id))} · ${esc(a.title)}</b><small>Assegnato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''}</small></span>${stTag(a)}</button>`;
+        b.innerHTML = `<h2 style="font-size:19px;margin:4px 0 8px">Questionari creati (${A.forms.length})</h2>
+        <div class="xopt" style="margin:0 0 10px">${QCATS.filter(([c]) => c === 'all' || catN(c)).map(([c,l]) => `<button type="button" class="chip${(!A.qCat||A.qCat==='all')=== (c==='all') || A.qCat===c ? ' on' : ''}" data-qcat="${c}" style="${A.qCat===c||(!A.qCat&&c==='all')?'background:var(--blu);color:#fff;border-color:var(--blu)':''}">${l} ${c==='all'?A.forms.length:catN(c)}</button>`).join('')}</div>
+        <div class="xopt" style="margin:0 0 12px;align-items:center"><label style="margin:0">Ordina <select id="xQSort" style="width:auto">${[['recenti','Più recenti'],['cronologico','Cronologico (dal più vecchio)'],['nome','Nome A–Z'],['assegnati','Più assegnati'],['compilati','Più compilati'],['dacompilare','Più da compilare']].map(([v,l]) => `<option value="${v}" ${(A.qSort||'recenti')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+        <label style="margin:0">Assegnatario <select id="xAsgF" style="width:auto"><option value="all" ${!A.asgF || A.asgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${A.asgF === 'none' ? 'selected' : ''}>Non assegnato</option>${A.clients.map(c => `<option value="${c.id}" ${A.asgF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="xAsgG" ${A.asgGroup ? 'checked' : ''} style="width:auto"> Raggruppa per assegnatario</label></div>
+        ${shown.length ? listHtml : `<p class="note">${A.forms.length ? 'Nessun questionario in questa categoria/con questo assegnatario.' : 'Nessun questionario creato: usa «+ Nuovo questionario» o uno dei modelli qui sotto.'}</p>`}
+        <h2 style="font-size:19px;margin:22px 0 8px">Ultimi compilati da visionare (${toSee.length})</h2>
+        ${toSee.length ? `<div class="xl">${toSee.slice(0,20).map(asgRow).join('')}</div>` : '<p class="note">Nessuna risposta nuova da visionare.</p>'}
+        <h2 style="font-size:19px;margin:22px 0 8px">Assegnati (${assigned.length})</h2>
+        ${assigned.length ? `<div class="xl">${assigned.slice(0,50).map(asgRow).join('')}</div>` : '<p class="note">Nessun questionario assegnato.</p>'}
+        <div class="c" id="ckCfg" style="margin:22px 0 14px"><h3 style="margin:0 0 4px">Check-in periodico</h3><p class="note" style="margin:0 0 10px">Il check-in che i clienti compilano da soli nella sezione Check-in. Scegli il questionario di tipo Check (le voci si modificano con «Modifica») e la cadenza: giornaliera, settimanale o mensile. Senza scelta vale il check-in base settimanale.</p><div id="ckCfgB"><p class="note">Carico…</p></div></div><div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-new="profilo_alim">Usa lo screening del profilo alimentare</button><button type="button" data-new="screen_circ">Usa lo screening circadiano</button><button type="button" data-imp="1">Importa da JSON</button></div>`;
         const sf = b.querySelector('#xAsgF'); if (sf) sf.onchange = () => { A.asgF = sf.value; drawA(); };
+        const qs = b.querySelector('#xQSort'); if (qs) qs.onchange = () => { A.qSort = qs.value; drawA(); };
         const sg = b.querySelector('#xAsgG'); if (sg) sg.onchange = () => { A.asgGroup = sg.checked; drawA(); }; ckCfgDraw(); }
       v.querySelectorAll('[data-avp]').forEach(async x => { if (!x.dataset.avp) return; const u = await signed('files', x.dataset.avp); if (u) { x.style.backgroundImage = `url("${u}")`; x.textContent = ''; } });
       v.onclick = e => { const t = e.target.closest('button'); if (!t) return;
         if (t.dataset.tab) { A.tab = t.dataset.tab; return drawA(); }
+        if (t.dataset.qcat) { A.qCat = t.dataset.qcat; return drawA(); }
+        if (t.dataset.ans) return answers(A.asg.find(a => a.id === +t.dataset.ans));
         if (t.dataset.xcl) return clientSheet(t.dataset.xcl);
         if (t.dataset.fpo && window.FOODPROF) return FOODPROF.openCoach(t.dataset.fpo, clN(t.dataset.fpo));
         if (t.dataset.cso && window.CIRCSCR) return CIRCSCR.openCoach(t.dataset.cso, clN(t.dataset.cso));
