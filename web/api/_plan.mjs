@@ -130,6 +130,10 @@ export function enforce(out, P, data, req, nDlg = 0) {
     if (P.draft) acts = acts.filter(a => a.t !== 'send_plan' && a.t !== 'msg');
   }
   if (P.notify) acts.forEach(a => { if (a.t === 'generate') a.notify = true; });
+  // blocchi solo se chiesti (macrociclo a blocchi) e solo per l'allenamento: il modello a volte inventa "Mesociclo 1/2" o fasi per la dieta
+  acts.forEach(a => { if (a.t === 'generate' && a.blocks && (a.kind !== 'workout' || !(P.blocks && P.blocks.length))) delete a.blocks; });
+  // "crea … e inviaglielo": il piano va al cliente anche se il modello mette send:false
+  if (P.send) acts.forEach(a => { if (a.t === 'generate' && !a.send) { a.send = true; fixes.push('invio al cliente come chiesto'); } });
   const changed = fixes.length > 0;
   let reply = out.reply;
   if (changed && P.create && !acts.some(a => a.t === 'generate' && /^ho (creato|preparato)/i.test(reply || ''))) {

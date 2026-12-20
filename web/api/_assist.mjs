@@ -116,6 +116,9 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
   const bz = b.data && Array.isArray(b.data.bozze) ? b.data.bozze : [];
   if (bz.length && out.actions.some(a => a.t === 'send_plan')) { const T = { workout: 'allenamento', meal: 'alimentazione', supp: 'integrazione' }; out.actions = out.actions.filter(a => !(a.t === 'generate' && bz.some(x => x.tipo === T[a.kind]))); }
   // piano della richiesta: niente azioni fuori contesto, l'azione giusta se il modello l'ha mancata (incidente 20/12)
+  // invio chiesto: nell'ultimo messaggio, o nel precedente se l'ultimo è solo "fai tutto/procedi" (caso 14/12). Mai con "bozza".
+  const prevU = msgs0.filter(m => m.role === 'user').slice(-2, -1).map(m => String(m.content || '')).join(' ');
+  P.send = !b.__raw && !P.draft && (SENDRX.test(stripSelf(ask0)) || (/\b(fai tutto|procedi|vai pure|fallo|fai pure|vai)\b/i.test(ask0) && SENDRX.test(stripSelf(prevU))));
   out = enforce(out, P, b.data, last.text, nDlg);
   return { ...out, model: r.model, ...(r.usage ? { usage: r.usage } : {}), plan: { create: P.create, kinds: P.kinds, blocks: P.blocks.length, draft: P.draft, notify: P.notify, screen: P.screen }, ...(seen.length ? { seen } : {}) };
 }
