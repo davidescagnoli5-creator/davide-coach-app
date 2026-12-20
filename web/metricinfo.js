@@ -196,7 +196,9 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo(); });
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('[data-mi]');
-    if (!t) return;
+    if (!t || !I[t.getAttribute('data-mi')]) return; // data-mi di altri moduli (es. indice pasto del Diario): non è una spiegazione, il clic passa
+    const ctl = e.target.closest && e.target.closest('button,a,input,select,textarea,label');
+    if (ctl && ctl !== t) return; // pulsante dentro la scheda: deve funzionare, la spiegazione si apre toccando la scheda
     e.stopPropagation();
     openInfo(t.getAttribute('data-mi'), t.getAttribute('data-mi-val') || '', t.getAttribute('data-mi-ch') || '', t.getAttribute('data-mi-t') || '');
   }, true);
