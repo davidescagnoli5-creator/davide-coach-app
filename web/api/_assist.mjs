@@ -3,7 +3,8 @@
 import { gemini } from './_gemini.mjs';
 import { INSTALL_GUIDE } from './_installa.mjs';
 import { aiText } from './_ai.mjs';
-import { aiComplete } from './_byok.mjs';
+import { aiComplete, appComplete } from './_byok.mjs';
+import { withScience, validateScienceText } from './_science.mjs';
 
 const RULES = `Puoi agire nell'app. Rispondi SOLO con un oggetto JSON valido, senza testo fuori:
 {"reply":"testo per il professionista","actions":[ ...azioni... ],"more":false}
@@ -82,7 +83,7 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
   const once = async (extra, budget) => {
     const ms = extra ? [...messages.slice(0, -1), { role: 'user', content: messages[messages.length - 1].content + extra }] : messages;
     return token ? await aiComplete(token, { system: sys, messages: ms, json: true, maxTokens: 2500, budget }) // se l'AI personale è lenta, dopo ~33 s risponde l'AI dell'app
-      : await gemini({ system: sys, history: msgs, json: true, maxTokens: 2500, parts: [{ text: ms[ms.length - 1].content }] });
+      : await appComplete({ system: sys, messages: ms, json: true, maxTokens: 2500 });
   };
   const t0 = Date.now();
   let r = await once('', 55000), out = parse(r.text);
@@ -121,8 +122,8 @@ export async function looks(attach, question) {
       ? `L'immagine è una griglia di ${+a.frames || 'alcuni'} fotogrammi presi in ordine da un video di ${Math.round(+a.dur || 0) || '?'} secondi: si legge da sinistra a destra e dall'alto in basso, il numero in alto a sinistra di ogni riquadro è il secondo del video. Descrivi cosa succede nel tempo (movimento, ripetizioni, cambi) citando i secondi.`
       : 'È una foto caricata dal professionista.';
     try {
-      const r = await gemini({ system: VIS, maxTokens: 700, parts: [{ text: `${what}\nDomanda del professionista: ${String(question || 'analizza').slice(0, 600)}` }, { inline_data: { mime_type: mime, data } }] });
-      return { kind, name, text: String(r.text || '').trim().slice(0, 2500), model: r.model };
+      const sci = await withScience(VIS, [{ role: 'user', content: question || 'analizza' }]); const r = await gemini({ system: sci.system, maxTokens: 700, parts: [{ text: `${what}\nDomanda del professionista: ${String(question || 'analizza').slice(0, 600)}` }, { inline_data: { mime_type: mime, data } }] });
+      return { kind, name, text: validateScienceText(String(r.text || '').trim(), sci.evidence).slice(0, 2500), model: r.model };
     } catch (e) { return { kind, name, text: `(analisi non riuscita: ${String(e.message || e).slice(0, 120)}. Dillo al professionista e chiedigli di riprovare.)`, error: true }; }
   }));
 }

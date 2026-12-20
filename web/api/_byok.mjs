@@ -56,7 +56,7 @@ export async function aiComplete(token, { system = '', messages, json = false, m
   const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
   try {
     if (st && st.byokSlow) throw new Error('skip'); // st: stato condiviso tra le chiamate di una stessa richiesta (AI personale già troppo lenta)
-    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens, science_done: !!sci.evidence }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
+    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
     if (j.route === 'byok' && j.text) return { text: validateScienceText(j.text, sci.evidence), model: 'byok/' + j.provider + '/' + j.model, source: 'byok', science: sci.evidence };
     if (j.route === 'blocked') throw blocked(j.reason || NO_AI_ACCESS);
     if (j.route === 'fallback' && j.byok_error) byokError = j.byok_error;
