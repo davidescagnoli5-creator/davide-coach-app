@@ -200,7 +200,9 @@ export default async function handler(req, res) {
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }
   try {
-    const r = await aiComplete(tokenOf(req), { system, messages, maxTokens: 1200 });
+    // messaggio del mattino (morning.js): niente letteratura scientifica, il cliente non deve vedere studi, PMID o DOI
+    const noSci = b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false);
+    const r = await aiComplete(tokenOf(req), { system, messages, maxTokens: 1200, science: !noSci });
     return res.json({ text: r.text, model: r.model });
   } catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
@@ -208,7 +210,7 @@ export default async function handler(req, res) {
     // NO_APP_AI: AI dell'app non configurata qui, si prova il gateway qui sotto
   }
   let last = null;
-  const sci = await withScience(system, messages); system = sci.system;
+  const sci = await withScience(system, messages, { science: !(b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false)) }); system = sci.system;
   for (const model of MODELS) {
     try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) return res.json({ text: validateScienceText(r.text.trim(), sci.evidence), model, science: sci.evidence }); }
     catch (e) { last = e; }
