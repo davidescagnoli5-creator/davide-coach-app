@@ -87,6 +87,6 @@ export function validateScienceText(text='',ev){
 }
 export async function withScience(system='',messages=[],opts={}){
   if(opts.science===false || !needsScience(system,messages)) return {system,messages,evidence:null};
-  const ev=await scienceEvidence([system,...messages.map(m=>m.content||'')].join('\n'));
+  const msgText=messages.map(m=>m.content||'').join('\n'); const ev=await scienceEvidence(scienceConcepts(msgText).length?msgText:system+'\n'+msgText);
   return {system:system+sciencePrompt(ev),messages,evidence:ev};
 }
