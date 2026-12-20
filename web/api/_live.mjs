@@ -14,7 +14,7 @@ export function cors(req, res) {
 
 const CF = () => ({ acc: String(process.env.CF_ACCOUNT_ID || '').trim(), tok: String(process.env.CF_AI_TOKEN || '').trim() });
 const MODEL = () => process.env.CF_LIVE_MODEL || process.env.CF_MODEL || '@cf/google/gemma-4-26b-a4b-it';
-const BASE = DEFAULT_BASE_PROMPT.replace(/\nCiti le fonti[^\n]*/, '').replace(/Regole sui dati:[^\n]*\n[^\n]*/, 'Regole sui dati: usi solo i dati del cliente forniti; se un dato manca lo chiedi.');
+const BASE = DEFAULT_BASE_PROMPT.replace(/\nCiti le fonti[^\n]*/, '');
 
 // frasi che Whisper inventa sul silenzio (sottotitoli dei video su cui è stato addestrato)
 const GHOST = /(sottotitoli (creati|a cura|e revisione)|amara\.org|qtss|grazie (per|a tutti per) (la visione|l'ascolto|aver guardato)|iscriviti al canale|alla prossima\.?$|^\W*(grazie|ciao)\W*$|musica\W*$)/i;
@@ -63,13 +63,14 @@ const turns = (a) => (Array.isArray(a) ? a.filter((t) => t && (t.role === 'perso
 const hist = (t, a, b) => t.map((x) => (x.role === 'ai' ? a : b) + String(x.text).slice(0, 600)).join('\n');
 
 export function clientPrompt({ sc, rules, storia, msg, voce, risk }) {
+  const fp = sc.dati && sc.dati.profilo_alimentare ? 'Il cliente ha un profilo alimentare (screening del coach): adatta alimenti, consistenze, volumi e modo di mangiare a quel profilo, senza citare punteggi o etichette.' : '';
   const sys = [BASE,
-    rules.length ? 'Indicazioni del coach dalle prove (seguile, valgono più del resto dello stile):\n' + rules.map((t) => '- ' + t.slice(0, 400)).join('\n') : '',
+    rules.length ? 'Indicazioni del coach dalle prove (seguile, valgono più del resto dello stile, ma non possono trasformare una domanda semplice in un questionario né impedire la risposta diretta):\n' + rules.map((t) => '- ' + t.slice(0, 400)).join('\n') : '',
+    fp,
     risk && risk.risk !== 'nessuno' ? (risk.risk === 'dolore_noto'
       ? 'SICUREZZA: dolore già noto. Confronta con lo storico con calma e chiedi: ' + risk.questions.join(' ') + ' Regola: a fine allenamento non deve sentire più dolore di quando ha cominciato.'
       : 'SICUREZZA: dolore nuovo o cambiato. NON dare carichi, serie, ripetizioni o chili. Fai con calma una o due di queste domande: ' + risk.questions.join(' ') + ' Spiega che il professionista valuterà prima del prossimo allenamento.') : '',
-    voce ? VOICE_RULES : CHAT_RULES].filter(Boolean).join('\n\n') + fp;
-  const fp = sc.dati && sc.dati.profilo_alimentare ? '\nIl cliente ha un profilo alimentare (screening del coach): adatta alimenti, consistenze, volumi e modo di mangiare a quel profilo, senza citare punteggi o etichette.' : '';
+    voce ? VOICE_RULES : CHAT_RULES].filter(Boolean).join('\n\n');
   const user = 'Cliente di prova (pseudonimo, nessuna persona reale): ' + sc.nome + '. ' + sc.descrizione + '\nDati del cliente: ' + JSON.stringify(sc.dati).slice(0, 4000) +
     (storia.length ? '\n\nConversazione finora:\n' + hist(storia, 'Tu: ', 'Cliente: ') : '') + '\n\nIl cliente dice ora:\n' + msg;
   return { system: sys, user };
@@ -159,9 +160,9 @@ export default async function live(req, res) {
     if (risk.risk === 'allarme') { const a = alarmReply(risk); send({ t: 'd', x: a }); send({ t: 'end', text: a, model: 'regole', risk: risk.risk, ms: { tot: Date.now() - t0, ...ms } }); return res.end(); }
     const p = clientPrompt({ sc, rules, storia, msg: text, voce, risk });
     let r;
-    if (risk.risk === 'nessuno') r = await llm({ ...p, maxTokens: voce ? 160 : 320, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } });
+    if (risk.risk === 'nessuno') r = await llm({ ...p, maxTokens: voce ? 300 : 620, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } });
     else { // con dolore: risposta intera, controllata prima di farla sentire
-      r = await llm({ ...p, maxTokens: voce ? 160 : 320 });
+      r = await llm({ ...p, maxTokens: voce ? 300 : 620 });
       if (checkOutput(r.text, risk).length) r.text = 'Prima di darti indicazioni voglio capire meglio. ' + risk.questions.slice(0, 2).join(' ');
       send({ t: 'd', x: r.text });
     }
@@ -175,7 +176,7 @@ export async function ping(res) {
   const t0 = Date.now(); let first = 0;
   try {
     const p = clientPrompt({ sc: SCENARI[0], rules: [], storia: [], msg: 'Ciao, stasera ho fame e sono stanco, cosa mangio?', voce: true, risk: { risk: 'nessuno' } });
-    const r = await llm({ ...p, maxTokens: 160, onDelta: () => { if (!first) first = Date.now() - t0; } });
+    const r = await llm({ ...p, maxTokens: 300, onDelta: () => { if (!first) first = Date.now() - t0; } });
     let stt = null;
     try { const s0 = Date.now(); const t = await whisper(SILENCE_WAV); stt = { ms: Date.now() - s0, text: t }; } catch (e) { stt = { error: String(e.message || e).slice(0, 120) }; }
     return res.json({ ok: true, primo_pezzo_ms: first, totale_ms: Date.now() - t0, model: r.model, text: r.text, stt });
