@@ -331,7 +331,7 @@
         if (opt && opt.pos0 != null) row.pos = opt.pos0 + j.workouts.indexOf(w);
         const cyc = opt && opt.cyc ? JSON.parse(JSON.stringify(opt.cyc)) : {};
         if (j.program) cyc.prog = String(j.program).slice(0, 200); // nome generale del programma (pname.js)
-        if (j.phase) cyc.meso = { name: String(j.phase).slice(0, 80) };
+        if (j.phase) cyc.meso = { ...(cyc.meso || {}), name: String(j.phase).slice(0, 80) };
         if (window.WARM) { const sg = WARM.suggest(row, { ex: id => EX.find(e => +e.id === +id) }); // riscaldamento del coach adatto (upper/lower/total, casa/palestra)
           if (sg) cyc.warm = { items: JSON.parse(JSON.stringify(sg.t.items)), note: sg.t.note || '', scope: 'day', micro: {}, src: sg.t.id, auto: { id: sg.t.id, area: sg.c.area, place: sg.c.place } }; }
         if (Object.keys(cyc).length) row.cycle = cyc;

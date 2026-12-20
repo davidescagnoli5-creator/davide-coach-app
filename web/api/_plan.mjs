@@ -48,7 +48,8 @@ export function parseBlocks(text) {
   return out.slice(0, 8).map(({ phase, name, weeks }) => ({ name, weeks, phase }));
 }
 
-const STRONG = /\b(crea\w*|genera\w*|prepar\w*|imposta\w*|costruisc\w*|progetta\w*|elabora\w*|struttura(mi)?)\b/;
+// solo imperativo/infinito (+ mi/gli/le/lo…): "come sono impostati", "ho creato" non sono ordini di creare
+const STRONG = /\b(crea|genera|prepara|imposta|costruisci|progetta|elabora|struttura)(mi|gli|le|lo|la|li|ne|re|rgli|rle|rlo|telo|melo|glielo)?\b|\bcostruire\b/;
 const WEAK = /\b(fammi|fai(mi)?|realizza(mi)?|mi serve|voglio|vorrei|nuov[oa])\b/;
 const VIEW = /\b(mostra\w*|fammi vedere|fai vedere|apri\w*|vai|dove|leggi|riassum\w*|spiega\w*|controlla\w*|guarda\w*)\b/;
 const QUESTION = /\?\s*$|^\s*(come|cosa|che cosa|quanto|quanti|quante|quando|perche|dove|chi|quale|quali|hai|ce|c e)\b/;
@@ -114,7 +115,10 @@ export function enforce(out, P, data, req, nDlg = 0) {
   }
   if (P.create) {
     const cli = keyOf(data && data.cliente_della_richiesta) || keyOf(data && data.cliente_in_vista);
+    // "inviagli…" con le bozze già pronte: il modello ha scelto send_plan, non si rigenera niente
+    const sending = acts.some(a => a.t === 'send_plan');
     for (const k of P.kinds) {
+      if (sending && !acts.some(a => a.t === 'generate' && a.kind === k)) continue;
       let g = acts.find(a => a.t === 'generate' && a.kind === k);
       if (!g && cli) { g = { t: 'generate', client: cli, kind: k, request: String(req || '').slice(0, 3500), label: 'Creo ' + KN[k] }; acts.push(g); fixes.push('aggiunta l\'azione che crea ' + KN[k]); }
       if (g && k === 'workout' && P.blocks.length && !(Array.isArray(g.blocks) && g.blocks.length >= 2)) { g.blocks = P.blocks; fixes.push('blocchi del macrociclo: ' + P.blocks.map(b => b.name + ' ' + b.weeks).join(', ')); }
@@ -132,5 +136,7 @@ export function enforce(out, P, data, req, nDlg = 0) {
     const g = acts.filter(a => a.t === 'generate');
     if (g.length) reply = `Creo ${g.map(a => KNA[a.kind] + (a.blocks && a.blocks.length ? ` (macrociclo: ${a.blocks.map(b => b.name.replace(/^Blocco di /, '') + ' ' + b.weeks + ' sett.').join(', ')})` : '')).join(' e ')}${P.draft || !g.some(a => a.send) ? ' in Bozze' : ''}. Ti avviso qui appena è pronto.`;
   }
+  // i piani di "generate" si creano DOPO la risposta: niente "Ho ottimizzato/creato" al passato prima che esistano
+  if (acts.some(a => a.t === 'generate') && typeof reply === 'string') reply = reply.replace(/\b([Hh])o (\w+)ato\b/g, (m, h, v) => (h === 'H' ? 'S' : 's') + 'to ' + v + 'ando');
   return { ...out, reply, actions: acts.slice(0, 12), more: acts.length ? out.more : false, fixes };
 }
