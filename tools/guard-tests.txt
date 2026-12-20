@@ -79,8 +79,5 @@ ai-scienza
 diario-pulsanti
 calendario-bidir
 mattino-saluto
-<<<<<<< HEAD
 esercizi-muscoli
-=======
 assist-piano
->>>>>>> origin/main
