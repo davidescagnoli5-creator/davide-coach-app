@@ -65,3 +65,4 @@ checkin-screening-r220
 segnali-ordine-mancanti
 r221-sessione-mappa
 dafare-ancora
+msglink
