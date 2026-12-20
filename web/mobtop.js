@@ -49,7 +49,8 @@
  @media (max-width:430px){#mobTop .mtLogo{font-size:0}#mobTop .mtLogo img{width:32px;height:32px}}
  #mobTop button{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:11px;background:rgba(255,255,255,.14);
   color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
- #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px}
+ #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px;background-size:cover;background-position:center;overflow:hidden}
+ #mobTop .mtAv.mtPic{border-radius:50%;box-shadow:0 0 0 2px #fff}
  #mobTop .mtB{position:absolute;top:-7px;right:-2px;z-index:3;background:#e53935;color:#fff;font-size:13px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
  #mobTop .mtS{position:absolute;bottom:-6px;right:-2px;z-index:3;background:#fff;color:#c62828;font-size:9px;font-weight:800;
@@ -122,8 +123,32 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     nb.title = isPro() ? 'Notifiche principali ' + np.big + ' · Mini ' + np.small : 'Notifiche per te da vedere: ' + np.big;
     nb.setAttribute('aria-label', nb.title);
     const p = dc().prof || {};
-    bar.querySelector('.mtAv').textContent = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    paintAv(bar.querySelector('.mtAv'), p);
     if (menu.classList.contains('on')) paintMenu();
+  }
+  /* r222 (Davide 19/12): nel tasto account la foto scelta dalla persona (o l'icona scelta), altrimenti le iniziali. */
+  const avUrls = {};
+  function paintAv(btn, p) {
+    const ini = (p.name || 'DS').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    const av = p.role !== 'pro' ? String((p.prefs || {}).av || '') : '';
+    const pre = av.startsWith('p:') && window.CLX && (CLX.presets || []).find(x => x[0] === av.slice(2));
+    const path = !pre && p.avatar_path ? p.avatar_path : '';
+    const bucket = p.role === 'pro' ? 'media' : 'files', ck = bucket + ':' + path;
+    const url = path ? (avUrls[ck] && avUrls[ck].t > Date.now() ? avUrls[ck].u : '') : '';
+    const key = url ? 'u:' + url : pre ? 'p:' + pre[0] : 'i:' + ini;
+    if (btn.dataset.avk !== key) {
+      btn.dataset.avk = key; btn.classList.toggle('mtPic', !!url);
+      btn.style.backgroundImage = url ? `url("${url}")` : ''; btn.style.backgroundColor = pre ? pre[2] : '';
+      btn.textContent = url ? '' : pre ? pre[1] : ini;
+      btn.title = 'Account'; btn.dataset.ini = ini;
+    }
+    if (path && !url && (!avUrls[ck] || (!avUrls[ck].wait && avUrls[ck].t <= Date.now())) && dc().sb) {
+      avUrls[ck] = { wait: true, t: 0 };
+      dc().sb.storage.from(bucket).createSignedUrl(path, 3600).then(r => {
+        const u = r && r.data && r.data.signedUrl; avUrls[ck] = u ? { u, t: Date.now() + 50 * 60e3 } : { t: 0 };
+        if (u) { const im = new Image(); im.onload = () => paint(); im.onerror = () => { avUrls[ck] = { t: Date.now() + 10 * 60e3, bad: true }; }; im.src = u; }
+      }, () => { avUrls[ck] = { t: 0 }; });
+    }
   }
   let openSet=null;
   function paintMenu() {
@@ -165,6 +190,8 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
   addEventListener('resize', paint);
   addEventListener('hashchange', paint);
   addEventListener('dc-msg-badge', paint);
+  addEventListener('dc-photo', () => setTimeout(paint, 300));
+  addEventListener('dc-auth', () => setTimeout(paint, 300));
   setInterval(paint, 2000);
   paint();
 })();

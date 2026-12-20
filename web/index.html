@@ -19,7 +19,7 @@ html.sab :is(.accS,.nvMs,.nvE,.arO,.bzSh,.cvO,.pl-ov,.cpSh,.cpZoom,.dyO,.xo,.fbO
 html.sab :is(.accS,.nvMs,.nvE,.bzSh,.cvO,.pl-ov,.cpSh,.dyO,.xo,.fbO,.layO,.lkSo,.msO,.mvTp,.plO,.pvO,.pshO,.thO,.tr-ov)>*{max-height:100%!important}
 </style>
 <script>(function(){var n=window.__NATIVE_APP;var d=document.documentElement;
-/* r232: app nativa build 14+ (safe): la WebView sta gia' sopra i tasti del telefono (fascia nativa sotto). Le WebView recenti pero'
+/* r235: app nativa build 14+ (safe): la WebView sta gia' sopra i tasti del telefono (fascia nativa sotto). Le WebView recenti pero'
    riportano lo stesso env(safe-area-inset-bottom) della finestra (~48px) e la barra in basso lo aggiungeva una seconda volta:
    fascia scura vuota sotto le icone. Qui il margine e' gia' fatto dal nativo: --sab = 0. */
 if(n&&n.safe){d.style.setProperty('--sab','0px');d.classList.add('natSafe');return}
@@ -428,7 +428,7 @@ var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.
 <script src="/wav.js?v=20261212r58"></script>
 <script src="/search.js?v=20261212r58"></script>
 <script src="/look.js?v=20261215r106lg"></script>
-<script src="/elcolor.js?v=20261216r143bar"></script>
+<script src="/elcolor.js?v=20261220r235bv"></script>
 <script src="/findall.js?v=20261216r150ct"></script>
 <script src="/prog.js?v=20261212r58"></script>
 <script src="/hypno.js?v=20261212r58"></script>
@@ -436,9 +436,9 @@ var o=JSON.parse(raw||'null');var okH=o&&o.h&&o.h.length>400&&!(k==='idee'&&o.h.
 <script src="/perf.js?v=20261219r229fc"></script>
 <script src="/app.js?v=20261219r229fc"></script>
 <script src="/backnav.js?v=20261218r195mr"></script>
-<script src="/devices.js?v=20261212r58"></script>
+<script src="/devices.js?v=20261220r235bv"></script>
 <script src="/wearadmin.js?v=20261216wa"></script>
-<script src="/metricinfo.js?v=20261212r58"></script>
+<script src="/metricinfo.js?v=20261220r235bv"></script>
 <script>/* Watchdog Dispositivi: se devices.js non si è avviato (asset mancante/errore), mostra comunque schede e ricarica guidata invece di restare su "Controllo i collegamenti…". */
 setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getElementById('dDemo');if(dd)dd.textContent='Collegamenti reali: i dati si aggiornano da soli ogni 15 minuti';var h=document.getElementById('devs');if(h&&!h.innerHTML)h.innerHTML='<p class="note" style="grid-column:1/-1">La sezione Dispositivi non si è caricata. <button class="btn" type="button" onclick="location.reload()">Ricarica</button></p>';}catch(e){}},5000);</script>
 <script src="/supabase.js?v=20261212r58"></script>
@@ -451,7 +451,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/exswap.js?v=20261216r118mc"></script>
 <script src="/pstate.js?v=20261216r118mc"></script>
 <script src="/microcp.js?v=20261216r118mc"></script>
-<script src="/train.js?v=20261220r232bv"></script>
+<script src="/train.js?v=20261220r233nc"></script>
 <script src="/cycles.js?v=20261219r229fc"></script>
 <script src="/warmup.js?v=20261217r167ck"></script>
 <script src="/ac-core.js?v=20261212r58"></script>
@@ -486,7 +486,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/archivio.js?v=20261212r58"></script>
 <script src="/home.js?v=20261218r204fx"></script>
 <script src="/coachapp.js?v=20261219r229fc"></script>
-<script src="/preview.js?v=20261212r58"></script>
+<script src="/preview.js?v=20261220r235bv"></script>
 <script src="/invites.js?v=20261218r188rs"></script>
 <script src="/clientinvite.js?v=20261218r188rs"></script>
 <script src="/wtpl.js?v=20261212r58"></script>
@@ -506,7 +506,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/plans.js?v=20261218r204fx"></script>
 <script src="/mealtrack.js?v=20261218r178vp"></script>
 <script src="/bilancia.js?v=20261215r106lg"></script>
-<script src="/progress.js?v=20261212r58"></script>
+<script src="/progress.js?v=20261220r233nc"></script>
 <script src="/clientpro.js?v=20261212r58"></script>
 <script src="/combo.js?v=20261212r58"></script>
 <script src="/layout.js?v=20261218r196sn"></script>
@@ -523,7 +523,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/privacy.js?v=20261212r58"></script>
 <script src="/vetrina.js?v=20261212r58"></script>
 <script src="/vetauto.js?v=20261212r58"></script>
-<script src="/business.js?v=20261215r106lg"></script>
+<script src="/business.js?v=20261220r235bv"></script>
 <script src="/quasar.js?v=20261212r58"></script>
 <script src="/clienti.js?v=20261216r148gv"></script>
 <script src="/orgchart.js?v=20261212r58"></script>
@@ -556,6 +556,6 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/accpop.js?v=20261217r167ck"></script>
 <script src="/pweye.js?v=20261217r173gm"></script>
 <script src="/addmeal.js?v=20261218r178vp"></script>
-<script src="/pagetop.js?v=20261219r229fc"></script>
+<script src="/pagetop.js?v=20261220r233nc"></script>
 </body>
 </html>

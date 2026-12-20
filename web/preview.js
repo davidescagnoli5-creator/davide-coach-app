@@ -11,18 +11,25 @@
 
   /* Zoom grafici (CHARTZOOM): finestra [i0,i1] sugli indici; Y ed etichette riadattate alla finestra. */
   const czWinIdx = (n, win) => { if (!win || n < 2) return [0, n]; const w = window.CHARTZOOM ? window.CHARTZOOM.clampWin(win, 0, n, 2) : [0, n]; return [Math.max(0, Math.floor(w[0])), Math.min(n, Math.ceil(w[1]))]; };
-  const czXTicks = (ser, win, W, pad) => { const n = ser.length; const [a, b] = czWinIdx(n, win); const span = Math.max(1, (win ? win[1] : n) - (win ? win[0] : 0)); const cnt = span <= 6 ? Math.max(2, b - a) : 5; const idx = []; for (let i = 0; i < cnt; i++) { const k = Math.min(n - 1, Math.max(0, Math.round((win ? win[0] : 0) + span * i / (cnt - 1)))); if (!idx.includes(k)) idx.push(k); } return idx.map(k => { const x = pad + (k - (win ? win[0] : 0)) * (W - 2 * pad) / span; const anch = k === idx[0] ? 'start' : k === idx[idx.length - 1] ? 'end' : 'middle'; return `<text x="${x.toFixed(1)}" y="89" font-size="10" text-anchor="${anch}" fill="currentColor" opacity=".6">${ser[k].day.slice(5)}</text>`; }).join(''); };
+  const czXTicks = function (ser,win,W,pad,fmtD,o){o=o||{};const n=ser.length;if(!n)return '';const bars=!!o.bars,y=o.y||89;const w0=win?win[0]:0,w1=win?win[1]:(bars?n:n-1),span=Math.max(1,w1-w0);
+ /* r225 etichette asse X che non si accavallano: posizione al centro della barra, distanza minima fra le date, testo tenuto dentro il riquadro */
+ const X=k=>pad+(k-w0+(bars?.5:0))*(W-2*pad)/span;const lab=k=>String(fmtD?fmtD(ser[k]):ser[k].day.slice(5));
+ const k0=Math.max(0,Math.ceil(w0-(bars?.5:0)-1e-9)),k1=Math.min(n-1,Math.floor((bars?w1-.5:w1)+1e-9));if(k1<k0)return '';
+ const lw=Math.max(...[k0,k1].map(k=>lab(k).length))*5.6,gap=lw+8,maxC=Math.max(2,Math.min(6,Math.floor((W-2*pad)/gap)+1)),cnt=Math.min(k1-k0+1,maxC);
+ const c=[];for(let i=0;i<cnt;i++){const k=cnt<2?k0:Math.round(k0+(k1-k0)*i/(cnt-1));if(!c.includes(k))c.push(k)}
+ const keep=[];c.forEach(k=>{if(!keep.length||X(k)-X(keep[keep.length-1])>=gap)keep.push(k);else if(k===k1&&keep.length>1){keep[keep.length-1]=k}});
+ return keep.map(k=>{const t=lab(k),hw=t.length*2.8,x=Math.min(W-pad-hw,Math.max(pad+hw,X(k)));return `<text x="${x.toFixed(1)}" y="${y}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${t}</text>`}).join('')};
   const czReg = (key, min, max, minSpan, render) => { if (!window.CHARTZOOM || max - min < 2) return render(null); window.CHARTZOOM.reg(key, { min, max, minSpan, render }); return window.CHARTZOOM.wrap(key, render(window.CHARTZOOM.winOf(key))); };
   function line(s, unit, color, fmt, czKey) {
-    if (!s.length) return ''; const W = 340, H = 92, pad = 8;
+    if (!s.length) return ''; const W = 340, H = 102, pad = 8;
     const inner = win => {
       if (s.length === 1) { const x = s[0]; return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0"><line x1="${pad}" x2="${W - pad}" y1="${H / 2}" y2="${H / 2}" stroke="currentColor" opacity=".15"/><circle cx="${W / 2}" cy="${H / 2}" r="4" fill="${color}"><title>${x.day}: ${fmt ? fmt(x.v) : x.v}${unit || ''}</title></circle><text x="${W / 2}" y="${H / 2 - 10}" font-size="11" text-anchor="middle" fill="currentColor">${fmt ? fmt(x.v) : x.v}${unit || ''}</text><text x="${W / 2}" y="${H - 3}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${x.day}</text></svg>`; }
       const [a, b] = czWinIdx(s.length, win), vis = s.slice(a, b), w0 = win ? win[0] : 0, span = Math.max(1, (win ? win[1] : s.length - 1) - w0);
       const vs = vis.map(x => x.v); let mn = Math.min(...vs), mx = Math.max(...vs); if (mn === mx) { mn -= 1; mx += 1; }
-      const X = i => pad + (i - w0) * (W - 2 * pad) / span, Y = v => H - 16 - (v - mn) * (H - 30) / (mx - mn);
+      const X = i => pad + (i - w0) * (W - 2 * pad) / span, Y = v => H - 30 - (v - mn) * (H - 46) / (mx - mn);
       const pts = vis.map((x, j) => X(a + j).toFixed(1) + ',' + Y(x.v).toFixed(1)).join(' ');
       const dots = vis.map((x, j) => `<circle cx="${X(a + j).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="2.4" fill="${color}"><title>${x.day}: ${fmt ? fmt(x.v) : x.v}${unit || ''}</title></circle>`).join('');
-      return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/>${dots}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${fmt ? fmt(mx) : mx}${unit || ''}</text><text x="${pad}" y="${H - 3}" font-size="10" fill="currentColor" opacity=".6">${fmt ? fmt(mn) : mn}${unit || ''}</text>${czXTicks(s, win, W, pad)}</svg>`;
+      return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/>${dots}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${fmt ? fmt(mx) : mx}${unit || ''}</text><text x="${pad}" y="${H - 18}" font-size="10" fill="currentColor" opacity=".6">${fmt ? fmt(mn) : mn}${unit || ''}</text>${czXTicks(s, win, W, pad, null, { y: H - 2 })}</svg>`;
     };
     return czReg(czKey, 0, s.length - 1, 2, inner);
   }
@@ -31,9 +38,9 @@
     const inner = win => {
       const [a, b] = czWinIdx(s.length, win), vis = s.slice(a, b), w0 = win ? win[0] : 0, span = Math.max(1, (win ? win[1] : s.length) - w0);
       const mx = Math.max(...vis.map(x => x.v)) || 1, bw = (W - 2 * pad) / span;
-      const bs = vis.map((x, j) => { const i = a + j; const h = Math.max(2, (H - 26) * x.v / mx); return `<rect x="${(pad + (i - w0) * bw + 1).toFixed(1)}" y="${(H - 16 - h).toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${color}"><title>${x.day}: ${fmt ? fmt(x.v) : x.v}${unit || ''}</title></rect>`; }).join('');
+      const bs = vis.map((x, j) => { const i = a + j; const h = Math.max(2, (H - 32) * x.v / mx); return `<rect x="${(pad + (i - w0) * bw + 1).toFixed(1)}" y="${(H - 16 - h).toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${color}"><title>${x.day}: ${fmt ? fmt(x.v) : x.v}${unit || ''}</title></rect>`; }).join('');
       const last = vis[vis.length - 1];
-      return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0">${bs}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${fmt ? fmt(mx) : mx}${unit || ''}</text><text x="${W - pad}" y="11" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${last.day.slice(5)} · ${fmt ? fmt(last.v) : last.v}${unit || ''}</text>${czXTicks(s, win, W, pad)}</svg>`;
+      return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:4px 0">${bs}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${fmt ? fmt(mx) : mx}${unit || ''}</text><text x="${W * .46}" y="11" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${last.day.slice(5)} · ${fmt ? fmt(last.v) : last.v}${unit || ''}</text>${czXTicks(s, win, W, pad, null, { bars: 1 })}</svg>`;
     };
     return czReg(czKey, 0, s.length, 2, inner);
   }
@@ -44,8 +51,8 @@
     const inner = win => {
       const [a, b] = czWinIdx(ns.length, win), vis = ns.slice(a, b), w0 = win ? win[0] : 0, span = Math.max(1, (win ? win[1] : ns.length) - w0);
       const mx = Math.max(...vis.map(d => (d.deepMin || 0) + (d.lightMin || 0) + (d.remMin || 0) + (d.awakeMin || 0))) || 1, bw = (W - 2 * pad) / span;
-      const bs = vis.map((d, j) => { const i = a + j; let y = H - 16; return cols.map(([k, c, nm]) => { const v = d[k] || 0; if (!v) return ''; const h = (H - 28) * v / mx; y -= h; return `<rect x="${(pad + (i - w0) * bw + 1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"><title>${d.day} ${nm}: ${Math.round(v)} min</title></rect>`; }).join(''); }).join('');
-      return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:2px 0">${bs}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${Math.round(mx)} min</text>${czXTicks(ns, win, W, pad)}</svg>`;
+      const bs = vis.map((d, j) => { const i = a + j; let y = H - 16; return cols.map(([k, c, nm]) => { const v = d[k] || 0; if (!v) return ''; const h = (H - 34) * v / mx; y -= h; return `<rect x="${(pad + (i - w0) * bw + 1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"><title>${d.day} ${nm}: ${Math.round(v)} min</title></rect>`; }).join(''); }).join('');
+      return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block;max-width:560px;margin:2px 0">${bs}<text x="${pad}" y="11" font-size="10" fill="currentColor" opacity=".6">${Math.round(mx)} min</text>${czXTicks(ns, win, W, pad, null, { bars: 1, y: H - 2 })}</svg>`;
     };
     const chart = czReg(czKey, 0, ns.length, 2, inner);
     return `<p class="note" style="margin:8px 0 0"><b>Composizione delle fasi</b> (ultime ${ns.length} notti)</p>${chart}<p class="note">${cols.map(([, c, nm]) => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${c};margin:0 4px 0 8px"></span>${nm}`).join('')}</p>`;

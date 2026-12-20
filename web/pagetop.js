@@ -110,6 +110,7 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
     if (!el || el.classList.contains('ptLine') || el.closest('.ptLine,.dcSnap')) return false;
     if (el.closest('#meals,.lkNav,.lkM,.tr-ex,.tr-fold,.tr-tiles,.tr-tile,[data-pt-keep],[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.ptTabsWrap,.caClientActions,#chL,.ch-flt,.ch-top,#chat,.caK,#caDash [data-sec]')) return false;
     if (el.classList.contains('caK') || el.hasAttribute('data-sec')) return false; // r189: contatori e sezioni Dashboard non sono barre controlli
+    if (el.matches('.c,.card') || el.closest('.grid > .c,.grid > .card')) return false; // r223: un riquadro intero (es. Nuova misurazione in Progressi) non è mai una barra: finiva nella riga a scorrimento e lasciava un vuoto
     if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
     if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
