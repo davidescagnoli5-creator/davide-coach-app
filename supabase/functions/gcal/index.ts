@@ -8,6 +8,11 @@
 // POST { action: 'push' | 'tick' } con header x-gcal-key  dal database (trigger su appointments, pg_cron)
 // Lo schema nuovo (gcal2.sql: gcal_calendars + colonne colore su gcal_busy) è opzionale a runtime:
 // senza, la funzione degrada al comportamento precedente (solo primario) senza rompersi.
+// r241 calendario del cliente nei due sensi: anche il cliente collega il suo Google (stesse azioni, sul suo account).
+//   Il coach passa { client_id } con calendars/events/event_*: vale solo se è il suo cliente e il cliente ha dato
+//   il permesso (client_cal.level = 'full' e coach_edit = true). Gli eventi creati dal coach o dall'AI portano
+//   extendedProperties.private.dcBy e restano in client_cal_adds; il cliente riceve un avviso per ogni modifica.
+//   Dopo ogni sincronizzazione del cliente, client_cal.events si aggiorna dal server (niente più "solo quando apre l'app").
 // Credenziali dell'app Google: env GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, oppure push_cfg gcal_client_id / gcal_client_secret.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -35,8 +40,9 @@ async function userOf(req: Request) {
   if (error || !data?.user) return { err: 'sessione non valida' + (error ? ': ' + error.message : '') };
   const { data: p } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
   const role = p?.role || '';
-  if (role === 'pro' || role === 'coach' || role === 'professional') return { user: data.user };
-  return { err: 'profilo non professionista (ruolo: ' + (role || 'nessun profilo') + ')' };
+  if (!role) return { err: 'nessun profilo' };
+  // r241: anche i clienti collegano il proprio Google Calendar (nei due sensi); il coach agisce sul loro solo col permesso
+  return { user: data.user, role, pro: role === 'pro' || role === 'coach' || role === 'professional' };
 }
 
 /* ---------- token Google ---------- */
@@ -130,7 +136,28 @@ async function syncAll(L: any, C: any) {
   await db.from('gcal_links').update({ last_sync: new Date().toISOString(), error: errs ? 'Alcuni calendari non si sono aggiornati: riprovo tra poco' : '' }).eq('pro_id', L.pro_id);
   return n;
 }
-async function sync(L: any, C: any) { return syncAll(L, C); } // compatibilità: tutti i chiamanti storici passano di qui
+async function sync(L: any, C: any) { const n = await syncAll(L, C); await refreshClientCal(L); return n; } // compatibilità: tutti i chiamanti storici passano di qui
+// r241: cliente con Google collegato e calendario condiviso → impegni da 7 giorni fa a 21 avanti in client_cal (il trigger toglie i titoli con "solo orari")
+async function refreshClientCal(L: any) {
+  try {
+    const { data: cc } = await db.from('client_cal').select('level').eq('client_id', L.pro_id).maybeSingle();
+    if (!cc || cc.level === 'off') return;
+    const t0 = new Date(Date.now() - 7 * DAY).toISOString(), t1 = new Date(Date.now() + 21 * DAY).toISOString();
+    const { data } = await db.from('gcal_busy').select('starts_at,ends_at,summary,all_day,location,calendar_id').eq('pro_id', L.pro_id).lt('starts_at', t1).gt('ends_at', t0).order('starts_at').limit(400);
+    const ev = (data || []).map((r: any) => { const o: any = { s: r.starts_at, e: r.ends_at }; if (r.all_day) o.allDay = true; if (r.summary) o.t = String(r.summary).slice(0, 120); if (r.location) o.loc = String(r.location).slice(0, 120); return o; });
+    await db.from('client_cal').update({ events: ev, synced_at: new Date().toISOString(), src: 'google' }).eq('client_id', L.pro_id);
+  } catch (e) { console.error('client_cal', e); }
+}
+// r241: avviso al cliente (centro notifiche + push) quando il coach o l'AI cambiano il suo calendario
+async function notifyClient(cid: string, proId: string, body: string) {
+  try {
+    const { data: p } = await db.from('profiles').select('name').eq('id', proId).maybeSingle();
+    const ref = 'calg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    const { data: n } = await db.from('notifications').insert({ user_id: cid, category: 'promemoria', type: 'cal_edit', title: 'Calendario aggiornato', body: (p?.name || 'Il coach') + ' ' + body, url: '/#agenda', ref }).select('id').maybeSingle();
+    if (n?.id) await fetch(URL_SB + '/functions/v1/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: 'notifications', op: 'INSERT', id: n.id }) }).catch(() => {});
+  } catch (e) { console.error('avviso cliente', e); }
+}
+const whenIt = (iso: string) => { try { return new Date(iso).toLocaleString('it-IT', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' alle'); } catch (_) { return ''; } };
 async function delBusyCal(L: any, calId: string) {
   const r = await db.from('gcal_busy').delete().eq('pro_id', L.pro_id).eq('calendar_id', calId);
   if (r.error) await db.from('gcal_busy').delete().eq('pro_id', L.pro_id).like('gid', calId + '|%'); // schema vecchio: gid prefissato
@@ -199,14 +226,18 @@ async function listEvents(L: any, C: any, c: any, timeMin: string, timeMax: stri
   }
   return out;
 }
-async function evAction(L: any, C: any, b: any) {
+async function evAction(L: any, C: any, b: any, as?: { cid: string, pro: string, by: string }) {
   const list = await calList(L, C); const c = list.find(x => x.id === b.calendarId) || (b.calendarId === 'primary' ? list.find(x => x.primary) : null);
   if (!c) return J({ error: 'calendario non trovato' }, 404);
   const refresh = async () => { try { await saveCalendars(L, list); const rows = await calRows(L); await syncCalendar(L, C, c, rows.find((r: any) => r.calendar_id === c.id)); } catch (_) {} };
   if (b.action === 'event_create') {
     if (!writable(c)) return J({ error: 'questo calendario è in sola lettura' }, 403);
-    const r = await g(L, C, `/calendars/${enc(c.id)}/events`, { method: 'POST', body: JSON.stringify(buildEv(b.event || {})) });
+    const body0: any = buildEv(b.event || {}); if (as) body0.extendedProperties = { private: { dcBy: as.by, dcPro: as.pro } };
+    const r = await g(L, C, `/calendars/${enc(c.id)}/events`, { method: 'POST', body: JSON.stringify(body0) });
     if (!r.ok) return J({ error: 'Google: ' + (r.j?.error?.message || r.status) }, 502);
+    if (as) { const e = norm(r.j, c);
+      try { if (e.start && e.end && !e.allDay) await db.from('client_cal_adds').insert({ client_id: as.cid, pro_id: as.pro, made_by: as.by === 'ai' ? 'ai' : 'coach', kind: ['train', 'meal', 'supp', 'shop', 'info'].includes(b.kind) ? b.kind : 'other', title: (e.summary || 'Evento').slice(0, 200), note: (e.description || '').slice(0, 2000), starts_at: e.start, ends_at: e.end, gcal_id: e.id, gcal_cal: c.id }); } catch (_) {}
+      await notifyClient(as.cid, as.pro, (as.by === 'ai' ? '(con l\'AI) ' : '') + 'ha aggiunto «' + (e.summary || 'Evento') + '» ' + whenIt(e.start)); }
     await refresh(); return J({ ok: true, event: norm(r.j, c) });
   }
   if (b.action === 'event_patch') {
@@ -228,6 +259,8 @@ async function evAction(L: any, C: any, b: any) {
       r = await g(L, C, `/calendars/${enc(c.id)}/events`, { method: 'POST', body: JSON.stringify({ ...body, recurringEventId: b.recurringEventId, originalStartTime: orig }) });
     }
     if (!r.ok) return J({ error: 'Google: ' + (r.j?.error?.message || r.status) }, 502);
+    if (as) { const e = norm(r.j, c); try { await db.from('client_cal_adds').update({ title: (e.summary || 'Evento').slice(0, 200), starts_at: e.start, ends_at: e.end, updated_at: new Date().toISOString() }).eq('client_id', as.cid).eq('gcal_id', e.id); } catch (_) {}
+      await notifyClient(as.cid, as.pro, 'ha modificato «' + (e.summary || 'Evento') + '»' + (e.start && !e.allDay ? ': ' + whenIt(e.start) : '')); }
     await refresh(); return J({ ok: true, event: norm(r.j, c) });
   }
   if (b.action === 'event_delete') {
@@ -242,6 +275,8 @@ async function evAction(L: any, C: any, b: any) {
       r = await g(L, C, `/calendars/${enc(c.id)}/events`, { method: 'POST', body: JSON.stringify({ recurringEventId: b.recurringEventId, originalStartTime: orig, status: 'cancelled' }) });
     }
     if (!r.ok && r.status !== 404 && r.status !== 410) return J({ error: 'Google: ' + (r.j?.error?.message || r.status) }, 502);
+    if (as) { try { await db.from('client_cal_adds').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('client_id', as.cid).eq('gcal_id', b.eventId); } catch (_) {}
+      await notifyClient(as.cid, as.pro, 'ha tolto «' + String(b.summary || 'un impegno').slice(0, 120) + '» dal tuo calendario'); }
     await refresh(); return J({ ok: true });
   }
   if (b.action === 'event_move') {
@@ -315,7 +350,7 @@ async function tick() {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const url = new URL(req.url);
-  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-10-r5', actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
+  if (req.method === 'GET' && url.searchParams.get('v')) return J({ version: 'gcal-2026-12-20-r241', clients: true, actions: ['status', 'auth_url', 'sync', 'calendars', 'events', 'event_create', 'event_patch', 'event_delete', 'event_move', 'disconnect', 'setup'] });
   // ritorno dal consenso Google
   if (req.method === 'GET' && (url.searchParams.get('code') || url.searchParams.get('error'))) {
     const C = await cfg(); const st = url.searchParams.get('state') || ''; const [raw, sig] = st.split('.');
@@ -347,7 +382,7 @@ Deno.serve(async req => {
         try { const { data: row } = await db.from('gcal_calendars').select('*').eq('channel_id', chId).maybeSingle();
           if (row && req.headers.get('x-goog-channel-token') === row.channel_token) {
             const { data: L } = await db.from('gcal_links').select('*').eq('pro_id', row.pro_id).maybeSingle();
-            if (L) { const list = await calList(L, C); const c = list.find(x => x.id === row.calendar_id); if (c) { await syncCalendar(L, C, c, row); await db.from('gcal_links').update({ last_sync: new Date().toISOString() }).eq('pro_id', L.pro_id); done = true; } }
+            if (L) { const list = await calList(L, C); const c = list.find(x => x.id === row.calendar_id); if (c) { await syncCalendar(L, C, c, row); await db.from('gcal_links').update({ last_sync: new Date().toISOString() }).eq('pro_id', L.pro_id); await refreshClientCal(L); done = true; } }
           } } catch (_) {}
         if (!done) { const { data: L } = await db.from('gcal_links').select('*').eq('channel_id', chId).maybeSingle();
           if (L && req.headers.get('x-goog-channel-token') === L.channel_token) await sync(L, C); }
@@ -361,8 +396,35 @@ Deno.serve(async req => {
     try { return J(b.action === 'tick' ? await tick() : await push(b)); } catch (e) { console.error(b.action, e); return J({ error: String(e) }, 500); }
   }
   if (!b.action) { if (req.method === 'GET') return J({ ok: true, info: 'Google Calendar' }); return J({ error: 'azione mancante nella richiesta' }, 400); }
-  const uo = await userOf(req); if (!uo.user) return J({ error: 'accedi come coach (' + uo.err + ')' }, 401); const user = uo.user;
+  const uo: any = await userOf(req); if (!uo.user) return J({ error: 'accedi di nuovo (' + uo.err + ')' }, 401); const user = uo.user;
   const C = await cfg(); const admin = !!C.admin_id && C.admin_id === user.id;
+  // r241: il coach agisce sul Google Calendar del suo cliente, solo con il permesso del cliente
+  if (b.client_id) {
+    const cid = String(b.client_id);
+    if (!uo.pro) return J({ error: 'solo il coach può modificare il calendario di un cliente' }, 403);
+    const { data: cp } = await db.from('profiles').select('id,pro_id').eq('id', cid).maybeSingle();
+    if (!cp || cp.pro_id !== user.id) return J({ error: 'non è un tuo cliente' }, 403);
+    const { data: cc } = await db.from('client_cal').select('level,coach_edit').eq('client_id', cid).maybeSingle();
+    const allowed = !!(cc && cc.level === 'full' && cc.coach_edit);
+    const { data: LC } = await db.from('gcal_links').select('*').eq('pro_id', cid).maybeSingle();
+    if (b.action === 'status') return J({ configured: !!(C.id && C.secret), connected: !!LC, email: LC?.email || '', last_sync: LC?.last_sync || null, error: LC?.error || '', allowed, level: cc?.level || 'off' });
+    if (!allowed) return J({ error: 'il cliente non ha dato il permesso di modificare il suo calendario' }, 403);
+    if (!LC) return J({ error: 'il cliente non ha collegato Google Calendar' }, 404);
+    if (!C.id || !C.secret) return J({ error: 'non configurato' }, 409);
+    const as = { cid, pro: user.id, by: b.by === 'ai' ? 'ai' : 'coach' };
+    try {
+      if (b.action === 'calendars') { const list = await calList(LC, C); list.forEach((c: any) => { if (c.id === LC.calendar_id) c.writable = true; }); const colors = await colorsOf(LC, C); return J({ ok: true, calendars: list, colors, primaryId: (list.find(x => x.primary) || {}).id || 'primary' }); }
+      if (b.action === 'events') {
+        const list = await calList(LC, C); list.forEach((c: any) => { if (c.id === LC.calendar_id) c.writable = true; });
+        const timeMin = b.timeMin || new Date(Date.now() - 30 * DAY).toISOString(), timeMax = b.timeMax || new Date(Date.now() + 180 * DAY).toISOString();
+        const events: any[] = []; for (const c of list.filter(x => x.selected)) { try { events.push(...await listEvents(LC, C, c, timeMin, timeMax)); } catch (e) { console.error('events cliente', c.id, e); } if (events.length > 4000) break; }
+        return J({ ok: true, events, calendars: list });
+      }
+      if (b.action === 'event_create' || b.action === 'event_patch' || b.action === 'event_delete' || b.action === 'event_move') return await evAction(LC, C, b, as);
+      if (b.action === 'sync') { const n = await sync(LC, C); return J({ ok: true, n }); }
+    } catch (e) { return J({ error: String((e as Error).message || e) }, 502); }
+    return J({ error: 'azione non disponibile sul calendario del cliente' }, 400);
+  }
   if (b.action === 'status') {
     const { data: L } = await db.from('gcal_links').select('email,last_sync,error,channel_exp').eq('pro_id', user.id).maybeSingle();
     return J({ configured: !!(C.id && C.secret), admin, redirect: FN, connected: !!L, email: L?.email || '', last_sync: L?.last_sync || null, error: L?.error || '', live: !!(L?.channel_exp && Date.parse(L.channel_exp) > Date.now()) });

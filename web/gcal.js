@@ -104,7 +104,19 @@
     patch: async (calendarId, eventId, event, opts) => { const r = await fn('event_patch', Object.assign({ calendarId, eventId, event }, opts || {})); changed(); return r.event; },
     remove: async (calendarId, eventId, opts) => { const r = await fn('event_delete', Object.assign({ calendarId, eventId }, opts || {})); changed(); return r; },
     move: async (calendarId, eventId, destinationId) => { const r = await fn('event_move', { calendarId, eventId, destinationId }); changed(); return r.event; },
-    sync: async () => { const r = await fn('sync'); ST = null; changed(); return r; }
+    sync: async () => { const r = await fn('sync'); ST = null; changed(); return r; },
+    // r241: stesso calendario completo, ma sul Google Calendar di un cliente (serve il suo permesso: client_cal.coach_edit)
+    for: (cid, by) => { const x = o => Object.assign({ client_id: cid }, by ? { by } : {}, o || {}); const ch = () => dispatchEvent(new CustomEvent('dc-ccal', { detail: cid }));
+      return { cid,
+        status: async () => fn('status', x()),
+        connected: async () => { try { const s = await fn('status', x()); return !!(s && s.connected && s.configured && s.allowed); } catch (e) { return false; } },
+        calendars: async () => fn('calendars', x()),
+        events: async (from, to) => { const r = await fn('events', x({ timeMin: from, timeMax: to })); return { events: r.events || [], calendars: r.calendars || [] }; },
+        create: async (calendarId, event, kind) => { const r = await fn('event_create', x({ calendarId, event, kind })); ch(); return r.event; },
+        patch: async (calendarId, eventId, event, opts) => { const r = await fn('event_patch', x(Object.assign({ calendarId, eventId, event }, opts || {}))); ch(); return r.event; },
+        remove: async (calendarId, eventId, opts) => { const r = await fn('event_delete', x(Object.assign({ calendarId, eventId }, opts || {}))); ch(); return r; },
+        move: async (calendarId, eventId, destinationId) => { const r = await fn('event_move', x({ calendarId, eventId, destinationId })); ch(); return r.event; },
+        sync: async () => { const r = await fn('sync', x()); ch(); return r; } }; }
   };
   addEventListener('dc-gcal', () => { if (location.hash === '#agenda') decorate(true); });
 

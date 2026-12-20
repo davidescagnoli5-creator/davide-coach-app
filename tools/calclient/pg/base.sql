@@ -1,0 +1,13 @@
+create role authenticated nologin; create role anon nologin;
+create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims', true)::json->>'sub','')::uuid $$;
+grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
+create schema net; create table net.calls(b jsonb); create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.calls values (body) returning 1::bigint $$;
+grant usage on schema net to authenticated; grant all on net.calls to authenticated; grant execute on function net.http_post to authenticated;
+create table public.profiles(id uuid primary key, role text, name text, pro_id uuid);
+create table public.notifications(id bigserial primary key, user_id uuid, title text, body text, url text, category text, read_at timestamptz, created_at timestamptz default now(), type text, ref text);
+create unique index on public.notifications(user_id, ref) where ref is not null;
+create table public.cal_feeds(user_id uuid primary key, token text, import_url text, opts jsonb, created_at timestamptz default now());
+create function public.is_my_client(c uuid) returns boolean language sql stable security definer set search_path to 'public' as $$ select exists (select 1 from public.profiles where id = c and pro_id = auth.uid()) $$;
+grant select on public.profiles to authenticated;
+insert into public.profiles values ('00000000-0000-0000-0000-0000000000a1','pro','Davide',null),('00000000-0000-0000-0000-0000000000c1','client','Mario','00000000-0000-0000-0000-0000000000a1'),('00000000-0000-0000-0000-0000000000a2','pro','Altro',null),('00000000-0000-0000-0000-0000000000c2','client','Luca','00000000-0000-0000-0000-0000000000a2');
+insert into public.cal_feeds values ('00000000-0000-0000-0000-0000000000c1', repeat('ab',16), null, '{}');

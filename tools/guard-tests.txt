@@ -77,4 +77,5 @@ barra-cliente
 questionari-pro
 ai-scienza
 diario-pulsanti
+calendario-bidir
 mattino-saluto
