@@ -32,7 +32,7 @@ ok(r.ev[0].t === 'heard' && /fame/.test(r.ev[0].text), 'prima cosa: testo capito
 ok(r.ev.filter(e => e.t === 'd').length === 4, 'risposta in 4 pezzi di streaming');
 const end = r.ev.find(e => e.t === 'end'); ok(end && end.text === 'Ti capisco, a fine giornata la fame sale. Cosa hai mangiato a pranzo?' && end.regole === 1, 'fine con testo completo e 1 regola');
 const wcall = calls.find(c => c.url.includes('whisper')); ok(wcall.body.language === 'it' && wcall.body.vad_filter && /Quasar/.test(wcall.body.initial_prompt), 'Whisper: italiano, filtro silenzio, vocabolario');
-const sys = calls.filter(c => c.url.includes('chat/completions')).pop().body.messages[0].content; ok(/telefonata/.test(sys) && /domanda alla volta/.test(sys) && !/Citi le fonti/.test(sys), 'prompt voce corto senza citazioni');
+const sys = calls.filter(c => c.url.includes('chat/completions')).pop().body.messages[0].content; ok(/telefonata/.test(sys) && /PRIMA LA RISPOSTA/.test(sys) && /cinque universi/.test(sys) && /Non aprire mai con domande/.test(sys) && !/Citi le fonti/.test(sys), 'prompt voce: risposta prima, cinque universi, niente questionario');
 r = await post({ audio: 'SIL' }); ok(r.ev.length === 1 && r.ev[0].text === '', 'silenzio: frase inventata da Whisper scartata');
 calls.length = 0; r = await post({ testo: 'no, dovevi essere più breve', scenario: 'marco', storia: [{ role: 'persona', text: 'Ho fame la sera' }, { role: 'ai', text: 'Lunga risposta' }] });
 const co = r.ev.find(e => e.t === 'coach'); ok(co && co.tipo === 'correzione' && co.saved, 'correzione riconosciuta e salvata');
@@ -43,6 +43,9 @@ ok(calls.some(c => c.url.includes('/rest/v1/ai_evals')), 'titolare: correzione i
 owner = false; r = await post({ testo: 'modalità coach' }); ok(r.ev[1].t === 'switch' && r.ev[1].chi === 'coach', 'cambio modalità a voce');
 r = await post({ testo: 'ho un dolore al petto e fiato corto', scenario: 'marco' }); ok(r.ev.some(e => e.t === 'end' && e.model === 'regole' && /112/.test(e.text)), 'allarme: testo fisso, niente modello');
 r = await post({ testo: 'da ieri ho un dolore nuovo alla spalla', scenario: 'marco' }); ok(r.ev.filter(e => e.t === 'd').length === 1 && r.ev.find(e => e.t === 'risk').risk === 'dolore_nuovo', 'dolore nuovo: risposta intera controllata');
+calls.length = 0; r = await post({ testo: 'come sostituisco le uova?', scenario: 'libero', storia: [], voce: false });
+const eggSys = calls.filter(c => c.url.includes('chat/completions')).pop().body.messages[0].content;
+ok(!r.ev.some(e => e.t === 'coach') && /alternative pratiche/.test(eggSys) && /Nei cinque universi/.test(eggSys) && /eventuale UNA domanda finale/.test(eggSys), 'domanda semplice uova: risposta diretta personalizzata, non correzione/questionario');
 role = 'client'; r = await post({ testo: 'ciao' }); ok(r.status === 403, 'cliente: non ammesso');
 r = await realFetch('http://localhost:8391/api/coach', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }); ok(r.status === 204 && !r.headers.get('access-control-allow-origin'), 'CORS solo per i domini dell\'app');
 srv.close(); console.log(fails ? fails + ' errori' : 'tutto ok'); process.exit(fails ? 1 : 0);
