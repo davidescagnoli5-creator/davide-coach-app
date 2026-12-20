@@ -69,3 +69,4 @@ dafare-ancora
 msglink
 sessione-riquadro
 progressi-vuoto
+grafici-info

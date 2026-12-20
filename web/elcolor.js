@@ -120,19 +120,26 @@
     return out;
   }
   const ORD = { a: 0, s: 1, g: 2 };
+  /* r225 (Davide 19/12): un colore del testo scelto per "Tutta l'app" o "Tutta la sezione" (es. bianco sulle note) finiva anche
+     sulle finestrelle chiare, dove spariva (titoli dei grafici del sonno). Lì dove il testo non si leggerebbe, quell'elemento tiene
+     il colore normale; la scelta resta salvata e vale dove lo sfondo la rende leggibile. Le scelte su un singolo elemento non cambiano. */
+  const rgbHex = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); if (p.length > 3 && p[3] < .85) return null; return '#' + p.slice(0, 3).map(x => Math.round(x).toString(16).padStart(2, '0')).join(''); };
+  function bgBehind(el) { for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.backgroundImage && cs.backgroundImage !== 'none') return null; const h = rgbHex(cs.backgroundColor); if (h) return h; } return rgbHex(getComputedStyle(document.body).backgroundColor) || null; }
+  function unreadable(el, fg) { const f = /^#[0-9a-f]{6}$/i.test(fg) ? fg : null, b = bgBehind(el); if (!f || !b) return false; const L = h => { const v = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }; const x = L(f), y = L(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) < 2.2; }
   function applyAll() {
     const els = (window.TH && TH.els()) || {};
     const want = new Map();
     const grp = Object.keys(els).filter(k => k.startsWith('grp:')).sort((x, y) => ORD[x[4]] - ORD[y[4]]);
+    const wide = new Set(); // r225: elementi colorati solo da una regola "Tutta l'app" o "Tutta la sezione"
     grp.forEach(k => { const sel = k.slice(k.indexOf('|') + 1); let list = []; try { list = document.querySelectorAll(sel); } catch (e) {}
-      list.forEach(el => { if (el.closest('.ecM')) return; want.set(el, Object.assign(want.get(el) || {}, els[k])); }); });
+      list.forEach(el => { if (el.closest('.ecM')) return; want.set(el, Object.assign(want.get(el) || {}, els[k])); if (k[4] === 'a' || k[4] === 's') wide.add(el); else wide.delete(el); }); });
     let lg = null;
     if (Object.keys(els).some(k => !k.startsWith('grp:'))) document.querySelectorAll(CAND).forEach(el => {
       let v = els[keyOf(el)];
       if (!v && navAnchor(el)) { lg = lg || legacy(els); v = lg[strip(oldKey(el))]; }
       if (v) want.set(el, Object.assign(want.get(el) || {}, v)); });
     document.querySelectorAll('[data-dc-el]').forEach(el => { if (!want.has(el)) applyOne(el, null); });
-    want.forEach((v, el) => applyOne(el, v));
+    want.forEach((v, el) => { if (v.fg && !v.bg && wide.has(el) && !els[keyOf(el)] && unreadable(el, v.fg)) { v = Object.assign({}, v); delete v.fg; el.dataset.dcLow = '1'; } else delete el.dataset.dcLow; applyOne(el, v); });
   }
   let moT = null;
   const mo = new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(applyAll, 250); });
