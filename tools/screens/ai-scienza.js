@@ -20,6 +20,7 @@ ok('mappa triangola dati e stile',/messaggi e trascrizioni/.test(edge)&&/STILE E
   const out=m.validateScienceText(bad,ev);
   ok('Schoenfeld Morton Grgic incoerenti rimossi',!/Schoenfeld|Grgic|99999999|10\.9999|Titolo inventato|\[S9\]/.test(out));
   ok('Fonti canoniche titolo autori PMID DOI',out.includes('[S1] Morton RW, Murphy KT. A systematic review')&&out.includes('PMID: 28698222; DOI: 10.1136/bjsports-2017-097608'));
+  const grouped=m.validateScienceText('Evidenza coerente [S1, S1]. '+('Dato operativo coerente. '.repeat(12)),ev); ok('citazioni raggruppate normalizzate e Fonti complete',grouped.includes('[S1][S1]')&&grouped.includes('Fonti\n[S1] Morton'));
   const none=m.validateScienceText('Schoenfeld et al. (2017) PMID: 28698222 [S1]',null);
   ok('senza retrieval nessuna citazione',!/Schoenfeld|28698222|\[S1\]/.test(none));
 })().catch(e=>{console.error(e);process.exit(1)});
