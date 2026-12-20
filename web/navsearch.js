@@ -182,7 +182,7 @@
   /* ---------- interfaccia ---------- */
   const css = document.createElement('style');
   css.textContent = `
-.nsSide{padding:2px 4px 10px;position:relative}
+.nsSide{padding:2px 4px 10px;position:sticky;top:0;z-index:4;background:var(--blk,#0b0d12)} /* r236: barra ricerca fissa e stabile nella laterale */
 .nsSide input{width:100%;min-height:40px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--blk,#0b0d12) 70%,white);background:color-mix(in srgb,var(--blk,#0b0d12) 85%,white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23aab3c4' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5.5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E") no-repeat 12px center;color:#fff;font:inherit;font-size:14px;padding:8px 64px 8px 36px}
 .nsSide input::placeholder{color:#aab3c4}.nsSide input:focus{outline:none;border-color:var(--blu)}
 .nsSide input::-webkit-search-cancel-button{display:none}

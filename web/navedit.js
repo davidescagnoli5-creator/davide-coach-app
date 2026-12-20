@@ -73,6 +73,7 @@
       keys.filter(k => !gOf(k)).forEach(k => menu.push('k:' + k));
     } else keys.forEach(k => menu.push('k:' + k));
     if (w === 'side') return ['brand', 'nvCfg', 'bell', ...menu, ...(isPro() ? ['cpMB'] : []), 'more', 'acc'];
+    if (cliSimpleDef(w)) { const sk = simpleKeys().map(k => 'k:' + k).filter(id => menu.includes(id)); return [...sk, 'more', ...menu.filter(id => !sk.includes(id)), 'bell', 'nvCfg']; }
     return [...menu, 'more', 'bell', 'nvCfg'];
   }
   // ordine finale: quello scelto, con le righe nuove al loro posto di sempre
@@ -86,7 +87,13 @@
     const keys = roleKeys(), ks = g[1].filter(k => keys.includes(k)), pref = C(w).items;
     return ks.slice().sort((a, b) => { const ia = pref.indexOf(a), ib = pref.indexOf(b); if (ia < 0 && ib < 0) return ks.indexOf(a) - ks.indexOf(b); if (ia < 0) return 1; if (ib < 0) return -1; return ia - ib; });
   }
-  const visId = (w, id) => { const v = C(w).vis[id]; return v === undefined ? DEF_VIS[id] !== false : !!v; };
+  /* r237 (segnalazione Federica «Menu in basso inutilizzabile»): cliente senza personalizzazione
+     della barra in basso = barra semplice di default (4 voci + Altro), mai ~22 voci compresse.
+     Chi ha gia' personalizzato (E.tabs) resta com'era; le altre sezioni vivono in "Altro". */
+  const cliSimpleDef = w => w === 'tabs' && !isPro() && !E.tabs;
+  const visId = (w, id) => { const v = C(w).vis[id]; if (v !== undefined) return !!v;
+    if (cliSimpleDef(w)) { if (id.startsWith('k:')) return simpleKeys().includes(id.slice(2)); if (id === 'more') return true; if (id === 'nvCfg' || id === 'bell') return false; }
+    return DEF_VIS[id] !== false; };
   // voce nascosta in questa barra (sé stessa o il suo gruppo)
   function off(k, w = 'side') { if (!visId(w, 'k:' + k)) return true; const g = gOf(k); return !!(g && grouped(w) && !visId(w, 'g:' + g[0])); }
   function sort(keys, w = 'side') { const g = gOf(keys[0]); return g ? itemsOf(w, g[0]).concat(keys.filter(k => !itemsOf(w, g[0]).includes(k))).filter(k => keys.includes(k)) : keys; }
@@ -244,7 +251,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
   const BLK_NOTE = { bell: 'Accesa: sta qui e non più nel riquadro dell\'account', more: 'Compare solo se nascondi qualcosa', acc: 'In fondo di solito; puoi portarlo in cima' };
   /* barra semplice (segnalazione #14): poche voci fisse in basso, le altre in "Altro"; solo la barra del telefono, si torna indietro con Ripristina */
   function simpleKeys() {
-    const keys = roleKeys(), want = isPro() ? ['clienti', 'messaggi', 'piani', 'agenda', 'dashboard'] : ['nutrizione', 'allenamento', 'integrazione', 'messaggi', 'oggi'];
+    const keys = roleKeys(), want = isPro() ? ['clienti', 'messaggi', 'piani', 'agenda', 'dashboard'] : ['oggi', 'allenamento', 'nutrizione', 'messaggi'];
     return want.filter(k => keys.includes(k)).slice(0, 4);
   }
   function simplify() {
@@ -288,7 +295,9 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
     return h;
   }
   function draw() { const o = document.querySelector('.nvE .bx'); if (!o) return; const sc = o.querySelector('.sc'), y = sc ? sc.scrollTop : 0; o.innerHTML = body(); const s2 = o.querySelector('.sc'); if (s2) s2.scrollTop = y; }
-  function own(w) { if (w === 'tabs' && !E.tabs) E.tabs = JSON.parse(JSON.stringify(E.side)); return C(w); }
+  function own(w) { if (w === 'tabs' && !E.tabs) { const def = cliSimpleDef(w); E.tabs = JSON.parse(JSON.stringify(E.side));
+      if (def) { const sk = simpleKeys(); roleKeys().forEach(k => { E.tabs.vis['k:' + k] = sk.includes(k); }); E.tabs.vis.more = true; E.tabs.vis.nvCfg = false; E.tabs.vis.bell = false;
+        const R = rows('tabs'); E.tabs.order = R; } } return C(w); }
   function move(w, id, d, sub) {
     const c = own(w);
     if (sub) { const lab = sub.slice(2), ks = itemsOf(w, lab), k = id.slice(2), i = ks.indexOf(k), j = i + d; if (j < 0 || j >= ks.length) return; ks.splice(i, 1); ks.splice(j, 0, k);

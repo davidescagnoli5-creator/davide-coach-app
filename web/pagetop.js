@@ -182,7 +182,7 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
   const fixActive = v => {
     const want = { anamnesi: 'questionari', questionari: 'questionari', clienti: 'clienti' }[(location.hash || '').slice(1)];
     if (!want) return;
-    v.querySelectorAll('.ptLine button,.caSeg button,[role="tablist"] button').forEach(b => {
+    v.querySelectorAll('.ptLine button,.caSeg button,[role="tablist"] button').forEach(b => { if (b.dataset.tab) return; /* r237: tab interni Questionari/Clienti gestiti dalla pagina, mai sovrascritti */
       const t = b.textContent.trim().toLowerCase();
       if (t.startsWith('questionari')) b.classList.toggle('on', want === 'questionari');
       else if (t.startsWith('clienti')) b.classList.toggle('on', want === 'clienti');

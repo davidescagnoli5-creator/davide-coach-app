@@ -28,7 +28,7 @@
  body.mobCli .ch-hd .chip{flex:none;white-space:nowrap;padding:6px 9px}
  body.mobCli .ch-hd .ch-back,body.mobCli .ch-hd .ch-av{flex:none}
  body.mobCli .tabs a{flex:1 1 0!important;min-width:0;font-size:10px;padding:6px 1px}
- body.mobCli .tabs .tabL{white-space:normal;line-height:1.1;text-align:center;overflow:visible}
+ body.mobCli .tabs .tabL{white-space:nowrap;line-height:1.1;text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%} /* r237: etichetta nella sua casella, mai sopra la vicina */
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */

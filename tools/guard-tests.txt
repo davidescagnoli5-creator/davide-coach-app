@@ -73,3 +73,5 @@ grafici-info
 barra-vuoto
 note-invio
 note-indietro
+barra-cliente
+questionari-pro
