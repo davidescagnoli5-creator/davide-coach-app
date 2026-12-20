@@ -509,6 +509,16 @@
     if (location.hash !== '#progressi') location.hash = '#progressi';
     setTimeout(() => { mount(); const b = $('pgAddTop'); if (b) b.click(); else { resetForm(); showForm(); } }, 60);
   }
+  /* r231: «+ Nuova misurazione» in alto apre/chiude sempre il riquadro vero; il pulsante creato da pagetop poteva restare legato
+     a una copia vecchia del riquadro (scritta «−» ma modulo ancora chiuso) */
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('#v-progressi .ptNewBtn'); if (!b || !/Nuova misurazione/.test(b.textContent)) return;
+    const f = $('pgForm'), c = f && f.closest('.c'); if (!c) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    const open = c.classList.toggle('ptHide') === false;
+    b.textContent = (open ? '− ' : '+ ') + 'Nuova misurazione';
+    if (open) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, true);
   document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('[data-pgnew]'); if (a) { ev.preventDefault(); openNew(); } });
   addEventListener('hashchange', () => { if (location.hash === '#progressi') { mount(); try { if (sessionStorage.getItem('pgNew')) { sessionStorage.removeItem('pgNew'); setTimeout(() => { const b = $('pgAddTop'); if (b) b.click(); else { resetForm(); showForm(); } }, 80); } } catch (e) {} } });
   addEventListener('dc-auth', () => { PG.loaded = false; mount(); });
