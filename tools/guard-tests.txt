@@ -71,3 +71,5 @@ sessione-riquadro
 progressi-vuoto
 grafici-info
 barra-vuoto
+note-invio
+note-indietro

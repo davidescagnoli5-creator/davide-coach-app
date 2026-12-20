@@ -100,6 +100,7 @@ body.tr-fsx .tabs{display:none!important}
 /* r208 telefono: Visto/Non visto sotto la riga (prima una colonna alta accanto), testo introduttivo non coperto dai pulsanti flottanti */
 @media(max-width:600px){#tr .trLogR{flex-wrap:wrap}#tr .trLogR>.trSeen{flex:1 0 100%;flex-direction:row;justify-content:center;gap:6px;padding:6px 10px;min-height:36px}
 #tr .tr-top{padding-right:52px}#tr .tr-it{padding:10px 12px;gap:10px}#tr .tr-it .tr-ic{flex:0 0 auto}}
+.tr-ov .trBack{margin:0 0 8px;font-weight:700}
 #tr .trMic.rec{background:#c62828;border-color:#c62828;color:#fff}
 #tr .trRec{color:#c62828;font-weight:700}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
@@ -397,17 +398,23 @@ async function logDetail(id) {
   hydrate(o);
   o.addEventListener('click', async e => {
     if (e.target.closest('[data-unseen]')) { o.remove(); setSeen(l, false); return; }
-    if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { o.remove(); const [c, x] = b.dataset.th.split('|'); thread(c, +x); } });
+    if (e.target.closest('[data-x]')) o.remove(); const b = e.target.closest('[data-th]'); if (b) { const [c, x] = b.dataset.th.split('|'); thread(c, +x, o); } }); // r236: l'allenamento resta sotto, nascosto, e torna com'era chiudendo le note
   if (!l.seen_at) { l.seen_at = new Date().toISOString(); await sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id); draw(); }
 }
 
 /* ---- note per esercizio (thread cliente-coach) con allegati ---- */
-async function thread(clientId, exId) {
+async function thread(clientId, exId, parent) {
   const ex = exById(exId) || { name: 'Esercizio' };
+  // r236 (Davide 20/12): aperte dal dettaglio di un allenamento, le note lo nascondono senza chiuderlo; Indietro, Chiudi, Esc,
+  // tocco fuori e indietro di Android riportano esattamente lì (stessa posizione di scorrimento, numeri delle note aggiornati)
+  if (parent && parent.isConnected) parent.style.visibility = 'hidden';
   const proId = prof.role === 'pro' ? me.id : prof.pro_id, cId = prof.role === 'pro' ? clientId : me.id;
-  const o = overlay(`<h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
+  const o = overlay(`<button type="button" class="chip trBack" data-back title="Torna alla schermata precedente (Esc)" aria-label="Indietro">‹ Indietro</button><h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
     <div class="tr-row"><textarea id="trTx" rows="2" placeholder="Scrivi una nota"></textarea></div>
     <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label>${vnOk() ? '<button type="button" class="chip trMic" id="trMic" title="Tieni premuto e parla, rilasci per inviare. Oppure tocca per iniziare e ritocca per inviare. Scorri a sinistra per annullare." aria-label="Messaggio vocale">🎤 Vocale</button>' : ''}<span id="trFn" class="note"></span><span style="flex:1"></span>${prof.role==='pro'?'<button type="button" class="chip" id="trCorrArch" title="La correzione fissata sparisce dalla scheda del cliente">Archivia correzione</button>':''}<button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
+  if (parent) { const back = () => { if (!parent.isConnected) return; parent.style.visibility = '';
+      parent.querySelectorAll('[data-th]').forEach(b => { const [c, x] = b.dataset.th.split('|'); const old = b.querySelector('.tr-nb'); if (old) old.remove(); b.insertAdjacentHTML('beforeend', noteBadge(+x, c)); }); };
+    const mo = new MutationObserver(() => { if (!o.isConnected) { mo.disconnect(); back(); } }); mo.observe(document.body, { childList: true }); }
   let file = null, lastIn = null;
   const load = async () => {
     const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
@@ -437,7 +444,14 @@ async function thread(clientId, exId) {
     await q(sb.from('exercise_notes').insert({ client_id: cId, pro_id: proId, exercise_id: exId, sender: me.id, body: '', file_path: fp, file_name: nm, file_type: mime, workout_id: openW && openW.id || null }));
     await load();
   });
-  o.addEventListener('click', e => { if (e.target.closest('[data-x]')) { o.remove(); if (prof.role==='pro') draw(); else if (openW) drawSession(); else drawClient(); } });
+  o.addEventListener('click', e => { if (e.target.closest('[data-x],[data-back]')) { o.remove(); if (prof.role==='pro') draw(); else if (openW) drawSession(); else drawClient(); } });
+  // Invio manda la nota su PC se il coach l'ha scelto in Aspetto > Note degli esercizi (predefinito: Invio va a capo)
+  o.querySelector('#trTx').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229) return;
+    if (prof.role !== 'pro' || !window.NOTEENTER || NOTEENTER.get() !== 'send') return;
+    if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return; // telefono/tablet: Invio va sempre a capo
+    e.preventDefault(); const b = o.querySelector('#trSe'); if (b && !b.disabled) b.click();
+  });
   o.querySelector('#trSe').onclick = async () => {
     const body = o.querySelector('#trTx').value.trim(); if (!body && !file) return;
     const b = o.querySelector('#trSe'); b.disabled = true;
