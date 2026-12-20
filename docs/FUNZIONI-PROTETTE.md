@@ -71,6 +71,7 @@ Novità di Muse da tenere (Davide 18/12): struttura grafica delle Notifiche, bar
 | Gruppo Percorso in Messaggi (stessa conversazione Community, com_posts) + audio/foto/video gruppi e Community | `chat.js`, `community.js` | `mirko-chat-pasti` |
 | Elenco Clienti immediato stabile a ricarica, risposta vuota transitoria non cancella elenco/cache, elenco essenziale layout | `coachapp.js`, `layout.js` | `clienti-stabile` |
 | Cliente smartphone barra superiore ricerca universale/messaggi/notifiche/avatar/menu, contenuto tutta altezza, barra fondo safe-area | `mobtop.js` | `mobcli` |
+| Cliente telefono barra bassa semplice di default (4 voci + Altro, etichette leggibili); Segnali PC ricerca/filtri fissi, sottocategorie cliccabili, Scadenze solo programmi attuali | `navedit.js`, `coachpro.js`, `navsearch.js` | `barra-cliente`, `segnali-ordine-mancanti` |
 | Allenamento del cliente semplice: in vista solo «Allenamento da svolgere» (senza titolo lungo), sedute della settimana con Fatto/Da fare, altre settimane e «In arrivo» chiusi, programmi conclusi o archiviati nell'Archivio chiuso (19/12) | `cycles.js` (nowSplit, nowCard), `train.js` (trNowHtml) | `allena-semplice` |
 | Zoom mappa contenuto: su smartphone pinch/gesture ingrandiscono solo timeline/plancia/3D, pagina sempre tutta larghezza senza vuoto laterale | `mapzoom.js` guard gesture/touch + touch-action | `r221-sessione-mappa` |
 
