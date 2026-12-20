@@ -13,7 +13,7 @@
   st.textContent = `#mnCard{display:flex;gap:12px;align-items:flex-start;margin:0 0 16px;padding:14px 16px}
 #mnCard .av{width:48px;height:48px;border-radius:50%;background:var(--ice) center/cover;flex:none;display:grid;place-items:center;font-weight:800;color:var(--blu2)}
 #mnCard small{color:var(--mut);display:block;font-size:12px;margin-bottom:4px}#mnCard .tx{white-space:pre-wrap;line-height:1.45}
-#mnCard ul.tx{white-space:normal;margin:4px 0 0;padding-left:20px}#mnCard ul.tx li{margin:4px 0}#mnCard ul.tx li b{font-weight:700}
+#mnCard .hi{font-weight:700;margin-bottom:2px}#mnCard ul.tx{white-space:normal;margin:4px 0 0;padding-left:20px}#mnCard ul.tx li{margin:4px 0}#mnCard ul.tx li b{font-weight:700}
 #mnCard .ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#mnCard .ac button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font-weight:700;cursor:pointer;font-size:13px}
 #mnCoachAv{position:absolute;right:10px;bottom:62px;z-index:3}`;
   document.head.appendChild(st);
@@ -54,6 +54,7 @@
       const ha = avg(d => num(d.hrv, d.hrv_ms)), ra = avg(d => num(d.readiness, d.recovery));
       if (hv != null && ha != null) F.push({ k: 'hrvAvg', t: `HRV media dei 7 giorni prima: ${Math.round(ha)} ms.`, v: ha });
       if (rd != null && ra != null) F.push({ k: 'rdAvg', t: `Readiness media dei 7 giorni prima: ${Math.round(ra)}.`, v: ra }); }
+    const wk0 = d0.bedEnd; /* solo la sveglia di oggi, mai quella di ieri */ if (wk0 && /^\d{1,2}:\d{2}$/.test(wk0)) F.push({ k: 'sveglia', t: `Orario di sveglia: ${wk0}.`, v: wk0 });
     const lat = num(d0.latencyMin, d1.latencyMin, d0.latency_min, d1.latency_min); if (lat != null) F.push({ k: 'latenza', t: `Tempo per addormentarsi: ${Math.round(lat)} min.` });
     const stp = num(d1.steps); if (stp != null) F.push({ k: 'passi', t: `Passi ieri: ${Math.round(stp).toLocaleString('it-IT')}.`, v: stp });
     const kt = num(d1.totalKcal, d1.kcalTotal, d1.total_calories); const ka = num(d1.activeKcal, d1.active_calories);
@@ -66,12 +67,40 @@
     return F;
   }
   function context() { return facts().map(f => f.t).join('\n'); }
+  // 20/12 Davide: saluto rivolto alla persona (solo nome proprio) secondo l'ora locale del cliente, che cambia da un giorno
+  // all'altro: mattina buongiorno, 12-17 buon pomeriggio, 17-23 buonasera, dopo le 23 «felice di vederti anche a quest'ora».
+  // Lo scrive l'app al momento dell'apertura (il testo AI si genera una volta al giorno e non sa a che ora lo leggerai).
+  const GREET = {
+    mattina: ['Buongiorno {n}, com\'è partita la giornata?', 'Buongiorno {n}! Come ti senti stamattina?', 'Ciao {n}, buongiorno. Come stai oggi?', 'Buongiorno {n}, pront{o} per la giornata?', 'Buongiorno {n}, dormito bene?'],
+    pomeriggio: ['Buon pomeriggio {n}, come sta andando la giornata?', 'Ciao {n}, buon pomeriggio! Tutto bene finora?', 'Buon pomeriggio {n}, come procede oggi?', 'Buon pomeriggio {n}, come ti senti a metà giornata?'],
+    sera: ['Buonasera {n}, com\'è andata la giornata?', 'Ciao {n}, buonasera! Come ti senti a fine giornata?', 'Buonasera {n}, come è andata oggi?', 'Buonasera {n}, giornata intensa?'],
+    notte: ['Ciao {n}, felice di vederti qui anche a quest\'ora tarda. Non sei ancora stanc{o}?', 'Ciao {n}, che piacere vederti anche a quest\'ora. Non hai ancora sonno?', 'Ciao {n}, ancora svegli{o}? Felice di vederti qui anche a tarda sera.', 'Ciao {n}, felice di vederti anche a quest\'ora tarda. Com\'è andata oggi?']
+  };
+  const slotOf = h => h >= 23 || h < 5 ? 'notte' : h < 12 ? 'mattina' : h < 17 ? 'pomeriggio' : 'sera';
+  const sexOf = pr => { const i = (pr && pr.info) || {}, v = String(i.sesso || i.cp_sesso || i.sex || i.gender || '').toLowerCase(); return /^(f|donna|femmina|female)/.test(v) ? 'f' : /^(m|uomo|maschio|male)/.test(v) ? 'm' : ''; };
+  const firstName = pr => String((pr && pr.name) || '').trim().split(/\s+/)[0] || '';
+  function greet(date, pr, seed) {
+    const d = date || new Date(), slot = slotOf(d.getHours()), sx = sexOf(pr), n = firstName(pr);
+    const pool = GREET[slot].filter(x => sx || !x.includes('{o}')); // sesso non noto: solo frasi senza maschile/femminile
+    let hsh = 0; for (const c of String(seed != null ? seed : iso(d) + slot)) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
+    const t = pool[hsh % pool.length];
+    return t.replace(/\{o\}/g, sx === 'f' ? 'a' : 'o').replace(n ? /\{n\}/g : / \{n\}/g, n);
+  }
+  // Mai studi, fonti, PMID, DOI o link nel messaggio al cliente (la letteratura serve all'AI, non a chi legge), e niente
+  // saluto scritto dall'AI: il saluto per fascia oraria lo mette l'app.
+  function cleanBody(t) {
+    let L = String(t || '').split('\n');
+    const cut = L.findIndex(x => /^\s*(\*\*)?(fonti|bibliografia|riferimenti|references|sources)\b/i.test(x)); if (cut >= 0) L = L.slice(0, cut);
+    L = L.map(x => x.replace(/\[S\d+\][^\n]*?(PMID|DOI)[^\n]*/gi, '').replace(/\[S\d+(?:\s*[,;]\s*S?\d+)*\]/g, '').replace(/\(?\s*(PMID|DOI)\s*:?\s*[^\s;,)]+\s*\)?[;,]?/gi, '').replace(/https?:\/\/\S+/g, '').replace(/\b10\.\d{4,}\/\S+/g, '').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:])/g, '$1').trimEnd());
+    L = L.filter(x => x.trim() && !/^[\s.;,:-]*$/.test(x));
+    if (L.length) { L[0] = L[0].replace(/^\s*(buongiorno|buon pomeriggio|buonasera|buona sera|buona giornata|ciao|salve|hey|ehi)\b[^,.!?\n]*[,.!?]\s*/i, ''); if (!L[0].trim()) L.shift(); }
+    return L.join('\n').trim();
+  }
   // Riepilogo deterministico dai dati (nessuna AI): usato solo quando l'AI non è disponibile.
   // 19/12 Davide: elenco puntato delle cose principali, una frase breve per punto. Allenamento = solo il nome della seduta
   // (niente nome del programma), poi alimentazione, integrazione e com'è la giornata (calendario condiviso, se c'è).
   function fallbackText(F, wk, sp) {
     const g = f => F.find(x => x.k === f), L = [];
-    const nome = String((prof && prof.name) || '').split(' ')[0];
     if (wk && typeof wk === 'object') L.push(wk.done ? 'Allenamento: settimana completata, oggi recupero.' : `Allenamento: ${wk.name}.`);
     else if (wk) L.push(`Allenamento: ${wk}.`);
     const P = window.NUTRI && window.NUTRI.plan();
@@ -84,10 +113,11 @@
     const sl = g('sonno'), rd = g('readiness'), hv = g('hrv'), ha = g('hrvAvg'), ra = g('rdAvg');
     const low = (sl && sl.v < 360) || (rd && rd.v < 60) || (hv && ha && hv.v < ha.v * 0.9) || (rd && ra && rd.v < ra.v - 8);
     const high = !low && ((hv && ha && hv.v > ha.v * 1.08) || (rd && ra && rd.v > ra.v + 5) || (rd && rd.v >= 85));
-    const dat = [hv ? `HRV ${Math.round(hv.v)}${ha ? (hv.v < ha.v * 0.95 ? ' (sotto la media ' + Math.round(ha.v) + ')' : hv.v > ha.v * 1.05 ? ' (sopra la media ' + Math.round(ha.v) + ')' : ' (nella media)') : ''}` : '', rd ? `prontezza ${Math.round(rd.v)}${ra && Math.abs(rd.v - ra.v) >= 5 ? (rd.v > ra.v ? ' ↑' : ' ↓') : ''}` : '', sl ? 'sonno ' + Math.floor(sl.v / 60) + ' h ' + Math.round(sl.v % 60) : ''].filter(Boolean);
-    if (dat.length) L.push(`Corpo: ${dat.join(', ')}. ${low ? 'Oggi intensità moderata, cura sonno e pasti.' : high ? 'Giornata buona per spingere.' : 'Allenati come da programma.'}`);
+    const dat = [hv ? `HRV ${Math.round(hv.v)}${ha ? (hv.v < ha.v * 0.95 ? ' (sotto la media ' + Math.round(ha.v) + ')' : hv.v > ha.v * 1.05 ? ' (sopra la media ' + Math.round(ha.v) + ')' : ' (nella media)') : ''}` : '', rd ? `prontezza ${Math.round(rd.v)}${ra && Math.abs(rd.v - ra.v) >= 5 ? (rd.v > ra.v ? ' ↑' : ' ↓') : ''}` : '', sl ? 'sonno ' + Math.floor(sl.v / 60) + ' h ' + Math.round(sl.v % 60) : '', g('sveglia') ? 'sveglia alle ' + g('sveglia').v : ''].filter(Boolean);
+    if (dat.length) L.unshift(`Corpo: ${dat.join(', ')}. ${low ? 'Oggi intensità moderata, cura sonno e pasti.' : high ? 'Giornata buona per spingere.' : 'Allenati come da programma.'}`);
     if (!L.length) L.push('Segui il piano e registra pasti e allenamento.');
-    return (nome ? `Buongiorno ${nome}, oggi:\n` : 'Oggi:\n') + L.map(x => '- ' + x).join('\n');
+    const intro = !dat.length ? 'Ecco cosa ti aspetta oggi:' : low ? 'Dai tuoi dati vedo che oggi il recupero è sotto il solito: andiamo con criterio.' : high ? 'Dai tuoi dati oggi sei in gran forma, sfruttiamola.' : 'Dai tuoi dati oggi sei nella norma, si va come da programma.';
+    return intro + '\n' + L.map(x => '- ' + x).join('\n');
   }
   // seduta da fare oggi: programma in corso (CYC.nowSplit, come in Allenamento) e prima seduta della settimana non ancora fatta
   async function workoutsToday() {
@@ -116,12 +146,13 @@
   }
   const wkTxt = wk => !wk ? '' : wk.done ? 'settimana di allenamento già completata' : wk.name;
   // testo con righe «- …» → elenco puntato; altrimenti testo normale (messaggi AI dei giorni passati)
-  function bodyHtml(t) {
+  function bodyHtml(t0, hi) {
+    const t = cleanBody(t0), H = hi ? `<div class="hi">${esc(hi)}</div>` : '';
     const L = String(t || '').split('\n').map(x => x.trim()).filter(Boolean), isB = x => /^[-•*]\s+/.test(x);
-    if (L.filter(isB).length < 2) return `<div class="tx">${esc(t)}</div>`;
+    if (L.filter(isB).length < 2) return `${H}<div class="tx">${esc(t)}</div>`;
     const head = L.filter(x => !isB(x)), items = L.filter(isB).map(x => x.replace(/^[-•*]\s+/, ''));
     const li = x => { const m = /^([^:]{2,22}):\s*(.+)$/.exec(x); return `<li>${m ? `<b>${esc(m[1])}:</b> ${esc(m[2])}` : esc(x)}</li>`; };
-    return `${head.length ? `<div style="font-weight:600">${esc(head.join(' '))}</div>` : ''}<ul class="tx">${items.map(li).join('')}</ul>`;
+    return `${H}${head.length ? `<div style="font-weight:${H ? 400 : 600}">${esc(head.join(' '))}</div>` : ''}<ul class="tx">${items.map(li).join('')}</ul>`;
   }
 
   const aiImg = async () => { if (!coach) return ''; const v = coach.avatar_ai_url || ((coach.prefs || {}).avatar_ai_url) || ''; if (!v) return ''; return /^https?:/.test(v) ? v : await signed('media', v); };
@@ -133,7 +164,7 @@
     const nm = (coach && ((coach.ai || {}).nome || coach.name)) || 'Coach AI';
     card.hidden = false;
     const head = isAI ? `Messaggio del mattino · ${esc(nm)} · scritto dall'AI` : `<span title="Messaggio AI non disponibile${opt && opt.why ? ': ' + esc(opt.why) : ''}">Riepilogo del mattino · dai tuoi dati</span>`;
-    card.innerHTML = `<div class="av" id="mnAv">${isAI ? esc(String(nm).slice(0, 1)) : '☀'}</div><div style="flex:1;min-width:0"><small>${head}</small>${bodyHtml(row.body)}
+    card.innerHTML = `<div class="av" id="mnAv">${isAI ? esc(String(nm).slice(0, 1)) : '☀'}</div><div style="flex:1;min-width:0"><small>${head}</small>${bodyHtml(row.body, greet(new Date(), prof))}
       <div class="ac"><a class="btn lt" href="#coach" style="padding:5px 12px;font-size:13px">${isAI ? 'Rispondi al Coach AI' : 'Apri Coach AI'}</a>${isAI && coach && coach.glb_path && (coach.ai || {}).show_avatar !== false ? `<button type="button" id="mnAv3">${window.__coachGlbOn ? 'Torna al mio avatar' : 'Vedi l\'avatar del coach'}</button>` : ''}${isAI && coach && (coach.ai || {}).show_avatar !== false ? `<button type="button" id="mnAvT">${showAv() ? 'Nascondi immagine AI' : 'Mostra immagine AI'}</button>` : ''}</div></div>`;
     if (isAI && showAv()) { const u = await aiImg(); if (u) { const a = $('mnAv'); if (a) { a.style.backgroundImage = `url("${u}")`; a.textContent = ''; } } }
     const t = $('mnAvT'); if (t) t.onclick = () => { localStorage.setItem('coachAvOff', showAv() ? '1' : '0'); paint(row, opt); };
@@ -161,7 +192,7 @@
       const today = iso(new Date());
       const r = await d.sb.from('ai_daily').select('*').eq('client_id', me.id).eq('day', today).maybeSingle();
       if (r.error) console.warn('[morning] ai_daily non letta (step 9?)', r.error);
-      if (r.data) return paint(r.data);
+      if (r.data && !/PMID|DOI|pubmed|\[S\d+\]/i.test(r.data.body || '')) return paint(r.data); // messaggio con studi (r238-r240): si riscrive
       // Card giornaliera: compare alla prima apertura del giorno, dalle 00:00 in poi (ai_daily è per giorno: una sola generazione al giorno).
       if (window.PRIVACY && !(await window.PRIVACY.aiOk())) { console.warn('[morning] consenso AI non attivo: riepilogo dati'); return fb('consenso AI non attivo'); }
       const [wk, sp] = await Promise.all([workoutsToday(), suppsToday()]);
@@ -169,10 +200,10 @@
       const ctx = F.map(f => f.t).join('\n') + (wk ? `\nAllenamento di oggi (nome della seduta, senza nome del programma): ${wkTxt(wk)}.` : '') + (sp.length ? `\nIntegratori del piano: ${sp.join(', ')}.` : '');
       const { data } = await d.sb.auth.getSession();
       const res = await fetch('/api/coach', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (data.session && data.session.access_token) },
-        body: JSON.stringify({ mode: 'chat', context: `È mattina. Scrivi il messaggio del buongiorno al cliente (se usi il nome scrivi {NOME}): una riga di saluto breve e poi un elenco puntato, ogni punto su una riga che inizia con \"- \", da 3 a 6 punti, frasi brevi (massimo 15 parole), direzionali (cosa fare oggi), non descrittive: Allenamento (solo il nome della seduta, mai il nome del programma), Alimentazione, Integrazione, Giornata (in base al calendario, se c'è), Corpo (dati wearable come HRV, prontezza, sonno e differenze rispetto ai giorni prima, con l'indicazione che ne segue). Inizia ogni punto con la parola chiave e i due punti, es. \"- Allenamento: Upper A.\". Niente saluti finali. Se un dato manca salta il punto, non inventarlo.\nDati di oggi:\n${ctx || 'nessun dato registrato'}`, messages: [{ role: 'user', content: 'Scrivimi il messaggio del mattino.' }] }) });
+        body: JSON.stringify({ mode: 'chat', purpose: 'morning', science: false, context: `Scrivi il messaggio che il cliente legge quando entra nell'app oggi, rivolto direttamente a lui con il tu, come se gli parlassi. NON scrivere il saluto né il suo nome: il saluto per l'ora del giorno lo aggiunge l'app. Prima riga: una o due frasi brevi e colloquiali che partono dai suoi dati di oggi (es. "Vedo dai tuoi dati che hai dormito 7 ore e la prontezza è un po' sotto il solito: oggi andiamo con criterio."). Poi un elenco puntato, ogni punto su una riga che inizia con "- ", da 3 a 6 punti, frasi brevi (massimo 18 parole), pratiche e operative: Corpo (stato attuale dal wearable: HRV, prontezza, sonno, orario di sveglia, differenze rispetto ai giorni prima e cosa ne segue), Allenamento (solo il nome della seduta, mai il nome del programma, e come affrontarla), Alimentazione, Integrazione, Giornata (in base al calendario, se c'è). Inizia ogni punto con la parola chiave e i due punti, es. "- Allenamento: Upper A.". Niente studi, fonti, citazioni, PMID, DOI o link: al cliente non interessano. Niente saluti finali. Se un dato manca salta il punto, non inventarlo.\nDati di oggi:\n${ctx || 'nessun dato registrato'}`, messages: [{ role: 'user', content: 'Scrivimi il messaggio del mattino.' }] }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.text) { console.warn('[morning] AI non disponibile', res.status, j && j.error); return fb('AI non attiva per il tuo piano o servizio non raggiungibile'); }
-      const row = { client_id: me.id, day: today, pro_id: prof.pro_id, body: String(j.text).replace(/\{NOME\}/g, String(prof.name || '').split(' ')[0]).trim().slice(0, 2000) };
+      const row = { client_id: me.id, day: today, pro_id: prof.pro_id, body: cleanBody(String(j.text).replace(/\{NOME\}/g, firstName(prof))).slice(0, 2000) };
       const w = await d.sb.from('ai_daily').upsert(row, { onConflict: 'client_id,day' }).select('*').maybeSingle();
       if (w.error) console.warn('[morning] messaggio AI non salvato in ai_daily', w.error);
       paint(w.data || row);
@@ -181,5 +212,5 @@
   }
   addEventListener('dc-auth', run); if (window.DC) run();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (card.hidden || fallbackShown) && Date.now() - lastTry > 30 * 60e3) run(); });
-  window.MORNING = { run, context, facts, fallbackText };
+  window.MORNING = { run, context, facts, fallbackText, greet, cleanBody, slotOf };
 })();
