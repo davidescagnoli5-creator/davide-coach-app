@@ -6,6 +6,7 @@ import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, 
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
+import { withScience, validateScienceText } from './_science.mjs';
 import { loadBases, summarize, build as buildMeal, monthNow } from './_dsmeal.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
@@ -156,11 +157,12 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
     // NO_APP_AI: si prova il gateway qui sotto
   }
   let last = null;
+  const sci = await withScience(system, [{ role: 'user', content: prompt }]); system = sci.system;
   for (const model of MODELS) {
     try {
       const r = await generateText({ model, system, messages: [{ role: 'user', content: prompt }], maxOutputTokens: 6000, providerOptions: { gateway: { disallowPromptTraining: true } } });
-      const o = tidy(parse(r.text), lib, progs);
-      return res.json({ ...o, model });
+      const o = tidy(parse(validateScienceText(r.text, sci.evidence)), lib, progs);
+      return res.json({ ...o, model, science: sci.evidence });
     } catch (e) { last = e; }
   }
   res.status(502).json({ error: 'AI non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });

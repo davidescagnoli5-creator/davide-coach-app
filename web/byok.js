@@ -209,6 +209,7 @@
     };
     el.innerHTML = `
       <p class="note">Scegli la tua AI e tocca «Accedi con il tuo account»: entri (o ti registri) con Google, GitHub o email sul tuo account OpenRouter, autorizzi Meridian e torni qui già collegato. Nessuna chiave da copiare. Con lo stesso account usi Claude, GPT, Gemini e Grok,; i consumi si pagano con i crediti del tuo account. Se il conto OpenRouter è a zero l'app passa da sola a un modello gratuito (50 richieste al giorno), quindi puoi iniziare senza spendere nulla. ${esc(incl)}</p>
+      <div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0"><h4 style="margin:0 0 6px">Letteratura scientifica collegata</h4><p class="note">Ogni risposta sostanziale su nutrizione, allenamento, clinica e performance recupera al momento della richiesta articoli pertinenti da <b>PubMed</b> ed <b>Europe PMC</b>, privilegiando linee guida, revisioni sistematiche, meta-analisi e RCT recenti. L'AI triangola fonti con citazioni [S#], journal, data, PMID/DOI, dati del cliente e il tuo metodo/stile impostato in La mia AI. Alle banche dati vanno solo concetti generici: mai nomi, trascrizioni o dati clinici del cliente.</p></div>
       ${FAM.map(famCard).join('')}
       ${orConnected ? `<div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px;margin:10px 0">
         <h4 style="margin:0 0 6px">Modello</h4>
