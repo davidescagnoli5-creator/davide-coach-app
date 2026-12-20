@@ -19,7 +19,9 @@ ok(st.gap!==null&&st.gap<60,w+' niente vuoto tra Peso e Composizione',st.gap);
 ok(st.lineH<80,w+' riga in alto bassa (solo pulsanti)',st.lineH);
 ok(st.lay&&st.nb,w+' ⚙ e «+ Nuova misurazione» restano in alto',st);
 const nb=p.locator('#v-progressi .ptNewBtn').first(); await nb.click(); await p.waitForTimeout(500);
-const vis=await p.evaluate(()=>{const f=document.getElementById('pgForm');return !!(f&&f.offsetParent)&&!!document.querySelector('[data-pg="weight"]')});
+// aperto = riquadro non più chiuso (ptHide) e pulsante con «−»; la visibilità a schermo dipende anche dalla foto istantanea (data-snap) del mock
+const vis=await p.waitForFunction(()=>{const f=document.getElementById('pgForm'),c=f&&f.closest('.c');const nb=document.querySelector('#v-progressi .ptNewBtn');
+ return !!c&&!c.classList.contains('ptHide')&&!!document.querySelector('[data-pg="weight"]')&&!!nb&&/^−/.test(nb.textContent.trim())},null,{timeout:6000}).then(()=>true).catch(()=>false);
 ok(vis,w+' «+ Nuova misurazione» apre il modulo');
 ok(!(p._errs||[]).length,w+' nessun errore JS',p._errs);await p.context().close()}
 await b.close();srv.close();console.log(fail?fail+' ERRORI':'tutto OK');process.exit(fail?1:0)})();
