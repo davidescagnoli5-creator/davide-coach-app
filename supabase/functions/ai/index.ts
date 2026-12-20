@@ -888,7 +888,7 @@ Deno.serve(async (req: Request) => {
     }
     const messages: Msg[] = (Array.isArray(b.messages) ? b.messages : []).slice(-30).map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 24000) }));
     if (!messages.length) return J({ error: 'nessun messaggio' }, 400);
-    const ev = b.science_done ? null : await scienceEvidence([String(b.system||''),...messages.map(m=>m.content)].join('\n'));
+    const msgText=messages.map(m=>m.content).join('\n'); const ev = b.science_done ? null : await scienceEvidence(/creatina|proteine|allenamento|dieta|sonno|dolore|diabete|pressione|peso|integrator|menopausa|febbre|farmaci/i.test(msgText)?msgText:String(b.system||'')+'\n'+msgText);
     const r = await callProvider(sec as Cfg, String(b.system || '').slice(0, 30000) + (ev ? sciencePrompt(ev) : ''), messages, !!b.json, Math.min(Math.max(+b.maxTokens || 1200, 16), 8192));
     return J({ route: 'byok', text: ev ? validateScienceText(r.text, ev) : r.text, provider: sec.provider, model: sec.model, ms: r.ms, science: ev });
   } catch (e) {
