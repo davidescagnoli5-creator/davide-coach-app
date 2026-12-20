@@ -28,6 +28,12 @@ const ASK = 'Crea un programma di allenamento da otto settimane anzi no un progr
   const t3 = intent('crea per Paolo un programma full body, un piano alimentare da 2500 kcal e l\'integrazione, avvisami quando hai finito');
   ok(t3.create && ['workout', 'meal', 'supp'].every(k => t3.kinds.includes(k)) && t3.notify, 'A tre piani insieme riconosciuti, con avviso');
   const ed = intent('togli il leg curl da Upper 1'); ok(!ed.create, 'A un ritocco non diventa una creazione');
+  ok(!intent('Inviagli un messaggio per il programma di allenamento che lo descriva e capisca come sono impostati').create, 'A "come sono impostati" non è un ordine di creare');
+  const sn = enforce({ reply: 'x', actions: [{ t: 'generate', client: 'c3', kind: 'workout', send: false, blocks: [{ name: 'Mesociclo 1', weeks: 4 }, { name: 'Mesociclo 2', weeks: 4 }] }, { t: 'generate', client: 'c3', kind: 'meal', blocks: [{ name: 'Fase', weeks: 4 }] }] }, { ...intent('fai tutto, piano alimentare con 180 g di proteine'), send: true }, { cliente_della_richiesta: 'c3 · Luca' }, 'x', 0);
+  ok(sn.actions.every(a => a.send === true), 'A "crea e inviaglielo" poi "fai tutto": i piani vanno al cliente');
+  ok(sn.actions.every(a => !a.blocks), 'A blocchi inventati dal modello (non chiesti) tolti');
+  const sp = enforce({ reply: 'x', actions: [{ t: 'send_plan', client: 'c1', bozze: ['bw1'] }] }, intent('crea il programma e inviaglielo'), { cliente_della_richiesta: 'c1 · Luca' }, 'x', 0);
+  ok(!sp.actions.some(a => a.t === 'generate'), 'A invio delle bozze: nessun piano rigenerato');
 
   // B) nel browser
   const srv = await serve(8900 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
