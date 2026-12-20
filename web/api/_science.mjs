@@ -92,7 +92,7 @@ function stripInventedCitations(out){
   return out.trim();
 }
 export function validateScienceText(text='',ev){
-  let out=stripInventedCitations(String(text||''));
+  let out=stripInventedCitations(String(text||'')); out=out.replace(/\[S\d+(?:\s*,\s*S?\d+)+\]/g,m=>[...m.matchAll(/\d+/g)].map(x=>`[S${x[0]}]`).join(''));
   if(!ev?.papers?.length) return out.replace(/\[S\d+\]/g,'');
   const allowed=new Set(ev.papers.map((_,i)=>i+1));
   out=out.replace(/\[S(\d+)\]/g,(m,n)=>allowed.has(+n)?m:'');
