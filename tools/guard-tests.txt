@@ -67,3 +67,4 @@ r221-sessione-mappa
 dafare-ancora
 msglink
 sessione-riquadro
+progressi-vuoto
