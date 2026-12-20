@@ -3,8 +3,9 @@
 Satellite che fa audit e report giornaliero di un'azienda di coaching (vendite, setting, rinnovi, social). App statica + una funzione Vercel, database Supabase separato da Meridian.
 
 - `index.html`: app (dashboard, tab Audit/Report/Classifica/Canali, accesso con codice o link `?k=`), chiama le RPC Supabase con la chiave publishable.
-- `drone.js` vista 2D, `fly3d.js` volo 3D (three 0.160 da jsdelivr), `presidio.js` tab Classifica e Canali.
+- `drone.js` vista 2D, `fly3d.js` volo 3D (three 0.160 da jsdelivr), `presidio.js` tab Classifica e Canali: per l'azienda di Davide collega in automatico YouTube `@DottDavideScagnoli` (lettura reale, ricontrollo 12 ore) e LinkedIn `davide-scagnoli-dsmultiverse` (profilo collegato, lettura limitata senza OAuth/API approvati; export preservato).
 - `api/yt.js`: funzione Vercel `GET /api/yt?h=<handle>`, legge pagina canale YouTube + RSS e restituisce l'analisi.
+- `api/li.js`: funzione Vercel `GET /api/li?slug=<slug>`, controlla il profilo LinkedIn pubblico e dichiara lo stato limitato se LinkedIn blocca il server; niente scraping elusivo o credenziali.
 - `engine/audit.py`: `python3 engine/audit.py metriche.json > out.sql`, da metriche raccolte (CRM, calendario, canali) a SQL di audit e report. `audit_v1.py` è la versione precedente.
 - `engine/mock-dashboard.json`: risposta di `orbita_dashboard` per i test locali (route Playwright che intercetta `/rest/v1/rpc/orbita_dashboard`).
 - `schema.sql`: schema del DB di produzione (solo riferimento, non rieseguire in produzione).

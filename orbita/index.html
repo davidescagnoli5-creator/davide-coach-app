@@ -255,7 +255,7 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
 
     <div data-p="fonti" class="hide">
       <div class="card"><h2>Fonti collegate</h2><div id="sources"></div>
-      <div class="note">Le fonti "da collegare" entrano nel prossimo giro: Instagram e Meta Ads richiedono un'autorizzazione dal tuo account Meta.</div></div>
+      <div class="note">YouTube e LinkedIn del profilo attuale si collegano in automatico in Canali. Instagram e Meta Ads richiedono un'autorizzazione dal tuo account Meta.</div></div>
     </div>
   </section>
 </div>
@@ -341,7 +341,7 @@ function render(d){
   if(!a){ $('[data-p=audit]').innerHTML = '<div class="card"><h3>Audit in preparazione</h3><p class="muted">Collega almeno CRM e calendario: il primo audit parte da lì.</p></div>'; }
   else renderAudit(a, d);
   renderReports(d.reports);
-  renderSources(d.sources);
+  renderSources(d.sources, d.channels);
   rpc('orbita_my_code',{p_key:KEY}).then(c=>{ if(!c) return; const f=c.slice(0,4)+'-'+c.slice(4); $('#codeVal').textContent=f; $('#codeBox').classList.remove('hide'); $('#coBox').insertAdjacentHTML('beforeend',`<div>Codice accesso: <b style="display:inline;font-size:13px;letter-spacing:.08em">${f}</b></div>`); }).catch(()=>{});
   DATA = d;
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
@@ -414,10 +414,16 @@ function renderReports(r){
   $('#reports').innerHTML = r.length ? r.map(x => `<div class="rep"><div class="day">${new Date(x.day).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</div><div class="h">${esc(x.headline)}</div>${x.today_action?`<div class="today"><b>Oggi:</b> ${esc(x.today_action)}</div>`:''}${(x.changes||[]).length?`<ul>${x.changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}${(x.alerts||[]).length?`<ul class="alert">${x.alerts.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}</div>`).join('') : '<p class="muted">Il primo report arriva domattina.</p>';
 }
 
-function renderSources(s){
+function renderSources(s, channels){
   const lab = {collegata:'<span class="pill ok">collegata</span>', da_collegare:'<span class="pill no">da collegare</span>', parziale:'<span class="pill">parziale</span>'};
-  $('#sources').innerHTML = s.map(x => `<div class="src"><div><b>${esc(x.label)}</b>${x.note?`<div class="note" style="margin:0">${esc(x.note)}</div>`:''}</div><div style="text-align:right">${lab[x.status]||esc(x.status)}${x.last_sync?`<div class="note" style="margin:0">${new Date(x.last_sync).toLocaleDateString('it-IT')}</div>`:''}</div></div>`).join('');
+  const ch = channels || {};
+  const dyn = [];
+  if(ch.youtube) dyn.push({label:'YouTube · '+(ch.youtube.handle||''), note:'Lettura automatica del canale attuale, ricontrollo ogni 12 ore.', status:'collegata', last_sync:ch.youtube.fetched_at});
+  if(ch.linkedin) dyn.push({label:'LinkedIn · '+(ch.linkedin.handle||''), note:ch.linkedin.data?.status==='riferimento_limitato'?'Profilo attuale collegato in automatico; lettura completa da export o OAuth ufficiale.':'Profilo attuale collegato in automatico.', status:ch.linkedin.data?.status==='riferimento_limitato'?'parziale':'collegata', last_sync:ch.linkedin.fetched_at});
+  const rows = [...dyn, ...(s||[])];
+  $('#sources').innerHTML = rows.map(x => `<div class="src"><div><b>${esc(x.label)}</b>${x.note?`<div class="note" style="margin:0">${esc(x.note)}</div>`:''}</div><div style="text-align:right">${lab[x.status]||esc(x.status)}${x.last_sync?`<div class="note" style="margin:0">${new Date(x.last_sync).toLocaleDateString('it-IT')}</div>`:''}</div></div>`).join('');
 }
+window.renderSources = renderSources;
 
 $('#nGo').onclick = async () => {
   const name=$('#nName').value.trim(); if(!name){ $('#nOut').textContent='Scrivi il nome dell\'azienda.'; return; }

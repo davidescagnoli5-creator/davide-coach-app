@@ -1,4 +1,4 @@
-// Orbita: Classifica colli di bottiglia + Canali (YouTube automatico, altri via export) + presidio
+// Orbita: Classifica colli di bottiglia + Canali (YouTube automatico, LinkedIn profilo automatico limitato, altri via export) + presidio
 (function(){
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const N=n=>n==null?'–':String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
@@ -46,7 +46,7 @@ function presidioCard(d){
   const rows=[
     ['Audit completo', a?.created_at?ago(a.created_at):'mai', 'ogni lunedì mattina'],
     ['Report giornaliero', rep?.created_at?ago(rep.created_at):'in arrivo', 'ogni giorno alle 7:35'],
-    ...Object.entries(ch).map(([p,c])=>[PL[p]||p, ago(c.fetched_at), c.source==='auto'?'lettura automatica':c.source==='export'?'da file caricato':'da profilo pubblico'])
+    ...Object.entries(ch).map(([p,c])=>[PL[p]||p, ago(c.fetched_at), c.data?.status==='riferimento_limitato'?'profilo collegato, lettura limitata':c.source==='auto'?'lettura automatica':c.source==='export'?'da file caricato':'da profilo pubblico'])
   ];
   return `<div class="card presidio"><div class="pz"><span class="dot"></span><h2 style="margin:0;color:#9CC3F5">Presidio attivo</h2></div>
   <div class="pzRows">${rows.map(r=>`<div><small>${E(r[0])}</small><b>${E(r[1])}</b><span>${E(r[2])}</span></div>`).join('')}</div></div>`;
@@ -134,7 +134,7 @@ window.renderCanali=function(d){
   let html='';
   // griglia canali
   const plats=['youtube','instagram','tiktok','facebook','linkedin','google'];
-  html+=`<div class="chGrid">${plats.map(p=>{const c=ch[p], dt=c&&c.data||{}; const fol=dt.channel?.subs||dt.followers; const st=!c?'da collegare':c.source==='auto'?'automatico':c.source==='export'?'da file':'profilo pubblico';
+  html+=`<div class="chGrid">${plats.map(p=>{const c=ch[p], dt=c&&c.data||{}; const fol=dt.channel?.subs||dt.followers; const st=!c?'da collegare':dt.status==='riferimento_limitato'?'collegato · limitato':c.source==='auto'?'automatico':c.source==='export'?'da file':'profilo pubblico';
     return `<button class="chC ${c?'':'off'}" data-pl="${p}" style="--pc:${PCOL[p]}"><i></i><b>${PL[p]}</b><span>${fol?E(typeof fol==='number'?N(fol):fol)+' '+(p==='google'?'recensioni':'follower'):'&nbsp;'}</span><small>${st}${c?.fetched_at?' · '+ago(c.fetched_at):''}</small></button>`;}).join('')}</div>`;
   // YouTube
   if(yt&&yt.data&&yt.data.analysis){
@@ -156,7 +156,8 @@ window.renderCanali=function(d){
     const c=ch[p], dt=c&&c.data||{};
     const ex=c&&c.source==='export'&&dt.analysis?.post;
     html+=`<div class="card chD" id="ch-${p}"><div class="chH"><div><h2 style="margin:0">${PL[p]}${c?.handle?' · '+E(c.handle):''}</h2><div class="muted" style="font-size:13px">${ex?`${dt.analysis.post.count} post dal file ${E(dt.file||'')} · ${ago(c.fetched_at)}`:c?`Profilo pubblico: ${E(dt.followers?N(dt.followers)+' follower':'')}${dt.note?' · '+E(dt.note):''}`:'Non ancora collegato'}</div></div>
-      <label class="p sm up">Carica export<input type="file" accept=".csv,.xlsx,.xls,.txt" data-pl="${p}" hidden></label></div>
+      <span style="display:flex;gap:8px;flex-wrap:wrap">${p==='linkedin'&&c?'<button class="p sm" id="liRefresh" type="button">Aggiorna ora</button>':''}<label class="p sm up">Carica export<input type="file" accept=".csv,.xlsx,.xls,.txt" data-pl="${p}" hidden></label></span></div>
+      ${p==='linkedin'&&c?`<p class="muted" style="font-size:13px">${dt.profile?.url?`<a href="${E(dt.profile.url)}" target="_blank" rel="noopener">Apri il profilo LinkedIn collegato</a> · `:''}${dt.status==='riferimento_limitato'?'Collegamento automatico al profilo attuale attivo. LinkedIn non consente la lettura completa dal server senza API/OAuth approvati: follower e identità restano quelli verificati, post e analytics arrivano dall’export o da OAuth ufficiale.':'Profilo LinkedIn collegato in automatico.'}</p>`:''}
       ${ex?(()=>{const g=dt.analysis.post; g._list=dt.posts||[]; const a=genericAdvice(g,p); return (a.length?`<div class="adv"><ul>${a.map(x=>`<li>${E(x)}</li>`).join('')}</ul></div>`:'')+groupBlock('post',g,dt.posts||[],p,v=>v.link||'#');})():''}
       <details class="steps" ${ex?'':'open'}><summary>Come scaricare i dati da ${PL[p]} (2 minuti)</summary><ol>${EXPORT_STEPS[p].map(s=>`<li>${E(s)}</li>`).join('')}</ol><p class="muted" style="font-size:13px;margin:0">Le API ufficiali di ${PL[p]} richiedono l'approvazione dell'app da parte della piattaforma: finché non arriva, il file di export dà al drone gli stessi numeri (visualizzazioni, interazioni, date) post per post.</p></details>
       <div class="upOut muted" data-pl="${p}"></div></div>`;
@@ -165,6 +166,7 @@ window.renderCanali=function(d){
   host.querySelectorAll('.chC').forEach(b=>b.onclick=()=>{const t=document.getElementById('ch-'+b.dataset.pl); t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
   const rf=host.querySelector('#ytRefresh'); if(rf) rf.onclick=()=>ytFetch(d,yt.handle,rf);
   const go=host.querySelector('#ytGo'); if(go) go.onclick=()=>{const h=host.querySelector('#ytH').value.trim().replace(/^@/,''); if(h) ytFetch(d,h,go);};
+  const lr=host.querySelector('#liRefresh'); if(lr) lr.onclick=()=>liFetch(d,lr);
   host.querySelectorAll('input[type=file]').forEach(inp=>inp.onchange=()=>inp.files[0]&&handleUpload(d,inp.dataset.pl,inp.files[0]));
 };
 
@@ -183,9 +185,41 @@ async function ytFetch(d,handle,btn){
   }catch(e){ if(btn){btn.disabled=false;btn.textContent='Riprova';} const o=document.getElementById('ytOut'); if(o) o.textContent='Non riesco a leggere il canale: '+e.message; }
   ytBusy=false;
 }
+// Profilo attuale di Davide: collegamento automatico solo nella sua azienda Orbita,
+// mai copiato in altre aziende. YouTube lettura reale; LinkedIn riferimento verificato
+// con lettura limitata finché manca OAuth/API ufficiale approvata.
+const DAVIDE_PROFILES={youtube:'DottDavideScagnoli',linkedin:'davide-scagnoli-dsmultiverse'};
+const isDavideCompany=d=>/davide scagnoli|ds multiverse/i.test(d.company?.name||'');
+let liBusy=false;
+async function liFetch(d,btn){
+  if(liBusy||!isDavideCompany(d)) return; liBusy=true;
+  if(btn){btn.disabled=true;btn.textContent='Il drone sta controllando…';}
+  const slug=DAVIDE_PROFILES.linkedin, prev=(d.channels||{}).linkedin||{}, prevData=prev.data||{};
+  try{
+    const r=await fetch('/api/li?slug='+encodeURIComponent(slug)); const j=await r.json();
+    if(!j.ok) throw new Error(j.error||'controllo non riuscito');
+    const data={...prevData,
+      profile:{name:j.profile?.name||prevData.profile?.name||'Davide Scagnoli - DS Multiverse',slug,url:j.profile?.url||('https://www.linkedin.com/in/'+slug+'/')},
+      followers:j.followers??prevData.followers??287, followers_verified_at:j.followers?'':(prevData.followers_verified_at||'2026-12-20'),
+      status:j.status||'riferimento_limitato',
+      note:j.note||prevData.note||'Profilo collegato in automatico; lettura completa da export o OAuth ufficiale.',
+      oauth:{provider:'linkedin',mode:'official_api_or_oauth',active:false},
+      checked_at:new Date().toISOString()};
+    const source=prevData.analysis?'export':'auto';
+    await rpc('orbita_save_channel',{p_key:KEY,p_platform:'linkedin',p_handle:slug,p_source:source,p_data:data});
+    d.channels=d.channels||{}; d.channels.linkedin={handle:slug,source,data,fetched_at:new Date().toISOString()};
+    window.renderCanali(d); window.renderClassifica&&window.renderClassifica(d);
+    if(window.renderSources) renderSources(d.sources,d.channels);
+  }catch(e){ if(btn){btn.disabled=false;btn.textContent='Riprova';} }
+  liBusy=false;
+}
 window.orbitaAutoChannels=function(d){
-  const yt=d.channels&&d.channels.youtube;
-  if(yt&&yt.handle&&(!yt.fetched_at||Date.now()-new Date(yt.fetched_at)>12*36e5)) ytFetch(d,yt.handle,null);
+  const yt=d.channels&&d.channels.youtube, li=d.channels&&d.channels.linkedin;
+  const stale=c=>!c||!c.fetched_at||Date.now()-new Date(c.fetched_at)>12*36e5;
+  if(isDavideCompany(d)){
+    if(!yt||String(yt.handle||'').replace(/^@/,'').toLowerCase()!==DAVIDE_PROFILES.youtube.toLowerCase()||stale(yt)) ytFetch(d,DAVIDE_PROFILES.youtube,null);
+    if(!li||li.handle!==DAVIDE_PROFILES.linkedin||stale(li)) liFetch(d,null);
+  }else if(yt&&yt.handle&&stale(yt)) ytFetch(d,yt.handle,null);
 };
 
 // ---------- Upload export ----------
