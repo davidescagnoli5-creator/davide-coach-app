@@ -58,6 +58,11 @@ st.textContent = `
 .xl-lkr{display:flex;gap:6px;align-items:center}
 .xl-lkr .xl-lk{flex:1}
 .xl-mob{display:none}
+.xl-mur{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 64px 34px;gap:6px;align-items:center;margin:4px 0}
+.xl-mur select,.xl-mur input[type=number]{min-height:38px;font-size:14px;min-width:0}
+.xl-mur input[type=range]{width:100%;min-width:0}
+.xl-muT{font-weight:700;margin-left:auto}.xl-muT.ko{color:var(--tx-err,#c62828)}
+.xl-mub{margin:8px 0 0;display:grid;gap:4px}.xl-mub div{display:grid;grid-template-columns:minmax(0,150px) 1fr 40px;gap:8px;align-items:center;font-size:13px}.xl-mub i{display:block;height:8px;border-radius:4px;background:var(--blu)}.xl-mub span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr-bx .tr-vid{position:relative;width:100%;max-width:520px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;margin:8px 0}
 .tr-bx .tr-vid iframe,.tr-bx .tr-vid video{position:absolute;inset:0;width:100%;height:100%;border:0}
 .tr-bx .tr-fs{display:none}
@@ -81,6 +86,17 @@ const catById = id => CATS.find(c => +c.id === +id);
 const subtree = id => { const s = new Set([+id]); let ch = true; while (ch) { ch = false; CATS.forEach(c => { if (c.parent_id && s.has(+c.parent_id) && !s.has(+c.id)) { s.add(+c.id); ch = true; } }); } return s; };
 const pathOf = id => { const p = []; let c = catById(id), n = 0; while (c && n++ < 20) { p.unshift(c); c = catById(c.parent_id); } return p; };
 const catOpts = (sel, skip) => { const out = []; const walk = (pid, d) => kids(pid).forEach(c => { if (skip && subtree(skip).has(+c.id)) return; out.push(`<option value="${c.id}" ${+sel === +c.id ? 'selected' : ''}>${'  '.repeat(d)}${d ? '└ ' : ''}${esc(c.name)}</option>`); walk(c.id, d + 1); }); walk(null, 0); return out.join(''); };
+// "Schema motorio" dell'editor: le voci finali dell'albero categorie (es. Forza › Quadricipiti › Accosciata), raggruppate per Tipologia › Gruppo;
+// chi non ha categorie (o un esercizio senza categoria) sceglie tra gli schemi standard e quelli già usati. Valore "p:Nome" = solo schema, senza categoria.
+const schemaOpts = (E, EX) => {
+  const leafs = []; const walk = (pid, path) => kids(pid).forEach(c => { const p = path.concat(c); if (!kids(c.id).length || +c.id === +E.cat_id) leafs.push(p); walk(c.id, p); }); walk(null, []);
+  const groups = new Map(); leafs.forEach(p => { const g = p.slice(0, -1).map(c => c.name).join(' › ') || 'Generale'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p[p.length - 1]); });
+  const own = [...groups].map(([g, cs]) => `<optgroup label="${esc(g)}">${cs.map(c => `<option value="${c.id}" ${+E.cat_id === +c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
+  const pats = [...new Set(((window.MUSCLES && MUSCLES.PATTERNS) || []).concat((EX || []).map(x => x.pattern).filter(Boolean), E.pattern ? [E.pattern] : []))].sort((x, y) => x.localeCompare(y));
+  const free = pats.map(n => `<option value="p:${esc(n)}" ${!E.cat_id && E.pattern === n ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  return `<option value="">— Nessuno</option>${own}${free ? `<optgroup label="${own ? 'Solo schema, senza categoria' : 'Schemi motori'}">${free}</optgroup>` : ''}`;
+};
+const muBars = e => (e.muscles || []).length ? `<div class="xl-mub" aria-label="Muscoli coinvolti">${e.muscles.map(x => `<div><span>${esc(x.m)}</span><i style="width:${Math.max(2, +x.p || 0)}%"></i><b>${+x.p || 0}%</b></div>`).join('')}</div>` : '';
 
 const FIELDS = [['kind', 'Tipologia'], ['muscle', 'Gruppo muscolare'], ['pattern', 'Schema motorio'], ['equipment', 'Attrezzo'], ['level', 'Livello']];
 const vals = (e, k) => k === 'equipment' ? String(e.equipment || '').split(',').map(s => s.trim()).filter(Boolean) : [String(e[k] || '').trim()].filter(Boolean);
@@ -276,7 +292,7 @@ async function signAll(el) {
 function togglePv(el, row, e) {
   const nx = row.nextElementSibling; if (nx && nx.classList.contains('xl-pv')) { nx.remove(); return; }
   el.querySelectorAll('.xl-pv').forEach(x => x.remove());
-  const d = document.createElement('div'); d.className = 'xl-pv'; d.innerHTML = (media(e) || '<p class="note">Nessun video per questo esercizio.</p>') + notesHtml(e);
+  const d = document.createElement('div'); d.className = 'xl-pv'; d.innerHTML = (media(e) || '<p class="note">Nessun video per questo esercizio.</p>') + muBars(e) + notesHtml(e);
   row.after(d); signAll(d); live(d); const b = d.querySelector('[data-play]'); if (b) b.click(); d.querySelectorAll('video.xdv').forEach(v => { if (!v.src && v.dataset.dsrc) v.src = v.dataset.dsrc; v.play && v.play().catch(() => {}); });
 }
 function row(e) {
@@ -335,21 +351,28 @@ const linkCard = l => `<a class="xl-lk" href="${esc(l.url)}" target="_blank" rel
 
 /* ---------- editor esercizio ---------- */
 function editor(el, e, catPre) {
+  // la lista caricata da train.js ha solo alcune colonne: prima di modificare prendo la riga intera, così il salvataggio non azzera schema, categoria e percentuali
+  if (e && e.id && !('muscles' in e && 'cat_id' in e && 'pattern' in e) && !e._full) {
+    return Promise.resolve(S.sb.from('exercises').select('*').eq('id', e.id).maybeSingle()).then(r => { if (r && r.data) Object.assign(e, r.data); e._full = 1; return editor(el, e, catPre); }, () => { e._full = 1; return editor(el, e, catPre); });
+  }
   const EX = S.getEX();
-  const E = e ? { ...e, alts: [...(e.alts || [])], links: [...(e.links || [])], videos: [...(e.videos || [])], tags: [...(e.tags || [])] } : { name: '', muscle: '', equipment: '', kind: '', pattern: '', level: '', video_url: '', video_path: '', notes: '', alts: [], links: [], videos: [], tags: [], cat_id: catPre ?? (ui.cat || null) };
+  const E = e ? { ...e, alts: [...(e.alts || [])], links: [...(e.links || [])], videos: [...(e.videos || [])], tags: [...(e.tags || [])], muscles: (e.muscles || []).map(x => ({ ...x })) } : { name: '', muscle: '', equipment: '', kind: '', pattern: '', level: '', video_url: '', video_path: '', notes: '', alts: [], links: [], videos: [], tags: [], muscles: [], cat_id: catPre ?? (ui.cat || null) };
   if (!e && E.cat_id) { const p = pathOf(E.cat_id); if (p[0]) E.kind = p[0].name; if (p[1]) E.muscle = p[1].name; if (p[2]) E.pattern = p[2].name; }
+  const MU = window.MUSCLES; if (!e && MU && E.pattern && !E.muscles.length) E.muscles = MU.suggest(E.pattern);
   let vfile = null, altQ = '';
   const dl = k => { const s = new Set(); EX.forEach(x => vals(x, k).forEach(v => s.add(v))); return `<datalist id="dl-${k}">${[...s].sort().map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; };
   const o = S.overlay(`<h2>${e ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2>
     ${e && (e.video_url || e.video_path || (e.videos || []).length) ? `<div id="eMd">${media({ ...e, links: [] })}</div>` : ''}
     <label>Nome</label><input type="text" id="eN" value="${esc(E.name)}">
-    <label>Categoria</label><select id="eC"><option value="">— Senza categoria</option>${catOpts(E.cat_id)}</select>
+    <label>Schema motorio</label><select id="eC">${schemaOpts(E, EX)}</select><input type="hidden" id="eP2" value="${esc(E.pattern)}">
     <div class="tr-2"><div><label>Tipologia</label><input type="text" id="eK" list="dl-kind" value="${esc(E.kind)}" placeholder="es. Forza"></div><div><label>Gruppo muscolare</label><input type="text" id="eM" list="dl-muscle" value="${esc(E.muscle)}" placeholder="es. Pettorali"></div></div>
-    <div class="tr-2"><div><label>Schema motorio</label><input type="text" id="eP2" list="dl-pattern" value="${esc(E.pattern)}" placeholder="es. Spinta orizzontale"></div><div><label>Attrezzo (più di uno separati da virgola)</label><input type="text" id="eQ" list="dl-equipment" value="${esc(E.equipment)}" placeholder="es. Manubri, Panca"></div></div>
+    <div class="tr-2"><div><label>Attrezzo (più di uno separati da virgola)</label><input type="text" id="eQ" list="dl-equipment" value="${esc(E.equipment)}" placeholder="es. Manubri, Panca"></div></div>
     <div class="tr-2"><div><label>Livello</label><select id="eL">${['', 'Base', 'Intermedio', 'Avanzato'].map(v => `<option ${E.level === v ? 'selected' : ''} value="${v}">${v || '—'}</option>`).join('')}</select></div><div><label>Tag liberi (separati da virgola)</label><input type="text" id="eTg" value="${esc(E.tags.join(', '))}" placeholder="es. riabilitazione, casa"></div></div>
-    ${dl('kind')}${dl('muscle')}${dl('pattern')}${dl('equipment')}
+    ${dl('kind')}${dl('muscle')}${dl('equipment')}
+    <label>Muscoli coinvolti: percentuale di lavoro di ogni gruppo (totale 100%)</label><div id="eMu"></div>
+    <div class="tr-row"><button type="button" class="chip" id="eMuA">+ Muscolo</button><button type="button" class="chip" id="eMuS">Proponi dallo schema motorio</button><button type="button" class="chip" id="eMuN">Riporta a 100</button><span class="xl-muT" id="eMuT"></span></div>
     <label>Video: link (YouTube, Google Drive, Vimeo…)</label><input type="text" id="eV" value="${esc(E.video_url)}" placeholder="https://…">
-    <label>oppure carica un video (max 50 MB)</label><input type="file" id="eF" accept="video/*">${E.video_path ? '<p class="note">Video caricato presente. Caricane uno nuovo per sostituirlo.</p>' : ''}
+    <label>oppure carica un video (anche oltre 50 MB: prima di caricarlo lo riduco io)</label><input type="file" id="eF" accept="video/*"><p class="note" id="eFn" hidden></p>${E.video_path ? '<p class="note">Video caricato presente. Caricane uno nuovo per sostituirlo.</p>' : ''}
     <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--blu)">Non hai l'attrezzo per girarlo? Generalo con l'AI (gratis con Gemini)</summary>
       <p class="note">Copia il testo, incollalo in Gemini scegliendo "Video", scarica il risultato e caricalo qui sopra.</p>
       <div class="tr-pr" id="eP"></div><div class="tr-row"><button type="button" class="chip" id="eCp">Copia testo</button><a class="chip" href="https://gemini.google.com/app" target="_blank" rel="noopener">Apri Gemini</a></div></details>
@@ -361,28 +384,36 @@ function editor(el, e, catPre) {
     <div class="tr-ft">${e ? '<button type="button" class="chip" id="eDel" style="color:var(--tx-err,#c62828)">Elimina</button><button type="button" class="chip" id="eDup">Duplica</button><span style="flex:1"></span>' : ''}<button type="button" class="chip" data-x>Annulla</button><button type="button" class="btn" id="eS">Salva</button></div>`);
   const drawL = () => { o.querySelector('#eLk').innerHTML = E.links.map((l, i) => `<div class="xl-lkr">${linkCard(l)}<button type="button" class="tr-x" data-rl="${i}" aria-label="Togli link">✕</button></div>`).join(''); };
   const drawA = () => { const t = norm(altQ); const on = E.alts.map(id => EX.find(x => +x.id === +id)).filter(Boolean); const tk = t.split(/\s+/).filter(Boolean); const cand = tk.length ? SMART.filter(EX.filter(x => (!e || x.id !== e.id) && !E.alts.includes(x.id)), altQ, x => hay(x), x => x.name).slice(0, 12) : []; o.querySelector('#eA').innerHTML = on.concat(cand).map(x => `<button type="button" data-a="${x.id}" class="${E.alts.includes(x.id) ? 'on' : ''}">${esc(x.name)}</button>`).join('') || '<span class="note">Scrivi sopra per trovare gli esercizi da collegare.</span>'; };
-  drawL(); drawA(); if (S.hydrate) S.hydrate(o);
+  const drawMu = () => { const L = MU ? MU.LIST : []; o.querySelector('#eMu').innerHTML = E.muscles.map((x, i) => `<div class="xl-mur"><select data-mm="${i}" aria-label="Gruppo muscolare">${(L.includes(x.m) ? L : [x.m].concat(L)).map(m => `<option ${m === x.m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select><input type="range" min="0" max="100" step="1" data-mr="${i}" value="${+x.p || 0}" aria-label="Percentuale"><input type="number" min="0" max="100" inputmode="numeric" data-mp="${i}" value="${+x.p || 0}" aria-label="Percentuale ${esc(x.m)}"><button type="button" class="tr-x" data-mx="${i}" aria-label="Togli muscolo">✕</button></div>`).join('') || '<p class="note" style="margin:4px 0">Nessun muscolo indicato. Aggiungili o fatti proporre i valori dallo schema motorio.</p>'; muTot(); };
+  const muTot = () => { const t = E.muscles.reduce((a, b) => a + (+b.p || 0), 0); const el2 = o.querySelector('#eMuT'); el2.textContent = E.muscles.length ? `Totale ${t}%` : ''; el2.classList.toggle('ko', !!E.muscles.length && t !== 100); };
+  o.querySelector('#eMu').addEventListener('input', ev => { const t = ev.target; const i = +(t.dataset.mp ?? t.dataset.mr ?? t.dataset.mm); if (!E.muscles[i]) return; if (t.dataset.mm != null) E.muscles[i].m = t.value; else { E.muscles[i].p = Math.max(0, Math.min(100, Math.round(+t.value || 0))); const tw = o.querySelector(t.dataset.mp != null ? `[data-mr="${i}"]` : `[data-mp="${i}"]`); if (tw) tw.value = E.muscles[i].p; } muTot(); });
+  drawL(); drawA(); drawMu(); if (S.hydrate) S.hydrate(o);
   const drawP = () => { const g = s => o.querySelector(s).value.trim(); o.querySelector('#eP').textContent = `Video realistico in formato 16:9, 8 secondi, palestra luminosa con sfondo neutro. Un atleta in abbigliamento sportivo nero esegue l'esercizio "${g('#eN') || 'esercizio'}"${g('#eM') ? ' (muscolo principale: ' + g('#eM') + ')' : ''}${g('#eQ') ? ' con ' + g('#eQ') : ''}, tecnica perfetta da manuale, ritmo controllato (2 secondi in discesa, 2 in salita), 2 ripetizioni complete. Inquadratura a figura intera, vista laterale di tre quarti, camera fissa. Nessun testo a schermo, nessuna musica.`; };
   drawP(); ['#eN', '#eM', '#eQ'].forEach(s => o.querySelector(s).addEventListener('input', drawP));
   o.querySelector('#eCp').onclick = async () => { try { await navigator.clipboard.writeText(o.querySelector('#eP').textContent); toast('Testo copiato'); } catch (x) {} };
   o.querySelector('#eAq').oninput = ev => { altQ = ev.target.value; drawA(); };
-  o.querySelector('#eF').onchange = ev => { vfile = ev.target.files[0] || null; };
-  o.querySelector('#eC').onchange = ev => { const p = pathOf(+ev.target.value); const set = (s, v) => { const i = o.querySelector(s); if (v && !i.value) i.value = v; }; set('#eK', p[0] && p[0].name); set('#eM', p[1] && p[1].name); set('#eP2', p[2] && p[2].name); };
+  o.querySelector('#eF').onchange = ev => { vfile = ev.target.files[0] || null; const n = o.querySelector('#eFn'); const big = vfile && vfile.size > 50 * 1024 * 1024; n.hidden = !big; if (big) n.textContent = `Il video pesa ${Math.round(vfile.size / 1048576)} MB: quando premi Salva lo riduco sotto 50 MB e poi lo carico. Ci vuole circa quanto dura il video: tieni aperta questa schermata.`; };
+  o.querySelector('#eC').onchange = ev => { const v = ev.target.value; const set = (s, x) => { const i = o.querySelector(s); if (x) i.value = x; }; if (v.startsWith('p:')) o.querySelector('#eP2').value = v.slice(2); else { const p = pathOf(+v); set('#eK', p[0] && p[0].name); set('#eM', p[1] && p[1].name); o.querySelector('#eP2').value = p.length >= 3 ? p[p.length - 1].name : ''; } if (MU && !E.muscles.length) { E.muscles = MU.suggest(o.querySelector('#eP2').value); drawMu(); } };
   const addLink = async () => { const i = o.querySelector('#eLu'); const u = i.value.trim(); if (!u) return; const b = o.querySelector('#eLa'); b.disabled = true; b.textContent = 'Leggo l\'anteprima…'; const p = await preview(u); E.links.push({ url: p.url || u, title: p.title, image: p.image, site: p.site }); i.value = ''; b.disabled = false; b.textContent = '+ Aggiungi link'; drawL(); };
   o.querySelector('#eLa').onclick = addLink; o.querySelector('#eLu').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); addLink(); } };
   o.addEventListener('click', async ev => {
     if (ev.target.closest('[data-x]')) return o.remove();
+    const mx = ev.target.closest('[data-mx]'); if (mx) { E.muscles.splice(+mx.dataset.mx, 1); return drawMu(); }
+    if (ev.target.id === 'eMuA') { const used = new Set(E.muscles.map(x => x.m)); E.muscles.push({ m: (MU ? MU.LIST : ['Altro']).find(m => !used.has(m)) || 'Altro', p: Math.max(0, 100 - E.muscles.reduce((a, b) => a + (+b.p || 0), 0)) }); return drawMu(); }
+    if (ev.target.id === 'eMuS') { const sg = MU ? MU.suggest(o.querySelector('#eP2').value) : []; if (!sg.length) return toast('Scegli prima uno schema motorio'); if (E.muscles.length && !confirm('Sostituire le percentuali attuali con la proposta per questo schema motorio?')) return; E.muscles = sg; return drawMu(); }
+    if (ev.target.id === 'eMuN') { if (MU) E.muscles = MU.norm(E.muscles); return drawMu(); }
     const rl = ev.target.closest('[data-rl]'); if (rl) { E.links.splice(+rl.dataset.rl, 1); return drawL(); }
     const a = ev.target.closest('[data-a]'); if (a) { const id = +a.dataset.a; E.alts = E.alts.includes(id) ? E.alts.filter(x => x !== id) : E.alts.concat(id); return drawA(); }
     if (ev.target.id === 'eDel') { if (!confirm('Eliminare l\'esercizio? Sparisce anche dalle schede.')) return; const r = await S.sb.from('exercises').delete().eq('id', e.id); if (r.error) return toast(r.error.message); if (e.video_path) S.sb.storage.from('media').remove([e.video_path]); S.setEX(S.getEX().filter(x => x.id !== e.id)); o.remove(); return draw(el); }
     if (ev.target.id === 'eDup') { o.remove(); const c = { ...e, id: undefined, name: e.name + ' (copia)', src: null }; return editor(el, null, e.cat_id) || setTimeout(() => { const n = document.querySelector('.tr-ov:last-child #eN'); if (n) n.value = c.name; }, 0); }
     if (ev.target.id !== 'eS') return;
     const g = s => o.querySelector(s).value.trim();
-    const row = { pro_id: S.me.id, name: g('#eN'), cat_id: +g('#eC') || null, kind: g('#eK'), muscle: g('#eM'), pattern: g('#eP2'), equipment: g('#eQ'), level: g('#eL'), tags: g('#eTg').split(',').map(s => s.trim()).filter(Boolean), video_url: g('#eV'), videos: g('#eVs').split(/\s+/).filter(u => /^https?:/.test(u)), notes: o.querySelector('#eT').value.trim(), alts: E.alts, links: E.links, video_path: E.video_path || '' };
+    const row = { pro_id: S.me.id, name: g('#eN'), cat_id: +g('#eC') || null, kind: g('#eK'), muscle: g('#eM'), pattern: g('#eP2'), equipment: g('#eQ'), level: g('#eL'), tags: g('#eTg').split(',').map(s => s.trim()).filter(Boolean), video_url: g('#eV'), videos: g('#eVs').split(/\s+/).filter(u => /^https?:/.test(u)), notes: o.querySelector('#eT').value.trim(), alts: E.alts, links: E.links, video_path: E.video_path || '', muscles: MU ? MU.norm(E.muscles) : E.muscles };
+    if (e && !('muscles' in e) && !E.muscles.length) delete row.muscles;
     if (!row.name) return toast('Serve il nome');
     ev.target.disabled = true; ev.target.textContent = vfile ? 'Carico il video…' : 'Salvo…';
     try {
-      if (vfile) { if (vfile.size > 50 * 1024 * 1024) throw new Error('video oltre 50 MB'); const p = `${S.me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await S.sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) S.sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
+      if (vfile) { if (vfile.size > 50 * 1024 * 1024) { if (!window.VIDSHRINK) throw new Error('video oltre 50 MB'); const btn = ev.target; vfile = await VIDSHRINK.fit(vfile, { onProgress: pc => { btn.textContent = `Riduco il video… ${pc}%`; } }); btn.textContent = 'Carico il video…'; } const p = `${S.me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await S.sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) S.sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
       const r = e ? await S.sb.from('exercises').update(row).eq('id', e.id).select().single() : await S.sb.from('exercises').insert(row).select().single();
       if (r.error) throw r.error;
       S.setEX(S.getEX().filter(x => x.id !== r.data.id).concat(r.data).sort((a, b) => a.name.localeCompare(b.name)));
