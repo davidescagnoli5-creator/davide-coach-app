@@ -35,8 +35,10 @@ window.renderClassifica=function(d){
       </div>
       ${x.eur_month?`<div class="rkEur">In gioco: <b>${EU(x.eur_month)}/mese</b></div>`:''}
       ${ac.length?`<div class="rkActs">${ac.map(y=>`<label class="act ${done[y.key]?'done':''}" data-k="${E(y.key)}"><input type="checkbox" ${done[y.key]?'checked':''}><div><div class="t">${E(y.title)}</div></div></label>`).join('')}</div>`:''}
+      <button class="p sm detailBtn" type="button" data-od-open data-od='${E(JSON.stringify({area:x.area,title:x.title,why:x.bottleneck,urgency:x.urgency,when:x.when,eur_month:x.eur_month,tools:x.tools||[]}))}'>Apri piano concreto: chi, quando, probabilità, script</button>
       ${(x.tools||[]).filter(k=>T[k]).map(k=>`<details class="tool"><summary>Strumento pronto: ${E(T[k].title)}</summary><pre>${E(T[k].body)}</pre><button class="p cp" type="button" data-k="${E(k)}">Copia</button></details>`).join('')}
     </div>`;}).join('')}</div>`;
+  if(window.orbitaWireDetails) orbitaWireDetails(d);
   host.querySelectorAll('.cp').forEach(b=>b.onclick=async()=>{const t=T[b.dataset.k].body;try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}b.textContent='Copiato';setTimeout(()=>b.textContent='Copia',1600);});
   host.querySelectorAll('.rkActs input').forEach(cb=>cb.onchange=()=>window.orbitaToggle&&window.orbitaToggle(cb.closest('.act').dataset.k,cb.checked));
 };
@@ -48,7 +50,7 @@ function presidioCard(d){
     ['Report giornaliero', rep?.created_at?ago(rep.created_at):'in arrivo', 'ogni giorno alle 7:35'],
     ...Object.entries(ch).map(([p,c])=>[PL[p]||p, ago(c.fetched_at), c.data?.status==='riferimento_limitato'?'profilo collegato, lettura limitata':c.source==='auto'?'lettura automatica':c.source==='export'?'da file caricato':'da profilo pubblico'])
   ];
-  return `<div class="card presidio"><div class="pz"><span class="dot"></span><h2 style="margin:0;color:#9CC3F5">Presidio attivo</h2></div>
+  return `<div class="card presidio" data-od='${E(JSON.stringify({area:'Dati e controllo',title:'Presidio attivo: cosa controlla il drone',why:'Audit, report e canali collegati con ultimo aggiornamento.'}))}'><div class="pz"><span class="dot"></span><h2 style="margin:0;color:#9CC3F5">Presidio attivo</h2></div>
   <div class="pzRows">${rows.map(r=>`<div><small>${E(r[0])}</small><b>${E(r[1])}</b><span>${E(r[2])}</span></div>`).join('')}</div></div>`;
 }
 
@@ -142,7 +144,7 @@ window.renderCanali=function(d){
     const link=v=>'https://www.youtube.com/'+(v.type==='short'||(!v.type&&false)?'shorts/':'watch?v=')+v.id;
     const linkL=v=>'https://www.youtube.com/watch?v='+v.id, linkS=v=>'https://www.youtube.com/shorts/'+v.id;
     const adv=ytAdvice(an);
-    html+=`<div class="card chD" id="ch-youtube"><div class="chH"><div><h2 style="margin:0">YouTube · ${E(D.channel?.title||yt.handle)}</h2><div class="muted" style="font-size:13px">${E(D.channel?.subs||'')} iscritti · ${D.count} contenuti letti · aggiornato ${ago(yt.fetched_at)}</div></div><button class="p sm" id="ytRefresh" type="button">Aggiorna ora</button></div>
+    html+=`<div class="card chD" id="ch-youtube" data-od='${E(JSON.stringify({area:'Contenuti e social',channel:'youtube',title:'YouTube: piano contenuti dal canale collegato'}))}'><div class="chH"><div><h2 style="margin:0">YouTube · ${E(D.channel?.title||yt.handle)}</h2><div class="muted" style="font-size:13px">${E(D.channel?.subs||'')} iscritti · ${D.count} contenuti letti · aggiornato ${ago(yt.fetched_at)}</div></div><button class="p sm" id="ytRefresh" type="button">Aggiorna ora</button></div>
     ${adv.length?`<div class="adv"><h4 style="margin-top:0">Cosa fare, in pratica</h4><ul>${adv.map(x=>`<li>${E(x)}</li>`).join('')}</ul></div>`:''}
     ${an.long?groupBlock('long',an.long,vids.filter(v=>v.type==='long'&&v.views!=null),'youtube',linkL):''}
     ${an.short?groupBlock('short',an.short,vids.filter(v=>v.type==='short'&&v.views!=null),'youtube',linkS):''}
@@ -155,7 +157,7 @@ window.renderCanali=function(d){
   for(const p of ['instagram','tiktok','facebook','linkedin']){
     const c=ch[p], dt=c&&c.data||{};
     const ex=c&&c.source==='export'&&dt.analysis?.post;
-    html+=`<div class="card chD" id="ch-${p}"><div class="chH"><div><h2 style="margin:0">${PL[p]}${c?.handle?' · '+E(c.handle):''}</h2><div class="muted" style="font-size:13px">${ex?`${dt.analysis.post.count} post dal file ${E(dt.file||'')} · ${ago(c.fetched_at)}`:c?`Profilo pubblico: ${E(dt.followers?N(dt.followers)+' follower':'')}${dt.note?' · '+E(dt.note):''}`:'Non ancora collegato'}</div></div>
+    html+=`<div class="card chD" id="ch-${p}" data-od='${E(JSON.stringify({area:'Contenuti e social',channel:p,title:PL[p]+': piano concreto dal canale'}))}'><div class="chH"><div><h2 style="margin:0">${PL[p]}${c?.handle?' · '+E(c.handle):''}</h2><div class="muted" style="font-size:13px">${ex?`${dt.analysis.post.count} post dal file ${E(dt.file||'')} · ${ago(c.fetched_at)}`:c?`Profilo pubblico: ${E(dt.followers?N(dt.followers)+' follower':'')}${dt.note?' · '+E(dt.note):''}`:'Non ancora collegato'}</div></div>
       <span style="display:flex;gap:8px;flex-wrap:wrap">${p==='linkedin'&&c?'<button class="p sm" id="liRefresh" type="button">Aggiorna ora</button>':''}<label class="p sm up">Carica export<input type="file" accept=".csv,.xlsx,.xls,.txt" data-pl="${p}" hidden></label></span></div>
       ${p==='linkedin'&&c?`<p class="muted" style="font-size:13px">${dt.profile?.url?`<a href="${E(dt.profile.url)}" target="_blank" rel="noopener">Apri il profilo LinkedIn collegato</a> · `:''}${dt.status==='riferimento_limitato'?'Collegamento automatico al profilo attuale attivo. LinkedIn non consente la lettura completa dal server senza API/OAuth approvati: follower e identità restano quelli verificati, post e analytics arrivano dall’export o da OAuth ufficiale.':'Profilo LinkedIn collegato in automatico.'}</p>`:''}
       ${ex?(()=>{const g=dt.analysis.post; g._list=dt.posts||[]; const a=genericAdvice(g,p); return (a.length?`<div class="adv"><ul>${a.map(x=>`<li>${E(x)}</li>`).join('')}</ul></div>`:'')+groupBlock('post',g,dt.posts||[],p,v=>v.link||'#');})():''}
@@ -163,6 +165,7 @@ window.renderCanali=function(d){
       <div class="upOut muted" data-pl="${p}"></div></div>`;
   }
   host.innerHTML=html;
+  if(window.orbitaWireDetails) orbitaWireDetails(d);
   host.querySelectorAll('.chC').forEach(b=>b.onclick=()=>{const t=document.getElementById('ch-'+b.dataset.pl); t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
   const rf=host.querySelector('#ytRefresh'); if(rf) rf.onclick=()=>ytFetch(d,yt.handle,rf);
   const go=host.querySelector('#ytGo'); if(go) go.onclick=()=>{const h=host.querySelector('#ytH').value.trim().replace(/^@/,''); if(h) ytFetch(d,h,go);};
