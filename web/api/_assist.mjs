@@ -3,11 +3,18 @@
 import { gemini } from './_gemini.mjs';
 import { INSTALL_GUIDE } from './_installa.mjs';
 import { aiText } from './_ai.mjs';
-import { aiComplete, appComplete } from './_byok.mjs';
+import { aiComplete, appComplete, gatewayComplete } from './_byok.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
+import { intent, planText, enforce, stripSelf } from './_plan.mjs';
 
 const RULES = `Puoi agire nell'app. Rispondi SOLO con un oggetto JSON valido, senza testo fuori:
-{"reply":"testo per il professionista","actions":[ ...azioni... ],"more":false}
+{"piano":"1-2 frasi: cosa vuole ottenere il professionista, per quale cliente, quale azione è lo strumento giusto e perché","reply":"testo per il professionista","actions":[ ...azioni... ],"more":false}
+
+Come ragioni (come farebbe un collaboratore esperto, prima di agire):
+1. Capisci l'OBIETTIVO della richiesta, non le parole una per una: chi la dice detta a voce, si corregge ("anzi no…": vale l'ultima versione) e dà ordini lunghi.
+2. Scegli lo strumento giusto tra le azioni sotto. La schermata aperta è solo contesto: se la richiesta parla d'altro (un altro cliente, un piano nuovo, una mappa), ignorala del tutto.
+3. Mai azioni distruttive o fuori contesto: non scrivere in campi e non toccare Salva/Elimina se la richiesta non parla proprio di quella finestra.
+4. Se c'è "PIANO DELLA RICHIESTA" in fondo, è l'analisi dell'app: seguilo.
 
 Azioni possibili (usa solo ref e key che compaiono in ELEMENTI e DATI, non inventarli):
 - {"t":"ui","do":"click","ref":N,"label":"cosa fa"}  tocca un pulsante o una voce della schermata
@@ -15,7 +22,7 @@ Azioni possibili (usa solo ref e key che compaiono in ELEMENTI e DATI, non inven
 - {"t":"patch","key":"chiave del record in DATI","ops":[{"op":"replace|add|remove","path":"/campo/indice/campo","value":...}],"label":"cosa cambia"}  modifica un record di DATI. Il path parte dai campi del record (es. "/items/2/sets", "/weeks", "/items/-" per aggiungere in fondo, "/plan/meals/0/foods/1/g").
 - {"t":"new_workout","client":"chiave cliente","name":"nome","copy_of":"chiave di un allenamento da copiare oppure null","items":[{"name":"esercizio","sets":3,"reps":"8-10","rest":90}],"label":"..."}  aggiunge un allenamento (seduta) al programma del cliente
 - {"t":"archive_workout","key":"chiave allenamento","label":"..."}  toglie un allenamento dal programma (resta nello storico)
-- {"t":"generate","client":"chiave cliente","kind":"meal|workout|supp","request":"tutte le indicazioni del professionista per questo piano, complete (calorie, macro, pasti, settimane, progressioni, varianti, attrezzi, giorni...)","label":"...","send":true solo se il professionista chiede di inviarlo/avvisare il cliente}  CREA DA ZERO e salva sul cliente un piano alimentare (meal), un programma di allenamento completo con le schede e le settimane (workout) o un protocollo di integrazione (supp), con il generatore dell'app che legge da solo i dati del cliente. Funziona per qualsiasi cliente in DATI.clienti anche se non è in vista. Una azione per tipo: per "piano alimentare + integrazione + allenamento" metti tre azioni generate nella stessa risposta.
+- {"t":"generate","client":"chiave cliente","kind":"meal|workout|supp","request":"tutte le indicazioni del professionista per questo piano, complete (calorie, macro, pasti, settimane, progressioni, varianti, attrezzi, giorni...)","blocks":[{"name":"Blocco di Accumulo","weeks":4,"phase":"acc"}] solo per un macrociclo a blocchi/mesocicli (phase: acc|int|real|del|taper|ipe|for|pot|base),"label":"...","send":true solo se il professionista chiede di inviarlo/avvisare il cliente}  CREA DA ZERO e salva sul cliente un piano alimentare (meal), un programma di allenamento completo con le schede e le settimane (workout) o un protocollo di integrazione (supp), con il generatore dell'app che legge da solo i dati del cliente. Funziona per qualsiasi cliente in DATI.clienti anche se non è in vista. Una azione per tipo: per "piano alimentare + integrazione + allenamento" metti tre azioni generate nella stessa risposta.
 - {"t":"map_extend","client":"chiave cliente","until":"AAAA-MM-GG","phases":[{"name":"nome fase","weeks":4,"obiettivo":"1 frase"}],"label":"..."}  ALLUNGA la mappa strategica del cliente fino alla data: aggiunge fasi in coda senza toccare quelle esistenti. "phases" è facoltativo: se il professionista non indica le fasi lascialo vuoto e l'app continua con un ciclo accumulo → intensificazione → realizzazione → scarico coerente con la mappa. Le settimane si adattano da sole alla data.
 - {"t":"send_plan","client":"chiave cliente","bozze":["key di DATI.bozze"],"text":"messaggio di accompagnamento","label":"..."}  INVIA al cliente bozze già pronte (DATI.bozze: programmi di allenamento, piani alimentari, integrazione non ancora inviati) con il messaggio che il cliente vede per primo, a schermo intero, aprendo l'app. Un messaggio per azione: se il professionista vuole un messaggio per il programma e uno per il piano, metti due azioni send_plan, ognuna con la sua bozza; se vuole un messaggio solo, una azione con più bozze. Il programma precedente del cliente va in archivio da solo. Il professionista rilegge e può correggere il messaggio prima dell'invio.
 - {"t":"msg","client":"chiave cliente","text":"messaggio","label":"..."}  scrive al cliente in chat a nome del professionista
@@ -38,7 +45,8 @@ Regole:
 - Creare piani nuovi: usa SEMPRE "generate" (mai patch su chiavi che non esistono in DATI, mai new_workout vuoti per un programma intero). patch e new_workout servono solo per ritocchi a record già presenti in DATI. Le chiavi cliente (c0, c1, …) vanno solo nel campo "client", mai in "key".
 - Ottimizzare, rifare o ristrutturare un programma che esiste già (anche "in bozza") quando cambiano numero o tipo di sedute, split o frequenza per gruppo muscolare: usa UNA azione "generate" kind workout sul cliente. Nella "request" riporta dal programma attuale in DATI tutto quello che va mantenuto: luogo e attrezzi (es. Home Gym con Speediance, manubri, spalliera: niente bilanciere o macchine che non ha), livello, numero di microcicli/settimane, esercizi e tecniche da tenere, metodo di progressione, nome del programma con "(BOZZA)" se era una bozza; poi le modifiche chieste, sessione per sessione (es. giorno 1 calisthenics spinta+gambe, giorno 2 pesi tirata+gambe…) con il conto delle volte a settimana per ogni gruppo muscolare. Il programma vecchio resta com'è (non archiviarlo, salvo richiesta esplicita) e niente "send". Per ritocchi piccoli (serie, ripetizioni, un esercizio) usa invece "patch".
 - Programmi di allenamento in DATI: ogni record workouts è un allenamento della settimana (A, B, C...). "weeks" = numero di microcicli (1 microciclo = 1 settimana). items = esercizi; items[i].weeks[k] = serie, ripetizioni, carico, RPE del microciclo k+1 (k parte da 0). Un mesociclo = gli allenamenti con stessa data di inizio. Cambiare il numero di esercizi = aggiungere o togliere items (in tutti i microcicli). Cambiare il numero di allenamenti = new_workout (copy_of per partire da uno esistente) o archive_workout. Quando aggiungi un esercizio scrivi "name" con il nome dell'esercizio; se ci sono già items[].weeks, dai anche "weeks" con un valore per ogni microciclo.
-- Se è aperta una finestra di modifica (vedi FINESTRA APERTA), preferisci azioni "ui" sui suoi campi e alla fine tocca il suo pulsante Salva: così non si perdono modifiche non salvate. Senza finestre aperte usa "patch".
+- FINESTRA APERTA: solo se la richiesta riguarda proprio quella finestra (es. "in questo esercizio scrivi…", "compila qui", "cambia le serie qui") usa azioni "ui" sui suoi campi e alla fine tocca il suo Salva, così non si perdono modifiche non salvate. Se la richiesta parla d'altro (creare un programma o un piano, un altro cliente, una mappa, un messaggio) la finestra NON si tocca: usa generate/patch/map_extend/send_plan come per qualsiasi altra richiesta. Senza finestre aperte usa "patch".
+- "Avvisami/avvertimi/fammi sapere quando è pronto" è rivolto a TE: l'app avvisa il professionista quando il lavoro è finito. Non è un invio al cliente e non va scritto un messaggio al cliente.
 - "more": true quando dopo le azioni devi rivedere la schermata per continuare (per esempio hai aperto una finestra e poi devi compilarla). Metti più azioni possibili in ogni risposta (al massimo 12) per finire in pochi passi.
 - Domande senza modifiche: "actions": [].
 §MISS§
@@ -63,15 +71,20 @@ export async function assist(b, C, token) {
 ${prof ? `\nCome ragiona e lavora ${coach} (segui il suo metodo; per i messaggi ai clienti usa il suo tono):\n${prof.slice(0, 5000)}\n` : ''}${progr ? `\nCome ${coach} imposta programmi di allenamento e piani alimentari (quando crei o modifichi piani fai esattamente così; "generate" applica già questa struttura, tu passagli richieste coerenti):\n${progr.slice(0, 6000)}\n` : ''}
 ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', auto ? MISS_AUTO : MISS_ASK)}${b.voice ? '\n- Conversazione a voce: "reply" al massimo 45 parole, frasi parlate, niente elenchi né simboli. ' + (auto ? 'Non chiedere conferme: di\' cosa hai fatto. ' : 'Se proponi modifiche chiudi con "Confermi?". ') + 'Per la sola navigazione di\' dove lo stai portando ("Ti porto in Agenda") e basta: la conferma di arrivo la aggiunge l\'app dopo aver verificato la schermata. Se la richiesta è ambigua chiedi una sola cosa, breve.' : ''}\nSe il professionista ti chiede come far scaricare l'app a un cliente, usa queste istruzioni (rivolte al cliente):\n${INSTALL_GUIDE}`;
   const s = b.screen || {};
+  const msgs0 = (Array.isArray(b.messages) ? b.messages : []);
+  const ask0 = String((msgs0.filter(m => m.role !== 'assistant').slice(-1)[0] || {}).content || '');
+  const P0 = intent(ask0, { dialog: s.dialog }); const P = b.__raw ? { ...P0, create: false, kinds: [], blocks: [], notify: false, screen: true } : P0; const nDlg = Math.max(0, +s.dlgN || 0);
+  const dlgOff = !!s.dialog && !P.screen; // finestra aperta che la richiesta non riguarda: non la mostro al modello come cosa da compilare
+  const els0 = (Array.isArray(s.els) ? s.els : []).slice(dlgOff ? nDlg : 0);
   const ctx = [
     `SEZIONE: ${String(s.section || '').slice(0, 80)}`,
     s.now ? `ORA: ${String(s.now).slice(0, 120)}` : '',
     s.focused ? `CAMPO IN COMPILAZIONE: ${String(s.focused).slice(0, 200)}` : '',
     s.calendario ? `CALENDARIO A SCHERMO:\n${JSON.stringify(s.calendario).slice(0, 2000)}` : '',
     s.focus ? `FOCUS (la parte dove il professionista ha toccato l'icona):\n${String(s.focus).slice(0, 3000)}` : '',
-    s.dialog ? `FINESTRA APERTA:\n${String(s.dialog).slice(0, 5000)}` : '',
+    s.dialog ? (dlgOff ? `FINESTRA APERTA (non riguarda la richiesta: ignorala, non toccarla): «${String(s.dialog).split('\n')[0].slice(0, 80)}»` : `FINESTRA APERTA:\n${String(s.dialog).slice(0, 5000)}`) : '',
     `SCHERMATA:\n${String(s.text || '').slice(0, 5000)}`,
-    `ELEMENTI:\n${(Array.isArray(s.els) ? s.els : []).slice(0, 140).map(String).join('\n').slice(0, 6000)}`,
+    `ELEMENTI:\n${els0.slice(0, 140).map(String).join('\n').slice(0, 6000)}`,
     b.data ? `DATI:\n${JSON.stringify(b.data).slice(0, 26000)}` : 'DATI: nessuno',
     b.done ? `AZIONI APPENA ESEGUITE:\n${String(b.done).slice(0, 1500)}` : ''
   ].filter(Boolean).join('\n\n');
@@ -80,10 +93,13 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
   const last = msgs.pop() || { text: b.done ? 'Continua il compito.' : 'Cosa vedi?' };
   const seen = await looks(b.attach, last.text);
   const att = seen.length ? `\n\nALLEGATI CARICATI ORA DAL PROFESSIONISTA (descritti da un modello con visione; usali per rispondere, citando cosa si vede):\n${seen.map((x, i) => `[${i + 1}] ${x.kind === 'video' ? 'video' : 'foto'}${x.name ? ' "' + x.name + '"' : ''}: ${x.text}`).join('\n\n')}` : '';
-  const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}${att}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}` }];
+  const pt = planText(P, b.data);
+  const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}${att}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}${pt ? '\n\n' + pt : ''}` }];
   const once = async (extra, budget) => {
     const ms = extra ? [...messages.slice(0, -1), { role: 'user', content: messages[messages.length - 1].content + extra }] : messages;
-    return token ? await aiComplete(token, { system: sys, messages: ms, json: true, maxTokens: 2500, budget }) // se l'AI personale è lenta, dopo ~33 s risponde l'AI dell'app
+    if (b.__model) return await gatewayComplete(b.__model, { system: sys, messages: ms, maxTokens: 2500, ms: budget }); // banco di prova (?ping=assistbench)
+    // noFree: per Dave mai il router gratuito di OpenRouter (modelli casuali): senza crediti si passa all'AI dell'app (incidente 20/12)
+    return token ? await aiComplete(token, { system: sys, messages: ms, json: true, maxTokens: 2500, budget, noFree: true, quality: true }) // se l'AI personale è lenta, dopo ~33 s risponde l'AI dell'app
       : await appComplete({ system: sys, messages: ms, json: true, maxTokens: 2500 });
   };
   const t0 = Date.now();
@@ -94,12 +110,14 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
     try { const r2 = await once(NUDGE, 30000), o2 = parse(r2.text); if (o2.actions.length) { r = r2; out = o2; } } catch (e) {}
   }
   // il piano va al cliente con avviso solo se il professionista l'ha chiesto: il modello a volte mette send da solo
-  const recentU = [...msgs.filter(m => m.role === 'user').slice(-2).map(m => m.text), last.text].join('\n'); // "crea tutto e inviaglielo" poi "fai tutto": vale ancora
+  const recentU = stripSelf([...msgs.filter(m => m.role === 'user').slice(-2).map(m => m.text), last.text].join('\n')); // "crea tutto e inviaglielo" poi "fai tutto": vale ancora. "Avvisami" è per il professionista, non un invio
   if (!SENDRX.test(recentU)) { out.actions.forEach(a => { if (a.t === 'generate') delete a.send; }); out.actions = out.actions.filter(a => a.t !== 'send_plan'); }
   // con le bozze già pronte "inviagli" non deve rigenerare i piani: generate con send su un tipo che è già in bozza diventa inutile
   const bz = b.data && Array.isArray(b.data.bozze) ? b.data.bozze : [];
   if (bz.length && out.actions.some(a => a.t === 'send_plan')) { const T = { workout: 'allenamento', meal: 'alimentazione', supp: 'integrazione' }; out.actions = out.actions.filter(a => !(a.t === 'generate' && bz.some(x => x.tipo === T[a.kind]))); }
-  return { ...out, model: r.model, ...(seen.length ? { seen } : {}) };
+  // piano della richiesta: niente azioni fuori contesto, l'azione giusta se il modello l'ha mancata (incidente 20/12)
+  out = enforce(out, P, b.data, last.text, nDlg);
+  return { ...out, model: r.model, ...(r.usage ? { usage: r.usage } : {}), plan: { create: P.create, kinds: P.kinds, blocks: P.blocks.length, draft: P.draft, notify: P.notify, screen: P.screen }, ...(seen.length ? { seen } : {}) };
 }
 
 /* Allegati (foto e video) dell'assistente: il browser riduce le foto a JPEG e trasforma ogni video in una griglia

@@ -125,6 +125,10 @@
     const M = MEM[cid] || (MEM[cid] = { hist: [], prev: {} });
     const client = await clientData(cid);
     const progressions = (window.PROG ? await PROG.load(true).catch(() => []) : []).map(p => ({ id: p.id, kind: p.kind, name: p.name, desc: PROG.describe(p.kind, p.rule) }));
+    // MACROCICLO A BLOCCHI (Davide 20/12: "4 settimane di accumulo, 4 di intensificazione e 4 di realizzazione, in bozza"):
+    // un mesociclo per blocco, uno dopo l'altro, con le date in fila e lo stesso macrociclo (come Periodizzazione › Applica)
+    const blocks = k === 'workout' && Array.isArray(opt && opt.blocks) ? opt.blocks.map(b => ({ name: String(b.name || b.nome || 'Blocco').slice(0, 80), weeks: Math.max(1, Math.min(16, Math.round(+b.weeks || +b.settimane || 4))), phase: String(b.phase || '').slice(0, 12) })).filter(b => b.name).slice(0, 8) : [];
+    if (blocks.length >= 2) return makeMacro(cid, request, blocks, { client, progressions, send, onStep: opt && opt.onStep });
     const j = await post({ kind: k, client_id: cid, request, client, library: libFor(), prev: M.prev[k] || null, history: M.hist, progressions, ...extraFor(cid) });
     if (j.type === 'text' || !(j.meal || j.workouts || j.supp)) throw new Error('il generatore non ha prodotto il piano: ' + String(j.text || j.summary || '').slice(0, 160));
     M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
@@ -132,7 +136,28 @@
     const what = j.type === 'meal' ? `piano alimentare ${j.meal.kcal} kcal (P ${j.meal.p} · C ${j.meal.c} · G ${j.meal.f})${j.meal.nweeks > 1 ? ', ' + j.meal.nweeks + ' settimane' : ''}` : j.type === 'workout' ? `${j.workouts.length} ${j.workouts.length > 1 ? 'schede' : 'scheda'} (${j.workouts.map(w => w.name + (w.weeks > 1 ? ' ' + w.weeks + ' sett.' : '')).join(', ')})` : `integrazione: ${j.supp.items.map(i => i.name).join(', ')}`;
     return what + (send ? ' · inviato al cliente con avviso' : window.PSTATE ? ' · salvato in Bozze: il cliente non lo vede finché non lo approvi e lo invii' : '') + (warn ? ' · ' + warn : '');
   }
-  window.COACHGEN = { make, prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
+  const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  async function makeMacro(cid, request, blocks, o) {
+    const mid = 'mc' + Date.now().toString(36), start = window.PROG ? PROG.nextMonday() : new Date().toISOString().slice(0, 10), tot = blocks.reduce((s, b) => s + b.weeks, 0);
+    const macroName = 'Macrociclo a blocchi: ' + blocks.map(b => b.name.replace(/^Blocco di /i, '')).join(', ');
+    let off = 0, prevS = '', prog = '', made = [], fail = [];
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i]; if (o.onStep) o.onStep(`Creo il blocco ${i + 1} di ${blocks.length}: ${b.name} (${b.weeks} settimane)…`);
+      const rq = `${request}\n\nMACROCICLO A BLOCCHI di ${tot} settimane: ${blocks.map((x, k) => `${k + 1}) ${x.name} ${x.weeks} sett.`).join(', ')}.\nORA crea SOLO il blocco ${i + 1} di ${blocks.length}: "${b.name}", ${b.weeks} settimane (weeks = ${b.weeks} in ogni seduta), "phase" = "${b.name}"${prog ? `, "program" = "${prog}"` : ''}. Obiettivo e numeri della fase come nel metodo del coach (accumulo: volume alto e intensità moderata; intensificazione: meno volume, carichi più alti; realizzazione: volume basso, intensità alta e picco; scarico: volume ridotto).${prevS ? `\nBlocco precedente (${blocks[i - 1].name}): ${prevS}. Tieni lo stesso split, lo stesso numero di sedute e gli stessi nomi delle sedute; evolvi esercizi, serie, ripetizioni e intensità secondo la nuova fase.` : ''}`;
+      let j = null;
+      try { j = await post({ kind: 'workout', client_id: cid, request: rq.slice(0, 4000), client: o.client, library: libFor(), prev: null, history: [], progressions: o.progressions, ...extraFor(cid) }); }
+      catch (e) { fail.push(b.name + ': ' + String(e.message || e).slice(0, 80)); off += b.weeks; continue; }
+      if (!j || !Array.isArray(j.workouts) || !j.workouts.length) { fail.push(b.name + ': nessuna seduta'); off += b.weeks; continue; }
+      if (!prog && j.program) prog = String(j.program).slice(0, 200);
+      j.program = prog || j.program; j.phase = b.name; j.workouts.forEach(w => { w.weeks = b.weeks; });
+      await save('workout', j, cid, { quiet: !o.send, draft: !o.send && !!window.PSTATE, by: 'ai', start: addDays(start, off * 7), pos0: i * 100, cyc: { macro: { id: mid, name: macroName, n: blocks.length }, meso: { i, name: b.name, phase: b.phase || '', goal: '' } } });
+      prevS = j.workouts.map(w => w.name + ' (' + (w.items || []).length + ' esercizi)').join(', ');
+      made.push(`${b.name} ${b.weeks} sett. (${j.workouts.length} sedute, dal ${addDays(start, off * 7).split('-').reverse().join('/')})`); off += b.weeks;
+    }
+    if (!made.length) throw new Error('nessun blocco creato: ' + fail.join('; '));
+    return `macrociclo di ${tot} settimane: ${made.join(' → ')}` + (fail.length ? ` · NON creati: ${fail.join('; ')}` : '') + (o.send ? ' · inviato al cliente con avviso' : window.PSTATE ? ' · salvato in Bozze: il cliente non lo vede finché non lo approvi e lo invii' : '');
+  }
+  window.COACHGEN = { make, _makeMacro: makeMacro, prefill: (cid, k, req) => { try { sessionStorage.setItem('cgPre', JSON.stringify({ cid, kind: k, req, at: Date.now() })); } catch (e) {} if (on) applyPre(); } };
   function drawBar() {
     $('cgBar').className = 'cg-bar';
     $('cgBar').innerHTML = `<select id="cgC" aria-label="Cliente">${CL.map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('') || '<option value="">Nessun cliente</option>'}</select>
@@ -302,10 +327,11 @@
           if (w.weeks > 1 && window.PROG) it.weeks = PROG.applyEx(it, it.prog ? (PROG.byId(it.prog) || {}).rule : {}, w.weeks);
           items.push(it);
         }
-        const row = { pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: w.weeks > 1 && window.PROG ? PROG.nextMonday() : null };
-        const cyc = {};
+        const row = { pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: opt && opt.start ? opt.start : w.weeks > 1 && window.PROG ? PROG.nextMonday() : null };
+        if (opt && opt.pos0 != null) row.pos = opt.pos0 + j.workouts.indexOf(w);
+        const cyc = opt && opt.cyc ? JSON.parse(JSON.stringify(opt.cyc)) : {};
         if (j.program) cyc.prog = String(j.program).slice(0, 200); // nome generale del programma (pname.js)
-        if (j.phase) cyc.meso = { name: String(j.phase).slice(0, 80) };
+        if (j.phase) cyc.meso = { ...(cyc.meso || {}), name: String(j.phase).slice(0, 80) };
         if (window.WARM) { const sg = WARM.suggest(row, { ex: id => EX.find(e => +e.id === +id) }); // riscaldamento del coach adatto (upper/lower/total, casa/palestra)
           if (sg) cyc.warm = { items: JSON.parse(JSON.stringify(sg.t.items)), note: sg.t.note || '', scope: 'day', micro: {}, src: sg.t.id, auto: { id: sg.t.id, area: sg.c.area, place: sg.c.place } }; }
         if (Object.keys(cyc).length) row.cycle = cyc;
