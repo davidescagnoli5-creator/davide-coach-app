@@ -465,6 +465,7 @@ async function thread(clientId, exId, parent) {
   };
 }
 async function upFile(cId, proId, file) {
+  if (file.size > 50 * 1024 * 1024 && /^video\//.test(file.type || '') && window.VIDSHRINK) { toast('Video oltre 50 MB: lo riduco prima di inviarlo, tieni aperta la schermata'); file = await VIDSHRINK.fit(file); }
   if (file.size > 50 * 1024 * 1024) throw new Error('file oltre 50 MB');
   const path = `${cId}/${proId}/${Date.now()}-${safe(file.name)}`;
   const { error } = await sb.storage.from('files').upload(path, file, { contentType: file.type || 'application/octet-stream' });
