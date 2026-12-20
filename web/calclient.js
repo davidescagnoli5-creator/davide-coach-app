@@ -207,7 +207,7 @@
     if (!force && ROW && ROW.client_id === me.id && Date.now() - ROWat < 10 * 6e4) return ROW;
     const r = await sb.from('client_cal').select('*').eq('client_id', me.id).maybeSingle(); // '*': coach_edit (step 69) può non esserci ancora
     if (r.error) { MISSING = /client_cal|does not exist|schema cache|PGRST205/i.test(r.error.message || ''); return null; }
-    MISSING = false; ROW = r.data ? { ...r.data, events: undefined } : { client_id: me.id, level: 'off', ai: false }; ROWat = Date.now();
+    MISSING = false; ROW = r.data ? { ...r.data, events: undefined } : { client_id: me.id, level: 'off', ai: false, coach_edit: false }; ROWat = Date.now();
     try { localStorage.setItem(myKey(), JSON.stringify({ level: ROW.level, ai: ROW.ai })); } catch (e) {}
     return ROW;
   }
@@ -276,7 +276,9 @@
   async function shareCard(box) {
     if (isPro() || box.querySelector('#ccShare')) return;
     const card = document.createElement('div'); card.className = 'cc ccx'; card.id = 'ccShare'; card.innerHTML = '<small>Carico la condivisione con il coach…</small>';
-    (box.querySelector('.cg') || box).appendChild(card);
+    // r244: nell'app Android il riquadro .cg sta dentro «Altri modi» (chiuso): la scelta di condivisione va fuori, sempre visibile
+    const cg = box.querySelector('.cg'), det = cg && cg.closest('details');
+    if (det && box.contains(det)) det.before(card); else (cg || box).appendChild(card);
     const row = await myRow(true);
     if (MISSING) { card.remove(); return; }
     const gst = root.GCAL ? await GCAL.status().catch(() => null) : null, gOn = !!(gst && gst.connected), gCan = !!(gst && gst.configured && !gst.unreachable);

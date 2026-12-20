@@ -80,12 +80,24 @@ export function answerIssues(text) {
   if (/^\s*(ciao[,! ]+)?sono qui per aiutarti/i.test(t)) issues.push('formula di cortesia iniziale');
   if (/ho bisogno di capire|prima (di risponderti|dimmi)|qual [èe] il tuo obiettivo|per darti una risposta[^.]{0,80}ho bisogno|manca:\s*obiettivo/i.test(t)) issues.push('chiede contesto prima di rispondere');
   for (const u of ['Identitario', 'Corporeo', 'Nutrizionale', 'Sistemico', 'Ambientale']) if (!new RegExp('\\b' + u + '\\b', 'i').test(t)) issues.push('manca universo ' + u);
-  if ((t.match(/\?/g) || []).length > 1) issues.push('più di una domanda');
+  if ((t.split(/\n\s*Fonti\s*\n/i)[0].match(/\?/g) || []).length > 1) issues.push('più di una domanda');
   return issues;
 }
 
+export function enforceOneQuestion(text) {
+  const parts = String(text || '').split(/\n\s*Fonti\s*\n/i);
+  let body = parts[0].trim();
+  if ((body.match(/\?/g) || []).length > 1) {
+    const sentences = body.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [body];
+    const q = sentences.map((x, i) => x.includes('?') ? i : -1).filter(i => i >= 0);
+    const keep = q[q.length - 1];
+    body = sentences.filter((x, i) => !x.includes('?') || i === keep).join(' ').replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
+  }
+  return parts.length > 1 ? body + '\n\nFonti\n' + parts.slice(1).join('\nFonti\n').trim() : body;
+}
+
 export function eggFallback() {
-  return `Per sostituire 3 uova intere (circa 18-21 g di proteine), scegli in base al pasto: 250 g di yogurt greco 0% più 10 g di frutta secca o semi; 200 g di fiocchi di latte; 150 g di tofu più 100 g di edamame; 120 g di pollo o tacchino cotto; oppure uno shake con 25-30 g di proteine più un frutto. Se le uova servono in una ricetta, usa 3 cucchiai di semi di lino o chia macinati con 9 cucchiai d'acqua, lasciati riposare 10 minuti, oppure 180 g di banana schiacciata o purea di mela.
+  return `Per sostituire 3 uova intere (circa 18-21 g di proteine) [S1], scegli in base al pasto: 250 g di yogurt greco 0% più 10 g di frutta secca o semi; 200 g di fiocchi di latte; 150 g di tofu più 100 g di edamame; 120 g di pollo o tacchino cotto; oppure uno shake con 25-30 g di proteine più un frutto. Se le uova servono in una ricetta, usa 3 cucchiai di semi di lino o chia macinati con 9 cucchiai d'acqua, lasciati riposare 10 minuti, oppure 180 g di banana schiacciata o purea di mela.
 Nei cinque universi: Identitario, mantieni lo standard senza trasformare un alimento in un problema; Corporeo, proteine sufficienti sostengono muscoli e recupero; Nutrizionale, le opzioni sopra pareggiano circa le proteine delle uova, con grassi diversi da scegliere in base al resto della giornata; Sistemico, un pasto proteico e saziante aiuta energia e fame nelle ore successive; Ambientale, yogurt, fiocchi di latte e shake sono le soluzioni più rapide da tenere pronte.
 Le vuoi sostituire per gusto, allergia/intolleranza o praticità?`;
 }
