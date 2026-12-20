@@ -22,7 +22,8 @@ const sel=p.locator('[data-nfilter]').first();await sel.selectOption({label:/Que
 txt=await p.locator('#cp-notifiche').innerText();ok(txt.includes('Questionario completato')&&!txt.includes('1 allenamento completato'),'filtro notifiche filtra davvero');
 await p.goto(origin+'/#segnali');await p.waitForFunction(()=>document.querySelector('#cp-segnali')?.innerText.includes('5/40 svolti'),null,{timeout:10000}).catch(()=>{});await p.waitForTimeout(500);txt=await p.locator('#cp-segnali').innerText();
 ok(txt.includes('Scadenze programmi di allenamento')&&txt.includes('5/40 svolti'),'Segnali scadenza e svolti/previsti');
-ok(txt.indexOf('Alessandra Pilloni')<txt.indexOf('Alessandro Tavella'),'Segnali ordine scadenza crescente, lontano in fondo');
+// 19/12 Davide: ordine per sedute mancanti (Tavella 12 mancanti, Pilloni 35), non più per data.
+{const sc=txt.slice(txt.indexOf('Scadenze programmi'));ok(sc.indexOf('Alessandro Tavella')>0&&sc.indexOf('Alessandro Tavella')<sc.indexOf('Alessandra Pilloni'),'Segnali ordine per sedute mancanti, più mancanti in fondo');}
 await p.screenshot({path:`${__dirname}/out/notif-segnali-tablet.png`});
 ok(!errs.filter(e=>!/postgres_changes/.test(e)).length,'nessun errore JS '+errs.slice(0,2).join(' | '));
 await b.close();srv.close();console.log(fail?fail+' ERRORI':'TUTTO OK');process.exit(fail?1:0)})();
