@@ -18,10 +18,10 @@
  body:is(.mobPro,.mobCli) #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
   padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:visible;background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
  body:is(.mobPro,.mobCli) main{padding-top:calc(64px + env(safe-area-inset-top,0px))}
- body.mobCli main{padding-bottom:calc(var(--tabh,64px) + env(safe-area-inset-bottom,0px) + 12px);min-height:100dvh;box-sizing:border-box}
+ body.mobCli main{padding-bottom:calc(var(--tabh,64px) + var(--sab,0px) + 12px);min-height:100dvh;box-sizing:border-box}
  body.mobCli .app{grid-template-columns:minmax(0,1fr)!important}body.mobCli main{padding-left:clamp(12px,4vw,18px)!important;padding-right:clamp(12px,4vw,18px)!important;max-width:100%;width:100%;box-sizing:border-box}
  body.mobCli .nsBtn,body.mobCli .accM{display:none!important} /* avatar in barra superiore cliente */
- body.mobCli .ch-wrap{height:calc(100dvh - 64px - var(--tabh,64px) - env(safe-area-inset-bottom,0px) - 28px)!important;min-height:320px}
+ body.mobCli .ch-wrap{height:calc(100dvh - 64px - var(--tabh,64px) - var(--sab,0px) - 28px)!important;min-height:320px}
  body.mobCli .ch-hd{flex-wrap:nowrap!important;gap:8px;padding:10px}
  body.mobCli .ch-hd .ch-nm{flex:1 1 auto;min-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  body.mobCli .ch-hd .note{display:none}
@@ -73,7 +73,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
  #mobMenu .mmSub a{display:flex;align-items:center;gap:10px;color:#eaf2fb;text-decoration:none;font-size:17px;padding:13px 4px}
  #mobMenu .mmSub a.on{font-weight:800;color:#fff}
  #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
- #mobMenu .mmFoot{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + env(safe-area-inset-bottom));background:var(--bar,#0b2a4a);border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
+ #mobMenu .mmFoot{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,#0b2a4a);border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
  #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,#0b2a4a);font-size:12px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
 
