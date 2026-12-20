@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Orbita</title>
+<meta name="theme-color" content="#1572E8">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Orbita">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='9' fill='%231572E8'/%3E%3Cellipse cx='32' cy='32' rx='27' ry='11' fill='none' stroke='%230B0D12' stroke-width='4' transform='rotate(-25 32 32)'/%3E%3C/svg%3E">
+<style>
+:root{--blu:#1572E8;--blu2:#0E5BC0;--ghiaccio:#E7F1FD;--nero:#0B0D12;--grigio:#5B6472;--linea:#DCE6F3;--rosso:#D93636;--verde:#14915A;--ambra:#C77700;--bg:#F5F9FE}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--nero);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif}
+a{color:var(--blu)}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 18px 60px}
+header.top{display:flex;align-items:center;gap:12px;padding:10px 0 18px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:.3px}
+.logo svg{width:34px;height:34px}
+.top .co{margin-left:auto;text-align:right;font-size:13px;color:var(--grigio)}
+.top .co b{display:block;color:var(--nero);font-size:15px}
+.card{background:#fff;border:1px solid var(--linea);border-radius:18px;padding:18px 20px;box-shadow:0 1px 2px rgba(11,13,18,.04),0 8px 24px rgba(21,114,232,.06)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--grigio);margin:0 0 12px;font-weight:700}
+h3{margin:0 0 6px;font-size:18px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:1.35fr 1fr}
+.g3{grid-template-columns:repeat(3,1fr)}
+@media(max-width:880px){.g2,.g3{grid-template-columns:1fr}}
+.hero{background:linear-gradient(135deg,#0B0D12 0%,#12233F 55%,#1572E8 140%);color:#fff;border:0;position:relative;overflow:hidden}
+.hero h2{color:#9CC3F5}
+.hero .orb{position:absolute;right:-60px;top:-60px;width:260px;height:260px;opacity:.18}
+.hero h3{font-size:24px;line-height:1.25;max-width:720px}
+.hero p{color:#D5E4F8;max-width:760px;margin:8px 0 0}
+.money{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px}
+.money div{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 16px;min-width:200px}
+.money small{display:block;color:#9CC3F5;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.money b{font-size:28px;letter-spacing:-.5px}
+.money .loss b{color:#FF8E8E}.money .gain b{color:#7FE3B0}
+.score{display:flex;align-items:center;gap:18px}
+.ring{width:110px;height:110px;flex:none}
+.areas{display:grid;gap:9px;margin-top:6px}
+.area{display:grid;grid-template-columns:150px 1fr 38px;gap:10px;align-items:center;font-size:14px}
+.bar{height:9px;background:var(--ghiaccio);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--blu)}
+.bar i.low{background:var(--rosso)}.bar i.mid{background:var(--ambra)}
+.area b{text-align:right}
+.funnel .row{display:grid;grid-template-columns:210px 1fr 64px;gap:10px;align-items:center;margin:7px 0;font-size:14px}
+.funnel .fb{height:22px;background:var(--ghiaccio);border-radius:7px;overflow:hidden}
+.funnel .fb i{display:block;height:100%;background:linear-gradient(90deg,var(--blu),#4C97F0);border-radius:7px;min-width:3px}
+.funnel .row.hot .fb i{background:linear-gradient(90deg,var(--rosso),#F07070)}
+.funnel .row b{text-align:right}
+.note{font-size:12.5px;color:var(--grigio);margin-top:10px}
+.act{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--linea)}
+.act:first-of-type{border-top:0}
+.act input{width:20px;height:20px;accent-color:var(--blu);flex:none;margin-top:3px}
+.act .t{font-weight:650}
+.act .d{color:var(--grigio);font-size:14px;margin-top:2px}
+.act .v{font-size:12.5px;color:var(--verde);font-weight:650;margin-top:4px}
+.act.done .t{text-decoration:line-through;color:var(--grigio)}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--ghiaccio);color:var(--blu2);font-weight:650}
+.pill.ok{background:#E3F6EC;color:var(--verde)}.pill.no{background:#F2F4F7;color:var(--grigio)}
+.src{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--linea);font-size:14px}
+.src:first-of-type{border-top:0}
+.rep{border-top:1px solid var(--linea);padding:12px 0}
+.rep:first-of-type{border-top:0;padding-top:0}
+.rep .day{font-size:12px;color:var(--grigio);text-transform:uppercase;letter-spacing:.06em}
+.rep .h{font-weight:700;margin:2px 0}
+.rep .today{background:var(--ghiaccio);border-radius:10px;padding:8px 11px;margin-top:6px;font-size:14px}
+.rep ul{margin:6px 0 0;padding-left:18px;font-size:14px;color:#2A313C}
+.alert{color:var(--rosso)}
+svg text{font-family:inherit}
+.tabs{display:flex;gap:6px;margin:4px 0 16px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--linea);background:#fff;padding:8px 14px;border-radius:99px;font:inherit;font-size:14px;cursor:pointer;color:var(--nero)}
+.tabs button.on{background:var(--nero);color:#fff;border-color:var(--nero)}
+.hide{display:none!important}
+.landing{max-width:760px;margin:40px auto}
+.landing h1{font-size:38px;line-height:1.1;margin:10px 0}
+.landing p{font-size:17px;color:#2A313C}
+input.f,select.f{width:100%;padding:12px 14px;border:1px solid var(--linea);border-radius:12px;font:inherit;margin:6px 0 10px;background:#fff}
+button.p{background:var(--blu);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}
+button.p:hover{background:var(--blu2)}
+.muted{color:var(--grigio)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:880px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:12px 14px}
+.kpi small{color:var(--grigio);font-size:12.5px;display:block}
+.kpi b{font-size:22px}
+.kpi .dl{font-size:12.5px;font-weight:650}
+.dn{color:var(--rosso)}.up{color:var(--verde)}
+#instBtn{margin-left:12px;border:1px solid var(--blu);background:#fff;color:var(--blu);border-radius:999px;padding:7px 14px;font-weight:700;font-size:13.5px;cursor:pointer}
+#instBox{position:fixed;inset:0;background:rgba(11,13,18,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+#instBox .card{max-width:560px;width:100%;max-height:90vh;overflow:auto}
+#instBox h3{margin:14px 0 4px;font-size:15px}#instBox p{margin:0 0 6px;color:var(--grigio);font-size:14px}
+#instBox .me{background:var(--ghiaccio);border-radius:12px;padding:10px 12px;margin:10px 0}
+@media(max-width:640px){header.top{flex-wrap:wrap;padding-bottom:12px}.top .co{order:3;width:100%;text-align:left;margin-left:0}.top .co b{display:inline;margin-right:6px}#instBtn{margin-left:auto}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>
+.rkList{display:grid;gap:12px;margin-top:12px}
+.rk{border-left:5px solid var(--c)}
+.rkTop{display:flex;gap:14px;align-items:flex-start}
+.rkN{font-size:30px;font-weight:800;color:var(--c);line-height:1;min-width:30px}
+.rkMain{flex:1;min-width:0}.rkMain h3{font-size:17px;margin:6px 0 4px}
+.rkMeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rkWhen{font-size:12.5px;color:var(--grigio);font-weight:650}
+.rkB{margin:0;color:#2A313C;font-size:14.5px}
+.rkU{text-align:center;flex:none}.rkU svg{width:52px;height:52px;display:block}.rkU small{font-size:11px;color:var(--grigio)}
+.rkEur{margin-top:8px;font-size:14px}.rkEur b{color:var(--rosso)}
+.rkActs{margin-top:8px;border-top:1px solid var(--linea)}.rkActs .act{cursor:pointer;padding:9px 0}
+details.tool{margin-top:10px;background:var(--ghiaccio);border-radius:12px;padding:10px 12px}
+details.tool summary{cursor:pointer;font-weight:700;color:var(--blu2);font-size:14px}
+details.tool pre{white-space:pre-wrap;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;margin:10px 0;background:#fff;border-radius:10px;padding:10px 12px;border:1px solid var(--linea)}
+button.p.sm,label.p.sm{padding:8px 14px;font-size:13.5px;border-radius:10px}
+label.p{display:inline-block;background:var(--blu);color:#fff;font-weight:700;cursor:pointer}
+.presidio{background:linear-gradient(135deg,#0B0D12,#12233F);color:#fff;border:0}
+.pz{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.pz .dot{width:10px;height:10px;border-radius:50%;background:#7FE3B0;box-shadow:0 0 0 0 rgba(127,227,176,.7);animation:pz 1.8s infinite}
+@keyframes pz{70%{box-shadow:0 0 0 10px rgba(127,227,176,0)}100%{box-shadow:0 0 0 0 rgba(127,227,176,0)}}
+.pzRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.pzRows div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px 11px}
+.pzRows small{display:block;color:#9CC3F5;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}.pzRows b{display:block;font-size:15px}.pzRows span{font-size:12px;color:#D5E4F8}
+.chGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.chC{position:relative;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:12px 12px 10px 16px;font:inherit;cursor:pointer;overflow:hidden;color:var(--nero)}
+.chC i{position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--pc)}
+.chC b{display:block}.chC span{display:block;font-size:14px}.chC small{color:var(--grigio);font-size:12px}
+.chC.off{opacity:.6}
+.chD{margin-bottom:14px}.chH{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.grp{border-top:1px solid var(--linea);padding-top:14px;margin-top:14px}.grp h3{font-size:17px}
+.grp h4,.chD h4{margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--grigio)}
+.al{background:var(--ghiaccio);border-radius:12px;padding:9px 12px;font-size:14px;font-weight:600}.al.bad{background:#FDECEC;color:#A12020}.al.good{background:#E3F6EC;color:#0E6B42}
+.ser{margin-top:12px}.serL{font-size:12.5px;color:var(--grigio);margin-bottom:6px}.serS{width:100%;height:150px;display:block;background:#FAFCFF;border-radius:10px}.serM{position:absolute;right:6px;font-size:11px;color:#5B6472;background:#FAFCFFcc;padding:0 4px;border-radius:4px}
+a.vid{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--linea);text-decoration:none;color:var(--nero);font-size:14px}
+a.vid b{min-width:52px;text-align:right;color:var(--verde)}a.vid.low b{color:var(--rosso)}a.vid span{flex:1}
+.sty{display:grid;gap:6px}.styR{display:grid;grid-template-columns:1fr 62px 130px;gap:8px;align-items:baseline;font-size:14px;border-top:1px solid var(--linea);padding-top:6px}.styR b{text-align:right}
+.adv{background:#F5F9FE;border:1px solid var(--linea);border-radius:12px;padding:10px 14px;margin:8px 0}.adv ul{margin:0;padding-left:18px;font-size:14px}.adv li{margin:3px 0}
+details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointer;font-weight:650;color:var(--blu2)}details.steps ol{padding-left:20px}
+.vsw{text-align:right;margin-top:8px}.vsw button{background:none;border:0;color:var(--blu);font:inherit;font-size:13.5px;cursor:pointer;text-decoration:underline}
+@media(max-width:640px){.styR{grid-template-columns:1fr 54px}.styR small{display:none}.rkN{font-size:24px;min-width:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">
+      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="9" fill="#1572E8"/><ellipse cx="32" cy="32" rx="27" ry="11" fill="none" stroke="#0B0D12" stroke-width="4" transform="rotate(-25 32 32)"/><circle cx="56" cy="21" r="4" fill="#0B0D12"/></svg>
+      Orbita
+    </div>
+    <div class="co" id="coBox"></div>
+    <button id="instBtn" type="button">Installa l'app</button>
+  </header>
+  <div id="instBox" class="hide"><div class="card">
+    <h2>Installa Orbita</h2>
+    <div class="me" id="instMe"></div>
+    <button class="p" id="instNow" type="button" style="display:none">Installa adesso</button>
+    <h3>iPhone e iPad</h3><p>Apri questa pagina con Safari, tocca Condividi (il quadrato con la freccia), poi "Aggiungi alla schermata Home".</p>
+    <h3>Android</h3><p>Con Chrome: menu ⋮ in alto a destra, poi "Installa app" (o "Aggiungi a schermata Home").</p>
+    <h3>Windows, Linux, Chromebook</h3><p>Con Chrome o Edge: icona di installazione a destra nella barra dell'indirizzo, oppure menu ⋮ → "Trasmetti, salva e condividi" → "Installa pagina come app".</p>
+    <h3>Mac</h3><p>Con Safari: menu File → "Aggiungi al Dock". Con Chrome: icona di installazione nella barra dell'indirizzo.</p>
+    <p style="margin-top:12px">Al primo avvio dell'app installata, se ti chiede l'accesso, scrivi il tuo codice nel riquadro "Entra nella tua azienda".</p>
+    <div class="me hide" id="codeBox">Il tuo codice di accesso: <b id="codeVal" style="font-size:20px;letter-spacing:.12em"></b></div>
+    <button class="p" id="instClose" type="button" style="margin-top:8px">Chiudi</button>
+  </div></div>
+
+  <div id="loading" class="muted">Caricamento…</div>
+  <div id="err" class="card hide"></div>
+
+  <!-- LANDING / NUOVA AZIENDA -->
+  <section id="landing" class="landing hide">
+    <span class="pill">Prototipo</span>
+    <h1>Il satellite che guarda tutta la tua azienda e ti dice dove perdi soldi.</h1>
+    <p>Orbita legge CRM, calendario, email, fogli e social, ricostruisce il percorso del cliente dal primo contatto al rinnovo, trova il passaggio che perde più euro e ogni mattina ti dice cosa fare.</p>
+    <div class="card" style="margin-top:24px">
+      <h2>Entra nella tua azienda</h2>
+      <label>Codice di accesso (8 caratteri) o link privato<input class="f" id="kIn" placeholder="Es. H9HW-3N74" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="font-size:20px;letter-spacing:.12em;text-transform:uppercase"></label>
+      <button class="p" id="kGo" type="button">Entra</button>
+      <div id="kOut" class="note"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Registra un'azienda</h2>
+      <label>Nome azienda<input class="f" id="nName" placeholder="Es. Studio Rossi"></label>
+      <label>Settore<input class="f" id="nSector" placeholder="Es. coaching, e-commerce, agenzia"></label>
+      <label>Email del titolare<input class="f" id="nEmail" type="email" placeholder="nome@azienda.it"></label>
+      <button class="p" id="nGo">Crea lo spazio aziendale</button>
+      <div id="nOut" class="note"></div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="dash" class="hide">
+    <div class="tabs" id="tabs">
+      <button data-t="drone" class="on">Drone</button>
+      <button data-t="classifica">Classifica</button>
+      <button data-t="canali">Canali</button>
+      <button data-t="audit">Audit</button>
+      <button data-t="report">Report giornalieri</button>
+      <button data-t="fonti">Fonti</button>
+    </div>
+
+    <div data-p="drone"><div id="fly3d" style="display:none"></div><div id="droneHost"></div><div class="vsw"><button type="button" id="vsw"></button></div></div>
+    <div data-p="classifica" class="hide"><div id="rankHost"></div></div>
+    <div data-p="canali" class="hide"><div id="chHost"></div></div>
+
+    <div data-p="audit" class="hide">
+      <div class="card hero">
+        <svg class="orb" viewBox="0 0 64 64"><ellipse cx="32" cy="32" rx="27" ry="11" fill="none" stroke="#fff" stroke-width="1.5" transform="rotate(-25 32 32)"/><ellipse cx="32" cy="32" rx="20" ry="7" fill="none" stroke="#fff" stroke-width="1" transform="rotate(35 32 32)"/></svg>
+        <h2>Punto debole n.1</h2>
+        <h3 id="wpTitle"></h3>
+        <p id="wpWhy"></p>
+        <div class="money">
+          <div class="loss"><small>Perdita attuale stimata</small><b id="wpLoss"></b><div class="note" style="color:#C9D9EE" id="wpLossN"></div></div>
+          <div class="gain"><small>Guadagno se lo sistemi</small><b id="wpGain"></b><div class="note" style="color:#C9D9EE" id="wpGainN"></div></div>
+        </div>
+      </div>
+
+      <div class="kpis" id="kpis" style="margin:16px 0"></div>
+
+      <div class="grid g2">
+        <div class="card">
+          <h2>Andamento mese per mese</h2>
+          <div id="trend"></div>
+          <div class="note" id="trendNote"></div>
+        </div>
+        <div class="card">
+          <h2>Salute dell'azienda</h2>
+          <div class="score"><svg class="ring" id="ring" viewBox="0 0 120 120"></svg><div><b style="font-size:15px">Punteggio complessivo</b><div class="note" style="margin-top:2px">0-100, calcolato sulle aree qui sotto. Sotto 50 c'è almeno un'area che sta costando soldi.</div></div></div>
+          <div class="areas" id="areas" style="margin-top:14px"></div>
+        </div>
+      </div>
+
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card funnel">
+          <h2>Dove si fermano i contatti oggi</h2>
+          <div id="funnel"></div>
+          <div class="note" id="funnelNote"></div>
+        </div>
+        <div class="card">
+          <h2>Cosa fare, in ordine</h2>
+          <div id="actions"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h2>Altri punti da sistemare</h2>
+        <div id="others"></div>
+      </div>
+      <div class="note" id="method" style="margin-top:14px"></div>
+    </div>
+
+    <div data-p="report" class="hide">
+      <div class="card"><h2>Report del satellite</h2><div id="reports"></div></div>
+    </div>
+
+    <div data-p="fonti" class="hide">
+      <div class="card"><h2>Fonti collegate</h2><div id="sources"></div>
+      <div class="note">Le fonti "da collegare" entrano nel prossimo giro: Instagram e Meta Ads richiedono un'autorizzazione dal tuo account Meta.</div></div>
+    </div>
+  </section>
+</div>
+
+<script src="/drone.js"></script>
+<script src="/presidio.js"></script>
+<script>
+const SB_URL = 'https://rmlwgkcnaypvxyeolmkx.supabase.co';
+const SB_KEY = 'sb_publishable_2vyWipKH8R-whlWOCQklWQ_IwgeBngH';
+const $ = s => document.querySelector(s);
+const eur = n => (n<0?'-':'') + '€ ' + Math.round(Math.abs(n)).toLocaleString('it-IT');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function rpc(fn, args){
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY,'Content-Type':'application/json'}, body:JSON.stringify(args)});
+  if(!r.ok) throw new Error((await r.text()).slice(0,200));
+  return r.json();
+}
+
+const params = new URLSearchParams(location.search);
+let KEY = params.get('k') || localStorage.getItem('orbita_key');
+if(params.get('k')) { localStorage.setItem('orbita_key', KEY); history.replaceState(null,'',location.pathname); }
+
+let DATA = null;
+function markAct(k, v){ document.querySelectorAll('.act[data-k]').forEach(r => { if(r.dataset.k!==k) return; r.classList.toggle('done', v); const i=r.querySelector('input'); if(i) i.checked=v; }); }
+window.orbitaToggle = async (k, v) => {
+  if(DATA){ DATA.done = DATA.done || {}; DATA.done[k] = v; }
+  markAct(k, v); window.droneSync && droneSync(); window.fly3dSync && fly3dSync();
+  try{ await rpc('orbita_toggle_action', {p_key: KEY, p_action: k, p_done: v}); }
+  catch(e){ if(DATA) DATA.done[k] = !v; markAct(k, !v); window.droneSync && droneSync(); alert('Non salvato, riprova.'); }
+};
+function showErr(m){ const e=$('#err'); e.classList.remove('hide'); e.innerHTML = esc(m); }
+
+// installazione
+let deferredPrompt=null;
+const ua=navigator.userAgent, isIOS=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(standalone) $('#instBtn').classList.add('hide');
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#instNow').style.display='';});
+addEventListener('appinstalled',()=>{$('#instBtn').classList.add('hide');$('#instBox').classList.add('hide');});
+function meText(){
+  if(isIOS) return /CriOS|FxiOS|EdgiOS/.test(ua)?'Sei su iPhone/iPad ma non in Safari: apri questo stesso indirizzo con Safari per installarla.':'Sei su iPhone/iPad: tocca Condividi in basso, poi "Aggiungi alla schermata Home".';
+  if(/Android/.test(ua)) return deferredPrompt?'Sei su Android: tocca "Installa adesso".':'Sei su Android: menu ⋮ di Chrome, poi "Installa app".';
+  if(/Macintosh/.test(ua)&&/Safari/.test(ua)&&!/Chrome|Edg/.test(ua)) return 'Sei su Mac con Safari: menu File, poi "Aggiungi al Dock".';
+  return deferredPrompt?'Su questo computer puoi installarla con un clic: "Installa adesso".':'Usa Chrome o Edge per installarla su questo computer: icona di installazione nella barra dell\'indirizzo.';
+}
+$('#instBtn').onclick=()=>{$('#instMe').textContent=meText();$('#instBox').classList.remove('hide');};
+$('#instClose').onclick=()=>$('#instBox').classList.add('hide');
+$('#instBox').onclick=e=>{if(e.target.id==='instBox')$('#instBox').classList.add('hide');};
+$('#instNow').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('#instNow').style.display='none';};
+if('serviceWorker' in navigator) addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+if(params.has('installa')) setTimeout(()=>$('#instBtn').click(),300);
+$('#kGo').onclick=async()=>{
+  const v=$('#kIn').value.trim(); let k=v;
+  try{ if(/^https?:/.test(v)) k=new URL(v).searchParams.get('k')||''; }catch(e){ k=''; }
+  if(!/^[a-f0-9]{20,}$/i.test(k)){
+    const c=v.replace(/[^a-z0-9]/gi,'').toUpperCase();
+    if(c.length!==8){ $('#kOut').textContent='Scrivi il codice di 8 caratteri (es. H9HW-3N74).'; return; }
+    $('#kGo').disabled=true; $('#kOut').textContent='Controllo il codice…';
+    try{ k=await rpc('orbita_code_login',{p_code:c}); }catch(e){ k=null; }
+    $('#kGo').disabled=false;
+    if(!k){ $('#kOut').textContent='Codice non trovato. Controlla le lettere e riprova.'; return; }
+  }
+  localStorage.setItem('orbita_key',k); KEY=k; $('#kOut').textContent=''; $('#landing').classList.add('hide'); $('#loading').classList.remove('hide'); boot();
+};
+$('#kIn').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#kGo').click(); });
+
+async function boot(){
+  if(!KEY){ $('#loading').classList.add('hide'); $('#landing').classList.remove('hide'); return; }
+  try{
+    const d = await rpc('orbita_dashboard', {p_key: KEY});
+    $('#loading').classList.add('hide');
+    if(!d){ localStorage.removeItem('orbita_key'); KEY=null; return boot(); }
+    render(d);
+  }catch(e){ $('#loading').classList.add('hide'); showErr('Non riesco a leggere i dati: ' + e.message); }
+}
+
+function render(d){
+  $('#dash').classList.remove('hide');
+  const a = d.audit;
+  const last = d.reports[0]?.created_at || a?.created_at;
+  $('#coBox').innerHTML = `<b>${esc(d.company.name)}</b>${last ? 'Ultima scansione: ' + new Date(last).toLocaleString('it-IT',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}) : ''}`;
+  if(!a){ $('[data-p=audit]').innerHTML = '<div class="card"><h3>Audit in preparazione</h3><p class="muted">Collega almeno CRM e calendario: il primo audit parte da lì.</p></div>'; }
+  else renderAudit(a, d);
+  renderReports(d.reports);
+  renderSources(d.sources);
+  rpc('orbita_my_code',{p_key:KEY}).then(c=>{ if(!c) return; const f=c.slice(0,4)+'-'+c.slice(4); $('#codeVal').textContent=f; $('#codeBox').classList.remove('hide'); $('#coBox').insertAdjacentHTML('beforeend',`<div>Codice accesso: <b style="display:inline;font-size:13px;letter-spacing:.08em">${f}</b></div>`); }).catch(()=>{});
+  DATA = d;
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on', x===b));
+    document.querySelectorAll('[data-p]').forEach(p => p.classList.toggle('hide', p.dataset.p !== b.dataset.t));
+    if(b.dataset.t==='drone' && window.droneRender) droneRender(d);
+  });
+  if(window.droneRender) droneRender(d);
+  window.__orbitaData = d;
+  if(window.renderClassifica) renderClassifica(d);
+  if(window.renderCanali) renderCanali(d);
+  if(window.orbitaAutoChannels) orbitaAutoChannels(d);
+  if(window.fly3dReady) fly3dRender(d);
+  const vs = $('#vsw'), set3 = () => { vs.textContent = localStorage.getItem('orbita_view')==='2d' ? 'Passa al volo 3D' : 'Vista semplice'; };
+  set3(); vs.onclick = () => { localStorage.setItem('orbita_view', localStorage.getItem('orbita_view')==='2d' ? '3d' : '2d'); set3(); if(window.fly3dReady) fly3dRender(d); if(localStorage.getItem('orbita_view')==='2d') droneRender(d); };
+}
+
+function renderAudit(a, d){
+  const w = a.weak_point;
+  $('#wpTitle').textContent = w.title;
+  $('#wpWhy').textContent = w.why;
+  $('#wpLoss').textContent = eur(w.loss_month) + ' /mese';
+  $('#wpLossN').textContent = w.loss_note || '';
+  $('#wpGain').textContent = '+' + eur(w.gain_month) + ' /mese';
+  $('#wpGainN').textContent = w.gain_note || '';
+
+  // KPI
+  $('#kpis').innerHTML = (a.notes?.kpis || []).map(k => `<div class="kpi"><small>${esc(k.label)}</small><b>${esc(k.value)}</b>${k.delta?`<div class="dl ${k.trend==='down'?'dn':'up'}">${esc(k.delta)}</div>`:''}</div>`).join('');
+
+  // ring
+  const s = a.health_score ?? 0, C = 2*Math.PI*48, col = s<50?'#D93636':s<70?'#C77700':'#1572E8';
+  $('#ring').innerHTML = `<circle cx="60" cy="60" r="48" fill="none" stroke="#E7F1FD" stroke-width="12"/><circle cx="60" cy="60" r="48" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C*s/100} ${C}" transform="rotate(-90 60 60)"/><text x="60" y="68" text-anchor="middle" font-size="28" font-weight="800" fill="#0B0D12">${s}</text>`;
+  $('#areas').innerHTML = a.areas.map(x => `<div class="area"><span>${esc(x.name)}</span><div class="bar"><i class="${x.score<45?'low':x.score<65?'mid':''}" style="width:${x.score}%"></i></div><b>${x.score}</b></div>`).join('');
+
+  // funnel
+  const f = a.funnel || {stages:[]}, mx = Math.max(...f.stages.map(x=>x.n),1);
+  $('#funnel').innerHTML = f.stages.map(x => `<div class="row ${x.hot?'hot':''}"><span>${esc(x.label)}</span><div class="fb"><i style="width:${Math.max(1,Math.sqrt(x.n/mx)*100)}%"></i></div><b>${x.n.toLocaleString('it-IT')}</b></div>`).join('');
+  $('#funnelNote').textContent = f.note || '';
+
+  // actions
+  const done = d.done || {};
+  $('#actions').innerHTML = a.actions.map(x => `<div class="act ${done[x.key]?'done':''}" data-k="${esc(x.key)}"><input type="checkbox" ${done[x.key]?'checked':''}><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.how)}</div>${x.value?`<div class="v">${esc(x.value)}</div>`:''}</div></div>`).join('');
+  document.querySelectorAll('#actions .act input').forEach(cb => cb.onchange = () => orbitaToggle(cb.closest('.act').dataset.k, cb.checked));
+
+  $('#others').innerHTML = (a.notes?.others || []).map(o => `<div class="act" style="padding-left:0"><div><div class="t">${esc(o.title)} ${o.value?`<span class="pill">${esc(o.value)}</span>`:''}</div><div class="d">${esc(o.text)}</div></div></div>`).join('');
+  $('#method').textContent = a.notes?.method || '';
+
+  renderTrend(d.snapshots);
+}
+
+function renderTrend(snaps){
+  if(!snaps.length){ $('#trend').innerHTML = '<p class="muted">Nessuno storico ancora.</p>'; return; }
+  const W=560,H=230,pl=40,pr=40,pt=14,pb=30, n=snaps.length, bw=(W-pl-pr)/n;
+  const maxR=Math.max(...snaps.map(s=>s.metrics.revenue||0),1), maxC=Math.max(...snaps.map(s=>s.metrics.sales_calls||0),1);
+  let g='';
+  for(let i=0;i<=4;i++){ const y=pt+(H-pt-pb)*i/4; g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#E7F1FD"/>`; g+=`<text x="${pl-6}" y="${y+4}" font-size="10" text-anchor="end" fill="#5B6472">${Math.round(maxR*(1-i/4)/1000)}k</text>`; g+=`<text x="${W-pr+6}" y="${y+4}" font-size="10" fill="#0B0D12">${Math.round(maxC*(1-i/4))}</text>`;}
+  let pts=[];
+  snaps.forEach((s,i)=>{ const x=pl+i*bw, h=(H-pt-pb)*(s.metrics.revenue||0)/maxR;
+    g+=`<rect x="${x+bw*.2}" y="${H-pb-h}" width="${bw*.6}" height="${h}" rx="5" fill="#1572E8" opacity="${s.metrics.partial?0.45:1}"><title>${s.period}: ${eur(s.metrics.revenue||0)} venduti</title></rect>`;
+    g+=`<text x="${x+bw/2}" y="${H-10}" font-size="11" text-anchor="middle" fill="#5B6472">${esc(s.metrics.label||s.period)}</text>`;
+    pts.push([x+bw/2, pt+(H-pt-pb)*(1-(s.metrics.sales_calls||0)/maxC)]);
+  });
+  g+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#0B0D12" stroke-width="2.5"/>`;
+  pts.forEach((p,i)=> g+=`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#0B0D12"><title>${snaps[i].metrics.sales_calls} call di vendita</title></circle>`);
+  $('#trend').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="note"><span style="display:inline-block;width:10px;height:10px;background:#1572E8;border-radius:3px"></span> Vendite chiuse in euro (scala a sinistra) &nbsp; <span style="display:inline-block;width:14px;height:3px;background:#0B0D12;vertical-align:middle"></span> Call di vendita fatte (scala a destra)</div>`;
+  const last = snaps[snaps.length-1]; $('#trendNote').textContent = last.metrics.partial ? `${last.metrics.label}: mese in corso, dati parziali.` : '';
+}
+
+function renderReports(r){
+  $('#reports').innerHTML = r.length ? r.map(x => `<div class="rep"><div class="day">${new Date(x.day).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</div><div class="h">${esc(x.headline)}</div>${x.today_action?`<div class="today"><b>Oggi:</b> ${esc(x.today_action)}</div>`:''}${(x.changes||[]).length?`<ul>${x.changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}${(x.alerts||[]).length?`<ul class="alert">${x.alerts.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}</div>`).join('') : '<p class="muted">Il primo report arriva domattina.</p>';
+}
+
+function renderSources(s){
+  const lab = {collegata:'<span class="pill ok">collegata</span>', da_collegare:'<span class="pill no">da collegare</span>', parziale:'<span class="pill">parziale</span>'};
+  $('#sources').innerHTML = s.map(x => `<div class="src"><div><b>${esc(x.label)}</b>${x.note?`<div class="note" style="margin:0">${esc(x.note)}</div>`:''}</div><div style="text-align:right">${lab[x.status]||esc(x.status)}${x.last_sync?`<div class="note" style="margin:0">${new Date(x.last_sync).toLocaleDateString('it-IT')}</div>`:''}</div></div>`).join('');
+}
+
+$('#nGo').onclick = async () => {
+  const name=$('#nName').value.trim(); if(!name){ $('#nOut').textContent='Scrivi il nome dell\'azienda.'; return; }
+  $('#nGo').disabled = true;
+  try{
+    const k = await rpc('orbita_new_company', {p_name:name, p_sector:$('#nSector').value, p_email:$('#nEmail').value});
+    const link = location.origin + location.pathname + '?k=' + k;
+    let code=''; try{ const c=await rpc('orbita_my_code',{p_key:k}); if(c) code=c.slice(0,4)+'-'+c.slice(4); }catch(e){}
+    $('#nOut').innerHTML = `Spazio creato. Codice di accesso (da scrivere nell'app su ogni dispositivo): <b style="font-size:18px;letter-spacing:.1em">${esc(code)}</b><br>Link privato: <a href="${link}">${esc(link)}</a>`;
+  }catch(e){ $('#nOut').textContent = 'Errore: ' + e.message; }
+  $('#nGo').disabled = false;
+};
+
+boot();
+</script>
+<script type="module" src="/fly3d.js"></script>
+</body>
+</html>
