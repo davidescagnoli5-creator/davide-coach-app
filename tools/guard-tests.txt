@@ -79,5 +79,6 @@ ai-scienza
 diario-pulsanti
 calendario-bidir
 mattino-saluto
+volume
 esercizi-muscoli
 assist-piano
