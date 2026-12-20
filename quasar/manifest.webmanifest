@@ -1,0 +1,13 @@
+{
+  "name": "Quasar · AI di coaching",
+  "short_name": "Quasar",
+  "description": "AI di coaching sui 5 universi del Metodo Multiverse. Fase di prova.",
+  "lang": "it",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050816",
+  "theme_color": "#050816",
+  "icons": [{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
