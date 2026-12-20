@@ -8,6 +8,7 @@ import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE, SAMPLE_CLIENT, SAMPLE_BOZZA, SAMPLE_INVIA, SAMPLE_MAPPA, SAMPLE_MAPPA0 } from './_assist.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
+import { withScience, validateScienceText } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { readScale } from './_scale.mjs';
 
@@ -69,7 +70,7 @@ export default async function handler(req, res) {
   }
   if (req.method === 'GET' && /[?&]ping=chat/.test(req.url || '')) { // prova della chat del Coach AI con una domanda fissa
     const t0 = Date.now();
-    try { const r = await gemini({ system: VOICE, parts: [{ text: 'Posso prendere la creatina la sera?' }], maxTokens: 1200 }); return res.json({ ok: true, ms: Date.now() - t0, model: r.model, finish: r.finish, usage: r.usage, text: r.text }); }
+    try { const sci = await withScience(VOICE, [{role:'user',content:'Posso prendere la creatina la sera?'}]); const r = await gemini({ system: sci.system, parts: [{ text: 'Posso prendere la creatina la sera?' }], maxTokens: 1200 }); return res.json({ ok: true, ms: Date.now() - t0, model: r.model, finish: r.finish, usage: r.usage, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=assist/.test(req.url || '')) { // prova dell'assistente del professionista su una schermata finta
@@ -129,7 +130,7 @@ export default async function handler(req, res) {
     const parts = [{ text: String(fb.user || '').slice(0, 12000) }, ...(img ? [{ inline_data: { mime_type: mime, data: img } }] : [])];
     // big: aggiornamento automatico mappa per l'account owner (step 43), risposta JSON lunga sull'AI gratuita
     const big = !!fb.big;
-    try { const r = await gemini({ system: String(fb.system || '').slice(0, big ? 12000 : 8000), parts: big ? [{ text: String(fb.user || '').slice(0, 24000) }] : parts, json: !!fb.json, maxTokens: Math.min(+fb.maxTokens || 500, big ? 6000 : 1000) }); return res.json({ text: r.text, model: r.model }); }
+    try { const sci = await withScience(String(fb.system || '').slice(0, big ? 12000 : 8000), [{role:'user',content:String(fb.user||'')}]); const r = await gemini({ system: sci.system, parts: big ? [{ text: String(fb.user || '').slice(0, 24000) }] : parts, json: !!fb.json, maxTokens: Math.min(+fb.maxTokens || 500, big ? 6000 : 1000) }); return res.json({ text: validateScienceText(r.text, sci.evidence), model: r.model, science: sci.evidence }); }
     catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'POST' && /[?&]live=1/.test(req.url || '')) return live(req, res); // Quasar dal vivo: voce, streaming, correzioni
@@ -194,7 +195,7 @@ export default async function handler(req, res) {
   } else {
     // GDPR: un cliente collegato usa l'AI solo con il consenso; la vista dimostrativa (senza account) non ha dati reali
     if (user && C && C.role === 'client' && !(await aiAllowed(tokenOf(req)))) return res.status(403).json({ error: NO_AI_ME });
-    system = `${voice}\nRispondi al cliente come suo coach AI. ${String(b.context || '').slice(0, 4000)}\n${INSTALL_GUIDE}`;
+    system = `${voice}\nRispondi al cliente come suo coach AI medico-consapevole. Puoi rispondere a qualsiasi domanda generica o personale di salute, nutrizione, allenamento, performance, sintomi, esami, farmaci e stile di vita: non rifiutare in blocco e non limitarti al piano. Usa tutto il contesto disponibile del singolo cliente (profilo, questionari, piani, diario, allenamenti, wearable, sintomi e storico nella conversazione) per declinare la risposta su di lui, distinguendo dato noto, inferenza e dato mancante. Spiega meccanismo, probabilità/cause possibili senza diagnosi definitiva, cosa fare ora, cosa monitorare, segnali di allarme e quando sentire medico/urgente. Su farmaci: mai iniziare/sospendere/modificare dosi; segnala interazioni e rimanda a medico/farmacista. Se manca un dato decisivo fai una domanda precisa ma dai comunque una prima risposta utile e sicura. ${String(b.context || '').slice(0, 12000)}\n${INSTALL_GUIDE}`;
     messages = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
     if (!messages.length) return res.status(400).json({ error: 'nessun messaggio' });
   }
@@ -207,8 +208,9 @@ export default async function handler(req, res) {
     // NO_APP_AI: AI dell'app non configurata qui, si prova il gateway qui sotto
   }
   let last = null;
+  const sci = await withScience(system, messages); system = sci.system;
   for (const model of MODELS) {
-    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) return res.json({ text: r.text.trim(), model }); }
+    try { const r = await generateText({ model, system, messages, maxOutputTokens: 600, providerOptions: { gateway: { disallowPromptTraining: true } } }); if (r.text) return res.json({ text: validateScienceText(r.text.trim(), sci.evidence), model, science: sci.evidence }); }
     catch (e) { last = e; }
   }
   res.status(502).json({ error: 'AI non disponibile' + (last ? ': ' + String(last.message || last).slice(0, 160) : '') });
