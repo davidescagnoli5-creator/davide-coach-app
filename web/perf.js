@@ -201,7 +201,7 @@
       if (!indEl) {
         indEl = document.createElement('div');
         indEl.textContent = 'Aggiorno…';
-        indEl.style.cssText = 'position:fixed;right:10px;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:9999;background:rgba(20,24,32,.85);color:#fff;font-size:12px;padding:5px 10px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none';
+        indEl.style.cssText = 'position:fixed;right:10px;bottom:calc(64px + var(--sab,0px));z-index:9999;background:rgba(20,24,32,.85);color:#fff;font-size:12px;padding:5px 10px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none';
         document.body.appendChild(indEl);
       }
       clearTimeout(indT);

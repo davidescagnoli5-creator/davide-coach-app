@@ -13,7 +13,7 @@ main{padding-top:clamp(8px,2vw,16px)}
  body.mobPro main{padding-top:58px}body.mobPro.bnOn main{padding-top:58px}
  body.mobPro .nsBtn,body.mobPro .accM{display:none!important} /* r197: solo dove c'è la barra superiore pro (mobtop); il cliente su telefono tiene lente e account con Esci */
  .bnBack{position:static!important;margin:0 0 6px 2px;min-height:32px!important;padding:4px 12px!important;font-size:13px!important;box-shadow:none!important}
- main{padding-bottom:calc(130px + env(safe-area-inset-bottom,0px))!important}}
+ main{padding-bottom:calc(130px + var(--sab,0px))!important}}
 .ptLine{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;
  scrollbar-width:none;gap:5px!important;align-items:center;margin:0 0 8px!important;padding:2px!important;
  max-width:100%;box-sizing:border-box;-webkit-overflow-scrolling:touch;color:var(--ink,inherit)}
@@ -51,7 +51,7 @@ main .view{min-width:0;max-width:100%}
 .ptLine{width:100%;padding-right:28px!important;scroll-padding-right:28px}.ptLine>*:last-child{margin-right:18px!important}
 main .tr-tabs,main .caSeg,main [role="tablist"]{max-width:100%;padding-right:24px!important;scroll-padding-right:24px;box-sizing:border-box}
 .bnBack{position:static!important;z-index:auto!important;max-width:100%}
-@media(max-width:900px){main{padding-bottom:calc(176px + env(safe-area-inset-bottom,0px))!important}
+@media(max-width:900px){main{padding-bottom:calc(176px + var(--sab,0px))!important}
 body.ptChatOpen :is(#asFab,.ghBar,#fcBtn),body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack){display:none!important}
 #asFab{bottom:calc(var(--sab,0px) + 86px)!important}main{padding-bottom:150px!important}.ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--tabh,64px) + 54px)!important}}
 
@@ -81,7 +81,7 @@ main .caClientTabs button.on{background:#0b4fb0!important;color:#fff!important;b
 .ptLine .fbBar{order:-1}.ptLine button[data-new]{position:sticky;left:38px;z-index:4;background:#0b4fb0!important;color:#fff!important}
 main .view>.bnBack{display:inline-flex;margin:0 0 8px 2px}
 /* vista cliente: card/avvisi e floaters sopra la barra Messaggi, mai sopra */
-html.viewas main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))!important}
+html.viewas main{padding-bottom:calc(190px + var(--sab,0px))!important}
 html.viewas #toast{bottom:calc(var(--tabh,64px) + 76px)!important;z-index:60!important}
 html.viewas #asFab{bottom:calc(var(--sab,0px) + 150px)!important}
 html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--tabh,64px) + 118px)!important}
