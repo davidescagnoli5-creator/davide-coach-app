@@ -154,7 +154,23 @@
       settimana: W.out.map(i => i.title + ': ' + i.text) };
   }
 
-  const ENGINE = { plan, week, aiView, blocks, gaps, toMin, fmt };
+  // r241: dal piano del giorno agli impegni da mettere nel calendario (solo quelli con un orario preciso)
+  // → [{ k, title, a, b, note }] in minuti dalla mezzanotte; "existing" = impegni già in calendario quel giorno (niente doppioni)
+  function proposals(p, existing) {
+    const out = [], have = (existing || []).map(e => String(e.t || e.title || '').toLowerCase());
+    const push = (k, title, a, b, note) => { if (a == null || !(b > a)) return; a = Math.max(0, Math.round(a)); b = Math.min(1439, Math.round(b)); if (b <= a) return;
+      if (have.some(h => h && h === title.toLowerCase())) return; if (out.some(o => o.title === title)) return; out.push({ k, title, a, b, note: note || '' }); };
+    (p.items || []).forEach(i => {
+      if (i.k === 'train' && i.a != null && i.b != null && !/già in calendario/i.test(i.title)) push('train', /breve/i.test(i.title) ? 'Allenamento (versione breve)' : 'Allenamento', i.a, i.b, i.text);
+      else if (i.k === 'meal' && i.to != null) push('meal', `${i.meal} (spostato dalle ${fmt(i.from)})`, i.to, i.to + 30, i.text);
+      else if (i.k === 'meal' && i.carry) push('meal', `${i.meal}: da portare con te`, i.a, i.a + 15, i.text);
+      else if (i.k === 'supp' && i.a != null) push('supp', i.title.replace(/: \d\d:\d\d → /, ' alle ').replace(/^(.*?) alle (\d\d:\d\d)$/, '$1'), i.a, i.a + 10, i.text);
+      else if (i.k === 'shop' && i.a != null) push('shop', 'Spesa', i.a, i.a + 60, i.text);
+    });
+    return out.sort((x, y) => x.a - y.a);
+  }
+
+  const ENGINE = { plan, week, aiView, blocks, gaps, toMin, fmt, proposals };
   if (typeof module !== 'undefined' && module.exports) module.exports = ENGINE;
   if (typeof document === 'undefined') { root.CALCLI = ENGINE; return; }
 
@@ -177,6 +193,11 @@
 .ccTag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--ice);margin-right:4px}
 .ccNav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ccNav button{min-height:36px}
 #ccOggi .ccI{margin-top:6px}
+.ccG{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--ice);display:grid;gap:6px}.ccG.on{background:var(--bg);border-color:#22a06b}.ccG .btn{min-height:40px}
+.ccAdd{font-size:12.5px;min-height:32px;padding:4px 10px;margin-top:4px}.ccI .ccAdd{display:inline-flex}
+.ccPr{display:grid;gap:8px}.ccPr label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);font-size:14px;line-height:1.35}.ccPr label input{width:auto;min-height:0;margin-top:3px}.ccPr label b{display:block}
+.ccMine{display:grid;gap:6px}.ccMine div{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13.5px;border-left:3px solid #7c5cff;padding:2px 0 2px 8px}
+#ccGv{margin-top:4px}
 </style>`);
 
   let ROW = null, ROWat = 0, MISSING = false;
@@ -184,9 +205,9 @@
   async function myRow(force) {
     const { sb, me } = dc(); if (!sb || !me) return null;
     if (!force && ROW && ROW.client_id === me.id && Date.now() - ROWat < 10 * 6e4) return ROW;
-    const r = await sb.from('client_cal').select('client_id,level,ai,synced_at,consent_at').eq('client_id', me.id).maybeSingle();
+    const r = await sb.from('client_cal').select('*').eq('client_id', me.id).maybeSingle(); // '*': coach_edit (step 69) può non esserci ancora
     if (r.error) { MISSING = /client_cal|does not exist|schema cache|PGRST205/i.test(r.error.message || ''); return null; }
-    MISSING = false; ROW = r.data || { client_id: me.id, level: 'off', ai: false }; ROWat = Date.now();
+    MISSING = false; ROW = r.data ? { ...r.data, events: undefined } : { client_id: me.id, level: 'off', ai: false }; ROWat = Date.now();
     try { localStorage.setItem(myKey(), JSON.stringify({ level: ROW.level, ai: ROW.ai })); } catch (e) {}
     return ROW;
   }
@@ -217,11 +238,15 @@
     const { sb, me } = dc(); const cur = (await myRow(true)) || { level: 'off', ai: false };
     const next = { client_id: me.id, level: patch.level ?? cur.level, ai: patch.ai ?? cur.ai };
     if (next.level === 'off') next.ai = false;
+    if ('coach_edit' in patch || ('coach_edit' in cur && next.level !== 'full' && cur.coach_edit)) next.coach_edit = next.level === 'full' && !!(patch.coach_edit ?? cur.coach_edit);
     const r = await sb.from('client_cal').upsert(next, { onConflict: 'client_id' }); if (r.error) throw r.error;
     ROW = { ...cur, ...next }; ROWat = Date.now(); localStorage.removeItem('ccSig:' + me.id);
     try { localStorage.setItem(myKey(), JSON.stringify({ level: ROW.level, ai: ROW.ai })); } catch (e) {}
     if (next.level !== 'off') await upload(true);
+    if (next.level !== 'off') { try { if (await myGoogle()) await GCAL.sync(); } catch (e) {} } // r241: con Google gli impegni li manda il server, subito
   }
+  // r241: Google Calendar del cliente stesso (collegato da qui: un tocco, nei due sensi)
+  async function myGoogle() { try { if (!root.GCAL) return null; const st = await GCAL.status(); return st && st.connected && st.configured ? st : null; } catch (e) { return null; } }
 
   // contesto del cliente per il motore: pasti di oggi, integratori, finestra di allenamento, spesa
   async function ctxFor(cid, self) {
@@ -242,9 +267,9 @@
   }
 
   const dayLabel = (iso, today) => iso === today ? 'Oggi' : new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
-  function dayHtml(p, today) {
+  function dayHtml(p, today, org) {
     const bl = [...p.allDay.map(t => `<div class="ccB ad" title="${esc(t)}">${esc(t)}</div>`), ...p.busy.map(b => `<div class="ccB" title="${esc(b.t)}">${fmt(b.a)}-${fmt(b.b)} ${esc(b.t || 'Occupato')}</div>`)].join('') || '<small>Nessun impegno</small>';
-    return `<div class="ccD ${p.day === today ? 't' : ''}"><b>${dayLabel(p.day, today)}<span>${p.busyMin ? Math.round(p.busyMin / 6) / 10 + ' h impegnate' : 'libero'}</span></b>${p.tags.length ? `<div>${p.tags.map(t => `<span class="ccTag">${esc(t)}</span>`).join('')}</div>` : ''}${bl}${p.items.map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('')}</div>`;
+    return `<div class="ccD ${p.day === today ? 't' : ''}"><b>${dayLabel(p.day, today)}<span>${p.busyMin ? Math.round(p.busyMin / 6) / 10 + ' h impegnate' : 'libero'}</span></b>${p.tags.length ? `<div>${p.tags.map(t => `<span class="ccTag">${esc(t)}</span>`).join('')}</div>` : ''}${bl}${p.items.map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('')}${org && p.day >= today ? `<button type="button" class="chip ccAdd" data-ccb="org:${p.day}">Organizza nel suo calendario</button>` : ''}</div>`;
   }
 
   /* ---------- cliente: scelta di condivisione in Appuntamenti ---------- */
@@ -254,13 +279,18 @@
     (box.querySelector('.cg') || box).appendChild(card);
     const row = await myRow(true);
     if (MISSING) { card.remove(); return; }
-    const linked = root.CALSYNC && CALSYNC.linked && CALSYNC.linked();
+    const gst = root.GCAL ? await GCAL.status().catch(() => null) : null, gOn = !!(gst && gst.connected), gCan = !!(gst && gst.configured && !gst.unreachable);
+    const linked = (root.CALSYNC && CALSYNC.linked && CALSYNC.linked()) || gOn;
     let aiOk = false; try { if (root.PRIVACY) { const st = (PRIVACY.state && PRIVACY.state()) || (PRIVACY.load && await PRIVACY.load()); aiOk = !!(st && st.ai && st.ai.granted && st.health && st.health.granted); } } catch (e) {}
     const lv = (row && row.level) || 'off';
-    card.innerHTML = `<h3>Condividi il calendario con il coach</h3>
+    const gHtml = gOn ? `<div class="ccG on"><b>Google Calendar collegato</b>${gst.email ? ' · ' + esc(gst.email) : ''}<br><small>Il tuo calendario vero è nell'app, nei due sensi: quello che cambi qui va su Google, quello che cambi su Google arriva qui. ${gst.error ? esc(gst.error) : ''}</small></div>`
+      : gCan ? `<div class="ccG"><b>Collega Google Calendar</b><br><small>Un tocco e il tuo calendario è nell'app nei due sensi: il coach vede i tuoi impegni aggiornati e, se glielo permetti, sistema la tua giornata direttamente nel tuo calendario.</small><div><button type="button" class="btn" data-ccb="gconn">Collega Google Calendar</button></div></div>` : '';
+    const ce = !!(row && row.coach_edit), ceCol = row && 'coach_edit' in row;
+    card.innerHTML = `${gHtml}<h3>Condividi il calendario con il coach</h3>
       <small>${linked ? 'Il coach vede i tuoi impegni dei prossimi 21 giorni (e degli ultimi 7) e adatta orari di pasti, allenamento, integratori e spesa alla tua settimana. Puoi cambiare idea quando vuoi: con "Non condividere" il coach non vede più nulla.' : 'Collega prima il tuo calendario qui sopra: poi puoi condividerlo con il coach.'}</small>
       <div class="ccOpt">${['off', 'busy', 'full'].map(k => `<label class="o"><input type="radio" name="ccLv" data-cc="lv:${k}" ${lv === k ? 'checked' : ''} ${!linked && k !== 'off' ? 'disabled' : ''}><span><b>${{ off: 'Non condividere', busy: 'Solo gli orari', full: 'Orari e titoli' }[k]}</b><br><small>${{ off: 'Il coach non vede il tuo calendario.', busy: 'Il coach vede quando sei occupato, mai cosa fai.', full: 'Il coach vede anche titolo e luogo degli impegni (es. "cena fuori", "volo per Milano") e i consigli diventano più precisi.' }[k]}</small></span></label>`).join('')}</div>
       <label class="o"><input type="checkbox" data-cc="ai" ${row && row.ai ? 'checked' : ''} ${lv === 'off' || !aiOk ? 'disabled' : ''}><span>Anche l'assistente AI del coach e il messaggio del mattino possono usarlo<br><small>${aiOk ? 'Senza il tuo nome, solo per proporre gli adattamenti al coach.' : 'Serve il consenso all\'intelligenza artificiale: lo trovi in Account → Privacy e dati.'}</small></span></label>
+      ${ceCol ? `<label class="o"><input type="checkbox" data-cc="edit" ${ce ? 'checked' : ''} ${lv !== 'full' ? 'disabled' : ''}><span><b>Il coach può aggiungere e spostare impegni nel mio calendario</b><br><small>${lv !== 'full' ? 'Serve "Orari e titoli".' : gOn ? 'Allenamento, pasti spostati, integratori e spesa finiscono nel tuo Google Calendar (anche le proposte dell\'AI, sempre confermate dal coach). Puoi anche fargli spostare i tuoi impegni. Ti arriva un avviso a ogni modifica.' : 'Gli impegni che il coach (o l\'AI, con il suo ok) mette nella tua giornata compaiono nell\'app, nel calendario del telefono e nel link per Google, Apple e Outlook. Ti arriva un avviso a ogni modifica. Con Google collegato può anche spostare i tuoi impegni.'}</small></span></label>` : ''}
       ${row && row.synced_at && lv !== 'off' ? `<small>Ultimo invio al coach: ${new Date(row.synced_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>` : ''}`;
   }
   document.addEventListener('change', async e => {
@@ -268,6 +298,7 @@
     try {
       if (a === 'lv') { await setShare({ level: v }); toast(v === 'off' ? 'Calendario non più condiviso: il coach non vede nulla' : v === 'busy' ? 'Il coach vede solo gli orari dei tuoi impegni' : 'Calendario condiviso con il coach'); }
       if (a === 'ai') { await setShare({ ai: el.checked }); toast(el.checked ? 'L\'AI può usare il tuo calendario' : 'L\'AI non usa più il tuo calendario'); }
+      if (a === 'edit') { await setShare({ coach_edit: el.checked }); toast(el.checked ? 'Il coach può sistemare la tua giornata nel calendario' : 'Il coach non modifica più il tuo calendario'); }
       const c = $('ccShare'); if (c) { const box = c.parentElement; c.remove(); shareCard(box.closest('#csBox') || box); }
     } catch (er) { toast('Non salvato: ' + (er.message || er)); el.checked = !el.checked; }
   });
@@ -286,8 +317,10 @@
       const W = week(ev, new Date(), ctx, 7);
       let el = $('ccOggi'); if (!el) { el = document.createElement('div'); el.id = 'ccOggi'; el.className = 'c'; el.dataset.sec = 'ccoggi'; el.dataset.secL = 'La tua giornata'; const ref = $('mnCard') || v.querySelector('.sub'); if (ref) ref.after(el); else v.prepend(el); }
       const shopBtn = W.shop.length ? `<button type="button" class="chip" data-ccb="shop" style="margin-top:8px">Aggiungi ${W.shop.length} alimenti da portare alla lista spesa</button>` : '';
+      const pr = proposals(p, (ev || []).filter(e => isoDay(new Date(e.s)) === isoDay(new Date())));
+      const putBtn = pr.length ? `<button type="button" class="chip ccAdd" data-ccb="put" style="margin-top:8px">Metti la giornata nel calendario (${pr.length})</button>` : '';
       el.innerHTML = `<div class="ccx" data-nosearch><b>La tua giornata, adattata al calendario</b><small>${p.busyMin ? `${Math.round(p.busyMin / 6) / 10} ore di impegni oggi` : 'Oggi niente impegni in calendario'}${p.tags.length ? ' · ' + p.tags.join(', ') : ''}</small>
-        ${p.items.slice(0, 6).map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('') || '<small>Nessuna modifica: segui il piano come è.</small>'}
+        ${p.items.slice(0, 6).map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('') || '<small>Nessuna modifica: segui il piano come è.</small>'}${putBtn}
         ${W.out.length ? `<details><summary style="cursor:pointer;font-weight:700;font-size:14px">Questa settimana</summary>${W.out.map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('')}${shopBtn}</details>` : ''}</div>`;
       el._shop = W.shop;
     } catch (e) {} finally { oggiBusy = false; }
@@ -314,9 +347,10 @@
   async function coachLoad(cid, force) {
     const c = CC.get(cid); if (!force && c && Date.now() - c.at < 2 * 6e4) return c;
     const { sb } = dc();
-    const r = await sb.from('client_cal').select('level,ai,events,synced_at,consent_at,src').eq('client_id', cid).maybeSingle();
+    const r = await sb.from('client_cal').select('*').eq('client_id', cid).maybeSingle();
     if (r.error) { const missing = /client_cal|does not exist|schema cache|PGRST205/i.test(r.error.message || ''); return { missing, err: r.error.message }; }
-    const o = { at: Date.now(), row: r.data, ctx: await ctxFor(cid, false) }; CC.set(cid, o); return o;
+    let name = ''; try { const pr = await sb.from('profiles').select('name').eq('id', cid).maybeSingle(); name = (pr.data && pr.data.name) || ''; } catch (e) {}
+    const o = { at: Date.now(), row: r.data, ctx: await ctxFor(cid, false), name }; CC.set(cid, o); return o;
   }
   async function panel(b, cid) {
     b.dataset.ccCid = cid; b._off = 0; b.innerHTML = '<p class="note">Carico l\'agenda del cliente…</p>';
@@ -327,20 +361,108 @@
     if (o.missing) { b.innerHTML = '<div class="cpBox"><h3>Agenda del cliente</h3><p class="note">Manca l\'aggiornamento del database (step 42): appena è fatto, qui compare il calendario del cliente.</p></div>'; return; }
     if (o.err) { b.innerHTML = `<p class="note">Errore: ${esc(o.err)}</p>`; return; }
     const row = o.row;
-    if (!row || row.level === 'off') { const collegato = !!(row && (row.src || row.synced_at || row.consent_at)); b.innerHTML = `<div class="cpBox ccx"><h3>Agenda del cliente</h3><p class="note"><b>${collegato ? 'Calendario collegato, ma non condiviso con il coach.' : 'Calendario non collegato.'}</b> ${collegato ? 'Il cliente ha collegato il calendario ma non lo condivide: qui non si vede nulla finché non attiva la condivisione.' : 'Questo cliente non ha ancora collegato il suo calendario, quindi la sua agenda non è visibile.'} Può collegarlo e condividerlo da Appuntamenti → "Condividi il calendario con il coach" (calendario del telefono, Google, Apple o Outlook). La scelta è sua e la può revocare quando vuole.</p></div>`; return; }
+    if (!row || row.level === 'off') { const collegato = !!(row && (row.src || row.synced_at || row.consent_at)); b.innerHTML = `<div class="cpBox ccx"><h3>Agenda del cliente</h3><p class="note"><b>${collegato ? 'Calendario collegato, ma non condiviso con il coach.' : 'Calendario non condiviso con te.'}</b> ${collegato ? 'Il cliente ha collegato il calendario ma non lo condivide: qui non si vede nulla finché non attiva la condivisione.' : 'Il cliente non l\'ha ancora collegato, oppure l\'ha collegato ma non ha scelto di condividerlo (collegare e condividere sono due scelte separate, per la privacy).'} Si fa da Appuntamenti → "Condividi il calendario con il coach": "Orari e titoli" (calendario del telefono, Google, Apple o Outlook). La scelta è sua e la può revocare quando vuole.</p><button type="button" class="chip" data-ccb="askshare">Chiedigli di condividerlo</button></div>`; return; }
     const ev = (row.events || []).map(e => ({ ...e }));
     const titles = row.level === 'full';
     const from = new Date(); from.setHours(12, 0, 0, 0); from.setDate(from.getDate() + 7 * (b._off || 0));
     const W = week(ev, from, { ...o.ctx, titles }, 7);
-    const stale = row.synced_at && Date.now() - Date.parse(row.synced_at) > 3 * DAY;
+    const stale = row.synced_at && Date.now() - Date.parse(row.synced_at) > 3 * DAY && row.src !== 'google';
+    const canEd = !!row.coach_edit, ceCol = 'coach_edit' in row;
     b.innerHTML = `<div class="cpBox ccx" ${row.ai ? '' : 'data-noai'}>
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div><h3>Agenda del cliente</h3>
-        <small>Condivisione: <b>${LV[row.level]}</b>${titles ? '' : ' (vedi quando è occupato, non cosa fa)'} · AI: ${row.ai ? 'sì, con il suo consenso' : 'no'} · ${row.synced_at ? 'aggiornato ' + new Date(row.synced_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'in attesa del primo invio'}${stale ? ' ⚠ da più di 3 giorni: si aggiorna quando il cliente apre l\'app' : ''}</small></div>
+        <small>Condivisione: <b>${LV[row.level]}</b>${titles ? '' : ' (vedi quando è occupato, non cosa fa)'} · AI: ${row.ai ? 'sì, con il suo consenso' : 'no'} · ${row.synced_at ? 'aggiornato ' + new Date(row.synced_at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'in attesa del primo invio'}${stale ? ' ⚠ da più di 3 giorni: si aggiorna quando il cliente apre l\'app' : ''}${row.src === 'google' ? ' · Google Calendar, sempre aggiornato' : ''}${ceCol ? ' · Modifiche: ' + (canEd ? '<b>permesse</b>' : 'non permesse') : ''}</small></div>
         <div class="ccNav"><button type="button" class="chip" data-ccb="wk:-1" ${b._off <= -1 ? 'disabled' : ''}>‹ Settimana prima</button><button type="button" class="chip" data-ccb="wk:1" ${b._off >= 2 ? 'disabled' : ''}>Settimana dopo ›</button>${row.ai && root.ASSIST ? '<button type="button" class="btn" data-ccb="dave" style="min-height:36px;padding:6px 14px">Chiedi all\'AI di adattare i piani</button>' : ''}</div></div>
       ${W.out.length ? `<div>${W.out.map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('')}</div>` : ''}
-      <div class="ccWk">${W.days.map(p => dayHtml(p, today)).join('')}</div>
-      <small>Gli adattamenti sono calcolati da impegni, piano alimentare, integrazione e finestra di allenamento del ritmo circadiano. Non cambiano nulla da soli: sono proposte per te${row.ai ? ' e per l\'AI' : ''}.</small></div>`;
+      ${canEd ? '<div class="ccEd" data-cced><small>Carico il suo calendario modificabile…</small></div>' : ceCol && titles ? '<p class="note" style="margin:0">Per mettere tu allenamento, pasti e integratori nella sua giornata serve il suo permesso: in Appuntamenti attiva «Il coach può aggiungere e spostare impegni». <button type="button" class="chip" data-ccb="askedit">Chiediglielo in chat</button></p>' : ''}
+      <div class="ccWk">${W.days.map(p => dayHtml(p, today, canEd)).join('')}</div>
+      <small>Gli adattamenti sono calcolati da impegni, piano alimentare, integrazione e finestra di allenamento del ritmo circadiano. Non cambiano nulla da soli: sono proposte per te${row.ai ? ' e per l\'AI' : ''}${canEd ? '. Con «Organizza nel suo calendario» scegli quali mettere nella sua giornata: riceve un avviso' : ''}.</small></div>`;
+    if (canEd) editArea(b, b.dataset.ccCid);
   }
+
+  /* ---------- r241: calendario del cliente nei due sensi ---------- */
+  const nameOf = cid => ((CC.get(cid) || {}).name || '').split(' ')[0] || '';
+  const GS = new Map(); // stato Google del cliente per il coach (2 minuti)
+  async function gStatus(cid, force) { const c = GS.get(cid); if (!force && c && Date.now() - c.at < 12e4) return c.st; let st = null; try { st = root.GCAL && GCAL.for ? await GCAL.for(cid).status() : null; } catch (e) { st = { error: e.message }; } GS.set(cid, { at: Date.now(), st }); return st; }
+  async function editArea(b, cid) {
+    const box = b.querySelector('[data-cced]'); if (!box) return;
+    const st = await gStatus(cid);
+    if (!box.isConnected) return;
+    if (st && st.connected && st.allowed) {
+      box.innerHTML = `<b style="font-size:14px">Il suo Google Calendar</b><div id="ccGv"></div>`;
+      if (root.CALVIEW && CALVIEW.mountFor) CALVIEW.mountFor(box.querySelector('#ccGv'), cid, nameOf(cid));
+      return;
+    }
+    const { sb } = dc(); let L = [];
+    try { L = (await sb.from('client_cal_adds').select('id,title,starts_at,ends_at,made_by').eq('client_id', cid).eq('status', 'active').is('gcal_id', null).gte('ends_at', new Date().toISOString()).order('starts_at').limit(30)).data || []; } catch (e) {}
+    box.innerHTML = `<b style="font-size:14px">Impegni messi da te nella sua giornata</b><small>Non ha Google Calendar collegato: quello che aggiungi compare nell'app, nel calendario del suo telefono e nel suo link iCal (Apple, Outlook, Google). I suoi impegni li vedi qui sotto ma non li puoi spostare.</small>
+      <div class="ccMine">${L.map(a => `<div><span>${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${esc(a.title)}${a.made_by === 'ai' ? ' <small>(AI)</small>' : ''}</span><button type="button" class="chip" data-ccb="adel:${a.id}">Togli</button></div>`).join('') || '<small>Ancora nessuno. Usa «Organizza nel suo calendario» su un giorno.</small>'}</div>`;
+  }
+
+  // impegni nel calendario: del cliente stesso (self) o del cliente del coach (con il suo permesso). Google se c'è, altrimenti Meridian.
+  async function addFor(cid, list, by, day) {
+    const { sb, me } = dc(); if (!sb || !me || !list.length) return 0;
+    const self = cid === me.id, at = m => { const d = new Date(String(day).slice(0, 10) + 'T00:00:00'); d.setMinutes(m); return d.toISOString(); };
+    const evs = list.map(x => ({ title: String(x.title).slice(0, 200), s: x.s || at(x.a), e: x.e || at(x.b), note: String(x.note || '').slice(0, 1500), kind: x.k || 'other' }));
+    let api = null;
+    if (self) { if (await myGoogle()) api = GCAL; }
+    else { const st = await gStatus(cid, true); if (!st || !st.allowed) throw new Error('il cliente non ha dato il permesso di modificare il suo calendario'); if (st.connected) api = GCAL.for(cid, by === 'ai' ? 'ai' : ''); }
+    let n = 0;
+    if (api) {
+      const cr = await api.calendars(); const cal = cr.primaryId || 'primary';
+      for (const e of evs) { await api.create(cal, { summary: e.title, description: e.note + (e.note ? '\n\n' : '') + 'Messo da Meridian.', start: e.s, end: e.e, timeZone: 'Europe/Rome' }, e.kind); n++; }
+    } else {
+      const rows = evs.map(e => ({ client_id: cid, pro_id: self ? null : me.id, made_by: self ? 'client' : (by === 'ai' ? 'ai' : 'coach'), kind: ['train', 'meal', 'supp', 'shop', 'info'].includes(e.kind) ? e.kind : 'other', title: e.title, note: e.note, starts_at: e.s, ends_at: e.e }));
+      const r = await sb.from('client_cal_adds').insert(rows); if (r.error) throw new Error(r.error.message); n = rows.length;
+      if (self && root.CALSYNC && CALSYNC.natPush) CALSYNC.natPush(true).catch(() => {});
+    }
+    try { dispatchEvent(new CustomEvent('dc-ccal', { detail: cid })); } catch (e) {}
+    return n;
+  }
+
+  // finestra di scelta: quali impegni della giornata mettere nel calendario
+  function propDialog(cid, day, list, who) {
+    const o = document.createElement('div'); o.className = 'cvO ccPO'; o.style.zIndex = '9999';
+    const dl = new Date(day + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+    o.innerHTML = `<div class="cvF ccx"><h2 style="margin:0">Organizza ${esc(dl)}</h2><small>${who ? 'Scegli cosa mettere nel calendario di ' + esc(who) + ': lo trova nel suo calendario con un avviso.' : 'Scegli cosa mettere nel tuo calendario.'} Orari calcolati dai suoi impegni, dal piano e dalla finestra di allenamento.</small>
+      <div class="ccPr">${list.map((x, i) => `<label><input type="checkbox" data-pi="${i}" checked><span><b>${fmt(x.a)}-${fmt(x.b)} · ${esc(x.title)}</b><small>${esc(x.note)}</small></span></label>`).join('')}</div>
+      <div class="bt"><button type="button" class="btn ghost" data-px>Annulla</button><button type="button" class="btn" data-pok>Metti nel calendario</button></div></div>`;
+    document.body.appendChild(o);
+    o.addEventListener('click', async ev => {
+      if (ev.target === o || ev.target.closest('[data-px]')) return o.remove();
+      const ok = ev.target.closest('[data-pok]'); if (!ok) return;
+      const pick = [...o.querySelectorAll('[data-pi]')].filter(c => c.checked).map(c => list[+c.dataset.pi]); if (!pick.length) return toast('Scegli almeno un impegno');
+      ok.disabled = true; ok.textContent = 'Inserisco…';
+      try { const n = await addFor(cid, pick, who ? 'ai' : 'client', day); o.remove(); toast(n === 1 ? 'Impegno messo nel calendario' : n + ' impegni messi nel calendario'); }
+      catch (er) { ok.disabled = false; ok.textContent = 'Metti nel calendario'; toast('Non inserito: ' + (er.message || er)); }
+    });
+    return o;
+  }
+  async function organize(cid, day, self) {
+    let ev, ctx;
+    if (self) { ev = root.CALSYNC ? await CALSYNC.events() : []; if (await myGoogle()) { try { const g = await GCAL.events(day + 'T00:00:00Z', new Date(Date.parse(day) + 2 * DAY).toISOString()); ev = ev.concat((g.events || []).map(e => ({ s: e.start, e: e.end, t: e.summary, allDay: e.allDay }))); } catch (e) {} } ctx = await ctxFor(cid, true); }
+    else { const o = await coachLoad(cid, true); ev = (o.row && o.row.events) || []; ctx = o.ctx;
+      const st = await gStatus(cid); if (st && st.connected && st.allowed) { try { const g = await GCAL.for(cid).events(day + 'T00:00:00Z', new Date(Date.parse(day) + 2 * DAY).toISOString()); ev = (g.events || []).map(e => ({ s: e.start, e: e.end, t: e.summary, allDay: e.allDay })); } catch (e) {} } }
+    const p = plan(ev, new Date(day + 'T12:00:00'), { ...ctx, titles: true });
+    const d0 = new Date(day + 'T00:00:00'), d1 = new Date(+d0 + DAY);
+    const same = ev.filter(e => { const s = new Date(e.s); return s >= d0 && s < d1; });
+    const list = proposals(p, same);
+    if (!list.length) return toast('Niente da aggiungere: la giornata è già a posto');
+    propDialog(cid, day, list, self ? '' : nameOf(cid) || 'il cliente');
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-ccb]'); if (!b) return; const a = b.dataset.ccb;
+    if (a === 'gconn') { b.disabled = true; try { await GCAL.connect(); } catch (er) { b.disabled = false; toast('Non collegato: ' + (er.message || er)); } return; }
+    if (a.startsWith('org:')) { const host = b.closest('[data-cc-cid]'); if (!host) return; b.disabled = true; try { await organize(host.dataset.ccCid, a.slice(4), false); } catch (er) { toast('Non riuscito: ' + (er.message || er)); } finally { b.disabled = false; } return; }
+    if (a === 'put') { b.disabled = true; try { await organize(dc().me.id, isoDay(new Date()), true); } catch (er) { toast('Non riuscito: ' + (er.message || er)); } finally { b.disabled = false; } return; }
+    if (a.startsWith('adel:')) { const r = await dc().sb.from('client_cal_adds').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', +a.slice(5)); if (r.error) return toast('Non tolto: ' + r.error.message); toast('Tolto dal suo calendario: riceve un avviso'); const host = b.closest('[data-cc-cid]'); if (host) editArea(host, host.dataset.ccCid); return; }
+    if (a === 'askshare') { const host = b.closest('[data-cc-cid]'); if (!host) return; const { sb, me } = dc(); b.disabled = true;
+      const r = await sb.from('messages').insert({ client_id: host.dataset.ccCid, pro_id: me.id, sender: me.id, body: 'Per adattare pasti, allenamento e integratori ai tuoi impegni mi serve vedere il tuo calendario: in Appuntamenti, sotto «Condividi il calendario con il coach», scegli «Orari e titoli» (se non l\'hai ancora collegato, prima collega Google Calendar o il calendario del telefono). Puoi revocarlo quando vuoi.' });
+      if (r.error) { b.disabled = false; return toast('Non inviato: ' + r.error.message); } b.textContent = 'Richiesta inviata'; return; }
+    if (a === 'askedit') { const host = b.closest('[data-cc-cid]'); if (!host) return; const { sb, me } = dc(); b.disabled = true;
+      const r = await sb.from('messages').insert({ client_id: host.dataset.ccCid, pro_id: me.id, sender: me.id, body: 'Per sistemarti la giornata direttamente nel calendario (allenamento, pasti e integratori negli orari liberi) mi serve il tuo ok: in Appuntamenti attiva «Il coach può aggiungere e spostare impegni nel mio calendario». Se colleghi anche Google Calendar posso spostare i tuoi impegni. Ti arriva sempre un avviso a ogni modifica.' });
+      if (r.error) { b.disabled = false; return toast('Non inviato: ' + r.error.message); } b.textContent = 'Richiesta inviata'; return; }
+  });
+  addEventListener('dc-ccal', ev => { const cid = ev.detail; document.querySelectorAll('[data-cc-cid]').forEach(h => { if (h.dataset.ccCid === cid && !h.querySelector('#ccGv')) editArea(h, cid); }); });
   const hook = () => {
     const CP = root.COACHPRO; if (!CP || CP._ccHook) return !!(CP && CP._ccHook);
     CP._ccHook = 1; if (Array.isArray(CP.tabs) && !CP.tabs.find(t => t[0] === 'ccal')) { const k = CP.tabs.findIndex(t => t[0] === 'circ'); const j = k >= 0 ? k + 1 : CP.tabs.findIndex(t => t[0] === 'note'); CP.tabs.splice(j >= 0 ? j : CP.tabs.length, 0, ['ccal', 'Agenda']); }
@@ -351,7 +473,9 @@
   // per Dave (assist.js): solo se il cliente ha scelto "AI" e ha il consenso AI (controllato da assist.js con ai_allowed)
   async function aiSummary(cid) {
     const o = await coachLoad(cid, false); if (!o || !o.row || o.row.level === 'off' || !o.row.ai) return null;
-    return aiView(o.row.events || [], o.ctx, o.row.level === 'full');
+    const v = aiView(o.row.events || [], o.ctx, o.row.level === 'full');
+    if (o.row.coach_edit) v.modifica = 'Il cliente permette di aggiungere impegni nel suo calendario: per mettere allenamento, pasti spostati o integratori in un giorno usa l\'azione client_cal_add (orari liberi dalla lista "occupato").';
+    return v;
   }
   // per il messaggio del mattino del cliente (morning.js, sincrono): impegni di oggi senza titoli, solo se ha scelto "AI"
   function todayFact() {
@@ -364,10 +488,31 @@
     return `Calendario di oggi: ${occ}${p.tags.length ? ' (' + p.tags.join(', ') + ')' : ''}. ${p.items.slice(0, 3).map(i => i.title).join('; ')}.`;
   }
 
+  // r241b: appena il cliente collega un calendario gli chiedo subito se condividerlo (prima restava "Non condividere" in silenzio
+  // e il coach vedeva "non collegato"). Una sola volta: qualunque risposta crea la riga con consent_at.
+  let asking = false;
+  async function askShare() {
+    if (asking || isPro() || !dc().me || $('ccAsk') || document.hidden) return; asking = true;
+    try {
+      const me = dc().me, k = 'ccAsk:' + me.id; if (localStorage.getItem(k)) return;
+      const CS = root.CALSYNC; const linked = (CS && CS.linked && CS.linked()) || !!(await myGoogle()); if (!linked) return;
+      const row = await myRow(true); if (MISSING || !row || row.consent_at || row.level !== 'off') return;
+      const o = document.createElement('div'); o.className = 'cvO'; o.id = 'ccAsk'; o.style.zIndex = '9999';
+      o.innerHTML = `<div class="cvF ccx"><h2 style="margin:0">Calendario collegato</h2><p style="margin:0">Lo condividi con il tuo coach? Così adatta orari di pasti, allenamento, integratori e spesa ai tuoi impegni. Puoi cambiare idea quando vuoi in Appuntamenti.</p>
+        <div class="ccPr"><button type="button" class="btn" data-ask="full">Sì, orari e titoli</button><button type="button" class="btn ghost" data-ask="busy">Solo gli orari (non cosa fai)</button><button type="button" class="btn ghost" data-ask="off">Non ora</button></div></div>`;
+      document.body.appendChild(o);
+      o.addEventListener('click', async ev => { const b = ev.target.closest('[data-ask]'); if (!b && ev.target !== o) return; const lv = b ? b.dataset.ask : 'off';
+        o.querySelectorAll('button').forEach(x => x.disabled = true);
+        try { await setShare({ level: lv }); localStorage.setItem(k, '1'); o.remove(); toast(lv === 'off' ? 'Va bene: il coach non vede il tuo calendario' : lv === 'busy' ? 'Il coach vede solo gli orari dei tuoi impegni' : 'Calendario condiviso con il coach');
+          const c = $('ccShare'); if (c) { const box = c.parentElement; c.remove(); shareCard(box.closest('#csBox') || box); } }
+        catch (er) { o.querySelectorAll('button').forEach(x => x.disabled = false); toast('Non salvato: ' + (er.message || er)); } });
+    } catch (e) {} finally { asking = false; }
+  }
+  addEventListener('dc-cal', () => { setTimeout(askShare, 1200); });
   addEventListener('dc-cal', () => { upload(false); if (($('v-oggi') || {}).classList && $('v-oggi').classList.contains('on')) oggi(); });
   addEventListener('dc-auth', () => { ROW = null; CC.clear(); setTimeout(() => { if (isPro() || !dc().me) return; myRow(true).then(r => { if (r && r.level !== 'off') upload(false); }).catch(() => {}); oggi(); }, 1500); });
   addEventListener('hashchange', () => { if (location.hash === '#oggi' || location.hash === '') setTimeout(oggi, 80); });
   setInterval(() => { if (!document.hidden && dc().me && !isPro()) upload(false); }, 10 * 6e4);
 
-  root.CALCLI = { ...ENGINE, panel, upload, setShare, myRow, aiSummary, todayFact, oggi, ctxFor };
+  root.CALCLI = { ...ENGINE, panel, upload, setShare, myRow, aiSummary, todayFact, oggi, ctxFor, addFor, organize, gStatus };
 })();

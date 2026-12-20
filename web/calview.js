@@ -82,7 +82,9 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
 
   const S = { mode: localStorage.getItem('cvMode') || 'week', d: day0(new Date()), host: null, ev: [], cals: [], gcals: [], gcolors: { event: {}, calendar: {} }, gon: false, hide: new Set(JSON.parse(localStorage.getItem('cvHide') || '[]')), at: 0, loading: false };
   const natEdit = () => !!(window.NATIVE && NATIVE.has('calEdit') && window.CALSYNC && CALSYNC.native && CALSYNC.native());
-  const editable = () => natEdit() || (isPro() && S.gon); // Google via API: modificabile anche da web e tablet, senza app Android
+  // r241: S.tgt = calendario di un cliente aperto dal coach (Google del cliente, col suo permesso); G() = API Google giusta
+  const G = () => S.tgt ? S.tgt.api : window.GCAL;
+  const editable = () => (!S.tgt && natEdit()) || S.gon; // Google via API: modificabile anche da web e tablet (coach, cliente sul suo, coach sul cliente) // Google via API: modificabile anche da web e tablet, senza app Android
   // scrivibile: il server manda writable (include il calendario dell'app); in mancanza, owner/writer o calendario principale
   const gWritable = c => !!c && (c.writable != null ? !!c.writable : (c.accessRole === 'owner' || c.accessRole === 'writer' || !!c.primary));
 
@@ -93,20 +95,20 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     try {
       const f = addD(new Date(), -120).toISOString(), t = addD(new Date(), 400).toISOString();
       const apptGcal = new Set();
-      if (sb && me) {
+      if (sb && me && !S.tgt) {
         const ap = (await sb.from('appointments').select('id,title,kind,starts_at,ends_at,status,place,gcal_id').or(`client_id.eq.${me.id},pro_id.eq.${me.id}`).neq('status', 'cancelled').gte('starts_at', f).lt('starts_at', t)).data || [];
         ap.forEach(a => { if (a.gcal_id) apptGcal.add(a.gcal_id); L.push({ k: 'app', id: a.id, gcalId: a.gcal_id || '', s: new Date(a.starts_at), e: new Date(a.ends_at), t: (a.title || a.kind || 'Appuntamento') + (a.status === 'requested' ? ' (da confermare)' : ''), loc: a.place || '', cal: 'Appuntamenti app', color: '#1572e8' }); });
         if (!isPro()) try { const r = await sb.from('shop_lists').select('data').eq('user_id', me.id).maybeSingle(); const T = r.data && r.data.data && r.data.data.trip; if (T && window.SHOP) window.SHOP.nextTrips(T, 60).forEach(s => L.push({ k: 'shop', s, e: new Date(+s + (+T.dur || 60) * 6e4), t: '🛒 Spesa', cal: 'Spesa', color: '#22a06b' })); } catch (e) {}
       }
       // Google via API (solo coach): tutti i calendari selezionati, colori identici a Google
       S.gon = false; S.gerr = '';
-      if (isPro() && window.GCAL) {
+      if (window.GCAL && (isPro() || S.tgt || S.cliG !== false)) {
         try {
-          if (await GCAL.connected()) {
-            const cr = await GCAL.calendars(force); S.gcals = cr.calendars || []; S.gcolors = cr.colors || { event: {}, calendar: {} };
+          if (await G().connected()) {
+            const cr = await G().calendars(force); S.gcals = cr.calendars || []; S.gcolors = cr.colors || { event: {}, calendar: {} };
             S.gon = true; // collegato e calendari letti: l'editor resta attivo anche se la lettura eventi inciampa
             let er = { events: [], calendars: [] };
-            try { er = await GCAL.events(f, t, force); } catch (e2) { S.gerr = 'Lettura eventi Google non riuscita: ' + (e2.message || e2); }
+            try { er = await G().events(f, t, force); } catch (e2) { S.gerr = 'Lettura eventi Google non riuscita: ' + (e2.message || e2); }
             if (er.calendars && er.calendars.length) S.gcals = er.calendars;
             const byId = new Map(S.gcals.map(c => [c.id, c])); const pal = (S.gcolors && S.gcolors.event) || {};
             (er.events || []).forEach(ev => {
@@ -119,10 +121,16 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
                 colorId: ev.colorId || '', cal: c.summary || 'Google Calendar', writable: gWritable(c), attendees: ev.attendees || [],
                 color: col(pc && pc.background) || col(c.backgroundColor) || '#7a8699', fg: col(pc && pc.foreground) || col(c.foregroundColor) || '' });
             });
-          }
+          } else if (!isPro() && !S.tgt) S.cliG = false; // cliente senza Google: non lo richiedo a ogni apertura (si riattiva col collegamento)
         } catch (e) { S.gon = false; S.gerr = 'Google Calendar non raggiungibile: ' + (e.message || e); if (force) toast('Google Calendar: ' + (e.message || e)); }
       }
-      if (window.CALSYNC && CALSYNC.native && CALSYNC.native()) {
+      // r241: impegni messi da Meridian (coach, AI o «Metti in calendario») senza Google: visibili qui, nel link iCal e sul telefono
+      if (sb && me) try {
+        const cid = S.tgt ? S.tgt.cid : (!isPro() ? me.id : null);
+        if (cid) { const ad = (await sb.from('client_cal_adds').select('id,title,note,starts_at,ends_at,made_by,kind').eq('client_id', cid).eq('status', 'active').is('gcal_id', null).gte('ends_at', f).lt('starts_at', t)).data || [];
+          ad.forEach(a => L.push({ k: 'add', id: a.id, s: new Date(a.starts_at), e: new Date(a.ends_at), t: a.title, notes: a.note || '', cal: 'Meridian', by: a.made_by, color: '#7c5cff' })); }
+      } catch (e) {}
+      if (!S.tgt && window.CALSYNC && CALSYNC.native && CALSYNC.native()) {
         const r = await NATIVE.call('cal-read', { ask: false, days: 400, back: 120 });
         const all = (r.calendars || []).map(c => ({ ...c, color: col(c.color) || '#7a8699' }));
         // con l'API Google attiva il dispositivo porta solo i calendari locali: i Google arrivano già dall'API
@@ -130,12 +138,12 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
         const keep = new Set(S.cals.map(c => c.id));
         const dt = (v, ad) => ad ? new Date(String(v).slice(0, 10) + 'T00:00:00') : new Date(v); // giorni interi: mezzanotte UTC → giorno locale
         (r.events || []).filter(e => keep.has(e.calId)).forEach(e => L.push({ k: 'dev', id: e.id, calId: e.calId, s: dt(e.s, e.allDay), e: dt(e.e, e.allDay), t: e.t, loc: e.loc, notes: e.notes, allDay: e.allDay, rec: e.rec, cal: e.cal, colorKey: e.colorKey || '', color: col(e.color) || (S.cals.find(c => c.id === e.calId) || {}).color || '#7a8699' }));
-      } else if (!S.gon && window.CALSYNC && CALSYNC.linked && CALSYNC.linked()) {
+      } else if (!S.tgt && !S.gon && window.CALSYNC && CALSYNC.linked && CALSYNC.linked()) {
         S.cals = []; (await CALSYNC.events()).forEach(e => L.push({ k: 'ics', s: e.s, e: e.e, t: e.t, loc: e.loc, allDay: e.allDay, cal: 'Il tuo calendario', color: '#7a8699' }));
       }
     } catch (e) { toast('Calendario: ' + (e.message || e)); }
     // niente doppioni tra sorgenti (Google API, dispositivo, iCal): stessa copia una sola volta, vince Google
-    const PR = { g: 0, app: 1, dev: 2, ics: 3, shop: 4 }; const byK = new Map();
+    const PR = { g: 0, app: 1, add: 2, dev: 3, ics: 4, shop: 5 }; const byK = new Map();
     L.forEach(e => { const k = String(e.t || '').trim().toLowerCase() + '|' + (+e.s) + '|' + (+e.e); const o = byK.get(k); if (!o || (PR[e.k] ?? 9) < (PR[o.k] ?? 9)) byK.set(k, e); });
     S.ev = [...byK.values()]; S.at = Date.now(); S.loading = false;
   }
@@ -194,7 +202,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
       <span class="seg">${[['day', 'Giorno'], ['week', 'Settimana'], ['month', 'Mese']].map(([k, t]) => `<button type="button" data-mode="${k}" class="${S.mode === k ? 'on' : ''}">${t}</button>`).join('')}</span>${S.gon ? '<button type="button" data-gsync title="Ricarica da Google Calendar">↻ Google</button>' : ''}${editable() ? '<button type="button" class="add" data-new>+ Evento</button>' : ''}</div>
       ${S.mode === 'month' ? month() : grid(S.mode === 'day' ? 1 : 7)}${legend()}</div>
       ${S.gerr ? `<p class="note" style="margin:6px 2px 0;color:var(--tx-err,#c62828)">${esc(S.gerr)} <button type="button" class="chip" data-gretry>Riprova</button></p>` : ''}
-      ${S.gon ? '<p class="note" style="margin:6px 2px 0">Questo è il tuo Google Calendar: tocca un evento per modificarlo, tienilo premuto e trascinalo per spostarlo (bordo basso per allungarlo o accorciarlo), tocca un orario vuoto per crearne uno. Ogni modifica va su Google e quelle fatte su Google arrivano qui.</p>' : isPro() && !editable() ? '<p class="note" style="margin:6px 2px 0">Per modificare il calendario da qui collega Google Calendar: <button type="button" class="chip" data-gconnect>Collega Google Calendar</button></p>' : !editable() && window.NATIVE && NATIVE.inApp() ? '<p class="note" style="margin:6px 2px 0">Aggiorna l\'app all\'ultima versione per aggiungere e modificare gli eventi da qui.</p>' : ''}`;
+      ${S.gon && S.tgt ? `<p class="note" style="margin:6px 2px 0">Questo è il Google Calendar di <b>${esc(S.tgt.name || 'questo cliente')}</b>, con il suo permesso: tocca un evento per modificarlo, tienilo premuto e trascinalo per spostarlo, tocca un orario vuoto per aggiungerne uno. Ogni modifica arriva subito sul suo telefono, con un avviso.</p>` : S.gon ? '<p class="note" style="margin:6px 2px 0">Questo è il tuo Google Calendar: tocca un evento per modificarlo, tienilo premuto e trascinalo per spostarlo (bordo basso per allungarlo o accorciarlo), tocca un orario vuoto per crearne uno. Ogni modifica va su Google e quelle fatte su Google arrivano qui.</p>' : isPro() && !editable() ? '<p class="note" style="margin:6px 2px 0">Per modificare il calendario da qui collega Google Calendar: <button type="button" class="chip" data-gconnect>Collega Google Calendar</button></p>' : !editable() && window.NATIVE && NATIVE.inApp() ? '<p class="note" style="margin:6px 2px 0">Aggiorna l\'app all\'ultima versione per aggiungere e modificare gli eventi da qui.</p>' : ''}`;
     const s2 = el.querySelector('.cvS');
     if (s2) {
       if (S.scrollDay && S.mode === 'day') { // vista Giorno appena aperta: parti dal primo evento del giorno, non da metà colonna
@@ -264,18 +272,18 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     o.onclick = async ev => {
       if (ev.target === o || ev.target.closest('[data-x]')) return o.remove();
       if (ev.target.closest('[data-del]')) { const series = !!(f.series && f.series.checked); if (!await confirmInApp(series ? 'Eliminare tutta la serie? Sparisce anche da Google Calendar.' : 'Eliminare questo evento? Sparisce anche da Google Calendar.')) return;
-        try { await GCAL.remove(e.calId, e.id, { scope: series ? 'series' : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); o.remove(); toast('Evento eliminato da Google Calendar'); after(); } catch (er) { toast('Non eliminato: ' + er.message); } }
+        try { await G().remove(e.calId, e.id, { scope: series ? 'series' : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); o.remove(); toast('Evento eliminato da Google Calendar'); after(); } catch (er) { toast('Non eliminato: ' + er.message); } }
     };
     f.onsubmit = async ev => {
       ev.preventDefault(); const p = payload();
       if (!p.allDay && Date.parse(p.end) <= Date.parse(p.start)) return toast('La fine deve essere dopo l\'inizio');
       const b = f.querySelector('[type=submit]'); b.disabled = true;
       try {
-        if (!e) await GCAL.create(f.cal.value, p);
+        if (!e) await G().create(f.cal.value, p);
         else {
           let calId = e.calId, id = e.id;
-          if (f.cal && f.cal.value !== e.calId && !e.rec) { const mv = await GCAL.move(e.calId, e.id, f.cal.value); calId = f.cal.value; id = mv.id; }
-          await GCAL.patch(calId, id, p, { scope: f.series && f.series.checked ? 'series' : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
+          if (f.cal && f.cal.value !== e.calId && !e.rec) { const mv = await G().move(e.calId, e.id, f.cal.value); calId = f.cal.value; id = mv.id; }
+          await G().patch(calId, id, p, { scope: f.series && f.series.checked ? 'series' : 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
         }
         o.remove(); toast(e ? 'Evento aggiornato su Google Calendar' : 'Evento aggiunto: lo trovi anche in Google Calendar'); after();
       } catch (er) { b.disabled = false; toast('Non salvato: ' + er.message); }
@@ -287,11 +295,12 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     if (e && !dev) { // appuntamento dell'app, spesa, iCal, Google in sola lettura: solo lettura
       const o = document.createElement('div'); o.className = 'cvO';
       o.innerHTML = `<div class="cvF"><h2>${linkify(e.t)}</h2><p style="margin:0">${e.allDay ? e.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : e.s.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' – ' + hm(e.e)}</p>${e.loc ? `<p class="note" style="margin:0">📍 ${linkify(e.loc)}</p>` : ''}${e.notes ? `<p class="note" style="margin:0;white-space:pre-line">${linkify(e.notes)}</p>` : ''}
-        <p class="note" style="margin:0">${e.k === 'app' ? 'Appuntamento dell\'app: lo gestisci dall\'elenco qui sopra.' : e.k === 'shop' ? 'Giorno della spesa: lo cambi in Nutrizione → Spesa.' : e.k === 'g' ? 'Calendario Google «' + esc(e.cal) + '» in sola lettura: si modifica da Google Calendar.' + (e.dcApp ? ' Questo evento è una copia creata dall\'app e l\'appuntamento non è più attivo: puoi eliminarla da qui.' : '') : 'Dal tuo calendario collegato.'}</p><p class="note" data-gerr style="margin:0;color:var(--tx-err,#c62828)" hidden></p><div class="bt">${e.k === 'g' ? '<button type="button" class="btn ghost del" data-gdel>Elimina da Google</button>' : ''}<button type="button" class="btn ghost" data-x>Chiudi</button></div></div>`;
+        <p class="note" style="margin:0">${e.k === 'app' ? 'Appuntamento dell\'app: lo gestisci dall\'elenco qui sopra.' : e.k === 'shop' ? 'Giorno della spesa: lo cambi in Nutrizione → Spesa.' : e.k === 'g' ? 'Calendario Google «' + esc(e.cal) + '» in sola lettura: si modifica da Google Calendar.' + (e.dcApp ? ' Questo evento è una copia creata dall\'app e l\'appuntamento non è più attivo: puoi eliminarla da qui.' : '') : e.k === 'add' ? 'Messo nel calendario da Meridian' + ({ coach: ' (dal coach)', ai: ' (proposta AI confermata dal coach)', client: ' (da te)' }[e.by] || '') + '. Arriva anche nel calendario del telefono e nel link iCal.' + (e.notes ? '<br>' + linkify(e.notes) : '') : 'Dal tuo calendario collegato.'}</p><p class="note" data-gerr style="margin:0;color:var(--tx-err,#c62828)" hidden></p><div class="bt">${e.k === 'g' ? '<button type="button" class="btn ghost del" data-gdel>Elimina da Google</button>' : ''}${e.k === 'add' ? '<button type="button" class="btn ghost del" data-adel>Togli dal calendario</button>' : ''}<button type="button" class="btn ghost" data-x>Chiudi</button></div></div>`;
       document.body.appendChild(o); o.onclick = async ev => { if (ev.target === o || ev.target.closest('[data-x]')) o.remove();
+        if (ev.target.closest('[data-adel]')) { const r = await dc().sb.from('client_cal_adds').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', e.id); if (r.error) toast('Non tolto: ' + r.error.message); else { o.remove(); toast('Tolto dal calendario'); after(); } return; }
         if (ev.target.closest('[data-gdel]')) { if (!await confirmInApp(e.dcApp ? 'Eliminare questo evento da Google Calendar? È una copia creata dall\'app e l\'appuntamento non è più attivo.' : 'Eliminare questo evento da Google Calendar? Se il calendario è davvero in sola lettura, Google rifiuterà e vedrai l\'errore qui nella scheda.')) return;
           const ge = o.querySelector('[data-gerr]'); if (ge) { ge.hidden = true; ge.textContent = ''; }
-          try { await GCAL.remove(e.calId, e.id, e.rec ? { recurringEventId: e.recId, originalStartTime: e.origStart } : {}); o.remove(); toast('Evento eliminato da Google Calendar'); after(); }
+          try { await G().remove(e.calId, e.id, e.rec ? { recurringEventId: e.recId, originalStartTime: e.origStart } : {}); o.remove(); toast('Evento eliminato da Google Calendar'); after(); }
           catch (er) { if (ge) { ge.textContent = 'Non eliminato: ' + er.message; ge.hidden = false; } toast('Non eliminato: ' + er.message); } } }; return;
     }
     if (!ed) return;
@@ -354,7 +363,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   // Tieni premuto ~0,4 s su un evento del calendario del dispositivo, trascinalo su un altro giorno/ora e rilascia:
   // l'evento si sposta (stessa durata), Google Calendar si aggiorna da solo. Passi da 15 minuti.
   const D = { t: null, tp: null, e: null, src: null, x0: 0, y0: 0, lx: 0, ly: 0, on: false, gh: null, off: 0, tgt: null, quiet: 0, scr: null, mode: 'move', newEnd: null, pid: null, touch: false, scroll: false, scrolled: 0 };
-  const canMove = e => !!e && ((e.k === 'dev' && natEdit() && (S.cals.find(c => c.id === e.calId) || { w: true }).w !== false) || (e.k === 'g' && S.gon && e.writable) || (e.k === 'app' && isPro()));
+  const canMove = e => !!e && ((e.k === 'dev' && natEdit() && (S.cals.find(c => c.id === e.calId) || { w: true }).w !== false) || (e.k === 'g' && S.gon && e.writable) || (e.k === 'app' && isPro() && !S.tgt));
   const pt = ev => ({ x: ev.clientX, y: ev.clientY });
   const LONGPRESS = 330, LONGPRESS_RESIZE = 220, MOVE_MOUSE = 5, MOVE_TOUCH = 14;
   function dStart(ev) {
@@ -413,7 +422,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   }
   async function appSave(e, ns, ne2) { // appuntamento dell'app: aggiorna la riga e, se c'è, la copia su Google
     const { sb } = dc();
-    if (e.gcalId && S.gon) await GCAL.patch(await gcalCalOf(e.gcalId), e.gcalId, { allDay: false, start: ns.toISOString(), end: ne2.toISOString(), timeZone: 'Europe/Rome' });
+    if (e.gcalId && S.gon) await G().patch(await gcalCalOf(e.gcalId), e.gcalId, { allDay: false, start: ns.toISOString(), end: ne2.toISOString(), timeZone: 'Europe/Rome' });
     const r = await sb.from('appointments').update({ starts_at: ns.toISOString(), ends_at: ne2.toISOString() }).eq('id', e.id);
     if (r.error) throw new Error(r.error.message);
   }
@@ -421,8 +430,8 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const old = e.e; e.e = ne; draw();
     if (e.k === 'g') {
       try {
-        if (scope === 'series') await GCAL.patch(e.calId, e.id, { endShiftMs: +ne - +old }, { scope: 'series', recurringEventId: e.recId });
-        else await GCAL.patch(e.calId, e.id, { allDay: false, start: e.s.toISOString(), end: ne.toISOString(), timeZone: 'Europe/Rome' }, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
+        if (scope === 'series') await G().patch(e.calId, e.id, { endShiftMs: +ne - +old }, { scope: 'series', recurringEventId: e.recId });
+        else await G().patch(e.calId, e.id, { allDay: false, start: e.s.toISOString(), end: ne.toISOString(), timeZone: 'Europe/Rome' }, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart });
         toast('Durata aggiornata su Google: fino alle ' + hm(ne)); after();
       } catch (er) { e.e = old; draw(); toast('Durata non aggiornata: ' + (er.message || er)); }
       return;
@@ -484,10 +493,10 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const when = t.allDay ? t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) : t.s.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric' }) + ' alle ' + hm(t.s);
     if (e.k === 'g') { // spostamento su Google via API
       try {
-        if (scope === 'series') await GCAL.patch(e.calId, e.id, { shiftMs: +t.s - +old.s }, { scope: 'series', recurringEventId: e.recId });
+        if (scope === 'series') await G().patch(e.calId, e.id, { shiftMs: +t.s - +old.s }, { scope: 'series', recurringEventId: e.recId });
         else { const p = t.allDay ? { allDay: true, startDate: ymd(t.s), endDate: ymd(t.e) } : { allDay: false, start: t.s.toISOString(), end: t.e.toISOString(), timeZone: 'Europe/Rome' };
-          await GCAL.patch(e.calId, e.id, p, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); }
-        if (window.GHIST) { if (scope === 'series' || e.rec) GHIST.recordIrreversible('Spostamento evento ricorrente', 'gli spostamenti di serie/ripetizioni non si annullano da qui: correggili dall\'evento'); else { const mk = (a, b) => a.allDay ? { allDay: true, startDate: ymd(a.s), endDate: ymd(a.e) } : { allDay: false, start: a.s.toISOString(), end: a.e.toISOString(), timeZone: 'Europe/Rome' }; GHIST.record('Spostamento «' + e.t + '»', async () => { await GCAL.patch(e.calId, e.id, mk(old), { scope: 'instance' }); after(); }, async () => { await GCAL.patch(e.calId, e.id, mk(t), { scope: 'instance' }); after(); }); } }
+          await G().patch(e.calId, e.id, p, { scope: 'instance', recurringEventId: e.recId, originalStartTime: e.origStart }); }
+        if (window.GHIST) { if (scope === 'series' || e.rec) GHIST.recordIrreversible('Spostamento evento ricorrente', 'gli spostamenti di serie/ripetizioni non si annullano da qui: correggili dall\'evento'); else { const mk = (a, b) => a.allDay ? { allDay: true, startDate: ymd(a.s), endDate: ymd(a.e) } : { allDay: false, start: a.s.toISOString(), end: a.e.toISOString(), timeZone: 'Europe/Rome' }; GHIST.record('Spostamento «' + e.t + '»', async () => { await G().patch(e.calId, e.id, mk(old), { scope: 'instance' }); after(); }, async () => { await G().patch(e.calId, e.id, mk(t), { scope: 'instance' }); after(); }); } }
         toast((scope === 'series' ? 'Spostata tutta la serie su Google: ' : e.rec ? 'Spostata solo questa ripetizione: ' : 'Spostato su Google: ') + when); after();
       } catch (er) { Object.assign(e, old); draw(); toast('Non spostato: ' + (er.message || er)); }
       return;
@@ -518,7 +527,7 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
     const nv = e.target.closest('[data-nav]'); if (nv) { const k = +nv.dataset.nav; if (!k) S.d = day0(new Date()); else if (S.mode === 'month') S.d = new Date(S.d.getFullYear(), S.d.getMonth() + k, 1); else S.d = addD(S.d, k * (S.mode === 'week' ? 7 : 1)); if (S.mode === 'day') S.scrollDay = true; return draw(); }
     const md = e.target.closest('[data-mode]'); if (md) { const from = S.mode; S.mode = md.dataset.mode; localStorage.setItem('cvMode', S.mode); if (S.mode === 'day') { dayPick(from); S.scrollDay = true; } return draw(); }
     if (e.target.closest('[data-new]')) return editor(null, S.mode === 'day' ? (() => { const x = new Date(S.d); x.setHours(9, 0, 0, 0); return x; })() : null);
-    if (e.target.closest('[data-gsync]')) { const b = e.target.closest('[data-gsync]'); b.disabled = true; b.textContent = '↻ …'; GCAL.sync().then(() => render(true)).catch(er => toast('Google: ' + er.message)).finally(() => { b.disabled = false; b.textContent = '↻ Google'; }); return; }
+    if (e.target.closest('[data-gsync]')) { const b = e.target.closest('[data-gsync]'); b.disabled = true; b.textContent = '↻ …'; G().sync().then(() => render(true)).catch(er => toast('Google: ' + er.message)).finally(() => { b.disabled = false; b.textContent = '↻ Google'; }); return; }
     const ev = e.target.closest('[data-ev]'); if (ev) { const x = S.ev[+ev.dataset.ev]; if (x) editor(x); return; }
     if (e.target.closest('[data-gretry]')) { S.at = 0; return render(true); }
     const mc = e.target.closest('.cvC[data-day]'); if (mc && editable()) { const at = new Date(mc.dataset.day + 'T09:00:00'); return editor(null, at); }
@@ -529,11 +538,16 @@ body.cvDragging{user-select:none;-webkit-user-select:none}
   document.addEventListener('keydown', e => { const b = e.target.closest && e.target.closest('.cvW [data-ev]'); if (!b || e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); const x = S.ev[+b.dataset.ev]; if (x) editor(x); });
   document.addEventListener('change', e => { const c = e.target.closest('.cvW [data-cal]'); if (!c) return; c.checked ? S.hide.delete(c.dataset.cal) : S.hide.add(c.dataset.cal); localStorage.setItem('cvHide', JSON.stringify([...S.hide])); draw(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.host && S.host.isConnected) { S.at = 0; render(true); gsync(); } });
-  addEventListener('dc-auth', () => { S.ev = []; S.cals = []; S.at = 0; });
+  addEventListener('dc-auth', () => { S.ev = []; S.cals = []; S.at = 0; S.cliG = undefined; });
+  addEventListener('dc-ccal', () => { S.cliG = undefined; if (S.host && S.host.isConnected) { S.at = 0; render(true); } });
 
   // per l'assistente vocale: vai a una data, apri il nuovo evento, riassumi cosa si vede
   const fmtEv = e => (e.allDay ? 'tutto il giorno' : hm(e.s) + '–' + hm(e.e)) + ' ' + e.t + (e.loc ? ' (' + e.loc + ')' : '');
-  window.CALVIEW = { mount: el => { S.host = el; if (S.mode === 'day') S.scrollDay = true; draw(); render(); gsync(); }, reload: () => { S.at = 0; return render(true); }, _S: S,
+  const reset = () => { S.ev = []; S.gcals = []; S.gon = false; S.gerr = ''; S.at = 0; };
+  window.CALVIEW = { mount: el => { if (S.tgt) { S.tgt = null; reset(); } S.host = el; if (S.mode === 'day') S.scrollDay = true; draw(); render(); gsync(); }, reload: () => { S.at = 0; return render(true); }, _S: S,
+    // r241: calendario del cliente nella scheda del coach (Google del cliente, modificabile col suo permesso)
+    mountFor: (el, cid, name) => { if (!window.GCAL || !GCAL.for) return; if (!S.tgt || S.tgt.cid !== cid) { S.tgt = { cid, name: name || '', api: GCAL.for(cid) }; reset(); } S.host = el; draw(); render(true); },
+    target: () => S.tgt && S.tgt.cid,
     goto: (date, mode) => { const d = date ? new Date(String(date).slice(0, 10) + 'T00:00:00') : day0(new Date()); if (!isNaN(d)) S.d = d; if (mode) { S.mode = mode; localStorage.setItem('cvMode', mode); } if (S.mode === 'day') S.scrollDay = true; draw(); return title(); },
     openNew: at => { const d = at ? new Date(at) : null; editor(null, d && !isNaN(d) ? d : null); },
     summary: () => { const td = day0(new Date()), tm = addD(td, 1); const V = visible();

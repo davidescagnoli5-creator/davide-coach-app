@@ -22,6 +22,7 @@ Azioni possibili (usa solo ref e key che compaiono in ELEMENTI e DATI, non inven
 - {"t":"go","section":"dashboard|clienti|messaggi|piani|allenamento|nutrizione|integrazione|mappa|anamnesi|community|bacheca|abbonamento|agenda|segnali|checkin|progressi|automazioni|modelli|notifiche|vetrina|idee|dispositivi|oggi","label":"..."}  apre una sezione
 - {"t":"scroll","ref":N,"label":"..."}  scorre fino all'elemento N e lo evidenzia (per "mostrami/dov'è")
 - {"t":"open_client","client":"chiave cliente","label":"..."}  apre la scheda di quel cliente
+- {"t":"client_cal_add","client":"chiave cliente","events":[{"title":"Allenamento","start":"AAAA-MM-GGTHH:MM","end":"AAAA-MM-GGTHH:MM","kind":"train|meal|supp|shop|info","note":"1 frase"}],"label":"..."}  METTE impegni nel calendario del cliente (solo se DATI.calendario_cliente.modifica c'è): allenamento, pasti spostati, integratori, spesa negli orari liberi della giornata; il cliente riceve un avviso
 - {"t":"cal_go","date":"AAAA-MM-GG","mode":"day|week|month","label":"..."}  porta il calendario a quella data
 - {"t":"cal_new","at":"AAAA-MM-GGTHH:MM","label":"..."}  apre l'editor di un nuovo evento del calendario a quell'ora (salva il professionista)
 

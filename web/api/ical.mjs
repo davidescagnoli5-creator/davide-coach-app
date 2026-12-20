@@ -41,6 +41,9 @@ function feed(F, host) {
     Object.entries(byT).forEach(([k, L2]) => { const e = addMin(+k.slice(0, 2), +k.slice(2), 5);
       ev('supp-' + k, [`DTSTART;TZID=${TZ}:${today()}T${k}00`, `DTEND;TZID=${TZ}:${today()}T${pad(e[0])}${pad(e[1])}00`, 'RRULE:FREQ=DAILY', `SUMMARY:${escT('💊 ' + L2.join(', '))}`, 'TRANSP:TRANSPARENT']); });
   }
+  // r241: impegni messi da Meridian nella giornata (coach, AI confermata dal coach o "Metti in calendario" del cliente)
+  (F.adds || []).forEach(a => ev('add-' + a.id, [`DTSTART:${utc(a.start)}`, `DTEND:${utc(a.end)}`, `SUMMARY:${escT(a.title || 'Impegno')}`,
+    `DESCRIPTION:${escT((a.note ? a.note + '\n\n' : '') + (a.by === 'client' ? 'Messo da te con Meridian.' : a.by === 'ai' ? 'Proposto dall\'AI e confermato dal coach in Meridian.' : 'Messo dal coach in Meridian.'))}`, ...alarm(15, a.title || 'Impegno')]));
   if (o.workouts !== false) (F.logs || []).forEach(l => { const s = new Date(l.at); ev('wlog-' + l.id, [`DTSTART:${utc(s.getTime() - 3600e3)}`, `DTEND:${utc(s)}`, `SUMMARY:${escT('✓ ' + (l.name || 'Allenamento'))}`, 'TRANSP:TRANSPARENT']); });
   L.push('END:VCALENDAR');
   return L.map(fold).join('\r\n') + '\r\n';
@@ -142,6 +145,7 @@ export default async function handler(req, res) {
     if (!/^[a-f0-9]{20,80}$/.test(t)) return res.status(404).send('Calendario non trovato');
     const r = await fetch(`${SB}/rest/v1/rpc/cal_feed`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_token: t }) });
     const F = r.ok ? await r.json() : null; if (!F) return res.status(404).send('Calendario non trovato o link rigenerato');
+    try { const ra = await fetch(`${SB}/rest/v1/rpc/cal_feed_adds`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_token: t }) }); if (ra.ok) { const A = await ra.json(); if (Array.isArray(A)) F.adds = A; } } catch (e) {} // step 69 non ancora applicato: il feed resta com'era
     if (q.f === 'native') { res.setHeader('cache-control', 'private, no-store'); return res.status(200).json({ events: toNative(feed(F, host)) }); }
     res.setHeader('content-type', 'text/calendar; charset=utf-8'); res.setHeader('cache-control', 'public, max-age=900'); res.setHeader('content-disposition', 'inline; filename="app-salute.ics"');
     return res.status(200).send(feed(F, host));
