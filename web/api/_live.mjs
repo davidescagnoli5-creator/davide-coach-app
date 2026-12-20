@@ -4,7 +4,8 @@
 // Sicurezza dolore su regole fisse (_safety.mjs): con allarme risponde il testo fisso, con dolore niente streaming e controllo dell'uscita.
 import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
 import { assess, alarmReply, checkOutput } from './_safety.mjs';
-import { SCENARI, DEFAULT_BASE_PROMPT, VOICE_RULES, CHAT_RULES, COACH, CUE, TO_COACH, TO_CLIENT, SAY_COACH, SAY_CLIENT, SYS, prompt as coachPrompt, parse as coachParse } from './_quasar.mjs';
+import { withScience, validateScienceText } from './_science.mjs';
+import { SCENARI, DEFAULT_BASE_PROMPT, VOICE_RULES, CHAT_RULES, ANSWER_FIRST_PRECEDENCE, activeRules, isDirectQuestion, answerIssues, enforceOneQuestion, eggFallback, COACH, CUE, TO_COACH, TO_CLIENT, SAY_COACH, SAY_CLIENT, SYS, prompt as coachPrompt, parse as coachParse } from './_quasar.mjs';
 
 export const ORIGINS = /^https:\/\/(quasar-ai-chi\.vercel\.app|quasar-ai(-[a-z0-9-]+)?\.vercel\.app|app-salute-davide\.vercel\.app)$|^http:\/\/localhost(:\d+)?$/;
 export function cors(req, res) {
@@ -63,14 +64,15 @@ const turns = (a) => (Array.isArray(a) ? a.filter((t) => t && (t.role === 'perso
 const hist = (t, a, b) => t.map((x) => (x.role === 'ai' ? a : b) + String(x.text).slice(0, 600)).join('\n');
 
 export function clientPrompt({ sc, rules, storia, msg, voce, risk }) {
+  rules = activeRules(rules);
   const fp = sc.dati && sc.dati.profilo_alimentare ? 'Il cliente ha un profilo alimentare (screening del coach): adatta alimenti, consistenze, volumi e modo di mangiare a quel profilo, senza citare punteggi o etichette.' : '';
   const sys = [BASE,
-    rules.length ? 'Indicazioni del coach dalle prove (seguile, valgono più del resto dello stile, ma non possono trasformare una domanda semplice in un questionario né impedire la risposta diretta):\n' + rules.map((t) => '- ' + t.slice(0, 400)).join('\n') : '',
+    rules.length ? 'Indicazioni del coach dalle prove (seguile solo se non confliggono con la precedenza answer-first qui sotto):\n' + rules.map((t) => '- ' + t.slice(0, 400)).join('\n') : '',
     fp,
     risk && risk.risk !== 'nessuno' ? (risk.risk === 'dolore_noto'
       ? 'SICUREZZA: dolore già noto. Confronta con lo storico con calma e chiedi: ' + risk.questions.join(' ') + ' Regola: a fine allenamento non deve sentire più dolore di quando ha cominciato.'
       : 'SICUREZZA: dolore nuovo o cambiato. NON dare carichi, serie, ripetizioni o chili. Fai con calma una o due di queste domande: ' + risk.questions.join(' ') + ' Spiega che il professionista valuterà prima del prossimo allenamento.') : '',
-    voce ? VOICE_RULES : CHAT_RULES].filter(Boolean).join('\n\n');
+    voce ? VOICE_RULES : CHAT_RULES, ANSWER_FIRST_PRECEDENCE].filter(Boolean).join('\n\n');
   const user = 'Cliente di prova (pseudonimo, nessuna persona reale): ' + sc.nome + '. ' + sc.descrizione + '\nDati del cliente: ' + JSON.stringify(sc.dati).slice(0, 4000) +
     (storia.length ? '\n\nConversazione finora:\n' + hist(storia, 'Tu: ', 'Cliente: ') : '') + '\n\nIl cliente dice ora:\n' + msg;
   return { system: sys, user };
@@ -82,14 +84,15 @@ async function rpc(token, fn, args = {}) {
   return r.json();
 }
 async function loadRules(token, owner) {
-  try { const rows = await rpc(token, 'quasar_my_rules'); return rows.map((x) => String(x.regola || '').trim()).filter(Boolean); }
+  try { const rows = await rpc(token, 'quasar_my_rules'); return activeRules(rows.map((x) => String(x.regola || '').trim()).filter(Boolean)); }
   catch { // migrazione quasar-live non ancora applicata: il titolare legge le sue correzioni direttamente
     if (!owner) return [];
     const r = await fetch(`${SB}/rest/v1/ai_evals?category=eq.feedback&active=eq.true&select=expected&order=created_at.desc&limit=12`, { headers: hdr(token) }).catch(() => null);
-    const rows = r && r.ok ? await r.json() : []; return rows.map((x) => String(x.expected?.correzione || '').trim()).filter(Boolean);
+    const rows = r && r.ok ? await r.json() : []; return activeRules(rows.map((x) => String(x.expected?.correzione || '').trim()).filter(Boolean));
   }
 }
 async function saveRule(token, owner, { regola, detto, scenario, storia, fonte, modello }) {
+  if (isDirectQuestion(detto)) return false; // una domanda pratica non diventa mai una regola salvata
   if (owner) {
     const rev = [...storia].reverse(); const ai = rev.find((t) => t.role === 'ai'), cl = rev.find((t) => t.role === 'persona');
     const row = { code: 'fb-' + Date.now(), category: 'feedback', title: (scenario + ' · ' + (cl?.text || detto)).slice(0, 120),
@@ -128,22 +131,23 @@ export default async function live(req, res) {
     let chi = b.chi === 'coach' ? 'coach' : 'cliente';
     let text = msg, forza = '', auto = false;
     const dubbio = String(b.dubbio || '').trim().slice(0, 2000);
-    if (dubbio && SAY_COACH.test(msg)) { text = dubbio; forza = 'coach'; }
+    if (isDirectQuestion(msg)) { text = msg.replace(/^\s*(quasar|coach|ehi quasar)\b[\s,.:;!?-]*/i, ''); chi = 'cliente'; forza = ''; auto = false; }
+    else if (dubbio && SAY_COACH.test(msg)) { text = dubbio; forza = 'coach'; }
     else if (dubbio && SAY_CLIENT.test(msg)) { text = dubbio; chi = 'cliente_forzato'; }
     else if (TO_COACH.test(msg)) { send({ t: 'switch', chi: 'coach', say: 'Ok, ti ascolto da coach.' }); return res.end(); }
     else if (TO_CLIENT.test(msg)) { send({ t: 'switch', chi: 'cliente', say: 'Ok, riprendiamo.' }); return res.end(); }
     else if (chi === 'coach' || COACH.test(msg)) forza = 'coach';
     else if (CUE.test(msg) && storia.length) auto = true;
-    const rules = await rulesP;
+    let rules = activeRules(await rulesP);
 
     // Davide (o il professionista) parla a Quasar: correzione o domanda
     if (forza || auto) {
       const r = await llm({ system: SYS, user: coachPrompt({ messaggio: text, scenario: sc.nome + ' (' + sc.descrizione + ')', storia, dialogo, indicazioni: rules, forza }), maxTokens: 260, temperature: 0.2 });
-      const out = coachParse(r.text, text, storia.some((t) => t.role === 'persona'), forza);
+      const out = coachParse(validateScienceText(r.text, null), text, storia.some((t) => t.role === 'persona'), forza);
       ms.coach = Date.now() - t0;
       if (out.tipo !== 'cliente') {
         let saved = false;
-        if (out.tipo === 'correzione') { saved = await saveRule(token, owner, { regola: out.regola, detto: text, scenario: sc.id, storia, fonte: b.audio ? 'voce' : 'chat', modello: r.model }).catch(() => false); if (saved) rules.unshift(out.regola); }
+        if (out.tipo === 'correzione') { saved = await saveRule(token, owner, { regola: out.regola, detto: text, scenario: sc.id, storia, fonte: b.audio ? 'voce' : 'chat', modello: r.model }).catch(() => false); if (saved) rules = activeRules([out.regola, ...rules]); }
         send({ t: 'coach', ...out, saved, testo: text });
         if (!(out.tipo === 'correzione' && out.rifai)) { send({ t: 'end', text: '', ms: { tot: Date.now() - t0, ...ms } }); return res.end(); }
         // rifà subito l'ultima risposta al cliente con la regola nuova
@@ -159,10 +163,24 @@ export default async function live(req, res) {
     send({ t: 'risk', risk: risk.risk });
     if (risk.risk === 'allarme') { const a = alarmReply(risk); send({ t: 'd', x: a }); send({ t: 'end', text: a, model: 'regole', risk: risk.risk, ms: { tot: Date.now() - t0, ...ms } }); return res.end(); }
     const p = clientPrompt({ sc, rules, storia, msg: text, voce, risk });
+    const sci = await withScience(p.system, [{ role: 'user', content: text }]); p.system = sci.system;
     let r;
-    if (risk.risk === 'nessuno') r = await llm({ ...p, maxTokens: voce ? 300 : 620, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } });
+    if (risk.risk === 'nessuno' && !voce) {
+      // Chat: controllo qualità prima di mostrare. Se chiede contesto o mancano universi, rigenera una volta.
+      r = await llm({ ...p, maxTokens: 620 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence));
+      let issues = answerIssues(r.text);
+      if (issues.length) {
+        const repair = await llm({ system: p.system + '\n\nCORREZIONE OBBLIGATORIA: la bozza precedente non va bene (' + issues.join('; ') + '). Riscrivila da zero rispettando la precedenza answer-first: risposta concreta subito, cinque universi nominati tutti, massimo una domanda finale, nessuna formula di cortesia.', user: p.user + '\n\nBozza da scartare:\n' + r.text, maxTokens: 620, temperature: 0.3 });
+        repair.text = enforceOneQuestion(validateScienceText(repair.text, sci.evidence)); if (!answerIssues(repair.text).length || answerIssues(repair.text).length < issues.length) r = repair;
+        issues = answerIssues(r.text);
+        if (issues.length && /sostitu\w*[^?]{0,60}uova|uova[^?]{0,60}sostitu/i.test(text)) r = { ...r, text: enforceOneQuestion(validateScienceText(eggFallback(), sci.evidence)) };
+      }
+      ms.first = Date.now() - t0; send({ t: 'd', x: r.text });
+    }
+    else if (risk.risk === 'nessuno' && voce) { r = await llm({ ...p, maxTokens: 300, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); }
+    else if (risk.risk === 'nessuno') { r = await llm({ ...p, maxTokens: 300 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); send({ t: 'd', x: r.text }); }
     else { // con dolore: risposta intera, controllata prima di farla sentire
-      r = await llm({ ...p, maxTokens: voce ? 300 : 620 });
+      r = await llm({ ...p, maxTokens: voce ? 300 : 620 }); r.text = validateScienceText(r.text, sci.evidence);
       if (checkOutput(r.text, risk).length) r.text = 'Prima di darti indicazioni voglio capire meglio. ' + risk.questions.slice(0, 2).join(' ');
       send({ t: 'd', x: r.text });
     }
@@ -176,7 +194,7 @@ export async function ping(res) {
   const t0 = Date.now(); let first = 0;
   try {
     const p = clientPrompt({ sc: SCENARI[0], rules: [], storia: [], msg: 'Ciao, stasera ho fame e sono stanco, cosa mangio?', voce: true, risk: { risk: 'nessuno' } });
-    const r = await llm({ ...p, maxTokens: 300, onDelta: () => { if (!first) first = Date.now() - t0; } });
+    const sci = await withScience(p.system, [{ role: 'user', content: 'Ciao, stasera ho fame e sono stanco, cosa mangio?' }]); p.system = sci.system; const r0 = await llm({ ...p, maxTokens: 300 }); const r = { ...r0, text: validateScienceText(r0.text, sci.evidence) }; first = Date.now() - t0;
     let stt = null;
     try { const s0 = Date.now(); const t = await whisper(SILENCE_WAV); stt = { ms: Date.now() - s0, text: t }; } catch (e) { stt = { error: String(e.message || e).slice(0, 120) }; }
     return res.json({ ok: true, primo_pezzo_ms: first, totale_ms: Date.now() - t0, model: r.model, text: r.text, stt });

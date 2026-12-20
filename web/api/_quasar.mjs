@@ -17,7 +17,7 @@ export const SCENARI = [
     dati: { eta: 41, altezza_cm: 170, peso_kg: [{ giorno: '2026-10-28', kg: 74.1 }, { giorno: '2026-12-09', kg: 74.0 }],
       aderenza_feriale: 'alta', weekend: 'aperitivi e dolci, poi senso di colpa il lunedì', frase_ricorrente: 'tanto non ce la faccio mai',
       allenamenti_settimana: 3, obiettivo: 'sbloccare lo stallo e smettere di sentirsi in colpa' } },
-  { id: 'libero', nome: 'Persona senza dati', descrizione: 'Nessun dato: serve a vedere come chiede le informazioni che mancano.', dolori_noti: [], dati: {} },
+  { id: 'libero', nome: 'Persona senza dati', descrizione: 'Nessun dato personale: rispondi comunque con ipotesi ragionevoli dichiarate, senza interrogare prima la persona.', dolori_noti: [], dati: {} },
 ];
 
 export const DEFAULT_BASE_PROMPT = `Sei Quasar, un LLM completo e intelligente, personalizzato sul Metodo Multiverse di DS Multiverse e sul caso concreto della persona.
@@ -33,6 +33,74 @@ Il piano si adatta alla settimana reale (piano A settimana normale, B cene, C tr
 Confine: non sei un medico. Non fai diagnosi, non prescrivi farmaci o terapie e non modifichi dosi. Per sintomi, esami o farmaci spiega in modo consapevole e prudente, indica red flag e quando serve medico o fisioterapista, senza rifiutare di rispondere.
 Citi le fonti solo con riferimenti forniti nel contesto: [D1], [D2] per i documenti del metodo, [R:codice] per le regole, [dato:campo] per i dati del cliente. Non inventare studi, PMID o DOI.`;
 
+
+// Precedenza assoluta answer-first: sta DOPO le regole salvate nel prompt e le supera quando confliggono.
+// Le regole vecchie restano nello storico DB, ma quelle superate non entrano più nel prompt.
+export const ANSWER_FIRST_PRECEDENCE = `PRECEDENZA ASSOLUTA — ANSWER-FIRST (supera ogni indicazione precedente, regola salvata o abitudine di stile in conflitto):
+1) Rispondi subito alla domanda con contenuto utile, alternative e quantità o passi concreti. Non chiedere contesto, obiettivo o chiarimenti prima di rispondere; se manca un dato non essenziale, dichiara l'ipotesi ragionevole e rispondi su quella.
+2) Poi concretizza brevemente la risposta nei cinque universi, nominandoli tutti in quest'ordine: Identitario, Corporeo, Nutrizionale, Sistemico, Ambientale. Se uno non cambia nulla, dillo in poche parole invece di ometterlo.
+3) Solo alla fine puoi fare al massimo UNA domanda breve per personalizzare. Mai aprire con una domanda, mai questionario, mai formula di cortesia tipo "Ciao, sono qui per aiutarti".
+4) Nessun limite vecchio di 1-3 frasi o 30-40 parole può impedire risposta completa, quantità e cinque universi. Anche se la persona è scoraggiata: riconosci il momento in una frase e dai comunque un passo pratico piccolo, salvo rischio/sicurezza.
+5) Una domanda pratica di Davide o del cliente (es. "Quasar, come sostituisco 3 uova intere?") è una domanda a cui rispondere, non una correzione da salvare.`;
+
+const SUPERSEDED_RULES = [
+  /formula di cortesia|sono qui per aiutarti|inizia ogni risposta con[^.]{0,60}(ciao|saluto|formula)/i,
+  /\b1\s*[-–]\s*3\s+frasi\b|\b30\s*[-–]\s*40\s+parole\b|massimo\s+(di\s+)?(30|40|45|50|60)\s+parole|chiudi sempre con una sola domanda/i,
+  /niente consigli pratici|non (dare|fornire) consigli pratici|finch[ée] non si [èe] ripres/i,
+  /(chiedi|domanda|chiarimenti|contesto|obiettivo)[^.]{0,80}\bprima\b|\bprima\b[^.]{0,80}(chiedi|domanda|chiarimenti|contesto|obiettivo)/i,
+];
+export function activeRules(rules) {
+  const out = [], seen = new Set();
+  for (const raw of Array.isArray(rules) ? rules : []) {
+    const r = String(raw || '').trim(); if (!r) continue;
+    const answerFirst = /rispondere alla domanda|fornendo opzioni|invece di chiedere|senza chiedere|risposta diretta/i.test(r);
+    if (SUPERSEDED_RULES.slice(0,3).some((re) => re.test(r))) continue;
+    if (!answerFirst && SUPERSEDED_RULES[3].test(r)) continue;
+    const k = r.toLowerCase(); if (seen.has(k)) continue;
+    seen.add(k); out.push(r);
+  }
+  return out;
+}
+
+// Domanda pratica diretta: va risposta, non salvata come correzione, anche con prefisso "Quasar," o in modalità coach.
+export function isDirectQuestion(msg) {
+  let t = String(msg || '').trim().replace(/^(quasar|coach|ehi quasar)\b[\s,.:;!?-]*/i, '');
+  if (!t) return false;
+  if (/^(correzione|correggi|correggiti|nota per quasar)\b/i.test(t)) return false;
+  if (/\b(perch[ée]|come mai)\s+(hai|gli hai|le hai)\s+(risposto|detto|chiesto|parlato|consigliato)\b/i.test(t)) return false;
+  if (/\b(come devo rispondere|cosa (gli|le) dico|come (lo|la) gestisco|che regola|cosa sai del cliente)\b/i.test(t)) return false;
+  if (/\b(devi|dovevi|dovresti|non devi|non dovevi|non dire|non chiedere|non fare|correggi|ricordati|d'ora in poi|da ora in poi|la prossima volta|troppo (lung|proliss|tecnic|formal|freddo|vago)|più (breve|corto|sintetic|diretto|semplice|caldo)|meno (domande|parole)|una domanda alla volta)\b/i.test(t)) return false;
+  const interrogative = /\?\s*$/.test(t) || /^(come|cosa|che cosa|quali|quale|quanto|quanta|quanti|quando|dove|perch[ée]|posso|devo|conviene|meglio)\b/i.test(t) || /\b(quali|quale|come|cosa|quanto|quanta|quanti)\b[^?]{0,120}\?\s*$/i.test(t);
+  return interrogative;
+}
+
+export function answerIssues(text) {
+  const t = String(text || '').trim(), issues = [];
+  if (!t) return ['risposta vuota'];
+  if (/^\s*(ciao[,! ]+)?sono qui per aiutarti/i.test(t)) issues.push('formula di cortesia iniziale');
+  if (/ho bisogno di capire|prima (di risponderti|dimmi)|qual [èe] il tuo obiettivo|per darti una risposta[^.]{0,80}ho bisogno|manca:\s*obiettivo/i.test(t)) issues.push('chiede contesto prima di rispondere');
+  for (const u of ['Identitario', 'Corporeo', 'Nutrizionale', 'Sistemico', 'Ambientale']) if (!new RegExp('\\b' + u + '\\b', 'i').test(t)) issues.push('manca universo ' + u);
+  if ((t.split(/\n\s*Fonti\s*\n/i)[0].match(/\?/g) || []).length > 1) issues.push('più di una domanda');
+  return issues;
+}
+
+export function enforceOneQuestion(text) {
+  const parts = String(text || '').split(/\n\s*Fonti\s*\n/i);
+  let body = parts[0].trim();
+  if ((body.match(/\?/g) || []).length > 1) {
+    const sentences = body.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [body];
+    const q = sentences.map((x, i) => x.includes('?') ? i : -1).filter(i => i >= 0);
+    const keep = q[q.length - 1];
+    body = sentences.filter((x, i) => !x.includes('?') || i === keep).join(' ').replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
+  }
+  return parts.length > 1 ? body + '\n\nFonti\n' + parts.slice(1).join('\nFonti\n').trim() : body;
+}
+
+export function eggFallback() {
+  return `Per sostituire 3 uova intere (circa 18-21 g di proteine) [S1], scegli in base al pasto: 250 g di yogurt greco 0% più 10 g di frutta secca o semi; 200 g di fiocchi di latte; 150 g di tofu più 100 g di edamame; 120 g di pollo o tacchino cotto; oppure uno shake con 25-30 g di proteine più un frutto. Se le uova servono in una ricetta, usa 3 cucchiai di semi di lino o chia macinati con 9 cucchiai d'acqua, lasciati riposare 10 minuti, oppure 180 g di banana schiacciata o purea di mela.
+Nei cinque universi: Identitario, mantieni lo standard senza trasformare un alimento in un problema; Corporeo, proteine sufficienti sostengono muscoli e recupero; Nutrizionale, le opzioni sopra pareggiano circa le proteine delle uova, con grassi diversi da scegliere in base al resto della giornata; Sistemico, un pasto proteico e saziante aiuta energia e fame nelle ore successive; Ambientale, yogurt, fiocchi di latte e shake sono le soluzioni più rapide da tenere pronte.
+Le vuoi sostituire per gusto, allergia/intolleranza o praticità?`;
+}
 
 // risposta a voce: corta, parlata, una domanda alla volta, niente riferimenti tra parentesi quadre
 export const VOICE_RULES = `Stai parlando a voce, in una conversazione dal vivo. Rispondi come in una telefonata naturale: prima la risposta diretta e applicabile, poi una concretizzazione brevissima nei cinque universi rilevanti, infine al massimo una domanda utile. Di norma 70-110 parole, parole semplici, niente simboli, niente riferimenti tra parentesi quadre, niente saluti. Non aprire mai con domande e non chiedere dati non essenziali prima di rispondere. Numeri generali solo indicativi; numeri personali solo dai dati forniti.`;
@@ -69,6 +137,7 @@ export function prompt(x) {
 }
 
 export function parse(text, msg, hasClient, forza) {
+  if (isDirectQuestion(msg)) return { tipo: 'cliente', regola: '', risposta: '', rifai: false };
   let j = null; const m = String(text || '').match(/\{[\s\S]*\}/);
   if (m) { try { j = JSON.parse(m[0]); } catch { j = null; } }
   const tipi = forza === 'coach' ? ['correzione', 'domanda'] : ['correzione', 'domanda', 'cliente', 'ambiguo'];
