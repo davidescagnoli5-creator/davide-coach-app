@@ -38,8 +38,20 @@ export async function aiGate(token) {
 function blocked(message) { const e = new Error(message); e.code = 'BYOK_BLOCKED'; return e; }
 function noApp() { const e = new Error('AI dell\'app non configurata'); e.code = 'NO_APP_AI'; return e; }
 
-export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true }) {
+// Modelli di Vercel AI Gateway (stesso account Vercel dell'app, accesso con OIDC, nessuna chiave da gestire).
+// Usato dal banco di prova di Dave (?ping=assistbench) e, se in Vercel c'è APP_AI_MODEL, come AI dell'app al posto di Gemma.
+export async function gatewayComplete(model, { system = '', messages, maxTokens = 1200, ms = 0 }) {
+  const { generateText } = await import('ai');
+  const ctl = ms ? AbortSignal.timeout(Math.max(8000, ms)) : undefined;
+  const r = await generateText({ model, system, messages: messages.map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') })), maxOutputTokens: maxTokens, temperature: 0.3, abortSignal: ctl, providerOptions: { gateway: { disallowPromptTraining: true } } });
+  return { text: String(r.text || '').trim(), model: 'gateway/' + model, source: 'app', usage: r.usage };
+}
+// solo per Dave e per il generatore dei piani (quality: true): le chat dei clienti restano su Gemma
+const APP_MODEL = () => String(process.env.APP_AI_MODEL || '').trim();
+
+export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, quality = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
+  if (quality && APP_MODEL()) { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
   if (!hasGemini()) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
@@ -50,13 +62,13 @@ export async function appComplete({ system, messages, json = false, maxTokens = 
 // messages: [{role:'user'|'assistant', content}] (ultimo = richiesta corrente)
 // budget (ms): tempo massimo complessivo. La AI personale (BYOK) ne usa al massimo la metà (max 45 s): se è lenta
 // (es. OpenRouter senza crediti che ripiega sui modelli gratuiti) si passa all'AI dell'app con il tempo che resta.
-export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200, budget = 0, st = null, science = true }) {
+export async function aiComplete(token, { system = '', messages, json = false, maxTokens = 1200, budget = 0, st = null, science = true, noFree = false, quality = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
   let byokError = ''; const t0 = Date.now();
   const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
   try {
     if (st && st.byokSlow) throw new Error('skip'); // st: stato condiviso tra le chiamate di una stessa richiesta (AI personale già troppo lenta)
-    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens, science_done: !!sci.evidence || science === false }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
+    const j = await edge(token, { action: 'complete', system, messages, json, maxTokens, science_done: !!sci.evidence || science === false, ...(noFree ? { no_free: true } : {}) }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
     if (j.route === 'byok' && j.text) return { text: validateScienceText(j.text, sci.evidence), model: 'byok/' + j.provider + '/' + j.model, source: 'byok', science: sci.evidence };
     if (j.route === 'blocked') throw blocked(j.reason || NO_AI_ACCESS);
     if (j.route === 'fallback' && j.byok_error) byokError = j.byok_error;
@@ -66,7 +78,8 @@ export async function aiComplete(token, { system = '', messages, json = false, m
     if (byokError === 'x') byokError = 'la tua AI personale non ha risposto in tempo: riprova o scegli un modello più veloce in La tua AI';
     // Edge BYOK non raggiungibile/non ancora attiva: si prosegue con l'AI dell'app come prima
   }
-  if (await plan) return appComplete({ system, messages, json, maxTokens, science: false, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
+  if (st && byokError) st.byokError = byokError;
+  if (await plan) return appComplete({ system, messages, json, maxTokens, science: false, quality, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
   throw blocked(byokError || NO_AI_ACCESS);
 }
 

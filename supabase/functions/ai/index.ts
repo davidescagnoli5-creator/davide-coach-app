@@ -275,7 +275,7 @@ async function secretFor(uid: string) {
   return data || {};
 }
 
-async function callProvider(cfg: Cfg, system: string, messages: Msg[], json: boolean, maxTokens: number) {
+async function callProvider(cfg: Cfg, system: string, messages: Msg[], json: boolean, maxTokens: number, noFree = false) {
   const c = buildCall(cfg, system, messages, json, maxTokens);
   const t0 = Date.now();
   let r: Response;
@@ -287,6 +287,9 @@ async function callProvider(cfg: Cfg, system: string, messages: Msg[], json: boo
   const raw = await r.text().catch(() => '');
   let j: any = {}; try { j = JSON.parse(raw); } catch (_) { /* corpo non JSON */ }
   if (!r.ok && cfg.provider === 'openrouter' && cfg.model !== OR_FREE && orNoCredit(r.status, raw)) {
+    // no_free (assistente Dave e generatore dei piani, 20/12): il router gratuito sceglie modelli piccoli a caso e Dave sbagliava azione.
+    // Meglio l'AI dell'app: il chiamante ripiega da solo con route 'fallback'.
+    if (noFree) { console.log('openrouter senza crediti: no_free, ripiego sull\'AI dell\'app', cfg.model); throw new Error('Crediti OpenRouter esauriti: ricarica il tuo account OpenRouter per usare ' + cfg.model + '.'); }
     console.log('openrouter senza crediti: uso il router gratuito', cfg.model);
     return await callProvider({ ...cfg, model: OR_FREE }, system, messages, json, maxTokens);
   }
@@ -886,10 +889,10 @@ Deno.serve(async (req: Request) => {
       const text = await transcribeWith(sec as Cfg, String(b.audio || ''), String(b.mime || 'audio/webm'));
       return J({ route: 'byok', text, provider: sec.provider, model: sec.model });
     }
-    const messages: Msg[] = (Array.isArray(b.messages) ? b.messages : []).slice(-30).map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 24000) }));
+    const messages: Msg[] = (Array.isArray(b.messages) ? b.messages : []).slice(-30).map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 80000) })); // era 24000: con Dave la richiesta (in fondo, dopo schermata e DATI) veniva tagliata via
     if (!messages.length) return J({ error: 'nessun messaggio' }, 400);
     const msgText=messages.map(m=>m.content).join('\n'); const ev = b.science_done ? null : await scienceEvidence(/creatina|proteine|allenamento|dieta|sonno|dolore|diabete|pressione|peso|integrator|menopausa|febbre|farmaci/i.test(msgText)?msgText:String(b.system||'')+'\n'+msgText);
-    const r = await callProvider(sec as Cfg, String(b.system || '').slice(0, 30000) + (ev ? sciencePrompt(ev) : ''), messages, !!b.json, Math.min(Math.max(+b.maxTokens || 1200, 16), 8192));
+    const r = await callProvider(sec as Cfg, String(b.system || '').slice(0, 30000) + (ev ? sciencePrompt(ev) : ''), messages, !!b.json, Math.min(Math.max(+b.maxTokens || 1200, 16), 8192), !!b.no_free);
     return J({ route: 'byok', text: ev ? validateScienceText(r.text, ev) : r.text, provider: sec.provider, model: sec.model, ms: r.ms, science: ev });
   } catch (e) {
     // errore del provider dell'utente: ripiego sull'AI dell'app solo se il piano la include (decide il chiamante)

@@ -137,8 +137,8 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
   // Tempo: la funzione ha 120 s (vercel.json). Ogni chiamata AI riceve il tempo che resta, così non si arriva mai al 504.
   const T0 = Date.now(), left = () => 108000 - (Date.now() - T0);
   const st = {}; // se l'AI personale va in timeout una volta, le altre chiamate di questa richiesta vanno subito all'AI dell'app
-  const ask = (content, maxTokens) => ping ? appComplete({ system, messages: [{ role: 'user', content }], json: true, maxTokens, ms: left() })
-    : aiComplete(token, { system, messages: [{ role: 'user', content }], json: true, maxTokens, budget: left(), st });
+  const ask = (content, maxTokens) => ping ? appComplete({ system, messages: [{ role: 'user', content }], json: true, maxTokens, ms: left(), quality: true })
+    : aiComplete(token, { system, messages: [{ role: 'user', content }], json: true, maxTokens, budget: left(), st, noFree: true, quality: true }); // mai il router gratuito di OpenRouter (20/12)
   try {
     const want = { meal: 'meal', workout: 'workout', supp: 'supp' }[b.kind];
     if (want === 'workout') { const o = await workoutSplit(); return res.json(ping ? { ...o, ms: Date.now() - T0 } : o); }
