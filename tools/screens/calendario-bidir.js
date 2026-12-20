@@ -50,6 +50,17 @@ async function wire(p, W, g) {
     await tap(c, '#ccAsk [data-ask="full"]'); await c.waitForTimeout(1500);
     ok(W.some(w => w.tb === 'client_cal' && (Array.isArray(w.b) ? w.b[0] : w.b || {}).level === 'full'), 'cliente: un tocco e il calendario è condiviso (Orari e titoli)', W.filter(w => w.tb).slice(-2));
     ok(!(await c.$('#ccAsk')), 'cliente: domanda chiusa'); }
+  // ---------- CLIENTE nell'app Android con il calendario del telefono (segnalazione Davide 20/12 18:10) ----------
+  { const W = []; const c = await page(b, { role: 'client', w: 390, h: 844, mobile: true, extra: () => Object.assign(extra(false)(), { client_cal: [], cal_feeds: [{ user_id: CL0, token: 'abababababababababababab', import_url: '', opts: {} }] }) });
+    await c.addInitScript(id => { window.__NATIVE_APP = { os: 'android', build: 19, share: 1, cal: 1, calEdit: 1 }; localStorage.setItem('csNat:' + id, '1'); localStorage.setItem('ccAsk:' + id, '1');
+      window.ReactNativeWebView = { postMessage: m => { const q = JSON.parse(m); setTimeout(() => window.__nativeReply && window.__nativeReply({ id: q.id, ok: true, events: [], calendars: [] }), 30); } }; }, CL0);
+    await wire(c, W, x => x.action === 'status' ? { configured: true, connected: false } : {});
+    await c.goto(origin + '/#agenda'); await c.waitForSelector('#ccShare h3', { timeout: 15000 }).catch(() => {}); await c.waitForTimeout(800);
+    const st = await c.evaluate(() => { const e = document.getElementById('ccShare'); if (!e) return { none: true }; const d = e.closest('details'); const r = e.getBoundingClientRect(); return { inDet: !!(d && !d.open), h: r.height, nat: !!document.querySelector('#csBox [data-cs="noff"]'), txt: e.innerText.slice(0, 200) }; });
+    ok(st.nat && !st.none && !st.inDet && st.h > 50, 'cliente app Android: scelta «Condividi il calendario con il coach» visibile, non chiusa in «Altri modi»', st);
+    ok(await c.$eval('[data-cc="lv:full"]', e => !e.disabled).catch(() => false), 'cliente app Android: «Orari e titoli» selezionabile col calendario del telefono');
+    ok(await c.$eval('[data-cc="edit"]', e => e.disabled && !e.checked).catch(() => false), 'cliente app Android: permesso al coach visibile anche prima della scelta (spento finché non sceglie «Orari e titoli»)');
+    await c.evaluate(() => document.querySelectorAll('.pmC,.planmsgO,[class*="pmO"]').forEach(e => e.remove())); await c.locator('#csBox').screenshot({ path: __dirname + '/out/calbidir-cliente-android.png' }).catch(() => {}); }
   // ---------- COACH con Google del cliente ----------
   for (const [w, nm] of [[1440, 'computer'], [390, 'telefono']]) {
     const W = []; const p = await page(b, { role: 'pro', w, h: w < 600 ? 844 : 900, mobile: w < 600, extra: extra(true) });

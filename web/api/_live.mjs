@@ -5,7 +5,7 @@
 import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
 import { assess, alarmReply, checkOutput } from './_safety.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
-import { SCENARI, DEFAULT_BASE_PROMPT, VOICE_RULES, CHAT_RULES, ANSWER_FIRST_PRECEDENCE, activeRules, isDirectQuestion, answerIssues, eggFallback, COACH, CUE, TO_COACH, TO_CLIENT, SAY_COACH, SAY_CLIENT, SYS, prompt as coachPrompt, parse as coachParse } from './_quasar.mjs';
+import { SCENARI, DEFAULT_BASE_PROMPT, VOICE_RULES, CHAT_RULES, ANSWER_FIRST_PRECEDENCE, activeRules, isDirectQuestion, answerIssues, enforceOneQuestion, eggFallback, COACH, CUE, TO_COACH, TO_CLIENT, SAY_COACH, SAY_CLIENT, SYS, prompt as coachPrompt, parse as coachParse } from './_quasar.mjs';
 
 export const ORIGINS = /^https:\/\/(quasar-ai-chi\.vercel\.app|quasar-ai(-[a-z0-9-]+)?\.vercel\.app|app-salute-davide\.vercel\.app)$|^http:\/\/localhost(:\d+)?$/;
 export function cors(req, res) {
@@ -167,18 +167,18 @@ export default async function live(req, res) {
     let r;
     if (risk.risk === 'nessuno' && !voce) {
       // Chat: controllo qualità prima di mostrare. Se chiede contesto o mancano universi, rigenera una volta.
-      r = await llm({ ...p, maxTokens: 620 }); r.text = validateScienceText(r.text, sci.evidence);
+      r = await llm({ ...p, maxTokens: 620 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence));
       let issues = answerIssues(r.text);
       if (issues.length) {
         const repair = await llm({ system: p.system + '\n\nCORREZIONE OBBLIGATORIA: la bozza precedente non va bene (' + issues.join('; ') + '). Riscrivila da zero rispettando la precedenza answer-first: risposta concreta subito, cinque universi nominati tutti, massimo una domanda finale, nessuna formula di cortesia.', user: p.user + '\n\nBozza da scartare:\n' + r.text, maxTokens: 620, temperature: 0.3 });
-        repair.text = validateScienceText(repair.text, sci.evidence); if (!answerIssues(repair.text).length || answerIssues(repair.text).length < issues.length) r = repair;
+        repair.text = enforceOneQuestion(validateScienceText(repair.text, sci.evidence)); if (!answerIssues(repair.text).length || answerIssues(repair.text).length < issues.length) r = repair;
         issues = answerIssues(r.text);
-        if (issues.length && /sostitu\w*[^?]{0,60}uova|uova[^?]{0,60}sostitu/i.test(text)) r = { ...r, text: validateScienceText(eggFallback(), sci.evidence) };
+        if (issues.length && /sostitu\w*[^?]{0,60}uova|uova[^?]{0,60}sostitu/i.test(text)) r = { ...r, text: enforceOneQuestion(validateScienceText(eggFallback(), sci.evidence)) };
       }
       ms.first = Date.now() - t0; send({ t: 'd', x: r.text });
     }
-    else if (risk.risk === 'nessuno' && !sci.evidence) r = await llm({ ...p, maxTokens: 300, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } });
-    else if (risk.risk === 'nessuno') { r = await llm({ ...p, maxTokens: 300 }); r.text = validateScienceText(r.text, sci.evidence); send({ t: 'd', x: r.text }); }
+    else if (risk.risk === 'nessuno' && voce) { r = await llm({ ...p, maxTokens: 300, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); }
+    else if (risk.risk === 'nessuno') { r = await llm({ ...p, maxTokens: 300 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); send({ t: 'd', x: r.text }); }
     else { // con dolore: risposta intera, controllata prima di farla sentire
       r = await llm({ ...p, maxTokens: voce ? 300 : 620 }); r.text = validateScienceText(r.text, sci.evidence);
       if (checkOutput(r.text, risk).length) r.text = 'Prima di darti indicazioni voglio capire meglio. ' + risk.questions.slice(0, 2).join(' ');
