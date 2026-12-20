@@ -388,14 +388,14 @@
   }
   function snap0() {
     const refs = new Map(), d = topDialog(), v = document.querySelector('.view.on');
-    const els = [...(d ? controls(d, refs, 110) : []), ...(v ? controls(v, refs, d ? 50 : 140) : [])];
+    const dEls = d ? controls(d, refs, 110) : []; const els = [...dEls, ...(v ? controls(v, refs, d ? 50 : 140) : [])];
     let focus = '';
     if (scope && scope.isConnected) { focus = clean(scope.innerText); if (scope.tagName === 'DETAILS' && !scope.open) focus = clean(scope.textContent); }
     const ae = document.activeElement; // campo in cui il coach sta scrivendo ora
     const focused = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && visible(ae) ? labelOf(ae) + ' = "' + String(ae.value || '').slice(0, 80) + '"' : '';
     let calendario = null; try { if (window.CALVIEW && CALVIEW.summary && document.querySelector('.cvW')) calendario = CALVIEW.summary(); } catch (e) {}
     const now = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (Europe/Rome)';
-    return { refs, d, screen: { section: sectionName(), now, hash: location.hash || '', focused, calendario, focus: focus.slice(0, 3000), dialog: d ? clean(d.innerText).slice(0, 5000) : '', text: v ? clean(v.innerText).slice(0, 7000) : '', els } };
+    return { refs, d, screen: { section: sectionName(), now, hash: location.hash || '', focused, calendario, focus: focus.slice(0, 3000), dialog: d ? clean(d.innerText).slice(0, 5000) : '', dlgN: dEls.length, text: v ? clean(v.innerText).slice(0, 7000) : '', els } };
   }
 
   /* ---------------- dati modificabili (Supabase, con i permessi del coach) ---------------- */
@@ -685,7 +685,7 @@
     await run(t, { voice: !!opts.voice || V.on, attach: at.length ? at.map(({ kind, name, mime, data, frames, dur }) => ({ kind, name, mime, data, frames, dur })) : null, um });
   }
   async function run(t, { voice, done, step = 0, attach, um }) {
-    if (!step) t.fixTry = 0;
+    if (!step) { t.fixTry = 0; t.readySaid = 0; }
     setBusy(t, 1, step ? 'Continuo il compito…' : 'Sto guardando la schermata…');
     try {
       const snap = snapshot(); t.refs = snap.refs;
@@ -707,7 +707,7 @@
         if (need) { const c = { card: true, acts, more: j.more, step, voice, st: 'wait' }; c.desc = acts.map(a => describe(t, a)); t.msgs.push(c); save(); if (t.id === cur && open) paintMsgs(); notify(t, reply || 'Ho preparato delle modifiche da confermare'); if (V.on && t.id === cur) V.pending = c; }
         else { const res = await execAll(t, acts); t.doneAll = (step && t.doneAll ? t.doneAll + ' · ' : '') + (res.txt || ''); if (j.more && step < MAXSTEP && res.ok) return run(t, { voice, done: res.txt, step: step + 1 });
           // un'azione non riuscita non chiude la richiesta: Dave riceve il motivo e riprova con azioni valide (una volta)
-          if (!res.ok && step < MAXSTEP && !t.fixTry) { t.fixTry = 1; t.doneAll = ''; return run(t, { voice, done: res.txt + ' → ERRORE: correggi e porta a termine la richiesta originale con azioni valide (key presenti in DATI, map_extend per allungare una mappa, generate per creare piani). Non ripetere le azioni già fatte.', step: step + 1 }); } if (AUTO() && res.ok && /aggiornat|allungat|aggiunt|archiviat|inviato|riscritto|creato per| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
+          if (!res.ok && step < MAXSTEP && !t.fixTry) { t.fixTry = 1; t.doneAll = ''; return run(t, { voice, done: res.txt + ' → ERRORE: correggi e porta a termine la richiesta originale con azioni valide (key presenti in DATI, map_extend per allungare una mappa, generate per creare piani). Non ripetere le azioni già fatte.', step: step + 1 }); } if (AUTO() && res.ok && !t.readySaid && /aggiornat|allungat|aggiunt|archiviat|inviato|riscritto|creato per| = /i.test(t.doneAll)) push(t, { r: 's', x: 'Fatto: ' + t.doneAll.slice(0, 600) }); if (!res.ok) push(t, { r: 's', x: res.txt }); notify(t, reply);
           // conferma vocale di dove siamo arrivati, verificata sulla schermata vera dopo le azioni
           if (voice && res.ok && acts.some(a => ['go', 'open_client', 'cal_go', 'cal_new', 'scroll'].includes(a.t) || (a.t === 'ui' && a.do === 'click'))) { const here = sectionName(); const head = here.split('›')[0].trim().toLowerCase(); if (here && !reply.toLowerCase().includes(head)) spoken = (reply ? reply + ' ' : '') + 'Ora sei in ' + here + '.'; } }
       } else notify(t, reply || '');
@@ -716,6 +716,14 @@
       setBusy(t, 0); push(t, { r: 's', x: 'Non riuscito: ' + (e.message || e) });
       if (V.on && t.id === cur) sayThenListen('Non ci sono riuscito, riprova.');
     }
+  }
+  // lavoro lungo finito (Davide 20/12: "avvertimi appena è pronto"): messaggio nella chat di Dave, avviso a schermo
+  // e notifica del telefono/computer se l'app è in secondo piano
+  function ready(t, txt, loud) {
+    push(t, { r: 's', x: txt, ready: 1 }); t.readySaid = 1;
+    if (!open || t.id !== cur || loud) { t.unread = t.id !== cur || !open; paintFab(); if (open) paintTabs(); toast(who().nome + ': ' + txt.replace(/\s+/g, ' ').slice(0, 140)); }
+    try { if (navigator.vibrate) navigator.vibrate(loud ? [120, 80, 120] : 80); } catch (e) {}
+    try { if (document.visibilityState === 'hidden' && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification(who().nome, { body: txt.slice(0, 200), tag: 'dave-' + t.id, data: { url: '/#dashboard' } })).catch(() => {}); } catch (e) {}
   }
   function notify(t, txt) { if (!open || t.id !== cur) { t.unread = true; paintFab(); if (open) paintTabs(); if (txt) toast(who().nome + ': ' + txt.replace(/\s+/g, ' ').slice(0, 110)); } }
 
@@ -895,13 +903,15 @@
     // "invia tutto a Mario": il piano va al cliente con l'avviso dell'app (anche se il modello dimentica send)
     // "invia": vale il messaggio che lo dice. Detto prima (es. "crea tutto per Luca e inviaglielo" poi "fai tutto") vale solo per il cliente nominato in quel messaggio
     const SRX = /\b(invia\w*|mand[ai]\w*|assegna\w*|avvis\w*|condividi\w*)\b/i;
-    const recentU = t.msgs.filter(m => m.r === 'u').slice(-3).map(m => String(m.x || '').toLowerCase()), lastU = recentU[recentU.length - 1] || '';
+    // "avvisami/avvertimi quando è pronto" è per il professionista, non un invio al cliente (20/12)
+    const SELF = /\b(avvis(ami|armi)|avverti(mi|rmi)|fammi sapere|dimmi quando|notificami)\b/gi;
+    const recentU = t.msgs.filter(m => m.r === 'u').slice(-3).map(m => String(m.x || '').toLowerCase().replace(SELF, ' ')), lastU = recentU[recentU.length - 1] || '';
     // BOZZA (incidente 17/12): se il professionista chiede una bozza o dice senza/non inviare-assegnare-avvisare,
     // mai invio: le parole invio/avviso dentro una negazione non sono un ordine di invio. Nel dubbio: bozza.
     const NOSEND = /\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*|messagg\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)|\bniente\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*)/i;
     const noSend = NOSEND.test(lastU) || gens.some(a => NOSEND.test(String(a.request || '') + ' ' + String(a.label || '')));
     if (noSend) acts = acts.filter(a => a.t !== 'send_plan' && a.t !== 'msg');
-    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !noSend && !!((fn.length > 2 && recentU.some(m => SRX.test(m) && !NOSEND.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send }); a.__p.catch(() => {}); });
+    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !noSend && !!((fn.length > 2 && recentU.some(m => SRX.test(m) && !NOSEND.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send, blocks: kk === 'workout' && Array.isArray(a.blocks) ? a.blocks : null, onStep: m => setBusy(t, 1, m) }); a.__p.catch(() => {}); });
     if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in parallelo…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
       for (const a of acts) {
@@ -963,8 +973,8 @@
         if (a.t === 'archive_workout') { const R = await recFor(t, a); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
         if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');
           const KN = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }; const kk = KN[a.kind] ? a.kind : 'meal';
-          try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.__send })); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); }
-          catch (x) { done.push(KN[kk] + ' NON creato (' + String(x.message || x).slice(0, 140) + ')'); } // un piano che non riesce non ferma gli altri
+          try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.__send })); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); ready(t, '✅ Pronto: ' + KN[kk] + ' di ' + nameOfKey(t, a.client) + ' · ' + w, a.notify); }
+          catch (x) { done.push(KN[kk] + ' NON creato (' + String(x.message || x).slice(0, 140) + ')'); ready(t, '⚠️ Non riuscito: ' + KN[kk] + ' di ' + nameOfKey(t, a.client) + ' non creato (' + String(x.message || x).slice(0, 140) + '). Riprova o dimmi cosa cambiare.', true); } // un piano che non riesce non ferma gli altri
           finally { if (!acts.some(b => b.t === 'generate' && b.__p && !b.__done && b !== a)) setBusy(t, 0); a.__done = 1; } continue; }
         if (a.t === 'send_plan') { done.push(await sendPlan(t, a)); db = true; continue; }
         if (a.t === 'msg') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato'); const body = String(a.text || '').trim().slice(0, 4000); if (!body) throw new Error('messaggio vuoto'); const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body }); if (r.error) throw new Error(r.error.message); done.push('messaggio inviato a ' + nameOfKey(t, a.client)); continue; }

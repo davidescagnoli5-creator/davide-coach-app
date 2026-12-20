@@ -73,6 +73,11 @@ export default async function handler(req, res) {
     try { const sci = await withScience(VOICE, [{role:'user',content:'Posso prendere la creatina la sera?'}]); const r = await gemini({ system: sci.system, parts: [{ text: 'Posso prendere la creatina la sera?' }], maxTokens: 1200 }); return res.json({ ok: true, ms: Date.now() - t0, model: r.model, finish: r.finish, usage: r.usage, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }); }
     catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'GET' && /[?&]ping=assistbench/.test(req.url || '')) { // banco di prova di Dave: 12 richieste vere con nomi finti, sul modello indicato
+    const u = new URL(req.url, 'http://x'); const { bench } = await import('./_assistbench.mjs');
+    try { return res.json({ ok: true, ...(await bench(u.searchParams.get('model') || '', { raw: u.searchParams.get('raw') === '1', only: u.searchParams.get('only') ? u.searchParams.get('only').split(',') : null })) }); }
+    catch (e) { return res.json({ ok: false, error: String(e.message || e).slice(0, 300) }); }
+  }
   if (req.method === 'GET' && /[?&]ping=assist/.test(req.url || '')) { // prova dell'assistente del professionista su una schermata finta
     const t0 = Date.now();
     // &q=...: stessa schermata finta con un'altra richiesta (dati finti, nessun cliente vero), per provare il modello su compiti diversi
