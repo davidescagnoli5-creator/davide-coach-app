@@ -39,6 +39,7 @@ const LOGS = [{ id: 900, workout_id: 50, client_id: CL0, pro_id: PRO, name: 'A �
     await p.selectOption('#trC', CL0); await p.waitForTimeout(800);
     await p.locator('[data-gfull]').first().click(); await p.waitForTimeout(600);
     ok(await p.locator('[data-pv=vol]').isVisible(), tag + ' vista programma: pulsante «📊 Volume» visibile');
+    ok(/Pettorali 1,8/.test(await p.locator('.pgvCol').first().locator('.volChips').textContent()), tag + ' vista programma: serie per muscolo su ogni seduta (Pettorali 1,8)');
     await p.locator('[data-pv=vol]').click(); await p.waitForTimeout(1200);
     const ov = p.locator('.volOv');
     ok(await ov.isVisible(), tag + ' pannello Volume e lavoro aperto');
@@ -69,6 +70,19 @@ const LOGS = [{ id: 900, workout_id: 50, client_id: CL0, pro_id: PRO, name: 'A �
     ok(/^13(?!,)/.test(pet2), tag + ' conteggio principale 1 / secondario ½: Pettorali 13 serie nel mesociclo → ' + pet2);
     await ov.locator('#volMode').selectOption('pct'); await ov.locator('#volPer').selectOption('micro'); await p.waitForTimeout(200);
     await ov.locator('.volBk [data-vbk="0:0"]').click(); await p.waitForTimeout(200);
+    // come Coach Plus: filtro esercizio, intervallo di microcicli, tutti i muscoli nel grafico, numero di esercizi per muscolo
+    ok(/Pettorali[\s\S]*1 esercizio/.test(await ov.locator('.volM').textContent()), tag + ' numero di esercizi per muscolo nella tabella');
+    await ov.locator('#volEx').selectOption('2'); await p.waitForTimeout(150);
+    ok(await card('sets') === '4', tag + ' filtro esercizio Squat: 4 serie nel microciclo 1 → ' + await card('sets'));
+    await ov.locator('#volEx').selectOption(''); await ov.locator('#volPer').selectOption('range'); await p.waitForTimeout(150);
+    await ov.locator('#volRf').selectOption('1'); await ov.locator('#volRt').selectOption('2'); await p.waitForTimeout(150);
+    ok(await card('sets') === '29', tag + ' intervallo microcicli 2-3: 29 serie (14+15) → ' + await card('sets'));
+    ok(await ov.locator('.volCh svg g').count() === 2, tag + ' grafico dell\'intervallo con 2 microcicli');
+    await ov.locator('[data-vca="1"]').click(); await p.waitForTimeout(150);
+    ok(await ov.locator('.volCh polyline').count() >= 8, tag + ' grafico «Tutti i muscoli»: una linea per muscolo');
+    await p.screenshot({ path: `${__dirname}/out/vol-${tag}-tutti-muscoli.png` });
+    await ov.locator('[data-vca="0"]').click(); await ov.locator('#volPer').selectOption('micro'); await p.waitForTimeout(150);
+    await ov.locator('.volBk [data-vbk="0:0"]').click(); await p.waitForTimeout(150);
     // svolto dal cliente
     ok(await ov.locator('#volShow').count() === 1, tag + ' scelta Pianificato / Svolto disponibile (allenamenti registrati letti)');
     await ov.locator('#volShow').selectOption('done'); await p.waitForTimeout(200);
@@ -98,6 +112,7 @@ const LOGS = [{ id: 900, workout_id: 50, client_id: CL0, pro_id: PRO, name: 'A �
     await p.locator('[data-pvopen="50"]').click(); await p.waitForTimeout(700);
     const ed = p.locator('.tr-ov:not(.pgvOv):not(.volOv)').last();
     ok(/9 serie/.test(await ed.locator('.volLine').textContent()), tag + ' editor scheda: riga «📊 9 serie…» del microciclo → ' + await ed.locator('.volLine').textContent());
+    ok(/Pettorali 1,8/.test(await ed.locator('.volChips').textContent()), tag + ' editor scheda: serie per muscolo della seduta');
     await ed.locator('#wVol').click(); await p.waitForTimeout(400);
     ok(await p.locator('.volOv').isVisible() && await p.locator('.volOv [data-vm=sets] b').textContent() === '9', tag + ' editor scheda: «📊 Volume» apre il pannello della scheda (9 serie)');
     await p.screenshot({ path: `${__dirname}/out/vol-${tag}-editor.png` });
