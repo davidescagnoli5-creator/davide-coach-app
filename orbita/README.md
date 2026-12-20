@@ -1,0 +1,15 @@
+# Orbita
+
+Satellite che fa audit e report giornaliero di un'azienda di coaching (vendite, setting, rinnovi, social). App statica + una funzione Vercel, database Supabase separato da Meridian.
+
+- `index.html`: app (dashboard, tab Audit/Report/Classifica/Canali, accesso con codice o link `?k=`), chiama le RPC Supabase con la chiave publishable.
+- `drone.js` vista 2D, `fly3d.js` volo 3D (three 0.160 da jsdelivr), `presidio.js` tab Classifica e Canali.
+- `api/yt.js`: funzione Vercel `GET /api/yt?h=<handle>`, legge pagina canale YouTube + RSS e restituisce l'analisi.
+- `engine/audit.py`: `python3 engine/audit.py metriche.json > out.sql`, da metriche raccolte (CRM, calendario, canali) a SQL di audit e report. `audit_v1.py` è la versione precedente.
+- `engine/mock-dashboard.json`: risposta di `orbita_dashboard` per i test locali (route Playwright che intercetta `/rest/v1/rpc/orbita_dashboard`).
+- `schema.sql`: schema del DB di produzione (solo riferimento, non rieseguire in produzione).
+
+Le metriche reali e la chiave d'accesso dell'azienda NON sono nel repository e non vanno aggiunte.
+
+Avvio locale: `npx serve -l 3002 orbita` (la pagina legge il DB di produzione con la chiave publishable: senza `?k=` mostra solo la schermata d'accesso).
+Deploy: progetto Vercel `prj_4CXhR6kMHppvv1a5XoumLnCMFiaa` (https://orbita-satellite.vercel.app). Finora pubblicato con deploy a file; se colleghi il progetto a questo repository usa Root Directory `orbita`. Mai pubblicare un `index.html` segnaposto.

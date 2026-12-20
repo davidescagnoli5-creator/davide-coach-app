@@ -1,6 +1,6 @@
 # HANDOFF: presa in carico di Meridian, Quasar e Orbita
 
-Stai prendendo in carico lo sviluppo di tre prodotti di Davide, coach di nutrizione e allenamento italiano. Due vivono in questo repository (`davidescagnoli5-creator/davide-coach-app`): Meridian, l'app di coaching, e Quasar, l'AI di coaching a voce. Il terzo, Orbita, è un'app separata che NON è in questo repository (dettagli nella sezione 2). Davide non è uno sviluppatore: scrive in italiano, vuole risultati verificati e nessun passaggio tecnico a suo carico. Tutto il testo dell'interfaccia, i commit e i messaggi a lui sono in italiano.
+Stai prendendo in carico lo sviluppo di tre prodotti di Davide, coach di nutrizione e allenamento italiano. Tutti e tre sono in questo repository (`davidescagnoli5-creator/davide-coach-app`): Meridian, l'app di coaching (`web/`); Quasar, l'AI di coaching a voce (`quasar/`); Orbita, l'audit giornaliero dell'azienda (`orbita/`). Sono tre prodotti con deploy separati. Davide non è uno sviluppatore: scrive in italiano, vuole risultati verificati e nessun passaggio tecnico a suo carico. Tutto il testo dell'interfaccia, i commit e i messaggi a lui sono in italiano.
 
 Stato al 20/12/2026, `main` = `45df6f0` (Merge PR #389), build web `20261220r247qa`, app Android build 19.
 
@@ -26,12 +26,12 @@ AI di coaching "a 5 universi" (Corporeo, Nutrizionale, Identitario, Sistemico, A
 - Usa lo stesso Supabase di Meridian. Deploy: Vercel progetto `quasar-ai` (`prj_jxyw28T51lV6QlSy9fa8tkAtFxHj`), rootDirectory `quasar`, https://quasar-ai-chi.vercel.app. Con r247 (PR #389) Quasar è su `main` come app autonoma; prima veniva pubblicato da rami `claude/project-thread-*-quasar`. Controlla su Vercel da quale ramo parte la produzione prima di pubblicare.
 - Esiste anche la Edge Function `coach-ai` (v3, azioni `prova_scenari/prova`, ponte DB `quasar_ai_start/result` via pg_net) dalla PR #110, mai unita: il codice è sul ramo `claude/project-thread-kposdg`, non su `main`.
 
-### Orbita (fuori da questo repository)
+### Orbita (cartella `orbita/`)
 "Satellite" che fa audit e report giornaliero dell'azienda di coaching di Davide (vendite, setting, rinnovi, social), da rendere multi-azienda e vendibile.
-- Sorgente: cartella di progetto `orbita/` (non in git): `index.html` statico, `drone.js` (vista 2D), `fly3d.js` (three 0.160 via importmap da jsdelivr, bloom), `presidio.js` (tab Classifica e Canali), `api/yt.js` (funzione Vercel che legge canale YouTube + RSS), `sw.js`, `manifest.webmanifest`, `engine/audit.py` (JSON metriche → SQL di audit, classifica urgenze), `engine/audit_v1.py`, `private/` (metriche e chiave azienda: non leggere né copiare fuori).
+- Sorgente: `orbita/` (aggiunta al repository il 20/12, prima esisteva solo fuori da git, quindi non ha storia precedente): `index.html` statico, `drone.js` (vista 2D), `fly3d.js` (three 0.160 via importmap da jsdelivr, bloom), `presidio.js` (tab Classifica e Canali), `api/yt.js` (funzione Vercel che legge canale YouTube + RSS), `sw.js`, `manifest.webmanifest`, `engine/audit.py` (JSON metriche → SQL di audit, classifica urgenze), `engine/audit_v1.py`, `engine/mock-dashboard.json` (dati per i test locali), `schema.sql` (schema del DB estratto dalla produzione), `README.md`. Le metriche reali e la chiave d'accesso dell'azienda di Davide restano fuori dal repository e non vanno mai aggiunte.
 - Database: Supabase separato `orbita` (ref `rmlwgkcnaypvxyeolmkx`, eu-central-1). Tabelle `companies, sources, snapshots, audits, daily_reports, action_status, channels`, RLS senza policy: accesso solo via RPC (`orbita_dashboard(p_key)`, `orbita_toggle_action`, `orbita_new_company`, `orbita_code_login`, `orbita_my_code`, `orbita_save_channel`). Niente login: link privato `?k=<access_key>` o codice breve a 8 caratteri.
 - Deploy: Vercel progetto `prj_4CXhR6kMHppvv1a5XoumLnCMFiaa`, https://orbita-satellite.vercel.app, pubblicato con deploy a file (non da git). Report quotidiano generato da un task pianificato Claude alle 7:35 ora di Roma (lunedì audit completo) che legge Squad CRM, Google Calendar e i canali.
-- Se Davide ti chiede di lavorare su Orbita, la prima cosa da proporgli è metterla in un repository git: oggi non ha né storia né test automatici.
+- Orbita non ha ancora test automatici né deploy da git: il progetto Vercel va collegato al repository con Root Directory `orbita` (vedi Prossimi passi).
 
 ## 2. Architettura e mappa dei file chiave
 
@@ -63,6 +63,7 @@ web/                  Meridian (root del deploy Vercel)
   vercel.json                    rewrite (MCP, OAuth, /c/:slug vetrina, /trova), header cache, maxDuration
   api/                           funzioni Vercel (coach.mjs è il punto d'ingresso AI, wear.js wearable OAuth)
 quasar/               app Quasar (root del progetto Vercel quasar-ai)
+orbita/               app Orbita (index.html, drone.js, fly3d.js, presidio.js, api/yt.js, engine/audit.py, schema.sql)
 supabase/             file .sql (schema, step NN, fix) e functions/ (Edge Functions Deno)
 mobile/               app Expo che incapsula la web app
 tools/
@@ -132,7 +133,7 @@ PWA installabile, dashboard con drone 2D e volo 3D, classifica urgenze, tab Cana
 - Collisione di classi CSS già capitata (`.pvO` varianti pasto con privacy, `data-mi` sui pasti): controlla i nomi prima di introdurne di nuovi.
 - Ridisegni ritardati che svuotano pannelli (report fine sessione, Segnali in loop su PC, pagina Notifiche che sale e scende): ogni ridisegno periodico deve controllare se il contenuto è cambiato.
 - Quasar: Whisper su voce reale e flusso col login non sono mai stati provati da test automatici; `quasar/sw.js` vuoto; gli unici pro reali oggi sono gli account titolari; la funzione `coach-ai` resta v3 fuori da `main`.
-- Orbita: niente repository, niente test in CI; il task pianificato a volte risulta "succeeded" senza aver scritto la riga del giorno in `daily_reports` (va rifatto); `/api/yt` a volte non restituisce gli short o la ripartizione per giorno della settimana (unire con la riga precedente); mai pubblicare un `index.html` segnaposto in produzione (è successo due volte).
+- Orbita: niente test in CI e deploy finora a file, non da git; il task pianificato a volte risulta "succeeded" senza aver scritto la riga del giorno in `daily_reports` (va rifatto); `/api/yt` a volte non restituisce gli short o la ripartizione per giorno della settimana (unire con la riga precedente); mai pubblicare un `index.html` segnaposto in produzione (è successo due volte).
 - Debito: centinaia di script globali senza moduli, nessun type check né lint, molti `test-*.mjs` storici nella root non più nel guard, file SQL numerati a mano in `supabase/` senza tabella delle migrazioni applicate (verifica in DB prima di dare per applicato uno step), clone git del container può essere parziale.
 
 ## 5. Comandi e ambiente
@@ -168,6 +169,10 @@ cd mobile && npx expo prebuild -p android --no-install && cd android && ./gradle
 
 # Quasar in locale
 cd quasar && npx serve -l 3001 .
+
+# Orbita in locale e motore audit
+npx serve -l 3002 orbita
+python3 orbita/engine/audit.py <metriche.json> > /tmp/out.sql   # genera SQL, non eseguirlo in produzione senza il sì di Davide
 ```
 
 Non esiste un comando di lint o di type check nel progetto. Il controllo di qualità è `tools/guard.sh`.
@@ -190,7 +195,19 @@ Variabili d'ambiente (solo nomi; i valori sono in Vercel e nei secret di Supabas
 4. Verifica che la produzione Vercel di Meridian e di Quasar corrisponda a `main` dopo ogni merge.
 5. Fai pulizia delle PR obsolete: proponi a Davide un elenco di quelle da chiudere perché superate (non chiuderle da solo).
 6. Aperti da chiedere a Davide: nomi dei clienti con reverse diet, approvazione dei documenti del metodo DS Multiverse e dei prezzi dei livelli Quasar, sistema di pagamento delle ricariche crediti AI, ricarica dei crediti OpenRouter o credito Vercel AI Gateway per modelli migliori di Gemma.
-7. Orbita: proponi di portarla in un repository con test; controlla ogni mattina che il report del giorno sia stato scritto.
+7. Orbita: aggiungi un test Playwright con `orbita/engine/mock-dashboard.json`; proponi a Davide di collegare il progetto Vercel di Orbita a questo repository (Root Directory `orbita`) così si pubblica da `main` come le altre due; controlla che ogni mattina il report del giorno sia stato scritto in `daily_reports`.
+
+## Primo avvio (fallo da solo, senza chiedere passaggi a Davide)
+
+1. Se non hai già il progetto aperto: `git clone https://github.com/davidescagnoli5-creator/davide-coach-app.git && cd davide-coach-app`. Lavora su un ramo tuo (`git checkout -b antigravity/<argomento>`), mai direttamente su `main`.
+2. Controlla gli strumenti: `node -v` (serve 22.x), `python3 --version`. Se manca Node 22 installalo con il gestore che hai (nvm, fnm, volta).
+3. Installa Playwright per le protezioni, fuori dal repository: `mkdir -p /tmp/pw && cd /tmp/pw && npm init -y && npm i playwright@1 && npx playwright install --with-deps chromium && cd -` e poi `export NODE_PATH=/tmp/pw/node_modules`.
+4. Installa le dipendenze delle API: `cd web && npm install && cd ..` (non serve per il frontend, che è statico).
+5. Esegui `bash tools/guard.sh` su `main` e salva l'elenco dei test OK e FAIL: è il punto di partenza, ogni tuo cambiamento non deve aumentare i FAIL.
+6. Avvia le tre app in locale (`npx serve -l 3000 web`, `npx serve -l 3001 quasar`, `npx serve -l 3002 orbita`) e aprile nel browser per vedere che si caricano. Usano i database di produzione: non creare né modificare dati veri.
+7. Leggi `git log -n 20 --oneline` e l'elenco delle PR aperte (sezione 4) prima di iniziare qualsiasi lavoro.
+8. Per pubblicare: apri una PR verso `main`, aspetta che il check «Protezioni Meridian» sia verde, poi chiedi a Davide il via. Meridian e Quasar si pubblicano da `main` su Vercel; dopo il merge verifica che il deploy di produzione corrisponda all'ultimo commit.
+9. Non hai accesso alle chiavi: se un lavoro richiede una variabile d'ambiente nuova o un SQL che modifica dati, preparalo e spiega a Davide in una frase cosa deve approvare, con il link diretto.
 
 Modo di lavorare con Davide: a ogni richiesta completata avvisalo, e prima di dire che è pronto verifica che funzioni davvero (test reali, sull'app pubblicata quando possibile, non solo mock), dicendo chiaramente cosa non hai potuto provare. Ogni correzione deve aggiungere, mai far perdere dati o funzioni. Dagli link diretti (PR, app, SQL Editor) e zero istruzioni tecniche.
 
