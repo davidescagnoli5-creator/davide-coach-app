@@ -442,7 +442,7 @@
   const asgHtml = f => { const l = asgClients(A.asg, f); if (!l.length) return '<small><span class="xtag">Non assegnato</span></small>';
     return `<small>Assegnato a: ${l.map(a => { const c = A.clients.find(x => x.id === a.client_id) || {}; const st = a.status === 'done' ? 'compilato' : a.status === 'draft' ? 'iniziato' : 'da compilare'; return `<span class="xasg"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span>${esc(c.name || 'Cliente')} (${st})</span>`; }).join(' ')}</small>`; };
   const needDb = () => A.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
-  /* r237+r255 Davide: Questionari pro riorganizzati: creati categorizzati e ordinabili,
+  /* r237+r258 Davide: Questionari pro riorganizzati: creati categorizzati e ordinabili,
      subito sotto gli ultimi compilati da visionare, poi gli assegnati. */
   const qCatOf = f => { const t = (f.title || '').toLowerCase();
     const cad = [...new Set(A.asg.filter(a => String(a.form_id) === String(f.id)).map(a => a.cadence).filter(Boolean))];
@@ -760,7 +760,7 @@
         <div class="xopt"><label class="chip" style="cursor:pointer;margin:0">📎 Allegati<input type="file" id="bF" multiple hidden></label><span class="note" id="bFn"></span></div>
         <label style="font-size:13px;font-weight:700;margin:10px 0 4px;display:block">Chi lo vede</label><div class="xopt" id="bG"><button type="button" data-all class="on">Tutti i clienti</button>${P.groups.map(g => `<button type="button" data-bg="${g.id}">${esc(g.name)}</button>`).join('')}</div>
         <div class="xopt" style="justify-content:space-between;align-items:center"><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="bP" style="width:auto"> In evidenza</label><button type="button" class="btn" id="bGo">Pubblica</button></div></div>` : ''}
-      ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · Visibile a: ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(postTxt(p.body))}</div>
+      ${P.posts.map(p => `<article class="xpost ${!isPro() && p.created_at > seen ? 'unread' : ''}" data-nlid="board-${p.id}"><h3>${p.pinned ? '📌 ' : ''}${esc(p.title)}</h3><div class="meta">${fmtD(p.created_at)}${isPro() ? ' · Visibile a: ' + esc(gName(p.groups)) : ''}${!isPro() && p.created_at > seen ? ' · <b style="color:var(--blu)">nuovo</b>' : ''}</div><div class="bd">${esc(postTxt(p.body))}</div>
         ${(p.files || []).length ? `<div class="xmed">${p.files.map(fileView).join('')}</div>` : ''}
         ${!isPro() && p.created_at <= seen ? `<div class="xopt"><button type="button" data-unrb="${esc(p.created_at)}">Segna come non letto</button></div>` : ''}${isPro() ? `<div class="xopt"><button type="button" data-pin="${p.id}">${p.pinned ? 'Togli evidenza' : 'Metti in evidenza'}</button><button type="button" data-rm="${p.id}" style="color:var(--tx-err,#c62828)">Elimina</button></div>` : ''}</article>`).join('') || (isPro() ? '' : '<p class="note">Il tuo coach non ha ancora pubblicato aggiornamenti.</p>')}`;
     hyd(v);
