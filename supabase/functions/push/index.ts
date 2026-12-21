@@ -66,7 +66,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       const w = L.length === 1 ? 'ti ha inviato ' + N[L[0]] : 'ti ha inviato i nuovi piani';
       let nm: any = {}; try { nm = JSON.parse(String(r.file_name || 'null')) || {}; } catch (_) { nm = {}; } // nomi generali dei piani (web/planmsg.js + pname.js)
       const tl = L.map(k => String(nm[k] || '').trim()).filter(Boolean).map(x => '«' + x.slice(0, 80) + '»').join(', ');
-      return { to: [to], cat: 'piani', type: 'plan_msg', who: full(s, 'Il coach'), title: w.replace(/^ti ha inviato /, 'ha inviato '), body: (tl ? tl + '. ' : '') + 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi', tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
+      return { to: [to], cat: 'piani', type: 'plan_msg', who: full(s, 'Il coach'), title: w.replace(/^ti ha inviato /, 'ha inviato '), body: (tl ? tl + '. ' : '') + 'Apri l\'app: trovi prima il suo messaggio, poi il piano.', url: '/#oggi?n=msg-' + r.id, tag: 'planmsg-' + r.client_id, ref: 'msg:' + r.id };
     }
     const body = r.kind === 'audio' ? 'Hai ricevuto un messaggio vocale.' : r.kind === 'file' ? 'Hai ricevuto un allegato.' : 'Hai ricevuto un nuovo messaggio.';
     const detail = r.kind === 'audio' ? join(['🎤 Vocale' + (r.duration ? ' ' + Math.floor(r.duration / 60) + ':' + String(Math.round(r.duration % 60)).padStart(2, '0') : ''), r.transcript ? cut(r.transcript, 300) : ''])
@@ -102,7 +102,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     const { data: p } = await sb.from('com_posts').select('author,pro_id').eq('id', r.post_id).maybeSingle(); if (!p) return null;
     // all'autore del post e al coach della community: il coach riceve ogni commento, anche sotto i post dei clienti (Davide 16/12)
     const to = [...new Set([p.author, p.pro_id])].filter((x: any) => x && x !== r.author) as string[]; if (!to.length) return null;
-    return { to, cat: 'community', type: 'com_comment', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo commento in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + cut(r.body || '', 300)).trim() || undefined, url: '/#community', tag: 'comc-' + r.post_id, ref: 'comc:' + r.id };
+    return { to, cat: 'community', type: 'com_comment', who: String(r.author_name || '').trim() || await whoOf(r.author, 'Community'), title: '1 nuovo commento in community', body: 'Apri la community per leggerlo.', detail: ((r.author_name ? r.author_name + ': ' : '') + cut(r.body || '', 300)).trim() || undefined, url: '/#community?n=comc-' + r.id, tag: 'comc-' + r.post_id, ref: 'comc:' + r.id };
   }
   if (t === 'posts') {
     const { data: cl } = await sb.from('profiles').select('id').eq('pro_id', r.pro_id); let ids = (cl || []).map((p: any) => p.id);
@@ -145,7 +145,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     return { to: [r.client_id], cat: 'piani', type: meal ? 'meal_plan' : 'supp_plan', who: await whoOf(r.pro_id, 'Il coach'),
       title: meal ? (op === 'INSERT' ? '1 nuovo piano alimentare' : 'piano alimentare aggiornato') : (op === 'INSERT' ? '1 nuovo protocollo di integrazione' : 'protocollo di integrazione aggiornato'),
       body: (r.plan && String(r.plan.name || '').trim() ? '«' + String(r.plan.name).trim().slice(0, 80) + '». ' : '') + (future ? 'Il tuo coach ha programmato il piano: lo trovi in app con la data di inizio.' : 'Lo trovi aggiornato in app.'),
-      url: meal ? '/#nutrizione' : '/#integrazione', tag: (meal ? 'meal-' : 'supp-') + r.client_id, ref: (meal ? 'meal:' : 'supp:') + r.client_id + ':' + (r.updated_at || '') };
+      url: (meal ? '/#nutrizione?n=meal-' : '/#integrazione?n=supp-') + r.client_id, tag: (meal ? 'meal-' : 'supp-') + r.client_id, ref: (meal ? 'meal:' : 'supp:') + r.client_id + ':' + (r.updated_at || '') };
   }
   if (t === 'feedback') { // idee e segnalazioni: nuove → amministratore; risposta o stato → chi le ha inviate
     const o: any = r._old || null; // valori prima della modifica (trigger push_event_fb)
@@ -213,7 +213,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     const A: any = { front: 'fronte', side: 'lato', back: 'retro' }, ang = [...new Set(set.map((x: any) => A[x.angle] || x.angle).filter(Boolean))].join(', ');
     const w = set.find((x: any) => x.weight), n = set.find((x: any) => String(x.note || '').trim());
     return { to: [pro], cat: 'progressi', type: 'photos', who: full(c, 'Un cliente'), title: `${set.length > 1 ? set.length + ' foto' : '1 foto'} dei progressi`, body: 'Apri Foto progressi per vederle.',
-      detail: join([ang ? 'Foto: ' + ang : '', w ? 'peso ' + num(w.weight, 1) + ' kg' : '', n ? 'Note: ' + cut(n.note, 100) : '']) || undefined, url: '/#foto', tag: 'ph-' + r.client_id, ref: 'ph:' + r.id };
+      detail: join([ang ? 'Foto: ' + ang : '', w ? 'peso ' + num(w.weight, 1) + ' kg' : '', n ? 'Note: ' + cut(n.note, 100) : '']) || undefined, url: '/#foto?n=ph-' + r.id, tag: 'ph-' + r.client_id, ref: 'ph:' + r.id };
   }
   if (t === 'points' && r.kind === 'bonus') return { to: [r.user_id], cat: 'sistema', type: 'points', who: await whoOf(r.pro_id || (await prof(r.user_id))?.pro_id, 'Il coach'), title: `+${r.pts} punti`, body: 'Li trovi sulla tua mappa.', url: '/#mappa', tag: 'pt-' + r.id, ref: 'pt:' + r.id };
   if (t === 'appointments') {

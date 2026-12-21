@@ -53,7 +53,7 @@
 .fpMenu .fpMi{position:absolute;right:0;top:40px;z-index:30;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.22);min-width:210px}
 .fpMenu .fpMi button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;font-weight:600;padding:9px 10px;border-radius:8px;cursor:pointer}
 .fpMenu .fpMi button:hover{background:var(--ice)}
-.fpI.sel{outline:3px solid var(--blu);outline-offset:2px}.fpI .ck{position:absolute;top:4px;right:4px;width:26px;height:26px;box-shadow:0 1px 4px rgba(0,0,0,.35);border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--blu);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--blu)}
+.fpI.sel{outline:3px solid var(--blu);outline-offset:2px}.fpI.fpFocus{outline:4px solid var(--blu);outline-offset:3px;box-shadow:0 0 0 6px color-mix(in srgb,var(--blu) 25%,transparent)}.fpI .ck{position:absolute;top:4px;right:4px;width:26px;height:26px;box-shadow:0 1px 4px rgba(0,0,0,.35);border-radius:50%;background:rgba(255,255,255,.9);border:2px solid var(--blu);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--blu)}
 .fpI.sel .ck{background:var(--blu);color:#fff}
 body.fpSelOn #fpBox .fpI{cursor:pointer}
 .fpSB{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab,0px));z-index:70;width:max-content;background:var(--blk,#0b0d12);color:#fff;border-radius:16px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 24px)}
@@ -396,5 +396,17 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   addEventListener('hashchange', route);
   addEventListener('dc-auth', () => { R = null; uid = null; mount(); route(); });
   mount(); route();
-  window.FOTOPROG = { dash, compare: compareOpen, reload: () => { R = null; return draw(); } };
+  async function focus(cid, photoId) { // r256: push foto -> solo quel cliente, sezione aperta, foto esatta evidenziata
+    if (isPro() && cid) { vCli = cid; open.add(cid); }
+    vMode = 'cliente'; vAng = 'tutte'; vQ = ''; selOn = false; SEL = [];
+    if (location.hash.slice(1) !== 'foto') location.hash = '#foto';
+    R = null; await draw();
+    for (let i = 0; i < 40; i++) {
+      const el = photoId ? document.querySelector(`#fpBox .fpI[data-z="${CSS.escape(String(photoId))}"]`) : document.querySelector('#fpBox .fpC');
+      if (el) { el.classList.add('fpFocus'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => el.classList.remove('fpFocus'), 6000); if (photoId) markSeen(photoId); return true; }
+      await new Promise(r => setTimeout(r, 200));
+    }
+    return false;
+  }
+  window.FOTOPROG = { dash, compare: compareOpen, focus, reload: () => { R = null; return draw(); } };
 })();
