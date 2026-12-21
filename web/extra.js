@@ -321,6 +321,7 @@
       active: qs => qs || [], condTxt: () => '', cleanConds: () => {},
       answerable: x => x.t !== 'info', answered: (x, v) => x.t === 'contact' ? (Array.isArray(v) && v.some(c => c && ['n', 't', 'e'].some(f => String(c[f] ?? '').trim()))) : !empty(v),
       validate: () => [],
+      progress: (qs, ans) => { const list = (qs || []).filter(x => x.t !== 'info'); const done = list.filter(x => !empty(ans && ans[x.id])).length; return { done, tot: list.length, pct: list.length ? Math.round(done / list.length * 100) : 0 }; },
       split: q => ({ text: q || '', urls: [] }), title: x => esc(x.q || ''), mediaHtml: () => '',
       fmt: (x, v) => esc(Array.isArray(v) ? v.join(', ') : String(v ?? '')),
       byIdOf: qs => Object.fromEntries((qs || []).map(x => [x.id, x])),
@@ -402,13 +403,18 @@
       Qx('number', 'Peso medio dell\'ultima settimana (kg)'), Qx('scale', 'Aderenza al piano alimentare', [], 1), Qx('scale', 'Aderenza agli allenamenti', [], 1), Qx('scale', 'Energia durante il giorno'), Qx('scale', 'Qualità del sonno'),
       Qx('scale', 'Fame'), Qx('scale', 'Digestione'), Qx('long', 'Cosa è andato bene?'), Qx('long', 'Cosa ti ha messo in difficoltà?'), Qx('long', 'Domande per il coach')] }
   };
-  let A = { forms: [], asg: [], clients: [], groups: [], members: [], tab: 'modelli' };
+  let A = { forms: [], asg: [], clients: [], groups: [], members: [], tab: 'modelli', loading: false, loadedFor: null, loadErr: '' }; let loadAPromise = null, loadASeq = 0;
   const view = () => $('xAnam');
   async function loadA() {
-    const { sb, me } = dc();
+    if (loadAPromise) return loadAPromise;
+    const seq = ++loadASeq;
+    loadAPromise = (async () => {
+    const { sb, me } = dc(); if (!me) return;
+    A.loading = true; A.loadErr = '';
+    const pageAll = async (make, cap = 10000) => { const out = []; for (let from = 0; from < cap; from += 1000) { const r = await make().range(from, from + 999); if (r.error) return { data: out, error: r.error }; out.push(...(r.data || [])); if ((r.data || []).length < 1000) break; } return { data: out, error: null }; };
     if (isPro()) {
       /* AK perf: membri solo dei propri gruppi; form_assign con campi necessari e limite */
-      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,intro,questions,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
+      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), pageAll(() => sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,intro,questions,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence').eq('pro_id', me.id).order('created_at', { ascending: false })),
         sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id)]);
       const gids = (g.data || []).map(x => x.id);
       const m = gids.length ? await sb.from('group_members').select('group_id,client_id').in('group_id', gids) : { data: [] };
@@ -425,10 +431,13 @@
       A.forms = [...byId.values()].sort((x, y) => new Date(y.updated_at || y.created_at || 0) - new Date(x.updated_at || x.created_at || 0));
       A.err = a.error ? a.error.message : (f.error && !A.forms.length ? f.error.message : '');
     } else {
-      const a = await sb.from('form_assign').select('id,form_id,pro_id,client_id,title,kind,intro,questions,answers,status,due_date,created_at,done_at,seen_at,period_key,cadence').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200);
+      const a = await pageAll(() => sb.from('form_assign').select('id,form_id,pro_id,client_id,title,kind,intro,questions,answers,status,due_date,created_at,done_at,seen_at,period_key,cadence').eq('client_id', me.id).order('created_at', { ascending: false }));
       A.err = a.error ? a.error.message : ''; A.asg = a.data || [];
     }
-    badgeA();
+    if (seq !== loadASeq) return;
+    A.loading = false; A.loadedFor = me.id; badgeA();
+    })().catch(e => { A.loading = false; A.loadErr = e && e.message || String(e); A.err = A.loadErr; }).finally(() => { loadAPromise = null; });
+    return loadAPromise;
   }
   const badgeA = () => badge('anamnesi', isPro() ? A.asg.filter(x => x.status === 'done' && !x.seen_at).length : A.asg.filter(x => x.status !== 'done' && !x.period_key).length);
   const stTag = a => a.status === 'done' ? `<span class="xtag ${isPro() && !a.seen_at ? 'new' : 'ok'}">${isPro() && !a.seen_at ? 'Nuove risposte' : 'Completato'}</span>` : a.status === 'draft' ? '<span class="xtag">Iniziato</span>' : '<span class="xtag">Da compilare</span>';
@@ -465,9 +474,11 @@
   async function drawA() {
     const v = view(); if (!v) return; const { me } = dc();
     if (!me) { if (!document.querySelector('#v-anamnesi .dcSnap')) v.innerHTML = '<p class="sub">Accedi dalla sezione Messaggi per vedere anamnesi e questionari.</p>'; return; }
+    if (A.loading && A.loadedFor !== me.id) { v.innerHTML = '<p class="note" role="status">Carico i questionari…</p>'; return; }
+    if (A.loadErr && A.loadedFor !== me.id) { v.innerHTML = `<p class="note">Questionari non caricati (${esc(A.loadErr)}). <button type="button" class="chip" data-qretry>Riprova</button></p>`; const rb = v.querySelector('[data-qretry]'); if (rb) rb.onclick = async () => { await loadA(); drawA(); }; return; }
     if (isPro()) {
       $('xAnamH').textContent = 'Anamnesi e questionari'; $('xAnamS').textContent = 'Crea anamnesi, check e questionari, assegnali ai clienti o ai gruppi e leggi le risposte. Qui trovi anche il profilo di ogni cliente.';
-      v.innerHTML = `${needDb()}<div class="xseg caSeg"><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari creati (${A.forms.length})</button><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti (${A.clients.length})</button></div><div id="xAB"></div>`;
+      v.innerHTML = `${needDb()}<div class="xseg caSeg"><button type="button" data-tab="modelli" class="${A.tab === 'modelli' ? 'on' : ''}">Questionari creati (${A.forms.filter(f => !f._fromAssign).length})</button><button type="button" data-tab="clienti" class="${A.tab === 'clienti' ? 'on' : ''}">Clienti (${A.clients.length})</button></div><div id="xAB"></div>`;
       const b = $('xAB');
       const fpDone = window.FOODPROF ? A.asg.filter(a => a.status === 'done' && FOODPROF.isScreening(a) && a.done_at && Date.now() - new Date(a.done_at) < 45 * 864e5).sort((x,y)=>new Date(y.done_at)-new Date(x.done_at)).filter((a, i, arr) => arr.findIndex(x => x.client_id === a.client_id) === i) : [];
       const fpBan = fpDone.length ? `<div class="c" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Screening del profilo alimentare compilati</h3><div class="xl">${fpDone.map(a => `<div class="xi" style="cursor:default"><span class="grow"><b>${esc(clN(a.client_id))}</b><small>Compilato ${fmtD(a.done_at)}</small></span><button type="button" class="btn" data-fpo="${a.client_id}">Apri il profilo alimentare</button></div>`).join('')}</div></div>` : '';
@@ -475,15 +486,15 @@
       const csBan = csDone.length ? `<div class="c" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Screening circadiani compilati</h3><div class="xl">${csDone.map(a => `<div class="xi" style="cursor:default"><span class="grow"><b>${esc(clN(a.client_id))}</b><small>Compilato ${fmtD(a.done_at)}</small></span><button type="button" class="btn" data-cso="${a.client_id}">Apri lo screening circadiano</button></div>`).join('')}</div></div>` : '';
       if (A.tab === 'clienti') b.innerHTML = fpBan + csBan + `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
         return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
-      else { const rowF = f => { const mine = A.asg.filter(a => String(a.form_id) === String(f.id) || (f._fromAssign && a.form_id == null && a.title === f.title && a.kind === f.kind)); const doneN = mine.filter(a => a.status === 'done').length; return `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${mine.length} volte · ${doneN} compilati · ${mine.length - doneN} da compilare${f._fromAssign ? ' · recuperato dalle assegnazioni' : ''}</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">${f._fromAssign ? 'Copia e modifica' : 'Modifica'}</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`; };
-        const catN = c => A.forms.filter(f => qCatOf(f) === c).length;
+      else { const rowF = f => { const mine = A.asg.filter(a => String(a.form_id) === String(f.id) || (f._fromAssign && a.form_id == null && a.title === f.title && a.kind === f.kind)); const doneN = mine.filter(a => a.status === 'done').length; return `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${mine.length} volte a ${new Set(mine.map(a => a.client_id)).size} clienti · ${doneN} compilati · ${mine.length - doneN} da compilare${f._fromAssign ? ' · recuperato dalle assegnazioni' : ''}</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">${f._fromAssign ? 'Copia e modifica' : 'Modifica'}</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`; };
+        const catBase = asgFilter(A.forms, A.asg, A.asgF); const catN = c => catBase.filter(f => qCatOf(f) === c).length;
         const shown = qSortForms(asgFilter(A.forms, A.asg, A.asgF).filter(f => !A.qCat || A.qCat === 'all' || qCatOf(f) === A.qCat), A.qSort || 'recenti');
         const listHtml = A.asgGroup ? asgGroups(shown, A.asg, clN).map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <small class="note">(${g.items.length})</small></h3><div class="xl">${g.items.map(rowF).join('')}</div>`).join('') : `<div class="xl">${shown.map(rowF).join('')}</div>`;
         const toSee = A.asg.filter(a => a.status === 'done' && !a.seen_at).sort((x,y) => new Date(y.done_at||y.created_at)-new Date(x.done_at||x.created_at));
         const assigned = [...A.asg].sort((x,y) => new Date(y.created_at)-new Date(x.created_at));
         const asgRow = a => `<button type="button" class="xi" data-ans="${a.id}"><span class="ic">📋</span><span class="grow"><b>${esc(clN(a.client_id))} · ${esc(a.title)}</b><small>Assegnato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''}</small></span>${stTag(a)}</button>`;
-        b.innerHTML = `<h2 style="font-size:19px;margin:4px 0 8px">Questionari creati (${A.forms.length})</h2>
-        <div class="xopt" style="margin:0 0 10px">${QCATS.filter(([c]) => c === 'all' || catN(c)).map(([c,l]) => `<button type="button" class="chip${(!A.qCat||A.qCat==='all')=== (c==='all') || A.qCat===c ? ' on' : ''}" data-qcat="${c}" style="${A.qCat===c||(!A.qCat&&c==='all')?'background:var(--blu);color:#fff;border-color:var(--blu)':''}">${l} ${c==='all'?A.forms.length:catN(c)}</button>`).join('')}</div>
+        b.innerHTML = `<h2 style="font-size:19px;margin:4px 0 8px">Questionari creati (${A.forms.filter(f => !f._fromAssign).length})${A.forms.some(f => f._fromAssign) ? ` <small class="note">+ ${A.forms.filter(f => f._fromAssign).length} recuperati dalle assegnazioni</small>` : ''}</h2>
+        <div class="xopt" style="margin:0 0 10px">${QCATS.filter(([c]) => c === 'all' || catN(c)).map(([c,l]) => `<button type="button" class="chip${(!A.qCat||A.qCat==='all')=== (c==='all') || A.qCat===c ? ' on' : ''}" data-qcat="${c}" style="${A.qCat===c||(!A.qCat&&c==='all')?'background:var(--blu);color:#fff;border-color:var(--blu)':''}">${l} ${c==='all'?catBase.length:catN(c)}</button>`).join('')}</div>
         <div class="xopt" style="margin:0 0 12px;align-items:center"><label style="margin:0">Ordina <select id="xQSort" style="width:auto">${[['recenti','Più recenti'],['cronologico','Cronologico (dal più vecchio)'],['nome','Nome A–Z'],['assegnati','Più assegnati'],['compilati','Più compilati'],['dacompilare','Più da compilare']].map(([v,l]) => `<option value="${v}" ${(A.qSort||'recenti')===v?'selected':''}>${l}</option>`).join('')}</select></label>
         <label style="margin:0">Assegnatario <select id="xAsgF" style="width:auto"><option value="all" ${!A.asgF || A.asgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${A.asgF === 'none' ? 'selected' : ''}>Non assegnato</option>${A.clients.map(c => `<option value="${c.id}" ${A.asgF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="xAsgG" ${A.asgGroup ? 'checked' : ''} style="width:auto"> Raggruppa per assegnatario</label></div>
         ${shown.length ? listHtml : `<p class="note">${A.forms.length ? 'Nessun questionario in questa categoria/con questo assegnatario.' : 'Nessun questionario creato: usa «+ Nuovo questionario» o uno dei modelli qui sotto.'}</p>`}
@@ -711,20 +722,24 @@
       const upload = async f => { const { sb, me, prof } = dc(); if (pv) return { path: '', name: f.name, type: f.type };
         const path = `${me.id}/${prof.pro_id || a.pro_id}/forms/${a.id}/${Date.now()}_${safe(f.name)}`;
         const up = await sb.storage.from('files').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if (up.error) throw up.error; return { path, name: f.name, type: f.type || '' }; };
-      let autoT = null;
-      const autoSave = () => { if (pv || ro || !a.id) return; clearTimeout(autoT); autoT = setTimeout(async () => { const el=o.querySelector('#xAuto'); try { await save('draft'); a.answers=payload(); a.status='draft'; syncA(a); if(el)el.textContent='Bozza salvata automaticamente'; } catch(e) { if(el)el.textContent='Bozza non salvata: '+(e.message||e); } }, 900); };
+      let autoT = null, closed = false, autoGen = 0;
+      const autoSave = () => { if (pv || ro || !a.id || closed) return; clearTimeout(autoT); const gen = ++autoGen; autoT = setTimeout(async () => { if (closed || gen !== autoGen) return; const el=o.querySelector('#xAuto'); try { await save('draft'); if (closed || gen !== autoGen) return; a.answers=payload(); a.status='draft'; syncA(a); if(el)el.textContent='Bozza salvata automaticamente'; } catch(e) { if(el && !closed)el.textContent='Bozza non salvata: '+(e.message||e); } }, 900); };
+      o.__closeForm = () => { closed = true; autoGen++; clearTimeout(autoT); };
       B = QX.bind(o.querySelector('#xFF'), ans, { qs: QS, onChange: () => { refresh(); autoSave(); }, upload, toast });
     }
     refresh();
     const payload = () => QX.payload(QS, ans); // le risposte delle domande disattivate non vengono salvate
-    const save = async status => { const { sb } = dc(); return q(sb.from('form_assign').update({ answers: payload(), status, questions: QS, intro: a.intro || '', title: a.title }).eq('id', a.id)); };
+    const save = async status => { const { sb } = dc(); const row = { answers: payload(), status, questions: QS, intro: a.intro || '', title: a.title }; if (status === 'done') row.done_at = new Date().toISOString(); const r = await sb.from('form_assign').update(row).eq('id', a.id).select('id,status,done_at').single(); return q(r); };
     o.addEventListener('click', async e => { const t = e.target.closest('button'); if (!t) return;
-      if (t.id === 'xDr') { try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
+      if (t.id === 'xDr') { if (o.__closeForm) o.__closeForm(); try { await save('draft'); a.answers = payload(); a.status = 'draft'; o.remove(); drawA(); toast('Salvato: puoi finire quando vuoi'); } catch (x) { toast('Non salvato: ' + (x.message || x)); } }
       if (t.id === 'xSend') { const miss = activeQs(QS, ans).filter(x => x.req && !QX.answered(x, ans[x.id], ans, byId));
         if (miss.length) { const el = o.querySelector(`[data-qid="${CSS.escape(miss[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(miss[0].t === 'alloc' ? 'Distribuisci esattamente il 100%' : miss[0].t === 'contact' ? 'Inserisci almeno un campo in un contatto' : miss[0].per ? 'Rispondi per ogni voce che hai scelto' : 'Rispondi alle domande con *'); return; }
         const bad = QX.validate ? QX.validate(QS, ans) : [];
         if (bad.length) { const el = o.querySelector(`[data-qid="${CSS.escape(bad[0].id)}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el) { el.style.borderColor = '#c62828'; setTimeout(() => el.style.borderColor = '', 2500); } toast(bad[0].msg); return; }
-        t.disabled = true; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); syncA(a); o.remove(); badgeA(); drawA(); try { dispatchEvent(new CustomEvent('dc-forms', { detail: { id: a.id } })); } catch (e) {} if (window.FOODPROF && FOODPROF.isScreening(a)) FOODPROF.afterSubmit(a); else if (window.CIRCSCR && CIRCSCR.isScreening(a)) CIRCSCR.afterSubmit(a); else toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
+        const pr = QX.progress ? QX.progress(QS, ans) : { done: 1, tot: 1, pct: 100 };
+        if (pr.tot && !pr.done) { toast('Rispondi ad almeno una domanda prima di inviare'); return; }
+        if (o.__closeForm) o.__closeForm();
+        t.disabled = true; t.textContent = 'Invio…'; try { await save('done'); a.answers = payload(); a.status = 'done'; a.done_at = new Date().toISOString(); syncA(a); o.remove(); badgeA(); drawA(); try { dispatchEvent(new CustomEvent('dc-forms', { detail: { id: a.id } })); } catch (e) {} if (window.FOODPROF && FOODPROF.isScreening(a)) FOODPROF.afterSubmit(a); else if (window.CIRCSCR && CIRCSCR.isScreening(a)) CIRCSCR.afterSubmit(a); else toast('Inviato al coach'); } catch (x) { t.disabled = false; toast('Non inviato: ' + (x.message || x)); } } });
   }
 
   /* ===================== BACHECA ===================== */
@@ -811,7 +826,7 @@
   let chan = null, cur = null;
   function route() {
     const k = location.hash.slice(1);
-    if (k === 'anamnesi' && dc().me) { if (A.asg.length) { drawA(); pendingAsg(); } Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]).then(() => { drawA(); pendingAsg(); }).catch(() => setTimeout(route, 4000)); } else if (k === 'anamnesi') drawA();
+    if (k === 'anamnesi' && dc().me) { drawA(); if (A.asg.length) pendingAsg(); Promise.race([loadA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 12000))]).then(() => { drawA(); pendingAsg(); }).catch(() => setTimeout(route, 4000)); } else if (k === 'anamnesi') drawA();
     if (k === 'bacheca' && dc().me) loadB().then(() => { drawB(); markSeen(); }); else if (k === 'bacheca') drawB();
   }
   addEventListener('hashchange', route);

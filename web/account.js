@@ -108,10 +108,11 @@ body.nv-b .layBtn,body.nv-h .layBtn{margin-right:52px}
       document.body.appendChild(o); return; }
     o.innerHTML = `<div class="bx" role="dialog" aria-label="Account">${me && prof ? `<div class="row"><span class="av">${esc(ini(prof.name))}</span><div><b>${esc(prof.name || 'Senza nome')}</b><p>${roleTxt(prof.role)} · ${esc(me.email || '')}</p></div></div>
       <p>Resti collegato su questo dispositivo finché non esci.</p>
+      ${window.PLAN && PLAN.owner && prof.role === 'pro' ? '<button type="button" class="btn" data-a="owner">Area Owner</button>' : ''}
       <button type="button" class="btn danger" data-a="out">Esci e cambia account</button>` : `<b>${known ? 'Non sei collegato' : 'Controllo l\'accesso…'}</b><p>${known ? '' : 'Se resta così, tocca Accedi: la pagina si ricarica. '}Entra con il tuo account. Il ruolo (cliente o professionista) dipende dall'account.</p>
       <button type="button" class="btn" data-a="in">Accedi</button><button type="button" class="btn ghost" data-a="upc">Registrati come cliente</button><button type="button" class="btn ghost" data-a="upp">Registrati come professionista</button>`}
       <button type="button" class="btn ghost" data-a="x">Chiudi</button></div>`;
-    o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; ({ out, in: () => login(''), upc: () => login('cliente'), upp: () => login('pro'), x: closeSheet })[a.dataset.a](); };
+    o.onclick = e => { if (e.target === o) return closeSheet(); const a = e.target.closest('[data-a]'); if (!a) return; ({ out, owner: () => { closeSheet(); location.hash = '#owner'; }, in: () => login(''), upc: () => login('cliente'), upp: () => login('pro'), x: closeSheet })[a.dataset.a](); };
     o.onkeydown = e => { if (e.key === 'Escape') closeSheet(); };
     document.body.appendChild(o);
   }

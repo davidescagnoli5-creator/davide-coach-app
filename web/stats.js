@@ -85,12 +85,15 @@
     let host = null, uidOf = o.uid;
     const cats = () => o.cats ? CATS.filter(c => o.cats.includes(c[0])) : CATS;
     const span = () => { let last = addD(iso(new Date()), -S.end), first = addD(last, -S.N + 1);
-      if (S.from && S.to && S.from <= S.to) { first = S.from; last = S.to; }
-      const gran = S.gran === 'auto' ? (S.N > 180 ? 'month' : S.N > 62 ? 'week' : 'day') : S.gran, wk = gran !== 'day', B = [];
+      if (S.from && S.to) { first = S.from <= S.to ? S.from : S.to; last = S.from <= S.to ? S.to : S.from; }
+      else if (S.from) { first = S.from; last = addD(first, Math.max(0, S.N - 1)); }
+      else if (S.to) { last = S.to; first = addD(last, -Math.max(0, S.N - 1)); }
+      const spanDays = Math.max(1, Math.round((new Date(last + 'T12:00') - new Date(first + 'T12:00')) / 864e5) + 1);
+      const gran = S.gran === 'auto' ? (spanDays > 180 ? 'month' : spanDays > 62 ? 'week' : 'day') : S.gran, wk = gran !== 'day', B = [];
       if (gran === 'day') for (let k = first; k <= last; k = addD(k, 1)) B.push({ a: k, b: k, days: [k] });
       else if (gran === 'week') { let a = first; const wd = (new Date(a + 'T12:00').getDay() + 6) % 7; a = addD(a, -wd); for (; a <= last; a = addD(a, 7)) { const days = []; for (let i = 0; i < 7; i++) { const k = addD(a, i); if (k >= first && k <= last) days.push(k); } B.push({ a, b: addD(a, 6), days }); } }
       else { let a = first.slice(0, 8) + '01'; for (; a <= last;) { const d = new Date(a + 'T12:00'), nx = iso(new Date(d.getFullYear(), d.getMonth() + 1, 1)), days = []; for (let k = a; k < nx; k = addD(k, 1)) if (k >= first && k <= last) days.push(k); B.push({ a, b: addD(nx, -1), days }); a = nx; } }
-      return { first, last, wk, gran, B: B.slice(-120) }; };
+      return { first, last, wk, gran, B }; };
     const val = (m, day) => { const D = S.D; if (!D) return null; const [k, , , , src] = m;
       if (src === 'h') { const v = D.H[day] && D.H[day][k]; return v == null || !isFinite(v) ? null : +v; }
       if (src === 'f') { const f = D.F[day]; if (!f) return null; if (k === '@micro') { const v = f.micro[S.micro]; return v == null ? null : v; } return f[k]; }
@@ -160,7 +163,8 @@
     const emptyTxt = ck => ck === 'alim' ? 'Nessun pasto registrato nel Diario in questo periodo.' : ck === 'allen' ? 'Nessun allenamento completato in questo periodo.' : isPro() ? 'Nessun dato: arriva quando il cliente apre l\'app con i dispositivi collegati (serve l\'app aggiornata).' : 'Nessun dato: collega i dispositivi o la bilancia in Dispositivi.';
     const zlab = n => n === 7 ? '7 g' : n === 14 ? '14 g' : n === 30 ? '1 mese' : n === 90 ? '3 mesi' : n === 180 ? '6 mesi' : n === 365 ? '1 anno' : n + ' g';
     const rangeTxt = () => { const sp = span(); return `${dlab(sp.first)} – ${dlab(sp.last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
-    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + ' · ' + ({day:'a giorni',week:'a settimane',month:'a mesi'}[span().gran] || ''); host.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('on', b.dataset.gran === S.gran));
+    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + ' · ' + ({day:'a giorni',week:'a settimane',month:'a mesi'}[span().gran] || ''); host.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('on', b.dataset.gran === S.gran || (S.gran === 'auto' && b.dataset.gran === span().gran)));
+      const df = host.querySelector('[data-st-from]'), dt = host.querySelector('[data-st-to]'); if (df && document.activeElement !== df) df.value = S.from || ''; if (dt && document.activeElement !== dt) dt.value = S.to || '';
       host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0;
       /* ipnogramma e grafici [data-czk]: aggancio immediato, senza attendere il MutationObserver (vista coach inclusa) */
       if (window.CHARTZOOM && window.CHARTZOOM.scan) window.CHARTZOOM.scan(host); }
@@ -204,7 +208,7 @@
         if (b.dataset.stReload !== undefined) { draw(true); return; }
         if (b.dataset.c) { S.cat = b.dataset.c; localStorage.setItem('stCat' + o.key, S.cat); S.sel = null; el.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b)); paintCharts(); }
         else if (b.dataset.gran) { S.gran = b.dataset.gran; localStorage.setItem('stGran' + o.key, S.gran); S.sel = null; S.win = {}; paintCharts(); }
-        else if (b.dataset.z) { S.from = ''; S.to = ''; setN(+b.dataset.z); }
+        else if (b.dataset.z) { S.from = ''; S.to = ''; S.end = 0; setN(+b.dataset.z); }
         else if (b.dataset.o) { const sp = span(); setEnd(S.end + (b.dataset.o === '1' ? -1 : 1) * Math.max(1, Math.round(S.N / 2))); } });
       el.addEventListener('change', e => { const t = e.target; if (t.dataset.micro != null) { S.micro = t.value; localStorage.setItem('stMicro', S.micro); paintCharts(); } else if (t.dataset.ex != null) { S.ex = t.value; paintCharts(); } });
       // gesti per grafico (CHARTZOOM): pizzico/rotella = zoom su quel grafico, trascina = pan, doppio tocco = zoom/reset, tocco = valore
@@ -271,11 +275,25 @@
   const box = $('stBox');
   let who = null, clients = [];
   const main = Stats({ key: '', title: 'Statistiche', uid: () => isPro() ? who : (dc().me && (dc().prof || {}).role === 'client' ? dc().me.id : null),
-    picker: () => isPro() && !box.closest('#caCl') ? `<select id="stWho" style="max-width:320px;margin:8px 0"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>${esc(c.name || 'cliente')}</option>`).join('')}</select>` : '' });
+    picker: () => isPro() && !box.closest('#caCl') ? `<label style="display:block;font-weight:700;margin:8px 0 4px">Cliente<select id="stWho" style="max-width:360px;margin:4px 0 8px;display:block"><option value="">Scegli un cliente</option>${dc().me ? `<option value="${dc().me.id}" ${dc().me.id === who ? 'selected' : ''}>I miei dati</option>` : ''}${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>${esc(c.name || 'cliente')}</option>`).join('')}</select></label>` : '' });
   if (box) {
     box.classList.add('stW');
-    box.addEventListener('change', e => { if (e.target.id === 'stWho') { who = e.target.value || null; main.mount(box); } });
-    const onAuth = async () => { const d = dc(); if (d.me && isPro()) { const c = await d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name'); clients = c.data || []; } Object.keys(cache).forEach(k => delete cache[k]); if (location.hash === '#progressi') main.mount(box); };
+    box.addEventListener('change', e => { if (e.target.id === 'stWho') { who = e.target.value || null; try { const me = dc().me; if (me) localStorage.setItem('stWho:' + me.id, who || ''); } catch (x) {} main.mount(box); } });
+    const onAuth = async () => { const d = dc(); if (d.me && isPro()) {
+        try { who = localStorage.getItem('stWho:' + d.me.id) || who; } catch (x) {}
+        const [c, cc] = await Promise.all([
+          d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name').limit(2000),
+          d.sb.from('coach_clients').select('client_id').eq('pro_id', d.me.id).limit(2000)
+        ]);
+        const byId = new Map((c.data || []).map(x => [x.id, x]));
+        const extraIds = [...new Set(((cc && cc.data) || []).map(x => x.client_id).filter(id => id && !byId.has(id)))];
+        for (let i = 0; i < extraIds.length; i += 200) {
+          const r = await d.sb.from('profiles').select('id,name').in('id', extraIds.slice(i, i + 200));
+          (r.data || []).forEach(x => byId.set(x.id, x));
+        }
+        clients = [...byId.values()].filter(x => x.id !== d.me.id).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
+        if (who && who !== d.me.id && !byId.has(who)) who = null;
+      } Object.keys(cache).forEach(k => delete cache[k]); if (location.hash === '#progressi') main.mount(box); };
     addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
     addEventListener('dc-stats', e => { if (e.detail && 'who' in e.detail) who = e.detail.who || null; main.mount(box, true); }); // scheda cliente del coach
     addEventListener('hashchange', () => { if (location.hash === '#progressi') main.mount(box); });

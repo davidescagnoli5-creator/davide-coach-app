@@ -206,9 +206,12 @@
   NB.notifySync = () => { clearTimeout(genT); genT = setTimeout(genSync, 250); };
   async function genSync() {
     const { sb, me } = dc(); if (!sb || !me) return;
-    const { data, error } = await sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(500);
+    const [{ data, error }, exact] = await Promise.all([
+      sb.from('notifications').select('url').eq('user_id', me.id).is('read_at', null).limit(1000),
+      sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', me.id).is('read_at', null)
+    ]);
     if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
-    NB.ready = true; NB.clientNotif = (data || []).length; // r213 notifiche cliente = solo righe indirizzate a lui: da qui il badge segue solo i numeri reali
+    NB.ready = true; NB.clientNotif = exact && !exact.error && exact.count != null ? exact.count : (data || []).length; // r213 notifiche cliente = solo righe indirizzate a lui: da qui il badge segue solo i numeri reali
     const cnt = {};
     (data || []).forEach(n => { const k = String(n.url || '').split('#')[1]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
     genSecs().forEach(k => { if (!LIVE.has(k)) NB.set(k, cnt[k] || 0); });
@@ -269,7 +272,7 @@
     q = prof.role === 'pro' ? q.eq('pro_id', me.id) : q.eq('client_id', me.id);
     const { data, error } = await q; if (error || !data) { setTimeout(() => NB.msgSync(), 3000); return; } // r161: riprova, badge mai assenti per un timeout
     const key = prof.role === 'pro' ? 'client_id' : 'pro_id';
-    NB.msgPair = { people: new Set(data.map(m => m[key])).size, total: data.length }; saveBadgeCache();
+    const gp = NB.groupPair || { people: 0, total: 0 }; NB.msgPair = { people: new Set(data.map(m => m[key])).size + (gp.people || 0), total: data.length + (gp.total || 0) }; saveBadgeCache();
     paintMsg(); tick();
   }
   NB.msgSync = () => { clearTimeout(msgT); msgT = setTimeout(msgSync, 250); };
