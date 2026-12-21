@@ -25,6 +25,7 @@ function agoDays(s) {
   return n * ({ second: 0, minute: 0, hour: 0, day: 1, week: 7, month: 30, year: 365 }[u]);
 }
 function secs(s) { if (!s) return null; const p = String(s).split(':').map(Number); return p.reduce((a, b) => a * 60 + b, 0); }
+const fmtIt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 async function get(url) { const r = await fetch(url, { headers: H }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.text(); }
 
@@ -74,8 +75,8 @@ export default async function handler(req, res) {
     const h = String(req.query.h || '').replace(/^@/, '').replace(/[^\w.\-]/g, '');
     if (!h) return res.status(400).json({ error: 'manca il canale (?h=)' });
     const base = `https://www.youtube.com/@${h}`;
-    const [pv, ps] = await Promise.all([get(base + '/videos').catch(() => ''), get(base + '/shorts').catch(() => '')]);
-    const dv = initialData(pv), ds = initialData(ps);
+    const [pv, ps, pa] = await Promise.all([get(base + '/videos').catch(() => ''), get(base + '/shorts').catch(() => ''), get(base + '/about').catch(() => '')]);
+    const dv = initialData(pv), ds = initialData(ps), da = initialData(pa);
     const cid = (pv.match(/"externalId":"(UC[\w-]{22})"/) || pv.match(/"channelId":"(UC[\w-]{22})"/) || [])[1] || null;
     const vids = new Map(); let ordL = 0, ordS = 0;
     const viewsIn = o => { const m = JSON.stringify(o).match(/([\d.,]+)\s*(K|M|thousand|million)?\s*views/i); if (!m) return null; const u = (m[2] || '').toLowerCase(); return num(m[1] + (u.startsWith('t') ? 'K' : u.startsWith('m') ? 'M' : (m[2] || ''))); };
@@ -89,9 +90,40 @@ export default async function handler(req, res) {
       if (o.shortsLockupViewModel) { const v = o.shortsLockupViewModel; const id = v.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId || (v.entityId || '').replace('shorts-shelf-item-', ''); if (id) vids.set(id, { ord: ordS++, id, type: 'short', title: v.overlayMetadata?.primaryText?.content || '', views: viewsIn(v), days: null, len: null }); }
     });
     let channel = { handle: '@' + h, id: cid };
-    walk(dv, o => { if (o.pageHeaderViewModel && !channel.title) { channel.title = o.pageHeaderViewModel.title?.dynamicTextViewModel?.text?.content || ''; } if (o.c4TabbedHeaderRenderer && !channel.title) { channel.title = o.c4TabbedHeaderRenderer.title; channel.subs = txt(o.c4TabbedHeaderRenderer.subscriberCountText); } });
-    const subsM = pv.match(/"([\d.,]+[KM]?) subscribers"/); if (subsM && !channel.subs) channel.subs = subsM[1];
-    if (channel.subs) channel.subs_n = num(channel.subs);
+    // Iscritti/video totali/view totali: header canale (accessibilityLabel) + pagina about pubblica.
+    // YouTube non espone piu' c4TabbedHeaderRenderer ne' "N subscribers" nella pagina /videos:
+    // senza questi campi la UI mostrava " iscritti" vuoto.
+    const setSubs = raw => {
+      if (!raw || channel.subs) return;
+      const m = String(raw).match(/([\d.,]+)\s*(thousand|million|billion|K|M|B)?/i); if (!m) return;
+      const u = (m[2] || '').toLowerCase();
+      const n = num(m[1] + (u.startsWith('t') ? 'K' : u === 'million' ? 'M' : u === 'billion' ? 'B' : (m[2] || '')));
+      if (n > 0) { channel.subs_n = n; channel.subs = fmtIt(n); }
+    };
+    walk([dv, da], o => {
+      if (o.pageHeaderViewModel) {
+        const ph = o.pageHeaderViewModel;
+        if (!channel.title) channel.title = ph.title?.dynamicTextViewModel?.text?.content || '';
+        const rows = ph.metadata?.contentMetadataViewModel?.metadataRows || [];
+        for (const row of rows) for (const part of (row.metadataParts || [])) {
+          const label = part.accessibilityLabel || '';
+          const sm = label.match(/([\d.,]+\s*(?:thousand|million|billion|K|M|B)?)\s*subscribers/i); if (sm) setSubs(sm[1]);
+          const vm = label.match(/([\d.,]+)\s*videos/i); if (vm && !channel.videos_total) channel.videos_total = num(vm[1]);
+        }
+      }
+      if (o.aboutChannelViewModel) {
+        const ab = o.aboutChannelViewModel;
+        setSubs(ab.subscriberCountText);
+        const vt = num(ab.videoCountText); if (vt > 0 && !channel.videos_total) channel.videos_total = vt;
+        const vw = num(ab.viewCountText); if (vw > 0 && !channel.views_total) channel.views_total = vw;
+        if (!channel.id && ab.channelId) channel.id = ab.channelId;
+      }
+      if (o.c4TabbedHeaderRenderer) {
+        if (!channel.title) channel.title = o.c4TabbedHeaderRenderer.title;
+        setSubs(txt(o.c4TabbedHeaderRenderer.subscriberCountText));
+      }
+    });
+    if (!channel.subs) { const subsM = (pv + pa).match(/"([\d.,]+[KM]?) subscribers"/); if (subsM) setSubs(subsM[1]); }
     // RSS: date esatte e visualizzazioni degli ultimi 15
     if (cid) {
       const rss = await get(`https://www.youtube.com/feeds/videos.xml?channel_id=${cid}`).catch(() => '');

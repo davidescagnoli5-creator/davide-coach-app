@@ -144,7 +144,7 @@ window.renderCanali=function(d){
     const link=v=>'https://www.youtube.com/'+(v.type==='short'||(!v.type&&false)?'shorts/':'watch?v=')+v.id;
     const linkL=v=>'https://www.youtube.com/watch?v='+v.id, linkS=v=>'https://www.youtube.com/shorts/'+v.id;
     const adv=ytAdvice(an);
-    html+=`<div class="card chD" id="ch-youtube" data-od='${E(JSON.stringify({area:'Contenuti e social',channel:'youtube',title:'YouTube: piano contenuti dal canale collegato'}))}'><div class="chH"><div><h2 style="margin:0">YouTube · ${E(D.channel?.title||yt.handle)}</h2><div class="muted" style="font-size:13px">${E(D.channel?.subs||'')} iscritti · ${D.count} contenuti letti · aggiornato ${ago(yt.fetched_at)}</div></div><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="p sm" id="ytRefresh" type="button">Aggiorna ora</button><button class="p sm detailBtn" type="button" data-od-open data-od='${E(JSON.stringify({area:'Contenuti e social',channel:'youtube',title:'YouTube: piano contenuti dal canale collegato'}))}'>Apri piano concreto</button></span></div>
+    html+=`<div class="card chD" id="ch-youtube" data-od='${E(JSON.stringify({area:'Contenuti e social',channel:'youtube',title:'YouTube: piano contenuti dal canale collegato'}))}'><div class="chH"><div><h2 style="margin:0">YouTube · ${E(D.channel?.title||yt.handle)}</h2><div class="muted" style="font-size:13px">${D.channel?.subs?E(D.channel.subs)+' iscritti':'iscritti non letti'}${D.channel?.videos_total?' · '+N(D.channel.videos_total)+' video totali':''}${D.channel?.views_total?' · '+N(D.channel.views_total)+' visualizzazioni totali':''} · ${D.count} contenuti letti · aggiornato ${ago(yt.fetched_at)}</div></div><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="p sm" id="ytRefresh" type="button">Aggiorna ora</button><button class="p sm detailBtn" type="button" data-od-open data-od='${E(JSON.stringify({area:'Contenuti e social',channel:'youtube',title:'YouTube: piano contenuti dal canale collegato'}))}'>Apri piano concreto</button></span></div>
     ${adv.length?`<div class="adv"><h4 style="margin-top:0">Cosa fare, in pratica</h4><ul>${adv.map(x=>`<li>${E(x)}</li>`).join('')}</ul></div>`:''}
     ${an.long?groupBlock('long',an.long,vids.filter(v=>v.type==='long'&&v.views!=null),'youtube',linkL):''}
     ${an.short?groupBlock('short',an.short,vids.filter(v=>v.type==='short'&&v.views!=null),'youtube',linkS):''}
@@ -220,7 +220,7 @@ window.orbitaAutoChannels=function(d){
   const yt=d.channels&&d.channels.youtube, li=d.channels&&d.channels.linkedin;
   const stale=c=>!c||!c.fetched_at||Date.now()-new Date(c.fetched_at)>12*36e5;
   if(isDavideCompany(d)){
-    if(!yt||String(yt.handle||'').replace(/^@/,'').toLowerCase()!==DAVIDE_PROFILES.youtube.toLowerCase()||stale(yt)) ytFetch(d,DAVIDE_PROFILES.youtube,null);
+    if(!yt||String(yt.handle||'').replace(/^@/,'').toLowerCase()!==DAVIDE_PROFILES.youtube.toLowerCase()||stale(yt)||!yt.data?.channel?.subs) ytFetch(d,DAVIDE_PROFILES.youtube,null);
     if(!li||li.handle!==DAVIDE_PROFILES.linkedin||stale(li)) liFetch(d,null);
   }else if(yt&&yt.handle&&stale(yt)) ytFetch(d,yt.handle,null);
 };
