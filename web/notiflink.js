@@ -41,13 +41,13 @@
     }
     if (k === 'chat' || k === 'msg') {
       let id = v; if (k === 'msg') { const r = await one('messages', 'id,client_id,sender', +v); id = r ? (pro ? r.client_id : r.sender) : ''; }
-      if (pro && id && window.chatOpen) { await window.chatOpen(id); return true; } go('messaggi'); return true;
+      if (pro && id) { go('messaggi'); const f = await fnReady(() => window.chatOpen); if (f) await f(id); return true; } go('messaggi'); return true;
     }
     if (k === 'formdone' || k === 'form') { /* r209 apre già con xfOpen: qui solo se nessuno l'ha aperto */
       try { if (!sessionStorage.getItem('xfOpen')) sessionStorage.setItem('xfOpen', v); } catch (e) {}
       go('anamnesi'); await sleep(900);
       let left = ''; try { left = sessionStorage.getItem('xfOpen') || ''; } catch (e) {}
-      if (left && window.XFORMS) { try { sessionStorage.removeItem('xfOpen'); } catch (e) {} await XFORMS.open(left); }
+      const xf = left && await fnReady(() => window.XFORMS && XFORMS.open, 10000); if (xf) { try { sessionStorage.removeItem('xfOpen'); } catch (e) {} await xf(left); }
       return true; }
     if (k === 'fb') { if (window.FEEDBACK && FEEDBACK.focus) FEEDBACK.focus(v); else { try { sessionStorage.setItem('fbFocus', v); } catch (e) {} go('idee'); } return true; }
     if (pro && (k === 'nc' || k === 'fd' || k === 'pe' || k === 'act')) {
@@ -64,7 +64,7 @@
     if (k === 'spreq') { go('community'); await hi(`[data-ok="${escId(v)}"],[data-ko="${escId(v)}"]`); return true; }
     if (k === 'board') { go('bacheca'); await hi(`[data-nlid="board-${escId(v)}"]`); return true; }
     if (k === 'ap') { go('agenda'); await hi(`[data-dck="ap:${escId(v)}"]`); return true; }
-    if (k === 'planmsg') { if (v && window.chatOpen) await window.chatOpen(v); else go('oggi'); return true; }
+    if (k === 'planmsg') { if (v) { go('messaggi'); const f = await fnReady(() => window.chatOpen); if (f) await f(v); } else go('oggi'); return true; }
     if (k === 'meal') { go('nutrizione'); return true; }
     if (k === 'supp') { go('integrazione'); return true; }
     if (k === 'sub') { if (pro) { const r = await one('client_subs', 'id,client_id', +v); if (r && window.COACHAPP && COACHAPP.open) { COACHAPP.open(r.client_id, 'sum'); return true; } } go('abbonamento'); return true; }
