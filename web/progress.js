@@ -29,7 +29,12 @@
     ['subcut', 'Grasso sottocutaneo', '%', 'corpo', 1, 60, 1],
     ['bmr', 'Metabolismo basale', 'kcal', 'corpo', 600, 5000, 0],
     ['bodyAge', 'Età corporea', 'anni', 'corpo', 10, 100, 0],
-    ['stdWeight', 'Peso standard', 'kg', 'corpo', 25, 200, 1]
+    ['stdWeight', 'Peso standard', 'kg', 'corpo', 25, 200, 1],
+    ['height', 'Altezza', 'cm', 'corpo', 100, 230, 1], ['ffmi', 'FFMI', '', 'corpo', 10, 40, 1],
+    ['waistHip', 'Rapporto vita/fianchi', '', 'corpo', 0.4, 1.5, 2], ['waistHeight', 'Rapporto vita/altezza', '', 'corpo', 0.2, 1.2, 2],
+    ['bpSys', 'Pressione sistolica', 'mmHg', 'corpo', 70, 220, 0], ['bpDia', 'Pressione diastolica', 'mmHg', 'corpo', 40, 140, 0],
+    ['glucose', 'Glicemia', 'mg/dl', 'corpo', 40, 400, 0], ['restingHr', 'FC a riposo', 'bpm', 'corpo', 30, 120, 0],
+    ['hrv', 'HRV', 'ms', 'corpo', 5, 300, 0], ['spo2', 'SpO2', '%', 'corpo', 70, 100, 1], ['vo2max', 'VO2max', '', 'corpo', 10, 90, 1]
   ];
   const CIRC = [
     ['waist', 'Vita', 'cm', 'circ', 30, 250, 1],
@@ -39,9 +44,23 @@
     ['arm', 'Braccio', 'cm', 'circ', 10, 80, 1],
     ['thigh', 'Coscia', 'cm', 'circ', 20, 120, 1],
     ['calf', 'Polpaccio', 'cm', 'circ', 15, 80, 1],
-    ['neck', 'Collo', 'cm', 'circ', 20, 70, 1]
+    ['neck', 'Collo', 'cm', 'circ', 20, 70, 1], ['shoulders', 'Spalle', 'cm', 'circ', 60, 180, 1],
+    ['armL', 'Braccio sinistro', 'cm', 'circ', 10, 80, 1], ['armR', 'Braccio destro', 'cm', 'circ', 10, 80, 1],
+    ['forearmL', 'Avambraccio sinistro', 'cm', 'circ', 10, 60, 1], ['forearmR', 'Avambraccio destro', 'cm', 'circ', 10, 60, 1],
+    ['wrist', 'Polso', 'cm', 'circ', 8, 35, 1], ['glutes', 'Glutei', 'cm', 'circ', 50, 200, 1],
+    ['thighL', 'Coscia sinistra', 'cm', 'circ', 20, 120, 1], ['thighR', 'Coscia destra', 'cm', 'circ', 20, 120, 1],
+    ['calfL', 'Polpaccio sinistro', 'cm', 'circ', 15, 80, 1], ['calfR', 'Polpaccio destro', 'cm', 'circ', 15, 80, 1],
+    ['ankle', 'Caviglia', 'cm', 'circ', 12, 50, 1]
   ];
-  const ALL = BODY.concat(CIRC);
+  const PERF = [
+    ['squat1rm','Squat 1RM','kg','perf',0,500,1],['bench1rm','Panca piana 1RM','kg','perf',0,400,1],
+    ['deadlift1rm','Stacco 1RM','kg','perf',0,600,1],['ohp1rm','Military press 1RM','kg','perf',0,300,1],
+    ['row1rm','Rematore 1RM','kg','perf',0,400,1],['pullupKg','Trazioni zavorrate','kg','perf',0,200,1],
+    ['pullups','Trazioni massime','rip.','perf',0,100,0],['dips','Dip massime','rip.','perf',0,200,0],
+    ['pushups','Piegamenti massimi','rip.','perf',0,300,0],['plankSec','Plank','sec','perf',0,1800,0],
+    ['run5kMin','Corsa 5 km','min','perf',10,120,1],['run10kMin','Corsa 10 km','min','perf',20,240,1]
+  ];
+  const ALL = BODY.concat(CIRC, PERF);
   const byKey = k => ALL.find(m => m[0] === k) || null;
   const leanOf = m => (m && m.lean != null && !isNaN(+m.lean)) ? +m.lean : (m && m.weight != null && m.fat != null) ? Math.round(m.weight * (1 - m.fat / 100) * 10) / 10 : null;
 
@@ -51,7 +70,7 @@
   /* valori del modulo -> voce {day, metrics, note} con errori bloccanti e avvisi non bloccanti.
      vals: {day, note, weight, fat, ..., circ:{waist,...}, custom:[{n,v,u}], hasPhoto} */
   function parseEntry(vals, today) {
-    const errors = [], warnings = [], metrics = {}, circ = {};
+    const errors = [], warnings = [], metrics = {}, circ = {}, perf = {};
     const day = String((vals && vals.day) || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(new Date(day + 'T12:00:00'))) errors.push('Scegli una data valida.');
     else if (day > (today || isoDay(Date.now()))) errors.push('La data non può essere nel futuro.');
@@ -68,7 +87,9 @@
       circ[k] = Math.round(v * 10) / 10;
       if (v < mn || v > mx) warnings.push(l + ' ' + circ[k] + ' cm: fuori dall\'intervallo abituale, controlla il valore.');
     });
+    PERF.forEach(([k,l,u,g,mn,mx])=>{const v=num(vals&&vals.perf&&vals.perf[k]);if(v===null)return;if(isNaN(v)||v<0){errors.push(l+': valore non valido.');return;}perf[k]=Math.round(v*10)/10;if(v<mn||v>mx)warnings.push(l+' '+perf[k]+' '+u+': fuori dall\'intervallo abituale, controlla il valore.');});
     if (Object.keys(circ).length) metrics.circ = circ;
+    if (Object.keys(perf).length) metrics.perf = perf;
     const custom = [];
     ((vals && vals.custom) || []).forEach(c => {
       const n = String((c && c.n) || '').trim(), v = num(c && c.v);
@@ -98,6 +119,7 @@
     BODY.forEach(([k]) => { if (m[k] != null) { o[k] = m[k]; man.push(k); } });
     const ln = leanOf(m); if (ln != null && o.lean == null) { o.lean = ln; man.push('lean'); }
     if (m.circ && Object.keys(m.circ).length) { o.circ = Object.assign({}, m.circ); man.push('circ'); }
+    if (m.perf && Object.keys(m.perf).length) { o.perf = Object.assign({}, m.perf); man.push('perf'); }
     if (man.length) o._man = man;
     return o;
   }
@@ -121,14 +143,14 @@
     if (!metrics) return null;
     if (key === 'lean') return leanOf(metrics);
     const def = byKey(key); if (!def) return null;
-    const v = def[3] === 'circ' ? (metrics.circ && metrics.circ[key]) : metrics[key];
+    const v = def[3] === 'circ' ? (metrics.circ && metrics.circ[key]) : def[3] === 'perf' ? (metrics.perf && metrics.perf[key]) : metrics[key];
     return v == null || isNaN(+v) ? null : +v;
   }
   function deviceVal(dayObj, key) {
     if (!dayObj) return null;
     if (key === 'lean') return dayObj.lean != null ? +dayObj.lean : leanOf(dayObj);
     const def = byKey(key); if (!def) return null;
-    const v = def[3] === 'circ' ? (dayObj.circ && dayObj.circ[key]) : dayObj[key];
+    const v = def[3] === 'circ' ? (dayObj.circ && dayObj.circ[key]) : def[3] === 'perf' ? (dayObj.perf && dayObj.perf[key]) : dayObj[key];
     return v == null || isNaN(+v) ? null : +v;
   }
   function seriesFor(key, entries, deviceDays) {
@@ -142,7 +164,7 @@
     const rows = (entries || []).map(e => ({ day: e.day, src: 'manual', entry: e }));
     const manDays = new Set(rows.map(r => r.day));
     (deviceDays || []).forEach(d => {
-      const has = BODY.some(([k]) => deviceVal(d, k) != null) || CIRC.some(([k]) => deviceVal(d, k) != null);
+      const has = ALL.some(([k]) => deviceVal(d, k) != null);
       if (has) rows.push({ day: d.day, src: 'device', dayObj: d, sameDayManual: manDays.has(d.day) });
     });
     return rows.sort((a, b) => a.day > b.day ? -1 : a.day < b.day ? 1 : (a.src === 'manual' ? -1 : 1));
@@ -153,11 +175,12 @@
     BODY.forEach(([k, l, u, g, mn, mx, dec]) => { if (metrics && metrics[k] != null) parts.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '')); });
     const ln = leanOf(metrics || {}); if (ln != null && (metrics || {}).lean == null) parts.push('Massa magra ' + fmtV(ln, 1) + ' kg (calcolata)');
     CIRC.forEach(([k, l]) => { if (metrics && metrics.circ && metrics.circ[k] != null) parts.push(l + ' ' + fmtV(metrics.circ[k], 1) + ' cm'); });
+    PERF.forEach(([k,l,u,g,mn,mx,dec])=>{if(metrics&&metrics.perf&&metrics.perf[k]!=null)parts.push(l+' '+fmtV(metrics.perf[k],dec)+' '+u);});
     ((metrics && metrics.custom) || []).forEach(c => parts.push(c.n + ' ' + fmtV(c.v, 2) + (c.u ? ' ' + c.u : '')));
     return parts.join(' · ');
   }
 
-  const api = { BODY, CIRC, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay };
+  const api = { BODY, CIRC, PERF, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (typeof window === 'undefined') return;
 
@@ -188,7 +211,7 @@
 
   function formHtml() {
     const today = isoDay(Date.now());
-    const field = ([k, l, u]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="0.1" inputmode="decimal" data-pg="${k}" placeholder="—"></label>`;
+    const field = ([k, l, u, g]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="0.1" inputmode="decimal" ${g === 'perf' ? 'data-pgperf' : 'data-pg'}="${k}" placeholder="—"></label>`;
     const cfield = ([k, l]) => `<label>${l} (cm)<input type="number" step="0.1" inputmode="decimal" data-pgc="${k}" placeholder="—"></label>`;
     return `<div class="pgScale"><b>Hai pesato con la bilancia?</b> Carica lo screenshot del report (Starfit, Fitdays, Renpho, Zepp, Eufy…): leggo io tutti i valori, tu controlli e salvi.
       <div class="pgH" style="margin-top:8px"><label class="btn" for="pgScaleIn">Leggi report bilancia</label><input type="file" id="pgScaleIn" accept="image/*" multiple hidden><span class="note" id="pgScaleSt"></span></div></div>
@@ -196,8 +219,8 @@
       <label>Data<input type="date" id="pgDay" value="${today}" max="${today}"></label>
       ${BODY.slice(0, 2).map(field).join('')}
       </div>
-      <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Altre metriche corporee</summary><div class="pgF">${BODY.slice(2).map(field).join('')}</div></details>
-      <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Circonferenze</summary><div class="pgF">${CIRC.map(cfield).join('')}</div></details>
+      <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le metriche corporee</summary><div class="pgF">${BODY.slice(2).map(field).join('')}</div></details>
+      <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le circonferenze</summary><div class="pgF">${CIRC.map(cfield).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Massimali e prestazioni</summary><div class="pgF">${PERF.map(field).join('')}</div></details>
       <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Metrica libera (es. prestazione)</summary>
         <div class="pgF"><label>Nome<input type="text" id="pgCn" placeholder="es. Panca piana 1RM"></label><label>Valore<input type="number" step="0.01" inputmode="decimal" id="pgCv" placeholder="—"></label><label>Unità<input type="text" id="pgCu" placeholder="kg"></label></div></details>
       <div class="pgF"><label class="w">Nota (facoltativa)<textarea id="pgNote" rows="2" placeholder="Come ti senti, contesto della misurazione…"></textarea></label>
@@ -211,9 +234,10 @@
   }
 
   function collect() {
-    const vals = { day: ($('pgDay') || {}).value, note: ($('pgNote') || {}).value, circ: {}, hasPhoto: !!((($('pgPhoto') || {}).files || [])[0]) };
+    const vals = { day: ($('pgDay') || {}).value, note: ($('pgNote') || {}).value, circ: {}, perf: {}, hasPhoto: !!((($('pgPhoto') || {}).files || [])[0]) };
     document.querySelectorAll('[data-pg]').forEach(i => { vals[i.dataset.pg] = i.value; });
     document.querySelectorAll('[data-pgc]').forEach(i => { vals.circ[i.dataset.pgc] = i.value; });
+    document.querySelectorAll('[data-pgperf]').forEach(i => { vals.perf[i.dataset.pgperf] = i.value; });
     const cn = (($('pgCn') || {}).value || '').trim();
     if (cn || (($('pgCv') || {}).value || '') !== '') vals.custom = [{ n: cn, v: ($('pgCv') || {}).value, u: ($('pgCu') || {}).value }];
     return vals;
@@ -222,6 +246,7 @@
     $('pgDay').value = e.day; $('pgNote').value = e.note || '';
     document.querySelectorAll('[data-pg]').forEach(i => { i.value = e.metrics[i.dataset.pg] != null ? e.metrics[i.dataset.pg] : ''; });
     document.querySelectorAll('[data-pgc]').forEach(i => { i.value = (e.metrics.circ && e.metrics.circ[i.dataset.pgc]) != null ? e.metrics.circ[i.dataset.pgc] : ''; });
+    document.querySelectorAll('[data-pgperf]').forEach(i => { i.value = (e.metrics.perf && e.metrics.perf[i.dataset.pgperf]) != null ? e.metrics.perf[i.dataset.pgperf] : ''; });
     const c = (e.metrics.custom || [])[0];
     $('pgCn').value = c ? c.n : ''; $('pgCv').value = c ? c.v : ''; $('pgCu').value = c ? c.u : '';
     $('pgSave').textContent = 'Salva modifiche'; $('pgCancel').hidden = false;
