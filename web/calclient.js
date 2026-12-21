@@ -100,11 +100,11 @@
     });
     if (tr && meals.length) {
       const post = meals.filter(m => m.t >= tr.b - 15).sort((a, b) => a.t - b.t)[0];
-      if (post && post.t - tr.b <= 150) items.push({ k: 'meal', title: `${post.n} dopo l'allenamento`, text: `È il pasto dopo la sessione: lì vanno la quota più alta di carboidrati e 25-40 g di proteine.` });
-      else if (!post || post.t - tr.b > 150) items.push({ k: 'meal', title: 'Spuntino dopo l\'allenamento', text: `Il pasto successivo arriva tardi: alle ${fmt(Math.min(bed - 30, tr.b + 30))} uno spuntino con proteine e carboidrati.` });
+      if (post && post.t - tr.b <= 150) items.push({ k: 'meal', title: `${post.n} dopo l'allenamento`, text: `È il pasto dopo la sessione: lì vanno la quota più alta di carboidrati e 25-40 g di proteine.`, a: post.t, b: post.t + 30, meal: post.n });
+      else if (!post || post.t - tr.b > 150) { const st2 = Math.min(bed - 30, tr.b + 30); items.push({ k: 'meal', title: 'Spuntino dopo l\'allenamento', text: `Il pasto successivo arriva tardi: alle ${fmt(st2)} uno spuntino con proteine e carboidrati.`, a: st2, b: st2 + 15, meal: 'Spuntino' }); }
     }
-    if (titles && OUT.test(txt)) { const ev = B.list.find(x => OUT.test(x.t)); items.push({ k: 'meal', title: 'Pasto fuori casa', text: `${ev ? fmt(ev.a) + ' ' + ev.t + ': ' : ''}scegli una porzione di proteine e verdure, un solo piatto di carboidrati, tieni più leggeri gli altri pasti del giorno.` }); }
-    if (titles && MEDIC.test(txt)) items.push({ k: 'info', title: 'Esami o visita', text: 'Se servono a digiuno, salta colazione e integratori del mattino e spostali subito dopo.' });
+    if (titles && OUT.test(txt)) { const ev = B.list.find(x => OUT.test(x.t)); items.push({ k: 'meal', title: 'Pasto fuori casa', a: ev ? ev.a : 1200, b: ev ? ev.b : 1260, text: `${ev ? fmt(ev.a) + ' ' + ev.t + ': ' : ''}scegli una porzione di proteine e verdure, un solo piatto di carboidrati, tieni più leggeri gli altri pasti del giorno.` }); }
+    if (titles && MEDIC.test(txt)) items.push({ k: 'info', title: 'Esami o visita', a: first ? first.a : wake, b: first ? first.b : wake + 30, text: 'Se servono a digiuno, salta colazione e integratori del mattino e spostali subito dopo.' });
 
     // integratori: legati all'allenamento, alla sera o a un orario che cade in un impegno
     (ctx.supps || []).forEach(s => {
@@ -115,10 +115,10 @@
     });
 
     // carico della giornata
-    if (first && first.a < wake + 30) items.push({ k: 'info', title: `Si parte presto (${fmt(first.a)})`, text: 'Colazione già pronta dalla sera prima, o uno shake con frutta da bere in viaggio.' });
-    if (last && last.b > 1260) items.push({ k: 'info', title: `Impegno serale fino alle ${fmt(last.b)}`, text: 'Cena prima dell\'impegno o leggera dopo, niente caffeina dopo le 15, luci basse appena rientri.' });
-    if (busyMin >= 8 * 60) items.push({ k: 'info', title: 'Giornata piena', text: `${Math.floor(busyMin / 60)} ore di impegni: pasti preparati la sera prima, una borraccia sempre con te, uno spuntino proteico in borsa.` });
-    if (tags.includes('viaggio')) items.push({ k: 'info', title: 'Giorno di viaggio', text: 'Acqua e uno spuntino proteico con te, cammina 5 minuti ogni ora seduto, allenamento leggero o recupero.' });
+    if (first && first.a < wake + 30) items.push({ k: 'info', title: `Si parte presto (${fmt(first.a)})`, a: Math.max(wake - 30, first.a - 45), b: first.a, text: 'Colazione già pronta dalla sera prima, o uno shake con frutta da bere in viaggio.' });
+    if (last && last.b > 1260) items.push({ k: 'info', title: `Impegno serale fino alle ${fmt(last.b)}`, a: Math.max(wake, last.a - 60), b: last.a, text: 'Cena prima dell\'impegno o leggera dopo, niente caffeina dopo le 15, luci basse appena rientri.' });
+    if (busyMin >= 8 * 60) items.push({ k: 'info', title: 'Giornata piena: prepara pasti e spuntino', a: Math.max(360, wake - 30), b: wake, text: `${Math.floor(busyMin / 60)} ore di impegni: pasti preparati la sera prima, una borraccia sempre con te, uno spuntino proteico in borsa.` });
+    if (tags.includes('viaggio')) items.push({ k: 'info', title: 'Giorno di viaggio: acqua e spuntino proteico', a: first ? Math.max(360, first.a - 30) : wake, b: first ? first.a : wake + 15, text: 'Acqua e uno spuntino proteico con te, cammina 5 minuti ogni ora seduto, allenamento leggero o recupero.' });
 
     // spesa programmata che cade in un impegno
     if (ctx.shopTrip) { const st = new Date(ctx.shopTrip); if (isoDay(st) === isoDay(day)) { const t = st.getHours() * 60 + st.getMinutes(), sd = +ctx.shopDur || 60; if (M.some(x => x.a < t + sd && x.b > t)) { const s = nearFree(M, t, sd, 240, wake, bed); items.push({ k: 'shop', title: s != null ? `Spesa: ${fmt(t)} → ${fmt(s)}` : 'Spesa da spostare', text: s != null ? `Alle ${fmt(t)} sei impegnato: alle ${fmt(s)} hai ${sd} minuti liberi.` : 'Oggi non c\'è un buco abbastanza lungo: spostala a domani o ordinala online.', a: s }); } } }
@@ -156,17 +156,26 @@
 
   // r241: dal piano del giorno agli impegni da mettere nel calendario (solo quelli con un orario preciso)
   // → [{ k, title, a, b, note }] in minuti dalla mezzanotte; "existing" = impegni già in calendario quel giorno (niente doppioni)
-  function proposals(p, existing) {
+  function proposals(p, existing, ctx = {}) {
     const out = [], have = (existing || []).map(e => String(e.t || e.title || '').toLowerCase());
     const push = (k, title, a, b, note) => { if (a == null || !(b > a)) return; a = Math.max(0, Math.round(a)); b = Math.min(1439, Math.round(b)); if (b <= a) return;
-      if (have.some(h => h && h === title.toLowerCase())) return; if (out.some(o => o.title === title)) return; out.push({ k, title, a, b, note: note || '' }); };
+      if (have.some(h => h && h === title.toLowerCase())) return; if (out.some(o => o.title === title && o.a === a)) return; out.push({ k, title, a, b, note: note || '' }); };
     (p.items || []).forEach(i => {
-      if (i.k === 'train' && i.a != null && i.b != null && !/già in calendario/i.test(i.title)) push('train', /breve/i.test(i.title) ? 'Allenamento (versione breve)' : 'Allenamento', i.a, i.b, i.text);
+      if (i.k === 'train' && /già in calendario/i.test(i.title)) return;
+      if (i.k === 'train' && i.a != null) push('train', /breve/i.test(i.title) ? 'Allenamento (versione breve)' : 'Allenamento', i.a, i.b, i.text);
       else if (i.k === 'meal' && i.to != null) push('meal', `${i.meal} (spostato dalle ${fmt(i.from)})`, i.to, i.to + 30, i.text);
       else if (i.k === 'meal' && i.carry) push('meal', `${i.meal}: da portare con te`, i.a, i.a + 15, i.text);
       else if (i.k === 'supp' && i.a != null) push('supp', i.title.replace(/: \d\d:\d\d → /, ' alle ').replace(/^(.*?) alle (\d\d:\d\d)$/, '$1'), i.a, i.a + 10, i.text);
       else if (i.k === 'shop' && i.a != null) push('shop', 'Spesa', i.a, i.a + 60, i.text);
+      else if (i.a != null) push(i.k, i.title.replace(/: \d\d:\d\d → \d\d:\d\d$/, '').replace(/ fino alle \d\d:\d\d$/, ''), i.a, i.b || i.a + 15, i.text);
     });
+    // r268: inseribili anche pasti e integratori normali del piano, non solo quelli spostati: sceglie l'utente con le spunte
+    (ctx.meals || []).forEach((m, i) => { const t = toMin(m.t ?? m.time ?? m.ora), nm = mealName(m, i); if (t == null || out.some(o => o.k === 'meal' && o.title.toLowerCase().startsWith(nm.toLowerCase()))) return;
+      push('meal', nm, t, t + 30, 'Pasto del piano alimentare, quantità come da piano.'); });
+    (ctx.supps || []).forEach(s2 => { const nm = s2.name || s2.n || 'Integratore'; if (out.some(o => o.k === 'supp' && o.title.toLowerCase().startsWith(nm.toLowerCase()))) return;
+      const w = String(s2.timing || s2.when || ''); let t = toMin(w);
+      if (t == null) t = /sera|prima di dormire|notte/i.test(w) ? 1320 : /mattina|colazione|risveglio/i.test(w) ? 480 : /pranzo/i.test(w) ? 780 : /cena/i.test(w) ? 1200 : null;
+      if (t != null) push('supp', nm, t, t + 10, (s2.dose ? s2.dose + ' · ' : '') + (w || 'Come da piano integrazione.')); });
     return out.sort((x, y) => x.a - y.a);
   }
 
@@ -350,12 +359,12 @@
       const slides = W.days.map((p, i) => {
         const d = new Date(p.day + 'T12:00:00');
         const name = i === 0 ? 'Oggi' : i === 1 ? 'Domani' : d.toLocaleDateString('it-IT', { weekday: 'long' });
-        const pr = proposals(p, (ev || []).filter(e => isoDay(new Date(e.s)) === p.day));
+        const pr = proposals(p, (ev || []).filter(e => isoDay(new Date(e.s)) === p.day), ctx);
         const busy = [...p.allDay.map(t => `<div class="ccB ad">${esc(t)}</div>`), ...p.busy.slice(0, 5).map(b => `<div class="ccB">${fmt(b.a)}-${fmt(b.b)} ${esc(b.t || 'Occupato')}</div>`)].join('');
         return `<section class="ccSlide" aria-label="${esc(name)}"><div class="ccD ${i === 0 ? 't' : ''}"><b style="text-transform:capitalize">${esc(name)} ${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}<span>${p.busyMin ? Math.round(p.busyMin / 6) / 10 + ' h impegni' : 'libero'}</span></b>
           ${p.tags.length ? `<div>${p.tags.map(t => `<span class="ccTag">${esc(t)}</span>`).join('')}</div>` : ''}${busy}
           ${p.items.slice(0, 8).map(x => `<div class="ccI k-${x.k}"><b>${esc(x.title)}</b>${esc(x.text)}</div>`).join('') || '<small>Nessuna modifica: segui il piano come è.</small>'}
-          ${pr.length ? `<button type="button" class="chip ccAdd" data-ccb="put:${p.day}">Metti ${i === 0 ? 'la giornata' : 'questo giorno'} nel calendario (${pr.length})</button>` : ''}</div></section>`;
+          ${pr.length ? `<button type="button" class="chip ccAdd" data-ccb="put:${p.day}">Scegli cosa mettere nel calendario (${pr.length}: allenamento, pasti, integratori…)</button>` : ''}</div></section>`;
       });
       if (W.out.length || W.shop.length) slides.push(`<section class="ccSlide" aria-label="Questa settimana"><div class="ccD"><b>Questa settimana<span>spesa e carico</span></b>${W.out.map(x => `<div class="ccI k-${x.k}"><b>${esc(x.title)}</b>${esc(x.text)}</div>`).join('') || '<small>Settimana regolare: nessun adattamento extra.</small>'}${shopBtn}</div></section>`);
       oggiAt = Date.now();
@@ -476,12 +485,17 @@
   function propDialog(cid, day, list, who) {
     const o = document.createElement('div'); o.className = 'cvO ccPO'; o.style.zIndex = '9999';
     const dl = new Date(day + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-    o.innerHTML = `<div class="cvF ccx"><h2 style="margin:0">Organizza ${esc(dl)}</h2><small>${who ? 'Scegli cosa mettere nel calendario di ' + esc(who) + ': lo trova nel suo calendario con un avviso.' : 'Scegli cosa mettere nel tuo calendario.'} Orari calcolati dai suoi impegni, dal piano e dalla finestra di allenamento.</small>
-      <div class="ccPr">${list.map((x, i) => `<label><input type="checkbox" data-pi="${i}" checked><span><b>${fmt(x.a)}-${fmt(x.b)} · ${esc(x.title)}</b><small>${esc(x.note)}</small></span></label>`).join('')}</div>
+    const KIND = { train: 'Allenamento', meal: 'Pasti', supp: 'Integrazione', shop: 'Spesa', info: 'Altro' };
+    o.innerHTML = `<div class="cvF ccx"><h2 style="margin:0">Organizza ${esc(dl)}</h2><small>${who ? 'Scegli con le spunte cosa mettere nel calendario di ' + esc(who) + ': lo trova nel suo calendario con un avviso.' : 'Scegli con le spunte cosa mettere nel tuo calendario: allenamento, pasti, integrazione, spesa e altro.'} Orari calcolati dagli impegni, dal piano alimentare e di integrazione e dalla finestra di allenamento.</small>
+      <div class="ccNav"><button type="button" class="chip" data-pall="1">Seleziona tutto</button><button type="button" class="chip" data-pall="0">Nessuno</button><small data-pcount></small></div>
+      <div class="ccPr">${list.map((x, i) => `<label><input type="checkbox" data-pi="${i}" checked><span><b>${fmt(x.a)}-${fmt(x.b)} · ${esc(x.title)}</b><small>${KIND[x.k] || 'Altro'}${x.note ? ' · ' + esc(x.note) : ''}</small></span></label>`).join('')}</div>
       <div class="bt"><button type="button" class="btn ghost" data-px>Annulla</button><button type="button" class="btn" data-pok>Metti nel calendario</button></div></div>`;
+    const count = () => { const n = o.querySelectorAll('[data-pi]:checked').length; o.querySelector('[data-pcount]').textContent = n + ' di ' + list.length + ' selezionati'; o.querySelector('[data-pok]').textContent = n ? `Metti nel calendario (${n})` : 'Metti nel calendario'; };
+    o.addEventListener('change', count); count();
     document.body.appendChild(o);
     o.addEventListener('click', async ev => {
       if (ev.target === o || ev.target.closest('[data-px]')) return o.remove();
+      const all = ev.target.closest('[data-pall]'); if (all) { o.querySelectorAll('[data-pi]').forEach(c => c.checked = all.dataset.pall === '1'); count(); return; }
       const ok = ev.target.closest('[data-pok]'); if (!ok) return;
       const pick = [...o.querySelectorAll('[data-pi]')].filter(c => c.checked).map(c => list[+c.dataset.pi]); if (!pick.length) return toast('Scegli almeno un impegno');
       ok.disabled = true; ok.textContent = 'Inserisco…';
@@ -498,7 +512,7 @@
     const p = plan(ev, new Date(day + 'T12:00:00'), { ...ctx, titles: true });
     const d0 = new Date(day + 'T00:00:00'), d1 = new Date(+d0 + DAY);
     const same = ev.filter(e => { const s = new Date(e.s); return s >= d0 && s < d1; });
-    const list = proposals(p, same);
+    const list = proposals(p, same, ctx);
     if (!list.length) return toast('Niente da aggiungere: la giornata è già a posto');
     propDialog(cid, day, list, self ? '' : nameOf(cid) || 'il cliente');
   }
