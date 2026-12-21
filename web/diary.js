@@ -155,6 +155,7 @@
   const st = document.createElement('style');
   st.textContent = `#nDia .dyH{display:flex;align-items:center;gap:8px;margin:4px 0 12px;flex-wrap:wrap}#nDia .dyH b{font-size:18px;min-width:170px;text-align:center}
 #nDia .dyH button,#nDia .dyA button,.dyO .seg button,.dyO .pc button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 12px;font-weight:700;cursor:pointer;min-height:38px}
+#nDia .dyPick{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--mut)}#nDia .dyPick input{min-height:38px;border:1.5px solid var(--line);border-radius:99px;padding:5px 10px;background:var(--bg);color:inherit;font:inherit}
 #nDia .dyA button.ok{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 #nDia .dyT{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#nDia .dyT small{color:var(--mut);font-size:12px}#nDia .dyT b{font-size:18px}
 #nDia .dyT .bar{height:8px;border-radius:99px;background:var(--ice);overflow:hidden;margin-top:5px}#nDia .dyT .bar i{display:block;height:100%;background:var(--blu)}#nDia .dyT .bar i.ov{background:#e53935}
@@ -404,7 +405,7 @@
     const extra = rows.filter(r => !M.some(m => m.n === r.meal));
     const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}${r._pending ? ' · da sincronizzare' : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 5).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 5 ? '…' : ''}</small>` : ''}</div>${ro ? '' : `${r.kind === 'food' && +r.grams > 0 ? `<button type="button" data-grams="${r.id}" aria-label="Cambia grammi" title="Cambia grammi">✎</button>` : ''}<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
     host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
-      <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= iso(Date.now() + 7 * 864e5) ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>
+      <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= iso(Date.now() + 7 * 864e5) ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<label class="dyPick">Scegli giorno<input type="date" data-dypick="1" value="${day}" max="${iso(Date.now() + 7 * 864e5)}" aria-label="Scegli il giorno da modificare"></label><button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>${day < today ? '<p class="note">Stai modificando un giorno precedente: puoi segnare, aggiungere, cambiare ed eliminare i pasti di questo giorno.</p>' : ''}
       ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
       ${err && ro ? `<p class="note" style="color:var(--tx-err,#c62828)">Diario non ancora attivo: manca l'aggiornamento del database (supabase-step9.sql).</p>` : ''}
       ${!useDb && !ro ? '<p class="note">Senza account il diario resta su questo telefono. Entra da Messaggi per condividerlo con il coach.</p>' : ''}
@@ -444,7 +445,8 @@
     if (b.dataset.fo != null) return picker(M[+b.dataset.fo].n, 'cerca');
     if (b.dataset.sc != null) return picker(M[+b.dataset.sc].n, 'scan');
   });
-  host.addEventListener('change', e => { if (e.target.id === 'dyWho') { who = e.target.value || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); } });
+  host.addEventListener('change', e => { if (e.target.id === 'dyWho') { who = e.target.value || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }
+    if (e.target.dataset && e.target.dataset.dypick && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { day = e.target.value; refresh(); } });
 
   /* ---------- scelta alimento ---------- */
   let stopScan = null, PICK = null, PICKMETA = null; // PICK: scelta per il piano del coach (callback) invece del diario
@@ -699,7 +701,9 @@
   addEventListener('dc-diawho', e => { who = e.detail || null; localStorage.setItem('dyWho', who || ''); loadProPlan().then(refresh); }); // scheda cliente del coach
   // dal piano (mealtrack.js): "Ho mangiato altro" apre la ricerca alimenti sul pasto di oggi; refresh dopo una registrazione fatta dal piano
   const pickToday = async (meal, tab, meta) => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, tab || 'cerca', null, meta); };
-  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, refresh: () => { dirty = true; return refresh(); } };
+  // r253 (Mirko 21/12): dal Piano si apre il Diario sul giorno precedente da modificare
+  const openDay = async dateISO => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateISO || ''))) return; day = dateISO; if (window.NUTRI && window.NUTRI.show) window.NUTRI.show('dia'); await refresh(); };
+  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, refresh: () => { dirty = true; return refresh(); } };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });

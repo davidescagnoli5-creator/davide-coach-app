@@ -27,6 +27,7 @@
 #mtkDay{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}#mtkDay .h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}#mtkDay .h b{font-size:15px}
 #mtkDay .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:8px}#mtkDay .g div{font-size:12.5px}#mtkDay .g b{font-size:14px}
 #mtkDay .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:4px}#mtkDay .bar i{display:block;height:100%;background:var(--blu)}#mtkDay .bar i.over{background:#e67e22}#mtkDay small{color:var(--mut)}
+#mtkDay .prev{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}#mtkDay .prev b{font-size:13px}#mtkDay .prev button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:38px}#mtkDay .prev input{min-height:38px;border:1.5px solid var(--line);border-radius:99px;padding:5px 10px;background:var(--bg);color:inherit;font:inherit}
 .mtk .mtkB button,.mtk .mtkF button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
 .mtk .mtkF{display:flex;flex-direction:column;gap:6px;margin-top:6px}.mtk .mtkF input{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;background:var(--bg);color:inherit;width:100%;box-sizing:border-box}
 .mtk .mtkF div{display:flex;gap:6px;flex-wrap:wrap}.mtk .mtkF .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}`;
@@ -126,7 +127,7 @@
     const cell = (lab, v, g, u) => { const pc = g > 0 ? Math.round(v / g * 100) : 0; return `<div>${lab}<br><b>${Math.round(v)}</b>${g ? ` <small>/ ${Math.round(g)}${u}</small>` : ''}<div class="bar"><i class="${pc > 105 ? 'over' : ''}" style="width:${Math.min(100, pc)}%"></i></div></div>`; };
     const cells = [sk && cell('Kcal', s.kcal, +P.kcal, ''), sm && cell('Proteine', s.p, +P.p, ' g'), sm && cell('Carboidrati', s.c, +P.c, ' g'), sm && cell('Grassi', s.f, +P.f, ' g')].filter(Boolean).join('');
     const sub = T.length ? `${nm} ${nm === 1 ? 'pasto segnato' : 'pasti segnati'}${T.length - nm ? ' · ' + (T.length - nm) + (T.length - nm === 1 ? ' aggiunta' : ' aggiunte') : ''}${nv ? ' · ' + nv + ' senza calorie' : ''}` : 'Segna i pasti fatti e aggiungi gli extra: qui vedi il totale della giornata.';
-    return `<div class="h"><b>Mangiato oggi</b><small>${sub}</small></div><div class="g">${cells}</div>`;
+    return `<div class="h"><b>Mangiato oggi</b><small>${sub}</small></div><div class="g">${cells}</div><div class="prev"><b>Giorni precedenti</b><button type="button" data-mtkprev="-1">‹ Ieri</button><label><small>Scegli giorno</small> <input type="date" data-mtkpick="1" max="${today()}" aria-label="Scegli il giorno precedente da modificare"></label><small>Si apre il Diario di quel giorno: lì puoi segnare, aggiungere, cambiare ed eliminare i pasti.</small></div>`;
   }
   function paintDay() {
     const meals = document.getElementById('meals'), piano = document.getElementById('nPiano'); let b = document.getElementById('mtkDay');
@@ -183,6 +184,9 @@
     if (b.dataset.mtkd != null) { const i = +b.dataset.mtkd, m = meals()[i]; formOpen.delete(i); rerun(); if (weekRo()) return toast('Settimana in sola lettura.'); if (m && window.DIARY && DIARY.pick) DIARY.pick(m.n, 'cerca', { src: 'pv', off: 1, mi: i }); }
   });
   document.addEventListener('keydown', e => { const x = e.target.closest && e.target.closest('[data-mtki]'); if (x && e.key === 'Enter') { e.preventDefault(); other(+x.dataset.mtki, x.value); } });
+  // r253 (Mirko 21/12): modificare i pasti dei giorni precedenti dal Piano
+  document.addEventListener('click', e => { const b = e.target.closest('[data-mtkprev]'); if (!b) return; if (window.DIARY && DIARY.openDay) DIARY.openDay(iso(Date.now() + (+b.dataset.mtkprev || -1) * 864e5)); });
+  document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.mtkpick && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && window.DIARY && DIARY.openDay) DIARY.openDay(e.target.value); });
   // cambio di opzione o variante dopo la spunta: aggiorna la riga di oggi
   addEventListener('dc-plsel', e => { const k = String((e.detail || {}).key || '').split(':'); const i = +k[1]; if (isFinite(i)) update(i); });
   addEventListener('dc-diary', () => load(true).then(() => { rerun(); paintSoon(); dispatchEvent(new Event('dc-mtk')); }));
