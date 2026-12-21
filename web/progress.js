@@ -170,7 +170,7 @@
   const isClient = () => { const d = dc(); return !!(d.me && d.prof && (d.prof.role === 'client' || d.prof.role === 'pro')); };
   const MISSING = e => e && /does not exist|42P01|schema cache|PGRST205/i.test((e.message || '') + (e.code || ''));
   const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const PG = { entries: [], local: false, loaded: false, editing: null, metric: 'weight', delArm: null };
+  const PG = { entries: [], local: false, loaded: false, editing: null, metric: 'weight', delArm: null, gran: (() => { try { return localStorage.getItem('pgGran') || 'day'; } catch (e) { return 'day'; } })() };
 
   const css = document.createElement('style');
   css.textContent = `.pgF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
@@ -399,8 +399,17 @@
     (S.csv || []).forEach(d => { W[d.day] = Object.assign(W[d.day] || {}, d); });
     return Object.values(W).sort((a, b) => a.day < b.day ? -1 : 1);
   }
+  function aggPts(pts) { // giorni = punti originali; settimane (lun) / mesi = ultimo valore del periodo, giorno = inizio periodo
+    if (PG.gran === 'day' || pts.length < 2) return pts;
+    const m = new Map();
+    pts.forEach(p => { const d = new Date(p.day + 'T12:00'); let k;
+      if (PG.gran === 'week') { d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+      else k = p.day.slice(0, 8) + '01';
+      m.set(k, { day: k, v: p.v, src: p.src, realDay: p.day }); });
+    return [...m.values()].sort((a, b) => a.day < b.day ? -1 : 1);
+  }
   function chartSvg(key, win) {
-    const pts = seriesFor(key, PG.entries, deviceDays());
+    const pts = aggPts(seriesFor(key, PG.entries, deviceDays()));
     if (!pts.length) return '<p class="note">Nessun dato per questa metrica: aggiungi un progresso o collega una bilancia.</p>';
     const t0 = new Date(pts[0].day + 'T12:00').getTime(), t1 = new Date(pts[pts.length - 1].day + 'T12:00').getTime();
     const min = 0, max = Math.max(1, (t1 - t0) / 864e5);
@@ -418,7 +427,7 @@
     const dots = use.map(p => `<circle cx="${X(p).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4" fill="${p.src === 'manual' ? 'var(--blu)' : 'var(--bg)'}" stroke="var(--blu)" stroke-width="2"><title>${fmtD(p.day)} · ${fmtV(p.v, dec)} · ${p.src === 'manual' ? 'Manuale' : 'Dispositivo'}</title></circle>`).join('');
     const first = use[0], last = use[use.length - 1];
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento ${esc((byKey(key) || [])[1] || key)}">${g}<polyline points="${line}" fill="none" stroke="var(--blu)" stroke-width="2.5"/>${dots}<text x="${pl}" y="${H - 6}" font-size="12" fill="var(--mut)">${fmtD(first.day)}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="12" fill="var(--mut)">${fmtD(last.day)}</text></svg>
-    <p class="note"><span class="dot" style="background:var(--blu)"></span>Manuale <span class="dot" style="background:var(--bg);border:2px solid var(--blu);margin-left:10px"></span>Dispositivo · Ultimo: <b>${fmtV(last.v, dec)}${(byKey(key) || [])[2] ? ' ' + byKey(key)[2] : ''}</b> (${fmtD(last.day)})${use.length > 1 ? ' · variazione ' + (last.v - first.v >= 0 ? '+' : '') + fmtV(last.v - first.v, dec) : ''}</p>`;
+    <p class="note"><span class="dot" style="background:var(--blu)"></span>Manuale <span class="dot" style="background:var(--bg);border:2px solid var(--blu);margin-left:10px"></span>Dispositivo · ${PG.gran === 'week' ? 'A settimane (ultimo valore della settimana) · ' : PG.gran === 'month' ? 'A mesi (ultimo valore del mese) · ' : ''}Ultimo: <b>${fmtV(last.v, dec)}${(byKey(key) || [])[2] ? ' ' + byKey(key)[2] : ''}</b> (${fmtD(last.day)})${use.length > 1 ? ' · variazione ' + (last.v - first.v >= 0 ? '+' : '') + fmtV(last.v - first.v, dec) : ''}</p>`;
   }
   function renderChart() {
     const host = $('pgChart'); if (!host) return;
@@ -460,7 +469,7 @@
       const old = $('addM'), card = old && old.closest('.c'), grid = host.querySelector('.grid');
       if (card) { card.className = 'c s12' + (card.classList.contains('ptHide') ? ' ptHide' : ''); /* r223: resta chiuso dietro «+ Nuova misurazione» */ card.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; const comp = $('comp'); const cc = comp && comp.closest('.c'); if (cc && cc.parentNode === card.parentNode) cc.after(card); const ch = $('chart'), chc = ch && ch.closest('.c'); if (chc) chc.className = chc.className.replace(/\bs8\b/, 's12'); }
       else if (grid) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; grid.appendChild(c); }
-      if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
+      if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="stZ" role="group" aria-label="Aggregazione diagramma" style="display:flex;gap:4px;margin-top:6px">' + [['day','Giorni'],['week','Settimane'],['month','Mesi']].map(g => '<button type="button" data-pggran="' + g[0] + '" class="chip' + (PG.gran === g[0] ? ' on' : '') + '">' + g[1] + '</button>').join('') + '</div>' + '<div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
       if (!$('pgScale') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Bilancia impedenziometrica</h2><div id="pgScale"></div>'; $('pgForm').closest('.c').after(c); }
     }
     // r223: se i riquadri Nuova misurazione / Bilancia / Andamento erano finiti dentro la riga a scorrimento in alto
@@ -483,6 +492,9 @@
       sel.innerHTML = ALL.map(([k, l, u]) => `<option value="${k}" ${k === PG.metric ? 'selected' : ''}>${l}${u ? ' (' + u + ')' : ''}</option>`).join('');
       sel.onchange = () => { PG.metric = sel.value; renderChart(); };
     }
+    document.querySelectorAll('[data-pggran]').forEach(b => { if (b.dataset.on) return; b.dataset.on = '1';
+      b.onclick = () => { PG.gran = b.dataset.pggran; try { localStorage.setItem('pgGran', PG.gran); } catch (e) {}
+        document.querySelectorAll('[data-pggran]').forEach(x => x.classList.toggle('on', x === b)); renderChart(); }; });
     const hist = $('pgHist');
     if (hist && !hist.dataset.on) {
       hist.dataset.on = '1';

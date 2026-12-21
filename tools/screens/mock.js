@@ -64,7 +64,11 @@ async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, 
       if (fn === 'ai_plan_ok') return route.fulfill({ json: true });
       return route.fulfill({ json: null }); }
     if (pth.startsWith('/rest/v1/')) { const t = pth.split('/')[3]; const rows = filt(F[t] || [], u.searchParams);
-      if (route.request().method() !== 'GET') return route.fulfill({ status: 201, json: [] });
+      if (route.request().method() !== 'GET') { const pref = route.request().headers()['prefer'] || '';
+        /* PostgREST vero: update().select() (return=representation) restituisce le righe aggiornate;
+           senza, il codice che verifica quante righe sono cambiate vede sempre 0 (r255 notifiche non lette). */
+        if (route.request().method() === 'PATCH' && /return=representation/.test(pref)) return route.fulfill({ status: 200, json: rows });
+        return route.fulfill({ status: 201, json: [] }); }
       const one = (route.request().headers()['accept'] || '').includes('pgrst.object');
       return route.fulfill({ json: one ? (rows[0] || null) : rows, headers: { 'content-range': `0-${rows.length}/${rows.length}` } }); }
     if (pth.startsWith('/realtime')) return route.abort();
