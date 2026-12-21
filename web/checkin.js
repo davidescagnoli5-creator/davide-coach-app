@@ -365,6 +365,13 @@
     const history = mine.filter(a => a.period_key !== p.key).sort((x, y) => String(y.created_at || y.period_key).localeCompare(String(x.created_at || x.period_key)));
     return { period: p, current: cur, due: !cur || cur.status !== 'done', history };
   }
+  function periodStart(a) { const k=String((a&&a.period_key)||''); const d=k.slice(2); if(k.startsWith('M:')) return d+'-01'; return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:''; }
+  function periodState(a,cadence,now) { const p=periodOf(cadence||'weekly',now||new Date()); if(!a||!a.period_key) return {key:'none',label:a&&a.status==='done'?'Completato':'Da compilare',closed:false,current:false};
+    if(a.period_key===p.key) return {key:'current',label:a.status==='done'?'Completato · periodo corrente':a.status==='draft'?'Iniziato · periodo corrente':'Da compilare · periodo corrente',closed:false,current:true};
+    const start=periodStart(a); if(start && start<p.start) return {key:'closed',label:a.status==='done'?'Completato · periodo chiuso':'Periodo chiuso · non completato',closed:true,current:false};
+    return {key:'future',label:'Periodo futuro',closed:false,current:false}; }
+  function isOldBase(qs,title) { const list=qs||[]; const ids=list.map(x=>x&&x.id); const ck=ids.filter(id=>String(id||'').startsWith('ck_')).length;
+    return ids.some(id=>id==='ck_bene'||id==='ck_difficolta') || (ck>=5 && list.length!==30) || (/check.?in (base|settimanale|giornaliero|mensile)/i.test(title||'') && ck>=5 && list.length<30); }
   function periodLabel(a) {
     if (!a || !a.period_key) return '';
     const k = String(a.period_key);
@@ -418,11 +425,13 @@
     const qs = a.questions || [];
     const ids = qs.map(x => x && x.id);
     const exactDefault = ids.length === DEFAULT_QUESTIONS.length && ids.every((id, i) => id === DEFAULT_QUESTIONS[i].id);
-    const oldDefault = qs.some(x => x.id === 'ck_bene' || x.id === 'ck_difficolta');
+    const oldDefault = isOldBase(qs,a.title);
     /* Il base senza form scelto deve essere sempre quello corrente da 30 voci.
        Un questionario scelto/modificato dal coach (form_id presente) resta invece quello snapshotato. */
     if (exactDefault || (a.form_id != null && !oldDefault && qs.length >= 24 && qs.some(x => x.id === 'ck_all_qualita'))) return a;
     if (a.form_id != null && !oldDefault && qs.length) return a;
+    /* r273: anche se la configurazione punta ancora al vecchio form base (6/32 voci), il cliente
+       vede sempre il base corrente da 30; un questionario davvero personalizzato resta intatto. */
     const cadenceTitle = { D: 'Check-in giornaliero', W: 'Check-in settimanale', M: 'Check-in mensile' }[String(a.period_key || 'W')[0]] || 'Check-in settimanale';
     return Object.assign({}, a, { title: cadenceTitle, intro: 'Circa 2-3 minuti. 30 voci totali: 22 subito visibili e 8 sul dolore che compaiono solo se servono. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.', questions: JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)) });
   }
@@ -434,15 +443,15 @@
     await load();
     if (S.err) { host.innerHTML = `<p class="note" style="color:var(--tx-err,#c62828)">Check-in non ancora attivo: manca l'aggiornamento del database (file supabase/checkin-config.sql). ${esc(S.err)}</p>`; return; }
     if (!S.cfg.active) { const st0 = currentState(S.assigns, S.cfg.cadence);
-      const row0 = a => { const u = upgrade(a); return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}${st0.current && a.id === st0.current.id ? ' · periodo corrente' : ''}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : 'Non completato'} · ${countsLabel(u.questions)}</small></span></button>`; };
-      host.innerHTML = `<p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare nel periodo corrente (${esc(st0.period.label)} · ${esc(periodRange(st0.period))}). Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
+      const row0 = a => { const u = upgrade(a); const ps=periodState(a,S.cfg.cadence); return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : ps.closed ? '🔒' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}</b><small>${esc(ps.label)}${a.status === 'done' && a.done_at ? ' · ' + fmtD(a.done_at) : ''} · ${countsLabel(u.questions)}</small></span><span class="xtag ${a.status === 'done' ? 'ok' : ''}">${ps.closed ? 'Chiuso' : a.status === 'done' ? 'Completato' : 'Da compilare'}</span></button>`; };
+      host.innerHTML = `<h2 style="font-size:24px;line-height:1.2;margin:0 0 6px;color:var(--ink)">Check-in</h2><p style="font-size:16px;line-height:1.5;margin:0 0 14px;color:var(--ink);font-weight:600">Circa 2-3 minuti. 30 voci totali: 22 subito visibili e 8 sul dolore che compaiono solo se servono.</p><p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare nel periodo corrente (${esc(st0.period.label)} · ${esc(periodRange(st0.period))}). Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
       host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
       return; }
     const cur = await ensureCurrent();
     const st = currentState(S.assigns, S.cfg.cadence);
     const cad = CADENCES[S.cfg.cadence];
-    const row = a => { const u = upgrade(a); const isCur = cur && a.id === cur.id; return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}${isCur ? ' · periodo corrente' : ''}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : a.status === 'draft' ? 'Iniziato, da finire' : 'Da compilare'} · ${countsLabel(u.questions)}</small></span><span class="xtag ${a.status === 'done' ? 'ok' : ''}">${a.status === 'done' ? 'Completato' : 'Da compilare'}</span></button>`; };
-    host.innerHTML = `<p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Periodo corrente · Check-in ${cad.toLowerCase()} · ${esc(st.period.label)} (${esc(periodRange(st.period))})${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
+    const row = a => { const u = upgrade(a); const ps=periodState(a,S.cfg.cadence); return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : ps.closed ? '🔒' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}</b><small>${esc(ps.label)}${a.status === 'done' && a.done_at ? ' · ' + fmtD(a.done_at) : ''} · ${countsLabel(u.questions)}</small></span><span class="xtag ${a.status === 'done' ? 'ok' : ''}">${ps.closed ? 'Chiuso' : a.status === 'done' ? 'Completato' : a.status === 'draft' ? 'Iniziato' : 'Da compilare'}</span></button>`; };
+    host.innerHTML = `<h2 style="font-size:24px;line-height:1.2;margin:0 0 6px;color:var(--ink)">Check-in ${cad.toLowerCase()}</h2><p style="font-size:16px;line-height:1.5;margin:0 0 14px;color:var(--ink);font-weight:600">Circa 2-3 minuti. 30 voci totali: 22 subito visibili e 8 sul dolore che compaiono solo se servono. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.</p><p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Periodo corrente · Check-in ${cad.toLowerCase()} · ${esc(st.period.label)} (${esc(periodRange(st.period))})${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
       <div class="xl">${cur ? row(cur) : `<div role="alert" style="border:1.5px solid var(--line);border-radius:14px;padding:14px;background:var(--ice);color:var(--ink);font-size:16px;font-weight:700;line-height:1.45">Il check-in del periodo corrente non è ancora disponibile.${S.err ? `<br><span style="font-weight:600">Motivo: ${esc(S.err)}</span>` : ''}<br><button type="button" class="chip" data-ck-retry="1" style="margin-top:10px">Riprova</button></div>`}</div>
       ${st.history.length ? `<h2 style="font-size:18px;margin-top:22px">Storico</h2><div class="xl">${st.history.map(row).join('')}</div>` : ''}`;
     host.onclick = e => { if (e.target.closest('[data-ck-retry]')) return render(); const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
@@ -453,7 +462,7 @@
     window.addEventListener('hashchange', () => { if (location.hash === '#checkin') render(); });
     document.addEventListener('dc-auth', () => { if (location.hash === '#checkin') render(); });
   }
-  if (typeof window !== 'undefined') window.CHECKIN = { periodOf, currentState, resolveConfig, periodLabel, periodRange, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES, render };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { periodOf, currentState, resolveConfig, periodLabel, periodRange, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES };
+  if (typeof window !== 'undefined') window.CHECKIN = { periodOf, currentState, resolveConfig, periodLabel, periodRange, periodState, isOldBase, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES, render };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { periodOf, currentState, resolveConfig, periodLabel, periodRange, periodState, isOldBase, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES };
   if (typeof document !== 'undefined' && document.readyState !== 'loading') mount(); else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', mount);
 })();
