@@ -1,6 +1,6 @@
 // Orbita: Classifica colli di bottiglia + Canali (YouTube automatico, LinkedIn profilo automatico limitato, altri via export) + presidio
 (function(){
-const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N=n=>n==null?'–':String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const EU=n=>'€ '+String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const med=a=>{a=a.filter(x=>x!=null&&!isNaN(x));if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};

@@ -2,7 +2,7 @@
 // Dati nominativi solo se già presenti nel payload autenticato (audit.notes.people/drilldowns):
 // mai inventati. Se mancano, il pannello mostra conteggi, blocker e azione per ottenerli.
 (function(){
-const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N=n=>n==null||isNaN(n)?'—':String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 const EU=n=>n==null||isNaN(n)?'dato mancante':'€ '+N(Math.abs(n));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -116,7 +116,7 @@ function render(d,host,ctx){
 window.orbitaWireDetails=function(d){
  document.querySelectorAll('[data-od]').forEach(el=>{
   if(el.dataset.odWired)return; el.dataset.odWired='1'; el.classList.add('odClick'); el.setAttribute('tabindex','0'); el.setAttribute('role','button');
-  const open=e=>{if(e.target.closest('input,button,a,label,details')&&!e.target.closest('[data-od-open]'))return; try{window.orbitaDetail(d,JSON.parse(el.dataset.od));}catch(err){}};
+  const open=e=>{e.stopPropagation();if(e.target.closest('input,button,a,label,details')&&!e.target.closest('[data-od-open]'))return; try{window.orbitaDetail(d,JSON.parse(el.dataset.od));}catch(err){}};
   el.addEventListener('click',open); el.addEventListener('keydown',e=>{if(e.key==='Enter')open(e);});
  });
 };
