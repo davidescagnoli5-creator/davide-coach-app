@@ -7,7 +7,7 @@ const monday = (() => { const d = new Date(); const dow = (d.getDay() + 6) % 7; 
 const extra = () => {
   const forms = [
     { id: 11, pro_id: PRO, title: 'Check-in giornaliero', kind: 'check', questions: [{}], created_at: D(-30), updated_at: D(-2) },
-    { id: 12, pro_id: PRO, title: 'Check-in settimanale', kind: 'check', questions: [{}], created_at: D(-20), updated_at: D(-1) },
+    { id: 12, pro_id: PRO, title: 'Check-in settimanale', kind: 'check', questions: ['ck_energia','ck_sonno','ck_fame','ck_stress','ck_aderenza','ck_note'].map(id=>({id})), created_at: D(-20), updated_at: D(-1) },
     { id: 13, pro_id: PRO, title: 'Anamnesi iniziale', kind: 'anamnesi', questions: [{}], created_at: D(-10), updated_at: D(-3) },
     { id: 14, pro_id: PRO, title: 'Check generico', kind: 'check', questions: [{}], created_at: D(-9), updated_at: D(-3) },
     { id: 15, pro_id: PRO, title: 'Screening circadiano', kind: 'screen_circ', questions: [{}], created_at: D(-8), updated_at: D(-3) },
@@ -44,18 +44,19 @@ const extra = () => {
     await p.locator('[data-qcat="check-giornaliero"]').first().evaluate(e => e.click()); await p.waitForTimeout(800);
     const f = await p.evaluate(() => ({ t: document.querySelector('#xAnam').innerText,
       cats: [...document.querySelectorAll('[data-qcat]')].map(x => ({ cat: x.dataset.qcat, on: x.classList.contains('on'), pressed: x.getAttribute('aria-pressed'), bg: getComputedStyle(x).backgroundColor, color: getComputedStyle(x).color })) }));
-    ok(/Check-in giornaliero/.test(f.t) && /Questionari creati \(1 di 6\)/.test(f.t), n + ' filtro categoria e conteggio mostrati coerenti', f.t.slice(0, 500));
+    ok(/Check-in giornaliero/.test(f.t) && /Questionari creati · Check-in giornaliero \(1 di 6\)/.test(f.t) && /Filtro attivo: Check-in giornaliero/.test(f.t), n + ' titolo filtro attivo e conteggio coerenti', f.t.slice(0, 500));
     ok(f.cats.filter(c => c.on).length === 1 && f.cats.find(c => c.cat === 'check-giornaliero').on && f.cats.find(c => c.cat === 'check-giornaliero').pressed === 'true', n + ' solo categoria scelta evidenziata', f.cats);
     await p.locator('[data-qcat="check-mensile"]').first().evaluate(e => e.click()); await p.waitForTimeout(800);
     const e0 = await p.evaluate(() => { const box = document.querySelector('#xAnam [role="status"]'); const cs = box && getComputedStyle(box);
       return { t: document.querySelector('#xAnam').innerText, box: box && box.innerText, font: cs && parseFloat(cs.fontSize), color: cs && cs.color, bg: cs && cs.backgroundColor,
         cats: [...document.querySelectorAll('[data-qcat]')].map(x => ({ cat: x.dataset.qcat, on: x.classList.contains('on'), pressed: x.getAttribute('aria-pressed') })) }; });
     ok(/Nessun questionario in «Check-in mensile»/.test(e0.box || '') && /Mostra tutti i questionari/.test(e0.box || '') && e0.font >= 15 && e0.color !== e0.bg, n + ' categoria vuota testo leggibile e reset', e0);
-    ok(e0.cats.filter(c => c.on).length === 1 && e0.cats.find(c => c.cat === 'check-mensile').on, n + ' categoria vuota evidenziata unica', e0.cats);
+    ok(e0.cats.filter(c => c.on).length === 1 && e0.cats.find(c => c.cat === 'check-mensile').on && /Questionari creati · Check-in mensile \(0 di 6\)/.test(e0.t) && /Filtro attivo: Check-in mensile/.test(e0.t), n + ' categoria vuota evidenziata unica e titolo filtro', e0.cats);
     await p.locator('[data-qmore="see"]').first().evaluate(e => e.click()); await p.waitForTimeout(500);
     await p.locator('[data-qmore="asg"]').first().evaluate(e => e.click()); await p.waitForTimeout(500);
     const all = await p.evaluate(() => { const count = (id, stop) => { let n = 0, el = document.querySelector('#xAnam #' + id); while (el && (el = el.nextElementSibling) && !stop(el)) n += el.querySelectorAll ? el.querySelectorAll('[data-ans]').length : 0; return n; }; return { see: count('xQVisionare', el => el.tagName === 'H2'), asg: count('xQAssegnati', el => !!el.querySelector('#ckCfg')) }; });
     ok(all.see === 25 && all.asg === 55, n + ' mostra tutti porta ai conteggi dichiarati', all);
+    const cfg=await p.evaluate(()=>({v:document.querySelector('#ckForm')?.value,t:document.querySelector('#ckCfg')?.innerText||''})); ok(cfg.v===''&&/base corrente da 30 voci/.test(cfg.t)&&/22 subito/.test(cfg.t),n+' configurazione vecchio base normalizzata a 30 voci cliente',cfg);
     await p.locator('[data-tab="clienti"]').first().evaluate(e => e.click()); await p.waitForTimeout(1000);
     const tab = await p.evaluate(() => { const b1 = document.querySelector('[data-tab="clienti"]'), b2 = document.querySelector('[data-tab="modelli"]');
       return { clientiOn: b1.classList.contains('on'), modelliOn: b2.classList.contains('on'), bg: getComputedStyle(b1).backgroundColor }; });
