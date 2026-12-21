@@ -39,6 +39,7 @@
     abbonamento: 'pagamenti pagamento piano prezzi fatture moduli pacchetti codice coach listino abbonamenti clienti trova il tuo coach',
     collaboratori: 'team staff organigramma assistenti dipendenti',
     idee: 'segnalazioni bug proposte suggerimenti feedback problemi',
+    owner: 'area owner proprietario admin utenti fatturazione incassi professionisti attivazioni listino',
     dispositivi: 'wearable oura whoop garmin apple watch bilancia withings polar fitbit smartwatch anello collega',
     checkin: 'check in controllo settimanale foto progressi resoconto',
     progressi: 'statistiche grafici peso misure andamento risultati composizione corporea',

@@ -401,7 +401,23 @@
   /* ---------------- dati modificabili (Supabase, con i permessi del coach) ---------------- */
   const C = { cl: null, at: 0, ex: null, exAt: 0 };
   // il coach stesso è in elenco (c0): può avere il suo programma; i clienti sono c1, c2, …
-  async function clients() { const { sb, me, prof } = dc(); if (C.cl && Date.now() - C.at < 300e3) return C.cl; try { const r = await sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'); C.cl = [{ id: me.id, name: (prof && prof.name) || 'Io', self: true }, ...(r.data || []).filter(x => x.name && x.id !== me.id)]; C.at = Date.now(); } catch (e) { C.cl = C.cl || [{ id: me.id, name: 'Io', self: true }]; } return C.cl; }
+  // Clienti di Dave: unione profiles.pro_id + coach_clients + coach_links.
+  // Prima solo profiles.pro_id: un cliente collegato via coach_links/coach_clients
+  // (caso mappa Carlo) era invisibile a Dave e ogni azione su di lui si fermava.
+  async function clients() { const { sb, me, prof } = dc(); if (C.cl && Date.now() - C.at < 300e3) return C.cl; try {
+      const [r, cc, cl] = await Promise.all([
+        sb.from('profiles').select('id,name').eq('pro_id', me.id).order('name'),
+        sb.from('coach_clients').select('client_id').eq('pro_id', me.id).then(x => x, () => ({ data: [] })),
+        sb.from('coach_links').select('client_id').eq('pro_id', me.id).then(x => x, () => ({ data: [] }))]);
+      const ids = new Set((r.data || []).map(x => x.id));
+      [...(cc.data || []), ...(cl.data || [])].forEach(x => x.client_id && ids.add(x.client_id));
+      let extra = [];
+      const missing = [...ids].filter(id => id !== me.id && !(r.data || []).some(x => x.id === id));
+      if (missing.length) { const q = await sb.from('profiles').select('id,name').in('id', missing); extra = q.data || []; }
+      const all = [...(r.data || []), ...extra].filter(x => x.name && x.id !== me.id);
+      all.sort((a, b) => a.name.localeCompare(b.name));
+      C.cl = [{ id: me.id, name: (prof && prof.name) || 'Io', self: true }, ...all]; C.at = Date.now();
+    } catch (e) { C.cl = C.cl || [{ id: me.id, name: 'Io', self: true }]; } return C.cl; }
   async function exLib(force) { const { sb, me } = dc(); if (C.ex && !force && Date.now() - C.exAt < 120e3) return C.ex; try { const r = await sb.from('exercises').select('id,name').eq('pro_id', me.id); C.ex = r.data || []; C.exAt = Date.now(); } catch (e) { C.ex = C.ex || []; } return C.ex; }
   /* Bozze del cliente da inviare (Davide 16/12). Allenamento: schede nascoste (archived + cycle.st draft|ok) raggruppate per programma
      (stessa data di inizio, microcicli, macrociclo). Alimentazione e integrazione: righe di plan_drafts non ancora inviate.
