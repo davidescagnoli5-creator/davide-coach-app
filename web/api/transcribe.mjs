@@ -1,7 +1,7 @@
 // Trascrive un vocale della chat (Gemini via Vercel AI Gateway) e salva il testo nel messaggio.
 import { generateText } from 'ai';
-import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
-import { gemini, hasGemini } from './_gemini.mjs';
+import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, isOwner, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { gemini, hasGemini, hasOwnerFree } from './_gemini.mjs';
 import { aiGate, aiTranscribe } from './_byok.mjs';
 
 const MODELS = ['google/gemini-2.5-flash', 'google/gemini-3-flash', 'google/gemini-2.0-flash'];
@@ -53,8 +53,9 @@ async function run(token, buf, mediaType) {
     if (t) return { text: t };
   } catch (e) { if (e.code === 'BYOK_BLOCKED') return { error: e.message }; }
   let text = '', last = null;
-  if (hasGemini()) {
-    try { const r = await gemini({ parts: [{ text: ASK }, { inline_data: { mime_type: mediaType, data: Buffer.from(buf).toString('base64') } }], maxTokens: 2048 }); return { text: r.text }; }
+  const ownerFree = await isOwner(token).catch(() => false); // vocali dell'owner: mai bloccati dalla quota condivisa
+  if (hasGemini() || (ownerFree && hasOwnerFree())) {
+    try { const r = await gemini({ parts: [{ text: ASK }, { inline_data: { mime_type: mediaType, data: Buffer.from(buf).toString('base64') } }], maxTokens: 2048, ownerFree }); return { text: r.text }; }
     catch (e) { return { error: 'trascrizione non riuscita: ' + String(e.message || e).slice(0, 160) }; }
   }
   for (const model of MODELS) {

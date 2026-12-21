@@ -2,8 +2,8 @@
 // La chiave non passa mai da qui: la legge solo la Edge Function Supabase "ai" (Vault, service role).
 // Ripiego sull'AI dell'app solo se il piano dell'utente la include; altrimenti errore pulito.
 // Se SQL/Edge Function BYOK non sono ancora attivi, il comportamento resta quello di prima (AI dell'app).
-import { SB, KEY, hdr, planOk } from './_sb.mjs';
-import { gemini, hasGemini } from './_gemini.mjs';
+import { SB, KEY, hdr, planOk, isOwner } from './_sb.mjs';
+import { gemini, hasGemini, hasOwnerFree } from './_gemini.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
 
 export const NO_AI_ACCESS = 'Le funzioni AI sono incluse nei piani a pagamento, oppure collega la tua AI da Aspetto → La tua AI (add-on nel piano).';
@@ -49,13 +49,13 @@ export async function gatewayComplete(model, { system = '', messages, maxTokens 
 // solo per Dave e per il generatore dei piani (quality: true): le chat dei clienti restano su Gemma
 const APP_MODEL = () => String(process.env.APP_AI_MODEL || '').trim();
 
-export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, quality = false }) {
+export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, quality = false, owner = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
   if (quality && APP_MODEL()) { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
-  if (!hasGemini()) throw noApp();
+  if (!hasGemini() && !(owner && hasOwnerFree())) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
-  const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], json, maxTokens, ms });
+  const r = await gemini({ system, history: h, parts: [{ text: messages[messages.length - 1].content }], json, maxTokens, ms, ownerFree: !!owner });
   return { text: validateScienceText(r.text, sci.evidence), model: r.model, source: 'app', science: sci.evidence };
 }
 
@@ -66,6 +66,7 @@ export async function aiComplete(token, { system = '', messages, json = false, m
   const sci = await withScience(system, messages, { science }); system = sci.system;
   let byokError = ''; const t0 = Date.now();
   const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
+  const ownerP = isOwner(token).catch(() => false); // owner: percorso AI gratuito dedicato, mai bloccato dalla quota condivisa
   try {
     if (st && st.byokSlow) throw new Error('skip'); // st: stato condiviso tra le chiamate di una stessa richiesta (AI personale già troppo lenta)
     const j = await edge(token, { action: 'complete', system, messages, json, maxTokens, science_done: !!sci.evidence || science === false, ...(noFree ? { no_free: true } : {}) }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
@@ -79,7 +80,7 @@ export async function aiComplete(token, { system = '', messages, json = false, m
     // Edge BYOK non raggiungibile/non ancora attiva: si prosegue con l'AI dell'app come prima
   }
   if (st && byokError) st.byokError = byokError;
-  if (await plan) return appComplete({ system, messages, json, maxTokens, science: false, quality, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
+  if (await plan) return appComplete({ system, messages, json, maxTokens, science: false, quality, owner: await ownerP, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
   throw blocked(byokError || NO_AI_ACCESS);
 }
 
