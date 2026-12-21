@@ -15,7 +15,7 @@
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }
   function periodOf(cadence, date) {
-    const d = date instanceof Date ? date : new Date(date);
+    const d0 = date instanceof Date ? date : (date ? new Date(date) : new Date()); const d = isNaN(d0) ? new Date() : d0;
     if (cadence === 'daily') return { key: 'D:' + ymd(d), label: 'Oggi · ' + d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }), start: ymd(d), end: ymd(d) };
     if (cadence === 'monthly') { const s = new Date(d.getFullYear(), d.getMonth(), 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 0); return { key: 'M:' + ymd(s).slice(0, 7), label: d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }), start: ymd(s), end: ymd(e) }; }
     const m = mondayOf(d), e = new Date(m); e.setDate(e.getDate() + 6);
@@ -435,14 +435,14 @@
     if (S.err) { host.innerHTML = `<p class="note" style="color:var(--tx-err,#c62828)">Check-in non ancora attivo: manca l'aggiornamento del database (file supabase/checkin-config.sql). ${esc(S.err)}</p>`; return; }
     if (!S.cfg.active) { const st0 = currentState(S.assigns, S.cfg.cadence);
       const row0 = a => { const u = upgrade(a); return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}${st0.current && a.id === st0.current.id ? ' · periodo corrente' : ''}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : 'Non completato'} · ${countsLabel(u.questions)}</small></span></button>`; };
-      host.innerHTML = `<p class="sub" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare nel periodo corrente (${esc(st0.period.label)} · ${esc(periodRange(st0.period))}). Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
+      host.innerHTML = `<p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare nel periodo corrente (${esc(st0.period.label)} · ${esc(periodRange(st0.period))}). Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
       host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
       return; }
     const cur = await ensureCurrent();
     const st = currentState(S.assigns, S.cfg.cadence);
     const cad = CADENCES[S.cfg.cadence];
     const row = a => { const u = upgrade(a); const isCur = cur && a.id === cur.id; return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}${isCur ? ' · periodo corrente' : ''}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : a.status === 'draft' ? 'Iniziato, da finire' : 'Da compilare'} · ${countsLabel(u.questions)}</small></span><span class="xtag ${a.status === 'done' ? 'ok' : ''}">${a.status === 'done' ? 'Completato' : 'Da compilare'}</span></button>`; };
-    host.innerHTML = `<p class="sub" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Periodo corrente · Check-in ${cad.toLowerCase()} · ${esc(st.period.label)} (${esc(periodRange(st.period))})${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
+    host.innerHTML = `<p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Periodo corrente · Check-in ${cad.toLowerCase()} · ${esc(st.period.label)} (${esc(periodRange(st.period))})${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
       <div class="xl">${cur ? row(cur) : `<div role="alert" style="border:1.5px solid var(--line);border-radius:14px;padding:14px;background:var(--ice);color:var(--ink);font-size:16px;font-weight:700;line-height:1.45">Il check-in del periodo corrente non è ancora disponibile.${S.err ? `<br><span style="font-weight:600">Motivo: ${esc(S.err)}</span>` : ''}<br><button type="button" class="chip" data-ck-retry="1" style="margin-top:10px">Riprova</button></div>`}</div>
       ${st.history.length ? `<h2 style="font-size:18px;margin-top:22px">Storico</h2><div class="xl">${st.history.map(row).join('')}</div>` : ''}`;
     host.onclick = e => { if (e.target.closest('[data-ck-retry]')) return render(); const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };

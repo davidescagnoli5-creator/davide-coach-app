@@ -31,14 +31,14 @@ const extra = () => {
       return { t, cats, sort: !!document.querySelector('#xQSort'),
         iCreati: t.indexOf('Questionari creati'), iVisionare: t.indexOf('Ultimi compilati da visionare'), iAssegnati: t.indexOf('Assegnati ('),
         jumps: [...document.querySelectorAll('[data-qjump]')].map(x => x.textContent.trim()),
-        seeRows: document.getElementById('xQVisionare').nextElementSibling.querySelectorAll('[data-ans]').length,
-        asgRows: document.getElementById('xQAssegnati').nextElementSibling.nextElementSibling.querySelectorAll('[data-ans]').length }; });
+        seeRows: (() => { let n = 0, el = document.querySelector('#xAnam #xQVisionare'); while (el && (el = el.nextElementSibling) && el.tagName !== 'H2') n += el.querySelectorAll ? el.querySelectorAll('[data-ans]').length : 0; return n; })(),
+        asgRows: (() => { let n = 0, el = document.querySelector('#xAnam #xQAssegnati'); while (el && (el = el.nextElementSibling) && !el.querySelector('#ckCfg')) n += el.querySelectorAll ? el.querySelectorAll('[data-ans]').length : 0; return n; })() }; });
     ok(r.cats.length === 8 && r.cats.some(c => /giornaliero/.test(c.text)) && r.cats.some(c => /settimanale/.test(c.text)) && r.cats.some(c => /mensile/.test(c.text)) && r.cats.some(c => /Anamnesi/.test(c.text)), n + ' tutte le categorie cadenza visibili', r.cats);
     ok(r.cats[0].n === 6 && r.cats.slice(1).reduce((a, c) => a + c.n, 0) === r.cats[0].n, n + ' conteggi categorie coerenti con Tutti', r.cats);
     ok(r.cats.filter(c => c.on).length === 1 && r.cats[0].on && r.cats[0].pressed === 'true', n + ' solo Tutti evidenziato all apertura', r.cats);
     ok(r.jumps.join('|') === 'Creati 6|Da visionare 25|Assegnati 55', n + ' scorciatoie con conteggi reali', r.jumps);
     ok(/Questionari creati \(6\)/.test(r.t) && /Ultimi compilati da visionare \(25\)/.test(r.t) && /Assegnati \(55\)/.test(r.t), n + ' titoli coerenti con scorciatoie');
-    ok(/Periodo corrente/.test(r.t) && /2 check-in · 1 compilati · 1 da compilare/.test(r.t) && /periodo corrente/.test(r.t), n + ' periodo corrente presente e conteggiato', r.t.slice(r.t.indexOf('Assegnati ('), r.t.indexOf('Assegnati (') + 500));
+    ok(!/Invalid Date/.test(r.t) && /Periodo corrente/.test(r.t) && /2 check-in · 1 compilati · 1 da compilare/.test(r.t) && /periodo corrente/.test(r.t), n + ' periodo corrente presente e conteggiato', r.t.slice(r.t.indexOf('Assegnati ('), r.t.indexOf('Assegnati (') + 500));
     ok(r.seeRows === 20 && /Mostrati i 20 più recenti di 25/.test(r.t) && r.asgRows === 50 && /Mostrate 50 assegnazioni su 55 caricate/.test(r.t), n + ' liste troncate dichiarate', r);
     ok(r.sort && r.iCreati >= 0 && r.iVisionare > r.iCreati && r.iAssegnati > r.iVisionare, n + ' ordine creati → da visionare → assegnati, ordinabile', r);
     await p.locator('[data-qcat="check-giornaliero"]').first().evaluate(e => e.click()); await p.waitForTimeout(800);
@@ -54,7 +54,7 @@ const extra = () => {
     ok(e0.cats.filter(c => c.on).length === 1 && e0.cats.find(c => c.cat === 'check-mensile').on, n + ' categoria vuota evidenziata unica', e0.cats);
     await p.locator('[data-qmore="see"]').first().evaluate(e => e.click()); await p.waitForTimeout(500);
     await p.locator('[data-qmore="asg"]').first().evaluate(e => e.click()); await p.waitForTimeout(500);
-    const all = await p.evaluate(() => ({ see: document.getElementById('xQVisionare').nextElementSibling.querySelectorAll('[data-ans]').length, asg: document.getElementById('xQAssegnati').nextElementSibling.nextElementSibling.querySelectorAll('[data-ans]').length }));
+    const all = await p.evaluate(() => { const count = (id, stop) => { let n = 0, el = document.querySelector('#xAnam #' + id); while (el && (el = el.nextElementSibling) && !stop(el)) n += el.querySelectorAll ? el.querySelectorAll('[data-ans]').length : 0; return n; }; return { see: count('xQVisionare', el => el.tagName === 'H2'), asg: count('xQAssegnati', el => !!el.querySelector('#ckCfg')) }; });
     ok(all.see === 25 && all.asg === 55, n + ' mostra tutti porta ai conteggi dichiarati', all);
     await p.locator('[data-tab="clienti"]').first().evaluate(e => e.click()); await p.waitForTimeout(1000);
     const tab = await p.evaluate(() => { const b1 = document.querySelector('[data-tab="clienti"]'), b2 = document.querySelector('[data-tab="modelli"]');

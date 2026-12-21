@@ -23,7 +23,7 @@ ok(['ck_energia','ck_sonno','ck_fame','ck_stress','ck_aderenza','ck_note','ck_al
 ok(q.filter(x=>x.cond).length===8&&q.filter(x=>!x.cond).length===22,n+' check-in 22 visibili subito + 8 condizionali dolore',q.filter(x=>x.cond));
 ok(q.filter(x=>['text','long'].includes(x.t)&&!x.cond).length===1,n+' check-in una sola domanda aperta facoltativa',q.filter(x=>['text','long'].includes(x.t)));
 const home=await p.evaluate(()=>document.querySelector('#ckHost').innerText);
-ok(/Periodo corrente/.test(home)&&/30 voci totali · 22 visibili subito · 8 condizionali se servono/.test(home),n+' periodo corrente e conteggi in elenco cliente',home);
+ok(!/Invalid Date/.test(home)&&/Periodo corrente/.test(home)&&/30 voci totali · 22 visibili subito · 8 condizionali se servono/.test(home),n+' periodo corrente e conteggi in elenco cliente',home);
 await p.locator('[data-ck="301"]').first().evaluate(e=>e.click());await p.waitForTimeout(800);
 const opened=await p.evaluate(()=>({t:document.querySelector('.xb').innerText,prog:document.querySelector('#xProg').textContent,
   visible:[...document.querySelectorAll('.xb .xq')].filter(x=>x.style.display!=='none').length,
