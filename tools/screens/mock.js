@@ -39,7 +39,8 @@ function fx(role) {
 }
 function filt(rows, q) {
   for (const [k, v] of q) { if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
-    const m = /^eq\.(.*)$/.exec(v); if (m) rows = rows.filter(r => !(k in r) || String(r[k]) === m[1]); 
+    const m = /^eq\.(.*)$/.exec(v); if (m) rows = rows.filter(r => !(k in r) || String(r[k]) === m[1]);
+    const mi = /^in\.\((.*)\)$/.exec(v); if (mi) { const vals = mi[1].split(',').map(x => x.replace(/^"|"$/g, '')); rows = rows.filter(r => !(k in r) || vals.includes(String(r[k]))); }
     if (k === 'or') { const parts = v.replace(/^\(|\)$/g, '').split(','); rows = rows.filter(r => parts.some(c => { const x = /^(\w+)\.(eq|is)\.(.*)$/.exec(c); if (!x) return true; if (!(x[1] in r)) return true; const val = r[x[1]]; return x[2] === 'is' ? (x[3] === 'null' ? val == null : String(val) === x[3]) : String(val) === x[3]; })); } }
   const lim = q.get('limit'); if (lim) rows = rows.slice(0, +lim); return rows;
 }
@@ -64,7 +65,11 @@ async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, 
       if (fn === 'ai_plan_ok') return route.fulfill({ json: true });
       return route.fulfill({ json: null }); }
     if (pth.startsWith('/rest/v1/')) { const t = pth.split('/')[3]; const rows = filt(F[t] || [], u.searchParams);
-      if (route.request().method() !== 'GET') return route.fulfill({ status: 201, json: [] });
+      if (route.request().method() !== 'GET') { const pref = route.request().headers()['prefer'] || '';
+        /* PostgREST vero: update().select() (return=representation) restituisce le righe aggiornate;
+           senza, il codice che verifica quante righe sono cambiate vede sempre 0 (r255 notifiche non lette). */
+        if (route.request().method() === 'PATCH' && /return=representation/.test(pref)) return route.fulfill({ status: 200, json: rows });
+        return route.fulfill({ status: 201, json: [] }); }
       const one = (route.request().headers()['accept'] || '').includes('pgrst.object');
       return route.fulfill({ json: one ? (rows[0] || null) : rows, headers: { 'content-range': `0-${rows.length}/${rows.length}` } }); }
     if (pth.startsWith('/realtime')) return route.abort();
