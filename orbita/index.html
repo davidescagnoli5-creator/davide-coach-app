@@ -152,6 +152,7 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
 .odNext{background:var(--ghiaccio);border-radius:14px;padding:14px;margin:14px 0}.odNext small{display:block;text-transform:uppercase;color:var(--blu2);font-weight:700}.odNext b,.odNext span{display:block}
 .odBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.odGhost{background:#fff!important;color:var(--blu)!important;border:1px solid var(--blu)!important}
 .detailBtn{margin-top:8px}
+.odForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}.odForm label{font-size:12px;color:var(--grigio);font-weight:650}.odForm input,.odForm select,.odForm textarea{width:100%;margin-top:4px;padding:10px;border:1px solid var(--linea);border-radius:10px;font:inherit;background:#fff;color:var(--nero)}.odForm .wide{grid-column:1/-1}.odBadge{display:inline-block;padding:2px 8px;border-radius:99px;background:#FFF4E5;color:#8A5200;font-size:12px;font-weight:700}
 </style>
 </head>
 <body>
@@ -275,6 +276,7 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
 
 <script src="/drone.js"></script>
 <script src="/presidio.js"></script>
+<script src="/overrides.js"></script>
 <script src="/drilldown.js"></script>
 <script>
 const SB_URL = 'https://rmlwgkcnaypvxyeolmkx.supabase.co';
@@ -294,6 +296,7 @@ let KEY = params.get('k') || localStorage.getItem('orbita_key');
 if(params.get('k')) { localStorage.setItem('orbita_key', KEY); history.replaceState(null,'',location.pathname); }
 
 let DATA = null;
+window.orbitaRpc = rpc; window.orbitaKey = () => KEY;
 function markAct(k, v){ document.querySelectorAll('.act[data-k]').forEach(r => { if(r.dataset.k!==k) return; r.classList.toggle('done', v); const i=r.querySelector('input'); if(i) i.checked=v; }); }
 window.orbitaToggle = async (k, v) => {
   if(DATA){ DATA.done = DATA.done || {}; DATA.done[k] = v; }

@@ -16,7 +16,7 @@ const PLAN={
  vendita:{owner:'Davide',mode:'Call di vendita',steps:['Prima della call leggi storia, tentativi e trigger.','Diagnosi, costo di restare fermo, piano e proposta con passo immediato.','Obiezione: appuntamento datato di rientro, mai chiusura vaga.']},
  dati:{owner:'Davide / team',mode:'Controllo venerdì, 10 minuti',steps:['Segna vendite vinte con importo.','Compila importi e scadenze rate.','Aggiorna tracker setting e titoli calendario.','Verifica che il report successivo cambi davvero.']}
 };
-function peopleFor(d,key){
+function peopleFor(d,key){ if(window.orbitaApplyOverrides) window.orbitaApplyOverrides(d);
  const n=d.audit?.notes||{};
  const pools=[n.people,n.drilldowns,n.clients,n.renewals,n.payments,n.leads].filter(Boolean);
  let out=[];
@@ -33,7 +33,7 @@ function probability(p){
 }
 function personRow(p,i){
  const pr=probability(p), days=p.days_left??p.days;
- return `<button class="odPerson" type="button" data-person="${i}"><span><b>${E(p.name||'Cliente senza nome nel dato')}</b><small>${E(p.stage||p.due_label||'fase mancante')}${p.end_date||p.due_date?' · scade '+E(p.end_date||p.due_date):p.due_label&&p.due_label!==p.stage?' · '+E(p.due_label):''}${days!=null?' · entro '+days+' giorni':''}${p.amount!=null||p.value!=null?' · '+EU(p.amount??p.value):' · importo mancante'}</small></span><span class="odUrg">${p.urgency!=null?'urgenza '+p.urgency:days!=null&&days<=15?'oggi':days!=null&&days<=60?'questa settimana':'da pianificare'}${pr?'<br>prob. stimata '+pr.v+'%':''}</span></button>`;
+ return `<button class="odPerson" type="button" data-person="${i}"><span><b>${E(p.name||'Cliente senza nome nel dato')}</b><small>${E(p.status||p.stage||p.due_label||'fase mancante')}${p.override?' · modificato':''}${p.end_date||p.due_date?' · scade '+E(p.end_date||p.due_date):p.due_label&&p.due_label!==p.stage?' · '+E(p.due_label):''}${days!=null?' · entro '+days+' giorni':''}${p.amount!=null||p.value!=null?' · '+EU(p.amount??p.value):' · importo mancante'}</small></span><span class="odUrg">${p.urgency!=null?'urgenza '+p.urgency:days!=null&&days<=15?'oggi':days!=null&&days<=60?'questa settimana':'da pianificare'}${pr?'<br>prob. stimata '+pr.v+'%':''}</span></button>`;
 }
 function detailHTML(d,ctx){
  const a=d.audit||{}, notes=a.notes||{}, ranking=notes.ranking||[], tools=notes.tools||{};
@@ -64,7 +64,7 @@ function detailHTML(d,ctx){
      <div><small>Urgenza</small><b>${p.urgency!=null?p.urgency+'/100':days!=null&&days<=15?'alta: entro 15 giorni':days!=null&&days<=60?'media-alta: entro 60 giorni':'da data'}</b></div>
      <div><small>Probabilità stimata</small><b>${pr?pr.v+'% stimata · confidence '+E(pr.conf):'non stimabile: mancano segnali'}</b>${pr?.signals?.length?'<span>'+pr.signals.map(E).join('<br>')+'</span>':'<span>Segnali da raccogliere: risultati, aderenza, risposte, pagamenti, obiezioni.</span>'}</div>
    </div>
-   ${(p.links||p.link)?`<p>${(Array.isArray(p.links)?p.links:[{label:'Apri scheda/CRM',url:p.link}]).filter(l=>/^https?:/.test(l.url||'')).map(l=>`<a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.label||'Apri link')}</a>`).join(' · ')}</p>`:''}`;
+   ${(p.links||p.link)?`<p>${(Array.isArray(p.links)?p.links:[{label:'Apri scheda/CRM',url:p.link}]).filter(l=>/^https?:/.test(l.url||'')).map(l=>`<a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.label||'Apri link')}</a>`).join(' · ')}</p>`:''}${window.orbitaEditHTML?window.orbitaEditHTML(p):''}`;
  } else if(people.length){
    who=`<h4>Chi, in ordine di priorità (${people.length})</h4><div class="odPeople">${people.map(personRow).join('')}</div>`;
  } else if(key==='rinnovi'){
@@ -108,6 +108,7 @@ function render(d,host,ctx){
  host.onclick=e=>{if(e.target===host){stack=[];host.classList.remove('on');document.body.style.overflow='';}};
  const people=peopleFor(d,areaKey(ctx.area||ctx.title||''));
  host.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>window.orbitaDetail(d,{...ctx,person:people[+b.dataset.person],title:people[+b.dataset.person]?.name||ctx.title}));
+ if(window.orbitaWireEdit) window.orbitaWireEdit(d,host,ctx,render);
  host.querySelectorAll('[data-od-copy]').forEach(b=>b.onclick=async()=>{const t=d.audit?.notes?.tools?.[b.dataset.odCopy]?.body||''; try{await navigator.clipboard.writeText(t);}catch(e){} b.textContent='Copiato';});
  host.querySelectorAll('[data-od-done]').forEach(b=>b.onclick=async()=>{const k=b.dataset.odDone, v=!d.done?.[k]; d.done=d.done||{}; d.done[k]=v; if(window.orbitaToggle) await orbitaToggle(k,v); render(d,host,ctx); if(window.renderClassifica)renderClassifica(d);});
  host.querySelectorAll('[data-od-snooze]').forEach(b=>b.onclick=()=>{localStorage.setItem('orbita_snooze_'+b.dataset.odSnooze,new Date(Date.now()+864e5).toISOString()); b.textContent='Rimandato a domani';});

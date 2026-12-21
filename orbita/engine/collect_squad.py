@@ -102,7 +102,7 @@ def collect(opps, stage_name, location, today=None):
         prob, conf, sig = probability(signals)
         amount = main.get("monetaryValue") or None
         renewals.append({
-            "area": "Rinnovi", "name": contact_name(main), "stage": best_stage,
+            "area": "Rinnovi", "contact_id": cid, "opportunity_id": main.get("id"), "name": contact_name(main), "stage": best_stage,
             "stages": sorted(set(stages)), "due_label": best_stage,
             "stage_since": dstr(parse_dt(main.get("lastStageChangeAt"))),
             "days_left": days, "amount": amount, "urgency": urgency,
@@ -145,7 +145,7 @@ def collect(opps, stage_name, location, today=None):
         if missing: signals.append((f"{missing} importi mancanti nel CRM", -5))
         prob, conf, sig = probability(signals)
         payments.append({
-            "area": "Incassi e rate", "name": contact_name(os_[0]), "stage": LATE_STAGE,
+            "area": "Incassi e rate", "contact_id": cid, "opportunity_ids": [o.get("id") for o in os_], "name": contact_name(os_[0]), "stage": LATE_STAGE,
             "due_date": earliest.isoformat() if earliest else None,
             "due_label": (earliest.strftime("%m/%Y") + " (mese dal titolo rata)" if earliest and month_only
                           else earliest.isoformat() if earliest else "data non nel titolo rata"),
@@ -171,7 +171,7 @@ def collect(opps, stage_name, location, today=None):
         seen.add(o["contactId"])
         created = parse_dt(o.get("createdAt"))
         age = (today - created.date()).days if created else None
-        leads.append({"area": "Acquisizione contatti", "name": contact_name(o), "stage": "Nuovo Lead",
+        leads.append({"area": "Acquisizione contatti", "contact_id": o["contactId"], "opportunity_id": o.get("id"), "name": contact_name(o), "stage": "Nuovo Lead",
             "due_label": "mai contattato", "stage_since": dstr(created), "days_left": None,
             "amount": None, "urgency": 80 if age and age > 30 else 68,
             "probability": None, "confidence": None,
@@ -198,7 +198,7 @@ def collect(opps, stage_name, location, today=None):
         if key in seen: continue
         seen.add(key)
         area, urgency = area_of[st]
-        calls.append({"area": area, "name": contact_name(o), "stage": st, "due_label": st,
+        calls.append({"area": area, "contact_id": o["contactId"], "opportunity_id": o.get("id"), "name": contact_name(o), "stage": st, "due_label": st,
             "stage_since": dstr(parse_dt(o.get("lastStageChangeAt"))), "days_left": None,
             "amount": o.get("monetaryValue") or None, "urgency": urgency,
             "probability": None, "confidence": None,
@@ -213,6 +213,47 @@ def collect(opps, stage_name, location, today=None):
 
     return {"generated_at": datetime.now(timezone.utc).isoformat(),
             "source": "SQUAD (HighLevel) sola lettura", "summary": summary, "people": people}
+
+def person_key(p):
+    cid=p.get("contact_id")
+    if not cid:
+        for l in p.get("links") or []:
+            m=re.search(r"/contacts/detail/([^/?#]+)", l.get("url") or "")
+            if m: cid=m.group(1); break
+    return f"{p.get('area','')}|{cid or (p.get('name') or '').strip().lower()}"
+
+def apply_overrides(result, overrides):
+    """Override locale/sync vince sul collettore. Perso/rinnovato restano visibili
+    con stato esplicito ma escono dai conteggi azionabili."""
+    if isinstance(overrides, dict): overrides=overrides.get("overrides") or list(overrides.values())
+    by={o.get("person_key"):o for o in overrides or [] if o.get("person_key")}
+    today=datetime.now(timezone.utc).date()
+    for p in result.get("people",[]):
+        p["person_key"]=person_key(p)
+        o=by.get(p["person_key"])
+        if not o: continue
+        fields=o.get("fields") or o
+        for k in ("status","end_date","due_date","amount","probability","notes","next_step","stage","plan","paid","installments","owner","mode"):
+            if fields.get(k) is not None: p[k]=fields[k]
+        if fields.get("status"): p["stage"]=fields["status"]
+        d=fields.get("end_date") or fields.get("due_date")
+        if d:
+            try: p["days_left"]=(date.fromisoformat(str(d)[:10])-today).days
+            except ValueError: pass
+            p["due_label"]=str(d)[:10]
+        p["override"]={"source":o.get("source","locale"),"updated_at":o.get("updated_at"),"actor":o.get("actor")}
+        p["source"]=(p.get("source") or "SQUAD")+" + override "+str(o.get("source","locale"))
+    ren=[p for p in result["people"] if p.get("area")=="Rinnovi"]
+    act=[p for p in ren if norm_status(p.get("status") or p.get("stage")) not in ("perso","rinnovato","chiuso")]
+    if "rinnovi" in result.get("summary",{}):
+        result["summary"]["rinnovi"].update({"contatti_azionabili":len(act),
+          "persi":sum(1 for p in ren if norm_status(p.get("status"))=="perso"),
+          "rinnovati":sum(1 for p in ren if norm_status(p.get("status"))=="rinnovato"),
+          "override_applicati":sum(1 for p in result["people"] if p.get("override"))})
+    return result
+
+def norm_status(v):
+    return re.sub(r"[^a-z]","",str(v or "").lower())
 
 def fetch_squad(location):
     def call(body):
@@ -241,7 +282,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--location")
     ap.add_argument("--opportunities"); ap.add_argument("--pipelines")
-    ap.add_argument("--metrics"); ap.add_argument("--out")
+    ap.add_argument("--metrics"); ap.add_argument("--out"); ap.add_argument("--overrides", help="JSON override Orbita: vincono sul collettore")
     a = ap.parse_args()
     if a.opportunities:
         opps = json.load(open(a.opportunities))
@@ -253,6 +294,7 @@ def main():
     else:
         ap.error("serve --location oppure --opportunities/--pipelines")
     result = collect(opps, stage_name, a.location)
+    if a.overrides: result = apply_overrides(result, json.load(open(a.overrides)))
     if a.metrics:
         m = json.load(open(a.metrics)); m["people"] = result["people"]
         m["people_summary"] = result["summary"]; m["people_generated_at"] = result["generated_at"]

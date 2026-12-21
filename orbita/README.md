@@ -15,3 +15,10 @@ Le metriche reali e la chiave d'accesso dell'azienda NON sono nel repository e n
 
 Avvio locale: `npx serve -l 3002 orbita` (la pagina legge il DB di produzione con la chiave publishable: senza `?k=` mostra solo la schermata d'accesso).
 Deploy: progetto Vercel `prj_4CXhR6kMHppvv1a5XoumLnCMFiaa` (https://orbita-satellite.vercel.app). Finora pubblicato con deploy a file; se colleghi il progetto a questo repository usa Root Directory `orbita`. Mai pubblicare un `index.html` segnaposto.
+
+## Override e sync (2026-12-21)
+- Ogni persona in Rinnovi/Incassi è modificabile nel dettaglio: stato (perso/rinnovato/attivo/pagamento dichiarato/confermato), scadenza, importo, probabilità, percorso, pagato, rate/resto, responsabile, prossimo passo e note.
+- Salvataggio: RPC `orbita_save_people_override` su `people_overrides`, audit in `people_override_audit`; migrazione `supabase/2026-12-21-people-overrides-sync.sql` da eseguire una volta nel SQL Editor Orbita. Prima della migrazione il salvataggio resta nel dispositivo e l'app lo dichiara.
+- Override locale/sync vince sul collettore SQUAD (`collect_squad.py --overrides override.json`); perso/rinnovato escono dai conteggi azionabili.
+- `engine/sync_whatsapp.py` classifica messaggi WhatsApp SQUAD (pagamento/rinnovo/perso), dedup per hash, confidence e flag Davide se ambiguo. Pagamento cliente = dichiarato, mai accredito verificato senza conferma Davide; niente banca/Stripe.
+- Presidio schedulato: legge conversazioni SQUAD, classifica, aggiorna SQUAD (nota/tag/opportunità) e Orbita via `orbita_ingest_sync_event`, poi ricalcola people con override.
