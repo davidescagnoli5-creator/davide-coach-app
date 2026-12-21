@@ -170,7 +170,7 @@
   const isClient = () => { const d = dc(); return !!(d.me && d.prof && (d.prof.role === 'client' || d.prof.role === 'pro')); };
   const MISSING = e => e && /does not exist|42P01|schema cache|PGRST205/i.test((e.message || '') + (e.code || ''));
   const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const PG = { entries: [], local: false, loaded: false, editing: null, metric: 'weight', delArm: null, gran: (() => { try { return localStorage.getItem('pgGran') || 'day'; } catch (e) { return 'day'; } })() };
+  const PG = { entries: [], local: false, loaded: false, editing: null, metric: 'weight', delArm: null, gran: (() => { try { return localStorage.getItem('pgGran') || 'day'; } catch (e) { return 'day'; } })(), from: '', to: '' };
 
   const css = document.createElement('style');
   css.textContent = `.pgF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px}
@@ -408,8 +408,9 @@
       m.set(k, { day: k, v: p.v, src: p.src, realDay: p.day }); });
     return [...m.values()].sort((a, b) => a.day < b.day ? -1 : 1);
   }
+  const inRange = day => (!PG.from || day >= PG.from) && (!PG.to || day <= PG.to);
   function chartSvg(key, win) {
-    const pts = aggPts(seriesFor(key, PG.entries, deviceDays()));
+    const pts = aggPts(seriesFor(key, PG.entries, deviceDays()).filter(p => inRange(p.day)));
     if (!pts.length) return '<p class="note">Nessun dato per questa metrica: aggiungi un progresso o collega una bilancia.</p>';
     const t0 = new Date(pts[0].day + 'T12:00').getTime(), t1 = new Date(pts[pts.length - 1].day + 'T12:00').getTime();
     const min = 0, max = Math.max(1, (t1 - t0) / 864e5);
@@ -431,7 +432,7 @@
   }
   function renderChart() {
     const host = $('pgChart'); if (!host) return;
-    const pts = seriesFor(PG.metric, PG.entries, deviceDays());
+    const pts = seriesFor(PG.metric, PG.entries, deviceDays()).filter(p => inRange(p.day));
     const max = pts.length ? Math.max(1, (new Date(pts[pts.length - 1].day + 'T12:00') - new Date(pts[0].day + 'T12:00')) / 864e5) : 1;
     if (window.CHARTZOOM && pts.length > 2) {
       CHARTZOOM.reg('pgM', { min: 0, max, minSpan: 2, render: w => chartSvg(PG.metric, w) });
@@ -442,7 +443,7 @@
   }
   function renderHist() {
     const host = $('pgHist'); if (!host) return;
-    const rows = historyRows(PG.entries, deviceDays()).slice(0, 60);
+    const rows = historyRows(PG.entries, deviceDays()).filter(r => inRange(r.day || (r.entry && r.entry.day) || '')).slice(0, 120);
     if (!rows.length) { host.innerHTML = '<p class="note">Nessun progresso ancora. Aggiungi il primo con il modulo qui sopra.</p>'; return; }
     host.innerHTML = rows.map(r => {
       if (r.src === 'manual') {
@@ -469,7 +470,7 @@
       const old = $('addM'), card = old && old.closest('.c'), grid = host.querySelector('.grid');
       if (card) { card.className = 'c s12' + (card.classList.contains('ptHide') ? ' ptHide' : ''); /* r223: resta chiuso dietro «+ Nuova misurazione» */ card.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; const comp = $('comp'); const cc = comp && comp.closest('.c'); if (cc && cc.parentNode === card.parentNode) cc.after(card); const ch = $('chart'), chc = ch && ch.closest('.c'); if (chc) chc.className = chc.className.replace(/\bs8\b/, 's12'); }
       else if (grid) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Nuova misurazione</h2><div id="pgForm"></div>'; grid.appendChild(c); }
-      if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="stZ" role="group" aria-label="Aggregazione diagramma" style="display:flex;gap:4px;margin-top:6px">' + [['day','Giorni'],['week','Settimane'],['month','Mesi']].map(g => '<button type="button" data-pggran="' + g[0] + '" class="chip' + (PG.gran === g[0] ? ' on' : '') + '">' + g[1] + '</button>').join('') + '</div>' + '<div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
+      if (!$('pgHist') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Andamento e storico</h2><label style="display:block;max-width:320px">Metrica<select id="pgMetric"></select></label><div class="stZ" role="group" aria-label="Aggregazione diagramma" style="display:flex;gap:4px;margin-top:6px">' + [['day','Giorni'],['week','Settimane'],['month','Mesi']].map(g => '<button type="button" data-pggran="' + g[0] + '" class="chip' + (PG.gran === g[0] ? ' on' : '') + '">' + g[1] + '</button>').join('') + '</div>' + '<div class="stZ" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><label style="font-size:12px">Da <input type="date" id="pgFrom"></label><label style="font-size:12px">A <input type="date" id="pgTo"></label><button type="button" class="chip" id="pgRangeAll">Tutto il periodo</button></div><div class="pgChart" id="pgChart" style="margin-top:8px"></div><div id="pgHist" style="margin-top:10px"></div>'; $('pgForm').closest('.c').after(c); }
       if (!$('pgScale') && $('pgForm')) { const c = document.createElement('div'); c.className = 'c s12'; c.innerHTML = '<h2>Bilancia impedenziometrica</h2><div id="pgScale"></div>'; $('pgForm').closest('.c').after(c); }
     }
     // r223: se i riquadri Nuova misurazione / Bilancia / Andamento erano finiti dentro la riga a scorrimento in alto
@@ -492,6 +493,10 @@
       sel.innerHTML = ALL.map(([k, l, u]) => `<option value="${k}" ${k === PG.metric ? 'selected' : ''}>${l}${u ? ' (' + u + ')' : ''}</option>`).join('');
       sel.onchange = () => { PG.metric = sel.value; renderChart(); };
     }
+    const pf = $('pgFrom'), pt = $('pgTo');
+    if (pf && !pf.dataset.on) { pf.dataset.on = '1'; pf.onchange = () => { PG.from = pf.value || ''; if (PG.to && PG.from > PG.to) { PG.to = PG.from; if (pt) pt.value = PG.to; } renderAll(); }; }
+    if (pt && !pt.dataset.on) { pt.dataset.on = '1'; pt.onchange = () => { PG.to = pt.value || ''; if (PG.from && PG.to && PG.from > PG.to) { PG.from = PG.to; if (pf) pf.value = PG.from; } renderAll(); }; }
+    const pa = $('pgRangeAll'); if (pa && !pa.dataset.on) { pa.dataset.on = '1'; pa.onclick = () => { PG.from = ''; PG.to = ''; if (pf) pf.value = ''; if (pt) pt.value = ''; renderAll(); }; }
     document.querySelectorAll('[data-pggran]').forEach(b => { if (b.dataset.on) return; b.dataset.on = '1';
       b.onclick = () => { PG.gran = b.dataset.pggran; try { localStorage.setItem('pgGran', PG.gran); } catch (e) {}
         document.querySelectorAll('[data-pggran]').forEach(x => x.classList.toggle('on', x === b)); renderChart(); }; });

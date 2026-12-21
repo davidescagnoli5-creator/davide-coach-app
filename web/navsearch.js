@@ -126,6 +126,7 @@
       const hidden = !!(window.NAVED && NAVED.off && (() => { try { return NAVED.off(k, 'side'); } catch (e) { return false; } })());
       out.push({ k, label, sec: label, grp, hidden, find: '', hay: label + ' ' + k + ' ' + (SYN[k] || '') + ' ' + grp, top: 1 });
     });
+    if (pro && window.PLAN && PLAN.owner && !seen.has('owner')) { seen.add('owner'); out.push({ k: 'owner', label: 'Area Owner', sec: 'Area Owner', grp: 'Strumenti', hidden: false, find: '', hay: 'Area Owner owner ' + (SYN.owner || '') + ' Strumenti', top: 1 }); }
     const has = k => seen.has(k), secLab = k => (out.find(e => e.k === k) || {}).label || k;
     const subSeen = new Set();
     SUB.forEach(([k, label, syn, find, r]) => {

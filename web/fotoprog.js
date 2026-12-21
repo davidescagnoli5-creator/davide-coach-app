@@ -14,9 +14,11 @@
   const fmtS = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: '2-digit' }) : '–';
   const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const ANG = ['fronte', 'lato_sinistro', 'lato_destro', 'lato', 'retro', 'posa'];
-  const ANG_L = { fronte: 'Fronte', lato_sinistro: 'Lato sinistro', lato_destro: 'Lato destro', lato: 'Lato (da assegnare)', retro: 'Retro', posa: 'Posa' };
-  const angL = a => ANG_L[a] || a || '';
-  const angOrd = a => { const i = ANG.indexOf(a); return i < 0 ? 9 : i; };
+  const ANG_L = { fronte: 'Fronte', lato_sinistro: 'Lato sinistro', lato_destro: 'Lato destro', lato: 'Lato (da assegnare)', retro: 'Retro', posa: 'Posa', da_assegnare: 'Da assegnare' };
+  const normAng = a => ANG.includes(a) ? a : 'da_assegnare';
+  const angMatch = (p, f) => !f || f === 'tutte' || normAng(p.angle) === f || (f === 'da_assegnare' && p.angle === 'lato');
+  const angL = a => ANG_L[normAng(a)] || 'Da assegnare';
+  const angOrd = a => { const i = ANG.indexOf(normAng(a)); return i < 0 ? 9 : i; };
   const toast = m => { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 3200); } };
 
   document.head.insertAdjacentHTML('beforeend', `<style>
@@ -149,7 +151,12 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   const byDay = P => { const m = new Map(); P.slice().sort((a, b) => String(b.taken_on).localeCompare(String(a.taken_on))).forEach(p => { if (!m.has(p.taken_on)) m.set(p.taken_on, []); m.get(p.taken_on).push(p); }); m.forEach(L => L.sort((a, b) => angOrd(a.angle) - angOrd(b.angle))); return [...m.entries()]; };
   const wOf = L => (L.find(p => p.weight) || {}).weight;
   function compare(P, ang) {
-    const Q = P.filter(p => !ang || ang === 'tutte' ? true : p.angle === ang);
+    let Q = P.filter(p => angMatch(p, ang));
+    if (!ang || ang === 'tutte') {
+      const cats = ['fronte','lato_sinistro','lato_destro','retro','posa','lato','da_assegnare'];
+      const good = cats.find(c => new Set(Q.filter(p => normAng(p.angle) === c).map(p => p.taken_on)).size >= 2);
+      if (good) Q = Q.filter(p => normAng(p.angle) === good);
+    }
     const days = [...new Set(Q.map(p => p.taken_on))].sort();
     if (days.length < 2) return '';
     const pick = d => Q.filter(p => p.taken_on === d).sort((a, b) => angOrd(a.angle) - angOrd(b.angle))[0];
@@ -161,18 +168,21 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   let vMode = 'cliente', vAng = 'tutte', vCli = '', vQ = '', open = new Set();
   try { const s = sessionStorage.getItem('fpC'); if (s) { vCli = s; sessionStorage.removeItem('fpC'); } } catch (e) {}
   function proHtml() {
-    const P0 = R.filter(p => vAng === 'tutte' || p.angle === vAng);
+    const P0 = R.filter(p => angMatch(p, vAng)); const angN = a => R.filter(p => angMatch(p, a)).length;
     const cl = [...new Set(R.map(p => p.client_id))].sort((a, b) => nm(a).localeCompare(nm(b), 'it'));
     const q = vQ.trim().toLowerCase();
     const P = P0.filter(p => (!vCli || p.client_id === vCli) && (!q || nm(p.client_id).toLowerCase().includes(q)));
     const head = `<h1>Foto progressi</h1><p class="sub">${R.length} ${R.length === 1 ? 'foto' : 'foto'} di ${cl.length} ${cl.length === 1 ? 'cliente' : 'clienti'}, con la data in cui sono state scattate. Ci sono anche quelle portate da Coach Plus.</p>
-      <div class="fpBar"><span class="fpSeg" role="group" aria-label="Raggruppa"><button type="button" data-fm="cliente" class="${vMode === 'cliente' ? 'on' : ''}">Per cliente</button><button type="button" data-fm="data" class="${vMode === 'data' ? 'on' : ''}">Per data</button></span>
+      <div class="fpBar"><span class="fpSeg" role="group" aria-label="Raggruppa"><button type="button" data-fm="cliente" class="${vMode === 'cliente' ? 'on' : ''}">Per cliente</button><button type="button" data-fm="data" class="${vMode === 'data' ? 'on' : ''}">Per data</button><button type="button" data-fm="categoria" class="${vMode === 'categoria' ? 'on' : ''}">Per categoria</button></span>
         <select data-fc aria-label="Cliente"><option value="">Tutti i clienti</option>${cl.map(c => `<option value="${c}" ${c === vCli ? 'selected' : ''}>${esc(nm(c))}</option>`).join('')}</select>
-        <select data-fa aria-label="Vista">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le viste' : angL(a)}</option>`).join('')}</select>
+        <select data-fa aria-label="Vista">${['tutte', ...ANG, 'da_assegnare'].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le categorie (' + R.length + ')' : angL(a) + ' (' + angN(a) + ')'}</option>`).join('')}</select>
         ${vCli ? '' : `<input data-fq type="search" placeholder="Cerca cliente" value="${esc(vQ)}" aria-label="Cerca cliente">`}<button type="button" class="btn${selOn ? '' : ' ghost'}" data-fsel>${selOn ? 'Fine scelta' : 'Scegli foto da confrontare'}</button></div>`;
     if (!R.length) return head + '<p class="note">Nessuna foto ancora. I clienti le caricano dalla loro sezione Foto progressi o Progressi.</p>';
     if (!P.length) return head + '<p class="note">Nessuna foto con questi filtri.</p>';
     Z = P.slice();
+    if (vMode === 'categoria') {
+      return head + [...ANG, 'da_assegnare'].map(a => { const L = P.filter(p => angMatch(p, a)); if (!L.length) return ''; return `<h3 class="fpDay">${esc(angL(a))} <small class="note">(${L.length})</small></h3>` + byDay(L).map(([d, X]) => `<h4 class="fpDay" style="font-size:14px">${esc(fmtD(d))}</h4><div class="fpGrid fpBig">${X.map(p => `<div style="display:grid;gap:2px">${img(p)}<small class="note" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm(p.client_id))}</small></div>`).join('')}</div>`).join(''); }).join('');
+    }
     if (vMode === 'data') {
       return head + byDay(P).map(([d, L]) => `<h3 class="fpDay">${esc(fmtD(d))}</h3><div class="fpGrid fpBig">${L.sort((a, b) => nm(a.client_id).localeCompare(nm(b.client_id), 'it') || angOrd(a.angle) - angOrd(b.angle)).map(p => `<div style="display:grid;gap:2px">${img(p)}<small class="note" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nm(p.client_id))}</small></div>`).join('')}</div>`).join('');
     }
@@ -189,17 +199,17 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
   }
   // cosa serve firmare: solo ciò che va disegnato (le strisce chiuse mostrano comunque tutto lo storico del cliente)
   const visible = () => {
-    if (isPro()) { const q = vQ.trim().toLowerCase(); return R.filter(p => (vAng === 'tutte' || p.angle === vAng) && (!vCli || p.client_id === vCli) && (!q || nm(p.client_id).toLowerCase().includes(q))); }
-    return R.filter(p => vAng === 'tutte' || p.angle === vAng);
+    if (isPro()) { const q = vQ.trim().toLowerCase(); return R.filter(p => angMatch(p, vAng) && (!vCli || p.client_id === vCli) && (!q || nm(p.client_id).toLowerCase().includes(q))); }
+    return R.filter(p => angMatch(p, vAng));
   };
 
   /* ---------------- vista cliente ---------------- */
   function cliHtml() {
-    const RR = R.filter(p => vAng === 'tutte' || p.angle === vAng); const D = byDay(RR); Z = RR.slice();
+    const RR = R.filter(p => angMatch(p, vAng)); const D = byDay(RR); Z = RR.slice(); const angN = a => R.filter(p => angMatch(p, a)).length;
     return `<h1>Foto progressi</h1><p class="sub">${R.length ? `${R.length} foto dal ${esc(fmtD(D[D.length - 1][0]))}. ` : ''}Stessa luce, stessa posizione, ogni 2-4 settimane. Le vede solo il tuo coach.</p>
-      <div class="fpBar"><select data-fa aria-label="Filtro categoria">${['tutte', ...ANG].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le categorie' : angL(a)}</option>`).join('')}</select><select id="fpAng" aria-label="Categoria foto">${ANG.filter(a=>a!=='lato').map(a => `<option value="${a}">${angL(a)}</option>`).join('')}</select><label>Giorno della foto <input type="date" id="fpDay" value="${iso(new Date())}" max="${iso(new Date())}"></label><input id="fpW" inputmode="decimal" placeholder="Peso, kg (facoltativo)" aria-label="Peso" style="max-width:220px">
+      <div class="fpBar"><span class="fpSeg" role="group" aria-label="Raggruppa"><button type="button" data-fm="data" class="${vMode !== 'categoria' ? 'on' : ''}">Per data</button><button type="button" data-fm="categoria" class="${vMode === 'categoria' ? 'on' : ''}">Per categoria</button></span><select data-fa aria-label="Filtro categoria">${['tutte', ...ANG, 'da_assegnare'].map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${a === 'tutte' ? 'Tutte le categorie (' + R.length + ')' : angL(a) + ' (' + angN(a) + ')'}</option>`).join('')}</select><select id="fpAng" aria-label="Categoria foto">${ANG.filter(a=>a!=='lato').map(a => `<option value="${a}" ${a === vAng ? 'selected' : ''}>${angL(a)}</option>`).join('')}</select><label>Giorno della foto <input type="date" id="fpDay" value="${iso(new Date())}" max="${iso(new Date())}"></label><input id="fpW" inputmode="decimal" placeholder="Peso, kg (facoltativo)" aria-label="Peso" style="max-width:220px">
         <label class="btn" for="fpFile">Carica foto</label><input type="file" id="fpFile" accept="image/*" multiple hidden><button type="button" class="btn${selOn ? '' : ' ghost'}" data-fsel>${selOn ? 'Fine scelta' : 'Scegli foto da confrontare'}</button><span class="note" id="fpSt"></span></div>
-      ${RR.length ? compare(RR, vAng) + D.map(([d, X]) => `<h3 class="fpDay">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('') : '<p class="note">Nessuna foto in questa categoria. Carica fronte, lato sinistro, lato destro, retro o posa.</p>'}`;
+      ${RR.length ? compare(RR, vAng) + (vMode === 'categoria' ? [...ANG, 'da_assegnare'].map(a => { const L = RR.filter(p => angMatch(p, a)); if (!L.length) return ''; return `<h3 class="fpDay">${esc(angL(a))} <small class="note">(${L.length})</small></h3>` + byDay(L).map(([d, X]) => `<h4 class="fpDay" style="font-size:14px">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h4><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join(''); }).join('') : D.map(([d, X]) => `<h3 class="fpDay">${esc(fmtD(d))}${wOf(X) ? ' · ' + esc(wOf(X)) + ' kg' : ''}</h3><div class="fpGrid fpBig">${X.map(p => img(p)).join('')}</div>`).join('')) : '<p class="note">Nessuna foto in questa categoria. Carica fronte, lato sinistro, lato destro, retro o posa.</p>'}`;
   }
   function shrink(file) {
     return new Promise((ok, ko) => { const im = new Image(); im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => b ? ok(b) : ko(new Error('immagine non leggibile')), 'image/jpeg', .85); URL.revokeObjectURL(im.src); }; im.onerror = () => ko(new Error('immagine non leggibile')); im.src = URL.createObjectURL(file); });
@@ -216,7 +226,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
         const day = ($('fpDay') || {}).value || iso(new Date()); if (day > iso(new Date())) { st.textContent = 'La data della foto non può essere nel futuro.'; return; } const r = await sb.from('progress_photos').insert({ client_id: me.id, pro_id: prof.pro_id, path, angle: $('fpAng').value, taken_on: day, weight: isFinite(w8) ? w8 : null }); if (r.error) throw r.error; ok++;
       } catch (er) { st.textContent = 'Non caricata: ' + (er.message || er); return; }
     }
-    toast(ok === 1 ? 'Foto caricata' : ok + ' foto caricate'); await load(); draw();
+    toast(ok === 1 ? 'Foto caricata' : ok + ' foto caricate'); vAng = ($('fpAng') || {}).value || 'tutte'; await load(); draw();
   }
 
   /* ---------------- disegno ---------------- */
@@ -248,11 +258,11 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     const o = document.createElement('div'); o.className = 'fpZ'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Foto a schermo intero'); document.body.appendChild(o);
     const show = async () => { const p = Z[i]; await sign([p.path]).catch(() => {});
       o.innerHTML = `<img src="${esc(url(p.path))}" alt="Foto ${esc(angL(p.angle))}"><p>${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(angL(p.angle))} · foto del ${esc(fmtD(p.taken_on))}${p.created_at && String(p.created_at).slice(0,10) !== p.taken_on ? ' · caricata il ' + esc(fmtD(String(p.created_at).slice(0,10))) : ''}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''} <span style="opacity:.6">(${i + 1}/${Z.length})</span></p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px"><select data-fp-edit-ang aria-label="Categoria">${ANG.map(a=>`<option value="${a}" ${a===p.angle?'selected':''}>${angL(a)}</option>`).join('')}</select><input type="date" data-fp-edit-day value="${esc(p.taken_on)}" max="${iso(new Date())}" aria-label="Giorno della foto"><input data-fp-edit-w inputmode="decimal" placeholder="Peso kg" value="${p.weight||''}" style="width:90px"><button type="button" data-fp-save style="position:static;width:auto;height:40px;padding:0 14px;font-size:14px">Salva categoria/data</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px"><select data-fp-edit-ang aria-label="Categoria">${[...ANG, ...(ANG.includes(p.angle) ? [] : [p.angle || 'da_assegnare'])].map(a=>`<option value="${esc(a)}" ${a===p.angle?'selected':''}>${angL(a)}</option>`).join('')}</select><input type="date" data-fp-edit-day value="${esc(p.taken_on)}" max="${iso(new Date())}" aria-label="Giorno della foto"><input data-fp-edit-w inputmode="decimal" placeholder="Peso kg" value="${p.weight||''}" style="width:90px"><button type="button" data-fp-save style="position:static;width:auto;height:40px;padding:0 14px;font-size:14px">Salva categoria/data</button></div>
         <button type="button" class="x" data-zx aria-label="Chiudi">×</button>${i > 0 ? '<button type="button" class="pv" data-zp aria-label="Precedente">‹</button>' : ''}${i < Z.length - 1 ? '<button type="button" class="nx" data-zn aria-label="Successiva">›</button>' : ''}`; };
     const close = () => { o.remove(); removeEventListener('keydown', key); };
     const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft' && i > 0) { i--; show(); } else if (e.key === 'ArrowRight' && i < Z.length - 1) { i++; show(); } };
-    o.addEventListener('click', async e => { if (e.target.closest('[data-fp-save]')) { const p = Z[i], day = o.querySelector('[data-fp-edit-day]').value; if (!day || day > iso(new Date())) { toast('Data foto non valida'); return; } const w = parseFloat(String(o.querySelector('[data-fp-edit-w]').value||'').replace(',', '.')); const upd = { angle: o.querySelector('[data-fp-edit-ang]').value, taken_on: day, weight: isFinite(w) ? w : null }; const r = await dc().sb.from('progress_photos').update(upd).eq('id', p.id); if (r.error) { toast('Non salvato: ' + r.error.message); return; } Object.assign(p, upd); try { localStorage.setItem(ck(), JSON.stringify({ r: R, n: N, a: A })); } catch (x) {} toast('Foto aggiornata'); show(); draw(); return; } if (e.target.closest('[data-zp]')) { i--; show(); } else if (e.target.closest('[data-zn]')) { i++; show(); } else if (e.target === o || e.target.closest('[data-zx]')) close(); });
+    o.addEventListener('click', async e => { if (e.target.closest('[data-fp-save]')) { const p = Z[i], day = o.querySelector('[data-fp-edit-day]').value; if (!day || day > iso(new Date())) { toast('Data foto non valida'); return; } const w = parseFloat(String(o.querySelector('[data-fp-edit-w]').value||'').replace(',', '.')); const upd = { angle: o.querySelector('[data-fp-edit-ang]').value, taken_on: day, weight: isFinite(w) ? w : null }; const r = await dc().sb.from('progress_photos').update(upd).eq('id', p.id).select('id,angle,taken_on,weight').single(); if (r.error || !r.data) { toast('Non salvato: ' + ((r.error && r.error.message) || 'nessuna riga aggiornata')); return; } Object.assign(p, r.data); const rr = (R || []).find(x => String(x.id) === String(p.id)); if (rr) Object.assign(rr, r.data); try { localStorage.setItem(ck(), JSON.stringify({ r: R, n: N, a: A })); } catch (x) {} toast('Foto aggiornata'); show(); draw(); return; } if (e.target.closest('[data-zp]')) { i--; show(); } else if (e.target.closest('[data-zn]')) { i++; show(); } else if (e.target === o || e.target.closest('[data-zx]')) close(); });
     addEventListener('keydown', key); show();
   }
 
@@ -323,10 +333,19 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     let b = document.querySelector('.fpSB');
     if (!(selOn || SEL.length) || location.hash.slice(1) !== 'foto') { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('div'); b.className = 'fpSB'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Confronto foto'); document.body.appendChild(b);
-      b.addEventListener('click', e => { const x = e.target.closest('button'); if (!x) return;
-        if (x.dataset.k === 'esc') { selOn = false; SEL = []; selBar(); draw(); } else if (x.dataset.k === 'clr') { SEL.slice().forEach(toggleSel); } else compareOpen(SEL.slice(), x.dataset.k); }); }
+      b.addEventListener('click', async e => { const x = e.target.closest('button'); if (!x) return;
+        if (x.dataset.k === 'esc') { selOn = false; SEL = []; selBar(); draw(); }
+        else if (x.dataset.k === 'clr') { SEL.slice().forEach(toggleSel); }
+        else if (x.dataset.k === 'assign') { const sel = b.querySelector('[data-fp-assign]'); const angle = sel && sel.value; if (!angle || !SEL.length) return; x.disabled = true;
+          const ids = SEL.map(Number).filter(Boolean);
+          const r = await dc().sb.from('progress_photos').update({ angle }).in('id', ids).select('id,angle');
+          if (r.error || !(r.data || []).length) { x.disabled = false; toast('Categoria non assegnata: ' + ((r.error && r.error.message) || 'nessuna riga aggiornata')); return; }
+          const done = new Map(r.data.map(z => [String(z.id), z.angle])); (R || []).forEach(z => { if (done.has(String(z.id))) z.angle = done.get(String(z.id)); });
+          try { localStorage.setItem(ck(), JSON.stringify({ r: R, n: N, a: A })); } catch (err) {}
+          toast(done.size === 1 ? 'Categoria assegnata a 1 foto' : 'Categoria assegnata a ' + done.size + ' foto'); SEL = []; selOn = false; selBar(); draw(); }
+        else compareOpen(SEL.slice(), x.dataset.k); }); }
     const n = SEL.length;
-    b.innerHTML = `<span>${n ? n + (n === 1 ? ' foto scelta' : ' foto scelte') : 'Tocca le foto da confrontare'}</span><button type="button" data-k="side" ${n < 2 ? 'disabled' : ''}>Affiancate</button><button type="button" data-k="slider" ${n < 2 ? 'disabled' : ''}>Slider</button>${n ? '<button type="button" class="g" data-k="clr">Svuota</button>' : ''}<button type="button" class="g" data-k="esc">Chiudi</button>`;
+    b.innerHTML = `<span>${n ? n + (n === 1 ? ' foto scelta' : ' foto scelte') : 'Tocca le foto da confrontare o assegnare'}</span><button type="button" data-k="side" ${n < 2 ? 'disabled' : ''}>Affiancate</button><button type="button" data-k="slider" ${n < 2 ? 'disabled' : ''}>Slider</button>${n ? `<select data-fp-assign aria-label="Categoria da assegnare" style="min-height:40px;border-radius:10px">${ANG.filter(a => a !== 'lato').map(a => `<option value="${a}">${angL(a)}</option>`).join('')}</select><button type="button" data-k="assign">Assegna categoria</button><button type="button" class="g" data-k="clr">Svuota</button>` : ''}<button type="button" class="g" data-k="esc">Chiudi</button>`;
   }
   addEventListener('hashchange', selBar);
   const capOf = p => `${isPro() ? esc(nm(p.client_id)) + ' · ' : ''}${esc(angL(p.angle))} · ${esc(fmtD(p.taken_on))}${p.weight ? ' · ' + esc(p.weight) + ' kg' : ''}`;
@@ -394,7 +413,7 @@ body.fpSelOn #fpBox .fpI{cursor:pointer}
     paint();
   }
   addEventListener('hashchange', route);
-  addEventListener('dc-auth', () => { R = null; uid = null; mount(); route(); });
+  addEventListener('dc-auth', () => { R = null; uid = null; vMode = 'cliente'; vAng = 'tutte'; vCli = ''; vQ = ''; open.clear(); selOn = false; SEL = []; mount(); route(); });
   mount(); route();
   async function focus(cid, photoId) { // r256: push foto -> solo quel cliente, sezione aperta, foto esatta evidenziata
     if (isPro() && cid) { vCli = cid; open.add(cid); }
