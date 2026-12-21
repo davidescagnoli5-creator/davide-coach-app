@@ -159,11 +159,11 @@ function phrase(cat: string, list: { who: string; label?: string }[], _names?: b
 }
 
 async function deliver(uid: string, p: any, st: any, byCat: Record<string, any[]>, opts: { title: string; allowPushFor: (c: string) => boolean; L: any; noQuiet?: boolean }) {
-  const ch: Record<string, string[]> = { push: [], email: [], tg: [], wa: [] };
+  const ch: Record<string, string[]> = { push: [], email: [], tg: [], wa: [] }; const pushUrls: string[] = [];
   const w = p.when || {}; const q = !opts.noQuiet && quiet(w, opts.L); const names = true; // nome derivazione sempre
   for (const [cat, list] of Object.entries(byCat)) {
     if (!list.length) continue; const c = chOf(p, cat); const line = phrase(cat, list, names);
-    if (c.push && opts.allowPushFor(cat) && !q) ch.push.push(line);
+    if (c.push && opts.allowPushFor(cat) && !q) { ch.push.push(line); list.forEach((x: any) => { if (x.url) pushUrls.push(x.url); }); }
     if (c.email && p.email) ch.email.push(line);
     if (c.tg && st?.tg_chat && !q) ch.tg.push(line);
     if (c.wa && p.wa && !q) ch.wa.push(line);
@@ -216,8 +216,8 @@ async function tick() {
     const newSig = sig.filter((s: any) => !sent.has(S.key(s)));
     const ev = await events(pr.id, st.ev_since || now);
     const byCat: Record<string, any[]> = {};
-    newSig.forEach((s: any) => { const c = SIGCH[s.cat]; (byCat[c] = byCat[c] || []).push({ who: s.c.name, label: S.KINDS[s.k].label, k: S.key(s) }); });
-    ev.forEach(e => { (byCat[e.cat] = byCat[e.cat] || []).push(e); });
+    newSig.forEach((s: any) => { const c = SIGCH[s.cat]; (byCat[c] = byCat[c] || []).push({ who: s.c.name, label: S.KINDS[s.k].label, k: S.key(s), url: '/#segnali?n=nc-' + s.c.id }); });
+    ev.forEach((e: any) => { const m = /^([a-z]+):(.+)$/.exec(e.k || ''); const sec: any = { msg: 'messaggi', form: 'anamnesi', wl: 'allenamento', ap: 'agenda', map: 'mappa', en: 'allenamento', nc: 'clienti', sub: 'abbonamento', fb: 'idee' }; if (m && sec[m[1]]) e.url = '/#' + sec[m[1]] + '?n=' + (m[1] === 'form' ? 'formdone-' : m[1] + '-') + m[2].split(':')[0]; (byCat[e.cat] = byCat[e.cat] || []).push(e); });
     const allow = (c: string) => c.startsWith('sig_') || ['questionari', 'agenda', 'dolore', 'idee', 'clienti_nuovi', 'pagamenti'].includes(c);
     let r: any = null;
     if ((w.mode === 'subito' || w.mode === 'entrambi') && Object.keys(byCat).length) {
