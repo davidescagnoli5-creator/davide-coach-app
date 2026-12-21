@@ -33,8 +33,41 @@
     ['height', 'Altezza', 'cm', 'corpo', 100, 230, 1], ['ffmi', 'FFMI', '', 'corpo', 10, 40, 1],
     ['waistHip', 'Rapporto vita/fianchi', '', 'corpo', 0.4, 1.5, 2], ['waistHeight', 'Rapporto vita/altezza', '', 'corpo', 0.2, 1.2, 2],
     ['bpSys', 'Pressione sistolica', 'mmHg', 'corpo', 70, 220, 0], ['bpDia', 'Pressione diastolica', 'mmHg', 'corpo', 40, 140, 0],
-    ['glucose', 'Glicemia', 'mg/dl', 'corpo', 40, 400, 0], ['restingHr', 'FC a riposo', 'bpm', 'corpo', 30, 120, 0],
-    ['hrv', 'HRV', 'ms', 'corpo', 5, 300, 0], ['spo2', 'SpO2', '%', 'corpo', 70, 100, 1], ['vo2max', 'VO2max', '', 'corpo', 10, 90, 1]
+    ['glucose', 'Glicemia', 'mg/dL', 'corpo', 40, 400, 0], ['restingHr', 'FC a riposo', 'bpm', 'corpo', 30, 120, 0],
+    ['hrv', 'HRV', 'ms', 'corpo', 5, 300, 0], ['spo2', 'Ossigeno nel sangue', '%', 'corpo', 70, 100, 1], ['vo2max', 'VO2 max', 'ml/kg/min', 'corpo', 10, 90, 1],
+    ['fatFreeMass','Massa libera da grasso','kg','corpo',15,200,1],['tbwL','Acqua totale corporea','L','corpo',10,100,1],['ecwL','Acqua extracellulare','L','corpo',5,50,1],['icwL','Acqua intracellulare','L','corpo',5,60,1],['phaseAngle','Angolo di fase (PA)','°','corpo',2,12,1],['bcm','Massa cellulare','kg','corpo',10,80,1],['smi','Indice muscolare scheletrico','kg/m²','corpo',3,15,1],['visceralFatArea','Area grasso viscerale','cm²','corpo',10,300,1],['cholesterol','Colesterolo totale','mg/dL','corpo',80,400,1],['hdl','Colesterolo HDL','mg/dL','corpo',20,150,1],['ldl','Colesterolo LDL','mg/dL','corpo',30,300,1],['triglycerides','Trigliceridi','mg/dL','corpo',30,600,1],['hba1c','Emoglobina glicata (HbA1c)','%','corpo',3,15,2],['hydrationPct','Idratazione','%','corpo',20,90,1],['naKRatio','Na/K scambiabile','','corpo',0.1,5,2],['reactanceOhm','Reattanza','Ohm','corpo',1,300,1],['resistanceOhm','Resistenza','Ohm','corpo',50,1500,1]
+  ];
+
+  // Laboratorio/clinica CoachPlus: etichette e unità esatte, decimali sufficienti per i referti.
+  const LAB = [
+    ['alp','ALP','U/L','lab',1,2000,0],['albumin','Albumina','g/dL','lab',1,8,2],['alt','ALT (GPT)','U/L','lab',1,2000,0],
+    ['antiTpo','Anti-TPO','UI/mL','lab',0,5000,1],['ast','AST (GOT)','U/L','lab',1,2000,0],['bun','Azotemia (BUN)','mg/dL','lab',1,200,1],
+    ['bilirubinTotal','Bilirubina totale','mg/dL','lab',0.01,30,2],['nonHdlCholesterol','Colesterolo non-HDL','mg/dL','lab',10,500,1],
+    ['creatinine','Creatinina','mg/dL','lab',0.1,15,2],['hematocrit','Ematocrito (Hct)','%','lab',10,75,1],
+    ['hemoglobin','Emoglobina (Hb)','g/dL','lab',3,25,2],['ferritin','Ferritina','ng/mL','lab',1,5000,1],
+    ['ft3','FT3','pg/mL','lab',0.1,30,2],['ft4','FT4','ng/dL','lab',0.1,10,2],['ggt','GGT','U/L','lab',1,2000,0],
+    ['wbc','Globuli bianchi (WBC)','10³/µL','lab',0.1,100,2],['rbc','Globuli rossi (RBC)','10⁶/µL','lab',1,10,2],
+    ['homaIr','HOMA-IR','','lab',0.01,50,2],['insulin','Insulina','µU/mL','lab',0.1,500,2],
+    ['lymphocytes','Linfociti','%','lab',0,100,1],['mch','MCH','pg','lab',10,60,1],['mchc','MCHC','g/dL','lab',20,45,2],
+    ['mcv','MCV','fL','lab',40,150,1],['neutrophils','Neutrofili','%','lab',0,100,1],
+    ['platelets','Piastrine (PLT)','10³/µL','lab',5,2000,0],['rdw','RDW','%','lab',5,35,2],
+    ['tsh','TSH','µUI/mL','lab',0.001,200,3],['uricAcid','Uricemia','mg/dL','lab',0.5,25,2],
+    ['egfr','eGFR','mL/min/1.73m²','lab',1,250,1]
+  ];
+  // Attività/salute/nutrizione CoachPlus inseribili anche a mano (i dispositivi restano sorgente distinta).
+  const ACT = [
+    ['waterMl','Acqua','ml','attivita',0,20000,0],['activityMin','Attività','min','attivita',0,1440,0],
+    ['caloriesIn','Calorie assunte','kcal','attivita',0,20000,0],['activeKcal','Calorie attive','kcal','attivita',0,10000,0],
+    ['heartRate','Frequenza cardiaca','bpm','attivita',20,240,0],['steps','Passi','','attivita',0,200000,0],
+    ['sleepHours','Sonno','ore','attivita',0,24,2]
+  ];
+  // Pliche CoachPlus in mm, salvate sotto metrics.skin per non confonderle con le circonferenze cm.
+  const SKIN = [
+    ['skinAbdominal','Plica addominale','mm','pliche',1,100,1],['skinAxillary','Plica ascellare','mm','pliche',1,100,1],
+    ['skinBiceps','Plica bicipitale','mm','pliche',1,100,1],['skinThigh','Plica coscia','mm','pliche',1,100,1],
+    ['skinPectoral','Plica pettorale','mm','pliche',1,100,1],['skinCalf','Plica polpaccio','mm','pliche',1,100,1],
+    ['skinSuprailiac','Plica soprailiaca','mm','pliche',1,100,1],['skinSubscapular','Plica sottoscapolare','mm','pliche',1,100,1],
+    ['skinTriceps','Plica tricipitale','mm','pliche',1,100,1]
   ];
   const CIRC = [
     ['waist', 'Vita', 'cm', 'circ', 30, 250, 1],
@@ -50,7 +83,8 @@
     ['wrist', 'Polso', 'cm', 'circ', 8, 35, 1], ['glutes', 'Glutei', 'cm', 'circ', 50, 200, 1],
     ['thighL', 'Coscia sinistra', 'cm', 'circ', 20, 120, 1], ['thighR', 'Coscia destra', 'cm', 'circ', 20, 120, 1],
     ['calfL', 'Polpaccio sinistro', 'cm', 'circ', 15, 80, 1], ['calfR', 'Polpaccio destro', 'cm', 'circ', 15, 80, 1],
-    ['ankle', 'Caviglia', 'cm', 'circ', 12, 50, 1]
+    ['ankle', 'Caviglia', 'cm', 'circ', 12, 50, 1],
+    ['forearm','Avambraccio','cm','circ',10,60,1],['wristL','Polso sinistro','cm','circ',8,35,1],['wristR','Polso destro','cm','circ',8,35,1],['ankleL','Caviglia sinistra','cm','circ',12,50,1],['ankleR','Caviglia destra','cm','circ',12,50,1],['upperChest','Torace superiore','cm','circ',40,250,1],['underChest','Sottoseno','cm','circ',40,250,1],['highHips','Fianchi alti','cm','circ',40,250,1],['armRContracted','Braccio destro contratto','cm','circ',10,90,1],['armLContracted','Braccio sinistro contratto','cm','circ',10,90,1],['thighRMedial','Coscia destra (mediale)','cm','circ',20,120,1],['thighLMedial','Coscia sinistra (mediale)','cm','circ',20,120,1],['thighDistalR','Coscia distale destra','cm','circ',15,100,1],['thighDistalL','Coscia distale sinistra','cm','circ',15,100,1],['thighProximalR','Coscia prossimale destra','cm','circ',20,130,1],['thighProximalL','Coscia prossimale sinistra','cm','circ',20,130,1],['umbilicus','Ombelico','cm','circ',30,250,1],['thorax','Torace','cm','circ',40,250,1]
   ];
   const PERF = [
     ['squat1rm','Squat 1RM','kg','perf',0,500,1],['bench1rm','Panca piana 1RM','kg','perf',0,400,1],
@@ -58,9 +92,10 @@
     ['row1rm','Rematore 1RM','kg','perf',0,400,1],['pullupKg','Trazioni zavorrate','kg','perf',0,200,1],
     ['pullups','Trazioni massime','rip.','perf',0,100,0],['dips','Dip massime','rip.','perf',0,200,0],
     ['pushups','Piegamenti massimi','rip.','perf',0,300,0],['plankSec','Plank','sec','perf',0,1800,0],
-    ['run5kMin','Corsa 5 km','min','perf',10,120,1],['run10kMin','Corsa 10 km','min','perf',20,240,1]
+    ['run5kMin','Corsa 5 km','min','perf',10,120,1],['run10kMin','Corsa 10 km','min','perf',20,240,1],
+    ['frontSquat1rm','Front squat 1RM','kg','perf',0,500,1],['legPress1rm','Leg press 1RM','kg','perf',0,800,1],['hipThrust1rm','Hip thrust 1RM','kg','perf',0,600,1],['rdl1rm','Stacco rumeno 1RM','kg','perf',0,500,1],['inclineBench1rm','Panca inclinata 1RM','kg','perf',0,400,1],['closeGripBench1rm','Panca presa stretta 1RM','kg','perf',0,400,1],['dipKg','Dip zavorrate','kg','perf',0,200,1],['latPulldown1rm','Lat machine 1RM','kg','perf',0,300,1],['cableRow1rm','Pulley 1RM','kg','perf',0,300,1],['curl1rm','Curl bilanciere 1RM','kg','perf',0,200,1],['tricepsPushdown1rm','Pushdown tricipiti 1RM','kg','perf',0,200,1],['lateralRaise1rm','Alzate laterali 1RM','kg','perf',0,100,1],['legExt1rm','Leg extension 1RM','kg','perf',0,300,1],['legCurl1rm','Leg curl 1RM','kg','perf',0,300,1],['calfRaise1rm','Calf raise 1RM','kg','perf',0,600,1],['clean1rm','Girata 1RM','kg','perf',0,300,1],['snatch1rm','Strappo 1RM','kg','perf',0,300,1],['jerk1rm','Spinta sopra la testa 1RM','kg','perf',0,300,1],['farmerCarryM','Farmer carry','m','perf',0,1000,1],['deadHangSec','Dead hang','sec','perf',0,600,1],['burpees1min','Burpee in 1 minuto','rip.','perf',0,100,1],['row2kMin','Remoergometro 2 km','min','perf',0,30,1],['sprint100Sec','Sprint 100 m','sec','perf',0,60,1],['verticalJumpCm','Salto verticale','cm','perf',0,120,1],['gripKg','Forza di presa','kg','perf',0,120,1]
   ];
-  const ALL = BODY.concat(CIRC, PERF);
+  const ALL = BODY.concat(LAB, ACT, CIRC, SKIN, PERF);
   const byKey = k => ALL.find(m => m[0] === k) || null;
   const leanOf = m => (m && m.lean != null && !isNaN(+m.lean)) ? +m.lean : (m && m.weight != null && m.fat != null) ? Math.round(m.weight * (1 - m.fat / 100) * 10) / 10 : null;
 
@@ -70,15 +105,15 @@
   /* valori del modulo -> voce {day, metrics, note} con errori bloccanti e avvisi non bloccanti.
      vals: {day, note, weight, fat, ..., circ:{waist,...}, custom:[{n,v,u}], hasPhoto} */
   function parseEntry(vals, today) {
-    const errors = [], warnings = [], metrics = {}, circ = {}, perf = {};
+    const errors = [], warnings = [], metrics = {}, circ = {}, skin = {}, perf = {};
     const day = String((vals && vals.day) || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(new Date(day + 'T12:00:00'))) errors.push('Scegli una data valida.');
     else if (day > (today || isoDay(Date.now()))) errors.push('La data non può essere nel futuro.');
-    BODY.forEach(([k, l, u, g, mn, mx]) => {
+    BODY.concat(LAB, ACT).forEach(([k, l, u, g, mn, mx, dec]) => {
       const v = num(vals && vals[k]); if (v === null) return;
-      if (isNaN(v) || v <= 0) { errors.push(l + ': valore non valido.'); return; }
+      if (isNaN(v) || v < 0 || (v === 0 && g !== 'attivita' && k !== 'antiTpo')) { errors.push(l + ': valore non valido.'); return; }
       if (k === 'fat' && v >= 100) { errors.push('Massa grassa: deve essere sotto il 100%.'); return; }
-      metrics[k] = Math.round(v * 10) / 10;
+      const p10 = Math.pow(10, dec == null ? 1 : dec); metrics[k] = Math.round(v * p10) / p10;
       if (v < mn || v > mx) warnings.push(l + ' ' + metrics[k] + (u ? ' ' + u : '') + ': fuori dall\'intervallo abituale, controlla il valore.');
     });
     CIRC.forEach(([k, l, u, g, mn, mx]) => {
@@ -87,8 +122,10 @@
       circ[k] = Math.round(v * 10) / 10;
       if (v < mn || v > mx) warnings.push(l + ' ' + circ[k] + ' cm: fuori dall\'intervallo abituale, controlla il valore.');
     });
+    SKIN.forEach(([k,l,u,g,mn,mx,dec])=>{const v=num(vals&&vals.skin&&vals.skin[k]);if(v===null)return;if(isNaN(v)||v<=0){errors.push(l+': valore non valido.');return;}const p10=Math.pow(10,dec==null?1:dec);skin[k]=Math.round(v*p10)/p10;if(v<mn||v>mx)warnings.push(l+' '+skin[k]+' mm: fuori dall\'intervallo abituale, controlla il valore.');});
     PERF.forEach(([k,l,u,g,mn,mx])=>{const v=num(vals&&vals.perf&&vals.perf[k]);if(v===null)return;if(isNaN(v)||v<0){errors.push(l+': valore non valido.');return;}perf[k]=Math.round(v*10)/10;if(v<mn||v>mx)warnings.push(l+' '+perf[k]+' '+u+': fuori dall\'intervallo abituale, controlla il valore.');});
     if (Object.keys(circ).length) metrics.circ = circ;
+    if (Object.keys(skin).length) metrics.skin = skin;
     if (Object.keys(perf).length) metrics.perf = perf;
     const custom = [];
     ((vals && vals.custom) || []).forEach(c => {
@@ -116,9 +153,10 @@
   /* voce manuale -> chiavi health_days (specchio per le viste esistenti) */
   function toHealthData(entry) {
     const m = (entry && entry.metrics) || {}, o = {}, man = [];
-    BODY.forEach(([k]) => { if (m[k] != null) { o[k] = m[k]; man.push(k); } });
+    BODY.concat(LAB, ACT).forEach(([k]) => { if (m[k] != null) { o[k] = m[k]; man.push(k); } });
     const ln = leanOf(m); if (ln != null && o.lean == null) { o.lean = ln; man.push('lean'); }
     if (m.circ && Object.keys(m.circ).length) { o.circ = Object.assign({}, m.circ); man.push('circ'); }
+    if (m.skin && Object.keys(m.skin).length) { o.skin = Object.assign({}, m.skin); man.push('skin'); }
     if (m.perf && Object.keys(m.perf).length) { o.perf = Object.assign({}, m.perf); man.push('perf'); }
     if (man.length) o._man = man;
     return o;
@@ -143,14 +181,14 @@
     if (!metrics) return null;
     if (key === 'lean') return leanOf(metrics);
     const def = byKey(key); if (!def) return null;
-    const v = def[3] === 'circ' ? (metrics.circ && metrics.circ[key]) : def[3] === 'perf' ? (metrics.perf && metrics.perf[key]) : metrics[key];
+    const v = def[3] === 'circ' ? (metrics.circ && metrics.circ[key]) : def[3] === 'pliche' ? (metrics.skin && metrics.skin[key]) : def[3] === 'perf' ? (metrics.perf && metrics.perf[key]) : metrics[key];
     return v == null || isNaN(+v) ? null : +v;
   }
   function deviceVal(dayObj, key) {
     if (!dayObj) return null;
     if (key === 'lean') return dayObj.lean != null ? +dayObj.lean : leanOf(dayObj);
     const def = byKey(key); if (!def) return null;
-    const v = def[3] === 'circ' ? (dayObj.circ && dayObj.circ[key]) : def[3] === 'perf' ? (dayObj.perf && dayObj.perf[key]) : dayObj[key];
+    const v = def[3] === 'circ' ? (dayObj.circ && dayObj.circ[key]) : def[3] === 'pliche' ? (dayObj.skin && dayObj.skin[key]) : def[3] === 'perf' ? (dayObj.perf && dayObj.perf[key]) : dayObj[key];
     return v == null || isNaN(+v) ? null : +v;
   }
   function seriesFor(key, entries, deviceDays) {
@@ -172,15 +210,16 @@
   const fmtV = (v, dec) => v == null ? '–' : (+v).toLocaleString('it-IT', { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
   function summarize(metrics) {
     const parts = [];
-    BODY.forEach(([k, l, u, g, mn, mx, dec]) => { if (metrics && metrics[k] != null) parts.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '')); });
+    BODY.concat(LAB, ACT).forEach(([k, l, u, g, mn, mx, dec]) => { if (metrics && metrics[k] != null) parts.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '')); });
     const ln = leanOf(metrics || {}); if (ln != null && (metrics || {}).lean == null) parts.push('Massa magra ' + fmtV(ln, 1) + ' kg (calcolata)');
     CIRC.forEach(([k, l]) => { if (metrics && metrics.circ && metrics.circ[k] != null) parts.push(l + ' ' + fmtV(metrics.circ[k], 1) + ' cm'); });
+    SKIN.forEach(([k,l])=>{if(metrics&&metrics.skin&&metrics.skin[k]!=null)parts.push(l+' '+fmtV(metrics.skin[k],1)+' mm');});
     PERF.forEach(([k,l,u,g,mn,mx,dec])=>{if(metrics&&metrics.perf&&metrics.perf[k]!=null)parts.push(l+' '+fmtV(metrics.perf[k],dec)+' '+u);});
     ((metrics && metrics.custom) || []).forEach(c => parts.push(c.n + ' ' + fmtV(c.v, 2) + (c.u ? ' ' + c.u : '')));
     return parts.join(' · ');
   }
 
-  const api = { BODY, CIRC, PERF, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay };
+  const api = { BODY, LAB, ACT, CIRC, SKIN, PERF, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (typeof window === 'undefined') return;
 
@@ -211,8 +250,9 @@
 
   function formHtml() {
     const today = isoDay(Date.now());
-    const field = ([k, l, u, g]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="0.1" inputmode="decimal" ${g === 'perf' ? 'data-pgperf' : 'data-pg'}="${k}" placeholder="—"></label>`;
+    const field = ([k, l, u, g, mn, mx, dec]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="${dec === 0 ? '1' : dec === 2 ? '0.01' : dec === 3 ? '0.001' : '0.1'}" inputmode="decimal" ${g === 'perf' ? 'data-pgperf' : 'data-pg'}="${k}" placeholder="—"></label>`;
     const cfield = ([k, l]) => `<label>${l} (cm)<input type="number" step="0.1" inputmode="decimal" data-pgc="${k}" placeholder="—"></label>`;
+    const sfield = ([k, l]) => `<label>${l} (mm)<input type="number" step="0.1" inputmode="decimal" data-pgs="${k}" placeholder="—"></label>`;
     return `<div class="pgScale"><b>Hai pesato con la bilancia?</b> Carica lo screenshot del report (Starfit, Fitdays, Renpho, Zepp, Eufy…): leggo io tutti i valori, tu controlli e salvi.
       <div class="pgH" style="margin-top:8px"><label class="btn" for="pgScaleIn">Leggi report bilancia</label><input type="file" id="pgScaleIn" accept="image/*" multiple hidden><span class="note" id="pgScaleSt"></span></div></div>
       <div class="pgF">
@@ -220,7 +260,7 @@
       ${BODY.slice(0, 2).map(field).join('')}
       </div>
       <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le metriche corporee</summary><div class="pgF">${BODY.slice(2).map(field).join('')}</div></details>
-      <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le circonferenze</summary><div class="pgF">${CIRC.map(cfield).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Massimali e prestazioni</summary><div class="pgF">${PERF.map(field).join('')}</div></details>
+      <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Laboratorio e clinica</summary><div class="pgF">${LAB.map(field).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Attività, salute e alimentazione</summary><div class="pgF">${ACT.map(field).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le circonferenze</summary><div class="pgF">${CIRC.map(cfield).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Pliche cutanee</summary><div class="pgF">${SKIN.map(sfield).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Massimali e prestazioni</summary><div class="pgF">${PERF.map(field).join('')}</div></details>
       <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Metrica libera (es. prestazione)</summary>
         <div class="pgF"><label>Nome<input type="text" id="pgCn" placeholder="es. Panca piana 1RM"></label><label>Valore<input type="number" step="0.01" inputmode="decimal" id="pgCv" placeholder="—"></label><label>Unità<input type="text" id="pgCu" placeholder="kg"></label></div></details>
       <div class="pgF"><label class="w">Nota (facoltativa)<textarea id="pgNote" rows="2" placeholder="Come ti senti, contesto della misurazione…"></textarea></label>
@@ -234,9 +274,10 @@
   }
 
   function collect() {
-    const vals = { day: ($('pgDay') || {}).value, note: ($('pgNote') || {}).value, circ: {}, perf: {}, hasPhoto: !!((($('pgPhoto') || {}).files || [])[0]) };
+    const vals = { day: ($('pgDay') || {}).value, note: ($('pgNote') || {}).value, circ: {}, skin: {}, perf: {}, hasPhoto: !!((($('pgPhoto') || {}).files || [])[0]) };
     document.querySelectorAll('[data-pg]').forEach(i => { vals[i.dataset.pg] = i.value; });
     document.querySelectorAll('[data-pgc]').forEach(i => { vals.circ[i.dataset.pgc] = i.value; });
+    document.querySelectorAll('[data-pgs]').forEach(i => { vals.skin[i.dataset.pgs] = i.value; });
     document.querySelectorAll('[data-pgperf]').forEach(i => { vals.perf[i.dataset.pgperf] = i.value; });
     const cn = (($('pgCn') || {}).value || '').trim();
     if (cn || (($('pgCv') || {}).value || '') !== '') vals.custom = [{ n: cn, v: ($('pgCv') || {}).value, u: ($('pgCu') || {}).value }];
@@ -246,6 +287,7 @@
     $('pgDay').value = e.day; $('pgNote').value = e.note || '';
     document.querySelectorAll('[data-pg]').forEach(i => { i.value = e.metrics[i.dataset.pg] != null ? e.metrics[i.dataset.pg] : ''; });
     document.querySelectorAll('[data-pgc]').forEach(i => { i.value = (e.metrics.circ && e.metrics.circ[i.dataset.pgc]) != null ? e.metrics.circ[i.dataset.pgc] : ''; });
+    document.querySelectorAll('[data-pgs]').forEach(i => { i.value = (e.metrics.skin && e.metrics.skin[i.dataset.pgs]) != null ? e.metrics.skin[i.dataset.pgs] : ''; });
     document.querySelectorAll('[data-pgperf]').forEach(i => { i.value = (e.metrics.perf && e.metrics.perf[i.dataset.pgperf]) != null ? e.metrics.perf[i.dataset.pgperf] : ''; });
     const c = (e.metrics.custom || [])[0];
     $('pgCn').value = c ? c.n : ''; $('pgCv').value = c ? c.v : ''; $('pgCu').value = c ? c.u : '';
