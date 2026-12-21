@@ -38,7 +38,7 @@ create unique index if not exists form_assign_checkin_period_uidx
 --    Snapshot di titolo/intro/domande dal form scelto, come per le assegnazioni manuali:
 --    cambiare voci o cadenza vale dal periodo successivo, lo storico conserva le voci di allora.
 --    Cambio cadenza: la chiave del nuovo periodo è diversa → il nuovo periodo si apre subito.
---    Senza configurazione o senza form: default completo r220 (2-3 minuti, cinque universi, id storici preservati).
+--    Senza configurazione o senza form: default completo r260/r265: 30 voci totali, 22 subito visibili + 8 condizionali sul dolore, una sola aperta facoltativa, id storici preservati.
 create or replace function public.ensure_checkin(p_period_key text, p_cadence text)
 returns bigint
 language plpgsql
@@ -53,7 +53,7 @@ declare
   v_id bigint;
   v_cadence text;
   v_title text := 'Check-in settimanale';
-  v_intro text := 'Circa 2-3 minuti. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.';
+  v_intro text := 'Circa 2-3 minuti. 30 voci totali: 22 subito visibili e 8 sul dolore che compaiono solo se servono. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.';
   v_questions jsonb := '[
     {
         "id": "ck_identita",
@@ -367,16 +367,6 @@ declare
         "req": 1
     },
     {
-        "id": "ck_bene",
-        "t": "text",
-        "q": "Una cosa andata bene questa settimana (facoltativo)"
-    },
-    {
-        "id": "ck_difficolta",
-        "t": "text",
-        "q": "La difficoltà principale (facoltativo)"
-    },
-    {
         "id": "ck_richiesta",
         "t": "choice",
         "q": "Cosa chiedi al coach?",
@@ -392,7 +382,7 @@ declare
     {
         "id": "ck_note",
         "t": "long",
-        "q": "Altro che vuoi dirmi? (facoltativo)"
+        "q": "Una cosa da segnalare al coach? (facoltativo)"
     }
 ]'::jsonb;
 begin
@@ -402,6 +392,7 @@ begin
   select * into v_cfg from public.checkin_config where pro_id = v_pro;
   if found and not v_cfg.active then return null; end if;
   v_cadence := coalesce(v_cfg.cadence, 'weekly');
+  v_title := case v_cadence when 'daily' then 'Check-in giornaliero' when 'monthly' then 'Check-in mensile' else 'Check-in settimanale' end;
   if p_cadence is distinct from v_cadence then raise exception 'Cadenza non coerente con la configurazione'; end if;
   if v_cadence = 'daily'   and p_period_key !~ '^D:[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Chiave periodo non valida'; end if;
   if v_cadence = 'weekly'  and p_period_key !~ '^W:[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Chiave periodo non valida'; end if;
