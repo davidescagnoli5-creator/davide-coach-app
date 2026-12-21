@@ -25,7 +25,10 @@
     ['steps', 'Passi', 'attivita', u(0, ''), 'h', 1], ['activeKcal', 'Calorie attive', 'attivita', u(0, ''), 'h', 1], ['totalKcal', 'Calorie totali', 'attivita', u(0, ''), 'h', 1], ['distKm', 'Distanza', 'attivita', u(1, ' km'), 'h', 1],
     ['exMin', 'Minuti di allenamento', 'attivita', u(0, ' min'), 'h', 1], ['strain', 'Strain', 'attivita', u(1, ''), 'h'], ['floors', 'Piani saliti', 'attivita', u(0, ''), 'h', 1],
     ['weight', 'Peso', 'corpo', u(1, ' kg'), 'h', 0, 1], ['fat', 'Massa grassa', 'corpo', u(1, ' %'), 'h', 0, 1], ['lean', 'Massa magra', 'corpo', u(1, ' kg'), 'h'], ['muscle', 'Muscolo', 'corpo', u(1, ' kg'), 'h'],
-    ['water', 'Acqua', 'corpo', u(1, ''), 'h'], ['visceral', 'Grasso viscerale', 'corpo', u(0, ''), 'h', 0, 1], ['bmr', 'Metabolismo basale', 'corpo', u(0, ' kcal'), 'h'],
+    ['water', 'Acqua', 'corpo', u(1, ' %'), 'h'], ['waterKg','Acqua corporea','corpo',u(1,' kg'),'h'], ['visceral', 'Grasso viscerale', 'corpo', u(0, ''), 'h', 0, 1], ['bmr', 'Metabolismo basale', 'corpo', u(0, ' kcal'), 'h'],
+    ['fatKg','Massa grassa (kg)','corpo',u(1,' kg'),'h',0,1],['musclePct','Muscolo %','corpo',u(1,' %'),'h'],['skm','Muscolo scheletrico','corpo',u(1,' kg'),'h'],['skmPct','Muscolo scheletrico %','corpo',u(1,' %'),'h'],['bone','Massa ossea','corpo',u(1,' kg'),'h'],['protein','Proteine %','corpo',u(1,' %'),'h'],['proteinKg','Massa proteica','corpo',u(1,' kg'),'h'],['subcut','Grasso sottocutaneo','corpo',u(1,' %'),'h',0,1],['bmi','BMI','corpo',u(1,''),'h',0,1],['ffmi','FFMI','corpo',u(1,''),'h'],['bodyAge','Età corporea','corpo',u(0,' anni'),'h',0,1],['stdWeight','Peso standard','corpo',u(1,' kg'),'h'],['waistHip','Vita/fianchi','corpo',u(2,''),'h',0,1],['waistHeight','Vita/altezza','corpo',u(2,''),'h',0,1],['bpSys','Pressione sistolica','corpo',u(0,' mmHg'),'h',0,1],['bpDia','Pressione diastolica','corpo',u(0,' mmHg'),'h',0,1],['glucose','Glicemia','corpo',u(0,' mg/dl'),'h',0,1],
+    ...[['waist','Vita'],['hips','Fianchi'],['abdominal','Addome'],['chest','Petto'],['shoulders','Spalle'],['neck','Collo'],['arm','Braccio'],['armL','Braccio sinistro'],['armR','Braccio destro'],['forearmL','Avambraccio sinistro'],['forearmR','Avambraccio destro'],['wrist','Polso'],['glutes','Glutei'],['thigh','Coscia'],['thighL','Coscia sinistra'],['thighR','Coscia destra'],['calf','Polpaccio'],['calfL','Polpaccio sinistro'],['calfR','Polpaccio destro'],['ankle','Caviglia']].map(([k,l])=>[k,l,'corpo',u(1,' cm'),'h']),
+    ...[['squat1rm','Squat 1RM',' kg'],['bench1rm','Panca piana 1RM',' kg'],['deadlift1rm','Stacco 1RM',' kg'],['ohp1rm','Military press 1RM',' kg'],['row1rm','Rematore 1RM',' kg'],['pullupKg','Trazioni zavorrate',' kg'],['pullups','Trazioni massime',' rip.'],['dips','Dip massime',' rip.'],['pushups','Piegamenti massimi',' rip.'],['plankSec','Plank',' sec'],['run5kMin','Corsa 5 km',' min'],['run10kMin','Corsa 10 km',' min']].map(([k,l,un])=>[k,l,'allen',u(1,un),'h']),
     ['kcal', 'Kcal', 'alim', u(0, ''), 'f', 1], ['p', 'Proteine', 'alim', u(0, ' g'), 'f', 1], ['c', 'Carboidrati', 'alim', u(0, ' g'), 'f', 1], ['f', 'Grassi', 'alim', u(0, ' g'), 'f', 1], ['@micro', 'Micronutriente', 'alim', null, 'f', 1],
     ['sessions', 'Allenamenti', 'allen', u(0, ''), 't', 1], ['sets', 'Serie completate', 'allen', u(0, ''), 't', 1], ['volume', 'Volume (kg × ripetizioni)', 'allen', u(0, ' kg'), 't', 1], ['@ex', 'Massimale stimato', 'allen', u(1, ' kg'), 't']
   ];
@@ -69,7 +72,7 @@
       out.plan = window.NUTRI && window.NUTRI.plan();
       if (!uid || out.fErr) for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!/^diary:\d{4}-/.test(k)) continue; try { JSON.parse(localStorage.getItem(k)).forEach(r => putF(out.F, Object.assign({ day: k.slice(6) }, r))); } catch (e) {} }
     }
-    Object.values(out.H).forEach(o => { if (o.weight && o.fat && o.lean == null) o.lean = Math.round(o.weight * (1 - o.fat / 100) * 10) / 10; });
+    Object.values(out.H).forEach(o => { if(o.circ)Object.keys(o.circ).forEach(k=>{if(o[k]==null)o[k]=o.circ[k]}); if(o.perf)Object.keys(o.perf).forEach(k=>{if(o[k]==null)o[k]=o.perf[k]}); if (o.weight && o.fat && o.lean == null) o.lean = Math.round(o.weight * (1 - o.fat / 100) * 10) / 10; });
     return cache[key] = out;
   }
   function putF(F, r) { const o = F[r.day] = F[r.day] || { kcal: 0, p: 0, c: 0, f: 0, micro: {} }; ['kcal', 'p', 'c', 'f'].forEach(k => o[k] += +r[k] || 0);
@@ -96,7 +99,7 @@
       if (src === 'f') { const f = D.F[day]; if (!f) return null; if (k === '@micro') { const v = f.micro[S.micro]; return v == null ? null : v; } return f[k]; }
       if (k === '@ex') { const E = D.EX[S.ex]; return E && E[day] != null ? E[day] : null; }
       const t = D.T[day]; return t ? t[k] : (D.T && Object.keys(D.T).length ? 0 : null); };
-    const LASTK = ['weight','fat','lean','muscle','water','visceral','bmr','vo2max'];
+    const LASTK = M.filter(m=>m[2]==='corpo'||/1rm|pullup|dips|pushups|plank|run/.test(m[0])).map(m=>m[0]);
     const aggKind = m => m[5] ? 'somma del periodo' : m[0] === '@ex' ? 'massimo del periodo' : LASTK.includes(m[0]) ? 'ultimo valore' : 'media dei giorni con dati';
     const agg = (m, days) => { const pairs = days.map(d => [d, val(m, d)]).filter(x => x[1] != null); if (!pairs.length) return null; const v = pairs.map(x => x[1]);
       if (m[5]) return v.reduce((a, b) => a + b, 0); if (m[0] === '@ex') return Math.max(...v); if (LASTK.includes(m[0])) return pairs[pairs.length - 1][1]; return v.reduce((a, b) => a + b, 0) / v.length; };
