@@ -57,3 +57,19 @@ export async function planOk(token) {
 export const NO_PLAN = 'L\'assistente AI è incluso nei piani a pagamento (Pro, Studio, Team o modulo AI su Start).';
 export const NO_AI = 'Il cliente non ha dato il consenso all\'uso dell\'AI sui suoi dati. Può attivarlo da Account → Privacy e dati.';
 export const NO_AI_ME = 'Per usare le funzioni AI attiva il consenso da Account → Privacy e dati.';
+
+// Owner (Davide): flag sul profilo / rpc is_owner, più i suoi due account (professionista e cliente).
+// Serve a instradare le sue richieste AI sul percorso gratuito dedicato, senza limiti di piano né quota condivisa.
+const OWNER_EMAILS = ['dsmultiverse26@gmail.com', 'back2bro25@gmail.com'];
+export async function isOwner(token) {
+  if (!token) return false;
+  try {
+    const u = await userOf(token);
+    if (u && OWNER_EMAILS.includes(String(u.email || '').toLowerCase())) return true;
+    const r = await fetch(`${SB}/rest/v1/rpc/is_owner`, { method: 'POST', headers: { ...hdr(token), 'content-type': 'application/json' }, body: '{}' });
+    if (r.ok) return (await r.json()) === true;
+    if (!u) return false;
+    const p = await fetch(`${SB}/rest/v1/profiles?id=eq.${u.id}&select=is_owner`, { headers: hdr(token) });
+    return p.ok && ((await p.json())[0] || {}).is_owner === true;
+  } catch (e) { return false; }
+}
