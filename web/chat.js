@@ -584,9 +584,10 @@ async function markUnread(fromId) {
 
 function badge() {
   // Davide 2026-12-17: grande = persone con messaggi da leggere, piccolo = totale messaggi
-  const n = peers.reduce((s, p) => s + (p.unread || 0), 0);
-  const people = peers.filter(p => p.unread).length;
-  if (window.NB) NB.msgPair = { people, total: n };
+  const gs = (typeof GROUPS !== 'undefined' && Array.isArray(GROUPS)) ? GROUPS : [];
+  const n = peers.reduce((s, p) => s + (p.unread || 0), 0) + gs.reduce((s, g) => s + (g.unread || 0), 0);
+  const people = peers.filter(p => p.unread).length + gs.filter(g => g.unread).length;
+  if (window.NB) { NB.groupPair = { people: gs.filter(g => g.unread).length, total: gs.reduce((s, g) => s + (g.unread || 0), 0) }; NB.msgPair = { people, total: n }; }
   try { dispatchEvent(new CustomEvent('dc-msg-badge',{detail:{people,total:n}})); } catch(e) {}
   document.querySelectorAll('[data-k="messaggi"]').forEach(a => {
     let b = a.querySelector('.ch-nb'), s = a.querySelector('.nbSm');
@@ -1088,7 +1089,7 @@ let FLT = (() => { try { return localStorage.getItem('chFlt') === 'un' ? 'un' : 
 if(!window.__chFltWire){window.__chFltWire=1;document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest('#v-messaggi [data-flt]');if(!f)return;FLT=f.dataset.flt;try{localStorage.setItem('chFlt',FLT)}catch(x){}refreshList();},true);}
 function fltHtml() {
   const nU = peers.filter(p => p.unread).length + GROUPS.filter(g => g.unread).length, pro = prof.role === 'pro';
-  if (!pro && peers.length < 2) return ''; // il cliente ha una sola chat (il coach): il filtro non serve
+  if (!pro && peers.length < 2 && !GROUPS.length) return ''; // cliente: filtro serve anche con una chat e gruppi
   return `<div class="ch-flt" role="tablist" aria-label="Filtro chat" data-nocn data-noreorder data-noic><button type="button" role="tab" data-flt="all" class="${FLT === 'all' ? 'on' : ''}" aria-selected="${FLT === 'all'}">Tutti</button><button type="button" role="tab" data-flt="un" class="${FLT === 'un' ? 'on' : ''}" aria-selected="${FLT === 'un'}">Da leggere${nU ? ` <i>${nU}</i>` : ''}</button>${pro ? `<button type="button" class="ch-rr" data-rr="1" title="Decidi se i clienti vedono quando hai letto i loro messaggi">Conferme di lettura: ${prof.read_receipts === false ? 'nascoste' : 'visibili'}</button>` : ''}</div>`;
 }
 let GROUPS=[],gCur=null,gMsgs=[],gLoaded=false,gReacts=[];
@@ -1102,23 +1103,26 @@ const gOwner=()=>prof&&prof.role==='pro'?me.id:(prof&&prof.pro_id);
    Prima vista di un gruppo = base all'ultimo messaggio (niente vecchi messaggi segnati da leggere in massa). */
 const gSeenKey=()=>'chGroupSeen:'+(me&&me.id||'');
 const gSeen=()=>{try{return JSON.parse(localStorage.getItem(gSeenKey())||'{}')}catch(e){return{}}};
-function gMarkSeen(g){ if(!g)return; const s=gSeen(); s[g.key]=new Date().toISOString(); try{localStorage.setItem(gSeenKey(),JSON.stringify(s))}catch(e){} g.unread=0; }
+function gMarkSeen(g){ if(!g)return; const s=gSeen(); s[g.key]=new Date().toISOString(); try{localStorage.setItem(gSeenKey(),JSON.stringify(s))}catch(e){} g.unread=0; badge(); }
 async function loadGroups(){ if(!prof||!me)return; try{const o=gOwner();let spaces=[],cgroups=[];
  if(prof.role==='pro'){const [sp,cg]=await Promise.all([sb.from('com_spaces').select('*').eq('pro_id',o).order('sort').order('id'),sb.from('client_groups').select('*').eq('pro_id',o).order('name')]);
   spaces=(sp.data||[]).filter(x=>x.visible!==false);cgroups=(cg.data||[]).filter(x=>x.visible===true);}
  else{let r=await sb.rpc('my_spaces2');if(r.error||!Array.isArray(r.data))r=await sb.rpc('my_spaces');spaces=(Array.isArray(r.data)?r.data:[]).filter(x=>!x.locked);
   const g=await sb.rpc('my_groups');cgroups=Array.isArray(g.data)?g.data:[];}
- const lp=await sb.from('com_posts').select('id,space_id,group_id,body,author,author_name,media_type,created_at').eq('pro_id',o).order('created_at',{ascending:false}).limit(200);
+ const lp=await sb.from('com_posts').select('id,space_id,group_id,body,author,author_name,media_type,created_at').eq('pro_id',o).order('created_at',{ascending:false}).limit(1000);
  const posts=lp.data||[];
  const seen=gSeen(); let seenDirty=false;
  const mkG=(x,kind,match)=>{ const mine=posts.filter(match), last=mine[0]||null, key=(kind==='space'?'s:':'g:')+x.id;
    if(!seen[key]){ seen[key]=last?last.created_at:new Date().toISOString(); seenDirty=true; }
    const unread=(gCur&&gCur.key===key)?0:mine.filter(m=>m.author!==me.id&&m.created_at>seen[key]).length;
    return {...x,kind,key,icon:kind==='client'?'👥':x.icon,last,unread}; };
- GROUPS=spaces.map(x=>mkG(x,'space',m=>m.space_id===x.id))
-  .concat(cgroups.map(x=>mkG(x,'client',m=>m.space_id==null&&m.group_id===x.id)));
+ const uniq=(L)=>{const seenIds=new Set();return L.filter(x=>{const id=String(x&&x.id);if(!x||seenIds.has(id))return false;seenIds.add(id);return true;});};
+ GROUPS=uniq(spaces).map(x=>mkG(x,'space',m=>m.space_id===x.id))
+  .concat(uniq(cgroups).map(x=>mkG(x,'client',m=>m.space_id==null&&m.group_id===x.id)));
+ {const seenKeys=new Set();GROUPS=GROUPS.filter(g=>!seenKeys.has(g.key)&&seenKeys.add(g.key));}
+ GROUPS.sort((a,b)=>(!!b.unread-!!a.unread)||String((b.last&&b.last.created_at)||'').localeCompare(String((a.last&&a.last.created_at)||''))||String(a.name||'').localeCompare(String(b.name||''),'it'));
  if(seenDirty){ try{localStorage.setItem(gSeenKey(),JSON.stringify(seen))}catch(e){} }
- gLoaded=true;if(location.hash==='#messaggi'&&!gCur)refreshList();}catch(e){} }
+ gLoaded=true;badge();if(location.hash==='#messaggi')refreshList();}catch(e){} }
 async function loadGroupMsgs(){ if(!gCur)return; let q=sb.from('com_posts').select('*').order('created_at',{ascending:true}).limit(200);
  q=gCur.kind==='client'?q.eq('group_id',gCur.id).is('space_id',null):q.eq('space_id',gCur.id);
  const r=await q; gMsgs=r.data||[]; const ids=gMsgs.map(m=>m.id); gReacts=ids.length?((await sb.from('com_reactions').select('*').in('post_id',ids)).data||[]):[]; }
