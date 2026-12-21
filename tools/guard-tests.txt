@@ -83,3 +83,4 @@ volume
 esercizi-muscoli
 assist-piano
 video-caricato-menu
+diario-giorni-precedenti
