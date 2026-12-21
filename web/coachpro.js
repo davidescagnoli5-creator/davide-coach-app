@@ -116,7 +116,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     ['Clienti', ['clienti', 'foto', 'archivio', 'messaggi', 'anamnesi', 'mappa']],
     ['Programmi', ['allenamento', 'piani', 'modelli']],
     ['Comunicazione', ['community', 'bacheca', 'automazioni', 'vetrina']],
-    ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee']]
+    ['Strumenti', ['coach', 'profilo', 'abbonamento', 'collaboratori', 'idee', 'owner']]
   ];
   /* Gruppi lato cliente (Davide, 2026-12-11): stesse tre modalità del professionista.
      Dashboard e Profilo restano le prime due voci in ogni modalità. */

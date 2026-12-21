@@ -253,8 +253,9 @@ function openSheet(name){
   ${fun.length?`<h4>Numeri</h4>`+fun.map(f=>`<div class="rl">${esc(f.label)}: <b>${f.n.toLocaleString('it-IT')}</b></div>`).join(''):''}
   ${rl.length?`<h4>Dal report di oggi</h4>`+rl.map(t=>`<div class="rl">${esc(t)}</div>`).join(''):''}
   ${!acts.length&&!oth.length&&!isW?`<p class="muted" style="font-size:14px">Nessuna azione aperta qui: quest'area per ora regge.</p>`:''}
-  <button class="p" type="button" id="dGoAudit" style="margin-top:16px;width:100%">Vedi l'audit completo</button></div>`;
+  <button class="p" type="button" id="dGoDetail" style="margin-top:16px;width:100%">Apri piano concreto: chi, quando, probabilità, script</button><button class="p" type="button" id="dGoAudit" style="margin-top:8px;width:100%">Vedi l'audit completo</button></div>`;
   sh.querySelector('.close').onclick=()=>sh.classList.remove('on');
+  sh.querySelector('#dGoDetail').onclick=()=>{sh.classList.remove('on');window.orbitaDetail&&orbitaDetail(d,{area:ar.name,title:ar.name+' · '+ar.score+'/100',urgency:100-ar.score,why:isW?w.why:''});};
   sh.querySelector('#dGoAudit').onclick=()=>{sh.classList.remove('on');const t=document.querySelector('#tabs button[data-t=audit]');t&&t.click();scrollTo(0,0);};
   sh.querySelectorAll('.act input').forEach(cb=>cb.onchange=()=>window.orbitaToggle&&window.orbitaToggle(cb.closest('.act').dataset.k,cb.checked,cb));
   requestAnimationFrame(()=>sh.classList.add('on'));

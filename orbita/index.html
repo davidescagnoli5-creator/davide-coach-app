@@ -139,6 +139,20 @@ a.vid b{min-width:52px;text-align:right;color:var(--verde)}a.vid.low b{color:var
 details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointer;font-weight:650;color:var(--blu2)}details.steps ol{padding-left:20px}
 .vsw{text-align:right;margin-top:8px}.vsw button{background:none;border:0;color:var(--blu);font:inherit;font-size:13.5px;cursor:pointer;text-decoration:underline}
 @media(max-width:640px){.styR{grid-template-columns:1fr 54px}.styR small{display:none}.rkN{font-size:24px;min-width:22px}}
+.odClick{cursor:pointer}.odClick:hover{outline:2px solid var(--ghiaccio);outline-offset:2px}
+#odHost{position:fixed;inset:0;background:rgba(11,13,18,.5);z-index:80;display:none;align-items:flex-end;justify-content:center}
+#odHost.on{display:flex}.odSheet{background:#fff;width:100%;max-width:860px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 22px calc(24px + env(safe-area-inset-bottom))}
+.odSheet h3{font-size:22px}.odSheet h4{margin:18px 0 8px}.odHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.odBack{border:0;background:var(--ghiaccio);color:var(--blu2);border-radius:99px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+.odGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:12px 0}.odGrid>div{background:#F5F9FE;border:1px solid var(--linea);border-radius:12px;padding:10px 12px}
+.odGrid small{display:block;color:var(--grigio);text-transform:uppercase;font-size:11px;letter-spacing:.05em}.odGrid b{display:block}.odGrid span{font-size:13px;color:var(--grigio)}
+.odWarn{background:#FFF4E5;border:1px solid #F2C078;border-radius:12px;padding:12px 14px;margin:12px 0}
+.odPeople{display:grid;gap:8px}.odPerson{display:flex;justify-content:space-between;gap:12px;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:11px 13px;font:inherit;cursor:pointer;width:100%}
+.odPerson small{display:block;color:var(--grigio)}.odUrg{text-align:right;font-weight:700;color:var(--rosso);font-size:13px}
+.odNext{background:var(--ghiaccio);border-radius:14px;padding:14px;margin:14px 0}.odNext small{display:block;text-transform:uppercase;color:var(--blu2);font-weight:700}.odNext b,.odNext span{display:block}
+.odBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.odGhost{background:#fff!important;color:var(--blu)!important;border:1px solid var(--blu)!important}
+.detailBtn{margin-top:8px}
+.odForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}.odForm label{font-size:12px;color:var(--grigio);font-weight:650}.odForm input,.odForm select,.odForm textarea{width:100%;margin-top:4px;padding:10px;border:1px solid var(--linea);border-radius:10px;font:inherit;background:#fff;color:var(--nero)}.odForm .wide{grid-column:1/-1}.odBadge{display:inline-block;padding:2px 8px;border-radius:99px;background:#FFF4E5;color:#8A5200;font-size:12px;font-weight:700}
 </style>
 </head>
 <body>
@@ -204,7 +218,7 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
     <div data-p="canali" class="hide"><div id="chHost"></div></div>
 
     <div data-p="audit" class="hide">
-      <div class="card hero">
+      <div class="card hero" id="wpCard" title="Apri piano concreto">
         <svg class="orb" viewBox="0 0 64 64"><ellipse cx="32" cy="32" rx="27" ry="11" fill="none" stroke="#fff" stroke-width="1.5" transform="rotate(-25 32 32)"/><ellipse cx="32" cy="32" rx="20" ry="7" fill="none" stroke="#fff" stroke-width="1" transform="rotate(35 32 32)"/></svg>
         <h2>Punto debole n.1</h2>
         <h3 id="wpTitle"></h3>
@@ -225,7 +239,7 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
         </div>
         <div class="card">
           <h2>Salute dell'azienda</h2>
-          <div class="score"><svg class="ring" id="ring" viewBox="0 0 120 120"></svg><div><b style="font-size:15px">Punteggio complessivo</b><div class="note" style="margin-top:2px">0-100, calcolato sulle aree qui sotto. Sotto 50 c'è almeno un'area che sta costando soldi.</div></div></div>
+          <div class="score" id="scoreCard" title="Apri priorità drone"><svg class="ring" id="ring" viewBox="0 0 120 120"></svg><div><b style="font-size:15px">Punteggio complessivo</b><div class="note" style="margin-top:2px">0-100, calcolato sulle aree qui sotto. Sotto 50 c'è almeno un'area che sta costando soldi.</div></div></div>
           <div class="areas" id="areas" style="margin-top:14px"></div>
         </div>
       </div>
@@ -255,19 +269,21 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
 
     <div data-p="fonti" class="hide">
       <div class="card"><h2>Fonti collegate</h2><div id="sources"></div>
-      <div class="note">Le fonti "da collegare" entrano nel prossimo giro: Instagram e Meta Ads richiedono un'autorizzazione dal tuo account Meta.</div></div>
+      <div class="note">YouTube e LinkedIn del profilo attuale si collegano in automatico in Canali. Instagram e Meta Ads richiedono un'autorizzazione dal tuo account Meta.</div></div>
     </div>
   </section>
 </div>
 
 <script src="/drone.js"></script>
 <script src="/presidio.js"></script>
+<script src="/overrides.js"></script>
+<script src="/drilldown.js"></script>
 <script>
 const SB_URL = 'https://rmlwgkcnaypvxyeolmkx.supabase.co';
 const SB_KEY = 'sb_publishable_2vyWipKH8R-whlWOCQklWQ_IwgeBngH';
 const $ = s => document.querySelector(s);
 const eur = n => (n<0?'-':'') + '€ ' + Math.round(Math.abs(n)).toLocaleString('it-IT');
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function rpc(fn, args){
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY,'Content-Type':'application/json'}, body:JSON.stringify(args)});
@@ -280,6 +296,7 @@ let KEY = params.get('k') || localStorage.getItem('orbita_key');
 if(params.get('k')) { localStorage.setItem('orbita_key', KEY); history.replaceState(null,'',location.pathname); }
 
 let DATA = null;
+window.orbitaRpc = rpc; window.orbitaKey = () => KEY;
 function markAct(k, v){ document.querySelectorAll('.act[data-k]').forEach(r => { if(r.dataset.k!==k) return; r.classList.toggle('done', v); const i=r.querySelector('input'); if(i) i.checked=v; }); }
 window.orbitaToggle = async (k, v) => {
   if(DATA){ DATA.done = DATA.done || {}; DATA.done[k] = v; }
@@ -341,7 +358,7 @@ function render(d){
   if(!a){ $('[data-p=audit]').innerHTML = '<div class="card"><h3>Audit in preparazione</h3><p class="muted">Collega almeno CRM e calendario: il primo audit parte da lì.</p></div>'; }
   else renderAudit(a, d);
   renderReports(d.reports);
-  renderSources(d.sources);
+  renderSources(d.sources, d.channels);
   rpc('orbita_my_code',{p_key:KEY}).then(c=>{ if(!c) return; const f=c.slice(0,4)+'-'+c.slice(4); $('#codeVal').textContent=f; $('#codeBox').classList.remove('hide'); $('#coBox').insertAdjacentHTML('beforeend',`<div>Codice accesso: <b style="display:inline;font-size:13px;letter-spacing:.08em">${f}</b></div>`); }).catch(()=>{});
   DATA = d;
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
@@ -354,6 +371,9 @@ function render(d){
   if(window.renderClassifica) renderClassifica(d);
   if(window.renderCanali) renderCanali(d);
   if(window.orbitaAutoChannels) orbitaAutoChannels(d);
+  const sc=$('#scoreCard'); if(sc&&a) sc.onclick=()=>{const r=(a.notes?.ranking||[])[0]; window.orbitaDetail&&orbitaDetail(d,r?{area:r.area,title:'Punteggio '+a.health_score+'/100 · prima priorità: '+r.title,why:r.bottleneck,urgency:r.urgency,when:r.when,eur_month:r.eur_month,tools:r.tools||[]}:{area:a.weak_point.area,title:'Punteggio '+a.health_score+'/100',why:a.weak_point.why});};
+  const wp=$('#wpCard'); if(wp&&a) wp.onclick=()=>window.orbitaDetail&&orbitaDetail(d,{area:a.weak_point.area,title:a.weak_point.title,why:a.weak_point.why,eur_month:a.weak_point.loss_month});
+  if(window.orbitaWireDetails) orbitaWireDetails(d);
   if(window.fly3dReady) fly3dRender(d);
   const vs = $('#vsw'), set3 = () => { vs.textContent = localStorage.getItem('orbita_view')==='2d' ? 'Passa al volo 3D' : 'Vista semplice'; };
   set3(); vs.onclick = () => { localStorage.setItem('orbita_view', localStorage.getItem('orbita_view')==='2d' ? '3d' : '2d'); set3(); if(window.fly3dReady) fly3dRender(d); if(localStorage.getItem('orbita_view')==='2d') droneRender(d); };
@@ -369,24 +389,24 @@ function renderAudit(a, d){
   $('#wpGainN').textContent = w.gain_note || '';
 
   // KPI
-  $('#kpis').innerHTML = (a.notes?.kpis || []).map(k => `<div class="kpi"><small>${esc(k.label)}</small><b>${esc(k.value)}</b>${k.delta?`<div class="dl ${k.trend==='down'?'dn':'up'}">${esc(k.delta)}</div>`:''}</div>`).join('');
+  $('#kpis').innerHTML = (a.notes?.kpis || []).map(k => `<div class="kpi" data-od='${esc(JSON.stringify({area:k.label,title:k.label+': '+k.value,why:k.delta||''}))}'><small>${esc(k.label)}</small><b>${esc(k.value)}</b>${k.delta?`<div class="dl ${k.trend==='down'?'dn':'up'}">${esc(k.delta)}</div>`:''}</div>`).join('');
 
   // ring
   const s = a.health_score ?? 0, C = 2*Math.PI*48, col = s<50?'#D93636':s<70?'#C77700':'#1572E8';
   $('#ring').innerHTML = `<circle cx="60" cy="60" r="48" fill="none" stroke="#E7F1FD" stroke-width="12"/><circle cx="60" cy="60" r="48" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C*s/100} ${C}" transform="rotate(-90 60 60)"/><text x="60" y="68" text-anchor="middle" font-size="28" font-weight="800" fill="#0B0D12">${s}</text>`;
-  $('#areas').innerHTML = a.areas.map(x => `<div class="area"><span>${esc(x.name)}</span><div class="bar"><i class="${x.score<45?'low':x.score<65?'mid':''}" style="width:${x.score}%"></i></div><b>${x.score}</b></div>`).join('');
+  $('#areas').innerHTML = a.areas.map(x => `<div class="area" data-od='${esc(JSON.stringify({area:x.name,title:x.name+' · '+x.score+'/100',urgency:100-x.score}))}'><span>${esc(x.name)}</span><div class="bar"><i class="${x.score<45?'low':x.score<65?'mid':''}" style="width:${x.score}%"></i></div><b>${x.score}</b></div>`).join('');
 
   // funnel
   const f = a.funnel || {stages:[]}, mx = Math.max(...f.stages.map(x=>x.n),1);
-  $('#funnel').innerHTML = f.stages.map(x => `<div class="row ${x.hot?'hot':''}"><span>${esc(x.label)}</span><div class="fb"><i style="width:${Math.max(1,Math.sqrt(x.n/mx)*100)}%"></i></div><b>${x.n.toLocaleString('it-IT')}</b></div>`).join('');
+  $('#funnel').innerHTML = f.stages.map(x => `<div class="row ${x.hot?'hot':''}" data-od='${esc(JSON.stringify({area:'Acquisizione contatti',title:x.label+': '+x.n,why:f.note||''}))}'><span>${esc(x.label)}</span><div class="fb"><i style="width:${Math.max(1,Math.sqrt(x.n/mx)*100)}%"></i></div><b>${x.n.toLocaleString('it-IT')}</b></div>`).join('');
   $('#funnelNote').textContent = f.note || '';
 
   // actions
   const done = d.done || {};
-  $('#actions').innerHTML = a.actions.map(x => `<div class="act ${done[x.key]?'done':''}" data-k="${esc(x.key)}"><input type="checkbox" ${done[x.key]?'checked':''}><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.how)}</div>${x.value?`<div class="v">${esc(x.value)}</div>`:''}</div></div>`).join('');
+  $('#actions').innerHTML = a.actions.map(x => `<div class="act ${done[x.key]?'done':''}" data-k="${esc(x.key)}"><input type="checkbox" ${done[x.key]?'checked':''}><div><div class="t">${esc(x.title)}</div><div class="d">${esc(x.how)}</div>${x.value?`<div class="v">${esc(x.value)}</div>`:''}<button class="p sm detailBtn" type="button" data-od-open data-od='${esc(JSON.stringify({area:x.area,title:x.title,why:x.how,value:x.value,actionKey:x.key}))}'>Apri piano concreto</button></div></div>`).join('');
   document.querySelectorAll('#actions .act input').forEach(cb => cb.onchange = () => orbitaToggle(cb.closest('.act').dataset.k, cb.checked));
 
-  $('#others').innerHTML = (a.notes?.others || []).map(o => `<div class="act" style="padding-left:0"><div><div class="t">${esc(o.title)} ${o.value?`<span class="pill">${esc(o.value)}</span>`:''}</div><div class="d">${esc(o.text)}</div></div></div>`).join('');
+  $('#others').innerHTML = (a.notes?.others || []).map(o => `<div class="act" style="padding-left:0" data-od='${esc(JSON.stringify({area:o.area,title:o.title,why:o.text,value:o.value}))}'><div><div class="t">${esc(o.title)} ${o.value?`<span class="pill">${esc(o.value)}</span>`:''}</div><div class="d">${esc(o.text)}</div></div></div>`).join('');
   $('#method').textContent = a.notes?.method || '';
 
   renderTrend(d.snapshots);
@@ -400,7 +420,7 @@ function renderTrend(snaps){
   for(let i=0;i<=4;i++){ const y=pt+(H-pt-pb)*i/4; g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="#E7F1FD"/>`; g+=`<text x="${pl-6}" y="${y+4}" font-size="10" text-anchor="end" fill="#5B6472">${Math.round(maxR*(1-i/4)/1000)}k</text>`; g+=`<text x="${W-pr+6}" y="${y+4}" font-size="10" fill="#0B0D12">${Math.round(maxC*(1-i/4))}</text>`;}
   let pts=[];
   snaps.forEach((s,i)=>{ const x=pl+i*bw, h=(H-pt-pb)*(s.metrics.revenue||0)/maxR;
-    g+=`<rect x="${x+bw*.2}" y="${H-pb-h}" width="${bw*.6}" height="${h}" rx="5" fill="#1572E8" opacity="${s.metrics.partial?0.45:1}"><title>${s.period}: ${eur(s.metrics.revenue||0)} venduti</title></rect>`;
+    g+=`<rect data-od='${esc(JSON.stringify({area:'Vendita in call',title:(s.metrics.label||s.period)+': vendite e call',why:'Vendite '+eur(s.metrics.revenue||0)+', call '+(s.metrics.sales_calls||0)+', chiusure '+(s.metrics.wins||0)}))}' x="${x+bw*.2}" y="${H-pb-h}" width="${bw*.6}" height="${h}" rx="5" fill="#1572E8" opacity="${s.metrics.partial?0.45:1}"><title>${s.period}: ${eur(s.metrics.revenue||0)} venduti</title></rect>`;
     g+=`<text x="${x+bw/2}" y="${H-10}" font-size="11" text-anchor="middle" fill="#5B6472">${esc(s.metrics.label||s.period)}</text>`;
     pts.push([x+bw/2, pt+(H-pt-pb)*(1-(s.metrics.sales_calls||0)/maxC)]);
   });
@@ -411,13 +431,19 @@ function renderTrend(snaps){
 }
 
 function renderReports(r){
-  $('#reports').innerHTML = r.length ? r.map(x => `<div class="rep"><div class="day">${new Date(x.day).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</div><div class="h">${esc(x.headline)}</div>${x.today_action?`<div class="today"><b>Oggi:</b> ${esc(x.today_action)}</div>`:''}${(x.changes||[]).length?`<ul>${x.changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}${(x.alerts||[]).length?`<ul class="alert">${x.alerts.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}</div>`).join('') : '<p class="muted">Il primo report arriva domattina.</p>';
+  $('#reports').innerHTML = r.length ? r.map(x => `<div class="rep" data-od='${esc(JSON.stringify({area:'Dati e controllo',title:x.headline,why:x.today_action||''}))}'><div class="day">${new Date(x.day).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</div><div class="h">${esc(x.headline)}</div>${x.today_action?`<div class="today"><b>Oggi:</b> ${esc(x.today_action)}</div>`:''}${(x.changes||[]).length?`<ul>${x.changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}${(x.alerts||[]).length?`<ul class="alert">${x.alerts.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}</div>`).join('') : '<p class="muted">Il primo report arriva domattina.</p>';
 }
 
-function renderSources(s){
+function renderSources(s, channels){
   const lab = {collegata:'<span class="pill ok">collegata</span>', da_collegare:'<span class="pill no">da collegare</span>', parziale:'<span class="pill">parziale</span>'};
-  $('#sources').innerHTML = s.map(x => `<div class="src"><div><b>${esc(x.label)}</b>${x.note?`<div class="note" style="margin:0">${esc(x.note)}</div>`:''}</div><div style="text-align:right">${lab[x.status]||esc(x.status)}${x.last_sync?`<div class="note" style="margin:0">${new Date(x.last_sync).toLocaleDateString('it-IT')}</div>`:''}</div></div>`).join('');
+  const ch = channels || {};
+  const dyn = [];
+  if(ch.youtube) dyn.push({label:'YouTube · '+(ch.youtube.handle||''), note:'Lettura automatica del canale attuale, ricontrollo ogni 12 ore.', status:'collegata', last_sync:ch.youtube.fetched_at});
+  if(ch.linkedin) dyn.push({label:'LinkedIn · '+(ch.linkedin.handle||''), note:ch.linkedin.data?.status==='riferimento_limitato'?'Profilo attuale collegato in automatico; lettura completa da export o OAuth ufficiale.':'Profilo attuale collegato in automatico.', status:ch.linkedin.data?.status==='riferimento_limitato'?'parziale':'collegata', last_sync:ch.linkedin.fetched_at});
+  const rows = [...dyn, ...(s||[])];
+  $('#sources').innerHTML = rows.map(x => `<div class="src" data-od='${esc(JSON.stringify({area:/youtube|linkedin/i.test(x.label)?'Contenuti e social':'Dati e controllo',channel:/youtube/i.test(x.label)?'youtube':/linkedin/i.test(x.label)?'linkedin':null,title:x.label,why:x.note||''}))}'><div><b>${esc(x.label)}</b>${x.note?`<div class="note" style="margin:0">${esc(x.note)}</div>`:''}</div><div style="text-align:right">${lab[x.status]||esc(x.status)}${x.last_sync?`<div class="note" style="margin:0">${new Date(x.last_sync).toLocaleDateString('it-IT')}</div>`:''}</div></div>`).join('');
 }
+window.renderSources = renderSources;
 
 $('#nGo').onclick = async () => {
   const name=$('#nName').value.trim(); if(!name){ $('#nOut').textContent='Scrivi il nome dell\'azienda.'; return; }

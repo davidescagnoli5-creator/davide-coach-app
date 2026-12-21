@@ -86,7 +86,7 @@
     const cats = () => o.cats ? CATS.filter(c => o.cats.includes(c[0])) : CATS;
     const span = () => { let last = addD(iso(new Date()), -S.end), first = addD(last, -S.N + 1);
       if (S.from && S.to && S.from <= S.to) { first = S.from; last = S.to; }
-      const gran = S.gran === 'auto' ? (S.N > 62 ? 'week' : 'day') : S.gran, wk = gran !== 'day', B = [];
+      const gran = S.gran === 'auto' ? (S.N > 180 ? 'month' : S.N > 62 ? 'week' : 'day') : S.gran, wk = gran !== 'day', B = [];
       if (gran === 'day') for (let k = first; k <= last; k = addD(k, 1)) B.push({ a: k, b: k, days: [k] });
       else if (gran === 'week') { let a = first; const wd = (new Date(a + 'T12:00').getDay() + 6) % 7; a = addD(a, -wd); for (; a <= last; a = addD(a, 7)) { const days = []; for (let i = 0; i < 7; i++) { const k = addD(a, i); if (k >= first && k <= last) days.push(k); } B.push({ a, b: addD(a, 6), days }); } }
       else { let a = first.slice(0, 8) + '01'; for (; a <= last;) { const d = new Date(a + 'T12:00'), nx = iso(new Date(d.getFullYear(), d.getMonth() + 1, 1)), days = []; for (let k = a; k < nx; k = addD(k, 1)) if (k >= first && k <= last) days.push(k); B.push({ a, b: addD(nx, -1), days }); a = nx; } }
@@ -108,7 +108,7 @@
       const f = fmt(m), vals = sp.B.map(b => agg(m, b.days)), have = vals.filter(v => v != null);
       if (!have.length) return '';
       const sum = !!m[5], tot = sum ? have.reduce((a, b) => a + b, 0) : null, avgDay = (() => { const all = sp.B.flatMap(b => b.days).map(d => val(m, d)).filter(v => v != null); return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null; })();
-      const prevDays = []; for (let k = addD(sp.first, -S.N); k < sp.first; k = addD(k, 1)) prevDays.push(k);
+      const spanLen = Math.round((new Date(sp.last + 'T12:00') - new Date(sp.first + 'T12:00')) / 864e5) + 1; const prevDays = []; for (let k = addD(sp.first, -spanLen); k < sp.first; k = addD(k, 1)) prevDays.push(k);
       const pv = prevDays.map(d => val(m, d)).filter(v => v != null), pAvg = pv.length ? pv.reduce((a, b) => a + b, 0) / pv.length : null, pTot = sum && pv.length ? pv.reduce((a, b) => a + b, 0) : null;
       const cur = m[0] === '@ex' ? Math.max(...have) : sum ? tot : avgDay, prev = m[0] === '@ex' ? (pv.length ? Math.max(...pv) : null) : sum ? pTot : pAvg;
       const dl = prev != null && cur != null ? cur - prev : null, tiny = dl != null && Math.abs(dl) <= Math.abs(cur) * .005, good = dl == null || tiny ? '' : ((dl < 0) === !!m[6] ? 'up' : 'dn');

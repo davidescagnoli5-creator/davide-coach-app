@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261221r252bb';
+const BUILD = '20261221r258bb';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|v\/|mcp(\/|$)|\.well-known\/|app-(version|build)\.json)/;
@@ -127,7 +127,7 @@ self.addEventListener('notificationclick', e => {
   const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
   e.waitUntil((async () => {
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of cs) { if (new URL(c.url).origin === self.location.origin) { await c.focus(); c.postMessage({ t: 'go', url }); return; } }
+    for (const c of cs) { if (new URL(c.url).origin === self.location.origin) { await c.focus(); if (c.navigate) { try { await c.navigate(url); return; } catch (x) {} } c.postMessage({ t: 'go', url }); return; } }
     await self.clients.openWindow(url);
   })());
 });

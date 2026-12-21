@@ -82,4 +82,6 @@ mattino-saluto
 volume
 esercizi-muscoli
 assist-piano
+video-caricato-menu
+diario-giorni-precedenti
 barra-bassa-scroll

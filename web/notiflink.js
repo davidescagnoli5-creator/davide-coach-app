@@ -1,4 +1,4 @@
-/* r213 — Ogni notifica porta dentro quello che rappresenta (Davide 19/12).
+/* r213/r256 — Ogni notifica porta dentro quello che rappresenta (Davide 19/12, ribadito 21/12: mai sezione generica).
    L'indirizzo della notifica (push web, app Android, campanella) arriva come #sezione?n=TAG (o ?ref=REF per le notifiche
    salvate prima di r213). theme.js lo ripulisce in #sezione e lascia in sessionStorage 'nlGo' {sec, n, ref}; qui si apre
    l'elemento preciso appena l'accesso è pronto:
@@ -19,10 +19,12 @@
   const fnReady = async (f, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { const v = f(); if (v) return v; } catch (e) {} await sleep(150); } return null; };
   const one = async (t, cols, id) => { try { const r = await dc().sb.from(t).select(cols).eq('id', id).maybeSingle(); return r && r.data || null; } catch (e) { return null; } };
   const go = h => { if (location.hash !== '#' + h) location.hash = '#' + h; };
+  const hi = async sel => { for (let i = 0; i < 50; i++) { const el = document.querySelector(sel); if (el) { const old = el.style.outline; el.style.outline = '3px solid var(--blu)'; el.style.outlineOffset = '3px'; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => { el.style.outline = old; }, 6000); return true; } await sleep(200); } return false; };
+  const escId = v => String(v).replace(/"/g, '\\"');
   /* ref delle notifiche salvate prima di r213 → stesso formato del tag */
   function fromRef(ref) {
     const m = /^([a-z]+):([^:]+)/.exec(ref || ''); if (!m) return '';
-    const map = { wl: 'wl', en: 'en', formdone: 'formdone', form: 'form', fb: 'fb', nc: 'nc', act: 'act', map: 'map', wk: 'wk', ap: 'ap', msg: 'msg', pe: 'pe' };
+    const map = { wl: 'wl', en: 'en', formdone: 'formdone', form: 'form', fb: 'fb', fbc: 'fb', fbm: 'fb', fbst: 'fb', nc: 'nc', act: 'act', map: 'map', mapst: 'map', maprp: 'map', wk: 'wk', ap: 'ap', apst: 'ap', msg: 'msg', pe: 'pe', ph: 'ph', fd: 'fd', com: 'com', comc: 'comc', spreq: 'spreq', spreqok: 'spreq', spreqno: 'spreq', board: 'board', meal: 'meal', supp: 'supp', sub: 'sub', air: 'air', wr: 'wr', wc: 'wc', pt: 'pt' };
     return map[m[1]] ? map[m[1]] + '-' + m[2] : '';
   }
   async function run(o) {
@@ -50,12 +52,27 @@
     if (k === 'fb') { if (window.FEEDBACK && FEEDBACK.focus) FEEDBACK.focus(v); else { try { sessionStorage.setItem('fbFocus', v); } catch (e) {} go('idee'); } return true; }
     if (pro && (k === 'nc' || k === 'fd' || k === 'pe' || k === 'act')) {
       let cid = v, tab = k === 'fd' ? 'dia' : k === 'pe' ? 'prog' : 'sum';
-      if (k === 'fd') cid = v.slice(0, 36);
+      if (k === 'pe' && !/^[0-9a-f-]{36}/i.test(v)) { const e = await one('progress_entries', 'id,client_id', +String(v).split(':')[0]); cid = e && e.client_id; }
+      if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) cid = v.slice(0, 36); else { const d = await one('food_diary', 'id,client_id', +v); cid = d && d.client_id; } }
       if (k === 'act') { const a = await one('activities', 'id,client_id', +v); cid = a && a.client_id; }
       if (cid && window.COACHAPP && COACHAPP.open) { COACHAPP.open(cid, tab); return true; } go('clienti'); return true;
     }
     if (k === 'map') { const r = await one('map_notes', 'id,client_id', +v); if (pro && r && window.mapOpen) { window.mapOpen(r.client_id); return true; } go('mappa'); return true; }
     if (k === 'wk' && !pro) { if (window.trainOpenClient) await window.trainOpenClient(+String(v).split(':')[0]); return true; }
+    if (k === 'ph') { const legacyClient = /^[0-9a-f-]{36}$/i.test(v) ? v : ''; const p = legacyClient ? null : await one('progress_photos', 'id,client_id', +v); const f = await fnReady(() => window.FOTOPROG && FOTOPROG.focus); if (f) await f(p ? p.client_id : legacyClient, p ? p.id : null); else go('foto'); return true; }
+    if (k === 'com' || k === 'comc') { let pid = +v; if (k === 'comc') { const c = await one('com_comments', 'id,post_id', +v); pid = c && c.post_id; } go('community'); if (pid) await hi(`[data-p="${escId(pid)}"]`); return true; }
+    if (k === 'spreq') { go('community'); await hi(`[data-ok="${escId(v)}"],[data-ko="${escId(v)}"]`); return true; }
+    if (k === 'board') { go('bacheca'); await hi(`[data-nlid="board-${escId(v)}"]`); return true; }
+    if (k === 'ap') { go('agenda'); await hi(`[data-dck="ap:${escId(v)}"]`); return true; }
+    if (k === 'planmsg') { if (v && window.chatOpen) await window.chatOpen(v); else go('oggi'); return true; }
+    if (k === 'meal') { go('nutrizione'); return true; }
+    if (k === 'supp') { go('integrazione'); return true; }
+    if (k === 'sub') { if (pro) { const r = await one('client_subs', 'id,client_id', +v); if (r && window.COACHAPP && COACHAPP.open) { COACHAPP.open(r.client_id, 'sum'); return true; } } go('abbonamento'); return true; }
+    if (k === 'air') { go('automazioni'); return true; }
+    if (k === 'wr') { if (pro && v && window.COACHAPP && COACHAPP.open) { COACHAPP.open(v.slice(0, 36), 'prog'); return true; } go('progressi'); return true; }
+    if (k === 'wc') { go('dispositivi'); return true; }
+    if (k === 'pt') { go('mappa'); return true; }
+    if (k === 'test') { go('oggi'); return true; }
     return false;
   }
   let busy = false;

@@ -466,8 +466,13 @@ async function mapAction(cfg: Cfg, uid: string, b: any, action: string) {
   if (!clientId) return { route: 'blocked', reason: 'Cliente non indicato.' };
   const { data: me } = await db.from('profiles').select('role').eq('id', uid).maybeSingle();
   if (!me || (me as any).role !== 'pro') return { route: 'blocked', reason: 'Solo il professionista può generare la mappa.' };
+  // Collegamento valido in tre forme: profiles.pro_id, coach_clients, coach_links.
+  // Prima solo pro_id: mappa bloccata per clienti collegati via link (caso Carlo).
   const { data: cli } = await db.from('profiles').select('pro_id').eq('id', clientId).maybeSingle();
-  if (!cli || (cli as any).pro_id !== uid) return { route: 'blocked', reason: 'Questo cliente non è collegato al tuo account.' };
+  let linked = !!cli && (cli as any).pro_id === uid;
+  if (!linked) { const { data: cc } = await db.from('coach_clients').select('client_id').eq('pro_id', uid).eq('client_id', clientId).maybeSingle(); linked = !!cc; }
+  if (!linked) { const { data: cl } = await db.from('coach_links').select('client_id').eq('pro_id', uid).eq('client_id', clientId).maybeSingle(); linked = !!cl; }
+  if (!linked) return { route: 'blocked', reason: 'Questo cliente non è collegato al tuo account.' };
   const ctx = await mapContext(clientId);
   const { data: coachProf } = await db.from('profiles').select('name,ai').eq('id', uid).maybeSingle();
   const ev = await scienceEvidence([ctx.text, b.person_info||'', b.free_prompt||'', b.instruction||''].join('\n'));
