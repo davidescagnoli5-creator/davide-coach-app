@@ -140,7 +140,9 @@ def run(m):
     ranking, tools = build_ranking(m, locals())
     return dict(health=health, areas=areas, weak=weak, funnel=funnel, actions=actions,
                 notes={"kpis": kpis, "others": others, "method": method, "ranking": ranking, "tools": tools,
-                "people": clean_people(m.get("people") or m.get("drilldowns"))})
+                "people": clean_people(m.get("people") or m.get("drilldowns")),
+                "people_summary": m.get("people_summary"),
+                "people_generated_at": m.get("people_generated_at")})
 
 
 def clean_people(raw):
@@ -151,7 +153,7 @@ def clean_people(raw):
         raw = [dict(v, area=v.get("area") or k) for k, vals in raw.items() if isinstance(vals, list) for v in vals if isinstance(v, dict)]
     if not isinstance(raw, list):
         return []
-    allowed = ("area","kind","type","name","end_date","due_date","days_left","days","amount","value","paid","plan","path","installments","rate","urgency","probability","confidence","signals","links","link","last_contact","next_step","owner","mode")
+    allowed = ("area","kind","type","name","end_date","due_date","due_label","stage","stages","stage_since","days_left","days","amount","value","paid","plan","path","installments","rate","urgency","probability","confidence","signals","links","link","last_contact","next_step","owner","mode","source")
     out = []
     for x in raw[:300]:
         if isinstance(x, dict) and x.get("name"):

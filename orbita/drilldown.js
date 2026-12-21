@@ -33,7 +33,7 @@ function probability(p){
 }
 function personRow(p,i){
  const pr=probability(p), days=p.days_left??p.days;
- return `<button class="odPerson" type="button" data-person="${i}"><span><b>${E(p.name||'Cliente senza nome nel dato')}</b><small>${p.end_date||p.due_date?'scade '+E(p.end_date||p.due_date):'data mancante'}${days!=null?' · '+days+' giorni':''}${p.amount!=null||p.value!=null?' · '+EU(p.amount??p.value):' · importo mancante'}</small></span><span class="odUrg">${p.urgency!=null?'urgenza '+p.urgency:days!=null&&days<=15?'oggi':days!=null&&days<=60?'questa settimana':'da pianificare'}${pr?'<br>prob. stimata '+pr.v+'%':''}</span></button>`;
+ return `<button class="odPerson" type="button" data-person="${i}"><span><b>${E(p.name||'Cliente senza nome nel dato')}</b><small>${E(p.stage||p.due_label||'fase mancante')}${p.end_date||p.due_date?' · scade '+E(p.end_date||p.due_date):p.due_label&&p.due_label!==p.stage?' · '+E(p.due_label):''}${days!=null?' · entro '+days+' giorni':''}${p.amount!=null||p.value!=null?' · '+EU(p.amount??p.value):' · importo mancante'}</small></span><span class="odUrg">${p.urgency!=null?'urgenza '+p.urgency:days!=null&&days<=15?'oggi':days!=null&&days<=60?'questa settimana':'da pianificare'}${pr?'<br>prob. stimata '+pr.v+'%':''}</span></button>`;
 }
 function detailHTML(d,ctx){
  const a=d.audit||{}, notes=a.notes||{}, ranking=notes.ranking||[], tools=notes.tools||{};
@@ -56,11 +56,13 @@ function detailHTML(d,ctx){
    const p=ctx.person, pr=probability(p), days=p.days_left??p.days;
    who=`<div class="odGrid">
      <div><small>Chi</small><b>${E(p.name||'Nome mancante')}</b></div>
-     <div><small>Scadenza</small><b>${E(p.end_date||p.due_date||'data mancante')}${days!=null?' · '+days+' giorni':''}</b></div>
+     <div><small>Scadenza</small><b>${E(p.end_date||p.due_date||p.due_label||'data esatta mancante in SQUAD')}${days!=null?' · entro '+days+' giorni':''}</b>${p.stage_since?'<span>in questa fase dal '+E(p.stage_since)+'</span>':''}</div>
+     <div><small>Fase SQUAD</small><b>${E(p.stage||'fase mancante')}</b>${p.stages?.length>1?'<span>anche: '+p.stages.filter(s=>s!==p.stage).map(E).join(', ')+'</span>':''}</div>
      <div><small>Percorso / pagato / rate</small><b>${E(p.plan||p.path||'percorso mancante')} · ${p.paid!=null?EU(p.paid)+' pagati':'pagato mancante'} · ${E(p.installments||p.rate||'rate mancanti')}</b></div>
+     <div><small>Prossimo passo</small><b>${E(p.next_step||'da definire')}</b>${p.last_contact?'<span>ultimo aggiornamento scheda '+E(p.last_contact)+'</span>':''}${p.source?'<span>fonte: '+E(p.source)+'</span>':''}</div>
      <div><small>Valore</small><b>${p.amount!=null||p.value!=null?EU(p.amount??p.value):'importo mancante: recuperalo dal CRM prima della proposta'}</b></div>
      <div><small>Urgenza</small><b>${p.urgency!=null?p.urgency+'/100':days!=null&&days<=15?'alta: entro 15 giorni':days!=null&&days<=60?'media-alta: entro 60 giorni':'da data'}</b></div>
-     <div><small>Probabilità rinnovo</small><b>${pr?pr.v+'% stimata · confidence '+E(pr.conf):'non stimabile: mancano segnali'}</b>${pr?.signals?.length?'<span>'+pr.signals.map(E).join('<br>')+'</span>':'<span>Segnali da raccogliere: risultati, aderenza, risposte, pagamenti, obiezioni.</span>'}</div>
+     <div><small>Probabilità stimata</small><b>${pr?pr.v+'% stimata · confidence '+E(pr.conf):'non stimabile: mancano segnali'}</b>${pr?.signals?.length?'<span>'+pr.signals.map(E).join('<br>')+'</span>':'<span>Segnali da raccogliere: risultati, aderenza, risposte, pagamenti, obiezioni.</span>'}</div>
    </div>
    ${(p.links||p.link)?`<p>${(Array.isArray(p.links)?p.links:[{label:'Apri scheda/CRM',url:p.link}]).filter(l=>/^https?:/.test(l.url||'')).map(l=>`<a href="${E(l.url)}" target="_blank" rel="noopener">${E(l.label||'Apri link')}</a>`).join(' · ')}</p>`:''}`;
  } else if(people.length){
