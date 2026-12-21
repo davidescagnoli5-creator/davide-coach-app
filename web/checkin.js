@@ -15,7 +15,7 @@
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }
   function periodOf(cadence, date) {
-    const d = date instanceof Date ? date : new Date(date);
+    const d0 = date instanceof Date ? date : (date ? new Date(date) : new Date()); const d = isNaN(d0) ? new Date() : d0;
     if (cadence === 'daily') return { key: 'D:' + ymd(d), label: 'Oggi · ' + d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }), start: ymd(d), end: ymd(d) };
     if (cadence === 'monthly') { const s = new Date(d.getFullYear(), d.getMonth(), 1), e = new Date(d.getFullYear(), d.getMonth() + 1, 0); return { key: 'M:' + ymd(s).slice(0, 7), label: d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }), start: ymd(s), end: ymd(e) }; }
     const m = mondayOf(d), e = new Date(m); e.setDate(e.getDate() + 6);
@@ -23,7 +23,7 @@
   }
   const CADENCES = { daily: 'Giornaliero', weekly: 'Settimanale', monthly: 'Mensile' };
   const normCadence = c => CADENCES[c] ? c : 'weekly';
-  /* voci di default r220: complete, rapide, id storici ck_energia/ck_sonno/ck_fame/ck_stress/ck_aderenza/ck_note preservati, come domande del sistema questionari */
+  /* voci di default r220/r260 (30 totali: 22 subito visibili + 8 condizionali sul dolore): complete, rapide, id storici ck_energia/ck_sonno/ck_fame/ck_stress/ck_aderenza/ck_note preservati, come domande del sistema questionari */
   const DEFAULT_QUESTIONS = [
     {
         "id": "ck_identita",
@@ -374,6 +374,22 @@
     return 'Check-in';
   }
 
+  function questionCounts(qs) {
+    const list = qs || [];
+    const conditional = list.filter(x => x && (x.cond || (Array.isArray(x.conds) && x.conds.length))).length;
+    return { total: list.length, conditional, visible: list.length - conditional,
+      open: list.filter(x => x && ['text', 'long'].includes(x.t) && !(x.cond || (Array.isArray(x.conds) && x.conds.length))).length };
+  }
+  function countsLabel(qs) {
+    const c = questionCounts(qs);
+    return `${c.total} voci totali · ${c.visible} visibili subito${c.conditional ? ` · ${c.conditional} condizionali se servono` : ''}`;
+  }
+  function periodRange(p) {
+    if (!p) return '';
+    if (p.start === p.end) return fmtD(p.start);
+    return `${fmtD(p.start)} – ${fmtD(p.end)}`;
+  }
+
   /* ---------- UI cliente (sezione #checkin) ---------- */
   let S = { cfg: null, assigns: [], err: '' };
   async function load() {
@@ -400,8 +416,15 @@
   function upgrade(a) {
     if (!a || a.status === 'done') return a;
     const qs = a.questions || [];
-    if (qs.length >= 24 && qs.some(x => x.id === 'ck_all_qualita') && !qs.some(x => x.id === 'ck_bene' || x.id === 'ck_difficolta')) return a;
-    return Object.assign({}, a, { title: a.title || 'Check-in settimanale', intro: 'Circa 2-3 minuti. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.', questions: JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)) });
+    const ids = qs.map(x => x && x.id);
+    const exactDefault = ids.length === DEFAULT_QUESTIONS.length && ids.every((id, i) => id === DEFAULT_QUESTIONS[i].id);
+    const oldDefault = qs.some(x => x.id === 'ck_bene' || x.id === 'ck_difficolta');
+    /* Il base senza form scelto deve essere sempre quello corrente da 30 voci.
+       Un questionario scelto/modificato dal coach (form_id presente) resta invece quello snapshotato. */
+    if (exactDefault || (a.form_id != null && !oldDefault && qs.length >= 24 && qs.some(x => x.id === 'ck_all_qualita'))) return a;
+    if (a.form_id != null && !oldDefault && qs.length) return a;
+    const cadenceTitle = { D: 'Check-in giornaliero', W: 'Check-in settimanale', M: 'Check-in mensile' }[String(a.period_key || 'W')[0]] || 'Check-in settimanale';
+    return Object.assign({}, a, { title: cadenceTitle, intro: 'Circa 2-3 minuti. 30 voci totali: 22 subito visibili e 8 sul dolore che compaiono solo se servono. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.', questions: JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)) });
   }
   async function render() {
     const host = $('ckHost'); if (!host) return;
@@ -411,18 +434,18 @@
     await load();
     if (S.err) { host.innerHTML = `<p class="note" style="color:var(--tx-err,#c62828)">Check-in non ancora attivo: manca l'aggiornamento del database (file supabase/checkin-config.sql). ${esc(S.err)}</p>`; return; }
     if (!S.cfg.active) { const st0 = currentState(S.assigns, S.cfg.cadence);
-      const row0 = a => `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : 'Non completato'} · ${(a.questions || []).length} domande</small></span></button>`;
-      host.innerHTML = `<p class="sub">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare. Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
+      const row0 = a => { const u = upgrade(a); return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}${st0.current && a.id === st0.current.id ? ' · periodo corrente' : ''}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : 'Non completato'} · ${countsLabel(u.questions)}</small></span></button>`; };
+      host.innerHTML = `<p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Il coach ha disattivato il check-in periodico: non c'è nulla da compilare nel periodo corrente (${esc(st0.period.label)} · ${esc(periodRange(st0.period))}). Lo storico resta consultabile qui sotto.</p>${st0.history.length || st0.current ? `<div class="xl">${[st0.current, ...st0.history].filter(Boolean).map(row0).join('')}</div>` : '<p class="note">Nessun check-in precedente.</p>'}`;
       host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
       return; }
     const cur = await ensureCurrent();
     const st = currentState(S.assigns, S.cfg.cadence);
     const cad = CADENCES[S.cfg.cadence];
-    const row = a => `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : a.status === 'draft' ? 'Iniziato, da finire' : 'Da compilare'} · ${(a.questions || []).length} domande</small></span><span class="xtag ${a.status === 'done' ? 'ok' : ''}">${a.status === 'done' ? 'Completato' : 'Da compilare'}</span></button>`;
-    host.innerHTML = `<p class="sub">Check-in ${cad.toLowerCase()} · ${esc(st.period.label)}${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
-      <div class="xl">${cur ? row(cur) : '<p class="note">Nessun check-in per questo periodo.</p>'}</div>
+    const row = a => { const u = upgrade(a); const isCur = cur && a.id === cur.id; return `<button type="button" class="xi" data-ck="${a.id}"><span class="ic">${a.status === 'done' ? '✓' : '📝'}</span><span class="grow"><b>${esc(periodLabel(a) || a.title)}${isCur ? ' · periodo corrente' : ''}</b><small>${a.status === 'done' ? 'Compilato ' + fmtD(a.done_at) : a.status === 'draft' ? 'Iniziato, da finire' : 'Da compilare'} · ${countsLabel(u.questions)}</small></span><span class="xtag ${a.status === 'done' ? 'ok' : ''}">${a.status === 'done' ? 'Completato' : 'Da compilare'}</span></button>`; };
+    host.innerHTML = `<p class="note" style="color:var(--ink);font-size:16px;font-weight:700;opacity:1">Periodo corrente · Check-in ${cad.toLowerCase()} · ${esc(st.period.label)} (${esc(periodRange(st.period))})${st.due ? ' — da compilare' : ' — già compilato, puoi rivedere le risposte'}.</p>
+      <div class="xl">${cur ? row(cur) : `<div role="alert" style="border:1.5px solid var(--line);border-radius:14px;padding:14px;background:var(--ice);color:var(--ink);font-size:16px;font-weight:700;line-height:1.45">Il check-in del periodo corrente non è ancora disponibile.${S.err ? `<br><span style="font-weight:600">Motivo: ${esc(S.err)}</span>` : ''}<br><button type="button" class="chip" data-ck-retry="1" style="margin-top:10px">Riprova</button></div>`}</div>
       ${st.history.length ? `<h2 style="font-size:18px;margin-top:22px">Storico</h2><div class="xl">${st.history.map(row).join('')}</div>` : ''}`;
-    host.onclick = e => { const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
+    host.onclick = e => { if (e.target.closest('[data-ck-retry]')) return render(); const t = e.target.closest('[data-ck]'); if (!t) return; const a = S.assigns.find(x => x.id === +t.dataset.ck); if (a && window.XFORMS) window.XFORMS.fill(upgrade(a)); };
   }
   function mount() {
     if (!$('ckHost')) return;
@@ -430,7 +453,7 @@
     window.addEventListener('hashchange', () => { if (location.hash === '#checkin') render(); });
     document.addEventListener('dc-auth', () => { if (location.hash === '#checkin') render(); });
   }
-  if (typeof window !== 'undefined') window.CHECKIN = { periodOf, currentState, resolveConfig, periodLabel, DEFAULT_QUESTIONS, CADENCES, render };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { periodOf, currentState, resolveConfig, periodLabel, DEFAULT_QUESTIONS, CADENCES };
+  if (typeof window !== 'undefined') window.CHECKIN = { periodOf, currentState, resolveConfig, periodLabel, periodRange, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES, render };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { periodOf, currentState, resolveConfig, periodLabel, periodRange, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES };
   if (typeof document !== 'undefined' && document.readyState !== 'loading') mount(); else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', mount);
 })();

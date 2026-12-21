@@ -402,17 +402,31 @@
       Qx('number', 'Peso medio dell\'ultima settimana (kg)'), Qx('scale', 'Aderenza al piano alimentare', [], 1), Qx('scale', 'Aderenza agli allenamenti', [], 1), Qx('scale', 'Energia durante il giorno'), Qx('scale', 'Qualità del sonno'),
       Qx('scale', 'Fame'), Qx('scale', 'Digestione'), Qx('long', 'Cosa è andato bene?'), Qx('long', 'Cosa ti ha messo in difficoltà?'), Qx('long', 'Domande per il coach')] }
   };
-  let A = { forms: [], asg: [], clients: [], groups: [], members: [], tab: 'modelli' };
+  let A = { forms: [], asg: [], asgTotal: 0, ckCfg: null, clients: [], groups: [], members: [], tab: 'modelli', qCat: 'all', qSort: 'recenti', qSeeAll: false, qAsgAll: false };
   const view = () => $('xAnam');
   async function loadA() {
     const { sb, me } = dc();
     if (isPro()) {
       /* AK perf: membri solo dei propri gruppi; form_assign con campi necessari e limite */
-      const [f, a, c, g] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select('id,form_id,client_id,pro_id,title,kind,intro,questions,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence').eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
-        sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id)]);
+      const asgCols = 'id,form_id,client_id,pro_id,title,kind,intro,questions,status,answers,due_date,created_at,done_at,seen_at,period_key,cadence';
+      const [f, a, c, g, cfg, tot] = await Promise.all([sb.from('forms').select('id,title,kind,intro,questions,pro_id,created_at,updated_at').eq('pro_id', me.id).order('updated_at', { ascending: false }), sb.from('form_assign').select(asgCols).eq('pro_id', me.id).order('created_at', { ascending: false }).limit(500),
+        sb.from('profiles').select('id,name,avatar_path,info,glb_path').eq('pro_id', me.id).order('name'), sb.from('client_groups').select('*').eq('pro_id', me.id),
+        sb.from('checkin_config').select('form_id,cadence,active').eq('pro_id', me.id).maybeSingle(),
+        sb.from('form_assign').select('id', { count: 'exact', head: true }).eq('pro_id', me.id)]);
       const gids = (g.data || []).map(x => x.id);
       const m = gids.length ? await sb.from('group_members').select('group_id,client_id').in('group_id', gids) : { data: [] };
       A.asg = a.data || []; A.clients = c.data || []; A.groups = g.data || []; A.members = m.data || [];
+      A.ckCfg = cfg && !cfg.error ? (cfg.data || null) : null;
+      A.asgTotal = tot && typeof tot.count === 'number' ? tot.count : A.asg.length;
+      /* Conteggi coerenti anche oltre le ultime 500 assegnazioni: periodo corrente e risposte
+         nuove da visionare si caricano sempre per intero e si uniscono senza duplicati. */
+      const mergeAsg = rows => { const seen = new Set(A.asg.map(x => String(x.id))); (rows || []).forEach(x => { if (!seen.has(String(x.id))) { seen.add(String(x.id)); A.asg.push(x); } }); };
+      const cadence = (A.ckCfg && A.ckCfg.cadence) || 'weekly';
+      const extraQueries = [sb.from('form_assign').select(asgCols).eq('pro_id', me.id).eq('status', 'done').is('seen_at', null).order('done_at', { ascending: false }).limit(500)];
+      if (window.CHECKIN) extraQueries.push(sb.from('form_assign').select(asgCols).eq('pro_id', me.id).eq('period_key', CHECKIN.periodOf(cadence).key).order('created_at', { ascending: false }));
+      const extraRows = await Promise.all(extraQueries);
+      extraRows.forEach(r => { if (r && !r.error) mergeAsg(r.data); });
+      if (A.asgTotal < A.asg.length) A.asgTotal = A.asg.length;
       /* Tutti i modelli visibili: propri + quelli richiamati dalle assegnazioni (anche creati con altro profilo
          professionista o non più leggibili in forms: si ricostruiscono dallo snapshot dell'assegnazione). */
       const byId = new Map((f.data || []).map(x => [String(x.id), x]));
@@ -434,7 +448,8 @@
   const stTag = a => a.status === 'done' ? `<span class="xtag ${isPro() && !a.seen_at ? 'new' : 'ok'}">${isPro() && !a.seen_at ? 'Nuove risposte' : 'Completato'}</span>` : a.status === 'draft' ? '<span class="xtag">Iniziato</span>' : '<span class="xtag">Da compilare</span>';
   const clN = id => (A.clients.find(c => c.id === id) || {}).name || 'Cliente';
   /* --- assegnatari (AE): funzioni pure, testate in test-ae.mjs --- */
-  const asgClients = (asg, form) => { const seen = new Map(); const fid = form && typeof form === 'object' ? form.id : form; (asg || []).filter(a => String(a.form_id) === String(fid) || (form && typeof form === 'object' && form._fromAssign && a.form_id == null && a.title === form.title && a.kind === form.kind)).forEach(a => { const prev = seen.get(a.client_id); if (!prev || (prev.status !== 'done' && a.status === 'done')) seen.set(a.client_id, a); }); return [...seen.values()]; };
+  const mineOf = (asg, form) => { const fid = form && typeof form === 'object' ? form.id : form; return (asg || []).filter(a => String(a.form_id) === String(fid) || (form && typeof form === 'object' && form._fromAssign && a.form_id == null && a.title === form.title && a.kind === form.kind)); };
+  const asgClients = (asg, form) => { const seen = new Map(); mineOf(asg, form).forEach(a => { const prev = seen.get(a.client_id); if (!prev || new Date(a.created_at || 0) >= new Date(prev.created_at || 0)) seen.set(a.client_id, a); }); return [...seen.values()]; };
   const asgLabel = (asg, formId, nameOf) => { const l = asgClients(asg, formId); return l.length ? 'Assegnato a: ' + l.map(a => nameOf(a.client_id)).join(', ') : 'Non assegnato'; };
   const asgFilter = (forms, asg, f) => !f || f === 'all' ? forms : f === 'none' ? forms.filter(x => !asgClients(asg, x).length) : forms.filter(x => asgClients(asg, x).some(a => a.client_id === f));
   const asgGroups = (forms, asg, nameOf) => { const g = new Map(); (forms || []).forEach(x => { const l = asgClients(asg, x); if (!l.length) { if (!g.has('')) g.set('', []); g.get('').push(x); } l.forEach(a => { if (!g.has(a.client_id)) g.set(a.client_id, []); g.get(a.client_id).push(x); }); }); return [...g.entries()].map(([id, items]) => ({ id, name: id ? nameOf(id) : 'Non assegnato', items })); };
@@ -445,7 +460,8 @@
   /* r237+r260 Davide: Questionari pro riorganizzati: creati categorizzati e ordinabili,
      subito sotto gli ultimi compilati da visionare, poi gli assegnati. */
   const qCatOf = f => { const t = (f.title || '').toLowerCase();
-    const cad = [...new Set(A.asg.filter(a => String(a.form_id) === String(f.id)).map(a => a.cadence).filter(Boolean))];
+    if (A.ckCfg && A.ckCfg.form_id != null && String(A.ckCfg.form_id) === String(f.id)) return 'check-' + ({ daily: 'giornaliero', weekly: 'settimanale', monthly: 'mensile' }[A.ckCfg.cadence] || 'settimanale');
+    const cad = [...new Set(mineOf(A.asg, f).map(a => a.cadence).filter(Boolean))];
     if (/giornalier|daily|quotidian/.test(t) || cad.includes('daily')) return 'check-giornaliero';
     if (/settiman|weekly/.test(t) || cad.includes('weekly')) return 'check-settimanale';
     if (/mensil|monthly/.test(t) || cad.includes('monthly')) return 'check-mensile';
@@ -454,7 +470,10 @@
     if (f.kind === 'anamnesi' || /anamnesi/.test(t)) return 'anamnesi';
     return 'questionario'; };
   const QCATS = [['all','Tutti'],['check-giornaliero','Check-in giornaliero'],['check-settimanale','Check-in settimanale'],['check-mensile','Check-in mensile'],['check','Altri check'],['anamnesi','Anamnesi'],['screening','Screening'],['questionario','Questionari']];
-  const qSortForms = (forms, mode) => { const mine = f => A.asg.filter(a => String(a.form_id) === String(f.id));
+  const cadenceOf = a => a.cadence || ({ D: 'daily', W: 'weekly', M: 'monthly' }[String(a.period_key || '')[0]] || 'weekly');
+  const isCurrentPeriod = a => !!(a.period_key && window.CHECKIN && a.period_key === CHECKIN.periodOf(cadenceOf(a)).key);
+  const periodTxt = a => a.period_key ? `${window.CHECKIN ? CHECKIN.periodLabel(a) : 'Check-in'}${isCurrentPeriod(a) ? ' · periodo corrente' : ''}` : '';
+  const qSortForms = (forms, mode) => { const mine = f => mineOf(A.asg, f);
     const by = { recenti: (x,y) => new Date(y.updated_at||y.created_at||0)-new Date(x.updated_at||x.created_at||0),
       cronologico: (x,y) => new Date(x.created_at||0)-new Date(y.created_at||0),
       nome: (x,y) => String(x.title).localeCompare(String(y.title),'it'),
@@ -475,24 +494,40 @@
       const csBan = csDone.length ? `<div class="c" style="margin:0 0 12px"><h3 style="margin:0 0 6px">Screening circadiani compilati</h3><div class="xl">${csDone.map(a => `<div class="xi" style="cursor:default"><span class="grow"><b>${esc(clN(a.client_id))}</b><small>Compilato ${fmtD(a.done_at)}</small></span><button type="button" class="btn" data-cso="${a.client_id}">Apri lo screening circadiano</button></div>`).join('')}</div></div>` : '';
       if (A.tab === 'clienti') b.innerHTML = fpBan + csBan + `<div class="xl">${A.clients.map(c => { const mine = A.asg.filter(a => a.client_id === c.id); const nw = mine.filter(a => a.status === 'done' && !a.seen_at).length, todo = mine.filter(a => a.status !== 'done').length;
         return `<button type="button" class="xi" data-xcl="${c.id}"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span><span class="grow"><b>${esc(c.name || 'Senza nome')}</b><small>${c.info && c.info.obiettivo ? esc(c.info.obiettivo) + ' · ' : ''}${mine.length} questionari${todo ? ' · ' + todo + ' da compilare' : ''}</small></span>${nw ? `<span class="xtag new">${nw} nuove</span>` : ''}</button>`; }).join('') || '<p class="note">Nessun cliente collegato.</p>'}</div>`;
-      else { const rowF = f => { const mine = A.asg.filter(a => String(a.form_id) === String(f.id) || (f._fromAssign && a.form_id == null && a.title === f.title && a.kind === f.kind)); const doneN = mine.filter(a => a.status === 'done').length; return `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${(f.questions || []).length} domande · assegnato ${mine.length} volte · ${doneN} compilati · ${mine.length - doneN} da compilare${f._fromAssign ? ' · recuperato dalle assegnazioni' : ''}</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">${f._fromAssign ? 'Copia e modifica' : 'Modifica'}</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`; };
-        const catN = c => A.forms.filter(f => qCatOf(f) === c).length;
-        const shown = qSortForms(asgFilter(A.forms, A.asg, A.asgF).filter(f => !A.qCat || A.qCat === 'all' || qCatOf(f) === A.qCat), A.qSort || 'recenti');
-        const listHtml = A.asgGroup ? asgGroups(shown, A.asg, clN).map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <small class="note">(${g.items.length})</small></h3><div class="xl">${g.items.map(rowF).join('')}</div>`).join('') : `<div class="xl">${shown.map(rowF).join('')}</div>`;
+      else { const rowF = f => { const mine = mineOf(A.asg, f); const doneN = mine.filter(a => a.status === 'done').length; const qc = window.CHECKIN ? CHECKIN.countsLabel(f.questions || []) : `${(f.questions || []).length} domande`; return `<div class="xi" style="cursor:default"><span class="ic">📋</span><span class="grow"><b>${esc(f.title)}</b><small>${esc({ anamnesi: 'Anamnesi', check: 'Check', questionario: 'Questionario', profilo_alim: 'Screening profilo alimentare', screen_circ: 'Screening circadiano' }[f.kind] || f.kind)} · ${qc} · assegnato ${mine.length} volte · ${doneN} compilati · ${mine.length - doneN} da compilare${f._fromAssign ? ' · recuperato dalle assegnazioni' : ''}</small>${asgHtml(f)}</span><button type="button" class="chip" data-exp="${f.id}">Esporta</button><button type="button" class="chip" data-ed="${f.id}">${f._fromAssign ? 'Copia e modifica' : 'Modifica'}</button><button type="button" class="btn" data-as="${f.id}">Assegna</button></div>`; };
+        const activeCat = A.qCat || 'all';
+        const baseForms = asgFilter(A.forms, A.asg, A.asgF);
+        const catN = c => baseForms.filter(f => qCatOf(f) === c).length;
+        const shown = qSortForms(baseForms.filter(f => activeCat === 'all' || qCatOf(f) === activeCat), A.qSort || 'recenti');
+        const listHtml = A.asgGroup ? `<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Raggruppati per assegnatario: un questionario assegnato a più clienti compare in ogni gruppo; i questionari unici mostrati sono ${shown.length}.</p>` + asgGroups(shown, A.asg, clN).map(g => `<h3 style="margin:14px 0 6px">${esc(g.name)} <small class="note">(${g.items.length})</small></h3><div class="xl">${g.items.map(rowF).join('')}</div>`).join('') : `<div class="xl">${shown.map(rowF).join('')}</div>`;
         const toSee = A.asg.filter(a => a.status === 'done' && !a.seen_at).sort((x,y) => new Date(y.done_at||y.created_at)-new Date(x.done_at||x.created_at));
-        const assigned = [...A.asg].sort((x,y) => new Date(y.created_at)-new Date(x.created_at));
-        const asgRow = a => `<button type="button" class="xi" data-ans="${a.id}"><span class="ic">📋</span><span class="grow"><b>${esc(clN(a.client_id))} · ${esc(a.title)}</b><small>Assegnato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''}</small></span>${stTag(a)}</button>`;
-        b.innerHTML = `<div class="xopt" style="margin:0 0 14px" aria-label="Sezioni questionari"><button type="button" data-qjump="xQCreati">Creati ${A.forms.length}</button><button type="button" data-qjump="xQVisionare" style="${toSee.length?'background:var(--blu);color:#fff;border-color:var(--blu)':''}">Da visionare ${toSee.length}</button><button type="button" data-qjump="xQAssegnati">Assegnati ${assigned.length}</button></div>
-        <h2 id="xQCreati" style="font-size:19px;margin:4px 0 8px;scroll-margin-top:90px">Questionari creati (${A.forms.length})</h2>
-        <div class="xopt" style="margin:0 0 10px">${QCATS.map(([c,l]) => `<button type="button" class="chip${(!A.qCat||A.qCat==='all')=== (c==='all') || A.qCat===c ? ' on' : ''}" data-qcat="${c}" style="${A.qCat===c||(!A.qCat&&c==='all')?'background:var(--blu);color:#fff;border-color:var(--blu)':''}">${l} ${c==='all'?A.forms.length:catN(c)}</button>`).join('')}</div>
+        const assigned = [...A.asg].sort((x,y) => (isCurrentPeriod(y) - isCurrentPeriod(x)) || (new Date(y.created_at)-new Date(x.created_at)));
+        const assignedTotal = Math.max(A.asgTotal || 0, assigned.length);
+        const curAsg = A.asg.filter(isCurrentPeriod);
+        const curDone = curAsg.filter(a => a.status === 'done').length;
+        const curPeriod = window.CHECKIN ? CHECKIN.periodOf((A.ckCfg && A.ckCfg.cadence) || 'weekly') : null;
+        const curSummary = A.ckCfg && A.ckCfg.active === false
+          ? `Periodo corrente${curPeriod ? ` · ${curPeriod.label} (${CHECKIN.periodRange(curPeriod)})` : ''}: check-in periodico disattivato.`
+          : curAsg.length
+            ? `Periodo corrente${curPeriod ? ` · ${curPeriod.label} (${CHECKIN.periodRange(curPeriod)})` : ''}: ${curAsg.length} check-in · ${curDone} compilati · ${curAsg.length - curDone} da compilare. Sono in cima all'elenco Assegnati.`
+            : `Periodo corrente${curPeriod ? ` · ${curPeriod.label} (${CHECKIN.periodRange(curPeriod)})` : ''}: nessun check-in generato ancora. Si crea quando il cliente apre la sezione Check-in.`;
+        const seeShown = A.qSeeAll ? toSee : toSee.slice(0, 20);
+        const asgShown = A.qAsgAll ? assigned : assigned.slice(0, 50);
+        const asgRow = a => `<button type="button" class="xi" data-ans="${a.id}"><span class="ic">📋</span><span class="grow"><b>${esc(clN(a.client_id))} · ${esc(a.title)}</b><small>${periodTxt(a) ? esc(periodTxt(a)) + ' · ' : ''}Assegnato ${fmtD(a.created_at)}${a.done_at ? ' · compilato ' + fmtD(a.done_at) : ''}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''}</small></span>${stTag(a)}</button>`;
+        const emptyCat = (QCATS.find(([c]) => c === activeCat) || [])[1] || 'questa categoria';
+        b.innerHTML = `<div class="xopt" style="margin:0 0 14px" aria-label="Sezioni questionari"><button type="button" data-qjump="xQCreati">Creati ${A.forms.length}</button><button type="button" data-qjump="xQVisionare" style="${toSee.length?'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu);font-weight:800':''}">Da visionare ${toSee.length}</button><button type="button" data-qjump="xQAssegnati">Assegnati ${assignedTotal}</button></div>
+        <h2 id="xQCreati" style="font-size:19px;margin:4px 0 8px;scroll-margin-top:90px">Questionari creati (${shown.length}${shown.length !== A.forms.length ? ' di ' + A.forms.length : ''})</h2>
+        <div class="xopt" style="margin:0 0 10px" role="group" aria-label="Categorie questionari">${QCATS.map(([c,l]) => { const on = activeCat === c; return `<button type="button" class="chip${on ? ' on' : ''}" data-qcat="${c}" aria-pressed="${on}" style="${on ? 'background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu);font-weight:800' : ''}">${l} ${c === 'all' ? baseForms.length : catN(c)}</button>`; }).join('')}</div>
+        ${A.asgF && A.asgF !== 'all' ? `<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Conteggi categorie calcolati con il filtro assegnatario attivo: ${baseForms.length} questionari su ${A.forms.length} creati.</p>` : ''}
         <div class="xopt" style="margin:0 0 12px;align-items:center"><label style="margin:0">Ordina <select id="xQSort" style="width:auto">${[['recenti','Più recenti'],['cronologico','Cronologico (dal più vecchio)'],['nome','Nome A–Z'],['assegnati','Più assegnati'],['compilati','Più compilati'],['dacompilare','Più da compilare']].map(([v,l]) => `<option value="${v}" ${(A.qSort||'recenti')===v?'selected':''}>${l}</option>`).join('')}</select></label>
         <label style="margin:0">Assegnatario <select id="xAsgF" style="width:auto"><option value="all" ${!A.asgF || A.asgF === 'all' ? 'selected' : ''}>Tutti</option><option value="none" ${A.asgF === 'none' ? 'selected' : ''}>Non assegnato</option>${A.clients.map(c => `<option value="${c.id}" ${A.asgF === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:600"><input type="checkbox" id="xAsgG" ${A.asgGroup ? 'checked' : ''} style="width:auto"> Raggruppa per assegnatario</label></div>
-        ${shown.length ? listHtml : `<p class="note">${A.forms.length ? 'Nessun questionario in questa categoria/con questo assegnatario.' : 'Nessun questionario creato: usa «+ Nuovo questionario» o uno dei modelli qui sotto.'}</p>`}
+        ${shown.length ? listHtml : `<div role="status" style="border:1.5px solid var(--line);border-radius:14px;padding:16px;background:var(--ice);color:var(--ink);font-size:16px;font-weight:700;line-height:1.5">${A.forms.length ? `Nessun questionario in «${esc(emptyCat)}»${A.asgF && A.asgF !== 'all' ? ' con questo assegnatario' : ''}.` : 'Nessun questionario creato: usa «+ Nuovo questionario» o uno dei modelli qui sotto.'}${activeCat !== 'all' ? '<br><button type="button" class="chip" data-qcat="all" style="margin-top:10px">Mostra tutti i questionari</button>' : ''}</div>`}
         <h2 id="xQVisionare" style="font-size:19px;margin:22px 0 8px;scroll-margin-top:90px">Ultimi compilati da visionare (${toSee.length})</h2>
-        ${toSee.length ? `<div class="xl">${toSee.slice(0,20).map(asgRow).join('')}</div>` : '<p class="note">Nessuna risposta nuova da visionare.</p>'}
-        <h2 id="xQAssegnati" style="font-size:19px;margin:22px 0 8px;scroll-margin-top:90px">Assegnati (${assigned.length})</h2>
-        ${assigned.length ? `<div class="xl">${assigned.slice(0,50).map(asgRow).join('')}</div>` : '<p class="note">Nessun questionario assegnato.</p>'}
-        <div class="c" id="ckCfg" style="margin:22px 0 14px"><h3 style="margin:0 0 4px">Check-in periodico</h3><p class="note" style="margin:0 0 10px">Il check-in che i clienti compilano da soli nella sezione Check-in. Scegli il questionario di tipo Check (le voci si modificano con «Modifica») e la cadenza: giornaliera, settimanale o mensile. Senza scelta vale il check-in base settimanale.</p><div id="ckCfgB"><p class="note">Carico…</p></div></div><div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-new="profilo_alim">Usa lo screening del profilo alimentare</button><button type="button" data-new="screen_circ">Usa lo screening circadiano</button><button type="button" data-imp="1">Importa da JSON</button></div>`;
+        ${toSee.length ? `<div class="xl">${seeShown.map(asgRow).join('')}</div>${seeShown.length < toSee.length ? `<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Mostrati i ${seeShown.length} più recenti di ${toSee.length}. <button type="button" class="chip" data-qmore="see">Mostra tutti (${toSee.length})</button></p>` : ''}` : '<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Nessuna risposta nuova da visionare.</p>'}
+        <h2 id="xQAssegnati" style="font-size:19px;margin:22px 0 8px;scroll-margin-top:90px">Assegnati (${assignedTotal})</h2>
+        <p class="note" style="color:var(--ink);font-size:15px;font-weight:700;opacity:1">${esc(curSummary)}</p>
+        ${assigned.length ? `<div class="xl">${asgShown.map(asgRow).join('')}</div>${asgShown.length < assigned.length || assigned.length < assignedTotal ? `<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Mostrate ${asgShown.length} assegnazioni su ${assigned.length} caricate${assignedTotal > assigned.length ? `; totale storico ${assignedTotal}, periodo corrente e risposte nuove inclusi per intero` : ''}. ${asgShown.length < assigned.length ? `<button type="button" class="chip" data-qmore="asg">Mostra tutte quelle caricate (${assigned.length})</button>` : ''}</p>` : ''}` : '<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Nessun questionario assegnato.</p>'}
+        <div class="c" id="ckCfg" style="margin:22px 0 14px"><h3 style="margin:0 0 4px">Check-in periodico</h3><p class="note" style="margin:0 0 10px">Il check-in che i clienti compilano da soli nella sezione Check-in. Scegli il questionario di tipo Check (le voci si modificano con «Modifica») e la cadenza: giornaliera, settimanale o mensile. Senza scelta vale il check-in base da 30 voci totali: 22 subito visibili e 8 condizionali sul dolore.</p><div id="ckCfgB"><p class="note">Carico…</p></div></div><div class="xopt" style="margin:0 0 12px"><button type="button" class="btn" data-new="">+ Nuovo questionario</button><button type="button" data-new="anamnesi">Usa l'anamnesi base</button><button type="button" data-new="check">Usa il check mensile</button><button type="button" data-new="profilo_alim">Usa lo screening del profilo alimentare</button><button type="button" data-new="screen_circ">Usa lo screening circadiano</button><button type="button" data-imp="1">Importa da JSON</button></div>`;
         const sf = b.querySelector('#xAsgF'); if (sf) sf.onchange = () => { A.asgF = sf.value; drawA(); };
         const qs = b.querySelector('#xQSort'); if (qs) qs.onchange = () => { A.qSort = qs.value; drawA(); };
         const sg = b.querySelector('#xAsgG'); if (sg) sg.onchange = () => { A.asgGroup = sg.checked; drawA(); }; ckCfgDraw(); }
@@ -501,6 +536,7 @@
         if (t.dataset.tab) { A.tab = t.dataset.tab; return drawA(); }
         if (t.dataset.qjump) { const el = document.getElementById(t.dataset.qjump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
         if (t.dataset.qcat) { A.qCat = t.dataset.qcat; return drawA(); }
+        if (t.dataset.qmore) { if (t.dataset.qmore === 'see') A.qSeeAll = true; else A.qAsgAll = true; return drawA(); }
         if (t.dataset.ans) return answers(A.asg.find(a => a.id === +t.dataset.ans));
         if (t.dataset.xcl) return clientSheet(t.dataset.xcl);
         if (t.dataset.fpo && window.FOODPROF) return FOODPROF.openCoach(t.dataset.fpo, clN(t.dataset.fpo));
@@ -514,7 +550,7 @@
       $('xAnamH').textContent = 'Questionari'; $('xAnamS').textContent = 'Anamnesi e check che ti manda il coach. Puoi salvare a metà e finire dopo.';
       const plain = A.asg.filter(a => !a.period_key); // i check-in periodici vivono nella sezione Check-in
       const todo = plain.filter(a => a.status !== 'done'), done = plain.filter(a => a.status === 'done').sort((x,y)=>new Date(y.done_at||y.created_at)-new Date(x.done_at||x.created_at));
-      v.innerHTML = `${needDb()}${todo.length ? `<h2 style="font-size:18px">Da compilare</h2><div class="xl">${todo.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">📝</span><span class="grow"><b>${esc(a.title)}</b><small>Ricevuto ${fmtD(a.created_at)}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''} · ${(a.questions || []).length} domande</small></span>${stTag(a)}</button>`).join('')}</div>` : '<p class="note">Nessun questionario da compilare.</p>'}
+      v.innerHTML = `${needDb()}${todo.length ? `<h2 style="font-size:18px">Da compilare</h2><div class="xl">${todo.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">📝</span><span class="grow"><b>${esc(a.title)}</b><small>Ricevuto ${fmtD(a.created_at)}${a.due_date ? ' · entro ' + fmtD(a.due_date) : ''} · ${window.CHECKIN ? CHECKIN.countsLabel(a.questions || []) : (a.questions || []).length + ' domande'}</small></span>${stTag(a)}</button>`).join('')}</div>` : '<p class="note" style="color:var(--ink);font-size:15px;font-weight:600;opacity:1">Nessun questionario da compilare.</p>'}
         ${done.length ? `<h2 style="font-size:18px;margin-top:22px">Completati</h2><div class="xl">${done.map(a => `<button type="button" class="xi" data-fa="${a.id}"><span class="ic">✓</span><span class="grow"><b>${esc(a.title)}</b><small>Inviato ${fmtD(a.done_at)}</small></span>${stTag(a)}</button>`).join('')}</div>` : ''}`;
       v.onclick = e => { const t = e.target.closest('[data-fa]'); if (t) fillForm(A.asg.find(a => a.id === +t.dataset.fa)); };
     }
@@ -525,7 +561,7 @@
     const r = await sb.from('checkin_config').select('*').eq('pro_id', me.id).maybeSingle();
     if (r.error && /checkin_config/.test(r.error.message || '')) { host.innerHTML = '<p class="note" style="color:var(--tx-err,#c62828)">Manca l\'aggiornamento del database (file supabase/checkin-config.sql): il check-in base settimanale resta attivo.</p>'; return; }
     const cfg = (window.CHECKIN ? CHECKIN.resolveConfig(r.data) : { cadence: 'weekly', form_id: null, active: true });
-    host.innerHTML = `<div class="xg"><label>Questionario check-in<select id="ckForm"><option value="">Check-in base (5 scale + testo libero)</option>${checks.map(f => `<option value="${f.id}" ${cfg.form_id === f.id ? 'selected' : ''}>${esc(f.title)} · ${(f.questions || []).length} domande</option>`).join('')}</select></label>
+    host.innerHTML = `<div class="xg"><label>Questionario check-in<select id="ckForm"><option value="">Check-in base (30 voci: 22 subito + 8 condizionali dolore)</option>${checks.map(f => `<option value="${f.id}" ${cfg.form_id === f.id ? 'selected' : ''}>${esc(f.title)} · ${window.CHECKIN ? CHECKIN.countsLabel(f.questions || []) : (f.questions || []).length + ' domande'}</option>`).join('')}</select></label>
       <label>Cadenza<select id="ckCad">${Object.entries(window.CHECKIN ? CHECKIN.CADENCES : { daily: 'Giornaliero', weekly: 'Settimanale', monthly: 'Mensile' }).map(([k, l]) => `<option value="${k}" ${cfg.cadence === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="ckOn" ${cfg.active ? 'checked' : ''} style="width:auto"> Check-in attivo per i clienti</label>
       <div class="xft" style="position:static;background:none;padding:8px 0 0"><button type="button" class="chip" id="ckNew">Crea questionario check-in</button><button type="button" class="btn" id="ckSave">Salva check-in</button></div>
@@ -694,7 +730,7 @@
   window.XFORMS = { fill: a => fillForm(a), open: openAsg, reload: async () => { await loadA(); drawA(); } };
   function fillForm(a) {
     const pv = a.status === 'preview', ro = a.status === 'done'; const ans = JSON.parse(JSON.stringify(a.answers || {}));
-    const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note" style="color:var(--ink);font-weight:600;opacity:1">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
+    const o = overlay(`<h2>${pv ? 'Anteprima · ' : ''}${esc(a.title)}</h2>${a.period_key && window.CHECKIN ? `<p class="note" style="color:var(--ink);font-size:15px;font-weight:800;opacity:1">${esc(periodTxt(a))} · ${esc(CHECKIN.countsLabel(a.questions || []))}</p>` : ''}${pv ? '<p class="note" style="color:var(--blu)">Così lo vede il cliente. Prova pure a rispondere: niente viene salvato.</p>' : ''}${a.intro ? `<p class="note" style="color:var(--ink);font-weight:600;opacity:1">${esc(a.intro)}</p>` : ''}<div id="xFF"></div>
       <div class="xft"><button type="button" class="chip" data-close>Chiudi</button>${ro || pv ? '' : '<span class="note" id="xAuto" aria-live="polite"></span><button type="button" class="chip" id="xDr">Salva e continua dopo</button><button type="button" class="btn" id="xSend">Invia al coach</button>'}</div>`);
     const QS = a.questions || []; const byId = QX.byIdOf(QS);
     const shown = ro ? QS.filter(x => activeQs(QS, ans).includes(x) || !ansEmpty(ans[x.id])) : QS;
@@ -708,7 +744,10 @@
       /* solo anteprima: le domande condizionali nascoste mostrano perché, con l'esito di ogni condizione */
       if (pv && QX.condState) o.querySelectorAll('[data-ph]').forEach(el => { const x = byId[el.dataset.ph]; const on = ids.has(el.dataset.ph); el.hidden = on; if (!on && x) { const st = QX.condState(x, ans, byId); el.innerHTML = `👁 <b>Domanda condizionale nascosta</b> (il cliente non la vede finché le condizioni non valgono): ${esc(QX.title(x))}<br>${st.list.map(z => `<span class="${z.ok ? 'ok' : 'ko'}">${z.ok ? '✓' : '✗'}</span> ${esc(z.txt)}`).join('<br>')}${QX.conds(x).length > 1 ? `<br><small>${x.logic === 'any' ? 'Basta una condizione vera.' : 'Devono valere tutte.'}</small>` : ''}`; } });
       const pr = QX.progress ? QX.progress(QS, ans) : { done: 0, tot: 0, pct: 0 };
-      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar'); if (p) p.textContent = `Hai risposto a ${pr.done} di ${pr.tot} domande · ${pr.pct}%`; if (b) b.style.width = pr.pct + '%'; };
+      const hiddenCond = QS.filter(x => QX.conds(x).length && !ids.has(x.id)).length;
+      const p = o.querySelector('#xProg'), b = o.querySelector('#xBar');
+      if (p) p.textContent = `Hai risposto a ${pr.done} di ${pr.tot} domande visibili · ${pr.pct}% · ${QS.length} voci totali${hiddenCond ? ` · ${hiddenCond} condizionali compaiono solo se servono` : ''}`;
+      if (b) b.style.width = pr.pct + '%'; };
     if (!ro) {
       const upload = async f => { const { sb, me, prof } = dc(); if (pv) return { path: '', name: f.name, type: f.type };
         const path = `${me.id}/${prof.pro_id || a.pro_id}/forms/${a.id}/${Date.now()}_${safe(f.name)}`;
