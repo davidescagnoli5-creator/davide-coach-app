@@ -59,9 +59,15 @@ async function mkPage(b, role, w, D, W) {
   // ---------- CLIENTE: Oggi ----------
   await c.evaluate(() => { location.hash = '#oggi'; }); await c.waitForTimeout(2500);
   const og = await c.$eval('#ccOggi', e => e.innerText).catch(() => ''); t('La tua giornata', /La tua giornata/.test(og) && /Pranzo: 13:00/.test(og) && /allenarti/i.test(og), og);
+  t('swipe settimana: 7 giorni + riepilogo', (await c.$$('#ccOggi .ccSlide')).length === 8, await c.$$eval('#ccOggi .ccSlide', a => a.map(x => x.getAttribute('aria-label'))));
+  t('domani presente', /Domani/.test(og) && /Questa settimana/.test(og) && /Aggiornato alle/.test(og), og.slice(0, 300));
+  await c.click('[data-ccb="ccgo:1"]'); await c.waitForTimeout(600);
+  t('vai a domani', await c.$eval('#ccTrack', e => Math.round(e.scrollLeft / e.clientWidth) === 1));
+  await c.click('[data-ccb="ccrefresh"]'); await c.waitForTimeout(1500);
+  t('refresh mantiene giorno', await c.$eval('#ccTrack', e => Math.round(e.scrollLeft / e.clientWidth) === 1));
   t('fact mattino', /Calendario di oggi: impegni 09:00-12:45/.test(await c.evaluate(() => window.CALCLI.todayFact() || '')), await c.evaluate(() => window.CALCLI.todayFact()));
   t('fact senza titoli', !/Ufficio|Riunione/.test(await c.evaluate(() => window.CALCLI.todayFact() || '')));
-  await c.click('#ccOggi summary').catch(() => {}); await c.waitForTimeout(300);
+  await c.click('[data-ccb="ccgo:7"]'); await c.waitForTimeout(600);
   const sb = await c.$('[data-ccb="shop"]'); t('proposta lista spesa', !!sb);
   if (sb) { await sb.click(); await c.waitForTimeout(1200); const it = D.shop_lists[0].data.items; t('alimenti in lista', it.length >= 4 && it.some(i => /Yogurt/.test(i.n)) && it.some(i => i.n === 'Riso'), it.map(i => i.n)); }
   await c.screenshot({ path: __dirname + '/../screens/out/ccal-cliente-oggi.png', fullPage: true });

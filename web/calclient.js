@@ -198,6 +198,15 @@
 .ccPr{display:grid;gap:8px}.ccPr label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);font-size:14px;line-height:1.35}.ccPr label input{width:auto;min-height:0;margin-top:3px}.ccPr label b{display:block}
 .ccMine{display:grid;gap:6px}.ccMine div{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13.5px;border-left:3px solid #7c5cff;padding:2px 0 2px 8px}
 #ccGv{margin-top:4px}
+.ccHead{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.ccTrack{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;border-radius:14px}
+.ccTrack::-webkit-scrollbar{display:none}
+.ccSlide{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;box-sizing:border-box;padding:2px}
+.ccSlide .ccD{min-height:100%}
+.ccDots{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
+.ccDots button{width:28px;height:28px;min-height:28px;padding:0;border-radius:99px;font-size:11px;font-weight:700}
+.ccDots button.on{background:var(--blu);color:var(--tx-onacc,#fff)}
+.ccUpd{font-size:12px;color:var(--mut)}
 </style>`);
 
   let ROW = null, ROWat = 0, MISSING = false;
@@ -306,29 +315,71 @@
   });
   new MutationObserver(() => { const b = $('csBox'); if (b && !isPro() && dc().me && !b.querySelector('#ccShare') && (b.querySelector('.cc') || b.querySelector('.cg'))) shareCard(b); }).observe(document.body, { childList: true, subtree: true });
 
-  /* ---------- cliente: "La tua giornata" in Oggi ---------- */
-  let oggiBusy = false;
-  async function oggi() {
+  /* ---------- cliente: "La tua giornata" in Oggi: oggi, domani e tutta la settimana, swipe ---------- */
+  let oggiBusy = false, oggiAt = 0;
+  async function freshEvents(force) {
+    const CS = root.CALSYNC; let ev = [];
+    if (CS && CS.events) { if (force && CS.reload) { try { await CS.reload(); } catch (e) {} } ev = await CS.events(); }
+    // Google collegato: eventi veri in tempo reale, uniti senza doppioni
+    try {
+      if (await myGoogle()) {
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+        const g = await GCAL.events(d0.toISOString(), new Date(+d0 + 8 * DAY).toISOString(), !!force);
+        const seen = new Set(ev.map(e => [new Date(e.s).getTime(), new Date(e.e || e.s).getTime(), e.t || ''].join('|')));
+        (g.events || []).forEach(e => { const o = { s: e.start, e: e.end, t: e.summary, allDay: e.allDay }; const k = [new Date(o.s).getTime(), new Date(o.e || o.s).getTime(), o.t || ''].join('|'); if (!seen.has(k)) { seen.add(k); ev.push(o); } });
+      }
+    } catch (e) {}
+    return ev;
+  }
+  async function oggi(force) {
     if (isPro() || oggiBusy) return; const v = $('v-oggi'); if (!v || !dc().me) return;
     const CS = root.CALSYNC, uid = dc().me.id;
-    const maybe = CS && CS.events && ((CS.linked && CS.linked()) || localStorage.getItem('csEv:' + uid) || localStorage.getItem('csNat:' + uid) === '1');
+    let maybe = CS && CS.events && ((CS.linked && CS.linked()) || localStorage.getItem('csEv:' + uid) || localStorage.getItem('csNat:' + uid) === '1');
+    if (!maybe) maybe = !!(await myGoogle().catch(() => null));
     if (!maybe) { const o = $('ccOggi'); if (o) o.remove(); return; }
     oggiBusy = true;
     try {
-      const ev = await CS.events(); if (!CS.linked()) { const o = $('ccOggi'); if (o) o.remove(); return; } const ctx = await ctxFor(dc().me.id, true); const p = plan(ev, new Date(), ctx);
+      const ev = await freshEvents(force);
+      if (CS && CS.events && !CS.linked() && !(await myGoogle().catch(() => null))) { const o = $('ccOggi'); if (o) o.remove(); return; }
+      const ctx = await ctxFor(dc().me.id, true);
       const W = week(ev, new Date(), ctx, 7);
+      const today = isoDay(new Date());
       let el = $('ccOggi'); if (!el) { el = document.createElement('div'); el.id = 'ccOggi'; el.className = 'c'; el.dataset.sec = 'ccoggi'; el.dataset.secL = 'La tua giornata'; const ref = $('mnCard') || v.querySelector('.sub'); if (ref) ref.after(el); else v.prepend(el); }
+      const idx = Math.min(el._idx || 0, W.days.length);
       const shopBtn = W.shop.length ? `<button type="button" class="chip" data-ccb="shop" style="margin-top:8px">Aggiungi ${W.shop.length} alimenti da portare alla lista spesa</button>` : '';
-      const pr = proposals(p, (ev || []).filter(e => isoDay(new Date(e.s)) === isoDay(new Date())));
-      const putBtn = pr.length ? `<button type="button" class="chip ccAdd" data-ccb="put" style="margin-top:8px">Metti la giornata nel calendario (${pr.length})</button>` : '';
-      el.innerHTML = `<div class="ccx" data-nosearch><b>La tua giornata, adattata al calendario</b><small>${p.busyMin ? `${Math.round(p.busyMin / 6) / 10} ore di impegni oggi` : 'Oggi niente impegni in calendario'}${p.tags.length ? ' · ' + p.tags.join(', ') : ''}</small>
-        ${p.items.slice(0, 6).map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('') || '<small>Nessuna modifica: segui il piano come è.</small>'}${putBtn}
-        ${W.out.length ? `<details><summary style="cursor:pointer;font-weight:700;font-size:14px">Questa settimana</summary>${W.out.map(i => `<div class="ccI k-${i.k}"><b>${esc(i.title)}</b>${esc(i.text)}</div>`).join('')}${shopBtn}</details>` : ''}</div>`;
-      el._shop = W.shop;
+      const slides = W.days.map((p, i) => {
+        const d = new Date(p.day + 'T12:00:00');
+        const name = i === 0 ? 'Oggi' : i === 1 ? 'Domani' : d.toLocaleDateString('it-IT', { weekday: 'long' });
+        const pr = proposals(p, (ev || []).filter(e => isoDay(new Date(e.s)) === p.day));
+        const busy = [...p.allDay.map(t => `<div class="ccB ad">${esc(t)}</div>`), ...p.busy.slice(0, 5).map(b => `<div class="ccB">${fmt(b.a)}-${fmt(b.b)} ${esc(b.t || 'Occupato')}</div>`)].join('');
+        return `<section class="ccSlide" aria-label="${esc(name)}"><div class="ccD ${i === 0 ? 't' : ''}"><b style="text-transform:capitalize">${esc(name)} ${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}<span>${p.busyMin ? Math.round(p.busyMin / 6) / 10 + ' h impegni' : 'libero'}</span></b>
+          ${p.tags.length ? `<div>${p.tags.map(t => `<span class="ccTag">${esc(t)}</span>`).join('')}</div>` : ''}${busy}
+          ${p.items.slice(0, 8).map(x => `<div class="ccI k-${x.k}"><b>${esc(x.title)}</b>${esc(x.text)}</div>`).join('') || '<small>Nessuna modifica: segui il piano come è.</small>'}
+          ${pr.length ? `<button type="button" class="chip ccAdd" data-ccb="put:${p.day}">Metti ${i === 0 ? 'la giornata' : 'questo giorno'} nel calendario (${pr.length})</button>` : ''}</div></section>`;
+      });
+      if (W.out.length || W.shop.length) slides.push(`<section class="ccSlide" aria-label="Questa settimana"><div class="ccD"><b>Questa settimana<span>spesa e carico</span></b>${W.out.map(x => `<div class="ccI k-${x.k}"><b>${esc(x.title)}</b>${esc(x.text)}</div>`).join('') || '<small>Settimana regolare: nessun adattamento extra.</small>'}${shopBtn}</div></section>`);
+      oggiAt = Date.now();
+      el.innerHTML = `<div class="ccx" data-nosearch>
+        <div class="ccHead"><div><b>La tua giornata, adattata al calendario</b><br><small>Scorri a sinistra per domani e tutta la settimana: allenamento, alimentazione, integrazione e calendario si modulano sugli impegni.</small><br><span class="ccUpd">Aggiornato alle ${new Date(oggiAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · si aggiorna a ogni ingresso nell'app</span></div>
+        <div class="ccNav"><button type="button" class="chip" data-ccb="ccprev" aria-label="Giorno prima">‹</button><button type="button" class="chip" data-ccb="ccnext" aria-label="Giorno dopo">›</button><button type="button" class="chip" data-ccb="ccrefresh">Aggiorna ora</button></div></div>
+        <div class="ccTrack" id="ccTrack" tabindex="0">${slides.join('')}</div>
+        <div class="ccDots">${slides.map((_, i) => `<button type="button" class="chip ${i === idx ? 'on' : ''}" data-ccb="ccgo:${i}" aria-label="Vai a ${i < 7 ? W.days[i].day : 'settimana'}">${i === 0 ? 'Oggi' : i === 1 ? 'Dom' : i < 7 ? new Date(W.days[i].day + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'narrow' }) : 'Sett'}</button>`).join('')}</div></div>`;
+      el._shop = W.shop; el._idx = idx;
+      const tr = el.querySelector('#ccTrack');
+      if (tr) {
+        tr.scrollLeft = idx * tr.clientWidth;
+        let raf = 0;
+        tr.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const i = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); if (i !== el._idx) { el._idx = i; el.querySelectorAll('.ccDots button').forEach((b, j) => b.classList.toggle('on', j === i)); } }); }, { passive: true });
+      }
+      upload(false); // coach/AI vedono gli stessi impegni aggiornati
     } catch (e) {} finally { oggiBusy = false; }
   }
+  function ccGo(el, i) { const tr = el && el.querySelector('#ccTrack'); if (!tr) return; const n = tr.children.length; i = Math.max(0, Math.min(n - 1, i)); el._idx = i; tr.scrollTo({ left: i * tr.clientWidth, behavior: 'smooth' }); el.querySelectorAll('.ccDots button').forEach((b, j) => b.classList.toggle('on', j === i)); }
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-ccb]'); if (!b) return;
+    if (b.dataset.ccb.startsWith('ccgo:')) { ccGo($('ccOggi'), +b.dataset.ccb.slice(5)); return; }
+    if (b.dataset.ccb === 'ccprev' || b.dataset.ccb === 'ccnext') { const el = $('ccOggi'); ccGo(el, (el._idx || 0) + (b.dataset.ccb === 'ccnext' ? 1 : -1)); return; }
+    if (b.dataset.ccb === 'ccrefresh') { b.disabled = true; b.textContent = 'Aggiorno…'; await oggi(true); return; }
     if (b.dataset.ccb === 'shop') {
       const L = ($('ccOggi') || {})._shop || []; const { sb, me } = dc(); if (!L.length) return;
       try {
@@ -455,7 +506,7 @@
     const b = e.target.closest('[data-ccb]'); if (!b) return; const a = b.dataset.ccb;
     if (a === 'gconn') { b.disabled = true; try { await GCAL.connect(); } catch (er) { b.disabled = false; toast('Non collegato: ' + (er.message || er)); } return; }
     if (a.startsWith('org:')) { const host = b.closest('[data-cc-cid]'); if (!host) return; b.disabled = true; try { await organize(host.dataset.ccCid, a.slice(4), false); } catch (er) { toast('Non riuscito: ' + (er.message || er)); } finally { b.disabled = false; } return; }
-    if (a === 'put') { b.disabled = true; try { await organize(dc().me.id, isoDay(new Date()), true); } catch (er) { toast('Non riuscito: ' + (er.message || er)); } finally { b.disabled = false; } return; }
+    if (a === 'put' || a.startsWith('put:')) { b.disabled = true; try { await organize(dc().me.id, a.startsWith('put:') ? a.slice(4) : isoDay(new Date()), true); } catch (er) { toast('Non riuscito: ' + (er.message || er)); } finally { b.disabled = false; } return; }
     if (a.startsWith('adel:')) { const r = await dc().sb.from('client_cal_adds').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', +a.slice(5)); if (r.error) return toast('Non tolto: ' + r.error.message); toast('Tolto dal suo calendario: riceve un avviso'); const host = b.closest('[data-cc-cid]'); if (host) editArea(host, host.dataset.ccCid); return; }
     if (a === 'askshare') { const host = b.closest('[data-cc-cid]'); if (!host) return; const { sb, me } = dc(); b.disabled = true;
       const r = await sb.from('messages').insert({ client_id: host.dataset.ccCid, pro_id: me.id, sender: me.id, body: 'Per adattare pasti, allenamento e integratori ai tuoi impegni mi serve vedere il tuo calendario: in Appuntamenti, sotto «Condividi il calendario con il coach», scegli «Orari e titoli» (se non l\'hai ancora collegato, prima collega Google Calendar o il calendario del telefono). Puoi revocarlo quando vuoi.' });
@@ -511,10 +562,15 @@
     } catch (e) {} finally { asking = false; }
   }
   addEventListener('dc-cal', () => { setTimeout(askShare, 1200); });
-  addEventListener('dc-cal', () => { upload(false); if (($('v-oggi') || {}).classList && $('v-oggi').classList.contains('on')) oggi(); });
-  addEventListener('dc-auth', () => { ROW = null; CC.clear(); setTimeout(() => { if (isPro() || !dc().me) return; myRow(true).then(r => { if (r && r.level !== 'off') upload(false); }).catch(() => {}); oggi(); }, 1500); });
-  addEventListener('hashchange', () => { if (location.hash === '#oggi' || location.hash === '') setTimeout(oggi, 80); });
-  setInterval(() => { if (!document.hidden && dc().me && !isPro()) upload(false); }, 10 * 6e4);
+  // r268: a ogni ingresso nell'app (auth, ritorno in primo piano, focus, rientro in Oggi) gli spunti si
+  // ricalcolano sugli impegni veri di adesso. dc-cal arriva anche dal reload: lì si ridisegna senza forzare (niente loop).
+  const inOggi = () => ($('v-oggi') || {}).classList && $('v-oggi').classList.contains('on');
+  addEventListener('dc-cal', () => { upload(false); if (inOggi() && Date.now() - oggiAt > 3000) oggi(false); });
+  addEventListener('dc-auth', () => { ROW = null; CC.clear(); setTimeout(() => { if (isPro() || !dc().me) return; myRow(true).then(r => { if (r && r.level !== 'off') upload(true); }).catch(() => {}); oggi(true); }, 800); });
+  addEventListener('hashchange', () => { if (location.hash === '#oggi' || location.hash === '' || location.hash === '#dashboard') setTimeout(() => oggi(true), 80); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && dc().me && !isPro()) { upload(true); if (inOggi()) oggi(true); } });
+  addEventListener('focus', () => { if (dc().me && !isPro() && inOggi() && Date.now() - oggiAt > 15000) oggi(true); });
+  setInterval(() => { if (!document.hidden && dc().me && !isPro()) { upload(false); if (inOggi()) oggi(true); } }, 10 * 6e4);
 
   root.CALCLI = { ...ENGINE, panel, upload, setShare, myRow, aiSummary, todayFact, oggi, ctxFor, addFor, organize, gStatus };
 })();
