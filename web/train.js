@@ -108,9 +108,13 @@ body.tr-fsx .tabs{display:none!important}
 .tr-med{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
 .tr-med .trm{position:relative;border-radius:10px;overflow:hidden;background:var(--blk);aspect-ratio:1}
 .tr-med .trm img,.tr-med .trm video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+/* r252 (segnalazione Carlo 21/12): il video caricato sta a tutta larghezza, non nel riquadro piccolo: il menu dei 3 puntini del player è più largo del riquadro e si apriva tagliato fuori dal bordo del telefono */
+.tr-med .trm-v{grid-column:1/-1;width:min(520px,100%);aspect-ratio:16/9}
+.tr-med .trm-v video{object-fit:contain;background:#000}
 .tr-med .trm .rm{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:var(--tx-onacc,#fff);font-size:16px;cursor:pointer}
 .tr-med .trm .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx-onacc,#fff);font-size:12px;font-weight:700;background:rgba(11,13,18,.7)}
 #tr img.tr-img{max-width:220px;max-height:220px;border-radius:10px;display:block;margin-top:4px;cursor:pointer}
+#tr video.tr-img{width:min(360px,100%);max-width:100%;max-height:320px;border-radius:10px;display:block;margin-top:4px;background:#000}
 #tr .tr-tree{padding-left:18px;border-left:2px solid var(--line);margin-left:8px}
 #tr .tr-feel{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:9px 0 12px}
 #tr .tr-feel button{position:relative;width:50px;height:50px;display:grid;place-items:center;font-size:27px;border:2px solid transparent;border-radius:15px;background:var(--ice);cursor:pointer;opacity:.48;padding:0;transition:opacity .15s,border-color .15s,background .15s,transform .15s}
@@ -473,7 +477,7 @@ async function upFile(cId, proId, file) {
 }
 function fileHtml(path, name, type) {
   if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
-  if (/^video\//.test(type || '')) return `<video class="tr-img" controls preload="metadata" data-vid="files:${esc(path)}"></video>`;
+  if (/^video\//.test(type || '')) return `<video class="tr-img" controls playsinline preload="metadata" data-vid="files:${esc(path)}"></video>`;
   if (/^audio\//.test(type || '')) { const dm = String(name || '').match(/(\d+):(\d{2})/); const ds = dm ? (+dm[1] * 60 + +dm[2]) : 0;
     return `<span class="tr-vp" data-dur="${ds}"><button type="button" class="vpP" aria-label="Ascolta il vocale">▶</button><input type="range" class="vpR" min="0" max="1000" value="0" step="1" aria-label="Posizione del vocale"><span class="vpT">0:00 / ${ds ? Math.floor(ds/60) + ':' + String(ds%60).padStart(2,'0') : '0:00'}</span><button type="button" class="vpS" aria-label="Velocità del vocale">1x</button><audio preload="metadata" data-vid="files:${esc(path)}" aria-label="${esc(name || 'Vocale')}"></audio></span>`; }
   return `<button type="button" class="tr-file" data-open="files:${esc(path)}">📎 ${esc(name || 'allegato')}</button>`;
@@ -510,7 +514,7 @@ function vnWire(btn, o, send) {
 }
 function medHtml(files, rm) { // anteprime di foto/video dell'esecuzione
   if (!files || !files.length) return '';
-  return `<div class="tr-med">${files.map((f, n) => `<div class="trm">${f.up ? `<div class="ld">Carico…</div>` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-vid="files:${esc(f.path)}"></video>` : /^image\//.test(f.type || '') ? `<img data-img="files:${esc(f.path)}" alt="${esc(f.name)}">` : `<button type="button" class="tr-file" data-open="files:${esc(f.path)}" style="color:var(--tx-onacc,#fff);padding:8px">📎 ${esc(f.name)}</button>`}${rm != null && !f.up ? `<button type="button" class="rm" data-rmf="${rm}|${n}" aria-label="Rimuovi">×</button>` : ''}</div>`).join('')}</div>`;
+  return `<div class="tr-med">${files.map((f, n) => `<div class="trm${/^video\//.test(f.type || '') ? ' trm-v' : ''}">${f.up ? `<div class="ld">Carico…</div>` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-vid="files:${esc(f.path)}"></video>` : /^image\//.test(f.type || '') ? `<img data-img="files:${esc(f.path)}" alt="${esc(f.name)}">` : `<button type="button" class="tr-file" data-open="files:${esc(f.path)}" style="color:var(--tx-onacc,#fff);padding:8px">📎 ${esc(f.name)}</button>`}${rm != null && !f.up ? `<button type="button" class="rm" data-rmf="${rm}|${n}" aria-label="Rimuovi">×</button>` : ''}</div>`).join('')}</div>`;
 }
 const VP_SPEEDS = [1, 1.25, 1.5, 1.75, 2];
 function vpFmt(s) { s = Math.max(0, Math.floor(+s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
