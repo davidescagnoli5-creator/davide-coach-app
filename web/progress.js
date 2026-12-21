@@ -34,7 +34,8 @@
     ['waistHip', 'Rapporto vita/fianchi', '', 'corpo', 0.4, 1.5, 2], ['waistHeight', 'Rapporto vita/altezza', '', 'corpo', 0.2, 1.2, 2],
     ['bpSys', 'Pressione sistolica', 'mmHg', 'corpo', 70, 220, 0], ['bpDia', 'Pressione diastolica', 'mmHg', 'corpo', 40, 140, 0],
     ['glucose', 'Glicemia', 'mg/dl', 'corpo', 40, 400, 0], ['restingHr', 'FC a riposo', 'bpm', 'corpo', 30, 120, 0],
-    ['hrv', 'HRV', 'ms', 'corpo', 5, 300, 0], ['spo2', 'SpO2', '%', 'corpo', 70, 100, 1], ['vo2max', 'VO2max', '', 'corpo', 10, 90, 1]
+    ['hrv', 'HRV', 'ms', 'corpo', 5, 300, 0], ['spo2', 'SpO2', '%', 'corpo', 70, 100, 1], ['vo2max', 'VO2max', '', 'corpo', 10, 90, 1],
+    ['fatFreeMass','Massa libera da grasso','kg','corpo',15,200,1],['tbwL','Acqua corporea totale','L','corpo',10,100,1],['ecwL','Acqua extracellulare','L','corpo',5,50,1],['icwL','Acqua intracellulare','L','corpo',5,60,1],['phaseAngle','Angolo di fase','°','corpo',2,12,1],['bcm','Massa cellulare corporea','kg','corpo',10,80,1],['smi','Indice muscolare scheletrico','kg/m²','corpo',3,15,1],['visceralFatArea','Area grasso viscerale','cm²','corpo',10,300,1],['cholesterol','Colesterolo totale','mg/dl','corpo',80,400,1],['hdl','Colesterolo HDL','mg/dl','corpo',20,150,1],['ldl','Colesterolo LDL','mg/dl','corpo',30,300,1],['triglycerides','Trigliceridi','mg/dl','corpo',30,600,1],['hba1c','Emoglobina glicata','%','corpo',3,15,1]
   ];
   const CIRC = [
     ['waist', 'Vita', 'cm', 'circ', 30, 250, 1],
@@ -50,7 +51,8 @@
     ['wrist', 'Polso', 'cm', 'circ', 8, 35, 1], ['glutes', 'Glutei', 'cm', 'circ', 50, 200, 1],
     ['thighL', 'Coscia sinistra', 'cm', 'circ', 20, 120, 1], ['thighR', 'Coscia destra', 'cm', 'circ', 20, 120, 1],
     ['calfL', 'Polpaccio sinistro', 'cm', 'circ', 15, 80, 1], ['calfR', 'Polpaccio destro', 'cm', 'circ', 15, 80, 1],
-    ['ankle', 'Caviglia', 'cm', 'circ', 12, 50, 1]
+    ['ankle', 'Caviglia', 'cm', 'circ', 12, 50, 1],
+    ['forearm','Avambraccio','cm','circ',10,60,1],['wristL','Polso sinistro','cm','circ',8,35,1],['wristR','Polso destro','cm','circ',8,35,1],['ankleL','Caviglia sinistra','cm','circ',12,50,1],['ankleR','Caviglia destra','cm','circ',12,50,1],['upperChest','Torace superiore','cm','circ',40,250,1],['underChest','Sottoseno','cm','circ',40,250,1],['highHips','Fianchi alti','cm','circ',40,250,1]
   ];
   const PERF = [
     ['squat1rm','Squat 1RM','kg','perf',0,500,1],['bench1rm','Panca piana 1RM','kg','perf',0,400,1],
@@ -58,7 +60,8 @@
     ['row1rm','Rematore 1RM','kg','perf',0,400,1],['pullupKg','Trazioni zavorrate','kg','perf',0,200,1],
     ['pullups','Trazioni massime','rip.','perf',0,100,0],['dips','Dip massime','rip.','perf',0,200,0],
     ['pushups','Piegamenti massimi','rip.','perf',0,300,0],['plankSec','Plank','sec','perf',0,1800,0],
-    ['run5kMin','Corsa 5 km','min','perf',10,120,1],['run10kMin','Corsa 10 km','min','perf',20,240,1]
+    ['run5kMin','Corsa 5 km','min','perf',10,120,1],['run10kMin','Corsa 10 km','min','perf',20,240,1],
+    ['frontSquat1rm','Front squat 1RM','kg','perf',0,500,1],['legPress1rm','Leg press 1RM','kg','perf',0,800,1],['hipThrust1rm','Hip thrust 1RM','kg','perf',0,600,1],['rdl1rm','Stacco rumeno 1RM','kg','perf',0,500,1],['inclineBench1rm','Panca inclinata 1RM','kg','perf',0,400,1],['closeGripBench1rm','Panca presa stretta 1RM','kg','perf',0,400,1],['dipKg','Dip zavorrate','kg','perf',0,200,1],['latPulldown1rm','Lat machine 1RM','kg','perf',0,300,1],['cableRow1rm','Pulley 1RM','kg','perf',0,300,1],['curl1rm','Curl bilanciere 1RM','kg','perf',0,200,1],['tricepsPushdown1rm','Pushdown tricipiti 1RM','kg','perf',0,200,1],['lateralRaise1rm','Alzate laterali 1RM','kg','perf',0,100,1],['legExt1rm','Leg extension 1RM','kg','perf',0,300,1],['legCurl1rm','Leg curl 1RM','kg','perf',0,300,1],['calfRaise1rm','Calf raise 1RM','kg','perf',0,600,1],['clean1rm','Girata 1RM','kg','perf',0,300,1],['snatch1rm','Strappo 1RM','kg','perf',0,300,1],['jerk1rm','Spinta sopra la testa 1RM','kg','perf',0,300,1],['farmerCarryM','Farmer carry','m','perf',0,1000,1],['deadHangSec','Dead hang','sec','perf',0,600,1],['burpees1min','Burpee in 1 minuto','rip.','perf',0,100,1],['row2kMin','Remoergometro 2 km','min','perf',0,30,1],['sprint100Sec','Sprint 100 m','sec','perf',0,60,1],['verticalJumpCm','Salto verticale','cm','perf',0,120,1],['gripKg','Forza di presa','kg','perf',0,120,1]
   ];
   const ALL = BODY.concat(CIRC, PERF);
   const byKey = k => ALL.find(m => m[0] === k) || null;
