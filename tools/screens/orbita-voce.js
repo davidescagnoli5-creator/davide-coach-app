@@ -34,6 +34,10 @@ const types={'.html':'text/html','.js':'text/javascript','.webmanifest':'applica
   ok(await page.locator('#ovSources .src').count()>=17,'registro collegamenti completo '+w,await page.locator('#ovSources .src').count());
   const fonti=await page.locator('#ovSources').innerText();
   ok(/Meridian/.test(fonti)&&/mancante/.test(fonti)&&/CoachPlus/.test(fonti)&&/WhatsApp/.test(fonti),'stati onesti Meridian/CoachPlus/WhatsApp '+w);
+  await page.click('#tabs button[data-t="canali"]');await page.waitForSelector('#ovSocial',{timeout:5000});
+  ok(await page.locator('#ovSocial').isVisible(),'social completo visibile '+w);
+  const social=await page.locator('#ovSocial').textContent();
+  ok(/Instagram/.test(social)&&/TikTok/.test(social)&&/YouTube/.test(social)&&/Inbox interazioni/.test(social),'matrice social e inbox '+w);
   await page.fill('#ovInput','Segna Francesco Pilia pagamento dichiarato, importo 1000 euro, scadenza domani');
   await page.click('#ovSend');await page.waitForSelector('#ovPending:not(.hide)');
   ok(/Confermi/.test(await page.locator('#ovPending').innerText()),'modifica chiede conferma '+w);
