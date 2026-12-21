@@ -1007,7 +1007,11 @@ function plSplit(P) { // macro dei pasti in proporzione alle kcal del pasto sul 
 }
 window.mealEditor = (id, name) => planEditor(id, name);
 // apre la conversazione con un cliente da altre sezioni del coach
-window.chatOpen = async id => { if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
+window.chatOpen = async id => { if (!id) return; keepCur = true; if (location.hash !== '#messaggi') location.hash = '#messaggi';
+  for (let i = 0; i < 60 && (!prof || prof.role !== 'pro'); i++) await new Promise(r => setTimeout(r, 200));
+  if (!prof || prof.role !== 'pro') return; if (!peers.find(p => p.id === id)) await loadPeers();
+  cur = id; gCur = null; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs();
+  if (location.hash === '#messaggi') { cur = id; mobileList = false; render(); } };
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
   if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)

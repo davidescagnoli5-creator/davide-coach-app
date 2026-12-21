@@ -33,7 +33,8 @@
     automazioni: ['Automazioni', 'Automazioni con avvisi'],
     coach: ['Coach AI', 'Generazioni AI completate'],
     abbonamento: ['Abbonamento', 'Pagamenti e abbonamenti'],
-    idee: ['Idee e segnalazioni', 'Nuove segnalazioni e risposte']
+    idee: ['Idee e segnalazioni', 'Nuove segnalazioni e risposte'],
+    foto: ['Foto progressi', 'Foto dei progressi caricate dai clienti da vedere']
   };
   // categorie degli avvisi fuori dall'app
   const CH = [
@@ -119,15 +120,16 @@
     const d = D(); if (!d) return '';
     const nm = id => ((d.cl || []).find(c => c.id === id) || {}).name || 'Cliente';
     if (k === 'segnali') return sigTree();
-    if (k === 'agenda') { const R = CP().reqs ? CP().reqs() : []; return R.length ? R.map(a => `<div class="ntIt"><div class="g"><b>${esc(nm(a.client_id))}</b><small>chiede ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div><a class="chip" href="#agenda">Apri</a></div>`).join('') : ''; }
+    if (k === 'agenda') { const R = CP().reqs ? CP().reqs() : []; return R.length ? R.map(a => `<div class="ntIt"><div class="g"><b>${esc(nm(a.client_id))}</b><small>chiede ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div><a class="chip" href="#agenda?n=ap-${a.id}">Apri</a></div>`).join('') : ''; }
     if (k === 'messaggi') {
       const U = (d.msg || []).filter(m => m.sender === m.client_id && !m.read_at); const by = {}; U.forEach(m => { (by[m.client_id] = by[m.client_id] || []).push(m); });
       return Object.entries(by).map(([id, L]) => `<div class="ntIt"><div class="g"><b>${esc(nm(id))}</b><small>${L.length === 1 ? '1 messaggio' : L.length + ' messaggi'} · ${ago(L[0].created_at)}</small></div><button class="chip" data-nchat="${id}">Apri chat</button></div>`).join('');
     }
     if (k === 'anamnesi') return (d.fdone || []).slice(0, 20).map(f => `<div class="ntIt"><div class="g"><b>${esc(nm(f.client_id))}</b><small>${esc(f.title)} · ${f.done_at ? ago(f.done_at) : ''}</small></div>${f.kind === 'profilo_alim' && window.FOODPROF ? `<button type="button" class="chip" data-fpo="${esc(f.client_id)}" onclick="FOODPROF.openCoach(this.dataset.fpo)">Apri il profilo</button>` : f.kind === 'screen_circ' && window.CIRCSCR ? `<button type="button" class="chip" data-cso="${esc(f.client_id)}" onclick="CIRCSCR.openCoach(this.dataset.cso)">Apri lo screening</button>` : `<a class="chip" href="#anamnesi" onclick="try{sessionStorage.setItem('xfOpen','${f.id}')}catch(e){}if(location.hash==='#anamnesi'&&window.XFORMS){event.preventDefault();sessionStorage.removeItem('xfOpen');XFORMS.open(${f.id})}">Apri</a>`}</div>`).join('');
     if (k === 'allenamento' || k === 'esecuzioni') return (d.logs || []).filter(l => !l.seen_at).slice(0, 20).map(l => `<div class="ntIt"><div class="g"><b>${esc(nm(l.client_id))}</b><small>${esc(l.name || 'Allenamento')} · ${ago(l.done_at)}</small></div><button class="chip" data-nlog="${l.client_id}:${l.id}">Apri</button></div>`).join('');
-    if (k === 'idee') { const L = window.FEEDBACK && FEEDBACK.unreadList ? FEEDBACK.unreadList() : []; return L.slice(0, 20).map(x => `<div class="ntIt"><div class="g"><b>${esc(x.title || 'Segnalazione')}</b><small>${x.name ? esc(x.name) + ' · ' : ''}${ago(x.at)}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}</small></div><a class="chip" href="#idee">Apri</a></div>`).join(''); }
-    if (k === 'clienti') { const L = (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !(window.NB && NB.seen('cl:' + c.id))); return L.slice(0, 20).map(c => `<div class="ntIt"><div class="g"><b>${esc(c.name || 'Nuovo cliente')}</b><small>collegato ${ago(c.created_at)}</small></div><a class="chip" href="#clienti">Apri</a></div>`).join(''); }
+    if (k === 'idee') { const L = window.FEEDBACK && FEEDBACK.unreadList ? FEEDBACK.unreadList() : []; return L.slice(0, 20).map(x => `<div class="ntIt"><div class="g"><b>${esc(x.title || 'Segnalazione')}</b><small>${x.name ? esc(x.name) + ' · ' : ''}${ago(x.at)}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}</small></div><a class="chip" href="#idee?n=fb-${x.id}">Apri</a></div>`).join(''); }
+    if (k === 'foto') { const by={}; (d.photos||[]).forEach(x=>{(by[x.client_id]=by[x.client_id]||[]).push(x)}); return Object.entries(by).map(([id,L])=>{const un=L.filter(x=>!x.seen_at);const last=L[0];return `<div class="ntIt"><div class="g"><b>${esc(nm(id))}</b><small>${un.length?un.length+' foto da vedere':'foto progressi'} · ${esc(last.taken_on||'')}</small></div><a class="chip" href="#foto?n=ph-${last.id}">Apri foto</a></div>`}).join(''); }
+    if (k === 'clienti') { const L = (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5 && !(window.NB && NB.seen('cl:' + c.id))); return L.slice(0, 20).map(c => `<div class="ntIt"><div class="g"><b>${esc(c.name || 'Nuovo cliente')}</b><small>collegato ${ago(c.created_at)}</small></div><a class="chip" href="#clienti?n=nc-${c.id}">Apri</a></div>`).join(''); }
     return '';
   }
   let ntFilter = 'all';
@@ -151,16 +153,20 @@
         from: 'Allenamento completato · ' + nm(l.client_id), act: 'log:' + l.client_id + ':' + l.id });
     });
     if (inB('anamnesi')) (d.fdone || []).slice(0, 40).forEach(f => out.push({ k: 'anamnesi', id: 'fd:' + f.id, unread: !f.seen_at, fid: f.id, type: 'Questionario completato', name: nm(f.client_id), at: f.done_at, text: `${nm(f.client_id)} · 1 questionario compilato: ${f.title || 'questionario'}`, from: 'Questionari · ' + nm(f.client_id), act: 'hash:anamnesi' }));
-    if (inB('agenda')) (CP().reqs ? CP().reqs() : []).slice(0, 40).forEach(a => out.push({ k: 'agenda', id: 'ag:' + a.id, unread: !(window.NB && NB.seen(CP().apKey(a))), type: 'Richiesta appuntamento', name: nm(a.client_id), at: a.created_at || a.starts_at, text: `${nm(a.client_id)} · 1 richiesta di appuntamento ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`, from: 'Agenda · ' + nm(a.client_id), act: 'agenda:' + a.id, seeKey: CP().apKey(a), seeScope: 'agenda' }));
+    if (inB('agenda')) { const AP = ((d.appts || []).length ? d.appts : (CP().reqs ? CP().reqs() : [])).filter(a => a.status !== 'cancelled' && new Date(a.starts_at) > Date.now() - 7 * 864e5).sort((x,y)=>new Date(x.starts_at)-new Date(y.starts_at)).slice(0, 40);
+      AP.forEach(a => out.push({ k: 'agenda', id: 'ag:' + a.id, unread: a.status === 'requested' && !(window.NB && NB.seen(CP().apKey(a))), type: a.status === 'requested' ? 'Richiesta appuntamento' : 'Appuntamento', name: nm(a.client_id), at: a.created_at || a.starts_at, text: `${nm(a.client_id)} · ${a.status === 'requested' ? '1 richiesta di appuntamento' : 'appuntamento'} ${new Date(a.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${a.title ? ' · ' + a.title : ''}`, from: 'Agenda · ' + nm(a.client_id), act: 'agenda:' + a.id, seeKey: CP().apKey(a), seeScope: 'agenda' })); }
+    if (inB('foto') || inB('progressi')) { const by = {}; (d.photos || []).forEach(x => { (by[x.client_id] = by[x.client_id] || []).push(x); });
+      Object.entries(by).forEach(([id, L]) => { const un = L.filter(x => !x.seen_at), last = un[0] || L[0]; if (!last) return;
+        out.push({ k: 'foto', id: 'ph:' + last.id, unread: un.length > 0, n: un.length, type: 'Foto progressi', name: nm(id), at: last.created_at || last.taken_on, text: `${nm(id)} · ${un.length ? un.length + (un.length === 1 ? ' foto dei progressi da vedere' : ' foto dei progressi da vedere') : 'foto dei progressi'}${last.taken_on ? ' · ' + last.taken_on : ''}`, from: 'Foto progressi · ' + nm(id), act: 'foto:' + last.id }); }); }
     if (inB('idee') && window.FEEDBACK && (FEEDBACK.listAll || FEEDBACK.unreadList)) (FEEDBACK.listAll ? FEEDBACK.listAll() : FEEDBACK.unreadList()).forEach(x => out.push({ k: 'idee', id: 'fb:' + x.id, unread: x.attn !== undefined ? !!x.attn : true, n: x.unread || 0, type: 'Idea e segnalazione', name: x.name || 'Segnalazione', at: x.at, text: `${x.name || 'Utente'} · 1 segnalazione: ${x.title || 'Segnalazione'}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}`, from: 'Idee e segnalazioni' + (x.name ? ' · ' + x.name : ''), act: 'hash:idee', fbid: x.id, seeKey: 'fbnew:' + x.id, seeScope: 'idee' }));
     if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5).forEach(c => out.push({ k: 'clienti', id: 'cl:' + c.id, unread: !(window.NB && NB.seen('cl:' + c.id)), type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} · 1 nuovo cliente collegato`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
-    if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().slice(0, 40).forEach(sg => out.push({ k: 'segnali', id: 'sg:' + CP().sigKey(sg), unread: !(window.NB && NB.seen(CP().sigKey(sg))), type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name} · 1 segnale: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
+    if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().slice(0, 40).forEach(sg => out.push({ k: 'segnali', id: 'sg:' + CP().sigKey(sg), unread: !(window.NB && NB.seen(CP().sigKey(sg))), type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name} · 1 segnale: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.c.id, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
     // sezioni che contano nel segnalino ma senza voci singole disponibili: una riga con derivazione sezione
     Object.keys(SEC).forEach(k => {
-      if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
+      if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali','foto'].includes(k)) return;
       const n = cnt(k); if (n) out.push({ k, id: 'sec:' + k, unread: true, n, type: SEC[k][0], name: SEC[k][0], at: null, text: `${n} ${n === 1 ? 'novità' : 'novità'} in ${SEC[k][0]}: ${SEC[k][1]}`, from: SEC[k][0], act: 'hash:' + k });
     });
-    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 120);
+    const seenIds = new Set(); return out.filter(e => !seenIds.has(e.id) && seenIds.add(e.id)).sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 120);
   }
   function drawVedere(box) {
     const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // grande badge = principali da vedere
@@ -320,7 +326,7 @@
     const allB = box.querySelector('[data-cli-unread-all]'); if (allB) allB.onclick = async () => { allB.disabled = true; await markUnread(readRows.map(n => n.id)); };
     box.querySelectorAll('[data-cli-notif]').forEach(b=>b.onclick=async()=>{ const n=rows.find(x=>x.id===+b.dataset.cliNotif); if(!n)return;
       if(!n.read_at){ await sb.rpc('notifications_read',{ids:[n.id]}).then(()=>{},()=>{}); n.read_at=new Date().toISOString(); if(window.NB){NB.clientNotif=Math.max(0,(NB.clientNotif||1)-1);NB.notifySync();NB.resync();} }
-      const h=String(n.url||'').split('#')[1]; location.hash='#'+(h||'oggi'); });
+      if (window.NLINK) NLINK.open(n.url || '/#oggi', n.ref || ''); else { const h=String(n.url||'').split('#')[1]; location.hash='#'+(h||'oggi'); } });
     };
     paint();
   }
@@ -341,7 +347,7 @@
       if (e2.seeKey && window.NB) NB.see([e2.seeKey], e2.seeScope);
       if (e2.k === 'idee' && e2.fbid && window.FEEDBACK && FEEDBACK.markSeen) FEEDBACK.markSeen(e2.fbid);
       if (e2.k === 'anamnesi' && e2.fid) { const d0 = D(); const f0 = d0 && (d0.fdone || []).find(x => x.id === e2.fid); if (f0 && !f0.seen_at) { f0.seen_at = new Date().toISOString(); const sb0 = dc().sb; if (sb0) sb0.from('form_assign').update({ seen_at: f0.seen_at }).eq('id', f0.id).then(() => {}, () => {}); } }
-      if (e2.k === 'anamnesi' && e2.fid) { try { sessionStorage.setItem('xfOpen', String(e2.fid)); } catch (err) {} if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); if (location.hash === '#anamnesi' && window.XFORMS && XFORMS.open) { try { sessionStorage.removeItem('xfOpen'); } catch (err) {} return XFORMS.open(e2.fid); } return location.hash = '#anamnesi'; } // r209: apre il questionario di quella persona
+      if (e2.k === 'anamnesi' && e2.fid) { try { sessionStorage.setItem('xfOpen', String(e2.fid)); } catch (err) {} if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); if (location.hash === '#anamnesi' && window.XFORMS && XFORMS.open) { try { sessionStorage.removeItem('xfOpen'); } catch (err) {} return XFORMS.open(e2.fid); } location.hash = '#anamnesi'; let tries = 0; const iv = setInterval(() => { tries++; if (window.XFORMS && XFORMS.open) { clearInterval(iv); try { sessionStorage.removeItem('xfOpen'); } catch (err) {} XFORMS.open(e2.fid); } else if (tries > 40) clearInterval(iv); }, 250); return; } // r209: apre il questionario di quella persona
       const [kind, a1, a2] = e2.act.split(':');
       if (kind === 'log') {
         const d = D(); const l = d && (d.logs || []).find(x => x.id === +a2);
@@ -350,6 +356,11 @@
         return window.trainOpen ? window.trainOpen(a1, +a2) : (location.hash = '#allenamento');
       }
       if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync();
+      if (window.NLINK && ['foto','agenda','clienti','idee','segnali','chat'].includes(kind)) {
+        const tag = { foto: 'ph-', agenda: 'ap-', clienti: 'nc-', idee: 'fb-', segnali: 'nc-', chat: 'chat-' }[kind] + a1;
+        const sec = { foto: 'foto', agenda: 'agenda', clienti: 'clienti', idee: 'idee', segnali: 'segnali', chat: 'messaggi' }[kind];
+        return NLINK.open('/#' + sec + '?n=' + tag);
+      }
       if (kind === 'chat') return window.chatOpen ? window.chatOpen(a1) : (location.hash = '#messaggi');
       if (kind === 'segnali') { try { sessionStorage.setItem('cpSigKind', a1); } catch (err) {} return location.hash = '#segnali'; }
       if (kind === 'agenda') return location.hash = '#agenda';
@@ -385,8 +396,10 @@
     else if (act === 'tg-unlink') { const r = await call({ action: 'tg-unlink' }); toast(r.ok ? 'Telegram scollegato' : (r.error || 'Non riuscito')); paintChannels(await server(true)); }
     else if (act.startsWith('test:')) { await save(readCome()); a.disabled = true; const r = await call({ action: 'test', ch: act.slice(5) }); a.disabled = false; toast(r.ok ? 'Prova inviata: controlla ' + ({ push: 'le notifiche', email: 'la posta', tg: 'Telegram', wa: 'WhatsApp' })[act.slice(5)] : 'Prova non riuscita: ' + (r.error || 'errore')); }
   });
-  addEventListener('dc-nb', () => { if (((dc().prof || {}).role) !== 'client' && location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
-  addEventListener('dc-cp-loaded', () => { if (((dc().prof || {}).role) !== 'client' && location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
+  let ntDrawT = null;
+  const ntRedraw = () => { clearTimeout(ntDrawT); ntDrawT = setTimeout(() => { if (((dc().prof || {}).role) === 'client' || location.hash !== '#notifiche' || tab !== 'vedere') return; const b = $('cp-notifiche'); if (!b) return; const ae = document.activeElement; if (ae && (b.contains(ae) || /INPUT|TEXTAREA|SELECT/.test(ae.tagName || ''))) return; if (document.querySelector('.fdBox input, .navSearch input, [data-search] input')) return; drawVedere(b); }, 700); };
+  addEventListener('dc-nb', ntRedraw);
+  addEventListener('dc-cp-loaded', ntRedraw);
   addEventListener('dc-nb-open', () => { if (location.hash === '#notifiche') { const b = $('cp-notifiche'); if (b) { b._ntHtml = ''; draw(b); } } });
 
   // apre Notifiche su una scheda (es. dalla campanella: «Scegli cosa conta nel segnalino»)
