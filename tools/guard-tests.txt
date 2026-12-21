@@ -82,3 +82,4 @@ mattino-saluto
 volume
 esercizi-muscoli
 assist-piano
+barra-bassa-scroll

@@ -90,7 +90,8 @@
   /* r237 (segnalazione Federica «Menu in basso inutilizzabile»): cliente senza personalizzazione
      della barra in basso = barra semplice di default (4 voci + Altro), mai ~22 voci compresse.
      Chi ha gia' personalizzato (E.tabs) resta com'era; le altre sezioni vivono in "Altro". */
-  const cliSimpleDef = w => w === 'tabs' && !isPro() && !E.tabs;
+  const hasTabCustom = () => !!(E.tabs && (E.tabs.order.length || Object.keys(E.tabs.vis).length || E.tabs.items.length));
+  const cliSimpleDef = w => w === 'tabs' && !isPro() && !hasTabCustom();
   const visId = (w, id) => { const v = C(w).vis[id]; if (v !== undefined) return !!v;
     if (cliSimpleDef(w)) { if (id.startsWith('k:')) return simpleKeys().includes(id.slice(2)); if (id === 'more') return true; if (id === 'nvCfg' || id === 'bell') return false; }
     return DEF_VIS[id] !== false; };

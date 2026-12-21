@@ -27,7 +27,9 @@
  body.mobCli .ch-hd .note{display:none}
  body.mobCli .ch-hd .chip{flex:none;white-space:nowrap;padding:6px 9px}
  body.mobCli .ch-hd .ch-back,body.mobCli .ch-hd .ch-av{flex:none}
- body.mobCli .tabs a{flex:1 1 0!important;min-width:0;font-size:10px;padding:6px 1px}
+ body.mobCli .tabs{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+ body.mobCli .tabs::-webkit-scrollbar{display:none}
+ body.mobCli .tabs a{flex:1 0 64px!important;min-width:64px;font-size:10px;padding:6px 2px}
  body.mobCli .tabs .tabL{white-space:nowrap;line-height:1.1;text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%} /* r237: etichetta nella sua casella, mai sopra la vicina */
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
