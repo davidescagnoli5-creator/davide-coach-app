@@ -16,7 +16,7 @@ const extra = () => ({ forms: [
     const r = await p.evaluate(() => { const t = document.querySelector('#xAnam').innerText;
       return { cats: [...document.querySelectorAll('[data-qcat]')].map(x => x.textContent.trim()), sort: !!document.querySelector('#xQSort'),
         iCreati: t.indexOf('Questionari creati'), iVisionare: t.indexOf('Ultimi compilati da visionare'), iAssegnati: t.indexOf('Assegnati (') }; });
-    ok(r.cats.some(c => /giornaliero/.test(c)) && r.cats.some(c => /settimanale/.test(c)) && r.cats.some(c => /Anamnesi/.test(c)), n + ' categorie check-in/anamnesi', r);
+    ok(r.cats.length === 8 && r.cats.some(c => /giornaliero/.test(c)) && r.cats.some(c => /settimanale/.test(c)) && r.cats.some(c => /mensile/.test(c)) && r.cats.some(c => /Anamnesi/.test(c)), n + ' tutte le categorie cadenza visibili', r);
     ok(r.sort && r.iCreati >= 0 && r.iVisionare > r.iCreati && r.iAssegnati > r.iVisionare, n + ' ordine creati → da visionare → assegnati, ordinabile', r);
     await p.locator('[data-qcat="check-giornaliero"]').first().evaluate(e => e.click()); await p.waitForTimeout(800);
     const f = await p.evaluate(() => document.querySelector('#xAnam').innerText);
