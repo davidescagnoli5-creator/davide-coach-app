@@ -442,7 +442,7 @@
   const asgHtml = f => { const l = asgClients(A.asg, f); if (!l.length) return '<small><span class="xtag">Non assegnato</span></small>';
     return `<small>Assegnato a: ${l.map(a => { const c = A.clients.find(x => x.id === a.client_id) || {}; const st = a.status === 'done' ? 'compilato' : a.status === 'draft' ? 'iniziato' : 'da compilare'; return `<span class="xasg"><span class="ic" data-avp="${esc(c.avatar_path || '')}">${esc(ini(c.name))}</span>${esc(c.name || 'Cliente')} (${st})</span>`; }).join(' ')}</small>`; };
   const needDb = () => A.err ? `<p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database (file supabase-step6.sql). ${esc(A.err)}</p>` : '';
-  /* r237+r254 Davide: Questionari pro riorganizzati: creati categorizzati e ordinabili,
+  /* r237+r255 Davide: Questionari pro riorganizzati: creati categorizzati e ordinabili,
      subito sotto gli ultimi compilati da visionare, poi gli assegnati. */
   const qCatOf = f => { const t = (f.title || '').toLowerCase();
     const cad = [...new Set(A.asg.filter(a => String(a.form_id) === String(f.id)).map(a => a.cadence).filter(Boolean))];
