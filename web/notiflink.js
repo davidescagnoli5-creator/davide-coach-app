@@ -59,7 +59,7 @@
     }
     if (k === 'map') { const r = await one('map_notes', 'id,client_id', +v); if (pro && r && window.mapOpen) { window.mapOpen(r.client_id); return true; } go('mappa'); return true; }
     if (k === 'wk' && !pro) { if (window.trainOpenClient) await window.trainOpenClient(+String(v).split(':')[0]); return true; }
-    if (k === 'ph') { const p = await one('progress_photos', 'id,client_id', +v); const f = await fnReady(() => window.FOTOPROG && FOTOPROG.focus); if (f) await f(p ? p.client_id : '', p ? p.id : +v); else go('foto'); return true; }
+    if (k === 'ph') { const legacyClient = /^[0-9a-f-]{36}$/i.test(v) ? v : ''; const p = legacyClient ? null : await one('progress_photos', 'id,client_id', +v); const f = await fnReady(() => window.FOTOPROG && FOTOPROG.focus); if (f) await f(p ? p.client_id : legacyClient, p ? p.id : null); else go('foto'); return true; }
     if (k === 'com' || k === 'comc') { let pid = +v; if (k === 'comc') { const c = await one('com_comments', 'id,post_id', +v); pid = c && c.post_id; } go('community'); if (pid) await hi(`[data-p="${escId(pid)}"]`); return true; }
     if (k === 'spreq') { go('community'); await hi(`[data-ok="${escId(v)}"],[data-ko="${escId(v)}"]`); return true; }
     if (k === 'board') { go('bacheca'); await hi(`[data-nlid="board-${escId(v)}"]`); return true; }
