@@ -316,7 +316,8 @@
       const r = await sb.from('notifications').update({ read_at: null }).eq('user_id', me.id).in('id', ids).select('id');
       if (r && r.error) { toast('Non riesco a segnarle come non lette: ' + (r.error.message || r.error)); return false; }
       const done = new Set(((r && r.data) || []).map(x => x.id));
-      rows.forEach(n => { if (ids.includes(n.id) && (!done.size || done.has(n.id))) n.read_at = null; });
+      if (!done.size) { toast('Non riesco a segnarle come non lette: nessuna riga aggiornata.'); return false; }
+      rows.forEach(n => { if (done.has(n.id)) n.read_at = null; });
       if (window.NB) { if (NB.clientUnread) NB.clientUnread(rows.filter(n => !n.read_at).length); NB.notifySync(); NB.resync(); }
       toast(ids.length === 1 ? 'Segnata come non letta' : 'Segnate come non lette');
       paint(); return true;

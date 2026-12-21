@@ -643,7 +643,7 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
   if(r.error)return chToast(r.error.message);m.pinned=true;m.pin_until=pin_until;m.pin_notify_hours=+cad||0;renderGroup();chToast('Messaggio fissato e membri avvisati in gruppo');});
  wireListClicks();
 }
-function wireListClicks(box){ const L=$('chL'); if(!L||L._gw)return; L._gw=1; L.addEventListener('click',async e=>{const gb=e.target.closest('[data-gp]');if(gb){gCur=GROUPS.find(x=>x.key===gb.dataset.gp)||null;cur=null;gMsgs=[];render();await loadGroupMsgs();render();return;}
+function wireListClicks(box){ const L=$('chL'); if(!L||L._gw)return; L._gw=1; L.addEventListener('click',async e=>{const gb=e.target.closest('[data-gp]');if(gb){gCur=GROUPS.find(x=>x.key===gb.dataset.gp)||null;gMarkSeen(gCur);cur=null;gMsgs=[];render();await loadGroupMsgs();render();return;}
  const b=e.target.closest('[data-p]');if(b){gCur=null;}}); }
 function render(soft) {
   if (!prof) return;
@@ -1091,7 +1091,7 @@ const whenTxt = d => { if (!d) return ''; const t = new Date(d), n = new Date(),
 let FLT = (() => { try { return localStorage.getItem('chFlt') === 'un' ? 'un' : 'all'; } catch (e) { return 'all'; } })();
 if(!window.__chFltWire){window.__chFltWire=1;document.addEventListener('click',e=>{const f=e.target.closest&&e.target.closest('#v-messaggi [data-flt]');if(!f)return;FLT=f.dataset.flt;try{localStorage.setItem('chFlt',FLT)}catch(x){}refreshList();},true);}
 function fltHtml() {
-  const nU = peers.filter(p => p.unread).length, pro = prof.role === 'pro';
+  const nU = peers.filter(p => p.unread).length + GROUPS.filter(g => g.unread).length, pro = prof.role === 'pro';
   if (!pro && peers.length < 2) return ''; // il cliente ha una sola chat (il coach): il filtro non serve
   return `<div class="ch-flt" role="tablist" aria-label="Filtro chat" data-nocn data-noreorder data-noic><button type="button" role="tab" data-flt="all" class="${FLT === 'all' ? 'on' : ''}" aria-selected="${FLT === 'all'}">Tutti</button><button type="button" role="tab" data-flt="un" class="${FLT === 'un' ? 'on' : ''}" aria-selected="${FLT === 'un'}">Da leggere${nU ? ` <i>${nU}</i>` : ''}</button>${pro ? `<button type="button" class="ch-rr" data-rr="1" title="Decidi se i clienti vedono quando hai letto i loro messaggi">Conferme di lettura: ${prof.read_receipts === false ? 'nascoste' : 'visibili'}</button>` : ''}</div>`;
 }
@@ -1100,24 +1100,35 @@ let GROUPS=[],gCur=null,gMsgs=[],gLoaded=false,gReacts=[];
 window.chatOpenGroup=async key=>{ if(location.hash!=='#messaggi'){keepCur=true;location.hash='#messaggi';}
  const t0=Date.now(); while((!prof||!me)&&Date.now()-t0<12000)await new Promise(r=>setTimeout(r,150)); if(!prof)return false;
  if(!GROUPS.some(x=>x.key===key))await loadGroups(); const g=GROUPS.find(x=>x.key===key); if(!g)return false;
- gCur=g;cur=null;gMsgs=[];render();await loadGroupMsgs();render();return true; };
+ gCur=g;gMarkSeen(g);cur=null;gMsgs=[];render();await loadGroupMsgs();render();return true; };
 const gOwner=()=>prof&&prof.role==='pro'?me.id:(prof&&prof.pro_id);
+/* Gruppi da leggere: com_posts non ha read_at per utente; ultima apertura salvata sul dispositivo.
+   Prima vista di un gruppo = base all'ultimo messaggio (niente vecchi messaggi segnati da leggere in massa). */
+const gSeenKey=()=>'chGroupSeen:'+(me&&me.id||'');
+const gSeen=()=>{try{return JSON.parse(localStorage.getItem(gSeenKey())||'{}')}catch(e){return{}}};
+function gMarkSeen(g){ if(!g)return; const s=gSeen(); s[g.key]=new Date().toISOString(); try{localStorage.setItem(gSeenKey(),JSON.stringify(s))}catch(e){} g.unread=0; }
 async function loadGroups(){ if(!prof||!me)return; try{const o=gOwner();let spaces=[],cgroups=[];
  if(prof.role==='pro'){const [sp,cg]=await Promise.all([sb.from('com_spaces').select('*').eq('pro_id',o).order('sort').order('id'),sb.from('client_groups').select('*').eq('pro_id',o).order('name')]);
   spaces=(sp.data||[]).filter(x=>x.visible!==false);cgroups=(cg.data||[]).filter(x=>x.visible===true);}
  else{let r=await sb.rpc('my_spaces2');if(r.error||!Array.isArray(r.data))r=await sb.rpc('my_spaces');spaces=(Array.isArray(r.data)?r.data:[]).filter(x=>!x.locked);
   const g=await sb.rpc('my_groups');cgroups=Array.isArray(g.data)?g.data:[];}
- const lp=await sb.from('com_posts').select('id,space_id,group_id,body,author_name,media_type,created_at').eq('pro_id',o).order('created_at',{ascending:false}).limit(200);
+ const lp=await sb.from('com_posts').select('id,space_id,group_id,body,author,author_name,media_type,created_at').eq('pro_id',o).order('created_at',{ascending:false}).limit(200);
  const posts=lp.data||[];
- GROUPS=spaces.map(x=>({...x,kind:'space',key:'s:'+x.id,last:posts.find(m=>m.space_id===x.id)||null}))
-  .concat(cgroups.map(x=>({...x,kind:'client',key:'g:'+x.id,icon:'👥',last:posts.find(m=>m.space_id==null&&m.group_id===x.id)||null})));
+ const seen=gSeen(); let seenDirty=false;
+ const mkG=(x,kind,match)=>{ const mine=posts.filter(match), last=mine[0]||null, key=(kind==='space'?'s:':'g:')+x.id;
+   if(!seen[key]){ seen[key]=last?last.created_at:new Date().toISOString(); seenDirty=true; }
+   const unread=(gCur&&gCur.key===key)?0:mine.filter(m=>m.author!==me.id&&m.created_at>seen[key]).length;
+   return {...x,kind,key,icon:kind==='client'?'👥':x.icon,last,unread}; };
+ GROUPS=spaces.map(x=>mkG(x,'space',m=>m.space_id===x.id))
+  .concat(cgroups.map(x=>mkG(x,'client',m=>m.space_id==null&&m.group_id===x.id)));
+ if(seenDirty){ try{localStorage.setItem(gSeenKey(),JSON.stringify(seen))}catch(e){} }
  gLoaded=true;if(location.hash==='#messaggi'&&!gCur)refreshList();}catch(e){} }
 async function loadGroupMsgs(){ if(!gCur)return; let q=sb.from('com_posts').select('*').order('created_at',{ascending:true}).limit(200);
  q=gCur.kind==='client'?q.eq('group_id',gCur.id).is('space_id',null):q.eq('space_id',gCur.id);
  const r=await q; gMsgs=r.data||[]; const ids=gMsgs.map(m=>m.id); gReacts=ids.length?((await sb.from('com_reactions').select('*').in('post_id',ids)).data||[]):[]; }
 function groupRow(g){const l=g.last,sub=l?((l.author_name?l.author_name+': ':'')+(/audio/.test(l.media_type||'')?'🎤 Vocale':/video/.test(l.media_type||'')?'🎬 Video':/image/.test(l.media_type||'')?'📷 Foto':(l.body||''))):'Gruppo · scrivi il primo messaggio';
- return `<button type="button" data-gp="${g.key}" class="${gCur&&gCur.key===g.key?'on':''}"><span class="ch-av" aria-hidden="true">👥</span><span class="ch-txt"><span class="r1"><span class="nm">${esc(g.icon&&g.icon!=='💬'?g.icon+' ':'')}${esc(g.name)}</span><span class="tt">${esc(whenTxt(l&&l.created_at))}</span></span><span class="r2"><span class="lm">Gruppo · ${esc(sub)}</span></span></span></button>`; }
-function groupRows(){ if(FLT==='un')return ''; return GROUPS.map(groupRow).join(''); }
+ return `<button type="button" data-gp="${g.key}" class="${gCur&&gCur.key===g.key?'on':''}${g.unread?' un':''}"><span class="ch-av" aria-hidden="true">👥</span><span class="ch-txt"><span class="r1"><span class="nm">${esc(g.icon&&g.icon!=='💬'?g.icon+' ':'')}${esc(g.name)}</span><span class="tt">${esc(whenTxt(l&&l.created_at))}</span></span><span class="r2"><span class="lm">Gruppo · ${esc(sub)}</span>${g.unread?`<span class="ch-badge" aria-label="${g.unread} messaggi da leggere">${g.unread>99?'99+':g.unread} da leggere</span>`:''}</span></span></button>`; }
+function groupRows(){ return GROUPS.filter(g=>FLT!=='un'||g.unread).map(groupRow).join(''); }
 function listRows() {
   const pro = prof.role === 'pro';
   if (!peers.length && peersState !== 'ok') return peersState === 'error'
@@ -1126,14 +1137,14 @@ function listRows() {
   if (!peers.length && !GROUPS.length) return `<div class="ch-none">${pro ? 'Nessun cliente ancora.' : 'Nessun contatto ancora.'}</div>`;
   const L = FLT === 'un' ? peers.filter(p => p.unread || p.id === cur) : peers;
   if (!L.length && !GROUPS.length) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;
-  if (FLT === 'un' && !L.length) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;
+  if (FLT === 'un' && !L.length && !GROUPS.some(g => g.unread)) return `<div class="ch-none">Nessuna chat da leggere. <button type="button" class="chip" data-flt="all">Mostra tutti</button></div>`;
   const peerRow = p => { const av = pro ? `<span class="ch-av" data-cid="${esc(p.id)}">${esc(ini(p.name))}</span>` : avHtml(p, false); const sub = lastTxt(p.last) || (pro ? 'Nuovo cliente · nessun messaggio ancora' : 'Il tuo coach · scrivi il primo messaggio');
     const mine = p.last && p.last.sender === me.id;
     return `<button type="button" data-p="${p.id}" data-lp="anteprima" title="Tieni premuto per leggere senza aprire la chat" class="${p.id === cur ? 'on' : ''}${p.unread ? ' un' : ''}">${av}<span class="ch-txt"><span class="r1"><span class="nm">${esc(p.name || 'Senza nome')}</span><span class="tt">${esc(whenTxt(p.last && p.last.created_at))}</span></span><span class="r2"><span class="lm">${mine ? tickHtml(p.last) + 'Tu: ' : ''}${esc(sub)}</span>${p.unread ? `<span class="ch-badge" aria-label="${p.unread} messaggi da leggere">${p.unread > 99 ? '99+' : p.unread} da leggere</span>` : ''}</span></span></button>`; };
   /* r219 (Davide 19/12, come WhatsApp): chat con messaggi non letti in alto, gruppi compresi nell'ordine;
      prima i gruppi stavano sempre sopra e la chat del coach con 3 non letti finiva in basso. Poi attività recente. */
   const rows = L.map(p => ({ un: p.unread ? 1 : 0, at: String((p.last && p.last.created_at) || p.created_at || ''), html: peerRow(p) }));
-  if (FLT !== 'un') GROUPS.forEach(g => rows.push({ un: 0, at: String((g.last && g.last.created_at) || ''), html: groupRow(g) }));
+  GROUPS.filter(g => FLT !== 'un' || g.unread).forEach(g => rows.push({ un: g.unread ? 1 : 0, at: String((g.last && g.last.created_at) || ''), html: groupRow(g) }));
   rows.sort((a, b) => (b.un - a.un) || b.at.localeCompare(a.at));
   return rows.map(r => r.html).join('');
 }
