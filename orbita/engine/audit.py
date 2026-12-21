@@ -139,8 +139,26 @@ def run(m):
               + " Le vendite sono quelle segnate Vinte nel CRM. Correzione rispetto al primo audit: le call di vendita da metà settembre si chiamano Analisi di Selezione e non erano state contate.")
     ranking, tools = build_ranking(m, locals())
     return dict(health=health, areas=areas, weak=weak, funnel=funnel, actions=actions,
-                notes={"kpis": kpis, "others": others, "method": method, "ranking": ranking, "tools": tools})
+                notes={"kpis": kpis, "others": others, "method": method, "ranking": ranking, "tools": tools,
+                "people": clean_people(m.get("people") or m.get("drilldowns")),
+                "people_summary": m.get("people_summary"),
+                "people_generated_at": m.get("people_generated_at")})
 
+
+def clean_people(raw):
+    """Nominativi per drill-down: solo campi espliciti dal collector, mai generati qui.
+    Formato: [{area,name,end_date/due_date,days_left,amount/value,paid,plan,installments,
+    urgency,probability,confidence,signals,links,last_contact,next_step}]."""
+    if isinstance(raw, dict):
+        raw = [dict(v, area=v.get("area") or k) for k, vals in raw.items() if isinstance(vals, list) for v in vals if isinstance(v, dict)]
+    if not isinstance(raw, list):
+        return []
+    allowed = ("area","kind","type","name","end_date","due_date","due_label","stage","stages","stage_since","days_left","days","amount","value","paid","plan","path","installments","rate","urgency","probability","confidence","signals","links","link","last_contact","next_step","owner","mode","source")
+    out = []
+    for x in raw[:300]:
+        if isinstance(x, dict) and x.get("name"):
+            out.append({k: x[k] for k in allowed if k in x and x[k] is not None})
+    return out
 
 def _best_len(yt):
     lb = {k: v for k, v in (yt.get('long_by_length') or {}).items() if isinstance(v, (int, float))}
