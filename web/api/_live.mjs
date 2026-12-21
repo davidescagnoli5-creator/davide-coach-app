@@ -3,6 +3,7 @@
 // Il browser riceve eventi SSE: heard (cosa ha capito), switch/coach (correzioni), d (pezzi di risposta), end.
 // Sicurezza dolore su regole fisse (_safety.mjs): con allarme risponde il testo fisso, con dolore niente streaming e controllo dell'uscita.
 import { SB, hdr, tokenOf, userOf, body } from './_sb.mjs';
+import { gemini } from './_gemini.mjs';
 import { assess, alarmReply, checkOutput } from './_safety.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
 import { SCENARI, DEFAULT_BASE_PROMPT, VOICE_RULES, CHAT_RULES, ANSWER_FIRST_PRECEDENCE, activeRules, isDirectQuestion, answerIssues, enforceOneQuestion, eggFallback, COACH, CUE, TO_COACH, TO_CLIENT, SAY_COACH, SAY_CLIENT, SYS, prompt as coachPrompt, parse as coachParse } from './_quasar.mjs';
@@ -21,13 +22,16 @@ const BASE = DEFAULT_BASE_PROMPT.replace(/\nCiti le fonti[^\n]*/, '');
 const GHOST = /(sottotitoli (creati|a cura|e revisione)|amara\.org|qtss|grazie (per|a tutti per) (la visione|l'ascolto|aver guardato)|iscriviti al canale|alla prossima\.?$|^\W*(grazie|ciao)\W*$|musica\W*$)/i;
 export const VOCAB = 'Conversazione in italiano tra un coach di nutrizione e allenamento e il suo cliente. Parole frequenti: Quasar, correzione, modalità coach, cliente, proteine, carboidrati, grassi, calorie, colazione, pranzo, cena, spuntino, squat, panca, stacco, serie, ripetizioni, RPE, passi, sonno, HRV, readiness, peso, chili, grammi, ginocchio, schiena, dolore, allenamento, integratori, creatina.';
 
-export async function whisper(b64, f = fetch) {
+export async function whisper(b64, f = fetch, ownerFree = false) {
+  if (ownerFree) { // owner: trascrizione sul percorso gratuito dedicato, mai bloccato dalla quota condivisa
+    try { const r = await gemini({ parts: [{ text: 'Trascrivi parola per parola questo messaggio vocale in italiano. Rispondi solo con il testo trascritto.' }, { inline_data: { mime_type: 'audio/wav', data: b64 } }], maxTokens: 1024, ownerFree: true }); return cleanHeard(r.text); } catch (e) { /* riserva Cloudflare qui sotto */ }
+  }
   const { acc, tok } = CF(); if (!acc || !tok) throw new Error('AI vocale non configurata');
   const r = await f(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/run/@cf/openai/whisper-large-v3-turbo`, {
     method: 'POST', signal: AbortSignal.timeout(20000), headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' },
     body: JSON.stringify({ audio: b64, language: 'it', task: 'transcribe', vad_filter: true, initial_prompt: VOCAB, condition_on_previous_text: false, no_speech_threshold: 0.5 }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.success === false) throw new Error('trascrizione: ' + String(((j.errors || [])[0] || {}).message || r.status).slice(0, 120));
+  if (!r.ok || j.success === false) throw new Error('trascrizione: ' + String(((j.errors || [])[0] || {}).message || r.status).replace(/,?\s*please upgrade[^.]*\.?/i, '').slice(0, 120));
   return cleanHeard(String((j.result || {}).text || ''));
 }
 export function cleanHeard(t) {
@@ -37,14 +41,17 @@ export function cleanHeard(t) {
 }
 
 // modello Cloudflare (API compatibile OpenAI); onDelta presente = streaming
-export async function llm({ system, user, maxTokens = 220, temperature = 0.6, onDelta = null }, f = fetch) {
+export async function llm({ system, user, maxTokens = 220, temperature = 0.6, onDelta = null, ownerFree = false }, f = fetch) {
+  if (ownerFree) { // owner: Gemini gratuito primario (risposta intera, emessa come un unico delta), Cloudflare riserva
+    try { const r = await gemini({ system, parts: [{ text: user }], maxTokens, temperature, ownerFree: true }); if (onDelta && r.text) onDelta(r.text); return r; } catch (e) { /* riserva Cloudflare qui sotto */ }
+  }
   const { acc, tok } = CF(); if (!acc || !tok) throw new Error('AI non configurata');
   const model = MODEL();
   const r = await f(`https://api.cloudflare.com/client/v4/accounts/${acc}/ai/v1/chat/completions`, {
     method: 'POST', signal: AbortSignal.timeout(40000), headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' },
     body: JSON.stringify({ model, stream: !!onDelta, max_tokens: maxTokens, temperature, chat_template_kwargs: { enable_thinking: false },
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('modello: ' + String((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status).slice(0, 140)); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error('modello: ' + String((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status).replace(/,?\s*please upgrade[^.]*\.?/i, '').slice(0, 140)); }
   const name = model.replace(/^@cf\//, '');
   if (!onDelta) { const j = await r.json(); return { text: String(j.choices?.[0]?.message?.content || '').trim(), model: name }; }
   let text = '', buf = '';
@@ -120,7 +127,7 @@ export default async function live(req, res) {
   try {
     let msg = String(b.testo || '').trim().slice(0, 2000);
     const rulesP = loadRules(token, owner);
-    if (!msg && b.audio) { msg = await whisper(String(b.audio)); ms.stt = Date.now() - t0; }
+    if (!msg && b.audio) { msg = await whisper(String(b.audio), fetch, owner); ms.stt = Date.now() - t0; }
     send({ t: 'heard', text: msg, ms: ms.stt });
     if (!msg) return res.end();
     if (b.solo_testo) { send({ t: 'end', text: '', ms: { tot: Date.now() - t0, ...ms } }); return res.end(); }
@@ -142,7 +149,7 @@ export default async function live(req, res) {
 
     // Davide (o il professionista) parla a Quasar: correzione o domanda
     if (forza || auto) {
-      const r = await llm({ system: SYS, user: coachPrompt({ messaggio: text, scenario: sc.nome + ' (' + sc.descrizione + ')', storia, dialogo, indicazioni: rules, forza }), maxTokens: 260, temperature: 0.2 });
+      const r = await llm({ ownerFree: owner, system: SYS, user: coachPrompt({ messaggio: text, scenario: sc.nome + ' (' + sc.descrizione + ')', storia, dialogo, indicazioni: rules, forza }), maxTokens: 260, temperature: 0.2 });
       const out = coachParse(validateScienceText(r.text, null), text, storia.some((t) => t.role === 'persona'), forza);
       ms.coach = Date.now() - t0;
       if (out.tipo !== 'cliente') {
@@ -167,20 +174,20 @@ export default async function live(req, res) {
     let r;
     if (risk.risk === 'nessuno' && !voce) {
       // Chat: controllo qualità prima di mostrare. Se chiede contesto o mancano universi, rigenera una volta.
-      r = await llm({ ...p, maxTokens: 620 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence));
+      r = await llm({ ...p, ownerFree: owner, maxTokens: 620 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence));
       let issues = answerIssues(r.text);
       if (issues.length) {
-        const repair = await llm({ system: p.system + '\n\nCORREZIONE OBBLIGATORIA: la bozza precedente non va bene (' + issues.join('; ') + '). Riscrivila da zero rispettando la precedenza answer-first: risposta concreta subito, cinque universi nominati tutti, massimo una domanda finale, nessuna formula di cortesia.', user: p.user + '\n\nBozza da scartare:\n' + r.text, maxTokens: 620, temperature: 0.3 });
+        const repair = await llm({ ownerFree: owner, system: p.system + '\n\nCORREZIONE OBBLIGATORIA: la bozza precedente non va bene (' + issues.join('; ') + '). Riscrivila da zero rispettando la precedenza answer-first: risposta concreta subito, cinque universi nominati tutti, massimo una domanda finale, nessuna formula di cortesia.', user: p.user + '\n\nBozza da scartare:\n' + r.text, maxTokens: 620, temperature: 0.3 });
         repair.text = enforceOneQuestion(validateScienceText(repair.text, sci.evidence)); if (!answerIssues(repair.text).length || answerIssues(repair.text).length < issues.length) r = repair;
         issues = answerIssues(r.text);
         if (issues.length && /sostitu\w*[^?]{0,60}uova|uova[^?]{0,60}sostitu/i.test(text)) r = { ...r, text: enforceOneQuestion(validateScienceText(eggFallback(), sci.evidence)) };
       }
       ms.first = Date.now() - t0; send({ t: 'd', x: r.text });
     }
-    else if (risk.risk === 'nessuno' && voce) { r = await llm({ ...p, maxTokens: 300, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); }
-    else if (risk.risk === 'nessuno') { r = await llm({ ...p, maxTokens: 300 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); send({ t: 'd', x: r.text }); }
+    else if (risk.risk === 'nessuno' && voce) { r = await llm({ ...p, ownerFree: owner, maxTokens: 300, onDelta: (x) => { if (!ms.first) ms.first = Date.now() - t0; send({ t: 'd', x }); } }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); }
+    else if (risk.risk === 'nessuno') { r = await llm({ ...p, ownerFree: owner, maxTokens: 300 }); r.text = enforceOneQuestion(validateScienceText(r.text, sci.evidence)); send({ t: 'd', x: r.text }); }
     else { // con dolore: risposta intera, controllata prima di farla sentire
-      r = await llm({ ...p, maxTokens: voce ? 300 : 620 }); r.text = validateScienceText(r.text, sci.evidence);
+      r = await llm({ ...p, ownerFree: owner, maxTokens: voce ? 300 : 620 }); r.text = validateScienceText(r.text, sci.evidence);
       if (checkOutput(r.text, risk).length) r.text = 'Prima di darti indicazioni voglio capire meglio. ' + risk.questions.slice(0, 2).join(' ');
       send({ t: 'd', x: r.text });
     }
