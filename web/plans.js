@@ -620,7 +620,7 @@
         <label class="plLb plNmL">${tpl ? 'Nome del modello <small class="note">(diventa il titolo del piano che vede il cliente)</small>' : 'Nome del piano <small class="note">(è il titolo che vede il cliente)</small>'}<input data-k="name" value="${esc(P.name || '')}" placeholder="Es. Fase 1 · ricomposizione" maxlength="200"></label><p class="note" id="plNmW" hidden style="color:var(--tx-err,#c62828);margin:2px 0 6px"></p>${tpl ? `<label class="plLb">Cartella (facoltativa)<input id="plFo" value="${esc(tpl.folder || '')}" placeholder="Es. Dimagrimento"></label>` : ''}
         ${cliHtml()}${window.PROG ? `<div class="plPg"><span class="g">📈 <b>Progressione</b> <small>${P.prog && PROG.byId(P.prog) ? esc(PROG.byId(P.prog).name) + ' · ' + P.nweeks + ' settimane' : 'nessuna: stesse calorie ogni settimana'}</small></span>${P.prog ? '<button type="button" class="chip" data-a="pgEd" title="Vedi e modifica i campi di questa progressione">Modifica</button>' : ''}<button type="button" class="btn" data-a="pgIns" style="min-height:36px;padding:4px 12px">${P.prog ? 'Cambia' : 'Inserisci'}</button>${P.prog ? '<button type="button" class="plX" data-a="pgOff" aria-label="Togli la progressione" title="Togli la progressione">×</button>' : ''}</div>` : ''}
         ${setPos === 'top' ? setHtml() : ''}
-        ${P.mode === 'macros' ? '' : P.days ? `<div class="plDyB"><b style="font-size:13px">Giornate del piano</b> <span class="note">il cliente sceglie la giornata (se si chiamano come i giorni della settimana la trova già pronta)</span><div class="plDy">${P.days.map((d, k) => `<button type="button" data-a="day" data-k="${k}" class="${k === dIx ? 'on' : ''}">${esc(d.n || 'Giornata ' + (k + 1))}</button>`).join('')}<button type="button" data-a="dadd">+ Giornata</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-dn="1" value="${esc(P.days[dIx].n || '')}" placeholder="Nome della giornata" aria-label="Nome della giornata" style="max-width:240px;min-height:34px"><button type="button" class="chip" data-a="dyL" ${dIx ? '' : 'disabled'} aria-label="Sposta giornata a sinistra" title="Sposta giornata a sinistra">←</button><button type="button" class="chip" data-a="dyR" ${dIx < P.days.length - 1 ? '' : 'disabled'} aria-label="Sposta giornata a destra" title="Sposta giornata a destra">→</button><button type="button" class="chip" data-a="dyDel">Togli questa giornata</button></div></div>` : ''}
+        ${P.mode === 'macros' ? '' : P.days ? `<div class="plDyB"><b style="font-size:13px">Giornate del piano</b> <span class="note">il cliente sceglie la giornata (se si chiamano come i giorni della settimana la trova già pronta)</span><div class="plDy">${P.days.map((d, k) => `<button type="button" data-a="day" data-k="${k}" class="${k === dIx ? 'on' : ''}">${esc(d.n || 'Giornata ' + (k + 1))}</button>`).join('')}<button type="button" data-a="dadd" data-k="${dIx}">+ Giornata</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input data-dn="${dIx}" value="${esc(P.days[dIx].n || '')}" placeholder="Nome della giornata" aria-label="Nome della giornata" style="max-width:240px;min-height:34px"><button type="button" class="chip" data-a="dyL" data-k="${dIx}" ${dIx ? '' : 'disabled'} aria-label="Sposta giornata a sinistra" title="Sposta giornata a sinistra">←</button><button type="button" class="chip" data-a="dyR" data-k="${dIx}" ${dIx < P.days.length - 1 ? '' : 'disabled'} aria-label="Sposta giornata a destra" title="Sposta giornata a destra">→</button><button type="button" class="chip" data-a="dyDel" data-k="${dIx}">Togli questa giornata</button></div></div>` : ''}
         ${wkNav()}
           ${P.mode === 'macros' ? '' : `<div class="plStk"><p class="note" style="margin:0 0 4px">Somma dei pasti rispetto all'obiettivo</p><div id="plBar">${totBar()}</div></div>
           <div class="plSrch"><div class="plSrchRow"><input id="plQ" placeholder="Cerca nel piano o aggiungi un alimento: es. olio" autocomplete="off" enterkeyhint="search" value="${esc(qText)}" aria-label="Cerca nel piano o aggiungi un alimento"><select id="plQM" aria-label="Pasto per le aggiunte dal database">${P.meals.map((m, k) => `<option value="${k}" ${k === qMeal ? 'selected' : ''}>Aggiungi a: ${esc(m.n || 'Pasto ' + (k + 1))}</option>`).join('')}</select></div><div id="plQR"></div></div>`}
@@ -696,29 +696,31 @@ ${setPos === 'bottom' ? setHtml() : ''}
     // storico annulla/ripeti + salvataggio automatico (snapshot dell'intero piano: pasti, grammi, macro, varianti, settimane)
     const normalize = () => {
       const noGoal = d => !(+d.p) && !(+d.c) && !(+d.f), fromMeals = (d, L) => { const t = (L || []).reduce((a, m) => ({ p: a.p + (+m.p || 0), c: a.c + (+m.c || 0), f: a.f + (+m.f || 0) }), { p: 0, c: 0, f: 0 }); d.p = R(t.p); d.c = R(t.c); d.f = R(t.f); };
-      if (P.days) { syncDay(); P.days.forEach(d => { d.n = String(d.n || '').trim(); d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); if (noGoal(d)) fromMeals(d, d.meals); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
+      const keepDay = P.days ? Math.min(Math.max(dIx, 0), P.days.length - 1) : 0; if (P.days) { syncDay(); P.days.forEach(d => { d.n = String(d.n || '').trim(); d.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; (m.opts || []).forEach(optTot); }); if (noGoal(d)) fromMeals(d, d.meals); d.kcal = d.p * 4 + d.c * 4 + d.f * 9; }); loadDay(0); }
       P.meals.forEach(m => { (m.opts || []).forEach(optTot); });
       P.meals.forEach(m => { mealFromFoods(m); if (!m.kcal) m.kcal = m.p * 4 + m.c * 4 + m.f * 9; m.n = String(m.n || 'Pasto').trim(); });
       if (noGoal(P)) fromMeals(P, P.meals);
       P.kcal = P.p * 4 + P.c * 4 + P.f * 9;
       if (P.nweeks > 1) recalc(true); else { delete P.weeks; delete P.prog; }
       if (!P.name) delete P.name;
+      if (P.days) loadDay(keepDay); // autosave/normalize non deve riportare la selezione alla prima giornata
     };
+    const planOut = () => { const T = clone(P); if (T.days && T.days[0]) { T.meals = T.days[0].meals; T.p = +T.days[0].p || 0; T.c = +T.days[0].c || 0; T.f = +T.days[0].f || 0; T.kcal = T.p * 4 + T.c * 4 + T.f * 9; } return T; };
     const stripMxT = T => { if (!T) return T; delete T.mxT; (T.meals || []).forEach(m => delete m.mxT); (T.days || []).forEach(d => (d.meals || []).forEach(m => delete m.mxT)); return T; };
     async function doSave(notify, live) {
       normalize();
-      if (DR && !live) { DR = await PSTATE.saveDraft('meal', cid, stripMxT(clone(P)), { id: DR.id }); if (hist) hist.rebaseline(); return; }
+      if (DR && !live) { DR = await PSTATE.saveDraft('meal', cid, stripMxT(planOut()), { id: DR.id }); if (hist) hist.rebaseline(); return; }
       if (tpl) {
         if (!P.name) throw new Error('dai un nome al modello per salvare automaticamente');
-        const foEl = bx.querySelector('#plFo'); let T = clone(P); delete T.start;
+        const foEl = bx.querySelector('#plFo'); let T = planOut(); delete T.start;
         if (tpl.kind === 'meal') T = Object.assign(clone(P.meals[0] || {}), { name: P.name });
         else if (tpl.kind === 'day') T = { name: P.name, meals: clone(P.meals) };
         if (!(await saveTpl(tpl, 'plan', stripMxT(T), foEl ? foEl.value : ''))) throw new Error('salvataggio del modello non riuscito');
       } else {
-        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: stripMxT(clone(P)), updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
+        const { error: er } = await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan: stripMxT(planOut()), updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
         if (er) throw new Error(er.message);
-        if (window.GHIST) { GHIST.recordPlan(sb, 'meal_plans', cid, me.id, prevSaved, clone(P), 'Piano alimentare' + (cname ? ' di ' + cname : '')); prevSaved = clone(P); }
-        if (DR) DR = await PSTATE.markDraft(DR.id, { status: 'ok', sent_at: new Date().toISOString(), plan: stripMxT(clone(P)), name: P.name || null }); // bozza inviata: resta tra gli Approvati
+        if (window.GHIST) { GHIST.recordPlan(sb, 'meal_plans', cid, me.id, prevSaved, planOut(), 'Piano alimentare' + (cname ? ' di ' + cname : '')); prevSaved = planOut(); }
+        if (DR) DR = await PSTATE.markDraft(DR.id, { status: 'ok', sent_at: new Date().toISOString(), plan: stripMxT(planOut()), name: P.name || null }); // bozza inviata: resta tra gli Approvati
         if (notify && bx.querySelector('#plN') && bx.querySelector('#plN').checked) {
           const nf = P.meals.reduce((a, m) => a + foodsOf(m).length, 0);
           await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ho aggiornato il tuo piano alimentare${P.nweeks > 1 ? ' (programma di ' + P.nweeks + ' settimane, le calorie cambiano in automatico ogni settimana)' : ''}: ${P.kcal} kcal, ${P.p} g proteine, ${P.c} g carboidrati, ${P.f} g grassi${nf ? ', con gli alimenti di ogni pasto' : ''}. Lo trovi in Nutrizione.` });
@@ -739,7 +741,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     draw(); if (hist) { hist.rebaseline(); if (window.PLANHIST) PLANHIST.paint(bx, hist, saver, autoOn()); } // lo stato appena disegnato è il punto di partenza: niente modifiche fantasma all'apertura; AY r44: ridipingi DOPO il rebaseline, altrimenti lo stato dipinto durante draw() (normalizzazioni mealFromFoods) resta «Modifiche non salvate» a video
     bx.addEventListener('input', e => { const t = e.target;
       if (t.id === 'plQ') { qText = t.value; clearTimeout(qTm); qTm = setTimeout(runQ, 120); return; }
-      if (t.dataset.dn) { P.days[dIx].n = t.value; const d = bx.querySelector(`[data-a="day"][data-k="${dIx}"]`); if (d) d.textContent = t.value || 'Giornata ' + (dIx + 1); return; }
+      if (t.dataset.dn != null && P.days && P.days[+t.dataset.dn]) { const k = +t.dataset.dn; P.days[k].n = t.value; const d = bx.querySelector(`[data-a="day"][data-k="${k}"]`); if (d) d.textContent = t.value || 'Giornata ' + (k + 1); return; }
       if (t.dataset.on) { cur(+t.dataset.on).n = t.value; return; }
       if (t.dataset.ag) { const [i, j, k] = t.dataset.ag.split(':').map(Number), y = foodsOf(cur(i))[j].alts[k], v = +String(t.value).replace(',', '.') || 0; if (isU(y)) y.q = v; else y.g = v; const l = bx.querySelector(`[data-al="${i}:${j}:${k}"]`); if (l && hasVal(y)) l.textContent = fLine(y); const lm = bx.querySelector(`[data-am="${i}:${j}:${k}"]`); if (lm) lm.innerHTML = micLine(y); return; }
       if (t.dataset.fg) { const [i, j] = t.dataset.fg.split(':').map(Number), m = P.meals[i], o = cur(i), x = foodsOf(o)[j], v = +String(t.value).replace(',', '.') || 0; if (isU(x)) x.q = v; else x.g = v; mealFromFoods(m);
@@ -769,12 +771,12 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (e.key === 'Enter' && t.dataset && t.dataset.mm) { e.preventDefault(); mxApply(+t.dataset.mm.split(':')[0]); } });
     bx.addEventListener('change', e => { const t = e.target; if (!hist) return;
       if (t.dataset.phAuto != null && t.matches('select')) { if (t.value === '') delete P.autosave; else P.autosave = t.value === '1'; hist.label('Salvataggio automatico del piano'); histTick(null, 'auto'); toast('Salvataggio automatico: ' + (autoOn() ? 'attivo' : 'spento') + (P.autosave == null ? ' (dalle impostazioni)' : ' per questo piano')); return; }
-      const L = t.dataset.fg ? ['Quantità alimento', 'fg:' + t.dataset.fg] : t.dataset.ag ? ['Quantità variante', 'ag:' + t.dataset.ag] : t.dataset.mm ? ['Macro del pasto', 'mm:' + t.dataset.mm] : t.dataset.f ? ['Modifica pasto', 'f:' + t.dataset.i + ':' + t.dataset.f] : t.dataset.k ? ['Impostazioni del piano', 'k:' + t.dataset.k] : t.dataset.w ? ['Settimane e progressione', 'w:' + t.dataset.w] : t.dataset.wc ? ['Valori di una settimana', 'wc:' + t.dataset.wc] : t.dataset.dn ? ['Nome giornata', 'dn'] : t.dataset.on ? ['Nome opzione', 'on:' + t.dataset.on] : null;
+      const L = t.dataset.fg ? ['Quantità alimento', 'fg:' + t.dataset.fg] : t.dataset.ag ? ['Quantità variante', 'ag:' + t.dataset.ag] : t.dataset.mm ? ['Macro del pasto', 'mm:' + t.dataset.mm] : t.dataset.f ? ['Modifica pasto', 'f:' + t.dataset.i + ':' + t.dataset.f] : t.dataset.k ? ['Impostazioni del piano', 'k:' + t.dataset.k] : t.dataset.w ? ['Settimane e progressione', 'w:' + t.dataset.w] : t.dataset.wc ? ['Valori di una settimana', 'wc:' + t.dataset.wc] : t.dataset.dn != null ? ['Nome giornata', 'dn:' + t.dataset.dn] : t.dataset.on ? ['Nome opzione', 'on:' + t.dataset.on] : null;
       if (L) { hist.label(L[0]); histTick(null, L[1]); }
     });
     bx.addEventListener('change', async e => { const t = e.target;
       if (t.id === 'plQM') { qMeal = +t.value || 0; if (qText.trim()) runQ(); return; }
-      if (t.dataset.dn) { if (P.days && P.days[dIx]) { P.days[dIx].n = t.value.trim(); const d = bx.querySelector(`[data-a="day"][data-k="${dIx}"]`); if (d) d.textContent = P.days[dIx].n || 'Giornata ' + (dIx + 1); } return; }
+      if (t.dataset.dn != null) { const k = +t.dataset.dn; if (P.days && P.days[k]) { P.days[k].n = t.value.trim(); const d = bx.querySelector(`[data-a="day"][data-k="${k}"]`); if (d) d.textContent = P.days[k].n || 'Giornata ' + (k + 1); } return; }
 
       if (t.dataset.grp) { const [i, j] = t.dataset.grp.split(':').map(Number), x = foodsOf(cur(i))[j]; if (!x) return; if (t.value) x.altRef = t.value; else delete x.altRef;
         (x.alts || []).forEach(y => eqAlt(x, y, effRef(x, y))); draw();
@@ -856,10 +858,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (a === 'side') { bx.classList.toggle('sideOn'); const sd = bx.querySelector('#plSide'); if (bx.classList.contains('sideOn') && sd) sd.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (a === 'sgo') { const k = +b.dataset.i; openM.add(k); draw(); const el = bx.querySelectorAll('.plM')[k]; if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
       if (a === 'day') { syncDay(); loadDay(+b.dataset.k); return draw(); }
-      if (a === 'dadd') { if (!P.days) { P.days = [{ n: 'Allenamento', meals: P.meals, p: P.p, c: P.c, f: P.f }]; dIx = 0; } syncDay(); const c = clone(P.days[dIx]); c.n = P.days.length === 1 ? 'Riposo' : 'Giornata ' + (P.days.length + 1); P.days.push(c); loadDay(P.days.length - 1); draw(); return toast('Giornata aggiunta: parte da una copia, cambia nome, macro e pasti'); }
-      if (a === 'dyL' || a === 'dyR') { const k = dIx + (a === 'dyL' ? -1 : 1); if (!P.days || k < 0 || k >= P.days.length) return; syncDay(); [P.days[dIx], P.days[k]] = [P.days[k], P.days[dIx]]; loadDay(k); draw(); return toast('Giornata spostata: ora è la ' + (k + 1) + ' di ' + P.days.length); }
+      if (a === 'dadd') { if (!P.days) { P.days = [{ n: 'Allenamento', meals: P.meals, p: P.p, c: P.c, f: P.f }]; dIx = 0; } syncDay(); const src = Math.min(Math.max(+b.dataset.k || 0, 0), P.days.length - 1), c = clone(P.days[src]); c.n = P.days.length === 1 ? 'Riposo' : 'Giornata ' + (P.days.length + 1); P.days.push(c); loadDay(P.days.length - 1); draw(); return toast('Giornata aggiunta: parte da una copia, cambia nome, macro e pasti'); }
+      if (a === 'dyL' || a === 'dyR') { const src = +b.dataset.k, k = src + (a === 'dyL' ? -1 : 1); if (!P.days || !P.days[src] || k < 0 || k >= P.days.length) return; syncDay(); [P.days[src], P.days[k]] = [P.days[k], P.days[src]]; loadDay(k); draw(); return toast('Giornata spostata: ora è la ' + (k + 1) + ' di ' + P.days.length); }
 
-      if (a === 'dyDel') { if (!P.days || !P.days[dIx]) return; const nm = P.days[dIx].n || ('Giornata ' + (dIx + 1)); if (!await plConfirm('Togliere la giornata «' + nm + '»?', 'Vengono tolti anche i suoi pasti da questa bozza/piano. Le altre giornate restano.', 'Togli giornata')) return; syncDay(); P.days.splice(dIx, 1); if (P.days.length === 1) { loadDay(0); delete P.days; } else loadDay(Math.min(dIx, P.days.length - 1)); draw(); return toast('Giornata «' + nm + '» tolta: restano ' + (P.days ? P.days.length : 1) + ' giornate'); }
+      if (a === 'dyDel') { const src = +b.dataset.k; if (!P.days || !P.days[src]) return; const nm = P.days[src].n || ('Giornata ' + (src + 1)); if (!await plConfirm('Togliere la giornata «' + nm + '»?', 'Vengono tolti anche i suoi pasti da questa bozza/piano. Le altre giornate restano.', 'Togli giornata')) return; syncDay(); P.days.splice(src, 1); if (P.days.length === 1) { loadDay(0); delete P.days; } else loadDay(Math.min(src, P.days.length - 1)); draw(); return toast('Giornata «' + nm + '» tolta: restano ' + (P.days ? P.days.length : 1) + ' giornate'); }
       if (a === 'split') { plSplit(P); return draw(); }
       if (a === 'goal') { const S = sumMeals(); P.p = R(S.p); P.c = R(S.c); P.f = R(S.f); recalc(true); return draw(); }
       if (a === 'mode') { if (b.dataset.m === 'macros') P.mode = 'macros'; else delete P.mode; return draw(); }
@@ -880,11 +882,11 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (a === 'up') { const [x] = P.meals.splice(i, 1); P.meals.splice(i - 1, 0, x); return draw(); }
       if (a === 'del') { if (foodsOf(P.meals[i]).length && !confirm('Togliere il pasto con i suoi alimenti?')) return; P.meals.splice(i, 1); return draw(); }
       if (a === 'send' && window.PLANMSG && cid && !tpl) { normalize(); return PLANMSG.compose({ cid, cname, kinds: ['meal'], save: () => doSave(false, true), onDone: () => { o.remove(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'meal' } })); } }); }
-      if (['dnew', 'dsave', 'dapp', 'dback', 'dsend', 'ddel'].includes(a)) { normalize(); return psAct(a, b, 'meal', cid, cname, () => stripMxT(clone(P)), v => { DR = v; }, () => DR, live => doSave(false, live), () => o.remove(), draw); }
+      if (['dnew', 'dsave', 'dapp', 'dback', 'dsend', 'ddel'].includes(a)) { normalize(); return psAct(a, b, 'meal', cid, cname, () => stripMxT(planOut()), v => { DR = v; }, () => DR, live => doSave(false, live), () => o.remove(), draw); }
       if (a === 'save' || a === 'asg' || a === 'stpl') {
         normalize();
-        if (a === 'asg') { const T = clone(P); delete T.start; return assign({ name: P.name || ('Piano ' + P.kcal + ' kcal'), data: T }, true, cid || null, () => o.remove()); }
-        if (a === 'stpl') { const r = await askTpl('Salva come modello', P.name || (cname ? 'Piano di ' + cname : ''), ''); if (!r) return; const T = clone(P); delete T.start; delete T.need; T.name = r.name;
+        if (a === 'asg') { const T = planOut(); delete T.start; return assign({ name: P.name || ('Piano ' + P.kcal + ' kcal'), data: T }, true, cid || null, () => o.remove()); }
+        if (a === 'stpl') { const r = await askTpl('Salva come modello', P.name || (cname ? 'Piano di ' + cname : ''), ''); if (!r) return; const T = planOut(); delete T.start; delete T.need; T.name = r.name;
           b.disabled = true; await saveTpl({}, 'plan', T, r.folder); b.disabled = false; return; }
         if (tpl && !P.name) { const r = await askTpl('Nome del modello', '', bx.querySelector('#plFo').value); if (!r) return; P.name = r.name; const fo2 = bx.querySelector('#plFo'); if (fo2) fo2.value = r.folder; const ni = bx.querySelector('[data-k="name"]'); if (ni) ni.value = P.name; }
         b.disabled = true;
