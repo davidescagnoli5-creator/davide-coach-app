@@ -1,1 +1,406 @@
-{"company": {"name": "Davide Scagnoli Coaching"}, "audit": {"health_score": 50, "weak_point": {"key": "rinnovi", "area": "Rinnovi", "title": "Trovi clienti, ma ne tieni pochi: rinnova solo il 27% di chi arriva a scadenza.", "why": "Negli ultimi mesi 3 clienti hanno rinnovato e 8 sono usciti. Nei prossimi 90 giorni ne scadono altri 26 (2 entro 15 giorni, 4 entro un mese). Le call di vendita invece si stanno riprendendo: 9 a novembre e 7 nei primi 10 giorni di dicembre, con il 35% di chiusura. Ogni cliente che esce va sostituito con una vendita nuova, che costa una call e settimane di contenuti.", "loss_month": 3007, "loss_note": "Differenza tra il 27% attuale e un 50% di rinnovi, su 26 scadenze e rinnovo medio 1.527 €, divisa sui 3 mesi.", "gain_month": 4330, "gain_note": "Portando i rinnovi al 60% con la call a 60 giorni dalla scadenza. Vale per i prossimi 3 mesi, poi si ricalcola."}, "areas": [{"name": "Acquisizione contatti", "score": 70}, {"name": "Appuntamenti (setting)", "score": 55}, {"name": "Vendita in call", "score": 64}, {"name": "Rinnovi", "score": 35}, {"name": "Incassi e rate", "score": 42}, {"name": "Dati e controllo", "score": 23}, {"name": "Contenuti e social", "score": 49}], "actions": [{"key": "rinnovi-60", "area": "Rinnovi", "title": "Call di rinnovo a 60 giorni per i 13 clienti in scadenza a 2 mesi (e subito i 2 entro 15 giorni)", "how": "Porta in call la Previsione strategica della fase successiva della loro Roadmap: il cliente vede i prossimi 6 mesi e i risultati già ottenuti prima di decidere. Fissala in automatico dal CRM quando mancano 60 giorni.", "value": "Al 60% di rinnovi: circa +4.330 € al mese per 3 mesi"}, {"key": "slot-fissi", "area": "Appuntamenti (setting)", "title": "Tieni almeno 12 Analisi di Selezione al mese", "how": "Dicembre va bene (7 call in 10 giorni). Blocca 3 slot fissi a settimana così il ritmo non dipende da quanto scrive Elena: settembre e ottobre si sono fermati a 3 call.", "value": "Ogni call in più vale circa 436 €"}, {"key": "yt-reel", "area": "Contenuti e social", "title": "Sposta tempo da YouTube a reel Instagram", "how": "Ultimo mese: 17 video lunghi su YouTube a circa 105 visualizzazioni l'uno (erano 281). Instagram ha 18K follower e reel da 5.054 like, e nelle recensioni Google i clienti dicono di averti trovato lì. Fai 1 video lungo a settimana e tagliane 3 reel per manager e imprenditori.", "value": "Stesse ore, più contatti dal canale che vende"}, {"key": "recupero-briefing", "area": "Acquisizione contatti", "title": "Recupera i 202 lead del Briefing Riservato mai contattati", "how": "Messaggio WhatsApp dell'assistente con una mini mappa dei 4 fronti costruita sui loro dati e il link per prenotare l'Analisi di Selezione.", "value": "Se prenota il 5%: circa 4.401 € una tantum"}, {"key": "rate-ritardo", "area": "Incassi e rate", "title": "Sistema le 29 rate in ritardo", "how": "Nel CRM quasi nessuna rata ha l'importo compilato. Compila gli importi e attiva il promemoria a 3 giorni dalla scadenza.", "value": "Prima serve il dato"}], "funnel": {"stages": [{"label": "Follower Instagram", "n": 18000}, {"label": "Prospect da social (CRM)", "n": 3075}, {"label": "Lead Briefing Riservato", "n": 325}, {"label": "…mai contattati", "n": 202, "hot": true}, {"label": "In nurturing WhatsApp", "n": 115}, {"label": "Discovery fissate aperte", "n": 10}, {"label": "Sales call / valutazione", "n": 11}, {"label": "Vendite chiuse (da giugno)", "n": 22}], "note": "Numeri attuali delle fasi nel CRM, più i follower Instagram in cima. La barra rossa è il gruppo più grande di contatti caldi fermo senza un'azione."}, "notes": {"kpis": [{"label": "Rinnovi", "value": "27%", "delta": "26 clienti in scadenza a 90 gg", "trend": "down"}, {"label": "Call di vendita (novembre)", "value": "9", "delta": "dicembre: 7 in 10 giorni", "trend": "up"}, {"label": "Chiusura in call", "value": "35%", "delta": "22 vendite su 62 call", "trend": "up"}, {"label": "Vendite medie ultimi 2 mesi", "value": "2.995 €", "delta": "erano 6.544 € a giugno-luglio", "trend": "down"}], "others": [{"area": "Contenuti e social", "title": "Il pubblico dei reel è più largo dell'offerta", "value": "posizionamento", "text": "I reel con più risultati (5.054 e 2.762 like) parlano di salute in generale, mentre da settembre vendi un'Analisi di Selezione per executive e imprenditori. Le call sono scese a 3 al mese proprio a settembre-ottobre, nel cambio di nome e di target. È un'ipotesi: la confermo quando Instagram è collegato con i dati di chi ti scrive."}, {"area": "Acquisizione contatti", "title": "Zero pubblicità attiva", "value": "Meta Ads", "text": "Nella Libreria inserzioni di Meta non risulta nessun annuncio di DS Multiverse: tutto il flusso arriva da contenuti organici. Con 61 recensioni a 5 stelle hai materiale pronto per un annuncio di prova a budget basso, da valutare dopo i rinnovi."}, {"area": "Contenuti e social", "title": "Facebook punta al vecchio profilo", "value": "2 minuti", "text": "La bio della pagina Facebook (2.689 follower) mostra ancora il vecchio nome Instagram davide_nutrition_trainer. Aggiorna il link."}, {"area": "Contenuti e social", "title": "TikTok già orientato al target giusto", "value": "7.075 follower", "text": "La bio TikTok parla a manager, dirigenti e imprenditori. È il canale più coerente con l'offerta di oggi: ripubblica lì gli stessi reel."}, {"area": "Dati e controllo", "title": "Dicembre senza vendite registrate", "value": "controllo", "text": "7 call di vendita a dicembre e 0 opportunità segnate Vinte nel CRM. Se hai chiuso qualcosa, segnalo come Vinta nel CRM o i numeri di dicembre risultano a zero."}, {"area": "Dati e controllo", "title": "Il tracker KPI è vuoto", "value": "controllo", "text": "Nel TRACKER SETTING & VENDITA di novembre risultano 19 chiamate outbound e 2 discovery fissate. Orbita da qui in avanti lo misura da sola."}, {"area": "Acquisizione contatti", "title": "196 vecchi lead mai riattivati", "value": "riserva", "text": "La pipeline Ex-Contatti Dimenticati ha tutti i contatti fermi nella prima fase: lista pronta per una campagna di riattivazione."}], "method": "Fonti lette il 10 dicembre 2026: Squad CRM (7 pipeline, 4.426 opportunità), Google Calendar (call di vendita: eventi Valutazione Strategica, Analisi di Selezione e Analisi di Approfondimento, esclusi gli eventi interni), Google Sheets (TRACKER SETTING & VENDITA), e via browser i profili pubblici Instagram, YouTube, TikTok, Facebook, le recensioni Google e la Libreria inserzioni Meta. Di Instagram vedo solo i numeri pubblici (follower, like): copertura e messaggi in entrata arrivano quando colleghi l'account Meta. Le vendite sono quelle segnate Vinte nel CRM. Correzione rispetto al primo audit: le call di vendita da metà settembre si chiamano Analisi di Selezione e non erano state contate."}, "created_at": "2026-12-10T15:00:00Z"}, "snapshots": [{"period": "2026-06", "metrics": {"period": "2026-06", "label": "Giu", "sales_calls": 25, "wins": 6, "revenue": 7736}}, {"period": "2026-07", "metrics": {"period": "2026-07", "label": "Lug", "sales_calls": 16, "wins": 5, "revenue": 5353}}, {"period": "2026-08", "metrics": {"period": "2026-08", "label": "Ago", "sales_calls": 6, "wins": 3, "revenue": 4707}}, {"period": "2026-09", "metrics": {"period": "2026-09", "label": "Set", "sales_calls": 3, "wins": 4, "revenue": 8170}}, {"period": "2026-10", "metrics": {"period": "2026-10", "label": "Ott", "sales_calls": 3, "wins": 1, "revenue": 1000}}, {"period": "2026-11", "metrics": {"period": "2026-11", "label": "Nov", "sales_calls": 9, "wins": 3, "revenue": 4990}}, {"period": "2026-12", "metrics": {"period": "2026-12", "label": "Dic", "sales_calls": 7, "wins": 0, "revenue": 0, "partial": true}}], "reports": [{"day": "2026-12-10", "headline": "Audit rifatto con social e calendario corretto: il punto debole n.1 ora sono i rinnovi.", "today_action": "Chiama i 2 clienti che scadono entro 15 giorni e porta in call la fase successiva della loro Roadmap.", "changes": ["Call di vendita ricontate con i nuovi nomi: novembre 9, dicembre già 7 al giorno 11. Il setting si sta riprendendo.", "Rinnovi al 27%: 26 clienti scadono nei prossimi 90 giorni.", "YouTube: 17 video lunghi nell'ultimo mese a circa 105 visualizzazioni l'uno, erano 281 due mesi fa."], "alerts": ["Dicembre: 7 call di vendita e 0 vendite segnate Vinte nel CRM finora. Se ne hai chiuse, aggiorna il CRM."], "created_at": "2026-12-10T15:00:00Z"}], "sources": [], "done": {"slot-fissi": true}}
+{
+  "company": {
+    "name": "Davide Scagnoli Coaching"
+  },
+  "audit": {
+    "health_score": 50,
+    "weak_point": {
+      "key": "rinnovi",
+      "area": "Rinnovi",
+      "title": "Trovi clienti, ma ne tieni pochi: rinnova solo il 27% di chi arriva a scadenza.",
+      "why": "Negli ultimi mesi 3 clienti hanno rinnovato e 8 sono usciti. Nei prossimi 90 giorni ne scadono altri 26 (2 entro 15 giorni, 4 entro un mese). Le call di vendita invece si stanno riprendendo: 9 a novembre e 7 nei primi 10 giorni di dicembre, con il 35% di chiusura. Ogni cliente che esce va sostituito con una vendita nuova, che costa una call e settimane di contenuti.",
+      "loss_month": 3007,
+      "loss_note": "Differenza tra il 27% attuale e un 50% di rinnovi, su 26 scadenze e rinnovo medio 1.527 €, divisa sui 3 mesi.",
+      "gain_month": 4330,
+      "gain_note": "Portando i rinnovi al 60% con la call a 60 giorni dalla scadenza. Vale per i prossimi 3 mesi, poi si ricalcola."
+    },
+    "areas": [
+      {
+        "name": "Acquisizione contatti",
+        "score": 70
+      },
+      {
+        "name": "Appuntamenti (setting)",
+        "score": 55
+      },
+      {
+        "name": "Vendita in call",
+        "score": 64
+      },
+      {
+        "name": "Rinnovi",
+        "score": 35
+      },
+      {
+        "name": "Incassi e rate",
+        "score": 42
+      },
+      {
+        "name": "Dati e controllo",
+        "score": 23
+      },
+      {
+        "name": "Contenuti e social",
+        "score": 49
+      }
+    ],
+    "actions": [
+      {
+        "key": "rinnovi-60",
+        "area": "Rinnovi",
+        "title": "Call di rinnovo a 60 giorni per i 13 clienti in scadenza a 2 mesi (e subito i 2 entro 15 giorni)",
+        "how": "Porta in call la Previsione strategica della fase successiva della loro Roadmap: il cliente vede i prossimi 6 mesi e i risultati già ottenuti prima di decidere. Fissala in automatico dal CRM quando mancano 60 giorni.",
+        "value": "Al 60% di rinnovi: circa +4.330 € al mese per 3 mesi"
+      },
+      {
+        "key": "slot-fissi",
+        "area": "Appuntamenti (setting)",
+        "title": "Tieni almeno 12 Analisi di Selezione al mese",
+        "how": "Dicembre va bene (7 call in 10 giorni). Blocca 3 slot fissi a settimana così il ritmo non dipende da quanto scrive Elena: settembre e ottobre si sono fermati a 3 call.",
+        "value": "Ogni call in più vale circa 436 €"
+      },
+      {
+        "key": "yt-reel",
+        "area": "Contenuti e social",
+        "title": "Sposta tempo da YouTube a reel Instagram",
+        "how": "Ultimo mese: 17 video lunghi su YouTube a circa 105 visualizzazioni l'uno (erano 281). Instagram ha 18K follower e reel da 5.054 like, e nelle recensioni Google i clienti dicono di averti trovato lì. Fai 1 video lungo a settimana e tagliane 3 reel per manager e imprenditori.",
+        "value": "Stesse ore, più contatti dal canale che vende"
+      },
+      {
+        "key": "recupero-briefing",
+        "area": "Acquisizione contatti",
+        "title": "Recupera i 202 lead del Briefing Riservato mai contattati",
+        "how": "Messaggio WhatsApp dell'assistente con una mini mappa dei 4 fronti costruita sui loro dati e il link per prenotare l'Analisi di Selezione.",
+        "value": "Se prenota il 5%: circa 4.401 € una tantum"
+      },
+      {
+        "key": "rate-ritardo",
+        "area": "Incassi e rate",
+        "title": "Sistema le 29 rate in ritardo",
+        "how": "Nel CRM quasi nessuna rata ha l'importo compilato. Compila gli importi e attiva il promemoria a 3 giorni dalla scadenza.",
+        "value": "Prima serve il dato"
+      }
+    ],
+    "funnel": {
+      "stages": [
+        {
+          "label": "Follower Instagram",
+          "n": 18000
+        },
+        {
+          "label": "Prospect da social (CRM)",
+          "n": 3075
+        },
+        {
+          "label": "Lead Briefing Riservato",
+          "n": 325
+        },
+        {
+          "label": "…mai contattati",
+          "n": 202,
+          "hot": true
+        },
+        {
+          "label": "In nurturing WhatsApp",
+          "n": 115
+        },
+        {
+          "label": "Discovery fissate aperte",
+          "n": 10
+        },
+        {
+          "label": "Sales call / valutazione",
+          "n": 11
+        },
+        {
+          "label": "Vendite chiuse (da giugno)",
+          "n": 22
+        }
+      ],
+      "note": "Numeri attuali delle fasi nel CRM, più i follower Instagram in cima. La barra rossa è il gruppo più grande di contatti caldi fermo senza un'azione."
+    },
+    "notes": {
+      "kpis": [
+        {
+          "label": "Rinnovi",
+          "value": "27%",
+          "delta": "26 clienti in scadenza a 90 gg",
+          "trend": "down"
+        },
+        {
+          "label": "Call di vendita (novembre)",
+          "value": "9",
+          "delta": "dicembre: 7 in 10 giorni",
+          "trend": "up"
+        },
+        {
+          "label": "Chiusura in call",
+          "value": "35%",
+          "delta": "22 vendite su 62 call",
+          "trend": "up"
+        },
+        {
+          "label": "Vendite medie ultimi 2 mesi",
+          "value": "2.995 €",
+          "delta": "erano 6.544 € a giugno-luglio",
+          "trend": "down"
+        }
+      ],
+      "others": [
+        {
+          "area": "Contenuti e social",
+          "title": "Il pubblico dei reel è più largo dell'offerta",
+          "value": "posizionamento",
+          "text": "I reel con più risultati (5.054 e 2.762 like) parlano di salute in generale, mentre da settembre vendi un'Analisi di Selezione per executive e imprenditori. Le call sono scese a 3 al mese proprio a settembre-ottobre, nel cambio di nome e di target. È un'ipotesi: la confermo quando Instagram è collegato con i dati di chi ti scrive."
+        },
+        {
+          "area": "Acquisizione contatti",
+          "title": "Zero pubblicità attiva",
+          "value": "Meta Ads",
+          "text": "Nella Libreria inserzioni di Meta non risulta nessun annuncio di DS Multiverse: tutto il flusso arriva da contenuti organici. Con 61 recensioni a 5 stelle hai materiale pronto per un annuncio di prova a budget basso, da valutare dopo i rinnovi."
+        },
+        {
+          "area": "Contenuti e social",
+          "title": "Facebook punta al vecchio profilo",
+          "value": "2 minuti",
+          "text": "La bio della pagina Facebook (2.689 follower) mostra ancora il vecchio nome Instagram davide_nutrition_trainer. Aggiorna il link."
+        },
+        {
+          "area": "Contenuti e social",
+          "title": "TikTok già orientato al target giusto",
+          "value": "7.075 follower",
+          "text": "La bio TikTok parla a manager, dirigenti e imprenditori. È il canale più coerente con l'offerta di oggi: ripubblica lì gli stessi reel."
+        },
+        {
+          "area": "Dati e controllo",
+          "title": "Dicembre senza vendite registrate",
+          "value": "controllo",
+          "text": "7 call di vendita a dicembre e 0 opportunità segnate Vinte nel CRM. Se hai chiuso qualcosa, segnalo come Vinta nel CRM o i numeri di dicembre risultano a zero."
+        },
+        {
+          "area": "Dati e controllo",
+          "title": "Il tracker KPI è vuoto",
+          "value": "controllo",
+          "text": "Nel TRACKER SETTING & VENDITA di novembre risultano 19 chiamate outbound e 2 discovery fissate. Orbita da qui in avanti lo misura da sola."
+        },
+        {
+          "area": "Acquisizione contatti",
+          "title": "196 vecchi lead mai riattivati",
+          "value": "riserva",
+          "text": "La pipeline Ex-Contatti Dimenticati ha tutti i contatti fermi nella prima fase: lista pronta per una campagna di riattivazione."
+        }
+      ],
+      "method": "Fonti lette il 10 dicembre 2026: Squad CRM (7 pipeline, 4.426 opportunità), Google Calendar (call di vendita: eventi Valutazione Strategica, Analisi di Selezione e Analisi di Approfondimento, esclusi gli eventi interni), Google Sheets (TRACKER SETTING & VENDITA), e via browser i profili pubblici Instagram, YouTube, TikTok, Facebook, le recensioni Google e la Libreria inserzioni Meta. Di Instagram vedo solo i numeri pubblici (follower, like): copertura e messaggi in entrata arrivano quando colleghi l'account Meta. Le vendite sono quelle segnate Vinte nel CRM. Correzione rispetto al primo audit: le call di vendita da metà settembre si chiamano Analisi di Selezione e non erano state contate.",
+      "ranking": [
+        {
+          "area": "Rinnovi",
+          "title": "4 clienti scadono entro 15 giorni, 12 entro 2 mesi",
+          "bottleneck": "Rinnova il 27% di chi arriva a scadenza.",
+          "eur_month": 3007,
+          "when": "questa settimana",
+          "urgency": 96,
+          "tools": [
+            "call-rinnovo",
+            "wa-rinnovo"
+          ]
+        },
+        {
+          "area": "Incassi e rate",
+          "title": "29 rate in ritardo",
+          "bottleneck": "Importi CRM incompleti.",
+          "eur_month": null,
+          "when": "entro 7 giorni",
+          "urgency": 84,
+          "tools": [
+            "wa-rata"
+          ]
+        },
+        {
+          "area": "Contenuti e social",
+          "title": "Shorts in calo",
+          "bottleneck": "Formato da riallineare.",
+          "eur_month": null,
+          "when": "dal prossimo video",
+          "urgency": 78,
+          "tools": []
+        }
+      ],
+      "tools": {
+        "call-rinnovo": {
+          "title": "Scaletta call di rinnovo (20 minuti)",
+          "body": "Risultati, fase successiva, proposta, silenzio."
+        },
+        "wa-rinnovo": {
+          "title": "Messaggio per fissare la call",
+          "body": "Ciao {nome}, ci vediamo 20 minuti?"
+        },
+        "wa-rata": {
+          "title": "Promemoria rata",
+          "body": "Ciao {nome}, rata del {data} di {importo}."
+        }
+      },
+      "people": [
+        {
+          "area": "Rinnovi",
+          "name": "Cliente Test A",
+          "end_date": "2026-12-28",
+          "days_left": 7,
+          "amount": 2890,
+          "paid": 2890,
+          "plan": "Percorso 5 mesi",
+          "installments": "saldo pagato",
+          "urgency": 96,
+          "signals": [
+            "risultati misurati",
+            "risponde",
+            "pagato"
+          ]
+        },
+        {
+          "area": "Incassi e rate",
+          "name": "Cliente Test B",
+          "due_date": "2026-12-10",
+          "days_left": -11,
+          "amount": 890,
+          "paid": 1000,
+          "plan": "Percorso",
+          "installments": "rata 2/3",
+          "urgency": 84,
+          "signals": [
+            "ritardo rata"
+          ]
+        }
+      ]
+    },
+    "created_at": "2026-12-10T15:00:00Z"
+  },
+  "snapshots": [
+    {
+      "period": "2026-06",
+      "metrics": {
+        "period": "2026-06",
+        "label": "Giu",
+        "sales_calls": 25,
+        "wins": 6,
+        "revenue": 7736
+      }
+    },
+    {
+      "period": "2026-07",
+      "metrics": {
+        "period": "2026-07",
+        "label": "Lug",
+        "sales_calls": 16,
+        "wins": 5,
+        "revenue": 5353
+      }
+    },
+    {
+      "period": "2026-08",
+      "metrics": {
+        "period": "2026-08",
+        "label": "Ago",
+        "sales_calls": 6,
+        "wins": 3,
+        "revenue": 4707
+      }
+    },
+    {
+      "period": "2026-09",
+      "metrics": {
+        "period": "2026-09",
+        "label": "Set",
+        "sales_calls": 3,
+        "wins": 4,
+        "revenue": 8170
+      }
+    },
+    {
+      "period": "2026-10",
+      "metrics": {
+        "period": "2026-10",
+        "label": "Ott",
+        "sales_calls": 3,
+        "wins": 1,
+        "revenue": 1000
+      }
+    },
+    {
+      "period": "2026-11",
+      "metrics": {
+        "period": "2026-11",
+        "label": "Nov",
+        "sales_calls": 9,
+        "wins": 3,
+        "revenue": 4990
+      }
+    },
+    {
+      "period": "2026-12",
+      "metrics": {
+        "period": "2026-12",
+        "label": "Dic",
+        "sales_calls": 7,
+        "wins": 0,
+        "revenue": 0,
+        "partial": true
+      }
+    }
+  ],
+  "reports": [
+    {
+      "day": "2026-12-10",
+      "headline": "Audit rifatto con social e calendario corretto: il punto debole n.1 ora sono i rinnovi.",
+      "today_action": "Chiama i 2 clienti che scadono entro 15 giorni e porta in call la fase successiva della loro Roadmap.",
+      "changes": [
+        "Call di vendita ricontate con i nuovi nomi: novembre 9, dicembre già 7 al giorno 11. Il setting si sta riprendendo.",
+        "Rinnovi al 27%: 26 clienti scadono nei prossimi 90 giorni.",
+        "YouTube: 17 video lunghi nell'ultimo mese a circa 105 visualizzazioni l'uno, erano 281 due mesi fa."
+      ],
+      "alerts": [
+        "Dicembre: 7 call di vendita e 0 vendite segnate Vinte nel CRM finora. Se ne hai chiuse, aggiorna il CRM."
+      ],
+      "created_at": "2026-12-10T15:00:00Z"
+    }
+  ],
+  "sources": [
+    {
+      "label": "YouTube @DottDavideScagnoli",
+      "status": "ok",
+      "note": "lettura automatica",
+      "last_sync": "2026-12-21T00:00:00Z"
+    },
+    {
+      "label": "LinkedIn davide-scagnoli-dsmultiverse",
+      "status": "ok",
+      "note": "profilo collegato, lettura limitata",
+      "last_sync": "2026-12-21T00:00:00Z"
+    }
+  ],
+  "done": {
+    "slot-fissi": true
+  },
+  "channels": {
+    "youtube": {
+      "handle": "@DottDavideScagnoli",
+      "source": "auto",
+      "fetched_at": "2026-12-21T00:00:00Z",
+      "data": {
+        "count": 10,
+        "channel": {
+          "title": "Davide Scagnoli - DS Multiverse",
+          "subs": "1.770"
+        }
+      }
+    },
+    "linkedin": {
+      "handle": "davide-scagnoli-dsmultiverse",
+      "source": "auto",
+      "fetched_at": "2026-12-21T00:00:00Z",
+      "data": {
+        "status": "riferimento_limitato",
+        "followers": 287
+      }
+    }
+  }
+}

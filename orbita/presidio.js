@@ -27,7 +27,7 @@ window.renderClassifica=function(d){
   <div class="rkList">${R.map((x,i)=>{
     const u=x.urgency||0, col=u>=75?'var(--rosso)':u>=50?'var(--ambra)':'var(--blu)';
     const ac=actsFor(x.area);
-    return `<div class="card rk" style="--c:${col}">
+    return `<div class="card rk" style="--c:${col}" data-od='${E(JSON.stringify({area:x.area,title:x.title,why:x.bottleneck,urgency:x.urgency,when:x.when,eur_month:x.eur_month,tools:x.tools||[]}))}'>
       <div class="rkTop"><div class="rkN">${i+1}</div>
         <div class="rkMain"><div class="rkMeta"><span class="pill">${E(x.area)}</span>${x.when?`<span class="rkWhen">${E(x.when)}</span>`:''}</div>
         <h3>${E(x.title)}</h3>${x.bottleneck?`<p class="rkB">${E(x.bottleneck)}</p>`:''}</div>
@@ -166,7 +166,7 @@ window.renderCanali=function(d){
   }
   host.innerHTML=html;
   if(window.orbitaWireDetails) orbitaWireDetails(d);
-  host.querySelectorAll('.chC').forEach(b=>b.onclick=()=>{const t=document.getElementById('ch-'+b.dataset.pl); t&&t.scrollIntoView({behavior:'smooth',block:'start'});});
+  host.querySelectorAll('.chC').forEach(b=>b.onclick=()=>{const p=b.dataset.pl; if((d.channels||{})[p]&&window.orbitaDetail) orbitaDetail(d,{area:'Contenuti e social',channel:p,title:PL[p]+': piano concreto dal canale'}); else {const t=document.getElementById('ch-'+p); t&&t.scrollIntoView({behavior:'smooth',block:'start'});}});
   const rf=host.querySelector('#ytRefresh'); if(rf) rf.onclick=()=>ytFetch(d,yt.handle,rf);
   const go=host.querySelector('#ytGo'); if(go) go.onclick=()=>{const h=host.querySelector('#ytH').value.trim().replace(/^@/,''); if(h) ytFetch(d,h,go);};
   const lr=host.querySelector('#liRefresh'); if(lr) lr.onclick=()=>liFetch(d,lr);

@@ -238,7 +238,7 @@ details.steps{margin-top:12px;font-size:14px}details.steps summary{cursor:pointe
         </div>
         <div class="card">
           <h2>Salute dell'azienda</h2>
-          <div class="score"><svg class="ring" id="ring" viewBox="0 0 120 120"></svg><div><b style="font-size:15px">Punteggio complessivo</b><div class="note" style="margin-top:2px">0-100, calcolato sulle aree qui sotto. Sotto 50 c'è almeno un'area che sta costando soldi.</div></div></div>
+          <div class="score" id="scoreCard" title="Apri priorità drone"><svg class="ring" id="ring" viewBox="0 0 120 120"></svg><div><b style="font-size:15px">Punteggio complessivo</b><div class="note" style="margin-top:2px">0-100, calcolato sulle aree qui sotto. Sotto 50 c'è almeno un'area che sta costando soldi.</div></div></div>
           <div class="areas" id="areas" style="margin-top:14px"></div>
         </div>
       </div>
@@ -368,6 +368,7 @@ function render(d){
   if(window.renderClassifica) renderClassifica(d);
   if(window.renderCanali) renderCanali(d);
   if(window.orbitaAutoChannels) orbitaAutoChannels(d);
+  const sc=$('#scoreCard'); if(sc&&a) sc.onclick=()=>{const r=(a.notes?.ranking||[])[0]; window.orbitaDetail&&orbitaDetail(d,r?{area:r.area,title:'Punteggio '+a.health_score+'/100 · prima priorità: '+r.title,why:r.bottleneck,urgency:r.urgency,when:r.when,eur_month:r.eur_month,tools:r.tools||[]}:{area:a.weak_point.area,title:'Punteggio '+a.health_score+'/100',why:a.weak_point.why});};
   const wp=$('#wpCard'); if(wp&&a) wp.onclick=()=>window.orbitaDetail&&orbitaDetail(d,{area:a.weak_point.area,title:a.weak_point.title,why:a.weak_point.why,eur_month:a.weak_point.loss_month});
   if(window.orbitaWireDetails) orbitaWireDetails(d);
   if(window.fly3dReady) fly3dRender(d);
