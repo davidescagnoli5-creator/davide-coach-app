@@ -1,5 +1,5 @@
 // r241 calendario del cliente nei due sensi: node tools/screens/calendario-bidir.js
-// Cliente: collega Google, permesso «il coach può aggiungere e spostare impegni», «Metti la giornata nel calendario».
+// Cliente: collega Google, permesso «il coach può aggiungere e spostare impegni», swipe settimana e «Scegli cosa mettere nel calendario» con spunte (r268, chiesto da Davide 21/12).
 // Coach: Google Calendar del cliente modificabile nella scheda, «Organizza nel suo calendario» (con e senza Google), richiesta di permesso.
 const { serve, page } = require('./mock'); const { chromium } = require('playwright');
 let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + (x !== undefined && !c ? ' → ' + JSON.stringify(x).slice(0, 400) : '')); if (!c) fail++; };
@@ -28,10 +28,13 @@ async function wire(p, W, g) {
     await c.screenshot({ path: __dirname + '/out/calbidir-cliente-agenda.png', fullPage: true });
     await tap(c, '[data-cc="edit"]'); await c.waitForTimeout(1500);
     ok(W.some(w => w.tb === 'client_cal' && w.b && (Array.isArray(w.b) ? w.b[0] : w.b).coach_edit === true), 'cliente: permesso salvato (coach_edit)', W.filter(w => w.tb).slice(-2));
-    await c.evaluate(() => { location.hash = '#oggi'; }); await c.waitForSelector('[data-ccb="put"]', { timeout: 12000 }).catch(() => {});
-    const put = await c.$('[data-ccb="put"]'); ok(!!put, 'cliente Oggi: «Metti la giornata nel calendario»', await c.$eval('#ccOggi', e => e.innerText).catch(() => 'nessun #ccOggi'));
-    if (put) { await tap(c, '[data-ccb="put"]'); await c.waitForSelector('.ccPO [data-pok]', { timeout: 6000 }).catch(() => {});
-      const dl = await c.$eval('.ccPO', e => e.innerText).catch(() => ''); ok(/Organizza/.test(dl) && /Allenamento/.test(dl) && /Pranzo \(spostato dalle 13:00\)/.test(dl), 'cliente: scelta impegni con orari liberi (allenamento, pranzo spostato)', dl.slice(0, 500));
+    await c.evaluate(() => { location.hash = '#oggi'; }); await c.waitForSelector('[data-ccb^="put:"]', { timeout: 12000 }).catch(() => {});
+    const put = await c.$('[data-ccb^="put:"]'); const putTxt = put ? await put.evaluate(e => e.innerText) : '';
+    ok(!!put && /Scegli cosa mettere nel calendario/.test(putTxt), 'cliente Oggi: «Scegli cosa mettere nel calendario» per giorno (swipe settimana)', putTxt || await c.$eval('#ccOggi', e => e.innerText).catch(() => 'nessun #ccOggi'));
+    ok((await c.$$('#ccOggi .ccSlide')).length >= 7 && !!(await c.$('[data-ccb="ccrefresh"]')), 'cliente Oggi: slide Oggi/Domani/settimana e tasto Aggiorna ora (refresh)');
+    if (put) { await tap(c, '[data-ccb^="put:"]'); await c.waitForSelector('.ccPO [data-pok]', { timeout: 6000 }).catch(() => {});
+      const dl = await c.$eval('.ccPO', e => e.innerText).catch(() => ''); ok(/Organizza/.test(dl) && /Allenamento/.test(dl) && /Pasti/.test(dl) && /Pranzo \(spostato dalle 13:00\)/.test(dl), 'cliente: scelta impegni con orari liberi (allenamento, pranzo spostato)', dl.slice(0, 500));
+      const boxes = await c.$$('.ccPO [data-pi]'); ok(boxes.length >= 2 && /Seleziona tutto/.test(dl) && /selezionati/.test(dl) && await c.$eval('.ccPO', e => [...e.querySelectorAll('[data-pi]')].every(x => x.checked)), 'cliente: spunte per categoria (allenamento/pasti/integrazione/spesa/altro), conteggio, seleziona tutto/nessuno', boxes.length);
       const wide = await c.evaluate(() => [...document.querySelectorAll('.ccPO *')].filter(e => e.getBoundingClientRect().right > innerWidth + 2).length); ok(!wide, 'cliente: finestra dentro lo schermo', wide);
       await c.screenshot({ path: __dirname + '/out/calbidir-cliente-organizza.png' });
       await tap(c, '.ccPO [data-pok]'); await c.waitForTimeout(1500);
