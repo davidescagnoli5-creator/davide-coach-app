@@ -546,7 +546,9 @@ function hydrate(el) {
   vpWire(el);
   el.querySelectorAll('[data-img],[data-vid]').forEach(async x => { const [b, ...p] = (x.dataset.img || x.dataset.vid).split(':'); const u = await signed(b, p.join(':')); if (u) x.src = u; });
   el.querySelectorAll('[data-open]').forEach(x => x.onclick = async () => { const [b, ...p] = x.dataset.open.split(':'); const u = await signed(b, p.join(':')); if (u) window.open(u, '_blank'); });
-  el.querySelectorAll('img[data-img]').forEach(x => x.onclick = () => x.src && window.open(x.src, '_blank'));
+  // r266: foto allegati (thread esercizio, allenamento completato) nel viewer interno, mai nuova scheda;
+  // window.open resta solo fallback se chatview.js non è caricato
+  el.querySelectorAll('img[data-img]').forEach(x => x.onclick = () => { if (!x.src) return; if (window.DCPhotoView) DCPhotoView(x.currentSrc || x.src, x.alt); else window.open(x.src, '_blank'); });
 }
 
 /* ---- libreria esercizi ---- */

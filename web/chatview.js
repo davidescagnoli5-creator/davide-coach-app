@@ -1,7 +1,9 @@
-/* r263: viewer foto universale (chat, gruppi, thread esercizio, community, bacheca, scheda cliente)
+/* r266: viewer foto universale (chat, gruppi, thread esercizio, community, bacheca, scheda cliente).
+   Il thread esercizio e il dettaglio allenamento completato vivono in overlay .tr-ov fuori da #tr
+   (train.js appende overlay a body): senza .tr-ov nel selettore il click cadeva su window.open(_blank) di hydrate().
    + bolle aderenti al contenuto. Foto progressi ha il suo viewer con navigazione/modifica (fotoprog.js). */
 (() => {
-const SEL='img.ch-fimg,img[data-gm],#tr img.tr-img,#tr .tr-med img[data-img],#cmBox .cmM img,img[data-pm],img[data-zoom],.cpCmp img';
+const SEL='img.ch-fimg,img[data-gm],#tr img.tr-img,#tr .tr-med img[data-img],.tr-ov img.tr-img,.tr-ov .tr-med img[data-img],#cmBox .cmM img,img[data-pm],img[data-zoom],.cpCmp img';
 const st=document.createElement('style');st.textContent=`
 .ch-m{width:fit-content!important;max-width:78%!important}
 .ch-pvB .ch-m{max-width:88%!important}
@@ -11,11 +13,12 @@ const st=document.createElement('style');st.textContent=`
 .ch-fimg{width:auto!important;height:auto!important;max-width:min(220px,100%)!important;max-height:260px!important;object-fit:contain;margin:0 auto 4px!important}
 .ch-m:has(>img[data-gm]){max-width:min(78%,264px)!important;padding:6px!important}
 .ch-m>img[data-gm]{width:auto!important;height:auto!important;max-width:min(240px,100%)!important;max-height:280px!important;object-fit:contain;margin:0 auto!important;cursor:zoom-in}
-#tr .tr-msg{width:fit-content;max-width:85%}
-#tr .tr-msg.me{margin-left:auto}
-#tr .tr-msg.ot{margin-right:auto}
-#tr .tr-msg:has(>img.tr-img){padding:6px}
-#tr img.tr-img{width:auto;height:auto;max-width:min(220px,100%);max-height:260px;object-fit:contain;cursor:zoom-in}
+#tr .tr-msg,.tr-ov .tr-msg{width:fit-content;max-width:85%}
+#tr .tr-msg.me,.tr-ov .tr-msg.me{margin-left:auto}
+#tr .tr-msg.ot,.tr-ov .tr-msg.ot{margin-right:auto}
+#tr .tr-msg:has(>img.tr-img),.tr-ov .tr-msg:has(>img.tr-img){padding:6px}
+#tr img.tr-img,.tr-ov img.tr-img{width:auto;height:auto;max-width:min(220px,100%);max-height:260px;object-fit:contain;cursor:zoom-in}
+.tr-ov .tr-med img[data-img]{cursor:zoom-in}
 #cmBox .cmM img,img[data-pm],img[data-zoom],.cpCmp img{cursor:zoom-in}
 .ch-view{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.96);display:flex;flex-direction:column}
 .ch-view[hidden]{display:none}
