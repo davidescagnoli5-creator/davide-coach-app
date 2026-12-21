@@ -5,6 +5,7 @@ import { INSTALL_GUIDE } from './_installa.mjs';
 import { aiText } from './_ai.mjs';
 import { aiComplete, appComplete, gatewayComplete } from './_byok.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
+import { isOwner } from './_sb.mjs';
 import { intent, planText, enforce, stripSelf } from './_plan.mjs';
 
 const RULES = `Puoi agire nell'app. Rispondi SOLO con un oggetto JSON valido, senza testo fuori:
@@ -91,7 +92,7 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
   const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-10).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: String(m.content || '').slice(0, 2000) }));
   while (msgs.length && msgs[0].role === 'model') msgs.shift();
   const last = msgs.pop() || { text: b.done ? 'Continua il compito.' : 'Cosa vedi?' };
-  const seen = await looks(b.attach, last.text);
+  const seen = await looks(b.attach, last.text, token);
   const att = seen.length ? `\n\nALLEGATI CARICATI ORA DAL PROFESSIONISTA (descritti da un modello con visione; usali per rispondere, citando cosa si vede):\n${seen.map((x, i) => `[${i + 1}] ${x.kind === 'video' ? 'video' : 'foto'}${x.name ? ' "' + x.name + '"' : ''}: ${x.text}`).join('\n\n')}` : '';
   const pt = planText(P, b.data);
   const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}${att}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}${pt ? '\n\n' + pt : ''}` }];
@@ -133,7 +134,8 @@ const VIS = `Sei gli occhi dell'assistente di un coach di allenamento, nutrizion
 - Fisico o foto progressi: postura, distribuzione del grasso, cosa è cambiato se sono più foto; niente giudizi offensivi.
 - Documenti, schermate, etichette, esami: trascrivi testi e numeri leggibili parola per parola.
 Se qualcosa non si vede bene dillo. Non inventare. Al massimo 220 parole, senza introduzioni.`;
-export async function looks(attach, question) {
+export async function looks(attach, question, token) {
+  const ownerFree = token ? await isOwner(token).catch(() => false) : false; // allegati dell'owner: percorso gratuito dedicato
   const list = (Array.isArray(attach) ? attach : []).filter(a => a && typeof a.data === 'string' && a.data.length > 100 && a.data.length <= 2500000).slice(0, 4);
   if (!list.length) return [];
   return Promise.all(list.map(async a => {
@@ -144,7 +146,7 @@ export async function looks(attach, question) {
       ? `L'immagine è una griglia di ${+a.frames || 'alcuni'} fotogrammi presi in ordine da un video di ${Math.round(+a.dur || 0) || '?'} secondi: si legge da sinistra a destra e dall'alto in basso, il numero in alto a sinistra di ogni riquadro è il secondo del video. Descrivi cosa succede nel tempo (movimento, ripetizioni, cambi) citando i secondi.`
       : 'È una foto caricata dal professionista.';
     try {
-      const sci = await withScience(VIS, [{ role: 'user', content: question || 'analizza' }]); const r = await gemini({ system: sci.system, maxTokens: 700, parts: [{ text: `${what}\nDomanda del professionista: ${String(question || 'analizza').slice(0, 600)}` }, { inline_data: { mime_type: mime, data } }] });
+      const sci = await withScience(VIS, [{ role: 'user', content: question || 'analizza' }]); const r = await gemini({ system: sci.system, maxTokens: 700, ownerFree, parts: [{ text: `${what}\nDomanda del professionista: ${String(question || 'analizza').slice(0, 600)}` }, { inline_data: { mime_type: mime, data } }] });
       return { kind, name, text: validateScienceText(String(r.text || '').trim(), sci.evidence).slice(0, 2500), model: r.model };
     } catch (e) { return { kind, name, text: `(analisi non riuscita: ${String(e.message || e).slice(0, 120)}. Dillo al professionista e chiedigli di riprovare.)`, error: true }; }
   }));
