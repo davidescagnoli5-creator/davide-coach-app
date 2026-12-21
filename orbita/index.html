@@ -283,7 +283,7 @@ const SB_URL = 'https://rmlwgkcnaypvxyeolmkx.supabase.co';
 const SB_KEY = 'sb_publishable_2vyWipKH8R-whlWOCQklWQ_IwgeBngH';
 const $ = s => document.querySelector(s);
 const eur = n => (n<0?'-':'') + '€ ' + Math.round(Math.abs(n)).toLocaleString('it-IT');
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function rpc(fn, args){
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY,'Content-Type':'application/json'}, body:JSON.stringify(args)});
