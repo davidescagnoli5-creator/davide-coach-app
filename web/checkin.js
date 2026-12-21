@@ -337,16 +337,6 @@
         "req": 1
     },
     {
-        "id": "ck_bene",
-        "t": "text",
-        "q": "Una cosa andata bene questa settimana (facoltativo)"
-    },
-    {
-        "id": "ck_difficolta",
-        "t": "text",
-        "q": "La difficoltà principale (facoltativo)"
-    },
-    {
         "id": "ck_richiesta",
         "t": "choice",
         "q": "Cosa chiedi al coach?",
@@ -362,7 +352,7 @@
     {
         "id": "ck_note",
         "t": "long",
-        "q": "Altro che vuoi dirmi? (facoltativo)"
+        "q": "Una cosa da segnalare al coach? (facoltativo)"
     }
 ];
   const DEFAULT_CONFIG = { cadence: 'weekly', form_id: null, active: true };
@@ -410,7 +400,7 @@
   function upgrade(a) {
     if (!a || a.status === 'done') return a;
     const qs = a.questions || [];
-    if (qs.length >= 24 && qs.some(x => x.id === 'ck_all_qualita')) return a;
+    if (qs.length >= 24 && qs.some(x => x.id === 'ck_all_qualita') && !qs.some(x => x.id === 'ck_bene' || x.id === 'ck_difficolta')) return a;
     return Object.assign({}, a, { title: a.title || 'Check-in settimanale', intro: 'Circa 2-3 minuti. Rispondi d’istinto: il coach lo legge insieme ai dati dei dispositivi.', questions: JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)) });
   }
   async function render() {
