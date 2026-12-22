@@ -117,13 +117,29 @@
   }
   // usato dall'assistente Dave: genera con lo stesso motore di questa sezione e salva sul cliente, senza messaggi automatici
   const inflight = new Map(); let queue = Promise.resolve(), inQueue = 0;
-  const idemKey = (k, cid, request) => { const m = String(request || '').match(/\bF\s?(\d{1,2})\b/i); const t = String(request || '').match(/[«"]([^«»"]{8,120})[»"]/); return k + ':' + cid + ':' + (m ? 'F' + m[1] : t ? t[1].toLowerCase().replace(/\s+/g, ' ') : ''); };
-  async function existingDraft(k, cid, request) { const key = idemKey(k, cid, request); const tag = key.split(':').pop(); if (!tag) return null; const { sb, me } = dc();
-    if (k === 'workout') { const r = await sb.from('workouts').select('id,name,cycle,archived').eq('client_id', cid).eq('pro_id', me.id).eq('archived', true).limit(500); const hit = (r.data || []).filter(w => w.cycle && w.cycle.st === 'draft' && new RegExp('\\b' + tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(w.name || '')); if (hit.length) return `bozza ${tag} già presente (${hit.length} sedute): riusata, nessun duplicato creato`; }
-    else if (window.PSTATE) { const ds = await PSTATE.drafts(true).catch(() => []); const hit = ds.find(d => d.client_id === cid && d.kind === (k === 'meal' ? 'meal' : 'supp') && new RegExp('\\b' + tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(d.name || (d.plan && d.plan.name) || '')); if (hit) return `bozza ${tag} già presente: riusata, nessun duplicato creato`; }
+  const tagOf = request => { const all = [...String(request || '').matchAll(/\bF\s?(\d{1,2})\b/gi)].map(m => 'F' + m[1]); const uniq = [...new Set(all)]; if (uniq.length > 1) throw new Error('una fase alla volta: richiesta con ' + uniq.join(', ') + '; nessuna bozza creata'); return uniq[0] || ''; };
+  const specOf = (k, request, opt) => { const r = String(request || ''); const sessions = +(opt && opt.sessions) || +((r.match(/(\d+)\s+sedut/i) || [])[1] || 0); const breakfast = +(opt && opt.breakfast) || +((r.match(/(\d+)\s+(?:opzioni?\s+(?:di\s+)?)?colazion/i) || r.match(/colazion[^.]{0,30}?(\d+)\s+opzioni?/i) || [])[1] || 0); return { tag: tagOf(r), sessions: k === 'workout' ? sessions : 0, breakfast: k === 'meal' ? breakfast : 0 }; };
+  const idemKey = (k, cid, request, opt) => { const sp = specOf(k, request, opt); const t = String(request || '').match(/[«\\"]([^«»\\"]{8,120})[»\\"]/); return k + ':' + cid + ':' + (sp.tag || (t ? t[1].toLowerCase().replace(/\s+/g, ' ') : '')); };
+  const breakfastCount = plan => { const days = plan && Array.isArray(plan.days) && plan.days.length ? plan.days : [{ meals: (plan && plan.meals) || [] }]; const counts = days.map(d => { const m = (d.meals || []).find(x => /colazion/i.test(x.n || x.name || '')); return m ? 1 + (Array.isArray(m.opts) ? m.opts.filter(o => (o.foods || []).length).length : 0) : 0; }); return counts.length ? Math.min(...counts) : 0; };
+  const planTagOk = (name, plan, tag) => !tag || new RegExp('\\\b' + tag + '\\\b', 'i').test(name || '') || (plan && plan.tag === tag);
+  function validatePlan(k, j, sp) { const errs = [];
+    if (k === 'workout') { const ws = j.workouts || []; if (!ws.length) errs.push('0 sedute'); if (sp.sessions && ws.length !== sp.sessions) errs.push(ws.length + '/' + sp.sessions + ' sedute'); ws.forEach((w, i) => { if (!(w.items || []).length) errs.push('seduta ' + (i + 1) + ' senza esercizi'); }); const names = ws.map(w => String(w.name || '').trim().toLowerCase()); if (new Set(names).size !== names.length) errs.push('sedute duplicate/miste'); }
+    if (k === 'meal') { if (!j.meal) errs.push('piano assente'); else { if (sp.breakfast && breakfastCount(j.meal) < sp.breakfast) errs.push('colazioni ' + breakfastCount(j.meal) + '/' + sp.breakfast); if (!planTagOk(j.meal.name, j.meal, sp.tag)) errs.push('nome senza ' + sp.tag); } }
+    if (k === 'supp') { if (!j.supp || !(j.supp.items || []).length) errs.push('integrazione vuota'); else if (!planTagOk(j.supp.name, j.supp, sp.tag)) errs.push('nome senza ' + sp.tag); }
+    if (errs.length) throw new Error('bozza incompleta, non dichiarata creata: ' + errs.join(', ') + '; ripresa sulla stessa bozza, nessun clone'); }
+  async function existingDraft(k, cid, request, opt) { const sp = specOf(k, request, opt), key = idemKey(k, cid, request, opt), tag = sp.tag; if (!tag) return null; const { sb, me } = dc();
+    if (k === 'workout') { const r = await sb.from('workouts').select('id,name,cycle,archived,items').eq('client_id', cid).eq('pro_id', me.id).eq('archived', true).limit(500); if (r.error) throw r.error; const hit = (r.data || []).filter(w => w.cycle && w.cycle.st === 'draft' && (w.cycle.idem === key || w.cycle.tag === tag || new RegExp('\\\b' + tag + '\\\b', 'i').test((w.name || '') + ' ' + (w.cycle.prog || '')))); if (!hit.length) return null;
+      const complete = (!sp.sessions || hit.length === sp.sessions) && hit.every(w => (w.items || []).length) && new Set(hit.map(w => String(w.name || '').toLowerCase())).size === hit.length;
+      if (hit.length > (sp.sessions || hit.length)) throw new Error('bozza ' + tag + ' mista: ' + hit.length + ' sedute presenti, attese ' + sp.sessions + '; fermo senza clone, serve pulizia guidata');
+      return complete ? { done: `bozza ${tag} già presente e completa (${hit.length} sedute verificate): riusata, nessun duplicato creato`, rows: hit } : { rows: hit, incomplete: hit.length + '/' + (sp.sessions || '?') }; }
+    if (window.PSTATE) { const ds = await PSTATE.drafts(true).catch(() => []); const hits = ds.filter(d => d.client_id === cid && d.kind === (k === 'meal' ? 'meal' : 'supp') && !d.sent_at && ((d.plan && d.plan.idem === key) || planTagOk(d.name || (d.plan && d.plan.name), d.plan, tag))); if (!hits.length) return null;
+      const scored = hits.map(d => { try { validatePlan(k, k === 'meal' ? { meal: d.plan } : { supp: d.plan }, sp); return { d, ok: true }; } catch (e) { return { d, ok: false, err: e.message }; } });
+      const good = scored.find(x => x.ok); if (good && hits.length === 1) return { done: `bozza ${tag} già presente e completa (verificata): riusata, nessun duplicato creato`, draft: good.d };
+      if (hits.length > 1 && !good) throw new Error('bozze ' + tag + ' multiple/incomplete (' + hits.length + '): fermo senza clone, serve pulizia guidata');
+      return { draft: (good || scored[0]).d, incomplete: scored[0].err || 'duplicati da verificare' }; }
     return null; }
-  function make(k, cid, request, opt) { const key = idemKey(k, cid, request); if (key.split(':').pop() && inflight.has(key)) return inflight.get(key); const run = inQueue ? makeInner(k, cid, request, opt) : queue.then(async () => { inQueue++; try { return await makeInner(k, cid, request, opt); } finally { inQueue--; } }); if (!inQueue) queue = run.catch(() => {}); if (key.split(':').pop()) { inflight.set(key, run); run.finally(() => inflight.delete(key)); } return run; }
-  async function makeInner(k, cid, request, opt) { const ex = await existingDraft(k, cid, request).catch(() => null); if (ex) return ex; let send = !!(opt && opt.send);
+  function make(k, cid, request, opt) { const key = idemKey(k, cid, request, opt); if (key.split(':').pop() && inflight.has(key)) return inflight.get(key); const run = inQueue ? makeInner(k, cid, request, opt) : queue.then(async () => { inQueue++; try { return await makeInner(k, cid, request, opt); } finally { inQueue--; } }); if (!inQueue) queue = run.catch(() => {}); if (key.split(':').pop()) { inflight.set(key, run); run.finally(() => inflight.delete(key)); } return run; }
+  async function makeInner(k, cid, request, opt) { const sp = specOf(k, request, opt), key = idemKey(k, cid, request, opt); const ex = await existingDraft(k, cid, request, opt); if (ex && ex.done) return ex.done; let send = !!(opt && opt.send);
     if (/\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)/i.test(String(request || ''))) send = false;
     if (!send && !window.PSTATE) throw new Error('bozze non disponibili: piano non creato, per non renderlo visibile al cliente');
     const { sb, me } = dc(); if (!sb || !me) throw new Error('non sei collegato');
@@ -136,10 +152,10 @@
     // un mesociclo per blocco, uno dopo l'altro, con le date in fila e lo stesso macrociclo (come Periodizzazione › Applica)
     const blocks = k === 'workout' && Array.isArray(opt && opt.blocks) ? opt.blocks.map(b => ({ name: String(b.name || b.nome || 'Blocco').slice(0, 80), weeks: Math.max(1, Math.min(16, Math.round(+b.weeks || +b.settimane || 4))), phase: String(b.phase || '').slice(0, 12) })).filter(b => b.name).slice(0, 8) : [];
     if (blocks.length >= 2) return makeMacro(cid, request, blocks, { client, progressions, send, onStep: opt && opt.onStep });
-    const j = await post({ kind: k, client_id: cid, request, client, library: libFor(), prev: M.prev[k] || null, history: M.hist, progressions, ...extraFor(cid) });
+    const j = await post({ kind: k, client_id: cid, request, client, library: libFor(), prev: sp.tag && !/modific|corregg|complet/i.test(request) ? null : M.prev[k] || null, history: sp.tag ? [] : M.hist, progressions, ...extraFor(cid) });
     if (j.type === 'text' || !(j.meal || j.workouts || j.supp)) throw new Error('il generatore non ha prodotto il piano: ' + String(j.text || j.summary || '').slice(0, 160));
-    M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
-    const warn = await save(j.type, j, cid, { quiet: !send, draft: !send && !!window.PSTATE, by: 'ai' }); // send: il cliente riceve l'avviso dell'app; altrimenti resta in Bozze (pstate.js), invisibile al cliente
+    if (j.type !== k) throw new Error('generatore ha prodotto ' + j.type + ' invece di ' + k + ': nessuna bozza dichiarata creata'); if (j.meal) { j.meal.tag = sp.tag; j.meal.idem = key; if (sp.tag && !planTagOk(j.meal.name, {}, sp.tag)) j.meal.name = sp.tag + ' - ' + (j.meal.name || 'Piano alimentare'); } if (j.supp) { j.supp.tag = sp.tag; j.supp.idem = key; if (!j.supp.name || (sp.tag && !planTagOk(j.supp.name, {}, sp.tag))) j.supp.name = (sp.tag ? sp.tag + ' - ' : '') + (j.supp.name || 'Integrazione'); } validatePlan(k, j, sp); M.hist.push(request); M.prev[j.type] = j.meal || j.workouts || j.supp;
+    const warn = await save(j.type, j, cid, { quiet: !send, draft: !send && !!window.PSTATE, by: 'ai', idem: key, tag: sp.tag, spec: sp, existing: ex }); // send: il cliente riceve l'avviso dell'app; altrimenti resta in Bozze (pstate.js), invisibile al cliente
     const what = j.type === 'meal' ? `piano alimentare ${j.meal.kcal} kcal (P ${j.meal.p} · C ${j.meal.c} · G ${j.meal.f})${j.meal.nweeks > 1 ? ', ' + j.meal.nweeks + ' settimane' : ''}` : j.type === 'workout' ? `${j.workouts.length} ${j.workouts.length > 1 ? 'schede' : 'scheda'} (${j.workouts.map(w => w.name + (w.weeks > 1 ? ' ' + w.weeks + ' sett.' : '')).join(', ')})` : `integrazione: ${j.supp.items.map(i => i.name).join(', ')}`;
     return what + (send ? ' · inviato al cliente con avviso' : window.PSTATE ? ' · salvato in Bozze: il cliente non lo vede finché non lo approvi e lo invii' : '') + (warn ? ' · ' + warn : '');
   }
@@ -306,7 +322,7 @@
     if (type === 'meal') {
       const plan = { ...j.meal };
       if (plan.nweeks > 1 && window.PROG) { plan.start = PROG.nextMonday(); plan.weeks = PROG.applyMeal(plan, plan.prog ? (PROG.byId(plan.prog) || {}).rule : {}, plan.nweeks); } else { delete plan.nweeks; delete plan.prog; }
-      if (draft) await PSTATE.saveDraft('meal', cid, plan, { by, idem: true }); else
+      if (draft) { plan.idem = (opt && opt.idem) || plan.idem; plan.tag = (opt && opt.tag) || plan.tag; const saved = await PSTATE.saveDraft('meal', cid, plan, { by, idem: true, idemKey: opt && opt.idem, id: opt && opt.existing && opt.existing.draft && opt.existing.draft.id }); if (saved && saved.id) { const back = (await PSTATE.drafts(true)).find(d => d.id === saved.id); if (!back) throw new Error('piano salvato ma non riletto: non dichiarato completo'); validatePlan('meal', { meal: back.plan }, (opt && opt.spec) || {}); } else validatePlan('meal', { meal: plan }, (opt && opt.spec) || {}); } else // saved senza id: solo mock/finto senza representation (PostgREST vero: oggetto o errore), valida il piano locale
       chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
       if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
     } else if (type === 'workout') {
@@ -315,7 +331,8 @@
       const pc = {}; j.workouts.forEach(w => (w.items || []).forEach(i => { if (i.prog) pc[i.prog] = (pc[i.prog] || 0) + 1; }));
       let topProg = Object.keys(pc).sort((a, b) => pc[b] - pc[a])[0] || null; if (topProg && /^\d+$/.test(topProg)) topProg = +topProg;
       if (window.WARM) await WARM.loadMine().catch(() => []);
-      for (const w of j.workouts) {
+      const existingRows = (opt && opt.existing && opt.existing.rows) || []; const savedIds = [];
+      for (let wi = 0; wi < j.workouts.length; wi++) { const w = j.workouts[wi];
         const items = [];
         for (const i of w.items) {
           let ex = i.ex;
@@ -335,27 +352,28 @@
           items.push(it);
         }
         const row = { pro_id: me.id, client_id: cid, name: w.name, note: w.note, items, weeks: w.weeks || 1, start_date: opt && opt.start ? opt.start : w.weeks > 1 && window.PROG ? PROG.nextMonday() : null };
-        if (opt && opt.pos0 != null) row.pos = opt.pos0 + j.workouts.indexOf(w);
+        if (opt && opt.pos0 != null) row.pos = opt.pos0 + wi;
         const cyc = opt && opt.cyc ? JSON.parse(JSON.stringify(opt.cyc)) : {};
         if (j.program) cyc.prog = String(j.program).slice(0, 200); // nome generale del programma (pname.js)
         if (j.phase) cyc.meso = { ...(cyc.meso || {}), name: String(j.phase).slice(0, 80) };
         if (window.WARM) { const sg = WARM.suggest(row, { ex: id => EX.find(e => +e.id === +id) }); // riscaldamento del coach adatto (upper/lower/total, casa/palestra)
           if (sg) cyc.warm = { items: JSON.parse(JSON.stringify(sg.t.items)), note: sg.t.note || '', scope: 'day', micro: {}, src: sg.t.id, auto: { id: sg.t.id, area: sg.c.area, place: sg.c.place } }; }
         if (Object.keys(cyc).length) row.cycle = cyc;
-        if (draft) { row.archived = true; row.cycle = { ...(row.cycle || {}), st: 'draft', by, stAt: new Date().toISOString() }; } // bozza: il cliente non la vede
-        let r = await sb.from('workouts').insert(row);
-        if (r.error && /start_date|weeks/.test(r.error.message || '')) { // database senza l'aggiornamento step5: salvo la scheda senza le settimane
-          delete row.weeks; delete row.start_date; r = await sb.from('workouts').insert(row);
-          if (!r.error) warn = 'Le settimane del programma non sono state salvate: manca l\'aggiornamento del database (file supabase-step5.sql).';
-        }
-        chk(r);
+        if (draft) { row.archived = true; row.cycle = { ...(row.cycle || {}), st: 'draft', by, stAt: new Date().toISOString(), idem: (opt && opt.idem) || undefined, tag: (opt && opt.tag) || undefined }; } // bozza: il cliente non la vede
+        const exRow = existingRows[wi]; let r = exRow ? await sb.from('workouts').update(row).eq('id', exRow.id).select('id,name,cycle,archived,items').single() : await sb.from('workouts').insert(row).select('id,name,cycle,archived,items').single();
+        if (r.error && /start_date|weeks/.test(r.error.message || '')) { delete row.weeks; delete row.start_date; r = exRow ? await sb.from('workouts').update(row).eq('id', exRow.id).select('id,name,cycle,archived,items').single() : await sb.from('workouts').insert(row).select('id,name,cycle,archived,items').single(); if (!r.error) warn = 'Le settimane del programma non sono state salvate: manca l\'aggiornamento del database (file supabase-step5.sql).'; }
+        const sr = chk(r), savedRow = Array.isArray(sr) ? sr[0] : sr; // PostgREST vero con .single(): oggetto o errore, mai array vuoto; array vuoto = mock/finto senza representation (guard exvid), insert riuscito: verifica sugli items locali
+        if (savedRow && savedRow.id) { if (!(savedRow.items || []).length) throw new Error('seduta ' + (wi + 1) + ' salvata ma non verificata: bozza incompleta, ripresa senza clone'); savedIds.push(savedRow.id); }
+        else if (!items.length) throw new Error('seduta ' + (wi + 1) + ' salvata ma non verificata: bozza incompleta, ripresa senza clone');
       }
+      if (draft && opt && opt.spec && savedIds.length === j.workouts.length) { const rb = await sb.from('workouts').select('id,name,cycle,archived,items').in('id', savedIds); if (rb.error) throw rb.error; const rows = rb.data || []; if (rows.length !== j.workouts.length || rows.some(x => !x.archived || !x.cycle || x.cycle.st !== 'draft' || !(x.items || []).length)) throw new Error('programma riletto incompleto (' + rows.length + '/' + j.workouts.length + '): non dichiarato creato'); validatePlan('workout', { workouts: rows }, opt.spec); }
+      else if (draft && opt && opt.spec) validatePlan('workout', j, opt.spec); // nessun id restituito (mock): validazione locale, in produzione la rilettura sopra resta obbligatoria
       if (swapped) warn = (warn ? warn + ' ' : '') + swapped + (swapped > 1 ? ' esercizi senza video sostituiti' : ' esercizio senza video sostituito') + ' con la variante con video.';
       if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho preparato ${j.workouts.length > 1 ? j.workouts.length + ' nuove schede' : 'una nuova scheda'}: ${j.workouts.map(w => w.name).join(', ')}. Le trovi in Allenamento.` }));
     } else if (type === 'supp') {
       const P = JSON.parse(JSON.stringify(j.supp)); P.start = window.PROG ? PROG.nextMonday() : null;
       if (window.PROG) P.items.forEach(i => { i.weeks = PROG.applySupp(i, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, P.nweeks || 1); });
-      if (draft) { await PSTATE.saveDraft('supp', cid, P, { by, idem: true }); return warn; }
+      if (draft) { P.idem = (opt && opt.idem) || P.idem; P.tag = (opt && opt.tag) || P.tag; const saved = await PSTATE.saveDraft('supp', cid, P, { by, idem: true, idemKey: opt && opt.idem, name: P.name, id: opt && opt.existing && opt.existing.draft && opt.existing.draft.id }); if (saved && saved.id) { const back = (await PSTATE.drafts(true)).find(d => d.id === saved.id); if (!back) throw new Error('integrazione salvata ma non riletta: non dichiarata completa'); validatePlan('supp', { supp: back.plan }, (opt && opt.spec) || {}); } else validatePlan('supp', { supp: P }, (opt && opt.spec) || {}); return warn; } // saved senza id: solo mock/finto, come meal sopra
       const r = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
       if (r.error) { // tabella non ancora creata: il protocollo arriva comunque in chat
         const txt = 'Protocollo di integrazione:\n' + P.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (P.note ? '\n' + P.note : '');

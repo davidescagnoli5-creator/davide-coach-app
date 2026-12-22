@@ -75,7 +75,7 @@ export async function gemini({ system, parts, history = [], json = false, maxTok
   const directKey = (PAID() || ownerFree) ? KEY0() : '';
   const audio = parts.some(p => p.inline_data && /^audio\//.test(p.inline_data.mime_type));
   let firstErr = '';
-  if (ownerFree && directKey && !audio) {
+  if (ownerFree && directKey) { // audio owner incluso: Gemini gratuito primario, Cloudflare riserva
     for (const k of KEYS()) { try { return await viaGeminiDirect(k, { system, parts, history, json, maxTokens, temperature }); } catch (e) { firstErr = String(e.message || e).slice(0, 240); } }
   }
   let cfErr = '';
