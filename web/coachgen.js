@@ -306,7 +306,7 @@
     if (type === 'meal') {
       const plan = { ...j.meal };
       if (plan.nweeks > 1 && window.PROG) { plan.start = PROG.nextMonday(); plan.weeks = PROG.applyMeal(plan, plan.prog ? (PROG.byId(plan.prog) || {}).rule : {}, plan.nweeks); } else { delete plan.nweeks; delete plan.prog; }
-      if (draft) await PSTATE.saveDraft('meal', cid, plan, { by }); else
+      if (draft) await PSTATE.saveDraft('meal', cid, plan, { by, idem: true }); else
       chk(await sb.from('meal_plans').upsert({ client_id: cid, pro_id: me.id, plan, updated_at: new Date().toISOString() }, { onConflict: 'client_id' }));
       if (tell) chk(await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: `Ti ho aggiornato il piano alimentare: ${j.meal.kcal} kcal, ${j.meal.p} g proteine, ${j.meal.c} g carboidrati, ${j.meal.f} g grassi. Lo trovi in Nutrizione.` }));
     } else if (type === 'workout') {
@@ -355,7 +355,7 @@
     } else if (type === 'supp') {
       const P = JSON.parse(JSON.stringify(j.supp)); P.start = window.PROG ? PROG.nextMonday() : null;
       if (window.PROG) P.items.forEach(i => { i.weeks = PROG.applySupp(i, i.prog ? (PROG.byId(i.prog) || {}).rule : {}, P.nweeks || 1); });
-      if (draft) { await PSTATE.saveDraft('supp', cid, P, { by }); return warn; }
+      if (draft) { await PSTATE.saveDraft('supp', cid, P, { by, idem: true }); return warn; }
       const r = await sb.from('supp_plans').upsert({ client_id: cid, pro_id: me.id, plan: P, updated_at: new Date().toISOString() }, { onConflict: 'client_id' });
       if (r.error) { // tabella non ancora creata: il protocollo arriva comunque in chat
         const txt = 'Protocollo di integrazione:\n' + P.items.map(s => `• ${s.name}: ${s.dose}, ${s.timing}`).join('\n') + (P.note ? '\n' + P.note : '');

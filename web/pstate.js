@@ -49,7 +49,7 @@
     const { sb, me } = dc(); o = o || {}; const now = new Date().toISOString();
     const row = { pro_id: me.id, client_id: cid || null, kind, name: (plan && plan.name) || o.name || null, plan, updated_at: now };
     if (o.status) row.status = o.status; if (o.by) row.made_by = o.by;
-    if (!o.id && row.name) { const ex = await sb.from('plan_drafts').select('*').eq('pro_id', me.id).eq('client_id', cid).eq('kind', kind).eq('name', row.name).is('sent_at', null).limit(1); if (!ex.error && ex.data && ex.data[0]) { if (D && !D.some(x => x.id === ex.data[0].id)) D.unshift(ex.data[0]); return ex.data[0]; } }
+    if (!o.id && o.idem && row.name) { const ex = await sb.from('plan_drafts').select('*').eq('pro_id', me.id).eq('client_id', cid).eq('kind', kind).eq('name', row.name).is('sent_at', null).limit(1); if (!ex.error && ex.data && ex.data[0]) { if (D && !D.some(x => x.id === ex.data[0].id)) D.unshift(ex.data[0]); return ex.data[0]; } }
     const r = o.id ? await sb.from('plan_drafts').update(row).eq('id', o.id).select().single() : await sb.from('plan_drafts').insert(row).select().single();
     if (r.error) throw new Error(/plan_drafts/.test(r.error.message || '') ? 'le bozze dei piani si attivano con l\'aggiornamento del database (step 59)' : r.error.message);
     if (D) { D = D.filter(x => x.id !== r.data.id); D.unshift(r.data); }
