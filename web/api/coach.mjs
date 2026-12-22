@@ -3,7 +3,7 @@
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
 import { INSTALL_GUIDE } from './_installa.mjs';
-import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, isOwner, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE, SAMPLE_CLIENT, SAMPLE_BOZZA, SAMPLE_INVIA, SAMPLE_MAPPA, SAMPLE_MAPPA0 } from './_assist.mjs';
@@ -212,7 +212,8 @@ export default async function handler(req, res) {
   } catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
     if (e.code !== 'NO_APP_AI') return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) });
-    // NO_APP_AI: AI dell'app non configurata qui, si prova il gateway qui sotto
+    if (await isOwner(tokenOf(req)).catch(() => false)) return res.status(502).json({ error: 'AI gratuita owner temporaneamente non disponibile: nessun gateway a quota usato' });
+    // NO_APP_AI non-owner: si prova il gateway qui sotto
   }
   let last = null;
   const sci = await withScience(system, messages, { science: !(b.mode !== 'reply' && (b.purpose === 'morning' || b.science === false)) }); system = sci.system;

@@ -85,3 +85,5 @@ assist-piano
 video-caricato-menu
 diario-giorni-precedenti
 orbita-voce
+
+dave-owner-validazione

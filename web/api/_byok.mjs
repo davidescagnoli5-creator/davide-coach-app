@@ -29,6 +29,7 @@ export async function byokState(token) {
 }
 
 export async function aiGate(token) {
+  if (await isOwner(token).catch(() => false)) return { ok: true, via: 'owner' }; // Davide owner: mai quota mensile/piano/BYOK, percorso gratuito dedicato
   if (await planOk(token)) return { ok: true, via: 'app' };
   const st = await byokState(token);
   if (st && st.connected && st.enabled && st.byok_ok) return { ok: true, via: 'byok' };
@@ -51,7 +52,8 @@ const APP_MODEL = () => String(process.env.APP_AI_MODEL || '').trim();
 
 export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, quality = false, owner = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
-  if (quality && APP_MODEL() && !owner) // owner: mai gateway a quota/costo, solo gratuito diretto+Cloudflare { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
+  // owner: mai gateway a quota/costo, solo gratuito diretto+Cloudflare
+  if (quality && APP_MODEL() && !owner) { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
   if (!hasGemini() && !(owner && hasOwnerFree())) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
@@ -88,6 +90,7 @@ export async function aiComplete(token, { system = '', messages, json = false, m
 
 // Trascrizione: testo con la chiave dell'utente, oppure null = usa il percorso AI dell'app del chiamante
 export async function aiTranscribe(token, buf, mime) {
+  if (await isOwner(token).catch(() => false)) return null; // owner: trascrizione gratuita app, mai Edge/BYOK/quota
   let byokError = '';
   try {
     const j = await edge(token, { action: 'transcribe', audio: Buffer.from(buf).toString('base64'), mime }, 90000);
