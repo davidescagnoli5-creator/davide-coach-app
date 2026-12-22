@@ -39,7 +39,8 @@
 .mzP .s{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--c1,var(--blu));border-radius:12px;padding:9px 11px;font-size:14px;line-height:1.45;white-space:pre-wrap}
 .mzP .s h4{margin:0 0 4px;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--blu2,var(--blu))}.mzP .s.on{box-shadow:0 0 0 2px var(--blu)}
 .mzP .fr{margin-top:10px}.mzP .fr:first-of-type{margin-top:0}.mzP .fr>b{display:block;font-size:13.5px;margin:0 0 6px}
-.tb.mzOn,.tp.mzOn{outline:3px solid var(--blk,#0b0d12);outline-offset:1px;z-index:3}`;
+.tb.mzOn,.tp.mzOn{outline:3px solid var(--blk,#0b0d12);outline-offset:1px;z-index:3}
+@media(max-width:700px){.tl{--lb:92px}.tl.mTop{transform:none;box-shadow:none}.tl-l{font-size:11.5px;padding:0 6px}.tb{font-size:13px;padding:0 8px}.tp{font-size:12px;padding:0 6px}.tm{font-size:11px}.mzP{width:calc(100vw - 28px);max-width:calc(100vw - 28px);padding:12px}.mzP .g{grid-template-columns:1fr}.mzrow .note{font-size:12px;flex:1 1 150px}.mzb button{min-width:40px;height:40px}}`;
   document.head.appendChild(st);
   const bar = (k, label) => `<div class="mzb" data-mz="${k}" role="group" aria-label="Zoom ${label}"><button type="button" data-zd="-1" aria-label="Riduci">−</button><span>${Math.round(Z[k] * 100)}%</span><button type="button" data-zd="1" aria-label="Ingrandisci">+</button><button type="button" class="fit" data-zd="0">Adatta</button></div>`;
   const setTxt = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
@@ -49,6 +50,7 @@
   /* ---------- Timeline ---------- */
   function decorateTl() {
     const tl = out.querySelector('.tl'), m = M(); if (!tl || !m) return;
+    if (!localStorage.getItem('mapZtl') && innerWidth <= 700) Z.tl = clamp('tl', Math.max(1.15, (tl.clientWidth - 92) / 240));
     const z = Z.tl, N = m.weeks, inn = tl.querySelector('.tl-in');
     if (inn) inn.style.minWidth = `max(100%, calc(var(--lb) + ${Math.round(N * 30 * z)}px))`;
     tl.classList.toggle('z2', z >= 1.8); tl.classList.toggle('z3', z >= 3.2);
