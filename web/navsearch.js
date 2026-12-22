@@ -378,6 +378,7 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
     const inField = e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]');
     if ((k === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey) || (k === '/' && !inField && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); open(); }
   });
+  document.addEventListener('pointerdown',e=>{if((dd||ov)&&!e.target.closest('.nsDD,.nsO,.nsSide,.nsBtn')){const v=inp?inp.value:'';close();if(sideBox&&v)sideBox.querySelector('input').value=v}},true);
   addEventListener('resize', () => { if (dd && sideShown()) openDD(); else if (dd) close(); });
   addEventListener('dc-route', e => { const k = e.detail || (location.hash.slice(1).split('&')[0]); setTimeout(() => learn(k), 1500); });
   addEventListener('dc-auth', () => { DYN = null; });
