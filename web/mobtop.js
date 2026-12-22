@@ -16,7 +16,7 @@
 #mobTop{display:none}
 @media (max-width:900px){
  body:is(.mobPro,.mobCli) #mobTop{display:flex;position:fixed;top:0;left:0;right:0;z-index:1200;align-items:center;gap:6px;
-  padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:visible;background:var(--bar,#0b2a4a);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+  padding:8px 8px;box-sizing:border-box;max-width:100vw;overflow:visible;background:var(--bar,var(--blk,#0b0d12));color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
  body:is(.mobPro,.mobCli) main{padding-top:calc(64px + env(safe-area-inset-top,0px))}
  body.mobCli main{padding-bottom:calc(var(--tabh,64px) + var(--sab,0px) + 12px);min-height:100dvh;box-sizing:border-box}
  body.mobCli .app{grid-template-columns:minmax(0,1fr)!important}body.mobCli main{padding-left:clamp(12px,4vw,18px)!important;padding-right:clamp(12px,4vw,18px)!important;max-width:100%;width:100%;box-sizing:border-box}
@@ -47,9 +47,9 @@
  #mobTop .mtLogo{display:flex;align-items:center;gap:6px;font-weight:800;font-size:15px;color:#fff;text-decoration:none;margin-right:auto;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden}
  #mobTop .mtLogo img{width:30px;height:30px;border-radius:8px;flex:none}
  @media (max-width:430px){#mobTop .mtLogo{font-size:0}#mobTop .mtLogo img{width:32px;height:32px}}
- #mobTop button{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:11px;background:rgba(255,255,255,.14);
+ #mobTop button svg,#mobMenu .mmFoot button svg{width:21px;height:21px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#mobMenu .mmFoot button{display:flex;align-items:center;justify-content:center;gap:7px}#mobTop button{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:11px;background:rgba(255,255,255,.14);
   color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
- #mobTop .mtAv{background:#fff;color:var(--bar,#0b2a4a);font-weight:800;font-size:14px;background-size:cover;background-position:center;overflow:hidden}
+ #mobTop .mtAv{background:#fff;color:var(--bar,var(--blk,#0b0d12));font-weight:800;font-size:14px;background-size:cover;background-position:center;overflow:hidden}
  #mobTop .mtAv.mtPic{border-radius:50%;box-shadow:0 0 0 2px #fff}
  #mobTop .mtB{position:absolute;top:-7px;right:-2px;z-index:3;background:#e53935;color:#fff;font-size:13px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
@@ -57,7 +57,7 @@
   line-height:13px;min-width:13px;padding:0 3px;border-radius:99px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.35)}
  #mobMenu .mmS{margin-left:4px;background:rgba(255,255,255,.25);color:#fff;font-size:10px;font-weight:700;
   line-height:15px;min-width:15px;padding:0 4px;border-radius:99px;text-align:center}
- #mobMenu{position:fixed;inset:0;z-index:1500;background:var(--bar,#0b2a4a);color:#fff;overflow:auto;
+ #mobMenu{position:fixed;inset:0;z-index:1500;background:var(--bar,var(--blk,#0b0d12));color:#fff;overflow:auto;
   padding:14px 18px 12px;display:none;box-sizing:border-box}
 body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack){display:none!important}
 #mobMenu .mmHead .mmOut{border:0;border-radius:11px;background:#e53935;color:#fff;font:inherit;font-weight:800;padding:10px 16px;cursor:pointer}
@@ -73,8 +73,8 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
  #mobMenu .mmSub a{display:flex;align-items:center;gap:10px;color:#eaf2fb;text-decoration:none;font-size:17px;padding:13px 4px}
  #mobMenu .mmSub a.on{font-weight:800;color:#fff}
  #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
- #mobMenu .mmFoot{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,#0b2a4a);border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
- #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,#0b2a4a);font-size:12px;font-weight:800;
+ #mobMenu .mmFoot{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,var(--blk,#0b0d12));border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
+ #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,var(--blk,#0b0d12));font-size:12px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
 
  /* r174 pulizia smartphone: solo cartella bianca, barra superiore resta */
@@ -98,11 +98,11 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
   document.head.appendChild(st);
   const bar = document.createElement('div'); bar.id = 'mobTop';
   bar.innerHTML = `<a class="mtLogo" href="#dashboard"><img src="/icon-192.png" alt="">Meridian</a>
-    <button type="button" data-mt="cerca" aria-label="Cerca">🔍</button>
-    <button type="button" data-mt="messaggi" aria-label="Messaggi">💬</button>
-    <button type="button" data-mt="notifiche" aria-label="Notifiche">🔔</button>
+    <button type="button" data-mt="cerca" aria-label="Cerca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+    <button type="button" data-mt="messaggi" aria-label="Messaggi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg></button>
+    <button type="button" data-mt="notifiche" aria-label="Notifiche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>
     <button type="button" class="mtAv" data-mt="account" aria-label="Account" aria-expanded="false"></button>
-    <button type="button" data-mt="menu" aria-label="Menu">☰</button>`;
+    <button type="button" data-mt="menu" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>`;
   const menu = document.createElement('div'); menu.id = 'mobMenu'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-label', 'Menu');
   document.body.append(bar, menu);
   const pair = k => { try { return window.NB && NB.pair ? NB.pair(k) : { big: cnt(k), small: 0 }; } catch (e) { return { big: cnt(k), small: 0 }; } };
@@ -160,7 +160,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     const lab = a => (a.dataset.lab || [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).trim() || a.dataset.k;
     const ic = a => { const s = a.querySelector('svg'); return s ? s.outerHTML : ''; };
     menu.innerHTML = `<div class="mmHead"><span style="font-weight:800;font-size:17px">Meridian</span>
-      <span style="display:flex;gap:8px"><button type="button" class="mmOut" data-mm="out">Esci</button><button type="button" class="mmX" data-mm="x" aria-label="Chiudi">✕</button></span></div>` +
+      <button type="button" class="mmX" data-mm="x" aria-label="Chiudi">✕</button></div>` +
       groups.map(([g, ks], gi) => {
         const items = ks.map(item).filter(a => a && !a.hidden);
         if (!items.length) return '';
@@ -169,7 +169,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
         const open = openSet.has(gi);
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
         <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big > 99 ? '99+' : p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small > 99 ? '99+' : p.small}</span>` : ''}</a>`; }).join('')}</div>`;
-      }).join('') + `<div class="mmFoot"><button type="button" data-mm="aspetto">🎨 Aspetto</button><button type="button" data-mm="ai">🤖 La tua AI</button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
+      }).join('') + `<div class="mmFoot"><button type="button" data-mm="aspetto" aria-label="Impostazioni e Aspetto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Impostazioni</span></button><button type="button" data-mm="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>La tua AI</span></button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
   }
   bar.onclick = e => {
     const b = e.target.closest('[data-mt]'); if (!b) return;

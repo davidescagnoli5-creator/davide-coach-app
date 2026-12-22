@@ -85,3 +85,4 @@ assist-piano
 video-caricato-menu
 diario-giorni-precedenti
 orbita-voce
+federica-grafiche
