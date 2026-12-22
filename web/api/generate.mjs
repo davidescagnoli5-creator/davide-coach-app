@@ -2,7 +2,7 @@
 // costruiti sui dati del cliente (raccolti dal browser del coach con i suoi permessi) e sulle sue indicazioni.
 // Nessun dato da Oura/wearable viene mandato qui.
 import { generateText } from 'ai';
-import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, NO_PLAN, NO_AI } from './_sb.mjs';
+import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, isOwner, NO_PLAN, NO_AI } from './_sb.mjs';
 import { aiText } from './_ai.mjs';
 import { gemini, hasGemini } from './_gemini.mjs';
 import { aiComplete, aiGate, appComplete } from './_byok.mjs';
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
   const prev = b.prev ? JSON.stringify(b.prev).slice(0, 12000) : '';
   const hist = (Array.isArray(b.history) ? b.history : []).slice(-8).map(h => `- ${String(h).slice(0, 800)}`).join('\n');
   const MTH = String((me.ai && me.ai.progr) || '').trim().slice(0, 9000);
-  const vOnly = !!b.videoOnly;
+  const vOnly = !!b.videoOnly; const wantSessions = +((String(b.request || '').match(/(\d+)\s+sedut/i) || [])[1] || 0); const wantBreakfast = +((String(b.request || '').match(/(\d+)\s+(?:opzioni?\s+(?:di\s+)?)?colazion/i) || String(b.request || '').match(/colazion[^.]{0,30}?(\d+)\s+opzioni?/i) || [])[1] || 0); const breakfastOf = plan => { const days = plan && Array.isArray(plan.days) && plan.days.length ? plan.days : [{ meals: (plan && plan.meals) || [] }]; return Math.min(...days.map(d => { const m = (d.meals || []).find(x => /colazion/i.test(x.n || '')); return m ? 1 + (m.opts || []).filter(o => (o.foods || []).length).length : 0; })); };
   const system = `${aiText(me.ai, me.name) ? aiText(me.ai, me.name) + '\n\nRegole tecniche per le bozze:\n' : ''}${METHOD}\nSei l'assistente di ${me.name || 'Davide'} e prepari bozze che lui rivede prima di darle al cliente. Scrivi in italiano.\n${SCHEMA}${MTH ? `\n\nCOME LAVORA IL COACH (il suo metodo: seguilo alla lettera, vale più delle regole generali sopra):\n${MTH}\n${METHOD_RULES}` : ''}${vOnly ? '\nLa libreria esercizi contiene solo esercizi con il video del coach: usa SOLO quegli id e non creare mai esercizi nuovi (campo new).' : ''}`;
   const prompt = `Cosa preparare: ${kind}.\n\nDati del cliente (dall'app):\n${client}\n\nLibreria esercizi del coach (id, nome, muscolo, attrezzo):\n${lib.map(e => `${e.id} | ${e.name} | ${e.muscle} | ${e.equipment}`).join('\n') || '(vuota)'}\n\n${prev ? 'Proposta precedente da modificare:\n' + prev + '\n\n' : ''}${hist ? 'Richieste precedenti del coach:\n' + hist + '\n\n' : ''}Progressioni salvate dal coach (id | tipo | nome | regola):
 ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(nessuna)'}\n\nRichiesta del coach ora:\n${String(b.request || '').slice(0, 4000)}`;
@@ -96,11 +96,11 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
   // Un'unica risposta da 7 schede x 15 esercizi superava i 120 s della funzione (errore 504 visto da Davide il 13/12).
   async function workoutSplit() {
     const prevW = Array.isArray(b.prev) ? b.prev : (b.prev && b.prev.workouts) || null;
-    const oPrompt = prompt + `\n\nORA prepara SOLO lo schema del programma, senza esercizi. Rispondi con JSON {"type":"workout","summary":"...","attenzione":"",${MTH ? '"program":"nome del programma nel formato del coach","phase":"fase del mesociclo",' : ''}"workouts":[{"name":"Giorno A · Spinta","note":"${MTH ? 'messaggio al cliente su fase e obiettivo della seduta' : 'riscaldamento ecc.'}","weeks":settimane,"focus":"obiettivo della seduta, gruppi muscolari, esercizi principali, numero di esercizi"}]}. Da 1 a 7 sedute.`;
+    const oPrompt = prompt + `\n\nORA prepara SOLO lo schema del programma, senza esercizi. Rispondi con JSON {"type":"workout","summary":"...","attenzione":"",${MTH ? '"program":"nome del programma nel formato del coach","phase":"fase del mesociclo",' : ''}"workouts":[{"name":"Giorno A · Spinta","note":"${MTH ? 'messaggio al cliente su fase e obiettivo della seduta' : 'riscaldamento ecc.'}","weeks":settimane,"focus":"obiettivo della seduta, gruppi muscolari, esercizi principali, numero di esercizi"}]}. Da 1 a 7 sedute${wantSessions ? ', esattamente ' + wantSessions + ' sedute' : ''}.`;
     let r = await ask(oPrompt, 1500), out = null;
     try { out = parse(r.text); } catch (e) { out = null; }
-    if ((!out || !Array.isArray(out.workouts) || !out.workouts.length) && left() > 60000) { r = await ask(oPrompt + '\nIMPORTANTE: solo JSON valido.', 1500); out = parse(r.text); }
-    if (!out || !Array.isArray(out.workouts) || !out.workouts.length) throw new Error('schema del programma non valido, riprova');
+    if ((!out || !Array.isArray(out.workouts) || !out.workouts.length || (wantSessions && out.workouts.length !== wantSessions)) && left() > 60000) { r = await ask(oPrompt + '\nIMPORTANTE: solo JSON valido.', 1500); out = parse(r.text); }
+    if (!out || !Array.isArray(out.workouts) || !out.workouts.length || (wantSessions && out.workouts.length !== wantSessions)) throw new Error('schema incompleto: ' + ((out && out.workouts || []).length) + '/' + (wantSessions || '?') + ' sedute, nessuna bozza salvata');
     const ws = out.workouts.slice(0, 7), all = ws.map((w, i) => `${i + 1}. ${w.name} — ${w.focus || ''}`).join('\n');
     const dayOne = async (w, i) => {
       const old = prevW && prevW[i] ? '\nVersione precedente di questa seduta (modifica solo quello che chiede il coach):\n' + JSON.stringify(prevW[i]).slice(0, 4000) : '';
@@ -127,7 +127,7 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
     if (!o) return null;
     const cn = String(b.client_name || '').slice(0, 80);
     if (o.meal.name && cn) o.meal.name = String(o.meal.name).replace(/il cliente \(nome non inviato\)|Cliente \d+|Nome Cognome/gi, cn);
-    const { plan, base, removed } = buildMeal(bases, o.meal, cn);
+    const { plan, base, removed } = buildMeal(bases, o.meal, cn, { breakfast: wantBreakfast, avoid: /vongol/i.test(String(b.request || '')) ? ['vongole', 'vongola'] : [] }); if (wantBreakfast && breakfastOf(plan) < wantBreakfast) throw new Error('piano incompleto: colazioni ' + breakfastOf(plan) + '/' + wantBreakfast + ', nessuna bozza dichiarata creata');
     plan.built = true;
     const t = tidy({ type: 'meal', summary: String(o.summary || ''), attenzione: String(o.attenzione || ''), meal: plan }, lib, progs);
     t.summary += ` Base: «${base.name}»${removed ? `, tolti ${removed} alimenti da evitare` : ''}. Giornate: ${plan.days.map(d => `${d.n} ${d.kcal} kcal`).join(' · ')}.`;
@@ -148,12 +148,13 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
       r = await ask(prompt + `\n\nIMPORTANTE: rispondi con il JSON completo e valido, type "${want || 'meal'}", pasti brevi (note di massimo 160 caratteri).`, 6000);
       o = tidy(parse(r.text), lib, progs);
     }
-    if (!o) throw new Error('risposta non valida, riprova');
+    if (!o || (want && o.type !== want)) throw new Error('risposta incompleta o tipo errato, nessuna bozza dichiarata creata'); if (want === 'workout' && wantSessions && (o.workouts || []).length !== wantSessions) throw new Error('programma incompleto: ' + (o.workouts || []).length + '/' + wantSessions + ' sedute'); if (want === 'meal' && wantBreakfast && breakfastOf(o.meal) < wantBreakfast) throw new Error('piano incompleto: colazioni ' + breakfastOf(o.meal) + '/' + wantBreakfast); if (want === 'supp' && !(o.supp && o.supp.items || []).length) throw new Error('integrazione vuota');
     return res.json({ ...o, model: r.model, ...(ping ? { ms: Date.now() - T0 } : {}) }); }
   catch (e) {
     if (e.code === 'BYOK_BLOCKED') return res.status(403).json({ error: e.message });
     if (e.code !== 'NO_APP_AI') return res.status(502).json({ error: 'AI non disponibile: ' + String(e.message || e).slice(0, 160) });
-    // NO_APP_AI: si prova il gateway qui sotto
+    if (await isOwner(token).catch(() => false)) return res.status(502).json({ error: 'AI gratuita owner temporaneamente non disponibile: nessun gateway a quota usato, riprova; la ripresa non duplica' });
+    // NO_APP_AI non-owner: si prova il gateway qui sotto
   }
   let last = null;
   const sci = await withScience(system, [{ role: 'user', content: prompt }]); system = sci.system;

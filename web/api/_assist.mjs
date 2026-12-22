@@ -98,7 +98,7 @@ ${RULES.replace('§CONF§', auto ? CONF_AUTO : CONF_ASK).replace('§MISS§', aut
   const messages = [...msgs.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text })), { role: 'user', content: `${ctx}${att}\n\nRICHIESTA DEL PROFESSIONISTA:\n${last.text}${pt ? '\n\n' + pt : ''}` }];
   const once = async (extra, budget) => {
     const ms = extra ? [...messages.slice(0, -1), { role: 'user', content: messages[messages.length - 1].content + extra }] : messages;
-    if (b.__model) return await gatewayComplete(b.__model, { system: sys, messages: ms, maxTokens: 2500, ms: budget }); // banco di prova (?ping=assistbench)
+    if (b.__model && !token) return await gatewayComplete(b.__model, { system: sys, messages: ms, maxTokens: 2500, ms: budget }); // banco di prova (?ping=assistbench)
     // noFree: per Dave mai il router gratuito di OpenRouter (modelli casuali): senza crediti si passa all'AI dell'app (incidente 20/12)
     return token ? await aiComplete(token, { system: sys, messages: ms, json: true, maxTokens: 2500, budget, noFree: true, quality: true }) // se l'AI personale è lenta, dopo ~33 s risponde l'AI dell'app
       : await appComplete({ system: sys, messages: ms, json: true, maxTokens: 2500 });
