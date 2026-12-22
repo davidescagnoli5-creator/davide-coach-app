@@ -54,7 +54,7 @@ async function page(browser, { role = 'pro', w = 1440, h = 900, mobile = false, 
   const uid = role === 'pro' ? PRO : CL(0), F = Object.assign(fx(role), extra ? extra(role, { PRO, CL }) : {});
   const user = { id: uid, aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, created_at: now };
   const sess = { access_token: 'x.eyJzdWIiOiIxIn0.x', token_type: 'bearer', expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, refresh_token: 'r', user };
-  await ctx.addInitScript(([s, sab, inst]) => { localStorage.setItem('sb-cprxonxsgbtfdvszyais-auth-token', JSON.stringify(s)); localStorage.setItem('dc-onb', '1');
+  await ctx.addInitScript(([s, sab, inst]) => { localStorage.setItem('sb-cprxonxsgbtfdvszyais-auth-token', JSON.stringify(s)); localStorage.setItem('dc-onb', '1'); localStorage.setItem('dc-no-popups', '1'); // popup novita/posizione barra solo nei test che li provano, come instSkip
     if (!inst && !sessionStorage.getItem('instSkip')) sessionStorage.setItem('instSkip', String(Date.now() + 864e5)); // finestra "Scarica l'app" solo nei test che la provano
     if (sab) { window.__NATIVE_APP = { os: 'android' }; } }, [sess, sab, inst]);
   await ctx.route(/supabase\.co|\/api\//, async route => { if (process.env.DELAY) await new Promise(r => setTimeout(r, +process.env.DELAY)); const u = new URL(route.request().url()), pth = u.pathname;
