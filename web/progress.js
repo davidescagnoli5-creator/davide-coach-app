@@ -97,9 +97,22 @@
   ];
   const ALL = BODY.concat(LAB, ACT, CIRC, SKIN, PERF);
   const byKey = k => ALL.find(m => m[0] === k) || null;
-  const leanOf = m => (m && m.lean != null && !isNaN(+m.lean)) ? +m.lean : (m && m.weight != null && m.fat != null) ? Math.round(m.weight * (1 - m.fat / 100) * 10) / 10 : null;
+  const leanOf = m => (m && m.lean != null && !isNaN(+m.lean)) ? +m.lean : (m && m.weight != null && m.fat != null) ? roundDec(m.weight * (1 - m.fat / 100), 1) : null;
 
-  const num = v => { if (v === null || v === undefined || v === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; };
+  /* numeri in formato italiano e internazionale: 1.234,56 / 1234,56 / 1234.56;
+     con 0 decimali attesi anche 12.345 = dodicimilatrecentoquarantacinque (separatore migliaia),
+     con decimali attesi 1.234 resta 1,234 (es. creatinina/TSH). Testo non numerico = NaN, mai troncato. */
+  const num = (v, dec) => {
+    if (v === null || v === undefined) return null;
+    let s = String(v).trim().replace(/[\s'\u2019]/g, '');
+    if (!s) return null;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (dec === 0 && /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(s)) return NaN;
+    const n = Number(s); return isFinite(n) ? n : NaN;
+  };
+  /* arrotondamento senza artefatti float (0.30000000000000004, -0) */
+  const roundDec = (v, dec) => { const d = dec == null ? 1 : dec, p = Math.pow(10, d); const r = Number((Math.round((+v + Number.EPSILON) * p) / p).toFixed(d)); return r === 0 ? 0 : r; };
   const isoDay = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
   /* valori del modulo -> voce {day, metrics, note} con errori bloccanti e avvisi non bloccanti.
@@ -110,29 +123,29 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(new Date(day + 'T12:00:00'))) errors.push('Scegli una data valida.');
     else if (day > (today || isoDay(Date.now()))) errors.push('La data non può essere nel futuro.');
     BODY.concat(LAB, ACT).forEach(([k, l, u, g, mn, mx, dec]) => {
-      const v = num(vals && vals[k]); if (v === null) return;
-      if (isNaN(v) || v < 0 || (v === 0 && g !== 'attivita' && k !== 'antiTpo')) { errors.push(l + ': valore non valido.'); return; }
+      const v = num(vals && vals[k], dec); if (v === null) return;
+      if (isNaN(v) || v < 0 || (v === 0 && g !== 'attivita' && k !== 'antiTpo')) { errors.push(l + ': valore non valido (usa la virgola per i decimali, es. 80,5).'); return; }
       if (k === 'fat' && v >= 100) { errors.push('Massa grassa: deve essere sotto il 100%.'); return; }
-      const p10 = Math.pow(10, dec == null ? 1 : dec); metrics[k] = Math.round(v * p10) / p10;
-      if (v < mn || v > mx) warnings.push(l + ' ' + metrics[k] + (u ? ' ' + u : '') + ': fuori dall\'intervallo abituale, controlla il valore.');
+      metrics[k] = roundDec(v, dec);
+      if (v < mn || v > mx) warnings.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '') + ': fuori dall\'intervallo abituale, controlla il valore.');
     });
     CIRC.forEach(([k, l, u, g, mn, mx]) => {
-      const v = num(vals && vals.circ && vals.circ[k]); if (v === null) return;
+      const v = num(vals && vals.circ && vals.circ[k], 1); if (v === null) return;
       if (isNaN(v) || v <= 0) { errors.push(l + ': valore non valido.'); return; }
-      circ[k] = Math.round(v * 10) / 10;
-      if (v < mn || v > mx) warnings.push(l + ' ' + circ[k] + ' cm: fuori dall\'intervallo abituale, controlla il valore.');
+      circ[k] = roundDec(v, 1);
+      if (v < mn || v > mx) warnings.push(l + ' ' + fmtV(circ[k], 1) + ' cm: fuori dall\'intervallo abituale, controlla il valore.');
     });
-    SKIN.forEach(([k,l,u,g,mn,mx,dec])=>{const v=num(vals&&vals.skin&&vals.skin[k]);if(v===null)return;if(isNaN(v)||v<=0){errors.push(l+': valore non valido.');return;}const p10=Math.pow(10,dec==null?1:dec);skin[k]=Math.round(v*p10)/p10;if(v<mn||v>mx)warnings.push(l+' '+skin[k]+' mm: fuori dall\'intervallo abituale, controlla il valore.');});
-    PERF.forEach(([k,l,u,g,mn,mx])=>{const v=num(vals&&vals.perf&&vals.perf[k]);if(v===null)return;if(isNaN(v)||v<0){errors.push(l+': valore non valido.');return;}perf[k]=Math.round(v*10)/10;if(v<mn||v>mx)warnings.push(l+' '+perf[k]+' '+u+': fuori dall\'intervallo abituale, controlla il valore.');});
+    SKIN.forEach(([k,l,u,g,mn,mx,dec])=>{const v=num(vals&&vals.skin&&vals.skin[k],dec);if(v===null)return;if(isNaN(v)||v<=0){errors.push(l+': valore non valido.');return;}skin[k]=roundDec(v,dec);if(v<mn||v>mx)warnings.push(l+' '+fmtV(skin[k],dec)+' mm: fuori dall\'intervallo abituale, controlla il valore.');});
+    PERF.forEach(([k,l,u,g,mn,mx,dec])=>{const v=num(vals&&vals.perf&&vals.perf[k],dec);if(v===null)return;if(isNaN(v)||v<0){errors.push(l+': valore non valido.');return;}perf[k]=roundDec(v,dec);if(v<mn||v>mx)warnings.push(l+' '+fmtV(perf[k],dec)+' '+u+': fuori dall\'intervallo abituale, controlla il valore.');});
     if (Object.keys(circ).length) metrics.circ = circ;
     if (Object.keys(skin).length) metrics.skin = skin;
     if (Object.keys(perf).length) metrics.perf = perf;
     const custom = [];
     ((vals && vals.custom) || []).forEach(c => {
-      const n = String((c && c.n) || '').trim(), v = num(c && c.v);
+      const n = String((c && c.n) || '').trim(), v = num(c && c.v, 2);
       if (!n && (v === null)) return;
       if (!n || v === null || isNaN(v)) { errors.push('Metrica libera: servono nome e valore numerico.'); return; }
-      custom.push({ n: n.slice(0, 60), v: Math.round(v * 100) / 100, u: String((c && c.u) || '').trim().slice(0, 12) });
+      custom.push({ n: n.slice(0, 60), v: roundDec(v, 2), u: String((c && c.u) || '').trim().slice(0, 12) });
     });
     if (custom.length) metrics.custom = custom;
     const note = String((vals && vals.note) || '').trim().slice(0, 1000);
@@ -145,7 +158,7 @@
     const w = []; if (!entry || !prev) return w;
     const days = Math.max(1, Math.round((new Date(entry.day + 'T12:00') - new Date(prev.day + 'T12:00')) / 864e5));
     const m = entry.metrics || {}, p = prev.metrics || {};
-    if (m.weight != null && p.weight != null) { const d = Math.abs(m.weight - p.weight); if (d > 3 && days <= 7) w.push('Peso cambiato di ' + (Math.round(d * 10) / 10) + ' kg in ' + days + (days === 1 ? ' giorno' : ' giorni') + ': se è corretto, salva pure.'); }
+    if (m.weight != null && p.weight != null) { const d = Math.abs(m.weight - p.weight); if (d > 3 && days <= 7) w.push('Peso cambiato di ' + fmtV(d, 1) + ' kg in ' + days + (days === 1 ? ' giorno' : ' giorni') + ': se è corretto, salva pure.'); }
     if (m.fat != null && p.fat != null && Math.abs(m.fat - p.fat) > 3 && days <= 14) w.push('Massa grassa cambiata di oltre 3 punti in due settimane: ricontrolla la misurazione.');
     return w;
   }
@@ -207,7 +220,9 @@
     });
     return rows.sort((a, b) => a.day > b.day ? -1 : a.day < b.day ? 1 : (a.src === 'manual' ? -1 : 1));
   }
-  const fmtV = (v, dec) => v == null ? '–' : (+v).toLocaleString('it-IT', { minimumFractionDigits: dec || 0, maximumFractionDigits: dec || 0 });
+  /* formato italiano con separatore migliaia e decimali fissi della metrica; niente -0,0 da float */
+  const fmtV = (v, dec) => { if (v == null || !isFinite(+v)) return '–'; const d = dec || 0; const r = roundDec(+v, d); return r.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: d, maximumFractionDigits: d }); };
+  const fmtTrim = (v, maxDec) => { if (v == null || !isFinite(+v)) return '–'; const r = roundDec(+v, maxDec == null ? 2 : maxDec); return r.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 0, maximumFractionDigits: maxDec == null ? 2 : maxDec }); };
   function summarize(metrics) {
     const parts = [];
     BODY.concat(LAB, ACT).forEach(([k, l, u, g, mn, mx, dec]) => { if (metrics && metrics[k] != null) parts.push(l + ' ' + fmtV(metrics[k], dec) + (u ? ' ' + u : '')); });
@@ -215,11 +230,11 @@
     CIRC.forEach(([k, l]) => { if (metrics && metrics.circ && metrics.circ[k] != null) parts.push(l + ' ' + fmtV(metrics.circ[k], 1) + ' cm'); });
     SKIN.forEach(([k,l])=>{if(metrics&&metrics.skin&&metrics.skin[k]!=null)parts.push(l+' '+fmtV(metrics.skin[k],1)+' mm');});
     PERF.forEach(([k,l,u,g,mn,mx,dec])=>{if(metrics&&metrics.perf&&metrics.perf[k]!=null)parts.push(l+' '+fmtV(metrics.perf[k],dec)+' '+u);});
-    ((metrics && metrics.custom) || []).forEach(c => parts.push(c.n + ' ' + fmtV(c.v, 2) + (c.u ? ' ' + c.u : '')));
+    ((metrics && metrics.custom) || []).forEach(c => parts.push(c.n + ' ' + fmtTrim(c.v, 2) + (c.u ? ' ' + c.u : '')));
     return parts.join(' · ');
   }
 
-  const api = { BODY, LAB, ACT, CIRC, SKIN, PERF, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay };
+  const api = { BODY, LAB, ACT, CIRC, SKIN, PERF, ALL, byKey, leanOf, parseEntry, jumpWarnings, toHealthData, toManDay, mirrorInto, metricVal, deviceVal, seriesFor, historyRows, summarize, isoDay, num, roundDec, fmtV, fmtTrim };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (typeof window === 'undefined') return;
 
@@ -250,9 +265,11 @@
 
   function formHtml() {
     const today = isoDay(Date.now());
-    const field = ([k, l, u, g, mn, mx, dec]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="number" step="${dec === 0 ? '1' : dec === 2 ? '0.01' : dec === 3 ? '0.001' : '0.1'}" inputmode="decimal" ${g === 'perf' ? 'data-pgperf' : 'data-pg'}="${k}" placeholder="—"></label>`;
-    const cfield = ([k, l]) => `<label>${l} (cm)<input type="number" step="0.1" inputmode="decimal" data-pgc="${k}" placeholder="—"></label>`;
-    const sfield = ([k, l]) => `<label>${l} (mm)<input type="number" step="0.1" inputmode="decimal" data-pgs="${k}" placeholder="—"></label>`;
+    /* type=text+inputmode decimal: con type=number il browser scarta in silenzio valori incollati
+       in formato italiano (1.234,5); il parser num() accetta virgola e separatore migliaia */
+    const field = ([k, l, u, g, mn, mx, dec]) => `<label>${l}${u ? ' (' + u + ')' : ''}<input type="text" inputmode="decimal" autocomplete="off" ${g === 'perf' ? 'data-pgperf' : 'data-pg'}="${k}" placeholder="—"></label>`;
+    const cfield = ([k, l]) => `<label>${l} (cm)<input type="text" inputmode="decimal" autocomplete="off" data-pgc="${k}" placeholder="—"></label>`;
+    const sfield = ([k, l]) => `<label>${l} (mm)<input type="text" inputmode="decimal" autocomplete="off" data-pgs="${k}" placeholder="—"></label>`;
     return `<div class="pgScale"><b>Hai pesato con la bilancia?</b> Carica lo screenshot del report (Starfit, Fitdays, Renpho, Zepp, Eufy…): leggo io tutti i valori, tu controlli e salvi.
       <div class="pgH" style="margin-top:8px"><label class="btn" for="pgScaleIn">Leggi report bilancia</label><input type="file" id="pgScaleIn" accept="image/*" multiple hidden><span class="note" id="pgScaleSt"></span></div></div>
       <div class="pgF">
@@ -262,7 +279,7 @@
       <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le metriche corporee</summary><div class="pgF">${BODY.slice(2).map(field).join('')}</div></details>
       <details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Laboratorio e clinica</summary><div class="pgF">${LAB.map(field).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Attività, salute e alimentazione</summary><div class="pgF">${ACT.map(field).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Tutte le circonferenze</summary><div class="pgF">${CIRC.map(cfield).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Pliche cutanee</summary><div class="pgF">${SKIN.map(sfield).join('')}</div></details><details open style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Massimali e prestazioni</summary><div class="pgF">${PERF.map(field).join('')}</div></details>
       <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Metrica libera (es. prestazione)</summary>
-        <div class="pgF"><label>Nome<input type="text" id="pgCn" placeholder="es. Panca piana 1RM"></label><label>Valore<input type="number" step="0.01" inputmode="decimal" id="pgCv" placeholder="—"></label><label>Unità<input type="text" id="pgCu" placeholder="kg"></label></div></details>
+        <div class="pgF"><label>Nome<input type="text" id="pgCn" placeholder="es. Panca piana 1RM"></label><label>Valore<input type="text" inputmode="decimal" autocomplete="off" id="pgCv" placeholder="—"></label><label>Unità<input type="text" id="pgCu" placeholder="kg"></label></div></details>
       <div class="pgF"><label class="w">Nota (facoltativa)<textarea id="pgNote" rows="2" placeholder="Come ti senti, contesto della misurazione…"></textarea></label>
       <label>Foto progressi (facoltativa)<input type="file" id="pgPhoto" accept="image/*"></label>
       <label>Categoria foto<select id="pgAngle"><option value="fronte">Fronte</option><option value="lato_sinistro">Lato sinistro</option><option value="lato_destro">Lato destro</option><option value="retro">Retro</option><option value="posa">Posa</option></select></label><p class="note">La foto usa la data del progresso qui sopra.</p></div>
@@ -285,12 +302,13 @@
   }
   function fillForm(e) {
     $('pgDay').value = e.day; $('pgNote').value = e.note || '';
-    document.querySelectorAll('[data-pg]').forEach(i => { i.value = e.metrics[i.dataset.pg] != null ? e.metrics[i.dataset.pg] : ''; });
-    document.querySelectorAll('[data-pgc]').forEach(i => { i.value = (e.metrics.circ && e.metrics.circ[i.dataset.pgc]) != null ? e.metrics.circ[i.dataset.pgc] : ''; });
-    document.querySelectorAll('[data-pgs]').forEach(i => { i.value = (e.metrics.skin && e.metrics.skin[i.dataset.pgs]) != null ? e.metrics.skin[i.dataset.pgs] : ''; });
-    document.querySelectorAll('[data-pgperf]').forEach(i => { i.value = (e.metrics.perf && e.metrics.perf[i.dataset.pgperf]) != null ? e.metrics.perf[i.dataset.pgperf] : ''; });
+    const iv = v => v == null ? '' : String(v).replace('.', ',');
+    document.querySelectorAll('[data-pg]').forEach(i => { i.value = iv(e.metrics[i.dataset.pg]); });
+    document.querySelectorAll('[data-pgc]').forEach(i => { i.value = iv(e.metrics.circ && e.metrics.circ[i.dataset.pgc]); });
+    document.querySelectorAll('[data-pgs]').forEach(i => { i.value = iv(e.metrics.skin && e.metrics.skin[i.dataset.pgs]); });
+    document.querySelectorAll('[data-pgperf]').forEach(i => { i.value = iv(e.metrics.perf && e.metrics.perf[i.dataset.pgperf]); });
     const c = (e.metrics.custom || [])[0];
-    $('pgCn').value = c ? c.n : ''; $('pgCv').value = c ? c.v : ''; $('pgCu').value = c ? c.u : '';
+    $('pgCn').value = c ? c.n : ''; $('pgCv').value = c ? String(c.v).replace('.', ',') : ''; $('pgCu').value = c ? c.u : '';
     $('pgSave').textContent = 'Salva modifiche'; $('pgCancel').hidden = false;
     document.querySelectorAll('#pgForm details').forEach(d => { d.open = true; });
   }
@@ -300,7 +318,7 @@
     f.querySelectorAll('input,textarea').forEach(i => { if (i.type !== 'file') i.value = ''; else i.value = ''; });
     $('pgDay').value = isoDay(Date.now());
     const last = PG.entries[0];
-    if (last) { const w = document.querySelector('[data-pg="weight"]'), fa = document.querySelector('[data-pg="fat"]'); if (w) w.placeholder = last.metrics.weight != null ? 'ultimo: ' + last.metrics.weight : '—'; if (fa) fa.placeholder = last.metrics.fat != null ? 'ultimo: ' + last.metrics.fat : '—'; }
+    if (last) { const w = document.querySelector('[data-pg="weight"]'), fa = document.querySelector('[data-pg="fat"]'); if (w) w.placeholder = last.metrics.weight != null ? 'ultimo: ' + fmtV(last.metrics.weight, 1) : '—'; if (fa) fa.placeholder = last.metrics.fat != null ? 'ultimo: ' + fmtV(last.metrics.fat, 1) : '—'; }
     $('pgSave').textContent = 'Salva progresso'; $('pgCancel').hidden = true; $('pgMsg').innerHTML = '';
   }
 

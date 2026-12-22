@@ -61,7 +61,12 @@
   }
 
   const num = v => (v === null || v === undefined || v === '' || isNaN(+v)) ? null : +v;
-  const fmtN = (v, u, dec) => v === null ? '–' : (dec != null ? (+v).toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('it-IT') : (Math.round(v * 10) / 10).toLocaleString('it-IT')) + (u ? ' ' + u : '');
+  /* formato italiano coerente: migliaia con il punto (12.345), decimali con la virgola,
+     decimali fissi della metrica, niente -0,0 / artefatti float */
+  const fmtN = (v, u, dec) => { if (v === null || v == null || !isFinite(+v)) return '–';
+    const d = dec != null ? dec : (Math.abs(v) >= 1000 ? 0 : 1), p = Math.pow(10, d);
+    let r = Number((Math.round((+v + Number.EPSILON) * p) / p).toFixed(d)); if (r === 0) r = 0;
+    return r.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: dec != null ? d : 0, maximumFractionDigits: d }) + (u ? ' ' + u : ''); };
   function metric(o, m) {
     const S = [];
     if (m[0] === 'weight') o.W.forEach(w => num(w.kg) !== null && S.push({ day: w.day, v: +w.kg }));
@@ -79,11 +84,11 @@
     const wS = metric(o, MET[0]), kg = wS[0] ? wS[0].v : num(i.cp_peso);
     const bmi = kg && cm ? kg / Math.pow(cm / 100, 2) : null;
     const top = [['Età', eta ? eta + ' anni' : '–'], ['Altezza', cm ? cm + ' cm' : '–'], ['Peso', kg ? fmtN(kg, 'kg') : '–'], ['BMI', bmi ? fmtN(bmi) : '–']];
-    if (num(i.cp_bmr)) top.push(['BMR', Math.round(i.cp_bmr) + ' kcal']);
-    if (num(i.cp_tdee)) top.push(['TDEE', Math.round(i.cp_tdee) + ' kcal']);
+    if (num(i.cp_bmr)) top.push(['BMR', fmtN(i.cp_bmr, 'kcal', 0)]);
+    if (num(i.cp_tdee)) top.push(['TDEE', fmtN(i.cp_tdee, 'kcal', 0)]);
     const mets = MET.map(m => [m, metric(o, m)]).filter(x => x[1].length && x[0][0] !== 'weight');
     const card = (l, v, sub) => `<div class="pxK"><small>${esc(l)}</small><b>${v}</b>${sub || ''}</div>`;
-    const delta = (m, S) => { if (S.length < 2) return S[0] ? `<i>${fmtS(S[0].day)}</i>` : ''; const d = S[0].v - S[1].v; const good = ['muscle', 'steps', 'hrv', 'sleep', 'readiness', 'recovery', 'spo2'].includes(m[0]) ? d > 0 : d < 0; return `<i class="${d === 0 ? '' : good ? 'dn' : 'up'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmtN(Math.abs(d), m[2], m[4])} dal ${fmtS(S[1].day)}</i>`; };
+    const delta = (m, S) => { if (S.length < 2) return S[0] ? `<i>${fmtS(S[0].day)}</i>` : ''; let d = S[0].v - S[1].v; const dd = m[4] != null ? m[4] : 1; if (Math.abs(d) < Math.pow(10, -dd) / 2) d = 0; const good = ['muscle', 'steps', 'hrv', 'sleep', 'readiness', 'recovery', 'spo2'].includes(m[0]) ? d > 0 : d < 0; return `<i class="${d === 0 ? '' : good ? 'dn' : 'up'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmtN(Math.abs(d), m[2], m[4])} dal ${fmtS(S[1].day)}</i>`; };
     const wDelta = wS.length ? delta(MET[0], wS) : '';
     // allenamenti: ultime 4 settimane
     const now = Date.now(), wk = [3, 2, 1, 0].map(k => o.L.filter(l => { const t = now - new Date(l.done_at); return t >= k * 7 * DAY && t < (k + 1) * 7 * DAY; }).length);

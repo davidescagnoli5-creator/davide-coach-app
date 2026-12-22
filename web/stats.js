@@ -9,8 +9,9 @@
   const isPro = () => ((dc().prof || {}).role === 'pro');
   const iso = d => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
   const addD = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); };
-  const nf = (v, d = 0) => v == null || !isFinite(v) ? '–' : (+v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const hm = v => v == null ? '–' : `${Math.floor(v / 60)} h ${String(Math.round(v % 60)).padStart(2, '0')}`;
+  /* formato italiano: migliaia con il punto, decimali con la virgola, niente -0,0 da float */
+  const nf = (v, d = 0) => { if (v == null || !isFinite(v)) return '–'; const p = Math.pow(10, d); let r = Number((Math.round((+v + Number.EPSILON) * p) / p).toFixed(d)); if (r === 0) r = 0; return r.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: d, maximumFractionDigits: d }); };
+  const hm = v => { if (v == null || !isFinite(v)) return '–'; const t = Math.round(v); return `${Math.floor(t / 60)} h ${String(t % 60).padStart(2, '0')}`; };
   const u = (d, s) => v => nf(v, d) + s;
   const MIC = () => (window.MICRO || []);
 
@@ -87,11 +88,17 @@
   /* ---------- una vista statistiche ---------- */
   function Stats(o) {
     const S = { cat: localStorage.getItem('stCat' + o.key) || (o.cats ? o.cats[0] : 'all'), N: +localStorage.getItem('stN' + o.key) || 30, gran: localStorage.getItem('stGran' + o.key) || 'auto', from: '', to: '', end: 0, sel: null, micro: localStorage.getItem('stMicro') || 'fiber', ex: null, D: null, win: {} };
+    /* periodo salvato non allineato (vecchie versioni): aggancialo al gradino più vicino,
+       così un'etichetta è sempre attiva e «1 anno» non diventa «365 g» */
+    if (!ZOOM.includes(S.N)) S.N = ZOOM.reduce((a, b) => Math.abs(b - S.N) < Math.abs(a - S.N) ? b : a, 30);
+    if (!['auto', 'day', 'week', 'month'].includes(S.gran)) S.gran = 'auto';
+    let lastUid; /* scheda cliente: al cambio cliente i filtri ripartono da zero */
     let host = null, uidOf = o.uid;
     const cats = () => o.cats ? CATS.filter(c => o.cats.includes(c[0])) : CATS;
+    const effGran = () => S.gran === 'auto' ? (S.N > 180 ? 'month' : S.N > 62 ? 'week' : 'day') : S.gran;
     const span = () => { let last = addD(iso(new Date()), -S.end), first = addD(last, -S.N + 1);
       if (S.from && S.to && S.from <= S.to) { first = S.from; last = S.to; }
-      const gran = S.gran === 'auto' ? (S.N > 180 ? 'month' : S.N > 62 ? 'week' : 'day') : S.gran, wk = gran !== 'day', B = [];
+      const gran = effGran(), wk = gran !== 'day', B = [];
       if (gran === 'day') for (let k = first; k <= last; k = addD(k, 1)) B.push({ a: k, b: k, days: [k] });
       else if (gran === 'week') { let a = first; const wd = (new Date(a + 'T12:00').getDay() + 6) % 7; a = addD(a, -wd); for (; a <= last; a = addD(a, 7)) { const days = []; for (let i = 0; i < 7; i++) { const k = addD(a, i); if (k >= first && k <= last) days.push(k); } B.push({ a, b: addD(a, 6), days }); } }
       else { let a = first.slice(0, 8) + '01'; for (; a <= last;) { const d = new Date(a + 'T12:00'), nx = iso(new Date(d.getFullYear(), d.getMonth() + 1, 1)), days = []; for (let k = a; k < nx; k = addD(k, 1)) if (k >= first && k <= last) days.push(k); B.push({ a, b: addD(nx, -1), days }); a = nx; } }
@@ -162,15 +169,29 @@
         return `${S.cat === 'all' && !o.cats ? `<h3>${cn}</h3>` : ''}<div class="stG" data-lay="st-${o.key}-${ck}" data-lay-l="${esc(cn)}">${hy}${L.join('')}</div>`; }).join('');
       return html || `<p class="note">${S.cat === 'all' ? 'Nessun dato in questo periodo. Diario, bilancia, dispositivi e allenamenti riempiono questa pagina da soli.' : ''}</p>`;
     }
-    const emptyTxt = ck => ck === 'alim' ? 'Nessun pasto registrato nel Diario in questo periodo.' : ck === 'allen' ? 'Nessun allenamento completato in questo periodo.' : isPro() ? 'Nessun dato: arriva quando il cliente apre l\'app con i dispositivi collegati (serve l\'app aggiornata).' : 'Nessun dato: collega i dispositivi o la bilancia in Dispositivi.';
+    /* Laboratorio vuoto: i referti non arrivano dai dispositivi, si inseriscono a mano.
+       Il messaggio rimanda a «Nuova misurazione» (pulsante vero per il cliente, percorso per il coach). */
+    const emptyTxt = ck => ck === 'lab'
+      ? (isPro() ? 'Nessun dato di laboratorio in questo periodo. I valori dei referti si inseriscono da Progressi → «+ Nuova misurazione» → Laboratorio e clinica: chiedi al cliente di caricarli lì, oppure allarga il periodo (1 anno) per vedere referti più vecchi.'
+                 : 'Nessun dato di laboratorio in questo periodo. Inserisci i valori del referto da «+ Nuova misurazione» → Laboratorio e clinica. <button type="button" class="chip" data-pgnew>Apri Nuova misurazione</button>')
+      : ck === 'alim' ? 'Nessun pasto registrato nel Diario in questo periodo.' : ck === 'allen' ? 'Nessun allenamento completato in questo periodo.' : isPro() ? 'Nessun dato: arriva quando il cliente apre l\'app con i dispositivi collegati (serve l\'app aggiornata).' : 'Nessun dato: collega i dispositivi o la bilancia in Dispositivi.';
     const zlab = n => n === 7 ? '7 g' : n === 14 ? '14 g' : n === 30 ? '1 mese' : n === 90 ? '3 mesi' : n === 180 ? '6 mesi' : n === 365 ? '1 anno' : n + ' g';
-    const rangeTxt = () => { const sp = span(); return `${dlab(sp.first)} – ${dlab(sp.last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
-    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + ' · ' + ({day:'a giorni',week:'a settimane',month:'a mesi'}[span().gran] || ''); host.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('on', b.dataset.gran === S.gran));
+    const rangeTxt = () => { const sp = span(); const lab = (S.from && S.to) ? 'periodo scelto' : zlab(S.N); return `${lab} · ${dlab(sp.first)} – ${dlab(sp.last, { day: 'numeric', month: 'short', year: 'numeric' })}`; };
+    function paintCharts() { if (!host) return; const c = host.querySelector('.stC'); if (c) c.innerHTML = charts(); const r = host.querySelector('.stRg'); if (r) r.textContent = rangeTxt() + ' · ' + ({day:'a giorni',week:'a settimane',month:'a mesi'}[span().gran] || ''); host.querySelectorAll('[data-gran]').forEach(b => b.classList.toggle('on', b.dataset.gran === effGran()));
       host.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.N)); const nx = host.querySelector('[data-o="1"]'); if (nx) nx.disabled = S.end <= 0;
       /* ipnogramma e grafici [data-czk]: aggancio immediato, senza attendere il MutationObserver (vista coach inclusa) */
       if (window.CHARTZOOM && window.CHARTZOOM.scan) window.CHARTZOOM.scan(host); }
+    /* cambio cliente in scheda (o scelta cliente del coach): categoria, periodo, aggregazione,
+       intervallo Da/A, selezione e zoom grafici ripartono dai valori iniziali, mai ereditati */
+    function resetFilters() {
+      S.cat = o.cats ? o.cats[0] : 'all'; S.N = 30; S.gran = 'auto';
+      S.from = ''; S.to = ''; S.end = 0; S.sel = null; S.win = {}; S.ex = null;
+      try { localStorage.removeItem('stCat' + o.key); localStorage.removeItem('stN' + o.key); localStorage.removeItem('stGran' + o.key); } catch (e) {}
+    }
     async function draw(force) {
       if (!host) return; const uid = uidOf();
+      if (lastUid !== undefined && uid !== lastUid && (isPro() || (uid && lastUid))) resetFilters();
+      lastUid = uid;
       try {
         if (isPro() && !uid && !o.cats) { host.innerHTML = head() + '<p class="sub">Scegli un cliente per vedere le sue statistiche.</p>'; return; }
         /* Rientro nella vista: i grafici si ridisegnano subito dai dati già in memoria,
@@ -190,7 +211,7 @@
       const chips = o.cats ? '' : `<div class="stK">${[['all', 'Tutte']].concat(cats()).map(c => `<button type="button" data-c="${c[0]}" class="${S.cat === c[0] ? 'on' : ''}">${c[1]}</button>`).join('')}</div>`;
       return `${o.title ? `<div class="stH"><h2 style="margin:0">${o.title}</h2></div>` : ''}${o.picker ? o.picker() : ''}${chips}
         <div class="stZ">${ZOOM.map(n => `<button type="button" data-z="${n}" class="${S.N === n ? 'on' : ''}">${zlab(n)}</button>`).join('')}</div>
-        <div class="stZ" role="group" aria-label="Aggregazione diagrammi">${[['day','Giorni'],['week','Settimane'],['month','Mesi']].map(g => `<button type="button" data-gran="${g[0]}" class="${S.gran === g[0] ? 'on' : ''}">${g[1]}</button>`).join('')}<label style="font-size:12px">Da <input type="date" data-st-from value="${S.from}"></label><label style="font-size:12px">A <input type="date" data-st-to value="${S.to}"></label></div>
+        <div class="stZ" role="group" aria-label="Aggregazione diagrammi">${[['day','Giorni'],['week','Settimane'],['month','Mesi']].map(g => `<button type="button" data-gran="${g[0]}" class="${effGran() === g[0] ? 'on' : ''}">${g[1]}</button>`).join('')}<label style="font-size:12px">Da <input type="date" data-st-from value="${S.from}"></label><label style="font-size:12px">A <input type="date" data-st-to value="${S.to}"></label></div>
         <div class="stN"><button type="button" data-o="-1" aria-label="Indietro nel tempo">‹</button><b class="stRg"></b><button type="button" data-o="1" aria-label="Avanti nel tempo">›</button></div>
         ${o.cats ? '' : '<p class="note stHint">Pizzica o usa la rotella sul grafico per zoomare quel grafico, trascina per spostarti, doppio tocco o ⤾ per reimpostare, tocca una barra per il valore.</p>'}`;
     }
