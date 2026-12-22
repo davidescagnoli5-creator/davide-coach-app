@@ -82,6 +82,7 @@ const W0 = (cl, more) => ['A · Upper', 'B · Lower'].map((n, j) => ({ id: 50 + 
     const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true, extra }); const errs = []; p.on('pageerror', e => errs.push(String(e.message || e)));
     await p.goto(`${origin}/#allenamento`); await p.waitForTimeout(2500);
     for (let n = 0; n < 3 && await p.locator('.pmC [data-go=""]').count(); n++) { await p.locator('.pmC [data-go=""]').first().click(); await p.waitForTimeout(300); }
+    await p.locator('#trTree details.cyOth > summary').click(); await p.waitForTimeout(600); // settimane lazy: si caricano all'apertura
     const m1 = await p.locator('#trTree .cyMi').nth(0).innerHTML(), m2 = await p.locator('#trTree .cyMi').nth(1).innerHTML();
     ok(!m1.includes('Solo micro 2') && m2.includes('Solo micro 2'), 'cliente: la seduta compare solo nel microciclo 2');
     await p.screenshot({ path: `${__dirname}/out/mc-cliente.png` });

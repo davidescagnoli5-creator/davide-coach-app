@@ -268,7 +268,7 @@
   async function wkList(el, ctx) {
     ctx = ctx || {}; el.innerHTML = '<p class="note">Carico i programmi…</p>';
     let W; try { W = await loadWk(); } catch (e) { el.innerHTML = `<p class="note">Programmi non caricati: ${esc(e.message || e)}. <button type="button" class="chip" data-pcre="1">Riprova</button></p>`; el.querySelector('[data-pcre]').onclick = () => wkList(el, ctx); return; }
-    const P = programs(W, ctx.CL); let qy = ctx.q || '', stF = 'all', cF = ctx.client || '', gF = ''; el._pcLim = 80;
+    const P = programs(W, ctx.CL); const saved = (() => { try { return JSON.parse(sessionStorage.getItem('pcWkState') || '{}'); } catch (e) { return {}; } })(); let qy = ctx.q || saved.q || '', stF = saved.st || 'all', cF = ctx.client || saved.c || '', gF = saved.g || ''; el._pcLim = 80; const keep = () => { try { sessionStorage.setItem('pcWkState', JSON.stringify({ q: qy, st: stF, c: cF, g: gF })); sessionStorage.setItem('trQKeep', qy); } catch (e) {} }; keep();
     const CLs = (ctx.CL || []).filter(c => P.some(p => p.client_id === c.id)).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it'));
     const catTxt = p => { const c = of('wk', p.key, p.info).cat; return c ? cpath('wk', c) : ''; };
     const byKey = new Map(P.map(p => [p.key, p]));
@@ -286,8 +286,8 @@
     bind(el, draw, (kind, ref) => (byKey.get(ref) || {}).info || {});
     { // un solo gruppo di ascoltatori per contenitore, legato all'ultima chiamata (stato di ricerca e filtri di questa lista)
       if (el._pcAC) el._pcAC.abort(); const ac = el._pcAC = new AbortController(), sig = { signal: ac.signal };
-      el.addEventListener('input', e => { const x = e.target.closest('[data-pcq]'); if (!x) return; qy = x.value; el._pcLim = 80; el._pcFocus = 1; clearTimeout(el._pcT); el._pcT = setTimeout(() => { el._pcB.redraw(); }, 200); }, sig);
-      el.addEventListener('change', e => { const c = e.target.closest('[data-pccl]'); if (c) { cF = c.value; el._pcLim = 80; el._pcFocus = 0; if (ctx.onClient) ctx.onClient(cF); return el._pcB.redraw(); } const g = e.target.closest('[data-pcgrp]'); if (g) { gF = g.value; el._pcLim = 80; el._pcFocus = 0; return el._pcB.redraw(); } const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); }, sig);
+      el.addEventListener('input', e => { const x = e.target.closest('[data-pcq]'); if (!x) return; qy = x.value; keep(); el._pcLim = 80; el._pcFocus = 1; clearTimeout(el._pcT); el._pcT = setTimeout(() => { el._pcB.redraw(); }, 200); }, sig);
+      el.addEventListener('change', e => { const c = e.target.closest('[data-pccl]'); if (c) { cF = c.value; keep(); el._pcLim = 80; el._pcFocus = 0; if (ctx.onClient) ctx.onClient(cF); return el._pcB.redraw(); } const g = e.target.closest('[data-pcgrp]'); if (g) { gF = g.value; keep(); el._pcLim = 80; el._pcFocus = 0; return el._pcB.redraw(); } const x = e.target.closest('[data-pcst]'); if (!x) return; stF = x.value; keep(); el._pcLim = 80; el._pcFocus = 0; el._pcB.redraw(); }, sig);
       el.addEventListener('click', e => { const b = e.target.closest('[data-pcopen]'); if (b && ctx.open) ctx.open(b.dataset.pcopen, String(b.dataset.pcids || '').split(',').filter(Boolean).map(Number)); }, sig);
     }
     draw();

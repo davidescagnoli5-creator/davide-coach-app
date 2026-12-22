@@ -47,7 +47,7 @@ async function stateful(p, S, WR) {
     await p.goto(`${origin}/#coach`); await p.waitForTimeout(2500);
     await p.evaluate(() => { ASSIST.open(null); const t = ASSIST._tasks(); t.length = 0; });
     fails = 2; // prima due "Failed to fetch", poi risponde
-    await p.evaluate(() => ASSIST.ask('Inviagli con un messaggio per il programma di Davide Scagnoli che lo descriva e uno per il piano alimentare')); await p.waitForTimeout(9000);
+    await p.evaluate(() => ASSIST.ask('Attiva la bozza Home Workout e inviala con un messaggio per il programma di Davide Scagnoli che lo descriva e uno per il piano alimentare')); await p.waitForTimeout(9000);
     const d = (bodies[0] || {}).data || {};
     ok(bodies.length === 1 && fails === 0, tag + ' 2 dopo due connessioni cadute la richiesta riprova da sola e arriva', 'richieste ' + bodies.length + ' fails ' + fails);
     ok((d.bozze || []).length === 2 && d.bozze[0].key === 'bw1778' && d.bozze[0].sedute.length === 2 && d.bozze[1].kcal === 3372, tag + ' 1 DATI.bozze con programma (2 sedute) e piano (3372 kcal)', JSON.stringify(d.bozze).slice(0, 300));
