@@ -13,6 +13,6 @@ ok(/data-mm="aspetto" aria-label="Impostazioni e Aspetto"/.test(mob) && />Impost
 ok(!/🔍|💬|🔔|🎨|🤖/.test(mob) && (mob.match(/<svg viewBox/g) || []).length >= 6, 'icone menu stilizzate SVG, niente emoji');
 ok(/data-food-picker/.test(diary) && /una sola ricerca/.test(diary) && /q2\.value=q\.value/.test(diary), 'ricerca alimenti singleton e alto/basso sincronizzate');
 ok(/dcSelLock/.test(sel) && /pointerdown/.test(sel) && /touchmove/.test(sel) && /closeSel/.test(sel), 'tendina chiude fuori e sfondo fermo');
-ok(/selectclose\.js\?v=20261222r282fd/.test(idx), 'selectclose caricato');
+ok(/selectclose\.js\?v=20261222r283ca/.test(idx), 'selectclose caricato');
 ok(/function managementRows/.test(fb) && /_pubOnly/.test(fb) && /anonima nuova: entra anche in Gestione/.test(fb), 'anonime Bacheca incluse in Gestione');
 process.exit(fail ? 1 : 0);
