@@ -668,6 +668,7 @@ async function trPState(g, a, btn) {
   const PS = window.PSTATE; if (!PS) return; const cid = g.W[0] && g.W[0].client_id, cname = (CL.find(c => c.id === cid) || {}).name || '';
   const after = async () => { await reloadWK(); trPC = null; drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'workout' } })); };
   try {
+    if (a === 'sched') { if (!window.PLANSCHED) return toast('Invio programmato non disponibile'); await PLANSCHED.list(true); const ids=g.W[0]?progIdsOf(g.W[0].id):g.W.map(w=>w.id); const title=(trProg(g)||{}).name||g.W[0]?.name||'Programma di allenamento'; await PLANSCHED.dialog({cid,cname,kind:'wk',workout_ids:ids,title,message:`Ciao ${cname.split(' ')[0]||''}, ecco il nuovo programma di allenamento: lo trovi in Allenamento.`,onDone:()=>drawPlans()}); return; }
     if (a === 'send') {
       const save = () => PS.setWk(g.W, 'ok', true);
       if (window.PLANMSG && PLANMSG.compose) { const okSent = await PLANMSG.compose({ cid, cname, kinds: ['wk'], wkIds: g.W[0] ? progIdsOf(g.W[0].id) : [], save }); if (okSent) { toast('Inviato: ' + (cname ? cname.split(' ')[0] + ' lo vede' : 'il cliente lo vede') + ' in Allenamento'); await after(); } return; }
