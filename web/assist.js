@@ -428,8 +428,8 @@
     const H = (W || []).filter(x => P.hidden(x)), G = {};
     H.forEach(x => { const c = x.cycle || {}; const k = (x.start_date || '') + '|' + (x.weeks || 1) + '|' + ((c.macro && c.macro.id) || ''); (G[k] = G[k] || []).push(x); });
     Object.values(G).forEach(ws => {
-      const key = 'bw' + ws[0].id, s = P.wkState(ws), nm = window.PNAME ? PNAME.wk(ws) : ws[0].name;
-      map.set(key, { kind: 'wk', cid, ws });
+      ws.sort((a, b) => +a.id - +b.id); const key = 'bw' + ws[0].id, s = P.wkState(ws), nm = window.PNAME ? PNAME.wk(ws) : ws[0].name;
+      const entry = { kind: 'wk', cid, ws }; map.set(key, entry); ws.forEach(w => map.set('bw' + w.id, entry)); // chiave stabile: qualsiasi seduta del programma ritrova la bozza
       const it = i => { const o = (Array.isArray(i.weeks) && i.weeks[0]) || i; return (exName(EX, i.ex) || 'esercizio') + ' ' + (o.sets || i.sets || '') + 'x' + (o.reps || i.reps || '') + (i.rest ? ' rec ' + i.rest + 's' : ''); };
       const prog = i => { const L = Array.isArray(i.weeks) ? i.weeks : []; if (L.length < 2) return ''; const f = L[0] || {}, z = L[L.length - 1] || {}; return `${f.sets || ''}x${f.reps || ''}${f.rpe ? ' RPE ' + f.rpe : ''} → ${z.sets || ''}x${z.reps || ''}${z.rpe ? ' RPE ' + z.rpe : ''}`; };
       list.push({ key, tipo: 'allenamento', nome: nm, stato: s === 'ok' ? 'approvato, da inviare' : 'bozza', creata: byL(P.wkBy(ws)), settimane: ws[0].weeks || 1, inizio: ws[0].start_date || null,
@@ -450,9 +450,12 @@
   async function sendPlan(t, a) {
     const { sb, me } = dc(); const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato');
     const ks = (Array.isArray(a.bozze) ? a.bozze : [a.bozza]).filter(Boolean).map(String);
-    if (ks.some(k => !(t.drafts && t.drafts.get(k)))) { // carta confermata dopo una ricarica della pagina: rileggo le bozze dal database
+    if (ks.some(k => !(t.drafts && t.drafts.get(k)))) { // carta confermata dopo una ricarica: rileggo dal database, anche se già inviata
       const w = await sb.from('workouts').select('id,name,note,weeks,start_date,items,pos,archived,cycle,client_id').eq('client_id', cid).eq('pro_id', me.id).order('pos').order('created_at');
-      const R = await draftsOf(cid, w.data || [], await exLib()); t.drafts = new Map([...(t.drafts || new Map()), ...R.map]); }
+      const R = await draftsOf(cid, w.data || [], await exLib()); t.drafts = new Map([...(t.drafts || new Map()), ...R.map]);
+      for (const k of ks) { const m = /^bw(\d+)$/.exec(k); if (m && !t.drafts.get(k)) { const w0 = (w.data || []).find(x => +x.id === +m[1]);
+        if (w0 && !w0.archived && w0.cycle && w0.cycle.st === 'ok') { const ws = (w.data || []).filter(x => !x.archived && x.cycle && x.cycle.st === 'ok' && x.start_date === w0.start_date && (x.weeks || 1) === (w0.weeks || 1) && (((x.cycle.macro || {}).id) || '') === (((w0.cycle.macro || {}).id) || ''));
+          t.drafts.set(k, { kind: 'wk', cid, ws, sent: true, already: true }); } } } }
     const B = ks.map(k => (t.drafts && t.drafts.get(k)) || null);
     if (!ks.length || B.some(x => !x)) throw new Error('bozza da inviare non trovata (' + (ks.join(', ') || 'nessuna') + '): riaprimi la richiesta');
     if (B.some(x => x.cid !== cid)) throw new Error('la bozza è di un altro cliente');
@@ -460,7 +463,7 @@
     const L = [], wkIds = []; let na = 0;
     for (const x of B) {
       if (x.kind === 'wk') {
-        if (x.sent) continue; const ids = x.ws.map(w => +w.id); wkIds.push(...ids);
+        const ids = x.ws.map(w => +w.id); wkIds.push(...ids); if (x.sent) { if (!L.includes('wk')) L.push('wk'); continue; }
         if (window.PLANMSG && PLANMSG.archivePrev && a.archivia !== false) na += await PLANMSG.archivePrev(cid, ids);
         await PSTATE.setWk(x.ws, 'ok', true); x.sent = true; if (!L.includes('wk')) L.push('wk');
       } else {
@@ -474,10 +477,16 @@
         if (!L.includes(x.kind)) L.push(x.kind);
       }
     }
+    if (wkIds.length) { const v = await sb.from('workouts').select('id,archived,cycle').in('id', wkIds).eq('client_id', cid).eq('pro_id', me.id);
+      const bad = wkIds.filter(id => { const w = (v.data || []).find(x => +x.id === id); return !w || w.archived || !w.cycle || w.cycle.st !== 'ok' || !w.cycle.sentAt; });
+      if (v.error || bad.length) throw new Error('attivazione non verificata per le schede ' + bad.join(', ') + ': il cliente non le vede ancora'); }
     const O = ['wk', 'meal', 'supp'].filter(k => L.includes(k));
     const N = window.PLANMSG && PLANMSG.names ? await PLANMSG.names(cid, O, O.includes('wk') ? wkIds : null) : {};
-    const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body, file_type: 'plan/' + O.join(','), ...(Object.keys(N).length ? { file_name: JSON.stringify(N) } : {}) });
-    if (r.error) throw new Error('piano inviato ma messaggio non partito: ' + r.error.message);
+    let dupMsg = false;
+    if (B.some(x => x.already)) { const old = await sb.from('messages').select('id,file_name,created_at').eq('client_id', cid).eq('pro_id', me.id).eq('file_type', 'plan/' + O.join(',')).order('created_at', { ascending: false }).limit(5);
+      dupMsg = (old.data || []).some(m => { try { const ids = JSON.parse(m.file_name || '{}').ids || []; return wkIds.length && wkIds.every(id => ids.includes(id)); } catch (e) { return false; } }); }
+    if (!dupMsg) { const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body, file_type: 'plan/' + O.join(','), ...(Object.keys(N).length ? { file_name: JSON.stringify(N) } : {}) });
+      if (r.error) throw new Error('piano inviato ma messaggio non partito: ' + r.error.message); }
     dispatchEvent(new CustomEvent('dc-drafts', { detail: { client_id: cid } }));
     const W = { wk: 'programma di allenamento', meal: 'piano alimentare', supp: 'integrazione' };
     return 'inviato a ' + nameOfKey(t, a.client) + ': ' + O.map(k => W[k]).join(' + ') + ' con il messaggio' + (na ? ` · ${na === 1 ? '1 allenamento precedente' : na + ' allenamenti precedenti'} in archivio` : '');
@@ -926,7 +935,7 @@
     // mai invio: le parole invio/avviso dentro una negazione non sono un ordine di invio. Nel dubbio: bozza.
     const NOSEND = /\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*|messagg\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)|\bniente\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*)/i;
     const noSend = NOSEND.test(lastU) || gens.some(a => NOSEND.test(String(a.request || '') + ' ' + String(a.label || '')));
-    if (noSend) acts = acts.filter(a => a.t !== 'send_plan' && a.t !== 'msg');
+    // «bozza» nella richiesta NON annulla un send_plan esplicito confermato nella carta: noSend vale solo per generate/new_workout
     gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !noSend && !!((fn.length > 2 && recentU.some(m => SRX.test(m) && !NOSEND.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__blocks = kk === 'workout' && Array.isArray(a.blocks) ? a.blocks : null; }); // sequenziale
     if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in sequenza…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
@@ -998,7 +1007,8 @@
         done.push('azione sconosciuta ' + a.t);
       }
       if (db) refresh(t);
-      return { ok: true, txt: done.join('; ') || 'nessuna modifica' };
+      if (!done.length) return { ok: false, txt: 'Fermato: nessuna azione applicata' };
+      return { ok: true, txt: done.join('; ') };
     } catch (e) { if (gens.length) setBusy(t, 0); if (db) refresh(t); return { ok: false, txt: (done.length ? 'Fatto: ' + done.join('; ') + '. ' : '') + 'Fermato: ' + (e.message || e) }; }
   }
   function refresh(t) {
