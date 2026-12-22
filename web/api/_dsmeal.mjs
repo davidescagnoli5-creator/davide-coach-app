@@ -107,7 +107,21 @@ const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Lug
 export function monthNow(name, at) { const d = at || new Date(); const m = MESI[d.getMonth()] + ' ' + d.getFullYear();
   const rx = new RegExp('(' + MESI.join('|') + ')\\s+\\d{4}\\s*$', 'i'); return rx.test(name) ? name.replace(rx, m) : name; }
 /* choice: { base, name, note, days: [{ from, n, p, c, f, note }], avoid: [parole] }  →  piano completo */
-export function build(bases, choice, clientName) {
+const breakfastCount = P => Math.min(...daysOf(P).map(d => { const m = (d.meals || []).find(x => /colazion/i.test(x.n || '')); return m ? 1 + (m.opts || []).filter(o => foodsOf(o).length).length : 0; }));
+function fillBreakfast(P, bases, want, avoidWords) {
+  if (!want || breakfastCount(P) >= want) return;
+  const bad = f => (avoidWords || []).some(w => String(f.n || f.name || '').toLowerCase().includes(String(w).toLowerCase()));
+  const sig = m => foodsOf(m).map(f => String(f.n || f.name || '').toLowerCase()).sort().join('|');
+  const pool = [];
+  for (const b of bases) for (const d of daysOf(b.plan)) for (const m of d.meals || []) if (/colazion/i.test(m.n || '')) { pool.push(m); (m.opts || []).forEach(o => pool.push(o)); }
+  for (const d of daysOf(P)) { const m = (d.meals || []).find(x => /colazion/i.test(x.n || '')); if (!m) continue; m.opts = m.opts || [];
+    const seen = new Set([sig(m), ...m.opts.map(sig)]);
+    for (const cand of pool) { if (1 + m.opts.length >= want) break; const foods = foodsOf(cand); if (!foods.length || foods.some(bad) || seen.has(sig(cand))) continue;
+      const o = clone(cand); const before = kc(foods.reduce((a, f) => { const t = tot(f); a.p += t.p; a.c += t.c; a.f += t.f; return a; }, { p: 0, c: 0, f: 0 })); const ratio = before > 0 && m.kcal ? m.kcal / before : 1;
+      foodsOf(o).forEach(f => { setG(f, ratio); (f.alts || []).forEach(a => setG(a, ratio)); }); mealTot(o); o.n = o.n || 'Colazione alternativa'; m.opts.push(o); seen.add(sig(o)); }
+  }
+}
+export function build(bases, choice, clientName, opt = {}) {
   const b = bases.find(x => x.key === String(choice.base)) || bases[0]; if (!b) throw new Error('nessun piano o modello del coach da cui partire');
   const src = renameAll(clone(b.plan), b.who, clientName), D0 = daysOf(src);
   const want = (Array.isArray(choice.days) && choice.days.length ? choice.days : D0.map((d, i) => ({ from: i }))).slice(0, 8);
@@ -123,6 +137,7 @@ export function build(bases, choice, clientName) {
     return d;
   });
   const P = { ...src, days, meals: days[0].meals, p: days[0].p, c: days[0].c, f: days[0].f, kcal: days[0].kcal };
+  fillBreakfast(P, bases, Math.max(0, Math.round(n(opt.breakfast || choice.breakfast))), [...(choice.avoid || []), ...(opt.avoid || [])]);
   delete P.cp_id; delete P.cp_history; delete P.v; delete P.weeks; delete P.prog; delete P.nweeks; delete P.start; delete P.autosave;
   if (choice.name) P.name = monthNow(String(choice.name).slice(0, 200)); if (choice.note) P.note = String(choice.note).slice(0, 3000);
   P.src = 'ai-' + b.key; P.base = { key: b.key, name: b.name };

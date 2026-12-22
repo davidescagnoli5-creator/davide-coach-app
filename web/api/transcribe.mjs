@@ -58,6 +58,7 @@ async function run(token, buf, mediaType) {
     try { const r = await gemini({ parts: [{ text: ASK }, { inline_data: { mime_type: mediaType, data: Buffer.from(buf).toString('base64') } }], maxTokens: 2048, ownerFree }); return { text: r.text }; }
     catch (e) { return { error: 'trascrizione non riuscita: ' + String(e.message || e).slice(0, 160) }; }
   }
+  if (ownerFree) return { error: 'trascrizione gratuita owner temporaneamente non disponibile: nessun gateway a quota usato' };
   for (const model of MODELS) {
     try {
       const r = await generateText({
