@@ -31,7 +31,7 @@ const LOGS = [{ id: 700, client_id: CL0, pro_id: PRO, workout_id: 80, name: 'Upp
     const ses = await now.locator(':scope > .in > .cyNs').allInnerTexts();
     chk(tag + ' le 3 sedute della settimana, nome corto', ses.length === 3 && /^✓\s*Upper 1/.test(ses[0]) && /Lower 1/.test(ses[1]), ses.join(' | '));
     chk(tag + ' fatta segnata, la prossima «Da fare»', /Fatto/.test(ses[0]) && /Da fare/.test(ses[1]) && await now.locator('.cyNs.nx').count() === 1);
-    chk(tag + ' altre settimane chiuse', await now.locator('details.cyOth').count() === 1 && !(await now.locator('details.cyOth').evaluate(d => d.open)));
+    chk(tag + ' altre settimane chiuse e non renderizzate (lazy)', await now.locator('details.cyOth').count() === 1 && !(await now.locator('details.cyOth').evaluate(d => d.open)) && await now.locator('details.cyOth .cyMi').count() === 0);
     chk(tag + ' programmi passati e futuri non in vista', !/Vecchia|Antica|Futuro/.test(vis));
     const arc = p.locator('details.trArch');
     chk(tag + ' archivio chiuso con 2 programmi precedenti', await arc.count() === 1 && !(await arc.evaluate(d => d.open)) && /2 programmi precedenti/.test(await arc.locator(':scope > summary').innerText()));
