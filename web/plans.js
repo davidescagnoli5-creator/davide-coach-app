@@ -427,7 +427,7 @@
   }
   function psFoot(DR) {
     const s = window.PSTATE ? PSTATE.dState(DR) : 'draft';
-    return `<button type="button" class="chip pcDel" data-a="ddel" title="Elimina questa bozza: il piano del cliente non cambia">Elimina bozza</button>${s === 'draft' ? '<button type="button" class="btn ghost" data-a="dapp" title="L\'hai rivista: passa tra gli Approvati, il cliente non la vede ancora">✓ Approva</button>' : s === 'ok' ? '<button type="button" class="btn ghost" data-a="dback">Rimetti in bozza</button>' : ''}<button type="button" class="btn ghost" data-a="dsave">Salva bozza</button><button type="button" class="btn" data-a="dsend" title="Diventa il piano del cliente: lo vede subito, con il tuo messaggio">✈️ Invia al cliente</button>`;
+    const sc=window.PLANSCHED&&DR&&PLANSCHED.forDraft(DR.id); return `<button type="button" class="chip pcDel" data-a="ddel" title="Elimina questa bozza: il piano del cliente non cambia">Elimina bozza</button>${s === 'draft' ? '<button type="button" class="btn ghost" data-a="dapp" title="L\'hai rivista: passa tra gli Approvati, il cliente non la vede ancora">✓ Approva</button>' : s === 'ok' ? '<button type="button" class="btn ghost" data-a="dback">Rimetti in bozza</button>' : ''}<button type="button" class="btn ghost" data-a="dsave">Salva bozza</button><button type="button" class="btn ghost" data-a="dsched">📅 ${sc?'Modifica/annulla invio '+esc(PLANSCHED.fmt(sc.send_at)):'Programma invio'}</button><button type="button" class="btn" data-a="dsend" title="Diventa il piano del cliente: lo vede subito, con il tuo messaggio">✈️ Invia al cliente</button>`;
   }
   async function psAct(a, b, kind, cid, cname, getP, setDR, getDR, save, close, redraw) {
     const PS = window.PSTATE; if (!PS) return; const DR = getDR();
@@ -437,6 +437,7 @@
       if (a === 'dsave') { b.disabled = true; await save(false); b.disabled = false; return toast('Bozza salvata'); }
       if (a === 'dapp' || a === 'dback') { b.disabled = true; await save(false); setDR(await PS.markDraft(DR.id, { status: a === 'dapp' ? 'ok' : 'draft' })); toast(a === 'dapp' ? 'Approvato: il cliente lo vede quando lo invii' : 'Rimesso in bozza'); return redraw(); }
       if (a === 'ddel') { if (!await plConfirm('Eliminare la bozza?', 'Il piano attuale del cliente non cambia.', 'Elimina bozza')) return; await PS.delDraft(DR.id); close(); return toast('Bozza eliminata'); }
+      if (a === 'dsched') { if (!window.PLANSCHED) return toast('Invio programmato non disponibile'); await PLANSCHED.list(true); await PLANSCHED.dialog({cid,cname,kind,draft_id:DR.id,title:DR.name||getP().name||(kind==='meal'?'Piano alimentare':'Integrazione'),message:`Ciao ${(cname||'').split(' ')[0]}, ecco il nuovo ${kind==='meal'?'piano alimentare':'piano di integrazione'}: lo trovi in app.`,beforeSave:()=>save(false),onDone:()=>redraw()}); return; }
       if (a === 'dsend') {
         if (window.PLANMSG && cid) return PLANMSG.compose({ cid, cname, kinds: [kind], save: () => save(true), onDone: () => { close(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind } })); } });
         if (!confirm('Inviare al cliente? Diventa il suo piano e lo vede subito.')) return;
