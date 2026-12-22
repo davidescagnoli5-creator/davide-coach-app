@@ -44,10 +44,10 @@ f();addEventListener('orientationchange',function(){setTimeout(f,500)});var rt;a
    COLOUR+TYPE: bianco, blu cristallo #1572E8 dominante, ghiaccio #E7F1FD, nero #0B0D12 per titoli e accenti; Plus Jakarta Sans
    LAYOUT: sidebar a sinistra su desktop, barra in basso su telefono, una vista per sezione */
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0b0d12);--ice:light-dark(#e7f1fd,#111a28);--ice2:light-dark(#f4f8fe,#0f141d);
---ink:light-dark(#0b0d12,#eef3fa);--mut:light-dark(#566173,#9aa7ba);--line:light-dark(#d6e3f5,#1f2b3d);
---blu:light-dark(#1572e8,#4a9bff);--blu2:light-dark(#0b4fb0,#8cc0ff);--cry:light-dark(#5fb4ff,#5fb4ff);
---blk:light-dark(#0b0d12,#000000);--ok:light-dark(#0f8a5f,#4fd39b);--warn:light-dark(#b45309,#f5b04a)}
+--bg:light-dark(#ffffff,#0d1522);--ice:light-dark(#e7f1fd,#16243a);--ice2:light-dark(#f4f8fe,#111c2d);
+--ink:light-dark(#0b0d12,#f4f8ff);--mut:light-dark(#566173,#b8c7dc);--line:light-dark(#d6e3f5,#2b405e);
+--blu:light-dark(#1572e8,#5aa7ff);--blu2:light-dark(#0b4fb0,#a8d0ff);--cry:light-dark(#5fb4ff,#7dbdff);
+--blk:light-dark(#0b0d12,#07111f);--bar:var(--blk);--ok:light-dark(#0f8a5f,#4fd39b);--warn:light-dark(#b45309,#f5b04a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 /* Stacco tra finestrelle e sfondo: la pagina ha un velo di ghiaccio, le finestrelle restano chiare e hanno un'ombra blu sotto (rilievo).
@@ -57,11 +57,11 @@ f();addEventListener('orientationchange',function(){setTimeout(f,500)});var rt;a
 --sh1:0 1px 2px light-dark(rgba(11,13,18,.08),rgba(0,0,0,.55)),0 4px 10px -2px light-dark(rgba(21,90,190,.10),rgba(0,0,0,.45)),0 14px 30px -10px light-dark(rgba(21,90,190,.30),rgba(0,0,0,.7));
 --sh2:0 2px 4px light-dark(rgba(11,13,18,.08),rgba(0,0,0,.55)),0 8px 16px -4px light-dark(rgba(21,90,190,.16),rgba(0,0,0,.5)),0 22px 40px -12px light-dark(rgba(21,90,190,.38),rgba(0,0,0,.75))}
 body{margin:0;background:var(--page);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
-button,input,select,textarea{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}select option{background:var(--bg);color:var(--ink)}:root[data-theme=dark] .c,:root[data-theme=dark] .kpi{box-shadow:var(--sh0)}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--cry);outline-offset:2px}
 .app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
-nav.side{background:var(--blk);color:var(--tx-onacc,#fff);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+nav.side{background:var(--bar);color:var(--tx-onacc,#fff);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;padding:4px 10px 18px}
 .brand i{width:30px;height:30px;border-radius:9px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%235fb4ff%22%2F%3E%3Cstop%20offset%3D%22.6%22%20stop-color%3D%22%231572e8%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230b4fb0%22%2F%3E%3C%2FlinearGradient%3E%3CclipPath%20id%3D%22ball%22%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2264%22%20r%3D%2236%22%2F%3E%3C%2FclipPath%3E%3C%2Fdefs%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cg%20fill%3D%22%23e7f1fd%22%3E%3Ccircle%20cx%3D%2293.7%22%20cy%3D%2234.3%22%20r%3D%224%22%20opacity%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%22106%22%20cy%3D%2264%22%20r%3D%225%22%20opacity%3D%22.55%22%2F%3E%3Ccircle%20cx%3D%2293.7%22%20cy%3D%2293.7%22%20r%3D%224%22%20opacity%3D%22.75%22%2F%3E%3Ccircle%20cx%3D%2234.3%22%20cy%3D%2293.7%22%20r%3D%224.5%22%20opacity%3D%22.7%22%2F%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%2264%22%20r%3D%224%22%20opacity%3D%22.55%22%2F%3E%3Ccircle%20cx%3D%2234.3%22%20cy%3D%2234.3%22%20r%3D%225%22%20opacity%3D%22.75%22%2F%3E%3C%2Fg%3E%20%3Cg%20stroke%3D%22%23e7f1fd%22%20stroke-width%3D%222.5%22%20opacity%3D%22.5%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M88%2040l-8%208M98%2064H86M88%2088l-8-8M40%2088l8-8M30%2064h12M40%2040l8%208%22%2F%3E%3C%2Fg%3E%20%3Cpath%20d%3D%22M64%2014V114%22%20stroke%3D%22%23fff%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%2F%3E%20%3Ccircle%20cx%3D%2264%22%20cy%3D%2214%22%20r%3D%226%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%22114%22%20r%3D%226%22%20fill%3D%22%23fff%22%2F%3E%20%3Ccircle%20cx%3D%2264%22%20cy%3D%2264%22%20r%3D%2217%22%20fill%3D%22%23fff%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2264%22%20r%3D%226%22%20fill%3D%22%230b0d12%22%2F%3E%3C%2Fsvg%3E") center/cover;box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 nav.side a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 22%,white));text-decoration:none;font-weight:600;min-height:44px}
@@ -190,7 +190,7 @@ table.cl td.n{text-align:right;white-space:nowrap}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 @media(prefers-reduced-motion:reduce){.view.on{animation:none}}
 @media(max-width:900px){.app{grid-template-columns:1fr}nav.side{display:none}
- .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--blk);padding:6px 4px calc(4px + var(--sab));z-index:9;overflow-x:auto}
+ .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--bar);padding:6px 4px calc(4px + var(--sab));z-index:9;overflow-x:auto}
  .tabs a{flex:1 0 64px;color:var(--tx-onacc,color-mix(in srgb,var(--blk) 34%,white));text-decoration:none;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px 4px;border-radius:10px;min-height:48px}
  .tabs a svg{width:21px;height:21px}.tabs a.on{color:var(--tx-onacc,#fff);background:var(--blu)}
  /* etichette lunghe (Comunicazione, Programmi) su telefono: più piccole e tagliate dentro la propria casella, mai sopra la vicina */
@@ -234,7 +234,7 @@ main .view>h1,main .view>.sub,main .view>.demo,main .view>div>h1:first-child{dis
 @media(max-width:900px){#asFab{width:44px!important;height:44px!important;right:10px!important;bottom:calc(var(--sab,0px) + 74px)!important}
 .ghBar:not([style*="left"]):not([style*="inset"]){right:8px!important;bottom:calc(var(--tabh,64px) + 8px)!important}.ghBar{padding:3px!important}.ghBar button{min-height:32px!important;padding:5px 8px!important;font-size:12px!important}}
 </style>
-<script src="/theme.js?v=20261220r239sc"></script>
+<script src="/theme.js?v=20261222r285dv"></script>
 <script src="/bgimg.js?v=20261212r58"></script>
 <script src="/swr.js?v=20261216r118va"></script>
 <script src="/nbadge.js?v=20261219r229fc"></script>
@@ -452,42 +452,43 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/exlib.js?v=20261220r249mu"></script>
 <script src="/pname.js?v=20261215r112pn"></script>
 <script src="/exswap.js?v=20261216r118mc"></script>
-<script src="/pstate.js?v=20261222r283dv"></script>
+<script src="/pstate.js?v=20261222r285dv"></script>
 <script src="/microcp.js?v=20261216r118mc"></script>
 <script src="/volume.js?v=20261220r251dv"></script>
-<script src="/train.js?v=20261222r283dv"></script>
+<script src="/train.js?v=20261222r285dv"></script>
 <script src="/cycles.js?v=20261219r229fc"></script>
 <script src="/warmup.js?v=20261217r167ck"></script>
 <script src="/ac-core.js?v=20261212r58"></script>
-<script src="/chat.js?v=20261222r283dv"></script>
-<script src="/chatview.js?v=20261222r283dv"></script>
+<script src="/chat.js?v=20261222r285dv"></script>
+<script src="/chatview.js?v=20261222r285dv"></script>
 <script src="/supp.js?v=20261217r173gm"></script>
 <script src="/holdmic.js?v=20261215r103hm"></script>
 <script src="/coachvoice.js?v=20261215r106lg"></script>
-<script src="/coachgen.js?v=20261222r283dv"></script>
+<script src="/coachgen.js?v=20261222r285dv"></script>
 <script src="/visiteai.js?v=20261219r229fc"></script>
 <script src="/byok.js?v=20261213nc"></script>
 <script src="/mcpconn.js?v=20261213mcp"></script>
-<script src="/forms2.js?v=20261222r283dv"></script>
-<script src="/extra.js?v=20261222r283dv"></script>
-<script src="/checkin.js?v=20261222r283dv"></script>
+<script src="/forms2.js?v=20261222r285dv"></script>
+<script src="/extra.js?v=20261222r285dv"></script>
+<script src="/checkin.js?v=20261222r285dv"></script>
 <script src="/compiti.js?v=20261219r229fc"></script>
 <script src="/remind.js?v=20261216r122pm"></script>
 <script src="/navpos.js?v=20261212r58"></script>
 <script src="/navedit.js?v=20261220r239sc"></script>
 <script src="/ovscroll.js?v=20261216r122pm"></script>
+<script src="/selectclose.js?v=20261222r285dv"></script>
 <script src="/mapviews.js?v=20261212r58"></script>
 <script src="/mapsync.js?v=20261215gm"></script>
 <script src="/mapai.js?v=20261213r65m"></script>
 <script src="/mapperio.js?v=20261216r124iv"></script>
 <script src="/mapnew.js?v=20261213r62"></script>
-<script src="/mapzoom.js?v=20261222r283dv"></script>
+<script src="/mapzoom.js?v=20261222r285dv"></script>
 <script src="/community.js?v=20261219r229fc"></script>
 <script src="/gami.js?v=20261215r114gv"></script>
-<script src="/diary.js?v=20261222r283dv"></script>
-<script src="/stats.js?v=20261222r283dv"></script>
+<script src="/diary.js?v=20261222r285dv"></script>
+<script src="/stats.js?v=20261222r285dv"></script>
 <script src="/morning.js?v=20261220r242mn"></script>
-<script src="/push.js?v=20261222r283dv"></script>
+<script src="/push.js?v=20261222r285dv"></script>
 <script src="/archivio.js?v=20261212r58"></script>
 <script src="/home.js?v=20261218r204fx"></script>
 <script src="/coachapp.js?v=20261219r229fc"></script>
@@ -496,9 +497,9 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/clientinvite.js?v=20261218r188rs"></script>
 <script src="/wtpl.js?v=20261212r58"></script>
 <script src="/signals.js?v=20261218r204fx"></script>
-<script src="/coachpro.js?v=20261222r283dv"></script>
-<script src="/notif.js?v=20261222r283dv"></script>
-<script src="/notiflink.js?v=20261222r283dv"></script>
+<script src="/coachpro.js?v=20261222r285dv"></script>
+<script src="/notif.js?v=20261222r285dv"></script>
+<script src="/notiflink.js?v=20261222r285dv"></script>
 <script src="/mini.js?v=20261217r164mv"></script>
 <script src="/flows.js?v=20261215r93oc"></script>
 <script src="/gcal.js?v=20261220r248dv"></script>
@@ -508,18 +509,18 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/ftmin.js?v=20261216r124iv"></script>
 <script src="/foodpreset.js?v=20261212r58"></script>
 <script src="/plancat.js?v=20261217r157bg"></script>
-<script src="/plans.js?v=20261222r283dv"></script>
-<script src="/mealtrack.js?v=20261222r283dv"></script>
+<script src="/plans.js?v=20261222r285dv"></script>
+<script src="/mealtrack.js?v=20261222r285dv"></script>
 <script src="/bilancia.js?v=20261215r106lg"></script>
-<script src="/progress.js?v=20261222r283dv"></script>
-<script src="/clientpro.js?v=20261222r283dv"></script>
+<script src="/progress.js?v=20261222r285dv"></script>
+<script src="/clientpro.js?v=20261222r285dv"></script>
 <script src="/combo.js?v=20261212r58"></script>
 <script src="/layout.js?v=20261218r196sn"></script>
 <script src="/activity.js?v=20261215atv"></script>
-<script src="/fotoprog.js?v=20261222r283dv"></script>
+<script src="/fotoprog.js?v=20261222r285dv"></script>
 <script src="/outclose.js?v=20261218r178vp"></script>
 <script src="/back.js?v=20261219r229fc"></script>
-<script src="/feedback.js?v=20261219r229fc"></script>
+<script src="/feedback.js?v=20261222r285dv"></script>
 <script src="/native.js?v=20261212r58"></script>
 <script src="/calsync.js?v=20261212r58"></script>
 <script src="/calview.js?v=20261220r248dv"></script>
@@ -533,7 +534,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/clienti.js?v=20261216r148gv"></script>
 <script src="/orgchart.js?v=20261212r58"></script>
 <script src="/icons.js?v=20261215fp"></script>
-<script src="/assist.js?v=20261222r283dv"></script>
+<script src="/assist.js?v=20261222r285dv"></script>
 <script src="/report.js?v=20261215rep"></script>
 <script src="/copymsg.js?v=20261213r61"></script>
 <script src="/reorder.js?v=20261213r62"></script>
@@ -541,15 +542,15 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/msgvars.js?v=20261215r106lg"></script>
 <script src="/planmsg.js?v=20261216r129dv"></script>
 <script src="/msglink.js?v=20261219r229fc"></script>
-<script src="/navsearch.js?v=20261222r283dv"></script>
+<script src="/navsearch.js?v=20261222r285dv"></script>
 <script src="/cnlink.js?v=20261216r118va"></script>
 <script src="/fchat.js?v=20261219r229fc"></script>
 <script src="/circcore.js?v=20261212r58"></script>
 <script src="/circ.js?v=20261212r58"></script>
 <script src="/calclient.js?v=20261220r248dv"></script>
 <script src="/profile.js?v=20261213ic"></script>
-<script src="/herophoto.js?v=20261222r283dv"></script>
-<script src="/news.js?v=20261222r283dv"></script>
+<script src="/herophoto.js?v=20261222r285dv"></script>
+<script src="/news.js?v=20261222r285dv"></script>
 <script src="/foodprofcore.js?v=20261213fp2"></script>
 <script src="/foodprof.js?v=20261216r125fg"></script>
 <script src="/circscrcore.js?v=20261215cs"></script>
@@ -557,7 +558,7 @@ setTimeout(function(){try{if(window.__DEVICES_OK)return;var dd=document.getEleme
 <script src="/fold.js?v=20261217r146fd"></script>
 <script src="/simple.js?v=20261217r145vs"></script>
 <script src="/installa.js?v=20261213in"></script>
-<script src="/mobtop.js?v=20261220r239sc"></script>
+<script src="/mobtop.js?v=20261222r285dv"></script>
 <script src="/sidetop.js?v=20261217r152bd"></script>
 <script src="/accpop.js?v=20261217r167ck"></script>
 <script src="/pweye.js?v=20261217r173gm"></script>
