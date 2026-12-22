@@ -2,7 +2,7 @@
 (function () {
   const css = document.createElement('style');
   css.textContent = '#stage .sttop,#stage .stbot,#stage #av,#stage #gbox,#hmAv,#mnAv3{display:none!important}' +
-    '#stage{cursor:default}#hpBox{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}' +
+    '#stage{cursor:default;background:radial-gradient(ellipse 70% 60% at 50% 38%,#1d4e89 0%,#10243f 55%,#060a12 100%)!important;color:#fff}#hpBox{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}' +
     '#hpImg{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}' +
     '#hpIni{width:132px;height:132px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:700;background:color-mix(in srgb,var(--cry,#1572E8) 35%,transparent);border:2px solid color-mix(in srgb,var(--cry,#1572E8) 70%,white)}' +
     '#hpBtn{position:absolute;left:16px;bottom:16px;z-index:2}#hpBox.empty #hpBtn{position:static}#hpBox p{margin:0;text-align:center;opacity:.85;font-size:14px;max-width:280px}';
