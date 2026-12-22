@@ -27,9 +27,9 @@ async function viaCloudflare({ system, parts, history = [], json = false, maxTok
     : parts.map(p => String(p.text || '')).join('\n');
   const sys = (system || '') + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : '');
   const messages = [...(sys.trim() ? [{ role: 'system', content: sys }] : []), ...history.map(h => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })), { role: 'user', content }];
-  const model = img ? (process.env.CF_VISION || '@cf/meta/llama-4-scout-17b-16e-instruct') : (process.env.CF_MODEL || '@cf/google/gemma-4-26b-a4b-it');
-  const r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature, ...(img ? {} : { chat_template_kwargs: { enable_thinking: false } }) }) });
-  const j = await r.json().catch(() => ({}));
+  const modelsCf = img ? [process.env.CF_VISION || '@cf/meta/llama-4-scout-17b-16e-instruct'] : [...new Set([process.env.CF_MODEL, '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/qwen/qwen3-30b-a3b-fp8'].filter(Boolean))];
+  let model = modelsCf[0], r = null, j = {};
+  for (const m of modelsCf) { model = m; r = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: H, signal: sig, body: JSON.stringify({ model, messages, max_tokens: Math.max(maxTokens, 256), temperature, ...(img ? {} : { chat_template_kwargs: { enable_thinking: false } }) }) }); j = await r.json().catch(() => ({})); if (r.ok) break; const em = (j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status; if (!quotaErr(r.status, em) && r.status < 500) break; }
   if (!r.ok) throw new Error('Cloudflare: ' + cleanErr((j.error && (j.error.message || j.error)) || ((j.errors || [])[0] || {}).message || r.status));
   let text = String((((j.choices || [])[0] || {}).message || {}).content || '').trim();
   if (json) text = text.replace(/^```(?:json)?\s*|\s*```$/g, '');
@@ -38,7 +38,9 @@ async function viaCloudflare({ system, parts, history = [], json = false, maxTok
   return { text, model: model.replace(/^@cf\//, ''), finish: c0.finish_reason, usage: j.usage };
 }
 const PAID = () => String(process.env.GEMINI_PAID || '') === '1';
-const KEY0 = () => String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '');
+const KEYS = () => [...new Set([process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY, process.env.GOOGLE_API_KEY, process.env.GOOGLE_GENERATIVE_AI_API_KEY].flatMap(v => String(v || '').split(/[\n,;]+/)).map(v => v.trim().replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY\s*=\s*/, '')).filter(Boolean))];
+const KEY0 = () => KEYS()[0] || ''; const cool = new Map(); const sleep = ms => new Promise(r => setTimeout(r, ms));
+const quotaErr = (st,msg) => st === 429 || /quota|rate.?limit|resource_exhausted|too many/i.test(String(msg||''));
 const KEY = () => PAID() ? KEY0() : '';
 export const hasGemini = () => hasCF() || !!KEY();
 export const hasOwnerFree = () => !!KEY0(); // chiave Gemini configurata: percorso gratuito dell'owner
@@ -57,12 +59,12 @@ async function models(key = KEY()) {
       const j = await r.json();
       for (const m of j.models || []) {
         const id = String(m.name || '').replace(/^models\//, '');
-        if (/flash/.test(id) && !/image|tts|live|audio|embedding|thinking-exp/.test(id) && (m.supportedGenerationMethods || []).includes('generateContent')) extra.push(id);
+        if (/flash/.test(id) && !/omni|image|tts|live|audio|embedding|thinking-exp|preview/.test(id) && (m.supportedGenerationMethods || []).includes('generateContent')) extra.push(id);
       }
     }
   } catch (e) {}
   const avail = new Set(extra);
-  found = [...PREF.filter(m => !extra.length || avail.has(m)), ...extra.filter(m => !PREF.includes(m)).sort().reverse()].slice(0, 6);
+  found = [...PREF, ...extra.filter(m => !PREF.includes(m)).sort()].slice(0, 8); // alias PREF provati anche se /models non li elenca
   if (!found.length) found = PREF;
   return found;
 }
@@ -73,15 +75,14 @@ export async function gemini({ system, parts, history = [], json = false, maxTok
   const directKey = (PAID() || ownerFree) ? KEY0() : '';
   const audio = parts.some(p => p.inline_data && /^audio\//.test(p.inline_data.mime_type));
   let firstErr = '';
-  if (ownerFree && directKey && !audio) { // owner: prima il gratuito con limiti alti, la quota condivisa resta ai clienti
-    try { return await viaGeminiDirect(directKey, { system, parts, history, json, maxTokens, temperature }); }
-    catch (e) { firstErr = String(e.message || e).slice(0, 200); }
+  if (ownerFree && directKey && !audio) {
+    for (const k of KEYS()) { try { return await viaGeminiDirect(k, { system, parts, history, json, maxTokens, temperature }); } catch (e) { firstErr = String(e.message || e).slice(0, 240); } }
   }
   let cfErr = '';
   if (hasCF()) { try { const r = await viaCloudflare({ system, parts, history, json, maxTokens, ms, temperature }); cfLast = ''; return r; } catch (e) { cfErr = cfLast = String(e.message || e).slice(0, 200); if (!directKey) throw new Error(cleanErr(cfErr) === 'non disponibile' ? 'AI non disponibile in questo momento, riprova tra poco' : cfErr); } }
   if (!directKey) throw new Error(firstErr || 'manca la configurazione AI su Vercel (CF_ACCOUNT_ID/CF_AI_TOKEN, oppure GEMINI_API_KEY)');
-  try { return await viaGeminiDirect(directKey, { system, parts, history, json, maxTokens, temperature }); }
-  catch (e) { throw new Error([firstErr, cfErr, String(e.message || e)].filter(Boolean).join(' | ').slice(0, 300)); }
+  for (const k of KEYS()) { try { return await viaGeminiDirect(k, { system, parts, history, json, maxTokens, temperature }); } catch (e) { firstErr = String(e.message || e).slice(0, 240); } }
+  throw new Error('Quota AI gratuita temporaneamente esaurita su tutti i modelli/provider configurati. Nessuna bozza creata: riprova più tardi, la ripresa non duplica. Dettaglio: ' + [firstErr, cfErr].filter(Boolean).join(' | ').slice(0, 240));
 }
 
 async function viaGeminiDirect(key, { system, parts, history = [], json = false, maxTokens = 2048, temperature = 0.6 }) {
@@ -91,7 +92,7 @@ async function viaGeminiDirect(key, { system, parts, history = [], json = false,
   let last = '';
   const list = await models(key); const order = good && list.includes(good) ? [good, ...list.filter(x => x !== good)] : list;
   const t0 = Date.now();
-  for (const m of order) {
+  for (const m of order) { if ((cool.get(key.slice(-6)+m)||0) > Date.now()) { last = m + ': quota in pausa'; continue; }
     if (Date.now() - t0 > (maxTokens > 4000 ? 100000 : 50000)) break;
     // i modelli 2.5 "pensano" consumando i token della risposta: niente ragionamento, risposta più veloce
     const b = /2\.5/.test(m) ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: { thinkingBudget: 0 } } } : body;
@@ -103,7 +104,7 @@ async function viaGeminiDirect(key, { system, parts, history = [], json = false,
         const r2 = await fetch(`${BASE}/models/${m}:generateContent?key=${encodeURIComponent(key)}`, { method: 'POST', signal: sig(), headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
         const j2 = await r2.json().catch(() => ({})); if (r2.ok) { r = r2; j = j2; } else if (/API key/i.test(JSON.stringify(j)) && !/API key/i.test(JSON.stringify(j2))) { r = r2; j = j2; }
       }
-      if (!r.ok) { last = `${m}: ${(j.error && j.error.message) || r.status}`; continue; }
+      if (!r.ok) { const em = (j.error && j.error.message) || r.status; last = `${m}: ${em}`; if (quotaErr(r.status, em)) cool.set(key.slice(-6)+m, Date.now()+10*60e3); else if (r.status >= 500) await sleep(1200); continue; }
       const text = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('').trim();
       if (text) { good = m; return { text, model: m }; }
       last = `${m}: risposta vuota (${((j.candidates || [])[0] || {}).finishReason || '?'})`;

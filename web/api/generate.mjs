@@ -111,11 +111,10 @@ ${progs.map(p => `${p.id} | ${p.kind} | ${p.name} | ${p.desc}`).join('\n') || '(
       }
       return null;
     };
-    const items = await Promise.all(ws.map(dayOne));
+    const items = []; for (let i = 0; i < ws.length; i += 2) { const part = await Promise.all(ws.slice(i, i + 2).map((w, k) => dayOne(w, i + k))); items.push(...part); if (items.some(x => !x) && left() < 30000) break; }
     const ok = ws.map((w, i) => ({ ...w, items: items[i] || [] })).filter(w => w.items.length);
-    if (!ok.length) throw new Error('nessuna seduta generata in tempo, riprova');
+    if (ok.length !== ws.length) throw new Error(`programma incompleto: ${ok.length}/${ws.length} sedute generate, nessuna bozza salvata; riprova, la ripresa non duplica`);
     const o = tidy({ type: 'workout', summary: out.summary, attenzione: out.attenzione, program: out.program, phase: out.phase, workouts: ok }, lib, progs);
-    const miss = ws.length - ok.length; if (miss) o.summary += ` (${miss} ${miss > 1 ? 'sedute non generate' : 'seduta non generata'} in tempo: chiedimele di nuovo)`;
     return { ...o, model: r.model };
   }
   // Piano alimentare nello stile del coach: l'AI sceglie un suo modello/piano recente e i target, i grammi li calcola _dsmeal
