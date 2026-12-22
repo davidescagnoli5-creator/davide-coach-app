@@ -136,6 +136,7 @@
           if (eventType === 'DELETE') pub = pub.filter(x => x.id !== (o || {}).id);
           else { const i = pub.findIndex(x => x.id === n.id); if (i < 0) pub.push(n); else pub[i] = n; }
           refresh();
+          if (admin && eventType !== 'DELETE' && n && !rows.some(x => x.id === n.id)) load().then(draw); // anonima nuova: entra anche in Gestione senza ricaricare
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'feedback_pub_comments' }, ({ eventType, new: n, old: o }) => { if (live && live.onCom) live.onCom(eventType, n, o); })
         .subscribe();
@@ -223,6 +224,15 @@
     const extra = rows.filter(x => !inPub.has(x.id)).map(x => ({ id: x.id, kind: x.kind, area: x.area || PAGE2AREA[x.page] || 'altro', side: x.role === 'pro' ? 'pro' : 'client', status: x.status, title: x.title, body: x.body, author: x.anon ? null : (x.name || null), up: 0, down: 0, score: 0, comments: 0, created_at: x.created_at, _priv: true }));
     return pub.concat(extra);
   }
+  /* Gestione admin = righe private + eventuali sole-Bacheca non ancora arrivate nelle private
+     (anonime nuove via realtime): conteggi Bacheca/Gestione coincidono, nessuna richiesta invisibile. */
+  function managementRows() {
+    if (!admin) return rows;
+    const inRows = new Set(rows.map(x => x.id));
+    const extra = pub.filter(x => !inRows.has(x.id)).map(x => ({ id: x.id, kind: x.kind, area: x.area, status: x.status, title: x.title, body: x.body,
+      name: x.author || 'Anonimo', role: x.side === 'pro' ? 'pro' : 'client', shared: true, anon: !x.author, files: [], created_at: x.created_at, _pubOnly: true }));
+    return rows.concat(extra).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  }
   const rankSort = (a, b) => b.score - a.score || b.up - a.up || b.comments - a.comments || Date.parse(a.created_at) - Date.parse(b.created_at);
   function boardRows() {
     const qt = tok(q);
@@ -268,7 +278,7 @@
     if (!me) { if (document.querySelector('#v-idee .dcSnap')) return; box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="sub">Entra con il tuo account per mandare proposte, richieste di nuove funzioni o segnalare un errore.</p>`; return; }
     if (err) { box.innerHTML = `<h1>Idee e segnalazioni</h1><p class="note" style="color:var(--tx-err,#c62828)">Sezione non ancora attiva: manca l'aggiornamento del database.</p>`; return; }
     const V = myVerify(), vban = V.length ? `<div class="fbVb"><b>Da verificare (${V.length})</b><span>Queste richieste risultano risolte. Provale e conferma se funzionano, oppure riaprile.</span>${V.map(x => `<button type="button" class="chip" data-open="${x.id}">${esc(x.title)}</button>`).join('')}</div>` : '';
-    const nV = (admin ? rows : boardAll()).filter(x => x.status === 'verify').length;
+    const nV = (admin ? managementRows() : boardAll()).filter(x => x.status === 'verify').length;
     const top = vban + `<div class="fbMo" data-noic><button type="button" data-mode="board" class="${mode === 'board' ? 'on' : ''}">Bacheca e classifica</button><button type="button" data-mode="mine" class="${mode === 'mine' ? 'on' : ''}">${admin ? 'Gestione' : 'Le mie richieste'}</button></div>`;
     if (mode === 'board') {
       box.innerHTML = `<h1>Idee e segnalazioni</h1>
@@ -276,8 +286,8 @@
         ${top}<div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button><button type="button" class="chip${stV ? ' on' : ''}" data-stv>Risolte da verificare${nV ? ' (' + nV + ')' : ''}</button></div>${drawBoard()}`;
       drawList(); const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 }); return;
     }
-    const L = rows.filter(x => (!stV || x.status === 'verify') && (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
-    const cnt = k => rows.filter(x => (k === 'all' || x.kind === k) && (!admin || !['done', 'rejected'].includes(x.status))).length;
+    const L = managementRows().filter(x => (!stV || x.status === 'verify') && (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
+    const cnt = k => managementRows().filter(x => (k === 'all' || x.kind === k) && (!admin || !['done', 'rejected'].includes(x.status))).length;
     box.innerHTML = `<h1>Idee e segnalazioni</h1>${top}
       <p class="sub">${admin ? 'Tutte le segnalazioni di clienti e coach. Apri una segnalazione per rispondere, chiedere chiarimenti o cambiare lo stato: chi ha scritto riceve una notifica.' : 'Le richieste che hai mandato tu. Qui vedi gli allegati e la conversazione privata con Davide: quella non la vede nessun altro.'}</p>
       <div class="fbK">${[['all', 'Tutte']].concat(K).map(k => `<button type="button" data-k="${k[0]}" class="${tab === k[0] ? 'on' : ''}">${k[1]}${cnt(k[0]) ? ` <span>${cnt(k[0])}</span>` : ''}</button>`).join('')}</div>
@@ -292,12 +302,13 @@
     const M = msgs[x.id] || [], u = unread(x), nf = (x.files || []).length;
     return `<button type="button" class="fbC st-${x.status}${u ? ' fbU' : ''}" data-open="${x.id}">${head(x)}
       <b class="fbTi">${esc(x.title)}</b>${x.body ? `<span class="fbB">${esc(x.body.length > 180 ? x.body.slice(0, 179) + '…' : x.body)}</span>` : ''}
-      <small class="fbM">${x.shared ? (x.anon ? 'In bacheca, anonima · ' : 'In bacheca col nome · ') : 'Privata · '}${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'}) · ` : ''}${nf ? nf + (nf === 1 ? ' allegato · ' : ' allegati · ') : ''}${M.length ? M.length + (M.length === 1 ? ' messaggio' : ' messaggi') : 'nessun messaggio'}${u ? ` · <b>${u} ${u === 1 ? 'nuovo' : 'nuovi'}</b>` : ''}</small></button>`;
+      <small class="fbM">${x._pubOnly ? 'In bacheca · sincronizzo in Gestione · ' : x.shared ? (x.anon ? 'In bacheca, anonima · ' : 'In bacheca col nome · ') : 'Privata · '}${admin ? `Da ${esc(x.name || 'utente')} (${x.role === 'pro' ? 'coach' : 'cliente'}) · ` : ''}${nf ? nf + (nf === 1 ? ' allegato · ' : ' allegati · ') : ''}${M.length ? M.length + (M.length === 1 ? ' messaggio' : ' messaggi') : 'nessun messaggio'}${u ? ` · <b>${u} ${u === 1 ? 'nuovo' : 'nuovi'}</b>` : ''}</small></button>`;
   }
 
   /* ---------- dettaglio con conversazione ---------- */
   function detail(id) {
-    const x = rows.find(y => String(y.id) === String(id)); if (!x) return;
+    const x = rows.find(y => String(y.id) === String(id));
+    if (!x) { if (admin && pub.some(y => String(y.id) === String(id))) { load().then(draw); return boardDetail(id); } return; }
     const me = dc().me, mine = x.user_id === me.id;
     const o = document.createElement('div'); o.className = 'fbO'; document.body.appendChild(o);
     const close = () => { o.remove(); draw(); };

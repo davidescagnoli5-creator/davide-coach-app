@@ -88,7 +88,7 @@
     tag.textContent = navCss + txWeightCss(t.txW) + (same ? '' : `:root{--bg:light-dark(${W},${D});--ice:light-dark(${I},color-mix(in srgb,${B} 14%,${D}));--ice2:light-dark(color-mix(in srgb,${I} 45%,${W}),color-mix(in srgb,${B} 7%,${D}));
 --ink:light-dark(color-mix(in srgb,${K} 92%,black),#eef3fa);--line:light-dark(color-mix(in srgb,${B} 18%,${W}),color-mix(in srgb,${B} 24%,${D}));
 --blu:light-dark(${B},color-mix(in srgb,${B} 75%,white));--blu2:light-dark(color-mix(in srgb,${B} 70%,black),color-mix(in srgb,${B} 50%,white));--cry:color-mix(in srgb,${B} 55%,white);
---blk:light-dark(${K},color-mix(in srgb,${K} 60%,black))}`) + txCss;
+--blk:light-dark(${K},color-mix(in srgb,${K} 60%,black));--bar:light-dark(${K},color-mix(in srgb,${K} 60%,black));--mut:light-dark(#566173,#b8c7dc)}`) + txCss;
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = K;
     CUR = { B, K, same }; if (window.BGIMG) window.BGIMG.show(t.img); try { dispatchEvent(new CustomEvent('dc-theme')); } catch (e) {}
   }
@@ -341,11 +341,11 @@
   const add = () => {
     const logged = !!(window.DC && DC.me);
     document.querySelectorAll('.accS .bx').forEach(bx => {
-      if (!bx.querySelector('[data-xth]')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = '🎨 Aspetto'; b.title = 'Aspetto: tema, colori e sfondo'; b.onclick = () => open(); const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); }
+      if (!bx.querySelector('[data-xth]')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xth = 1; b.textContent = '⚙ Impostazioni e Aspetto'; b.title = 'Impostazioni e Aspetto: tema, colori e sfondo'; b.onclick = () => open(); const x = bx.querySelector('[data-a="x"]'); x ? x.before(b) : bx.appendChild(b); }
       if (logged && !bx.querySelector('[data-xai]')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.dataset.xai = 1; b.textContent = '🤖 La tua AI'; b.title = 'Collega la tua AI: Claude, ChatGPT, Gemini, Grok'; b.onclick = () => open('byok'); const th = bx.querySelector('[data-xth]'); th ? th.after(b) : bx.appendChild(b); }
     });
     document.querySelectorAll('.acc').forEach(a => {
-      if (!a.querySelector('[data-xth]')) { const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema, colori e sfondo'; b.setAttribute('aria-label', 'Aspetto'); b.textContent = '🎨 Aspetto'; b.onclick = () => open(); a.insertBefore(b, a.querySelector('button,a.lk')); }
+      if (!a.querySelector('[data-xth]')) { const b = document.createElement('button'); b.type = 'button'; b.dataset.xth = 1; b.title = 'Aspetto: tema, colori e sfondo'; b.setAttribute('aria-label', 'Impostazioni e Aspetto'); b.textContent = '⚙ Impostazioni'; b.onclick = () => open(); a.insertBefore(b, a.querySelector('button,a.lk')); }
       if (logged && !a.querySelector('[data-xai]')) { const b = document.createElement('button'); b.type = 'button'; b.dataset.xai = 1; b.title = 'Collega la tua AI: Claude, ChatGPT, Gemini, Grok'; b.setAttribute('aria-label', 'La tua AI'); b.textContent = '🤖 La tua AI'; b.onclick = () => open('byok'); const th = a.querySelector('[data-xth]'); th ? th.after(b) : a.appendChild(b); }
     });
   };
