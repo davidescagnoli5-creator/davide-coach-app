@@ -927,8 +927,8 @@
     const NOSEND = /\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*|messagg\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)|\bniente\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*)/i;
     const noSend = NOSEND.test(lastU) || gens.some(a => NOSEND.test(String(a.request || '') + ' ' + String(a.label || '')));
     if (noSend) acts = acts.filter(a => a.t !== 'send_plan' && a.t !== 'msg');
-    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !noSend && !!((fn.length > 2 && recentU.some(m => SRX.test(m) && !NOSEND.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__p = COACHGEN.make(kk, t.keys.get(a.client), String(a.request || a.label || '').slice(0, 4000), { send: a.__send, blocks: kk === 'workout' && Array.isArray(a.blocks) ? a.blocks : null, onStep: m => setBusy(t, 1, m) }); a.__p.catch(() => {}); });
-    if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in parallelo…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
+    gens.forEach(a => { const kk = KN0[a.kind] ? a.kind : 'meal'; const fn = String(nameOfKey(t, a.client) || '').split(/\s+/)[0].toLowerCase(); a.__send = !noSend && !!((fn.length > 2 && recentU.some(m => SRX.test(m) && !NOSEND.test(m) && m.includes(fn))) || (SRX.test(lastU) && (a.send || /client[ei]|a lui|a lei/i.test(lastU)))); a.__blocks = kk === 'workout' && Array.isArray(a.blocks) ? a.blocks : null; }); // sequenziale
+    if (gens.length) setBusy(t, 1, gens.length > 1 ? `Preparo ${gens.length} piani in sequenza…` : 'Preparo ' + (KN0[gens[0].kind] || 'il piano') + '…');
     try {
       for (const a of acts) {
         if (a.t === 'go') { const k = String(a.section || '').replace(/^#/, ''); if (k) { location.hash = k; await sleep(700);
@@ -989,7 +989,7 @@
         if (a.t === 'archive_workout') { const R = await recFor(t, a); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
         if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');
           const KN = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }; const kk = KN[a.kind] ? a.kind : 'meal';
-          try { const w = await (a.__p || COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.__send })); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); ready(t, '✅ Pronto: ' + KN[kk] + ' di ' + nameOfKey(t, a.client) + ' · ' + w, a.notify); }
+          try { const w = await COACHGEN.make(kk, cid, String(a.request || a.label || '').slice(0, 4000), { send: !!a.__send, blocks: a.__blocks, onStep: m => setBusy(t, 1, m) }); db = true; done.push('creato per ' + nameOfKey(t, a.client) + ': ' + w); ready(t, '✅ Pronto: ' + KN[kk] + ' di ' + nameOfKey(t, a.client) + ' · ' + w, a.notify); }
           catch (x) { done.push(KN[kk] + ' NON creato (' + String(x.message || x).slice(0, 140) + ')'); ready(t, '⚠️ Non riuscito: ' + KN[kk] + ' di ' + nameOfKey(t, a.client) + ' non creato (' + String(x.message || x).slice(0, 140) + '). Riprova o dimmi cosa cambiare.', true); } // un piano che non riesce non ferma gli altri
           finally { if (!acts.some(b => b.t === 'generate' && b.__p && !b.__done && b !== a)) setBusy(t, 0); a.__done = 1; } continue; }
         if (a.t === 'send_plan') { done.push(await sendPlan(t, a)); db = true; continue; }

@@ -112,11 +112,18 @@
       if (r && r.ok) return j;
       const retry = !r || r.status >= 500;
       if (!retry || k >= 1) throw new Error((j && j.error) || (r ? 'errore ' + r.status : 'connessione interrotta'));
-      if (onRetry) onRetry();
+      if (onRetry) onRetry(); await new Promise(res => setTimeout(res, /quota/i.test(String(j && j.error || '')) ? 8000 : 1500));
     }
   }
   // usato dall'assistente Dave: genera con lo stesso motore di questa sezione e salva sul cliente, senza messaggi automatici
-  async function make(k, cid, request, opt) { let send = !!(opt && opt.send);
+  const inflight = new Map(); let queue = Promise.resolve();
+  const idemKey = (k, cid, request) => { const m = String(request || '').match(/\bF\s?(\d{1,2})\b/i); const t = String(request || '').match(/[«"]([^«»"]{8,120})[»"]/); return k + ':' + cid + ':' + (m ? 'F' + m[1] : t ? t[1].toLowerCase().replace(/\s+/g, ' ') : ''); };
+  async function existingDraft(k, cid, request) { const key = idemKey(k, cid, request); const tag = key.split(':').pop(); if (!tag) return null; const { sb, me } = dc();
+    if (k === 'workout') { const r = await sb.from('workouts').select('id,name,cycle,archived').eq('client_id', cid).eq('pro_id', me.id).eq('archived', true).limit(500); const hit = (r.data || []).filter(w => w.cycle && w.cycle.st === 'draft' && new RegExp('\\b' + tag + '\\b', 'i').test(w.name || '')); if (hit.length) return `bozza ${tag} già presente (${hit.length} sedute): riusata, nessun duplicato creato`; }
+    else if (window.PSTATE) { const ds = await PSTATE.drafts(true).catch(() => []); const hit = ds.find(d => d.client_id === cid && d.kind === (k === 'meal' ? 'meal' : 'supp') && new RegExp('\\b' + tag + '\\b', 'i').test(d.name || (d.plan && d.plan.name) || '')); if (hit) return `bozza ${tag} già presente: riusata, nessun duplicato creato`; }
+    return null; }
+  function make(k, cid, request, opt) { const key = idemKey(k, cid, request); if (key.split(':').pop() && inflight.has(key)) return inflight.get(key); const run = queue.then(() => makeInner(k, cid, request, opt)); queue = run.catch(() => {}); if (key.split(':').pop()) { inflight.set(key, run); run.finally(() => inflight.delete(key)); } return run; }
+  async function makeInner(k, cid, request, opt) { const ex = await existingDraft(k, cid, request).catch(() => null); if (ex) return ex; let send = !!(opt && opt.send);
     if (/\bbozz\w*\b|\bsenza\b[^.]{0,40}\b(invi\w*|assegn\w*|avvis\w*)|\bnon\b[^.]{0,30}\b(invi\w*|assegn\w*|avvis\w*|mand\w*)/i.test(String(request || ''))) send = false;
     if (!send && !window.PSTATE) throw new Error('bozze non disponibili: piano non creato, per non renderlo visibile al cliente');
     const { sb, me } = dc(); if (!sb || !me) throw new Error('non sei collegato');

@@ -51,7 +51,7 @@ const APP_MODEL = () => String(process.env.APP_AI_MODEL || '').trim();
 
 export async function appComplete({ system, messages, json = false, maxTokens = 1200, ms = 0, science = true, quality = false, owner = false }) {
   const sci = await withScience(system, messages, { science }); system = sci.system;
-  if (quality && APP_MODEL()) { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
+  if (quality && APP_MODEL() && !owner) // owner: mai gateway a quota/costo, solo gratuito diretto+Cloudflare { try { const r = await gatewayComplete(APP_MODEL(), { system: system + (json ? '\n\nRispondi solo con JSON valido, senza testo prima o dopo.' : ''), messages, maxTokens, ms }); if (r.text) return { ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }; } catch (e) { /* gateway non disponibile: Gemma come prima */ } }
   if (!hasGemini() && !(owner && hasOwnerFree())) throw noApp();
   const h = messages.slice(0, -1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.content }));
   while (h.length && h[0].role === 'model') h.shift();
@@ -67,6 +67,8 @@ export async function aiComplete(token, { system = '', messages, json = false, m
   let byokError = ''; const t0 = Date.now();
   const plan = planOk(token).catch(() => false); // in parallelo con la Edge Function: niente attesa in fila quando si usa l'AI dell'app
   const ownerP = isOwner(token).catch(() => false); // owner: percorso AI gratuito dedicato, mai bloccato dalla quota condivisa
+  const ownerEarly = await ownerP;
+  if (ownerEarly) return appComplete({ system, messages, json, maxTokens, science: false, quality, owner: true, ms: budget ? Math.max(8000, budget - (Date.now() - t0)) : 0 }).then(r => ({ ...r, text: validateScienceText(r.text, sci.evidence), science: sci.evidence }));
   try {
     if (st && st.byokSlow) throw new Error('skip'); // st: stato condiviso tra le chiamate di una stessa richiesta (AI personale già troppo lenta)
     const j = await edge(token, { action: 'complete', system, messages, json, maxTokens, science_done: !!sci.evidence || science === false, ...(noFree ? { no_free: true } : {}) }, budget ? Math.max(8000, Math.min(45000, Math.round(budget * 0.5))) : 100000);
