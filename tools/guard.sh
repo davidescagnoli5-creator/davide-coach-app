@@ -7,7 +7,7 @@ node tools/guard-static.mjs || exit 1
 mkdir -p tools/screens/out
 TESTS="${GUARD_TESTS:-$(grep -v '^#' tools/guard-tests.txt | tr '\n' ' ')}"
 FAIL=0; OUT=$(mktemp -d)
-run() { t=$1; if timeout 300 node "tools/screens/$t.js" > "$OUT/$t.txt" 2>&1 && ! grep -q '^ERR' "$OUT/$t.txt"; then echo "OK   $t"; elif timeout 300 node "tools/screens/$t.js" > "$OUT/$t.txt" 2>&1 && ! grep -q '^ERR' "$OUT/$t.txt"; then echo "OK   $t (secondo giro)"; else echo "FAIL $t"; { grep -E '^ERR|Error' "$OUT/$t.txt" | head -5; tail -4 "$OUT/$t.txt"; } | sed 's/^/     /'; return 1; fi; }
+run() { t=$1; if timeout 300 node "tools/screens/$t.js" > "$OUT/$t.txt" 2>&1 && ! grep -q '^ERR' "$OUT/$t.txt"; then echo "OK   $t"; elif timeout 300 node "tools/screens/$t.js" > "$OUT/$t.txt" 2>&1 && ! grep -q '^ERR' "$OUT/$t.txt"; then echo "OK   $t (secondo giro)"; else echo "FAIL $t"; { grep -E '^ERR|Error' "$OUT/$t.txt" | head -5; tail -25 "$OUT/$t.txt" | cut -c1-400; } | sed 's/^/     /'; return 1; fi; }
 export -f run; export OUT
 printf '%s\n' $TESTS | grep -v '^#' | grep . | xargs -P "${GUARD_JOBS:-3}" -I{} bash -c 'run {}' > "$OUT/summary.txt"
 cat "$OUT/summary.txt"
