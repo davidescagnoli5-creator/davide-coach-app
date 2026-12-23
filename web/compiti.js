@@ -160,7 +160,7 @@
   };
   const itemHtml = (i, pro, cid) => {
     const tg = TAG[i.st] || TAG.todo;
-    const act = i.kind === 'form' || i.kind === 'check' ? `data-cmf="${i.id}"` : i.kind === 'log' ? (pro ? `data-a="log:${cid}:${i.id}"` : 'data-cmh="allenamento"') : i.kind === 'wk' ? (pro ? `data-a="wk:${cid}"` : 'data-cmh="allenamento"') : i.kind === 'msg' ? 'data-cmh="messaggi"' : i.kind === 'adj' ? 'data-cmadj="1"' : 'data-cmd="1"';
+    const act = i.kind === 'form' || i.kind === 'check' ? `data-cmf="${i.id}"` : i.kind === 'log' ? (pro ? `data-a="log:${cid}:${i.id}"` : `data-cmh="allenamento" data-cml="${i.id}"`) : i.kind === 'wk' ? (pro ? `data-a="wk:${cid}"` : 'data-cmh="allenamento"') : i.kind === 'msg' ? 'data-cmh="messaggi"' : i.kind === 'adj' ? 'data-cmadj="1"' : 'data-cmd="1"';
     return `<button type="button" class="cm-i ${i.st}" ${act}><span class="ck">${i.st === 'done' ? '✓' : i.st === 'late' ? '!' : i.st === 'miss' ? '–' : ''}</span><span class="grow"><b>${esc(i.t)}</b><small>${esc(i.sub)}</small></span>${i.unread ? '<span class="cm-t cm-todo">Da leggere</span>' : ''}<span class="cm-t ${tg[1]}">${tg[0]}</span></button>`;
   };
   function groupBody(g, pro, cid) {
@@ -248,7 +248,7 @@
       if (r && r.data && window.XFORMS) return window.XFORMS.fill(r.data);
       location.hash = r && r.data && r.data.period_key && !isPro ? '#checkin' : '#anamnesi'; return;
     }
-    if (h) { location.hash = '#' + h.dataset.cmh; return; }
+    if (h) { if (h.dataset.cml) try { sessionStorage.setItem('trOpenLog', h.dataset.cml); } catch (x) {} location.hash = '#' + h.dataset.cmh; if (h.dataset.cml) setTimeout(() => dispatchEvent(new CustomEvent('dc-trfocus')), 60); return; } // allenamento completato: si apre quello, modificabile
     if (e.target.closest('[data-cmadj]')) { const t = document.getElementById('drOggi'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.add('cm-flash'); setTimeout(() => t.classList.remove('cm-flash'), 1800); const i = t.querySelector('#drRp'); if (i) setTimeout(() => i.focus({ preventScroll: true }), 500); } return; }
 
     if (d) { location.hash = '#nutrizione'; setTimeout(() => { const b = document.querySelector('#nSeg button[data-n="dia"]'); if (b) b.click(); }, 120); }
