@@ -1,5 +1,5 @@
 /* Riduce un video troppo pesante prima del caricamento (limite Supabase piano gratuito: 50 MB per file).
-   window.VIDSHRINK.fit(file, { max, onProgress }) -> Promise<File>
+   window.VIDSHRINK.fit(file, { max, vbr, onProgress, cancelled }) -> Promise<File>
    - se il file sta già sotto `max` lo restituisce com'è;
    - altrimenti lo riproduce senza suono in casse, lo ridisegna a max 1280 px sul lato lungo e lo registra
      con MediaRecorder a un bitrate calcolato sulla durata, così il risultato sta sotto `max`.
@@ -27,15 +27,15 @@ async function fit(file, opt = {}) {
   v.src = url; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
   v.setAttribute('playsinline', ''); v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
   document.body.appendChild(v);
-  let ac = null, timer = 0, stopped = false;
-  const clean = () => { stopped = true; clearInterval(timer); try { v.pause(); } catch (e) {} v.remove(); URL.revokeObjectURL(url); if (ac) ac.close().catch(() => {}); };
+  let ac = null, timer = 0, watch = 0, stopped = false;
+  const clean = () => { stopped = true; clearInterval(timer); clearInterval(watch); v.onpause = null; try { v.pause(); } catch (e) {} v.remove(); URL.revokeObjectURL(url); if (ac) ac.close().catch(() => {}); };
   try {
     await meta(v);
     if (!isFinite(v.duration)) await realDur(v); // WebM registrati dal telefono/browser: durata Infinity finché non si salta in fondo
     const dur = v.duration && isFinite(v.duration) ? v.duration : 0; if (!dur) throw new Error('durata del video non leggibile');
     const W0 = v.videoWidth || 1280, H0 = v.videoHeight || 720; const long = Math.max(W0, H0);
     // bitrate: tutto lo spazio disponibile meno audio e contenitore, tetto 5 Mbps (oltre non serve per un esercizio)
-    const audio = 96000; let vbr = Math.floor((max * 8 * 0.9) / dur) - audio; vbr = Math.min(vbr, 5000000);
+    const audio = 96000; let vbr = Math.floor((max * 8 * 0.9) / dur) - audio; vbr = Math.min(vbr, opt.vbr || 5000000);
     if (vbr < 250000) throw new Error(`video troppo lungo (${Math.round(dur / 60)} min): per stare sotto 50 MB tienilo entro 15-20 minuti o caricalo su YouTube/Drive e incolla il link`);
     const side = vbr < 900000 ? 854 : vbr < 1800000 ? 1280 : 1920; const k = Math.min(1, side / long);
     const W = Math.max(2, Math.round(W0 * k / 2) * 2), H = Math.max(2, Math.round(H0 * k / 2) * 2);
@@ -51,9 +51,23 @@ async function fit(file, opt = {}) {
     const draw = () => { if (stopped) return; try { g.drawImage(v, 0, 0, W, H); } catch (e) {} if (opt.onProgress) opt.onProgress(Math.min(99, Math.round(v.currentTime / dur * 100))); };
     if (v.requestVideoFrameCallback) { const loop = () => { draw(); if (!stopped && !v.ended) v.requestVideoFrameCallback(loop); }; v.requestVideoFrameCallback(loop); }
     timer = setInterval(draw, 1000 / 30); // anche a schermo spento o scheda in secondo piano
-    const ended = new Promise(res => { v.onended = res; });
-    rec.start(1000); await v.play(); await ended; draw();
-    rec.stop(); await done;
+    // Se il telefono mette in pausa il video (schermo spento, altra app) la registrazione si ferma con lui e riparte al ritorno;
+    // se per 20 s a schermo acceso non avanza, si chiude con un errore invece di restare fermo per sempre.
+    let lastT = -1, lastAt = Date.now();
+    const ended = new Promise((res, rej) => { v.onended = res;
+      v.onpause = () => { if (!v.ended && rec.state === 'recording') rec.pause(); };
+      v.onplaying = () => { if (rec.state === 'paused') rec.resume(); };
+      v.onerror = () => rej(new Error('il telefono non riesce a leggere questo video'));
+      watch = setInterval(() => {
+        if (opt.cancelled && opt.cancelled()) return rej(new Error('annullato'));
+        if (document.hidden || v.currentTime !== lastT) { lastT = v.currentTime; lastAt = Date.now(); if (document.hidden) return; }
+        if (v.paused && !v.ended) v.play().catch(() => {});
+        if (Date.now() - lastAt > 20000) rej(new Error('la riduzione del video si è bloccata: riprova, oppure accorcia il video'));
+      }, 1000); });
+    rec.start(1000);
+    try { await v.play(); } catch (e) { v.muted = true; await v.play(); } // audio non permesso senza un tocco recente: meglio il video muto che niente
+    await ended; draw();
+    if (rec.state !== 'inactive') rec.stop(); await done;
     const blob = new Blob(parts, { type: type.split(';')[0] });
     if (blob.size > LIMIT) throw new Error('anche ridotto supera 50 MB: accorcia il video');
     const ext = /mp4/.test(type) ? 'mp4' : 'webm';
