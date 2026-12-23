@@ -76,6 +76,16 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = m => { if (window.toast) return window.toast(m); const t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; clearTimeout(t._va); t._va = setTimeout(() => t.hidden = true, 3200); } };
   let cur = null; // { o, fr, sid, name }
+  let warm = null; // sessione pre-riscaldata al passaggio sul pulsante: il click non aspetta la Edge Function
+  function prefetch(cid) {
+    const DC = window.DC; if (!cid || !DC || !DC.sb || !DC.me) return null;
+    if (warm && warm.cid === cid && Date.now() - warm.at < 240000) return warm.p;
+    const p = DC.sb.functions.invoke('viewas', { body: { action: 'start', client_id: cid } }).catch(e => ({ error: e }));
+    warm = { cid, at: Date.now(), p }; return p;
+  }
+  ['pointerenter', 'focusin', 'pointerdown'].forEach(ev => document.addEventListener(ev, e => {
+    const b = e.target && e.target.closest && e.target.closest('[data-a^="viewas:"]'); if (b) prefetch(b.dataset.a.slice(7));
+  }, true));
   const css = `
 #vaO{position:fixed;inset:0;z-index:2147483600;background:#e9f2fb;display:flex;flex-direction:column}
 html.dark #vaO,body.dark #vaO{background:#10151d}
@@ -120,7 +130,7 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
       o.classList.toggle('ph', m === 'ph'); o.querySelectorAll('[data-vam]').forEach(x => x.classList.toggle('on', x === b));
     });
     let r;
-    try { r = await DC.sb.functions.invoke('viewas', { body: { action: 'start', client_id: cid } }); } catch (e) { r = { error: e }; }
+    try { r = await (prefetch(cid) || DC.sb.functions.invoke('viewas', { body: { action: 'start', client_id: cid } })); if (warm && warm.cid === cid) warm = null; } catch (e) { r = { error: e }; }
     if (!cur || cur.o !== o) return; // chiusa nel frattempo
     let d = r && r.data, err = r && r.error;
     if (err && err.context && typeof err.context.json === 'function') { try { d = await err.context.json(); } catch (e) {} }
@@ -151,10 +161,7 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
     await done;
     const DC = window.DC;
     if (c.sid && DC && DC.sb) DC.sb.functions.invoke('viewas', { body: { action: 'end', session_id: c.sid } }).catch(() => {});
-    {
-      c.o.remove(); if (cur) document.body.classList.add('vaOn');
-      try { ['va-dc-cache', 'va-dcBg', 'va-appsalute'].forEach(n => indexedDB.deleteDatabase(n)); if (indexedDB.databases) indexedDB.databases().then(L => L.forEach(x => { if (x.name && x.name.startsWith('va-')) indexedDB.deleteDatabase(x.name); })).catch(() => {}); } catch (e) {}
-    }
+    { c.o.remove(); if (cur) document.body.classList.add('vaOn'); } // cache va-* tenuta solo per la sessione del coach: riapertura rapida, cancellata a pagehide
   }
 
   addEventListener('message', e => {
@@ -182,9 +189,13 @@ body.vaOn #asFab,body.vaOn #fcBtn,body.vaOn .fcBub{display:none!important}`;
   };
   if (document.readyState === 'complete') wrapBack(); else addEventListener('load', wrapBack);
   addEventListener('keydown', e => { if (cur && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
-  addEventListener('pagehide', () => { if (cur && cur.sid && window.DC && window.DC.sb) { try { window.DC.sb.functions.invoke('viewas', { body: { action: 'end', session_id: cur.sid } }); } catch (e) {} } });
+  addEventListener('pagehide', () => {
+    if (cur && cur.sid && window.DC && window.DC.sb) { try { window.DC.sb.functions.invoke('viewas', { body: { action: 'end', session_id: cur.sid } }); } catch (e) {} }
+    if (warm && window.DC && window.DC.sb) { const w = warm; warm = null; w.p.then(r => { const d = r && r.data; if (d && d.session_id) window.DC.sb.functions.invoke('viewas', { body: { action: 'end', session_id: d.session_id } }).catch(() => {}); }).catch(() => {}); }
+    try { ['va-dc-cache', 'va-dcBg', 'va-appsalute'].forEach(n => indexedDB.deleteDatabase(n)); if (indexedDB.databases) indexedDB.databases().then(L => L.forEach(x => { if (x.name && x.name.startsWith('va-')) indexedDB.deleteDatabase(x.name); })).catch(() => {}); } catch (e) {}
+  });
 
-  window.VIEWAS_OPEN = open;
+  window.VIEWAS_OPEN = open; window.VIEWAS_PREFETCH = prefetch;
   // r201: ricarica pagina con vista cliente aperta (es. sezione Idee): riapre la vista stessa sezione, nuova sessione (il vecchio token è revocato a pagehide)
   if (!window.__vaInner) { let tries = 0; const iv = setInterval(() => { try { const r = JSON.parse(sessionStorage.getItem('dcViewAsResume') || 'null'); if (!r || !r.cid) { clearInterval(iv); return; } if (window.DC && DC.me && DC.prof && DC.prof.role === 'pro' && !cur) { clearInterval(iv); open(r.cid, r.name, null, r.hash); } else if (++tries > 80) clearInterval(iv); } catch (e) { clearInterval(iv); } }, 500); }
   window.VIEWAS_CLOSE = close;
