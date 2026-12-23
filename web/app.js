@@ -69,8 +69,8 @@ const K=[['Sonno','7 h 42 min','+28 min','up'],['HRV notturna','68 ms','+9 vs me
 if(DEMO())$('kpis').innerHTML=K.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b> <em class="${k[3]}">${k[2]}</em></div>`).join('');
 S.todo=S.todo||{};
 const T=[['Allenamento Spinta A','55 min','allenamento'],['Colazione e pranzo da piano','2 di 5 pasti','nutrizione'],['Creatina 5 g','con un pasto qualsiasi','integrazione'],['Check-in settimanale','scade domenica','checkin']];
-function todo(){$('todo').innerHTML=T.map((t,i)=>`<div class="row"><button class="chk ${S.todo[i]?'on':''}" data-t="${i}" aria-label="Segna fatto: ${t[0]}"></button><div class="grow"><b>${t[0]}</b><div class="src">${t[1]}</div></div><a class="tag" href="#${t[2]}">Apri</a></div>`).join('')}
-if(DEMO())todo();$('todo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.todo[b.dataset.t]=!S.todo[b.dataset.t];save();todo()});
+function todo(){const box=$('todo'),grid=box&&box.closest('.grid');if(!DEMO()){if(box)box.innerHTML='';if(grid)grid.hidden=true;return}if(grid)grid.hidden=false;box.innerHTML=T.map((t,i)=>`<div class="row"><button class="chk ${S.todo[i]?'on':''}" data-t="${i}" aria-label="Segna fatto: ${t[0]}"></button><div class="grow"><b>${t[0]}</b><div class="src">${t[1]}</div></div><a class="tag" href="#${t[2]}">Apri</a></div>`).join('')}
+todo();addEventListener('dc-auth',todo);$('todo').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.todo[b.dataset.t]=!S.todo[b.dataset.t];save();todo()});
 
 /* ALLENAMENTO */
 const EX=[['Panca piana bilanciere',3,'6','82,5','2 min 30 s','Scapole addotte, piedi fermi. RPE 8.'],['Military press manubri',3,'8-10','24','2 min','Ultima serie a cedimento tecnico.'],['Croci ai cavi',3,'12-15','15','90 s','Pausa 1 s in allungamento.'],['Alzate laterali',4,'12-15','10','60 s','Ultima serie con stripping.'],['Push down corda',3,'10-12','27,5','75 s','']];

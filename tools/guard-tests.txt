@@ -87,3 +87,4 @@ diario-giorni-precedenti
 orbita-voce
 federica-grafiche
 dave-owner-validazione
+diego-dashboard

@@ -21,7 +21,23 @@ body.vsOn .cyS .wuT{font-size:0}
 body.vsOn .cyS .wuT::before{content:'🔥 Riscaldamento incluso';font-size:13px}
 .vsT{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 12px;font-size:13px;color:var(--mut,#5b6b80)}
 .vsT button{border:1.5px solid var(--line,#d6e2f0);background:var(--bg,#fff);color:inherit;border-radius:99px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;min-height:34px}
-body:not(.vsOn) .vsT{margin:18px 0 8px}`;
+body:not(.vsOn) .vsT{margin:18px 0 8px}
+@media(max-width:600px){
+body.vsOn #v-oggi h1{font-size:24px;margin:2px 0 2px}
+body.vsOn #v-oggi p.sub{font-size:14px;margin:0 0 8px}
+body.vsOn #v-oggi .hero{gap:8px;margin:0}
+body.vsOn #v-oggi #ring{max-width:150px;margin:0 auto}
+body.vsOn #v-oggi .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px!important}
+body.vsOn #v-oggi .kpi{padding:8px 10px}
+body.vsOn #hmBox h2{font-size:16px;margin-bottom:8px}
+body.vsOn #hmBox .hm-g{gap:8px}
+body.vsOn #hmBox .hm-t{min-height:76px;padding:10px 11px;border-radius:14px}
+body.vsOn #hmBox .hm-t .i{font-size:19px}
+body.vsOn #hmBox .hm-t b{font-size:14px;margin-top:2px}
+body.vsOn #hmBox .hm-t small{font-size:12.5px}
+body.vsOn #v-oggi .c{padding:12px}
+body.vsOn #v-oggi .grid{gap:10px}
+}`;
   document.head.appendChild(st);
 
   const isCli = () => { const d = window.DC; return !!(d && d.prof && d.prof.role === 'client'); };
