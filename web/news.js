@@ -5,6 +5,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r294ap',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Scheda cliente, Alimentazione: vedi solo il titolo del piano con calorie, macro e date. Toccalo per aprire il piano completo e i piani precedenti con inizio, fine e spostamenti.'},
+ {a:'pro',t:'Scheda cliente: da Allenamento, Alimentazione e Integrazione assegni un nuovo programma o piano. Cerchi tra modelli, bozze e lavori già fatti, lo apri e lo assegni così o lo modifichi prima.'}]},
 {id:'r292dm',t:'Novità in Meridian',audience:'client',b:[
  {a:'client',t:'Dashboard più chiara: se il programma è concluso non mostra più schede vecchie o allenamenti dimostrativi da fare.'},
  {a:'client',t:'Su smartphone la Dashboard è più compatta e leggibile.'},

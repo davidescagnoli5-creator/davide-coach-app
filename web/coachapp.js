@@ -384,25 +384,29 @@
     if (window.XFORMS && XFORMS.open) { try { if (await XFORMS.open(id)) { const f = (D && D.forms || []).find(z => z.id === id); if (f && f.status === 'done' && !f.seen_at) f.seen_at = new Date().toISOString(); return; } } catch (er) {} }
     try { sessionStorage.setItem('xfOpen', String(id)); } catch (er) {} location.hash = '#anamnesi';
   }
+  const asgBtn = (k, id) => ` <button type="button" class="btn ghost caAsg" data-a="asg:${id}:${k}">${{ wk: 'Assegna nuovo programma', meal: 'Assegna nuovo piano', supp: 'Assegna nuova integrazione' }[k]}</button>`; // plans.js assignTo
   async function clientSection(tab, c, i, b) {
     const { sb } = dc();
-    if (tab === 'wk') { b.innerHTML = `<div class="c"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button></div>`; return; }
+    if (tab === 'wk') { b.innerHTML = `<div class="c"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><p class="note" data-wkdr hidden></p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button>${asgBtn('wk', c.id)}</div>`;
+      // programmi in bozza: senza questa riga «Nessuna scheda» fa credere che non ci sia nulla di pronto
+      if (window.PLANS && PLANS.wkDrafts) PLANS.wkDrafts(c.id).then(D0 => { const x = b.querySelector('[data-wkdr]'); if (!x || !D0.length) return; x.hidden = false; x.innerHTML = `${D0.length === 1 ? '1 programma in bozza' : D0.length + ' programmi in bozza'}, il cliente non ${D0.length === 1 ? 'lo' : 'li'} vede. <button type="button" class="chip" data-a="asg:${c.id}:wk-draft">Vedi le bozze</button>`; }).catch(() => {});
+      return; }
     if (tab === 'meal') {
       b.innerHTML = '<div class="c"><h3>Alimentazione</h3><p class="note">Carico il piano…</p></div>';
       let PE = i.meal && i.meal.plan;
       try { const r = await sb.from('meal_plans').select('plan,updated_at').eq('client_id', c.id).maybeSingle(); if (r && !r.error && r.data) PE = r.data.plan; } catch (e) {}
       if (!b.isConnected) return;
-      const mealLi = (m, ix) => { const F = window.PLANS && window.PLANS.foodsOf ? window.PLANS.foodsOf(m) : (m.foods || []); const qty = f => window.PLANS && window.PLANS.qty ? window.PLANS.qty(f) : (f.g ? f.g + ' g' : '');
-        return `<li><b>${esc(m.t ? m.t + ' · ' : '')}${esc(String(m.n || m.name || '').trim() || ('Pasto ' + (ix + 1)))}</b>${F.length ? ': ' + F.map(f => esc(f.name || f.n || '') + (qty(f) ? ' ' + esc(qty(f)) : '')).join(', ') : ''}</li>`; };
-      const meals = PE ? (Array.isArray(PE.days) && PE.days.length > 1 ? PE.days.map(d => `<li style="list-style:none;margin-top:6px"><b>${esc(d.n || 'Giornata')}</b></li>` + (d.meals || []).map(mealLi).join('')).join('') : (PE.meals || []).map(mealLi).join('')) : '';
-      b.innerHTML = `<div class="c"><h3>Alimentazione</h3>${PE ? `<p><b>${esc(PE.name || 'Piano attuale')}</b>${PE.kcal != null ? ' · ' + esc(PE.kcal) + ' kcal' : ''}${PE.p != null ? ' · P ' + esc(PE.p) + ' C ' + esc(PE.c) + ' G ' + esc(PE.f) : ''}${PE.nweeks > 1 ? ' · ' + PE.nweeks + ' settimane' : ''}</p>${meals ? '<ul>' + meals + '</ul>' : '<p class="note">Piano senza pasti dettagliati.</p>'}` : '<p class="note">Nessun piano alimentare.</p>'}<button class="btn" data-a="meal:${c.id}">${PE ? 'Modifica piano alimentare' : 'Crea piano alimentare'}</button></div>`; return;
+      if (!window.PLANS) { setTimeout(() => { if (b.isConnected) clientSection(tab, c, i, b); }, 200); return; }
+      /* Davide 23/12: qui solo titolo e specifiche brevi; il piano completo e i precedenti stanno nella finestrella (plans.js mealWindow) */
+      b.innerHTML = `<div class="c" data-nosearch><h3>Alimentazione</h3>${PE ? window.PLANS.mealCard(PE, nm(c.id)) : '<p class="note">Nessun piano alimentare attivo.</p>'}<button class="btn" data-a="meal:${c.id}">${PE ? 'Modifica piano alimentare' : 'Crea piano alimentare'}</button>${PE ? '' : ' <button type="button" class="btn ghost" data-mealwin>Piani precedenti</button>'}${asgBtn('meal', c.id)}</div>`;
+      b.querySelector('[data-mealwin]').onclick = () => window.PLANS.mealWindow(c.id, nm(c.id)); return;
     }
     if (tab === 'supp') {
       let S = i.supp && i.supp.plan;
       try { const r = await sb.from('supp_plans').select('plan,updated_at').eq('client_id', c.id).maybeSingle(); if (r && !r.error && r.data) S = r.data.plan; } catch (e) {}
       if (!b.isConnected) return;
       const items = S ? (S.items || []).map(x => `<li><b>${esc(x.name || '')}</b>${x.dose ? ' · ' + esc(x.dose) : ''}${x.qty != null ? ' · ' + esc(x.qty) + (x.unit ? ' ' + esc(x.unit) : '') : ''}${x.timing ? ' · ' + esc(x.timing) : ''}${x.note ? ' · ' + esc(x.note) : ''}</li>`).join('') : '';
-      b.innerHTML = `<div class="c"><h3>Integrazione</h3>${S ? (items ? '<ul>' + items + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Nessun protocollo.</p>'}<button class="btn" data-a="supp:${c.id}">${S ? 'Modifica integrazione' : 'Crea protocollo'}</button></div>`; return;
+      b.innerHTML = `<div class="c"><h3>Integrazione</h3>${S ? (items ? '<ul>' + items + '</ul>' : '<p class="note">Protocollo vuoto.</p>') : '<p class="note">Nessun protocollo.</p>'}<button class="btn" data-a="supp:${c.id}">${S ? 'Modifica integrazione' : 'Crea protocollo'}</button>${asgBtn('supp', c.id)}</div>`; return;
     }
     if (tab === 'dev') {
       /* r215 (Davide 19/12): i collegamenti stanno in user_id (patient_id è vuoto per Garmin/Oura): prima la query su patient_id
@@ -703,6 +707,7 @@
     else if (a === 'pd' && window.PSTATE && window.PLANS) { const d = PSTATE.list().find(z => z.id === +x); if (d) (d.kind === 'meal' ? PLANS.mealEditor : PLANS.suppEditor)(d.client_id, name(d.client_id), d.plan, null, { draft: d }); }
     else if (a === 'meal') window.mealEditor && window.mealEditor(x, name(x));
     else if (a === 'supp') window.suppEditor && window.suppEditor(x, name(x));
+    else if (a === 'asg') { const [k, t] = y.split('-'); window.PLANS && PLANS.assignTo(k, x, name(x), t); }
     else if (a === 'wk') window.trainOpen ? window.trainOpen(x) : (location.hash = '#allenamento');
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
     else if (a === 'map') window.mapOpen ? window.mapOpen(x) : (location.hash = '#mappa');

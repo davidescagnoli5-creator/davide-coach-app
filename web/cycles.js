@@ -261,7 +261,7 @@
   function groups(WK) {
     const PS = window.PSTATE, hid = w => !!(PS && PS.hidden(w)); // bozze e approvati da inviare: visibili al coach (il cliente non le riceve mai)
     const act = WK.filter(w => !w.archived || hid(w)), M = new Map();
-    act.forEach(w => { const c = w.cycle || null, key = (w.start_date || '') + '|' + (w.weeks || 1) + '|' + (c && c.macro ? c.macro.id : '') + (hid(w) ? '|h' : '');
+    act.forEach(w => { const c = w.cycle || null, key = (w.start_date || '') + '|' + (w.weeks || 1) + '|' + (c && c.macro ? c.macro.id : '') + (hid(w) ? '|h' + String(c && c.prog || '').replace(/[|"<>&\s]+/g, '_') : ''); // bozze diverse con stessa data e durata: programmi distinti
       if (!M.has(key)) M.set(key, { key, start: w.start_date, weeks: Math.max(1, w.weeks || 1), cyc: c, W: [] }); M.get(key).W.push(w); });
     const mesos = [...M.values()].sort((a, b) => (a.start || '').localeCompare(b.start || ''));
     mesos.forEach(g => g.W.sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || String(a.created_at).localeCompare(String(b.created_at))));

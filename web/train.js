@@ -359,6 +359,11 @@ window.trainOpen = async (clientId, logId) => {
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(+logId);
 };
+// scheda cliente › «Assegna nuovo programma» (plans.js assignTo): apre un programma del cliente, anche in bozza, nella vista completa
+window.progOpen = async (cid, ids) => {
+  await window.trainOpen(cid); if (!prof || prof.role !== 'pro' || !window.CYC) return; ids = (ids || []).map(Number); trFocus(ids);
+  const g = CYC.groups(WK).flatMap(m => m.mesos).find(x => x.W.some(w => ids.includes(+w.id))); if (!g) return toast('Programma non trovato'); progView(g.key, 0);
+};
 // r213: nota di un esercizio aperta da notifica (coach: note del cliente su quell'esercizio; cliente: la scheda e la nota)
 window.trainThread = async (clientId, exId) => { if (!(await trWaitReady())) return; if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!EX.length || !exById(+exId)) { try { const r = await sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('id', +exId).maybeSingle(); if (r.data && !exById(r.data.id)) EX.push(r.data); } catch (e) {} } return thread(prof.role === 'pro' ? clientId : me.id, +exId); };
 window.trainOpenClient = async (workoutId, exId) => { if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!(await trWaitReady())) return; if (prof.role === 'pro') return; if (workoutId) { try { sessionStorage.removeItem('trFocusWk'); sessionStorage.setItem('trOpen', JSON.stringify({ w: +workoutId, y: 0 })); } catch (e) {} drawClient._r = 0; openW = null; const t0 = Date.now(); while (!WK.some(w => w.id === +workoutId) && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 200)); try { drawClient(); } catch (e) {} } if (exId) setTimeout(() => window.trainThread(me.id, exId), 400); };
