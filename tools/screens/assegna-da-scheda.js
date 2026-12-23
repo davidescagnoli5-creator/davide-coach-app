@@ -63,6 +63,11 @@ const state = () => ({
     await open('wk'); await p.locator('#caCB [data-wkdr] [data-a]').click(); await p.waitForSelector('#asL .plC'); t = await list(); ok(/pronto in bozza/.test(t) && !/Ipertrofia/.test(t), `${w} «Vedi le bozze» mostra solo quelle`, t);
     await row('pronto in bozza').click(); await p.waitForSelector('#plVB'); await last().locator('.plFt .btn', { hasText: 'Apri, modifica e invia' }).click(); await p.waitForTimeout(3000); ok(await p.locator('.pgvOv').count() === 1, `${w} bozza aperta nella vista completa`); t = await p.locator('.pgvOv').innerText(); ok(/Programma pronto in bozza/.test(t) && !/Altro/.test(t), `${w} aperta solo quella bozza, non l'altra con la stessa data`, t); await p.evaluate(() => document.querySelectorAll('.tr-ov').forEach(x => x.remove())); await p.goto(origin + '/#clienti'); await p.waitForTimeout(1500);
 
+    // dopo un programma aperto da solo, «Apri schede allenamento» mostra tutto (r295pf)
+    await open('wk', 1); await p.evaluate(() => window.progOpen('00000000-0000-4000-8000-000000000101', [30, 31])); await p.waitForTimeout(1500); await p.evaluate(() => document.querySelectorAll('.tr-ov').forEach(x => x.remove()));
+    ok(await p.locator('#trOnlyBar').count() === 1, `${w} programma aperto da solo: barra «Mostra tutti»`); await p.evaluate(() => window.trainOpen('00000000-0000-4000-8000-000000000100')); await p.waitForTimeout(1500);
+    ok(await p.locator('#trOnlyBar').count() === 0 && /Ipertrofia/.test(await p.locator('#trTree').innerText()), `${w} poi le schede del cliente ci sono tutte`); await p.goto(origin + '/#clienti'); await p.waitForTimeout(1500);
+
     // ALIMENTAZIONE
     WR.length = 0; await picker('meal'); t = await list(); ok(/Definizione 2100/.test(t) && /Massa Vegetariana/.test(t) && !/Piano attuale/.test(t) && await row('Massa Vegetariana').locator('b').innerText() === 'Massa Vegetariana', `${w} Alimentazione: elenco modelli e piani dei clienti`, t); await shot('pasti');
     await row('Massa Vegetariana').click(); await p.waitForSelector('#plVB'); ok(/Quinoa/.test(await last().innerText()), `${w} piano completo prima di assegnare`);

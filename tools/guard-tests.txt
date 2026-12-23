@@ -95,3 +95,4 @@ diego-dashboard
 mirko-2312
 alimentazione-finestrella
 assegna-da-scheda
+apri-programma-singolo
