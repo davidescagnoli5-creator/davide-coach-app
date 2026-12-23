@@ -117,6 +117,13 @@ body.tr-fsx .tabs{display:none!important}
 @media(max-width:600px){#tr .trLogR{flex-wrap:wrap}#tr .trLogR>.trSeen{flex:1 0 100%;flex-direction:row;justify-content:center;gap:6px;padding:6px 10px;min-height:36px}
 #tr .tr-top{padding-right:52px}#tr .tr-it{padding:10px 12px;gap:10px}#tr .tr-it .tr-ic{flex:0 0 auto}}
 .tr-ov .trBack{margin:0 0 8px;font-weight:700}
+.trLx{border-top:1px solid var(--line);padding:14px 0}.trLx h3{margin:0 0 6px;font-size:16px}
+.trLg table.tr-sets{border-collapse:collapse;width:100%;max-width:520px;font-size:15px}.trLg table.tr-sets td,.trLg table.tr-sets th{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
+.trLg table.tr-sets input{min-height:40px;padding:6px 8px;font-size:16px;width:84px;max-width:100%}.trLg textarea{width:100%;margin-top:8px;font-size:16px}
+.trLg .trLf{position:sticky;bottom:-20px;background:var(--bg);padding:10px 0 14px;margin-bottom:-20px;align-items:center;border-top:1px solid var(--line)}
+.tr-bx:has(.trLg){scroll-padding-bottom:120px}
+.trPrev{margin-top:8px;font-size:13px}.trPrev summary{cursor:pointer;color:var(--mut)}
+#tr .trDoneB{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:10px 0}#tr .trDoneB .grow{flex:1 1 180px;min-width:0}
 #tr .trMic.rec{background:#c62828;border-color:#c62828;color:#fff}
 #tr .trRec{color:#c62828;font-weight:700}
 #tr .tr-file{display:inline-flex;gap:6px;align-items:center;text-decoration:underline;cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
@@ -400,7 +407,7 @@ function drawDone() {
   $('trBody').innerHTML = `<div class="tr-top"><span class="grow note">Gli allenamenti chiusi dai clienti arrivano qui in tempo reale. 🏆 indica un nuovo record personale (stima 1RM).</span>${notif}</div>
   <h2 style="font-size:18px">Allenamenti completati</h2>
   <div class="tr-tabs" style="margin-bottom:10px"><button type="button" data-df="new" class="${doneF === 'new' ? 'on' : ''}">Nuove ${nNew}</button><button type="button" data-df="all" class="${doneF === 'all' ? 'on' : ''}">Tutte</button><select id="trDoneC" aria-label="Cliente" style="min-height:40px;border:1.5px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--bg);color:inherit"><option value="">Tutti i clienti</option>${CL.map(c => `<option value="${c.id}" ${doneC === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${logFeel(l)[0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(logSess(l))}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : '<span class="tag">nuovo</span>'}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || `<p class="note">${LOGS.length?'Nessun allenamento in questo filtro.':'Ancora nessun allenamento completato.'}</p>`}</div>
+  <div class="tr-list">${L.map(l => `<div class="trLogR"><button type="button" class="tr-it ${l.seen_at ? '' : 'tr-new'}" data-log="${l.id}"><span class="tr-ic">${logFeel(l)[0] || '🏋️'}</span><span class="grow"><b>${esc(clName(l.client_id))}</b> · ${esc(logSess(l))}${(PB[l.id] || []).length ? ' 🏆' : ''}<small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}${l.note ? ' · “' + esc(l.note.slice(0, 60)) + '”' : ''}</small></span>${l.seen_at ? '' : `<span class="tag">${logEdited(l) ? 'modificato' : 'nuovo'}</span>`}</button><button type="button" class="trSeen" data-seen="${l.id}" title="${l.seen_at ? 'Torna tra gli allenamenti da vedere, con il numero sulla voce' : 'Segna come già visto senza aprirlo'}" aria-label="${l.seen_at ? 'Segna come non visualizzato' : 'Segna come visualizzato'}: ${esc(clName(l.client_id))}, ${esc(l.name)}"><i aria-hidden="true">${l.seen_at ? '◉' : '✓'}</i>${l.seen_at ? 'Non visto' : 'Visto'}</button></div>`).join('') || `<p class="note">${LOGS.length?'Nessun allenamento in questo filtro.':'Ancora nessun allenamento completato.'}</p>`}</div>
   <h2 style="font-size:18px;margin-top:22px">Note e domande sugli esercizi</h2>
   <div class="tr-list">${Object.values(byEx).map(L => { const x = L[0], ex = exById(x.exercise_id) || { name: 'Esercizio' }, nw = L.filter(n => !n.read_at).length; return `<button type="button" class="tr-it ${nw ? 'tr-new' : ''}" data-th="${x.client_id}|${x.exercise_id}"><span class="tr-ic">💬</span><span class="grow"><b>${esc(clName(x.client_id))}</b> · ${esc(ex.name)}<small>${esc((noteBody(x) || '📎 Allegato').slice(0, 80))} · ${fmtD(x.created_at)}</small></span>${nw ? `<span class="tag">${nw} nuove</span>` : ''}<span class="tr-nb" data-note-badge="${x.exercise_id}">${L.filter(n=>!/^\[correzione archiviata\]/i.test(String(n.body||''))).length}</span></button>`; }).join('') || '<p class="note">Nessuna domanda dai clienti.</p>'}</div>`;
   if ($('trNot')) $('trNot').onclick = async () => { await Notification.requestPermission(); draw(); };
@@ -417,7 +424,7 @@ async function setSeen(l, seen) {
 async function logDetail(id) {
   const l = LOGS.find(x => x.id === id); if (!l) return;
   const o = overlay(`<h2>${esc(clName(l.client_id))} · ${esc(l.name)}</h2><p class="note">${fmtD(l.done_at)}${logFeel(l).length ? ' · faccine ' + esc(logFeel(l).join(' ')) : ''}${l.feeling ? ' · sensazione ' + l.feeling + '/5' : ''}</p>${l.note ? `<div class="tr-pr">${esc(l.note)}</div>` : ''}
-    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
+    ${(l.data || []).map(x => `<div style="margin-top:12px"><b>${(doneRecords(LOGS)[l.id] || []).includes(x.ex) ? '🏆 ' : ''}${esc(x.name)}</b>${x.swapped ? ' <span class="tag">alternativa</span>' : ''}<table class="dt"><tr><th>Serie</th><th>Kg</th><th>Rip.</th><th></th></tr>${(x.sets || []).map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.load ?? '')}</td><td>${esc(s.reps ?? '')}</td><td>${s.done ? '✓' : ''}</td></tr>`).join('')}</table>${x.note ? `<div class="tr-note">${esc(x.note)}</div>` : ''}${prevHtml(x)}${medHtml(x.files)}<button type="button" class="chip" data-th="${l.client_id}|${x.ex}" style="margin-top:6px">${'Note e risposte su questo esercizio'}${noteBadge(x.ex,l.client_id)}</button></div>`).join('')}
     <div class="tr-ft"><button type="button" class="chip" data-unseen title="Torna tra gli allenamenti da vedere, con il numero sulla voce">Segna come non visualizzato</button><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
   hydrate(o);
   o.addEventListener('click', async e => {
@@ -500,7 +507,7 @@ async function mediaDone(o, path, r, job) {
   if (job.note > 0) f.note = job.note;
   const put = S => { const it = S && S.items && S.items[o.k]; if (!it) return false; it.files = it.files || []; if (!it.files.some(x => x.path === path)) it.files.push(f); return true; };
   const log = o.log;
-  if (log) { const it = (log.data || [])[o.k]; if (it) { if (!(it.files || []).some(x => x.path === path)) it.files = (it.files || []).concat({ path, name: f.name, type: f.type }); await q(sb.from('workout_logs').update({ data: log.data }).eq('id', log.id), 20000); } }
+  if (log) await patchLog(log, D => { const it = D[o.k]; if (it && !(it.files || []).some(x => x.path === path)) it.files = (it.files || []).concat({ path, name: f.name, type: f.type }); });
   else if (curS && curS.key === o.key) { put(curS.S); curS.saveS(); } // la bozza viva: serie e note scritte intanto restano
   else { let S = null; try { S = JSON.parse(localStorage.getItem(o.key) || 'null'); } catch (e) {} if (put(S)) localStorage.setItem(o.key, JSON.stringify(S)); }
   toast(/^video\//.test(f.type) ? 'Video caricato: il coach lo vede' : 'Caricato: il coach lo vede');
@@ -520,9 +527,80 @@ addEventListener('dc-vidup', e => {
 function lateMedia(l) {
   const key = 'log:' + l.id, L = l.data || [];
   const o = overlay(`<h2>Foto e video · ${esc(logSess(l))}</h2><p class="note">${fmtD(l.done_at)}. Scegli l'esercizio e aggiungi i file: il coach li vede in questo allenamento.</p>${L.map((x, k) => `<div style="margin-top:14px"><b>${esc(x.name || (exById(x.ex) || {}).name || 'Esercizio')}</b><div class="tr-row"><label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label></div><div data-med="${k}" data-logmed="${key}"></div></div>`).join('')}<div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
-  o.querySelectorAll('[data-logmed]').forEach(el => { el._paint = () => { el.innerHTML = medHtml((L[+el.dataset.med] || {}).files, null, upsOf(key, +el.dataset.med)); hydrate(el); }; el._paint(); });
+  o.querySelectorAll('[data-logmed]').forEach(el => { el._paint = () => { el.innerHTML = medHtml(((l.data || [])[+el.dataset.med] || {}).files, null, upsOf(key, +el.dataset.med)); hydrate(el); }; el._paint(); });
   o.addEventListener('click', e => { if (e.target.closest('[data-x]')) return o.remove(); const b = e.target.closest('button'); if (b) upBtn(b); });
   o.addEventListener('change', e => { const x = e.target; if (x.dataset.upf == null || !x.files.length) return; const k = +x.dataset.upf, fs = [...x.files]; x.value = ''; sendMedia(fs, { key, k, ex: L[k].ex, workout_id: l.workout_id, log: l }); });
+}
+/* Allenamento già svolto: il cliente ci rientra e completa (Davide 23/12: «rientrare negli allenamenti già svolti per inserire modifiche o cose non fatte»).
+   Niente si cancella: ogni modifica mette in x.prev la versione precedente di serie e nota, le aggiunte alla nota generale vanno in coda. */
+const LOGQ = {}; // una scrittura alla volta per allenamento: due video che finiscono insieme non si sovrascrivono
+function patchLog(l, fn, more) {
+  const run = async () => {
+    const r = await q(sb.from('workout_logs').select('data,note').eq('id', l.id).maybeSingle(), 20000); // riparte da quello che c'è adesso sul server
+    const D = JSON.parse(JSON.stringify((r && Array.isArray(r.data) ? r.data : l.data) || [])), note = r && r.note != null ? r.note : l.note;
+    fn(D); const up = Object.assign({ data: D }, more ? more(note || '') : {});
+    const w = await q(sb.from('workout_logs').update(up).eq('id', l.id).select('id'), 20000);
+    if (Array.isArray(w) && !w.length) throw new Error('modifica non consentita da questo accesso');
+    Object.assign(l, up);
+  };
+  return LOGQ[l.id] = (LOGQ[l.id] || Promise.resolve()).catch(() => {}).then(run);
+}
+const setTxt = L => (L || []).filter(s => s.done || s.reps).map(s => `${s.load === '' || s.load == null ? '' : s.load + ' kg × '}${s.reps === '' || s.reps == null ? '–' : s.reps}${s.done ? '' : ' (non fatta)'}`).join(', ') || 'nessuna serie';
+const prevHtml = x => (x.prev || []).length ? `<details class="trPrev"><summary>✎ Modificato il ${fmtD(x.prev[x.prev.length - 1].at)}: vedi com'era prima</summary>${x.prev.map(v => `<p class="note">Fino al ${fmtD(v.at)}: ${esc(setTxt(v.sets))}${v.note ? ' · nota: ' + esc(v.note) : ''}</p>`).join('')}</details>` : '';
+const logHit = e => { const b = e.target.closest('[data-logopen]'); if (b) return +b.dataset.logopen; if (e.target.closest('button,a,input')) return 0; const r = e.target.closest('[data-logrow]'); return r ? +r.dataset.logrow : 0; }; // tutta la riga dello Storico apre l'allenamento
+const logEdited = l => (l.data || []).reduce((a, x) => a + ((x && x.prev) || []).length, 0);
+const logBtn = l => (l.data || []).length ? `<button type="button" class="chip" data-logopen="${l.id}">✎ Rivedi e modifica</button>` : '';
+async function openLogId(id) {
+  let l = LOGS.find(x => x.id === +id);
+  if (!l) { try { l = await q(sb.from('workout_logs').select('*').eq('id', +id).eq('client_id', me.id).maybeSingle()); } catch (e) {} }
+  if (l) openLog(l); else toast('Non trovo questo allenamento');
+}
+function openLog(l) {
+  const dk = 'trLogEd:' + l.id, key = 'log:' + l.id, str = v => v == null ? '' : String(v);
+  const base = (l.data || []).map(x => ({ note: str(x.note), sets: (x.sets || []).map(s => ({ load: str(s.load), reps: str(s.reps), done: !!s.done })) }));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), copy = v => JSON.parse(JSON.stringify(v));
+  let E = { items: copy(base), add: '' }; // le modifiche non ancora salvate restano sul telefono e si ritrovano riaprendo
+  try { const d = JSON.parse(localStorage.getItem(dk) || 'null'); if (d && Array.isArray(d.items) && d.items.length === base.length && same(d.base, base)) E = { items: d.items, add: d.add || '' }; } catch (e) {}
+  const dirty = () => !!E.add.trim() || !same(E.items, base);
+  const keep = () => { try { if (dirty()) localStorage.setItem(dk, JSON.stringify({ ...E, base })); else localStorage.removeItem(dk); } catch (e) {} ui(); };
+  const row = (s, k, j) => `<tr><td>${j + 1}</td><td><input data-k="${k}" data-j="${j}" data-f="load" value="${esc(s.load)}" inputmode="decimal" aria-label="Kg serie ${j + 1}"></td><td><input data-k="${k}" data-j="${j}" data-f="reps" value="${esc(s.reps)}" inputmode="numeric" aria-label="Ripetizioni serie ${j + 1}"></td><td><button type="button" class="chk ${s.done ? 'on' : ''}" data-k="${k}" data-j="${j}" data-ldone aria-label="Serie ${j + 1} fatta" aria-pressed="${s.done}"></button></td></tr>`;
+  const rows = k => `<tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${E.items[k].sets.map((s, j) => row(s, k, j)).join('')}`;
+  const o = overlay(`<div class="trLg" data-nodirty><button type="button" class="chip trBack" data-x>‹ Indietro</button><h2>${esc(logSess(l))}</h2><p class="note">Svolto ${fmtD(l.done_at)}. Puoi aggiungere video e note, correggere le serie o segnare quelle che avevi lasciato indietro.</p>${l.note ? `<div class="tr-pr" data-lnote>${esc(l.note)}</div>` : ''}
+    ${(l.data || []).map((x, k) => `<section class="trLx"><h3>${esc(x.name || (exById(x.ex) || {}).name || 'Esercizio')}${x.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3><table class="tr-sets" data-lsets="${k}">${rows(k)}</table>
+      <div class="tr-row"><button type="button" class="chip" data-ladd="${k}">+ Serie</button><label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label>${prof.pro_id ? `<button type="button" class="chip" data-th="${me.id}|${x.ex}">💬 Note e risposte${noteBadge(x.ex, me.id)}</button>` : ''}</div>
+      <div data-med="${k}" data-logmed="${key}"></div>
+      <textarea rows="2" data-k="${k}" data-f="note" placeholder="Nota su questo esercizio" aria-label="Nota su questo esercizio">${esc(E.items[k].note)}</textarea>${prevHtml(x)}</section>`).join('')}
+    <section class="trLx"><h3>Aggiungi qualcosa sull'intero allenamento</h3><textarea rows="2" data-ladd-note placeholder="Si aggiunge in fondo al report già inviato" aria-label="Aggiunta al report">${esc(E.add)}</textarea></section>
+    <div class="tr-ft trLf"><span class="note" data-lst role="status"></span><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" data-lsave>Salva modifiche</button></div></div>`);
+  const st = o.querySelector('[data-lst]'), sv = o.querySelector('[data-lsave]');
+  const ui = () => { sv.disabled = !dirty(); st.textContent = dirty() ? 'Modifiche da salvare' : ''; };
+  o.querySelectorAll('[data-logmed]').forEach(el => { el._paint = () => { el.innerHTML = medHtml(((l.data || [])[+el.dataset.med] || {}).files, null, upsOf(key, +el.dataset.med)); hydrate(el); }; el._paint(); });
+  ui();
+  let saved = false;
+  const mo = new MutationObserver(() => { if (o.isConnected) return; mo.disconnect(); if (!saved && dirty()) toast('Modifiche non ancora inviate: le ritrovi riaprendo questo allenamento'); if (!openW && !box.hidden) { const y = scrollY; drawClient(); scrollTo(0, y); } });
+  mo.observe(document.body, { childList: true });
+  o.addEventListener('input', e => { const t = e.target; if (t.dataset.laddNote != null) E.add = t.value; else if (t.dataset.f === 'note') E.items[+t.dataset.k].note = t.value; else if (t.dataset.f) E.items[+t.dataset.k].sets[+t.dataset.j][t.dataset.f] = t.value; else return; keep(); });
+  o.addEventListener('change', e => { const x = e.target; if (x.dataset.upf == null || !x.files.length) return; const k = +x.dataset.upf, fs = [...x.files]; x.value = ''; sendMedia(fs, { key, k, ex: l.data[k].ex, workout_id: l.workout_id, log: l }); });
+  o.addEventListener('click', async e => {
+    if (e.target.closest('[data-x]')) return o.remove();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ldone != null) { const s = E.items[+b.dataset.k].sets[+b.dataset.j]; s.done = !s.done; b.classList.toggle('on', s.done); b.setAttribute('aria-pressed', s.done); return keep(); }
+    if (b.dataset.ladd != null) { const k = +b.dataset.ladd, L = E.items[k].sets, p = L[L.length - 1] || {}; L.push({ load: p.load || '', reps: '', done: true }); o.querySelector(`[data-lsets="${k}"]`).innerHTML = rows(k); return keep(); }
+    if (b.dataset.th) { const [c, x] = b.dataset.th.split('|'); return thread(c, +x, o); }
+    if (b.dataset.lsave == null) { upBtn(b); return; }
+    if (!dirty()) return;
+    sv.disabled = true; st.textContent = 'Salvo…';
+    const at = new Date().toISOString(), add = E.add.trim(), num = v => { const t = String(v).trim().replace(',', '.'); return t === '' ? '' : isFinite(+t) ? +t : String(v).trim(); };
+    try {
+      await patchLog(l, D => E.items.forEach((it, k) => { const x = D[k]; if (!x || same(it, base[k])) return;
+        x.prev = (x.prev || []).concat({ at, sets: copy(x.sets || []), note: x.note || '' });
+        x.sets = it.sets.map((s, j) => { const was = base[k].sets[j], old = (x.sets || [])[j] || {}; return Object.assign({}, old, { load: was && was.load === s.load && 'load' in old ? old.load : num(s.load), reps: was && was.reps === s.reps && 'reps' in old ? old.reps : num(s.reps), done: s.done }); });
+        x.note = it.note; }),
+        note => Object.assign({ seen_at: null }, add ? { note: (note ? note + ' · ' : '') + 'Aggiunto il ' + new Date(at).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) + ': ' + add } : {}));
+      saved = true; localStorage.removeItem(dk); if (!LOGS.includes(l)) { const i = LOGS.findIndex(x => x.id === l.id); if (i >= 0) LOGS[i] = l; }
+      toast(prof.pro_id ? 'Modifiche salvate: il coach le vede' : 'Modifiche salvate'); o.remove();
+    } catch (x) { st.textContent = 'Non salvato: ' + (window.ERRIT ? ERRIT(x) : (x.message || x)) + '. Le modifiche restano qui, riprova'; sv.disabled = false; }
+  });
 }
 function fileHtml(path, name, type) {
   if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
@@ -1299,6 +1377,7 @@ function trNowHtml(SPL) {
 }
 function drawClient() {
   demo.hidden = true; box.hidden = false;
+  try { const lg = sessionStorage.getItem('trOpenLog'); if (lg) { sessionStorage.removeItem('trOpenLog'); setTimeout(() => openLogId(lg), 60); } } catch (e) {} // da Oggi > Completati
   try { if (sessionStorage.getItem('trFocusWk')) { openW = null; exK = null; drawClient._r = 1; sessionStorage.removeItem('trOpen'); } } catch (e) {} // aperto dal messaggio del coach: prima l'elenco col programma nuovo
   if (openW) return drawSession();
   if (!drawClient._r) { drawClient._r = 1; try { const so = JSON.parse(sessionStorage.getItem('trOpen') || 'null'); const w = so && WK.concat(ARCH).find(x => x.id === so.w); if (w) { openW = w; exK = Number.isInteger(so.k) ? so.k : null; drawSession(); setTimeout(() => scrollTo(0, so.y || 0), 80); return; } } catch (e) {} }
@@ -1311,8 +1390,9 @@ function drawClient() {
     <h2 style="font-size:18px;margin-top:18px">Le tue schede</h2>
     ${own.length ? `<div class="tr-list">${own.map(w => `<div class="tr-it"><button type="button" class="grow" data-w="${w.id}" style="all:unset;cursor:pointer;flex:1"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi</small></button><button type="button" class="chip" data-solo-create data-sw="dup:${w.id}">Duplica</button><button type="button" class="chip" data-solo-create data-sw="del:${w.id}">Elimina</button></div>`).join('')}</div>` : '<p class="note">Nessuna scheda tua per ora: creane una dalla libreria.</p>'}
     ${past.length ? `<h2 style="font-size:18px;margin-top:18px">Schede del percorso precedente</h2><div class="tr-list">${past.map(w => `<button type="button" class="tr-it" data-w="${w.id}"><span class="grow"><b>${esc(w.name)}</b><small>${(w.items || []).length} esercizi · puoi ancora eseguirla</small></span></button>`).join('')}</div>` : ''}
-    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span></div>`).join('')}</div>` : ''}`;
+    ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${logFeel(l).length ? ' · ' + esc(logFeel(l).join(' ')) : ''}</small></span>${logBtn(l)}</div>`).join('')}</div>` : ''}`;
     box.onclick = async e => {
+      const lo = logHit(e); if (lo) return openLogId(lo);
       const sw = e.target.closest('[data-sw]');
       if (sw) { const [a, id] = sw.dataset.sw.split(':');
         if (a === 'new') return soloEditor(null);
@@ -1334,11 +1414,11 @@ function drawClient() {
   ${Object.keys(RN).length ? `<h2 style="font-size:18px">Risposte del coach da leggere</h2><div class="tr-list" style="margin-bottom:18px">${Object.entries(RN).map(([ex, L]) => `<button type="button" class="tr-it tr-new" data-thc="${ex}"><span class="tr-ic">💬</span><span class="grow"><b>${esc((exById(ex) || {}).name || 'Esercizio')}</b><small>${esc(String(noteBody(L[0]) || '📎 Allegato').slice(0, 90))}</small></span><span class="tr-b">${L.length}</span></button>`).join('')}</div>` : ''}
   <div id="trTree">${(window.CYC && trNowHtml(SPL)) || `<p class="note">${ARCH2.length ? 'Nessun programma attivo in questo momento: i precedenti sono nell\'archivio qui sotto.' : 'Il tuo coach non ti ha ancora assegnato schede.'}</p>`}</div>
   ${ARCH2.length && window.CYC ? `<details class="trArch" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:18px">📦 Archivio <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma precedente' : n + ' programmi precedenti')(archiveClusters(ARCH2).length)}</small></summary><p class="note" style="margin:6px 0 10px">I programmi che hai già fatto, per il tuo storico. Quello da seguire adesso è sopra.</p><div id="trArchT">${archiveHtml(ARCH2)}</div></details>` : ''}
-  ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default;flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span>${(l.data || []).length ? `<button type="button" class="chip" data-late="${l.id}">📹 Video</button>` : ''}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
+  ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}${logEdited(l) ? ' · modificato' : ''}</small></span>${logBtn(l)}${(l.data || []).length ? `<button type="button" class="chip" data-late="${l.id}">📹 Video</button>` : ''}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
   const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   const ta = $('trArchT'); if (ta && window.CYC) CYC.bindTree(ta, () => ARCH2, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   if (fk) setTimeout(() => { const el = [...document.querySelectorAll('#trTree details.cyM')].find(d => d.dataset.st === fk); if (el) { for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.classList.add('psFlash'); setTimeout(() => el.classList.remove('psFlash'), 1600); } }, 60);
-  box.onclick = e => { const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const lt = e.target.closest('[data-late]'); if (lt) { const l = LOGS.find(x => x.id === +lt.dataset.late); if (l) lateMedia(l); return; } const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
+  box.onclick = e => { const lo = logHit(e); if (lo) return openLogId(lo); const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const lt = e.target.closest('[data-late]'); if (lt) { const l = LOGS.find(x => x.id === +lt.dataset.late); if (l) lateMedia(l); return; } const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
 }
 const wkOf = w => PROG.wkSel('ex' + w.id, w.start_date, w.weeks || 1);
 addEventListener('dc-week', e => { if (openW && e.detail.key === 'ex' + openW.id && !box.hidden) drawSession(); });
@@ -1374,6 +1454,8 @@ function toEx(k) {
 let guidedI=0;
 /* r226 (19/12): sessione in chiusura dopo «Invia report e termina»: nessun ridisegno cancella il report a schermo (faccine comprese). */
 let trEndW=0;
+// scheda già svolta: da qui si rientra in quello registrato invece di ricominciare da capo
+const doneBan = w => { const l = LOGS.find(x => x.workout_id === w.id && x.client_id === me.id && (x.data || []).length); return l ? `<div class="trDoneB" data-pt-keep><span class="grow">Hai già svolto questo allenamento: ${fmtD(l.done_at)}.</span><button type="button" class="chip" data-logopen="${l.id}">✎ Rivedi e modifica</button></div>` : ''; };
 const fmtDur=sec=>{sec=Math.max(0,Math.round(sec||0));return Math.floor(sec/3600)?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
 const sessElapsed=S=>S&&S.startedAt?((S.elapsedBase||0)+(S.pausedAt?0:(Date.now()-S.startedAt)/1000)):(S&&S.elapsedBase||0);
 const fmtWhen=ts=>ts?new Date(ts).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
@@ -1414,7 +1496,7 @@ function drawSession() {
   const nav = det ? `<div class="tr-nav"><button type="button" class="chip" data-go="${exK - 1}" ${exK ? '' : 'disabled'} aria-label="Esercizio precedente">‹</button><span class="grow">Esercizio ${exK + 1} di ${N}</span><button type="button" class="chip" data-go="${exK + 1}" ${exK < N - 1 ? '' : 'disabled'} aria-label="Esercizio successivo">›</button></div>` : '';
   const wInf = PROG.planInfo(w.start_date, w.weeks || 1), wPh = PROG.exPhase(openW, Math.max(wInf.wk, 0));
   const wBan = wInf.state === 'future' ? `<p class="sub">📅 Scheda programmata: parte il ${wInf.startLbl} (${wInf.inDays === 1 ? 'domani' : 'tra ' + wInf.inDays + ' giorni'}), ${wInf.n} settimane. Questa è l'anteprima della settimana ${(w._wk || 0) + 1}${PROG.exPhase(openW, w._wk || 0) ? ' (fase: ' + esc(PROG.exPhase(openW, w._wk || 0)) + ')' : ''}: puoi già guardare esercizi e video.</p>` : wInf.state === 'done' ? `<p class="sub">Programma concluso il ${wInf.endLbl}. Puoi comunque aprire la scheda e registrarla.</p>` : wPh ? `<p class="sub">Settimana ${wInf.wk + 1} di ${wInf.n} · Fase: ${esc(wPh)}</p>` : '';
-  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button>${window.PNAME ? (G => `<p class="note" style="margin:12px 0 0;font-weight:700;letter-spacing:.01em">${esc(PNAME.wk(G))}</p><h1 style="margin-top:2px">${esc(PNAME.sess(w, G))}</h1>`)(PNAME.group(WK, openW)) : `<h1 style="margin-top:12px">${esc(w.name)}</h1>`}${wBan}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${guidedBar(S,w)}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
+  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button>${window.PNAME ? (G => `<p class="note" style="margin:12px 0 0;font-weight:700;letter-spacing:.01em">${esc(PNAME.wk(G))}</p><h1 style="margin-top:2px">${esc(PNAME.sess(w, G))}</h1>`)(PNAME.group(WK, openW)) : `<h1 style="margin-top:12px">${esc(w.name)}</h1>`}${wBan}${det ? '' : doneBan(w)}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${guidedBar(S,w)}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = noteCount(s.ex,me.id);
     return `<div class="tr-ex" data-k="${k}"${k === exK ? '' : ' hidden'}><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       ${specHtml(it,ex)}
@@ -1433,6 +1515,7 @@ function drawSession() {
   if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
     const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.logopen) return openLogId(t.dataset.logopen);
     if (t.dataset.sessFold!=null) { try{localStorage.setItem('trGuidedFold',t.dataset.sessFold)}catch(e){} return drawSession(); }
     if (t.dataset.sessStart!=null||t.id==='trStart') { if(!S.startedAt){S.startedAt=Date.now();S.firstStartedAt=S.firstStartedAt||S.startedAt;S.guided=true;saveS()} const nx=nextGuided(S,w); exK=nx?nx.k:0; sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK})); drawSession(); return toEx(exK); }
     if (t.dataset.sessPause!=null) { if(S.pausedAt){const now=Date.now();S.pauseLog.push({pausedAt:S.pausedAt,resumedAt:now});S.lastResumedAt=now;S.startedAt=now;S.pausedAt=null}else{S.elapsedBase=sessElapsed(S);S.pausedAt=Date.now()} saveS(); return drawSession(); }
@@ -1498,7 +1581,7 @@ function subscribe() {
   }
   chan = sb.channel('tr-p-' + me.id)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { LOGS.unshift(l); LOGS.sort(byDone); notify(`${clName(l.client_id)} ha completato ${l.name}`); draw(); })
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { const x = LOGS.find(y => y.id === l.id), n = d => (d || []).reduce((a, i) => a + (i.files || []).length, 0); if (x && Array.isArray(l.data) && n(l.data) > n(x.data)) x.data = l.data; }) // video arrivati dopo la fine dell'allenamento
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { const x = LOGS.find(y => y.id === l.id), n = d => (d || []).reduce((a, i) => a + (i.files || []).length, 0); if (!x || !Array.isArray(l.data)) return; const ed = logEdited(l) > logEdited(x) || (l.note || '') !== (x.note || ''); if (ed || n(l.data) > n(x.data)) x.data = l.data; if (ed) { x.note = l.note; x.seen_at = l.seen_at; notify(`${clName(l.client_id)} ha modificato ${l.name}`); draw(); } }) // video arrivati dopo la fine dell'allenamento
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender === me.id) return; NOTES.unshift(n); notify(`${clName(n.client_id)} ha scritto su ${(exById(n.exercise_id) || {}).name || 'un esercizio'}`); draw(); })
     .subscribe();
 }
