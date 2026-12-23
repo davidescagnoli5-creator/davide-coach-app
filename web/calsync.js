@@ -175,13 +175,17 @@
   function redraw() { const h = host(); if (h && location.hash === '#agenda' && dc().me) draw(h); }
   // la sezione Appuntamenti viene ridisegnata da coachpro.js: rimetto il riquadro in fondo quando sparisce
   let mo = null;
-  function watch() { const h = host(); if (!h || mo) return; mo = new MutationObserver(() => { if (location.hash !== '#agenda' || !dc().me) return; if (!$('csBox') && h.querySelector('h1')) draw(h); else markSlots(); clearTimeout(watch._p); watch._p = setTimeout(() => natTick(true), 3000); }); mo.observe(h, { childList: true }); }
+  let wT = 0;
+  // r285: su un telefono lento l'accesso arriva prima che la sezione sia nella pagina: si riprova finché c'è, altrimenti il calendario non compariva fino al cambio di sezione
+  function watch() { const h = host(); if (!h) { clearTimeout(wT); if (location.hash === '#agenda') wT = setTimeout(() => { watch(); if (host()) redraw(); }, 300); return; } if (mo) return; mo = new MutationObserver(() => { if (location.hash !== '#agenda' || !dc().me) return; if (!$('csBox') && h.querySelector('h1')) draw(h); else markSlots(); clearTimeout(watch._p); watch._p = setTimeout(() => natTick(true), 3000); }); mo.observe(h, { childList: true }); }
   addEventListener('hashchange', () => { if (location.hash === '#agenda') { watch(); setTimeout(redraw, 80); } });
   // app: rimette in pari il calendario del telefono all'avvio, quando torni nell'app e dopo una prenotazione
   let lastP = 0; const natTick = force => { if (!natOn() || !dc().me) return; if (!force && Date.now() - lastP < 5 * 6e4) return; lastP = Date.now(); natPush(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { EV = null; natTick(); } });
   addEventListener('dc-shop', () => natTick(true)); addEventListener('dc-appt', () => natTick(true));
-  addEventListener('dc-auth', () => { setTimeout(() => natTick(true), 4000); FEED = null; EV = null; if (location.hash === '#agenda') { watch(); setTimeout(redraw, 300); } else if (dc().me) events(); });
+  const onAuth = () => { setTimeout(() => natTick(true), 4000); FEED = null; EV = null; if (location.hash === '#agenda') { watch(); setTimeout(redraw, 300); } else if (dc().me) events(); };
+  addEventListener('dc-auth', onAuth);
+  if (dc().me) onAuth(); // l'accesso può essere già avvenuto prima che questo file fosse caricato
   addEventListener('dc-cal', () => { const s = $('csSt'); if (s && (natOn() || FEED && FEED.import_url)) s.innerHTML = EVerr ? '⚠ ' + esc(EVerr) : `Collegato${EVname ? ': ' + esc(EVname) : ''} · ${(EV || []).length} impegni nei prossimi 60 giorni`; markSlots(); });
   window.CALSYNC = { events: async () => toDates(await events()), dayEvents, freeSlot, linked: () => linked(), feedRow, natPush, sync: () => natTick(true), native: () => natOn(), reload: () => events(true) };
 })();

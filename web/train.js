@@ -128,6 +128,10 @@ body.tr-fsx .tabs{display:none!important}
 .tr-med .trm-v{grid-column:1/-1;width:min(520px,100%);aspect-ratio:16/9}
 .tr-med .trm-v video{object-fit:contain;background:#000}
 .tr-med .trm .rm{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:var(--tx-onacc,#fff);font-size:16px;cursor:pointer}
+.tr-med .trm-u{grid-column:1/-1;aspect-ratio:auto;width:min(520px,100%);background:none;border:1px solid var(--line);color:inherit;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px}
+.tr-med .trm-u .g{flex:1 1 160px;min-width:0}
+.tr-med .trm-u .g b,.tr-med .trm-u .g small{display:block;overflow-wrap:anywhere}
+.tr-med .trm-u.er{border-color:#c62828}
 .tr-med .trm .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx-onacc,#fff);font-size:12px;font-weight:700;background:rgba(11,13,18,.7)}
 #tr img.tr-img{max-width:220px;max-height:220px;border-radius:10px;display:block;margin-top:4px;cursor:pointer}
 #tr video.tr-img{width:min(360px,100%);max-width:100%;max-height:320px;border-radius:10px;display:block;margin-top:4px;background:#000}
@@ -431,11 +435,11 @@ async function thread(clientId, exId, parent) {
   const proId = prof.role === 'pro' ? me.id : prof.pro_id, cId = prof.role === 'pro' ? clientId : me.id;
   const o = overlay(`<button type="button" class="chip trBack" data-back title="Torna alla schermata precedente (Esc)" aria-label="Indietro">‹ Indietro</button><h2>${esc(ex.name)}</h2><p class="note">${prof.role === 'pro' ? 'Note e domande di ' + esc(clName(cId)) : 'Scrivi al coach su questo esercizio: dubbi, sensazioni, un video della tua esecuzione.'}</p><div id="trTh"></div>
     <div class="tr-row"><textarea id="trTx" rows="2" placeholder="Scrivi una nota"></textarea></div>
-    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label>${vnOk() ? '<button type="button" class="chip trMic" id="trMic" title="Tieni premuto e parla, rilasci per inviare. Oppure tocca per iniziare e ritocca per inviare. Scorri a sinistra per annullare." aria-label="Messaggio vocale">🎤 Vocale</button>' : ''}<span id="trFn" class="note"></span><span style="flex:1"></span>${prof.role==='pro'?'<button type="button" class="chip" id="trCorrArch" title="La correzione fissata sparisce dalla scheda del cliente">Archivia correzione</button>':''}<button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
+    <div class="tr-row"><label class="chip" style="cursor:pointer">📎 Allegato<input type="file" id="trFi" hidden accept="image/*,video/*,application/pdf,audio/*"></label>${vnOk() ? '<button type="button" class="chip trMic" id="trMic" title="Tieni premuto e parla, rilasci per inviare. Oppure tocca per iniziare e ritocca per inviare. Scorri a sinistra per annullare." aria-label="Messaggio vocale">🎤 Vocale</button>' : ''}<span id="trFn" class="note" data-upst role="status"></span><span style="flex:1"></span>${prof.role==='pro'?'<button type="button" class="chip" id="trCorrArch" title="La correzione fissata sparisce dalla scheda del cliente">Archivia correzione</button>':''}<button type="button" class="chip" id="trUn" title="L'ultima nota ricevuta torna da leggere">Segna non letta</button><button type="button" class="chip" data-x>Chiudi</button><button type="button" class="btn" id="trSe">Invia</button></div>`);
   if (parent) { const back = () => { if (!parent.isConnected) return; parent.style.visibility = '';
       parent.querySelectorAll('[data-th]').forEach(b => { const [c, x] = b.dataset.th.split('|'); const old = b.querySelector('.tr-nb'); if (old) old.remove(); b.insertAdjacentHTML('beforeend', noteBadge(+x, c)); }); };
     const mo = new MutationObserver(() => { if (!o.isConnected) { mo.disconnect(); back(); } }); mo.observe(document.body, { childList: true }); }
-  let file = null, lastIn = null;
+  let file = null, sent = null, lastIn = null;
   const load = async () => {
     const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
     o.querySelector('#trTh').innerHTML = L.map(n => `<div class="tr-msg ${n.sender === me.id ? 'me' : 'ot'}">${esc(noteBody(n))}${n.file_path ? fileHtml(n.file_path, n.file_name, n.file_type) : ''}<small>${fmtD(n.created_at)}</small></div>`).join('') || '<p class="note">Nessuna nota ancora.</p>';
@@ -476,20 +480,49 @@ async function thread(clientId, exId, parent) {
     const body = o.querySelector('#trTx').value.trim(); if (!body && !file) return;
     const b = o.querySelector('#trSe'); b.disabled = true;
     try {
-      let fp = null;
-      if (file) fp = await upFile(cId, proId, file);
-      await q(sb.from('exercise_notes').insert({ client_id: cId, pro_id: proId, exercise_id: exId, sender: me.id, body, file_path: fp, file_name: file && file.name, file_type: file && file.type, workout_id: openW && openW.id || null }));
-      o.querySelector('#trTx').value = ''; file = null; o.querySelector('#trFn').textContent = ''; await load();
-    } catch (x) { toast('Non inviato: ' + (x.message || x)); }
+      let fp = null, ft = null;
+      if (file) { const fn = o.querySelector('#trFn'), nm = file.name; const r = sent && sent.src === file ? sent : Object.assign(await VIDUP.send(cId, proId, file, (s, l) => { fn.textContent = nm + ' · ' + l; }), { src: file }); sent = r; fp = r.path; ft = r; fn.textContent = nm + ' · invio…'; }
+      await q(sb.from('exercise_notes').insert({ client_id: cId, pro_id: proId, exercise_id: exId, sender: me.id, body, file_path: fp, file_name: ft && ft.name, file_type: ft && ft.type, workout_id: openW && openW.id || null }), 20000);
+      o.querySelector('#trTx').value = ''; file = sent = null; o.querySelector('#trFn').textContent = ''; await load();
+    } catch (x) { const m = window.ERRIT ? ERRIT(x) : (x.message || x); toast('Non inviato: ' + m); if (file) o.querySelector('#trFn').textContent = file.name + ' · Non inviato: ' + m + '. Tocca Invia per riprovare'; }
     b.disabled = false;
   };
 }
-async function upFile(cId, proId, file) {
-  if (file.size > 50 * 1024 * 1024 && /^video\//.test(file.type || '') && window.VIDSHRINK) { toast('Video oltre 50 MB: lo riduco prima di inviarlo, tieni aperta la schermata'); file = await VIDSHRINK.fit(file); }
-  if (file.size > 50 * 1024 * 1024) throw new Error('file oltre 50 MB');
-  const path = `${cId}/${proId}/${Date.now()}-${safe(file.name)}`;
-  const { error } = await sb.storage.from('files').upload(path, file, { contentType: file.type || 'application/octet-stream' });
-  if (error) throw error; return path;
+async function upFile(cId, proId, file, onState) { const r = await VIDUP.send(cId, proId, file, onState); return r.path; }
+/* foto e video dell'allenamento: la coda (vidup.js) lavora anche se la schermata si ridisegna, si cambia esercizio o si chiude l'allenamento.
+   Il file finito va nella bozza aperta, o nell'allenamento già inviato, e in una nota all'esercizio che il coach vede subito. */
+let curS = null; const FLY = []; // FLY: caricamenti partiti, per collegarli all'allenamento quando viene chiuso
+const upsOf = (key, k) => window.VIDUP ? VIDUP.list(key, k) : [];
+function sendMedia(files, o) { FLY.push(o); VIDUP.add(files, { key: o.key, k: o.k, cId: me.id, proId: prof.pro_id || me.id, done: (path, r, job) => mediaDone(o, path, r, job) }); }
+async function mediaDone(o, path, r, job) {
+  const f = { path, name: r.name, type: r.type };
+  if (prof.pro_id && !job.note) { const d = await q(sb.from('exercise_notes').insert({ client_id: me.id, pro_id: prof.pro_id, exercise_id: o.ex, sender: me.id, body: '', file_path: path, file_name: f.name, file_type: f.type, workout_id: o.workout_id || null }).select('id').single(), 20000); job.note = (d && d.id) || -1; if (d && d.id) NOTES.push({ id: d.id, exercise_id: o.ex, sender: me.id, client_id: me.id }); }
+  if (job.note > 0) f.note = job.note;
+  const put = S => { const it = S && S.items && S.items[o.k]; if (!it) return false; it.files = it.files || []; if (!it.files.some(x => x.path === path)) it.files.push(f); return true; };
+  const log = o.log;
+  if (log) { const it = (log.data || [])[o.k]; if (it) { if (!(it.files || []).some(x => x.path === path)) it.files = (it.files || []).concat({ path, name: f.name, type: f.type }); await q(sb.from('workout_logs').update({ data: log.data }).eq('id', log.id), 20000); } }
+  else if (curS && curS.key === o.key) { put(curS.S); curS.saveS(); } // la bozza viva: serie e note scritte intanto restano
+  else { let S = null; try { S = JSON.parse(localStorage.getItem(o.key) || 'null'); } catch (e) {} if (put(S)) localStorage.setItem(o.key, JSON.stringify(S)); }
+  toast(/^video\//.test(f.type) ? 'Video caricato: il coach lo vede' : 'Caricato: il coach lo vede');
+}
+function upBtn(t) {
+  if (t.dataset.updrop) { VIDUP.drop(t.dataset.updrop); return true; }
+  if (t.dataset.upre) { if (t.dataset.lost == null) VIDUP.retry(t.dataset.upre); else { const i = t.closest('[data-med]').parentElement.querySelector('input[data-upf]'); VIDUP.drop(t.dataset.upre); if (i) i.click(); } return true; }
+  return false;
+}
+// ridisegna solo il riquadro dei file: chi sta scrivendo serie o note non perde il cursore
+addEventListener('dc-vidup', e => {
+  const { key, k } = e.detail; if (!me) return;
+  if (curS && curS.key === key && openW && box) { const el = box.querySelector(`[data-med="${k}"]`); if (el) { el.innerHTML = medHtml((curS.S.items[k] || {}).files, k, upsOf(key, k)); hydrate(el); } }
+  document.querySelectorAll('.tr-ov [data-logmed]').forEach(el => { if (el.dataset.logmed === key && +el.dataset.med === k && el._paint) el._paint(); });
+});
+/* video aggiunti dopo aver chiuso l'allenamento (dallo Storico) */
+function lateMedia(l) {
+  const key = 'log:' + l.id, L = l.data || [];
+  const o = overlay(`<h2>Foto e video · ${esc(logSess(l))}</h2><p class="note">${fmtD(l.done_at)}. Scegli l'esercizio e aggiungi i file: il coach li vede in questo allenamento.</p>${L.map((x, k) => `<div style="margin-top:14px"><b>${esc(x.name || (exById(x.ex) || {}).name || 'Esercizio')}</b><div class="tr-row"><label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label></div><div data-med="${k}" data-logmed="${key}"></div></div>`).join('')}<div class="tr-ft"><span style="flex:1"></span><button type="button" class="chip" data-x>Chiudi</button></div>`);
+  o.querySelectorAll('[data-logmed]').forEach(el => { el._paint = () => { el.innerHTML = medHtml((L[+el.dataset.med] || {}).files, null, upsOf(key, +el.dataset.med)); hydrate(el); }; el._paint(); });
+  o.addEventListener('click', e => { if (e.target.closest('[data-x]')) return o.remove(); const b = e.target.closest('button'); if (b) upBtn(b); });
+  o.addEventListener('change', e => { const x = e.target; if (x.dataset.upf == null || !x.files.length) return; const k = +x.dataset.upf, fs = [...x.files]; x.value = ''; sendMedia(fs, { key, k, ex: L[k].ex, workout_id: l.workout_id, log: l }); });
 }
 function fileHtml(path, name, type) {
   if (/^image\//.test(type || '')) return `<img class="tr-img" data-img="files:${esc(path)}" alt="${esc(name)}">`;
@@ -528,9 +561,11 @@ function vnWire(btn, o, send) {
   // chiudendo la finestra il microfono si spegne e niente parte
   new MutationObserver((m, ob) => { if (!o.isConnected) { ob.disconnect(); stop(false); } }).observe(document.body, { childList: true });
 }
-function medHtml(files, rm) { // anteprime di foto/video dell'esecuzione
-  if (!files || !files.length) return '';
-  return `<div class="tr-med">${files.map((f, n) => `<div class="trm${/^video\//.test(f.type || '') ? ' trm-v' : ''}">${f.up ? `<div class="ld">Carico…</div>` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-vid="files:${esc(f.path)}"></video>` : /^image\//.test(f.type || '') ? `<img data-img="files:${esc(f.path)}" alt="${esc(f.name)}">` : `<button type="button" class="tr-file" data-open="files:${esc(f.path)}" style="color:var(--tx-onacc,#fff);padding:8px">📎 ${esc(f.name)}</button>`}${rm != null && !f.up ? `<button type="button" class="rm" data-rmf="${rm}|${n}" aria-label="Rimuovi">×</button>` : ''}</div>`).join('')}</div>`;
+function medHtml(files, rm, ups) { // anteprime di foto/video dell'esecuzione; ups = caricamenti in corso o falliti (vidup.js)
+  files = files || []; ups = ups || [];
+  if (!files.length && !ups.length) return '';
+  const upH = ups.map(j => `<div class="trm trm-u${j.st === 'err' ? ' er' : ''}" data-upj="${j.id}"><span class="g"><b data-upl>${esc(VIDUP.label(j))}</b><small>${esc(j.name)}${j.st === 'err' ? ' · ' + esc(j.err || '') : ''}</small></span>${j.st === 'err' ? `<button type="button" class="chip" data-upre="${j.id}"${j.lost ? ' data-lost' : ''}>${j.lost ? 'Scegli di nuovo' : 'Riprova'}</button>` : ''}<button type="button" class="chip" data-updrop="${j.id}">${j.st === 'err' ? 'Togli' : 'Annulla'}</button></div>`).join('');
+  return `<div class="tr-med">${upH}${files.map((f, n) => `<div class="trm${/^video\//.test(f.type || '') ? ' trm-v' : ''}">${f.up ? `<div class="ld">Carico…</div>` : /^video\//.test(f.type || '') ? `<video controls playsinline preload="metadata" data-vid="files:${esc(f.path)}"></video>` : /^image\//.test(f.type || '') ? `<img data-img="files:${esc(f.path)}" alt="${esc(f.name)}">` : `<button type="button" class="tr-file" data-open="files:${esc(f.path)}" style="color:var(--tx-onacc,#fff);padding:8px">📎 ${esc(f.name)}</button>`}${rm != null && !f.up ? `<button type="button" class="rm" data-rmf="${rm}|${n}" aria-label="Rimuovi">×</button>` : ''}</div>`).join('')}</div>`;
 }
 const VP_SPEEDS = [1, 1.25, 1.5, 1.75, 2];
 function vpFmt(s) { s = Math.max(0, Math.floor(+s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -1299,11 +1334,11 @@ function drawClient() {
   ${Object.keys(RN).length ? `<h2 style="font-size:18px">Risposte del coach da leggere</h2><div class="tr-list" style="margin-bottom:18px">${Object.entries(RN).map(([ex, L]) => `<button type="button" class="tr-it tr-new" data-thc="${ex}"><span class="tr-ic">💬</span><span class="grow"><b>${esc((exById(ex) || {}).name || 'Esercizio')}</b><small>${esc(String(noteBody(L[0]) || '📎 Allegato').slice(0, 90))}</small></span><span class="tr-b">${L.length}</span></button>`).join('')}</div>` : ''}
   <div id="trTree">${(window.CYC && trNowHtml(SPL)) || `<p class="note">${ARCH2.length ? 'Nessun programma attivo in questo momento: i precedenti sono nell\'archivio qui sotto.' : 'Il tuo coach non ti ha ancora assegnato schede.'}</p>`}</div>
   ${ARCH2.length && window.CYC ? `<details class="trArch" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:18px">📦 Archivio <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma precedente' : n + ' programmi precedenti')(archiveClusters(ARCH2).length)}</small></summary><p class="note" style="margin:6px 0 10px">I programmi che hai già fatto, per il tuo storico. Quello da seguire adesso è sopra.</p><div id="trArchT">${archiveHtml(ARCH2)}</div></details>` : ''}
-  ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default"><span class="tr-ic">✓</span><span class="grow"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span>${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
+  ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" style="cursor:default;flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}</small></span>${(l.data || []).length ? `<button type="button" class="chip" data-late="${l.id}">📹 Video</button>` : ''}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
   const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   const ta = $('trArchT'); if (ta && window.CYC) CYC.bindTree(ta, () => ARCH2, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   if (fk) setTimeout(() => { const el = [...document.querySelectorAll('#trTree details.cyM')].find(d => d.dataset.st === fk); if (el) { for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.classList.add('psFlash'); setTimeout(() => el.classList.remove('psFlash'), 1600); } }, 60);
-  box.onclick = e => { const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
+  box.onclick = e => { const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const lt = e.target.closest('[data-late]'); if (lt) { const l = LOGS.find(x => x.id === +lt.dataset.late); if (l) lateMedia(l); return; } const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
 }
 const wkOf = w => PROG.wkSel('ex' + w.id, w.start_date, w.weeks || 1);
 addEventListener('dc-week', e => { if (openW && e.detail.key === 'ex' + openW.id && !box.hidden) drawSession(); });
@@ -1387,12 +1422,13 @@ function drawSession() {
       ${(() => { const vid = video(ex); const tech = ex.notes || ''; /* r264: descrizione tecnica CoachPlus esatta (ex.notes); nota prescrizione separata nelle specifiche, mai accodata/duplicata */ const v = (vid || '<div class="tr-novid">▶<br>Video non disponibile per questo esercizio</div>') + `<div class="tr-note tr-tech"><b>Descrizione tecnica</b>\n${esc(tech || 'Descrizione tecnica non ancora inserita per questo esercizio.')}</div>`; const f = foldGet().includes(+s.ex); return `<button type="button" class="tr-fbt" data-fold="${s.ex}" aria-expanded="${!f}">${f ? 'Mostra video e tecnica ▾' : 'Nascondi video e tecnica ▴'}</button><div class="tr-fold"${f ? ' hidden' : ''}>${v}</div>`; })()}
       <table class="tr-sets"><tr><th>Serie</th><th>Kg</th><th>Ripetizioni</th><th>Fatta</th></tr>${s.sets.map((x, j) => `<tr${S.guided&&!x.done&&s.sets.findIndex(y=>!y.done)===j?' class="tr-cur"':''}><td>${j + 1}</td><td><input data-i="${k}" data-j="${j}" data-f="load" value="${esc(x.load)}" inputmode="decimal"></td><td><input data-i="${k}" data-j="${j}" data-f="reps" value="${esc(x.reps)}" inputmode="numeric" placeholder="${esc(range(it.reps)[1] || '')}"></td><td><button type="button" class="chk ${x.done ? 'on' : ''}" data-i="${k}" data-j="${j}" data-done aria-label="Serie fatta"></button></td></tr>`).join('')}</table>
       <div class="tr-row"><button type="button" class="chip" data-add="${k}">+ Serie</button>${alts.length || s.swapped ? `<select data-swap="${k}" style="max-width:240px;min-height:40px"><option value="">Cambia con alternativa…</option>${s.swapped ? `<option value="${it.ex}">↩ ${esc(orig.name)}</option>` : ''}${alts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>` : ''}<label class="chip tr-up">📹 Carica video/foto<input type="file" data-upf="${k}" accept="video/*,image/*" multiple hidden></label><button type="button" class="chip" data-th="${s.ex}">💬 Note e risposte${nN ? `<span class="tr-nb" data-note-badge="${s.ex}">${nN}</span>` : ''}</button></div>
-      ${medHtml(s.files, k)}
+      <div data-med="${k}">${medHtml(s.files, k, upsOf(draftKey(w.id), k))}</div>
       <input type="text" data-i="${k}" data-f="note" value="${esc(s.note)}" placeholder="Nota per il coach su questo esercizio (facoltativa)" style="margin-top:8px">
       <div class="tr-row">${k < N - 1 ? `<button type="button" class="btn" data-go="${k + 1}">Prossimo esercizio ›</button>` : ''}<button type="button" class="chip" data-go="-1">Tutti gli esercizi</button></div></div>`; }).join('')}
   <div class="c" data-pt-keep><b>Fine allenamento · report generale</b><div id="trReport"><div class="tr-report">Serie completate ${S.items.reduce((a,x)=>a+x.sets.filter(y=>y.done).length,0)}/${S.items.reduce((a,x)=>a+x.sets.length,0)} · Tempo effettivo ${fmtDur(sessElapsed(S))} · Tempo totale ${fmtDur(sessWall(S))}${sessPaused(S)>59?' · Pausa '+fmtDur(sessPaused(S)):''}${S.firstStartedAt?'<br>Iniziato '+fmtWhen(S.firstStartedAt)+(S.pausedAt?' · in pausa dal '+fmtWhen(S.pausedAt):S.lastResumedAt?' · ripreso '+fmtWhen(S.lastResumedAt):''):''}${feelList(S).length?'<br>Faccine: '+esc(feelList(S).join(' ')):''}</div></div><b>Com'è andata?</b><span class="note"> Puoi segnare più di una faccina.</span>${feelHtml(S)}
     <label for="trSN"><b>Note sull'intera sessione</b></label><textarea id="trSN" rows="3" placeholder="Scrivi qui il report generale per Davide: sensazioni, dolori, cosa è andato bene o male (facoltativo)">${esc(S.note)}</textarea>
     <div class="tr-row"><button type="button" class="btn" id="trEnd">Invia report e termina</button><button type="button" class="chip" id="trRst">Ricomincia</button></div></div>`;
+  curS = { key: draftKey(w.id), S, saveS };
   hydrate(box); if (window.EXLIB && EXLIB.live) EXLIB.live(box); startGuidedTimer(S);
   if (window.WARM && !det) WARM.bindClient(box, openW, w._wk || 0, id => exVideo(exById(id)));
   box.onclick = async e => {
@@ -1410,6 +1446,7 @@ function drawSession() {
       return; }
     if (t.dataset.add != null) { const s = S.items[+t.dataset.add]; const l = s.sets[s.sets.length - 1] || {}; s.sets.push({ load: l.load ?? '', reps: '', done: false }); saveS(); return drawSession(); }
     if (t.dataset.th) { const ex = +t.dataset.th; return thread(me.id, ex); }
+    if (upBtn(t)) return;
     if (t.dataset.rmf) { const [i, n] = t.dataset.rmf.split('|').map(Number); const f = S.items[i].files.splice(n, 1)[0]; saveS(); drawSession();
       if (f && f.note) sb.from('exercise_notes').delete().eq('id', f.note).then(() => {}, () => {}); if (f && f.path) sb.storage.from('files').remove([f.path]).then(() => {}, () => {}); return; }
     if (t.dataset.feelMore != null) { S.note = $('trSN') ? $('trSN').value : S.note; saveS(); return openFeelPicker(S, saveS); }
@@ -1429,30 +1466,23 @@ function drawSession() {
         const note=[dur?'Durata effettiva '+fmtDur(dur):'',wall>dur+59?'totale '+fmtDur(wall)+' (pausa '+fmtDur(paused)+')':'',S.firstStartedAt?'iniziato '+fmtWhen(S.firstStartedAt):'',S.lastResumedAt?'ripreso '+fmtWhen(S.lastResumedAt):'',vol?'Volume '+vol+' kg':'',feelList(S).length?'Faccine: '+feelList(S).join(' '):'',S.note].filter(Boolean).join(' · ');
         const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note };
         const d=await q(sb.from('workout_logs').insert(row).select().single(),15000);
+        // video ancora in viaggio: si aggiungono da soli a questo allenamento quando arrivano
+        const upK = draftKey(w.id); FLY.filter(o => o.key === upK).forEach(o => { o.log = d; }); if (window.VIDUP) VIDUP.rekey(upK, 'log:' + d.id);
+        { const miss = S.items.map((x, k) => ({ k, L: (x.files || []).filter(f => f.path && !(((d.data || [])[k] || {}).files || []).some(g => g.path === f.path)) })).filter(x => x.L.length); if (miss.length && Array.isArray(d.data)) { miss.forEach(m => { d.data[m.k].files = (d.data[m.k].files || []).concat(m.L.map(f => ({ path: f.path, name: f.name, type: f.type }))); }); sb.from('workout_logs').update({ data: d.data }).eq('id', d.id).then(() => {}, () => {}); } }
+        const upN = window.VIDUP ? VIDUP.pending('log:' + d.id) : 0;
         LOGS.unshift(d); localStorage.removeItem(draftKey(w.id)); clearInterval(guidedI);
         if(rep){const st=rep.querySelector('[data-reg-state]');if(st)st.textContent='✓ Registrato · il coach lo vede adesso';}
-        toast('✓ Registrato'); if(window.SHARE)window.SHARE.offer(d,LOGS);
+        toast(upN ? `✓ Registrato. ${upN === 1 ? 'Un video si sta ancora caricando' : upN + ' video si stanno ancora caricando'}: tieni aperta l'app` : '✓ Registrato'); if(window.SHARE)window.SHARE.offer(d,LOGS);
         setTimeout(()=>{trEndW=0;openW=null;exK=null;sessionStorage.removeItem('trOpen');drawClient();scrollTo(0,0)},1600);
       } catch (x) { t.disabled=false; trEndW=0; saveS(); if(rep){const st=rep.querySelector('[data-reg-state]');if(st)st.textContent='Non registrato: dati salvati in bozza, riprova Termina';} toast('Non salvato ('+(x.message||x)+'): dati ancora nella scheda'); }
     }
   };
   box.oninput = e => { const x = e.target; if (x.id==='trSN') { S.note=x.value; saveS(); return; } if (!x.dataset.f) return; const s = S.items[+x.dataset.i]; if (x.dataset.f === 'note') s.note = x.value; else s.sets[+x.dataset.j][x.dataset.f] = x.value; saveS(); };
   if (!box._upB) { box._upB = 1; box.addEventListener('change', e => box._upH && box._upH(e)); }
-  box._upH = async e => {
+  box._upH = e => {
     const x = e.target; if (x.dataset.upf == null || !x.files.length) return;
-    const k = +x.dataset.upf, s = S.items[k], list = [...x.files]; x.value = '';
-    s.files = s.files || [];
-    const ph = list.map(f => ({ name: f.name, type: f.type, up: true })); s.files.push(...ph); drawSession();
-    for (let n = 0; n < list.length; n++) {
-      const f = list[n], it = ph[n];
-      try {
-        it.path = await upFile(me.id, prof.pro_id, f); delete it.up;
-        const nr = !prof.pro_id ? { data: null } : await sb.from('exercise_notes').insert({ client_id: me.id, pro_id: prof.pro_id, exercise_id: s.ex, sender: me.id, body: '', file_path: it.path, file_name: f.name, file_type: f.type, workout_id: w.id }).select('id').single();
-        if (nr.data) { it.note = nr.data.id; NOTES.push({ id: nr.data.id, exercise_id: s.ex, sender: me.id }); }
-      } catch (err) { s.files.splice(s.files.indexOf(it), 1); toast('Non caricato ' + f.name + ': ' + (err.message || err)); }
-      saveS(); if (openW && openW.id === w.id) drawSession();
-    }
-    if (list.length) toast(list.length > 1 ? 'Caricati: il coach li vede subito' : 'Caricato: il coach lo vede subito');
+    const k = +x.dataset.upf, list = [...x.files]; x.value = '';
+    sendMedia(list, { key: draftKey(w.id), k, ex: S.items[k].ex, workout_id: w.id });
   };
   box.onchange = e => { const x = e.target; if (x.dataset.swap == null || !x.value) return; const k = +x.dataset.swap, it = w.items[k], s = S.items[k]; s.ex = +x.value; s.swapped = +x.value !== +it.ex; saveS(); drawSession(); };
   if (!S.items.every(Boolean)) saveS();
@@ -1468,6 +1498,7 @@ function subscribe() {
   }
   chan = sb.channel('tr-p-' + me.id)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { LOGS.unshift(l); LOGS.sort(byDone); notify(`${clName(l.client_id)} ha completato ${l.name}`); draw(); })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'workout_logs', filter: `pro_id=eq.${me.id}` }, ({ new: l }) => { const x = LOGS.find(y => y.id === l.id), n = d => (d || []).reduce((a, i) => a + (i.files || []).length, 0); if (x && Array.isArray(l.data) && n(l.data) > n(x.data)) x.data = l.data; }) // video arrivati dopo la fine dell'allenamento
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exercise_notes', filter: `pro_id=eq.${me.id}` }, ({ new: n }) => { if (n.sender === me.id) return; NOTES.unshift(n); notify(`${clName(n.client_id)} ha scritto su ${(exById(n.exercise_id) || {}).name || 'un esercizio'}`); draw(); })
     .subscribe();
 }
