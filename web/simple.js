@@ -31,10 +31,11 @@ body.vsOn #v-oggi .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;ma
 body.vsOn #v-oggi .kpi{padding:8px 10px}
 body.vsOn #hmBox h2{font-size:16px;margin-bottom:8px}
 body.vsOn #hmBox .hm-g{gap:8px}
-body.vsOn #hmBox .hm-t{min-height:76px;padding:10px 11px;border-radius:14px}
-body.vsOn #hmBox .hm-t .i{font-size:19px}
-body.vsOn #hmBox .hm-t b{font-size:14px;margin-top:2px}
-body.vsOn #hmBox .hm-t small{font-size:12.5px}
+body.vsOn #hmBox .hm-t{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:1px;min-height:64px;padding:9px 10px;border-radius:14px}
+body.vsOn #hmBox .hm-t:has(.n){padding-right:38px}
+body.vsOn #hmBox .hm-t .i{font-size:17px;line-height:1}
+body.vsOn #hmBox .hm-t b{font-size:14px;line-height:1.15;margin-top:0}
+body.vsOn #hmBox .hm-t small{flex-basis:100%;font-size:12.5px;line-height:1.25}
 body.vsOn #v-oggi .c{padding:12px}
 body.vsOn #v-oggi .grid{gap:10px}
 }`;
