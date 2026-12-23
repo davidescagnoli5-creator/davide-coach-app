@@ -5,6 +5,12 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r296fx',t:'Novità in Meridian',audience:'both',b:[
+ {a:'pro',t:'Importare sedute in un mesociclo bozza resta bozza: il cliente non le vede e non riceve notifiche finché non invii tu il programma.'},
+ {a:'pro',t:'Idee e segnalazioni, Gestione: il filtro «In programma» mostra davvero le richieste in programma, in linea con Bacheca e conteggi.'},
+ {a:'pro',t:'Vedi come cliente apre i dati reali del cliente, senza versione dimostrativa, e riapre più in fretta nella stessa sessione.'},
+ {a:'client',t:'Le bozze del coach restano invisibili finché il programma non ti viene inviato: niente schede o avvisi in anticipo.'},
+ {a:'both',t:'Popup novità separati per ruolo: il professionista vede le sue novità, il cliente le sue; l’owner le vede entrambe, etichettate.'}]},
 {id:'r293mk',t:'Novità in Meridian',audience:'both',b:[
  {a:'client',t:'Piano alimentare: tasti «Pasto precedente» e «Pasto successivo» leggibili per intero sul telefono.'},
  {a:'pro',t:'Dave può modificare il piano alimentare attivo esistente in blocco: varianti colazione, tutte le alternative senza troncamento, nomi e note, con backup e verifica conteggi nel database.'}]},
@@ -63,24 +69,28 @@ function pointsFor(n,role,owner){
  return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));
 }
 function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
-async function seen(id,role){const d=dc();const k=id+':'+role;try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),k])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
-function isSeen(n,role,done){
- if(done.has(n.id+':'+role))return true;
- try{if(localStorage.getItem('newsSeen:'+n.id+':'+role))return true}catch(e){}
- /* chiusura legacy (id senza ruolo): vale solo se la voce era interamente di quel ruolo,
-    così chi ha visto per errore la parte altrui riceve comunque la propria */
- if((n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
- return false;
+function localSeen(id,role,owner){try{const d=dc(),uid=d.me&&d.me.id;return !!(uid&&localStorage.getItem('newsSeen:'+uid+':'+id+':'+role))||localStorage.getItem('newsSeen:'+id+':'+role)||(owner&&localStorage.getItem('newsSeen:owner:'+id))}catch(e){return false}}
+async function seen(ids,role,owner){const d=dc(),uid=d.me&&d.me.id,roles=owner?['pro','client']:[role],keys=[];ids.forEach(id=>roles.forEach(r=>keys.push(id+':'+r)));
+ try{ids.forEach(id=>{roles.forEach(r=>{localStorage.setItem('newsSeen:'+id+':'+r,'1');if(uid)localStorage.setItem('newsSeen:'+uid+':'+id+':'+r,'1')});if(owner)localStorage.setItem('newsSeen:owner:'+id,'1')})}catch(e){}
+ if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),...keys])];d.prof.prefs=p;const r=await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id);if(r&&r.error)console.warn('newsSeen',r.error.message||r.error)}}
+function isSeen(n,role,done,owner){
+ const roles=owner?['pro','client']:[role];
+ if(roles.some(r=>done.has(n.id+':'+r)||localSeen(n.id,r,owner)))return true;
+ /* chiusura legacy (id senza ruolo): per owner vale sempre; per gli altri solo se la voce
+    era interamente del loro ruolo, così chi ha visto la parte altrui riceve la propria */
+ const legacy=done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})();
+ return !!(legacy&&(owner||(n.audience||'both')===role||(n.audience||'both')==='both'));
 }
-function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
+function show(){const d=dc();if(window.VIEWAS&&window.VIEWAS.frame)return;if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
  const role=roleOf(d),owner=isOwner(d);
  const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);
- const n=NEWS.find(x=>visible(x,role,owner)&&!isSeen(x,role,done));if(!n)return;
- const pts=pointsFor(n,role,owner);
- let lastSec=null;const items=pts.map(x=>{const h=owner&&x.sec!==lastSec?`<li style="list-style:none;margin:10px 0 2px -20px;font-weight:700">${x.sec}</li>`:'';lastSec=x.sec;return h+`<li>${x.t}</li>`}).join('');
+ const list=NEWS.filter(x=>visible(x,role,owner)&&!isSeen(x,role,done,owner));if(!list.length)return;
+ let items='';
+ if(owner){const secs=['Professionista','Cliente','Professionista e cliente'];items=secs.map(sec=>{const pts=list.flatMap(n=>pointsFor(n,role,true).filter(x=>x.sec===sec));return pts.length?`<li style="list-style:none;margin:12px 0 2px -20px;font-weight:800">${sec}</li>`+pts.map(x=>`<li>${x.t}</li>`).join(''):''}).join('')}
+ else items=list.flatMap(n=>pointsFor(n,role,false)).map(x=>`<li>${x.t}</li>`).join('');
  const o=document.createElement('div');o.id='dcNews';o.className='dyO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;align-items:flex-end;justify-content:center';
- o.innerHTML=`<div role="dialog" aria-label="${n.t}" style="background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px"><h2 style="margin:0 0 10px">${n.t}</h2><ul style="line-height:1.6;padding-left:20px">${items}</ul><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div>`;
- document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(n.id,role);o.remove()};}
+ o.innerHTML=`<div role="dialog" aria-label="Novità in Meridian" style="background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px"><h2 style="margin:0 0 10px">Novità in Meridian</h2><ul style="line-height:1.6;padding-left:20px">${items}</ul><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div>`;
+ document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(list.map(n=>n.id),role,owner);o.remove()};}
 addEventListener('dc-auth',()=>setTimeout(show,400));
-window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner};
+window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner,isSeen};
 })();
