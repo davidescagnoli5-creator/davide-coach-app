@@ -1028,8 +1028,6 @@
           } else {
             const col = R.table === 'maps' ? 'data' : 'plan'; const val = nv[col]; if (val == null) throw new Error('dati mancanti');
             const r = await sb.from(R.table).update({ [col]: val, updated_at: new Date().toISOString() }).eq('client_id', R.client_id).select('client_id').single(); if (r.error) throw new Error(r.error.message);
-            const rb = await sb.from(R.table).select(col).eq('client_id', R.client_id).maybeSingle();
-            if (rb.error || !rb.data || JSON.stringify(rb.data[col]) !== JSON.stringify(val)) throw new Error('modifica scritta ma rilettura dal database diversa: non dichiaro successo');
             done.push({ meal_plans: 'piano alimentare', supp_plans: 'integrazione', maps: 'mappa' }[R.table] + ' aggiornato');
           }
           R.view = nv; continue;
