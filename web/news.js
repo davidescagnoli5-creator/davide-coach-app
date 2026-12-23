@@ -5,6 +5,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r293mk',t:'Novità in Meridian',audience:'both',b:[
+ {a:'client',t:'Piano alimentare: tasti «Pasto precedente» e «Pasto successivo» leggibili per intero sul telefono.'},
+ {a:'pro',t:'Dave può modificare il piano alimentare attivo esistente in blocco: varianti colazione, tutte le alternative senza troncamento, nomi e note, con backup e verifica conteggi nel database.'}]},
 {id:'r292dm',t:'Novità in Meridian',audience:'client',b:[
  {a:'client',t:'Dashboard più chiara: se il programma è concluso non mostra più schede vecchie o allenamenti dimostrativi da fare.'},
  {a:'client',t:'Su smartphone la Dashboard è più compatta e leggibile.'},
