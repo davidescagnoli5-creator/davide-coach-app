@@ -5,6 +5,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r294ap',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Scheda cliente, Alimentazione: vedi solo il titolo del piano con calorie, macro e date. Toccalo per aprire il piano completo e i piani precedenti con inizio, fine e spostamenti.'},
+ {a:'pro',t:'Scheda cliente: da Allenamento, Alimentazione e Integrazione assegni un nuovo programma o piano. Cerchi tra modelli, bozze e lavori già fatti, lo apri e lo assegni così o lo modifichi prima.'}]},
 {id:'r293mk',t:'Novità in Meridian',audience:'both',b:[
  {a:'client',t:'Piano alimentare: tasti «Pasto precedente» e «Pasto successivo» leggibili per intero sul telefono.'},
  {a:'pro',t:'Dave può modificare il piano alimentare attivo esistente in blocco: varianti colazione, tutte le alternative senza troncamento, nomi e note, con backup e verifica conteggi nel database.'}]},

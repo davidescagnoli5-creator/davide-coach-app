@@ -75,6 +75,11 @@
 .plTag{font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;background:var(--blu);color:var(--tx-onacc,#fff);margin-left:6px;vertical-align:middle}
 .plTag.old{background:var(--ice);color:var(--mut)}.plTag.del{background:#fdecea;color:var(--tx-err,#c62828)}.plTag.fut{background:#fff4d6;color:var(--tx-warn,#8a5a00)}
 .plAct{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.plAct button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;min-height:34px}.plAct button.danger{color:var(--tx-err,#c62828);border-color:var(--tx-err,#f0c4c0)}.plAct button:hover{border-color:var(--blu)}
+#asQ{width:100%;margin-bottom:4px}#asL .plC{margin:6px 0}#asL .plC b,#asL .plTag{overflow-wrap:anywhere}#asL .plTag{display:inline-block}#asL h3{margin:12px 0 4px}.caAsg{margin:8px 0 0}.plMealC{padding:14px}.plMealC b{font-size:16px;overflow-wrap:anywhere}.plMealC small{font-size:14px;margin-top:3px}.plMealC .plMealGo{color:var(--blu);font-weight:700}.plMealC+.btn{margin-top:12px}
+.plMealC .plTag,.plMT .plTag{white-space:nowrap;display:inline-block}@media(max-width:560px){.plMealC>.ic{display:none}.plMWb .plFt{position:static}.plMWb .plFt .btn,.plMWb .plFt .chip{flex:1 1 auto}}
+.plMd{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px;margin:8px 0;background:var(--ice2);border-radius:14px;padding:12px 14px}.plMd dt{font-size:12.5px;color:var(--mut)}.plMd dd{margin:0;font-weight:700;font-size:14.5px;overflow-wrap:anywhere}.plMd .w{grid-column:1/-1}
+.plMvR{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0;font-size:14px}.plMvR>span{min-width:0;overflow-wrap:anywhere}.plMvR small{display:block;color:var(--mut)}.plMvR .chip{flex:none;min-height:38px}
+.plDD{border:1px solid var(--line);border-radius:14px;padding:0 14px;margin-top:8px}.plDD[open]{padding-bottom:12px}.plDD>summary{cursor:pointer;padding:12px 0;list-style-position:outside;margin-left:14px;overflow-wrap:anywhere}.plDD>summary small{display:block;flex:0 0 100%;color:var(--mut);font-size:13px}
 .plHi{margin-top:4px}.plHi summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blu);padding:6px 0}
 .plMi{display:block;font-size:11.5px;line-height:1.35;color:var(--mut);margin-top:2px}.plMi b{font-weight:600;color:var(--ink,#0b0d12)}.plVr{display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--mut);margin-top:3px}.plVr select{width:auto;min-height:28px;padding:2px 6px;font-size:12px}
 .plTot{margin:8px 0 6px}.plStk{position:sticky;top:-20px;z-index:2;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
@@ -187,6 +192,7 @@
   const optTot = o => { if (!allVal(o)) return o; const t = fTot(foodsOf(o)); o.kcal = R(t.kcal); o.p = R(t.p); o.c = R(t.c); o.f = R(t.f); o.fk = o.kcal; return o; };
 
   /* ---------- viste in sola lettura ---------- */
+  const weeksHtml = P => P.nweeks > 1 && Array.isArray(P.weeks) ? `<h3>Settimane</h3><div style="overflow:auto"><table class="plTb"><tr><th>Sett.</th><th>Kcal</th><th>P</th><th>C</th><th>G</th></tr>${P.weeks.map((w, k) => `<tr><td>${k + 1}${w.brk ? ' · pausa' : ''}</td><td>${R(w.kcal)}</td><td>${R(w.p)}</td><td>${R(w.c)}</td><td>${R(w.f)}</td></tr>`).join('')}</table></div>` : '';
   function mealHtml(P) {
     if (!P) return '<p class="note">Nessun piano.</p>';
     const head = `<div class="plK"><span>${R(P.kcal)} kcal</span><span>P ${R(P.p)} g</span><span>C ${R(P.c)} g</span><span>G ${R(P.f)} g</span>${P.nweeks > 1 ? `<span>${P.nweeks} settimane${P.start ? ' dal ' + fmtD(P.start) : ''}</span>` : ''}${P.mode === 'macros' ? '<span>Solo macro</span>' : ''}${P.src === 'coachplus' ? '<span>Da Coach Plus</span>' : ''}</div>${P.note ? `<div class="plNt">${esc(P.note)}</div>` : ''}`;
@@ -197,7 +203,7 @@
         ${(m.opts || []).length ? '<small class="note">Opzione A</small>' : ''}${F.map(fRow).join('')}
         ${m.note ? `<div class="plNt">${esc(m.note)}</div>` : ''}${(m.opts || []).map((o, k) => `<div style="margin-top:8px"><small class="note">Opzione ${'BCDEFGH'[k] || k + 2}${o.n ? ': ' + esc(o.n) : ''}${o.kcal ? ' · ' + R(o.kcal) + ' kcal' : ''}</small>${foodsOf(o).map(fRow).join('')}${o.note ? `<div class="plNt">${esc(o.note)}</div>` : ''}</div>`).join('')}</div>`; }).join('');
     const meals = Array.isArray(P.days) && P.days.length > 1 ? P.days.map(d => `<h3>${esc(d.n || 'Giornata')}${d.kcal || d.p ? ` <small class="note">${R(d.kcal || (+d.p * 4 + +d.c * 4 + +d.f * 9))} kcal · P ${R(d.p)} · C ${R(d.c)} · G ${R(d.f)}</small>` : ''}</h3>${d.note ? `<div class="plNt">${esc(d.note)}</div>` : ''}${mealsOf(d.meals)}`).join('') : mealsOf(P.meals);
-    const wk = P.nweeks > 1 && Array.isArray(P.weeks) ? `<h3>Settimane</h3><div style="overflow:auto"><table class="plTb"><tr><th>Sett.</th><th>Kcal</th><th>P</th><th>C</th><th>G</th></tr>${P.weeks.map((w, k) => `<tr><td>${k + 1}${w.brk ? ' · pausa' : ''}</td><td>${R(w.kcal)}</td><td>${R(w.p)}</td><td>${R(w.c)}</td><td>${R(w.f)}</td></tr>`).join('')}</table></div>` : '';
+    const wk = weeksHtml(P);
     return head + (meals || '<p class="note">Nessun pasto.</p>') + wk;
   }
   function suppHtml(P) {
@@ -212,6 +218,106 @@
       ${(W.items || []).map((i, k) => { const e = EXM[i.ex] || { name: 'Esercizio #' + i.ex }, th = thumbEx(e);
         const pm = ['load', 'rpe', 'rir', 'pct', 'tut', 'time', 'dist', 'hr', 'vel'].filter(x => i[x] !== '' && i[x] != null).map(x => ({ load: 'kg ', rpe: 'RPE ', rir: 'RIR ', pct: '% ', tut: 'TUT ', time: 'tempo ', dist: 'dist. ', hr: 'FC ', vel: 'vel. ' }[x]) + i[x]);
         return `<div class="plW" data-dck="ex:${e.id || i.ex}">${(window.EXLIB && EXLIB.prevHtml && EXLIB.prevHtml(e)) ? `<button type="button" class="plSq" data-xvp="${e.id}" aria-label="Guarda il video di ${esc(e.name)}" title="Guarda il video">${EXLIB.prevHtml(e)}</button>` : img(th, '🏋️')}<div class="g"><b>${k + 1}. ${esc(e.name)}</b><small>${esc(i.sets)} × ${esc(i.reps)}${i.rest ? ' · recupero ' + esc(i.rest) + ' s' : ''}${pm.length ? ' · ' + esc(pm.join(' · ')) : ''}</small>${i.note ? `<small>${esc(i.note)}</small>` : ''}</div></div>`; }).join('')}`;
+  }
+
+  /* ---------- Alimentazione nella scheda cliente (Davide 23/12): solo titolo e specifiche brevi; un clic apre la finestrella
+     con il piano attuale completo e i piani precedenti (inizio, fine, spostamenti, organizzazione). Sola lettura su plan_history. ---------- */
+  const dN = s => { const d = s ? new Date(/^\d{4}-\d\d-\d\d$/.test(s) ? s + 'T12:00:00' : s) : null; return d && !isNaN(d) ? d : null; };
+  const dT = P => dN(P && P.start), dE = P => { const s = dT(P); return s ? new Date(s.getTime() + Math.max(1, P.nweeks | 0) * 7 * 864e5 - 864e5) : null; };
+  const nWk = P => { const n = Math.max(1, P.nweeks | 0); return n + (n === 1 ? ' settimana' : ' settimane'); };
+  const daysOf = P => Array.isArray(P.days) && P.days.length > 1 ? P.days : [];
+  const nMeals = P => { const n = (P.meals || []).length; return n + (n === 1 ? ' pasto' : ' pasti'); };
+  const mealOrg = P => P.mode === 'macros' ? 'solo macro' : daysOf(P).length ? daysOf(P).length + ' giornate' : nMeals(P);
+  const mealMac = P => [P.kcal != null ? R(P.kcal) + ' kcal' : '', P.p != null ? `P ${R(P.p)} C ${R(P.c)} G ${R(P.f)}` : ''].filter(Boolean).join(' · ');
+  // il nome del cliente davanti al titolo è un doppione dentro la sua scheda: si toglie solo a schermo
+  const mealTitle = (P, name) => { const t = String(P.name || '').trim(), n = String(name || '').trim(); if (n && t.toLowerCase().startsWith(n.toLowerCase())) { const r = t.slice(n.length); if (/^\s*[-–—|·:]\s*\S/.test(r)) return r.replace(/^\s*[-–—|·:]\s*/, ''); } return t || 'Piano senza titolo'; };
+  function mealState(P) {
+    if (P.off) return ['old', 'Disattivato']; const s = dT(P); if (!s) return ['', 'Attivo'];
+    const st = window.PROG && PROG.planInfo ? PROG.planInfo(P.start, P.nweeks || 1).state : 'now'; return st === 'future' ? ['fut', 'Programmato'] : st === 'done' ? ['old', 'Concluso'] : ['', 'In corso'];
+  }
+  function mealCard(P, name) {
+    const [c, l] = mealState(P), s = dT(P);
+    return `<button type="button" class="plC plMealC${P.off ? '' : ' now'}" data-mealwin><span class="ic">🍽️</span><span class="g"><b>${esc(mealTitle(P, name))}</b><span class="plTag ${c}">${l}</span><small>${esc([mealMac(P), mealOrg(P)].filter(Boolean).join(' · '))}</small>${s ? `<small>dal ${fmtD(s)} al ${fmtD(dE(P))}</small>` : ''}<small class="plMealGo">Apri piano completo e piani precedenti</small></span><span class="ar" aria-hidden="true">›</span></button>`;
+  }
+  // cosa è cambiato tra due versioni dello stesso piano
+  function mealDiff(a, b) {
+    const L = [], sa = dT(a), sb = dT(b), da = daysOf(a).map(d => d.n || 'Giornata'), db = daysOf(b).map(d => d.n || 'Giornata');
+    if (!sa && sb) L.push('Inizio impostato al ' + fmtD(sb)); else if (sa && !sb) L.push('Data di inizio tolta (era ' + fmtD(sa) + ')'); else if (sa && +sa !== +sb) L.push(`Inizio spostato dal ${fmtD(sa)} al ${fmtD(sb)}`);
+    if (Math.max(1, a.nweeks | 0) !== Math.max(1, b.nweeks | 0)) L.push(`Durata da ${nWk(a)} a ${nWk(b)}`);
+    if (!a.off && b.off) L.push('Disattivato'); if (a.off && !b.off) L.push('Riattivato');
+    if (R(a.kcal) !== R(b.kcal)) L.push(`Calorie da ${R(a.kcal)} a ${R(b.kcal)} kcal`);
+    const add = db.filter(x => !da.includes(x)), rem = da.filter(x => !db.includes(x));
+    if (add.length) L.push('Giornate aggiunte: ' + add.join(', ')); if (rem.length) L.push('Giornate tolte: ' + rem.join(', '));
+    if (!add.length && !rem.length && !same(da, db)) L.push('Giornate riordinate');
+    if (!add.length && !rem.length && !same([a.meals, a.days], [b.meals, b.days])) L.push('Pasti o alimenti modificati');
+    return L.length ? L : ['Dettagli del piano aggiornati'];
+  }
+  // versioni in ordine di tempo → piani: versioni vicine con lo stesso titolo sono lo stesso piano
+  function mealPeriods(H, cur) {
+    const V = H.slice().sort((a, b) => a.id - b.id).map(x => ({ at: x.created_at, P: x.plan || {} }));
+    const lastV = V[V.length - 1]; if (cur && !(lastV && same(lastV.P, cur.plan))) V.push({ at: cur.updated_at, P: cur.plan });
+    const key = P => String(P.name || '').toLowerCase().replace(/\s+/g, ' ').trim(), G = []; let g = null;
+    V.forEach(v => {
+      if (v.P.deleted) { if (g) { g.end = v.at; g.why = 'eliminato'; } g = null; return; }
+      if (!g || g.key !== key(v.P)) { if (g) { g.end = v.at; g.why = 'sostituito'; } g = { key: key(v.P), from: v.at, vers: [] }; G.push(g); }
+      const pr = g.vers[g.vers.length - 1]; g.vers.push({ at: v.at, P: v.P, ch: pr ? mealDiff(pr.P, v.P) : ['Piano assegnato' + (dT(v.P) ? `, inizio ${fmtD(dT(v.P))}, ${nWk(v.P)}` : '')] }); g.P = v.P;
+    });
+    if (cur && g) g.cur = true;
+    return G.reverse();
+  }
+  function mealDates(g) {
+    const P = g.P, s = dT(P), e = dE(P), x = g.end ? new Date(g.end) : null, off = P.off && P.offAt ? new Date(P.offAt) : null, stop = off || x;
+    const st = s ? fmtD(s) : 'non impostato, assegnato il ' + fmtD(g.from);
+    const why = off ? 'disattivato' : g.why;
+    if (!stop) return [st, e ? fmtD(e) + ' (prevista)' : 'senza scadenza'];
+    if (s && stop < new Date(s.getFullYear(), s.getMonth(), s.getDate())) return [fmtD(s) + ' (previsto)', `mai iniziato, ${why} il ${fmtD(stop)}`];
+    return [st, e && e < stop && fmtD(e) !== fmtD(stop) ? `${fmtD(e)}, poi ${why} il ${fmtD(stop)}` : `${fmtD(stop)} (${why}${e && fmtD(e) !== fmtD(stop) ? ', prevista ' + fmtD(e) : ''})`];
+  }
+  function mealInfo(g, gi) {
+    const P = g.P, D = daysOf(P), [a, b] = mealDates(g), mv = g.vers.slice(1).reverse();
+    return `<dl class="plMd"><div><dt>Inizio</dt><dd>${esc(a)}</dd></div><div><dt>Fine</dt><dd>${esc(b)}</dd></div>${dT(P) ? `<div><dt>Durata</dt><dd>${nWk(P)}</dd></div>` : ''}<div><dt>Valori</dt><dd>${esc(mealMac(P) || 'non indicati')}</dd></div>
+      <div class="w"><dt>Organizzazione</dt><dd>${esc(D.length ? D.map(d => d.n || 'Giornata').join(' · ') : mealOrg(P))}</dd></div></dl>
+      <details class="plHi plMv"><summary data-noic>Spostamenti e modifiche (${mv.length})</summary>${mv.concat(g.vers[0]).map(v => `<div class="plMvR"><span><b>${fmtDT(v.at)}</b><small>${v.ch.map(esc).join('<br>')}</small></span><button type="button" class="chip" data-mv="${gi}:${g.vers.indexOf(v)}">Vedi</button></div>`).join('')}</details>`;
+  }
+  function mealDaysHtml(P) { // contenuto completo: una riga apribile per giornata
+    const D = daysOf(P); if (!D.length || P.mode === 'macros') return mealHtml(P);
+    return (P.note ? `<div class="plNt">${esc(P.note)}</div>` : '') + D.map((d, k) => { const kc = R(d.kcal || (+d.p * 4 + +d.c * 4 + +d.f * 9));
+      return `<details class="plDD"${k ? '' : ' open'}><summary data-noic><b>${esc(d.n || 'Giornata')}</b><small>${kc ? kc + ' kcal · ' : ''}${nMeals(d)}</small></summary>${mealHtml({ kcal: kc, p: d.p, c: d.c, f: d.f, note: d.note, meals: d.meals })}</details>`; }).join('') + weeksHtml(P);
+  }
+  async function mealWindow(cid, name) {
+    const { sb } = dc(); if (!sb || !cid) return;
+    const o = overlay(`<div class="plHd"><h2>Alimentazione · ${esc(name || 'cliente')}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><div id="plMW"><p class="note">Carico il piano e lo storico…</p></div>`, 'plMWb');
+    o.setAttribute('data-nosearch', ''); const B = o.querySelector('#plMW'); let tab = 'now', G = [], cur = null, hErr = false;
+    const load = async () => {
+      B.innerHTML = '<p class="note">Carico il piano e lo storico…</p>';
+      let m, h; try { [m, h] = await Promise.all([sb.from('meal_plans').select('plan,updated_at').eq('client_id', cid).maybeSingle(),
+        sb.from('plan_history').select('id,plan,created_at').eq('client_id', cid).eq('kind', 'meal').order('id', { ascending: false }).limit(400)]); } catch (e) { m = { error: e }; }
+      if (!o.isConnected) return;
+      if (!m || m.error) { B.innerHTML = '<p class="note">Non riesco a leggere il piano adesso.</p><button type="button" class="btn" data-mw="retry">Riprova</button>'; return; }
+      cur = m.data && m.data.plan ? m.data : null; hErr = !h || !!h.error; G = mealPeriods(hErr ? [] : h.data || [], cur); if (!cur) tab = 'old'; draw();
+    };
+    function draw() {
+      const now = G.find(g => g.cur), old = G.filter(g => !g.cur), idx = g => G.indexOf(g);
+      const tabs = `<div class="plDy" role="tablist" aria-label="Piani alimentari"><button type="button" role="tab" aria-selected="${tab === 'now'}" data-mw="now" class="${tab === 'now' ? 'on' : ''}">Piano attuale</button><button type="button" role="tab" aria-selected="${tab === 'old'}" data-mw="old" class="${tab === 'old' ? 'on' : ''}">Piani precedenti (${hErr ? '?' : old.length})</button></div>`;
+      const st = now && mealState(now.P);
+      B.innerHTML = tabs + (tab === 'now'
+        ? now ? `<h3 class="plMT">${esc(mealTitle(now.P, name))}<span class="plTag ${st[0]}">${st[1]}</span></h3>${mealInfo(now, idx(now))}<h3>Contenuto del piano</h3>${mealDaysHtml(now.P)}` : '<p class="note">Nessun piano alimentare attivo.</p>'
+        : hErr ? '<p class="note">Non riesco a leggere i piani precedenti adesso.</p><button type="button" class="btn" data-mw="retry">Riprova</button>'
+          : old.length ? old.map(g => `<details class="plDD plOld"><summary data-noic><b>${esc(mealTitle(g.P, name))}</b><small>${esc(mealDates(g).join(' → '))}</small><small>${esc([mealMac(g.P), mealOrg(g.P)].filter(Boolean).join(' · '))}</small></summary>${mealInfo(g, idx(g))}<button type="button" class="btn ghost" data-mv="${idx(g)}:${g.vers.length - 1}">Vedi il piano completo</button></details>`).join('') : '<p class="note">Nessun piano precedente registrato in Meridian.</p>')
+        + `<div class="plFt"><button type="button" class="chip" data-mw="pl">Storico completo e ripristino</button>${now && tab === 'now' ? `<button type="button" class="btn ghost" data-mv="${idx(now)}:${now.vers.length - 1}">Cerca nel piano</button>` : ''}<button type="button" class="btn" data-mw="edit">${cur ? 'Modifica piano alimentare' : 'Crea piano alimentare'}</button></div>`;
+    }
+    o.addEventListener('click', e => {
+      const v = e.target.closest('[data-mv]'), w = e.target.closest('[data-mw]');
+      if (v) { const [gi, vi] = v.dataset.mv.split(':'), g = G[+gi], x = g && g.vers[+vi]; if (!x) return; const isNow = g.cur && +vi === g.vers.length - 1;
+        return view(mealTitle(x.P, name) + (isNow ? '' : ' · versione del ' + fmtDT(x.at)), mealHtml(clone(x.P)), isNow ? [] : [['Usa come base e modifica', () => { o.remove(); window.mealEditor(cid, name, clone(x.P)); }]]); }
+      if (!w) return; const a = w.dataset.mw;
+      if (a === 'retry') return load();
+      if (a === 'now' || a === 'old') { tab = a; draw(); o.firstElementChild.scrollTop = 0; return; }
+      o.remove();
+      if (a === 'edit') return window.mealEditor(cid, name);
+      if (a === 'pl' && window.COACHAPP) COACHAPP.open(cid, 'pl');
+    });
+    await load();
   }
 
   /* ---------- Piani e storico di un cliente ---------- */
@@ -1312,21 +1418,22 @@ ${setPos === 'bottom' ? setHtml() : ''}
       const fr = PROG.applySupp(i, pr ? pr.rule || {} : {}, W); i.weeks = fr.map((x, k) => i.weeks && i.weeks[k] && i.weeks[k].man ? i.weeks[k] : x); });
   }
   // scelta di inizio e durata al momento dell'assegnazione: il cliente vede il piano da subito, anche se parte in futuro
-  function chooseWhen(t, meal) {
+  function chooseWhen(t, meal, ask) { // ask: assegnazione a un solo cliente già scelto, qui si decide se avvisarlo in chat
     return new Promise(res => {
       const d = t.data || {}, W0 = Math.max(1, +d.nweeks || 1), S0 = d.start || (window.PROG ? PROG.nextMonday() : '');
       const o = overlay(`<div class="plHd"><h2>Quando parte «${esc(t.name)}»</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>
         <p class="note">Il cliente vede il piano subito nel suo profilo e nella mappa strategica, con data di inizio e fasi. Se parte in futuro lo vede come programmato, con l'anteprima della prima settimana.</p>
         <div class="plG"><label>Data di inizio<input type="date" id="cwS" value="${esc(S0)}"></label><label>Durata (settimane)<input id="cwW" value="${W0}" inputmode="numeric"></label></div>
+        ${ask ? '<label style="display:flex;gap:8px;align-items:center;padding:8px 0"><input type="checkbox" id="cwC" checked style="width:20px;min-height:0;height:20px"> Avvisa il cliente in chat</label>' : ''}
         <div class="plFt"><button type="button" class="chip" data-plx>Annulla</button><button type="button" class="btn" id="cwOk">Assegna</button></div>`);
       const close = o.remove.bind(o); o.remove = () => { close(); res(null); };
-      o.querySelector('#cwOk').onclick = () => { const s = o.querySelector('#cwS').value, w = Math.max(1, Math.min(52, parseInt(o.querySelector('#cwW').value) || 1)); close(); res({ start: s || S0, weeks: w }); };
+      o.querySelector('#cwOk').onclick = () => { const s = o.querySelector('#cwS').value, w = Math.max(1, Math.min(52, parseInt(o.querySelector('#cwW').value) || 1)), c = o.querySelector('#cwC'); close(); res({ start: s || S0, weeks: w, chat: !!(c && c.checked) }); };
     });
   }
-  async function assign(t, meal, sel, after) {
+  async function assign(t, meal, sel, after, one) { // one: solo il cliente sel, senza elenco clienti; restituisce true se assegnato
     const CP = window.COACHPRO, { sb, me } = dc();
     const run = async (ids, chat) => {
-      const when = await chooseWhen(t, meal); if (!when) return;
+      const when = await chooseWhen(t, meal, one); if (!when) return; if (one) chat = when.chat;
       for (const id of ids) { const plan = Object.assign(clone(t.data || {}), { name: (t.data || {}).name || t.name }); delete plan.off; delete plan.offAt; delete plan.combo;
         plan.start = when.start; if (when.weeks !== (plan.nweeks || 1) || !Array.isArray(plan.weeks)) { plan.nweeks = when.weeks; if (when.weeks > 1) await reWeeks(plan, meal, when.weeks); else if (meal) delete plan.weeks; } else plan.nweeks = when.weeks;
         const prevR = await sb.from(meal ? 'meal_plans' : 'supp_plans').select('plan').eq('client_id', id).maybeSingle();
@@ -1334,12 +1441,110 @@ ${setPos === 'bottom' ? setHtml() : ''}
         if (r.error) { toast('Non assegnato: ' + r.error.message); return; }
         if (window.GHIST) GHIST.recordPlan(sb, meal ? 'meal_plans' : 'supp_plans', id, me.id, prevR.data ? prevR.data.plan : null, clone(plan), 'Assegnazione «' + t.name + '»');
         if (chat) await sb.from('messages').insert({ client_id: id, pro_id: me.id, sender: me.id, body: meal ? 'Ho preparato il tuo nuovo piano alimentare: lo trovi in Nutrizione.' : 'Ho preparato il tuo nuovo protocollo di integrazione: lo trovi nella sezione Integrazione, con i link ai prodotti.' }); }
-      dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: il piano di prima resta nello storico`); after && after(ids);
+      dispatchEvent(new CustomEvent('dc-plan')); toast(`Assegnato a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clienti'}: il piano di prima resta nello storico`); after && after(ids); return true;
     };
+    if (one) return run([sel], false);
     if (CP && CP.pickClients) { try { await CP.load(); } catch (e) {} return CP.pickClients('Assegna «' + t.name + '»', run, { sel: sel ? [sel] : [] }); }
     const C = await clients(); const o = overlay(`<div class="plHd"><h2>Assegna «${esc(t.name)}»</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div>${C.map(c => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" value="${c.id}" style="width:auto;min-height:0"> ${esc(c.name || 'Senza nome')}</label>`).join('')}
       <div class="plFt"><button type="button" class="chip" data-plx>Annulla</button><button type="button" class="btn" id="asOk">Assegna</button></div>`);
     o.querySelector('#asOk').onclick = async () => { const ids = [...o.querySelectorAll('input:checked')].map(x => x.value); if (!ids.length) return toast('Scegli almeno un cliente'); o.remove(); await run(ids, true); };
+  }
+
+  /* ---------- Assegna dalla scheda cliente (Davide 23/12): «Assegna nuovo programma / piano / integrazione» in Allenamento, Alimentazione
+     e Integrazione. Una finestra con ricerca: modelli, bozze del cliente, programmi e piani già fatti (copia). Si apre il contenuto
+     e poi «Assegna così» oppure «Modifica prima di assegnare» (nasce in bozza: il piano attuale del cliente non cambia). ---------- */
+  const AK = { wk: ['Assegna nuovo programma', 'Programmi dei clienti'], meal: ['Assegna nuovo piano', 'Piani dei clienti'], supp: ['Assegna nuova integrazione', 'Protocolli dei clienti'] };
+  const nW = n => n + (n === 1 ? ' settimana' : ' settimane'), nS = n => n + (n === 1 ? ' seduta' : ' sedute');
+  // titolo di un piano copiato: via il nome del cliente di partenza
+  const cleanName = (t, who) => { t = mealTitle({ name: t }, who); const w = String(who || '').trim(); if (w.length > 3) { const i = t.toLowerCase().indexOf(w.toLowerCase()); if (i >= 0) { const r = (t.slice(0, i) + t.slice(i + w.length)).replace(/\s*[-–—|·:]\s*(?=[-–—|·:]|$)/g, '').replace(/^\s*[-–—|·:]\s*/, '').replace(/\s+/g, ' ').trim(); if (r) return r; } } return t; };
+  const DAY1 = 864e5, dayN = s => Math.round(new Date(s + 'T12:00:00Z') / DAY1);
+  // schede → programmi: macrociclo; pezzi Coach Plus con lo stesso nome (l'import li ha divisi); altrimenti stessa data e durata
+  function wkPrograms(W, nmOf) {
+    const hid = w => !!w.archived && /^(draft|ok)$/.test(w.st || ''), M = new Map();
+    W.forEach(w => { const p = String(w.name || '').split(' · ')[0], cp = w.src === 'coachplus' && String(w.name || '').includes(' · ') && w.start_date;
+      const k = [w.client_id, hid(w), w.macro && w.macro.id ? 'm' + w.macro.id : cp ? 'c' + p : 's' + (w.start_date || '') + '/' + (w.weeks || 1) + (hid(w) ? '/' + (w.prog || '') : '')].join('|'); if (!M.has(k)) M.set(k, []); M.get(k).push(w); });
+    const G = []; M.forEach((L, k) => { if (k.split('|')[2][0] !== 'c') return G.push(L); // stesso nome riassegnato mesi dopo: è un altro programma
+      L.sort((a, b) => a.start_date.localeCompare(b.start_date)); let g = null, end = 0; L.forEach(w => { const s = dayN(w.start_date); if (!g || s > end + 14) { g = []; G.push(g); end = 0; } g.push(w); end = Math.max(end, s + (w.weeks || 1) * 7); }); });
+    return G.map(L => { const who = nmOf(L[0].client_id), S = L.map(w => w.start_date).filter(Boolean).sort(), s0 = S[0] || null, off = w => s0 && w.start_date ? dayN(w.start_date) - dayN(s0) : 0;
+      const raw = (L.find(w => w.macro && w.macro.name) || { macro: {} }).macro.name; const full = L.map(w => Object.assign({ cycle: { prog: w.prog, meso: w.meso } }, w));
+      return { t: 'wk', cid: L[0].client_id, who, name: L.map(w => w.prog).find(Boolean) || raw || (window.PNAME ? PNAME.wk(full) : String(L[0].name || 'Programma')), ids: L.map(w => w.id), start: s0, draft: hid(L[0]), st: L[0].st, live: L.some(w => !w.archived),
+        weeks: Math.max(...L.map(w => Math.ceil(off(w) / 7) + (w.weeks || 1))), n: new Set(L.map(w => w.name)).size, at: L.reduce((m, w) => (w.created_at > m ? w.created_at : m), ''), txt: [...new Set(L.map(w => w.name))].join(' ') }; });
+  }
+  async function wkLight(cid) {
+    const { sb, me } = dc(), out = [];
+    for (let f = 0; f < 20000; f += 1000) { let r = sb.from('workouts').select('id,client_id,name,weeks,start_date,archived,created_at,src,macro:cycle->macro,meso:cycle->meso,prog:cycle->>prog,st:cycle->>st').eq('pro_id', me.id); if (cid) r = r.eq('client_id', cid);
+      r = await r.order('id').range(f, f + 999); if (r.error) throw r.error; out.push(...(r.data || [])); if ((r.data || []).length < 1000) break; }
+    return out.map(w => w.cycle && !('st' in w) ? Object.assign({ macro: w.cycle.macro, meso: w.cycle.meso, prog: w.cycle.prog, st: w.cycle.st }, w) : w);
+  }
+  const wkDrafts = async cid => wkPrograms(await wkLight(cid), () => '').filter(p => p.draft);
+  async function assignRows(kind, cid) { // tre fonti, caricate leggere: il contenuto si legge solo quando lo apri
+    const { sb, me } = dc(), wk = kind === 'wk', meal = kind === 'meal', P = 'kcal,p,c,f,mode,nweeks,start,off,deleted'.split(',').map(k => `${k}:plan->${k}`).join(',');
+    const need = async q => { const r = await q; if (r.error) throw r.error; return r.data || []; };
+    const [C, T, X, D] = await Promise.all([clients(),
+      wk ? need(sb.from('workout_templates').select('*').eq('pro_id', me.id).order('folder').order('name')) : need(sb.from('nutrition_templates').select(meal ? 'id,name,folder,kcal:data->kcal,p:data->p,c:data->c,f:data->f,mode:data->mode,nweeks:data->nweeks' : '*').eq('pro_id', me.id).eq('kind', meal ? 'plan' : 'supp').order('folder').order('name')),
+      wk ? wkLight() : need(sb.from(meal ? 'meal_plans' : 'supp_plans').select(meal ? 'client_id,updated_at,name:plan->>name,' + P : 'client_id,updated_at,plan').eq('pro_id', me.id)),
+      wk || !window.PSTATE ? [] : PSTATE.drafts(true)]);
+    const nmOf = id => (C.find(c => c.id === id) || {}).name || 'Cliente', R0 = [];
+    const mSub = x => [mealMac(x), x.nweeks > 1 ? nW(+x.nweeks) : ''].filter(Boolean).join(' · '), sSub = p => (p && p.items || []).map(i => i.name).filter(Boolean).join(', ');
+    const flat = x => meal && x.kcal === undefined && (x.plan || x.data) ? Object.assign({}, x.plan || x.data, x, { name: x.name || (x.plan || {}).name }) : x;
+    T.forEach(t0 => { const t = flat(t0), d = t.data || {}; if (wk && (d.cyc || d.warm)) return;
+      const prog = t.kind === 'program', ws = d.workouts || [];
+      R0.push({ g: 'tpl', name: t.name, tag: t.folder || '', sub: wk ? (prog ? `Programma · ${nS(ws.length)} · ${nW(+d.weeks || 1)}` : `Seduta singola · ${(d.items || []).length === 1 ? '1 esercizio' : (d.items || []).length + ' esercizi'}`) : meal ? mSub(t) : sSub(d), txt: [t.folder, t.level, ws.map(w => w.name).join(' '), wk || meal ? '' : sSub(d)].join(' '), id: t.id, t: t0 }); });
+    if (wk) wkPrograms(X, nmOf).sort((a, b) => (b.at || '').localeCompare(a.at || '')).forEach(p => { const mine = p.cid === cid;
+      R0.push({ g: mine && p.draft ? 'draft' : 'cli', name: p.name, tag: mine && p.draft ? (p.st === 'ok' ? 'Approvato, da inviare' : 'Bozza') : p.who + (p.live ? '' : p.draft ? ' · bozza' : ' · archivio'), sub: `${nS(p.n)} · ${nW(p.weeks)}${p.start ? ' · dal ' + fmtD(dN(p.start)) : ''}`, txt: p.txt, p }); });
+    else {
+      D.filter(d => d.kind === kind && d.client_id === cid && !d.sent_at).forEach(d => R0.push({ g: 'draft', name: d.name || (meal ? 'Piano alimentare' : 'Integrazione'), tag: d.status === 'ok' ? 'Approvato, da inviare' : 'Bozza', sub: meal ? mSub(d.plan || {}) : sSub(d.plan), txt: '', d }));
+      X.map(flat).filter(x => x.client_id !== cid && !x.deleted && !(x.plan && x.plan.deleted)).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))).forEach(x => { const who = nmOf(x.client_id), nm = x.name || (x.plan && x.plan.name);
+        R0.push({ g: 'cli', name: nm ? mealTitle({ name: nm }, who) : meal ? 'Piano senza titolo' : 'Integrazione', tag: who, sub: meal ? mSub(x) : sSub(x.plan), txt: meal ? '' : sSub(x.plan), x }); });
+    }
+    return R0.map((r, i) => Object.assign(r, { i }));
+  }
+  async function assignTo(kind, cid, name, tab0) {
+    const { sb, me } = dc(); if (!sb || !me || !cid || !AK[kind]) return; const wk = kind === 'wk', meal = kind === 'meal', nm1 = String(name || 'il cliente').trim().split(' ')[0];
+    const o = overlay(`<div class="plHd"><h2>${AK[kind][0]} · ${esc(name || 'cliente')}</h2><button class="plX" data-plx aria-label="Chiudi">×</button></div><div id="plAS"><p class="note">Carico l'elenco…</p></div>`, 'plASb');
+    o.setAttribute('data-nosearch', ''); const B = o.querySelector('#plAS'); let L = [], tab = tab0 || 'all', q = '', max = 60;
+    const GR = () => [['draft', 'Bozze di ' + nm1], ['tpl', 'I tuoi modelli'], ['cli', AK[kind][1]]];
+    const load = async () => { B.innerHTML = '<p class="note">Carico l\'elenco…</p>'; try { L = await assignRows(kind, cid); } catch (e) { if (o.isConnected) { B.innerHTML = `<p class="note">Elenco non caricato: ${esc(e.message || e)}</p><button type="button" class="btn" data-as="retry">Riprova</button>`; } return; }
+      if (!o.isConnected) return; const n = g => L.filter(r => r.g === g).length; if (tab !== 'all' && !n(tab)) tab = 'all';
+      B.innerHTML = `<input id="asQ" type="search" placeholder="Cerca per nome, cartella o cliente" aria-label="Cerca nell'elenco" autocomplete="off" enterkeyhint="search"><div class="plDy" role="group" aria-label="Mostra">${[['all', 'Tutti', L.length]].concat(GR().map(([g, t]) => [g, t, n(g)])).filter(x => x[2] || x[0] === 'all').map(([g, t, c]) => `<button type="button" data-as="tab:${g}">${esc(t)} (${c})</button>`).join('')}</div><div id="asL"></div>`;
+      B.querySelector('#asQ').oninput = e => { q = e.target.value; max = 60; list(); }; list(); };
+    function list() {
+      B.querySelectorAll('[data-as^="tab:"]').forEach(b => { const on = b.dataset.as === 'tab:' + tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      let V = tab === 'all' ? L : L.filter(r => r.g === tab); const tx = r => [r.name, r.tag, r.sub, r.txt].join(' ');
+      if (q.trim()) V = window.PCAT ? PCAT.smartFind(V, q, tx) : V.filter(r => tx(r).toLowerCase().includes(q.trim().toLowerCase()));
+      let left = max; const h = GR().map(([g, t]) => { const G = V.filter(r => r.g === g), S = G.slice(0, left); left -= S.length; return S.length ? `<h3>${esc(t)}</h3>` + S.map(r => `<button type="button" class="plC" data-as="row:${r.i}"><span class="g"><b>${esc(r.name)}</b>${r.tag ? `<span class="plTag ${r.g === 'draft' ? 'fut' : ''}">${esc(r.tag)}</span>` : ''}<small>${esc(r.sub)}</small></span><span class="ar" aria-hidden="true">›</span></button>`).join('') : ''; }).join('');
+      B.querySelector('#asL').innerHTML = (h || `<p class="note">${q.trim() ? 'Nessun risultato per «' + esc(q.trim()) + '».' : 'Ancora niente da assegnare: salva un modello o un piano e lo trovi qui.'}</p>`) + (V.length > max ? `<button type="button" class="btn ghost" data-as="more">Mostra altri (${V.length - max})</button>` : '');
+    }
+    // contenuto completo della riga → { title, body, tpl } (tpl nel formato dei modelli)
+    async function full(r) {
+      if (wk && r.p) { const x = await sb.from('workouts').select('id,client_id,name,note,items,weeks,start_date,pos,cycle').in('id', r.p.ids); if (x.error) throw x.error;
+        const W = (x.data || []).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || String(a.start_date).localeCompare(String(b.start_date)) || a.id - b.id); if (W.length !== r.p.ids.length) throw new Error('alcune sedute non si leggono, riprova');
+        const s0 = W.map(w => w.start_date).filter(Boolean).sort()[0], own = r.p.cid === cid, title = own ? r.name : cleanName(r.name, r.p.who), mid = 'mc' + Date.now().toString(36);
+        const ws = W.map(w => { const c = Object.assign({}, w.cycle || {}); ['st', 'stAt', 'sentAt', 'archAt', 'by'].forEach(k => delete c[k]); if (c.macro) c.macro = Object.assign({}, c.macro, { id: mid }); c.prog = title;
+          return { name: window.PNAME ? PNAME.sess(w, W) : w.name, items: w.items || [], note: w.note || '', weeks: w.weeks || 1, off: s0 && w.start_date ? dayN(w.start_date) - dayN(s0) : 0, cycle: c }; });
+        return { title, W: ws, tpl: { kind: 'program', copy: true, name: title, data: { weeks: r.p.weeks, workouts: ws } } }; }
+      if (wk) { const d = r.t.data || {}; return { title: r.t.name, note: d.note, W: r.t.kind === 'program' ? (d.workouts || []).map(w => Object.assign({ weeks: d.weeks }, w)) : [{ name: r.t.name, items: d.items || [], weeks: 1 }], tpl: r.t }; }
+      if (r.d) return { title: r.name, P: r.d.plan };
+      if (r.t) { const x = meal ? await sb.from('nutrition_templates').select('*').eq('id', r.t.id).maybeSingle() : { data: r.t }; if (x.error || !x.data) throw x.error || new Error('modello non trovato'); return { title: x.data.name, P: x.data.data || {}, tpl: x.data }; }
+      const x = await sb.from(meal ? 'meal_plans' : 'supp_plans').select('plan').eq('client_id', r.x.client_id).maybeSingle(); if (x.error || !x.data) throw x.error || new Error('piano non trovato');
+      const P = clone(x.data.plan), title = P.name ? cleanName(P.name, r.tag) : r.name; ['start', 'off', 'offAt', 'combo', 'idem', '_note', 'deleted'].forEach(k => delete P[k]); P.name = title; return { title, P, tpl: { name: title, data: P } };
+    }
+    async function show(r) {
+      const F = await full(r), warn = r.g === 'cli' && !(r.p && r.p.cid === cid) ? `<p class="note">Copia dal cliente ${esc(r.p ? r.p.who : r.tag)}: controlla ${wk ? 'carichi e note' : 'quantità e note'} prima di assegnare. L'originale non cambia.</p>` : '';
+      let body; if (wk) { const EX = await loadEx(F.W.flatMap(w => (w.items || []).map(i => i.ex))); body = (F.note ? `<div class="plNt">${esc(F.note)}</div>` : '') + F.W.map(w => `<h3>${esc(w.name || 'Seduta')}</h3>${wkHtml(w, EX)}`).join(''); } else body = meal ? mealHtml(clone(F.P)) : suppHtml(F.P);
+      if (!o.isConnected) return; const end = () => o.remove(), safe = f => async () => { try { return await f(); } catch (e) { toast('Non riuscito: ' + (e.message || e)); return false; } };
+      if (r.g === 'draft') return view(F.title, '<p class="note">In bozza: il cliente non la vede. Aprila per modificarla e inviarla.</p>' + body, [['Apri, modifica e invia', safe(async () => { end(); if (wk) return window.progOpen(cid, r.p.ids); return (meal ? mealEditor : suppEditor)(cid, name, r.d.plan, null, { draft: r.d }); })]]);
+      const wkGo = draft => WTPL.assign(F.tpl, { draft, chatAsk: true, sendMsg: window.COACHPRO && COACHPRO.sendMsg, pickClients: (ti, ok) => ok([cid], false), done: (id, ids) => { end(); if (draft) setTimeout(() => window.progOpen(cid, ids), 0); } });
+      const V = view(F.title, warn + body, [['Modifica prima di assegnare', safe(async () => { if (wk) return await wkGo(true);
+          const P = Object.assign(clone(F.P), { name: F.P.name || F.title }); ['off', 'offAt', 'combo'].forEach(k => delete P[k]); if (!P.start && window.PROG) P.start = PROG.nextMonday();
+          const d = await PSTATE.saveDraft(kind, cid, P, { by: 'coach' }); end(); toast('In bozza: il piano attuale di ' + nm1 + ' non cambia finché non invii'); (meal ? mealEditor : suppEditor)(cid, name, d.plan, null, { draft: d }); })],
+        ['Assegna così', safe(async () => { if (wk) return await wkGo(false); const k = await assign(F.tpl, meal, cid, null, true); if (!k) return false; end(); })]]);
+      if (wk) V.querySelector('#plVQ').placeholder = 'Cerca un esercizio'; return V;
+    }
+    o.addEventListener('click', async e => { const b = e.target.closest('[data-as]'); if (!b) return; const [a, x] = b.dataset.as.split(':');
+      if (a === 'retry') return load(); if (a === 'tab') { tab = x; max = 60; return list(); } if (a === 'more') { max += 100; return list(); }
+      if (a === 'row') { b.disabled = true; try { await show(L[+x]); } catch (er) { toast('Non riesco ad aprirlo: ' + (er.message || er)); } b.disabled = false; } });
+    await load();
   }
 
   /* ---------- vista del cliente: giornata, opzione del pasto, variante dell'alimento ---------- */
@@ -1561,7 +1766,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);

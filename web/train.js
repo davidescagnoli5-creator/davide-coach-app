@@ -355,9 +355,16 @@ window.trainOpen = async (clientId, logId) => {
   if (prof.role !== 'pro') return;
   if (logId && !LOGS.some(x => x.id === +logId)) { /* r213: allenamento più vecchio degli ultimi 30 → si legge quello preciso */
     try { const r = await sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('id', +logId).maybeSingle(); if (r.data) { LOGS.push(r.data); LOGS.sort(byDone); if (!clientId) clientId = r.data.client_id; } } catch (e) {} }
-  if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
+  if (clientId) { selClient = clientId; trOnlyIds = null; /* tutte le schede: il filtro del programma aperto prima svuotava l'elenco */ tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(+logId);
+};
+// scheda cliente › «Assegna nuovo programma» (plans.js assignTo): apre un programma del cliente, anche in bozza, nella vista completa
+window.progOpen = async (cid, ids) => {
+  if (location.hash !== '#allenamento') location.hash = '#allenamento';
+  if (!(await trWaitReady()) || prof.role !== 'pro' || !window.CYC) return; ids = (ids || []).map(Number);
+  await cycDone(cid, ids); // r295pf: carica solo le schede di questo programma
+  const g = CYC.groups(WK).flatMap(m => m.mesos).find(x => x.W.some(w => ids.includes(+w.id))); if (!g) return toast('Programma non trovato'); progView(g.key, 0);
 };
 // r213: nota di un esercizio aperta da notifica (coach: note del cliente su quell'esercizio; cliente: la scheda e la nota)
 window.trainThread = async (clientId, exId) => { if (!(await trWaitReady())) return; if (location.hash !== '#allenamento') location.hash = '#allenamento'; if (!EX.length || !exById(+exId)) { try { const r = await sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts').eq('id', +exId).maybeSingle(); if (r.data && !exById(r.data.id)) EX.push(r.data); } catch (e) {} } return thread(prof.role === 'pro' ? clientId : me.id, +exId); };
