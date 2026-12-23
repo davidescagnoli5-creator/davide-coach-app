@@ -1,9 +1,79 @@
-/* Popup novità Meridian: ogni release aggiunge una voce; chiusura salvata per utente in profiles.prefs.newsSeen + locale. */
+/* Popup novità Meridian separati per ruolo: professionisti solo aggiornamenti professionista,
+   clienti solo aggiornamenti cliente; owner vede entrambi, etichettati.
+   Ogni release aggiunge una voce con audience 'pro'|'client'|'both'; nei punti misti ogni
+   punto può avere a:'pro'|'client'. Chiusura salvata per utente+ruolo in
+   profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
-const NEWS=[{id:'r289ra',c:1,t:'Novità in Meridian',b:['Allenamenti già svolti: toccali nello Storico (o in Oggi, tra i completati) per rientrarci e aggiungere video, note o serie che avevi lasciato indietro.','Le correzioni non cancellano niente: il coach vede la versione nuova e com’era prima.']},{id:'r285fb',c:1,t:'Novità in Meridian',b:['Allenamento: i programmi arrivati da Coach Plus si vedono interi, con tutte le sedute della settimana.','Barra a sinistra o a destra sul telefono: non copre più la pagina.','Oggi: acqua bevuta in vista tra i riquadri in alto (se usi il promemoria) e scelta tra vista semplice e completa in cima alla pagina.']},{id:'r286vu',c:1,t:'Novità in Meridian',b:['Video dell’allenamento e delle note esercizio: ora vedi la percentuale mentre si caricano, e se la rete cade riprovano da soli.','Se un video non parte leggi il motivo e tocchi «Riprova», senza perdere serie e note.','Hai già chiuso l’allenamento? In Storico allenamenti tocca «📹 Video» e aggiungi i file dopo.']},{id:'r284dv',t:'Novità in Meridian',b:['Dave owner non usa più quota mensile, piano o AI personale: percorso gratuito dedicato con riserve automatiche.','Bozze verificate prima del successo: sedute esatte, colazioni richieste e integrazione con nome/fase.','Ripresa senza cloni: una bozza incompleta viene completata sulla stessa bozza; se è mista Dave si ferma e segnala i conteggi.']},{id:'r283ca',t:'Novità in Meridian',b:['Dave attiva davvero le bozze confermate: verifica nel database che il cliente le veda prima di dire «Applicate».','Schede più leggere: programmi chiusi non caricano microcicli ed esercizi finché non li apri.','Ricerca programmi persistente: testo e filtri restano dopo ricarica e redraw.']},{id:'r282fd',t:'Novità in Meridian',b:['Menu telefono più pulito: icone stilizzate, Impostazioni nel menu in alto a destra e un solo pulsante Esci.','Tema scuro più leggibile e barre superiore e inferiore con lo stesso sfondo.','Ricerca alimenti senza doppioni accidentali; menu a tendina che si chiudono toccando fuori senza far scorrere la pagina dietro.','Idee e segnalazioni: anche le richieste anonime in Bacheca compaiono in Gestione.']},{id:'r281dv',t:'Novità in Meridian',b:['Dave per il professionista owner: fallback automatico tra modelli gratuiti se uno esaurisce la quota.','Creazione bozze senza duplicati: se una fase esiste già viene riusata.','Programmi incompleti non vengono più salvati a metà.']},{id:'r280fd',t:'Novità in Meridian',b:['Timeline su smartphone più leggibile: non inclinata, pannello dettaglio dentro lo schermo.','Nutrizione: dettaglio alimenti più leggibile; barra di ricerca posizionabile in alto, in basso, laterale o entrambe.','Progressi: icona «i» sui riquadri con dettagli.','Menu ricerca: non copre più messaggi e notifiche.','Apertura app più stabile e dashboard coerente in modalità chiara e scura.']}];
+const NEWS=[
+{id:'r290dg',t:'Novità in Meridian',audience:'client',b:[
+ {a:'client',t:'Dashboard più chiara: se il programma è concluso non mostra più schede vecchie o allenamenti dimostrativi da fare.'},
+ {a:'client',t:'Su smartphone la Dashboard è più compatta e leggibile.'}]},
+{id:'r289ra',t:'Novità in Meridian',audience:'client',b:[
+ {a:'client',t:'Allenamenti già svolti: toccali nello Storico (o in Oggi, tra i completati) per rientrarci e aggiungere video, note o serie che avevi lasciato indietro.'},
+ {a:'client',t:'Le correzioni non cancellano niente: il coach vede la versione nuova e com’era prima.'}]},
+{id:'r287fb',t:'Novità in Meridian',audience:'client',b:[
+ {a:'client',t:'Allenamento: i programmi arrivati da Coach Plus si vedono interi, con tutte le sedute della settimana.'},
+ {a:'client',t:'Barra a sinistra o a destra sul telefono: non copre più la pagina.'},
+ {a:'client',t:'Oggi: acqua bevuta in vista tra i riquadri in alto (se usi il promemoria) e scelta tra vista semplice e completa in cima alla pagina.'}]},
+{id:'r286vu',t:'Novità in Meridian',audience:'client',b:[
+ {a:'client',t:'Video dell’allenamento e delle note esercizio: ora vedi la percentuale mentre si caricano, e se la rete cade riprovano da soli.'},
+ {a:'client',t:'Se un video non parte leggi il motivo e tocchi «Riprova», senza perdere serie e note.'},
+ {a:'client',t:'Hai già chiuso l’allenamento? In Storico allenamenti tocca «📹 Video» e aggiungi i file dopo.'}]},
+{id:'r285rv',t:'Novità in Meridian',audience:'client',b:[
+ {a:'client',t:'Riscaldamento: ogni movimento ha il suo video anche per te, compresi i riscaldamenti dei singoli microcicli.'},
+ {a:'client',t:'Anche gli esercizi sostituiti in un microciclo mostrano il loro video.'}]},
+{id:'r284dv',t:'Novità in Meridian',audience:'pro',b:[
+ 'Dave owner non usa più quota mensile, piano o AI personale: percorso gratuito dedicato con riserve automatiche.',
+ 'Bozze verificate prima del successo: sedute esatte, colazioni richieste e integrazione con nome/fase.',
+ 'Ripresa senza cloni: una bozza incompleta viene completata sulla stessa bozza; se è mista Dave si ferma e segnala i conteggi.']},
+{id:'r283ca',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Dave attiva davvero le bozze confermate: verifica nel database che il cliente le veda prima di dire «Applicate».'},
+ {a:'both',t:'Schede più leggere: programmi chiusi non caricano microcicli ed esercizi finché non li apri.'},
+ {a:'pro',t:'Ricerca programmi persistente: testo e filtri restano dopo ricarica e redraw.'}]},
+{id:'r282fd',t:'Novità in Meridian',audience:'client',b:[
+ {a:'client',t:'Menu telefono più pulito: icone stilizzate, Impostazioni nel menu in alto a destra e un solo pulsante Esci.'},
+ {a:'client',t:'Tema scuro più leggibile e barre superiore e inferiore con lo stesso sfondo.'},
+ {a:'client',t:'Ricerca alimenti senza doppioni accidentali; menu a tendina che si chiudono toccando fuori senza far scorrere la pagina dietro.'},
+ {a:'pro',t:'Idee e segnalazioni: anche le richieste anonime in Bacheca compaiono in Gestione.'}]},
+{id:'r281dv',t:'Novità in Meridian',audience:'pro',b:[
+ 'Dave per il professionista owner: fallback automatico tra modelli gratuiti se uno esaurisce la quota.',
+ 'Creazione bozze senza duplicati: se una fase esiste già viene riusata.',
+ 'Programmi incompleti non vengono più salvati a metà.']},
+{id:'r280fd',t:'Novità in Meridian',audience:'client',b:[
+ 'Timeline su smartphone più leggibile: non inclinata, pannello dettaglio dentro lo schermo.',
+ 'Nutrizione: dettaglio alimenti più leggibile; barra di ricerca posizionabile in alto, in basso, laterale o entrambe.',
+ 'Progressi: icona «i» sui riquadri con dettagli.',
+ 'Menu ricerca: non copre più messaggi e notifiche.',
+ 'Apertura app più stabile e dashboard coerente in modalità chiara e scura.'];
 const dc=()=>window.DC||{};
-async function seen(id){const d=dc();try{localStorage.setItem('newsSeen:'+id,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),id])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
-function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);const cli=d.prof.role!=='pro';const n=NEWS.filter(x=>!cli||x.c).find(x=>!done.has(x.id)&&!localStorage.getItem('newsSeen:'+x.id));if(!n)return;const o=document.createElement('div');o.id='dcNews';o.className='dyO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;align-items:flex-end;justify-content:center';o.innerHTML=`<div role="dialog" aria-label="${n.t}" style="background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px"><h2 style="margin:0 0 10px">${n.t}</h2><ul style="line-height:1.6;padding-left:20px">${n.b.map(x=>`<li>${x}</li>`).join('')}</ul><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div>`;document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(n.id);o.remove()};}
+const OWNER_EMAILS=['dsmultiverse26@gmail.com','back2bro25@gmail.com'];
+function roleOf(d){return d&&d.prof&&d.prof.role==='pro'?'pro':'client'}
+function isOwner(d){return !!(d&&((d.prof&&d.prof.is_owner)||(d.me&&OWNER_EMAILS.includes(String(d.me.email||'').toLowerCase()))))}
+/* punti visibili per un ruolo; owner: entrambi con etichetta di sezione */
+function pointsFor(n,role,owner){
+ const pts=(n.b||[]).map(x=>typeof x==='string'?{a:n.audience||'both',t:x}:x);
+ if(owner)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t}));
+ return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));
+}
+function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
+async function seen(id,role){const d=dc();const k=id+':'+role;try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),k])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
+function isSeen(n,role,done){
+ if(done.has(n.id+':'+role))return true;
+ try{if(localStorage.getItem('newsSeen:'+n.id+':'+role))return true}catch(e){}
+ /* chiusura legacy (id senza ruolo): vale solo se la voce era interamente di quel ruolo,
+    così chi ha visto per errore la parte altrui riceve comunque la propria */
+ if((n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
+ return false;
+}
+function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
+ const role=roleOf(d),owner=isOwner(d);
+ const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);
+ const n=NEWS.find(x=>visible(x,role,owner)&&!isSeen(x,role,done));if(!n)return;
+ const pts=pointsFor(n,role,owner);
+ let lastSec=null;const items=pts.map(x=>{const h=owner&&x.sec!==lastSec?`<li style="list-style:none;margin:10px 0 2px -20px;font-weight:700">${x.sec}</li>`:'';lastSec=x.sec;return h+`<li>${x.t}</li>`}).join('');
+ const o=document.createElement('div');o.id='dcNews';o.className='dyO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;align-items:flex-end;justify-content:center';
+ o.innerHTML=`<div role="dialog" aria-label="${n.t}" style="background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px"><h2 style="margin:0 0 10px">${n.t}</h2><ul style="line-height:1.6;padding-left:20px">${items}</ul><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div>`;
+ document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(n.id,role);o.remove()};}
 addEventListener('dc-auth',()=>setTimeout(show,400));
-window.DCNEWS={show,NEWS};
+window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner};
 })();

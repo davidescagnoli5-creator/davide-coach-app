@@ -36,7 +36,7 @@ async function draw() {
     const safe = p => p.then(r => r, e => ({ data: null, error: e || 'rete' }));
     const [msg, wk, lg, mp, sp, fa, po] = await Promise.all([
       safe(sb.from('messages').select('id,read_at,sender').eq('client_id', me.id).neq('sender', me.id).is('read_at', null).limit(99)),
-      safe(sb.from('workouts').select('id,name,items').eq('client_id', me.id).eq('archived', false).order('pos')),
+      safe(sb.from('workouts').select('id,name,items,weeks,start_date,cycle').eq('client_id', me.id).eq('archived', false).order('pos')),
       safe(sb.from('workout_logs').select('name,done_at').eq('client_id', me.id).order('done_at', { ascending: false }).limit(1)),
       safe(sb.from('meal_plans').select('plan').eq('client_id', me.id).maybeSingle()),
       safe(sb.from('supp_plans').select('plan').eq('client_id', me.id).maybeSingle()),
@@ -47,11 +47,15 @@ async function draw() {
     if ([wk, mp, sp, fa].some(r => r && r.error) && !box.hidden && box.innerHTML) return;
     const seen = localStorage.getItem('boardSeen:' + me.id) || '';
     const newPosts = n0(po).filter(p => p.created_at > seen);
-    const W = n0(wk), last = n0(lg)[0], P = mp.data && mp.data.plan, S = sp.data && sp.data.plan, F = n0(fa).filter(a => a.status !== 'done' && !a.period_key), CK = n0(fa).filter(a => a.status !== 'done' && a.period_key && (!window.COMPITI || window.COMPITI.isPending(a))), M = n0(msg);
+    const Wall = n0(wk), last = n0(lg)[0], P = mp.data && mp.data.plan, S = sp.data && sp.data.plan, F = n0(fa).filter(a => a.status !== 'done' && !a.period_key), CK = n0(fa).filter(a => a.status !== 'done' && a.period_key && (!window.COMPITI || window.COMPITI.isPending(a))), M = n0(msg);
+    /* coerenza con Allenamento/compiti: conta solo il programma in corso (start_date + weeks); concluso/futuro non è "da fare oggi" */
+    const t0 = new Date(); t0.setHours(12,0,0,0);
+    const W = Wall.filter(w => { if (!w.start_date) return true; const st = new Date(String(w.start_date).slice(0,10)+'T12:00:00'); const days = Math.floor((t0-st)/864e5); return days >= 0 && Math.floor(days/7) < Math.max(1, w.weeks|0); });
+    const wDone = !W.length && Wall.some(w => w.start_date && Math.floor((t0-new Date(String(w.start_date).slice(0,10)+'T12:00:00'))/864e5) >= Math.max(1,w.weeks|0)*7);
     const draft = W.find(w => Object.keys(localStorage).some(k => k.startsWith('trDraft:' + me.id + ':' + w.id)));
     let draftInfo=''; if(draft){try{const k=Object.keys(localStorage).find(x=>x.startsWith('trDraft:'+me.id+':'+draft.id));const d=JSON.parse(localStorage.getItem(k)||'{}');const dn=(d.items||[]).reduce((a,x)=>a+(x.sets||[]).filter(y=>y.done).length,0),tot=(d.items||[]).reduce((a,x)=>a+(x.sets||[]).length,0);const sec=d.startedAt?Math.round((d.elapsedBase||0)+(d.pausedAt?0:(Date.now()-d.startedAt)/1000)):(d.elapsedBase||0);draftInfo=` · ${dn}/${tot} serie${sec?' · '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):''} · Riprendi`}catch(e){}}
     const T = [];
-    T.push({ k: 'allenamento', i: '🏋️', t: 'Allenamento', s: draft ? `In corso: ${draft.name}${draftInfo}` : W.length ? `${W.length} ${W.length === 1 ? 'scheda' : 'schede'}${last ? ' · ultimo ' + fmt(last.done_at) : ''}` : 'Nessuna scheda ancora', hot: !!draft });
+    T.push({ k: 'allenamento', i: '🏋️', t: 'Allenamento', s: draft && W.some(w=>w.id===draft.id) ? `In corso: ${draft.name}${draftInfo}` : W.length ? `${W.length} ${W.length === 1 ? 'scheda' : 'schede'} del programma in corso${last ? ' · ultimo ' + fmt(last.done_at) : ''}` : wDone ? 'Programma concluso · il coach prepara il prossimo' : Wall.length ? 'Nessuna scheda attiva oggi' : 'Nessuna scheda ancora', hot: !!(draft && W.some(w=>w.id===draft.id)) });
     T.push({ k: 'nutrizione', i: '🍽️', t: 'Alimentazione', s: P ? [P.kcal ? Math.round(P.kcal) + ' kcal' : '', P.p ? `P ${Math.round(P.p)} · C ${Math.round(P.c || 0)} · G ${Math.round(P.f || 0)}` : '', (P.meals || []).length ? P.meals.length + ' pasti' : ''].filter(Boolean).join(' · ') : 'Piano non ancora assegnato' });
     T.push({ k: 'integrazione', i: '💊', t: 'Integrazione', s: S && (S.items || []).length ? S.items.slice(0, 3).map(x => x.name).join(', ') + (S.items.length > 3 ? '…' : '') : 'Nessun protocollo' });
     T.push({ k: 'messaggi', i: '💬', t: 'Messaggi', s: M.length ? `${M.length} da leggere` : 'Tutto letto', n: M.length, hot: M.length > 0 });
