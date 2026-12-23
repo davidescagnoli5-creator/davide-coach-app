@@ -30,6 +30,7 @@
     const safe = new Set((D && D.safe) || []);
     window.VIEWAS = D ? { client_id: D.client_id, name: D.name, at: D.access_token, rt: D.refresh_token, sid: D.session_id, frame: true } : { expired: true, frame: true };
     document.documentElement.classList.add('viewas');
+    try { const st = document.createElement('style'); st.textContent = 'html.viewas #oDemo,html.viewas [data-sec="todo"],html.viewas [data-sec="nota"],html.viewas #trDemo{display:none!important}'; document.head.appendChild(st); } catch (e) {} // niente demo statica mentre i dati reali caricano
 
     // nessuna scrittura: le chiamate che salvano non partono, l'app riceve una risposta vuota
     let lastUser = 0, lastWarn = 0;

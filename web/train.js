@@ -838,7 +838,7 @@ function drawPlans() {
     open: (w, k) => wEditor(w, null, k),
     full: (g, k) => progView(g.key, k),
     ren: g => renameProg(g.W, () => drawPlans()),
-    add: g => window.MCP ? MCP.addDialog({ overlay, toast, EX, exName: id => (exById(id) || {}).name || '?', g, k: null, open: (draft, k) => wEditor(null, draft, k) }) : wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null, ...(window.PSTATE && g.W.every(w => PSTATE.hidden(w)) ? { archived: true } : {}) }),
+    add: g => window.MCP ? MCP.addDialog({ overlay, toast, EX, exName: id => (exById(id) || {}).name || '?', g, k: null, open: (draft, k) => wEditor(null, draft, k) }) : wEditor(null, { name: 'Allenamento ' + String.fromCharCode(65 + g.W.length), note: '', items: [], weeks: g.weeks, start_date: g.start, pos: ((g.W[g.W.length - 1] || {}).pos || 0) + 1, cycle: g.cyc ? (window.WARM ? WARM.forNew(g.cyc, g.W.length) : { ...g.cyc, ses: g.W.length }) : null, ...(window.PSTATE && g.W.some(w => PSTATE.hidden(w)) ? { archived: true } : {}) }),
     pstate: (g, a, btn) => trPState(g, a, btn),
     reload: async () => { await reloadWK(); drawPlans(); } });
 }
@@ -1044,7 +1044,7 @@ function wEditor(w, draft, tv0) {
   const target = selClient;
   /* r200: scheda nuova da zero = Bozza (regola di Muse r158). Seduta aggiunta a un programma esistente (+ Seduta, Copia microciclo):
      segue il programma, visibile se il programma è approvato, in Bozza se il programma è in Bozza. */
-  let wkDraft = !w ? (draft ? !!(draft.archived === true || (window.PSTATE && draft.cycle && PSTATE.hidden(draft))) : true) : !!(window.PSTATE && PSTATE.hidden(w));
+  let wkDraft = !w ? (draft ? !!(draft.archived === true || (draft.cycle && (draft.cycle.st === 'draft' || draft.cycle.st === 'ok') && !draft.cycle.sentAt)) : true) : !!(window.PSTATE && PSTATE.hidden(w)); /* cycle.st bozza basta: mai pubblicare per archived mancante */
   // nome generale del programma (pname.js): uguale su tutte le schede con stesso cliente, inizio e microcicli
   const pnSib = () => window.PNAME && !String(target).startsWith('g:') ? PNAME.group(WK, { client_id: target, start_date: W.start_date || null, weeks: W.weeks }).filter(x => !w || x.id !== w.id) : [];
   let swOwn0 = window.EXSWAP ? EXSWAP.own(W) : '';
