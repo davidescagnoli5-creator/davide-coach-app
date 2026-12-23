@@ -29,6 +29,18 @@
  body.mobCli .ch-hd .ch-back,body.mobCli .ch-hd .ch-av{flex:none}
  body.mobCli .tabs a{flex:1 1 0!important;min-width:0;font-size:10px;padding:6px 1px}
  body.mobCli .tabs .tabL{white-space:nowrap;line-height:1.1;text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%} /* r237: etichetta nella sua casella, mai sopra la vicina */
+ /* r285: barra cliente a sinistra/destra sul telefono (segnalazione Mirko 22/12, Pixel 493px):
+    il padding orizzontale qui sopra (!important) annullava i 92px di navpos e la barra copriva
+    il contenuto tagliandolo a sinistra/destra; le etichette restavano tronche con i puntini.
+    Ora il contenuto si restringe accanto alla barra (78px) e le etichette vanno a capo. */
+ body.mobCli.nv-l:not(.nv-h) main{padding-left:calc(78px + clamp(12px,4vw,18px))!important}
+ body.mobCli.nv-r:not(.nv-h) main{padding-right:calc(78px + clamp(12px,4vw,18px))!important}
+ body.mobCli:is(.nv-l,.nv-r):not(.nv-h) main{padding-bottom:calc(40px + var(--sab,0px))}
+ body.mobCli main{min-width:0}body.mobCli main .view,body.mobCli main section{min-width:0;max-width:100%;box-sizing:border-box}
+ body.mobCli:is(.nv-l,.nv-r) .tabs{padding-top:calc(72px + env(safe-area-inset-top,0px))!important}
+ body.mobCli:is(.nv-l,.nv-r) .tabs a{flex:0 0 auto!important;width:100%;box-sizing:border-box}
+ body.mobCli:is(.nv-l,.nv-r) .tabs .tabL{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+ body.mobCli:is(.nv-l,.nv-r):not(.nv-h) .ch-wrap{height:calc(100dvh - 64px - var(--sab,0px) - 28px)!important}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */
