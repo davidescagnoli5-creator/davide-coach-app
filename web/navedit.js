@@ -230,6 +230,7 @@ html.sab .nvE .bx,html.sab .nvMs .bx{padding-bottom:16px}
     if (r.width >= r.height) { x = r.left + 4; y = r.top - 8; } // barra orizzontale: sul bordo, a sinistra (r100: sporge 8 px invece di 15, copre meno la pagina)
     else if (b.classList.contains('nv-r')) { x = r.left - R; y = r.top + 12; } // a destra: sul bordo sinistro, in cima
     else { x = r.right - R; y = r.top + 12; } // a sinistra: sul bordo destro, in cima
+    if (b.classList.contains('mobCli') && r.height > r.width) { x = r.left + r.width / 2 - R; y = r.bottom - 46; } // r285: telefono del cliente, barra di lato: in fondo alla barra, non sopra la pagina
     const L = Math.round(x) + 'px', T = Math.round(y) + 'px'; if (btn.style.left !== L) btn.style.left = L; if (btn.style.top !== T) btn.style.top = T;
   }
 
