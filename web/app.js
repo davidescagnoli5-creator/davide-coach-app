@@ -64,7 +64,7 @@ function ring(rec,lab){$('ring').innerHTML=`<svg viewBox="0 0 200 200"><defs><li
 <circle cx="100" cy="100" r="66" fill="none" stroke="var(--line)" stroke-width="1"/></svg><div class="val"><b>${rec}</b><span>${lab||'recupero su 100'}</span></div>`}
 ring(78);
 /* D7: dati dimostrativi solo pre-login (versione dimostrativa dichiarata); con account attivo le sezioni reali sostituiscono questi contenuti */
-const DEMO=()=>!(window.DC&&DC.me);
+const DEMO=()=>!(window.DC&&DC.me)&&!(window.VIEWAS&&window.VIEWAS.frame)&&(()=>{try{return localStorage.getItem('dcSignedIn')!=='1'}catch(e){return true}})(); /* mai demo in vista cliente o mentre l'accesso reale si carica */
 const K=[['Sonno','7 h 42 min','+28 min','up'],['HRV notturna','68 ms','+9 vs media','up'],['Frequenza a riposo','52 bpm','−2','up'],['Strain ieri','14,2','alto','dn'],['Passi ieri','9.870','obiettivo 10.000','dn'],['Peso','80,2 kg','−0,3 in 7 gg','up']];
 if(DEMO())$('kpis').innerHTML=K.map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b> <em class="${k[3]}">${k[2]}</em></div>`).join('');
 S.todo=S.todo||{};

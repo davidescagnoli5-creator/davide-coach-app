@@ -133,7 +133,7 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     return { to: [r.pro_id], cat: pain ? 'dolore' : 'risposte', type: pain ? 'pain_signal' : 'exercise_note', who: full(c, 'Un cliente'), title: pain ? '1 segnalazione di disagio' : '1 nota su un esercizio', body: 'Apri la scheda del cliente per i dettagli.', detail: cut(r.body || '', 300) || undefined, url: '/#allenamento', tag: 'en-' + r.id, ref: 'en:' + r.id };
   }
   if (t === 'workouts') {
-    if (r.archived) return null; // bozza o scheda archiviata: il cliente non la vede, nessun avviso (Bozze e Approvati, 16/12)
+    if (r.archived || (r.cycle && (r.cycle.st === 'draft' || r.cycle.st === 'ok') && !r.cycle.sentAt)) return null; // bozza anche se archived mancante: nessun avviso finché non inviata
     const future = r.start_date && new Date(r.start_date + 'T00:00:00') > new Date(new Date().toDateString());
     const nmw = String(r.cycle?.prog || (String(r.name || '').includes(' · ') ? String(r.name).split(' · ')[0] : '') || '').trim().slice(0, 80); // nome generale del programma
     return { to: [r.client_id], cat: 'piani', type: 'workout_new', who: await whoOf(r.pro_id, 'Il coach'), title: future ? '1 scheda programmata' : '1 nuova scheda di allenamento', body: (nmw ? '«' + nmw + '». ' : '') + (future ? 'Il tuo coach ha programmato una scheda: la trovi in Allenamento.' : 'La trovi in Allenamento.'), url: '/#allenamento', tag: 'wk-' + r.id, ref: 'wk:' + r.id + ':' + op };

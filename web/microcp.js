@@ -172,7 +172,7 @@
       if (cycle) delete cycle.only;
       if (N > 1 && !all) cycle = { ...(cycle || {}), only: [kk] };
       ov.remove();
-      const hid = window.PSTATE && PSTATE.hidden && Ws.length && Ws.every(w => PSTATE.hidden(w)); // programma in bozza: anche la seduta nuova resta nascosta al cliente
+      const hid = window.PSTATE && PSTATE.hidden && Ws.length && Ws.some(w => PSTATE.hidden(w)); // programma in bozza: anche la seduta nuova resta nascosta al cliente
       o.open({ name: name.slice(0, 200), note, items, weeks: N, start_date: g.start || null, pos: ((Ws[Ws.length - 1] || {}).pos || 0) + 1, cycle, ...(hid ? { archived: true } : {}) }, N > 1 && !all ? kk : (o.k == null ? 0 : k0));
     });
     return ov;

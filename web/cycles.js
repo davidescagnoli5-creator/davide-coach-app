@@ -102,9 +102,12 @@
   /* ---------- scrittura con ripiego se la colonna cycle non esiste ancora (SQL step 30) ---------- */
   let noCol = false;
   async function insertW(rows) {
-    const { sb } = dc(); if (noCol) rows = rows.map(r => { const x = { ...r }; delete x.cycle; return x; });
+    const { sb } = dc();
+    const draftRow = r => !!(r && r.archived && r.cycle && (r.cycle.st === 'draft' || r.cycle.st === 'ok'));
+    if (noCol && rows.some(draftRow)) throw new Error('bozza non salvabile senza stato cycle: import fermato, niente pubblicato');
+    if (noCol) rows = rows.map(r => { const x = { ...r }; delete x.cycle; return x; });
     let r = await sb.from('workouts').insert(rows).select();
-    if (r.error && /cycle/i.test(r.error.message || '')) { noCol = true; r = await sb.from('workouts').insert(rows.map(x => { const y = { ...x }; delete y.cycle; return y; })).select(); }
+    if (r.error && /cycle/i.test(r.error.message || '')) { if (rows.some(draftRow)) throw r.error; noCol = true; r = await sb.from('workouts').insert(rows.map(x => { const y = { ...x }; delete y.cycle; return y; })).select(); }
     if (r.error) throw r.error; return r.data || [];
   }
 
@@ -420,7 +423,12 @@
     bx.addEventListener('click', async e => { const b = e.target.closest('[data-ii]'); if (!b) return; const r = L.find(x => x.id === b.dataset.ii); if (!r) return; b.disabled = true;
       try { const base = g.W[0], cid = base.client_id, n0 = g.W.length;
         const rows = r.ws.map((w, j) => { const meso = g.cyc && g.cyc.tab ? { micro: g.cyc.tab } : null; let items = meso ? itemsFor(w.items, meso, n0 + j, 2) : clone(w.items).map(it => { const x = { ...it }; if (window.PROG) { const rule = it.prog ? (PROG.byId(it.prog) || {}).rule : null; x.weeks = PROG.applyEx(x, rule || {}, g.weeks); } return x; });
-          return { pro_id: me.id, client_id: cid, name: w.name.slice(0, 200), note: '', items, weeks: g.weeks, start_date: g.start, pos: (base.pos || 0) + n0 + j, cycle: g.cyc ? { ...g.cyc, ses: n0 + j } : null }; });
+          const sts = g.W.map(x => x.cycle && x.cycle.st).filter(x => x === 'draft' || x === 'ok');
+          const hid = !!(window.PSTATE && g.W.some(x => PSTATE.hidden(x))) || sts.length > 0;
+          const st = hid ? (sts.length && sts.every(x => x === 'ok') && g.W.every(x => window.PSTATE && PSTATE.hidden(x)) ? 'ok' : 'draft') : null;
+          const cycle = g.cyc || st ? { ...(g.cyc || {}), ses: n0 + j, ...(st ? { st, by: (g.cyc && g.cyc.by) || 'coach', stAt: new Date().toISOString() } : {}) } : null;
+          if (cycle && st) delete cycle.sentAt;
+          return { pro_id: me.id, client_id: cid, name: w.name.slice(0, 200), note: '', items, weeks: g.weeks, start_date: g.start, pos: (base.pos || 0) + n0 + j, cycle, ...(st ? { archived: true } : {}) }; });
         const d = await insertW(rows); o.remove(); toast(d.length === 1 ? 'Allenamento importato' : d.length + ' allenamenti importati'); opts.reload && opts.reload(d);
       } catch (x) { b.disabled = false; toast('Non importato: ' + (x.message || x)); } });
   }
