@@ -65,6 +65,7 @@ async function draw() {
     box.hidden = false;
     head(prof, W, last, P);
     if (window.SWR) window.SWR.set(ck, { html: box.innerHTML, wn: W[0] ? W[0].name : '', kcal: P && P.kcal ? P.kcal : 0 });
+    if (window.REMIND && REMIND.tile) REMIND.tile();
   } finally { busy = false; }
 }
 /* intestazione vera (nome e data di oggi) e immagine del cliente in alto, prima del riepilogo */
