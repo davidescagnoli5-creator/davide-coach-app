@@ -1191,7 +1191,10 @@ async function loadClient() {
   [ARCH, NOTES] = await Promise.all([race(bgArch, ARCH || []), race(bgNotes, NOTES || [])]);
   Promise.all([bgArch, bgNotes]).then(([a, n]) => { ARCH = a; NOTES = n; if (!box.hidden && !box.querySelector('#trReport .tr-report')) { if (openW) drawSession(); else drawClient(); } }).catch(() => {});
   // solo gli esercizi delle sue schede e le loro alternative (la libreria del coach può avere migliaia di esercizi)
-  const ids = new Set(); WK.concat(ARCH).forEach(w => (w.items || []).forEach(i => i.ex && ids.add(+i.ex)));
+  // compresi i movimenti del riscaldamento (base e per microciclo) e le sostituzioni per microciclo: senza, il cliente non ne vede i video (Mirko 22/12)
+  const ids = new Set(), addId = v => { if (+v) ids.add(+v); };
+  WK.concat(ARCH).forEach(w => { (w.items || []).forEach(i => { addId(i.ex); Object.values(i.exw || {}).forEach(addId); });
+    const wm = w.cycle && w.cycle.warm; if (wm) [wm, ...Object.values(wm.micro || {})].forEach(x => ((x && x.items) || []).forEach(i => addId(i.ex))); });
   if (ids.size) { EX = await q(sb.from('exercises').select('*').in('id', [...ids])); const alt = new Set(); EX.forEach(e => (e.alts || []).forEach(a => !ids.has(+a) && alt.add(+a))); if (alt.size) EX = EX.concat(await q(sb.from('exercises').select('*').in('id', [...alt]))); }
 }
 const foldGet = () => { try { return JSON.parse(localStorage.getItem('trFold') || '[]'); } catch (e) { return []; } };
