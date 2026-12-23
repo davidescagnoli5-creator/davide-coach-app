@@ -78,7 +78,25 @@
     if (!box) { box = document.createElement('div'); box.id = 'rmBox'; box.className = 'c rmB'; box.setAttribute('data-nosearch', ''); box.setAttribute('data-sec', 'promemoria'); box.setAttribute('data-sec-l', 'Promemoria acqua e integratori'); box.style.margin = '0 0 18px'; }
     const anchor = document.getElementById('cmpBox') || view.querySelector('.hero.hmIn') || document.getElementById('hmBox');
     if (anchor && anchor.parentNode && box.previousElementSibling !== anchor) anchor.after(box); else if (!box.parentNode) (view.querySelector('p.sub') || view.firstElementChild).after(box);
-    box.hidden = false; box.innerHTML = card();
+    box.hidden = false; box.innerHTML = card(); tile();
+  }
+  /* r285 (Mirko, commento su #13): l'acqua di oggi in vista tra i riquadri in alto di Oggi; toccandola si segna quanto si è bevuto */
+  function tile() {
+    const g = document.querySelector('#hmBox .hm-g'); if (!g || !R) return; const w = water(), d = drunk(); let t = g.querySelector('[data-rmtile]');
+    if (!w || (!w.active && !d)) { if (t) t.remove(); return; }
+    const l = v => (v / 1000).toFixed(v % 1000 % 100 ? 2 : 1).replace('.', ','), goal = w.goal_ml || 2000;
+    if (!t) { t = document.createElement('a'); t.href = '#oggi'; t.className = 'hm-t'; t.dataset.rmtile = '1'; t.setAttribute('role', 'button'); g.insertBefore(t, g.children[2] || null); }
+    const h = `<span class="i">💧</span><b>Acqua</b><small>${l(d)} l di ${l(goal)} l oggi</small><span class="rmBar" aria-hidden="true" style="flex:0 0 6px;height:6px;margin-top:6px"><i style="width:${Math.min(100, Math.round(d / goal * 100))}%"></i></span>`;
+    if (t.innerHTML !== h) t.innerHTML = h;
+  }
+  document.addEventListener('click', e => { const t = e.target.closest('[data-rmtile]'); if (!t) return; e.preventDefault(); const w = water(); if (w) sheet(w.id, 'man:' + Date.now()); });
+  /* App aperta dal promemoria ma arrivata su Oggi senza finestrella (telefono lento: l'indirizzo della notifica si perde all'avvio):
+     se un promemoria è partito da meno di 10 minuti e non ha risposta, si apre la sua. Una volta sola per orario, solo nell'app installata. */
+  function recent() {
+    if (!window.__NATIVE_APP || !R || document.querySelector('.rmS') || /[?&]/.test(location.hash) || !(location.hash === '' || location.hash === '#oggi')) return;
+    const l = Lg.filter(x => x.status === 'sent' && x.at && Date.now() - new Date(x.at) < 10 * 60e3).sort((a, b) => new Date(b.at) - new Date(a.at))[0]; if (!l) return;
+    const k = 'rmSeen', v = l.reminder_id + '|' + l.day + '|' + l.slot; if (localStorage.getItem(k) === v) return;
+    localStorage.setItem(k, v); sheet(l.reminder_id, l.slot);
   }
 
   let wOther = false;
@@ -107,15 +125,15 @@
     const m = /[&?]rem=(\d+)(?:&slot=([0-9:]{5}))?/.exec(location.hash); if (!m || !on()) return;
     const rid = +m[1], slot = m[2] || hhmm(romeNow());
     try { history.replaceState(null, '', location.hash.replace(/[&?]rem=\d+(&slot=[0-9:]{5})?/, '')); } catch (e) {}
-    (R ? Promise.resolve(true) : load()).then(ok => { if (ok !== false) sheet(rid, slot); });
+    (R ? Promise.resolve(true) : load()).then(ok => { if (ok !== false) { localStorage.setItem('rmSeen', rid + '|' + today() + '|' + slot); sheet(rid, slot); } });
   }
   function sheet(rid, slot) {
     const r = (R || []).find(x => x.id === rid); if (!r) return toast('Promemoria non trovato');
     document.querySelectorAll('.rmS').forEach(x => x.remove());
     const isW = r.kind === 'water', lab = isW ? 'Acqua' : r.label || (r.kind === 'supp' ? 'Integratori' : 'Promemoria');
     const s = document.createElement('div'); s.className = 'rmS'; s.setAttribute('data-nosearch', ''); s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', lab);
-    s.innerHTML = `<div class="bx"><h3>${esc(lab)} · ${esc(slot)}</h3>${isW ? `<div>Quanto hai bevuto?</div><div class="rw">${[150, 250, 330, 500].map(v => `<button type="button" data-ml="${v}" class="${v === 250 ? 'ok' : ''}">${v} ml</button>`).join('')}<input type="number" min="1" max="3000" step="10" placeholder="altro ml" data-mlx style="width:110px"><button type="button" data-mlgo="1">Segna</button></div>` : `<div class="rw"><button type="button" class="ok" data-done="1">✓ Preso</button></div>`}
-      <div class="rw"><button type="button" data-snz="1">Rimanda 30 minuti</button><button type="button" data-skp="1">Salta</button><button type="button" data-cls="1">Chiudi</button></div></div>`;
+    s.innerHTML = `<div class="bx"><h3>${esc(lab)}${/^man:/.test(slot) ? '' : ' · ' + esc(slot)}</h3>${isW ? `<div>Quanto hai bevuto?</div><div class="rw">${[150, 250, 330, 500].map(v => `<button type="button" data-ml="${v}" class="${v === 250 ? 'ok' : ''}">${v} ml</button>`).join('')}<input type="number" min="1" max="3000" step="10" placeholder="altro ml" data-mlx style="width:110px"><button type="button" data-mlgo="1">Segna</button></div>` : `<div class="rw"><button type="button" class="ok" data-done="1">✓ Preso</button></div>`}
+      <div class="rw">${/^man:/.test(slot) ? '' : '<button type="button" data-snz="1">Rimanda 30 minuti</button><button type="button" data-skp="1">Salta</button>'}<button type="button" data-cls="1">Chiudi</button></div></div>`;
     const close = () => { s.remove(); draw(); };
     s.addEventListener('click', async e => {
       if (e.target === s || e.target.closest('[data-cls]')) return close();
@@ -157,8 +175,8 @@
   });
 
   addEventListener('hashchange', () => { fromHash(); if (location.hash.startsWith('#oggi') || location.hash === '') draw(); });
-  addEventListener('dc-auth', () => { R = null; Lg = []; missing = false; edit = null; draw(true).then(fromHash); });
+  addEventListener('dc-auth', () => { R = null; Lg = []; missing = false; edit = null; draw(true).then(fromHash).then(() => setTimeout(recent, 4000)); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (location.hash.startsWith('#oggi') || location.hash === '')) draw(true); });
   if (window.DC) draw(true).then(fromHash);
-  window.REMIND = { draw, sheet, load };
+  window.REMIND = { draw, sheet, load, tile };
 })();

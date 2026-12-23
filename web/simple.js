@@ -21,9 +21,13 @@ body.vsOn .cyS .wuT{font-size:0}
 body.vsOn .cyS .wuT::before{content:'🔥 Riscaldamento incluso';font-size:13px}
 .vsT{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 12px;font-size:13px;color:var(--mut,#5b6b80)}
 .vsT button{border:1.5px solid var(--line,#d6e2f0);background:var(--bg,#fff);color:inherit;border-radius:99px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;min-height:34px}
-body:not(.vsOn) .vsT{margin:18px 0 8px}`;
+body:not(.vsOn) .vsT{margin:2px 0 12px}`;
   document.head.appendChild(st);
 
+  /* r285 (Diego #35): chi è entrato con il suo account non vede più i contenuti dimostrativi di Oggi («Da fare oggi» con la Spinta A,
+     «Nota del coach» con gli 82,5 kg, anello e valori di esempio se non c'è un dispositivo collegato). Le sezioni vere restano tutte. */
+  st.textContent += `body.oggiVero #v-oggi [data-lay="oggiG"]>[data-sec="todo"],body.oggiVero #v-oggi [data-lay="oggiG"]>[data-sec="nota"],body.oggiVero #v-oggi #oDemo,
+body.oggiVero #v-oggi:has(#oDemo:not([hidden])) [data-lay="oggiK"]{display:none!important}`;
   const isCli = () => { const d = window.DC; return !!(d && d.prof && d.prof.role === 'client'); };
   function wanted() {
     if (!isCli()) return false;
@@ -37,12 +41,13 @@ body:not(.vsOn) .vsT{margin:18px 0 8px}`;
     const v = document.getElementById('v-oggi'); if (!v) return;
     let t = v.querySelector(':scope > .vsT');
     if (!isCli()) { if (t) t.remove(); return; }
-    if (!t) { t = document.createElement('div'); t.className = 'vsT'; v.appendChild(t); }
+    if (!t) { t = document.createElement('div'); t.className = 'vsT'; v.prepend(t); /* r285 (Federica #22): in alto anche in vista completa, prima era in fondo alla pagina */ }
     const on = document.body.classList.contains('vsOn');
     const html = on ? '<span>Vista semplice</span><button type="button" data-vs="0">Mostra tutto</button>' : '<span>Vista completa</span><button type="button" data-vs="1">Torna alla vista semplice</button>';
     if (t.innerHTML !== html) t.innerHTML = html;
   }
   function apply() {
+    document.body.classList.toggle('oggiVero', isCli());
     const on = wanted(), b = document.body.classList;
     if (b.contains('vsOn') !== on) b.toggle('vsOn', on);
     const ord = on && !customOrder(); if (b.contains('vsOrd') !== ord) b.toggle('vsOrd', ord);

@@ -286,14 +286,37 @@
   const mi = microOf(g, k), now = cur && k === n, kKey = 'u' + g.key + k, kO = st[kKey] != null ? st[kKey] : now || g.weeks === 1 || (!cur && k === 0);
   const d0 = g.start ? addD(g.start, k * 7) : '';
   return `<details class="cyMi${now ? ' now' : ''}${mi.de ? ' de' : ''}" data-st="${esc(kKey)}" ${kO ? 'open' : ''}><summary>Microciclo ${k + 1}${d0 ? ` <small>${fD(d0)} – ${fD(addD(d0, 6))}</small>` : ''}<span style="flex:1"></span>${mi.de ? '<span class="cyTag de">scarico</span>' : ''}${now ? '<span class="cyTag now">questa settimana</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" data-gk="${k}" title="Apri tutto il programma su questo microciclo" aria-label="Apri tutto il programma sul microciclo ${k + 1}">›</button>` : ''}</summary>
-    ${g.W.map((w, j) => { if (window.MCP && !MCP.on(w, k)) return ''; const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[k]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? '<span class="cyN"> · ' + esc(x.note) + '</span>' : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, k) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
-      return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${k}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`;
+    ${g.W.map((w, j) => { if (!gOn(g, w, k) || (g.off && !(w.items || []).length)) return ''; const lk = gLk(g, w, k); const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[lk]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, lk) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? '<span class="cyN"> · ' + esc(x.note) + '</span>' : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, lk) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
+      return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`;
   }
 
   /* ---------- vista semplice del cliente: solo l'allenamento da svolgere ---------- */
   // sceglie il programma attuale (in corso, se no il prossimo, se no l'ultimo); gli altri attivi vanno in «passati» o «in arrivo»
+  /* r285 (Diego #34): l'importazione da Coach Plus salva ogni seduta con il suo periodo (dalla settimana X per N settimane), quindi
+     lo stesso programma finiva spezzato in più gruppi e il cliente ne vedeva uno solo, a volte vuoto. Qui, solo per la vista del
+     cliente e solo per le schede src 'coachplus', i pezzi con lo stesso nome tornano un programma unico: g.off = settimana in cui
+     la seduta comincia, g.on(w, k) = la seduta c'è nella settimana k, g.lk(w, k) = la settimana vista dalla singola scheda. */
+  const dGap = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  const gOn = (g, w, k) => g.off ? k >= g.off[w.id] && k < g.off[w.id] + Math.max(1, w.weeks || 1) : !(window.MCP && !MCP.on(w, k));
+  const gLk = (g, w, k) => g.off ? Math.min(Math.max(0, k - g.off[w.id]), Math.max(1, w.weeks || 1) - 1) : k;
+  function joinCP(ms) {
+    const M = new Map(), out = [];
+    ms.forEach(g => {
+      const w0 = g.W[0], i = String(w0.name || '').indexOf(' · '), p = i > 0 ? String(w0.name).slice(0, i).trim() : '';
+      const ok = p && g.start && !(g.cyc && g.cyc.macro) && g.W.every(w => w.src === 'coachplus' && String(w.name || '').startsWith(p + ' · '));
+      if (!ok) return out.push(g);
+      if (M.has(p)) M.get(p).push(g); else { const L = [g]; M.set(p, L); out.push(L); }
+    });
+    return out.map(L => {
+      if (!Array.isArray(L)) return L; if (L.length === 1) return L[0];
+      const start = L.map(g => g.start).sort()[0], off = {}, W = L.flatMap(g => g.W);
+      L.forEach(g => g.W.forEach(w => { off[w.id] = Math.floor(dGap(start, g.start) / 7); }));
+      W.sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || off[a.id] - off[b.id] || a.id - b.id);
+      return { key: 'cp|' + L[0].key, start, weeks: Math.max(...W.map(w => off[w.id] + Math.max(1, w.weeks || 1))), cyc: L[0].cyc, W, off };
+    });
+  }
   function nowSplit(WK) {
-    const ms = groups(WK).flatMap(mc => mc.mesos); if (!ms.length) return null;
+    const ms = joinCP(groups(WK).flatMap(mc => mc.mesos)); if (!ms.length) return null;
     const n = g => wkNow(g);
     const cur = ms.find(g => n(g) >= 0 && n(g) < g.weeks) || ms.filter(g => n(g) < 0).sort((a, b) => (a.start || '').localeCompare(b.start || ''))[0] || ms[ms.length - 1];
     const past = ms.filter(g => g !== cur && n(g) >= g.weeks), next = ms.filter(g => g !== cur && !past.includes(g));
@@ -308,15 +331,17 @@
     const d0 = g.start ? addD(g.start, k * 7) : '', d1 = d0 ? addD(d0, 6) : '';
     const sn = w => window.PNAME ? PNAME.sess(w, g.W) : w.name;
     const doneW = w => (opts.logs || []).some(l => l.workout_id === w.id && (!d0 || (String(l.done_at || '').slice(0, 10) >= d0 && String(l.done_at || '').slice(0, 10) <= d1)));
-    const W = g.W.filter(w => !(window.MCP && !MCP.on(w, k)));
+    const full = w => (w.items || []).length > 0, some = g.W.some(full);
+    // programma Coach Plus concluso: si vedono tutte le sue sedute; i giorni senza esercizi («Libero») non sono allenamenti da fare
+    const W = g.off ? g.W.filter(w => (past || gOn(g, w, k)) && (full(w) || !some)) : g.W.filter(w => gOn(g, w, k));
     const nx = cur ? W.find(w => !doneW(w)) : (n0 < 0 ? W[0] : null);
-    const ses = W.map(w => { const j = g.W.indexOf(w), ok = (cur || past) && doneW(w), its = (w.items || []).map(i => opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, k) : i.ex));
-      return `<button type="button" class="cyS cyNs${ok ? ' ok' : ''}${w === nx ? ' nx' : ''}" data-ow="${w.id}" data-ok="${k}"><span class="lt">${ok ? '✓' : String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.length + (its.length === 1 ? ' esercizio' : ' esercizi') + ' · ' + esc(its.slice(0, 3).join(', ')) + (its.length > 3 ? '…' : '') : 'Il coach sta preparando gli esercizi'}</small></span><span class="cyGo">${ok ? 'Fatto' : w === nx ? 'Da fare ›' : 'Apri ›'}</span></button>`; }).join('');
-    const sub = cur ? `Settimana ${k + 1}${g.weeks > 1 ? ' di ' + g.weeks : ''}${d0 ? ' · ' + fD(d0) + ' – ' + fD(d1) : ''}` : n0 < 0 ? (g.start ? 'Inizia ' + fD(g.start) : 'Prossimo programma') : 'Programma concluso: aspetta il prossimo dal coach';
+    const ses = W.map(w => { const j = g.W.indexOf(w), ok = (cur || past) && doneW(w), lk = gLk(g, w, k), its = (w.items || []).map(i => opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, lk) : i.ex));
+      return `<button type="button" class="cyS cyNs${ok ? ' ok' : ''}${w === nx ? ' nx' : ''}" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${ok ? '✓' : String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.length + (its.length === 1 ? ' esercizio' : ' esercizi') + ' · ' + esc(its.slice(0, 3).join(', ')) + (its.length > 3 ? '…' : '') : 'Il coach sta preparando gli esercizi'}</small></span><span class="cyGo">${ok ? 'Fatto' : w === nx ? 'Da fare ›' : 'Apri ›'}</span></button>`; }).join('');
+    const sub = cur ? `Settimana ${k + 1}${g.weeks > 1 ? ' di ' + g.weeks : ''}${d0 ? ' · ' + fD(d0) + ' – ' + fD(d1) : ''}` : n0 < 0 ? (g.start ? 'Inizia ' + fD(g.start) : 'Prossimo programma') : `Programma concluso${g.start ? ' il ' + fD(addD(g.start, g.weeks * 7 - 1)) : ''}: aspetta il prossimo dal coach`;
     const oth = g.weeks > 1 ? `<details class="cyOth" data-st="${esc('o' + g.key)}"${st['o' + g.key] ? ' open' : ''}><summary data-noic>📅 Tutte le settimane del programma <small>${g.weeks} settimane</small></summary><div class="in">${st['o' + g.key] ? [...Array(g.weeks).keys()].map(q => microH(g, q, cur, n0, opts, st)).join('') : '<p class="note" data-lazy>Apri per caricare le settimane.</p>'}</div></details>` : '';
     const oKey = 'm' + g.key, isO = st[oKey] !== false;
     return `<details class="cyM cyNow" data-st="${esc(oKey)}" data-now="1" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${past ? 'Ultimo allenamento' : 'Allenamento da svolgere'}</b><small>${esc(sub)}</small></span>${cur ? '<span class="cyTag now">' + (W.length && W.every(doneW) ? 'settimana fatta' : 'in corso') + '</span>' : ''}<span class="ch">▾</span></summary><div class="in">
-      <p class="cyHint">${cur || n0 < 0 ? 'Tocca l\'allenamento per vedere gli esercizi e segnare serie e carichi.' : 'Puoi ancora riaprirlo e ripeterlo.'}</p>${ses}${oth}</div></details>`;
+      <p class="cyHint">${cur || n0 < 0 ? 'Tocca l\'allenamento per vedere gli esercizi e segnare serie e carichi.' : 'Finché non arriva il prossimo programma puoi continuare con queste sedute: toccale per aprirle e registrarle.'}</p>${ses}${oth}</div></details>`;
   }
   /* opts: { pro, exName(id), open(w, k), add(g), imp(g, kind), sel, pstate(g, azione) } */
   function tree(WK, opts) {
@@ -428,5 +453,5 @@
   addEventListener('dc-mapdraw', () => { clearTimeout(mapCard._t); mapCard._t = setTimeout(mapCard, 120); });
   addEventListener('dc-plan', () => { if (location.hash === '#mappa') mapCard(); });
 
-  window.CYC = { pickStruct, LIB, MESO, PH, lib, edit, apply, tree, bindTree, nowSplit, nowCard, groups, importItems, importInto, mapCard, itemsFor, phN };
+  window.CYC = { gOn, pickStruct, LIB, MESO, PH, lib, edit, apply, tree, bindTree, nowSplit, nowCard, groups, importItems, importInto, mapCard, itemsFor, phN };
 })();
