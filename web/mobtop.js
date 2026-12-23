@@ -42,6 +42,13 @@
  #mobMenu .mmLay{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-top:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-size:16px;font-weight:700;padding:16px 4px;cursor:pointer;text-align:left}
  #mobMenu .mmLay svg{width:21px;height:21px;flex:none}
  body.mobCli.nv-l:not(.nv-h) .bnBack{left:84px}
+ /* r288 (Mirko 23/12, telefono): etichette della barra di lato intere, testi e immagini mai più larghi del loro riquadro.
+    :where() = peso zero: ogni regola già scritta nelle sezioni continua a vincere. */
+ body.mobCli:is(.nv-l,.nv-r) .tabs a{padding:6px 0;letter-spacing:-.35px}
+ body.mobCli:is(.nv-l,.nv-r) .tabs .tabL{font-size:min(10px,2.8vw);hyphens:auto}
+ :where(body.mobCli main){overflow-wrap:break-word}
+ :where(body.mobCli main) :where(img,video,iframe){max-width:100%}
+ body.mobCli main .fbMo{max-width:100%;box-sizing:border-box}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */
@@ -63,9 +70,11 @@
  #mobTop button svg,#mobMenu .mmFoot button svg{width:21px;height:21px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#mobMenu .mmFoot button{display:flex;align-items:center;justify-content:center;gap:7px}#mobTop button{position:relative;width:40px;height:40px;flex:none;border:0;border-radius:11px;background:rgba(255,255,255,.14);
   color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;cursor:pointer}
  #mobTop .mtAv{background:#fff;color:var(--bar,var(--blk,#0b0d12));font-weight:800;font-size:14px;background-size:cover;background-position:center;overflow:hidden}
- #mobTop .mtAv.mtPic{border-radius:50%;box-shadow:0 0 0 2px #fff}
- #mobTop .mtB{position:absolute;top:-7px;right:-2px;z-index:3;background:#e53935;color:#fff;font-size:13px;font-weight:800;
-  line-height:20px;min-width:20px;padding:0 5px;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
+ #mobTop .mtAv.mtPic{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
+ /* r288: tasti in alto tutti uguali (stessa forma e stesso fondo, anche campanella e account), numeri dentro la barra e mai tagliati */
+ #mobTop .mtAv:not(.mtPic){background-color:rgba(255,255,255,.14);color:#fff}
+ #mobTop .mtB{position:absolute;top:-4px;right:-4px;z-index:3;background:#e53935;color:#fff;font-size:11px;font-weight:800;
+  line-height:17px;min-width:17px;padding:0 4px;box-sizing:border-box;border-radius:99px;text-align:center;box-shadow:0 0 0 1.5px #fff}
  #mobTop .mtS{position:absolute;bottom:-6px;right:-2px;z-index:3;background:#fff;color:#c62828;font-size:9px;font-weight:800;
   line-height:13px;min-width:13px;padding:0 3px;border-radius:99px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.35)}
  #mobMenu .mmS{margin-left:4px;background:rgba(255,255,255,.25);color:#fff;font-size:10px;font-weight:700;
@@ -183,7 +192,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
         const open = openSet.has(gi);
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
         <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big > 99 ? '99+' : p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small > 99 ? '99+' : p.small}</span>` : ''}</a>`; }).join('')}</div>`;
-      }).join('') + (!isPro() && pageLay() ? `<button type="button" class="mmLay" data-mm="lay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Personalizza questa pagina</button>` : '') + `<div class="mmFoot"><button type="button" data-mm="aspetto" aria-label="Impostazioni e Aspetto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Impostazioni</span></button><button type="button" data-mm="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>La tua AI</span></button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
+      }).join('') + (!isPro() && pageLay() ? `<button type="button" class="mmLay" data-mm="lay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Personalizza questa pagina</button>` : '') + (window.INSTALLA && !INSTALLA.installed() ? `<button type="button" class="mmLay" data-mm="inst"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Scarica l'app Meridian</button>` : '') + `<div class="mmFoot"><button type="button" data-mm="aspetto" aria-label="Impostazioni e Aspetto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Impostazioni</span></button><button type="button" data-mm="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>La tua AI</span></button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
   }
   bar.onclick = e => {
     const b = e.target.closest('[data-mt]'); if (!b) return;
@@ -194,6 +203,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     else location.hash = act;
   };
   menu.onclick = e => {
+    if (e.target.closest('[data-mm="inst"]')) { menu.classList.remove('on'); INSTALLA.show(); return; } // r288: chi ha tolto l'app la riscarica da qui
     if (e.target.closest('[data-mm="lay"]')) { menu.classList.remove('on'); const b = pageLay(); if (b) b.click(); return; }
     const fa = e.target.closest('[data-mm="aspetto"],[data-mm="ai"],[data-mm="out"]');
     if (fa) { menu.classList.remove('on'); if (fa.dataset.mm === 'aspetto' && window.openTheme) openTheme(); else if (fa.dataset.mm === 'ai' && window.openMyAI) openMyAI(); else if (fa.dataset.mm === 'out' && window.ACCOUNT) ACCOUNT.out(); else if (window.ACCOUNT) ACCOUNT.open(); return; }

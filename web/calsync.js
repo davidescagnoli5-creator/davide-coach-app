@@ -11,7 +11,7 @@
   const hm = d => d.toTimeString().slice(0, 5);
   document.head.insertAdjacentHTML('beforeend', `<style>
 #csBox{display:grid;gap:12px;margin:18px 0}#csBox h2{font-size:18px;margin:0}
-#csBox .cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+#csBox .cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px}
 #csBox .cc{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--bg);display:grid;gap:9px;align-content:start}
 #csBox .cc h3{margin:0;font-size:16px}#csBox small,#csBox .note{color:var(--mut)}
 #csBox .bt{display:flex;gap:6px;flex-wrap:wrap}#csBox .bt a,#csBox .bt button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:10px;padding:8px 12px;font-weight:700;text-decoration:none;font-size:14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center}
