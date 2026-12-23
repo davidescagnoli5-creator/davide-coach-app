@@ -7,6 +7,7 @@
 const NEWS=[
 {id:'r295fx',t:'Novità in Meridian',audience:'both',b:[
  {a:'pro',t:'Importare sedute in un mesociclo bozza resta bozza: il cliente non le vede e non riceve notifiche finché non invii tu il programma.'},
+ {a:'pro',t:'Idee e segnalazioni, Gestione: il filtro «In programma» mostra davvero le richieste in programma, in linea con Bacheca e conteggi.'},
  {a:'pro',t:'Vedi come cliente apre i dati reali del cliente, senza versione dimostrativa, e riapre più in fretta nella stessa sessione.'},
  {a:'client',t:'Le bozze del coach restano invisibili finché il programma non ti viene inviato: niente schede o avvisi in anticipo.'},
  {a:'both',t:'Popup novità separati per ruolo: il professionista vede le sue novità, il cliente le sue; l’owner le vede entrambe, etichettate.'}]},

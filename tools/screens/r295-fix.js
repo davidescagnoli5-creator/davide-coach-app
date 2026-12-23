@@ -9,6 +9,8 @@ ok(cycles.includes("delete cycle.sentAt") && cycles.includes("st, by:"), 'import
 ok(cycles.includes('bozza non salvabile senza stato cycle'), 'insert bozza fail-closed senza cycle');
 ok(push.includes("r.cycle.st === 'draft'") && push.includes('!r.cycle.sentAt'), 'push: bozza non notificata anche se archived mancante');
 ok(app.includes('window.VIEWAS&&window.VIEWAS.frame'), 'vista cliente: demo mai');
+const fb = read('web/feedback.js');
+ok(fb.includes('stato Bacheca = stato Gestione') && fb.includes("stV = stF === 'verify'"), 'Gestione In programma: stato allineato a Bacheca, filtri residui azzerati');
 ok(viewas.includes('VIEWAS_PREFETCH') && viewas.includes('pointerenter'), 'vista cliente: sessione pre-riscaldata sul pulsante');
 
 function loadNews({ role, email, owner, frame, seen }) {
