@@ -336,7 +336,7 @@ async function loadPro() {
     allRows(() => sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts,kind,muscles').eq('pro_id', me.id).order('name').order('id')),
     q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
     q(sb.from('group_members').select('*')),
-    (selClient && selClient !== '*' && !selClient.startsWith('g:')) ? q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')) : Promise.resolve([])
+    (selClient && selClient !== '*' && !selClient.startsWith('g:')) ? q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')) : Promise.resolve([])
   ]).then(async r=>{ if(r[0].status==='fulfilled')EX=r[0].value; if(r[1].status==='fulfilled')GR=r[1].value; if(r[2].status==='fulfilled')GM=r[2].value; if(r[3].status==='fulfilled')WK=r[3].value;
     try{await PROG.load(true)}catch(x){} trCacheSave(); if(location.hash==='#allenamento')draw(); });
 }
@@ -348,7 +348,7 @@ window.trainOpen = async (clientId, logId) => {
   if (prof.role !== 'pro') return;
   if (logId && !LOGS.some(x => x.id === +logId)) { /* r213: allenamento più vecchio degli ultimi 30 → si legge quello preciso */
     try { const r = await sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('id', +logId).maybeSingle(); if (r.data) { LOGS.push(r.data); LOGS.sort(byDone); if (!clientId) clientId = r.data.client_id; } } catch (e) {} }
-  if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
+  if (clientId) { selClient = clientId; tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(+logId);
 };
@@ -359,7 +359,7 @@ window.trainOpenClient = async (workoutId, exId) => { if (location.hash !== '#al
 window.wkEdit = async (clientId, id, draft) => {
   if (!prof || prof.role !== 'pro') return;
   if (!EX.length || (draft && (draft.items || []).some(i => !EX.some(e => e.id === +i.ex)))) { try { await loadPro(); } catch (e) {} }
-  selClient = clientId; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
+  selClient = clientId; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; }
   const before = document.querySelectorAll('.tr-ov').length; wEditor(id ? WK.find(x => x.id === +id) || null : null, draft);
   const ov = [...document.querySelectorAll('.tr-ov')].slice(before)[0]; if (!ov) return;
   const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: clientId, kind: 'workout' } })); } });
@@ -671,7 +671,7 @@ function grEditor(g) {
 
 /* ---- schede ---- */
 const gPath = g => { const n = [g.name]; let p = g.parent_id, k = 0; while (p && k++ < 9) { const x = GR.find(y => y.id === p); if (!x) break; n.unshift(x.name); p = x.parent_id; } return n.join(' › '); };
-const reloadWK = async () => { WK = selClient && selClient !== '*' && !selClient.startsWith('g:') ? await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')) : []; };
+const reloadWK = async () => { WK = selClient && selClient !== '*' && !selClient.startsWith('g:') ? await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')) : []; };
 const cycDone = async (cid, ids) => { selClient = cid; tab = 'plans'; try { await reloadWK(); } catch (x) {} draw(); if (ids && ids.length) trFocus(ids); };
 // dall'elenco «Tutti i clienti»: apre e mostra proprio il programma toccato (anche se è una bozza o è già concluso)
 function trFocus(ids) {
@@ -750,9 +750,9 @@ function drawPlans() {
   `<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, full: true, ren: !!window.PNAME, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
   if (isAll) { const a = $('trAll'); if (trQ0) a._pcFocus = 1; PCAT.wkList(a, { CL, noClient: true, q: trQ0, open: (cid, ids) => { trQ0 = ''; cycDone(cid, ids); } }); trQ0 = ''; }
   const tq = $('trQ'); if (tq) tq.oninput = () => { try { sessionStorage.setItem('trQKeep', tq.value); } catch (e) {} if (!tq.value.trim()) return; trQ0 = tq.value; selClient = '*'; WK = []; drawPlans(); };
-  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') || selClient === '*' ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
+  $('trC').onchange = async e => { selClient = e.target.value; WK = selClient.startsWith('g:') || selClient === '*' ? [] : await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
-  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') || selClient === '*' ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
+  $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') || selClient === '*' ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id).order('pos').order('created_at')); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = null;
   $('trWM').onclick = () => window.CYC && CYC.pickStruct({ CL, client: selClient, done: cycDone });
   const tr = $('trTree'); if (tr && window.PCAT) PCAT.bind(tr, () => drawPlans(), (kind, ref) => ((trProgs().find(p => p.key === ref)) || {}).info || {});
@@ -1168,7 +1168,7 @@ const clean = items => items.map(i => ({ ex: +i.ex, sets: Math.max(1, Math.min(1
 async function loadClient() {
   if (!prof.pro_id) { // cliente autonomo: schede sue (pro_id = se stesso) ed esercizi suoi
     [WK, EX, LOGS] = await Promise.all([
-      q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at')),
+      q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at')),
       allRows(() => sb.from('exercises').select('*').eq('pro_id', me.id).order('name').order('id')),
       q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
     ]);
@@ -1179,12 +1179,12 @@ async function loadClient() {
     return;
   }
   [WK, EX, LOGS] = await Promise.all([
-    q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id' /* AS: colonne esplicite */, me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at')),
+    q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at')),
     Promise.resolve([]),
     q(sb.from('workout_logs').select('*').eq('client_id', me.id).order('done_at', { ascending: false }).limit(60))
   ]);
   // archivio/note in sottofondo con timeout: non devono mai lasciare Allenamento bianco
-  const bgArch = sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle').eq('client_id', me.id).eq('archived', true).order('start_date', { ascending: false }).order('pos').limit(300)
+  const bgArch = sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id', me.id).eq('archived', true).order('start_date', { ascending: false }).order('pos').limit(300)
     .then(r => (r.data || []).filter(w => !(w.cycle && (w.cycle.st === 'draft' || w.cycle.st === 'ok'))).map(w => ({ ...w, archived: false, arch: true })), () => []);
   const bgNotes = sb.from('exercise_notes').select('id,exercise_id,client_id,sender,body,file_name,file_path,file_type,read_at,created_at,workout_id').eq('client_id', me.id).order('created_at', { ascending: false }).limit(200).then(r => r.data || [], () => []);
   const race = (p, fb) => Promise.race([p, new Promise(r => setTimeout(() => r(fb), 3500))]);

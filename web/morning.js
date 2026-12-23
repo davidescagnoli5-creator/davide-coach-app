@@ -123,7 +123,7 @@
   async function workoutsToday() {
     try {
       const sb = dc().sb;
-      const r = await sb.from('workouts').select('id,client_id,pro_id,name,items,weeks,start_date,pos,archived,created_at,cycle').eq('client_id', me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at');
+      const r = await sb.from('workouts').select('id,client_id,pro_id,name,items,weeks,start_date,pos,archived,created_at,cycle,src').eq('client_id', me.id).or('archived.is.null,archived.eq.false').order('pos').order('created_at');
       const WK = (r.data || []).filter(w => !(w.cycle && (w.cycle.st === 'draft' || w.cycle.st === 'ok')));
       if (!WK.length) return null;
       const sess = (w, ws) => window.PNAME ? PNAME.sess(w, ws) : String(w.name || '').split(' · ').pop();
@@ -132,7 +132,7 @@
       const G = S.g, n = G.start ? Math.floor((new Date(iso(new Date()) + 'T12:00:00') - new Date(G.start + 'T12:00:00')) / (7 * 864e5)) : 0;
       if (n < 0 || n >= G.weeks) return null; // programma non ancora iniziato o concluso: niente seduta di oggi
       const d0 = G.start ? iso(new Date(G.start + 'T12:00:00').getTime() + n * 7 * 864e5) : iso(Date.now() - 6 * 864e5);
-      const W = G.W.filter(w => !(window.MCP && !MCP.on(w, n)));
+      const W = G.W.filter(w => CYC.gOn(G, w, n) && !(G.off && !(w.items || []).length));
       const lg = await sb.from('workout_logs').select('workout_id,done_at').eq('client_id', me.id).gte('done_at', d0).limit(50);
       const done = new Set((lg.data || []).map(l => l.workout_id));
       const nx = W.find(w => !done.has(w.id));

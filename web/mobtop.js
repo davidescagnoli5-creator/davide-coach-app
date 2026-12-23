@@ -29,6 +29,19 @@
  body.mobCli .ch-hd .ch-back,body.mobCli .ch-hd .ch-av{flex:none}
  body.mobCli .tabs a{flex:1 1 0!important;min-width:0;font-size:10px;padding:6px 1px}
  body.mobCli .tabs .tabL{white-space:nowrap;line-height:1.1;text-align:center;overflow:hidden;text-overflow:ellipsis;max-width:100%} /* r237: etichetta nella sua casella, mai sopra la vicina */
+ /* r285 (Mirko #36): barra a sinistra o a destra sul telefono del cliente: sta sotto la barra in alto e il contenuto le lascia il posto */
+ body.mobCli:is(.nv-l,.nv-r) .tabs{top:calc(56px + env(safe-area-inset-top,0px));padding-top:8px;width:72px;box-sizing:border-box}
+ body.mobCli:is(.nv-l,.nv-r) .tabs a{flex:0 0 auto!important;width:100%;box-sizing:border-box;min-height:54px}
+ body.mobCli:is(.nv-l,.nv-r) .tabs .tabL{white-space:normal;overflow-wrap:anywhere}
+ body.mobCli.nv-l:not(.nv-h) main{padding-left:84px!important;padding-right:12px!important}
+ body.mobCli.nv-r:not(.nv-h) main{padding-right:84px!important;padding-left:12px!important}
+ body.mobCli:is(.nv-l,.nv-r),body.mobCli.nv-h{--tabh:0px}
+ body.mobCli:is(.nv-l,.nv-r) .tabs{padding-bottom:calc(56px + var(--sab,0px))} /* posto per il pulsante ✎ in fondo alla barra */
+ /* r285 (Federica #25): sul telefono del cliente l'ingranaggio «Personalizza» non resta più in mezzo alla pagina, è nel menu ☰ */
+ body.mobCli .layBtn,body.mobCli .ptLineWrap:not(:has(.ptLine>:not(.layBtn))),body.mobCli .ptLine:not(:has(>:not(.layBtn))){display:none!important}
+ #mobMenu .mmLay{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-top:1px solid rgba(255,255,255,.18);color:#fff;font:inherit;font-size:16px;font-weight:700;padding:16px 4px;cursor:pointer;text-align:left}
+ #mobMenu .mmLay svg{width:21px;height:21px;flex:none}
+ body.mobCli.nv-l:not(.nv-h) .bnBack{left:84px}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */
@@ -73,7 +86,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
  #mobMenu .mmSub a{display:flex;align-items:center;gap:10px;color:#eaf2fb;text-decoration:none;font-size:17px;padding:13px 4px}
  #mobMenu .mmSub a.on{font-weight:800;color:#fff}
  #mobMenu .mmSub a svg{width:20px;height:20px;flex:none}
- #mobMenu .mmFoot{position:sticky;bottom:0;z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,var(--blk,#0b0d12));border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
+ #mobMenu .mmFoot{position:sticky;bottom:-1px;box-shadow:0 14px 0 var(--bar,var(--blk,#0b0d12));z-index:2;display:flex;gap:8px;padding:14px 0 calc(10px + var(--sab,0px));background:var(--bar,var(--blk,#0b0d12));border-top:1px solid rgba(255,255,255,.18);margin-top:14px}#mobMenu .mmFoot button{flex:1;min-height:48px;border:1.5px solid rgba(255,255,255,.35);border-radius:13px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}#mobMenu .mmFoot button{min-width:0;padding:6px 8px}@media(max-width:440px){#mobMenu .mmFoot button{font-size:13.5px;gap:5px}#mobMenu .mmFoot button svg{width:18px;height:18px}}#mobMenu .mmFoot .mmOut{background:#e53935;border-color:#e53935}
  #mobMenu .mmN{margin-left:auto;background:#fff;color:var(--bar,var(--blk,#0b0d12));font-size:12px;font-weight:800;
   line-height:20px;min-width:20px;padding:0 6px;border-radius:99px;text-align:center}
 
@@ -150,6 +163,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
       }, () => { avUrls[ck] = { t: 0 }; });
     }
   }
+  const pageLay = () => [...document.querySelectorAll('.view.on .layBtn')].find(x => !x.closest('.dcSnap'));
   let openSet=null;
   function paintMenu() {
     const side = document.getElementById('side'); if (!side) return;
@@ -169,7 +183,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
         const open = openSet.has(gi);
         return `<button type="button" class="mmG${open ? ' open' : ''}" data-mm="g" data-gi="${gi}">${esc(g)}${gn ? `<span class="mmN">${gn}</span>` : ''}<span class="chev">⌄</span></button>
         <div class="mmSub${open ? ' on' : ''}" data-sub="${gi}">${items.map(a => { const p = (a.dataset.k === 'messaggi' || a.dataset.k === 'notifiche') ? pair(a.dataset.k) : { big: cnt(a.dataset.k), small: 0 }; return `<a href="#${a.dataset.k}" class="${a.dataset.k === cur ? 'on' : ''}">${ic(a)}${esc(lab(a))}${p.big ? `<span class="mmN">${p.big > 99 ? '99+' : p.big}</span>` : ''}${p.small ? `<span class="mmS">${p.small > 99 ? '99+' : p.small}</span>` : ''}</a>`; }).join('')}</div>`;
-      }).join('') + `<div class="mmFoot"><button type="button" data-mm="aspetto" aria-label="Impostazioni e Aspetto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Impostazioni</span></button><button type="button" data-mm="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>La tua AI</span></button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
+      }).join('') + (!isPro() && pageLay() ? `<button type="button" class="mmLay" data-mm="lay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Personalizza questa pagina</button>` : '') + `<div class="mmFoot"><button type="button" data-mm="aspetto" aria-label="Impostazioni e Aspetto"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg><span>Impostazioni</span></button><button type="button" data-mm="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>La tua AI</span></button><button type="button" class="mmOut" data-mm="out">Esci</button></div>`;
   }
   bar.onclick = e => {
     const b = e.target.closest('[data-mt]'); if (!b) return;
@@ -180,6 +194,7 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
     else location.hash = act;
   };
   menu.onclick = e => {
+    if (e.target.closest('[data-mm="lay"]')) { menu.classList.remove('on'); const b = pageLay(); if (b) b.click(); return; }
     const fa = e.target.closest('[data-mm="aspetto"],[data-mm="ai"],[data-mm="out"]');
     if (fa) { menu.classList.remove('on'); if (fa.dataset.mm === 'aspetto' && window.openTheme) openTheme(); else if (fa.dataset.mm === 'ai' && window.openMyAI) openMyAI(); else if (fa.dataset.mm === 'out' && window.ACCOUNT) ACCOUNT.out(); else if (window.ACCOUNT) ACCOUNT.open(); return; }
     const g = e.target.closest('[data-mm="g"]');
