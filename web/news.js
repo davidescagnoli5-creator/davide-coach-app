@@ -7,6 +7,7 @@
 (function(){
 const NEWS=[
 {id:'r305cs',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Ogni modifica per un cliente (piani, roadmap, altro) genera un messaggio tuo con link diretto alla sezione: alla prossima apertura il cliente lo vede per primo in popup e chiudendolo lo segna letto, badge incluso.'},
  {a:'pro',t:'Ricerca clienti fluida: scrivi il nome tutto di seguito, senza microblocchi dopo la prima lettera. I risultati si aggiornano mentre scrivi, su computer e telefono.'},
  {a:'client',t:'Ricerca più fluida: scrivi senza interruzioni, i risultati si aggiornano mentre scrivi.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
@@ -101,7 +102,7 @@ function isSeen(n,role,done){
  if(!(role==='pro'&&n.proBoth)&&(n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
  return false;
 }
-function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
+function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;if(document.querySelector('.pmC')){setTimeout(show,1200);return}/* r305cs: prima il messaggio di Davide, poi le novità */try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
  const role=roleOf(d),owner=isOwner(d);
  const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);
  const n=NEWS.find(x=>visible(x,role,owner)&&!isSeen(x,role,done));if(!n)return;

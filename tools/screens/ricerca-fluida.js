@@ -12,7 +12,7 @@
    node tools/screens/ricerca-fluida.js */
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const web = p => fs.readFileSync(path.join(__dirname, '../../web', p), 'utf8');
-const fd = web('findall.js'), ns = web('navsearch.js'), fc = web('fchat.js');
+const fd = web('findall.js'), ns = web('navsearch.js'), fc = web('fchat.js'), pm = web('planmsg.js');
 const ix = web('index.html'), nw = web('news.js'), sw = web('sw.js'), ver = web('app-version.json');
 const gt = fs.readFileSync(path.join(__dirname, '../guard-tests.txt'), 'utf8');
 
@@ -35,4 +35,11 @@ assert.ok(nw.includes("{a:'pro',t:'Ricerca clienti fluida") && nw.includes("{a:'
 assert.ok(sw.includes('20261224r305cs') && ver.includes('20261224r305cs'), 'build r305cs sw+app-version');
 ['findall.js?v=20261224r305cs', 'navsearch.js?v=20261224r305cs', 'fchat.js?v=20261224r305cs', 'news.js?v=20261224r305cs'].forEach(s => assert.ok(ix.includes(s), 'index cache ' + s));
 assert.ok(gt.split(/\s+/).includes('ricerca-fluida'), 'guard registrato');
+assert.ok(pm.includes("k: 'roadmap'") && pm.includes("url: '#mappa'") && pm.includes('Apri la Roadmap (Percorso 3D)'), 'planmsg: tipo roadmap link #mappa 3D');
+assert.ok(pm.includes('async function sendUpdate(cid, kinds, body)') && pm.includes("file_type: 'plan/' + L.join(',')"), 'planmsg: sendUpdate messaggio Davide');
+assert.ok(pm.includes('https://app-salute-davide.vercel.app/'), 'planmsg: link diretto nel messaggio');
+assert.ok(pm.indexOf("update({ read_at:") < pm.indexOf('planMsgSeen: m.id'), 'planmsg: read_at prima di prefs');
+assert.ok(pm.includes('NB.msgSync()') && pm.includes('dc-msg-read'), 'planmsg: badge sincronizzato');
+assert.ok(nw.includes("document.querySelector('.pmC')"), 'news: dopo messaggio Davide');
+assert.ok(ix.includes('planmsg.js?v=20261224r305cs'), 'index cache planmsg');
 console.log('ricerca-fluida: ok');
