@@ -97,13 +97,18 @@ export function finish(j, ref, { heard = '', photos = 0 } = {}) {
   return { ok: true, food: true, title: str(j.titolo, 80) || items[0].name, items, tot, min: tens(tot.kcal * (1 - w)), max: tens(tot.kcal * (1 + w)), conf, doubts: str(j.dubbi, 300), ask: str(j.domanda, 200), heard };
 }
 
+export function askText({ n = 0, heard = '', note = '', meal = '', plan = [] }) {
+  const said = [heard && `Vocale trascritto: "${str(heard, 3000)}"`, note && `Scritto dalla persona: "${str(note, 600)}"`].filter(Boolean).join('\n');
+  const pl = (Array.isArray(plan) ? plan : []).slice(0, 20).map(x => `${str(x.name, 80)} ${str(x.qty, 40)}`.trim()).filter(Boolean).join('; ');
+  return `${meal ? `Pasto: ${str(meal, 60)}\n` : ''}${n ? `Foto allegate: ${n}\n` : 'Nessuna foto: usa solo le parole.\n'}${said || 'Nessuna parola: usa solo la foto.'}${pl ? `\nPiano previsto per questo pasto (non è detto che l'abbia mangiato): ${pl}` : ''}`;
+}
+
 // images: base64 JPEG/PNG/WebP (max 4); heard: vocale trascritto; note: testo scritto; plan: [{name, qty}] del pasto previsto
 export async function estimate({ images = [], heard = '', note = '', meal = '', plan = [] }, token) {
   const imgs = images.filter(x => typeof x === 'string' && x.length > 100 && x.length <= 2500000).slice(0, 4);
-  const said = [heard && `Vocale trascritto: "${str(heard, 3000)}"`, note && `Scritto dalla persona: "${str(note, 600)}"`].filter(Boolean).join('\n');
+  const said = heard || note;
   if (!imgs.length && !said) throw new Error('serve una foto o un vocale');
-  const pl = (Array.isArray(plan) ? plan : []).slice(0, 20).map(x => `${str(x.name, 80)} ${str(x.qty, 40)}`.trim()).filter(Boolean).join('; ');
-  const ask = `${meal ? `Pasto: ${str(meal, 60)}\n` : ''}${imgs.length ? `Foto allegate: ${imgs.length}\n` : 'Nessuna foto: usa solo le parole.\n'}${said || 'Nessuna parola: usa solo la foto.'}${pl ? `\nPiano previsto per questo pasto (non è detto che l'abbia mangiato): ${pl}` : ''}`;
+  const ask = askText({ n: imgs.length, heard, note, meal, plan });
   const owner = token ? await isOwner(token).catch(() => false) : false;
   const once = async () => {
     if (imgs.length) return gemini({ system: SYS, json: true, maxTokens: 1800, temperature: 0.1, ownerFree: owner, ms: 60000, parts: [{ text: ask }, ...imgs.map(x => ({ inline_data: { mime_type: /^data:image\/(png|webp)/.test(x) ? x.slice(5, x.indexOf(';')) : 'image/jpeg', data: x.replace(/^data:[^,]*,/, '') } }))] });

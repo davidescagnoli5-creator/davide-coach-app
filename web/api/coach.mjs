@@ -127,13 +127,17 @@ export default async function handler(req, res) {
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method === 'GET' && /[?&]ping=meal/.test(req.url || '')) { // BANCO DI PROVA TEMPORANEO
-    const t0 = Date.now(), u = new URL(req.url, 'http://x'), g = k => u.searchParams.get(k) || '';
-    try {
-      const images = [], id = g('dish').replace(/\D/g, '');
-      if (id) { const f = await fetch(`https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_${id}/rgb.png`); images.push('data:image/png;base64,' + Buffer.from(await f.arrayBuffer()).toString('base64')); }
-      let heard = g('q'); if (g('audio')) { const f = await fetch(`https://${req.headers.host}/img/${g('audio').replace(/[^\w.-]/g, '')}`); const t = await gemini({ parts: [{ text: 'x' }, { inline_data: { mime_type: 'audio/ogg', data: Buffer.from(await f.arrayBuffer()).toString('base64') } }] }); heard = t.text; }
-      return res.json({ ms0: Date.now() - t0, ...(await estimate({ images, heard, plan: g('plan') ? g('plan').split(';').map(name => ({ name })) : [] }, null)), ms: Date.now() - t0 });
-    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 300) }); }
+    const u = new URL(req.url, 'http://x'), g = k => u.searchParams.get(k) || '', { SYS, parse, finish, loadRef, askText } = await import('./_meal.mjs'), ref = await loadRef();
+    const jobs = g('dish') ? g('dish').split(',').map(id => ({ id: id.replace(/\D/g, ''), q: g('q') })) : g('q').split('||').map(q => ({ q }));
+    const out = await Promise.all(jobs.map(async j => { const t0 = Date.now(); try {
+      const content = []; if (j.id) { const f = await fetch(`https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_${j.id}/rgb.png`); content.push({ type: 'image', image: Buffer.from(await f.arrayBuffer()), mediaType: 'image/png' }); }
+      const plan = g('plan') ? g('plan').split(';').map(name => ({ name })) : [];
+      content.unshift({ type: 'text', text: askText({ n: j.id ? 1 : 0, heard: j.q || '', plan }) });
+      const r = await generateText({ model: g('model'), system: SYS + '\n\nRispondi solo con JSON valido, senza testo prima o dopo.', messages: [{ role: 'user', content }], maxOutputTokens: 3000, temperature: 0.1 });
+      const o = finish(parse(r.text), ref, { heard: j.q || '', photos: j.id ? 1 : 0 });
+      return { id: j.id, ms: Date.now() - t0, tot: o && o.tot, conf: o && o.conf, d: o && o.doubts, a: o && o.ask, it: o ? (o.items || []).map(x => [x.name, x.st, x.g, x.kcal, x.ref || '-', x.per100.kcal].join('|')) : String(r.text).slice(0, 200) };
+    } catch (e) { return { id: j.id, err: String(e.message || e).slice(0, 200) }; } }));
+    return res.json({ ref: ref.length, out });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
