@@ -279,7 +279,7 @@
   function trBanner() {
     const v = $('v-allenamento'); if (!v) return; let b = $('atvTrIn');
     const { me } = dc(); if (!me || isPro()) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('div'); b.id = 'atvTrIn'; b.className = 'atvTrIn'; v.prepend(b); }
+    if (!b) { b = document.createElement('div'); b.id = 'atvTrIn'; b.className = 'atvTrIn'; b.setAttribute('data-pt-keep', ''); v.prepend(b); }
     const s = stats(L || [], 7);
     b.innerHTML = `<span><b>Altre attività</b> (corsa, bici, nuoto, sport…): ${s.n ? s.n + ' negli ultimi 7 giorni, ' + dur(s.min) : 'nessuna negli ultimi 7 giorni'}.</span><button type="button" class="btn" data-atv-new="">Registra</button><a class="btn ghost" href="#attivita">Vedi tutte</a>`;
   }
@@ -451,12 +451,14 @@
   }
 
   addEventListener('hashchange', route);
-  addEventListener('dc-auth', () => { const { me } = dc(); if (!me || me.id !== uid) { L = null; uid = null; if (chan) { try { dc().sb.removeChannel(chan); } catch (e) {} chan = null; } }
-    mount(); route(); if (me && !isPro()) { load(false).then(() => trBanner()); live(); phoneSync(); } else trBanner(); });
+  const onAuth = () => { const { me } = dc(); if (!me || me.id !== uid) { L = null; uid = null; if (chan) { try { dc().sb.removeChannel(chan); } catch (e) {} chan = null; } }
+    mount(); route(); if (me && !isPro()) { load(false).then(() => trBanner()); live(); phoneSync(); } else trBanner(); };
+  addEventListener('dc-auth', onAuth);
   // quando arrivano dati nuovi dal telefono devices.js richiama HDSYNC: lì agganciamo la lettura degli allenamenti del telefono
   const hs = () => { if (!window.HDSYNC || window.HDSYNC._atv) return !!(window.HDSYNC && window.HDSYNC._atv); const o = window.HDSYNC; window.HDSYNC = function () { const r = o.apply(this, arguments); phoneSync(); return r; }; window.HDSYNC._atv = 1; return true; };
   if (!hs()) { let n = 0; const t = setInterval(() => { if (hs() || ++n > 40) clearInterval(t); }, 250); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && dc().me && !isPro()) refresh(); });
   mount(); route();
+  if (dc().me) onAuth(); // Fabiana #9: riaprendo l'app l'accesso è già avvenuto prima di questo file e il riquadro in Allenamento non compariva
   window.ATTIVITA = { catalog: T, form, reload: () => refresh(), aiText, guess, kcalEst, pace };
 })();
