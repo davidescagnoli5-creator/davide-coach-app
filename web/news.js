@@ -6,9 +6,14 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r306st',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Attività del cliente: arrivano anche gli allenamenti fatti su Zwift, Technogym o Strava che Garmin non passa. Il cliente carica il file e tu vedi potenza, battito, distanza e dislivello.'},
+ {a:'client',t:'Attività: con «Carica da Strava o da file» aggiungi un allenamento che sta solo su Strava o Zwift. Se c\'è già dal tuo dispositivo, si completa senza doppioni.'}]},
 {id:'r305ga',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Attività del cliente: tocca una singola attività Garmin e si aprono i dati tecnici, con zone cardiache, ritmo o velocità, cadenza, potenza, dislivello, training effect, grafici punto per punto, parziali e giri.'},
  {a:'client',t:'Attività: tocca una singola attività e vedi tutti i dati mandati dal tuo Garmin, con zone cardiache, grafici punto per punto, parziali e giri. Per aggiungere una nota usa «Note e modifica».'}]},
+{id:'r305mi',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Gruppi e Community: sotto ogni tuo messaggio leggi «Letto da 12 di 33». Toccalo per aprire «Info messaggio»: chi l\'ha letto, a chi è arrivato e a chi no, con data e ora.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
  {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},
