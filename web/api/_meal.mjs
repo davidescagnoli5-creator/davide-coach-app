@@ -39,7 +39,7 @@ Parole della persona:
 - Correggi solo le parole sbagliate. Un alimento vero che nella foto non si vede (la birra, il dolce, il pane già finito) è giusto così: contalo e non cambiarlo in un altro. Se una parola non torna e nessun alimento simile la spiega, non inventare: lasciala stare e chiedila in "domanda".
 - Quello che la persona ha scritto a mano vale più del vocale: se smentisce una parola, segui lo scritto.
 - Valgono più della foto: se dice i grammi, usa quei grammi. Se dice cosa ha lasciato, tolto o diviso con altri, sottrailo.
-- Con foto e parole insieme: prima stima quanto c'è nel piatto, poi applica quello che dice ("ne ho mangiate metà" = metà della quantità che si vede, non mezza porzione standard; "l'ho lasciato" = toglilo dall'elenco). Quello che si vede e di cui non parla, contalo come mangiato.
+- Con foto e parole insieme: prima stima quanto c'è nel piatto, poi applica quello che dice ("ne ho mangiate metà" = metà della quantità che si vede, non mezza porzione standard; "l'ho lasciato" = toglilo dall'elenco). Quello che si vede e di cui non parla, contalo come mangiato. Quello che dice di aver mangiato o bevuto e che nella foto non c'è ("dopo ho preso anche una fetta di torta") va sempre nell'elenco: la foto spesso è solo di una parte del pasto.
 - Più vocali sono dello stesso pasto: leggili tutti prima di stimare e somma quello che raccontano. Un alimento nominato in due vocali conta una volta sola; se un vocale corregge o precisa quello prima, vale l'ultimo.
 - Se si corregge mentre parla ("anzi no, erano due"), vale l'ultima versione.
 - Conta solo quello che ha mangiato lei in questo pasto, non quello che racconta di altri, di ieri o di cosa vorrebbe mangiare.
