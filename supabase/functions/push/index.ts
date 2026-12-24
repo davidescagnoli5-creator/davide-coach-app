@@ -178,10 +178,19 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
     const fromAdmin = r.sender === C.admin_id, to = fromAdmin ? f.user_id : C.admin_id; if (!to || to === r.sender) return null;
     return { to: [to], cat: 'idee', type: 'feedback_msg', who: await whoOf(r.sender, fromAdmin ? 'Il coach' : 'Un utente'), title: fromAdmin ? '1 risposta alla segnalazione' : /^✓ Verificata/.test(String(r.body || '')) ? 'segnalazione verificata: funziona' : /^✗ Verificata/.test(String(r.body || '')) ? 'segnalazione riaperta: non funziona ancora' : '1 nuovo messaggio su una segnalazione', body: 'Apri la sezione Idee per leggerlo.', detail: join([f.title ? '«' + cut(f.title, 60) + '»' : '', cut(r.body || '', 300)]) || undefined, url: '/#idee', tag: 'fb-' + f.id, ref: 'fbm:' + r.id };
   }
-  if (t === 'activities') { // attività aggiunta a mano dal cliente → coach (le righe da wearable/telefono non avvisano)
-    if (op !== 'INSERT' || r.source !== 'manual' || r.hidden) return null;
+  if (t === 'activities') { // attività del cliente → coach, a mano o automatica da Garmin, telefono e altri dispositivi (Davide 24/12)
+    if (op !== 'INSERT' || r.hidden) return null;
     const c = await prof(r.client_id); if (!c || !c.pro_id) return null;
-    return { to: [c.pro_id], cat: 'allenamenti', type: 'activity', who: full(c, 'Un cliente'), title: `1 attività: ${cut(r.name || 'attività', 50)}`, body: 'Ha aggiunto un\'attività: apri la sua scheda per i dettagli.', detail: actDetail(r) || undefined, url: '/#clienti', tag: 'act-' + r.id, ref: 'act:' + r.id };
+    if (r.source !== 'manual') {
+      // primo collegamento o recupero dello storico: niente raffica di avvisi per attività di giorni fa
+      if (Date.now() - Date.parse(r.start_at || r.day + 'T12:00:00Z') > 3 * 864e5) return null;
+      // la stessa attività già arrivata da un'altra fonte (es. orologio e telefono, o segnata a mano): un avviso solo
+      const { data: same } = await sb.from('activities').select('id,min').eq('client_id', r.client_id).eq('day', r.day).eq('type', r.type).neq('source', r.source).lt('id', r.id);
+      if ((same || []).some((x: any) => Math.abs((Number(x.min) || 0) - (Number(r.min) || 0)) <= 5)) return null;
+    }
+    const SRC: Record<string, string> = { garmin: 'Garmin', phone: 'telefono', oura: 'Oura', whoop: 'Whoop', polar: 'Polar', withings: 'Withings', google: 'Google', fitbit: 'Fitbit' };
+    const src = r.source === 'manual' ? '' : 'da ' + (SRC[r.source] || r.source);
+    return { to: [c.pro_id], cat: 'allenamenti', type: 'activity', who: full(c, 'Un cliente'), title: `1 attività: ${cut(r.name || 'attività', 50)}`, body: 'Apri la sua scheda per i dettagli.', detail: join([actDetail(r), src]) || undefined, url: '/#clienti', tag: 'act-' + r.id, ref: 'act:' + r.id };
   }
   if (t === 'food_diary') { // diario alimentare: ogni pasto registrato dal cliente → coach, con il totale del giorno (Davide 16/12)
     const c = await prof(r.client_id); const pro = r.pro_id || c?.pro_id; if (!pro || pro === r.client_id) return null;
@@ -283,7 +292,7 @@ async function deliver(m: Msg & { force?: boolean }) {
   const C = await cfg(); const out = { web: 0, fcm: 0, expo: 0, gone: 0, err: [] as string[] };
   if (C.vapid_public && C.vapid_private) webpush.setVapidDetails(C.vapid_subject || 'mailto:noreply@example.com', C.vapid_public, C.vapid_private);
   const to = [...new Set(m.to.filter(Boolean))]; if (!to.length) return out;
-  const { data: ps } = await sb.from('profiles').select('id,prefs').in('id', to);
+  const { data: ps } = await sb.from('profiles').select('id,role,prefs').in('id', to);
   const on = (ps || []).filter((p: any) => {
     if (m.force) return true; // prova richiesta dall'utente: parte sempre se c'è un'iscrizione
     const pr = p.prefs || {}; if (pr.push === false) return false;
@@ -299,8 +308,16 @@ async function deliver(m: Msg & { force?: boolean }) {
   const subs: any[] = await withKeep(subs0 || [], on); if (!subs.length) return out;
   const badge: Record<string, number> = {};
   for (const u of new Set(subs.map((s: any) => s.user_id))) {
-    const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', u).is('read_at', null);
-    const n = count || 0; badge[u as string] = n;
+    // Numero sull'icona = lo stesso che l'app mostra sulla campanella (web/nbadge.js). Prima erano tutte le non lette di sempre:
+    // a un cliente l'icona segnava 51 e dentro ce n'erano 2 (Davide 24/12).
+    const pu: any = (ps || []).find((p: any) => p.id === u) || {}; let n = 0;
+    if (pu.role === 'pro') { const { data: st } = await sb.from('push_state').select('unread').eq('user_id', u).maybeSingle(); n = (st?.unread || 0) + 1; } // l'app scrive il suo totale con push_seen(n): questa si somma
+    else {
+      const bs = ((pu.prefs || {}).notify || {}).bellSeen; let q = sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', u).is('read_at', null);
+      if (bs && !bs.restored && (bs.ts || bs.at)) q = q.gt('created_at', bs.ts || new Date(bs.at).toISOString()); // solo quelle arrivate dopo l'ultima apertura
+      n = (await q).count || 0;
+    }
+    badge[u as string] = n;
     await sb.from('push_state').upsert({ user_id: u, unread: n, updated_at: new Date().toISOString() });
   }
   const sa = C.fcm_sa ? JSON.parse(C.fcm_sa) : null;

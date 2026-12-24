@@ -45,7 +45,7 @@
     ['idee', 'Idee e segnalazioni', 'Nuove segnalazioni e messaggi sulle segnalazioni'],
     ['clienti_nuovi', 'Nuovi clienti', 'Quando un cliente si collega al tuo codice coach'],
     ['questionari', 'Questionari e check-in compilati', 'Quando un cliente invia un questionario o un check'],
-    ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento'],
+    ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento o fa un\'attività, segnata a mano o arrivata da Garmin, telefono e altri dispositivi'],
     ['risposte', 'Risposte e commenti dei clienti', 'Note sugli esercizi, commenti sulle mappe, risposte'],
     ['dolore', 'Dolore e malessere', 'Segnalazioni di dolore, fastidio o malessere dai clienti'],
     ['agenda', 'Appuntamenti', 'Richieste, conferme e modifiche degli appuntamenti'],
@@ -155,6 +155,9 @@
     if (inB('idee') && window.FEEDBACK && (FEEDBACK.listAll || FEEDBACK.unreadList)) (FEEDBACK.listAll ? FEEDBACK.listAll() : FEEDBACK.unreadList()).forEach(x => out.push({ k: 'idee', id: 'fb:' + x.id, unread: x.attn !== undefined ? !!x.attn : true, n: x.unread || 0, type: 'Idea e segnalazione', name: x.name || 'Segnalazione', at: x.at, text: `${x.name || 'Utente'} · 1 segnalazione: ${x.title || 'Segnalazione'}${x.unread ? ` · ${x.unread} ${x.unread === 1 ? 'messaggio nuovo' : 'messaggi nuovi'}` : ''}`, from: 'Idee e segnalazioni' + (x.name ? ' · ' + x.name : ''), act: 'hash:idee', fbid: x.id, seeKey: 'fbnew:' + x.id, seeScope: 'idee' }));
     if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5).forEach(c => out.push({ k: 'clienti', id: 'cl:' + c.id, unread: !(window.NB && NB.seen('cl:' + c.id)), type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} · 1 nuovo cliente collegato`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
     if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().slice(0, 40).forEach(sg => out.push({ k: 'segnali', id: 'sg:' + CP().sigKey(sg), unread: !(window.NB && NB.seen(CP().sigKey(sg))), type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name} · 1 segnale: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
+    // attività dei clienti, a mano o dai dispositivi (stesse righe delle push)
+    if (inB('attivita') && window.NB) (NB.acts || []).forEach(n => { const t = String(n.title || ''), sp = t.includes(' · ') ? ' · ' : ': '; /* le prime erano «nome: attività» */ const [w, ...rest] = t.split(sp); const what = rest.join(sp).replace(/^1 attività: /, '') || 'attività';
+      out.push({ k: 'attivita', id: 'act:' + n.id, unread: !n.read_at, type: 'Attività', name: w || 'Cliente', at: n.created_at, text: `${w} · 1 attività: ${what}${n.body ? ' · ' + n.body : ''}`, from: 'Attività · ' + w, act: 'act:' + String(n.ref).split(':')[1], nid: n.id }); });
     // sezioni che contano nel segnalino ma senza voci singole disponibili: una riga con derivazione sezione
     Object.keys(SEC).forEach(k => {
       if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
@@ -198,6 +201,7 @@
     return `<div class="ntBx" id="ntBell"><h3>Segnalino</h3><p class="note" style="margin:0 0 6px">Il numero sulla campanella, sulla voce Notifiche e sull'icona dell'app. Quello che togli da qui tiene il suo numero solo dentro la sua sezione (le mini notifiche nella loro scheda).</p>
       <div class="ntBell"><button type="button" class="chip ${isMain ? 'on' : ''}" data-nact="bell-main">Solo le principali</button><button type="button" class="chip ${isAll ? 'on' : ''}" data-nact="bell-all">Tutto (come prima)</button>${!isMain && !isAll ? '<span class="chip on">Su misura</span>' : ''}</div>
       ${G.map(([lab, ks]) => ks.filter(k => SEC[k]).map(k => `<label class="ntChk"><input type="checkbox" data-bl="${k}" ${x[k] === false ? '' : 'checked'}><span><b>${esc(SEC[k][0])}</b> <small>${esc(lab)} · ${esc(SEC[k][1])}</small></span></label>`).join('')).join('')}
+      <label class="ntChk"><input type="checkbox" data-bl="attivita" ${x.attivita === false ? '' : 'checked'}><span><b>Attività dei clienti</b> <small>Corsa, bici, nuoto e altre attività, segnate a mano o arrivate da Garmin, telefono e altri dispositivi</small></span></label>
       <label class="ntChk"><input type="checkbox" data-bl="mini" ${x.mini === false ? '' : 'checked'}><span><b>Mini notifiche</b> <small>Contano solo i gruppi con «Numero rosso» acceso nella scheda Mini notifiche</small></span></label>
       <div class="cpRow"><button class="btn" data-nact="bell-save">Salva il segnalino</button></div>
       <h3 style="margin-top:16px">Segnalino dei tuoi clienti</h3><p class="note" style="margin:0 0 6px">Cosa conta nel numero sulla campanella e sull'icona dell'app dei tuoi clienti. Le sezioni tolte mostrano il numero solo sulla loro voce. Di base conta tutto.</p>
@@ -283,7 +287,7 @@
   /* r213 Notifiche cliente: solo righe indirizzate a lui, tipo evidente, clic apre origine e segna letta */
   async function drawClient(box) {
     box = box || $('cp-notifiche'); const { sb, me } = dc(); if (!box || !me) return;
-    box.innerHTML = '<h1>Notifiche</h1><p class="note">Carico le tue notifiche…</p>';
+    if (!box.querySelector('.ntList .ntRow')) box.innerHTML = '<h1>Notifiche</h1><p class="note">Carico le tue notifiche…</p>'; // con l'elenco già a schermo si aggiorna senza lampeggiare
     const { data, error } = await sb.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(100);
     if (location.hash !== '#notifiche') return;
     if (error) { box.innerHTML = '<h1>Notifiche</h1><p class="note">Non riesco a caricarle ora. Riprova tra poco.</p>'; return; }
@@ -319,7 +323,7 @@
     box.querySelectorAll('[data-cli-unread]').forEach(b=>b.onclick=async e=>{ e.preventDefault(); e.stopPropagation(); b.disabled = true; await markUnread([+b.dataset.cliUnread]); });
     const allB = box.querySelector('[data-cli-unread-all]'); if (allB) allB.onclick = async () => { allB.disabled = true; await markUnread(readRows.map(n => n.id)); };
     box.querySelectorAll('[data-cli-notif]').forEach(b=>b.onclick=async()=>{ const n=rows.find(x=>x.id===+b.dataset.cliNotif); if(!n)return;
-      if(!n.read_at){ await sb.rpc('notifications_read',{ids:[n.id]}).then(()=>{},()=>{}); n.read_at=new Date().toISOString(); if(window.NB){NB.clientNotif=Math.max(0,(NB.clientNotif||1)-1);NB.notifySync();NB.resync();} }
+      if(!n.read_at&&window.NB&&await NB.markRead([n.id])){ n.read_at=new Date().toISOString(); NB.clientNotif=Math.max(0,(NB.clientNotif||1)-1); NB.resync(); }
       const h=String(n.url||'').split('#')[1]; location.hash='#'+(h||'oggi'); });
     };
     paint();
@@ -343,6 +347,7 @@
       if (e2.k === 'anamnesi' && e2.fid) { const d0 = D(); const f0 = d0 && (d0.fdone || []).find(x => x.id === e2.fid); if (f0 && !f0.seen_at) { f0.seen_at = new Date().toISOString(); const sb0 = dc().sb; if (sb0) sb0.from('form_assign').update({ seen_at: f0.seen_at }).eq('id', f0.id).then(() => {}, () => {}); } }
       if (e2.k === 'anamnesi' && e2.fid) { try { sessionStorage.setItem('xfOpen', String(e2.fid)); } catch (err) {} if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); if (location.hash === '#anamnesi' && window.XFORMS && XFORMS.open) { try { sessionStorage.removeItem('xfOpen'); } catch (err) {} return XFORMS.open(e2.fid); } return location.hash = '#anamnesi'; } // r209: apre il questionario di quella persona
       const [kind, a1, a2] = e2.act.split(':');
+      if (kind === 'act') { if (window.NB) NB.markRead([e2.nid]); return window.NLINK ? NLINK.run({ n: 'act-' + a1 }) : (location.hash = '#clienti'); }
       if (kind === 'log') {
         const d = D(); const l = d && (d.logs || []).find(x => x.id === +a2);
         if (l && !l.seen_at) { l.seen_at = new Date().toISOString(); const sb = dc().sb; if (sb) sb.from('workout_logs').update({ seen_at: l.seen_at }).eq('id', l.id).then(() => {}, () => {}); }
@@ -385,6 +390,8 @@
     else if (act === 'tg-unlink') { const r = await call({ action: 'tg-unlink' }); toast(r.ok ? 'Telegram scollegato' : (r.error || 'Non riuscito')); paintChannels(await server(true)); }
     else if (act.startsWith('test:')) { await save(readCome()); a.disabled = true; const r = await call({ action: 'test', ch: act.slice(5) }); a.disabled = false; toast(r.ok ? 'Prova inviata: controlla ' + ({ push: 'le notifiche', email: 'la posta', tg: 'Telegram', wa: 'WhatsApp' })[act.slice(5)] : 'Prova non riuscita: ' + (r.error || 'errore')); }
   });
+  // la cache mostra subito l'ultimo elenco salvato: quando arriva quello fresco il cliente lo vede, senza riaprire la sezione
+  addEventListener('dc-rest-revalidated', e => { const d = e.detail || {}; if (d.table === 'notifications' && /[?&]limit=100(&|$)/.test(d.url || '') && ((dc().prof || {}).role) === 'client' && location.hash === '#notifiche') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawClient(b); } });
   addEventListener('dc-nb', () => { if (((dc().prof || {}).role) !== 'client' && location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
   addEventListener('dc-cp-loaded', () => { if (((dc().prof || {}).role) !== 'client' && location.hash === '#notifiche' && tab === 'vedere') { const b = $('cp-notifiche'); if (b && !b.contains(document.activeElement)) drawVedere(b); } });
   addEventListener('dc-nb-open', () => { if (location.hash === '#notifiche') { const b = $('cp-notifiche'); if (b) { b._ntHtml = ''; draw(b); } } });
@@ -392,4 +399,6 @@
   // apre Notifiche su una scheda (es. dalla campanella: «Scegli cosa conta nel segnalino»)
   const openTab = k => { tab = k || 'vedere'; if (location.hash !== '#notifiche') location.hash = '#notifiche'; else draw(); setTimeout(() => { draw(); const b = $('ntBell'); if (b && k === 'badge') b.scrollIntoView({ block: 'start' }); }, 350); };
   window.NOTIF = { draw, drawClient, server, open: openTab };
+  // r305: app riaperta o ricaricata dentro Notifiche con la sessione già pronta prima di questo file: il cliente leggeva «Questa sezione è per i professionisti»
+  if (location.hash === '#notifiche' && dc().me && (dc().prof || {}).role === 'client') drawClient();
 })();
