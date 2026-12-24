@@ -49,7 +49,12 @@ assert.ok(api.includes('DATI.note_esercizio.commenti'), 'ID solo da DATI.note_es
 assert.ok(api.includes('mai commenti del cliente'), 'prompt vieta commenti del cliente');
 
 // popup ruoli + build/cache
-assert.ok(nw.includes("id:'r304nd'") && nw.includes("audience:'both'"), 'popup r304nd audience both (owner vede entrambi)');
+assert.ok(nw.includes("id:'r304nd'") && nw.includes("audience:'both',proBoth:1"), 'popup r304nd proBoth');
+assert.ok(nw.includes("id:'r303rm'") && nw.includes("audience:'both',proBoth:1"), 'popup r303rm corretto proBoth');
+assert.ok(nw.includes("if(role==='pro'&&n.proBoth)return pts.map"), 'professionista vede entrambe le sezioni');
+assert.ok(nw.includes("sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente'"), 'sezioni Professionista/Cliente etichettate');
+assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));"), 'cliente solo punti cliente senza intestazione');
+assert.ok(nw.includes("const h=x.sec&&x.sec!==lastSec?"), 'intestazione solo quando sec presente (mai cliente)');
 assert.ok(nw.includes("{a:'pro',t:'Note esercizio: ogni tuo commento") && nw.includes("{a:'client',t:'Note esercizio: ogni tuo commento"), 'punti pro e client separati');
 for (const f of ['train', 'assist', 'news']) assert.ok(ix.includes(`/${f}.js?v=20261224r304nd`), `cache bump ${f}.js r304nd`);
 assert.ok(sw.includes("const BUILD = '20261224r304nd';"), 'sw BUILD r304nd');
