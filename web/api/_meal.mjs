@@ -16,7 +16,10 @@ const r1 = n => Math.round(n * 10) / 10;
 export const SYS = `Sei un nutrizionista italiano esperto nello stimare i pasti. Ricevi le foto di un pasto, le parole della persona che l'ha mangiato, o entrambe le cose. Ricava cosa ha mangiato e quanto, il più vicino possibile alla realtà.
 
 Parole della persona:
-- Sono spesso una trascrizione automatica: correggi gli errori di ascolto con il buon senso ("petto di polo" è pollo, "gallette di viso" è riso).
+- Sono spesso una trascrizione automatica, che scambia parole dal suono simile. Per prima cosa ricontrollale una per una: una parola che in quella frase non ha senso, o che in un pasto non c'entra niente, è quasi sempre un alimento capito male. Cerca l'alimento che SUONA simile e che torna con quello che si vede nella foto, con il resto della frase e con il piano previsto ("petto di polo" è pollo, "gallette di viso" è riso, "il budget l'ho lasciato" con un bagel nel piatto è "il bagel l'ho lasciato").
+- Poi ragiona sempre sulla frase corretta: se la parola capita male era un alimento lasciato, tolto o mangiato a metà, applicalo a quell'alimento. Scrivi ogni parola sostituita in "correzioni".
+- Correggi solo le parole sbagliate. Un alimento vero che nella foto non si vede (la birra, il dolce, il pane già finito) è giusto così: contalo e non cambiarlo in un altro. Se una parola non torna e nessun alimento simile la spiega, non inventare: lasciala stare e chiedila in "domanda".
+- Quello che la persona ha scritto a mano vale più del vocale: se smentisce una parola, segui lo scritto.
 - Valgono più della foto: se dice i grammi, usa quei grammi. Se dice cosa ha lasciato, tolto o diviso con altri, sottrailo.
 - Con foto e parole insieme: prima stima quanto c'è nel piatto, poi applica quello che dice ("ne ho mangiate metà" = metà della quantità che si vede, non mezza porzione standard; "l'ho lasciato" = toglilo dall'elenco). Quello che si vede e di cui non parla, contalo come mangiato.
 - Se si corregge mentre parla ("anzi no, erano due"), vale l'ultima versione.
@@ -33,8 +36,8 @@ Foto:
 Piano previsto (se c'è): serve solo se la persona ci si riferisce ("come da piano ma metà riso") o per distinguere due alimenti simili. Non dare per mangiato quello che non dice e non si vede.
 
 Rispondi SOLO con JSON:
-{"cibo":true,"titolo":"nome breve del pasto","alimenti":[{"nome":"alimento in italiano, semplice, senza marca se non detta","stato":"crudo|cotto|pronto","g":0,"kcal100":0,"p100":0,"c100":0,"f100":0,"da":"foto|voce|entrambe|dedotto"}],"affidabilita":"alta|media|bassa","dubbi":"una frase: cosa non è sicuro","domanda":"una sola domanda breve che renderebbe la stima più precisa, vuota se non serve"}
-g = grammi mangiati, nello stato indicato. kcal100, p100, c100, f100 = valori per 100 g in quello stesso stato (kcal, proteine, carboidrati, grassi). Scomponi i piatti composti negli ingredienti principali (massimo 12). Per piatti pronti noti (pizza margherita, lasagne, cornetto) una voce sola.
+{"correzioni":[{"sentito":"parola o parole come scritte nella trascrizione","inteso":"parola giusta"}],"cibo":true,"titolo":"nome breve del pasto","alimenti":[{"nome":"alimento in italiano, semplice, senza marca se non detta","stato":"crudo|cotto|pronto","g":0,"kcal100":0,"p100":0,"c100":0,"f100":0,"da":"foto|voce|entrambe|dedotto"}],"affidabilita":"alta|media|bassa","dubbi":"una frase: cosa non è sicuro","domanda":"una sola domanda breve che renderebbe la stima più precisa, vuota se non serve"}
+correzioni = vuoto se non c'era niente da correggere. g = grammi mangiati, nello stato indicato. kcal100, p100, c100, f100 = valori per 100 g in quello stesso stato (kcal, proteine, carboidrati, grassi). Scomponi i piatti composti negli ingredienti principali (massimo 12). Per piatti pronti noti (pizza margherita, lasagne, cornetto) una voce sola.
 Se non c'è cibo né nella foto né nelle parole rispondi {"cibo":false,"alimenti":[],"dubbi":"cosa si vede o si sente"}.`;
 
 export function parse(t) {
@@ -78,6 +81,14 @@ export function match(it, ref) {
     if (!best || s > best.s) best = { s, x };
   }
   return best && best.s > 2 ? best.x : null;
+}
+
+// Parole del vocale capite male e corrette dal modello: valgono solo se quelle parole ci sono davvero nella trascrizione. Il cliente le vede e può smentirle
+const flat = s => ` ${String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+export function fixes(j, heard) {
+  const h = flat(heard), seen = new Set();
+  return (Array.isArray(j && j.correzioni) ? j.correzioni : []).map(x => ({ da: str(x && x.sentito, 60), a: str(x && x.inteso, 60) }))
+    .filter(x => { const k = flat(x.da); if (!x.a || !k.trim() || k === flat(x.a) || !h.includes(k) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
 }
 
 export function finish(j, ref, { heard = '', photos = 0 } = {}) {
@@ -127,5 +138,5 @@ export async function estimate({ images = [], heard = '', note = '', meal = '', 
   let r = await once(), out = finish(parse(r.text), await refP, { heard: [heard, note].filter(Boolean).join(' '), photos: imgs.length });
   if (!out) { r = await once(); out = finish(parse(r.text), await refP, { heard: [heard, note].filter(Boolean).join(' '), photos: imgs.length }); } // JSON rotto: un secondo tentativo
   if (!out) throw new Error('stima non leggibile, riprova');
-  return { ...out, heard, model: r.model };
+  return { ...out, heard, fix: fixes(parse(r.text), heard), model: r.model };
 }
