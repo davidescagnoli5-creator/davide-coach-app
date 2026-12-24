@@ -1,11 +1,16 @@
-/* Popup novità Meridian separati per ruolo: professionisti solo aggiornamenti professionista,
-   clienti solo aggiornamenti cliente; owner vede entrambi, etichettati.
+/* Popup novità Meridian: nelle voci proBoth il professionista vede entrambe le
+   sezioni etichettate Professionista/Cliente; il cliente vede solo le modifiche
+   cliente, senza intestazione Cliente e senza sezione professionista.
    Ogni release aggiunge una voce con audience 'pro'|'client'|'both'; nei punti misti ogni
    punto può avere a:'pro'|'client'. Chiusura salvata per utente+ruolo in
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
-{id:'r303rm',t:'Novità in Meridian',audience:'both',b:[
+{id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
+ {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},
+ {a:'client',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il coach. I commenti del coach non si possono eliminare.'}]},
+{id:'r303rm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Mappa del percorso: la prima visione è il Percorso 3D, poi Timeline e Plancia. Sotto la mappa trovi la Roadmap completa: fasi numerate e datate, con allenamento, alimentazione e integrazione e il loro stato (bozza, programmato, inviato, attivo).'},
  {a:'pro',t:'Nella scheda cliente e nella card «Piani assegnati» vedi anche gli invii programmati con la loro data.'},
  {a:'client',t:'Il tuo percorso si apre in 3D: scorri e cammina dentro le fasi. Sotto trovi la Roadmap completa con le specifiche di ogni fase; il dettaglio del piano arriva quando il coach te lo invia.'},
@@ -75,20 +80,22 @@ const dc=()=>window.DC||{};
 const OWNER_EMAILS=['dsmultiverse26@gmail.com','back2bro25@gmail.com'];
 function roleOf(d){return d&&d.prof&&d.prof.role==='pro'?'pro':'client'}
 function isOwner(d){return !!(d&&((d.prof&&d.prof.is_owner)||(d.me&&OWNER_EMAILS.includes(String(d.me.email||'').toLowerCase()))))}
-/* punti visibili per un ruolo; owner: entrambi con etichetta di sezione */
+/* punti visibili: proBoth -> professionista entrambe le sezioni etichettate;
+   cliente sempre solo punti cliente/both, senza intestazione di sezione */
 function pointsFor(n,role,owner){
  const pts=(n.b||[]).map(x=>typeof x==='string'?{a:n.audience||'both',t:x}:x);
- if(owner)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t}));
+ if(role==='pro'&&n.proBoth)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t}));
  return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));
 }
+function seenKey(n,role){return n.id+':'+role+(role==='pro'&&n.proBoth?':both':'')}
 function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
-async function seen(id,role){const d=dc();const k=id+':'+role;try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),k])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
+async function seen(n,role){const d=dc();const k=seenKey(n,role);try{localStorage.setItem('newsSeen:'+k,'1')}catch(e){} if(d.sb&&d.me&&d.prof){const p=Object.assign({},d.prof.prefs||{});p.newsSeen=[...new Set([...(p.newsSeen||[]),k])];d.prof.prefs=p;await d.sb.from('profiles').update({prefs:p}).eq('id',d.me.id)}}
 function isSeen(n,role,done){
- if(done.has(n.id+':'+role))return true;
- try{if(localStorage.getItem('newsSeen:'+n.id+':'+role))return true}catch(e){}
+ const k=seenKey(n,role);if(done.has(k))return true;
+ try{if(localStorage.getItem('newsSeen:'+k))return true}catch(e){}
  /* chiusura legacy (id senza ruolo): vale solo se la voce era interamente di quel ruolo,
     così chi ha visto per errore la parte altrui riceve comunque la propria */
- if((n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
+ if(!(role==='pro'&&n.proBoth)&&(n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
  return false;
 }
 function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
@@ -96,10 +103,10 @@ function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))retur
  const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);
  const n=NEWS.find(x=>visible(x,role,owner)&&!isSeen(x,role,done));if(!n)return;
  const pts=pointsFor(n,role,owner);
- let lastSec=null;const items=pts.map(x=>{const h=owner&&x.sec!==lastSec?`<li style="list-style:none;margin:10px 0 2px -20px;font-weight:700">${x.sec}</li>`:'';lastSec=x.sec;return h+`<li>${x.t}</li>`}).join('');
+ let lastSec=null;const items=pts.map(x=>{const h=x.sec&&x.sec!==lastSec?`<li style="list-style:none;margin:10px 0 2px -20px;font-weight:700">${x.sec}</li>`:'';lastSec=x.sec;return h+`<li>${x.t}</li>`}).join('');
  const o=document.createElement('div');o.id='dcNews';o.className='dyO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;align-items:flex-end;justify-content:center';
  o.innerHTML=`<div role="dialog" aria-label="${n.t}" style="background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px"><h2 style="margin:0 0 10px">${n.t}</h2><ul style="line-height:1.6;padding-left:20px">${items}</ul><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div>`;
- document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(n.id,role);o.remove()};}
+ document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(n,role);o.remove()};}
 addEventListener('dc-auth',()=>setTimeout(show,400));
-window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner};
+window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
 })();
