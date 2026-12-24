@@ -6,6 +6,10 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r312cs',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Ogni modifica per un cliente (piani, roadmap, altro) genera un messaggio tuo con link diretto alla sezione: alla prossima apertura il cliente lo vede per primo in popup e chiudendolo lo segna letto, badge incluso.'},
+ {a:'pro',t:'Ricerca clienti fluida: scrivi il nome tutto di seguito, senza microblocchi dopo la prima lettera. I risultati si aggiornano mentre scrivi, su computer e telefono.'},
+ {a:'client',t:'Ricerca più fluida: scrivi senza interruzioni, i risultati si aggiornano mentre scrivi.'}]},
 {id:'r310sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'client',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
  {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
@@ -100,8 +104,8 @@ function isOwner(d){return !!(d&&((d.prof&&d.prof.is_owner)||(d.me&&OWNER_EMAILS
    cliente sempre solo punti cliente/both, senza intestazione di sezione */
 function pointsFor(n,role,owner){
  const pts=(n.b||[]).map(x=>typeof x==='string'?{a:n.audience||'both',t:x}:x);
- if(role==='pro'&&n.proBoth)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t}));
- return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));
+ if(role==='pro'&&n.proBoth)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t,img:x.img,href:x.href,link:x.link}));
+ return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t,img:x.img,href:x.href,link:x.link}));
 }
 function seenKey(n,role){return n.id+':'+role+(role==='pro'&&n.proBoth?':both':'')}
 function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
@@ -114,15 +118,27 @@ function isSeen(n,role,done){
  if(!(role==='pro'&&n.proBoth)&&(n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
  return false;
 }
-function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
+function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;if(document.querySelector('.pmC')){setTimeout(show,1200);return}/* r305cs: prima il messaggio di Davide, poi le novità */try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
  const role=roleOf(d),owner=isOwner(d);
  const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);
  const n=NEWS.find(x=>visible(x,role,owner)&&!isSeen(x,role,done));if(!n)return;
  const pts=pointsFor(n,role,owner);
- let lastSec=null;const items=pts.map(x=>{const h=x.sec&&x.sec!==lastSec?`<li style="list-style:none;margin:10px 0 2px -20px;font-weight:700">${x.sec}</li>`:'';lastSec=x.sec;return h+`<li>${x.t}</li>`}).join('');
- const o=document.createElement('div');o.id='dcNews';o.className='dyO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;align-items:flex-end;justify-content:center';
- o.innerHTML=`<div role="dialog" aria-label="${n.t}" style="background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:18px"><h2 style="margin:0 0 10px">${n.t}</h2><ul style="line-height:1.6;padding-left:20px">${items}</ul><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div>`;
- document.body.appendChild(o);o.querySelector('#dcNewsOk').onclick=async()=>{await seen(n,role);o.remove()};}
+ const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const safeImg=u=>/^(https:\/\/|\/)/.test(String(u||''))?esc(u):'';
+ const safeHref=u=>/^(#[a-z]|https:\/\/app-salute-davide\.vercel\.app\/#)/.test(String(u||''))?esc(u):'';
+ let lastSec=null;const items=pts.map(x=>{const h=x.sec&&x.sec!==lastSec?`<li style="list-style:none;margin:14px 0 4px -20px;font-weight:800">${esc(x.sec)}</li>`:'';lastSec=x.sec;
+  const img=safeImg(x.img)?`<img src="${safeImg(x.img)}" alt="" loading="lazy" style="display:block;width:100%;max-height:320px;object-fit:contain;border-radius:14px;margin:8px 0;background:var(--ice,#eef3fa)">`:'';
+  const href=safeHref(x.href);const link=href?` <a href="${href}" data-news-link style="font-weight:700">${esc(x.link||'Apri la sezione')}</a>`:'';
+  return h+`<li>${esc(x.t)}${link}${img}</li>`}).join('');
+ const hero=safeImg(n.img)?`<img src="${safeImg(n.img)}" alt="" loading="lazy" style="display:block;width:100%;max-height:360px;object-fit:contain;border-radius:16px;margin:0 0 12px;background:var(--ice,#eef3fa)">`:'';
+ if(!document.getElementById('dcNewsCss')){const st=document.createElement('style');st.id='dcNewsCss';st.textContent='.dcNewsO{align-items:flex-end}.dcNewsBx{border-radius:20px 20px 0 0;max-height:92dvh}@media(min-width:700px){.dcNewsO{align-items:center;padding:20px}.dcNewsBx{border-radius:20px;max-height:88dvh}}';document.head.appendChild(st)}
+ const o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;justify-content:center';
+ /* r305cs: popup scorrevole se lungo (testata e chiusura sempre visibili), immagini esplicative e link sezione supportati */
+ o.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${esc(n.t)}" class="dcNewsBx" style="background:var(--bg);color:var(--ink);width:100%;max-width:640px;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:16px 18px 10px;border-bottom:1px solid var(--line,#e3e9f2)"><h2 style="margin:0;flex:1;font-size:20px">📣 ${esc(n.t)}</h2><button type="button" id="dcNewsX" aria-label="Chiudi" style="border:0;background:var(--ice,#eef3fa);color:inherit;width:40px;height:40px;border-radius:50%;font-size:18px;cursor:pointer">✕</button></div><div style="overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 18px">${hero}<ul style="line-height:1.6;padding-left:20px;margin:0">${items}</ul></div><div style="padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#e3e9f2)"><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div></div>`;
+ document.body.appendChild(o);
+ const close=async()=>{await seen(n,role);o.remove()};
+ o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
+ o.querySelectorAll('[data-news-link]').forEach(a=>a.addEventListener('click',async e=>{const href=a.getAttribute('href');e.preventDefault();await close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;}));}
 addEventListener('dc-auth',()=>setTimeout(show,400));
 window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
 })();
