@@ -50,7 +50,7 @@ const seed = () => [
     const ov = await p.evaluate(() => document.querySelector('.atvF').scrollWidth - document.querySelector('.atvF').clientWidth); chk(`${w}: niente sbordo laterale`, ov <= 1, ov);
     await p.screenshot({ path: `${OUT}/actfile-anteprima-${w}.png` });
     chk(`${w}: salvata`, /Attività salvata/.test(await save()));
-    const z = db.find(x => x.source === 'file'); chk(`${w}: riga con dettaglio e grafico`, z && z.type === 'cyclette' && z.min === 36 && z.extra.det.avgW === 134 && z.extra.det.ser.length > 50 && z.extra.det.ser.length <= 120, z && z.type);
+    const z = db.find(x => x.source === 'file'); chk(`${w}: riga con dettaglio e grafico`, z && z.type === 'cyclette' && z.min === 36 && z.extra.fit.pwAvg === 134 && z.extra.fit.series.pw.length > 100, z && z.type);
     // stesso file di nuovo: nessun doppione
     const n0 = db.length; await up([{ name: 'zwift.fit', mimeType: 'x/y', buffer: fit(+at(3, 19, 0), 2160, { km: 15.6, kcal: 272, up: 96 }) }]); await save(); chk(`${w}: stesso file due volte = una attività`, db.length === n0);
     // stessa uscita di Garmin (registrata 2 minuti dopo): completa, non duplica e non cambia i dati Garmin
@@ -58,7 +58,7 @@ const seed = () => [
     chk(`${w}: Garmin completato, non duplicato`, db.length === n0 && db[0].km === 33.8 && db[0].kcal === 595 && db[0].avg_hr === 101 && db[0].elev_m === 320 && db[0].extra.end === 'x' && /già da Garmin/.test(tg), [tg, db[0]]);
     // rulli scritti a mano con l'ora a occhio: completati, nota e battito della persona restano
     await up([{ name: 'ieri.fit', mimeType: 'x/y', buffer: fit(+at(1, 18, 58), 2160, { km: 15.6, kcal: 272, up: 96 }) }]); await save();
-    chk(`${w}: quella scritta a mano resta una, con nota e FC sue`, db.length === n0 && db[1].note === 'rulli' && db[1].avg_hr === 99 && db[1].kcal === 272 && db[1].extra.det.avgW === 134, db[1]);
+    chk(`${w}: quella scritta a mano resta una, con nota e FC sue`, db.length === n0 && db[1].note === 'rulli' && db[1].avg_hr === 99 && db[1].kcal === 272 && db[1].extra.fit.pwAvg === 134, db[1]);
     // TCX + GPX insieme
     await up([{ name: 'corsa.tcx', mimeType: 'x/y', buffer: Buffer.from(tcx(at(5, 7, 0))) }, { name: 'giro.gpx', mimeType: 'x/y', buffer: Buffer.from(gpx(at(6, 7, 0))) }]);
     chk(`${w}: due file insieme`, /2 attività salvate/.test(await save()));
@@ -67,6 +67,11 @@ const seed = () => [
     const n1 = await p.evaluate(() => document.querySelectorAll('#atvBox .atvI').length); db.push({ id: 900, client_id: CL0, day: z.day, start_at: new Date(Date.parse(z.start_at) + 30000).toISOString(), type: 'bici', name: 'Virtual', min: 35, km: 15, source: 'garmin', ext_id: 'g9', extra: {}, hidden: false, note: '' });
     await p.evaluate(() => ATTIVITA.reload()); await p.waitForTimeout(400); chk(`${w}: dispositivo arrivato dopo, sempre una`, await p.evaluate(() => document.querySelectorAll('#atvBox .atvI').length) === n1);
     await p.evaluate(() => document.querySelector('[data-atv-list]').scrollIntoView()); await p.screenshot({ path: `${OUT}/actfile-elenco-${w}.png` });
+    // tocco sull'attività: stessa finestra di dettaglio di Garmin, con grafici; quella scritta a mano tiene i suoi numeri
+    const det = async s => { await p.click(s); await p.waitForSelector('[data-ad-o] .adT'); await p.waitForTimeout(500); return p.$eval('[data-ad-o]', e => e.innerText.replace(/\s+/g, ' ')); };
+    const d1 = await det(`[data-atv-dt="${z.id}"]`); chk(`${w}: il dettaglio apre potenza, tempo in movimento e grafici`, /134 W/.test(d1) && /Tempo in movimento/.test(d1) && /Grafici/.test(d1) && await p.locator('[data-adc="pw"]').count() === 1, d1.slice(0, 600));
+    await p.screenshot({ path: `${OUT}/actfile-dettaglio-${w}.png` }); await p.click('[data-ad-x]');
+    const d2 = await det('[data-atv-dt="2"]'); chk(`${w}: dettaglio dei rulli scritti a mano con la sua FC`, /FC media 99 bpm/i.test(d2) && /Grafici/.test(d2), d2.slice(0, 400)); await p.click('[data-ad-x]');
     const E = (p._errs || []).filter(m => !/realtime:(tr-c|tr-p|msg)-/.test(m)); chk(`${w}: nessun errore`, !E.length, E); await p.close();
   }
   { const p = await page(b, { role: 'pro', w: 1440, h: 900 }); await withDb(p, shared); await p.goto(`http://localhost:${port}/#clienti`); await p.waitForTimeout(1500);

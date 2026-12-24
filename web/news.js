@@ -6,6 +6,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r305ga',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Attività del cliente: tocca una singola attività Garmin e si aprono i dati tecnici, con zone cardiache, ritmo o velocità, cadenza, potenza, dislivello, training effect, grafici punto per punto, parziali e giri.'},
+ {a:'client',t:'Attività: tocca una singola attività e vedi tutti i dati mandati dal tuo Garmin, con zone cardiache, grafici punto per punto, parziali e giri. Per aggiungere una nota usa «Note e modifica».'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
  {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},

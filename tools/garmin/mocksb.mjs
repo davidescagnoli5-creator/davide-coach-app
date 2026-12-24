@@ -1,5 +1,5 @@
 // mock minimale di supabase-js con tabelle in memoria
-export const T = { push_cfg: [], wearable_connections: [], wearable_tokens: [], wearable_metrics: [], health_days: [] };
+export const T = { push_cfg: [], wearable_connections: [], wearable_tokens: [], wearable_metrics: [], health_days: [], activity_details: [] };
 export const USERS = { 'tok-davide': { id: 'u-admin' }, 'tok-andrea': { id: 'u-andrea' } };
 let idc = 1;
 class Q {

@@ -102,4 +102,5 @@ piani-tabella
 roadmap
 mapviews-roadmap
 note-delete
+atv-dettaglio
 actfile
