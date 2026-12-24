@@ -5,6 +5,11 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r303rm',t:'Novità in Meridian',audience:'both',b:[
+ {a:'pro',t:'Mappa del percorso: la prima visione è il Percorso 3D, poi Timeline e Plancia. Sotto la mappa trovi la Roadmap completa: fasi numerate e datate, con allenamento, alimentazione e integrazione e il loro stato (bozza, programmato, inviato, attivo).'},
+ {a:'pro',t:'Nella scheda cliente e nella card «Piani assegnati» vedi anche gli invii programmati con la loro data.'},
+ {a:'client',t:'Il tuo percorso si apre in 3D: scorri e cammina dentro le fasi. Sotto trovi la Roadmap completa con le specifiche di ogni fase; il dettaglio del piano arriva quando il coach te lo invia.'},
+ {a:'client',t:'In ogni fase il tasto del piano ti dice se è già assegnato, in arrivo o non ancora assegnato.'}]},
 {id:'r302mk',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Dave, modifica piano alimentare attivo: conteggi attesi obbligatori e verificati prima di scrivere; giornate o pasti duplicati rifiutati, opzioni annidate appiattite, originale ripristinato se la rilettura differisce. Niente più successi dichiarati con conteggi sbagliati.'}]},
 {id:'r300al',t:'Novità in Meridian',audience:'pro',b:[

@@ -443,10 +443,12 @@
       return `<div class="clxCard" role="button" tabindex="0" data-a="cl:${esc(c.id)}"><div class="hd">${avSpan(c)}<div style="min-width:0"><b>${esc(c.name || 'Senza nome')}</b>${chatBtn(c.id)}<small>${esc(m.ctype || '')}${m.active === false ? (m.ctype ? ' · ' : '') + 'disattivato' : ''}</small></div></div>
         ${G.length ? `<div class="clxTags">${G.map(g => `<span class="clxTag">${esc(g.name)}</span>`).join('')}</div>` : ''}
         <small>Ultimo allenamento ${ago(i.logs[0] && i.logs[0].done_at)} · diario ${i.diaryDays}/7</small>
-        <div class="clxTags">${i.unread ? `<span class="clxTag w">${i.unread} messaggi</span>` : ''}${T.length ? `<span class="clxTag ${T.some(t => t.due && t.due < iso(new Date())) ? 'w' : ''}">${T.length} task</span>` : ''}<span class="clxTag ${i.meal ? 'ok' : 'w'}">${i.meal ? 'piano ✓' : 'senza piano'}</span><span class="clxTag ${i.wk.length ? 'ok' : 'w'}">${i.wk.length ? 'scheda ✓' : 'senza scheda'}</span></div></div>`; }).join('')}</div>`;
+        <div class="clxTags">${i.unread ? `<span class="clxTag w">${i.unread} messaggi</span>` : ''}${T.length ? `<span class="clxTag ${T.some(t => t.due && t.due < iso(new Date())) ? 'w' : ''}">${T.length} task</span>` : ''}<span class="clxTag ${i.meal ? 'ok' : 'w'}">${i.meal ? 'piano ✓' : 'senza piano'}</span><span class="clxTag ${i.wk.length ? 'ok' : 'w'}">${i.wk.length ? 'scheda ✓' : 'senza scheda'}</span>${window.PLANSCHED?PLANSCHED.forClient(c.id).map(s=>`<span class="clxTag ok" title="Invio automatico programmato">📅 ${esc(PLANSCHED.fmt(s.send_at))}</span>`).join(''):''}</div></div>`; }).join('')}</div>`;
   }
   function body(C, listHtml) { const m = mode(); return m === 'grid' ? grid(C) : m === 'table' ? `<div class="clxBar" data-nochat><button type="button" class="tool" data-clx="cols">Colonne…</button></div>` + table(C) : m === 'task' ? `<div id="clxTasks">${tasksHtml()}</div>` : listHtml; }
 
+  addEventListener('dc-plan-schedule', () => refresh());
+  if (window.PLANSCHED) PLANSCHED.list().then(() => refresh()).catch(() => {});
   function refresh() { if (/^#(clienti|dashboard)$/.test(location.hash)) redraw(); const tb = $('clxTasks'); if (tb) tb.innerHTML = tasksHtml(); setTimeout(() => decorate(document), 30); }
 
   /* ---------------- clic ---------------- */
