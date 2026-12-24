@@ -56,9 +56,11 @@ assert.ok(nw.includes("sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente'
 assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));"), 'cliente solo punti cliente senza intestazione');
 assert.ok(nw.includes("const h=x.sec&&x.sec!==lastSec?"), 'intestazione solo quando sec presente (mai cliente)');
 assert.ok(nw.includes("{a:'pro',t:'Note esercizio: ogni tuo commento") && nw.includes("{a:'client',t:'Note esercizio: ogni tuo commento"), 'punti pro e client separati');
-for (const f of ['train', 'assist', 'news']) assert.ok(ix.includes(`/${f}.js?v=20261224r304nd`), `cache bump ${f}.js r304nd`);
-assert.ok(sw.includes("const BUILD = '20261224r304nd';"), 'sw BUILD r304nd');
-assert.ok(ver.includes('"web": "20261224r304nd"'), 'app-version web r304nd');
+// la versione cresce a ogni pubblicazione (regola di CLAUDE.md): qui si controlla che non torni mai sotto la r304, non che resti ferma
+const rel = (t, re) => { const m = t.match(re); return m ? +m[1] : 0; };
+for (const f of ['train', 'assist', 'news']) assert.ok(rel(ix, new RegExp(`/${f}\\.js\\?v=\\d{8}r(\\d+)`)) >= 304, `cache bump ${f}.js da r304 in su`);
+assert.ok(rel(sw, /const BUILD = '\d{8}r(\d+)/) >= 304, 'sw BUILD da r304 in su');
+assert.ok(rel(ver, /"web": "\d{8}r(\d+)/) >= 304, 'app-version web da r304 in su');
 assert.ok(gt.split('\n').includes('note-delete'), 'guard note-delete in guard-tests.txt');
 
 // policy RLS esistente (repo completo): delete solo sender=auth.uid(), da preservare
