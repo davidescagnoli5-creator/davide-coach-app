@@ -22,7 +22,7 @@
   css.textContent = `.ptSw{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;grid-column:1/-1}.ptHost{grid-column:1/-1;min-width:0}
 .ptSw button,.ptSeg button,.ptRg button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;min-height:38px;padding:5px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .ptSw button.on,.ptSeg button.on,.ptRg button.on{background:var(--blu);border-color:var(--blu);color:var(--tx-onacc,#fff)}
-.pt{min-width:0}.ptBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.ptBar select{flex:1 1 240px;min-width:0;max-width:520px;min-height:42px;font-size:16px;text-overflow:ellipsis}
+.ptOpen{float:right;margin:0 0 4px 8px;border:1.5px solid var(--blu);background:var(--bg);color:var(--blu);border-radius:999px;min-height:36px;padding:4px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.pt{min-width:0}.ptBar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.ptBar select{flex:1 1 240px;min-width:0;max-width:520px;min-height:42px;font-size:16px;text-overflow:ellipsis}
 .ptSeg{display:flex;gap:6px;flex-wrap:wrap}.ptRg{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:thin}.ptRg button{flex:none;min-height:36px;padding:4px 12px;font-size:13px}
 .ptT{margin:0 0 2px;font-size:17px;line-height:1.3;overflow-wrap:anywhere}.ptS{margin:0 0 10px;font-size:13.5px;color:var(--mut,#666)}
 .ptW{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:14px;background:var(--bg);margin:0 0 12px;max-width:100%}
@@ -184,13 +184,13 @@
     }
     async function body(x) {
       const h = () => el.querySelector('[data-ptb]');
-      try { if (!S.D[x.key]) { const D = S.D, d = await detail(x, o.cid, kind); D[x.key] = d; if (!alive() || S.all || cur() !== x) return; } if (h()) h().innerHTML = (kind === 'wk' ? wkTable : kind === 'meal' ? mealTable : suppTable)(x, S.D[x.key], S); }
+      let d = S.D[x.key]; try { if (!d) { const D = S.D; d = await detail(x, o.cid, kind); D[x.key] = d; if (!alive() || S.all || S.sel !== x.key) return; } /* per chiave: l'elenco può essere stato ricaricato nel frattempo */ if (h()) h().innerHTML = (kind === 'wk' ? wkTable : kind === 'meal' ? mealTable : suppTable)(x, d, S); }
       catch (e) { if (alive() && h()) fail(h(), e); }
     }
     async function start(force) {
       if (S.L && !force && Date.now() - S.at < 60000) return draw();
       if (S.L) draw(); else el.innerHTML = '<p class="note">Carico la tabella…</p>';
-      try { const r = await load(o.cid, kind, pro); const same = S.L && JSON.stringify(S.L) === JSON.stringify(r.L) && S.warn === r.warn; if (!same) S.D = {}; Object.assign(S, r, { at: Date.now() }); if (alive() && !(same && el.querySelector('table'))) draw(); }
+      try { const r = await load(o.cid, kind, pro); if (!alive()) return; const same = S.L && JSON.stringify(S.L) === JSON.stringify(r.L) && S.warn === r.warn; if (!same) S.D = {}; Object.assign(S, r, { at: Date.now() }); if (alive() && !(same && el.querySelector('table'))) draw(); }
       catch (e) { if (alive() && !S.L) fail(el, e); }
     }
     el._ptGo = start;
