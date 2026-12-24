@@ -273,11 +273,13 @@
   const microOf = (g, k) => { const c = g.cyc; const mc = c && c.micro && c.micro[k]; const de = mc ? mc.deload : g.W.some(w => (w.items || []).some(i => i.weeks && i.weeks[k] && i.weeks[k].deload)); return { de, note: mc && mc.note }; };
 
   // Bozze e Approvati (pstate.js): etichetta sul programma e azioni del coach
-  const psTag = g => { const PS = window.PSTATE; if (!PS) return ''; const s = PS.wkState(g.W); return s ? ' ' + PS.tag(s, PS.wkBy(g.W)) : ''; };
+  const psTag = g => { const PS = window.PSTATE; if (!PS) return ''; const s = PS.wkState(g.W); const sc = (s === 'draft' || s === 'ok') && window.PLANSCHED ? PLANSCHED.forWorkouts(g.W.map(w => w.id)) : null; return s ? ' ' + PS.tag(s, PS.wkBy(g.W)) + (sc ? ' ' + PLANSCHED.tag(sc) : '') : ''; };
   function psBar(g, opts) {
     const PS = window.PSTATE; if (!PS || !opts.pro) return ''; const s = PS.wkState(g.W), k = esc(g.key);
-    if (s === 'draft') return `<div class="psAct"><p><b>Bozza</b> ${esc(PS.BY[PS.wkBy(g.W)] || '')}: il cliente non la vede e non riceve avvisi. Rivedila, poi approvala o inviala.</p><button type="button" class="chip" data-gps="${k}|ok">✓ Approva</button><button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
-    if (s === 'ok') return `<div class="psAct ok"><p><b>Approvato</b>: il cliente lo vede solo quando lo invii.</p><button type="button" class="chip" data-gps="${k}|draft">Rimetti in bozza</button><button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
+    const ids = g.W.map(w => w.id), sc = window.PLANSCHED && (s === 'draft' || s === 'ok') ? PLANSCHED.forWorkouts(ids) : null; if (sc) PLANSCHED.sync(sc, ids); // invio programmato (plansched.js)
+    const when = sc ? ` <b>Parte da solo ${esc(PLANSCHED.fmt(sc.send_at))}.</b>` : '', sb = window.PLANSCHED ? `<button type="button" class="chip" data-gps="${k}|sched">📅 ${sc ? 'Modifica o annulla invio' : 'Programma invio'}</button>` : '';
+    if (s === 'draft') return `<div class="psAct"><p><b>Bozza</b> ${esc(PS.BY[PS.wkBy(g.W)] || '')}: il cliente non la vede e non riceve avvisi. Rivedila, poi approvala, inviala o programma l'invio.${when}</p><button type="button" class="chip" data-gps="${k}|ok">✓ Approva</button>${sb}<button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
+    if (s === 'ok') return `<div class="psAct ok"><p><b>Approvato</b>: il cliente lo vede solo quando lo invii.${when}</p><button type="button" class="chip" data-gps="${k}|draft">Rimetti in bozza</button>${sb}<button type="button" class="btn" data-gps="${k}|send">Invia al cliente</button></div>`;
     return '';
   }
   // un microciclo con le sue sedute (usato dall'albero e dalla scheda «Allenamento da svolgere» del cliente)
