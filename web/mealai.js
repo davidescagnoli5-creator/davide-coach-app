@@ -52,10 +52,12 @@
 
   /* ---------- foto e vocale di una riga già salvata (Diario del cliente, Diario visto dal coach, Piano) ---------- */
   const okP = p => /^[0-9a-f-]{36}\/diary\/[\w.-]+$/i.test(String(p || ''));
+  // parole del vocale capite male e corrette dall'AI con la foto e il resto della frase: si vedono sempre, così il cliente può smentirle
+  const fixT = (L, own) => { const X = (Array.isArray(L) ? L : []).filter(x => x && x.da && x.a).slice(0, 6); if (!X.length) return ''; const t = X.map(x => `«${esc(String(x.da).slice(0, 60))}» come <b>${esc(String(x.a).slice(0, 60))}</b>`).join(', '); return own ? `<p class="note" data-fix>Ho inteso ${t}. Se non è così scrivilo qui sotto e tocca «Ricalcola».</p>` : `<br>Inteso ${t}`; };
   function media(r) {
     const d = (r && r.data) || {}, M = (Array.isArray(d.media) ? d.media : []).filter(x => x && okP(x.p)); const said = d.ai && d.ai.heard;
     if (!M.length && !said) return '';
-    return `<div class="pfvS">${M.filter(x => x.k === 'img').map(x => `<button type="button" class="im" data-pfz="${esc(x.p)}" aria-label="Apri la foto del pasto"><img data-pfi="${esc(x.p)}"${srcOf(x.p)} alt="Foto del pasto"></button>`).join('')}${M.filter(x => x.k === 'aud').map(x => `<audio controls preload="none" data-pfu="${esc(x.p)}"${srcOf(x.p)} aria-label="Vocale del pasto"></audio>`).join('')}${said ? `<q>🎤 «${esc(String(said).slice(0, 400))}»</q>` : ''}</div>`;
+    return `<div class="pfvS">${M.filter(x => x.k === 'img').map(x => `<button type="button" class="im" data-pfz="${esc(x.p)}" aria-label="Apri la foto del pasto"><img data-pfi="${esc(x.p)}"${srcOf(x.p)} alt="Foto del pasto"></button>`).join('')}${M.filter(x => x.k === 'aud').map(x => `<audio controls preload="none" data-pfu="${esc(x.p)}"${srcOf(x.p)} aria-label="Vocale del pasto"></audio>`).join('')}${said ? `<q>🎤 «${esc(String(said).slice(0, 400))}»${fixT(d.ai.fix)}</q>` : ''}</div>`;
   }
   function live(root) {
     (root || document).querySelectorAll('img[data-pfi]:not([src])').forEach(async i => { if (i._ma) return; i._ma = 1; const u = await sign(i.dataset.pfi); if (u) i.src = u; else i.closest('button').remove(); });
@@ -150,7 +152,7 @@
         if (j.heard) S.heard = j.heard;
         if (!r.ok) throw new Error(j.error || (r.status === 413 ? 'File troppo grandi: togli una foto' : 'Stima non riuscita (' + r.status + ')'));
         if (!j.food) { S.est = null; S.err = 'Qui non trovo cibo' + (j.doubts ? ': ' + j.doubts : '') + '. Prova con un\'altra foto o racconta cosa hai mangiato.'; }
-        else S.est = { food: true, title: j.title, items: j.items, conf: j.conf, min: j.min, max: j.max, kcal0: j.tot.kcal, doubts: j.doubts, ask: j.ask, model: j.model, unheard: j.unheard || '' };
+        else S.est = { food: true, title: j.title, items: j.items, conf: j.conf, min: j.min, max: j.max, kcal0: j.tot.kcal, doubts: j.doubts, ask: j.ask, model: j.model, unheard: j.unheard || '', fix: Array.isArray(j.fix) ? j.fix : [] };
       } catch (e) { if (dead) return; S.err = (e.name === 'TimeoutError' || e.name === 'TypeError' ? 'Connessione assente o lenta' : String(e.message || e)) + '. Puoi riprovare, oppure salvare foto e vocale senza calorie.'; }
       S.busy = false; draw(); const rs = q('[data-res]'); if (rs) rs.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
@@ -175,7 +177,7 @@
         const data = { ...((row && row.data) || opt.meta || {}), media: M };
         delete data.ingredients; delete data.ai;
         if (est) { data.ingredients = I.map(x => ({ name: x.name, g: R(x.g) })); data.ai = { title: est.title, items: I.map(x => ({ name: x.name, st: x.st || '', g: R(x.g), per100: x.per100, src: x.src || 'ai', ...(x.code ? { code: x.code } : {}) })), conf: est.conf, min: est.min, max: est.max, kcal0: est.kcal0, doubts: est.doubts || '', model: est.model || '', ...(S.edited || (a0 && a0.edited) ? { edited: 1 } : {}) }; }
-        if (S.heard || S.note) data.ai = { ...(data.ai || {}), ...(S.heard ? { heard: S.heard } : {}), ...(S.note ? { note: S.note } : {}) };
+        if (S.heard || S.note) data.ai = { ...(data.ai || {}), ...(S.heard ? { heard: S.heard } : {}), ...(S.heard && est && (est.fix || []).length ? { fix: est.fix } : {}), ...(S.note ? { note: S.note } : {}) };
         const rep = !row && S.repl === true ? S.plan : []; if (rep.length) data.repl = rep.map(x => ({ kind: x.kind, name: x.name, note: x.note, kcal: x.kcal, p: x.p, c: x.c, f: x.f, data: x.data })); // copia di quello che c'era, per poterlo ricostruire
         const names = I.map(x => x.name).join(', '), name = (est ? est.title || names : S.note || (S.ph.length ? 'Foto del pasto' : 'Vocale del pasto')).slice(0, 300);
         const vals = { name, kcal: T ? R1(T.kcal) : 0, p: T ? R1(T.p) : 0, c: T ? R1(T.c) : 0, f: T ? R1(T.f) : 0, data };
@@ -202,7 +204,7 @@
         ${S.ph.length ? `<div class="pfvF">${S.ph.map((x, i) => `<div class="ph"><img ${x.u ? `src="${x.u}"` : `data-pfi="${esc(x.p)}"`} alt="Foto ${i + 1} del pasto">${B ? '' : `<button type="button" data-rm="${i}" aria-label="Togli la foto ${i + 1}">×</button>`}</div>`).join('')}</div>` : ''}
         ${S.ph.length < MAXF && !B ? '<div class="pfvR"><button type="button" data-a="cam">📷 Scatta</button><button type="button" data-a="gal">🖼 Dalla galleria</button></div>' : ''}
         <h3>Vocale</h3>${S.au ? `<div class="pfvA"><audio controls preload="metadata" ${S.au.u ? `src="${S.au.u}"` : `data-pfu="${esc(S.au.p)}"`}></audio>${B ? '' : '<button type="button" class="pfvX" data-a="rmv" aria-label="Togli il vocale">✕</button>'}</div>` : `<button type="button" class="pfvV" data-vo ${B ? 'disabled' : ''}>🎤 Tocca e racconta cosa hai mangiato</button>`}
-        ${S.heard ? `<p class="note">Ho sentito: «${esc(S.heard)}»</p>` : ''}${e && e.unheard ? `<p class="note pfvE">${esc(e.unheard)}</p>` : ''}
+        ${S.heard ? `<p class="note">Ho sentito: «${esc(S.heard)}»</p>` : ''}${S.heard && e ? fixT(e.fix, 1) : ''}${e && e.unheard ? `<p class="note pfvE">${esc(e.unheard)}</p>` : ''}
         <h3>${e ? 'Correggi a parole' : 'Vuoi aggiungere qualcosa?'}</h3><textarea data-no rows="2" maxlength="600" ${B ? 'disabled' : ''} placeholder="${e ? 'Es. il riso era 80 g a crudo, niente olio' : 'Facoltativo, es. condito con un cucchiaio d\'olio'}">${esc(S.note)}</textarea>
         ${e ? `<div data-res><h3>${esc(e.title || 'Il tuo pasto')}</h3><div class="pfvT" data-tot></div>
           <div style="margin-top:8px">${e.items.map((x, i) => `<div class="pfvI"><button type="button" class="n" data-pk="${i}" title="Tocca per cambiare alimento"><b>${esc(x.name)}</b><small data-ik="${i}"></small></button><label><input type="text" inputmode="numeric" data-g="${i}" value="${R(x.g)}" aria-label="Grammi di ${esc(x.name)}" ${B ? 'disabled' : ''}> g</label><button type="button" class="pfvX" data-ri="${i}" aria-label="Togli ${esc(x.name)}">✕</button></div>`).join('')}</div>

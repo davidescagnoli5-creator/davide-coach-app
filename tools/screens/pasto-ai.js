@@ -2,7 +2,7 @@
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const path = require('path');
 let fail = 0; const ok = (c, m, x) => { console.log((c ? 'OK  ' : 'ERR ') + m + (!c && x !== undefined ? ' → ' + JSON.stringify(x) : '')); if (!c) fail++; };
 const SHOT = process.env.SHOT || '', IMG = path.join(__dirname, '../../web/img/prova-pasto.jpg'), CID = '00000000-0000-4000-8000-000000000100';
-const EST = { ok: true, food: true, title: 'Pizza e birra', conf: 'media', min: 830, max: 1390, doubts: 'Il peso della pizza è stimato.', ask: 'La birra era media o piccola?', heard: 'In pizzeria ho mangiato una margherita e una birra media', model: 'x', tot: { kcal: 1111, p: 38, c: 187, f: 18 },
+const EST = { ok: true, food: true, title: 'Pizza e birra', conf: 'media', min: 830, max: 1390, doubts: 'Il peso della pizza è stimato.', ask: 'La birra era media o piccola?', heard: 'In pizzeria ho mangiato una margherita e una birra medica', fix: [{ da: 'medica', a: 'media' }], model: 'x', tot: { kcal: 1111, p: 38, c: 187, f: 18 },
   items: [{ name: 'Pizza margherita', st: 'pronto', g: 350, per100: { kcal: 271, p: 10, c: 48, f: 5 }, src: 'crea', code: 'crea:1' }, { name: 'Birra media', st: 'pronto', g: 400, per100: { kcal: 41, p: .4, c: 3.5, f: 0 }, src: 'ai' }] };
 (async () => {
   const srv = await serve(9021 + Math.floor(Math.random() * 9)), o = `http://localhost:${srv.address().port}`;
@@ -43,18 +43,20 @@ const EST = { ok: true, food: true, title: 'Pizza e birra', conf: 'media', min: 
     await tap(p, '.pfvO [data-a="calc"]'); await p.waitForTimeout(120); ok(/Ascolto il vocale/.test(await txt(p)), w + ' attesa dichiarata'); await p.waitForTimeout(1100);
     const a = log.ai[0] || {}; ok(a.images && a.images.length === 1 && a.images[0].length > 1000 && a.audio.length > 500 && /audio/.test(a.mime) && a.meal === 'Pranzo' && (a.plan || []).some(x => /Riso/.test(x.name)), w + ' all\'AI arrivano foto, vocale, pasto e piano', { ...a, images: (a.images || []).length, audio: (a.audio || '').length });
     let s = await txt(p); ok(/1113 kcal/.test(s) && /Ho sentito: «In pizzeria/.test(s) && /tra 830 e 1390/.test(s) && /birra era media/.test(s), w + ' stima con intervallo, trascrizione e domanda', s.slice(0, 900));
+    ok(/Ho inteso «medica» come media\. Se non è così/.test(s), w + ' parola del vocale capita male: corretta e dichiarata', s.slice(0, 500));
     await p.fill('.pfvO [data-g="0"]', '175'); s = await txt(p); ok(/638 kcal/.test(s), w + ' grammi corretti, totale ricalcolato', s.slice(200, 500)); ok(!log.ins.length, w + ' niente salvato prima del tocco su Salva');
     await p.evaluate(() => document.querySelector('.pfvO [data-res]').scrollIntoView()); await shot(p, w + '-3-stima');
     await tap(p, '.pfvO [data-a="save"]'); await p.waitForTimeout(300); ok(/sostituisce quello del piano/.test(await txt(p)) && !log.ins.length, w + ' pasto già segnato: chiede se sostituirlo');
     await tap(p, '.pfvO input[name=pfvRp][value="1"]'); await tap(p, '.pfvO [data-a="save"]'); await p.waitForTimeout(700);
     ok(/Non salvato/.test(await txt(p)) && DB.some(x => x.id === 7), w + ' salvataggio fallito: tutto resta, pasto del piano compreso'); failing = false;
     await tap(p, '.pfvO [data-a="save"]'); await p.waitForTimeout(1200);
-    const r = log.ins[0] || { data: {} }; ok(r.meal === 'Pranzo' && r.kind === 'food' && r.kcal === 638.3 && r.data.ingredients.length === 2 && r.data.ingredients[0].g === 175 && r.data.ai.heard && r.data.media.length === 2 && r.client_id === CID && r.pro_id === PRO, w + ' una sola riga con valori, ingredienti, foto e vocale', r);
+    const r = log.ins[0] || { data: {} }; ok(r.meal === 'Pranzo' && r.kind === 'food' && r.kcal === 638.3 && r.data.ingredients.length === 2 && r.data.ingredients[0].g === 175 && r.data.ai.heard && r.data.ai.fix[0].a === 'media' && r.data.media.length === 2 && r.client_id === CID && r.pro_id === PRO, w + ' una sola riga con valori, ingredienti, foto e vocale', r);
     ok(log.ins.length === 1 && log.up.length === 2 && log.up.every(x => x.startsWith(CID + '/diary/')), w + ' file nella cartella privata del cliente, senza doppioni dopo il nuovo tentativo', log.up);
     ok(!DB.some(x => x.id === 7) && r.data.repl && r.data.repl[0].kcal === 650, w + ' pasto del piano sostituito, con copia di quello che c\'era');
     ok(await p.evaluate(() => { const m = document.querySelector('.mtk[data-mtk="1"] .mtkA'); return !!m && /Pizza e birra/.test(m.textContent) && !!m.querySelector('img[data-pfi]') && !!m.querySelector('audio') && /Modifica/.test(m.textContent) && /Mangiato in questo pasto: 638 kcal/.test(m.textContent); }), w + ' nel Piano si vede subito cosa è stato segnato, senza sommare il piano'); await p.evaluate(() => document.querySelector('.mtk[data-mtk="1"]').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await shot(p, w + '-4-segnato');
     /* Diario */
     await diario(p); ok(await p.evaluate(() => document.querySelectorAll('#nDia [data-pf="foto"]').length === document.querySelectorAll('#nDia [data-fo]').length && document.querySelectorAll('#nDia [data-pf="foto"]').length > 1), w + ' Diario: Foto e Vocale in ogni pasto');
+    ok(await p.evaluate(() => /birra medica»\s*Inteso «medica» come media/.test(document.querySelector('#nDia .pfvS q').innerText)), w + ' Diario: trascrizione con la parola corretta');
     await p.evaluate(() => document.querySelector('#nDia .pfvS').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await shot(p, w + '-5-diario');
     await tap(p, '#nDia [data-pfed]'); await p.waitForTimeout(500); ok(/638 kcal/.test(await txt(p)) && await p.evaluate(() => document.querySelector('.pfvO [data-g="0"]').value === '175'), w + ' ✎ riapre stima e allegati salvati');
     await p.fill('.pfvO [data-g="1"]', '200'); await tap(p, '.pfvO [data-a="save"]'); await p.waitForTimeout(700); ok(log.patch.length === 1 && log.patch[0].kcal === 556.3 && log.patch[0].data.media.length === 2 && log.ins.length === 1, w + ' modifica sulla stessa riga', log.patch[0]);
