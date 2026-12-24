@@ -380,6 +380,7 @@
       <div class="plPg"><span class="g">👁️ <b>Anteprima cliente</b><small>esattamente cosa vede ${esc(name)}: piani, date, fasi e mappa</small></span><button type="button" class="btn" data-pa="preview" style="min-height:38px;padding:6px 14px">Vedi come cliente</button></div>
       ${comboCard}
       ${window.PLANMSG ? `<div class="plPg"><span class="g">✉️ <b>Invia con un messaggio</b><small>uno o più piani insieme, con un tuo messaggio unico: ${esc(name.split(' ')[0])} lo vede per primo aprendo l'app dalla notifica</small></span><button type="button" class="btn" data-pa="send" style="min-height:38px;padding:6px 14px">Scrivi e invia</button></div>` : ''}
+      ${window.PLANTAB ? `<div class="plPg"><span class="g">📊 <b>Vista a tabella</b><small>allenamento, alimentazione e integrazione come schema, anche bozze e piani precedenti</small></span><button type="button" class="btn" data-pa="tab" style="min-height:38px;padding:6px 14px">Apri</button></div>` : ''}
       ${window.COMBO ? `<div class="plPg"><span class="g">🔗 <b>Progressione integrata</b><small>alimentazione, integrazione e allenamento insieme, settimana per settimana</small></span><button type="button" class="btn" data-pa="combo" style="min-height:38px;padding:6px 14px">Applica</button></div>` : ''}
       <div class="plSec"><h3><span>🍽️ Piano alimentare</span><button type="button" class="chip" data-pa="meal-edit">${meal ? 'Modifica' : '+ Crea piano'}</button></h3>
         ${meal ? card('meal-now', '🍽️', meal.plan.name || 'Piano attuale', mealSub(meal.plan) + ' · ' + stLine(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off) + ' · aggiornato ' + fmtD(meal.updated_at), stTag(meal.plan.start, meal.plan.nweeks || 1, meal.plan.off), meal.plan.off ? '' : 'now') + actRow(meal.plan.off ? [['meal-on', 'Riattiva'], ['meal-del', 'Elimina definitivamente', 1]] : [['meal-off', 'Disattiva (resta nello storico)'], ['meal-del', 'Elimina definitivamente', 1]]) : '<p class="note">Nessun piano alimentare.</p>'}
@@ -453,6 +454,7 @@
       const [a, id] = b.dataset.pa.split(':');
       if (a === 'combo') return window.COMBO && COMBO.apply(null, cid);
       if (a === 'send') return window.PLANMSG && PLANMSG.compose({ cid, cname: name, kinds: [meal && !meal.plan.off && 'meal', supp && !supp.plan.off && 'supp', WK.some(x => !x.archived) && 'wk'].filter(Boolean) });
+      if (a === 'tab') return window.PLANTAB && PLANTAB.open(cid, name, 'wk');
       if (a === 'preview') return clientPreview();
       if (a === 'meal-edit') return window.mealEditor(cid, name);
       if (a === 'supp-edit') return window.suppEditor(cid, name);
@@ -1570,8 +1572,10 @@ ${setPos === 'bottom' ? setHtml() : ''}
   // pasti senza kcal (dati importati) ricavati dagli alimenti, su copie: il piano salvato non cambia
   const normM = L => (L || []).map(m => { if (m && (m.kcal == null || m.kcal === '' || !isFinite(+m.kcal)) && allVal(m)) { const t = fTot(foodsOf(m)); return Object.assign({}, m, { kcal: R(t.kcal), p: R(t.p), c: R(t.c), f: R(t.f), fk: R(t.kcal) }); } return m; });
   function dayOf(P) { const Q = dayOf0(P); return Q && Array.isArray(Q.meals) ? Object.assign({}, Q, { meals: normM(Q.meals) }) : Q; }
-  function dayOf0(P) {
-    const k = dayIdx(P); if (k < 0) return P; const d = P.days[k], d0 = P.days[0];
+  // giornata j del piano (null = piano a giornata unica), senza guardare la scelta fatta sul dispositivo: serve alla tabella (plantab.js)
+  function dayAt(P, j) { const Q = j == null ? P : dayOf0(P, j); return Object.assign({}, Q, { meals: normM(Q.meals) }); }
+  function dayOf0(P, k0) {
+    const k = k0 != null ? k0 : dayIdx(P); if (k < 0) return P; const d = P.days[k], d0 = P.days[0];
     const t = q => d[q] != null && d[q] !== '' ? +d[q] : (d.meals || []).reduce((a, m) => a + (+m[q] || 0), 0);
     const p = R(t('p')), c = R(t('c')), f = R(t('f')), rt = (q, v) => (+d0[q] ? v / +d0[q] : 1);
     return Object.assign({}, P, { meals: d.meals || [], p, c, f, kcal: R(d.kcal || p * 4 + c * 4 + f * 9), _day: k,
@@ -1772,7 +1776,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);
