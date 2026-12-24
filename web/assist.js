@@ -418,7 +418,7 @@
       all.sort((a, b) => a.name.localeCompare(b.name));
       C.cl = [{ id: me.id, name: (prof && prof.name) || 'Io', self: true }, ...all]; C.at = Date.now();
     } catch (e) { C.cl = C.cl || [{ id: me.id, name: 'Io', self: true }]; } return C.cl; }
-  async function exLib(force) { const { sb, me } = dc(); if (C.ex && !force && Date.now() - C.exAt < 120e3) return C.ex; try { const r = await sb.from('exercises').select('id,name').eq('pro_id', me.id); C.ex = r.data || []; C.exAt = Date.now(); } catch (e) { C.ex = C.ex || []; } return C.ex; }
+  async function exLib(force) { const { sb, me } = dc(); if (C.ex && !force && Date.now() - C.exAt < 120e3) return C.ex; try { const r = await sb.from('exercises').select('id,name,muscle,cat_id,video_url,video_path,videos').eq('pro_id', me.id); C.ex = r.data || []; C.exAt = Date.now(); } catch (e) { C.ex = C.ex || []; } return C.ex; }
   /* Bozze del cliente da inviare (Davide 16/12). Allenamento: schede nascoste (archived + cycle.st draft|ok) raggruppate per programma
      (stessa data di inizio, microcicli, macrociclo). Alimentazione e integrazione: righe di plan_drafts non ancora inviate.
      Per ognuna un riassunto che serve a Dave per scrivere il messaggio di accompagnamento. */
@@ -834,6 +834,9 @@
   async function exId(name) {
     const { sb, me } = dc(); const EX = await exLib(); const n = String(name || '').trim(); if (!n) return null; const l = n.toLowerCase();
     const f = EX.find(e => e.name.toLowerCase() === l) || EX.find(e => e.name.toLowerCase().startsWith(l)) || EX.find(e => l.length > 4 && e.name.toLowerCase().includes(l));
+    // profilo "solo esercizi con video": la variante con video al posto di quello senza, e nessun doppione nuovo se ce n'è già una simile
+    const V = window.EXVID && EXVID.on() ? EXVID : null;
+    if (V && !V.keep({ name: n }) && !(f && V.has(f))) { const a = (f && V.alt(f, EX)) || V.byName(n, EX); if (a) return +a.id; }
     if (f) return +f.id;
     const r = await sb.from('exercises').insert({ pro_id: me.id, name: n.slice(0, 120) }).select('id,name').single(); if (r.error) throw new Error('esercizio «' + n + '» non creato: ' + r.error.message);
     EX.push(r.data); return +r.data.id;

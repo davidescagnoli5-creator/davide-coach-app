@@ -109,7 +109,7 @@ function filter(EX, opt = {}) {
     if (ui.cat === 0 && e.cat_id) return false;
     for (const [k] of FIELDS) if (ui.f[k] && !vals(e, k).includes(ui.f[k])) return false;
     if (ui.f.video && !(e.video_url || e.video_path || (e.videos || []).some(Boolean))) return false;
-    if (vOnly() && !ui.allV && window.EXVID.hidden(e, EX)) return false; // profilo con "solo esercizi con video": nascosti quelli che hanno una variante con video
+    if (vOnly() && !ui.allV && window.EXVID.hidden(e, EX)) return false; // profilo con "solo esercizi con video": nascosti tutti quelli senza video
     if (ui.f.link && !(e.links || []).length) return false;
     if (Q.length) { const v = SMART.score(Q, hay(e), e.name); if (!v) return false; sc.set(e, v); }
     return true;
@@ -117,9 +117,9 @@ function filter(EX, opt = {}) {
   return Q.length ? L.map((e, i) => [sc.get(e), i, e]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(r => r[2]) : L;
 }
 const vOnly = () => !!(window.EXVID && EXVID.on());
-// quanti esercizi senza video sono nascosti perché hanno una variante con video (solo profili con la regola attiva)
+// quanti esercizi senza video sono nascosti (solo profili con la regola attiva)
 const hidN = EX => vOnly() ? EX.filter(e => EXVID.hidden(e, EX)).length : 0;
-const hidTxt = EX => { const n = hidN(EX); return n ? ` <button type="button" class="chip" data-allv="1" title="Esercizi senza video che hanno una variante con video">${ui.allV ? '🎬 Nascondi i ' + n + ' senza video' : '+ ' + n + ' senza video nascosti · Mostra'}</button>` : ''; };
+const hidTxt = EX => { const n = hidN(EX); return n ? ` <button type="button" class="chip" data-allv="1" title="Esercizi senza video: restano salvati, ma fuori dalla libreria">${ui.allV ? '🎬 Nascondi i ' + n + ' senza video' : '+ ' + n + ' senza video nascosti · Mostra'}</button>` : ''; };
 function facets(EX) {
   const out = {};
   FIELDS.forEach(([k]) => { const m = {}; const keep = ui.f[k]; ui.f[k] = ''; filter(EX).forEach(e => vals(e, k).forEach(v => m[v] = (m[v] || 0) + 1)); ui.f[k] = keep; out[k] = Object.entries(m).sort((a, b) => a[0].localeCompare(b[0])); });
@@ -134,14 +134,15 @@ async function mount(el, ctx) {
 }
 function draw(el) {
   const EX = S.getEX();
+  const VX = vOnly() && !ui.allV ? EX.filter(e => !EXVID.hidden(e)) : EX; // per i conteggi: solo quelli in libreria
   const L = filter(EX), F = facets(EX), lim = 150 + ui.more;
-  const tree = pid => kids(pid).map(c => { const k = kids(c.id).length, open = ui.open[c.id]; return `<div><div class="xl-node ${+ui.cat === +c.id ? 'on' : ''}" data-dc="${c.id}"><button type="button" class="xl-tw" data-tw="${c.id}">${k ? (open ? '▾' : '▸') : ''}</button><button type="button" class="xl-nm" data-cat="${c.id}" title="${esc(c.name)}">${esc(c.name)}<small>${countIn(EX, c.id)}</small></button><button type="button" class="xl-mn" data-cm="${c.id}" aria-label="Opzioni categoria">⋯</button></div>${k && open ? `<div class="xl-kids">${tree(c.id)}</div>` : ''}</div>`; }).join('');
-  const noCat = EX.filter(e => !e.cat_id).length;
+  const tree = pid => kids(pid).map(c => { const k = kids(c.id).length, open = ui.open[c.id]; return `<div><div class="xl-node ${+ui.cat === +c.id ? 'on' : ''}" data-dc="${c.id}"><button type="button" class="xl-tw" data-tw="${c.id}">${k ? (open ? '▾' : '▸') : ''}</button><button type="button" class="xl-nm" data-cat="${c.id}" title="${esc(c.name)}">${esc(c.name)}<small>${countIn(VX, c.id)}</small></button><button type="button" class="xl-mn" data-cm="${c.id}" aria-label="Opzioni categoria">⋯</button></div>${k && open ? `<div class="xl-kids">${tree(c.id)}</div>` : ''}</div>`; }).join('');
+  const noCat = VX.filter(e => !e.cat_id).length;
   const crumb = ui.cat ? `<div class="xl-crumb"><button type="button" data-cat="">Tutte</button> › ${pathOf(ui.cat).map((c, i, a) => i < a.length - 1 ? `<button type="button" data-cat="${c.id}">${esc(c.name)}</button>` : `<b>${esc(c.name)}</b>`).join(' › ')}</div>` : '';
   const anyF = ui.q || Object.values(ui.f).some(Boolean) || ui.cat != null;
   el.innerHTML = `<div class="xlLib ${ui.tree ? 'tree' : ''}">
     <aside class="xl-side"><h3><span>Categorie</span><button type="button" class="chip" data-newcat="" title="Nuova categoria principale">+ Nuova</button></h3>
-      <div class="xl-node ${ui.cat == null ? 'on' : ''}"><span class="xl-tw"></span><button type="button" class="xl-nm" data-cat="">Tutti gli esercizi<small>${EX.length}</small></button></div>
+      <div class="xl-node ${ui.cat == null ? 'on' : ''}"><span class="xl-tw"></span><button type="button" class="xl-nm" data-cat="">Tutti gli esercizi<small>${VX.length}</small></button></div>
       ${tree(null) || '<p class="note" style="margin:6px">Nessuna categoria. Creane una (es. Forza › Pettorali › Spinta orizzontale) o importa la tua cartella Drive.</p>'}
       ${noCat ? `<div class="xl-node ${ui.cat === 0 ? 'on' : ''}" data-dc="0"><span class="xl-tw"></span><button type="button" class="xl-nm" data-cat="0">Senza categoria<small>${noCat}</small></button></div>` : ''}
       <p class="note" style="font-size:12px;margin:10px 6px 0">Trascina un esercizio o una categoria su un'altra categoria per spostarli.</p>
@@ -155,7 +156,7 @@ function draw(el) {
         <button type="button" class="chip" id="xlSel">${ui.sel ? 'Fine selezione' : 'Seleziona più esercizi'}</button></div>
       <div class="xl-f">${FIELDS.map(([k, lab]) => F[k].length || ui.f[k] ? `<select data-f="${k}"><option value="">${lab}: tutti</option>${F[k].map(([v, n]) => `<option value="${esc(v)}" ${ui.f[k] === v ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('')}</select>` : '').join('')}
         <button type="button" class="chip ${ui.f.video ? 'on' : ''}" data-tg="video">🎬 Con video</button><button type="button" class="chip ${ui.f.link ? 'on' : ''}" data-tg="link">🔗 Con link</button>${anyF ? '<button type="button" class="chip" id="xlClr">Azzera filtri</button>' : ''}</div>
-      ${crumb}<p class="note" style="margin:0 0 8px">${L.length} esercizi${L.length !== EX.length ? ' su ' + EX.length : ''}${hidTxt(EX)}</p>
+      ${crumb}<p class="note" style="margin:0 0 8px">${L.length} esercizi${L.length !== VX.length ? ' su ' + VX.length : ''}${hidTxt(EX)}</p>
       <div class="xl-list">${L.slice(0, lim).map(e => row(e)).join('') || '<p class="note">Nessun esercizio con questi filtri.</p>'}</div>
       ${L.length > lim ? `<div class="tr-row"><button type="button" class="chip" id="xlMore">Mostra altri ${Math.min(150, L.length - lim)}</button></div>` : ''}
       ${ui.sel ? `<div class="xl-bulk"><b>${ui.sel.size} selezionati</b><select id="xlMv"><option value="">Sposta in categoria…</option><option value="0">— Senza categoria</option>${catOpts()}</select><button type="button" class="chip" id="xlAll">Seleziona tutti i ${L.length}</button><button type="button" class="chip" id="xlDelS" style="color:var(--tx-err,#ffb4b4)">Elimina</button></div>` : ''}
@@ -417,7 +418,7 @@ function editor(el, e, catPre) {
       const r = e ? await S.sb.from('exercises').update(row).eq('id', e.id).select().single() : await S.sb.from('exercises').insert(row).select().single();
       if (r.error) throw r.error;
       S.setEX(S.getEX().filter(x => x.id !== r.data.id).concat(r.data).sort((a, b) => a.name.localeCompare(b.name)));
-      o.remove(); toast('Esercizio salvato'); draw(el);
+      o.remove(); toast(vOnly() && EXVID.hidden(r.data) ? 'Esercizio salvato. Senza video resta fuori dalla libreria: aggiungi il video per vederlo' : 'Esercizio salvato'); draw(el);
     } catch (x) { ev.target.disabled = false; ev.target.textContent = 'Salva'; toast('Non salvato: ' + (x.message || x)); }
   });
 }

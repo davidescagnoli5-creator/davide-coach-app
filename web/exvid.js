@@ -1,7 +1,7 @@
 /* Esercizi con video prima di tutto (window.EXVID), Davide 16/12.
    Regola per professionista, attiva solo se profiles.prefs.exVideoOnly === true (oggi solo il profilo di Davide):
-   - nella libreria e in "Cambia esercizio" non si vedono gli esercizi senza video che hanno almeno una variante con video
-     (stesso nome di base, oppure nome molto simile nella stessa categoria/gruppo). Quelli senza alternativa restano.
+   - nella libreria e in "Cambia esercizio" non si vede nessun esercizio senza video (Davide 24/12: "leva gli esercizi che
+     non hanno video e lasciami solo quelli miei"; prima restavano quelli senza variante e i "(Libero)").
    - il generatore (Genera piani e Dave) riceve solo esercizi con video e, se l'AI ne mette uno senza, lo sostituisce
      con la variante con video più vicina.
    Niente viene cancellato: è solo visibilità/scelta, e "Mostra anche quelli senza video" li riporta. */
@@ -14,7 +14,7 @@
   const base = s => clean(s).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim();
   const stem = w => w.length > 4 ? w.replace(/[aeiou]+$/, '') : w;
   const toks = s => base(s).split(' ').filter(w => w.length >= 3 && !STOP.has(w)).map(stem);
-  // nomi che restano sempre visibili: varianti a scelta del cliente e segnaposto
+  // segnaposto (varianti a scelta del cliente): se un nome li chiede apposta non si sostituiscono
   const KEEP = /^variante\b|\(libero\)|^esercizio base/i;
   function score(e, c) {
     const be = base(e.name), bc = base(c.name);
@@ -34,12 +34,6 @@
   }
   // per nome libero (esercizio "nuovo" proposto dall'AI)
   const byName = (name, list, extra) => alt({ id: -1, name, muscle: (extra && extra.muscle) || '', cat_id: null }, list);
-  let memo = { L: null, n: 0, m: new Map() };
-  function hidden(e, list) {
-    if (!e || has(e) || KEEP.test(String(e.name || ''))) return false;
-    if (memo.L !== list || memo.n !== list.length) memo = { L: list, n: list.length, m: new Map() };
-    if (!memo.m.has(e.id)) memo.m.set(e.id, !!alt(e, list));
-    return memo.m.get(e.id);
-  }
-  window.EXVID = { has, on, alt, byName, hidden, score, base };
+  const hidden = e => !!e && !has(e);
+  window.EXVID = { has, on, alt, byName, hidden, score, base, keep: e => KEEP.test(String((e && e.name) || '')) };
 })();

@@ -35,7 +35,7 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Copia salvata della pagina senza id veri: dopo una ricarica la sezione vera si disegna fuori dalla copia e i tasti rispondono subito (r214) | `perf.js` deId, `index.html` | `notiflink` |
 | Dentro «Vedi come il cliente» la finestra account offre «Torna al tuo profilo» (anche a sessione della vista scaduta) | `account.js`, `viewas.js` | `viewas` |
 | Bozze/Approvati, Raggruppa per e filtri dei Piani restano nel loro contenitore (la riga in alto di pagetop sposta solo barre sorelle) | `plancat.js`, `pstate.js`, `pagetop.js` | `bozze` |
-| Solo esercizi con video in Dave e libreria | `exvid.js`, `exlib.js` | `exvid` |
+| Solo esercizi con video in Dave e libreria: nel profilo con `prefs.exVideoOnly` (Davide) la libreria e «Cambia esercizio» mostrano solo esercizi con video, «Mostra» riporta gli altri, niente è cancellato; Dave usa la variante con video invece di creare un doppione senza (richiesta di Davide del 24/12, r300) | `exvid.js`, `exlib.js`, `assist.js` | `exvid` |
 | La copia salvata di una pagina (apertura istantanea) sparisce appena arriva la pagina vera, anche con le schede nella riga in alto | `perf.js` | `plancat`, `plancat2` |
 | + Seduta nel microciclo e Copia microciclo: la seduta nuova segue lo stato del programma (visibile se approvato) | `train.js`, `microcp.js` | `microcp` |
 | Segnaposto {nome}… nei messaggi, note vocali negli esercizi, nome del programma visto dal cliente | `msgvars.js`, `train.js`, `pname.js` | `msgvars`, `notevocali`, `pname` |

@@ -1,5 +1,5 @@
 // Esercizi solo con video (exvid.js) e Genera piani col metodo del coach, Supabase finto: node tools/screens/exvid.js
-// Libreria/Cambia esercizio: nascosti i senza video che hanno una variante con video; COACHGEN.make sostituisce, mette programma, fase, RIR e riscaldamento.
+// Libreria/Cambia esercizio: nascosti tutti i senza video (Davide 24/12); COACHGEN.make sostituisce, mette programma, fase, RIR e riscaldamento.
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright');
 let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if (!c) fail++; };
 const CL0 = '00000000-0000-4000-8000-000000000100';
@@ -28,10 +28,11 @@ const GEN = { type: 'workout', summary: 'ok', program: 'Blocco di Accumulo - UOM
     const names = () => p.evaluate(() => [...document.querySelectorAll('#trBody .xl-it, #trBody [data-id]')].map(x => x.textContent));
     let L = (await names()).join('|');
     ok(!/Kick back al cavo basso/.test(L) && !/presa stretta/.test(L), tag + ' libreria: nascosti Kick back al cavo basso e Low row presa stretta (hanno la variante con video)');
-    ok(/Kick back con manubrio/.test(L) && /Variante Core/.test(L) && /Panca Zercher/.test(L), tag + ' libreria: restano varianti con video, (Libero) e quelli senza alternativa');
-    const bt = p.locator('#trBody [data-allv]').first(); ok(await bt.count() > 0 && /2/.test(await bt.textContent()), tag + ' tasto "+ 2 senza video nascosti · Mostra"');
+    ok(/Kick back con manubrio/.test(L) && !/Variante Core/.test(L) && !/Panca Zercher/.test(L), tag + ' libreria: restano solo quelli con video (Davide 24/12), via anche (Libero) e senza alternativa');
+    ok(await p.evaluate(() => [...document.querySelectorAll('#trBody .xl-nm small')][0].textContent) === '4', tag + ' conteggio della libreria: 4 con video');
+    const bt = p.locator('#trBody [data-allv]').first(); ok(await bt.count() > 0 && /4/.test(await bt.textContent()), tag + ' tasto "+ 4 senza video nascosti · Mostra"');
     await bt.click(); await p.waitForTimeout(400); L = (await names()).join('|');
-    ok(/Kick back al cavo basso/.test(L), tag + ' Mostra li riporta');
+    ok(/Kick back al cavo basso/.test(L) && /Variante Core/.test(L) && /Panca Zercher/.test(L), tag + ' Mostra li riporta: niente è cancellato');
     await p.locator('#trBody [data-allv]').first().click(); await p.waitForTimeout(300);
     await p.screenshot({ path: `${__dirname}/out/exvid-${tag}-libreria.png` });
     // Genera (stesso motore di Dave), in bozza
