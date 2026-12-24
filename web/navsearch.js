@@ -140,8 +140,10 @@
     }); });
     return out;
   }
+  let entCache = null, entAt = 0; // r305cs: indice sezioni in cache breve, niente clone barra a ogni lettera
+  const entriesCached = () => { const now = Date.now(); if (!entCache || now - entAt > 5000) { entCache = entries(); entAt = now; } return entCache; };
   function find(q) {
-    const E = entries(); q = (q || '').trim();
+    const E = entriesCached(); q = (q || '').trim();
     if (!q) return E.filter(e => e.top);
     if (!window.SMART) { const n = norm(q); return E.filter(e => norm(e.hay).includes(n)); }
     const Q = SMART.qWords(q), R = [];
@@ -215,7 +217,8 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
 
   const LENS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
   const SUBI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 4v9a3 3 0 0 0 3 3h11M15 12l4 4-4 4"/></svg>';
-  const iconOf = k => { const a = document.querySelector(`#side a[data-k="${k}"] svg`); return a ? a.outerHTML : LENS; };
+  const iconCache = new Map(); // r305cs: icone in cache, niente query DOM per riga a ogni lettera
+  const iconOf = k => { if (!iconCache.has(k)) { const a = document.querySelector(`#side a[data-k="${k}"] svg`); iconCache.set(k, a ? a.outerHTML : LENS); } return iconCache.get(k); };
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
 
   let cur = [], sel = 0, list = null, inp = null, dd = null, ov = null, sideBox = null;
@@ -304,7 +307,8 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
     if (busy) html += '<div class="nsE nsBusy">Cerco anche dentro schede, piani, questionari e messaggi…</div>';
     list.innerHTML = html;
   }
-  function render(q) {
+  let renT = 0, renR = 0;
+  function renderNow(q) {
     cur = find(q); sel = 0; if (!list) return;
     const seq = ++uniSeq; clearTimeout(uniT);
     const long = q.trim().length >= 2 && !!dc().sb;
@@ -312,13 +316,15 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
     if (!long) return;
     const hit = uniCache.get(q.trim());
     if (hit) { paint(q, hit, false); return; }
-    uniT = setTimeout(() => universal(q).then(U => { if (seq !== uniSeq || !list) return; sel = 0; paint(q, U, false); }).catch(() => { if (seq === uniSeq) paint(q, [], false); }), 220);
+    uniT = setTimeout(() => universal(q).then(U => { if (seq !== uniSeq || !list) return; sel = 0; paint(q, U, false); }).catch(() => { if (seq === uniSeq) paint(q, [], false); }), 350);
   }
+  // r305cs: digitazione mai bloccata — risultati in debounce+frame, la casella non viene mai ridisegnata
+  function render(q) { clearTimeout(renT); cancelAnimationFrame(renR); uniSeq++; clearTimeout(uniT); renT = setTimeout(() => { renR = requestAnimationFrame(() => renderNow(q)); }, 90); }
   function mark() { if (!list) return; list.querySelectorAll('.nsI').forEach((b, i) => b.classList.toggle('sel', i === sel)); const b = list.querySelector('.nsI.sel'); b && b.scrollIntoView({ block: 'nearest' }); }
   function keys(e) {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (cur.length) { sel = (sel + 1) % cur.length; mark(); } }
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (cur.length) { sel = (sel - 1 + cur.length) % cur.length; mark(); } }
-    else if (e.key === 'Enter') { e.preventDefault(); if (cur[sel]) go(cur[sel]); }
+    else if (e.key === 'Enter') { e.preventDefault(); render(); if (cur[sel]) go(cur[sel]); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   }
   function bindList(l) {
@@ -381,7 +387,7 @@ body.nv-b .nsBtn,body.nv-h .nsBtn{display:grid}body.nv-b .layBtn,body.nv-h .layB
   document.addEventListener('pointerdown',e=>{if((dd||ov)&&!e.target.closest('.nsDD,.nsO,.nsSide,.nsBtn')){const v=inp?inp.value:'';close();if(sideBox&&v)sideBox.querySelector('input').value=v}},true);
   addEventListener('resize', () => { if (dd && sideShown()) openDD(); else if (dd) close(); });
   addEventListener('dc-route', e => { const k = e.detail || (location.hash.slice(1).split('&')[0]); setTimeout(() => learn(k), 1500); });
-  addEventListener('dc-auth', () => { DYN = null; });
+  addEventListener('dc-auth', () => { DYN = null; entCache = null; iconCache.clear(); uniCache.clear(); });
   // la barra viene riscritta da più script (coachapp, coachpro, account): rimonto la casella se sparisce
   function watch() {
     const side = $('side'); if (!side) return setTimeout(watch, 300);
