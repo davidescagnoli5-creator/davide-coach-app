@@ -932,46 +932,75 @@
      Varianti colazione (opts), alternative per alimento (alts, nessun limite 8), nomi e note, in blocco.
      Backup bozza prima, validazione conteggi attesi, rilettura DB: successo solo se i conteggi tornano. */
   function mealCounts(P) { const days = (P && P.days) || [{ meals: (P && P.meals) || [] }];
+    const altN = f => (f.alts || []).reduce((n, x) => n + 1 + altN(x), 0);
     return days.map(d => ({ pasti: (d.meals || []).length,
       opzioni: (d.meals || []).reduce((n, m) => n + (m.opts || []).length, 0),
       alimenti: (d.meals || []).reduce((n, m) => n + (m.foods || []).length, 0),
-      alternative: (d.meals || []).reduce((n, m) => n + (m.foods || []).reduce((n2, f) => n2 + (f.alts || []).length, 0) + (m.opts || []).reduce((n2, o) => n2 + (o.foods || []).reduce((n3, f) => n3 + (f.alts || []).length, 0), 0), 0) })); }
-  function normFood(f) { if (!f || !(f.name || f.n)) throw new Error('alimento senza nome in meal_bulk');
-    const o = Object.assign({}, f); o.name = String(f.name || f.n).trim(); delete o.n;
+      alternative: (d.meals || []).reduce((n, m) => n + (m.foods || []).reduce((n2, f) => n2 + altN(f), 0) + (m.opts || []).reduce((n2, o) => n2 + (o.foods || []).reduce((n3, f) => n3 + altN(f), 0), 0), 0) })); }
+  function normFood(f) { if (typeof f === 'string') f = { name: f };
+    if (!f || !(f.name || f.n)) throw new Error('alimento senza nome in meal_bulk');
+    const o = Object.assign({}, f); o.name = String(f.name || f.n).trim(); delete o.n; delete o.opts;
     if (f.g != null) o.g = +f.g; if (!(o.g > 0) && !(+o.q > 0)) throw new Error('grammi mancanti per ' + o.name);
-    if (Array.isArray(f.alts)) o.alts = f.alts.map(normFood); else delete o.alts; return o; }
+    const alts = [].concat(f.alts || [], f.alternative || [], f.alternatives || []);
+    if (alts.length) o.alts = alts.map(normFood); else delete o.alts; delete o.alternative; delete o.alternatives; return o; }
+  function flatOpts(list, out) { out = out || [];
+    for (const o of (list || [])) { if (!o) continue;
+      const foods = [].concat(o.foods || [], o.alimenti || []);
+      if (foods.length) out.push({ n: String(o.n || o.nome || o.name || 'Opzione'), foods: foods.map(normFood) });
+      flatOpts(o.opts || o.opzioni || o.varianti, out);
+      for (const f of foods) flatOpts(f.opts || f.opzioni, out); }
+    return out; }
   async function mealBulk(t, a) {
     const { sb, me } = dc(); const cid = t.keys.get(a.client) || (t.pc && t.pc.id); if (!cid) throw new Error('cliente non indicato');
     const daysIn = Array.isArray(a.days) ? a.days : []; if (!daysIn.length) throw new Error('meal_bulk senza giornate: nessuna modifica');
+    const expIn = a.expect || a.attesi || null;
+    if (!expIn || !(+expIn.days > 0)) throw new Error('meal_bulk senza expect.days: rifiuto, conteggi attesi obbligatori (days, opzioniPerGiorno, alternativeGiorno1)');
     const r = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle();
     if (r.error) throw new Error(r.error.message); if (!r.data || !r.data.plan) throw new Error('questo cliente non ha un piano alimentare attivo da modificare');
     const before = JSON.parse(JSON.stringify(r.data.plan)), P = JSON.parse(JSON.stringify(r.data.plan));
     if (!Array.isArray(P.days) || !P.days.length) P.days = [{ n: 'Giornata tipo', meals: P.meals || [] }];
-    // backup bozza (mai visibile al cliente) prima di toccare l'attivo
-    if (window.PSTATE && PSTATE.saveDraft) await PSTATE.saveDraft('meal', cid, Object.assign({}, before, { name: 'Backup prima di meal_bulk ' + new Date().toISOString().slice(0, 16).replace('T', ' ') }), { by: 'ai' });
-    try { if (window.GHIST) GHIST.recordPlan(sb, 'meal_plans', cid, me.id, before, before, 'Backup prima di modifica piano attivo (Dave)'); } catch (e) {}
+    if (P.days.length !== +expIn.days) throw new Error('giornate piano ' + P.days.length + ' diverse da expect.days ' + expIn.days + ': nessuna modifica');
+    const seenDay = new Set();
     for (const dIn of daysIn) {
       const di = dIn.day != null ? +dIn.day : P.days.findIndex(d => String(d.n || '').toLowerCase() === String(dIn.nome || dIn.name || '').toLowerCase());
       if (!(di >= 0 && P.days[di])) throw new Error('giornata non trovata in meal_bulk: ' + (dIn.day != null ? dIn.day : dIn.nome));
+      if (seenDay.has(di)) throw new Error('giornata duplicata nel payload meal_bulk: ' + di + ' (sovrascriverebbe la precedente): nessuna modifica');
+      seenDay.add(di);
       const day = P.days[di]; if (dIn.nome || dIn.name) day.n = String(dIn.nome || dIn.name);
+      const seenMeal = new Set();
       for (const mIn of (dIn.meals || [])) {
         const mi = mIn.meal != null ? +mIn.meal : (day.meals || []).findIndex(m => String(m.n || m.name || '').toLowerCase() === String(mIn.nome || mIn.name || '').toLowerCase());
         if (!(mi >= 0 && day.meals[mi])) throw new Error('pasto non trovato in meal_bulk (giornata ' + di + '): ' + (mIn.meal != null ? mIn.meal : mIn.nome));
+        if (seenMeal.has(mi)) throw new Error('pasto duplicato nel payload meal_bulk giornata ' + di + ' pasto ' + mi + ': nessuna modifica');
+        seenMeal.add(mi);
         const meal = day.meals[mi];
         if (mIn.nome || mIn.name) meal.n = String(mIn.nome || mIn.name);
         if (mIn.note != null) meal.note = String(mIn.note);
         if (Array.isArray(mIn.foods)) meal.foods = mIn.foods.map(normFood);
-        if (Array.isArray(mIn.opts)) meal.opts = mIn.opts.map(o => { const oo = Object.assign({}, o); oo.n = String(o.n || o.nome || o.name || 'Opzione'); delete oo.nome; delete oo.name;
-          oo.foods = (o.foods || []).map(normFood); if (!oo.foods.length) throw new Error('opzione senza alimenti: ' + oo.n); return oo; });
+        const rawOpts = mIn.opts || mIn.opzioni || mIn.varianti;
+        if (Array.isArray(rawOpts)) { meal.opts = flatOpts(rawOpts);
+          const names = meal.opts.map(o => o.n.toLowerCase());
+          if (new Set(names).size !== names.length) throw new Error('opzioni duplicate giornata ' + di + ' pasto ' + mi + ': ' + meal.opts.map(o => o.n).join(', '));
+          for (const o of meal.opts) if (!o.foods.length) throw new Error('opzione senza alimenti: ' + o.n); }
       }
     }
-    const exp = mealCounts(P);
+    if (seenDay.size !== +expIn.days) throw new Error('payload copre ' + seenDay.size + ' giornate su ' + expIn.days + ' attese: nessuna modifica');
+    const counts = mealCounts(P);
+    const totOpts = counts.reduce((n, d) => n + d.opzioni, 0);
+    if (expIn.opzioniTotale != null && totOpts !== +expIn.opzioniTotale) throw new Error('opzioni totali ' + totOpts + ' diverse da attese ' + expIn.opzioniTotale + ': nessuna modifica');
+    if (expIn.opzioniPerGiorno != null) counts.forEach((d, i) => { if (d.opzioni !== +expIn.opzioniPerGiorno) throw new Error('opzioni giornata ' + i + ': ' + d.opzioni + ' diverse da attese ' + expIn.opzioniPerGiorno + ': nessuna modifica'); });
+    if (expIn.alternativeGiorno1 != null && counts[0].alternative !== +expIn.alternativeGiorno1) throw new Error('alternative giorno 1: ' + counts[0].alternative + ' diverse da attese ' + expIn.alternativeGiorno1 + ': nessuna modifica');
+    if (Array.isArray(expIn.nomiOpzioni)) { const got = P.days.map(d => (d.meals || []).flatMap(m => (m.opts || []).map(o => o.n)));
+      got.forEach((names, i) => { if (JSON.stringify(names) !== JSON.stringify(expIn.nomiOpzioni)) throw new Error('nomi opzioni giornata ' + i + ' diversi dagli attesi: ' + names.join(' | ')); }); }
+    if (window.PSTATE && PSTATE.saveDraft) await PSTATE.saveDraft('meal', cid, Object.assign({}, before, { name: 'Backup prima di meal_bulk ' + new Date().toISOString().slice(0, 16).replace('T', ' ') }), { by: 'ai' });
+    try { if (window.GHIST) GHIST.recordPlan(sb, 'meal_plans', cid, me.id, before, before, 'Backup prima di modifica piano attivo (Dave)'); } catch (e) {}
     const u = await sb.from('meal_plans').update({ plan: P, updated_at: new Date().toISOString() }).eq('client_id', cid).select('client_id').single();
     if (u.error) throw new Error(u.error.message);
     const back = await sb.from('meal_plans').select('plan').eq('client_id', cid).maybeSingle();
-    if (back.error || !back.data) throw new Error('piano scritto ma rilettura fallita: non dichiaro successo');
-    const got = mealCounts(back.data.plan);
-    if (JSON.stringify(got) !== JSON.stringify(exp)) throw new Error('conteggi dopo salvataggio diversi dagli attesi: attesi ' + JSON.stringify(exp) + ' letti ' + JSON.stringify(got));
+    const got = back && back.data ? mealCounts(back.data.plan) : null;
+    if (!got || JSON.stringify(got) !== JSON.stringify(counts)) {
+      await sb.from('meal_plans').update({ plan: before, updated_at: new Date().toISOString() }).eq('client_id', cid);
+      throw new Error('conteggi dopo salvataggio diversi dagli attesi, piano originale ripristinato: attesi ' + JSON.stringify(counts) + ' letti ' + JSON.stringify(got)); }
     const tot = k => got.reduce((n, d) => n + d[k], 0);
     return 'piano alimentare attivo di ' + nameOfKey(t, a.client) + ' aggiornato e verificato nel database: ' + got.length + ' giornate, ' + tot('pasti') + ' pasti, ' + tot('opzioni') + ' opzioni pasto, ' + tot('alimenti') + ' alimenti principali, ' + tot('alternative') + ' alternative (backup bozza salvato prima)';
   }

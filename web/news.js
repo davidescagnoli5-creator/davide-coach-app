@@ -5,6 +5,8 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r302mk',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Dave, modifica piano alimentare attivo: conteggi attesi obbligatori e verificati prima di scrivere; giornate o pasti duplicati rifiutati, opzioni annidate appiattite, originale ripristinato se la rilettura differisce. Niente più successi dichiarati con conteggi sbagliati.'}]},
 {id:'r300al',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Allenamento: su telefono si apre e scorre senza bloccarsi. Ogni programma è una riga chiusa con numero (F1, F2…), tipo e date: toccala per vedere microcicli, sedute ed esercizi.'}]},
 {id:'r299tb',t:'Novità in Meridian',audience:'both',b:[
