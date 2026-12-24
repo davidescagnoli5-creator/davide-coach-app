@@ -254,6 +254,7 @@
 .pgF label{display:block;font-size:14px;font-weight:600}.pgF input,.pgF select,.pgF textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:inherit;margin-top:3px}
 .pgF .w{grid-column:1/-1}.pgH{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .pgWarn{background:#fff4e0;border:1px solid #e8b34b;color:#6b4a00;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:10px}
+.pgOk{background:#e3f6ea;border:1px solid #1b8a4b;color:#0f4d2a;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:10px}
 .pgErr{background:#fde5e5;border:1px solid #e08a8a;color:#7c1d1d;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:10px}
 .pgRow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--card,var(--bg))}
 .pgRow .g{flex:1 1 220px;min-width:0}.pgRow small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
@@ -460,7 +461,9 @@
       await mirrorDay(merged.day);
       await uploadPhoto(merged);
       toast(editing ? 'Progresso aggiornato' : 'Progresso salvato');
-      try { resetForm(); renderAll(); if (window.CP && CP.clientProgress) CP.clientProgress(); } catch (x) { console.warn('[progressi] dopo il salvataggio', x); }
+      try { resetForm(); renderAll();
+        const okB = $('pgMsg'); if (okB) { const lab = [...BODY, ...LAB, ...ACT].filter(d => entry.metrics[d[0]] != null).map(d => `${d[1]} ${fmtV(entry.metrics[d[0]], d[6])}${d[2] ? ' ' + d[2] : ''}`), nc = Object.keys(entry.metrics.circ || {}).length; if (nc) lab.push(`${nc} ${nc === 1 ? 'circonferenza' : 'circonferenze'}`);
+          okB.innerHTML = `<div class="pgOk">✓ <b>Salvato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</b> per il ${esc(fmtD(merged.day))}${lab.length ? ': ' + esc(lab.join(', ')) : ''}. Lo ritrovi nello storico qui sotto, dove puoi modificarlo o eliminarlo.</div>`; } /* 24/12: resta scritto cosa è stato salvato */ if (window.CP && CP.clientProgress) CP.clientProgress(); } catch (x) { console.warn('[progressi] dopo il salvataggio', x); }
     } catch (e) {
       console.warn('[progressi] salvataggio', e && e.stack || e);
       msg.innerHTML = `<div class="pgErr">Non salvato: ${esc(e.message || e)}</div>`;
