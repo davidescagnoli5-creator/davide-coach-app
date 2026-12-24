@@ -49,7 +49,7 @@ export default async function handler(req, res) {
 const ASK = 'Trascrivi parola per parola questo messaggio vocale (di solito in italiano). Rispondi solo con il testo trascritto, con punteggiatura normale, senza commenti. Se non si sente niente rispondi esattamente: [audio non comprensibile]';
 export async function run(token, buf, mediaType) {
   try { // prima la chiave personale dell'utente (BYOK), se attiva
-    const t = await aiTranscribe(token, buf, mediaType);
+    const t = token ? await aiTranscribe(token, buf, mediaType) : ''; // senza token solo la prova ?ping=meal, con un vocale finto: gli utenti passano sempre da aiGate o dal login
     if (t) return { text: t };
   } catch (e) { if (e.code === 'BYOK_BLOCKED') return { error: e.message }; }
   let text = '', last = null;
