@@ -106,3 +106,4 @@ pasto-ai
 atv-dettaglio
 msginfo
 actfile
+segnato

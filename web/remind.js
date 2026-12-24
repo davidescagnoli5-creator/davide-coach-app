@@ -22,6 +22,7 @@
 .rmB button,.rmS button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:36px}
 .rmB .ok,.rmS .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}
 .rmL{display:flex;flex-direction:column;gap:6px;margin-top:8px}.rmI{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.rmDr{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}.rmDr button,.rmDr .p{background:var(--ice,#e8f3fb);border-radius:99px;padding:6px 12px;font-size:13px}.rmDr .p{opacity:.7;min-height:36px;display:inline-flex;align-items:center}
 .rmI b{font-weight:700}.rmI small{color:var(--mut)}.rmI .grow{flex:1}.rmI.off{opacity:.55}
 .rmE{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:6px}
 .rmE input[type=text],.rmE input[type=number],.rmE input[type=time],.rmS input{min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}
@@ -39,11 +40,19 @@
       sb.from('client_reminders').select('*').eq('user_id', me.id).order('id'),
       sb.from('client_reminder_log').select('*').eq('user_id', me.id).eq('day', today())]);
     if (a.error) { if (/client_reminders|42P01|PGRST205|schema cache/i.test(a.error.message + (a.error.code || ''))) missing = true; return false; }
-    R = a.data || []; Lg = b.data || []; return true;
+    const wait = Lg.filter(l => l._p); R = a.data || []; Lg = (b.data || []).concat(wait.filter(p => !(b.data || []).some(x => x.slot === p.slot))); Ld = today(); return true;
   }
   const water = () => R && R.find(r => r.kind === 'water');
-  const drunk = () => Lg.reduce((s, l) => s + (+l.amount_ml || 0), 0);
+  const drunk = () => Lg.reduce((s, l) => s + (l.status === 'done' && +l.amount_ml || 0), 0);
+  const goal = () => { const w = water(); return (w && w.goal_ml) || 2000; };
+  const at = l => { const m = /^man:(\d+)/.exec(l.slot || ''), d = new Date(m ? +m[1] : l.at || Date.now()); return isNaN(d) ? '' : hhmm(d); };
+  let Ld = ''; // giorno a cui si riferisce Lg: dopo mezzanotte si riparte da zero
 
+  /* 24/12 (Tiziano Belli: «non riesco a notare se è stato segnato»): ogni bevuta di oggi con orario e ml, anche quelle segnate dalla notifica; toccandola si cambia o si toglie */
+  function drinks() {
+    const L = Lg.filter(l => l.status === 'done' && l.amount_ml).sort((a, b) => at(a).localeCompare(at(b)));
+    return L.length ? `<div class="rmDr" aria-label="Acqua segnata oggi">${L.map(l => l._p ? `<span class="p">${l.amount_ml} ml · salvo…</span>` : `<button type="button" data-rmed="${l.id}" aria-label="${at(l)}, ${l.amount_ml} ml: cambia o togli">✓ ${at(l)} · ${l.amount_ml} ml</button>`).join('')}</div>` : '<p class="note" style="margin:0 0 8px">Oggi non hai ancora segnato acqua.</p>';
+  }
   function card() {
     const w = water(), g = (w && w.goal_ml) || 2000, d = drunk(), pc = Math.min(100, Math.round(d / g * 100));
     const item = r => {
@@ -55,7 +64,7 @@
     };
     return `<h2>Promemoria</h2><p class="note" style="margin:0">Acqua e integratori: all'orario ti arriva una notifica, la tocchi e confermi o cambi la quantità.</p>
       <div class="rmW"><span><b>${(d / 1000).toFixed(d % 1000 ? 2 : 1).replace('.', ',')} l</b> di ${(g / 1000).toFixed(1).replace('.', ',')} l oggi</span><span class="rmBar" aria-hidden="true"><i style="width:${pc}%"></i></span></div>
-      <div class="rw" style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-rmw="250">+ 250 ml</button><button type="button" data-rmw="500">+ 500 ml</button><button type="button" data-rmw="x">Altro…</button>${wOther ? '<span class="rmX" style="display:flex;gap:6px;align-items:center;flex-basis:100%"><input type="number" inputmode="numeric" min="1" max="3000" step="10" value="330" data-rmwi aria-label="Quanti ml hai bevuto" style="width:110px;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit"> ml <button type="button" class="ok" data-rmw="ok">Segna</button></span>' : ''}${Lg.some(l => l.amount_ml && /^man:/.test(l.slot)) ? '<button type="button" data-rmu="1">Annulla l\'ultimo</button>' : ''}</div>
+      ${drinks()}<div class="rw" style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-rmw="250">+ 250 ml</button><button type="button" data-rmw="500">+ 500 ml</button><button type="button" data-rmw="x">Altro…</button>${wOther ? '<span class="rmX" style="display:flex;gap:6px;align-items:center;flex-basis:100%"><input type="number" inputmode="numeric" min="1" max="3000" step="10" value="330" data-rmwi aria-label="Quanti ml hai bevuto" style="width:110px;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit"> ml <button type="button" class="ok" data-rmw="ok">Segna</button></span>' : ''}${Lg.some(l => l.amount_ml && !l._p && /^man:/.test(l.slot)) ? '<button type="button" data-rmu="1">Annulla l\'ultimo</button>' : ''}</div>
       <div class="rmL">${(R || []).map(item).join('')}${edit && !edit.id ? form() : ''}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${!water() ? '<button type="button" data-rmn="water">+ Promemoria acqua</button>' : ''}${!(R || []).some(r => r.kind === 'supp') ? '<button type="button" data-rmn="supp">+ Promemoria integratori</button>' : ''}<button type="button" data-rmn="custom">+ Altro promemoria</button></div>`;
   }
@@ -74,11 +83,11 @@
   async function draw(fresh) {
     const view = document.getElementById('v-oggi'); let box = document.getElementById('rmBox');
     if (!on() || !view) { if (box) box.hidden = true; return; }
-    if (fresh || !R) { if (busy) return; busy = true; const ok = await load().finally(() => { busy = false; }); if (!ok) { if (box) box.hidden = true; return; } }
+    if (fresh || !R || (Ld && Ld !== today())) { if (Ld && Ld !== today()) Lg = []; if (busy) return; busy = true; const ok = await load().finally(() => { busy = false; }); if (!ok) { if (box) box.hidden = true; return; } }
     if (!box) { box = document.createElement('div'); box.id = 'rmBox'; box.className = 'c rmB'; box.setAttribute('data-nosearch', ''); box.setAttribute('data-sec', 'promemoria'); box.setAttribute('data-sec-l', 'Promemoria acqua e integratori'); box.style.margin = '0 0 18px'; }
     const anchor = document.getElementById('cmpBox') || view.querySelector('.hero.hmIn') || document.getElementById('hmBox');
     if (anchor && anchor.parentNode && box.previousElementSibling !== anchor) anchor.after(box); else if (!box.parentNode) (view.querySelector('p.sub') || view.firstElementChild).after(box);
-    box.hidden = false; box.innerHTML = card(); tile();
+    box.hidden = false; box.innerHTML = card(); tile(); if (window.SEGNATO) SEGNATO.draw();
   }
   /* r285 (Mirko, commento su #13): l'acqua di oggi in vista tra i riquadri in alto di Oggi; toccandola si segna quanto si è bevuto */
   function tile() {
@@ -104,14 +113,48 @@
   async function addWater(ml, slot, rid) {
     const { sb, me } = dc(); const w = water(); ml = Math.round(+ml);
     if (!isFinite(ml) || ml <= 0 || ml > 3000) return toast('Scrivi i ml (da 1 a 3000)');
-    const row = { reminder_id: rid || (w ? w.id : null), user_id: me.id, day: today(), slot: slot || 'man:' + Date.now(), status: 'done', amount_ml: ml };
-    if (!row.reminder_id) { // nessun promemoria acqua ancora: lo creo in pausa per agganciare il registro
-      const c = await sb.from('client_reminders').insert(Object.assign({ user_id: me.id, kind: 'water', active: false, days: [1, 2, 3, 4, 5, 6, 7] }, DEF.water)).select().single();
-      if (c.error) return toast('Non salvato: ' + c.error.message); R.push(c.data); row.reminder_id = c.data.id;
-    }
-    const r = await sb.from('client_reminder_log').upsert(row, { onConflict: 'reminder_id,day,slot' }).select().single();
-    if (r.error) return toast('Non salvato: ' + r.error.message);
-    Lg = Lg.filter(l => l.id !== r.data.id).concat(r.data); draw(); toast(`+${ml} ml segnati`);
+    while (Lg.some(l => l.slot === slot) && /^man:/.test(slot || '') || !slot) slot = 'man:' + Math.max(Date.now(), ++lastMan);
+    const row = { reminder_id: rid || (w ? w.id : null), user_id: me.id, day: today(), slot, status: 'done', amount_ml: ml, at: new Date().toISOString() };
+    /* 24/12: si vede subito, prima della risposta del server (con la rete lenta passavano secondi senza alcun segno e si toccava più volte) */
+    const tmp = Object.assign({ id: 'p' + slot, _p: 1 }, row), old = Lg.filter(l => l.slot === slot && l.reminder_id === row.reminder_id);
+    Lg = Lg.filter(l => !old.includes(l)).concat(tmp); draw();
+    const fail = m => { Lg = Lg.filter(l => l !== tmp).concat(old); draw(); toast(`Acqua non segnata (${ml} ml): ${m}. Riprova.`); return false; };
+    try {
+      if (!row.reminder_id) { // nessun promemoria acqua ancora: lo creo in pausa per agganciare il registro (uno solo anche con tocchi ravvicinati)
+        if (!mkW) mkW = Promise.resolve(sb.from('client_reminders').insert(Object.assign({ user_id: me.id, kind: 'water', active: false, days: [1, 2, 3, 4, 5, 6, 7] }, DEF.water)).select().single()).then(c => { if (c.error) throw c.error; if (!R.some(x => x.id === c.data.id)) R.push(c.data); return c.data; }).finally(() => { mkW = null; });
+        tmp.reminder_id = row.reminder_id = (await mkW).id;
+      }
+      const r = await sb.from('client_reminder_log').upsert(row, { onConflict: 'reminder_id,day,slot' }).select().single();
+      if (r.error) return fail(r.error.message);
+      Lg = Lg.filter(l => l !== tmp && l.id !== r.data.id).concat(r.data); draw(); if (!window.SEGNATO) toast(`+${ml} ml segnati`); return true;
+    } catch (e) { return fail(e.message || 'rete assente'); }
+  }
+  let mkW = null, lastMan = 0;
+  /* «2» nella casella dei ml di solito vuol dire 2 litri: lo chiedo invece di segnare 2 ml */
+  function askMl(v, go) {
+    v = +String(v).replace(',', '.'); if (!(v > 0)) return toast('Scrivi i ml'); if (v > 3) return go(v);
+    const n = String(v).replace('.', ','), ml = Math.round(v * 1000), s = document.createElement('div'); s.className = 'rmS'; s.style.zIndex = 72; s.setAttribute('data-nosearch', ''); s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Litri o millilitri');
+    s.innerHTML = `<div class="bx"><h3>Hai scritto ${n}: litri?</h3><div class="rw"><button type="button" class="ok" data-v="${ml}">Sì, ${n} l (${ml} ml)</button>${v >= 1 ? `<button type="button" data-v="${v}">No, ${n} ml</button>` : ''}<button type="button" data-v="">Annulla</button></div></div>`;
+    s.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (e.target !== s && !b) return; s.remove(); if (b && b.dataset.v) go(+b.dataset.v); }); document.body.appendChild(s);
+  }
+  /* cambia o togli una bevuta già segnata (anche di un giorno prima, da «Segnato oggi») */
+  function editDrink(l) {
+    document.querySelectorAll('.rmS').forEach(x => x.remove());
+    const s = document.createElement('div'); s.className = 'rmS'; s.setAttribute('data-nosearch', ''); s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', 'Modifica acqua');
+    s.innerHTML = `<div class="bx"><h3>Acqua · ${at(l)}</h3><div class="rw"><input type="number" inputmode="numeric" min="1" max="3000" step="10" value="${+l.amount_ml}" data-mlx aria-label="Millilitri" style="width:110px"> ml <button type="button" class="ok" data-sv="1">Salva</button></div><div class="rw"><button type="button" data-rm="1">Togli</button><button type="button" data-cls="1">Chiudi</button></div></div>`;
+    s.addEventListener('click', e => { if (e.target === s || e.target.closest('[data-cls]')) return s.remove();
+      if (e.target.closest('[data-rm]')) { s.remove(); return undo(l); }
+      if (e.target.closest('[data-sv]')) askMl(s.querySelector('[data-mlx]').value, async v => { v = Math.round(v); if (v > 3000) return toast('Scrivi i ml (da 1 a 3000)'); s.remove();
+        const r = await dc().sb.from('client_reminder_log').update({ amount_ml: v, status: 'done' }).eq('id', l.id).eq('user_id', dc().me.id).select().single(); if (r.error) return toast('Non salvato: ' + r.error.message);
+        Lg = Lg.map(x => x.id === l.id ? r.data : x); draw(); }); });
+    document.body.appendChild(s);
+  }
+  /* togliere: le voci segnate a mano si cancellano, quelle di un orario tornano «inviate» (cancellarle farebbe ripartire la notifica) */
+  async function undo(l) {
+    const { sb, me } = dc(), man = /^man:/.test(l.slot || ''), T = sb.from('client_reminder_log');
+    const r = await (man ? T.delete() : T.update({ status: 'sent', amount_ml: null })).eq('id', l.id).eq('user_id', me.id);
+    if (r.error) return toast('Non tolto: ' + r.error.message);
+    Lg = man ? Lg.filter(x => x.id !== l.id) : Lg.map(x => x.id === l.id ? Object.assign({}, x, { status: 'sent', amount_ml: null }) : x); draw(); toast('Tolto');
   }
   async function setSlot(rid, slot, status, ml) {
     const { sb, me } = dc(); const row = { reminder_id: rid, user_id: me.id, day: today(), slot, status, amount_ml: ml || null, at: new Date().toISOString() };
@@ -128,18 +171,18 @@
     (R ? Promise.resolve(true) : load()).then(ok => { if (ok !== false) { localStorage.setItem('rmSeen', rid + '|' + today() + '|' + slot); sheet(rid, slot); } });
   }
   function sheet(rid, slot) {
-    const r = (R || []).find(x => x.id === rid); if (!r) return toast('Promemoria non trovato');
+    const r = (R || []).find(x => x.id === rid) || (rid === 0 ? { kind: 'water' } : null); if (!r) return toast('Promemoria non trovato');
     document.querySelectorAll('.rmS').forEach(x => x.remove());
     const isW = r.kind === 'water', lab = isW ? 'Acqua' : r.label || (r.kind === 'supp' ? 'Integratori' : 'Promemoria');
     const s = document.createElement('div'); s.className = 'rmS'; s.setAttribute('data-nosearch', ''); s.setAttribute('role', 'dialog'); s.setAttribute('aria-label', lab);
-    s.innerHTML = `<div class="bx"><h3>${esc(lab)}${/^man:/.test(slot) ? '' : ' · ' + esc(slot)}</h3>${isW ? `<div>Quanto hai bevuto?</div><div class="rw">${[150, 250, 330, 500].map(v => `<button type="button" data-ml="${v}" class="${v === 250 ? 'ok' : ''}">${v} ml</button>`).join('')}<input type="number" min="1" max="3000" step="10" placeholder="altro ml" data-mlx style="width:110px"><button type="button" data-mlgo="1">Segna</button></div>` : `<div class="rw"><button type="button" class="ok" data-done="1">✓ Preso</button></div>`}
+    s.innerHTML = `<div class="bx"><h3>${esc(lab)}${/^man:/.test(slot) ? '' : ' · ' + esc(slot)}</h3>${isW ? `<div class="note">Oggi finora: <b>${(drunk() / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} l</b> di ${(goal() / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} l</div><div>Quanto hai bevuto adesso?</div><div class="rw">${[150, 250, 330, 500].map(v => `<button type="button" data-ml="${v}" class="${v === 250 ? 'ok' : ''}">${v} ml</button>`).join('')}<input type="number" min="1" max="3000" step="10" placeholder="altro ml" data-mlx style="width:110px"><button type="button" data-mlgo="1">Segna</button></div>` : `<div class="rw"><button type="button" class="ok" data-done="1">✓ Preso</button></div>`}
       <div class="rw">${/^man:/.test(slot) ? '' : '<button type="button" data-snz="1">Rimanda 30 minuti</button><button type="button" data-skp="1">Salta</button>'}<button type="button" data-cls="1">Chiudi</button></div></div>`;
     const close = () => { s.remove(); draw(); };
     s.addEventListener('click', async e => {
       if (e.target === s || e.target.closest('[data-cls]')) return close();
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.ml || b.dataset.mlgo) { const v = b.dataset.ml || (s.querySelector('[data-mlx]') || {}).value; if (!(+v > 0)) return toast('Scrivi i ml'); await addWater(v, slot, rid); return close(); }
-      if (b.dataset.done) { if (await setSlot(rid, slot, 'done')) toast('Segnato come fatto'); return close(); }
+      if (b.dataset.ml || b.dataset.mlgo) { const v = b.dataset.ml || (s.querySelector('[data-mlx]') || {}).value; if (b.dataset.ml) { addWater(v, slot, rid); return close(); } return askMl(v, x => { if (x > 3000) return toast('Scrivi i ml (da 1 a 3000)'); addWater(x, slot, rid); close(); }); }
+      if (b.dataset.done) { if (await setSlot(rid, slot, 'done') && !window.SEGNATO) toast('Segnato come fatto'); return close(); }
       if (b.dataset.skp) { if (await setSlot(rid, slot, 'skip')) toast('Saltato per questa volta'); return close(); }
       if (b.dataset.snz) { const t = new Date(romeNow().getTime() + 30 * 60e3), ns = hhmm(t);
         if (ns < slot && t.getDate() !== romeNow().getDate()) return toast('Troppo tardi per rimandare a domani');
@@ -153,9 +196,10 @@
     /* r145 (Mirko, 17/12: «non fa confermare la quantità»): «Altro…» usava prompt(), che nell'app Android non compare.
        Ora apre una casella nel riquadro con «Segna» (Invio funziona uguale) */
     if (ds.rmw) { if (ds.rmw === 'x') { wOther = !wOther; draw(); if (wOther) setTimeout(() => { const i = document.querySelector('[data-rmwi]'); if (i) { i.focus(); i.select(); } }, 30); return; }
-      if (ds.rmw === 'ok') { const v = (document.querySelector('[data-rmwi]') || {}).value; if (!(+v > 0)) return toast('Scrivi i ml'); wOther = false; return addWater(v); }
+      if (ds.rmw === 'ok') { const v = (document.querySelector('[data-rmwi]') || {}).value; return askMl(v, x => { if (x > 3000) return toast('Scrivi i ml (da 1 a 3000)'); wOther = false; addWater(x); }); }
       return addWater(+ds.rmw); }
-    if (ds.rmu) { const L = Lg.filter(l => /^man:/.test(l.slot) && l.amount_ml).sort((a, b) => String(b.slot).localeCompare(String(a.slot)));
+    if (ds.rmed) { const l = Lg.find(x => String(x.id) === ds.rmed); return l && editDrink(l); }
+    if (ds.rmu) { const L = Lg.filter(l => /^man:/.test(l.slot) && l.amount_ml && !l._p).sort((a, b) => String(b.slot).localeCompare(String(a.slot)));
       if (!L[0]) return; const r = await sb.from('client_reminder_log').delete().eq('id', L[0].id).eq('user_id', me.id); if (r.error) return toast(r.error.message); Lg = Lg.filter(l => l !== L[0]); return draw(); }
     if (ds.rmt) { const r = R.find(x => x.id === +ds.rmt); if (!r) return; const q = await sb.from('client_reminders').update({ active: !r.active, updated_at: new Date().toISOString() }).eq('id', r.id).eq('user_id', me.id); if (q.error) return toast(q.error.message); r.active = !r.active; return draw(); }
     if (ds.rme) { const r = R.find(x => x.id === +ds.rme); edit = r ? { id: r.id, kind: r.kind, label: r.label || '', times: [...(r.times || [])], days: [...(r.days || [])], goal_ml: r.goal_ml } : null; return draw(); }
@@ -178,5 +222,5 @@
   addEventListener('dc-auth', () => { R = null; Lg = []; missing = false; edit = null; draw(true).then(fromHash).then(() => setTimeout(recent, 4000)); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (location.hash.startsWith('#oggi') || location.hash === '')) draw(true); });
   if (window.DC) draw(true).then(fromHash);
-  window.REMIND = { draw, sheet, load, tile };
+  window.REMIND = { draw, sheet, load, tile, edit: editDrink, undo, goal, tot: () => ({ ml: drunk(), goal: goal() }), of: id => (R || []).find(x => x.id === id), drink: () => { const w = water(); sheet(w ? w.id : 0, 'man:' + Date.now()); } };
 })();

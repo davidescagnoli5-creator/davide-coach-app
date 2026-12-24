@@ -70,6 +70,7 @@ async function draw() {
     head(prof, W, last, P);
     if (window.SWR) window.SWR.set(ck, { html: box.innerHTML, wn: W[0] ? W[0].name : '', kcal: P && P.kcal ? P.kcal : 0 });
     if (window.REMIND && REMIND.tile) REMIND.tile();
+    if (window.SEGNATO) SEGNATO.tile();
   } finally { busy = false; }
 }
 /* intestazione vera (nome e data di oggi) e immagine del cliente in alto, prima del riepilogo */
