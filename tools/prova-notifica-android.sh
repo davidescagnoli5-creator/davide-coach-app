@@ -17,6 +17,15 @@ adb shell cmd statusbar collapse; adb shell am kill $P; sleep 2; adb shell cmd s
 ok 'tocca "250 ml"' "tocco su 250 ml ad app chiusa"; sleep 25; adb exec-out screencap -p > prova/3-risposta.png
 adb shell dumpsys notification --noredact > prova/3.txt; ok 'grep -q "Promemoria non segnato" prova/3.txt' "la risposta parte in background e l'esito arriva"
 ok '! adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | grep -q $P' "l'app non si apre da sola"
-adb shell cmd statusbar collapse; manda t2 preso; sleep 10; adb shell cmd statusbar expand-notifications; sleep 3; ui > prova/4.txt; adb exec-out screencap -p > prova/4-preso.png; ok 'grep -q "Preso" prova/4.txt' "integratori: tasto Preso"
+pulisci() { adb shell cmd statusbar collapse; adb shell service call notification 1 >/dev/null; sleep 2; }
+testi() { echo "--- $1"; ui | grep -o 'text="[^"]\+"' | sort -u | head -25; }
+# quantità scritta a mano nella notifica
+pulisci; manda t2 acqua; sleep 10; adb shell cmd statusbar expand-notifications; sleep 3; tocca "Altro…"; sleep 3; adb shell input text 330; sleep 1; adb shell input keyevent 66; sleep 20
+adb exec-out screencap -p > prova/4-altro.png; testi "dopo Altro… 330"; adb shell dumpsys notification --noredact > prova/4.txt
+ok 'grep -q "Non sono riuscito a salvarlo" prova/4.txt && ! grep -q "Non ho capito" prova/4.txt' "Altro…: 330 scritto nella notifica viene letto e inviato"
+pulisci; manda t3 preso; sleep 10; adb shell cmd statusbar expand-notifications; sleep 3; adb exec-out screencap -p > prova/5-preso.png; testi "Preso"; adb shell dumpsys notification --noredact > prova/5.txt
+ok 'grep -q "\"Preso\"" prova/5.txt || ui | grep -qi "text=\"Preso\""' "integratori: tasto Preso"
+# il tocco normale apre l'app come prima
+tocca "E ora di bere"; sleep 15; ok 'adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | grep -q $P' "il tocco sulla notifica apre l'app"
 adb logcat -d | grep -iE "AndroidRuntime|ReactNativeJS|FATAL|expo.modules.notif" | tail -150 > prova/log.txt; ok '! grep -q "FATAL EXCEPTION" prova/log.txt' "nessuna chiusura improvvisa"
 [ $bad = 0 ] && echo "TUTTO OK" || tail -60 prova/log.txt; exit $bad
