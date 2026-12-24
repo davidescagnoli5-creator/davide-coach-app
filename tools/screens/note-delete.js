@@ -12,7 +12,7 @@
    node tools/screens/note-delete.js */
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const web = p => fs.readFileSync(path.join(__dirname, '../../web', p), 'utf8');
-const tr = web('train.js'), as = web('assist.js'), api = web('api/_assist.mjs');
+const tr = web('train.js'), as = web('assist.js'), api = web('api/_assist.mjs'), fd = web('findall.js');
 const ix = web('index.html'), nw = web('news.js'), sw = web('sw.js'), ver = web('app-version.json');
 const gt = fs.readFileSync(path.join(__dirname, '../guard-tests.txt'), 'utf8');
 
@@ -48,18 +48,19 @@ assert.ok(api.includes('{"t":"note_delete","id":123'), 'azione note_delete nel p
 assert.ok(api.includes('DATI.note_esercizio.commenti'), 'ID solo da DATI.note_esercizio');
 assert.ok(api.includes('mai commenti del cliente'), 'prompt vieta commenti del cliente');
 
+assert.ok(fd.includes('dcNdel') && fd.includes('Annulla') && fd.includes('Conferma'), 'r305: dialogo in-app Annulla/Conferma (confirm nativo soppresso)');
 // popup ruoli + build/cache
 assert.ok(nw.includes("id:'r304nd'") && nw.includes("audience:'both',proBoth:1"), 'popup r304nd proBoth');
 assert.ok(nw.includes("id:'r303rm'") && nw.includes("audience:'both',proBoth:1"), 'popup r303rm corretto proBoth');
 assert.ok(nw.includes("if(role==='pro'&&n.proBoth)return pts.map"), 'professionista vede entrambe le sezioni');
 assert.ok(nw.includes("sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente'"), 'sezioni Professionista/Cliente etichettate');
-assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t}));"), 'cliente solo punti cliente senza intestazione');
+assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t,img:x.img,href:x.href,link:x.link}));"), 'cliente solo punti cliente senza intestazione (r305: img/link supportati)');
 assert.ok(nw.includes("const h=x.sec&&x.sec!==lastSec?"), 'intestazione solo quando sec presente (mai cliente)');
 assert.ok(nw.includes("{a:'pro',t:'Note esercizio: ogni tuo commento") && nw.includes("{a:'client',t:'Note esercizio: ogni tuo commento"), 'punti pro e client separati');
-const bn = s => +((/\d{8}r(\d+)/.exec(s) || [])[1] || 0); // build uguale o successiva a r304: le pubblicazioni dopo alzano il numero
-for (const f of ['train', 'assist', 'news']) assert.ok(bn((ix.match(new RegExp(`/${f}\\.js\\?v=(\\w+)`)) || [])[1]) >= 304, `cache bump ${f}.js r304nd`);
-assert.ok(bn((/const BUILD = '(\w+)'/.exec(sw) || [])[1]) >= 304, 'sw BUILD r304nd o successiva');
-assert.ok(bn(JSON.parse(ver).web) >= 304, 'app-version web r304nd o successiva');
+for (const f of ['train', 'assist']) assert.ok(ix.includes(`/${f}.js?v=20261224r304nd`), `cache ${f}.js r304nd invariata`);
+assert.ok(ix.includes('/news.js?v=20261224r311cs'), 'cache news.js r311cs');
+assert.ok(sw.includes("const BUILD = '20261224r311cs';"), 'sw BUILD r311cs');
+assert.ok(ver.includes('"web": "20261224r311cs"'), 'app-version web r311cs');
 assert.ok(gt.split('\n').includes('note-delete'), 'guard note-delete in guard-tests.txt');
 
 // policy RLS esistente (repo completo): delete solo sender=auth.uid(), da preservare
