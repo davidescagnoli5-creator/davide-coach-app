@@ -119,7 +119,11 @@
         else { const sel = v.slice(a, b); if (/^\*\*[\s\S]*\*\*$/.test(sel) && sel.length >= 4) { nv = v.slice(0, a) + sel.slice(2, -2) + v.slice(b); na = a; nb = b - 4; } else { nv = v.slice(0, a) + '**' + sel + '**' + v.slice(b); na = a + 2; nb = b + 2; } }
         ta.value = nv; ta.dispatchEvent(new Event('input', { bubbles: true })); try { ta.focus({ preventScroll: true }); ta.setSelectionRange(na, nb); } catch (e) {} };
       draw(''); setTimeout(() => { const t = o.querySelector('#pmT'); if (t) t.focus(); }, 50);
-      Promise.all([have(opts.cid), keep.length ? prevWk(opts.cid, keep) : []]).then(([h, pv]) => { H = h; PV = pv; const t = (o.querySelector('#pmT') || {}).value || ''; draw(t); });
+      Promise.all([have(opts.cid), keep.length ? prevWk(opts.cid, keep) : []]).then(([h, pv]) => { H = h; PV = pv; const go = () => { if (busy) return; const t = (o.querySelector('#pmT') || {}).value || ''; draw(t); };
+        // r306: ridisegnare mentre il dito è su «Invia» faceva perdere il tocco: si aspetta che lo alzi
+        if (down) later = go; else go(); });
+      let down = false, later = null; const up = () => { down = false; if (later) setTimeout(later, 0); later = null; };
+      o.addEventListener('pointerdown', () => { down = true; }); o.addEventListener('pointerup', up); o.addEventListener('pointercancel', up);
       o.addEventListener('click', async e => {
         if (e.target === o) return; const t = e.target;
         if (t.id === 'pmX') return close(false);

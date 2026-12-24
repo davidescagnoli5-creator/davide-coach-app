@@ -20,7 +20,7 @@
     ['idee', 'Idee e segnalazioni', 'Nuove segnalazioni, risposte e cambi di stato', ['idee'], 'both'],
     ['clienti_nuovi', 'Nuovi clienti', 'Quando un cliente si collega al tuo codice coach', ['clienti'], 'pro'],
     ['questionari', 'Questionari e check-in', 'Questionari assegnati e compilati, check-in', ['anamnesi'], 'both'],
-    ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento', ['allenamento', 'esecuzioni'], 'pro'],
+    ['allenamenti', 'Allenamenti completati', 'Quando un cliente chiude un allenamento o fa un\'attività, segnata a mano o arrivata da Garmin, telefono e altri dispositivi', ['allenamento', 'esecuzioni'], 'pro'],
     ['progressi', 'Diario, foto, peso e misure', 'Quando un cliente compila il diario alimentare o aggiorna foto progressi, peso e misure', [], 'pro'],
     ['risposte', 'Risposte e commenti dei clienti', 'Note sugli esercizi, commenti sulle mappe e risposte', ['allenamento', 'mappa'], 'pro'],
     ['dolore', 'Dolore e malessere', 'Segnalazioni di dolore, fastidio o malessere dai clienti', ['segnali', 'allenamento'], 'pro'],
@@ -138,8 +138,8 @@
     return error ? [] : (data || []);
   }
   async function markRead(ids) {
-    const { sb } = dc(); if (!sb) return;
-    await sb.rpc('notifications_read', { ids: ids && ids.length ? ids : null }).then(() => {}, () => {});
+    if (!window.NB || !NB.markRead) return;
+    if (!(await NB.markRead(ids && ids.length ? ids : null))) toast('Non riesco a segnarle come lette. Riprova tra poco.');
     refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync();
   }
   const when = ts => { try { return new Date(ts).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -318,6 +318,7 @@
     };
     o.onclick = e => { if (e.target === o) o.remove(); };
     document.body.appendChild(o); await paint();
+    if (window.NB) NB.openNotifiche(); // aprire la campanella azzera il numero; il puntino resta sulle singole finché non si aprono
   }
 
   function addBtns() {
