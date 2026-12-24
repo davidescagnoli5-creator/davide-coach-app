@@ -50,6 +50,7 @@ const D0 = () => [
     ok(gs.some(x => /Calisthenics Base/.test(x)) && gs.some(x => /Full Body/.test(x)), tag + ' schede di Mirko: il programma in bozza c\'è accanto a quello in corso', gs.join('|'));
     const dm = p.locator('#trTree details.cyM', { hasText: 'Calisthenics Base' }).first();
     ok(await dm.evaluate(d => d.open), tag + ' la bozza si apre già aperta');
+    await p.evaluate(() => { const r = document.querySelector('#trTree'); const go = q => r.querySelectorAll(q).forEach(d => { if (!d.open) d.querySelector(':scope > summary').click(); }); go('details.cyM'); return new Promise(k => setTimeout(() => { go('details.cyMi'); setTimeout(k, 300); }, 300)); }); // 24/12 Davide: righe chiuse di default, si aprono al tocco
     ok(await dm.locator('.psAct').isVisible() && await dm.locator('.cyMi').first().locator('.cyS').count() === 3, tag + ' barra Bozza con Approva/Invia e 3 sedute', String(await dm.locator('.psAct').count()));
     await p.waitForTimeout(700); await p.screenshot({ path: `${OUT}/bz-${tag}-bozza-aperta.png` });
     // Approva
