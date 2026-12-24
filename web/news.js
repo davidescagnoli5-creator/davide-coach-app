@@ -6,6 +6,11 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r315pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'client',t:'Pasti: ora puoi mettere fino a 6 foto e 5 vocali nello stesso pasto. L\'AI li legge tutti insieme prima di fare la stima.'},
+ {a:'client',t:'Se dici «carbonara» o «lasagne» vedi gli ingredienti uno per uno (pasta, guanciale, tuorlo, pecorino) con i grammi ipotizzati. Se li sai meglio li correggi e il totale si aggiorna.'},
+ {a:'client',t:'I vocali mostrano quanto durano e a che punto sei. Se una parola è stata capita male, l\'AI la confronta con la foto e ti dice come l\'ha intesa.'},
+ {a:'pro',t:'Diario dei clienti: nei pasti con foto e vocale trovi tutti i vocali con la loro durata e i piatti composti divisi negli ingredienti, con i grammi.'}]},
 {id:'r310sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'client',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
  {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
