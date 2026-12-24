@@ -159,7 +159,7 @@
   async function load() {
     const sb = dc().sb; if (!owner() || !on()) { posts = []; badge(); return; }
     const r = await sb.from('com_posts').select('*').eq('pro_id', owner()).order('created_at', { ascending: false }).limit(200);
-    if (r.error) { err = r.error.message; posts = []; return; } err = ''; posts = r.data || [];
+    if (r.error) { err = r.error.message; posts = []; return; } err = ''; posts = r.data || []; if (window.MSGINFO) window.MSGINFO.delivered(posts);
     const ids = posts.map(p => p.id);
     if (ids.length) { const [c, x] = await Promise.all([sb.from('com_comments').select('*').in('post_id', ids).order('created_at'), sb.from('com_reactions').select('*').in('post_id', ids)]); coms = c.data || []; reacts = x.data || []; } else { coms = []; reacts = []; }
     if (isPro()) {
@@ -289,12 +289,13 @@
           ${isPro() && spaces !== null ? `<button type="button" class="cmX" data-pin title="${p.pinned ? 'Togli dai fissati' : 'Fissa in alto'}" aria-label="${p.pinned ? 'Togli dai fissati' : 'Fissa in alto'}">📌</button>` : ''}${p.author === me.id || isPro() ? '<button type="button" class="cmX" data-rm title="Elimina" aria-label="Elimina">🗑</button>' : ''}</div>
           ${p.body ? `<div class="cmB">${esc(p.body)}</div>` : ''}
           ${mediaHtml(mediaOf(p))}
-          <div class="cmR">${EMO.map(e => { const n = reacts.filter(r => r.post_id === p.id && r.emoji === e).length; return `<button type="button" data-e="${e}" class="${mine(p.id, e) ? 'on' : ''}">${e}${n ? ' ' + n : ''}</button>`; }).join('')}</div>
+          <div class="cmR">${EMO.map(e => { const n = reacts.filter(r => r.post_id === p.id && r.emoji === e).length; return `<button type="button" data-e="${e}" class="${mine(p.id, e) ? 'on' : ''}">${e}${n ? ' ' + n : ''}</button>`; }).join('')}</div>${window.MSGINFO ? window.MSGINFO.btn(p) : ''}
           <div class="cmK">${K.map(c => `<div class="k"><b>${esc(c.author_name || 'Utente')}</b>${mediaOf(c).length && ICONLY.test(c.body || '') ? '' : esc(c.body)}${mediaHtml(mediaOf(c), true)}<small>${fmt(c.created_at)}</small>${c.author === me.id || isPro() ? ` <button type="button" data-rc="${c.id}" style="border:0;background:none;cursor:pointer;color:var(--mut)" aria-label="Elimina commento">×</button>` : ''}</div>`).join('')}
           ${canComment(p) ? `<form data-c class="cmCw"><div class="row"><input placeholder="Scrivi un commento" aria-label="Commento"><label class="cmMb" title="Foto nel commento" aria-label="Foto nel commento"><span aria-hidden="true">📷</span><input type="file" data-cf="${p.id}" accept="image/*" multiple hidden></label><label class="cmMb" title="Video nel commento" aria-label="Video nel commento"><span aria-hidden="true">🎬</span><input type="file" data-cf="${p.id}" accept="video/*" multiple hidden></label><button type="button" class="cmMb" data-cmic="${p.id}" title="Vocale: tocca per registrare, ritocca per allegare (o tieni premuto)" aria-label="Vocale nel commento" aria-pressed="false"><span aria-hidden="true">🎤</span></button><button class="btn lt" type="submit">Invia</button></div><div class="cmAs" data-cas="${p.id}">${chips(cFiles[p.id] || [], 'c' + p.id)}</div></form>` : ''}</div></article>`; }).join('') || `<p class="note">${canWrite() ? 'Ancora nessun post. Inizia tu.' : 'Ancora nessun post qui.'}</p>`}`;
     const lockedFeed = S && S.locked && !isPro() ? `<div class="cmSH">${hasSp ? '<button class="chip cmBack" data-cm="list" aria-label="Torna agli spazi">‹ Spazi</button>' : ''}<span class="ic">${esc(S.icon)}</span><div style="flex:1"><h2>${esc(S.name)}</h2><p>${esc(S.descr)}</p></div></div>${lockHtml(S)}` : '';
     box.innerHTML = hasSp ? `${commBar()}<div class="cmW ${mView}"><nav class="cmS" aria-label="Spazi della community">${listHtml()}</nav><div class="cmF">${lockedFeed || feed}</div></div>` : feed;
     if (dft) restore(dft);
+    if (window.MSGINFO) { window.MSGINFO.wire(box, id => posts.find(p => p.id === id)); window.MSGINFO.watch([...box.querySelectorAll('article[data-p]')].map(el => [el, posts.find(p => p.id === +el.dataset.p)])); if (location.hash === '#community') window.MSGINFO.counts(); }
     box.querySelectorAll('[data-m]').forEach(async el => { const u = await signed(el.dataset.m); if (u) { el.src = u; if (el.tagName === 'IMG') el.onclick = () => window.open(u, '_blank'); } });
     const pChips = () => { const n = $('cmFn'); if (n) n.innerHTML = chips(files, 'p'); };
     ['cmF', 'cmFi', 'cmFv'].forEach(id => { const fi = $(id); if (fi) fi.onchange = e => { addFiles(files, [...e.target.files]); e.target.value = ''; pChips(); }; });
