@@ -16,7 +16,9 @@
   const KINDS = [
     { k: 'wk', ic: '🏋️', l: 'Allenamento', the: 'il programma di allenamento', url: '#allenamento', open: 'Apri l\'allenamento' },
     { k: 'meal', ic: '🍽️', l: 'Alimentazione', the: 'il piano alimentare', url: '#nutrizione', open: 'Apri il piano alimentare' },
-    { k: 'supp', ic: '💊', l: 'Integrazione', the: 'il protocollo di integrazione', url: '#integrazione', open: 'Apri l\'integrazione' }];
+    { k: 'supp', ic: '💊', l: 'Integrazione', the: 'il protocollo di integrazione', url: '#integrazione', open: 'Apri l\'integrazione' },
+    { k: 'roadmap', ic: '🗺️', l: 'Roadmap', the: 'la roadmap del percorso', url: '#mappa', open: 'Apri la Roadmap (Percorso 3D)' },
+    { k: 'altro', ic: '✨', l: 'Novità', the: 'una novità nel tuo percorso', url: '#oggi', open: 'Apri Meridian' }]; // r305cs: ogni modifica (piani, roadmap, altro) = messaggio Davide con link diretto
   const K = k => KINDS.find(x => x.k === k);
   const kindsOf = ft => { const m = /^plan\/(.*)$/.exec(String(ft || '')); return m ? m[1].split(',').filter(K) : null; };
   const order = L => KINDS.map(x => x.k).filter(k => L.includes(k));
@@ -40,7 +42,7 @@
   /* ---------- coach: scrivi il messaggio e invia ---------- */
   // opts: { cid, cname, kinds:['wk'|'meal'|'supp'], save: async () => {} (salva l'editor aperto), onDone }
   async function have(cid) {
-    const { sb } = dc(); const out = { wk: false, meal: false, supp: false };
+    const { sb } = dc(); const out = { wk: false, meal: false, supp: false, roadmap: true, altro: true };
     try {
       const [m, s, w] = await Promise.all([sb.from('meal_plans').select('client_id').eq('client_id', cid).maybeSingle(), sb.from('supp_plans').select('client_id').eq('client_id', cid).maybeSingle(),
         sb.from('workouts').select('id').eq('client_id', cid).or('archived.is.null,archived.eq.false').limit(1)]);
@@ -94,7 +96,7 @@
         o.innerHTML = `<div class="tr-bx pmBx" data-nosearch><h2>Invia al cliente${opts.cname ? ' · ' + esc(opts.cname) : ''}</h2>
           <p class="note" style="margin-top:0">Scrivi il messaggio che accompagna l'invio. ${esc(opts.cname ? opts.cname.split(' ')[0] : 'Il cliente')} lo vede per primo, a schermo intero, quando apre l'app dalla notifica. Se invii più piani insieme il messaggio è uno solo.</p>
           <label style="font-size:13px;color:var(--mut)">Cosa invii</label>
-          <div class="pmK">${KINDS.map(x => { const ok = H[x.k] || sel.has(x.k); return `<label class="${sel.has(x.k) ? 'on' : ''} ${ok ? '' : 'off'}" title="${ok ? '' : 'Non c\'è ancora: crealo prima'}"><input type="checkbox" data-pk="${x.k}" ${sel.has(x.k) ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${x.ic} ${x.l}</label>`; }).join('')}</div>
+          <div class="pmK">${KINDS.filter(x=>['wk','meal','supp'].includes(x.k)).map(x => { const ok = H[x.k] || sel.has(x.k); return `<label class="${sel.has(x.k) ? 'on' : ''} ${ok ? '' : 'off'}" title="${ok ? '' : 'Non c\'è ancora: crealo prima'}"><input type="checkbox" data-pk="${x.k}" ${sel.has(x.k) ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${x.ic} ${x.l}</label>`; }).join('')}</div>
           <div class="pmTb"><button type="button" class="pmB" id="pmB" title="Grassetto: seleziona le parole e tocca B" aria-label="Grassetto">B</button><small>Seleziona le parole e tocca <b>B</b> per il grassetto. A voce: «a capo», «nuovo paragrafo», «scrivi in grassetto … fine grassetto».</small></div>
           <textarea id="pmT" data-mvars data-dict data-dictfmt placeholder="Es. Ciao {nome}, ecco il nuovo programma: cosa cambia, come iniziare, a cosa fare attenzione…">${esc(txt || '')}</textarea>
           <div class="pmPv" id="pmPv" hidden></div>
@@ -157,10 +159,14 @@
   async function markSeen(m) {
     const { sb, me, prof } = dc(); if (!sb || !me || !prof) return;
     try { localStorage.setItem('pmSeen:' + me.id, String(m.id)); } catch (e) {}
-    if ((+((prof.prefs || {}).planMsgSeen) || 0) >= m.id) return;
-    const prefs = Object.assign({}, prof.prefs || {}, { planMsgSeen: m.id }); prof.prefs = prefs;
-    try { await sb.from('profiles').update({ prefs }).eq('id', me.id); } catch (e) {}
-    if (!m.read_at) try { await sb.from('messages').update({ read_at: new Date().toISOString() }).eq('id', m.id); } catch (e) {}
+    // r305cs: chiudere/cliccare il popup segna letto SEMPRE (prima, se prefs era già avanti, read_at restava null e il badge non spariva)
+    if (!m.read_at) { try { const r = await sb.from('messages').update({ read_at: new Date().toISOString() }).eq('id', m.id); if (!r.error) m.read_at = new Date().toISOString(); } catch (e) {} }
+    if ((+((prof.prefs || {}).planMsgSeen) || 0) < m.id) {
+      const prefs = Object.assign({}, prof.prefs || {}, { planMsgSeen: m.id }); prof.prefs = prefs;
+      try { await sb.from('profiles').update({ prefs }).eq('id', me.id); } catch (e) {}
+    }
+    try { if (window.NB && NB.msgSync) NB.msgSync(); } catch (e) {}
+    dispatchEvent(new CustomEvent('dc-msg-read', { detail: { id: m.id } }));
   }
   async function coach() {
     const { sb, prof } = dc(); if (coachP && coachP.id === prof.pro_id) return coachP;
@@ -205,9 +211,23 @@
   }
   async function again() { const { me } = dc(); if (!me) return; try { const m = await latest(); if (m) show(m, { again: true }); else toast('Nessun messaggio del coach sui piani'); } catch (e) {} }
 
-  window.PLANMSG = { fmt, plain, archivePrev, compose, check, show, again, kindsOf, what, KINDS, names, namesOf };
+  /* r305cs: invio diretto messaggio-modifica di Davide (piani/roadmap/altro): resta in chat,
+     contiene il link diretto alla sezione, popup prima cosa alla prossima apertura del cliente,
+     chiusura/clic = letto e badge azzerato per quel messaggio. Solo messaggi con file_type plan/* fanno popup:
+     la chat ordinaria non viene interrotta. */
+  async function sendUpdate(cid, kinds, body) {
+    const { sb, me, prof } = dc(); if (!sb || !me || !prof || prof.role !== 'pro' || !cid) throw new Error('sendUpdate: serve professionista e cliente');
+    const L = order((kinds && kinds.length ? kinds : ['altro']).filter(K)); if (!L.length) throw new Error('sendUpdate: tipo non valido');
+    let text = String(body || '').trim(); if (!text) throw new Error('sendUpdate: messaggio vuoto');
+    const links = L.map(k => 'https://app-salute-davide.vercel.app/' + K(k).url);
+    links.forEach(u => { if (!text.includes(u)) text += '\n' + u; });
+    const r = await sb.from('messages').insert({ client_id: cid, pro_id: me.id, sender: me.id, body: text.slice(0, 4000), file_type: 'plan/' + L.join(',') }).select('id,body,created_at,file_type,read_at').single();
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+  }
+  window.PLANMSG = { fmt, plain, archivePrev, compose, check, show, again, kindsOf, what, KINDS, names, namesOf, sendUpdate, markSeen };
   addEventListener('dc-auth', () => setTimeout(check, 300));
-  addEventListener('hashchange', () => { if (/^#(allenamento|nutrizione|integrazione|oggi|messaggi)?$/.test(location.hash)) check(); });
+  addEventListener('hashchange', () => { if (/^#(allenamento|nutrizione|integrazione|mappa|oggi|messaggi)?$/.test(location.hash)) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
   if (window.DC) setTimeout(check, 300);
 })();
