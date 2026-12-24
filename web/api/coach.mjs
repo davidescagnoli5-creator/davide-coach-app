@@ -127,17 +127,6 @@ export default async function handler(req, res) {
       return res.json({ ok: true, ms: Date.now() - t0, ...r });
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
-  if (req.method === 'GET' && /[?&]ping=mfix/.test(req.url || '') && process.env.VERCEL_ENV !== 'production') { // BANCO TEMPORANEO
-    const M = await import('./_meal.mjs'), { generateText } = await import('ai');
-    const T = [['un piatto di carbonara di dimensioni normali e anche una fetta normale di panettone e ho bevuto un caffè con un cucchiaino di zucchero'], ['Una porzione di lasagne al forno e un bicchiere di vino rosso.'], ['Al ristorante una pizza margherita e una birra media.'], ["Ho mangiato un piatto di amatriciana con cento grammi di pasta."], ['Mezza porzione di parmigiana di melanzane e una fetta di pane.'],
-      ['Un tiramisù e un caffè.'], ['Ottanta grammi di riso basmati, centocinquanta grammi di petto di pollo e un cucchiaio d\'olio.'], ['Un piatto di pasta al pomodoro.', 'Anzi no, erano penne integrali, e ho messo anche del tonno.', 'Poi un caffè senza zucchero.'], ['Un panino con prosciutto crudo, mozzarella e pomodoro.'], ['Una carbonara con la pancetta al posto del guanciale, abbondante.'],
-      ['F', 'Ne ho mangiate solo metà delle uova.', 'Il bagel l\'ho lasciato tutto.'], ['F', 'Dopo ho mangiato anche una fetta di torta di mele.'], ['Uno yogurt greco con una banana e trenta grammi di noci.'], ['Una cotoletta alla milanese con patatine fritte.'], ['Un risotto ai funghi e un\'insalata verde.'], ['Un poke con salmone, riso, avocado ed edamame.']];
-    const [a0, z0] = ((/[?&]r=(\d+)-(\d+)/.exec(req.url) || [0, 0, 5]).slice(1)).map(Number), im = Buffer.from(await (await fetch('https://app-salute-davide.vercel.app/img/prova-pasto.jpg')).arrayBuffer());
-    return res.json(await Promise.all(T.slice(a0, z0).map(async t => { const ph = t[0] === 'F', voices = t.slice(ph ? 1 : 0), t0 = Date.now(); try {
-      const r = await generateText({ model: 'google/gemma-4-26b-a4b-it', system: M.SYS + '\n\nRispondi solo con JSON valido, senza testo prima o dopo.', temperature: 0.1, maxOutputTokens: 2600, abortSignal: AbortSignal.timeout(55000), messages: [{ role: 'user', content: [{ type: 'text', text: M.askText({ n: ph ? 1 : 0, heard: voices.join(' '), voices }) }, ...(ph ? [{ type: 'file', mediaType: 'image/jpeg', data: im }] : [])] }] });
-      const j = M.parse(r.text); return { t: voices, ms: Date.now() - t0, out: (r.usage || {}).outputTokens, d: j && j.dubbi, q: j && j.domanda, af: j && j.affidabilita, ti: j && j.titolo, al: j ? j.alimenti.map(x => [x.piatto || '', x.nome, x.stato, x.g, x.kcal100, x.p100, x.c100, x.f100].join('|')) : r.text.slice(0, 300) };
-    } catch (e) { return { t, err: String(e.message || e).slice(0, 150) }; } })));
-  }
   if (req.method === 'GET' && /[?&]ping=meal/.test(req.url || '')) { // prova della stima pasti: foto vera (uova, bagel, formaggio; Nutrition5k, CC BY 4.0) + vocale «le uova solo metà, il bagel lasciato»
     if (PM && Date.now() - PM.at < 6e5) return res.json({ ...PM.v, cached: true }); // un giro ogni 10 minuti: l'indirizzo è pubblico e la quota AI è condivisa
     const t0 = Date.now();
