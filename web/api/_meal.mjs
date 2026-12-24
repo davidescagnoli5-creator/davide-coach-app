@@ -14,6 +14,23 @@ const str = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const r1 = n => Math.round(n * 10) / 10;
 
 export const MAXI = 6, MAXV = 5; // foto e vocali per pasto
+// Ricette tipiche per una porzione normale, grammi a crudo; g = peso nel piatto. Servono al modello e, se risponde con il solo nome del piatto, a dividerlo qui
+const RICETTE = [
+  { n: 'carbonara', re: /carbonara/, g: 225, i: [['pasta', 80], ['guanciale', 35], ['tuorlo d\'uovo', 20], ['pecorino', 15]] },
+  { n: 'amatriciana', re: /a?matriciana/, g: 260, i: [['pasta', 80], ['guanciale', 30], ['pomodori pelati', 100], ['pecorino', 15]] },
+  { n: 'cacio e pepe', re: /cacio e pepe/, g: 195, i: [['pasta', 80], ['pecorino', 35]] },
+  { n: 'pasta al ragù', re: /^(pasta|spaghetti|penne|rigatoni|tagliatelle|fettuccine|pappardelle) .*(ragu|bolognese)/, g: 280, i: [['pasta', 80], ['carne macinata', 50], ['passata di pomodoro', 60], ['olio d\'oliva', 8], ['parmigiano', 8]] },
+  { n: 'pasta al pomodoro', re: /^(pasta|spaghetti|penne|rigatoni|fusilli|linguine|maccheroni) (al|col|con|con il) (sugo|pomodoro)( di pomodoro| e basilico| fresco)?$/, g: 250, i: [['pasta', 80], ['passata di pomodoro', 100], ['olio d\'oliva', 10], ['parmigiano', 5]] },
+  { n: 'pasta al pesto', re: /^(pasta|spaghetti|penne|trofie|trenette|linguine|fusilli) .*pesto/, g: 200, i: [['pasta', 80], ['pesto alla genovese', 40], ['parmigiano', 5]] },
+  { n: 'lasagne', re: /^lasagn[ae]( al forno| alla bolognese| al ragu| classic[ah]e?)*$/, g: 300, i: [['pasta all\'uovo secca', 50], ['carne macinata', 60], ['passata di pomodoro', 60], ['besciamella', 90], ['parmigiano', 15], ['olio d\'oliva', 8]] },
+  { n: 'risotto alla parmigiana', re: /^risotto al(la)? parmigian[ao]$/, g: 250, i: [['riso', 80], ['burro', 15], ['parmigiano', 20], ['olio d\'oliva', 5]] },
+  { n: 'parmigiana di melanzane', re: /^(melanzane alla parmigiana|parmigiana( di melanzane)?)$/, g: 250, i: [['melanzane', 200], ['passata di pomodoro', 80], ['mozzarella', 50], ['parmigiano', 15], ['olio d\'oliva', 30]] },
+  { n: 'pizza margherita intera', re: /^pizza( margherita)?( intera| tonda)?$/, g: 330, i: [['farina tipo 00', 155], ['passata di pomodoro', 80], ['mozzarella', 90], ['olio d\'oliva', 8]] },
+  { n: 'cotoletta', re: /^(cotoletta|fettina panata|cotoletta alla milanese|cotoletta di vitello)$/, g: 160, i: [['fettina di vitello', 120], ['pangrattato', 20], ['uovo', 15], ['olio di frittura assorbito', 12]] },
+  { n: 'tiramisù', re: /^tiramisu( classico| della casa)?$/, g: 110, i: [['mascarpone', 45], ['savoiardi', 20], ['uovo', 25], ['zucchero', 12]] }];
+// valori per 100 g [kcal, p, c, f] degli ingredienti qui sopra (CREA; guanciale da etichetta Levoni, carne macinata mista stimata): si usano se food_ref non risponde
+const ING = { pasta: [341, 13.5, 72.7, 1.2], guanciale: [602, 10, 1, 62], 'tuorlo d\'uovo': [325, 15.8, 0, 29.1], pecorino: [404, 28.8, 0.2, 32], 'pomodori pelati': [22, 1.2, 3, 0.5], 'passata di pomodoro': [21, 1.3, 3, 0.2], 'olio d\'oliva': [899, 0, 0, 99.9], parmigiano: [397, 32.4, 0, 29.7], 'carne macinata': [200, 19, 0, 14], 'pesto alla genovese': [250, 11, 1.8, 21.8], 'pasta all\'uovo secca': [346, 13, 71, 2.4], besciamella: [139, 3.9, 9.5, 9.5], riso: [334, 6.7, 80.4, 0.4], burro: [758, 0.8, 1.1, 83.4], melanzane: [23, 1, 2.6, 0.4], mozzarella: [253, 18.7, 0.7, 19.5], 'farina tipo 00': [323, 11, 71.6, 0.7], 'fettina di vitello': [107, 20.7, 0, 2.7], pangrattato: [357, 10.1, 77.8, 2.1], uovo: [128, 12.4, 0, 8.7], 'olio di frittura assorbito': [899, 0, 0, 99.9], mascarpone: [455, 7.6, 0.3, 47], savoiardi: [395, 11.9, 69.6, 9.2], zucchero: [392, 0, 104.5, 0] };
+
 export const SYS = `Sei un nutrizionista italiano esperto nello stimare i pasti. Ricevi le foto di un pasto, le parole della persona che l'ha mangiato, o entrambe le cose. Ricava cosa ha mangiato e quanto, il più vicino possibile alla realtà.
 
 Parole della persona:
@@ -40,20 +57,10 @@ Piano previsto (se c'è): serve solo se la persona ci si riferisce ("come da pia
 Rispondi SOLO con JSON:
 {"correzioni":[{"sentito":"parola o parole come scritte nella trascrizione","inteso":"parola giusta"}],"cibo":true,"titolo":"nome breve del pasto","alimenti":[{"piatto":"nome del piatto composto di cui fa parte, altrimenti vuoto","nome":"alimento in italiano, semplice, senza marca se non detta","stato":"crudo|cotto|pronto","g":0,"kcal100":0,"p100":0,"c100":0,"f100":0,"da":"foto|voce|entrambe|dedotto"}],"affidabilita":"alta|media|bassa","dubbi":"una frase: cosa non è sicuro","domanda":"una sola domanda breve che renderebbe la stima più precisa, vuota se non serve"}
 correzioni = vuoto se non c'era niente da correggere. g = grammi mangiati, nello stato indicato (ingredienti di una ricetta: a crudo; se li stimi dalla foto, come si vedono). kcal100, p100, c100, f100 = valori per 100 g in quello stesso stato (kcal, proteine, carboidrati, grassi). 
-Piatti composti (carbonara, lasagne, pizza, risotto, tiramisù, cotoletta, insalatona, panino farcito...): scomponili SEMPRE in tutti gli ingredienti che li formano, una voce per ingrediente con i suoi grammi, compresi formaggio, uova, salumi, farina, burro, olio di cottura e zucchero. In "piatto" scrivi il nome del piatto, uguale per tutti i suoi ingredienti. La persona deve vedere cosa ha mangiato davvero. Un alimento semplice o comprato già fatto (pane, panettone, cornetto, yogurt, salume, frutta, vino, gelato) resta una voce sola con "piatto" vuoto. Spezie, sale e pepe non servono. Massimo 20 voci.
+Piatti composti (carbonara, lasagne, pizza, risotto, tiramisù, cotoletta, insalatona, panino farcito...): scomponili SEMPRE in tutti gli ingredienti che li formano, una voce per ingrediente con i suoi grammi, compresi formaggio, uova, salumi, farina, burro, olio di cottura e zucchero. In "piatto" scrivi il nome del piatto, uguale per tutti i suoi ingredienti. La persona deve vedere cosa ha mangiato davvero. Un alimento semplice o comprato già fatto (pane, panettone, cornetto, yogurt, salume, frutta, vino, gelato) resta una voce sola con "piatto" vuoto. Spezie, sale e pepe non servono. Massimo 20 voci. Alimenti separati nello stesso piatto (riso, petto di pollo e olio) non sono un piatto composto: "piatto" vuoto. Anche i dolci (tiramisù, cheesecake) si scompongono.
+Quando usi una ricetta a parole, pasta e riso hanno sempre "stato":"crudo" con i grammi e le calorie a crudo (pasta 80 g, crudo, 341 kcal per 100 g), anche se il piatto si mangia cotto.
 Ricette tipiche per una porzione normale, grammi a crudo (abbondante x1,3, al ristorante x1,2, metà x0,5; se dice i grammi di pasta o riso adegua il resto; se cita un ingrediente diverso o in più, segui la persona):
-- carbonara: pasta 80, guanciale 35, tuorlo d'uovo 20, pecorino 15
-- amatriciana: pasta 80, guanciale 30, pomodori pelati 100, pecorino 15
-- cacio e pepe: pasta 80, pecorino 35
-- pasta al ragù: pasta 80, carne macinata 50, passata di pomodoro 60, olio d'oliva 8, parmigiano 8
-- pasta al pomodoro: pasta 80, passata di pomodoro 100, olio d'oliva 10, parmigiano 5
-- pasta al pesto: pasta 80, pesto alla genovese 40, parmigiano 5
-- lasagne: pasta all'uovo secca 50, carne macinata 60, passata di pomodoro 60, besciamella 90, parmigiano 15, olio d'oliva 8
-- risotto alla parmigiana: riso 80, burro 15, parmigiano 20, olio d'oliva 5
-- parmigiana di melanzane: melanzane 200, passata di pomodoro 80, mozzarella 50, parmigiano 15, olio d'oliva 30
-- pizza margherita intera: farina tipo 00 155, passata di pomodoro 80, mozzarella 90, olio d'oliva 8
-- cotoletta: fettina di vitello 120, pangrattato 20, uovo 15, olio di frittura assorbito 12
-- tiramisù: mascarpone 45, savoiardi 20, uovo 25, zucchero 12
+${RICETTE.map(r => `- ${r.n}: ${r.i.map(x => x.join(' ')).join(', ')}`).join('\n')}
 Per 100 g: guanciale 602 kcal (p 10, c 1, f 62), carne macinata mista cruda 200 kcal (p 19, c 0, f 14).
 Se non c'è cibo né nella foto né nelle parole rispondi {"cibo":false,"alimenti":[],"dubbi":"cosa si vede o si sente"}.`;
 
@@ -133,10 +140,22 @@ function group(L) {
   L.forEach(x => { const q = k(x); x._o = q ? at[q] : x._i; if (q && n[q] < 2) delete x.dish; }); L.sort((a, b) => a._o - b._o || a._i - b._i).forEach(x => { delete x._o; delete x._i; });
 }
 
+// il modello ha scritto solo il nome del piatto ("carbonara 250 g"): lo si divide con la ricetta tipica, in proporzione al peso
+function split(L) {
+  return L.flatMap(a => {
+    const n = flat(a && a.nome).trim(), g = num(a && a.g, 3000), r = n && g > 0 && !/^crud/.test(a.stato) && !ALTRO.test(n) && RICETTE.find(x => x.re.test(n)); if (!r) return [a];
+    const p = flat(a.piatto).trim(); if (p && L.some(x => x !== a && flat(x && x.piatto).trim() === p)) return [a];
+    return r.i.map(([nome, q]) => { const [kcal100, p100, c100, f100] = ING[nome]; return { piatto: str(a.nome, 60), nome, stato: 'crudo', g: q * g / r.g, kcal100, p100, c100, f100, da: a.da }; });
+  });
+}
+const PR = /^(pasta|spaghett|penne|fusilli|rigatoni|linguine|farfalle|bucatini|tagliatelle|maccheroni|tonnarelli|trofie|riso)/;
+// pasta e riso di una ricetta detta a voce: i grammi sono a crudo anche quando il modello scrive "cotto" (100 g di pasta cotta non sono una porzione)
+const dry = (it, photos, heard) => { if (it.stato === 'cotto' && PR.test(flat(it.nome).trim()) && !/\bcott[aoei]\b/i.test(heard) && (it.kcal100 > 280 || (!photos && it.piatto && it.g >= 50 && it.g <= 130))) { it.stato = 'crudo'; if (!(it.kcal100 > 280)) Object.assign(it, { kcal100: 341, p100: 12, c100: 73, f100: 1.2 }); } return it; };
+
 export function finish(j, ref, { heard = '', photos = 0 } = {}) {
   if (!j || !Array.isArray(j.alimenti)) return null;
-  const items = j.alimenti.slice(0, 24).map(a => {
-    const it = { nome: str(a.nome, 80), stato: /^crud/.test(a.stato) ? 'crudo' : /^cott/.test(a.stato) ? 'cotto' : 'pronto', g: num(a.g, 3000), kcal100: num(a.kcal100, 902), p100: num(a.p100, 100), c100: num(a.c100, 100), f100: num(a.f100, 100), piatto: str(a.piatto, 60), da: ['foto', 'voce', 'entrambe', 'dedotto'].includes(a.da) ? a.da : '' };
+  const items = split(j.alimenti.slice(0, 24)).map(a => {
+    const it = dry({ nome: str(a.nome, 80), stato: /^crud/.test(a.stato) ? 'crudo' : /^cott/.test(a.stato) ? 'cotto' : 'pronto', g: num(a.g, 3000), kcal100: num(a.kcal100, 902), p100: num(a.p100, 100), c100: num(a.c100, 100), f100: num(a.f100, 100), piatto: str(a.piatto, 60), da: ['foto', 'voce', 'entrambe', 'dedotto'].includes(a.da) ? a.da : '' }, photos, heard);
     if (!it.nome || !(it.g > 0)) return null;
     const x = match(it, ref);
     let per = { kcal: it.kcal100, p: it.p100 || 0, c: it.c100 || 0, f: it.f100 || 0 }, src = 'ai';
@@ -145,6 +164,8 @@ export function finish(j, ref, { heard = '', photos = 0 } = {}) {
     const q = it.g / 100;
     return { name: it.nome, st: it.stato, g: Math.round(it.g), per100: { kcal: Math.round(per.kcal), p: r1(per.p), c: r1(per.c), f: r1(per.f) }, kcal: Math.round(per.kcal * q), p: r1(per.p * q), c: r1(per.c * q), f: r1(per.f * q), src, ...(x ? { ref: x.name, code: 'crea:' + x.code } : {}), ...(it.piatto && flat(it.piatto) !== flat(it.nome) ? { dish: it.piatto } : {}), da: it.da };
   }).filter(Boolean);
+  // "riso con pollo e olio" con i grammi detti: è un elenco di alimenti, non una ricetta ipotizzata
+  if (/\b(grammi|etto|etti)\b|\d+\s*(g|gr|ml)\b/i.test(heard)) [...new Set(items.map(x => x.dish).filter(Boolean))].forEach(k => { const L = items.filter(x => x.dish === k), W = words(k); if (L.every(x => words(x.name).some(w => W.includes(w)))) L.forEach(x => delete x.dish); });
   group(items);
   if (j.cibo === false || !items.length) return { ok: true, food: false, heard, doubts: str(j.dubbi, 300) };
   const tot = items.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, f: t.f + x.f }), { kcal: 0, p: 0, c: 0, f: 0 });
