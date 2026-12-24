@@ -11,6 +11,8 @@ import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { readScale } from './_scale.mjs';
+import { estimate } from './_meal.mjs';
+import { run as transcribe } from './transcribe.mjs';
 
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
@@ -123,6 +125,15 @@ export default async function handler(req, res) {
       const r = await readScale(imgs);
       return res.json({ ok: true, ms: Date.now() - t0, ...r });
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
+  if (req.method === 'GET' && /[?&]ping=meal/.test(req.url || '')) { // BANCO DI PROVA TEMPORANEO
+    const t0 = Date.now(), u = new URL(req.url, 'http://x'), g = k => u.searchParams.get(k) || '';
+    try {
+      const images = [], id = g('dish').replace(/\D/g, '');
+      if (id) { const f = await fetch(`https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_${id}/rgb.png`); images.push('data:image/png;base64,' + Buffer.from(await f.arrayBuffer()).toString('base64')); }
+      let heard = g('q'); if (g('audio')) { const f = await fetch(`https://${req.headers.host}/img/${g('audio').replace(/[^\w.-]/g, '')}`); const t = await transcribe(null, Buffer.from(await f.arrayBuffer()), 'audio/ogg'); heard = t.text || ('ERR ' + t.error); }
+      return res.json({ ms0: Date.now() - t0, ...(await estimate({ images, heard, plan: g('plan') ? g('plan').split(';').map(name => ({ name })) : [] }, null)), ms: Date.now() - t0 });
+    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 300) }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
