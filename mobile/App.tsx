@@ -6,6 +6,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect, read, readBody, source } from './health';
 import * as Bg from './bgsync';
+import { answer, dataOf, isAction } from './notifazioni';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
@@ -24,7 +25,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 19;
+const NATIVE_BUILD = 20;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -109,7 +110,7 @@ function App() {
       }
       if (Platform.OS === 'android' && FCM) {
         const t = await Notifications.getDevicePushTokenAsync();
-        pushMsg({ token: String(t.data), kind: 'fcm', ua: 'android-app', platform: 'android' });
+        pushMsg({ token: String(t.data), kind: 'fcm', ua: 'android-app/' + NATIVE_BUILD, platform: 'android' });
         return;
       }
       pushMsg({ error: 'progetto EAS non configurato: manca extra.eas.projectId' });
@@ -120,8 +121,12 @@ function App() {
     if (h) web.current?.injectJavaScript(`location.hash=${JSON.stringify(h)};true;`);
   }, []);
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(r => goUrl((r.notification.request.content.data as any)?.url));
-    Notifications.getLastNotificationResponseAsync().then(r => { if (r) setTimeout(() => goUrl((r.notification.request.content.data as any)?.url), 2500); }).catch(() => {});
+    // i tasti dentro la notifica non aprono sezioni: con l'app davanti si salva da qui, altrimenti ci pensa notifazioni.ts in background
+    const sub = Notifications.addNotificationResponseReceivedListener(r => {
+      if (!isAction(r)) { goUrl(dataOf(r).url); return; }
+      if (AppState.currentState === 'active') answer(r).then(() => web.current?.injectJavaScript('window.REMIND&&window.REMIND.draw(true);true;'));
+    });
+    Notifications.getLastNotificationResponseAsync().then(r => { if (r && !isAction(r)) setTimeout(() => goUrl(dataOf(r).url), 2500); }).catch(() => {});
     return () => sub.remove();
   }, [goUrl]);
 

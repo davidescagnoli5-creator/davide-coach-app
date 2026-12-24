@@ -321,6 +321,16 @@ async function deliver(m: Msg & { force?: boolean }) {
     await sb.from('push_state').upsert({ user_id: u, unread: n, updated_at: new Date().toISOString() });
   }
   const sa = C.fcm_sa ? JSON.parse(C.fcm_sa) : null;
+  /* Tasti dentro la notifica dei promemoria (#13 Mirko, app Android dalla build 20): acqua 250/500/altro, «Preso» per il resto.
+     Il codice tok vale solo per quel promemoria. Se manca qualcosa parte la notifica di sempre. */
+  let act: { cat: string; tok: string } | null = null;
+  const rm = m.type === 'reminder' && /^rem:(\d+):(\d{4}-\d\d-\d\d):(\d\d:\d\d)$/.exec(m.ref || '');
+  if (rm) try {
+    const [{ data: c }, { data: l }] = await Promise.all([sb.from('client_reminders').select('kind').eq('id', +rm[1]).maybeSingle(),
+      sb.from('client_reminder_log').select('tok').eq('reminder_id', +rm[1]).eq('day', rm[2]).eq('slot', rm[3]).maybeSingle()]);
+    if (c && l && l.tok) act = { cat: c.kind === 'water' ? 'acqua' : 'preso', tok: l.tok };
+  } catch { act = null; }
+  const canAct = (s: any) => act && +((/^android-app\/(\d+)$/.exec(s.ua || '') || [])[1] || 0) >= 20;
   const expoSubs = subs.filter((s: any) => s.kind === 'expo');
   if (expoSubs.length) { // Expo Push API: un'unica chiamata per tutti i token Expo
     try {
@@ -343,7 +353,8 @@ async function deliver(m: Msg & { force?: boolean }) {
       if (s.kind === 'web') { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 86400, urgency: 'high' }); out.web++; }
       else if (s.kind === 'fcm' && sa) {
         const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, { method: 'POST', headers: { authorization: 'Bearer ' + await fcmToken(sa), 'content-type': 'application/json' },
-          body: JSON.stringify({ message: { token: s.endpoint, notification: { title: payload.title, body: payload.body }, data: { url: m.url, badge: String(payload.badge) }, android: { priority: 'high', notification: { tag: m.tag, notification_count: payload.badge, channel_id: 'default' } } } }) });
+          // con i tasti il messaggio deve essere di soli dati: lo disegna l'app (expo-notifications) con la categoria giusta
+          body: JSON.stringify(canAct(s) ? { message: { token: s.endpoint, data: { title: payload.title, message: payload.body, body: JSON.stringify({ url: m.url, tok: act!.tok }), url: m.url, categoryId: act!.cat, channelId: 'default', tag: m.tag, badge: String(payload.badge) }, android: { priority: 'high', ttl: '3600s' } } } : { message: { token: s.endpoint, notification: { title: payload.title, body: payload.body }, data: { url: m.url, badge: String(payload.badge) }, android: { priority: 'high', notification: { tag: m.tag, notification_count: payload.badge, channel_id: 'default' } } } }) });
         if (r.status === 404 || r.status === 400) { const j = await r.json().catch(() => ({})); if (/UNREGISTERED|INVALID_ARGUMENT/.test(JSON.stringify(j))) { await dropSub(s); out.gone++; } else out.err.push(JSON.stringify(j).slice(0, 200)); }
         else if (!r.ok) out.err.push('fcm ' + r.status); else out.fcm++;
       }
