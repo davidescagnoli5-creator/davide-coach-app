@@ -105,3 +105,4 @@ note-delete
 pasto-ai
 atv-dettaglio
 msginfo
+actfile

@@ -44,6 +44,7 @@ Vale per chiunque modifichi il codice: Claude, Muse, Dave o qualsiasi altro sist
 | Accesso con link universale | `chat.js` | `accesso-link` |
 | Dave: cliente, dettatura, invio bozze, sessione | `assist.js` | `assist-cliente`, `assist-dict`, `assist-invia`, `assist-sessione` |
 | Attività del cliente | `attivita.js` | `attivita` |
+| Attività da file: «Carica da Strava o da file» in Attività legge .fit, .tcx e .gpx (anche .gz) nel telefono, con potenza, battito, velocità, dislivello e grafico; se la stessa attività c'è già da Garmin o scritta a mano la completa, mai doppioni; il coach la vede (Davide 24/12, rulli di Tiziano solo su Strava, r306) | `actfile.js`, `activity.js` clean | `actfile` |
 | Chat flottanti e nomi cliccabili | `fchat.js`, `cnlink.js` | `fchat` |
 | Microfono tieni premuto | `holdmic.js` | `holdmic` |
 | Messaggio all'invio dei piani | `planmsg.js` | `planmsg` |

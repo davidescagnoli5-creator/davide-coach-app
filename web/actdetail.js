@@ -52,8 +52,10 @@ button.atvI .go{align-self:center;color:var(--mut);font-size:20px;flex:none}
     const x = v && v.data && v.data[0]; if (x && (new Date(a.day) - new Date(x.day)) / 864e5 <= 30) o.vo2 = +x.value; return o;
   }
   function merge(a, d) {
-    const s = (d && d.summary) || {}, m = Object.assign({}, (d && d.detail) || {}, s, (d && d.fit) || {}); // i totali ufficiali di Garmin vincono su quelli ricalcolati dai campioni
+    const s = (d && d.summary) || {}, FF = a.extra && a.extra.fit, m = Object.assign({}, FF || {}, (d && d.detail) || {}, s, (d && d.fit) || {}); // i totali ufficiali di Garmin vincono su quelli ricalcolati dai campioni
     const f = (k, v) => { if (!has(m[k]) && has(v)) m[k] = v; };
+    // file caricato (actfile.js) sopra un'attività che c'era già: i numeri in elenco, scritti dalla persona o dal dispositivo, restano quelli
+    if (FF && !d && a.source !== 'file') [['dist', a.km ? a.km * 1000 : null], ['kcal', a.kcal], ['hrAvg', a.avg_hr], ['hrMax', a.max_hr], ['up', a.elev_m]].forEach(([k, v]) => { if (has(v)) m[k] = +v; });
     if (has(s.dur) && !has(((d && d.fit) || {}).timer)) m.timer = s.dur; const cx = s.runCadMax ?? s.bikeCadMax; if (has(cx) && !has(((d && d.fit) || {}).cadMax)) m.cadMax = cx; f('timer', a.min ? a.min * 60 : null); f('cadAvg', s.runCad ?? s.bikeCad ?? s.swimCad ?? s.pushCad);
     // dove Garmin non ha mandato il dato resta quello già in elenco
     f('dist', a.km ? a.km * 1000 : null); f('kcal', a.kcal); f('hrAvg', a.avg_hr ? +a.avg_hr : null); f('hrMax', a.max_hr ? +a.max_hr : null); f('up', a.elev_m ? +a.elev_m : null); f('steps', a.steps);
