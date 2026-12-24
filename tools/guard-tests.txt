@@ -103,6 +103,6 @@ roadmap
 mapviews-roadmap
 note-delete
 pasto-ai
-msginfo
 atv-dettaglio
+msginfo
 actfile

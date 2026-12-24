@@ -253,7 +253,7 @@
     if (!m) return null;
     var table = decodeURIComponent(m[1]);
     if (table === 'rpc') return null;
-    if (table === 'activity_details') return null; // r305ga: dettaglio di una singola attività, arriva dal Garmin anche ore dopo: sempre letto fresco e mai in localStorage
+    if (table === 'activity_details') return null; // r307ga: dettaglio di una singola attività, arriva dal Garmin anche ore dopo: sempre letto fresco e mai in localStorage
     var auth = hdr(init, input, 'authorization') + '|' + hdr(init, input, 'apikey');
     var range = hdr(init, input, 'range') + '|' + hdr(init, input, 'prefer') + '|' + hdr(init, input, 'accept');
     var who=auth;try{var tok=(auth.split('|')[0]||'').replace(/^Bearer\s+/i,'');var pl=JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(pl&&pl.sub)who='uid:'+pl.sub;}catch(e){}
