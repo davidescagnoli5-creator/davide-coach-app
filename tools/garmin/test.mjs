@@ -2,6 +2,7 @@
 // Esegui: sh tools/garmin/run.sh  (trascrive index.ts con esbuild e usa un Supabase finto in memoria)
 import assert from 'node:assert';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 const ENV = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 's', SUPABASE_ANON_KEY: 'a' };
 let handler; globalThis.Deno = { env: { get: k => ENV[k] }, serve: h => { handler = h; } };
 const { T } = await import('./mocksb.mjs');
@@ -18,6 +19,7 @@ globalThis.fetch = async (url, init = {}) => { url = String(url); calls.push({ u
   if (url.endsWith('/wellness-api/rest/user/id')) return auth === 'Bearer GA1' ? j({ userId: 'G1' }) : j({}, 401);
   if (url.includes('/wellness-api/rest/backfill/')) return new Response('', { status: 202 });
   if (url.startsWith('https://apis.garmin.com/wellness-api/rest/hrv?')) return auth === 'Bearer GA1' ? j([{ userId: 'G1', calendarDate: '2026-12-15', lastNightAvg: 61.4 }]) : j({}, 401);
+  if (url.startsWith('https://apis.garmin.com/wellness-api/rest/activityFile?')) return auth.startsWith('Bearer GA') ? new Response(readFileSync('prova.fit')) : j({}, 401);
   if (url.endsWith('/wellness-api/rest/user/registration') && init.method === 'DELETE') return new Response('', { status: 204 });
   return j({ error: 'unmocked ' + url }, 404); };
 await import('./wear.mjs');
@@ -45,7 +47,7 @@ t('ritorno: rimanda all\'app collegato', () => { assert.equal(res.status, 302); 
 const conn = T.wearable_connections.find(c => c.provider === 'garmin');
 t('connessione salvata con id Garmin e token cifrato', () => { assert.equal(conn.user_id, 'u-andrea'); assert.equal(conn.external_id, 'G1'); assert.equal(conn.status, 'connected'); const tk = T.wearable_tokens.find(x => x.connection_id === conn.id); assert.ok(tk && !tk.ciphertext.includes('GA1')); });
 const bf = calls.filter(c => c.url.includes('/backfill/'));
-t('storico 30 giorni richiesto per 7 tipi', () => { assert.equal(bf.length, 7); const q = new URL(bf[0].url).searchParams; const span = q.get('summaryEndTimeInSeconds') - q.get('summaryStartTimeInSeconds'); assert.ok(span <= 30 * 86400 + 5 && span > 29 * 86400); });
+t('storico 30 giorni richiesto per 8 tipi (dettagli attività compresi)', () => { assert.equal(bf.length, 8); assert.ok(bf.some(c => c.url.includes('/backfill/activityDetails?'))); const q = new URL(bf[0].url).searchParams; const span = q.get('summaryEndTimeInSeconds') - q.get('summaryStartTimeInSeconds'); assert.ok(span <= 30 * 86400 + 5 && span > 29 * 86400); });
 // state manomesso
 res = await handler(new Request(FN + '?provider=garmin&code=C0DE&state=xxx.yyy'));
 t('state falso rifiutato', () => assert.ok(res.headers.get('location').includes('wear=error')));
@@ -77,13 +79,30 @@ t('utente sconosciuto ignorato', () => assert.equal(T.wearable_metrics.length, m
 // header client sbagliato
 const rr = await handler(new Request(FN, { method: 'POST', headers: { 'garmin-client-id': 'altro' }, body: JSON.stringify({ dailies: [{ userId: 'G1', calendarDate: '2026-12-16', steps: 1 }] }) }));
 t('client Garmin diverso rifiutato', () => assert.equal(rr.status, 401));
+// 7 dettaglio attività: riassunto, campioni e file FIT in messaggi separati e in ordine sparso
+const T0 = Date.parse('2026-12-24T07:45:09Z') / 1000, nMet = T.wearable_metrics.length;
+await post({ activityFiles: [{ userId: 'G1', activityId: 777, summaryId: '777-file', fileType: 'FIT', callbackURL: 'https://apis.garmin.com/wellness-api/rest/activityFile?id=1&token=z' }, { userId: 'G1', activityId: 778, fileType: 'FIT', callbackURL: 'https://evil.example/f' }] });
+await post({ activityDetails: [{ userId: 'G1', activityId: 777, summaryId: '777-detail', summary: { activityType: 'E_BIKE_MOUNTAIN', activityName: 'Casalgrande eMountain Biking', startTimeInSeconds: T0, startTimeOffsetInSeconds: 3600, durationInSeconds: 1800 }, laps: [{ startTimeInSeconds: T0 }, { startTimeInSeconds: T0 + 900 }],
+  samples: Array.from({ length: 901 }, (_, i) => ({ startTimeInSeconds: T0 + i * 2, timerDurationInSeconds: i * 2, heartRate: 100 + Math.round(i / 30), speedMetersPerSecond: 4, totalDistanceInMeters: i * 8, elevationInMeters: 100 + i / 10, latitudeInDegree: 44.5123 + i * 1e-5, longitudeInDegree: 10.7123, powerInWatts: 180, bikeCadenceInRPM: 80, airTemperatureCelcius: 7 })) }] });
+await post({ activities: [{ userId: 'G1', activityId: 777, summaryId: '777', activityType: 'E_BIKE_MOUNTAIN', activityName: 'Casalgrande eMountain Biking', deviceName: 'fēnix 7', startTimeInSeconds: T0, startTimeOffsetInSeconds: 3600, durationInSeconds: 1800, activeKilocalories: 240, distanceInMeters: 7200, averageHeartRateInBeatsPerMinute: 120, maxHeartRateInBeatsPerMinute: 140, totalElevationGainInMeters: 90.4, averageBikeCadenceInRoundsPerMinute: 80 }] });
+const dt = T.activity_details.filter(r => r.act_id !== 'A9');
+t('dettaglio: una riga sola con le tre parti, avviso verso host esterno ignorato', () => { assert.equal(dt.length, 1); const r = dt[0]; assert.equal(r.client_id, 'u-andrea'); assert.equal(r.act_id, '777'); assert.equal(Date.parse(r.start_at) / 1000, T0); assert.ok(r.summary && r.detail && r.fit); });
+t('dettaglio: riassunto con dispositivo, FC max, dislivello, cadenza', () => { const s = dt[0].summary; assert.equal(s.device, 'fēnix 7'); assert.equal(s.hrMax, 140); assert.equal(s.up, 90); assert.equal(s.bikeCad, 80); });
+t('dettaglio: campioni → grafici da 240 punti, parziali, giri, FC per battito', () => { const d = dt[0].detail; assert.equal(d.series.t.length, 240); assert.equal(d.series.hr.length, 240); assert.equal(d.timer, 1800); assert.equal(d.dist, 7200); assert.equal(d.splits.length, 8); assert.equal(d.splits[0].s, 250); assert.equal(d.splits[0].m, 1000); assert.equal(d.splits[7].m, 200); assert.equal(d.laps.length, 2); assert.equal(d.np, 180); assert.ok(Math.abs(Object.values(d.hist).reduce((a, b) => a + b, 0) - 1800) <= 2); });
+t('dettaglio: del percorso si salva solo la forma, mai le coordinate', () => { const s = JSON.stringify(dt[0]); assert.ok(dt[0].detail.track.length > 200 && dt[0].fit.track.length > 200); assert.ok(!/"lat|"lon|44\.51|10\.71/.test(s)); assert.deepEqual(dt[0].detail.track[0], [0, 0]); });
+t('dettaglio: file FIT → training effect, carico, zone, potenza, serie', () => { const f = dt[0].fit; assert.equal(f.teAer, 2.8); assert.equal(f.teAna, 0.6); assert.equal(f.load, 74); assert.equal(f.np, 188); assert.equal(f.ftp, 230); assert.deepEqual(f.hz, [0, 600, 900, 300, 0, 0, 0]); assert.deepEqual(f.hzB, [98, 117, 137, 156, 176, 195]); assert.equal(f.laps.length, 2); assert.equal(f.laps[1].pw, 210); assert.deepEqual(f.sets, [{ n: 1, ex: 'Squat', s: 40, reps: 10, kg: 60, rest: 90 }]); assert.equal(f.respAvg, 22.4); assert.equal(f.tmpAvg, 7); });
+t('dettaglio: allenamento con FC media e massima, un solo allenamento in più', () => { assert.equal(T.wearable_metrics.length, nMet + 1); const w = T.wearable_metrics.find(x => x.raw && x.raw.id === '777'); assert.equal(w.raw.avgHr, 120); assert.equal(w.raw.maxHr, 140); assert.equal(w.raw.elev, 90); });
+await post({ activityFiles: [{ userId: 'G1', activityId: 777, fileType: 'FIT', callbackURL: 'https://apis.garmin.com/wellness-api/rest/hrv?x' }] });
+t('file illeggibile: il dettaglio già salvato resta', () => assert.equal(dt[0].fit.teAer, 2.8));
+await handler(new Request(FN, { method: 'POST', headers: { 'x-wear-key': 'k'.repeat(32) }, body: JSON.stringify({ action: 'tick' }) }));
+t('chi era già collegato: dettagli dei 30 giorni chiesti da soli, una volta', () => assert.equal(T.wearable_connections.find(c => c.provider === 'garmin').meta.det, 'ok'));
 // 8 tick: niente backfill ripetuto
 const b0 = calls.filter(c => c.url.includes('/backfill/')).length;
 await handler(new Request(FN, { method: 'POST', headers: { 'x-wear-key': 'k'.repeat(32) }, body: JSON.stringify({ action: 'tick' }) }));
 t('tick ogni 15 min: nessuna richiesta a Garmin', () => assert.equal(calls.filter(c => c.url.includes('/backfill/')).length, b0));
 // 9 sincronizza ora
 r = await post({ action: 'sync', provider: 'garmin' }, 'tok-andrea');
-t('Sincronizza ora: richiede gli ultimi giorni', () => { assert.equal(r.s, 200); assert.equal(calls.filter(c => c.url.includes('/backfill/')).length, b0 + 7); });
+t('Sincronizza ora: richiede gli ultimi giorni', () => { assert.equal(r.s, 200); assert.equal(calls.filter(c => c.url.includes('/backfill/')).length, b0 + 8); });
 // 10 Oura invariato
 r = await post({ action: 'auth_url', provider: 'oura' }, 'tok-andrea');
 t('Oura invariato (scope, niente PKCE)', () => { const u = new URL(r.j.url); assert.ok(u.searchParams.get('scope').includes('daily')); assert.equal(u.searchParams.has('code_challenge'), false); });
@@ -93,4 +112,5 @@ t('Scollega: revoca anche su Garmin, dati restano', () => { assert.ok(calls.some
 T.wearable_connections.find(c => c.provider === 'garmin').status = 'connected';
 await post({ deregistrations: [{ userId: 'G1' }] });
 t('deregistrazione da Garmin Connect', () => assert.equal(T.wearable_connections.find(c => c.provider === 'garmin').status, 'revoked'));
+t('deregistrazione: i dettagli delle attività restano', () => assert.equal(T.activity_details.length, 2));
 console.log(`\n${ok} controlli superati`);

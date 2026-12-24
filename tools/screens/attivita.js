@@ -47,7 +47,7 @@ const seed = () => [
     chk(`cliente ${w}: salvata nuoto`, post && post.body.type === 'nuoto' && post.body.min === 40 && Math.abs(post.body.km - 1.5) < 1e-9 && post.body.qty === 60 && post.body.qty_unit === 'vasche' && post.body.intensity === 6 && post.body.source === 'manual' && post.body.extra.kcalEst > 0);
     chk(`cliente ${w}: in elenco subito`, await p.locator('.atvI:has-text("Nuoto in piscina")').count() === 1);
     // modifica di un'attività del wearable: nota aggiunta, nome del dispositivo non toccato
-    await p.click('.atvI:has-text("Whoop")'); await p.waitForSelector('.atvF [name=note]');
+    await p.click('.atvI:has-text("Whoop")'); await p.click('[data-ad-ed]'); await p.waitForSelector('.atvF [name=note]'); // Davide 24/12: toccando un'attività si apre il dettaglio, la modifica è un tasto dentro
     await p.fill('.atvF [name=note]', 'Gambe pesanti'); await p.click('.atvF button[type=submit]'); await p.waitForTimeout(500);
     const pat = log.find(x => x.m === 'PATCH'); console.log('PATCH', JSON.stringify(pat && pat.body).slice(0, 300));
     chk(`cliente ${w}: modifica wearable senza cambiare nome`, pat && pat.body.note === 'Gambe pesanti' && !('name' in pat.body) && /id=eq.1/.test(pat.q));
