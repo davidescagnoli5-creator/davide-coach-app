@@ -45,4 +45,5 @@ assert.ok(ix.includes('planmsg.js?v=20261224r305cs'), 'index cache planmsg');
 assert.ok(nw.includes('dcNewsBx') && nw.includes('overflow-y:auto') && nw.includes('dcNewsX'), 'news: popup scorrevole, chiusura sempre visibile');
 assert.ok(nw.includes('safeImg') && nw.includes('safeHref') && nw.includes('data-news-link'), 'news: immagini e link sezione supportati e sicuri');
 assert.ok(nw.includes('@media(min-width:700px)'), 'news: desktop centrato, telefono foglio basso');
+assert.ok(fd.includes('dcNdel') && fd.includes('Annulla') && fd.includes('Conferma') && fd.includes('stopImmediatePropagation'), 'note: dialogo in-app Annulla/Conferma, niente confirm nativo');
 console.log('ricerca-fluida: ok');

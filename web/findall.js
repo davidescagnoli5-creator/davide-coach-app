@@ -215,3 +215,26 @@
   }
   window.FINDALL = { scan, audit };
 })();
+
+/* r305cs: eliminazione commento note esercizio con dialogo in-app.
+   Il confirm() nativo può essere soppresso (iframe/PWA): il tasto Elimina sembrava morto.
+   Qui intercettiamo il clic prima del gestore di train.js, mostriamo Annulla/Conferma,
+   e solo alla conferma rilanciamo il clic con confirm temporaneamente vero:
+   delete mirata id+sender, verifica righe e badge restano quelli di train.js. */
+(function(){
+  let bypass=false;
+  document.addEventListener('click',e=>{
+    const b=e.target&&e.target.closest?e.target.closest('[data-ndel]'):null;
+    if(!b||b.disabled||bypass)return;
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    if(document.getElementById('dcNdel'))return;
+    const o=document.createElement('div');o.id='dcNdel';o.className='dyO';
+    o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:140;display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML='<div role="alertdialog" aria-modal="true" aria-label="Eliminare questo tuo commento?" style="background:var(--bg,#fff);color:var(--ink,#111);border-radius:18px;width:100%;max-width:420px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.35)"><h2 style="margin:0 0 8px;font-size:19px">Eliminare questo tuo commento?</h2><p style="margin:0 0 16px;line-height:1.5">Sparisce anche per l\u2019altra persona e non si può annullare.</p><div style="display:flex;gap:10px"><button type="button" class="chip" id="dcNdelNo" style="flex:1;min-height:46px">Annulla</button><button type="button" class="btn" id="dcNdelYes" style="flex:1;min-height:46px;background:var(--tx-err,#c62828);color:#fff">Conferma</button></div></div>';
+    document.body.appendChild(o);
+    const close=()=>o.remove();
+    o.querySelector('#dcNdelNo').onclick=close;
+    o.addEventListener('click',ev=>{if(ev.target===o)close()});
+    o.querySelector('#dcNdelYes').onclick=()=>{close();const old=window.confirm;window.confirm=()=>true;bypass=true;try{b.click()}finally{bypass=false;setTimeout(()=>{window.confirm=old},0)}};
+  },true);
+})();
