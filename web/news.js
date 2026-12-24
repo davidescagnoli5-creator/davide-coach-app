@@ -11,6 +11,9 @@ const NEWS=[
  {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
  {a:'client',t:'Acqua: vedi ogni bevuta con ora e quantità. Se scrivi 2 ti chiede se intendevi 2 litri.'},
  {a:'pro',t:'I clienti ora hanno «Segnato oggi» nella loro pagina Oggi: vedono, correggono e tolgono quello che inseriscono (acqua, attività, pasti, misure).'}]},
+{id:'r306fv',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Pasti con foto e vocale: i tuoi clienti fotografano il piatto o raccontano cosa hanno mangiato, l\'AI calcola calorie e macro e loro correggono prima di salvare. Nel Diario del cliente vedi foto, vocale, alimenti e grammi.'},
+ {a:'client',t:'Mangi fuori o non sai le quantità? In ogni pasto del Piano e nel Diario trovi «📷 Foto» e «🎤 Vocale»: fotografa il piatto, racconta cosa hai mangiato, o tutte e due. L\'AI calcola calorie e macro, tu correggi e salvi. Il coach vede tutto.'}]},
 {id:'r305mi',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Gruppi e Community: sotto ogni tuo messaggio leggi «Letto da 12 di 33». Toccalo per aprire «Info messaggio»: chi l\'ha letto, a chi è arrivato e a chi no, con data e ora.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[

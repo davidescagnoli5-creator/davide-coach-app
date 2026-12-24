@@ -24,14 +24,14 @@
   }
   function listH() {
     const L = extras(); if (!L.length) return ''; const ask = window.MEALTRACK && MEALTRACK.delAsk ? MEALTRACK.delAsk() : null;
-    return `<div class="amL"><small>Extra di oggi</small>${L.map(x => `<div><span><b>${esc(x.meal)}</b> · ${esc(x.name)}${+x.kcal ? ` <small>${Math.round(+x.kcal)} kcal</small>` : ' <small>senza valori</small>'}</span>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="amX${ask === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}">${ask === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}</div>`;
+    return `<div class="amL"><small>Extra di oggi</small>${L.map(x => `<div><span><b>${esc(x.meal)}</b> · ${esc(x.name)}${+x.kcal ? ` <small>${Math.round(+x.kcal)} kcal</small>` : ' <small>senza valori</small>'}${window.MEALAI ? MEALAI.media(x) : ''}</span>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="amX${ask === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}">${ask === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}</div>`;
   }
   function html() {
     if (!open) return listH() + '<button type="button" class="amO" data-am="open">+ Aggiungi un pasto o uno spuntino</button>';
     return `<div class="amF"><b>Pasto o spuntino fuori piano</b>
       <input data-am-n placeholder="Nome, es. Spuntino delle 17" maxlength="80" value="Spuntino extra">
       <textarea data-am-t rows="2" maxlength="300" placeholder="Cosa hai mangiato, es. una mela e 20 g di mandorle"></textarea>
-      <div class="amR"><button type="button" class="btn" data-am="save">Salva</button><button type="button" class="chip" data-am="find">Cerca alimento con i valori</button><button type="button" class="chip" data-am="x">Annulla</button></div></div>`;
+      <div class="amR"><button type="button" class="btn" data-am="save">Salva</button><button type="button" class="chip" data-am="find">Cerca alimento con i valori</button><button type="button" class="chip" data-am="x">Annulla</button></div>${window.MEALAI ? MEALAI.btns('data-am') : ''}</div>`;
   }
   function draw() {
     const piano = document.getElementById('nPiano'), meals = document.getElementById('meals');
@@ -56,6 +56,7 @@
     if (a === 'open') { open = true; draw(); const t = document.querySelector('[data-am-t]'); if (t) t.focus(); return; }
     if (a === 'x') { open = false; return draw(); }
     if (a === 'save') return save();
+    if (a === 'foto' || a === 'voce') { const n = ((document.querySelector('[data-am-n]') || {}).value || '').trim() || 'Spuntino extra'; return MEALAI.open({ meal: n, day: iso(new Date()), start: a, meta: { src: 'pv', off: 1, extra: 1 }, done: () => { open = false; draw(); } }); }
     if (a === 'find') { const n = (document.querySelector('[data-am-n]') || {}).value || 'Spuntino extra'; open = false; draw(); if (window.DIARY && DIARY.pick) DIARY.pick(n.trim() || 'Spuntino extra'); }
   });
   let q = 0; new MutationObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(() => { const b = document.getElementById('amBox'), m = document.getElementById('meals'); if (!b || b.previousElementSibling !== m) { if (b) b.remove(); draw(); } }); }).observe(document.body, { childList: true, subtree: true });
