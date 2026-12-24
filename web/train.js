@@ -99,6 +99,7 @@ body.tr-fsx .tabs{display:none!important}
 #tr .tr-msg.me{background:var(--blu);color:var(--tx-onacc,#fff);margin-left:auto}
 #tr .tr-msg.ot{background:var(--ice)}
 #tr .tr-msg small{display:block;font-size:11px;opacity:.7}
+#tr .tr-msg .tr-ndel{display:block;margin-top:4px;background:none;border:0;padding:2px 0;color:inherit;opacity:.85;font:inherit;font-size:11px;font-weight:700;cursor:pointer;text-decoration:underline}
 #tr .tr-msg audio{display:none}
 #tr .tr-vp{display:flex;align-items:center;gap:8px;width:min(320px,100%);max-width:100%;margin:4px 0;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.16);box-sizing:border-box}
 #tr .tr-msg.ot .tr-vp{background:var(--bg)}
@@ -459,7 +460,9 @@ async function thread(clientId, exId, parent) {
   let file = null, sent = null, lastIn = null;
   const load = async () => {
     const L = await q(sb.from('exercise_notes').select('*').eq('client_id', cId).eq('pro_id', proId).eq('exercise_id', exId).order('created_at'));
-    o.querySelector('#trTh').innerHTML = L.map(n => `<div class="tr-msg ${n.sender === me.id ? 'me' : 'ot'}">${esc(noteBody(n))}${n.file_path ? fileHtml(n.file_path, n.file_name, n.file_type) : ''}<small>${fmtD(n.created_at)}</small></div>`).join('') || '<p class="note">Nessuna nota ancora.</p>';
+    // r304nd: ogni commento proprio si elimina da solo (con conferma); quelli dell'altro non hanno il tasto.
+    // Il marcatore [correzione archiviata] resta senza tasto: cancellarlo farebbe ricomparire la correzione fissata.
+    o.querySelector('#trTh').innerHTML = L.map(n => `<div class="tr-msg ${n.sender === me.id ? 'me' : 'ot'}">${esc(noteBody(n))}${n.file_path ? fileHtml(n.file_path, n.file_name, n.file_type) : ''}<small>${fmtD(n.created_at)}</small>${n.sender === me.id && !/^\[correzione archiviata\]/i.test(String(n.body || '')) ? `<button type="button" class="tr-ndel" data-ndel="${n.id}" title="Elimina questo tuo commento" aria-label="Elimina questo tuo commento">🗑 Elimina</button>` : ''}</div>`).join('') || '<p class="note">Nessuna nota ancora.</p>';
     hydrate(o);
     NOTES = NOTES.filter(n => !(+n.exercise_id===+exId && n.client_id===cId)).concat(L); // badge esterni sempre reali dopo invio/archiviazione
     const unread = L.filter(n => n.sender !== me.id && !n.read_at).map(n => n.id);
@@ -467,6 +470,16 @@ async function thread(clientId, exId, parent) {
     if (unread.length) { const now = new Date().toISOString(); await sb.from('exercise_notes').update({ read_at: now }).in('id', unread); NOTES.forEach(n => { if (unread.includes(n.id)) n.read_at = now; }); if (prof.role === 'pro') draw(); else trBadge(); }
   };
   await load();
+  // r304nd: eliminazione mirata di UN proprio commento: delete per id+sender (policy RLS sender=auth.uid()),
+  // verifica sulle righe restituite, poi rilettura del thread e badge reali. L'allegato in storage non si tocca:
+  // lo stesso file può stare anche nell'allenamento svolto, cancellarlo romperebbe quel video/foto.
+  o.addEventListener('click', async e => { const b = e.target.closest('[data-ndel]'); if (!b || b.disabled) return; const id = +b.dataset.ndel; if (!id) return;
+    if (!confirm('Eliminare questo tuo commento? Sparisce anche per ' + (prof.role === 'pro' ? clName(cId) : 'il coach') + ' e non si può annullare.')) return;
+    b.disabled = true;
+    try { const del = await q(sb.from('exercise_notes').delete().eq('id', id).eq('sender', me.id).select('id'));
+      if (!Array.isArray(del) || !del.length) throw new Error('commento non eliminato: non risulta tuo o è già stato eliminato');
+      NOTES = NOTES.filter(n => +n.id !== id); toast('Commento eliminato'); await load(); if (prof.role === 'pro') draw(); else trBadge();
+    } catch (x) { b.disabled = false; toast('Non eliminato: ' + (window.ERRIT ? ERRIT(x) : (x.message || x))); } });
   o.querySelector('#trUn').onclick = async () => {
     if (!lastIn) return toast('Nessuna nota ricevuta da segnare');
     const n = lastIn; o.remove();
@@ -528,6 +541,11 @@ function upBtn(t) {
   return false;
 }
 // ridisegna solo il riquadro dei file: chi sta scrivendo serie o note non perde il cursore
+// r304nd: Dave ha eliminato un commento (strumento note_delete): via dalla memoria, dal thread aperto e dai badge
+addEventListener('dc-note-delete', e => { const id = +(e.detail && e.detail.id); if (!id || !me) return;
+  NOTES = NOTES.filter(n => +n.id !== id);
+  document.querySelectorAll(`[data-ndel="${id}"]`).forEach(b => { const m = b.closest('.tr-msg'); if (m) m.remove(); });
+  if (prof && prof.role === 'pro') { if (!box.hidden) draw(); } else trBadge(); });
 addEventListener('dc-vidup', e => {
   const { key, k } = e.detail; if (!me) return;
   if (curS && curS.key === key && openW && box) { const el = box.querySelector(`[data-med="${k}"]`); if (el) { el.innerHTML = medHtml((curS.S.items[k] || {}).files, k, upsOf(key, k)); hydrate(el); } }

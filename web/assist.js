@@ -568,6 +568,13 @@
         if (D && Array.isArray(D.phases)) { const key = 'map:' + keyOf(pc.id); const full = { key, data: D }; const sum = mapSummary(D); recs.set(key, { table: 'maps', client_id: pc.id, view: full });
           data.mappa = fits(full) ? Object.assign({}, full, { riassunto: sum }) : Object.assign({ key, nota: 'mappa grande: qui solo il riassunto. Per allungarla usa map_extend; per i testi di una fase patch con path /data/phases/N/...' }, sum); }
         else data.mappa = 'questo cliente non ha ancora una mappa strategica: per crearla apri la sezione mappa (go mappa) e usa Genera'; } catch (e) {} }
+      // r304nd: commenti note esercizio scritti dal professionista a questo cliente, con ID: servono a Dave per
+      // eliminare UN singolo commento proprio (note_delete). Solo sender = professionista: quelli del cliente non si toccano.
+      if (/\b(nota|note|comment\w*|elimin\w*|cancell\w*|duplicat\w*)\b/i.test(lastAsk)) { try {
+        const r = await sb.from('exercise_notes').select('id,exercise_id,body,file_name,created_at').eq('client_id', pc.id).eq('pro_id', me.id).eq('sender', me.id).order('created_at', { ascending: false }).limit(30);
+        const list = (r.data || []).filter(n => !/^\[correzione archiviata\]/i.test(String(n.body || ''))).map(n => ({ id: n.id, esercizio: exName(EX, n.exercise_id) || ('esercizio ' + n.exercise_id), testo: String(n.body || '').slice(0, 160), allegato: n.file_name || undefined, quando: n.created_at }));
+        if (list.length && fits(list)) data.note_esercizio = { nota: 'commenti tuoi (sender = tu) nelle note esercizio di questo cliente: per eliminarne UNO usa note_delete con il suo id, mai in blocco, mai quelli del cliente (qui non ci sono)', commenti: list };
+      } catch (e) {} }
       const order = sec === 'nutrizione' || sec === 'integrazione' ? ['meal', 'supp', 'wk'] : ['wk', 'meal', 'supp'];
       for (const k of order) {
         if (k === 'wk' && wk.length) { const inc = []; wk.forEach(x => { if (fits(x)) { inc.push(x); recs.set(x.key, { table: 'workouts', id: +x.key.slice(1), view: x, orig: (w.data || []).find(y => 'w' + y.id === x.key) }); } }); data.workouts = inc; if (inc.length < wk.length) data.workouts_nota = `altri ${wk.length - inc.length} allenamenti non inclusi per spazio`; }
@@ -759,6 +766,7 @@
   const NAVL = /apri|vai|vedi|mostra|scheda|dettagli|torna|indietro|precedente|successivo|oggi|giorno|settimana|mese|menu|sezione|elenco|lista/i;
   function needsOk(t, a) {
     if (a.t === 'send_plan') return true; // arriva al cliente: il professionista rilegge il messaggio e conferma, sempre
+    if (a.t === 'note_delete') return true; // r304nd: eliminazione definitiva di un commento, conferma sempre anche in autonomia
     if (AUTO()) return a.t === 'msg';
     if (a.t === 'go' || a.t === 'scroll' || a.t === 'open_client' || a.t === 'cal_go' || a.t === 'cal_new') return false; // navigazione pura: subito, senza conferme
     if (a.t === 'ui' && a.do === 'click') { const el = t.refs && t.refs.get(+a.ref); if (!el) return true; const l = labelOf(el) + ' ' + (el.type || '');
@@ -780,6 +788,7 @@
     if (a.t === 'map_extend') return `${L || 'Allungo la mappa strategica'} <span class="d">fino al <ins>${esc(a.until || '?')}</ins>${Array.isArray(a.phases) && a.phases.length ? ': ' + esc(a.phases.map(p => (p.name || p.nome) + ' ' + (p.weeks || p.settimane || '') + ' sett.').join(', ')) : ''}</span>`;
     if (a.t === 'client_cal_add') return `${L || 'Metto nel calendario del cliente'} <span class="d">${(Array.isArray(a.events) ? a.events : []).slice(0, 8).map(e => '<ins>+ ' + esc(String(e.start || '').replace('T', ' ').slice(5, 16)) + ' ' + esc(e.title || 'Impegno') + '</ins>').join(', ')}</span>`;
     if (a.t === 'archive_workout') return `${L || 'Tolgo un allenamento'} <span class="d"><del>${esc(((t.recs.get(a.key) || {}).view || {}).name || a.key)}</del> (resta nello storico)</span>`;
+    if (a.t === 'note_delete') return `${L || 'Elimino un tuo commento'} <span class="d">nota esercizio id ${esc(a.id)}: eliminazione definitiva, solo se il mittente sei tu</span>`;
     if (a.t === 'generate') return `${L || 'Creo ' + ({ meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }[a.kind] || 'il piano')} <span class="d">per ${esc(nameOfKey(t, a.client))}: «${esc(String(a.request || '').slice(0, 160))}»</span>`;
     if (a.t === 'send_plan') { const ks = (Array.isArray(a.bozze) ? a.bozze : [a.bozza]).filter(Boolean); const nm = ks.map(k => { const x = t.drafts && t.drafts.get(String(k)); return !x ? 'bozza non trovata' : x.kind === 'wk' ? '🏋️ ' + (window.PNAME ? PNAME.wk(x.ws) : 'programma di allenamento') : (x.kind === 'meal' ? '🍽️ ' : '💊 ') + (x.d.name || (x.d.plan || {}).name || (x.kind === 'meal' ? 'Piano alimentare' : 'Integrazione')); }).join(' + ');
       return `${L || 'Invio al cliente'} <span class="d">a ${esc(nameOfKey(t, a.client))}: ${esc(nm)}${ks.some(k => ((t.drafts && t.drafts.get(String(k))) || {}).kind === 'wk') && a.archivia !== false ? ' · i programmi precedenti vanno in archivio' : ''}</span><span class="d spT">«${esc(String(a.text || '').slice(0, 1500))}»</span>`; }
@@ -1005,6 +1014,27 @@
     return 'piano alimentare attivo di ' + nameOfKey(t, a.client) + ' aggiornato e verificato nel database: ' + got.length + ' giornate, ' + tot('pasti') + ' pasti, ' + tot('opzioni') + ' opzioni pasto, ' + tot('alimenti') + ' alimenti principali, ' + tot('alternative') + ' alternative (backup bozza salvato prima)';
   }
 
+  /* ---- note_delete (r304nd): elimina UN singolo commento proprio nelle note esercizio, mirato per ID.
+     Verifica sender prima (rifiuta i commenti del cliente), delete per id+sender (policy RLS sender=auth.uid()),
+     rilettura dopo: dichiara fatto solo se la riga non c'è più. ---- */
+  async function noteDelete(t, a) {
+    const { sb, me } = dc(); const id = +a.id;
+    if (!Number.isInteger(id) || id <= 0) throw new Error('note_delete senza id valido: nessuna eliminazione');
+    const r0 = await sb.from('exercise_notes').select('id,client_id,pro_id,exercise_id,sender,body,file_name,created_at').eq('id', id).maybeSingle();
+    if (r0.error) throw new Error(r0.error.message);
+    if (!r0.data) throw new Error('commento id ' + id + ' non trovato (già eliminato?): nessuna eliminazione');
+    if (r0.data.sender !== me.id) throw new Error('commento id ' + id + ' non è tuo (mittente diverso): non lo elimino');
+    const del = await sb.from('exercise_notes').delete().eq('id', id).eq('sender', me.id).select('id');
+    if (del.error) throw new Error(del.error.message);
+    if (!Array.isArray(del.data) || !del.data.length) throw new Error('commento id ' + id + ' non eliminato dal database: nessuna riga rimossa');
+    const back = await sb.from('exercise_notes').select('id').eq('id', id).maybeSingle();
+    if (back.error) throw new Error(back.error.message);
+    if (back.data) throw new Error('commento id ' + id + ' risulta ancora presente dopo la delete: non dichiaro fatto');
+    try { dispatchEvent(new CustomEvent('dc-note-delete', { detail: { id } })); } catch (e) {}
+    const txt = String(r0.data.body || r0.data.file_name || '').slice(0, 80);
+    return 'eliminato il tuo commento id ' + id + (txt ? ' «' + txt + '»' : '') + ' dalle note esercizio, verificato nel database (riga assente alla rilettura)';
+  }
+
   async function execAll(t, acts) {
     const { sb, me } = dc(); const done = []; let db = false;
     // piani da generare: partono tutti insieme (piano alimentare, allenamento e integrazione in parallelo), poi si raccolgono in ordine
@@ -1081,6 +1111,7 @@
         if (a.t === 'client_cal_add') { const cid = t.keys.get(a.client) || (t.pc && t.pc.id); if (!cid) throw new Error('cliente non indicato'); if (!window.CALCLI || !CALCLI.addFor) throw new Error('calendario non disponibile');
           const L = (Array.isArray(a.events) ? a.events : []).map(e => ({ title: e.title || 'Impegno', s: new Date(e.start).toISOString(), e: new Date(e.end || e.start).toISOString(), note: e.note || '', k: e.kind || 'other' })).filter(e => Date.parse(e.e) > Date.parse(e.s)).slice(0, 12);
           const n = await CALCLI.addFor(cid, L, 'ai'); done.push('messi ' + n + ' impegni nel calendario di ' + nameOfKey(t, a.client)); continue; }
+        if (a.t === 'note_delete') { done.push(await noteDelete(t, a)); db = true; continue; }
         if (a.t === 'archive_workout') { const R = await recFor(t, a); if (!R) throw new Error('allenamento ' + a.key + ' non trovato'); const r = await sb.from('workouts').update({ archived: true }).eq('id', R.id).eq('pro_id', me.id); if (r.error) throw new Error(r.error.message); db = true; done.push('archiviato «' + R.view.name + '»'); continue; }
         if (a.t === 'generate') { const cid = t.keys.get(a.client); if (!cid) throw new Error('cliente non trovato (' + a.client + ')'); if (!window.COACHGEN || !COACHGEN.make) throw new Error('generatore non disponibile');
           const KN = { meal: 'il piano alimentare', workout: 'il programma di allenamento', supp: 'il protocollo di integrazione' }; const kk = KN[a.kind] ? a.kind : 'meal';

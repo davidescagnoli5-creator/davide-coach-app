@@ -5,6 +5,10 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r304nd',t:'Novità in Meridian',audience:'both',b:[
+ {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
+ {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},
+ {a:'client',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il coach. I commenti del coach non si possono eliminare.'}]},
 {id:'r303rm',t:'Novità in Meridian',audience:'both',b:[
  {a:'pro',t:'Mappa del percorso: la prima visione è il Percorso 3D, poi Timeline e Plancia. Sotto la mappa trovi la Roadmap completa: fasi numerate e datate, con allenamento, alimentazione e integrazione e il loro stato (bozza, programmato, inviato, attivo).'},
  {a:'pro',t:'Nella scheda cliente e nella card «Piani assegnati» vedi anche gli invii programmati con la loro data.'},
