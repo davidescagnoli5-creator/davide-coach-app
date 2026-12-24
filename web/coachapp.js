@@ -525,16 +525,18 @@
   let pTab = 'meal', pView = 'cli', pCli = '', pQ = '', pRows = [], pSt = 'all';
   async function drawPiani() {
     const box = $('caPiani'); await prime(box, drawPiani);
-    if (window.PSTATE) await PSTATE.drafts().catch(() => []); // Bozze e Approvati dei piani (pstate.js, tabella plan_drafts)
+    if (window.PSTATE) await PSTATE.drafts().catch(() => []); if (window.PLANSCHED) await PLANSCHED.list().catch(() => []); // Bozze e Approvati dei piani (pstate.js, tabella plan_drafts)
     const rows = D.cl.map(c => ({ c, m: D.meals.find(x => x.client_id === c.id), s: D.supps.find(x => x.client_id === c.id) }));
     box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
       <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="cb">🔗 Progressione integrata</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
+      <div id="caSched"></div>
       <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
       ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : window.PCAT ? pcatList(rows) : `<div class="caL">${rows.map(({ c, m, s }) => {
         if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + P.kcal + ' kcal' : ''}${P.p != null ? ' · P ' + P.p + ' C ' + P.c + ' G ' + P.f : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
         const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
+    if (window.PLANSCHED) PLANSCHED.panel($('caSched'), nm); // invii programmati (plansched.js)
     const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
     if (window.PCAT && pView !== 'tpl') window.PCAT.bind(box, () => drawPiani(), (kind, ref) => pcatInfo(kind, ref.slice(2)));
   }
@@ -568,7 +570,7 @@
     return L.map(d => { const P = d.plan || {}, s = PSTATE.dState(d), who = nm(d.client_id) || 'Senza cliente';
       const sub = kind === 'meal' ? `${P.kcal != null ? P.kcal + ' kcal' : ''}${P.p != null ? ' · P ' + P.p + ' C ' + P.c + ' G ' + P.f : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}` : `${(P.items || []).length} ${(P.items || []).length === 1 ? 'integratore' : 'integratori'}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}`;
       return { ref: 'd:' + d.id, info: null, date: d.updated_at, who,
-        html: `<button type="button" class="caI" data-a="pd:${d.id}"><span class="av" data-cid="${esc(d.client_id || '')}">${esc(ini(who))}</span><span class="g"><b>${esc(P.name || d.name || (kind === 'meal' ? 'Piano alimentare' : 'Integrazione'))}</b><small>${esc(who)} · ${esc(sub)} · ${esc(PSTATE.BY[d.made_by] || '')}${s === 'sent' ? ' · inviato ' + esc(ago(d.sent_at)) : ' · aggiornata ' + esc(ago(d.updated_at))}</small></span><span class="go">${PSTATE.tag(s, d.made_by)} ›</span></button>` }; });
+        html: `<button type="button" class="caI" data-a="pd:${d.id}"><span class="av" data-cid="${esc(d.client_id || '')}">${esc(ini(who))}</span><span class="g"><b>${esc(P.name || d.name || (kind === 'meal' ? 'Piano alimentare' : 'Integrazione'))}</b><small>${esc(who)} · ${esc(sub)} · ${esc(PSTATE.BY[d.made_by] || '')}${s === 'sent' ? ' · inviato ' + esc(ago(d.sent_at)) : ' · aggiornata ' + esc(ago(d.updated_at))}</small></span><span class="go">${window.PLANSCHED && s !== 'sent' ? PLANSCHED.tag(PLANSCHED.forDraft(d.id)) + ' ' : ''}${PSTATE.tag(s, d.made_by)} ›</span></button>` }; });
   }
   function pcatBody(rows) {
     const kind = pTab === 'meal' ? 'meal' : 'supp', PC = window.PCAT, hasQ = !!pQ.trim();
@@ -671,6 +673,7 @@
   /* ---------------- azioni ---------------- */
   document.addEventListener('input', e => { const q = e.target.closest('#caPiani [data-pq]'); if (!q) return; pQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); }, 150); });
   document.addEventListener('change', e => { const t = e.target.closest('#caPiani [data-pst]'); if (!t) return; pSt = t.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
+  addEventListener('dc-plan-schedule', () => { const box = document.getElementById('caPiani'); if (box && box.offsetParent && pView !== 'tpl') drawPiani(); });
   addEventListener('dc-drafts', () => { const box = document.getElementById('caPiani'); if (box && box.offsetParent && pView !== 'tpl') drawPiani(); });
   document.addEventListener('change', e => { const c = e.target.closest('#caPiani [data-pcli]'); if (!c) return; pCli = c.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
   document.addEventListener('click', async e => {

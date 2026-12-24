@@ -802,6 +802,10 @@ async function trPState(g, a, btn) {
   const PS = window.PSTATE; if (!PS) return; const cid = g.W[0] && g.W[0].client_id, cname = (CL.find(c => c.id === cid) || {}).name || '';
   const after = async () => { await reloadWK(); trPC = null; drawPlans(); dispatchEvent(new CustomEvent('dc-plan', { detail: { client_id: cid, kind: 'workout' } })); };
   try {
+    if (a === 'sched') { // invio programmato (plansched.js): questo programma o mesociclo parte da solo alla data scelta
+      const title = (g.cyc && g.cyc.macro && g.cyc.meso && g.cyc.meso.name) || (window.PNAME && PNAME.wk(g.W, { def: false })) || (trProg(g) || {}).name || 'Programma di allenamento';
+      return void await PLANSCHED.dialog({ cid, cname, kind: 'wk', workout_ids: g.W.map(w => w.id), title, start: g.start, message: 'Ciao {nome}, ecco il nuovo programma di allenamento: lo trovi in Allenamento.' });
+    }
     if (a === 'send') {
       const save = () => PS.setWk(g.W, 'ok', true);
       if (window.PLANMSG && PLANMSG.compose) { const okSent = await PLANMSG.compose({ cid, cname, kinds: ['wk'], wkIds: g.W[0] ? progIdsOf(g.W[0].id) : [], save }); if (okSent) { toast('Inviato: ' + (cname ? cname.split(' ')[0] + ' lo vede' : 'il cliente lo vede') + ' in Allenamento'); await after(); } return; }
@@ -813,6 +817,7 @@ async function trPState(g, a, btn) {
     toast(a === 'ok' ? 'Approvato: il cliente lo vede quando lo invii' : 'Rimesso in bozza'); await after();
   } catch (x) { if (btn) btn.disabled = false; toast('Non salvato: ' + (x.message || x)); }
 }
+addEventListener('dc-plan-schedule', () => { const t = $('trTree'); if (t && tab === 'plans' && t.offsetParent) drawPlans(); });
 function drawCyc() {
   if (!window.CYC) { $('trBody').innerHTML = '<p class="note">Periodizzazione non disponibile.</p>'; return; }
   CYC.lib($('trBody'), { CL, client: selClient && selClient !== '*' && !selClient.startsWith('g:') ? selClient : '', done: cycDone });

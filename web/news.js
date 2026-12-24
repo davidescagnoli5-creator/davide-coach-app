@@ -5,6 +5,11 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r299al',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Allenamento: su telefono si apre e scorre senza bloccarsi. Ogni programma è una riga chiusa con numero (F1, F2…), tipo e date: toccala per vedere microcicli, sedute ed esercizi.'}]},
+{id:'r298ps',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Invio programmato: da una bozza di allenamento, alimentazione o integrazione tocca «📅 Programma invio», scegli data, ora e messaggio. Il cliente la riceve da solo in quel momento, prima non vede niente.'},
+ {a:'pro',t:'In Piani trovi «Invii programmati» con tutto quello che deve partire: puoi cambiare data e messaggio o annullare.'}]},
 {id:'r294ap',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Scheda cliente, Alimentazione: vedi solo il titolo del piano con calorie, macro e date. Toccalo per aprire il piano completo e i piani precedenti con inizio, fine e spostamenti.'},
  {a:'pro',t:'Scheda cliente: da Allenamento, Alimentazione e Integrazione assegni un nuovo programma o piano. Cerchi tra modelli, bozze e lavori già fatti, lo apri e lo assegni così o lo modifichi prima.'}]},
