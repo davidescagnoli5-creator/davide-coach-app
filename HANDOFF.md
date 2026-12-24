@@ -216,6 +216,9 @@ Leggi questa sezione prima di scrivere qualsiasi piano nel database. Nasce dalla
 - Intensità in RIR, una cifra per serie ("RIR 2-1-1"), mai in RPE. Carico rispetto a una settimana precisa ("+ della S precedente", "+ della S1").
 - Il RIR va nella nota della settimana. Se lo scrivi anche in `items[].rir` il cliente lo legge due volte.
 - Recuperi: 90, 120-150 o 180 s per i multiarticolari, 60 s per gli isolamenti, 0 s fra gli esercizi di una superserie.
+- Carichi alti, tante serie (per esempio 5x12) ed esercizi poco graditi non sono vietati, nemmeno su una zona delicata come la lombare. Una progressione ben costruita serve proprio a portare il cliente a quel livello. Valgono tre condizioni: ci si arriva a gradini nei blocchi precedenti, durano poco e sono voluti, il motivo è scritto nella nota.
+- Una percentuale alta di 1RM ha prima un test da cui stimarla, una regola per fermarsi scritta al cliente (tecnica, fastidio) e uno scarico dopo.
+- Quando rivedi un piano, una percentuale alta senza rampa si corregge aggiungendo la rampa. Non si toglie il carico alto e non si elimina l'esercizio.
 - Solo esercizi con video, presi dalla libreria del coach. Di norma 6-8 per seduta e durata sotto gli 80 minuti, riscaldamento compreso.
 - Anche la corsa progredisce settimana per settimana. La durata va in minuti, non in reps.
 
