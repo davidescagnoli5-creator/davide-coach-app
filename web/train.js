@@ -319,11 +319,13 @@ async function start() {
   }
   if (seq !== startSeq) return;
   subscribe();
-  draw();
+  if (prof.role === 'pro' && proDrawn) proDrawn = false; else draw();
 }
 async function allRows(mk) { let out = [], k = 0; for (;;) { const d = await q(mk().range(k, k + 999)); out = out.concat(d); if (d.length < 1000) return out; k += 1000; } }
 async function q(p, ms) { const r = await Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 7000))]); if (r.error) throw r.error; return r.data; }
 const trCacheSave=()=>{try{localStorage.setItem('dc-train:'+me.id,JSON.stringify({t:Date.now(),CL,LOGS:LOGS.slice(0,30),NOTES:NOTES.slice(0,100),EX:EX.slice(0,900)}))}catch(e){}};
+let trCT=0,proDrawn=false;const trCacheSoon=()=>{clearTimeout(trCT);trCT=setTimeout(()=>{if(me)(window.requestIdleCallback||setTimeout)(()=>{if(me)trCacheSave()})},1500)}; // scrittura fuori dai momenti di apertura
+const proSig=()=>[tab,selClient,GR.map(g=>g.id+g.name+(g.parent_id||'')).join(),GM.length,EX.map(e=>e.id+(e.name||'')+(e.video_url||e.video_path||'')).join(),WK.map(w=>w.id+(w.updated_at||'')).join()].join('|');
 const trCacheLoad=()=>{try{const o=JSON.parse(localStorage.getItem('dc-train:'+me.id)||'null');if(!o)return false;CL=o.CL||[];LOGS=o.LOGS||[];NOTES=o.NOTES||[];EX=o.EX||[];return !!(CL.length||LOGS.length)}catch(e){return false}};
 
 /* ===================== PROFESSIONISTA ===================== */
@@ -338,14 +340,15 @@ async function loadPro() {
   if (essential[2].status==='fulfilled') NOTES=essential[2].value;
   if (!CL.length && !LOGS.length && essential.every(x=>x.status==='rejected')) throw essential[0].reason;
   if (!selClient && CL[0]) selClient = CL[0].id;
-  trCacheSave(); try{draw()}catch(e){}
+  trCacheSoon(); proDrawn=false; try{draw();proDrawn=true}catch(e){}
+  const sig0=proSig();
   Promise.allSettled([
     allRows(() => sb.from('exercises').select('id,name,muscle,equipment,notes,pro_id,video_url,video_path,videos,links,alts,kind,muscles').eq('pro_id', me.id).order('name').order('id')),
     q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
     q(sb.from('group_members').select('*')),
     (selClient && selClient !== '*' && !selClient.startsWith('g:')) ? q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')) : Promise.resolve([])
   ]).then(async r=>{ if(r[0].status==='fulfilled')EX=r[0].value; if(r[1].status==='fulfilled')GR=r[1].value; if(r[2].status==='fulfilled')GM=r[2].value; if(r[3].status==='fulfilled'&&!trOnlyIds)WK=r[3].value;
-    try{await PROG.load(true)}catch(x){} trCacheSave(); if(location.hash==='#allenamento')draw(); });
+    try{await PROG.load(true)}catch(x){} trCacheSoon(); if(location.hash==='#allenamento'&&(proSig()!==sig0||tab==='prog'))draw(); }); /* r297al: si ridisegna solo se è arrivato qualcosa di diverso */
 }
 // apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
 const trWaitReady = async ms => { const t0 = Date.now(); while ((!prof || !me || !sb) && Date.now() - t0 < (ms || 12000)) await new Promise(r => setTimeout(r, 150)); return !!(prof && me && sb); };
@@ -839,11 +842,12 @@ function renameProg(rows, done) {
 const trProg = g => { const w0 = g && g.W && g.W[0]; if (!w0) return null; const k = w0.client_id + '|' + (w0.start_date || '') + '|' + (w0.weeks == null ? '' : w0.weeks); return trProgs().find(p => p.key === k) || null; };
 function drawPlans() {
   const opt = `${window.PCAT ? `<option value="*" ${selClient === '*' ? 'selected' : ''}>Tutti i clienti</option>` : ''}<optgroup label="Clienti">${CL.map(c => `<option value="${c.id}" ${selClient === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</optgroup>${GR.length ? `<optgroup label="Gruppi (la scheda va a tutti)">${GR.map(g => `<option value="g:${g.id}" ${selClient === 'g:' + g.id ? 'selected' : ''}>👥 ${esc(gPath(g))} (${membersDeep(g.id).length})</option>`).join('')}</optgroup>` : ''}`;
+  const view = { pro: true, compact: true, partial: !!(trOnlyIds && trOnlyIds.length), who: clName(selClient), full: true, ren: !!window.PNAME, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } };
   const isG = selClient.startsWith('g:'), isAll = selClient === '*' && !!window.PCAT;
   $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && selClient !== '*' && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient && !isAll ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!isAll && window.PCAT ? '<div class="pcBar"><input id="trQ" type="search" class="pcQ" placeholder="Cerca un programma tra tutti i clienti: nome, cognome, parola del programma o categoria" autocomplete="off" aria-label="Cerca un programma" value="' + esc(sessionStorage.getItem('trQKeep') || '') + '"></div>' : ''}
   ${isAll ? '<div id="trAll"></div>' : !CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
-  `${trOnlyIds && trOnlyIds.length ? `<div class="c ice" id="trOnlyBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:10px"><span>Stai vedendo solo questo programma (<b>${WK.length}</b> ${WK.length === 1 ? 'scheda' : 'schede'}).</span><button type="button" class="chip" id="trShowAll">Mostra tutti i programmi di ${esc(clName(selClient))}</button></div>` : ''}<div id="trTree">${(window.CYC && CYC.tree(WK, { pro: true, full: true, ren: !!window.PNAME, exName: id => (exById(id) || {}).name || '?', pname: g => (trProg(g) || {}).name, chip: g => { const P = trProg(g); return P && window.PCAT ? PCAT.chip('wk', P.key, P.info, true) : ''; } })) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
+  `${trOnlyIds && trOnlyIds.length ? `<div class="c ice" id="trOnlyBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:10px"><span>Stai vedendo solo questo programma (<b>${WK.length}</b> ${WK.length === 1 ? 'scheda' : 'schede'}).</span><button type="button" class="chip" id="trShowAll">Mostra tutti i programmi di ${esc(clName(selClient))}</button></div>` : ''}<div id="trTree">${(window.CYC && CYC.tree(WK, view)) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
   if (isAll) { const a = $('trAll'); if (trQ0) a._pcFocus = 1; PCAT.wkList(a, { CL, noClient: true, q: trQ0, open: (cid, ids) => { trQ0 = ''; cycDone(cid, ids); } }); trQ0 = ''; }
   const sa = $('trShowAll'); if (sa) sa.onclick = async () => { trOnlyIds = null; try { await reloadWK(null); } catch (x) { toast('Non riuscito: ' + (x.message || x)); } drawPlans(); };
   const tq = $('trQ'); if (tq) tq.oninput = () => { try { sessionStorage.setItem('trQKeep', tq.value); } catch (e) {} if (!tq.value.trim()) return; trOnlyIds = null; trQ0 = tq.value; selClient = '*'; WK = []; drawPlans(); };
@@ -853,7 +857,7 @@ function drawPlans() {
   $('trBody').onclick = null;
   $('trWM').onclick = () => window.CYC && CYC.pickStruct({ CL, client: selClient, done: cycDone });
   const tr = $('trTree'); if (tr && window.PCAT) PCAT.bind(tr, () => drawPlans(), (kind, ref) => ((trProgs().find(p => p.key === ref)) || {}).info || {});
-  if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: true, rerender: () => drawPlans(),
+  if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: true, view, rerender: () => drawPlans(),
     open: (w, k) => wEditor(w, null, k),
     full: (g, k) => progView(g.key, k),
     ren: g => renameProg(g.W, () => drawPlans()),
@@ -1388,10 +1392,11 @@ function soloEditor(w0) {
   };
 }
 // cliente: in vista solo l'allenamento da svolgere (senza il titolo lungo del programma); i programmi in arrivo restano chiusi sotto
+const trCliView = () => ({ pro: false, exName: id => (exById(id) || {}).name || 'Esercizio' }); // come si disegna l'albero del cliente (microcicli caricati all'apertura)
 function trNowHtml(SPL) {
   if (!SPL) return '';
   const xn = id => (exById(id) || {}).name || 'Esercizio';
-  const nx = SPL.next.length ? `<details class="trMore" data-st="trNext"${(CYC.tree.st || {}).trNext ? ' open' : ''}><summary>📅 In arrivo <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma' : n + ' programmi')(CYC.groups(SPL.next).length)}</small></summary>${CYC.tree(SPL.next, { pro: false, exName: xn })}</details>` : '';
+  const nx = SPL.next.length ? `<details class="trMore" data-st="trNext"${(CYC.tree.st || {}).trNext ? ' open' : ''}><summary>📅 In arrivo <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma' : n + ' programmi')(CYC.groups(SPL.next).length)}</small></summary>${CYC.tree(SPL.next, trCliView())}</details>` : '';
   return CYC.nowCard(SPL.g, { exName: xn, logs: LOGS }) + nx;
 }
 function drawClient() {
@@ -1434,7 +1439,7 @@ function drawClient() {
   <div id="trTree">${(window.CYC && trNowHtml(SPL)) || `<p class="note">${ARCH2.length ? 'Nessun programma attivo in questo momento: i precedenti sono nell\'archivio qui sotto.' : 'Il tuo coach non ti ha ancora assegnato schede.'}</p>`}</div>
   ${ARCH2.length && window.CYC ? `<details class="trArch" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:18px">📦 Archivio <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma precedente' : n + ' programmi precedenti')(archiveClusters(ARCH2).length)}</small></summary><p class="note" style="margin:6px 0 10px">I programmi che hai già fatto, per il tuo storico. Quello da seguire adesso è sopra.</p><div id="trArchT">${archiveHtml(ARCH2)}</div></details>` : ''}
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}${logEdited(l) ? ' · modificato' : ''}</small></span>${logBtn(l)}${(l.data || []).length ? `<button type="button" class="chip" data-late="${l.id}">📹 Video</button>` : ''}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
-  const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
+  const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: false, view: trCliView(), rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   const ta = $('trArchT'); if (ta && window.CYC) CYC.bindTree(ta, () => ARCH2, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   if (fk) setTimeout(() => { const el = [...document.querySelectorAll('#trTree details.cyM')].find(d => d.dataset.st === fk); if (el) { for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.classList.add('psFlash'); setTimeout(() => el.classList.remove('psFlash'), 1600); } }, 60);
   box.onclick = e => { const lo = logHit(e); if (lo) return openLogId(lo); const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const lt = e.target.closest('[data-late]'); if (lt) { const l = LOGS.find(x => x.id === +lt.dataset.late); if (l) lateMedia(l); return; } const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };

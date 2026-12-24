@@ -130,6 +130,14 @@
 .cyAct{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .cyMap{margin-top:12px}.cyMap .tl{display:flex;gap:3px;margin:8px 0}.cyMap .ms{flex:1;min-width:0;border-radius:12px;padding:8px;color:var(--tx-onacc,#fff);font-size:12px;position:relative}.cyMap .ms b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cyMap .wk{display:flex;gap:2px;margin-top:6px}.cyMap .wk i{flex:1;height:8px;border-radius:3px;background:rgba(255,255,255,.55)}.cyMap .wk i.de{background:rgba(0,0,0,.28)}.cyMap .wk i.now{background:#fff;outline:2px solid #0b0d12}
+/* elenco compatto del coach */
+@media(max-width:640px){#trBody .tr-top{gap:6px}#trBody .tr-top #trC{flex:1 1 100%;max-width:100%!important}#trBody .tr-top .grow:empty{display:none}#trBody #trWM,#trBody #trWA,#trBody #trWN{flex:0 1 auto;min-height:38px;padding:5px 8px;font-size:12px;gap:4px;letter-spacing:-.1px}}
+.cyC1{margin:5px 0;border-radius:14px}.cyC1>summary{padding:7px 10px;gap:10px;min-height:46px}.cyC1>summary b{font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cyC1>summary small{font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cyC1>summary small i{font-style:normal;font-weight:800}.cyC1>summary i.bz{color:var(--tx-warn,#8a5a00)}.cyC1>summary i.ap,.cyC1>summary i.ic{color:var(--blu2,#1c5fd6)}.cyC1.cur{border-color:var(--blu)}
+.cyF1{flex:none;min-width:36px;height:30px;padding:0 6px;border-radius:10px;background:var(--ice);color:var(--blu2,#1c5fd6);display:grid;place-items:center;font-weight:900;font-size:13.5px}.cyF1.no{color:var(--mut)}
+.cyFn{padding:2px 2px 6px}.cyFn b{display:block;font-size:14px;line-height:1.35}.cyFn small{display:block;color:var(--mut);font-size:12.5px}
+.cyC1 .cyMi{margin:4px 0}.cyC1 .cyMi>summary{padding:5px 10px;min-height:40px;font-size:14px;flex-wrap:nowrap;white-space:nowrap}.cyC1 .cyMi>summary>svg{display:none}.cyC1 .cyMi>summary{gap:5px}.cyC1 .cyMi>summary .cyTag{order:2;padding:2px 7px}.cyC1 .cyMi>summary>.asI{order:3;margin:0;width:26px;height:26px;flex:none}.cyC1 .cyMi>summary>.cyFull{order:4;margin:0}
+.cyC1>summary{position:relative}.cyC1>summary .g{padding-right:26px}.cyC1>summary .g>b>.asI{position:absolute;right:76px;top:50%;margin:-13px 0 0!important;width:26px;height:26px}.cyC1 .cyMi>summary .cyTag{flex:none}.cyC1 .cyMi>summary small{min-width:0;overflow:hidden;text-overflow:ellipsis}.cyC1 .cyMi>summary .cyFull{width:32px;height:32px;font-size:19px}
+#trTree .cyC1 .cySr{border-radius:0}.cySr{display:flex;flex-wrap:wrap;align-items:stretch;border-top:1px solid var(--line)}.cySr>.cyS{flex:1;width:auto;min-width:0;border-top:0;align-items:center}.cySx{flex:none;width:46px;border:0;background:none;color:var(--mut);font-size:16px;cursor:pointer;transition:transform .15s}.cySx[aria-expanded="true"]{transform:rotate(180deg)}.cySe{flex:1 1 100%;color:var(--mut);font-size:12.5px;line-height:1.45;padding:0 12px 10px 52px}.cySe[hidden]{display:none}
 @media(max-width:640px){.cyT{font-size:12.5px}.cyT input{min-height:32px;padding:3px 4px;min-width:50px}}`;
   document.head.appendChild(css);
 
@@ -281,13 +289,20 @@
     return '';
   }
   // un microciclo con le sue sedute (usato dall'albero e dalla scheda «Allenamento da svolgere» del cliente)
-  function microH(g, k, cur, n, opts, st) {
+  /* r297al (Davide 24/12): le sedute si disegnano solo quando il microciclo è aperto. Un programma da 52 settimane con 5 sedute
+     creava 260 sedute con tutti gli esercizi a ogni ridisegno e bloccava il telefono. */
+  function microB(g, k, opts, st) {
   const sn = w => window.PNAME ? PNAME.sess(w, g.W) : w.name;
-  const mi = microOf(g, k), now = cur && k === n, kKey = 'u' + g.key + k, kO = st[kKey] != null ? st[kKey] : now || g.weeks === 1 || (!cur && k === 0);
+  return g.W.map((w, j) => { if (!gOn(g, w, k) || (g.off && !(w.items || []).length)) return ''; const lk = gLk(g, w, k); const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[lk]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, lk) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? '<span class="cyN"> · ' + esc(x.note) + '</span>' : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, lk) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
+      const n = (w.items || []).length;
+      if (opts.compact) { const sk = 's' + g.key + '|' + k + '|' + w.id, so = !!st[sk]; // solo lettera e nome; ▾ mostra gli esercizi, il tocco sul nome apre la scheda
+        return `<div class="cySr"><button type="button" class="cyS" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${n ? n + (n === 1 ? ' esercizio' : ' esercizi') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>${its.length ? `<button type="button" class="cySx" data-sx="${esc(sk)}" aria-expanded="${so}" title="Mostra gli esercizi" aria-label="Mostra gli esercizi di ${esc(sn(w))}">▾</button><small class="cySe"${so ? '' : ' hidden'}>${its.join('<br>')}</small>` : ''}</div>`; }
+      return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('');
+  }
+  function microH(g, k, cur, n, opts, st) {
+  const mi = microOf(g, k), now = cur && k === n, kKey = 'u' + g.key + k, kO = st[kKey] != null ? st[kKey] : g.weeks === 1 || (!opts.compact && (now || (!cur && k === 0)));
   const d0 = g.start ? addD(g.start, k * 7) : '';
-  return `<details class="cyMi${now ? ' now' : ''}${mi.de ? ' de' : ''}" data-st="${esc(kKey)}" ${kO ? 'open' : ''}><summary>Microciclo ${k + 1}${d0 ? ` <small>${fD(d0)} – ${fD(addD(d0, 6))}</small>` : ''}<span style="flex:1"></span>${mi.de ? '<span class="cyTag de">scarico</span>' : ''}${now ? '<span class="cyTag now">questa settimana</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" data-gk="${k}" title="Apri tutto il programma su questo microciclo" aria-label="Apri tutto il programma sul microciclo ${k + 1}">›</button>` : ''}</summary>
-    ${g.W.map((w, j) => { if (!gOn(g, w, k) || (g.off && !(w.items || []).length)) return ''; const lk = gLk(g, w, k); const its = (w.items || []).map(i => { const x = (w.weeks > 1 && i.weeks && i.weeks[lk]) || i; return `${esc(opts.exName(window.EXSWAP && w.weeks > 1 ? EXSWAP.at(i, lk) : i.ex))} ${fmtX(x)}${x.note && x.note !== 'Scarico' ? '<span class="cyN"> · ' + esc(x.note) + '</span>' : ''}`; }); const wu = window.WARM ? WARM.treeTxt(w, lk) : ''; if (wu) its.unshift(`<span class="wuT">${esc(wu)}</span>`);
-      return `<button type="button" class="cyS" data-ow="${w.id}" data-ok="${lk}"><span class="lt">${String.fromCharCode(65 + j)}</span><span class="g"><b>${esc(sn(w))}</b><small>${its.length ? its.join('<br>') : 'Nessun esercizio ancora: tocca per aggiungerli'}</small></span></button>`; }).join('')}</details>`;
+  return `<details class="cyMi${now ? ' now' : ''}${mi.de ? ' de' : ''}" data-st="${esc(kKey)}" ${kO ? 'open' : ''}><summary>Microciclo ${k + 1}${d0 ? ` <small>${fD(d0)} – ${fD(addD(d0, 6))}</small>` : ''}<span style="flex:1"></span>${mi.de ? '<span class="cyTag de">scarico</span>' : ''}${now ? `<span class="cyTag now" title="questa settimana">${opts.compact ? 'in corso' : 'questa settimana'}</span>` : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" data-gk="${k}" title="Apri tutto il programma su questo microciclo" aria-label="Apri tutto il programma sul microciclo ${k + 1}">›</button>` : ''}</summary><div class="cyMb" data-mb="${esc(g.key)}|${k}">${kO ? microB(g, k, opts, st) : ''}</div></details>`;
   }
 
   /* ---------- vista semplice del cliente: solo l'allenamento da svolgere ---------- */
@@ -344,9 +359,27 @@
       <p class="cyHint">${cur || n0 < 0 ? 'Tocca l\'allenamento per vedere gli esercizi e segnare serie e carichi.' : 'Finché non arriva il prossimo programma puoi continuare con queste sedute: toccale per aprirle e registrarle.'}</p>${ses}${oth}</div></details>`;
   }
   /* opts: { pro, exName(id), open(w, k), add(g), imp(g, kind), sel, pstate(g, azione) } */
+  /* opts.compact (coach): righe chiuse con numero (F1, F2…), tipo di programmazione e date; tutto il resto al tocco (r297al) */
+  const fDy = d => { const x = new Date(d + 'T12:00:00'); return x.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + (x.getFullYear() !== new Date().getFullYear() ? ' ' + x.getFullYear() : ''); };
+  const progN = g => { const PN = window.PNAME; if (!PN) return g.W[0].name || ''; const n = PN.wk(g.W, { def: false }); return !n || /^f(ase)?\s*\d+$/i.test(n) ? (g.W[0].name || n) : n; };
+  // numero del programma: quello scritto nel nome (F9, Fase 2); se nel cliente non è scritto da nessuna parte, l'ordine per data di inizio
+  function numbers(WK) {
+    const PN = window.PNAME, M = new Map(); let any = false; if (!PN) return () => 0;
+    WK.forEach(w => { const n = progN({ W: [w] }), k = n || String(w.start_date); if (PN.num(n)) any = true; const s = w.start_date || '9999'; if (!M.has(k) || s < M.get(k)) M.set(k, s); });
+    const L = [...M].sort((a, b) => a[1].localeCompare(b[1])).map(x => x[0]);
+    return g => { const n = progN(g), f = PN.num(n); return f || (any ? 0 : L.indexOf(n || String(g.start)) + 1); };
+  }
+  function mesoB(g, opts) {
+    const st = tree.st || (tree.st = {}), n = wkNow(g), cur = n >= 0 && n < g.weeks, ph = g.cyc && g.cyc.meso ? g.cyc.meso : null, mc = g.cyc && g.cyc.macro;
+    const micros = [...Array(g.weeks).keys()].map(k => microH(g, k, cur, n, opts, st)).join('');
+    const info = opts.compact ? `<div class="cyFn"><b>${esc(mc && ph ? ph.name : progN(g))}</b><small>${ph && ph.name ? esc(ph.name) + ' · ' : ''}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${cur ? ` · settimana ${n + 1} di ${g.weeks}` : ''}</small>${opts.chip && !mc ? opts.chip(g) : ''}</div>` : '';
+    return `${info}${psBar(g, opts)}${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
+          ${opts.pro ? `<div class="cyAct">${opts.ren && !mc ? `<button type="button" class="chip" data-gren="${esc(g.key)}" title="Il nome generale del programma: vale per tutte le schede ed è il titolo che vede il cliente">✎ Nome del programma</button>` : ''}<button type="button" class="chip" data-gadd="${esc(g.key)}">+ Allenamento</button><button type="button" class="chip" data-gimp="${esc(g.key)}|tpl">Importa un modello qui</button><button type="button" class="chip" data-gimp="${esc(g.key)}|wk">Importa un allenamento qui</button></div>` : ''}`;
+  }
   function tree(WK, opts) {
     const G = groups(WK); if (!G.length) return '';
-    const st = tree.st || (tree.st = {});
+    const st = tree.st || (tree.st = {}), C = !!opts.compact, numOf = C && !opts.partial ? numbers(WK) : g => window.PNAME ? PNAME.num(progN(g)) : 0;
+    const who = opts.who || '';
     return G.map(mc => {
       const totM = mc.mesos.reduce((a, g) => a + g.weeks, 0), s0 = mc.mesos[0].start, s1 = mc.mesos[mc.mesos.length - 1];
       const mesoH = mc.mesos.map((g, gi) => {
@@ -354,22 +387,26 @@
         const PN = window.PNAME, pn = !mc.id && PN ? PN.wk(g.W, { def: false }) : '', sn = w => PN ? PN.sess(w, g.W) : w.name; // nome generale del programma (pname.js), sedute senza il prefisso
         const nm = mc.id ? (ph ? ph.name : 'Mesociclo ' + (gi + 1)) : (pn || (ph ? ph.name : (g.W.length === 1 ? g.W[0].name : (opts.pname && opts.pname(g)) || (PN ? PN.DEF.wk : 'Programma'))));
         const phSub = !mc.id && ph && ph.name && ph.name !== nm ? esc(ph.name) + ' · ' : '';
-        const oKey = 'm' + g.key, isO = st[oKey] != null ? st[oKey] : (cur || (!past && !mc.mesos.some(x => { const q = wkNow(x); return q >= 0 && q < x.weeks; }) && gi === 0) || mc.mesos.length === 1 && G.length === 1);
-        const micros = isO ? [...Array(g.weeks).keys()].map(k => microH(g, k, cur, n, opts, st)).join('') : '<p class="note" data-lazy>Apri per caricare microcicli e sedute.</p>';
+        const oKey = 'm' + g.key, isO = st[oKey] != null ? st[oKey] : !C && (cur || (!past && !mc.mesos.some(x => { const q = wkNow(x); return q >= 0 && q < x.weeks; }) && gi === 0) || mc.mesos.length === 1 && G.length === 1);
         const end = g.start ? addD(g.start, g.weeks * 7 - 1) : '';
-        return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b>${opts.pro ? psTag(g) : ""}<small>${phSub}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small>${opts.chip && !mc.id ? opts.chip(g) : ''}</span>${cur ? '<span class="cyTag now">in corso</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" title="Apri tutto il programma: allenamenti e microcicli insieme, modificabili" aria-label="Apri tutto il programma">›</button>` : ''}<span class="ch">▾</span></summary><div class="in">
-          ${psBar(g, opts)}${ph && ph.goal ? `<p class="note">${esc(ph.goal)}</p>` : ''}${micros}
-          ${opts.pro ? `<div class="cyAct">${opts.ren && !mc.id ? `<button type="button" class="chip" data-gren="${esc(g.key)}" title="Il nome generale del programma: vale per tutte le schede ed è il titolo che vede il cliente">✎ Nome del programma</button>` : ''}<button type="button" class="chip" data-gadd="${esc(g.key)}">+ Allenamento</button><button type="button" class="chip" data-gimp="${esc(g.key)}|tpl">Importa un modello qui</button><button type="button" class="chip" data-gimp="${esc(g.key)}|wk">Importa un allenamento qui</button></div>` : ''}</div></details>`; }).join('');
+        if (C) { const f = numOf(g), PS = window.PSTATE, sx = PS && opts.pro ? PS.wkState(g.W) : '', t = mc.id && ph ? ph.name : PN ? PN.short(progN(g), who) : nm;
+          return `<details class="cyM cyC1${cur ? ' cur' : ''}" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic title="${esc(progN(g))}"><span class="cyF1${f ? '' : ' no'}">${f ? 'F' + f : '•'}</span><span class="g"><b>${esc(t)}</b><small>${g.start ? fDy(g.start) + ' → ' + fDy(end) : 'senza data'}${sx === 'draft' ? ' · <i class="bz">Bozza</i>' : sx === 'ok' ? ' · <i class="ap">Approvato</i>' : ''}${cur && !(sx === 'draft' || sx === 'ok') ? ' · <i class="ic">in corso</i>' : ''}</small></span>${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" title="Apri tutto il programma: allenamenti e microcicli insieme, modificabili" aria-label="Apri tutto il programma">›</button>` : ''}<span class="ch">▾</span></summary><div class="in" data-gb="${esc(g.key)}">${isO ? mesoB(g, opts) : ''}</div></details>`; }
+        return `<details class="cyM" data-st="${esc(oKey)}" ${isO ? 'open' : ''}><summary data-noic><span class="cyDot" style="background:${phC(ph && ph.phase)}"></span><span class="g"><b>${esc(nm)}</b>${opts.pro ? psTag(g) : ""}<small>${phSub}${g.weeks} ${g.weeks === 1 ? 'microciclo' : 'microcicli'} · ${g.W.length} ${g.W.length === 1 ? 'allenamento' : 'allenamenti'} a settimana${g.start ? ` · ${fD(g.start)} → ${fD(end)}` : ''}${cur ? ` · settimana ${n + 1} di ${g.weeks}` : past ? ' · concluso' : n < 0 ? ' · programmato' : ''}</small>${opts.chip && !mc.id ? opts.chip(g) : ''}</span>${cur ? '<span class="cyTag now">in corso</span>' : ''}${opts.full ? `<button type="button" class="cyFull" data-gfull="${esc(g.key)}" title="Apri tutto il programma: allenamenti e microcicli insieme, modificabili" aria-label="Apri tutto il programma">›</button>` : ''}<span class="ch">▾</span></summary><div class="in" data-gb="${esc(g.key)}">${isO ? mesoB(g, opts) : '<p class="note" data-lazy>Apri per caricare microcicli e sedute.</p>'}</div></details>`; }).join('');
       if (!mc.id) return mesoH;
-      const mOpen = st['M' + mc.id] !== false;
+      const mOpen = C ? st['M' + mc.id] === true : st['M' + mc.id] !== false;
       return `<details class="cyM" data-st="${esc('M' + mc.id)}" ${mOpen ? 'open' : ''} style="border-width:2px"><summary data-noic><span class="g"><b>Macrociclo: ${esc(mc.name)}</b><small>${mc.mesos.length} mesocicli · ${totM} settimane · ${fD(s0)} → ${fD(addD(s1.start, s1.weeks * 7 - 1))}</small><span class="cyBar">${mc.mesos.map(g => `<i style="flex:${g.weeks};background:${phC(g.cyc && g.cyc.meso && g.cyc.meso.phase)}"></i>`).join('')}</span></span><span class="ch">▾</span></summary><div class="in">${mOpen ? mesoH : '<p class="note" data-lazy>Apri per caricare i mesocicli.</p>'}</div></details>`;
     }).join('');
   }
   // gestione dei clic e dello stato aperto/chiuso: el = contenitore, WK = schede, opts come sopra
   function bindTree(el, WKf, opts) {
-    el.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.st) { (tree.st || (tree.st = {}))[d.dataset.st] = d.open; if (d.open && d.querySelector(':scope > .in > [data-lazy]') && opts.rerender) opts.rerender(); } }, true);
+    el.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.st) { const st = tree.st || (tree.st = {}); st[d.dataset.st] = d.open;
+      // apertura: si disegna solo il pezzo toccato, il resto della pagina non si muove
+      if (d.open && opts.view) { const b = d.querySelector(':scope > .cyMb,:scope > .in[data-gb]'), fresh = b && (!b.firstElementChild || b.querySelector(':scope > [data-lazy]'));
+        if (fresh) { const v = b.dataset.mb || '', x = v.lastIndexOf('|'), key = b.dataset.gb || v.slice(0, x), g = groups(WKf()).flatMap(m => m.mesos).find(m => m.key === key); if (g) { b.innerHTML = b.dataset.gb ? mesoB(g, opts.view) : microB(g, +v.slice(x + 1), opts.view, st); return; } } }
+      if (d.open && d.querySelector(':scope > .in > [data-lazy]') && opts.rerender) opts.rerender(); } }, true);
     el.addEventListener('click', e => {
       const fu = e.target.closest('[data-gfull]'); if (fu) { e.preventDefault(); e.stopPropagation(); if (opts.full) opts.full({ key: fu.dataset.gfull }, fu.dataset.gk == null ? null : +fu.dataset.gk); return; }
+      const sx = e.target.closest('[data-sx]'); if (sx) { const st = tree.st || (tree.st = {}), on = !st[sx.dataset.sx], m = sx.parentElement.querySelector('.cySe'); st[sx.dataset.sx] = on; if (m) m.hidden = !on; sx.setAttribute('aria-expanded', on); return; }
       const b = e.target.closest('[data-ow]'); if (b) { const w = WKf().find(x => x.id === +b.dataset.ow); if (w) opts.open(w, +b.dataset.ok); return; }
       const rn = e.target.closest('[data-gren]'); if (rn) { const g = groups(WKf()).flatMap(x => x.mesos).find(x => x.key === rn.dataset.gren); if (g && opts.ren) opts.ren(g); return; }
       const ps = e.target.closest('[data-gps]'); if (ps) { e.preventDefault(); const v = ps.dataset.gps, x = v.lastIndexOf('|'); const g = groups(WKf()).flatMap(m => m.mesos).find(m => m.key === v.slice(0, x)); if (g && opts.pstate) opts.pstate(g, v.slice(x + 1), ps); return; }

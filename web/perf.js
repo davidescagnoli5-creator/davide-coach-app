@@ -459,17 +459,23 @@
     h=c.innerHTML; if(h.length<=520000)return h;
     c.querySelectorAll('[style]').forEach(function(x){if(x.getAttribute('style').length>120)x.removeAttribute('style');});
     h=c.innerHTML; if(h.length<=520000)return h;
-    var kids=[].slice.call(c.querySelectorAll('*'));
-    for(var i=kids.length-1;i>=0&&c.innerHTML.length>520000;i-=7){if(kids[i].children.length===0)kids[i].remove();}
+    /* r297al: qui il ciclo rileggeva tutto l'HTML (mezzo MB) a ogni elemento tolto, ogni 1,5 s: su telefono la pagina si bloccava.
+       Ora si tolgono i blocchi dal fondo contando i caratteri, senza rileggere. */
+    var kids=[].slice.call(c.querySelectorAll('*')),over=h.length-520000;
+    for(var i=kids.length-1;i>=0&&over>0;i--){var kd=kids[i],n=kd.outerHTML.length;if(n>20000)continue;kd.remove();over-=n;}
     h=c.innerHTML; return h.length<=520000?h:null;
   }
+  /* r297al: la copia si rifà solo se la sezione è cambiata dall'ultima volta */
+  var saved={},ver=1;
+  function touched(ms){for(var i=0;i<ms.length;i++){var v=ms[i].target.closest?ms[i].target.closest('.view'):(ms[i].target.parentElement&&ms[i].target.parentElement.closest('.view'));if(v)v.__ver=++ver;}}
+  try{new MutationObserver(touched).observe(document.querySelector('main')||document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','hidden','open','style']});}catch(e){}
   function save(k){k=norm(k);
-    if(!uid||!k)return;var el=view(k);if(!el||el.querySelector('.dcSnap')||!rich(el))return;
+    if(!uid||!k)return;var el=view(k);if(el&&saved[key(k)]===(el.__ver||0)&&localStorage.getItem(key(k))!=null)return;if(!el||el.querySelector('.dcSnap')||!rich(el))return;
     if(k==='idee'&&!el.querySelector('.fbL .fbC'))return; /* r196 mai snapshot Idee vuoto/contatori 0 */
     if(k==='allenamento'&&!el.querySelector('.tr-tabs,.tr-tiles,#trBody .c'))return;
     if(k==='clienti'&&!el.querySelector('.caL .caI,.caClientHead'))return;
     try{var h=prune(el);if(!h)return;
-      localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));
+      localStorage.setItem(key(k),JSON.stringify({t:Date.now(),h:h}));saved[key(k)]=el.__ver||0;
     }catch(e){try{var ks=[];for(var i=0;i<localStorage.length;i++){var x=localStorage.key(i);if(x&&x.indexOf('dc-snap:')===0)ks.push(x);}ks.slice(0,Math.ceil(ks.length/2)).forEach(function(x){localStorage.removeItem(x);});}catch(e2){}}
   }
   function rawSnap(k){

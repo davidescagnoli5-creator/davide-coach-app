@@ -118,7 +118,7 @@
       if (st.scope) { const hd = heading(g); const off = !!q && !vis; g.classList.toggle('fdH', off); if (hd) hd.classList.toggle('fdH', off); }
     });
     st.note.classList.toggle('fdH', !q);
-    st.note.textContent = q ? (shown ? `${shown} su ${tot}` : `Nessun risultato per «${q}»`) : '';
+    const nt = q ? (shown ? `${shown} su ${tot}` : `Nessun risultato per «${q}»`) : ''; if (st.note.textContent !== nt) st.note.textContent = nt; // r297al: solo se cambia, altrimenti l'osservatore si richiama da solo
   }
 
   // tutti gli elenchi dentro una radice (pagina o finestra), solo i più esterni
