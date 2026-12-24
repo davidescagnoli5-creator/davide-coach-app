@@ -253,6 +253,7 @@
     if (!m) return null;
     var table = decodeURIComponent(m[1]);
     if (table === 'rpc') return null;
+    if (table === 'activity_details') return null; // r307ga: dettaglio di una singola attività, arriva dal Garmin anche ore dopo: sempre letto fresco e mai in localStorage
     var auth = hdr(init, input, 'authorization') + '|' + hdr(init, input, 'apikey');
     var range = hdr(init, input, 'range') + '|' + hdr(init, input, 'prefer') + '|' + hdr(init, input, 'accept');
     var who=auth;try{var tok=(auth.split('|')[0]||'').replace(/^Bearer\s+/i,'');var pl=JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(pl&&pl.sub)who='uid:'+pl.sub;}catch(e){}
@@ -368,7 +369,9 @@
     if (!info) return origFetch(input, init);
     if (info.method !== 'GET') {
       return origFetch(input, init).then(function (res) {
-        if (res.ok) invalidateTable(info.table);
+        if (res.ok) { invalidateTable(info.table);
+          /* scrittura accettata dal server: segnato.js mostra la conferma e aggiorna «Segnato oggi» (24/12) */
+          try { dispatchEvent(new CustomEvent('dc-rest-written', { detail: { table: info.table, method: info.method, url: info.url, body: init && init.body, res: res.clone() } })); } catch (e) {} }
         return res;
       });
     }

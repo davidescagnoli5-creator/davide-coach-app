@@ -104,5 +104,8 @@ mapviews-roadmap
 note-delete
 notifiche-lette
 pasto-ai
+atv-dettaglio
 msginfo
 invio-tocco
+actfile
+segnato

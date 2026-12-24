@@ -64,8 +64,8 @@ const big = p => p.evaluate(() => { const v = s => [...document.querySelectorAll
     ok(L.length === 2 && L.every(x => x.un && x.dot === 'rgb(229, 57, 53)') && /da Garmin/.test(L[0].t), T + ': attività da Garmin e a mano in elenco, col puntino rosso perché non aperte', L);
     if (SHOT) await p.screenshot({ path: `${SHOT}/coach-${v.mobile ? 'telefono' : 'computer'}.png` });
     await p.locator('#cp-notifiche .ntRow', { hasText: 'Giro del lago' }).click(); await p.waitForTimeout(3500);
-    const o = await p.evaluate(() => ({ h: location.hash, t: ((document.querySelector('[data-atvc]') || {}).dataset || {}).atvc || '', un: NB.actUnread() }));
-    ok(o.t === C0, T + ': toccandola si apre la scheda Attività di quel cliente', o);
+    const o = await p.evaluate(() => ({ h: location.hash, t: ((document.querySelector('[data-atvc]') || {}).dataset || {}).atvc || '', ov: [...document.querySelectorAll('body > div')].filter(e => getComputedStyle(e).position === 'fixed' && /Giro del lago/.test(e.innerText)).map(e => e.className + '|' + e.innerText.slice(0, 120)), un: NB.actUnread() }));
+    ok(o.t === C0, T + ': toccandola si apre la scheda Attività di quel cliente', o); ok(o.ov.length === 1, T + ': e sopra il dettaglio di quella attività', o);
     ok(rows[0].read_at && !rows[1].read_at && o.un === 1, T + ': solo quella aperta è letta');
     await p.goto(origin + '/#notifiche'); await p.reload(); await p.waitForTimeout(9000);
     const R = await p.evaluate(() => [...document.querySelectorAll('#cp-notifiche .ntRow')].filter(r => /1 attività/.test(r.textContent)).map(r => r.classList.contains('rd')));

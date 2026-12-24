@@ -13,6 +13,7 @@
 // (health.googleapis.com/v4, OAuth Google con refresh token offline). Chiave provider resta 'fitbit' per compatibilità
 // con connessioni, metriche e interfaccia esistenti.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { garminActId, garminSummary, garminDetail, fitDetail } from './garmin-detail.ts';
 
 const URL_SB = Deno.env.get('SUPABASE_URL')!;
 const db = createClient(URL_SB, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -370,7 +371,7 @@ function mapGarmin(x) { const { rows, days, D, put } = mkRows();
     if (s.basalMetabolicRateInKilocalories != null) put(day, 'bmr', s.basalMetabolicRateInKilocalories, 'kcal', ts); if (s.visceralFatMass != null) put(day, 'visceral', s.visceralFatMass, '', ts); });
   (x.activities || []).forEach(a => { if (a.startTimeInSeconds == null) return; const day = gLocal(a.startTimeInSeconds, a.startTimeOffsetInSeconds).slice(0, 10), ts = new Date(a.startTimeInSeconds * 1000).toISOString();
     const min = a.durationInSeconds != null ? Math.round(a.durationInSeconds / 60) : null, t = String(a.activityType || '').toUpperCase();
-    put(day, 'workout', min, 'min', ts, { activity: GACT[t] || a.activityName || (t ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, ' ') : 'Allenamento'), kcal: a.activeKilocalories != null ? Math.round(a.activeKilocalories) : null, distKm: a.distanceInMeters != null ? r1(a.distanceInMeters / 1000) : null, hrAvg: a.averageHeartRateInBeatsPerMinute || null, end: a.durationInSeconds != null ? new Date((a.startTimeInSeconds + a.durationInSeconds) * 1000).toISOString() : null, id: String(a.summaryId || a.activityId || '') }); });
+    put(day, 'workout', min, 'min', ts, { activity: GACT[t] || a.activityName || (t ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, ' ') : 'Allenamento'), kcal: a.activeKilocalories != null ? Math.round(a.activeKilocalories) : null, distKm: a.distanceInMeters != null ? r1(a.distanceInMeters / 1000) : null, hrAvg: a.averageHeartRateInBeatsPerMinute || null, avgHr: a.averageHeartRateInBeatsPerMinute || null, maxHr: a.maxHeartRateInBeatsPerMinute || null, elev: a.totalElevationGainInMeters != null ? Math.round(a.totalElevationGainInMeters) : null, steps: a.steps || null, end: a.durationInSeconds != null ? new Date((a.startTimeInSeconds + a.durationInSeconds) * 1000).toISOString() : null, id: String(a.summaryId || a.activityId || '') }); });
   return { rows, days }; }
 
 function finishDays(days, rows) { const wk = {}; rows.filter(r => r.metric === 'workout').forEach(r => (wk[r.day] = wk[r.day] || []).push(r));
@@ -492,9 +493,9 @@ async function pullWhoop(tok: string, start: Date, end: Date) {
 // Garmin non si interroga a intervalli: manda i dati da sé al webhook (push o ping) appena l'orologio sincronizza.
 // Al primo collegamento (e con "Sincronizza ora") chiedo lo storico con il backfill: Garmin lo consegna al webhook in pochi minuti.
 const GBASE = 'https://apis.garmin.com/wellness-api/rest/';
-const GTYPES = ['dailies', 'sleeps', 'hrv', 'activities', 'bodyComps', 'pulseOx', 'userMetrics'];
+const GTYPES = ['dailies', 'sleeps', 'hrv', 'activities', 'bodyComps', 'pulseOx', 'userMetrics', 'activityDetails'];
 async function pullGarmin(tok: string, start: Date, end: Date, conn: any) {
-  if (conn.last_sync_at && !conn._manual) return { rows: [], days: {} };
+  if (conn.last_sync_at && !conn._manual) { await askDetails(tok, conn); return { rows: [], days: {} }; }
   const from = Math.max(start.getTime(), Date.now() - 30 * DAY); // Garmin: massimo 30 giorni per richiesta
   const q = `?summaryStartTimeInSeconds=${Math.floor(from / 1000)}&summaryEndTimeInSeconds=${Math.floor(end.getTime() / 1000)}`;
   let ok = 0, unauthorized = false;
@@ -504,6 +505,14 @@ async function pullGarmin(tok: string, start: Date, end: Date, conn: any) {
   }
   if (!ok && unauthorized) { const e: any = new Error('unauthorized'); e.code = 401; throw e; }
   return { rows: [], days: {} };
+}
+// Chi ha collegato Garmin prima del dettaglio attività: chiedo una volta sola i dettagli degli ultimi 30 giorni.
+// Se Garmin non li accetta (tipo non ancora attivo nel portale) riprovo al massimo ogni 6 ore.
+async function askDetails(tok: string, conn: any) {
+  const m = conn.meta || {}; if (m.det === 'ok' || (m.detTry && Date.now() - Date.parse(m.detTry) < 6 * 36e5)) return;
+  const now = Date.now(), q = `?summaryStartTimeInSeconds=${Math.floor((now - 30 * DAY) / 1000)}&summaryEndTimeInSeconds=${Math.floor(now / 1000)}`; let st = 0;
+  try { st = (await fetch(GBASE + 'backfill/activityDetails' + q, { headers: { Authorization: 'Bearer ' + tok } })).status; } catch { /* riprovo più tardi */ }
+  await db.from('wearable_connections').update({ meta: { ...m, detTry: new Date(now).toISOString(), detSt: st, ...(st === 202 || st === 409 ? { det: 'ok' } : {}) } }).eq('id', conn.id);
 }
 const PULL: Record<string, any> = { garmin: pullGarmin, oura: pullOura, fitbit: pullGoogleHealth, withings: pullWithings, polar: pullPolar, whoop: pullWhoop };
 
@@ -541,7 +550,7 @@ async function storeData(conn: any, rows: any[], days: any) {
 }
 // Webhook Garmin: { dailies: [...], sleeps: [...], ... , deregistrations: [...], userPermissionsChange: [...] }.
 // Push = dati dentro il messaggio; ping = callbackURL da leggere con il token dell'utente.
-const GKEYS = ['dailies', 'sleeps', 'hrv', 'activities', 'bodyComps', 'pulseox', 'pulseOx', 'userMetrics', 'epochs', 'stressDetails', 'respiration', 'activityDetails', 'moveiq', 'skinTemp', 'healthSnapshot', 'bloodPressures', 'manuallyUpdatedActivities'];
+const GKEYS = ['dailies', 'sleeps', 'hrv', 'activities', 'bodyComps', 'pulseox', 'pulseOx', 'userMetrics', 'epochs', 'stressDetails', 'respiration', 'activityDetails', 'activityFiles', 'moveiq', 'skinTemp', 'healthSnapshot', 'bloodPressures', 'manuallyUpdatedActivities'];
 const isGarminHook = (b: any) => b && typeof b === 'object' && !b.action && (GKEYS.some(k => Array.isArray(b[k])) || Array.isArray(b.deregistrations) || Array.isArray(b.userPermissionsChange));
 async function garminHook(b: any, C: any) {
   const conns: Record<string, any> = {};
@@ -554,16 +563,36 @@ async function garminHook(b: any, C: any) {
   const per: Record<string, any> = {}; // uid -> { tipo: [riassunti] }
   for (const k of GKEYS) for (const it of (Array.isArray(b[k]) ? b[k] : [])) {
     const c = await connOf(it.userId); if (!c) continue; const key = k === 'pulseOx' ? 'pulseox' : k === 'manuallyUpdatedActivities' ? 'activities' : k;
+    if (key === 'activityFiles') { await saveFit(it, c, C); continue; }
     let list: any[] = [it];
     if (it.callbackURL && /^https:\/\/apis\.garmin\.com\//.test(it.callbackURL)) { // ping: leggo i dati dall'URL di Garmin
       try { const tok = await accessToken(c, C); const r = await fetch(it.callbackURL, { headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); list = r.ok ? await r.json() : []; if (!Array.isArray(list)) list = []; } catch { list = []; } }
     ((per[it.userId] = per[it.userId] || {})[key] = per[it.userId][key] || []).push(...list);
   }
   let n = 0;
+  for (const uid of Object.keys(per)) { await saveDetails(per[uid], conns[uid]); }
   for (const uid of Object.keys(per)) { const c = conns[uid]; const { rows, days } = mapGarmin(per[uid]); n += rows.length;
     try { await storeData(c, rows, days); const now = new Date().toISOString(); await db.from('wearable_connections').update({ status: 'connected', last_sync_at: now, updated_at: now }).eq('id', c.id); }
     catch (e: any) { console.error('[garmin hook]', e.message); } }
   return n;
+}
+// Dettaglio delle attività: una riga per attività in activity_details. Riassunto, campioni e file FIT arrivano in messaggi separati
+// e in qualsiasi ordine: ognuno scrive solo la sua colonna, così nessuno cancella gli altri. Un errore qui non ferma il resto.
+const detRow = (c: any, a: any, id: string) => ({ client_id: c.user_id, source: 'garmin', act_id: id, updated_at: new Date().toISOString(), ...(a.startTimeInSeconds != null ? { start_at: new Date(a.startTimeInSeconds * 1000).toISOString() } : {}) });
+async function saveDetails(x: any, c: any) {
+  const put = async (row: any) => { const { error } = await db.from('activity_details').upsert(row, { onConflict: 'client_id,source,act_id' }); if (error) console.error('[garmin dettaglio]', error.message); };
+  for (const a of (x.activities || [])) { const id = garminActId(a); if (id && a.startTimeInSeconds != null) await put({ ...detRow(c, a, id), summary: garminSummary(a) }); }
+  for (const d of (x.activityDetails || [])) { try { const s = d.summary || d, id = garminActId(d.activityId || d.summaryId ? d : s); if (!id) continue;
+    await put({ ...detRow(c, s, id), ...(d.summary ? { summary: garminSummary(s) } : {}), detail: garminDetail(d) }); } catch (e: any) { console.error('[garmin dettaglio]', e.message); } }
+}
+async function saveFit(it: any, c: any, C: any) {
+  try {
+    const id = garminActId(it); if (!id || !it.callbackURL || !/^https:\/\/apis\.garmin\.com\//.test(it.callbackURL) || (it.fileType && String(it.fileType).toUpperCase() !== 'FIT')) return;
+    const tok = await accessToken(c, C), r = await fetch(it.callbackURL, { headers: tok ? { Authorization: 'Bearer ' + tok } : {} }); if (!r.ok) throw new Error('file ' + r.status);
+    const buf = await r.arrayBuffer(); if (buf.byteLength > 3e7) throw new Error('file troppo grande');
+    const fit = fitDetail(buf); // l'inizio lo dice il file, non l'avviso
+    const { error } = await db.from('activity_details').upsert({ ...detRow(c, { startTimeInSeconds: fit.start }, id), fit }, { onConflict: 'client_id,source,act_id' }); if (error) throw new Error(error.message);
+  } catch (e: any) { console.error('[garmin file]', e.message); }
 }
 async function syncSafe(conn: any, C: any) {
   try { return { provider: conn.provider, ok: true, ...(await syncConn(conn, C)) }; }
