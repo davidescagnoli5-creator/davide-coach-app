@@ -6,6 +6,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r305fv',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Pasti con foto e vocale: i tuoi clienti fotografano il piatto o raccontano cosa hanno mangiato, l\'AI calcola calorie e macro e loro correggono prima di salvare. Nel Diario del cliente vedi foto, vocale, alimenti e grammi.'},
+ {a:'client',t:'Mangi fuori o non sai le quantità? In ogni pasto del Piano e nel Diario trovi «📷 Foto» e «🎤 Vocale»: fotografa il piatto, racconta cosa hai mangiato, o tutte e due. L\'AI calcola calorie e macro, tu correggi e salvi. Il coach vede tutto.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
  {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},
