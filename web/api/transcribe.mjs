@@ -47,7 +47,7 @@ export default async function handler(req, res) {
 }
 
 const ASK = 'Trascrivi parola per parola questo messaggio vocale (di solito in italiano). Rispondi solo con il testo trascritto, con punteggiatura normale, senza commenti. Se non si sente niente rispondi esattamente: [audio non comprensibile]';
-async function run(token, buf, mediaType) {
+export async function run(token, buf, mediaType) {
   try { // prima la chiave personale dell'utente (BYOK), se attiva
     const t = await aiTranscribe(token, buf, mediaType);
     if (t) return { text: t };

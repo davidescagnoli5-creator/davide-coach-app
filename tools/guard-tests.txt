@@ -103,5 +103,6 @@ roadmap
 mapviews-roadmap
 note-delete
 notifiche-lette
+pasto-ai
 msginfo
 invio-tocco
