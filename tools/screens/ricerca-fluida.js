@@ -42,4 +42,7 @@ assert.ok(pm.indexOf("update({ read_at:") < pm.indexOf('planMsgSeen: m.id'), 'pl
 assert.ok(pm.includes('NB.msgSync()') && pm.includes('dc-msg-read'), 'planmsg: badge sincronizzato');
 assert.ok(nw.includes("document.querySelector('.pmC')"), 'news: dopo messaggio Davide');
 assert.ok(ix.includes('planmsg.js?v=20261224r305cs'), 'index cache planmsg');
+assert.ok(nw.includes('dcNewsBx') && nw.includes('overflow-y:auto') && nw.includes('dcNewsX'), 'news: popup scorrevole, chiusura sempre visibile');
+assert.ok(nw.includes('safeImg') && nw.includes('safeHref') && nw.includes('data-news-link'), 'news: immagini e link sezione supportati e sicuri');
+assert.ok(nw.includes('@media(min-width:700px)'), 'news: desktop centrato, telefono foglio basso');
 console.log('ricerca-fluida: ok');
