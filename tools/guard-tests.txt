@@ -109,3 +109,4 @@ msginfo
 invio-tocco
 actfile
 segnato
+oura-rilevate
