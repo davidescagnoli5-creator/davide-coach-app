@@ -6,6 +6,11 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r310sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'client',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
+ {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
+ {a:'client',t:'Acqua: vedi ogni bevuta con ora e quantità. Se scrivi 2 ti chiede se intendevi 2 litri.'},
+ {a:'pro',t:'I clienti ora hanno «Segnato oggi» nella loro pagina Oggi: vedono, correggono e tolgono quello che inseriscono (acqua, attività, pasti, misure).'}]},
 {id:'r309st',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Attività del cliente: arrivano anche gli allenamenti fatti su Zwift, Technogym o Strava che Garmin non passa. Il cliente carica il file e tu vedi potenza, battito, distanza e dislivello.'},
  {a:'client',t:'Attività: con «Carica da Strava o da file» aggiungi un allenamento che sta solo su Strava o Zwift. Se c\'è già dal tuo dispositivo, si completa senza doppioni.'}]},

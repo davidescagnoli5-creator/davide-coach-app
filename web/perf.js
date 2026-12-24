@@ -369,7 +369,9 @@
     if (!info) return origFetch(input, init);
     if (info.method !== 'GET') {
       return origFetch(input, init).then(function (res) {
-        if (res.ok) invalidateTable(info.table);
+        if (res.ok) { invalidateTable(info.table);
+          /* scrittura accettata dal server: segnato.js mostra la conferma e aggiorna «Segnato oggi» (24/12) */
+          try { dispatchEvent(new CustomEvent('dc-rest-written', { detail: { table: info.table, method: info.method, url: info.url, body: init && init.body, res: res.clone() } })); } catch (e) {} }
         return res;
       });
     }

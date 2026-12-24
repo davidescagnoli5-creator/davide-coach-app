@@ -159,7 +159,8 @@
 .atvFl{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.atvFl select{width:auto!important;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:inherit;min-height:42px;font-size:15px}
 .atvD{font-size:14px;color:var(--mut);font-weight:700;margin:14px 0 6px}.atvD::first-letter{text-transform:uppercase}
 .atvI{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);margin:0 0 8px;width:100%;text-align:left;color:inherit;cursor:pointer;font:inherit}
-.atvI:hover{border-color:var(--blu)}.atvI .ic{width:44px;height:44px;border-radius:12px;background:var(--ice,#e8f3fb);display:grid;place-items:center;font-size:22px;flex:none}
+.atvI:hover{border-color:var(--blu)}.atvI.hot{border-color:#1b8a4b;box-shadow:0 0 0 2px rgba(27,138,75,.3)}
+.atvOg{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px;border-radius:14px;padding:10px 14px;background:var(--ice,#e8f3fb)}.atvOg span{flex:1 1 180px}.atvI .ic{width:44px;height:44px;border-radius:12px;background:var(--ice,#e8f3fb);display:grid;place-items:center;font-size:22px;flex:none}
 .atvI .g{flex:1;min-width:0}.atvI b{display:block}.atvI small{display:block;color:var(--mut);font-size:13px;margin-top:2px}.atvI .nt{color:inherit;font-size:14px;margin-top:4px;white-space:pre-wrap}
 .atvBd{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;background:var(--ice,#e8f3fb);color:var(--blu);vertical-align:2px}
 .atvO{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:80;display:grid;place-items:center;padding:12px}
@@ -205,7 +206,7 @@
     const t = tOf(a), src = SRC[a.source] || a.source;
     // si apre toccandola: dettaglio completo; quella inserita a mano dal cliente apre la sua scheda da modificare
     const ed = !ro && (a.source || 'manual') === 'manual' && !(a.extra && a.extra.fit);
-    return `<button type="button" class="atvI" ${ed ? `data-atv-ed="${a.id}"` : `data-atv-dt="${a.id}"${ro ? ` data-atv-c="${esc(a.client_id)}"` : ''}`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span></b>
+    return `<button type="button" class="atvI${hot && hot === a.id ? ' hot' : ''}" ${ed ? `data-atv-ed="${a.id}"` : `data-atv-dt="${a.id}"${ro ? ` data-atv-c="${esc(a.client_id)}"` : ''}`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span></b>
       <small>${esc(line(a)) || 'Nessun dettaglio'}</small>${a.type !== 'altro' && a.name && a.source !== 'manual' && a.name.toLowerCase() !== t.n.toLowerCase() ? `<small>Dal dispositivo: ${esc(a.name)}</small>` : ''}${a.note ? `<span class="nt">${esc(a.note)}</span>` : ''}</span>${ed ? '' : '<span class="go" aria-hidden="true">›</span>'}</button>`;
   }
   /* righe da mostrare: non nascoste e senza doppioni telefono/wearable (stesso giorno, stesso tipo, durata entro 5 minuti) */
@@ -238,7 +239,7 @@
     A.forEach(a => { if (a.day !== last) { out += `<p class="atvD">${fmtDay(a.day)}</p>`; last = a.day; } out += item(a, ro); });
     return out;
   }
-  let fType = '', fDays = 30;
+  let fType = '', fDays = 30, hot = null;
   function filtered(A) {
     const from = new Date(); from.setDate(from.getDate() - fDays + 1); const F = ymd(from);
     return clean(A).filter(a => a.day >= F && (!fType || a.type === fType));
@@ -269,7 +270,7 @@
   }
   function paint() {
     const box = $('atvBox'); if (box && location.hash.slice(1) === 'attivita') draw();
-    trBanner();
+    trBanner(); if (window.SEGNATO) SEGNATO.draw();
   }
   async function draw() {
     const box = $('atvBox'); if (!box) return;
@@ -280,7 +281,12 @@
     const A = L || [];
     box.innerHTML = `<h1>Attività</h1><p class="sub">Tutto il movimento oltre alla tua scheda: corsa, camminata, bici, nuoto, salto della corda, sport e qualsiasi altra attività. Quelle registrate da Garmin, Oura, Whoop, Withings o dal telefono (Health Connect / Salute) arrivano da sole: toccane una per vedere tutti i dettagli. Il tuo coach le vede.</p>
       <div class="atvTop"><button type="button" class="btn" data-atv-new="">Registra attività</button><button type="button" class="btn ghost" data-atv-file>Carica da Strava o da file</button><span class="grow"></span><a class="btn ghost" href="#dispositivi">Collega un wearable</a></div>
-      ${quick(A)}${sumHtml(A)}${filtersHtml(A)}<div data-atv-list>${listHtml(filtered(A))}</div>`;
+      ${oggiHtml(A)}${quick(A)}${sumHtml(A)}${filtersHtml(A)}<div data-atv-list>${listHtml(filtered(A))}</div>`;
+  }
+  // quante attività risultano segnate oggi, subito sotto il pulsante (24/12)
+  function oggiHtml(A) {
+    const X = clean(A).filter(a => a.day === today()), m = X.reduce((s, a) => s + (+a.min || 0), 0);
+    return `<div class="atvOg"><span>${X.length ? `✓ <b>Oggi: ${X.length} ${X.length === 1 ? 'attività segnata' : 'attività segnate'}</b>${m ? ' · ' + dur(m) : ''}<br><small>${X.map(a => esc(nameOf(a))).join(', ')}</small>` : 'Oggi non hai ancora segnato attività.'}</span>${X.length ? '<button type="button" class="btn ghost" data-atv-see>Vedi</button>' : ''}</div>`;
   }
   // nella sezione Allenamento del cliente: promemoria con il riepilogo della settimana
   function trBanner() {
@@ -347,7 +353,10 @@
       const ty = e.target.closest('[data-atv-ty]'); if (ty) { read(); dirty = true; cur.type = ty.dataset.atvTy; if (ty.dataset.nm) cur.name = ty.dataset.nm; showList = false; paintF(); return; }
       if (e.target.closest('[data-atv-del]')) { await del(cur); close(true); }
     });
-    o.addEventListener('submit', async e => { e.preventDefault(); read(); if (await save(cur)) close(true); });
+    let sending = false; // rete lenta: il tasto dice «Salvo…» e un secondo tocco non crea un doppione
+    o.addEventListener('submit', async e => { e.preventDefault(); if (sending) return; read(); sending = true;
+      const b = o.querySelector('[type=submit]'), t = b && b.textContent; if (b) { b.disabled = true; b.textContent = 'Salvo…'; }
+      let ok = false; try { ok = await save(cur); } catch (x) { toast('Non salvata: ' + (x.message || x)); } sending = false; if (ok) return close(true); if (b) { b.disabled = false; b.textContent = t; } });
   }
   async function save(a) {
     const { sb, me } = dc(); if (!sb || !me) return false;
@@ -373,14 +382,18 @@
       if (r.error) { if (i >= 0) L.splice(i, 1); cacheSet(); paint(); toast('Non salvata: ' + r.error.message); return false; }
       if (r.data && i >= 0) { const j = L.findIndex(x => x.id === r.data.id); if (j >= 0 && j !== i) L.splice(i, 1); else L[i] = r.data; }
     }
-    cacheSet(); paint(); toast('Attività salvata');
+    /* quello che hai appena salvato si vede sempre: via i filtri che lo nasconderebbero, riga evidenziata e portata a schermo */
+    if (fType && fType !== row.type) fType = ''; { const dd = Math.round((new Date(today() + 'T12:00') - new Date(row.day + 'T12:00')) / 864e5); if (dd >= fDays) fDays = [7, 30, 90, 365].find(x => dd < x) || 365; }
+    hot = (r.data && r.data.id) || a.id || null; setTimeout(() => { hot = null; }, 6000);
+    cacheSet(); paint(); if (!window.SEGNATO) toast('Attività salvata');
+    { const el = hot && location.hash.slice(1) === 'attivita' && document.querySelector(`#atvBox [data-atv-ed="${hot}"]`); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); }
     try { dispatchEvent(new CustomEvent('dc-activity', { detail: r && r.data })); } catch (e) {}
     return true;
   }
-  async function del(a) {
+  async function del(a, sure) {
     const { sb } = dc(); if (!sb || !a.id) return;
     const hide = a.source && a.source !== 'manual';
-    if (!confirm(hide ? 'Nascondere questa attività? Non tornerà alla prossima sincronizzazione.' : 'Eliminare questa attività?')) return;
+    if (!sure && !confirm(hide ? 'Nascondere questa attività? Non tornerà alla prossima sincronizzazione.' : 'Eliminare questa attività?')) return;
     const i = (L || []).findIndex(x => x.id === a.id); const prev = i >= 0 ? L[i] : null;
     if (i >= 0) { if (hide) L[i] = Object.assign({}, L[i], { hidden: true }); else L.splice(i, 1); } cacheSet(); paint();
     const r = hide ? await sb.from('activities').update({ hidden: true }).eq('id', a.id) : await sb.from('activities').delete().eq('id', a.id);
@@ -401,6 +414,7 @@
   document.addEventListener('click', e => {
     const dt = e.target.closest('[data-atv-dt]'); if (dt) { openDetail(dt.dataset.atvDt, dt.dataset.atvC); return; }
     const n = e.target.closest('[data-atv-new]'); if (n) { e.preventDefault(); if (!dc().me) { location.hash = '#messaggi'; return; } form({ type: n.dataset.atvNew || '' }); return; }
+    if (e.target.closest('[data-atv-see]')) { fType = ''; paint(); const l = document.querySelector('[data-atv-list]'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const ed = e.target.closest('[data-atv-ed]'); if (ed) { const a = (L || []).find(x => String(x.id) === ed.dataset.atvEd); if (a) form(a); }
   });
   document.addEventListener('change', e => {
@@ -469,14 +483,18 @@
   }
 
   addEventListener('hashchange', route);
-  const onAuth = () => { const { me } = dc(); if (!me || me.id !== uid) { L = null; uid = null; if (chan) { try { dc().sb.removeChannel(chan); } catch (e) {} chan = null; } }
-    mount(); route(); if (me && !isPro()) { load(false).then(() => trBanner()); live(); phoneSync(); } else trBanner(); };
-  addEventListener('dc-auth', onAuth);
+  addEventListener('dc-auth', () => { const { me } = dc(); if (!me || me.id !== uid) { L = null; uid = null; if (chan) { try { dc().sb.removeChannel(chan); } catch (e) {} chan = null; } }
+    mount(); route(); start(); });
+  function start() { if (dc().me && !isPro()) { load(false).then(() => trBanner()); live(); phoneSync(); } else trBanner(); }
   // quando arrivano dati nuovi dal telefono devices.js richiama HDSYNC: lì agganciamo la lettura degli allenamenti del telefono
   const hs = () => { if (!window.HDSYNC || window.HDSYNC._atv) return !!(window.HDSYNC && window.HDSYNC._atv); const o = window.HDSYNC; window.HDSYNC = function () { const r = o.apply(this, arguments); phoneSync(); return r; }; window.HDSYNC._atv = 1; return true; };
   if (!hs()) { let n = 0; const t = setInterval(() => { if (hs() || ++n > 40) clearInterval(t); }, 250); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && dc().me && !isPro()) refresh(); });
   mount(); route();
-  if (dc().me) onAuth(); // Fabiana #9: riaprendo l'app l'accesso è già avvenuto prima di questo file e il riquadro in Allenamento non compariva
-  window.ATTIVITA = { catalog: T, form, openDetail, reload: () => refresh(), aiText, guess, kcalEst, pace };
+  const byId = id => (L || []).find(x => String(x.id) === String(id));
+  window.ATTIVITA = { catalog: T, form, openDetail, reload: () => refresh(), aiText, guess, kcalEst, pace,
+    // per «Segnato oggi» (segnato.js): attività di un giorno, titolo leggibile, apri e togli (già confermato lì)
+    of: day => clean(L || []).filter(a => a.day === day).map(a => ({ id: a.id, at: a.start_at || a.created_at, i: tOf(a).e, t: nameOf(a), sub: [line(a), a.source === 'manual' ? '' : 'da ' + (SRC[a.source] || a.source)].filter(Boolean).join(' · '), min: +a.min || 0, manual: a.source === 'manual', det: !!window.ACTDET && (a.source !== 'manual' || !!(a.extra && a.extra.fit)) })),
+    title: a => nameOf(a) + (a.min ? ' ' + dur(a.min) : ''), open: id => { const a = byId(id); if (!a) return; if (a.source === 'manual' && !(a.extra && a.extra.fit) || !window.ACTDET) form(a); else openDetail(id); }, remove: id => { const a = byId(id); return a ? del(a, true) : null; } };
+  if (dc().me && dc().prof) start(); // telefono lento: l'accesso può essere già avvenuto prima di questo file, senza un altro dc-auth le attività non si caricavano
 })();
