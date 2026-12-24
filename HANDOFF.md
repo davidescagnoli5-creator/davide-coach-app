@@ -197,6 +197,56 @@ Variabili d'ambiente (solo nomi; i valori sono in Vercel e nei secret di Supabas
 6. Aperti da chiedere a Davide: nomi dei clienti con reverse diet, approvazione dei documenti del metodo DS Multiverse e dei prezzi dei livelli Quasar, sistema di pagamento delle ricariche crediti AI, ricarica dei crediti OpenRouter o credito Vercel AI Gateway per modelli migliori di Gemma.
 7. Orbita: aggiungi un test Playwright con `orbita/engine/mock-dashboard.json`; proponi a Davide di collegare il progetto Vercel di Orbita a questo repository (Root Directory `orbita`) così si pubblica da `main` come le altre due; controlla che ogni mattina il report del giorno sia stato scritto in `daily_reports`.
 
+## 7. Creare i piani dei clienti (allenamento, alimentazione, integrazione)
+
+Leggi questa sezione prima di scrivere qualsiasi piano nel database. Nasce dalla revisione del 24/12/2026 di un percorso di oltre un anno generato da un agente: l'impostazione delle fasi era giusta, il dettaglio settimanale quasi del tutto assente. Il metodo completo di Davide è nel campo `profiles.ai.progr` del suo profilo pro: leggilo per intero.
+
+### Prima di scrivere
+
+1. Leggi lo storico del cliente: schede e piani dell'ultimo anno, carichi e reps svolti, peso, note sugli esercizi, questionari, infortuni, orari, esercizi sgraditi.
+2. Confronta le nuove fasi con quello che ha già fatto: volume, frequenza, kcal di partenza. La kcal iniziale di una fase riparte da quella finale della fase precedente.
+3. Controlla se esiste già una bozza per lo stesso periodo. Se c'è, completala. Non crearne una seconda.
+
+### Allenamento (`workouts`)
+
+- Bozza: `archived` true e `cycle.st` "draft". Un inserimento con `archived` false manda una notifica al cliente.
+- `items[].weeks` ha tanti elementi quante sono le settimane della scheda (`weeks`). Le settimane non possono essere tutte uguali: serie, reps, RIR e indicazione del carico cambiano in base alla fase.
+- Settimane scritte a mano: ogni elemento ha `man: true` e l'esercizio ha `prog: null`, altrimenti l'editor le ricalcola dalla progressione. Lo scarico ha `deload: true`.
+- Schemi usati da Davide: onde 12-10-8, accumulo di serie e reps, intensificazione con reps in calo, realizzazione con test, densità con recuperi più corti. Nei blocchi lunghi l'ultima settimana è di scarico.
+- Intensità in RIR, una cifra per serie ("RIR 2-1-1"), mai in RPE. Carico rispetto a una settimana precisa ("+ della S precedente", "+ della S1").
+- Il RIR va nella nota della settimana. Se lo scrivi anche in `items[].rir` il cliente lo legge due volte.
+- Recuperi: 90, 120-150 o 180 s per i multiarticolari, 60 s per gli isolamenti, 0 s fra gli esercizi di una superserie.
+- Carichi alti, tante serie (per esempio 5x12) ed esercizi poco graditi non sono vietati, nemmeno su una zona delicata come la lombare. Una progressione ben costruita serve proprio a portare il cliente a quel livello. Valgono tre condizioni: ci si arriva a gradini nei blocchi precedenti, durano poco e sono voluti, il motivo è scritto nella nota.
+- Una percentuale alta di 1RM ha prima un test da cui stimarla, una regola per fermarsi scritta al cliente (tecnica, fastidio) e uno scarico dopo.
+- Quando rivedi un piano, una percentuale alta senza rampa si corregge aggiungendo la rampa. Non si toglie il carico alto e non si elimina l'esercizio.
+- Solo esercizi con video, presi dalla libreria del coach. Di norma 6-8 per seduta e durata sotto gli 80 minuti, riscaldamento compreso.
+- Anche la corsa progredisce settimana per settimana. La durata va in minuti, non in reps.
+
+### Alimentazione (`plan_drafts`, `kind` "meal")
+
+- La progressione va collegata: `plan.prog` (id in `progressions`), `plan.nweeks` e `plan.weeks[]`. Scrivere "+50 kcal a settimana" nelle note non cambia nessun alimento.
+- Le grammature di ogni settimana devono dare le kcal dichiarate nel nome e nell'obiettivo. Ricalcolale dagli alimenti e confrontale.
+- Una giornata "variante" ha pasti davvero diversi dalla giornata base, con le stesse kcal.
+- Ogni alimento principale ha le alternative già pesate.
+- Un mini cut resta a kcal fisse. La reverse sale a scalini fino alle kcal con cui parte la massa.
+
+### Integrazione (`plan_drafts`, `kind` "supp")
+
+- Per ogni prodotto: dose, momento della giornata, motivo, link, codice sconto e immagine.
+- Ingressi e sospensioni graduali, coerenti con la fase alimentare dello stesso periodo.
+- Controlla che la dose giornaliera sommata fra prodotti diversi non superi quella prevista (caffeina, vitamina D, magnesio).
+
+### Controllo finale, obbligatorio
+
+- Le date di inizio e fine coincidono fra allenamento, alimentazione e integrazione, senza buchi né sovrapposizioni fra le fasi.
+- Il numero della fase, il nome, la nota e il contenuto dicono la stessa cosa.
+- Nessun nome o nota di un altro cliente rimasto da una copia.
+- Una query conta gli esercizi con settimane tutte uguali, con `weeks` di lunghezza sbagliata, senza video. Il risultato atteso è zero, salvo eccezioni che sai spiegare.
+- Apri i piani nella vista tabella e nell'editor: devono aprirsi senza errori e risultare "Tutto salvato".
+- Prima di modificare righe esistenti salva una copia intera delle righe in una tabella con RLS attiva e senza permessi per `anon` e `authenticated`. Dopo, verifica che gli altri clienti siano invariati.
+- Tutto resta in bozza. Invia Davide, non tu.
+- Nel resoconto a Davide scrivi cosa hai controllato e con quale risultato. "Progressione impostata" si può dire solo se le settimane cambiano davvero.
+
 ## Primo avvio (fallo da solo, senza chiedere passaggi a Davide)
 
 1. Se non hai già il progetto aperto: `git clone https://github.com/davidescagnoli5-creator/davide-coach-app.git && cd davide-coach-app`. Lavora su un ramo tuo (`git checkout -b antigravity/<argomento>`), mai direttamente su `main`.
