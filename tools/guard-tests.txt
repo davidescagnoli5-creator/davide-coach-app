@@ -97,3 +97,4 @@ alimentazione-finestrella
 assegna-da-scheda
 apri-programma-singolo
 plansched
+piani-tabella

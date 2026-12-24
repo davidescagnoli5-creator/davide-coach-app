@@ -455,5 +455,5 @@
   addEventListener('dc-mapdraw', () => { clearTimeout(mapCard._t); mapCard._t = setTimeout(mapCard, 120); });
   addEventListener('dc-plan', () => { if (location.hash === '#mappa') mapCard(); });
 
-  window.CYC = { gOn, pickStruct, LIB, MESO, PH, lib, edit, apply, tree, bindTree, nowSplit, nowCard, groups, importItems, importInto, mapCard, itemsFor, phN };
+  window.CYC = { gOn, gLk, joinCP, pickStruct, LIB, MESO, PH, lib, edit, apply, tree, bindTree, nowSplit, nowCard, groups, importItems, importInto, mapCard, itemsFor, phN };
 })();
