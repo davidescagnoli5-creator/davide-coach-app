@@ -59,12 +59,13 @@
       used.add(id); x.dataset.sec = id; x.dataset.secL = bestLabel(x, i); });
   }
   const btnId = b => slug(b.textContent) || slug(b.title) || slug(b.getAttribute('aria-label')) || 'tasto';
+  const okB = b => { if (b.classList.contains('layBtn') || b.classList.contains('ptTabArrow') || b.closest('.layO,.dcSnap')) return false;
+    const t = b.textContent.trim(); return !!t && t.length <= 40 && !/^[×✕‹›↑↓←→]$/.test(t) && (b.offsetParent !== null || b.classList.contains('layH')); };
   function pageBtns(v) {
     const seen = new Map();
-    return [...v.querySelectorAll('button')]
-      .filter(b => !b.classList.contains('layBtn') && !b.classList.contains('ptTabArrow') && !b.closest('.layO,.dcSnap') && (b.offsetParent !== null || b.classList.contains('layH')))
-      .filter(b => { const t = b.textContent.trim(); return t && t.length <= 40 && !/^[×✕‹›↑↓←→]$/.test(t); }).slice(0, 30)
-      .map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b);
+    const out = []; // r297al: ci si ferma ai primi 30 tasti buoni, senza misurarli tutti (offsetParent costa un layout)
+    for (const b of v.querySelectorAll('button')) { if (out.length >= 30) break; if (okB(b)) out.push(b); }
+    return out.map(b => { let id = btnId(b), base = id, n = 2; while (seen.has(id)) id = base + '-' + (n++); seen.set(id, b);
         let label = cleanL(b.textContent).slice(0, 40);
         if (n > 2 || [...seen.keys()].filter(k => k === base || k.startsWith(base + '-')).length > 1) {
           const ctxEl = b.closest('[data-sec]') || b.parentElement;
@@ -74,6 +75,7 @@
   }
   function applyBtns(v) {
     const k = 'btn-' + (v.id || 'pagina'), cfg = L[k] || {}, H = new Set(cfg.h || []), O = cfg.o || [];
+    if (!H.size && !O.length) { v.querySelectorAll('button.layH').forEach(b => b.classList.remove('layH')); return; } // nessuna scelta salvata: niente da misurare
     const B = pageBtns(v);
     B.forEach(({b, id, crit}) => { const ess = crit || b.matches('[data-go],[data-ek],[data-fold],#trBack,#trAll,.tr-fbt'); const hid = !ess && H.has(id); if (b.classList.contains('layH') !== hid) b.classList.toggle('layH', hid); });
     if (!O.length) return;

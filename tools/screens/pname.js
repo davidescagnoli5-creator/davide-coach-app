@@ -26,6 +26,7 @@ const extra = prog => () => ({ exercises: [{ id: 1, name: 'Panca piana con bilan
     await p.selectOption('#trC', CL0); await p.waitForTimeout(800);
     const tt = await p.locator('#trTree .cyM summary b').first().textContent();
     ok(tt === 'Forza Base', tag + ' albero coach: titolo = nome del programma (dal prefisso)', tt);
+    await p.evaluate(() => { const r = document.querySelector('#trTree'); const go = q => r.querySelectorAll(q).forEach(d => { if (!d.open) d.querySelector(':scope > summary').click(); }); go('details.cyM'); return new Promise(k => setTimeout(() => { go('details.cyMi'); setTimeout(k, 300); }, 300)); }); // 24/12 Davide: righe chiuse di default, si aprono al tocco
     const ss = await p.locator('#trTree .cyS b').allTextContents();
     ok(ss[0] === 'Giorno A' && ss[1] === 'Giorno B', tag + ' sedute senza il nome del programma davanti', ss.join('|'));
     ok(await p.locator('[data-gren]').first().isVisible(), tag + ' pulsante «Nome del programma» nell\'albero');
@@ -43,6 +44,7 @@ const extra = prog => () => ({ exercises: [{ id: 1, name: 'Panca piana con bilan
     ok(pw.length === 2 && pw.every(x => x.body.cycle && x.body.cycle.prog === 'Ipertrofia · Blocco 1' && Object.keys(x.body).length === 1), tag + ' nome scritto su entrambe le schede (solo cycle)', JSON.stringify(pw));
     const tt2 = await p.locator('#trTree .cyM summary b').first().textContent();
     ok(tt2 === 'Ipertrofia · Blocco 1', tag + ' albero aggiornato', tt2);
+    await p.evaluate(() => { const r = document.querySelector('#trTree'); const go = q => r.querySelectorAll(q).forEach(d => { if (!d.open) d.querySelector(':scope > summary').click(); }); go('details.cyM'); return new Promise(k => setTimeout(() => { go('details.cyMi'); setTimeout(k, 300); }, 300)); }); // 24/12 Davide: righe chiuse di default, si aprono al tocco
     const ss2 = await p.locator('#trTree .cyS b').allTextContents();
     ok(ss2[0] === 'Giorno A', tag + ' sedute ancora senza il vecchio prefisso', ss2.join('|'));
     // editor della scheda: campo del programma

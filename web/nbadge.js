@@ -328,7 +328,7 @@
   watch();
   // r161: barra in basso, fisarmonica e menu si ridisegnano perdendo i badge: rimettiti ogni 2 s
   // (paintMsg/NB.set toccano il DOM solo se il numero cambia o manca) e riconta senza aprire le sezioni.
-  setInterval(() => { if (document.hidden) return; paintMsg(); const pr = NB.pair('notifiche'); if (pr.big || pr.small) NB.set('notifiche', NB.total()); }, 2000);
+  setInterval(() => { if (document.hidden) return; paintMsg(); bellFollow(); /* r297al: non dipende più dai ridisegni a vuoto della barra */ const pr = NB.pair('notifiche'); if (pr.big || pr.small) NB.set('notifiche', NB.total()); }, 2000);
   setInterval(() => { if (!document.hidden) NB.notifySync(); }, 120000);
   addEventListener('dc-rest-revalidated', e => { const t = e.detail && e.detail.table; if (t === 'messages') NB.msgSync(); if (t === 'notifications') NB.notifySync(); });
 })();

@@ -130,8 +130,8 @@ body:has(#mobMenu.on) :is(#asFab,.ghBar,#fcBtn,.bnPill,.bnBack),body:has(.accS) 
   const pair = k => { try { return window.NB && NB.pair ? NB.pair(k) : { big: cnt(k), small: 0 }; } catch (e) { return { big: cnt(k), small: 0 }; } };
   const badge = (btn, k) => { const p = pair(k);
     let b = btn.querySelector('.mtB'), s = btn.querySelector('.mtS');
-    if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } b.textContent = p.big > 99 ? '99+' : p.big; } else if (b) b.remove();
-    if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'mtS'; btn.appendChild(s); } s.textContent = p.small > 99 ? '99+' : p.small; } else if (s) s.remove(); };
+    if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'mtB'; btn.appendChild(b); } const t = p.big > 99 ? '99+' : String(p.big); if (b.textContent !== t) b.textContent = t; } /* r297al: solo se cambia */ else if (b) b.remove();
+    if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'mtS'; btn.appendChild(s); } const t = p.small > 99 ? '99+' : String(p.small); if (s.textContent !== t) s.textContent = t; } else if (s) s.remove(); };
   function paint() {
     document.body.classList.toggle('mobClean', mobile() && ['#messaggi','#notifiche'].includes(location.hash));
     const on = !!dc().prof && mobile();

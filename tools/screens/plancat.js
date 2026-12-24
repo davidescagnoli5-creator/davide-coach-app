@@ -86,7 +86,7 @@ function extra() {
     const nP = await p.locator('#trBody .pcR').count(); ok(nP === 7, tag + ' 7 programmi raggruppati (schede con stesso inizio e settimane): ' + nP);
     await p.selectOption('#trBody [data-pcsort="wk"]', 'cat'); await p.waitForTimeout(300);
     const WH = await p.locator('#trBody .pcH').allTextContents(); ok(['accumulo', 'intensificazione', 'Realizzazione', 'Ondulata', 'Propedeutico'].every(k => WH.some(x => new RegExp(k, 'i').test(x))), tag + ' programmi per categoria: ' + WH.map(x => x.trim()).join(' | '));
-    ok(/intensificazione/i.test(await p.locator('#trBody .pcR:has(b:text("Carlo Regnicoli - Settembre")) .pcChip').textContent()), tag + ' programma senza tipo nel nome: categoria dalla descrizione (intensificazione)');
+    ok(/intensificazione/i.test(await p.locator('#trBody .pcR:has([title*="Carlo Regnicoli - Settembre"]) .pcChip').textContent()), tag + ' programma senza tipo nel nome: categoria dalla descrizione (intensificazione)');
     await p.screenshot({ path: path.join(OUT, tag + '-programmi-categoria.png'), fullPage: !mob });
     await p.selectOption('#trBody [data-pcsort="wk"]', 'who'); await p.waitForTimeout(300);
     ok((await p.locator('#trBody .pcH').allTextContents()).length >= 4, tag + ' programmi per cliente: intestazione per cliente');

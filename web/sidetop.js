@@ -39,9 +39,9 @@
       const p = (() => { try { return window.NB && NB.pair ? NB.pair(k) : { big: cnt(k), small: 0 }; } catch (e) { return { big: cnt(k), small: 0 }; } })();
       a.classList.toggle('on', cur === k);
       let b = a.querySelector('.stB'), s = a.querySelector('.stS');
-      if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'stB'; a.appendChild(b); } b.textContent = p.big > 99 ? '99+' : p.big; }
+      if (p.big > 0) { if (!b) { b = document.createElement('span'); b.className = 'stB'; a.appendChild(b); } const t = p.big > 99 ? '99+' : String(p.big); if (b.textContent !== t) b.textContent = t; } /* r297al: riscrivere lo stesso numero ogni 2 s svegliava tutti gli osservatori della pagina */
       else if (b) b.remove();
-      if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'stS'; a.appendChild(s); } s.textContent = p.small > 99 ? '99+' : p.small; }
+      if (p.small > 0) { if (!s) { s = document.createElement('span'); s.className = 'stS'; a.appendChild(s); } const t = p.small > 99 ? '99+' : String(p.small); if (s.textContent !== t) s.textContent = t; }
       else if (s) s.remove();
     });
   }

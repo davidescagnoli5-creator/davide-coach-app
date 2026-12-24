@@ -145,7 +145,7 @@ html.sab .instO .bx{padding-bottom:18px}
       if (!show) { if (a) a.remove(); }
       else {
         if (!a) { a = document.createElement('a'); a.href = '#'; a.className = 'instNav'; a.setAttribute('role', 'button'); a.onclick = e => { e.preventDefault(); draw(); }; const ref = side.querySelector(':scope > .nsSide') || side.querySelector(':scope > .brand'); ref ? ref.after(a) : side.prepend(a); } // in cima, sotto Cerca: sempre a vista senza scorrere
-        const h = DL + '<span>' + navLabel() + '</span>'; if (a.innerHTML !== h) a.innerHTML = h;
+        const h = DL + '<span>' + navLabel() + '</span>'; if (a._h !== h) { a._h = h; a.innerHTML = h; } // il browser riscrive l'SVG: innerHTML non è mai uguale alla stringa di partenza
       }
     }
     document.querySelectorAll('.accS .bx').forEach(bx => {

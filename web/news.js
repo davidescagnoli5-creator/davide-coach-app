@@ -5,6 +5,8 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r300al',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Allenamento: su telefono si apre e scorre senza bloccarsi. Ogni programma è una riga chiusa con numero (F1, F2…), tipo e date: toccala per vedere microcicli, sedute ed esercizi.'}]},
 {id:'r299tb',t:'Novità in Meridian',audience:'both',b:[
  {a:'pro',t:'Allenamento, alimentazione e integrazione di ogni cliente ora si leggono anche come tabella: esercizi per settimana, pasti per giornata, integratori per dose. Tocca «Tabella» nella scheda cliente, in Allenamento o in Piani.'},
  {a:'pro',t:'In tabella ci sono i piani in corso, quelli programmati, le bozze e i precedenti, con stato, inizio e fine.'},

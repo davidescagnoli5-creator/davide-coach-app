@@ -69,5 +69,20 @@
     const run = async () => { const o = await clash(el.value, cid, list); if (!box.isConnected) return; box.hidden = !o; box.textContent = o ? `Attenzione: il nome contiene «${o}», un altro tuo cliente. Il cliente lo vede come titolo: cambialo se è una copia.` : ''; };
     el.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); }); run();
   }
-  window.PNAME = { DEF, wk, pre, sess, meal, supp, group, setWk, clash, watch, explicit };
+  /* Lista compatta (Davide 24/12): dal nome lungo restano il tipo di programmazione e il numero.
+     «F9 · Ondulata Giornaliera V-Shape (Focus Spalle) - 5xweek + Corsa | Nome - Febbraio 2027» → numero 9, «Ondulata Giornaliera V-Shape».
+     Solo visualizzazione: il nome salvato non cambia e si legge intero aprendo il programma. */
+  const FN = /(?:^|[^a-z0-9])(?:f|fase)\s*(\d{1,2})(?=[^a-z0-9]|$)/i;
+  const num = n => { const m = FN.exec(s(n)); return m ? +m[1] : 0; };
+  const KIND = /ondulat|accumulo|intensificazione|realizzazione|ipertrofia|forza|potenza|resistenza|tapering|taper|scarico|deload|coniugat|lineare|periodizz|ricondizion|propedeutic|mini ?cut|ibrido|conoscitiv|verifica|test\b|transizione|calisthenics|\bdup\b|\bphat\b/i;
+  const JUNK = /^(uomo|donna|principiante|intermedi[oa]|avanzat[oa]|palestra|casa|(uomo|donna)\s*\(.*\))(\s*\d)?$|^\d\s*(-\s*\d\s*)?[x×]\s*(a\s*)?(week|settimana)\b[^a-z]*(\+?\s*(\d\s*)?(corsa|corse|cardio|camminata))?$|^((gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s*)?(20\d\d)?$/i;
+  function short(name, who) {
+    const full = s(name); if (!full) return DEF.wk; const w = norm(who);
+    const P = full.split(/\s+[-–—|]\s+|\s*\|\s*|\s+·\s+/).map(p => { let x = s(p.replace(/(?:^|\s)(?:f|fase)\s*\d{1,2}(?=[^a-z0-9]|$)/i, ' ')).replace(/\s+/g, ' ');
+      const in1 = /^\((.*)\)$/.exec(x); if (in1) x = s(in1[1]); const y = s(x.replace(/\s*\([^)]*\)/g, '')); return y || x; })
+      .filter(p => p && !JUNK.test(p) && !(w && (norm(p).startsWith(w) || w === norm(p))));
+    let i = P.findIndex(p => KIND.test(p)); if (i < 0) i = 0; if (!P.length) return full;
+    return /^(blocco|parte|mesociclo|ciclo)\s*\d+$/i.test(P[i + 1] || '') ? P[i] + ' · ' + P[i + 1] : P[i];
+  }
+  window.PNAME = { short, num, DEF, wk, pre, sess, meal, supp, group, setWk, clash, watch, explicit };
 })();
