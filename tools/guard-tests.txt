@@ -102,5 +102,6 @@ piani-tabella
 roadmap
 mapviews-roadmap
 note-delete
+pasto-ai
 atv-dettaglio
 msginfo

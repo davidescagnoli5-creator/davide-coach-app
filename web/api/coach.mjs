@@ -3,7 +3,7 @@
 // mode "chat": risponde direttamente al cliente nella sezione Coach AI.
 import { generateText } from 'ai';
 import { INSTALL_GUIDE } from './_installa.mjs';
-import { tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, isOwner, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
+import { SB, hdr, tokenOf, userOf, body, aiAllowed, coachAiOk, planOk, isOwner, NO_PLAN, NO_AI, NO_AI_ME } from './_sb.mjs';
 import { gemini, hasGemini, hasCF, cfError, keyInfo } from './_gemini.mjs';
 import { aiText, coachAi } from './_ai.mjs';
 import { assist, looks, SAMPLE, SAMPLE_CLIENT, SAMPLE_BOZZA, SAMPLE_INVIA, SAMPLE_MAPPA, SAMPLE_MAPPA0 } from './_assist.mjs';
@@ -11,7 +11,10 @@ import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { readScale } from './_scale.mjs';
+import { estimate } from './_meal.mjs';
+import { run as transcribeRun } from './transcribe.mjs';
 
+let PM = null; // ultimo esito di ping=meal
 const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-4.5', 'anthropic/claude-sonnet-4'];
 const VOICE = `Scrivi come Davide, coach italiano di nutrizione e allenamento: diretto, concreto, dai del tu, numeri precisi (grammi, kg, serie, minuti), una sola cosa da fare per prima, prendi posizione. Frasi brevi alternate a frasi più lunghe. Niente elenchi lunghi, niente emoji, niente frasi da chatbot. Evidenze prima delle mode (creatina 3-5 g al giorno, proteine 1,6-2,2 g/kg, progressione su RPE, sonno e passi contano). Non fai diagnosi e non tocchi farmaci: su dolore acuto, sintomi, patologie, gravidanza o disturbi alimentari dici di sentire il medico.`;
 
@@ -124,6 +127,18 @@ export default async function handler(req, res) {
       return res.json({ ok: true, ms: Date.now() - t0, ...r });
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
+  if (req.method === 'GET' && /[?&]ping=meal/.test(req.url || '')) { // prova della stima pasti: foto vera (uova, bagel, formaggio; Nutrition5k, CC BY 4.0) + vocale «le uova solo metà, il bagel lasciato»
+    if (PM && Date.now() - PM.at < 6e5) return res.json({ ...PM.v, cached: true }); // un giro ogni 10 minuti: l'indirizzo è pubblico e la quota AI è condivisa
+    const t0 = Date.now();
+    try {
+      const get = async f => { const r = await fetch(`https://${req.headers.host}/img/${f}`); if (!r.ok) throw new Error(f + ' ' + r.status); return Buffer.from(await r.arrayBuffer()); };
+      const [im, au] = await Promise.all([get('prova-pasto.jpg'), get('prova-pasto.ogg')]);
+      const tr = await transcribeRun('', au, 'audio/ogg'); if (!tr.text) throw new Error('trascrizione: ' + tr.error);
+      const img = im.toString('base64'), [foto, insieme] = await Promise.all([estimate({ images: [img] }), estimate({ images: [img], heard: tr.text })]);
+      const s = x => ({ kcal: (x.tot || {}).kcal, model: x.model, alimenti: (x.items || []).map(i => `${i.name} ${i.g} g`) });
+      PM = { at: Date.now(), v: { ok: true, ms: Date.now() - t0, sentito: tr.text, foto: s(foto), vere: 334, insieme: s(insieme) } }; return res.json(PM.v);
+    } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
   const fk = req.headers['x-flows-ai'];
   if (fk) { // passi AI delle automazioni: chiamata dal motore flows (Supabase) con la chiave condivisa FLOWS_AI_KEY
@@ -148,6 +163,21 @@ export default async function handler(req, res) {
   }
   const gate = await aiGate(tokenOf(req)); // AI dell'app nel piano, oppure AI personale collegata (BYOK)
   if (!gate.ok) return res.status(403).json({ error: gate.error });
+  if (b.mode === 'meal') { // foto e/o vocale di un pasto -> alimenti, grammi, calorie e macro (_meal.mjs). Non salva niente: il cliente corregge prima
+    if (!user) return res.status(401).json({ error: 'Accedi per stimare il pasto' });
+    const tk = tokenOf(req), pr = await fetch(`${SB}/rest/v1/profiles?id=eq.${user.id}&select=role`, { headers: hdr(tk) }).then(r => r.ok ? r.json() : []).catch(() => []);
+    if (!(pr[0] && pr[0].role === 'pro') && !(await aiAllowed(tk))) return res.status(403).json({ error: NO_AI_ME });
+    const images = (Array.isArray(b.images) ? b.images : []).slice(0, 4), note = String(b.note || '').trim().slice(0, 600);
+    let heard = String(b.heard || '').trim().slice(0, 3000), unheard = '';
+    if (!heard && b.audio) {
+      const mt = /mp4|m4a|aac/.test(b.mime || '') ? 'audio/mp4' : /ogg/.test(b.mime || '') ? 'audio/ogg' : /wav/.test(b.mime || '') ? 'audio/wav' : 'audio/webm';
+      const tr = await transcribeRun(tk, Buffer.from(String(b.audio), 'base64'), mt);
+      if (tr.text && !/^\[audio non comprensibile\]/i.test(tr.text)) heard = tr.text.slice(0, 3000); else unheard = 'Nel vocale non ho capito le parole' + (tr.text ? '.' : ': ' + String(tr.error || '').slice(0, 120));
+    }
+    if (!images.length && !heard && !note) return res.status(422).json({ error: (unheard || 'Serve una foto, un vocale o due parole.') + (unheard ? ' Registralo di nuovo o scrivi cosa hai mangiato.' : '') });
+    try { return res.json({ ...await estimate({ images, heard, note, meal: b.meal, plan: b.plan }, tk), ...(unheard ? { unheard } : {}) }); }
+    catch (e) { return res.status(502).json({ error: 'Stima non riuscita: ' + String(e.message || e).slice(0, 160), heard }); }
+  }
   if (b.mode === 'palette') { // palette colori dell'app da una descrizione
     const p = String(b.prompt || '').slice(0, 200);
     try {
