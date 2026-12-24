@@ -17,6 +17,8 @@
 .shrF{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .shrT{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab));z-index:85;background:var(--blk,#0b0d12);color:var(--tx-onacc,#fff);border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.3);max-width:calc(100vw - 24px);animation:shrUp .25s ease-out}
 .shrT b{display:block}.shrT small{opacity:.8}.shrT button{border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer}.shrT .y{background:var(--blu);color:var(--tx-onacc,#fff)}.shrT .n{background:transparent;color:var(--tx-onacc,#fff);opacity:.7}
+/* l'avviso non copre mai l'ultimo tasto della pagina: sotto resta lo spazio per scorrere oltre */
+body:has(>.shrT) main::after{content:"";display:block;height:110px}
 @keyframes shrUp{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(max-width:640px){.shrB{grid-template-columns:1fr}.shrB img{max-width:260px;margin:0 auto}}
 </style>`);
