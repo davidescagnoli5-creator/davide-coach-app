@@ -102,16 +102,19 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
   const CONTENT = '.caL,.fbL,.ntList,.caT,table,.pcL,.xi';
   const inCard = el => el.closest('.c,.card,form,[role="dialog"],.layO,.fbC,.fbO,.ntList,.caL');
   const depth = (el, v) => { let d = 0, n = el; while (n && n !== v) { d++; n = n.parentElement; } return d; };
+  let firstC = null; // r297al: primo contenuto della vista, cercato una volta per passata e non per ogni elemento
+  const contentOf = v => { if (firstC && firstC.v === v) return firstC.c;
+    return [...v.querySelectorAll(CONTENT)].find(x => !x.closest('.dcSnap') && x.textContent.trim().length > 40); };
   const beforeContent = (v, el) => {
-    const c = [...v.querySelectorAll(CONTENT)].find(x => !x.closest('.dcSnap') && x.textContent.trim().length > 40);
+    const c = contentOf(v);
     return !c || (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
   };
   const isBar = (v, el) => {
-    if (!el || el.classList.contains('ptLine') || el.closest('.ptLine,.dcSnap')) return false;
+    if (!el || depth(el, v) > 6 || el.classList.contains('ptLine') || el.closest('.ptLine,.dcSnap')) return false; // prima il controllo più economico
     if (el.closest('#meals,.msgs,.tr-list,.mtk,#rmBox,.vsT,.lkNav,.lkM,.tr-ex,.tr-fold,.tr-tiles,.tr-tile,[data-pt-keep],[role="dialog"],.layO,.fbO,.ntList,.caL,form,.caClientHead,.caClientTabs,.ptTabsWrap,.caClientActions,#chL,.ch-flt,.ch-top,#chat,.caK,#caDash [data-sec]')) return false;
     if (el.classList.contains('caK') || el.hasAttribute('data-sec')) return false; // r189: contatori e sezioni Dashboard non sono barre controlli
     if (el.matches('.c,.card') || el.closest('.grid > .c,.grid > .card')) return false; // r223: un riquadro intero (es. Nuova misurazione in Progressi) non è mai una barra: finiva nella riga a scorrimento e lasciava un vuoto
-    if (depth(el, v) > 6 || !beforeContent(v, el)) return false;
+    if (!beforeContent(v, el)) return false;
     if (el.matches(BAR)) return true;
     if (!/^(DIV|NAV|SECTION|P)$/.test(el.tagName)) return false;
     if (el.querySelector('.c,.card,ul,table,.caL')) return false;
@@ -121,6 +124,7 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
   };
   const mergeBars = v => {
     let line = [...v.querySelectorAll('.ptLine')].find(x => !x.closest('.dcSnap')); /* r196 snapshot apice visibile, controlli veri separati */
+    firstC = null; firstC = { v, c: contentOf(v) };
     const bars = [...v.querySelectorAll(BAR + ',div,nav,p')].filter(el => isBar(v, el) &&
       ![...el.querySelectorAll(BAR)].some(b => b !== el && isBar(v, b)));
     let top = [];
@@ -133,6 +137,7 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
     const loose = [...v.querySelectorAll('input[type="search"],input.caSrch,input.pcQ,label')].filter(el =>
       !el.closest('.ptLine,[data-pt-keep],[role="dialog"],form,.caL,.ntList') && depth(el, v) <= 6 && beforeContent(v, el) &&
       (el.tagName !== 'LABEL' || el.querySelector('select,input')) && el.parentElement === home); /* r199+r201 */
+    firstC = null; // da qui gli elementi si spostano
     const lay = [...v.querySelectorAll('.layBtn')].find(x => !x.closest('.dcSnap'));
     if (!top.length && !loose.length && !lay) return;
     if (!line) {
@@ -285,11 +290,15 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
     if (hint && hint.firstElementChild) { const w = line.scrollWidth ? Math.max(12, line.clientWidth / line.scrollWidth * 100) : 100;
       hint.firstElementChild.style.width = w + '%'; hint.firstElementChild.style.marginLeft = (max ? line.scrollLeft / max * (100 - w) : 0) + '%'; }
   };
+  /* r297al (Davide 24/12, Allenamento bloccato su telefono): a ogni modifica si ripassavano tutte le sezioni, anche nascoste e
+     non toccate. Ora solo quelle cambiate dall'ultima passata più quella aperta. */
+  const dirty = new Set(); let all = true;
   const clean = () => {
+    const VS = [...document.querySelectorAll('main .view')].filter(v => all || dirty.has(v) || v.classList.contains('on')); all = false; dirty.clear();
     wireLineDrag();
     enhanceClientTabs();
     // r194: in scheda cliente i controlli dell'elenco (ricerca, Nuovo, filtri, Esci residui) non restano sopra la scheda
-    document.querySelectorAll('main .view').forEach(v => {
+    VS.forEach(v => {
       const inCard = !!v.querySelector('.caClientHead');
       v.querySelectorAll('.ptLine > *').forEach(el => {
         if (el.classList.contains('layBtn')) return;
@@ -308,22 +317,22 @@ html.viewas .ghBar:not([style*="left"]):not([style*="inset"]){bottom:calc(var(--
     const bb = document.querySelector('.bnBack'), av = document.querySelector('main .view.on');
     if (bb && av && bb.classList.contains('on') && !document.body.classList.contains('bnOv') && bb.parentElement !== av) av.prepend(bb);
     if (bb && document.body.classList.contains('bnOv') && bb.parentElement !== document.body) document.body.appendChild(bb);
-    document.querySelectorAll('main .view').forEach(v => {
+    VS.forEach(v => {
       v.querySelectorAll('h1,.sub,.demo').forEach(h => {
         if (!inCard(h) && !h.closest('.caClientHead') && depth(h, v) <= 5) h.classList.add('ptHide');
       });
       dedupe(v); fixDash(v); mergeBars(v); collapseInvite(v); collapseForms(v); fixActive(v); dedupe(v); fixDash(v);
-      enhanceLines();
       if (v.id === 'v-clienti') { const list = v.querySelector('.caL,.clxBar + .c,table');
         ['ciBox','faBox'].forEach(id => { const bx = v.querySelector('#' + id); if (!bx) return;
           if (id === 'ciBox' && !bx.dataset.ptOpen) bx.classList.add('ptHide');
           if (list && bx.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) list.after(bx); }); }
     });
+    enhanceLines();
   };
   let queued = false;
   const queue = () => { if (queued) return; queued = true;
     requestAnimationFrame(() => { queued = false; clean(); }); };
-  new MutationObserver(queue).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(ms => { for (const m of ms) { const v = m.target.closest && m.target.closest('main .view'); if (v) dirty.add(v); else if (m.target.tagName === 'MAIN') all = true; } queue(); }).observe(document.body, { childList: true, subtree: true });
   addEventListener('hashchange', queue);
   clean();
 })();

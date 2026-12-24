@@ -54,10 +54,12 @@ const wk = (id, st) => ({ id, client_id: CID, pro_id: PRO, name: 'Seduta ' + id,
     await p.evaluate(() => PSTATE.markDraft(2, { status: 'ok', sent_at: new Date().toISOString() })); chk(w + ' invio a mano chiude la programmazione', S[1].status === 'cancelled');
     // allenamento, dall'albero dei programmi
     await p.evaluate(c => window.trainOpen ? trainOpen(c) : (location.hash = '#allenamento'), CID); await p.evaluate(() => { location.hash = '#allenamento'; });
+    await p.waitForSelector('#trTree details.cyM > summary', { timeout: 15000 }); await p.waitForTimeout(400);
+    if (!(await p.locator('#trTree details.cyM').first().evaluate(d => d.open))) await p.locator('#trTree details.cyM > summary').first().click(); // 24/12 Davide: righe chiuse di default
     const bt = p.locator('#trTree [data-gps$="|sched"]').first(); await bt.waitFor({ state: 'attached', timeout: 15000 }).catch(() => {});
     if (await bt.count()) { if (!(await bt.isVisible())) await p.locator('#trTree details.cyM > summary').first().click(); await bt.click(); await p.waitForSelector('#psArch'); await p.click('#psSave'); await p.waitForSelector('.schO', { state: 'detached' }); }
     const s3 = S[2]; chk(w + ' programma: tutte le sedute, archivio attivo', s3 && s3.kind === 'wk' && s3.workout_ids.join() === '51,52' && s3.archive_prev === true && s3.title === 'Ondulata F8', S);
-    await p.waitForTimeout(300); chk(w + ' etichetta con la data sul programma', /Parte/.test(await p.textContent('#trTree')));
+    await p.waitForTimeout(300); chk(w + ' etichetta con la data sul programma', /Parte/.test(await p.textContent('#trTree details.cyM > summary')));
     await p.screenshot({ path: `${OUT}/plansched-allenamento-${w}.png` });
     await p.evaluate(() => PLANSCHED.sync(PLANSCHED.forWorkouts([52]), [51, 52, 53])); await p.waitForTimeout(200); chk(w + ' seduta aggiunta dopo: parte anche lei', s3 && s3.workout_ids.join() === '51,52,53');
     chk(w + ' nessun errore in pagina', !(p._errs || []).length, p._errs); await p.context().close();

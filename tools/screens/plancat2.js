@@ -72,7 +72,8 @@ function extra() {
     ok(await p.locator('#trC option[value="*"]').count() === 1, tag + ' Schede: opzione «Tutti i clienti»');
     await p.selectOption('#trC', C(0)); await p.waitForTimeout(700);
     const sum = await p.locator('#trTree .cyM summary b').allTextContents(); ok(sum.some(x => /Blocco di Realizzazione/.test(x)) && !sum.includes('Programma'), tag + ' albero: nome vero del programma: ' + sum.join(' | '));
-    ok(/Blocco di Realizzazione/.test(await p.locator('#trTree .cyM summary .pcChip').first().textContent()), tag + ' albero: categoria accanto al programma');
+    await p.evaluate(() => { const r = document.querySelector('#trTree'); const go = q => r.querySelectorAll(q).forEach(d => { if (!d.open) d.querySelector(':scope > summary').click(); }); go('details.cyM'); return new Promise(k => setTimeout(() => { go('details.cyMi'); setTimeout(k, 300); }, 300)); }); // 24/12 Davide: righe chiuse di default, si aprono al tocco
+    ok(/Blocco di Realizzazione/.test(await p.locator('#trTree .cyM .cyFn .pcChip').first().textContent()), tag + ' albero: categoria accanto al programma');
     await p.selectOption('#trC', '*'); await p.waitForSelector('#trAll .pcBar', { timeout: 8000 }).catch(() => {});
     ok(await p.locator('#trAll .pcR').count() === 7, tag + ' Tutti i clienti: 7 programmi');
     ok(await p.locator('#trWN').isDisabled(), tag + ' Nuova scheda disattivata con Tutti i clienti');
