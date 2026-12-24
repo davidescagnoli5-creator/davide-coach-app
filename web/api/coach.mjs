@@ -127,18 +127,6 @@ export default async function handler(req, res) {
       return res.json({ ok: true, ms: Date.now() - t0, ...r });
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
-  if (req.method === 'GET' && /[?&]ping=mfix/.test(req.url || '') && process.env.VERCEL_ENV !== 'production') { // BANCO TEMPORANEO
-    const M = await import('./_meal.mjs'), { generateText } = await import('ai');
-    const T = ["F|Nella foto vedi le uova strapazzate, ne ho mangiate solo metà, il budget l'ho lasciato tutto.", "F|Le uova strapazzate le ho mangiate tutte, il bagno ne ho mangiato metà.", "F|Ho mangiato tutto e ho bevuto anche una birra media.", "F|Nella foto vedi le uova, ne ho mangiate solo metà, il bagel l'ho lasciato tutto.", "F|Ho mangiato le uova e il beagle, il formaggio spalmabile l'ho lasciato.",
-      "T|A pranzo ho mangiato ottanta grammi di viso basmati, centocinquanta grammi di petto di polo e un cucchiaio d'oglio.", "T|Una pizza margherita e una birra medica.", "T|Ho mangiato cento grammi di ceci e un vasetto di yogurt greco col miele.", "T|A pranzo un piatto di pasta al peso e una bottiglia d'acqua.", "T|Ho mangiato una piadina con crudo e squadrone.", "T|Ho mangiato cento grammi di seitan, un po' di hummus e un cucchiaino di tahina.", "T|Duecento grammi di tavolo nero e una fettina di vitello.", "T|Ho preso un cornetto alla crema e un cappuccio, poi una spremuta.", "T|A cena centocinquanta grammi di salame alla piastra con le patate al forno e il limone.", "T|Un panino con salame e formaggio e una coca zero.", "T|Ho mangiato cento grammi di fiocchi di latte, due gallette di viso e un caco."];
-    const [a0, z0] = ((/[?&]r=(\d+)-(\d+)/.exec(req.url) || [0, 0, 99]).slice(1)).map(Number);
-    const im = Buffer.from(await (await fetch('https://app-salute-davide.vercel.app/img/prova-pasto.jpg')).arrayBuffer());
-    const out = await Promise.all(T.slice(a0, z0).map(async t => { const ph = t[0] === 'F', heard = t.slice(2); try {
-      const r = await generateText({ model: 'google/gemma-4-26b-a4b-it', system: M.SYS + '\n\nRispondi solo con JSON valido, senza testo prima o dopo.', temperature: 0.1, maxOutputTokens: 1800, abortSignal: AbortSignal.timeout(50000), messages: [{ role: 'user', content: [{ type: 'text', text: M.askText({ n: ph ? 1 : 0, heard }) }, ...(ph ? [{ type: 'file', mediaType: 'image/jpeg', data: im }] : [])] }] });
-      const j = M.parse(r.text), f = M.finish(j, [], { heard, photos: ph ? 1 : 0 }); return { t, raw: (j || {}).correzioni, fix: M.fixes(j, heard), kcal: (f && f.tot || {}).kcal, al: ((f || {}).items || []).map(i => i.name + ' ' + i.g), ask: (f || {}).ask, ...(j ? {} : { txt: r.text.slice(0, 200) }) };
-    } catch (e) { return { t, err: String(e.message || e).slice(0, 150) }; } }));
-    return res.json(out);
-  }
   if (req.method === 'GET' && /[?&]ping=meal/.test(req.url || '')) { // prova della stima pasti: foto vera (uova, bagel, formaggio; Nutrition5k, CC BY 4.0) + vocale «le uova solo metà, il bagel lasciato»
     if (PM && Date.now() - PM.at < 6e5) return res.json({ ...PM.v, cached: true }); // un giro ogni 10 minuti: l'indirizzo è pubblico e la quota AI è condivisa
     const t0 = Date.now();
@@ -148,7 +136,7 @@ export default async function handler(req, res) {
       const tr = await transcribeRun('', au, 'audio/ogg'); if (!tr.text) throw new Error('trascrizione: ' + tr.error);
       const img = im.toString('base64'), [foto, insieme] = await Promise.all([estimate({ images: [img] }), estimate({ images: [img], heard: tr.text })]);
       const s = x => ({ kcal: (x.tot || {}).kcal, model: x.model, alimenti: (x.items || []).map(i => `${i.name} ${i.g} g`) });
-      PM = { at: Date.now(), v: { ok: true, ms: Date.now() - t0, sentito: tr.text, foto: s(foto), vere: 334, insieme: s(insieme) } }; return res.json(PM.v);
+      PM = { at: Date.now(), v: { ok: true, ms: Date.now() - t0, sentito: tr.text, inteso: insieme.fix, foto: s(foto), vere: 334, insieme: s(insieme) } }; return res.json(PM.v);
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });

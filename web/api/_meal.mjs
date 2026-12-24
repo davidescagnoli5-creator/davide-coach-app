@@ -85,9 +85,16 @@ export function match(it, ref) {
 
 // Parole del vocale capite male e corrette dal modello: valgono solo se quelle parole ci sono davvero nella trascrizione. Il cliente le vede e può smentirle
 const flat = s => ` ${String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+// "il budget l'ho lasciato" / "il bagel l'ho lasciato" -> budget / bagel: resta solo la parte che cambia
+const trim = (da, a) => {
+  const D = da.split(' '), A = a.split(' '), eq = (x, y) => flat(x) === flat(y);
+  while (D.length > 1 && A.length > 1 && eq(D[0], A[0])) { D.shift(); A.shift(); }
+  while (D.length > 1 && A.length > 1 && eq(D[D.length - 1], A[A.length - 1])) { D.pop(); A.pop(); }
+  return { da: D.join(' ').slice(0, 60), a: A.join(' ').slice(0, 60) };
+};
 export function fixes(j, heard) {
   const h = flat(heard), seen = new Set();
-  return (Array.isArray(j && j.correzioni) ? j.correzioni : []).map(x => ({ da: str(x && x.sentito, 60), a: str(x && x.inteso, 60) }))
+  return (Array.isArray(j && j.correzioni) ? j.correzioni : []).map(x => trim(str(x && x.sentito, 120), str(x && x.inteso, 120)))
     .filter(x => { const k = flat(x.da); if (!x.a || !k.trim() || k === flat(x.a) || !h.includes(k) || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
 }
 
