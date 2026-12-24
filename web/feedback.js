@@ -229,9 +229,11 @@
   function managementRows() {
     if (!admin) return rows;
     const inRows = new Set(rows.map(x => x.id));
+    const pubById = new Map(pub.map(x => [x.id, x]));
+    const merged = rows.map(x => { const q = pubById.get(x.id); return q && q.status && q.status !== x.status ? { ...x, status: q.status } : x; }); // stato Bacheca = stato Gestione (caso Maika In programma)
     const extra = pub.filter(x => !inRows.has(x.id)).map(x => ({ id: x.id, kind: x.kind, area: x.area, status: x.status, title: x.title, body: x.body,
       name: x.author || 'Anonimo', role: x.side === 'pro' ? 'pro' : 'client', shared: true, anon: !x.author, files: [], created_at: x.created_at, _pubOnly: true }));
-    return rows.concat(extra).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    return merged.concat(extra).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   }
   const rankSort = (a, b) => b.score - a.score || b.up - a.up || b.comments - a.comments || Date.parse(a.created_at) - Date.parse(b.created_at);
   function boardRows() {
@@ -286,7 +288,7 @@
         ${top}<div class="fbBar"><button type="button" class="btn" data-new>Nuova richiesta</button><button type="button" class="chip${stV ? ' on' : ''}" data-stv>Risolte da verificare${nV ? ' (' + nV + ')' : ''}</button></div>${drawBoard()}`;
       drawList(); const on = box.querySelector('.fbK .on'); if (on && on.parentNode.scrollTo) on.parentNode.scrollTo({ left: on.offsetLeft - 20 }); return;
     }
-    const L = managementRows().filter(x => (!stV || x.status === 'verify') && (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
+    const L = managementRows().filter(x => (!(stV && ['open','all','verify'].includes(stF)) || x.status === 'verify') && (tab === 'all' || x.kind === tab) && (!admin || stF === 'all' || (stF === 'open' ? !['done', 'rejected'].includes(x.status) || unread(x) : x.status === stF)));
     const cnt = k => managementRows().filter(x => (k === 'all' || x.kind === k) && (!admin || !['done', 'rejected'].includes(x.status))).length;
     box.innerHTML = `<h1>Idee e segnalazioni</h1>${top}
       <p class="sub">${admin ? 'Tutte le segnalazioni di clienti e coach. Apri una segnalazione per rispondere, chiedere chiarimenti o cambiare lo stato: chi ha scritto riceve una notifica.' : 'Le richieste che hai mandato tu. Qui vedi gli allegati e la conversazione privata con Davide: quella non la vede nessun altro.'}</p>
@@ -459,10 +461,10 @@
     const pb = e.target.closest('[data-pub]'); if (pb) return boardDetail(pb.dataset.pub);
     const k = e.target.closest('[data-k]'); if (k) { tab = k.dataset.k; localStorage.setItem('fbTab', tab); return draw(); }
     if (e.target.closest('[data-new]')) return form();
-    if (e.target.closest('[data-stv]')) { stV = !stV; return draw(); }
+    if (e.target.closest('[data-stv]')) { stV = !stV; stF = stV ? 'verify' : 'open'; return draw(); }
     const c = e.target.closest('[data-open]'); if (c) return detail(c.dataset.open);
   });
-  box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; draw(); } if (e.target.id === 'fbArea') { area = e.target.value; draw(); } });
+  box.addEventListener('change', e => { if (e.target.id === 'fbSt') { stF = e.target.value; stV = stF === 'verify'; tab = 'all'; try { localStorage.setItem('fbTab', tab); } catch (er) {} draw(); } if (e.target.id === 'fbArea') { area = e.target.value; draw(); } });
   box.addEventListener('input', e => { if (e.target.id === 'fbQ') { q = e.target.value; drawList(); } });
 
   const st = document.createElement('style');

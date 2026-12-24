@@ -45,7 +45,7 @@ body.vsOn #v-oggi .grid{gap:10px}
      «Nota del coach» con gli 82,5 kg, anello e valori di esempio se non c'è un dispositivo collegato). Le sezioni vere restano tutte. */
   st.textContent += `body.oggiVero #v-oggi [data-lay="oggiG"]>[data-sec="todo"],body.oggiVero #v-oggi [data-lay="oggiG"]>[data-sec="nota"],body.oggiVero #v-oggi #oDemo,
 body.oggiVero #v-oggi:has(#oDemo:not([hidden])) [data-lay="oggiK"]{display:none!important}`;
-  const isCli = () => { const d = window.DC; return !!(d && d.prof && d.prof.role === 'client'); };
+  const isCli = () => { const d = window.DC; return !!((window.VIEWAS && window.VIEWAS.frame) || (d && d.prof && d.prof.role === 'client')); }; /* in vista cliente niente demo nemmeno prima che il profilo arrivi */
   function wanted() {
     if (!isCli()) return false;
     const ls = localStorage.getItem(K); if (ls != null) return ls === '1';
