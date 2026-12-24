@@ -103,3 +103,4 @@ roadmap
 mapviews-roadmap
 note-delete
 atv-dettaglio
+msginfo
