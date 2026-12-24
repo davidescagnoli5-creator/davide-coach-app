@@ -33,6 +33,7 @@
     let tag = o.n || fromRef(o.ref); if (!tag) return false;
     const m = /^([a-z]+)-(.+)$/.exec(tag); if (!m) return false;
     const k = m[1], v = m[2];
+    if (window.NB && NB.markOpened) NB.markOpened(o.n || '', o.ref || '').catch(() => {}); /* r305: aperta = letta, anche se arriva dalla push */
     if (k === 'wl') { const l = await one('workout_logs', 'id,client_id', +v); if (pro && window.trainOpen) { await window.trainOpen(l ? l.client_id : null, +v); return true; } go('allenamento'); return true; }
     if (k === 'en') {
       const n = await one('exercise_notes', 'id,client_id,exercise_id,workout_id', +v); if (!n) { go('allenamento'); return true; }
@@ -55,7 +56,10 @@
       if (k === 'pe' && !/^[0-9a-f-]{36}/i.test(v)) { const e = await one('progress_entries', 'id,client_id', +String(v).split(':')[0]); cid = e && e.client_id; }
       if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) cid = v.slice(0, 36); else { const d = await one('food_diary', 'id,client_id', +v); cid = d && d.client_id; } }
       if (k === 'act') { const a = await one('activities', 'id,client_id', +v); cid = a && a.client_id; }
-      if (cid && window.COACHAPP && COACHAPP.open) { COACHAPP.open(cid, tab); return true; } go('clienti'); return true;
+      if (k === 'act' && cid) tab = 'atv'; /* l'attività si vede nella scheda Attività, non nel Riepilogo */
+      if (cid && window.COACHAPP && COACHAPP.open) { COACHAPP.open(cid, tab);
+        if (k === 'act') { const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 1500); if (f) await f(+v, cid); }
+        return true; } go('clienti'); return true;
     }
     if (k === 'map') { const r = await one('map_notes', 'id,client_id', +v); if (pro && r && window.mapOpen) { window.mapOpen(r.client_id); return true; } go('mappa'); return true; }
     if (k === 'wk' && !pro) { if (window.trainOpenClient) await window.trainOpenClient(+String(v).split(':')[0]); return true; }

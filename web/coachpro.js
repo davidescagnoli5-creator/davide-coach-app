@@ -93,6 +93,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
   const main = document.querySelector('main') || document.querySelector('.view')?.parentNode;
   KEYS.forEach(k => {
     if (!$('v-' + k) && main) main.insertAdjacentHTML('beforeend', `<section class="view" id="v-${k}"><div id="cp-${k}"><h1>${NEW[k][0]}</h1><p class="sub">Carico…</p></div></section>`);
+    else if (!$('cp-' + k)) $('v-' + k).insertAdjacentHTML('beforeend', `<div id="cp-${k}"><h1>${NEW[k][0]}</h1><p class="sub">Carico…</p></div>`); // r305: ricaricando dentro la sezione, perf.js l'ha già creata con la sola copia salvata: mancava il riquadro vero
     [$('side'), $('tabs')].forEach(nav => {
       if (!nav || nav.querySelector(`a[data-k="${k}"]`)) return;
       const a = document.createElement('a'); a.href = '#' + k; a.dataset.k = k; a.innerHTML = NEW[k][1] + NEW[k][0]; a.hidden = true;
@@ -930,7 +931,7 @@ nav.side .cpGH.cpStatic{cursor:default}nav.side .cpMB{margin-top:14px;font-size:
     const box = $('cp-' + k); if (!box) return;
     if (!dc().me) return;
     if (k === 'agenda') return drawAgenda(box);
-    if (!isPro()) { if (k === 'notifiche' && window.NOTIF && NOTIF.drawClient) { NOTIF.drawClient(box); return; } box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
+    if (!isPro()) { if (k === 'notifiche') { if (window.NOTIF && NOTIF.drawClient) NOTIF.drawClient(box); else box.innerHTML = '<h1>Notifiche</h1><p class="note">Carico le tue notifiche…</p>'; return; } /* r305: se notif.js arriva dopo, l'elenco lo disegna lui */ box.innerHTML = `<h1>${NEW[k][0]}</h1><p class="sub">Questa sezione è per i professionisti.</p>`; return; }
     if (!D && !box.querySelector('h1')) box.innerHTML = '<p class="note">Carico…</p>';
     if (k === 'notifiche') { if (window.NOTIF) prime(box, () => NOTIF.draw(box)).then(() => NOTIF.draw(box)); return; }
     ({ segnali: drawSegnali, modelli: drawModelli, automazioni: drawAutomazioni })[k](box);

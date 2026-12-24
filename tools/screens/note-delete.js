@@ -57,8 +57,8 @@ assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({s
 assert.ok(nw.includes("const h=x.sec&&x.sec!==lastSec?"), 'intestazione solo quando sec presente (mai cliente)');
 assert.ok(nw.includes("{a:'pro',t:'Note esercizio: ogni tuo commento") && nw.includes("{a:'client',t:'Note esercizio: ogni tuo commento"), 'punti pro e client separati');
 for (const f of ['train', 'assist', 'news']) assert.ok(ix.includes(`/${f}.js?v=20261224r304nd`), `cache bump ${f}.js r304nd`);
-assert.ok(sw.includes("const BUILD = '20261224r304nd';"), 'sw BUILD r304nd');
-assert.ok(ver.includes('"web": "20261224r304nd"'), 'app-version web r304nd');
+assert.ok(+(sw.match(/const BUILD = '\d{8}r(\d+)/) || [])[1] >= 304, 'sw BUILD r304 o successivo'); // il build sale a ogni pubblicazione
+assert.ok(ver.includes(`"web": "${(sw.match(/const BUILD = '([^']+)/) || [])[1]}"`), 'app-version web uguale al BUILD di sw.js');
 assert.ok(gt.split('\n').includes('note-delete'), 'guard note-delete in guard-tests.txt');
 
 // policy RLS esistente (repo completo): delete solo sender=auth.uid(), da preservare
