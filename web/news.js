@@ -6,11 +6,17 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
-{id:'r308sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+{id:'r310sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'client',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
  {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
  {a:'client',t:'Acqua: vedi ogni bevuta con ora e quantità. Se scrivi 2 ti chiede se intendevi 2 litri.'},
  {a:'pro',t:'I clienti ora hanno «Segnato oggi» nella loro pagina Oggi: vedono, correggono e tolgono quello che inseriscono (acqua, attività, pasti, misure).'}]},
+{id:'r309st',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Attività del cliente: arrivano anche gli allenamenti fatti su Zwift, Technogym o Strava che Garmin non passa. Il cliente carica il file e tu vedi potenza, battito, distanza e dislivello.'},
+ {a:'client',t:'Attività: con «Carica da Strava o da file» aggiungi un allenamento che sta solo su Strava o Zwift. Se c\'è già dal tuo dispositivo, si completa senza doppioni.'}]},
+{id:'r307ga',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Attività del cliente: tocca una singola attività Garmin e si aprono i dati tecnici, con zone cardiache, ritmo o velocità, cadenza, potenza, dislivello, training effect, grafici punto per punto, parziali e giri.'},
+ {a:'client',t:'Attività: tocca una singola attività e vedi tutti i dati mandati dal tuo Garmin, con zone cardiache, grafici punto per punto, parziali e giri. Per aggiungere una nota usa «Note e modifica».'}]},
 {id:'r306fv',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Pasti con foto e vocale: i tuoi clienti fotografano il piatto o raccontano cosa hanno mangiato, l\'AI calcola calorie e macro e loro correggono prima di salvare. Nel Diario del cliente vedi foto, vocale, alimenti e grammi.'},
  {a:'client',t:'Mangi fuori o non sai le quantità? In ogni pasto del Piano e nel Diario trovi «📷 Foto» e «🎤 Vocale»: fotografa il piatto, racconta cosa hai mangiato, o tutte e due. L\'AI calcola calorie e macro, tu correggi e salvi. Il coach vede tutto.'}]},

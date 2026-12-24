@@ -76,7 +76,7 @@
   function items(day) {
     const L = [];
     SRC.forEach(s => (D[s.k] || []).forEach(r => { try { const v = Object.assign({ day: String(r.day || '').slice(0, 10), s: s.k, k: s.k, id: r.id, row: r }, s.f(r)); if (v.day === day) L.push(v); } catch (e) {} }));
-    if (window.ATTIVITA && ATTIVITA.of) ATTIVITA.of(day).forEach(a => L.push({ day, s: 'act', k: 'act', id: a.id, at: a.at, i: a.i, t: a.t, sub: a.sub, min: a.min, ed: 1, del: a.manual, tmp: /^tmp/.test(String(a.id)) }));
+    if (window.ATTIVITA && ATTIVITA.of) ATTIVITA.of(day).forEach(a => L.push({ day, s: 'act', k: 'act', id: a.id, at: a.at, i: a.i, t: a.t, sub: a.sub, min: a.min, ed: !a.det, go: a.det, del: a.manual, tmp: /^tmp/.test(String(a.id)) }));
     return L.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
   }
   const water = L => L.reduce((s, x) => s + (x.ml || 0), 0);

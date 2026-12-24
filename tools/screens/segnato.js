@@ -31,6 +31,7 @@ async function withDb(p, o) { const db = seed(), log = []; let nid = 100;
     let R = await rows(); ok(R.length === 2 && R.some(x => /Acqua 250 ml/.test(x)) && R.some(x => /Mountain bike.*2 h 58 min.*Garmin/.test(x)), n + ': «Segnato oggi» elenca acqua e attività di oggi', R);
     ok(await p.locator('[data-sgtile]').isVisible() && /2 voci/.test(await p.locator('[data-sgtile]').innerText()), n + ': riquadrino in «La tua situazione»');
     ok(!/Togli/.test(R.find(x => /Garmin/.test(x)) || 'Togli'), n + ': attività del dispositivo non cancellabile da qui');
+    ok(/Apri/.test(R.find(x => /Garmin/.test(x)) || ''), n + ': attività del dispositivo, «Apri» al posto di «Modifica»', R);
     // rete lenta: si vede subito, tre tocchi = tre bevute
     o.delay = 1500; await p.click('#rmBox [data-rmw="250"]'); await p.waitForTimeout(150);
     ok(/0,50? l/.test(await p.locator('#rmBox .rmW').innerText()) && /salvo/.test(await p.locator('#rmBox .rmDr').innerText()), n + ': rete lenta, acqua visibile subito', await p.locator('#rmBox').innerText());
