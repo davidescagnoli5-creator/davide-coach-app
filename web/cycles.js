@@ -474,7 +474,7 @@
     const pro = D.prof.role === 'pro', who = pro ? (window.MAPWHO ? MAPWHO() : null) : D.me.id;
     if (!who) { box.hidden = true; return; }
     const t = ++mapT; const r = await D.sb.from('workouts').select('id,name,start_date,weeks,items,archived,cycle,pos,created_at,client_id').eq('client_id', who).order('pos').order('created_at'); if (t !== mapT) return;
-    const G = groups((r.data || []).filter(w => !w.archived)); box.hidden = false;
+    const today=new Date().toISOString().slice(0,10); const G = groups((r.data || []).filter(w => !w.archived && (pro || !w.start_date || w.start_date<=today))); box.hidden = false;
     box.innerHTML = `<h2 style="margin:0 0 4px">Periodizzazione dell'allenamento</h2><p class="note" style="margin:0">Macrocicli, mesocicli e microcicli (settimane). Il segno bianco è la settimana in corso, i grigi sono gli scarichi.</p>
       ${G.length ? G.map(mc => `<p style="margin:12px 0 0"><b>${mc.id ? 'Macrociclo: ' + esc(mc.name) : 'Schede in corso'}</b></p><div class="tl">${mc.mesos.map((g, gi) => { const n = wkNow(g), ph = g.cyc && g.cyc.meso;
         return `<div class="ms" style="flex:${g.weeks};background:${phC(ph && ph.phase)}"><b>${esc(ph ? ph.name : g.W.length === 1 ? g.W[0].name : 'Mesociclo ' + (gi + 1))}</b>${g.start ? fD(g.start) : ''} · ${g.weeks} sett.<div class="wk">${[...Array(g.weeks).keys()].map(k => `<i class="${microOf(g, k).de ? 'de' : ''}${n === k ? ' now' : ''}"></i>`).join('')}</div></div>`; }).join('')}</div>`).join('') : '<p class="note">Nessun programma di allenamento ancora.</p>'}

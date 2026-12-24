@@ -2,7 +2,7 @@
    e sceglie data e ora. Fino a quel momento il cliente non vede niente. Prima dell'invio il coach può cambiare data, messaggio
    e contenuto, oppure annullare. L'invio lo fa il server (supabase/plan-schedules.sql, pg_cron ogni minuto) anche ad app chiusa:
    rende visibile il piano, scrive il messaggio in chat, avvisa il cliente e conferma al coach. Generico per tutti i coach.
-   window.PLANSCHED: list, forDraft, forWorkouts, tag, dialog, cancel, save, panel, fmt. */
+   window.PLANSCHED: list, forDraft, forWorkouts, forClient, tag, dialog, cancel, save, panel, fmt. */
 (function () {
   if (typeof window === 'undefined' || window.PLANSCHED) return;
   const dc = () => window.DC || {};
@@ -39,6 +39,7 @@
   const forDraft = id => (L || []).find(x => active(x) && x.draft_id != null && +x.draft_id === +id) || null;
   // stesso programma = almeno una scheda in comune (il coach può aggiungere o togliere sedute dopo aver programmato)
   const forWorkouts = ids => { const S = new Set((ids || []).map(Number)); return (L || []).find(x => active(x) && x.kind === 'wk' && (x.workout_ids || []).some(i => S.has(+i))) || null; };
+  const forClient = id => (L || []).filter(x => active(x) && x.client_id === id);
   const tag = x => x ? `<span class="psTag ok" title="Il cliente non vede il piano finché non parte l'invio">📅 ${x.status === 'failed' ? 'Invio da verificare' : 'Parte ' + esc(fmt(x.send_at))}</span>` : '';
   const changed = row => dispatchEvent(new CustomEvent('dc-plan-schedule', { detail: row || null }));
 
@@ -138,5 +139,5 @@
   let who = null; // un altro account: elenco da capo; stesso account (rinnovo sessione): si ridisegna solo se è cambiato qualcosa
   const boot = async () => { const id = (dc().me || {}).id || null; if (id !== who) { who = id; L = null; } if (!id || !isPro()) return; const was = JSON.stringify(L || []); await list(true); if (JSON.stringify(L) !== was) changed(null); };
   addEventListener('dc-auth', () => boot().catch(() => {})); if (dc().me) boot().catch(() => {});
-  window.PLANSCHED = { list, forDraft, forWorkouts, tag, dialog, cancel, save, sync, panel, fmt };
+  window.PLANSCHED = { list, forDraft, forWorkouts, forClient, tag, dialog, cancel, save, sync, panel, fmt };
 })();

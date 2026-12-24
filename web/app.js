@@ -221,18 +221,18 @@ async function loadPlansRT(force){const D=window.DC;if(!D||!D.sb||!D.me||!D.prof
  if(!who){if(PLRT){PLRT=null;mapDraw()}return}
  if(!force&&PLRT&&PLRT.who===who&&Date.now()-PLRTat<60000)return;
  PLRTat=Date.now();
- try{const[m,s,w]=await Promise.all([D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',who).maybeSingle(),D.sb.from('supp_plans').select('plan,updated_at').eq('client_id',who).maybeSingle(),D.sb.from('workouts').select('id,name,start_date,weeks,items,archived,updated_at').eq('client_id',who).order('pos').order('created_at')]);
-  const L=[];
-  if(m.data&&m.data.plan&&!m.data.plan.off)L.push({kind:'ali',name:m.data.plan.name||'Piano alimentare',start:m.data.plan.start,n:Math.max(1,+m.data.plan.nweeks||1),plan:m.data.plan,href:'#nutrizione'});
-  if(s.data&&s.data.plan&&!s.data.plan.off)L.push({kind:'int',name:s.data.plan.name||'Protocollo di integrazione',start:s.data.plan.start,n:Math.max(1,+s.data.plan.nweeks||1),plan:s.data.plan,href:'#integrazione'});
-  (w.data||[]).filter(x=>!x.archived).forEach(x=>L.push({kind:'all',name:x.name||'Scheda',start:x.start_date,n:Math.max(1,+x.weeks||1),wk:x,href:'#allenamento'}));
-  PLRT={who,L};mapDraw()}catch(e){}}
-window.__plansRT=loadPlansRT;
+ try{const[m,s,w,ps]=await Promise.all([D.sb.from('meal_plans').select('plan,updated_at').eq('client_id',who).maybeSingle(),D.sb.from('supp_plans').select('plan,updated_at').eq('client_id',who).maybeSingle(),D.sb.from('workouts').select('id,name,start_date,weeks,items,archived,updated_at').eq('client_id',who).order('pos').order('created_at'),D.prof.role==='pro'?D.sb.from('plan_schedules').select('id,kind,title,send_at,status').eq('client_id',who).in('status',['scheduled','sending','failed']).order('send_at') : Promise.resolve({data:[]})]);
+  const L=[],clientView=D.prof.role!=='pro',today=new Date().toISOString().slice(0,10),future=x=>x&&x>today;
+  if(m.data&&m.data.plan&&!m.data.plan.off&&!(clientView&&future(m.data.plan.start)))L.push({kind:'ali',name:m.data.plan.name||'Piano alimentare',start:m.data.plan.start,n:Math.max(1,+m.data.plan.nweeks||1),plan:m.data.plan,href:'#nutrizione'});
+  if(s.data&&s.data.plan&&!s.data.plan.off&&!(clientView&&future(s.data.plan.start)))L.push({kind:'int',name:s.data.plan.name||'Protocollo di integrazione',start:s.data.plan.start,n:Math.max(1,+s.data.plan.nweeks||1),plan:s.data.plan,href:'#integrazione'});
+  (w.data||[]).filter(x=>!x.archived&&!(clientView&&future(x.start_date))).forEach(x=>L.push({kind:'all',name:x.name||'Scheda',start:x.start_date,n:Math.max(1,+x.weeks||1),wk:x,href:'#allenamento'}));
+  PLRT={who,L,ps:(ps&&ps.data)||[]};mapDraw()}catch(e){}}
+window.__plansRT=loadPlansRT;addEventListener('dc-plan-schedule',()=>{PLRT=null;PLRTat=0;loadPlansRT(true)});
 const plPhase=(p,k)=>p.kind==='ali'?PROG.mealPhase(p.plan,k):p.kind==='all'?PROG.exPhase(p.wk,k):PROG.suppPhase(p.plan,k);
 const plNext=(p,i)=>{const cur=Math.max(i.wk,0),ph0=plPhase(p,cur);for(let k=cur+1;k<p.n;k++){const ph=plPhase(p,k);if(ph&&ph!==ph0){const d=p.start?new Date(new Date(p.start+'T12:00').getTime()+k*7*864e5).toLocaleDateString('it-IT',{day:'numeric',month:'short'}):'';return `prossima fase: ${ph}${d?' dal '+d:''}`}}return ''};
-function plansCard(){loadPlansRT();if(!PLRT||!PLRT.L.length)return '';
+function plansCard(){loadPlansRT();if(!PLRT||(!PLRT.L.length&&!(PLRT.ps||[]).length))return '';const sched=(PLRT.ps||[]).map(x=>`<a class="plC" href="#piani" style="text-decoration:none"><span class="ic">📅</span><span class="g"><b>${esc(x.title||'Piano')}</b><small>Invio automatico ${esc(new Date(x.send_at).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${x.status==='failed'?' · da verificare':''} — tocca per modificare/annullare</small></span><span class="plTag fut">Programmato</span></a>`).join('');
  const ic={ali:'🍽️',all:'🏋️',int:'💊'};
- return `<div class="c" style="margin-top:12px"><h2 style="margin:0 0 4px">Piani assegnati</h2><p class="note" style="margin:0 0 8px">Si aggiorna da solo quando il coach assegna, modifica o toglie un piano. Tocca un piano per aprirlo.</p>${PLRT.L.map(p=>{const i=PROG.planInfo(p.start,p.n),ph=plPhase(p,Math.max(i.wk,0)),nx=plNext(p,i);
+ return `<div class="c" style="margin-top:12px"><h2 style="margin:0 0 4px">Piani assegnati</h2><p class="note" style="margin:0 0 8px">Qui vedi solo i piani già inviati. Le fasi future restano nella mappa con le specifiche previste: il dettaglio del piano arriva quando il coach te lo invia.</p>${sched}${PLRT.L.map(p=>{const i=PROG.planInfo(p.start,p.n),ph=plPhase(p,Math.max(i.wk,0)),nx=plNext(p,i);
   return `<a class="plC" href="${p.href}" style="text-decoration:none"><span class="ic">${ic[p.kind]}</span><span class="g"><b>${esc(p.name)}</b><small>${esc(i.label)}${ph?' · Fase: '+esc(ph):''}${nx?' · '+esc(nx):''}</small></span><span class="plTag ${i.state==='future'?'fut':i.state==='done'?'old':''}">${i.state==='future'?'Programmato':i.state==='done'?'Concluso':'In corso'}</span></a>`}).join('')}</div>`}
 
 /* Navigazione settimane della Mappa: la settimana selezionata aggiorna riquadri, dettaglio e timeline.

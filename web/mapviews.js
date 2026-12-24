@@ -1,7 +1,9 @@
-/* Mappa strategica in tre viste, scelta con un clic (coach e cliente):
-   1) Timeline (quella di sempre)  2) Percorso 3D in prima persona: scorri e cammini dentro il percorso
-   3) Plancia dall'alto: territori delle fasi, tappe, verifiche, obiettivo, pedina "sei qui".
-   Legge i dati da window.MAPAPI (app.js). Scelta salvata in localStorage mapView. */
+/* Mappa strategica in tre viste, scelta con un clic (coach e cliente), ordine Davide 23/12:
+   1) Percorso 3D in prima persona (prima visione per entrambi): scorri e cammini dentro il percorso,
+      cliccando una fase vedi caratterizzazione/specifiche e il tasto piano (roadmap.js)
+   2) Timeline  3) Plancia dall'alto: territori delle fasi, tappe, verifiche, obiettivo, pedina "sei qui".
+   Legge i dati da window.MAPAPI (app.js). Scelta salvata in localStorage mapView2
+   (chiave nuova r294/r303: la vecchia scelta Timeline non ruba la prima visione 3D). */
 (function () {
   const out = document.getElementById('mOut'); if (!out) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -9,7 +11,7 @@
   const rc = c => (window.TH ? window.TH.rc(c) : c), RC = s => (window.TH ? window.TH.recolor(s) : s);
   const FRC = { all: ['#0b4fb0', '#1572e8'], ali: ['#1572e8', '#5fb4ff'], int: ['#1d2636', '#56657e'], vita: ['#3d8fd6', '#9fd0ff'] };
   const FRS = { all: 'Allenamento', ali: 'Alimentazione', int: 'Integrazione', vita: 'Stile di vita' };
-  let view = localStorage.getItem('mapView') || 'tl', sig = '', three = null;
+  let view = (window.ROADMAP ? ROADMAP.resolveView(localStorage.getItem(ROADMAP.VIEW_KEY)) : '3d'), sig = '', three = null;
   /* ---------------- Temi della mappa (preset + creati con l'AI) ---------------- */
   const MAPTH = {
     ice: { n: 'Ghiaccio', sky: ['#6fa8f0', '#eef6ff'], fog: '#dfeefc', g1: '#eef5fc', g2: '#c3d8ef', road: '#fbfdff', done: '#1572e8', now: '#5fb4ff', fut: '#9fb0c8', gate: '#e4f0fd', metal: .55, glow: '#5fb4ff', sign: '#0b0d12', signT: '#9fd4ff', ink: '#0b0d12', paper: '#f3f8fe', deco: 'crystal', part: 'snow', sun: '#ffffff', night: false },
@@ -120,12 +122,35 @@
   document.head.appendChild(st);
 
   const sw = document.createElement('div'); sw.className = 'nseg mvSw'; sw.setAttribute('role', 'tablist'); sw.setAttribute('aria-label', 'Vista della mappa');
-  sw.innerHTML = [['tl', '▤ Timeline'], ['3d', '⛰ Percorso 3D'], ['bd', '🗺 Plancia']].map(([k, t]) => `<button type="button" role="tab" data-v="${k}">${t}</button>`).join('');
+  sw.innerHTML = (window.ROADMAP ? ROADMAP.VIEW_ORDER.map(v => [v.k, v.label]) : [['3d', '⛰ Percorso 3D'], ['tl', '▤ Timeline'], ['bd', '🗺 Plancia']]).map(([k, t]) => `<button type="button" role="tab" data-v="${k}">${t}</button>`).join('');
   const box = document.createElement('div'); box.className = 'mvBox'; box.hidden = true;
   const thb = document.createElement('button'); thb.type = 'button'; thb.className = 'chip mvThB'; thb.textContent = '🎨 Tema mappa'; thb.onclick = themePicker;
   const obb = document.createElement('button'); obb.type = 'button'; obb.className = 'chip mvThB'; obb.textContent = '🧱 Ostacoli'; obb.onclick = () => obstPanel();
   out.before(sw); sw.after(thb); thb.after(obb); out.before(box);
-  sw.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; localStorage.setItem('mapView', view); sig = ''; render(); };
+  const rmBox = document.createElement('div'); rmBox.className = 'rmBox'; rmBox.hidden = true; box.after(rmBox);
+  /* Roadmap stratificata (roadmap.js): fasi numerate/datate, allenamento/alimentazione/
+     integrazione numerati/datati con stato; cliente whitelist specifiche, tasto piano
+     che cambia quando il coach assegna o scatta l'assegnazione programmata. */
+  let RM = { key: '', html: '', strat: null, busy: false };
+  const rmWho = () => isProU() ? (window.MAPWHO && window.MAPWHO()) : (window.DC && window.DC.me && window.DC.me.id);
+  async function rmLoad(D) {
+    if (!window.ROADMAP || !D) { rmBox.hidden = true; return; }
+    const cid = rmWho(), sb = window.DC && window.DC.sb;
+    const key = [cid, D.M.start, D.M.phases.length, isProU()].join('|');
+    if (RM.key === key && RM.html) { rmBox.hidden = false; if (rmBox.innerHTML !== RM.html) rmBox.innerHTML = RM.html; return; }
+    if (RM.busy) return; RM.busy = true;
+    try {
+      const { plans, schedules } = await ROADMAP.loadPlans(sb, cid, { coach: isProU() });
+      const strat = ROADMAP.stratify({ clientId: cid, phases: ROADMAP.fromMap(D.M), plans, schedules });
+      RM = { key, strat, busy: false, html: '<h2 style="margin:18px 0 10px">Roadmap completa</h2>' + ROADMAP.renderHTML(strat, { coach: isProU() }) };
+      rmBox.hidden = false; rmBox.innerHTML = RM.html;
+    } catch (e) { RM.busy = false; console.error('[roadmap]', e); }
+  }
+  const rmFocus = i => { const d = rmBox.querySelector('[data-rm-phase="' + (i + 1) + '"]'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+  addEventListener('dc-plan', () => { RM.key = ''; render(); });
+  addEventListener('dc-plan-schedule', () => { RM.key = ''; render(); });
+  addEventListener('dc-map', () => { RM.key = ''; });
+  sw.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; localStorage.setItem(window.ROADMAP ? ROADMAP.VIEW_KEY : 'mapView2', view); sig = ''; render(); };
 
   function data() {
     const A = window.MAPAPI; const M = A && A.get(); if (!M || !M.phases) return null;
@@ -194,11 +219,11 @@
         obstSave(m => { (m.obst = m.obst || []).push({ id: 'o' + Date.now().toString(36), w, t, at: new Date().toISOString() }); }); paint(); }
     });
   }
-  const openPh = i => { window.MAPAPI.open(i); const t = out.querySelector('.ptabs'); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const openPh = i => { window.MAPAPI.open(i); rmFocus(i); const t = out.querySelector('.ptabs'); if (view === 'tl' && t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   function render() {
     const D = data();
-    sw.hidden = !D; thb.hidden = !D || view === 'tl'; obb.hidden = !D || !isProU(); if (D) slowCheck(); sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
+    sw.hidden = !D; thb.hidden = !D || view === 'tl'; obb.hidden = !D || !isProU(); if (!D) rmBox.hidden = true; if (D) { slowCheck(); rmLoad(D); } sw.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
     out.classList.toggle('mv-x', !!D && view !== 'tl');
     if (!D || view === 'tl') { stop3(); box.hidden = true; box.innerHTML = ''; sig = ''; return; }
     const s = view + (window.TH ? window.TH.key() : '') + JSON.stringify(MT) + JSON.stringify([D.M.start, D.M.weeks, D.M.phases.map(p => [p.name, p.w0, p.w1, p.lab]), obstList(D.M, D.now).map(o => [o.id, o.w, o.t]), isProU()]);
@@ -207,7 +232,7 @@
     catch (e) { console.error('[mapviews]', e); stop3(); sig = '';
       box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0 0 8px">La vista ' + (view === '3d' ? '3D' : 'Plancia') + ' non si è avviata su questo dispositivo. La Timeline resta disponibile qui sotto.</p><button type="button" class="btn" data-mvretry>Riprova</button> <button type="button" class="btn ghost" data-mvtl>Vai alla Timeline</button></div>';
       const rb = box.querySelector('[data-mvretry]'); if (rb) rb.onclick = () => { sig = ''; render(); };
-      const tb = box.querySelector('[data-mvtl]'); if (tb) tb.onclick = () => { view = 'tl'; localStorage.setItem('mapView', view); sig = ''; render(); }; }
+      const tb = box.querySelector('[data-mvtl]'); if (tb) tb.onclick = () => { view = 'tl'; localStorage.setItem(window.ROADMAP ? ROADMAP.VIEW_KEY : 'mapView2', view); sig = ''; render(); }; }
   }
   window.MAPVIEW = { cam: () => three && three.cam, view: () => view };
   addEventListener('dc-theme', () => { if (sig) render(); });
@@ -282,6 +307,14 @@
   function dirSet(v) { localStorage.setItem('map3dDir', String(v)); const dc = window.DC; if (dc && dc.sb && dc.me && dc.prof) { dc.prof.prefs = Object.assign({}, dc.prof.prefs || {}, { map3dDir: v }); dc.sb.from('profiles').update({ prefs: dc.prof.prefs }).eq('id', dc.me.id).then(() => {}, () => {}); } }
   /* dettaglio della fase dentro la vista 3D: fronti, obiettivi, struttura, consigli, previsione, tappe */
   function phClose() { const p = document.querySelector('.mvPh'); if (p) p.remove(); }
+  // Tasti piano della fase dentro la mappa: assegnato cliccabile, programmato con data,
+  // altrimenti non ancora assegnato (cliente) / stato vero (coach). Da roadmap.js.
+  function rmButtons(i) {
+    if (!window.ROADMAP || !RM.strat || !RM.strat.phases[i]) return '';
+    return RM.strat.phases[i].items.map(it => { const b = ROADMAP.planButton(it, isProU());
+      return b.clickable ? `<a class="pri" style="display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:999px;text-decoration:none" href="${esc(b.href)}">${esc(b.label)}</a>`
+        : `<button type="button" disabled data-rm-state="${esc(b.state)}">${esc(b.label)}</button>`; }).join('');
+  }
   function phPanel(D, wrap, i, goTo) {
     phClose(); const A = window.MAPAPI, M = A.get(); if (!M || !M.phases[i]) return;
     const P = M.phases[i], FR = A.fronts || [], SEC = A.secs || [['ob', 'Obiettivi'], ['st', 'Struttura'], ['co', 'Consigli pratici'], ['pr', 'Previsione strategica']];
@@ -295,7 +328,7 @@
       <div class="bd"><div class="meta">${P.kcal ? `<span>${Math.round(P.kcal)} kcal</span>` : ''}${P.pr ? `<span>Proteine ${P.pr} g</span>` : ''}${FR.map(f => P.lab && P.lab[f[0]] ? `<span>${esc(f[1].split(' ')[0])}: ${esc(P.lab[f[0]])}</span>` : '').join('')}</div>
       ${FR.map(f => { const n = (fb[i + '.' + f[0]] || []).length; return `<div class="fr"><h4><i style="background:${FC[f[0]] || '#1572e8'}"></i>${esc(f[1])}</h4>${SEC.map(s => { const t = txt(f[0], s[0]); return t ? `<details ${s[0] === 'ob' || s[0] === 'st' ? 'open' : ''}><summary>${esc(s[1])}</summary><div class="tx">${esc(t)}</div></details>` : ''; }).join('') || '<p class="note" style="margin:4px 0">Ancora da scrivere.</p>'}${n ? `<p class="note" style="margin:6px 0 0">${n} messaggi in Feedback e comunicazione</p>` : ''}</div>`; }).join('')}
       ${tp.length ? `<div class="fr" style="grid-column:1/-1"><h4>Tappe di questa fase</h4>${tp.map(t => `<div class="tx">Settimana ${t.w + 1} (${D.dOf(t.w)}): ${esc(t.l)}</div>`).join('')}</div>` : ''}</div>
-      <div class="ft"><button type="button" class="pri" data-go>Cammina fino all'inizio della fase</button><button type="button" data-fb>Commenti e modifiche</button></div>`;
+      <div class="ft"><button type="button" class="pri" data-go>Cammina fino all'inizio della fase</button><button type="button" data-fb>Commenti e modifiche</button>${rmButtons(i)}</div>`;
     wrap.appendChild(el);
     ['wheel', 'touchstart', 'touchmove', 'mousedown', 'click'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
     el.querySelector('[data-cl]').onclick = phClose;
@@ -317,7 +350,7 @@
       <div class="mvTip"></div>`;
     const wrap = box.querySelector('.mv3'), cv = wrap.querySelector('canvas'), rng = box.querySelector('input[type=range]');
     let R; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true }); } catch (e) { box.innerHTML = '<div style="padding:16px"><p class="note" style="margin:0 0 8px">Vista 3D non disponibile (WebGL spento su questo dispositivo). Puoi usare Timeline e Plancia, che mostrano lo stesso percorso.</p><button type="button" class="btn ghost" data-mvbd>Apri la Plancia dall\'alto</button></div>';
-      const bb = box.querySelector('[data-mvbd]'); if (bb) bb.onclick = () => { view = 'bd'; localStorage.setItem('mapView', view); sig = ''; render(); }; return; }
+      const bb = box.querySelector('[data-mvbd]'); if (bb) bb.onclick = () => { view = 'bd'; localStorage.setItem(window.ROADMAP ? ROADMAP.VIEW_KEY : 'mapView2', view); sig = ''; render(); }; return; }
     R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = MT.night ? 1.15 : 1.0;
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
