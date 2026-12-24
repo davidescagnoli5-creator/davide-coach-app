@@ -5,6 +5,8 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r298mk',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Dave, modifica piano alimentare attivo: conteggi attesi obbligatori e verificati prima di scrivere; giornate o pasti duplicati rifiutati, opzioni annidate appiattite, originale ripristinato se la rilettura differisce. Niente più successi dichiarati con conteggi sbagliati.'}]},
 {id:'r294ap',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Scheda cliente, Alimentazione: vedi solo il titolo del piano con calorie, macro e date. Toccalo per aprire il piano completo e i piani precedenti con inizio, fine e spostamenti.'},
  {a:'pro',t:'Scheda cliente: da Allenamento, Alimentazione e Integrazione assegni un nuovo programma o piano. Cerchi tra modelli, bozze e lavori già fatti, lo apri e lo assegni così o lo modifichi prima.'}]},
