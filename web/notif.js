@@ -157,7 +157,7 @@
     if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().slice(0, 40).forEach(sg => out.push({ k: 'segnali', id: 'sg:' + CP().sigKey(sg), unread: !(window.NB && NB.seen(CP().sigKey(sg))), type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name} · 1 segnale: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
     // attività dei clienti, a mano o dai dispositivi (stesse righe delle push)
     if (inB('attivita') && window.NB) (NB.acts || []).forEach(n => { const t = String(n.title || ''), sp = t.includes(' · ') ? ' · ' : ': '; /* le prime erano «nome: attività» */ const [w, ...rest] = t.split(sp); const what = rest.join(sp).replace(/^1 attività: /, '') || 'attività';
-      out.push({ k: 'attivita', id: 'act:' + n.id, unread: !n.read_at, type: 'Attività', name: w || 'Cliente', at: n.created_at, text: `${w} · 1 attività: ${what}${n.body ? ' · ' + n.body : ''}`, from: 'Attività · ' + w, act: 'act:' + String(n.ref).split(':')[1], nid: n.id }); });
+      out.push({ k: 'attivita', id: 'act:' + n.id, unread: !n.read_at, type: 'Attività', name: w || 'Cliente', at: n.created_at, text: `${w} · ${what}${n.body ? ' · ' + n.body : ''}`, from: 'Attività · ' + w, act: 'act:' + String(n.ref).split(':')[1], nid: n.id }); });
     // sezioni che contano nel segnalino ma senza voci singole disponibili: una riga con derivazione sezione
     Object.keys(SEC).forEach(k => {
       if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
