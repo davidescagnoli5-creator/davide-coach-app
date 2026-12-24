@@ -51,6 +51,8 @@
   });
   const tOf = a => T[a && a.type] || T.altro;
   const nameOf = a => { const t = tOf(a); return a.type === 'altro' || !T[a.type] ? (a.name || t.n) : t.n; };
+  // rilevata da Oura ma non confermata nella sua app: resta così finché il cliente non sceglie il tipo
+  const isDet = a => !!(a.extra && a.extra.det) && a.type === 'altro';
   const SRC = { manual: 'Inserita a mano', phone: 'Telefono', oura: 'Oura', whoop: 'Whoop', withings: 'Withings', fitbit: 'Fitbit', polar: 'Polar', garmin: 'Garmin', file: 'File' };
   const INT = ['', 'Riposo attivo', 'Molto leggera', 'Leggera', 'Leggera', 'Moderata', 'Moderata', 'Intensa', 'Intensa', 'Molto intensa', 'Massimale'];
   const FEEL = ['', 'Pessima', 'Così così', 'Normale', 'Bene', 'Benissimo'];
@@ -206,8 +208,8 @@
     const t = tOf(a), src = SRC[a.source] || a.source;
     // si apre toccandola: dettaglio completo; quella inserita a mano dal cliente apre la sua scheda da modificare
     const ed = !ro && (a.source || 'manual') === 'manual' && !(a.extra && a.extra.fit);
-    return `<button type="button" class="atvI${hot && hot === a.id ? ' hot' : ''}" ${ed ? `data-atv-ed="${a.id}"` : `data-atv-dt="${a.id}"${ro ? ` data-atv-c="${esc(a.client_id)}"` : ''}`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span></b>
-      <small>${esc(line(a)) || 'Nessun dettaglio'}</small>${a.type !== 'altro' && a.name && a.source !== 'manual' && a.name.toLowerCase() !== t.n.toLowerCase() ? `<small>Dal dispositivo: ${esc(a.name)}</small>` : ''}${a.note ? `<span class="nt">${esc(a.note)}</span>` : ''}</span>${ed ? '' : '<span class="go" aria-hidden="true">›</span>'}</button>`;
+    return `<button type="button" class="atvI${hot && hot === a.id ? ' hot' : ''}" ${ed ? `data-atv-ed="${a.id}"` : `data-atv-dt="${a.id}"${ro ? ` data-atv-c="${esc(a.client_id)}"` : ''}`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span>${isDet(a) ? '<span class="atvBd">Da confermare</span>' : ''}</b>
+      <small>${esc(line(a)) || 'Nessun dettaglio'}</small>${a.type !== 'altro' && a.name && a.source !== 'manual' && a.name.toLowerCase() !== t.n.toLowerCase() ? `<small>Dal dispositivo: ${esc(a.name)}</small>` : ''}${isDet(a) ? `<small>${ro ? 'Rilevata dall\'anello, il cliente non ha ancora indicato il tipo' : 'Rilevata dall\'anello: toccala e scegli «Note e modifica» per dire che attività era'}</small>` : ''}${a.note ? `<span class="nt">${esc(a.note)}</span>` : ''}</span>${ed ? '' : '<span class="go" aria-hidden="true">›</span>'}</button>`;
   }
   /* righe da mostrare: non nascoste e senza doppioni telefono/wearable (stesso giorno, stesso tipo, durata entro 5 minuti) */
   function clean(A) {

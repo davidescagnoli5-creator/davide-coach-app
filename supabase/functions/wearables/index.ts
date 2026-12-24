@@ -213,6 +213,16 @@ function mapOura(x) { const { rows, days, D, put } = mkRows();
     put(day, 'workout', min, 'min', w.start_datetime, { activity: w.activity || '', kcal: w.calories != null ? Math.round(w.calories) : null, intensity: w.intensity || '', end: w.end_datetime || null }); });
   return { rows, days }; }
 
+// Oura consegna in "workout" solo le attività CONFERMATE dalla persona nella sua app. Quelle rilevate dall'anello e mai confermate
+// restano però nei battiti, con source "workout": le ricostruisco da lì (orario, durata, battito; il tipo non si sa).
+// Scarto i tratti sotto i 15 minuti, quello tagliato dall'inizio della finestra e quello che potrebbe essere ancora in corso.
+function ouraDetected(hr, from) { const all = (hr || []).filter(h => h.timestamp && h.bpm != null).map(h => ({ t: Date.parse(h.timestamp), b: h.bpm, w: h.source === 'workout' })).sort((a, b) => a.t - b.t);
+  const GAP = 10 * 60000, last = all.length ? all[all.length - 1].t : 0, segs = [];
+  all.filter(h => h.w).forEach(h => { const l = segs[segs.length - 1]; if (l && h.t - l.e < GAP) { l.e = h.t; l.n++; l.sum += h.b; l.max = Math.max(l.max, h.b); } else segs.push({ s: h.t, e: h.t, n: 1, sum: h.b, max: h.b }); });
+  return segs.filter(g => g.e - g.s >= 15 * 60000 && g.s - from >= GAP && last - g.e >= GAP).map(g => ({ s: g.s, e: g.e, hr: Math.round(g.sum / g.n), max: g.max })); }
+// stessa attività: si sovrappongono per almeno metà della più corta
+const sameSpan = (a, b) => { const o = Math.min(a.e, b.e) - Math.max(a.s, b.s); return o > 0 && o >= Math.min(a.e - a.s, b.e - b.s) / 2; };
+
 // Mapper Google Health API v4 (provider 'fitbit'): payload dataPoints/dailyRollUp -> modello giorno dell'app.
 // Giorni e orari letto/sveglia usano il tempo civile (fuso dell'utente) restituito dall'API, non l'UTC.
 const gday = dt => !dt ? null : `${dt.year}-${String(dt.month).padStart(2, '0')}-${String(dt.day).padStart(2, '0')}`;
@@ -383,15 +393,55 @@ function finishDays(days, rows) { const wk = {}; rows.filter(r => r.metric === '
 /* MAPPERS-END */
 
 /* ---------- lettura dati dai provider ---------- */
-async function pullOura(tok: string, start: Date, end: Date) {
+async function pullOura(tok: string, start: Date, end: Date, conn: any) {
   const B = 'https://api.ouraring.com/v2/usercollection/';
   const q = `?start_date=${dstr(start)}&end_date=${dstr(new Date(end.getTime() + DAY))}`;
   const col = async (e: string, extra = '') => { try { const j = await getJ(B + e + q + extra, tok); return j.data || []; } catch (err: any) { if (err.code) throw err; return []; } };
-  const [daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workout] = await Promise.all(
-    ['daily_sleep', 'daily_readiness', 'daily_activity', 'daily_spo2', 'daily_stress', 'sleep', 'workout'].map(e => col(e)));
-  let heartrate: any[] = [];
-  try { const j = await getJ(B + `heartrate?start_datetime=${start.toISOString()}&end_datetime=${end.toISOString()}`, tok); heartrate = j.data || []; } catch (e: any) { if (e.code) throw e; }
-  return mapOura({ daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workout, heartrate });
+  // attività confermate: guardo sempre 30 giorni indietro, perché si possono confermare nell'app Oura anche giorni dopo
+  const wFrom = new Date(Math.min(start.getTime(), end.getTime() - 30 * DAY));
+  const [daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workoutAll] = await Promise.all(
+    [...['daily_sleep', 'daily_readiness', 'daily_activity', 'daily_spo2', 'daily_stress', 'sleep'].map(e => col(e)),
+      getJ(B + `workout?start_date=${dstr(wFrom)}&end_date=${dstr(new Date(end.getTime() + DAY))}`, tok).then((j: any) => j.data || []).catch((e: any) => { if (e.code) throw e; return []; })]);
+  // dei giorni più vecchi della finestra normale tengo solo quelli con un'attività nuova (e allora tutto il giorno, per i totali)
+  const { data: had } = await db.from('wearable_metrics').select('ts').eq('user_id', conn.user_id).eq('provider', 'oura').eq('metric', 'workout').gte('ts', new Date(wFrom.getTime() - DAY).toISOString());
+  const known = new Set((had || []).map((r: any) => Date.parse(r.ts))), newDays = new Set(workoutAll.filter((w: any) => w.start_datetime && !known.has(Date.parse(w.start_datetime))).map((w: any) => dstr(w.start_datetime)));
+  const workout = workoutAll.filter((w: any) => w.start_datetime && (dstr(w.start_datetime) >= dstr(start) || newDays.has(dstr(w.start_datetime))));
+  // battiti: da mezzanotte (altrimenti la media del primo giorno sarebbe parziale) e tutte le pagine (Oura ne dà 1000 per volta).
+  // La prima volta riprendo gli ultimi 30 giorni. Se una pagina manca non uso niente: meglio nessun dato che una media sbagliata.
+  const first = !(conn.meta && conn.meta.ouraHr), hFrom = Date.parse(dstr(first ? new Date(end.getTime() - 30 * DAY) : new Date(Math.max(start.getTime(), end.getTime() - 30 * DAY))) + 'T00:00:00Z');
+  const hrChunk = async (a: number, z: number) => { const out: any[] = []; let next = '';
+    for (let i = 0; i < 60; i++) { const j = await getJ(B + `heartrate?start_datetime=${new Date(a).toISOString()}&end_datetime=${new Date(z).toISOString()}` + (next ? '&next_token=' + encodeURIComponent(next) : ''), tok);
+      out.push(...(j.data || [])); next = j.next_token || ''; if (!next) return out; }
+    throw new Error('battiti Oura: troppe pagine'); };
+  let heartrate: any[] = [], hrOk = false;
+  try { const jobs = []; for (let a = hFrom; a < end.getTime(); a += 7 * DAY) jobs.push(hrChunk(a, Math.min(a + 7 * DAY, end.getTime())));
+    const seen = new Set(); heartrate = (await Promise.all(jobs)).flat().filter((h: any) => !seen.has(h.timestamp + h.source) && seen.add(h.timestamp + h.source)); hrOk = true; }
+  catch (e: any) { if (e.code) throw e; console.error('[oura battiti]', e.message); }
+  return { ...mapOura({ daily_sleep, daily_readiness, daily_activity, daily_spo2, daily_stress, sleep, workout, heartrate }),
+    after: () => ouraActivities(conn, workoutAll, hrOk ? ouraDetected(heartrate, hFrom) : [], hFrom, hrOk && first) };
+}
+// Attività rilevate dall'anello ma non confermate: righe in activities con extra.det. Non tocca mai righe già presenti, nascoste comprese.
+// Quando poi arriva la versione confermata, quella rilevata si nasconde e le passa nota e sensazione scritte dal cliente.
+async function ouraActivities(conn: any, workouts: any[], det: any[], from: number, first: boolean) {
+  const wFrom = new Date(Math.min(from, Date.now() - 31 * DAY)).toISOString().slice(0, 10);
+  const { data, error } = await db.from('activities').select('id,day,start_at,min,type,source,ext_id,hidden,feel,note,extra').eq('client_id', conn.user_id).gte('day', wFrom);
+  if (error) throw new Error('lettura attività: ' + error.message);
+  const A = (data || []).map((a: any) => { const s = a.start_at ? Date.parse(a.start_at) : 0; return { ...a, s, e: s + (+a.min || 0) * 60000 }; });
+  const conf = workouts.filter(w => w.start_datetime && w.end_datetime).map(w => ({ s: Date.parse(w.start_datetime), e: Date.parse(w.end_datetime) }));
+  for (const a of A.filter((x: any) => x.source === 'oura' && x.extra && x.extra.det && !x.hidden)) {
+    const c = conf.find(w => sameSpan(a, w)); if (!c) continue;
+    const twin = A.find((x: any) => x.source === 'oura' && !(x.extra && x.extra.det) && x.s === c.s); if (!twin) continue;
+    if ((a.note && !twin.note) || (a.feel && !twin.feel)) await db.from('activities').update({ note: twin.note || a.note || '', feel: twin.feel || a.feel || null }).eq('id', twin.id);
+    await db.from('activities').update({ hidden: true, updated_at: new Date().toISOString() }).eq('id', a.id);
+  }
+  const day = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  const rows = det.filter(d => !conf.some(w => sameSpan(d, w)) && !A.some((a: any) => a.s ? sameSpan(d, a) : a.source === 'phone' && a.day === day(d.s) && Math.abs((+a.min || 0) - (d.e - d.s) / 60000) <= 5))
+    .map(d => ({ client_id: conn.user_id, day: day(d.s), start_at: new Date(d.s).toISOString(), type: 'altro', name: 'Attività rilevata', min: Math.round((d.e - d.s) / 60000), avg_hr: d.hr, max_hr: d.max, source: 'oura', ext_id: 'det:' + new Date(d.s).toISOString(), extra: { det: 'new', end: new Date(d.e).toISOString() }, hidden: true }));
+  // nascono nascoste e si mostrano subito dopo: così il coach non riceve un avviso per ogni camminata non confermata (l'avviso parte solo all'inserimento)
+  if (rows.length) { const { error: e2 } = await db.from('activities').upsert(rows, { onConflict: 'client_id,source,ext_id', ignoreDuplicates: true }); if (e2) throw new Error('attività rilevate: ' + e2.message); }
+  const { data: nw } = await db.from('activities').select('id,extra').eq('client_id', conn.user_id).eq('source', 'oura').eq('hidden', true).gte('day', wFrom);
+  for (const a of (nw || []).filter((x: any) => x.extra && x.extra.det === 'new')) await db.from('activities').update({ hidden: false, extra: { ...a.extra, det: true } }).eq('id', a.id);
+  if (first) await db.from('wearable_connections').update({ meta: { ...(conn.meta || {}), ouraHr: new Date().toISOString() } }).eq('id', conn.id);
 }
 async function pullGoogleHealth(tok: string, start: Date, end: Date) {
   // Google Health API v4: un'unica forma di risorsa per tutti i tipi di dato.
@@ -522,8 +572,9 @@ async function syncConn(conn: any, C: any) {
   if (!tok) throw new Error('token assente: ricollega ' + P[conn.provider].name);
   const end = new Date();
   const start = conn.last_sync_at ? new Date(Math.min(Date.parse(conn.last_sync_at) - 2 * DAY, Date.now() - 3 * DAY)) : new Date(Date.now() - 60 * DAY);
-  const { rows, days } = await PULL[conn.provider](tok, start, end, conn);
+  const { rows, days, after } = await PULL[conn.provider](tok, start, end, conn);
   await storeData(conn, rows, days);
+  if (after) { try { await after(); } catch (e: any) { console.error('[wearables attività]', e.message); } } // un errore qui non ferma la sincronizzazione
   const now = new Date().toISOString();
   await db.from('wearable_connections').update({ status: 'connected', last_sync_at: now, last_error: '', updated_at: now }).eq('id', conn.id);
   return { metrics: rows.length, days: Object.keys(days).length };
