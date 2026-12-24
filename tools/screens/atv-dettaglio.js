@@ -1,0 +1,51 @@
+// Dettaglio di ogni attività (Davide 24/12, consulenza Tiziano Belli): toccando un'attività Garmin si aprono tutti i dati tecnici,
+// per il coach (scheda cliente → Attività) e per il cliente (#attivita). node tools/screens/atv-dettaglio.js [cartella]
+const { serve, page } = require('./mock'); const { chromium } = require('playwright'); const FX = require('./fixtures-attivita-dettaglio.json');
+const OUT = process.argv[2] || 'tools/screens/out'; require('fs').mkdirSync(OUT, { recursive: true });
+const CL0 = '00000000-0000-4000-8000-000000000100', ST = '2026-12-24T07:45:09+00:00', d0 = new Date(), day = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+const base = { client_id: CL0, day, source: 'garmin', hidden: false, note: '', qty: null, qty_unit: '', intensity: null, feel: null, steps: null, max_hr: null, elev_m: null };
+const ACTS = [
+  { ...base, id: 11, start_at: ST, ext_id: '2026-12-24T07:45:09Z', type: 'mtb', name: 'Casalgrande eMountain Biking', min: 178, km: 33.8, kcal: 595, avg_hr: 94, extra: { gid: '25491879084' } },
+  { ...base, id: 12, start_at: ST, ext_id: '2026-12-24T07:45:10Z', type: 'corsa', name: 'Corsa', min: 50, km: 8.7, kcal: 510, extra: {} }, // arrivata prima dello step 73: niente id, si trova per orario
+  { ...base, id: 13, start_at: ST, ext_id: 'c', type: 'forza', name: 'Pesi', min: 40, kcal: 180, extra: { gid: '33' }, note: 'Schiena rigida', feel: 3 },
+  { ...base, id: 14, start_at: ST, ext_id: 'd', type: 'respirazione', name: 'Meditazione', min: 15, km: 0, kcal: 37, avg_hr: 68, extra: { gid: '44' } },
+  { ...base, id: 15, start_at: ST, ext_id: 'e', type: 'corsa', name: 'Running', min: 42, km: 7.3, kcal: 410, avg_hr: 152, source: 'whoop', extra: {} },
+  { ...base, id: 16, start_at: ST, type: 'corda', name: 'Salto della corda', min: 15, qty: 800, qty_unit: 'salti', source: 'manual', extra: { kcalEst: 190 } }];
+const DET = { 25491879084: FX.mtb, 33: FX.forza };
+(async () => { const srv = await serve(8900 + Math.floor(Math.random() * 90)), port = srv.address().port, b = await chromium.launch(); let bad = 0;
+  const chk = (n, c, x) => { console.log((c ? 'ok  ' : 'NO  ') + n + (c || x == null ? '' : ' → ' + String(x).slice(0, 300))); if (!c) bad++; };
+  await Promise.all([['pro', 1440, 900, false], ['pro', 390, 844, true], ['client', 390, 844, true], ['client', 820, 1180, true], ['client', 1440, 900, false]].map(async ([role, w, h, mob]) => {
+    const T = `${role === 'pro' ? 'coach' : 'cliente'} ${w}: `, p = await page(b, { role, w, h, mobile: mob }); const seen = []; let fail = false;
+    await p.route(/rest\/v1\/activities/, r => { const u = new URL(r.request().url()), id = (u.searchParams.get('id') || '').replace('eq.', ''); const rows = ACTS.filter(a => !id || String(a.id) === id); r.fulfill({ json: (r.request().headers().accept || '').includes('pgrst.object') ? rows[0] || null : rows }); });
+    await p.route(/rest\/v1\/activity_details/, r => { if (fail) return r.fulfill({ status: 500, json: { message: 'giù' } }); const q = new URL(r.request().url()).searchParams; seen.push(q.toString()); const g = (q.get('act_id') || '').replace('eq.', ''); const x = g ? DET[g] : q.get('start_at') === 'eq.2026-12-24T07:45:10Z' ? FX.run : null; r.fulfill({ json: x && q.get('client_id') === 'eq.' + CL0 ? [{ client_id: CL0, source: 'garmin', ...x }] : [] }); });
+    await p.route(/rest\/v1\/wearable_metrics/, r => r.fulfill({ json: /vo2max/.test(r.request().url()) ? [{ value: 47.2, day }] : [] }));
+    if (role === 'client') await p.goto(`http://localhost:${port}/#attivita`);
+    else { await p.goto(`http://localhost:${port}/#clienti`); await p.waitForTimeout(1500); const n = await p.locator('text=Scheda ›').count(); for (let i = 0; i < n; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pilloni/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); } await p.click('button[data-t="atv"]'); }
+    await p.waitForSelector('.atvI:has-text("Mountain bike")', { timeout: 15000 }); await p.addStyleTag({ content: '.upd,.pmC{display:none!important}' }); await p.waitForTimeout(1500);
+    const O = p.locator('[data-ad-o]'), txt = async () => (await O.innerText()).replace(/\s+/g, ' '), tap = async t => { await p.locator(`.atvI:has-text("${t}")`).first().click(); await O.waitFor(); await p.waitForTimeout(500); };
+    chk(T + 'elenco: provenienza Garmin', await p.locator('.atvBd:has-text("Garmin")').count() === 4);
+    await tap('Mountain bike'); let s = await txt();
+    chk(T + 'riepilogo', /Durata 2:58:00/.test(s) && /Distanza 33,\d+ km/.test(s) && /FC media 94 bpm/.test(s) && /Calorie 595 kcal/.test(s) && /Garmin fēnix 7/.test(s) && /Casalgrande/.test(s), s);
+    chk(T + 'dati tecnici', /Tempo totale con le pause 3:28:30/.test(s) && /aerobico 2,8 · mantiene la forma/.test(s) && /anaerobico 0,6/.test(s) && /Carico dell'attività 74/.test(s) && /VO2max stimato da Garmin 47,2/.test(s) && /Salita \+742 m/.test(s) && /Discesa −739 m/.test(s) && /Cadenza massima 104 rpm/.test(s) && /Massima 44,6 km\/h/.test(s) && /Temperatura media/.test(s), s);
+    chk(T + 'zone FC dell\'orologio', /Zone impostate sull'orologio, FC massima 175 bpm/.test(s) && /Zona 1 89–105 bpm 1:11:40/.test(s), s.slice(s.indexOf('Zone di')));
+    const c = await p.evaluate(() => ({ g: [...document.querySelectorAll('[data-adc]')].map(e => e.dataset.adc).join(), sp: document.querySelectorAll('[data-ad="parziali"] tbody tr').length, la: document.querySelectorAll('[data-ad="giri"] tbody tr').length, tr: !!document.querySelector('[data-ad="percorso"] path'), nan: /NaN|undefined|null|Infinity/.test(document.querySelector('[data-ad-o]').innerHTML), ov: document.querySelector('.adB').scrollWidth - document.querySelector('.adB').clientWidth, box: (r => r.top >= 0 && r.bottom <= innerHeight + 1)(document.querySelector('.adB').getBoundingClientRect()) }));
+    chk(T + 'grafici, parziali, giri, percorso', c.g === 'hr,spd,alt,cad,tmp' && c.sp === 7 && c.la === 4 && c.tr, JSON.stringify(c)); chk(T + 'niente valori rotti né sbordo', !c.nan && c.ov <= 0 && c.box, JSON.stringify(c));
+    await p.screenshot({ path: `${OUT}/atvdet-${role}-${w}-1.png` });
+    const pl = p.locator('[data-adc="hr"] .adP'); await pl.scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelector('[data-ad="zone"]').scrollIntoView({ block: 'start' })); await p.evaluate(() => { document.querySelector('.adB').scrollTop -= 90; }); { const r = await pl.boundingBox(); await pl.dispatchEvent('pointerdown', { clientX: r.x + r.width / 2, clientY: r.y + 20, bubbles: true }); }
+    chk(T + 'valore punto per punto su tutti i grafici', await p.locator('.adP .tip').count() === 5 && /bpm · 1:2\d:\d\d/.test(await p.locator('[data-adc="hr"] .tip').innerText()));
+    await p.screenshot({ path: `${OUT}/atvdet-${role}-${w}-2.png` });
+    await p.click('[data-ad-by="d"]'); chk(T + 'asse sulla distanza', /km/.test(await p.locator('[data-adc="hr"] .adAx').innerText()));
+    await p.locator('[data-ad="parziali"]').scrollIntoViewIfNeeded(); await p.evaluate(() => document.querySelector('[data-ad="parziali"]').scrollIntoView({ block: 'start' })); await p.screenshot({ path: `${OUT}/atvdet-${role}-${w}-3.png` });
+    chk(T + '«Note e modifica» solo al cliente', await p.locator('[data-ad-ed]').count() === (role === 'client' ? 1 : 0));
+    if (mob) { await p.goBack(); await p.waitForTimeout(500); chk(T + 'indietro chiude il dettaglio e resta sulle attività', await O.count() === 0 && await p.locator('.atvI').first().isVisible()); } else { await p.keyboard.press('Escape'); chk(T + 'Esc chiude', await O.count() === 0); }
+    await tap('Corsa'); s = await txt(); chk(T + 'corsa: ritmo, cadenza, zone stimate dichiarate', /Ritmo medio \d:\d\d \/km/.test(s) && /passi\/min/.test(s) && /Stima su FC massima/.test(s) && /Potenza normalizz|Normalizzata/.test(s) && /1° km/.test(s), s); await p.locator('.adH [data-ad-x]').click();
+    await tap('Pesi / forza'); s = await txt(); chk(T + 'pesi: serie e nota', /Squat 10 60 kg 0:40 1:30/.test(s) && /Schiena rigida/.test(s) && /Sensazione: normale/.test(s), s); await p.locator('.adH [data-ad-x]').click();
+    await tap('meditazione'); s = await txt(); chk(T + 'senza dettaglio: lo dice, i dati di base ci sono', /non ha ancora mandato/.test(s) && /68 bpm/.test(s) && !/Distanza/.test(s), s); await p.locator('.adH [data-ad-x]').click();
+    await tap('Whoop'); s = await txt(); chk(T + 'altro dispositivo: dati presenti', /Whoop manda a Meridian solo questi dati/.test(s) && /152 bpm/.test(s), s); await p.mouse.click(3, 3); await p.waitForTimeout(300); if (await O.count()) await p.locator('.adH [data-ad-x]').click();
+    fail = true; await tap('meditazione'); chk(T + 'errore di rete: Riprova', await p.locator('[data-ad-re]').count() === 1); fail = false; await p.click('[data-ad-re]'); await p.waitForTimeout(400); chk(T + 'Riprova carica', await p.locator('[data-ad="attesa"]').count() === 1);
+    if (role === 'client') { await p.click('[data-ad-ed]'); chk(T + 'Note e modifica apre il modulo', await p.locator('.atvF [name=note]').count() === 1); await p.click('.atvF [data-atv-x]'); await p.locator('.atvI:has-text("Salto della corda")').click(); chk(T + 'attività a mano: si modifica subito', await p.locator('.atvF [name=note]').count() === 1); await p.click('.atvF [data-atv-x]'); }
+    else { await p.locator('.adH [data-ad-x]').click(); await tap('Salto della corda'); s = await txt(); chk(T + 'attività a mano aperta dal coach', /Salti 800/.test(s) && /190 kcal \(stima\)/.test(s), s); await p.locator('.adH [data-ad-x]').click(); const ok = await p.evaluate(c => window.ATTIVITA.openDetail(11, c), CL0); chk(T + 'apertura da avviso', ok === true && await O.count() === 1); await p.locator('.adH [data-ad-x]').click(); }
+    chk(T + 'letture solo delle attività del cliente', seen.length && seen.every(q => q.includes('client_id=eq.' + CL0)));
+    const E = (p._errs || []).filter(m => !/realtime:(tr-c|tr-p|msg)-/.test(m)); chk(T + 'nessun errore', !E.length, E.join()); await p.close();
+  }));
+  await b.close(); srv.close(); console.log(bad ? bad + ' controlli falliti' : 'tutto ok'); process.exit(bad ? 1 : 0); })();

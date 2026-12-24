@@ -28,7 +28,7 @@ Ogni provider: `provider`, `name`, `configured` (credenziali presenti), `oauth` 
 | Polar | `https://flow.polar.com/oauth2/authorization` | `https://polarremote.com/v2/oauth2/token` (Basic auth) | `accesslink.read_all` | admin.polaraccesslink.com |
 | Whoop | `https://api.prod.whoop.com/oauth/oauth2/auth` | `https://api.prod.whoop.com/oauth/oauth2/token` | `offline read:recovery read:cycles read:sleep read:workout read:body_measurement read:profile` (`offline` obbligatorio per i refresh token) | developer-dashboard.whoop.com |
 
-Garmin: richiede approvazione partner (Garmin Health API), non attivabile da solo. Apple Salute / Health Connect: non leggibili da PWA, restano dichiarati in app.
+Garmin: attivo dal 17/12/2026 (Connect Developer Program, webhook sulla funzione `wearables`). In https://apis.garmin.com/tools/endpoints vanno abilitati anche `Activity Details` e `Activity Files` (dopo la pubblicazione della funzione): senza, il dettaglio di un'attività mostra solo i totali. La funzione salva in `activity_details` totali, serie ridotta a 240 punti, parziali, giri e i dati del file FIT; del percorso solo la forma, senza coordinate. Apple Salute / Health Connect: non leggibili da PWA, restano dichiarati in app.
 
 ## Credenziali lato server (mai nel browser)
 
