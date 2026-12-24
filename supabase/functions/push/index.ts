@@ -41,13 +41,60 @@ const num = (x: any, d = 1) => { const n = Number(x); return isFinite(n) ? (Math
 const dur = (m: any) => { const n = Math.round(Number(m) || 0); return n ? (n >= 60 ? Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + (n % 60) + ' min' : '') : n + ' min') : ''; };
 const FEEL = ['', 'pessima', 'così così', 'normale', 'bene', 'benissimo'];
 const join = (a: any[]) => a.filter(x => x != null && String(x).trim() !== '').join(' · ');
-function actDetail(a: any) {
-  const pace = a.km && a.min ? (() => { const s = Math.round(Number(a.min) * 60 / Number(a.km)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + '/km'; })() : '';
-  const kcal = a.kcal || (a.extra && a.extra.kcalEst);
-  return join([dur(a.min), a.km ? num(a.km, 2) + ' km' : '', kcal ? Math.round(Number(kcal)) + ' kcal' + (a.kcal ? '' : ' (stima)') : '', a.qty ? num(a.qty, 0) + ' ' + (a.qty_unit || '') : '',
-    ['corsa', 'trail', 'camminata'].includes(a.type) ? pace : '', a.avg_hr ? 'FC media ' + Math.round(a.avg_hr) + (a.max_hr ? ' (max ' + Math.round(a.max_hr) + ')' : '') : '',
-    a.steps ? a.steps + ' passi' : '', a.elev_m ? 'dislivello ' + Math.round(a.elev_m) + ' m' : '', a.intensity ? 'intensità ' + a.intensity + '/10' : '',
+// tipi di attività: [nome, MET, ritmo] = catalogo di web/activity.js (tools/screens/notifiche-lette.js controlla che restino uguali)
+const ACT: Record<string, any[]> = {
+  corsa: ['Corsa', 9.8, 'km'], trail: ['Trail running', 9, 'km'], camminata: ['Camminata', 3.5, 'km'], camminata_veloce: ['Camminata veloce', 5, 'km'], nordic: ['Nordic walking', 4.8, 'km'],
+  escursione: ['Escursione / trekking', 6, 'km'], bici: ['Bici da strada', 7.5, 'kmh'], mtb: ['Mountain bike', 8.5, 'kmh'], ebike: ['Bici elettrica', 4, 'kmh'],
+  bici_citta: ['Bici in città', 5.5, 'kmh'], pattinaggio: ['Pattini in linea', 7, 'kmh'], monopattino: ['Monopattino', 3, 'kmh'], tapis: ['Tapis roulant', 8, 'km'],
+  cyclette: ['Cyclette', 7, 'kmh'], spinning: ['Spinning', 8.5], ellittica: ['Ellittica', 5], vogatore: ['Vogatore', 7], scale: ['Scale / stepper', 9], corda: ['Salto della corda', 11],
+  forza: ['Pesi / forza', 5], funzionale: ['Funzionale / CrossFit', 8], hiit: ['HIIT / Tabata', 8], circuito: ['Circuito', 8], calisthenics: ['Calisthenics / corpo libero', 6],
+  corso: ['Corso fitness di gruppo', 6.5], ballo: ['Ballo / danza', 5], zumba: ['Zumba', 6.5], nuoto: ['Nuoto in piscina', 7, '100m'], nuoto_libero: ['Nuoto in acque libere', 8, '100m'],
+  acquagym: ['Acquagym', 5], kayak: ['Canoa / kayak', 5, 'kmh'], sup: ['SUP', 6, 'kmh'], surf: ['Surf', 3], vela: ['Vela', 3], sub: ['Immersione', 7], calcio: ['Calcio', 7],
+  calcetto: ['Calcetto', 8], basket: ['Basket', 6.5], pallavolo: ['Pallavolo', 4], beach_volley: ['Beach volley', 8], tennis: ['Tennis', 7.3], padel: ['Padel', 6],
+  ping_pong: ['Ping pong', 4], badminton: ['Badminton', 5.5], squash: ['Squash', 7.3], rugby: ['Rugby', 8.3], golf: ['Golf', 4.8], boxe: ['Boxe', 9], kickboxing: ['Kickboxing', 10],
+  arti_marziali: ['Arti marziali (judo, karate, BJJ…)', 10], arrampicata: ['Arrampicata / boulder', 8], equitazione: ['Equitazione', 5.5], scherma: ['Scherma', 6], yoga: ['Yoga', 3],
+  pilates: ['Pilates', 3], stretching: ['Stretching / mobilità', 2.5], respirazione: ['Respirazione / meditazione', 1.3], tai_chi: ['Tai chi', 3], sci: ['Sci alpino', 7],
+  sci_fondo: ['Sci di fondo', 9, 'kmh'], snowboard: ['Snowboard', 5.3], ciaspole: ['Ciaspole', 5.3], pattinaggio_ghiaccio: ['Pattinaggio su ghiaccio', 7],
+  casa: ['Pulizie / lavori di casa', 3.3], giardino: ['Giardinaggio', 3.8], lavoro_fisico: ['Lavoro fisico', 4], giochi: ['Gioco attivo con i figli', 4], cane: ['Passeggiata col cane', 3],
+  trasloco: ['Trasporto carichi / trasloco', 6]
+};
+/* Avviso di un'attività (Davide 24/12): nel titolo il tipo e il nome («Mountain bike: Giro del lago»), sotto i dati che contano per quel tipo
+   (ritmo e distanza per la corsa, km/h e dislivello per la bici, serie per i pesi…), sempre durata e calorie; il battito in fondo. */
+const isDet = (a: any) => a.type === 'altro' && !!(a.extra && a.extra.det); // rilevata dall'anello Oura: il tipo non lo comunica finché la persona non conferma
+function actTitle(a: any) {
+  const nm = cut(a.name || '', 50), flat = (x: any) => String(x || '').toLowerCase().replace(/[^a-zà-ú0-9]/g, '');
+  if (isDet(a)) return 'Attività rilevata, tipo da confermare';
+  const t = ACT[a.type];
+  if (!t) return nm && !['other', 'altro', 'altraattività', 'allenamento', 'workout'].includes(flat(nm)) ? nm : 'Altra attività';
+  // il nome dato dalla persona o dal Garmin si aggiunge al tipo; quelli tecnici di telefono e Oura («strengthTraining») no
+  return ['garmin', 'file', 'manual'].includes(a.source) && nm && !flat(t[0]).includes(flat(nm)) ? `${t[0]}: ${nm}` : t[0];
+}
+function actKcal(a: any, c: any) {
+  if (Number(a.kcal) > 0) return Math.round(Number(a.kcal)) + ' kcal';
+  if (a.extra && Number(a.extra.kcalEst) > 0) return Math.round(Number(a.extra.kcalEst)) + ' kcal (stima)';
+  const kg = Number(c.kg), m = Number(a.min); if (!(kg > 30) || !m) return ''; // senza un peso vero non invento un numero
+  let met = ACT[a.type] ? ACT[a.type][1] : 0;
+  if (!met) { // tipo sconosciuto: dal battito medio rispetto al massimo teorico (220 - età)
+    const x = Number(a.avg_hr) / (220 - (Number(c.age) || 40)); if (!(x > 0)) return '';
+    met = x < .57 ? 2 : x < .64 ? 2.8 : x < .77 ? 4.5 : 7.5;
+  }
+  return Math.round(met * kg * m / 60) + ' kcal (stima)';
+}
+function actDetail(a: any, c: any = {}) {
+  const t = ACT[a.type] || [], km = Number(a.km) || 0, m = Number(a.min) || 0, ms = (s: number) => Math.floor(Math.round(s) / 60) + ':' + String(Math.round(s) % 60).padStart(2, '0');
+  const ritmo = !km || !m || !t[2] ? '' : t[2] === 'kmh' ? num(km / (m / 60)) + ' km/h' : t[2] === '100m' ? ms(m * 6 / km) + '/100 m' : m / km < 60 ? ms(m * 60 / km) + '/km' : '';
+  const ora = isDet(a) && a.start_at ? 'dalle ' + new Date(a.start_at).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }) : '';
+  return join([dur(m), actKcal(a, c), km ? (t[2] === '100m' ? Math.round(km * 1000) + ' m' : num(km, 2) + ' km') : '', ritmo,
+    a.elev_m ? 'dislivello ' + Math.round(a.elev_m) + ' m' : '', a.qty ? num(a.qty, 0) + ' ' + (a.qty_unit || '') : '', a.steps ? a.steps + ' passi' : '', ora,
+    a.intensity ? 'intensità ' + a.intensity + '/10' : '', a.avg_hr ? 'FC media ' + Math.round(a.avg_hr) + (a.max_hr ? ' (max ' + Math.round(a.max_hr) + ')' : '') : '',
     a.feel ? 'sensazione: ' + FEEL[a.feel] : '', a.note ? 'Note: ' + cut(a.note, 160) : '']);
+}
+// peso ed età del cliente per la stima delle calorie: ultima pesata, altrimenti il profilo
+async function bodyOf(id: string) {
+  const { data: p } = await sb.from('profiles').select('info').eq('id', id).maybeSingle(); const i = (p && p.info) || {};
+  const { data: h } = await sb.from('health_days').select('data').eq('client_id', id).not('data->weight', 'is', null).order('day', { ascending: false }).limit(1);
+  const b = i.nascita ? Date.parse(i.nascita) : NaN;
+  return { kg: Number(h && h[0] && h[0].data && h[0].data.weight) || Number(i.peso) || Number(i.cp_peso) || 0, age: isNaN(b) ? Number(i.eta) || Number(i.cp_eta) || 0 : Math.floor((Date.now() - b) / 31557600000) };
 }
 function logDetail(r: any) {
   const ex = Array.isArray(r.data) ? r.data : []; const sets = ex.flatMap((x: any) => Array.isArray(x && x.sets) ? x.sets : []);
@@ -188,9 +235,9 @@ async function plan(t: string, op: string, r: any): Promise<Msg | null> {
       const { data: same } = await sb.from('activities').select('id,min').eq('client_id', r.client_id).eq('day', r.day).eq('type', r.type).neq('source', r.source).lt('id', r.id);
       if ((same || []).some((x: any) => Math.abs((Number(x.min) || 0) - (Number(r.min) || 0)) <= 5)) return null;
     }
-    const SRC: Record<string, string> = { garmin: 'Garmin', phone: 'telefono', oura: 'Oura', whoop: 'Whoop', polar: 'Polar', withings: 'Withings', google: 'Google', fitbit: 'Fitbit' };
+    const SRC: Record<string, string> = { garmin: 'Garmin', phone: 'telefono', oura: 'Oura', whoop: 'Whoop', polar: 'Polar', withings: 'Withings', google: 'Google', fitbit: 'Fitbit', file: 'file' };
     const src = r.source === 'manual' ? '' : 'da ' + (SRC[r.source] || r.source);
-    return { to: [c.pro_id], cat: 'allenamenti', type: 'activity', who: full(c, 'Un cliente'), title: `1 attività: ${cut(r.name || 'attività', 50)}`, body: 'Apri la sua scheda per i dettagli.', detail: join([actDetail(r), src]) || undefined, url: '/#clienti', tag: 'act-' + r.id, ref: 'act:' + r.id };
+    return { to: [c.pro_id], cat: 'allenamenti', type: 'activity', who: full(c, 'Un cliente'), title: actTitle(r), body: 'Apri la sua scheda per i dettagli.', detail: join([actDetail(r, Number(r.kcal) > 0 ? {} : await bodyOf(r.client_id)), src]) || undefined, url: '/#clienti', tag: 'act-' + r.id, ref: 'act:' + r.id };
   }
   if (t === 'food_diary') { // diario alimentare: ogni pasto registrato dal cliente → coach, con il totale del giorno (Davide 16/12)
     const c = await prof(r.client_id); const pro = r.pro_id || c?.pro_id; if (!pro || pro === r.client_id) return null;
