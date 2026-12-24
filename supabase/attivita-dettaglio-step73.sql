@@ -19,6 +19,7 @@ do $$ begin
 end $$;
 revoke all on public.activity_details from anon, authenticated;
 grant select on public.activity_details to authenticated;
+grant select, insert, update, delete on public.activity_details to service_role;
 
 -- come lo step 57, più: FC media anche dalla chiave hrAvg (Garmin la mandava così e andava persa), FC massima, dislivello e id Garmin.
 -- FC massima e dislivello corretti a mano dal cliente non vengono sovrascritti.
