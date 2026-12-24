@@ -466,7 +466,8 @@
 
   addEventListener('hashchange', route);
   addEventListener('dc-auth', () => { const { me } = dc(); if (!me || me.id !== uid) { L = null; uid = null; if (chan) { try { dc().sb.removeChannel(chan); } catch (e) {} chan = null; } }
-    mount(); route(); if (me && !isPro()) { load(false).then(() => trBanner()); live(); phoneSync(); } else trBanner(); });
+    mount(); route(); start(); });
+  function start() { if (dc().me && !isPro()) { load(false).then(() => trBanner()); live(); phoneSync(); } else trBanner(); }
   // quando arrivano dati nuovi dal telefono devices.js richiama HDSYNC: lì agganciamo la lettura degli allenamenti del telefono
   const hs = () => { if (!window.HDSYNC || window.HDSYNC._atv) return !!(window.HDSYNC && window.HDSYNC._atv); const o = window.HDSYNC; window.HDSYNC = function () { const r = o.apply(this, arguments); phoneSync(); return r; }; window.HDSYNC._atv = 1; return true; };
   if (!hs()) { let n = 0; const t = setInterval(() => { if (hs() || ++n > 40) clearInterval(t); }, 250); }
@@ -477,4 +478,5 @@
     // per «Segnato oggi» (segnato.js): attività di un giorno, titolo leggibile, apri e togli (già confermato lì)
     of: day => clean(L || []).filter(a => a.day === day).map(a => ({ id: a.id, at: a.start_at || a.created_at, i: tOf(a).e, t: nameOf(a), sub: [line(a), a.source === 'manual' ? '' : 'da ' + (SRC[a.source] || a.source)].filter(Boolean).join(' · '), min: +a.min || 0, manual: a.source === 'manual' })),
     title: a => nameOf(a) + (a.min ? ' ' + dur(a.min) : ''), open: id => { const a = byId(id); if (a) form(a); }, remove: id => { const a = byId(id); return a ? del(a, true) : null; } };
+  if (dc().me && dc().prof) start(); // telefono lento: l'accesso può essere già avvenuto prima di questo file, senza un altro dc-auth le attività non si caricavano
 })();

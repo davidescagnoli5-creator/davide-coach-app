@@ -18,15 +18,16 @@ async function withDb(p, o) { const db = seed(), log = []; let nid = 100;
     const one = /pgrst\.object/.test(q.headers()['accept'] || ''), hit = x => [...u.searchParams].every(([k, v]) => { const e = /^(eq|gte)\.(.*)$/.exec(v); return !e || !(k in x) || (e[1] === 'eq' ? String(x[k]) === e[2] : String(x[k]) >= e[2]); });
     if (m !== 'GET') { log.push({ m, t, body, q: u.search }); if (o.delay) await new Promise(z => setTimeout(z, o.delay)); if (o.fail) return r.fulfill({ status: 500, json: { message: 'server non raggiungibile' } }); }
     const out = L => r.fulfill({ status: m === 'POST' ? 201 : 200, json: one ? L[0] || null : L });
-    if (m === 'GET') return out(T.filter(hit));
+    if (m === 'GET') { if (t === 'activities' && o.slowAct) await new Promise(z => setTimeout(z, o.slowAct)); return out(T.filter(hit)); }
     if (m === 'POST') { const L = (Array.isArray(body) ? body : [body]).map(x => { const k = (u.searchParams.get('on_conflict') || '').split(',').filter(Boolean), old = k.length && T.find(y => k.every(c => String(y[c]) === String(x[c]))); if (old) return Object.assign(old, x); const n = Object.assign({ id: ++nid, created_at: new Date().toISOString() }, x); T.push(n); return n; }); return out(L); }
     const L = T.filter(hit); if (m === 'PATCH') { L.forEach(x => Object.assign(x, body)); return out(L); }
     db[t] = T.filter(x => !L.includes(x)); return r.fulfill({ status: 204, body: '' }); });
   return { db, log }; }
 (async () => { const srv = await serve(9400 + Math.floor(Math.random() * 300)), O = `http://localhost:${srv.address().port}`, b = await chromium.launch();
-  const run = async (w, h, mobile) => { const n = mobile ? 'telefono' : 'computer', o = {}; const p = await page(b, { role: 'client', w, h, mobile, extra: () => ({ messages: [] }) }); p.setDefaultTimeout(8000); const { db, log } = await withDb(p, o);
+  const run = async (w, h, mobile) => { const n = mobile ? 'telefono' : 'computer', o = { slowAct: 4000 }; const p = await page(b, { role: 'client', w, h, mobile, extra: () => ({ messages: [] }) }); p.setDefaultTimeout(8000); const { db, log } = await withDb(p, o);
     const rows = async () => (await p.locator('#sgBox .sgI').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')), bar = () => p.locator('#sgOk').innerText().then(x => x.replace(/\s+/g, ' '), () => '');
-    await p.goto(O + '/#oggi'); await p.waitForSelector('#sgBox .sgI', { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(2500);
+    await p.goto(O + '/#oggi'); // le attività arrivano dopo il resto (telefono lento): il riquadro si aggiorna da solo
+    await p.waitForFunction(() => document.querySelectorAll('#sgBox .sgI').length >= 2 && /2 voci/.test((document.querySelector('[data-sgtile]') || {}).innerText || ''), null, { timeout: 30000 }).catch(() => {}); o.slowAct = 0; await p.waitForTimeout(500);
     let R = await rows(); ok(R.length === 2 && R.some(x => /Acqua 250 ml/.test(x)) && R.some(x => /Mountain bike.*2 h 58 min.*Garmin/.test(x)), n + ': «Segnato oggi» elenca acqua e attività di oggi', R);
     ok(await p.locator('[data-sgtile]').isVisible() && /2 voci/.test(await p.locator('[data-sgtile]').innerText()), n + ': riquadrino in «La tua situazione»');
     ok(!/Togli/.test(R.find(x => /Garmin/.test(x)) || 'Togli'), n + ': attività del dispositivo non cancellabile da qui');

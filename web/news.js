@@ -6,11 +6,13 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
-{id:'r305sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+{id:'r307sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'client',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
  {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
  {a:'client',t:'Acqua: vedi ogni bevuta con ora e quantità. Se scrivi 2 ti chiede se intendevi 2 litri.'},
  {a:'pro',t:'I clienti ora hanno «Segnato oggi» nella loro pagina Oggi: vedono, correggono e tolgono quello che inseriscono (acqua, attività, pasti, misure).'}]},
+{id:'r305mi',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Gruppi e Community: sotto ogni tuo messaggio leggi «Letto da 12 di 33». Toccalo per aprire «Info messaggio»: chi l\'ha letto, a chi è arrivato e a chi no, con data e ora.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
  {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},

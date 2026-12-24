@@ -440,7 +440,7 @@
   var alias={questionari:'anamnesi',questionario:'anamnesi',esecuzioni:'allenamento',training:'allenamento',plans:'piani'};var norm=function(k){k=String(k||'').split('?')[0];return alias[k]||k};var view=function(k){return document.getElementById('v-'+norm(k));};
   var BAD=/Carico[^a-zàèéìòù]*…|Caricamento|Ancora nessuna|Nessuna richiesta|Nessun cliente ancora|Nessun piano trovato|Controllo i collegamenti|Entra con il tuo account|Accedi dalla sezione|Niente da gestire|Non hai ancora mandato|Nessun questionario|database sta rispondendo/i;
   var bad=function(el){if(!el)return true;var t=el.textContent||'';
-    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbC,.ntList .ntRow,table tr td,.caClientHead,.tr-tabs,.tr-tiles,.tr-list,.pcR'))return true; /* r200: Allenamento con schede vere non è "vuoto" anche se una lista dice "Ancora nessuna…" */
+    if(BAD.test(t)&&!el.querySelector('.caL .caI,.fbL .fbC,.ntList .ntRow,table tr td,.caClientHead,.tr-tabs,.tr-tiles,.tr-list,.pcR,.ch-list [data-p]'))return true; /* r305: la lista chat piena è vera anche se un cliente ha «nessun messaggio ancora» (prima Messaggi restava su «Apro le tue chat…» fino a 20 s) */ /* r200: Allenamento con schede vere non è "vuoto" anche se una lista dice "Ancora nessuna…" */
     return t.replace(/\s+/g,' ').trim().length<60;};
   var rich=function(el){return !!el&&el.innerHTML.length>400&&!bad(el)&&
     el.textContent.replace(/\s+/g,' ').trim().length>80;};
