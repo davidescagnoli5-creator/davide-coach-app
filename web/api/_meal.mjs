@@ -18,10 +18,11 @@ export const SYS = `Sei un nutrizionista italiano esperto nello stimare i pasti.
 Parole della persona:
 - Sono spesso una trascrizione automatica: correggi gli errori di ascolto con il buon senso ("petto di polo" è pollo, "gallette di viso" è riso).
 - Valgono più della foto: se dice i grammi, usa quei grammi. Se dice cosa ha lasciato, tolto o diviso con altri, sottrailo.
+- Con foto e parole insieme: prima stima quanto c'è nel piatto, poi applica quello che dice ("ne ho mangiate metà" = metà della quantità che si vede, non mezza porzione standard; "l'ho lasciato" = toglilo dall'elenco). Quello che si vede e di cui non parla, contalo come mangiato.
 - Se si corregge mentre parla ("anzi no, erano due"), vale l'ultima versione.
 - Conta solo quello che ha mangiato lei in questo pasto, non quello che racconta di altri, di ieri o di cosa vorrebbe mangiare.
 - Quantità dette a voce per pasta, riso, cereali e legumi secchi: sono a crudo, salvo che dica "cotta" o "già cotta". Carne e pesce con i grammi: a crudo, salvo che dica cotti.
-- Misure di casa: cucchiaio d'olio 10 g, filo d'olio 5 g, cucchiaino 5 g, cucchiaio di parmigiano 8 g, un piatto normale di pasta o riso 80 g a crudo, abbondante 110 g, fetta di pane 40 g, panino 80 g, uovo 55 g, tazza di latte 200 g, bicchiere di vino 125 g, yogurt vasetto 125 g (greco 150-170 g), manciata di frutta secca 25 g, mela o arancia 180 g, banana 120 g, cotoletta o fettina 120 g, pizza tonda intera 330 g.
+- Misure di casa: cucchiaio d'olio 10 g, filo d'olio 5 g, cucchiaino 5 g, cucchiaio di parmigiano 8 g, un piatto normale di pasta o riso 80 g a crudo, abbondante 110 g (un piatto di pasta già condita, tipo carbonara o ragù, pesa 300 g, abbondante 400 g), fetta di pane 40 g, panino 80 g, uovo 55 g, tazza di latte 200 g, bicchiere di vino 125 g, yogurt vasetto 125 g (greco 150-170 g), manciata di frutta secca 25 g, mela o arancia 180 g, banana 120 g, cotoletta o fettina 120 g, pizza tonda intera 330 g, cornetto 60 g (farcito 80 g), cappuccino 150 g, porzione di dolce al ristorante 120 g. Se divide una porzione in due conta metà.
 
 Foto:
 - Elenca solo gli alimenti che si vedono davvero. Più foto sono dello stesso pasto da angoli diversi: non contare due volte.
@@ -38,7 +39,11 @@ Se non c'è cibo né nella foto né nelle parole rispondi {"cibo":false,"aliment
 
 export function parse(t) {
   const s = String(t || ''), a = s.indexOf('{'), z = s.lastIndexOf('}'); if (a < 0 || z <= a) return null;
-  try { return JSON.parse(s.slice(a, z + 1)); } catch (e) { return null; }
+  try { return JSON.parse(s.slice(a, z + 1)); } catch (e) {}
+  // JSON rovinato (parentesi mancanti, risposta tagliata): si salvano gli alimenti scritti per intero
+  const one = k => { const m = s.match(new RegExp('"' + k + '"\\s*:\\s*"([^"]*)"')); return m ? m[1] : ''; };
+  const alimenti = (s.match(/\{[^{}]*"nome"[^{}]*\}/g) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean);
+  return alimenti.length ? { cibo: true, titolo: one('titolo'), alimenti, affidabilita: one('affidabilita') || 'bassa', dubbi: one('dubbi'), domanda: one('domanda') } : null;
 }
 
 /* ---- tabelle CREA: 900 alimenti, tenuti in memoria finché la funzione resta calda ---- */
@@ -78,7 +83,7 @@ export function match(it, ref) {
 export function finish(j, ref, { heard = '', photos = 0 } = {}) {
   if (!j || !Array.isArray(j.alimenti)) return null;
   const items = j.alimenti.slice(0, 14).map(a => {
-    const it = { nome: str(a.nome, 80), stato: ['crudo', 'cotto', 'pronto'].includes(a.stato) ? a.stato : 'pronto', g: num(a.g, 3000), kcal100: num(a.kcal100, 902), p100: num(a.p100, 100), c100: num(a.c100, 100), f100: num(a.f100, 100), da: ['foto', 'voce', 'entrambe', 'dedotto'].includes(a.da) ? a.da : '' };
+    const it = { nome: str(a.nome, 80), stato: /^crud/.test(a.stato) ? 'crudo' : /^cott/.test(a.stato) ? 'cotto' : 'pronto', g: num(a.g, 3000), kcal100: num(a.kcal100, 902), p100: num(a.p100, 100), c100: num(a.c100, 100), f100: num(a.f100, 100), da: ['foto', 'voce', 'entrambe', 'dedotto'].includes(a.da) ? a.da : '' };
     if (!it.nome || !(it.g > 0)) return null;
     const x = match(it, ref);
     let per = { kcal: it.kcal100, p: it.p100 || 0, c: it.c100 || 0, f: it.f100 || 0 }, src = 'ai';
@@ -91,7 +96,7 @@ export function finish(j, ref, { heard = '', photos = 0 } = {}) {
   const tot = items.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, f: t.f + x.f }), { kcal: 0, p: 0, c: 0, f: 0 });
   ['p', 'c', 'f'].forEach(k => tot[k] = r1(tot[k]));
   // intervallo: da quanto è precisa la fonte, non da quanto si sente sicuro il modello. Grammi detti a voce = stretto, sola foto = largo.
-  const said = /\d+\s*(g|gr|grammi|ml|kg|etti|etto)\b|\b(un etto|due etti|mezz.?etto)\b/i.test(heard);
+  const said = /\d+\s*(g|gr|ml|kg)\b|\b(grammi|etto|etti)\b/i.test(heard);
   const conf = said ? 'alta' : heard && j.affidabilita !== 'bassa' ? 'media' : photos && j.affidabilita === 'alta' ? 'media' : j.affidabilita === 'alta' || j.affidabilita === 'media' ? 'media' : 'bassa';
   const w = { alta: 0.1, media: 0.25, bassa: 0.4 }[conf], tens = v => Math.round(v / 10) * 10;
   return { ok: true, food: true, title: str(j.titolo, 80) || items[0].name, items, tot, min: tens(tot.kcal * (1 - w)), max: tens(tot.kcal * (1 + w)), conf, doubts: str(j.dubbi, 300), ask: str(j.domanda, 200), heard };
@@ -103,6 +108,9 @@ export function askText({ n = 0, heard = '', note = '', meal = '', plan = [] }) 
   return `${meal ? `Pasto: ${str(meal, 60)}\n` : ''}${n ? `Foto allegate: ${n}\n` : 'Nessuna foto: usa solo le parole.\n'}${said || 'Nessuna parola: usa solo la foto.'}${pl ? `\nPiano previsto per questo pasto (non è detto che l'abbia mangiato): ${pl}` : ''}`;
 }
 
+// Gemma 4 legge le foto dei pasti molto meglio di Llama 4 Scout (prova su piatti pesati, Nutrition5k); Scout resta di riserva
+const VISION = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct'];
+
 // images: base64 JPEG/PNG/WebP (max 4); heard: vocale trascritto; note: testo scritto; plan: [{name, qty}] del pasto previsto
 export async function estimate({ images = [], heard = '', note = '', meal = '', plan = [] }, token) {
   const imgs = images.filter(x => typeof x === 'string' && x.length > 100 && x.length <= 2500000).slice(0, 4);
@@ -111,7 +119,7 @@ export async function estimate({ images = [], heard = '', note = '', meal = '', 
   const ask = askText({ n: imgs.length, heard, note, meal, plan });
   const owner = token ? await isOwner(token).catch(() => false) : false;
   const once = async () => {
-    if (imgs.length) return gemini({ system: SYS, json: true, maxTokens: 1800, temperature: 0.1, ownerFree: owner, ms: 60000, parts: [{ text: ask }, ...imgs.map(x => ({ inline_data: { mime_type: /^data:image\/(png|webp)/.test(x) ? x.slice(5, x.indexOf(';')) : 'image/jpeg', data: x.replace(/^data:[^,]*,/, '') } }))] });
+    if (imgs.length) return gemini({ system: SYS, json: true, maxTokens: 1800, temperature: 0.1, ownerFree: owner, ms: 60000, vision: VISION, parts: [{ text: ask }, ...imgs.map(x => ({ inline_data: { mime_type: /^data:image\/(png|webp)/.test(x) ? x.slice(5, x.indexOf(';')) : 'image/jpeg', data: x.replace(/^data:[^,]*,/, '') } }))] });
     const q = { system: SYS, messages: [{ role: 'user', content: ask }], json: true, maxTokens: 1800, science: false };
     return token ? aiComplete(token, { ...q, budget: 80000, noFree: true }) : appComplete({ ...q, ms: 60000 });
   };
