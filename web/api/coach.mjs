@@ -131,7 +131,7 @@ export default async function handler(req, res) {
     try {
       const images = [], id = g('dish').replace(/\D/g, '');
       if (id) { const f = await fetch(`https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_${id}/rgb.png`); images.push('data:image/png;base64,' + Buffer.from(await f.arrayBuffer()).toString('base64')); }
-      let heard = g('q'); if (g('audio')) { const f = await fetch(`https://${req.headers.host}/img/${g('audio').replace(/[^\w.-]/g, '')}`); const t = await transcribe(null, Buffer.from(await f.arrayBuffer()), 'audio/ogg'); heard = t.text || ('ERR ' + t.error); }
+      let heard = g('q'); if (g('audio')) { const f = await fetch(`https://${req.headers.host}/img/${g('audio').replace(/[^\w.-]/g, '')}`); const t = await gemini({ parts: [{ text: 'x' }, { inline_data: { mime_type: 'audio/ogg', data: Buffer.from(await f.arrayBuffer()).toString('base64') } }] }); heard = t.text; }
       return res.json({ ms0: Date.now() - t0, ...(await estimate({ images, heard, plan: g('plan') ? g('plan').split(';').map(name => ({ name })) : [] }, null)), ms: Date.now() - t0 });
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 300) }); }
   }
