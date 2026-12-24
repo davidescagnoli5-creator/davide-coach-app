@@ -98,3 +98,4 @@ assegna-da-scheda
 apri-programma-singolo
 allena-compatto
 plansched
+piani-tabella
