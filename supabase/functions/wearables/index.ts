@@ -436,11 +436,12 @@ async function ouraActivities(conn: any, workouts: any[], det: any[], from: numb
   }
   const day = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
   const rows = det.filter(d => !conf.some(w => sameSpan(d, w)) && !A.some((a: any) => a.s ? sameSpan(d, a) : a.source === 'phone' && a.day === day(d.s) && Math.abs((+a.min || 0) - (d.e - d.s) / 60000) <= 5))
-    .map(d => ({ client_id: conn.user_id, day: day(d.s), start_at: new Date(d.s).toISOString(), type: 'altro', name: 'Attività rilevata', min: Math.round((d.e - d.s) / 60000), avg_hr: d.hr, max_hr: d.max, source: 'oura', ext_id: 'det:' + new Date(d.s).toISOString(), extra: { det: 'new', end: new Date(d.e).toISOString() }, hidden: true }));
-  // nascono nascoste e si mostrano subito dopo: così il coach non riceve un avviso per ogni camminata non confermata (l'avviso parte solo all'inserimento)
+    .map(d => ({ client_id: conn.user_id, day: day(d.s), start_at: new Date(d.s).toISOString(), type: 'altro', name: 'Attività rilevata', min: Math.round((d.e - d.s) / 60000), avg_hr: d.hr, max_hr: d.max, source: 'oura', ext_id: 'det:' + new Date(d.s).toISOString(), extra: { det: 'new', at: Date.now(), end: new Date(d.e).toISOString() }, hidden: true }));
+  // nascono nascoste e si mostrano al giro dopo (15 minuti): l'avviso al coach parte all'inserimento ma rilegge la riga qualche secondo dopo,
+  // quindi mostrarle subito farebbe arrivare un avviso per ogni camminata non confermata
   if (rows.length) { const { error: e2 } = await db.from('activities').upsert(rows, { onConflict: 'client_id,source,ext_id', ignoreDuplicates: true }); if (e2) throw new Error('attività rilevate: ' + e2.message); }
   const { data: nw } = await db.from('activities').select('id,extra').eq('client_id', conn.user_id).eq('source', 'oura').eq('hidden', true).gte('day', wFrom);
-  for (const a of (nw || []).filter((x: any) => x.extra && x.extra.det === 'new')) await db.from('activities').update({ hidden: false, extra: { ...a.extra, det: true } }).eq('id', a.id);
+  for (const a of (nw || []).filter((x: any) => x.extra && x.extra.det === 'new' && !(x.extra.at > Date.now() - 5 * 60000))) await db.from('activities').update({ hidden: false, extra: { ...a.extra, det: true } }).eq('id', a.id);
   if (first) await db.from('wearable_connections').update({ meta: { ...(conn.meta || {}), ouraHr: new Date().toISOString() } }).eq('id', conn.id);
 }
 async function pullGoogleHealth(tok: string, start: Date, end: Date) {

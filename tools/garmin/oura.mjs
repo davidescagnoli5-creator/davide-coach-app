@@ -36,6 +36,9 @@ T.activities.push({ id: 'man', client_id: 'u1', day: iso(at(3, 19)).slice(0, 10)
 seg(at(1, 21, 30), 24, 120);                                           // rilevata dopo cena
 seg(at(0, 22, 40), 25, 70); HR = HR.filter(x => Date.parse(x.timestamp) <= at(0, 23, 5)); // ultima cosa ricevuta: può essere in corso
 await tick(); trigger();
+t('rilevate: nel primo giro restano nascoste (nessun avviso al coach)', () => { assert.equal(det().length, 2); assert.equal(vis().length, 0); });
+await tick(); assert.equal(vis().length, 0); // un secondo giro subito dopo non le mostra ancora
+det().forEach(a => a.extra.at -= 6 * MIN); await tick(); trigger(); // giro dopo
 t('confermata: dal giorno 10, fuori dalla vecchia finestra di 3 giorni', () => assert.equal(T.wearable_metrics.filter(r => r.metric === 'workout').length, 1));
 t('rilevate: 2 visibili, con orario, durata e battito', () => { assert.equal(vis().length, 2); const a = vis().find(x => x.start_at === iso(at(5, 9, 30))); assert.equal(a.min, 27); assert.equal(a.avg_hr, 74); assert.equal(a.type, 'altro'); assert.equal(a.extra.det, true); assert.equal(a.source, 'oura'); });
 t('non doppia quella a mano, né la confermata, né quella ancora in corso', () => assert.ok(!det().some(a => [at(3, 19, 26), at(10, 13, 14), at(0, 22, 40), at(5, 14)].includes(Date.parse(a.start_at)))));
