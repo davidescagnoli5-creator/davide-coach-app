@@ -51,7 +51,7 @@
   });
   const tOf = a => T[a && a.type] || T.altro;
   const nameOf = a => { const t = tOf(a); return a.type === 'altro' || !T[a.type] ? (a.name || t.n) : t.n; };
-  const SRC = { manual: 'Inserita a mano', phone: 'Telefono', oura: 'Oura', whoop: 'Whoop', withings: 'Withings', fitbit: 'Fitbit', polar: 'Polar' };
+  const SRC = { manual: 'Inserita a mano', phone: 'Telefono', oura: 'Oura', whoop: 'Whoop', withings: 'Withings', fitbit: 'Fitbit', polar: 'Polar', garmin: 'Garmin', file: 'File' };
   const INT = ['', 'Riposo attivo', 'Molto leggera', 'Leggera', 'Leggera', 'Moderata', 'Moderata', 'Intensa', 'Intensa', 'Molto intensa', 'Massimale'];
   const FEEL = ['', 'Pessima', 'Così così', 'Normale', 'Bene', 'Benissimo'];
 
@@ -98,7 +98,7 @@
     chan = sb.channel('atv-' + me.id).on('postgres_changes', { event: '*', schema: 'public', table: 'activities', filter: `client_id=eq.${me.id}` }, ({ eventType, new: n, old: o }) => {
       L = L || []; const i = L.findIndex(x => x.id === (n && n.id) || (o && x.id === o.id));
       if (eventType === 'DELETE') { if (i >= 0) L.splice(i, 1); }
-      else if (i >= 0) L[i] = n; else { L.unshift(n); if (n.source !== 'manual' && !n.hidden) toast(`Nuova attività da ${SRC[n.source] || n.source}: ${nameOf(n)}`); }
+      else if (i >= 0) L[i] = n; else { L.unshift(n); if (n.source !== 'manual' && n.source !== 'file' && !n.hidden) toast(`Nuova attività da ${SRC[n.source] || n.source}: ${nameOf(n)}`); }
       L.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : String(b.start_at || '').localeCompare(String(a.start_at || '')));
       cacheSet(); paint();
     }).subscribe();
@@ -196,19 +196,26 @@
     const kc = a.kcal || (a.extra && a.extra.kcalEst); if (kc) P.push(nf(kc) + ' kcal' + (!a.kcal ? ' (stima)' : ''));
     if (a.intensity) P.push('intensità ' + a.intensity + '/10');
     if (a.avg_hr) P.push('FC ' + nf(a.avg_hr) + (a.max_hr ? '/' + nf(a.max_hr) : '') + ' bpm');
+    const fit = a.extra && a.extra.fit; if (fit) { if (fit.moving) P.push('in movimento ' + dur(fit.moving / 60)); if (fit.pwAvg) P.push(nf(fit.pwAvg) + ' W medi'); }
     if (a.steps) P.push(nf(a.steps) + ' passi');
     if (a.feel) P.push('sensazione: ' + FEEL[a.feel].toLowerCase());
     return P.join(' · ');
   }
   function item(a, ro) {
     const t = tOf(a), src = SRC[a.source] || a.source;
-    return `<${ro ? 'div' : 'button type="button"'} class="atvI" ${ro ? '' : `data-atv-ed="${a.id}"`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span></b>
-      <small>${esc(line(a)) || 'Nessun dettaglio'}</small>${a.type !== 'altro' && a.name && a.source !== 'manual' && a.name.toLowerCase() !== t.n.toLowerCase() ? `<small>Dal dispositivo: ${esc(a.name)}</small>` : ''}${a.note ? `<span class="nt">${esc(a.note)}</span>` : ''}</span></${ro ? 'div' : 'button'}>`;
+    // si apre toccandola: dettaglio completo; quella inserita a mano dal cliente apre la sua scheda da modificare
+    const ed = !ro && (a.source || 'manual') === 'manual' && !(a.extra && a.extra.fit);
+    return `<button type="button" class="atvI" ${ed ? `data-atv-ed="${a.id}"` : `data-atv-dt="${a.id}"${ro ? ` data-atv-c="${esc(a.client_id)}"` : ''}`}><span class="ic" aria-hidden="true">${t.e}</span><span class="g"><b>${esc(nameOf(a))}${a.start_at ? ' <span style="font-weight:400;color:var(--mut)">· ' + hm(a.start_at) + '</span>' : ''}<span class="atvBd">${esc(src)}</span></b>
+      <small>${esc(line(a)) || 'Nessun dettaglio'}</small>${a.type !== 'altro' && a.name && a.source !== 'manual' && a.name.toLowerCase() !== t.n.toLowerCase() ? `<small>Dal dispositivo: ${esc(a.name)}</small>` : ''}${a.note ? `<span class="nt">${esc(a.note)}</span>` : ''}</span>${ed ? '' : '<span class="go" aria-hidden="true">›</span>'}</button>`;
   }
   /* righe da mostrare: non nascoste e senza doppioni telefono/wearable (stesso giorno, stesso tipo, durata entro 5 minuti) */
   function clean(A) {
     const W = (A || []).filter(a => !a.hidden && a.source !== 'phone' && a.source !== 'manual');
-    return (A || []).filter(a => !a.hidden && !(a.source === 'phone' && W.some(w => w.day === a.day && w.type === a.type && Math.abs((+w.min || 0) - (+a.min || 0)) <= 5)));
+    // file caricato a mano e stessa attività arrivata dopo dal dispositivo: ne resta una, quella con più dati
+    const same = window.ACTFILE && ACTFILE.same, rich = a => ['km', 'kcal', 'avg_hr', 'max_hr', 'elev_m'].filter(k => a[k] != null).length + (a.extra && a.extra.gid ? 50 : 0) + Object.keys((a.extra && a.extra.fit) || {}).length + (a.extra && a.extra.fit && a.extra.fit.pwAvg ? 50 : 0);
+    const Fi = same ? W.filter(a => a.source === 'file') : [], De = Fi.length ? W.filter(a => a.source !== 'file') : [], out = new Set();
+    Fi.forEach(f => De.forEach(d => { if (same(f, d)) out.add(rich(f) >= rich(d) ? d.id : f.id); }));
+    return (A || []).filter(a => !a.hidden && !out.has(a.id) && !(a.source === 'phone' && W.some(w => w.day === a.day && w.type === a.type && Math.abs((+w.min || 0) - (+a.min || 0)) <= 5)));
   }
   function stats(A, days) {
     const from = new Date(); from.setDate(from.getDate() - days + 1); const F = ymd(from);
@@ -221,7 +228,7 @@
     const s = stats(A, 7), s30 = stats(A, 30);
     const wk = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); const k = ymd(d); return { k, l: d.toLocaleDateString('it-IT', { weekday: 'narrow' }), m: clean(A).filter(a => a.day === k).reduce((t, a) => t + (+a.min || 0), 0) }; });
     const mx = Math.max(30, ...wk.map(w => w.m));
-    return `<div class="atvSum"><div><small>Ultimi 7 giorni</small><b>${s.n}</b><small>attività</small></div><div><small>Tempo in movimento</small><b>${dur(s.min) || '0 min'}</b><small>30 giorni: ${dur(s30.min) || '0 min'}</small></div>
+    return `<div class="atvSum"><div><small>Ultimi 7 giorni</small><b>${s.n}</b><small>attività</small></div><div><small>Tempo totale</small><b>${dur(s.min) || '0 min'} <span style="font-size:13px;font-weight:600">in 7 giorni</span></b><small>30 giorni: ${dur(s30.min) || '0 min'}</small></div>
       <div><small>Distanza</small><b>${nf(s.km, 1)} km</b><small>30 giorni: ${nf(s30.km, 1)} km</small></div><div><small>Calorie</small><b>${nf(s.kc)}</b><small>${s.it ? 'intensità media ' + nf(s.it, 1) + '/10' : 'kcal in 7 giorni'}</small></div></div>
       <div class="atvWk" role="img" aria-label="Minuti di attività degli ultimi 7 giorni">${wk.map(w => `<div title="${w.k}: ${w.m} min"><span>${w.m ? Math.round(w.m) : ''}</span><i style="height:${Math.round(w.m / mx * 56)}px"></i><span>${w.l}</span></div>`).join('')}</div>`;
   }
@@ -271,8 +278,8 @@
     if (isPro()) { box.innerHTML = '<h1>Attività dei clienti</h1><p class="sub">Le attività di ogni cliente (registrate a mano o arrivate da wearable e telefono) sono nella sua scheda, in Clienti, alla voce Attività.</p><p><a class="btn" href="#clienti">Apri Clienti</a></p>'; return; }
     if (!L) { box.innerHTML = '<h1>Attività</h1><p class="sub">Un momento…</p>'; await load(false); }
     const A = L || [];
-    box.innerHTML = `<h1>Attività</h1><p class="sub">Tutto il movimento oltre alla tua scheda: corsa, camminata, bici, nuoto, salto della corda, sport e qualsiasi altra attività. Quelle registrate da Oura, Whoop, Withings o dal telefono (Health Connect / Salute) arrivano da sole. Il tuo coach le vede.</p>
-      <div class="atvTop"><button type="button" class="btn" data-atv-new="">Registra attività</button><span class="grow"></span><a class="btn ghost" href="#dispositivi">Collega un wearable</a></div>
+    box.innerHTML = `<h1>Attività</h1><p class="sub">Tutto il movimento oltre alla tua scheda: corsa, camminata, bici, nuoto, salto della corda, sport e qualsiasi altra attività. Quelle registrate da Garmin, Oura, Whoop, Withings o dal telefono (Health Connect / Salute) arrivano da sole: toccane una per vedere tutti i dettagli. Il tuo coach le vede.</p>
+      <div class="atvTop"><button type="button" class="btn" data-atv-new="">Registra attività</button><button type="button" class="btn ghost" data-atv-file>Carica da Strava o da file</button><span class="grow"></span><a class="btn ghost" href="#dispositivi">Collega un wearable</a></div>
       ${quick(A)}${sumHtml(A)}${filtersHtml(A)}<div data-atv-list>${listHtml(filtered(A))}</div>`;
   }
   // nella sezione Allenamento del cliente: promemoria con il riepilogo della settimana
@@ -381,7 +388,18 @@
     toast(hide ? 'Attività nascosta' : 'Attività eliminata');
   }
 
+  /* dettaglio completo di un'attività (actdetail.js). cid: cliente, quando la apre il coach (elenco o avviso). true se si è aperta */
+  async function openDetail(id, cid) {
+    const { sb, me } = dc(); if (!sb || !me || !window.ACTDET) return false;
+    const own = !cid || cid === me.id, A = (own ? L : CO[cid]) || []; let a = A.find(x => String(x.id) === String(id));
+    if (!a) { const q = sb.from('activities').select('*').eq('id', id); const r = await (cid ? q.eq('client_id', cid) : q).maybeSingle(); a = r && r.data; }
+    if (!a) { toast('Questa attività non c\'è più'); return false; }
+    const mine = a.client_id === me.id;
+    window.ACTDET.open(a, { t: tOf(a), name: nameOf(a), src: SRC[a.source] || a.source, own: mine, edit: () => form(a), ownMax: Math.max(0, ...A.map(x => +x.max_hr || 0)) });
+    return true;
+  }
   document.addEventListener('click', e => {
+    const dt = e.target.closest('[data-atv-dt]'); if (dt) { openDetail(dt.dataset.atvDt, dt.dataset.atvC); return; }
     const n = e.target.closest('[data-atv-new]'); if (n) { e.preventDefault(); if (!dc().me) { location.hash = '#messaggi'; return; } form({ type: n.dataset.atvNew || '' }); return; }
     const ed = e.target.closest('[data-atv-ed]'); if (ed) { const a = (L || []).find(x => String(x.id) === ed.dataset.atvEd); if (a) form(a); }
   });
@@ -410,7 +428,7 @@
       const used = [...new Set(X.filter(a => !a.hidden).map(a => a.type))].filter(k => T[k]);
       const by = {}; clean(X).filter(a => a.day >= F).forEach(a => { const k = a.type; by[k] = by[k] || { n: 0, min: 0, km: 0 }; by[k].n++; by[k].min += +a.min || 0; by[k].km += +a.km || 0; });
       const top = Object.entries(by).sort((x, y) => y[1].min - x[1].min).slice(0, 6);
-      b.innerHTML = `<div class="cpBox"><h3>Attività extra del cliente</h3><p class="note">Registrate dal cliente o arrivate da wearable e telefono, oltre alle schede di allenamento. Si aggiornano da sole.</p>
+      b.innerHTML = `<div class="cpBox"><h3>Attività extra del cliente</h3><p class="note">Registrate dal cliente o arrivate da wearable e telefono, oltre alle schede di allenamento. Si aggiornano da sole. Tocca un'attività per aprire tutti i dettagli.</p>
         ${sumHtml(X)}${top.length ? `<p class="note"><b>Per tipo (${st.days} giorni):</b> ${top.map(([k, v]) => `${T[k] ? T[k].e + ' ' + esc(T[k].n) : esc(k)} ${v.n}× · ${dur(v.min) || '–'}${v.km ? ' · ' + nf(v.km, 1) + ' km' : ''}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}
         <div class="atvFl"><select data-atvc-ft aria-label="Tipo"><option value="">Tutte le attività</option>${used.map(k => `<option value="${k}" ${k === st.ty ? 'selected' : ''}>${T[k].e} ${esc(T[k].n)}</option>`).join('')}</select>
         <select data-atvc-fd aria-label="Periodo">${[[7, 'Ultimi 7 giorni'], [30, 'Ultimi 30 giorni'], [90, 'Ultimi 3 mesi'], [365, 'Ultimo anno']].map(([v, l]) => `<option value="${v}" ${v === st.days ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -460,5 +478,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && dc().me && !isPro()) refresh(); });
   mount(); route();
   if (dc().me) onAuth(); // Fabiana #9: riaprendo l'app l'accesso è già avvenuto prima di questo file e il riquadro in Allenamento non compariva
-  window.ATTIVITA = { catalog: T, form, reload: () => refresh(), aiText, guess, kcalEst, pace };
+  window.ATTIVITA = { catalog: T, form, openDetail, reload: () => refresh(), aiText, guess, kcalEst, pace };
 })();
