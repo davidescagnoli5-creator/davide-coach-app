@@ -109,5 +109,6 @@ msginfo
 invio-tocco
 actfile
 segnato
+oura-rilevate
 idee-2412
 recupera-pasto
