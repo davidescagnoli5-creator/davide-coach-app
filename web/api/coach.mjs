@@ -11,7 +11,7 @@ import { aiComplete, aiGate, appComplete } from './_byok.mjs';
 import { withScience, validateScienceText } from './_science.mjs';
 import live, { cors, ping as livePing } from './_live.mjs';
 import { readScale } from './_scale.mjs';
-import { estimate } from './_meal.mjs';
+import { estimate, MAXI, MAXV } from './_meal.mjs';
 import { run as transcribeRun } from './transcribe.mjs';
 
 let PM = null; // ultimo esito di ping=meal
@@ -136,7 +136,7 @@ export default async function handler(req, res) {
       const tr = await transcribeRun('', au, 'audio/ogg'); if (!tr.text) throw new Error('trascrizione: ' + tr.error);
       const img = im.toString('base64'), [foto, insieme] = await Promise.all([estimate({ images: [img] }), estimate({ images: [img], heard: tr.text })]);
       const s = x => ({ kcal: (x.tot || {}).kcal, model: x.model, alimenti: (x.items || []).map(i => `${i.name} ${i.g} g`) });
-      PM = { at: Date.now(), v: { ok: true, ms: Date.now() - t0, sentito: tr.text, foto: s(foto), vere: 334, insieme: s(insieme) } }; return res.json(PM.v);
+      PM = { at: Date.now(), v: { ok: true, ms: Date.now() - t0, sentito: tr.text, inteso: insieme.fix, foto: s(foto), vere: 334, insieme: s(insieme) } }; return res.json(PM.v);
     } catch (e) { return res.json({ ok: false, ms: Date.now() - t0, error: String(e.message || e).slice(0, 200) }); }
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'usa POST' });
@@ -167,15 +167,16 @@ export default async function handler(req, res) {
     if (!user) return res.status(401).json({ error: 'Accedi per stimare il pasto' });
     const tk = tokenOf(req), pr = await fetch(`${SB}/rest/v1/profiles?id=eq.${user.id}&select=role`, { headers: hdr(tk) }).then(r => r.ok ? r.json() : []).catch(() => []);
     if (!(pr[0] && pr[0].role === 'pro') && !(await aiAllowed(tk))) return res.status(403).json({ error: NO_AI_ME });
-    const images = (Array.isArray(b.images) ? b.images : []).slice(0, 4), note = String(b.note || '').trim().slice(0, 600);
-    let heard = String(b.heard || '').trim().slice(0, 3000), unheard = '';
+    const images = (Array.isArray(b.images) ? b.images : []).slice(0, MAXI), voices = (Array.isArray(b.voices) ? b.voices : []).map(v => String(v || '').trim().slice(0, 3000)).filter(Boolean).slice(0, MAXV), note = String(b.note || '').trim().slice(0, 600);
+    let heard = voices.length ? voices.join(' ') : String(b.heard || '').trim().slice(0, 3000), unheard = '';
     if (!heard && b.audio) {
       const mt = /mp4|m4a|aac/.test(b.mime || '') ? 'audio/mp4' : /ogg/.test(b.mime || '') ? 'audio/ogg' : /wav/.test(b.mime || '') ? 'audio/wav' : 'audio/webm';
       const tr = await transcribeRun(tk, Buffer.from(String(b.audio), 'base64'), mt);
       if (tr.text && !/^\[audio non comprensibile\]/i.test(tr.text)) heard = tr.text.slice(0, 3000); else unheard = 'Nel vocale non ho capito le parole' + (tr.text ? '.' : ': ' + String(tr.error || '').slice(0, 120));
     }
+    if (b.hear) return res.json({ heard, unheard }); // più vocali: ognuno si trascrive da solo, poi la stima li riceve tutti insieme come testo (voices)
     if (!images.length && !heard && !note) return res.status(422).json({ error: (unheard || 'Serve una foto, un vocale o due parole.') + (unheard ? ' Registralo di nuovo o scrivi cosa hai mangiato.' : '') });
-    try { return res.json({ ...await estimate({ images, heard, note, meal: b.meal, plan: b.plan }, tk), ...(unheard ? { unheard } : {}) }); }
+    try { return res.json({ ...await estimate({ images, heard, voices, note, meal: b.meal, plan: b.plan }, tk), ...(unheard ? { unheard } : {}) }); }
     catch (e) { return res.status(502).json({ error: 'Stima non riuscita: ' + String(e.message || e).slice(0, 160), heard }); }
   }
   if (b.mode === 'palette') { // palette colori dell'app da una descrizione
