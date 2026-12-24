@@ -223,7 +223,7 @@
     const s = stats(A, 7), s30 = stats(A, 30);
     const wk = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); const k = ymd(d); return { k, l: d.toLocaleDateString('it-IT', { weekday: 'narrow' }), m: clean(A).filter(a => a.day === k).reduce((t, a) => t + (+a.min || 0), 0) }; });
     const mx = Math.max(30, ...wk.map(w => w.m));
-    return `<div class="atvSum"><div><small>Ultimi 7 giorni</small><b>${s.n}</b><small>attività</small></div><div><small>Tempo in movimento</small><b>${dur(s.min) || '0 min'}</b><small>30 giorni: ${dur(s30.min) || '0 min'}</small></div>
+    return `<div class="atvSum"><div><small>Ultimi 7 giorni</small><b>${s.n}</b><small>attività</small></div><div><small>Tempo totale</small><b>${dur(s.min) || '0 min'} <span style="font-size:13px;font-weight:600">in 7 giorni</span></b><small>30 giorni: ${dur(s30.min) || '0 min'}</small></div>
       <div><small>Distanza</small><b>${nf(s.km, 1)} km</b><small>30 giorni: ${nf(s30.km, 1)} km</small></div><div><small>Calorie</small><b>${nf(s.kc)}</b><small>${s.it ? 'intensità media ' + nf(s.it, 1) + '/10' : 'kcal in 7 giorni'}</small></div></div>
       <div class="atvWk" role="img" aria-label="Minuti di attività degli ultimi 7 giorni">${wk.map(w => `<div title="${w.k}: ${w.m} min"><span>${w.m ? Math.round(w.m) : ''}</span><i style="height:${Math.round(w.m / mx * 56)}px"></i><span>${w.l}</span></div>`).join('')}</div>`;
   }

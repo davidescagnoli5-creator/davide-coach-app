@@ -35,8 +35,9 @@ button.atvI .go{align-self:center;color:var(--mut);font-size:20px;flex:none}
 
   const mem = {};
   /* sb: client Supabase. Una attività Garmin si cerca per id Garmin (extra.gid) o, per quelle vecchie, per orario d'inizio */
+  const hasDet = a => a.source === 'garmin' || (a.source !== 'manual' && !!(a.extra && a.extra.gid)); // i file importati a mano portano extra.gid
   async function fetchDet(a) {
-    const { sb } = dc(); if (!sb || a.source !== 'garmin') return null;
+    const { sb } = dc(); if (!sb || !hasDet(a)) return null;
     if (mem[a.id]) return mem[a.id];
     const q = sb.from('activity_details').select('*').eq('client_id', a.client_id).eq('source', a.source), gid = a.extra && a.extra.gid;
     // l'orario d'inizio può essere stato corretto dal cliente: quello del dispositivo è in ext_id
@@ -131,7 +132,7 @@ button.atvI .go{align-self:center;color:var(--mut);font-size:20px;flex:none}
     const back = document.activeElement, st = { by: 't' };
     const close = o._close = () => { o.remove(); removeEventListener('keydown', k); try { back && back.isConnected && back.focus({ preventScroll: true }); } catch (e) {} }; const k = e => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k);
     const when = new Date(a.day + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (a.start_at ? ', ore ' + new Date(a.start_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '');
-    let D = null, x = {}, state = a.source === 'garmin' ? 'load' : 'ok', m;
+    let D = null, x = {}, state = hasDet(a) ? 'load' : 'ok', m;
     const draw = () => {
       m = merge(a, D); const mode = t.F.p || 'kmh', cadU = mode === 'km' ? 'passi/min' : mode === '100m' ? 'bracc./min' : 'rpm', sw = mode === '100m';
       const km = m.dist ? (sw ? nf(m.dist) + ' m' : nf(m.dist / 1000, 2) + ' km') : null, est = !has(m.kcal) && a.extra && a.extra.kcalEst;
@@ -143,10 +144,10 @@ button.atvI .go{align-self:center;color:var(--mut);font-size:20px;flex:none}
         <div class="adT">${tiles.map(([n, v]) => `<div><small>${n}</small><b>${esc(v)}</b></div>`).join('')}</div>
         ${state === 'load' ? '<p class="note" role="status">Carico i dati del dispositivo…</p>' : state === 'err' ? '<p class="note" role="status">I dati approfonditi non si sono caricati. <button type="button" class="btn ghost" data-ad-re>Riprova</button></p>' : !deep && a.source === 'garmin' ? '<p class="note" role="status" data-ad="attesa">Garmin non ha ancora mandato grafici, zone e parziali di questa attività. Appena arrivano compaiono qui.</p>' : !deep && a.source !== 'manual' ? `<p class="note" role="status">${who} manda a Meridian solo questi dati per le singole attività.</p>` : ''}
         <div class="adG">${[
-          group('Tempo e distanza', [['Tempo di attività', m.timer ? clock(m.timer) : null], ['Tempo in movimento', m.moving ? clock(m.moving) : null], ['Tempo totale con le pause', m.elapsed && Math.abs(m.elapsed - m.timer) > 5 ? clock(m.elapsed) : null], ['Distanza', km], ['Passi', u(m.steps)], [t.F.q && typeof t.F.q === 'string' ? t.F.q[0].toUpperCase() + t.F.q.slice(1) : 'Quantità', a.qty ? nf(a.qty) : null], ['Calorie attive', u(m.kcal, 'kcal')]]),
+          group('Tempo e distanza', [['Tempo di attività', m.timer ? clock(m.timer) : null], ['Tempo in movimento', m.moving ? clock(m.moving) : null], ['Tempo totale con le pause', m.elapsed && Math.abs(m.elapsed - m.timer) > 5 ? clock(m.elapsed) : null], ['Distanza', km], ['Passi', u(m.steps)], [t.F.q && typeof t.F.q === 'string' ? t.F.q[0].toUpperCase() + t.F.q.slice(1) : 'Quantità', a.qty ? nf(a.qty) : null], [has(m.kcalRest) ? 'Calorie totali' : 'Calorie', u(m.kcal, 'kcal')], ['Calorie attive', has(m.kcalRest) && m.kcal > m.kcalRest ? u(m.kcal - m.kcalRest, 'kcal') : null], ['Calorie a riposo', u(m.kcalRest, 'kcal')]]),
           group('Frequenza cardiaca', [['Media', u(m.hrAvg, 'bpm')], ['Massima', u(m.hrMax, 'bpm')], ['Minima', u(m.hrMin, 'bpm')], ['Soglia lattacida', u(m.hrLthr, 'bpm')], ['HRV durante l\'attività (rMSSD)', u(m.rmssd, 'ms')], ['Respirazione media', u(m.respAvg, 'atti/min', 1)], ['Respirazione massima', u(m.respMax, 'atti/min', 1)], ['SpO2 media', u(m.spo2, '%')], ['Stress medio', u(m.stress)]]),
           group('Effetto dell\'allenamento', [['Training effect aerobico', has(m.teAer) ? `${nf(m.teAer, 1)} · ${TE(m.teAer)}` : null], ['Training effect anaerobico', has(m.teAna) ? `${nf(m.teAna, 1)} · ${TE(m.teAna)}` : null], ['Carico dell\'attività', u(m.load)], ['VO2max stimato da Garmin', u(x.vo2, '', 1)], ['Intensità percepita', a.intensity ? a.intensity + '/10' : null]]),
-          m.dist ? group(mode === 'kmh' ? 'Velocità' : 'Ritmo', [[mode === 'kmh' ? 'Media' : 'Medio', m.spdAvg ? speed(m.spdAvg, mode) : null], [mode === 'kmh' ? 'Massima' : 'Migliore', m.spdMax ? speed(m.spdMax, mode) : null], mode !== 'kmh' && [ 'Velocità media', m.spdAvg ? speed(m.spdAvg, 'kmh') : null]]) : '',
+          m.dist ? group(mode === 'kmh' ? 'Velocità' : 'Ritmo', [[mode === 'kmh' ? 'Media' : 'Medio', m.spdAvg ? speed(m.spdAvg, mode) : null], ['In movimento', m.moving && m.dist && m.moving < (m.timer || Infinity) - 5 ? speed(m.dist / m.moving, mode) : null], [mode === 'kmh' ? 'Massima' : 'Migliore', m.spdMax ? speed(m.spdMax, mode) : null], mode !== 'kmh' && [ 'Velocità media', m.spdAvg ? speed(m.spdAvg, 'kmh') : null]]) : '',
           group('Potenza', [['Media', u(m.pwAvg, 'W')], ['Massima', u(m.pwMax, 'W')], ['Normalizzata', u(m.np, 'W')], ['FTP impostata', m.pwAvg ? u(m.ftp, 'W') : null], ['Intensity factor', u(m.ifa, '', 2)], ['Training stress score', u(m.tss, '', 1)], ['Lavoro', m.pwAvg ? u(m.work, 'kJ') : null]]),
           group('Cadenza e tecnica', [['Cadenza media', u(m.cadAvg, cadU)], ['Cadenza massima', u(m.cadMax, cadU)], ['Lunghezza del passo', m.stp ? nf(m.stp / 1000, 2) + ' m' : null], ['Oscillazione verticale', m.vo ? nf(m.vo / 10, 1) + ' cm' : null], ['Rapporto verticale', u(m.vr, '%', 1)], ['Contatto al suolo', u(m.gct, 'ms')], ['Vasche', u(m.lengths)], ['Lunghezza vasca', u(m.pool, 'm', 1)], ['SWOLF', u(m.swolf)], ['Bracciate', sw ? u(m.strokes) : null], ['Grit', u(m.grit, '', 1)], ['Flow', u(m.flow, '', 1)], ['Salti', u(m.jumps)]]),
           group('Dislivello e ambiente', [['Salita', has(m.up) ? '+' + nf(m.up) + ' m' : null], ['Discesa', has(m.down) ? '−' + nf(m.down) + ' m' : null], ['Quota minima', u(m.altMin, 'm')], ['Quota massima', u(m.altMax, 'm')], ['Temperatura media', u(m.tmpAvg, '°C')], ['Temperatura min / max', has(m.tmpMin) && has(m.tmpMax) ? `${nf(m.tmpMin)} / ${nf(m.tmpMax)} °C` : null]])].join('')}</div>
@@ -160,7 +161,7 @@ button.atvI .go{align-self:center;color:var(--mut);font-size:20px;flex:none}
       const ch = () => { const b = o.querySelector('[data-ad-ch]'); if (!b) return; b.innerHTML = chartsHtml(m, mode, cadU, st.by); o.querySelectorAll('[data-ad-by]').forEach(q => { const on = q.dataset.adBy === st.by; q.classList.toggle('on', on); q.setAttribute('aria-pressed', on); }); };
       o._ch = ch; ch(); if (m.series) hover(o, m, mode, cadU, st);
     };
-    const load = async () => { if (a.source !== 'garmin') return; state = 'load'; draw(); try { [D, x] = await Promise.all([fetchDet(a), extras(a).catch(() => ({}))]); state = 'ok'; } catch (e) { console.warn('activity_details', e && e.message); state = 'err'; } if (o.isConnected) draw(); };
+    const load = async () => { if (!hasDet(a)) return; state = 'load'; draw(); try { [D, x] = await Promise.all([fetchDet(a), extras(a).catch(() => ({}))]); state = 'ok'; } catch (e) { console.warn('activity_details', e && e.message); state = 'err'; } if (o.isConnected) draw(); };
     o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-ad-x]')) return close(); if (e.target.closest('[data-ad-ed]')) { close(); return opt.edit(); } if (e.target.closest('[data-ad-re]')) return load(); const b = e.target.closest('[data-ad-by]'); if (b) { st.by = b.dataset.adBy; o._ch(); } });
     draw(); document.body.appendChild(o); o.querySelector('[data-ad-x]').focus({ preventScroll: true }); load(); return o;
   }
