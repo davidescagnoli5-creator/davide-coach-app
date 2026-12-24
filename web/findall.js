@@ -94,26 +94,34 @@
     if (scope) byScope.set(scope, st); else groups.forEach(g => byGroup.set(g, st));
     const inp = b.querySelector('input');
     const rc = recent.get(st.key); if (rc && Date.now() - rc.t < 4000 && rc.q) { inp.value = rc.q; st.q = rc.q; }
-    inp.addEventListener('input', () => { st.q = inp.value; apply(st); });
+    let fdT = 0, fdR = 0; // r305cs: digitazione mai bloccata — filtro in debounce+frame, input/focus/caret intatti
+    const queue = () => { clearTimeout(fdT); cancelAnimationFrame(fdR); fdT = setTimeout(() => { fdR = requestAnimationFrame(() => apply(st)); }, 90); };
+    st.queue = queue;
+    inp.addEventListener('input', e => { st.q = inp.value; if (!e.isComposing) queue(); });
+    inp.addEventListener('compositionend', () => { st.q = inp.value; queue(); });
     inp.addEventListener('keydown', e => { if (e.key === 'Escape' && inp.value) { e.stopPropagation(); inp.value = ''; st.q = ''; apply(st); } if (e.key === 'Enter') e.preventDefault(); });
-    b.querySelector('.fdX').onclick = () => { inp.value = ''; st.q = ''; apply(st); inp.focus(); };
+    b.querySelector('.fdX').onclick = () => { inp.value = ''; st.q = ''; apply(st); inp.focus(); }; // cancella: subito, è un tocco non digitazione
     b.addEventListener('click', e => e.stopPropagation()); // non chiude il foglio e non attiva gli handler della sezione
     if (st.q) apply(st);
     return st;
   }
 
   const P = new WeakMap();
-  const hay = el => { const t = txt(el) + ' ' + (el.getAttribute('title') || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.dataset.s || ''); let c = P.get(el); if (!c || c.t !== t) { c = { t, p: window.SMART ? SMART.prep(t) : null }; P.set(el, c); } return c; };
+  // r305cs: testo voce calcolato una volta per elemento (le righe cliente non cambiano mentre si scrive);
+  // elementi nuovi da un ridisegno hanno cache nuova da soli.
+  const hay = el => { let c = P.get(el); if (!c) { const t = txt(el) + ' ' + (el.getAttribute('title') || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.dataset.s || ''); c = { t, low: t.toLowerCase(), p: window.SMART ? SMART.prep(t) : null }; P.set(el, c); } return c; };
+  const IC = new WeakMap(); // voci per elenco, ricalcolate solo se cambia il numero di figli o primo/ultimo
+  const itemsOf = g => { const c = IC.get(g); if (c && c.n === g.childElementCount && c.f === g.firstElementChild && c.l === g.lastElementChild) return c.L; const L = items(g) || [...g.children].filter(k => !k.classList.contains('fdBox') && !k.classList.contains('fdN')); IC.set(g, { n: g.childElementCount, f: g.firstElementChild, l: g.lastElementChild, L }); return L; };
   function apply(st) {
     const q = st.q.trim(); st.box.classList.toggle('on', !!q);
     recent.set(st.key, { q: st.q, t: Date.now() });
     const Q = q && window.SMART ? SMART.qWords(q) : null; let shown = 0, tot = 0;
     if (st.scope) st.scope.querySelectorAll('.fdH').forEach(e => { if (e !== st.note) e.classList.remove('fdH'); });
-    const groups = st.scope ? groupsIn(st.scope) : st.groups.filter(g => g.isConnected);
+    const groups = (st.scope ? st.groups : st.groups).filter(g => g.isConnected); // r305cs: niente scansione intera pagina a ogni lettera; gli elenchi li aggiorna scan()
     groups.forEach(g => {
-      const L = items(g) || [...g.children].filter(k => !k.classList.contains('fdBox') && !k.classList.contains('fdN'));
+      const L = itemsOf(g);
       let vis = 0;
-      L.forEach(it => { const h = hay(it); const ok = !q || (Q ? SMART.score(Q, h.p) > 0 : h.t.toLowerCase().includes(q.toLowerCase())); it.classList.toggle('fdH', !ok); if (ok) vis++; });
+      const ql = q.toLowerCase(); L.forEach(it => { const h = hay(it); const ok = !q || (Q ? SMART.score(Q, h.p) > 0 : h.low.includes(ql)); if (it.classList.contains('fdH') === ok) it.classList.toggle('fdH', !ok); if (ok) vis++; });
       shown += vis; tot += L.length;
       if (st.scope) { const hd = heading(g); const off = !!q && !vis; g.classList.toggle('fdH', off); if (hd) hd.classList.toggle('fdH', off); }
     });
@@ -155,7 +163,7 @@
       for (const st of [...BOX]) {
         const alive = st.scope ? st.scope.isConnected : st.groups.some(g => g.isConnected);
         if (!st.box.isConnected || !alive) { st.box.remove(); st.note.remove(); BOX.delete(st); } // niente caselle orfane quando la sezione si ridisegna
-        else apply(st);
+        else { if (st.scope) st.groups = groupsIn(st.scope); apply(st); }
       }
       const all = groupsIn(document.body);
       const hasDlg = all.some(g => dialogOf(g) && !g.closest('.fcW')); // le chat flottanti non sono un velo: le ricerche della pagina restano // con una finestra aperta: niente barre di pagina dietro il velo
@@ -189,7 +197,9 @@
   }
 
   let tm = 0;
-  const later = () => { if (busy) return; clearTimeout(tm); tm = setTimeout(scan, 180); };
+  // r305cs: mentre si scrive in una casella Cerca niente scan completo (era il microblocco dopo la prima lettera):
+  // lo scan aspetta una pausa nella digitazione.
+  const later = () => { if (busy) return; clearTimeout(tm); const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('fdQ'); tm = setTimeout(scan, typing ? 800 : 180); };
   new MutationObserver(R => { if (busy) return; if (R.some(r => r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some(n => n.nodeType === 1 && !(n.classList && (n.classList.contains('fdBox') || n.classList.contains('fdN')))))) later(); })
     .observe(document.documentElement, { childList: true, subtree: true });
   addEventListener('hashchange', later); addEventListener('resize', later);

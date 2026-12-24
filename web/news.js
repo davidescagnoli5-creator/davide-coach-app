@@ -6,6 +6,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r305cs',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Ricerca clienti fluida: scrivi il nome tutto di seguito, senza microblocchi dopo la prima lettera. I risultati si aggiornano mentre scrivi, su computer e telefono.'},
+ {a:'client',t:'Ricerca più fluida: scrivi senza interruzioni, i risultati si aggiornano mentre scrivi.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
  {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},
