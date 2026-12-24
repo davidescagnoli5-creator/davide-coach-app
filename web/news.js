@@ -6,7 +6,7 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
-{id:'r308st',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+{id:'r309st',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Attività del cliente: arrivano anche gli allenamenti fatti su Zwift, Technogym o Strava che Garmin non passa. Il cliente carica il file e tu vedi potenza, battito, distanza e dislivello.'},
  {a:'client',t:'Attività: con «Carica da Strava o da file» aggiungi un allenamento che sta solo su Strava o Zwift. Se c\'è già dal tuo dispositivo, si completa senza doppioni.'}]},
 {id:'r307ga',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
