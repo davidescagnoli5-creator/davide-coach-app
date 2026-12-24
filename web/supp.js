@@ -74,8 +74,9 @@
     const { sb, me, prof } = dc();
     if (!box || !view) return;
     if (orig == null) orig = box.innerHTML;
-    if (!me || !prof || prof.role !== 'client') { box.innerHTML = orig; const dm = view.querySelector('.demo'); if (dm) dm.hidden = false; return; }
+    if (!me || !prof || prof.role !== 'client') { if (window.PLANTAB) PLANTAB.unsw(box); box.innerHTML = orig; const dm = view.querySelector('.demo'); if (dm) dm.hidden = false; return; }
     const { data } = await sb.from('supp_plans').select('plan,updated_at').eq('client_id', me.id).maybeSingle();
+    if (window.PLANTAB) PLANTAB.sw(box, { kind: 'supp', cid: me.id, ver: (data || {}).updated_at || '' }); // «Elenco | Tabella» (plantab.js)
     if (!data) return;
     const P = data.plan, k = PROG.wkSel('supp', P.start, P.nweeks || 1);
     const dm = view.querySelector('.demo'); if (dm) dm.hidden = true;

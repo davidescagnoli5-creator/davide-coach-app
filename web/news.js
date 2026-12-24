@@ -5,6 +5,10 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r298tb',t:'Novità in Meridian',audience:'both',b:[
+ {a:'pro',t:'Allenamento, alimentazione e integrazione di ogni cliente ora si leggono anche come tabella: esercizi per settimana, pasti per giornata, integratori per dose. Trovi «Vedi in tabella» nella scheda cliente e «Tabella» in Allenamento e Piani.'},
+ {a:'pro',t:'In tabella ci sono i piani in corso, quelli programmati, le bozze e i precedenti, con stato, inizio e fine.'},
+ {a:'client',t:'Allenamento, alimentazione e integrazione: tocca «Tabella» per vedere tutto il piano in uno schema, insieme ai piani precedenti. «Elenco» riporta alla vista di sempre.'}]},
 {id:'r294ap',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Scheda cliente, Alimentazione: vedi solo il titolo del piano con calorie, macro e date. Toccalo per aprire il piano completo e i piani precedenti con inizio, fine e spostamenti.'},
  {a:'pro',t:'Scheda cliente: da Allenamento, Alimentazione e Integrazione assegni un nuovo programma o piano. Cerchi tra modelli, bozze e lavori già fatti, lo apri e lo assegni così o lo modifichi prima.'}]},

@@ -384,7 +384,7 @@
     if (window.XFORMS && XFORMS.open) { try { if (await XFORMS.open(id)) { const f = (D && D.forms || []).find(z => z.id === id); if (f && f.status === 'done' && !f.seen_at) f.seen_at = new Date().toISOString(); return; } } catch (er) {} }
     try { sessionStorage.setItem('xfOpen', String(id)); } catch (er) {} location.hash = '#anamnesi';
   }
-  const asgBtn = (k, id) => ` <button type="button" class="btn ghost caAsg" data-a="asg:${id}:${k}">${{ wk: 'Assegna nuovo programma', meal: 'Assegna nuovo piano', supp: 'Assegna nuova integrazione' }[k]}</button>`; // plans.js assignTo
+  const asgBtn = (k, id) => ` <button type="button" class="btn ghost caAsg" data-a="asg:${id}:${k}">${{ wk: 'Assegna nuovo programma', meal: 'Assegna nuovo piano', supp: 'Assegna nuova integrazione' }[k]}</button>${window.PLANTAB ? ` <button type="button" class="btn ghost caAsg" data-a="ptab:${id}:${k}">Vedi in tabella</button>` : ''}`; // plans.js assignTo
   async function clientSection(tab, c, i, b) {
     const { sb } = dc();
     if (tab === 'wk') { b.innerHTML = `<div class="c"><h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><p class="note" data-wkdr hidden></p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button>${asgBtn('wk', c.id)}</div>`;
@@ -530,14 +530,22 @@
     box.innerHTML = `<h1>Piani dei clienti</h1><p class="sub">Un piano per cliente. Ogni modifica arriva subito al cliente, con un messaggio in chat se lo scegli.</p>
       <div class="caSeg"><button type="button" data-t="meal" class="${pTab === 'meal' ? 'on' : ''}">Piani alimentari</button><button type="button" data-t="supp" class="${pTab === 'supp' ? 'on' : ''}">Integrazione</button><button type="button" data-a="foods">Alimenti e ricette</button></div>
       <div class="caNew" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0"><button type="button" class="btn" data-a="np:meal">+ Nuovo piano alimentare</button><button type="button" class="btn" data-a="np:supp">+ Nuovo piano di integrazione</button><button type="button" class="btn ghost" data-a="cb">🔗 Progressione integrata</button><button type="button" class="btn ghost" data-a="na:${pTab}">Assegna un modello ${pTab === 'meal' ? 'alimentare' : 'di integrazione'}</button></div>
-      <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button></div>
-      ${pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : window.PCAT ? pcatList(rows) : `<div class="caL">${rows.map(({ c, m, s }) => {
+      <div class="caSeg" data-pv><button type="button" data-pv="cli" class="${pView === 'cli' ? 'on' : ''}">Per cliente</button><button type="button" data-pv="tpl" class="${pView === 'tpl' ? 'on' : ''}">Modelli ${pTab === 'meal' ? 'alimentari' : 'di integrazione'}</button>${window.PLANTAB ? `<button type="button" data-pv="tab" class="${pView === 'tab' ? 'on' : ''}">Tabella</button>` : ''}</div>
+      ${pView === 'tab' && rows.length ? ptabHtml(rows) : pView === 'tpl' ? '<div id="caTpl"><p class="note">Carico…</p></div>' : !rows.length ? `<p class="note">Nessun cliente ancora. ${invite()}</p>` : window.PCAT ? pcatList(rows) : `<div class="caL">${rows.map(({ c, m, s }) => {
         if (pTab === 'meal') { const P = m && m.plan; return item(c.name, c.name || 'Senza nome', P ? `${P.mode === 'macros' ? 'solo macro' : (P.meals || []).length + ' pasti'}${P.kcal != null ? ' · ' + P.kcal + ' kcal' : ''}${P.p != null ? ' · P ' + P.p + ' C ' + P.c + ' G ' + P.f : ''}${P.nweeks > 1 ? ' · ' + P.nweeks + ' settimane' : ''}${wk1Txt(P)} · aggiornato ${ago(m.updated_at)}` : 'nessun piano alimentare', 'meal:' + c.id, P ? 'Modifica' : 'Crea'); }
         const I = s && s.plan; return item(c.name, c.name || 'Senza nome', I ? `${(I.items || []).length} ${(I.items || []).length === 1 ? 'integratore' : 'integratori'}${I.nweeks > 1 ? ' · ' + I.nweeks + ' settimane' : ''} · aggiornato ${ago(s.updated_at)}` : 'nessun protocollo di integrazione', 'supp:' + c.id, I ? 'Modifica' : 'Crea');
       }).join('')}</div>`}`;
     const tb = $('caTpl'); if (tb) window.PLANS ? window.PLANS.tplList(tb, pTab) : (tb.innerHTML = '<p class="note">Modelli non disponibili.</p>');
-    if (window.PCAT && pView !== 'tpl') window.PCAT.bind(box, () => drawPiani(), (kind, ref) => pcatInfo(kind, ref.slice(2)));
+    if (pView === 'tab') ptabMount();
+    if (window.PCAT && pView === 'cli') window.PCAT.bind(box, () => drawPiani(), (kind, ref) => pcatInfo(kind, ref.slice(2)));
   }
+  // Tabella: un cliente alla volta, stesso schema della sua scheda (web/plantab.js)
+  let pTabC = '';
+  function ptabHtml(rows) {
+    const L = rows.map(r => r.c).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it')); if (!L.some(c => c.id === pTabC)) pTabC = pCli && L.some(c => c.id === pCli) ? pCli : L[0].id;
+    return `<div class="pcBar" data-nosearch><label>Cliente <select data-ptabc>${L.map(c => `<option value="${esc(c.id)}" ${pTabC === c.id ? 'selected' : ''}>${esc(c.name || 'Senza nome')}</option>`).join('')}</select></label></div><div id="caPTab"></div>`;
+  }
+  function ptabMount() { const h = $('caPTab'); if (!h || !window.PLANTAB) return; PLANTAB.mount(h, { cid: pTabC, name: nm(pTabC), kind: pTab === 'supp' ? 'supp' : 'meal' }); const s = document.querySelector('[data-ptabc]'); if (s) s.onchange = () => { pTabC = s.value; h.innerHTML = ''; ptabMount(); }; }
   /* Piani per cliente con «Raggruppa per» (più recenti, meno recenti, cliente A-Z, categoria) e categoria su ogni piano (web/plancat.js) */
   function pcatInfo(kind, cid) {
     if (kind === 'meal') { const m = D.meals.find(x => x.client_id === cid), P = m && m.plan; return P ? { name: P.name || '', wks: P.wks || null } : null; }
@@ -671,7 +679,7 @@
   /* ---------------- azioni ---------------- */
   document.addEventListener('input', e => { const q = e.target.closest('#caPiani [data-pq]'); if (!q) return; pQ = q.value; clearTimeout(q._t); q._t = setTimeout(() => { const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); }, 150); });
   document.addEventListener('change', e => { const t = e.target.closest('#caPiani [data-pst]'); if (!t) return; pSt = t.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
-  addEventListener('dc-drafts', () => { const box = document.getElementById('caPiani'); if (box && box.offsetParent && pView !== 'tpl') drawPiani(); });
+  addEventListener('dc-drafts', () => { const box = document.getElementById('caPiani'); if (box && box.offsetParent && pView === 'cli') drawPiani(); });
   document.addEventListener('change', e => { const c = e.target.closest('#caPiani [data-pcli]'); if (!c) return; pCli = c.value; const b = document.getElementById('caPLb'); if (b) b.innerHTML = pcatBody(pRows); });
   document.addEventListener('click', async e => {
     const host = e.target.closest('#caDash,#caCl,#caPiani,#caSub'); if (!host) return;
@@ -707,6 +715,7 @@
     else if (a === 'pd' && window.PSTATE && window.PLANS) { const d = PSTATE.list().find(z => z.id === +x); if (d) (d.kind === 'meal' ? PLANS.mealEditor : PLANS.suppEditor)(d.client_id, name(d.client_id), d.plan, null, { draft: d }); }
     else if (a === 'meal') window.mealEditor && window.mealEditor(x, name(x));
     else if (a === 'supp') window.suppEditor && window.suppEditor(x, name(x));
+    else if (a === 'ptab') window.PLANTAB && PLANTAB.open(x, name(x), y);
     else if (a === 'asg') { const [k, t] = y.split('-'); window.PLANS && PLANS.assignTo(k, x, name(x), t); }
     else if (a === 'wk') window.trainOpen ? window.trainOpen(x) : (location.hash = '#allenamento');
     else if (a === 'log') window.trainOpen ? window.trainOpen(x, +y) : (location.hash = '#allenamento');
