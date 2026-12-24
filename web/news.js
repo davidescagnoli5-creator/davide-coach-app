@@ -5,6 +5,8 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r299mk',t:'Novità in Meridian',audience:'pro',b:[
+ {a:'pro',t:'Dave, modifica piano alimentare attivo: conteggi attesi obbligatori e verificati prima di scrivere; giornate o pasti duplicati rifiutati, opzioni annidate appiattite, originale ripristinato se la rilettura differisce. Niente più successi dichiarati con conteggi sbagliati.'}]},
 {id:'r298ps',t:'Novità in Meridian',audience:'pro',b:[
  {a:'pro',t:'Invio programmato: da una bozza di allenamento, alimentazione o integrazione tocca «📅 Programma invio», scegli data, ora e messaggio. Il cliente la riceve da solo in quel momento, prima non vede niente.'},
  {a:'pro',t:'In Piani trovi «Invii programmati» con tutto quello che deve partire: puoi cambiare data e messaggio o annullare.'}]},
