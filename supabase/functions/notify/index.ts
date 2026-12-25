@@ -120,13 +120,15 @@ async function coachData(pro: string) {
 
 // eventi nuovi dall'ultimo controllo
 async function events(pro: string, since: string) {
-  const out: { cat: string; k: string; who: string; at: string }[] = [];
+  const out: { cat: string; k: string; who: string; at: string; sent?: boolean }[] = [];
   const { data: cl } = await sb.from('profiles').select('id,name').eq('pro_id', pro); const nm = (id: string) => (cl || []).find((c: any) => c.id === id)?.name || 'Un cliente';
   const ids = (cl || []).map((c: any) => c.id); if (!ids.length) return out;
   const r1 = await sb.from('messages').select('id,client_id,sender,created_at').eq('pro_id', pro).gt('created_at', since).neq('sender', pro).limit(200);
   (r1.data || []).forEach((m: any) => out.push({ cat: 'messaggi', k: 'msg:' + m.id, who: nm(m.client_id), at: m.created_at }));
   const r2 = await sb.from('form_assign').select('id,client_id,done_at').eq('pro_id', pro).eq('status', 'done').gt('done_at', since).limit(100);
-  (r2.data || []).forEach((f: any) => out.push({ cat: 'questionari', k: 'form:' + f.id, who: nm(f.client_id), at: f.done_at }));
+  // chi ha già avuto la push dalla funzione "push" (riga formdone:ID nel centro notifiche) non la riceve due volte
+  const gia = new Set((r2.data || []).length ? ((await sb.from('notifications').select('ref').eq('user_id', pro).in('ref', (r2.data || []).map((f: any) => 'formdone:' + f.id))).data || []).map((x: any) => x.ref) : []);
+  (r2.data || []).forEach((f: any) => out.push({ cat: 'questionari', k: 'form:' + f.id, who: nm(f.client_id), at: f.done_at, sent: gia.has('formdone:' + f.id) }));
   const r3 = await sb.from('workout_logs').select('id,client_id,done_at').eq('pro_id', pro).gt('done_at', since).limit(100);
   (r3.data || []).forEach((l: any) => out.push({ cat: 'allenamenti', k: 'wl:' + l.id, who: nm(l.client_id), at: l.done_at }));
   const r4 = await sb.from('appointments').select('id,client_id,created_at').eq('pro_id', pro).eq('status', 'requested').gt('created_at', since).limit(100);
@@ -163,7 +165,8 @@ async function deliver(uid: string, p: any, st: any, byCat: Record<string, any[]
   const w = p.when || {}; const q = !opts.noQuiet && quiet(w, opts.L); const names = true; // nome derivazione sempre
   for (const [cat, list] of Object.entries(byCat)) {
     if (!list.length) continue; const c = chOf(p, cat); const line = phrase(cat, list, names);
-    if (c.push && opts.allowPushFor(cat) && !q) { ch.push.push(line); list.forEach((x: any) => { if (x.url) pushUrls.push(x.url); }); }
+    const nuovi = list.filter((x: any) => !x.sent);
+    if (c.push && opts.allowPushFor(cat) && !q && nuovi.length) { ch.push.push(phrase(cat, nuovi, names)); list.forEach((x: any) => { if (x.url) pushUrls.push(x.url); }); }
     if (c.email && p.email) ch.email.push(line);
     if (c.tg && st?.tg_chat && !q) ch.tg.push(line);
     if (c.wa && p.wa && !q) ch.wa.push(line);
@@ -209,6 +212,8 @@ async function tick() {
     const keys = sig.map((s: any) => S.key(s));
     const { data: sentRows } = keys.length ? await sb.from('notify_sent').select('k').eq('user_id', pr.id).in('k', keys) : { data: [] as any[] };
     const sent = new Set((sentRows || []).map((r: any) => r.k));
+    // giro fermo da più di un'ora (funzione sostituita o spenta): riparte da adesso, senza rovesciare gli avvisi arretrati
+    if (st.primed && Date.now() - Date.parse(st.updated_at || now) > 36e5) st.primed = false;
     if (!st.primed) { // primo giro: i segnali già aperti non partono tutti insieme
       if (keys.length) await sb.from('notify_sent').upsert(keys.map((k: string) => ({ user_id: pr.id, k })), { onConflict: 'user_id,k', ignoreDuplicates: true });
       await sb.from('notify_state').upsert({ ...st, primed: true, ev_since: now, updated_at: now }); continue;
@@ -218,7 +223,9 @@ async function tick() {
     const byCat: Record<string, any[]> = {};
     newSig.forEach((s: any) => { const c = SIGCH[s.cat]; (byCat[c] = byCat[c] || []).push({ who: s.c.name, label: S.KINDS[s.k].label, k: S.key(s), url: '/#segnali?n=nc-' + s.c.id }); });
     ev.forEach((e: any) => { const m = /^([a-z]+):(.+)$/.exec(e.k || ''); const sec: any = { msg: 'messaggi', form: 'anamnesi', wl: 'allenamento', ap: 'agenda', map: 'mappa', en: 'allenamento', nc: 'clienti', sub: 'abbonamento', fb: 'idee' }; if (m && sec[m[1]]) e.url = '/#' + sec[m[1]] + '?n=' + (m[1] === 'form' ? 'formdone-' : m[1] + '-') + m[2].split(':')[0]; (byCat[e.cat] = byCat[e.cat] || []).push(e); });
-    const allow = (c: string) => c.startsWith('sig_') || ['questionari', 'agenda', 'dolore', 'idee', 'clienti_nuovi', 'pagamenti'].includes(c);
+    // gli eventi (messaggi, questionari, agenda…) li manda già la funzione "push" col contenuto: da qui arriverebbe un doppione senza testo (Davide 25/12)
+    // i questionari compilati restano qui: la tabella form_assign non ha un trigger push sull'aggiornamento
+    const allow = (c: string) => c.startsWith('sig_') || c === 'questionari';
     let r: any = null;
     if ((w.mode === 'subito' || w.mode === 'entrambi') && Object.keys(byCat).length) {
       r = await deliver(pr.id, p, st, byCat, { title: 'Davide Coach: novità dai clienti', allowPushFor: allow, L });
