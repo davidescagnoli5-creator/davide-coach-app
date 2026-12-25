@@ -180,6 +180,7 @@
   function chips(W, k, exById, mode) {
     const g = { W: [W], weeks: Math.max(1, +W.weeks || 1), start: W.start_date }; const R = rowsOf([g], exById).filter(r => r.k === (k || 0));
     const s = calc(R, 'sets', mode || 'pct'); if (!s.list.length) return '';
+    css(); // lo stile serve anche qui, prima arrivava solo aprendo la finestra Volume
     return `<div class="volChips" title="Serie per gruppo muscolare in questa seduta (percentuali di coinvolgimento)">${s.list.filter(x => x.v >= 0.05).map(x => `<span>${esc(x.m)} <b>${fmt(x.v, 'sets')}</b></span>`).join('')}</div>`;
   }
   function line(W, k, exById) {
