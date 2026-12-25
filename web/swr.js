@@ -80,6 +80,7 @@
       if (build) sessionStorage.setItem('dcSwBuild', build);
       sessionStorage.setItem('dcSwReloadAt', String(Date.now()));
     } catch (e) {}
+    try { window.NLINK && NLINK.keep && NLINK.keep(); } catch (e) {} // il link aperto un attimo fa si riapre dopo la ricarica
     /* versione vecchia rimasta sul dispositivo (Davide 16/12, tablet ancora con la build di ieri): via le copie in cache,
        così la pagina ricaricata arriva sicuramente dalla rete */
     if (build && build.startsWith('x:') && window.caches) { caches.keys().then(K => Promise.all(K.map(k => caches.delete(k)))).catch(() => {}).then(() => location.reload()); return; }
