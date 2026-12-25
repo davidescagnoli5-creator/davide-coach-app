@@ -44,7 +44,7 @@
 .caF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}.caF label{font-size:13px;color:var(--mut);display:grid;gap:4px}
 .caF textarea{grid-column:1/-1}
 .caBack{border:0;background:none;color:var(--blu);font-weight:600;cursor:pointer;padding:0;margin-bottom:8px}
-.caSrch{max-width:320px;margin:6px 0 10px}
+.caSrch{display:block;width:100%;max-width:420px;box-sizing:border-box;margin:8px 0 10px}@media(max-width:700px){.caSrch{max-width:none}}
 .acc{flex-wrap:wrap}.acc .t{flex:1 1 120px}
 .side{overflow-y:auto;overscroll-behavior:contain}.side .acc{position:sticky;bottom:-22px;background:var(--blk);margin-bottom:-22px;padding-bottom:22px;z-index:2}
 .caIn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--blk);color:var(--tx-onacc,#fff);border-radius:14px;padding:12px 14px;margin-bottom:14px}.caIn span{flex:1 1 220px}.caIn a{background:var(--blu);color:var(--tx-onacc,#fff);border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none}
@@ -478,8 +478,13 @@
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
       const CX = window.CLX;
-      const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
-      const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+      /* r320: la ricerca aggiorna SOLO l'elenco, mai l'intera pagina: l'input non viene
+         distrutto a ogni tasto, focus e cursore restano dove sono e si scrive la parola intera. */
+      const renderList = () => {
+        const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
+        const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+        return CX ? CX.body(C, listHtml) : listHtml;
+      };
       if (archView) {
         const arch = (D.archived || []).slice().sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
         box.innerHTML = `<button type="button" class="caBack" data-a="archback">‹ Tutti i clienti</button><h1>Archivio utenti eliminati</h1><p class="sub">Gli utenti eliminati restano qui per 30 giorni: puoi ripristinarli con tutti i loro dati. Dopo 30 giorni l'eliminazione diventa definitiva e l'email torna libera per una nuova registrazione.</p>
@@ -487,10 +492,11 @@
         return;
       }
       box.innerHTML = `<h1>Clienti</h1><div class="ptLine"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente</button><button type="button" class="btn ghost" data-a="archive">Archivio${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button>
-        ${invite()}${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
+        ${invite()}
         ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}</div>
-        ${CX ? CX.body(C, listHtml) : listHtml}`;
-      const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
+        ${D.cl.length > 6 ? `<input class="caSrch" id="caQ" type="search" autocomplete="off" placeholder="Cerca un cliente" aria-label="Cerca un cliente" value="${esc(srch)}">` : ''}
+        <div id="caClBody">${renderList()}</div>`;
+      const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const b = $('caClBody'); if (b) b.innerHTML = renderList(); clearTimeout(qn._srchT); qn._srchT = setTimeout(saveRoute, 250); };
       restoreListY(); // ritorno dalla scheda: stessa posizione nella lista, anche se il ridisegno è arrivato dopo i dati
       return;
     }

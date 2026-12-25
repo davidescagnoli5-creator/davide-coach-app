@@ -238,3 +238,14 @@
     o.querySelector('#dcNdelYes').onclick=()=>{close();const old=window.confirm;window.confirm=()=>true;bypass=true;try{b.click()}finally{bypass=false;setTimeout(()=>{window.confirm=old},0)}};
   },true);
 })();
+
+/* r320fx: il marcatore [correzione archiviata] è un segnale di sistema, non un
+   messaggio: resta nel database (tiene archiviata la correzione fissata, badge
+   già lo esclude) ma non compare nel thread note esercizio. */
+(function(){
+  const hide=()=>{document.querySelectorAll('#trTh .tr-msg').forEach(m=>{
+    if(/^\[correzione archiviata\]/i.test((m.textContent||'').trim())) m.style.display='none';});};
+  let t=0; new MutationObserver(()=>{clearTimeout(t);t=setTimeout(hide,30);})
+    .observe(document.documentElement,{childList:true,subtree:true});
+  hide();
+})();
