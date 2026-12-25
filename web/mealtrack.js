@@ -35,12 +35,15 @@
 
   /* ---------- righe degli ultimi 21 giorni (una sola lettura, poi in memoria) ---------- */
   let H = null, loading = null, uidH = null;
+  // r331: anche gli alimenti ancora solo nel telefono (diary.js li invia appena può) si vedono e contano nel pasto
+  const isLoc = x => /^l/.test(String(x.id));
+  const withLoc = L => { const B = L.filter(x => !isLoc(x)), from = iso(Date.now() - 20 * 864e5); return (window.DIARY && DIARY.pending ? DIARY.pending().filter(x => x.day >= from) : []).concat(B); };
   function load(force) {
     if (!on()) return Promise.resolve([]); const uid = dc().me.id;
     if (H && !force && uidH === uid) return Promise.resolve(H); if (loading) return loading;
     loading = dc().sb.from('food_diary').select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').eq('client_id', uid).gte('day', iso(Date.now() - 20 * 864e5))
       .order('day', { ascending: false }).order('created_at', { ascending: false }).limit(400)
-      .then(r => { loading = null; H = r.error ? (H || []) : (r.data || []); uidH = uid; return H; }, () => { loading = null; return H || []; });
+      .then(r => { loading = null; H = withLoc(r.error ? (uidH === uid && H || []) : (r.data || [])); uidH = uid; return H; }, () => { loading = null; return H = withLoc(uidH === uid && H || []); });
     return loading;
   }
   const mine = (m, x) => (x.meal || '') === (m.n || '');
@@ -113,6 +116,7 @@
     if (!on()) return; const x = (H || []).find(z => String(z.id) === String(id)); if (!x || x.kind !== 'food' || x.day !== today()) return;
     if (delAsk !== String(id)) { delAsk = String(id); clearTimeout(delT); delT = setTimeout(() => { delAsk = null; rerun(); paintDay(); dispatchEvent(new Event('dc-mtk')); }, 4000); rerun(); dispatchEvent(new Event('dc-mtk')); return; }
     delAsk = null; clearTimeout(delT); const before = H; H = H.filter(z => z !== x); rerun(); paintDay(); dispatchEvent(new Event('dc-mtk'));
+    if (isLoc(x)) { DIARY.delLocal(x.day, x.id); return toast('Tolto: ' + x.name); }
     const r = await dc().sb.from('food_diary').delete().eq('id', x.id).eq('client_id', dc().me.id).eq('kind', 'food');
     if (r.error) { H = before; rerun(); paintDay(); dispatchEvent(new Event('dc-mtk')); return toast('Non tolto: ' + r.error.message); }
     if (window.MEALAI) MEALAI.drop(x); toast('Tolto: ' + x.name); if (window.DIARY && DIARY.refresh) DIARY.refresh();
@@ -156,14 +160,14 @@
     const hist = days.slice(0, 7).map(d => `<b>${esc(dLbl(d.d))}</b> ${esc(d.w.join(' + '))}`).join(' · ');
     const f = formOpen.has(i), ed = editing.has(i) ? (H.find(z => z.id === editing.get(i)) || {}).name || '' : '';
     // le note "Ho mangiato altro" degli ultimi 7 giorni si possono correggere
-    const offs = L.filter(x => x.data && x.data.off && days.slice(0, 7).some(d => d.d === x.day));
+    const offs = L.filter(x => x.data && x.data.off && !isLoc(x) && days.slice(0, 7).some(d => d.d === x.day));
     // alimenti aggiunti oggi a questo pasto ("Ho mangiato altro" o ricerca del Diario): in lista sotto quelli del piano (segnalazione #11)
     const add = L.filter(x => x.day === today() && (x.kind === 'food' || (x.data && x.data.off)));
     // r149 (Mirko): ogni aggiunta si può togliere (✕) e le sue calorie entrano nel totale del pasto e in "Mangiato oggi"
     const pv = pvToday(m)[0], addK = add.reduce((a, x) => a + (+x.kcal || 0), 0), noVal = add.filter(x => !(+x.kcal)).length;
     // foto o vocale con il pasto del piano non segnato: il piano non si somma, si conta solo quello mangiato davvero
     const totH = addK > 0 && !pv && !planToday(m).length && add.some(isAi) ? `<div class="mtkT">Mangiato in questo pasto: <b>${Math.round(addK)} kcal</b>. Il pasto del piano (${Math.round(+m.kcal || 0)} kcal) non è segnato, quindi non conta.</div>` : addK > 0 ? `<div class="mtkT">Pasto ${pv ? 'segnato' : 'da piano'} ${Math.round(+(pv ? pv.kcal : m.kcal) || 0)} kcal + aggiunte ${Math.round(addK)} kcal = <b>${Math.round((+(pv ? pv.kcal : m.kcal) || 0) + addK)} kcal</b></div>` : '';
-    const addH = add.length ? `<div class="mtkA"><small>Aggiunti da te oggi</small>${add.map(x => `<div><b>${esc(x.name)}</b>${x.grams ? ` <small>${esc(String(Math.round(x.grams)))} g</small>` : ''}${+x.kcal ? ` <small>· ${Math.round(+x.kcal)} kcal</small>` : ' <small>· senza valori</small>'} <i>aggiunto</i>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="mtkX${delAsk === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}" aria-label="Togli ${esc(x.name)}">${delAsk === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>${isAi(x) ? `<button type="button" class="mtkX" style="margin-left:0;color:inherit" data-mtkaied="${esc(String(x.id))}" aria-label="Modifica ${esc(x.name)}">✎ Modifica</button>` : ''}`}${window.MEALAI ? MEALAI.media(x) : ''}</div>`).join('')}${totH}${noVal ? `<small class="mtkNv">${noVal === 1 ? 'Un\'aggiunta è' : noVal + ' aggiunte sono'} senza calorie: per contarle usa «Cerca l'alimento con i valori».</small>` : ''}</div>` : '';
+    const addH = add.length ? `<div class="mtkA"><small>Aggiunti da te oggi</small>${add.map(x => `<div><b>${esc(x.name)}</b>${x.grams ? ` <small>${esc(String(Math.round(x.grams)))} g</small>` : ''}${+x.kcal ? ` <small>· ${Math.round(+x.kcal)} kcal</small>` : ' <small>· senza valori</small>'} <i>${isLoc(x) ? 'da inviare' : 'aggiunto'}</i>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="mtkX${delAsk === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}" aria-label="Togli ${esc(x.name)}">${delAsk === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>${isAi(x) ? `<button type="button" class="mtkX" style="margin-left:0;color:inherit" data-mtkaied="${esc(String(x.id))}" aria-label="Modifica ${esc(x.name)}">✎ Modifica</button>` : ''}`}${window.MEALAI ? MEALAI.media(x) : ''}</div>`).join('')}${totH}${noVal ? `<small class="mtkNv">${noVal === 1 ? 'Un\'aggiunta è' : noVal + ' aggiunte sono'} senza calorie: per contarle usa «Cerca l'alimento con i valori».</small>` : ''}</div>` : '';
     return `<div class="mtk" data-mtk="${i}">${addH}<div class="mtkH">${hist ? 'Le tue scelte: ' + hist : 'Quando segni il pasto come fatto, qui resta cosa hai scelto (opzione e alternative) e lo vede anche il coach.'}</div>
       ${f ? `<div class="mtkF"><input data-mtki="${i}" value="${esc(ed)}" placeholder="Cosa hai mangiato al posto del piano o in più?" maxlength="300" aria-label="Cosa hai mangiato"><div style="display:flex;gap:6px;flex-wrap:wrap">${[['kcal','Kcal'],['p','Proteine g'],['c','Carboidrati g'],['f','Grassi g']].map(v=>`<input data-mtkv="${v[0]}" inputmode="decimal" placeholder="${v[1]}" aria-label="${v[1]}" style="flex:1;min-width:90px">`).join('')}</div><small>Se sai i valori, aggiungili: contano nei totali del giorno.</small><div><button type="button" class="ok" data-mtks="${i}">${ed ? 'Salva la modifica' : 'Salva'}</button>${!ed && window.DIARY && DIARY.pick ? `<button type="button" data-mtkd="${i}">Cerca l'alimento con i valori</button>` : ''}<button type="button" data-mtkx="${i}">Annulla</button></div></div>`
         : `${weekRo() ? '<div class="mtkH">Settimana in sola lettura: Cerca alimento, Scansiona, Foto, Vocale e Ho mangiato altro sono attivi nella settimana in corso.</div>' : ''}<div class="mtkPair"><button type="button" data-mtkd="${i}">Cerca alimento</button><button type="button" data-mtkscan="${i}">Scansiona</button></div>${window.MEALAI ? MEALAI.btns('data-mtkai') : ''}<div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro (scrivilo)</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;

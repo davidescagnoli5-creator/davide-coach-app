@@ -6,7 +6,7 @@ const web = p => fs.readFileSync(path.join(__dirname, '../../web', p), 'utf8');
 const ca = web('coachapp.js'), tr = web('train.js'), fd = web('findall.js'), ps = web('plansched.js'), fl = web('flows.js');
 const ix = web('index.html'), nw = web('news.js'), sw = web('sw.js'), ver = web('app-version.json');
 const gt = fs.readFileSync(path.join(__dirname, '../guard-tests.txt'), 'utf8');
-const B = '20261225r325fx', BUILD = '20261225r330rn'; // BUILD: numero dell'ultima pubblicazione
+const B = '20261225r325fx', BUILD = '20261225r331pp'; // BUILD: numero dell'ultima pubblicazione
 
 // ricerca: solo elenco aggiornato, input mai distrutto, niente drawClients per tasto
 assert.ok(ca.includes('const renderList = () => {') && ca.includes('<div id="caClBody">${renderList()}</div>'), 'elenco in contenitore separato');
