@@ -49,6 +49,11 @@
  :where(body.mobCli main){overflow-wrap:break-word}
  :where(body.mobCli main) :where(img,video,iframe){max-width:100%}
  body.mobCli main .fbMo{max-width:100%;box-sizing:border-box}
+ /* Mirko #36, Federica #24 (24/12): le finestre si aprono sotto la barra in alto, mai dietro: titolo, × e campo di ricerca sempre raggiungibili */
+ body:is(.mobPro,.mobCli) :is(.nvMs,.nvE,.cpSh,.bzSh,.dyO,.xo,.fbO,.layO,.msO,.mvTp,.plO,.pvO,.pshO,.thO,.tr-ov:not(.volOv),.atvO,.rmS,.nsO,.arO,.flEd,.shrO,.instO,.fpOv,.pl-ov,.xvOv,.pvW){top:calc(56px + env(safe-area-inset-top,0px))!important}
+ body:is(.mobPro,.mobCli) :is(.nvMs,.nvE,.cpSh,.bzSh,.dyO,.xo,.fbO,.layO,.msO,.plO,.pvO,.pshO,.thO,.tr-ov:not(.volOv),.pl-ov,.xvOv)>*{max-height:min(100%,92dvh)}
+ body:is(.mobPro,.mobCli) .nsO{padding-top:12px}
+ body:is(.mobPro,.mobCli) .atvF{max-height:calc(100dvh - 80px - env(safe-area-inset-top,0px))}
  body.mobPro #tabs{display:none!important}
  body.mobPro .bnPill{top:66px;z-index:1100}
  /* r178: la barra laterale e' nascosta sul telefono pro: azzera il padding navpos (92px) che schiacciava tutto a destra */

@@ -122,3 +122,5 @@ pop-messaggi
 mappa-pronta
 push-in-elenco
 push-rispondi
+idee-2412
+recupera-pasto

@@ -51,7 +51,7 @@
 .plOp,.plDy{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.plOp button,.plDy button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.plOp button.on,.plDy button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .plDyB{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--ice)}
 .pvD,.pvOp{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.pvD button,.pvOp button{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:5px 12px;font-weight:700;font-size:13px;cursor:pointer;color:inherit;min-height:34px}.pvD button.on,.pvOp button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
-.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvGPv{display:block;flex-basis:100%;font-size:13px;color:var(--mut)}.pvGPv b{color:inherit}.pvAsk{display:block;margin-top:8px;padding:10px 12px;border:1.5px solid var(--blu);border-radius:14px;background:color-mix(in srgb,var(--blu) 7%,var(--bg));font-size:13.5px}.pvAsk b{display:block;margin-bottom:6px}.pvAsk button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;margin-right:6px;min-height:36px}.pvAsk button.ok{background:var(--blu);border-color:var(--blu);color:#fff}.pvDone{display:block;margin-top:8px;color:var(--blu);font-weight:600}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
+.pvW{position:fixed;inset:0;z-index:80;background:rgba(11,13,18,.55);display:flex;align-items:flex-end;justify-content:center}.pvW .bx{background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;width:100%;max-width:520px;max-height:100%;overflow:auto;box-sizing:border-box;padding:18px 16px calc(18px + var(--sab,0px))}.pvW h3{margin:0 0 6px;font-size:19px}.pvW p{margin:0 0 12px;line-height:1.45}.pvWl{display:grid;gap:8px}.pvWl button{border:1.5px solid var(--blu);background:var(--bg);color:inherit;border-radius:12px;min-height:48px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;text-align:left}.pvWl small{display:block;font-weight:400;opacity:.8}.pvWl .no{border-color:var(--line);font-weight:600}@media(min-width:700px){.pvW{align-items:center}.pvW .bx{border-radius:20px}}.pvG{border:0;background:none;color:inherit;font:inherit;font-size:12px;opacity:.8;cursor:pointer;padding:0 2px;text-decoration:underline dotted}.pvG.on{color:var(--blu);opacity:1;font-weight:700}.pvG s{opacity:.6;font-weight:400}.pvGE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px 30px;font-size:13px}.pvGE input{width:84px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;background:var(--bg);color:inherit}.pvGE button{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.pvGE .ok{background:var(--blu);border-color:var(--blu);color:#fff;font-weight:700}.pvGH{display:block;margin-top:6px;color:var(--blu)}.pvGPv{display:block;flex-basis:100%;font-size:13px;color:var(--mut)}.pvGPv b{color:inherit}.pvAsk{display:block;margin-top:8px;padding:10px 12px;border:1.5px solid var(--blu);border-radius:14px;background:color-mix(in srgb,var(--blu) 7%,var(--bg));font-size:13.5px}.pvAsk b{display:block;margin-bottom:6px}.pvAsk button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;margin-right:6px;min-height:36px}.pvAsk button.ok{background:var(--blu);border-color:var(--blu);color:#fff}.pvDone{display:block;margin-top:8px;color:var(--blu);font-weight:600}.pvA{border:0;background:none;color:var(--blu);font-weight:700;font-size:12px;cursor:pointer;padding:0;margin-left:6px}.mfL .pvL{margin:2px 0 6px 0;display:flex;flex-direction:column;align-items:stretch;gap:4px}.pvL button{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 8px;cursor:pointer;color:inherit;font:inherit;font-size:13px}.pvL .pvX{justify-content:center;color:var(--mut);font-weight:700;border-style:dashed}.pvL button.on{border-color:var(--blu);background:color-mix(in srgb,var(--blu) 8%,var(--bg))}.pvL img,.pvL .ic{width:28px;height:28px;border-radius:7px;object-fit:contain;flex:none}
 .plM{padding:0!important;overflow:hidden}.plM.on{border-color:var(--blu)!important}
 .plMh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:11px 14px;cursor:pointer;min-height:56px}
 .plMh .t{width:46px;flex:none;font-weight:800;font-size:13px;color:var(--blu2)}.plMh .g{flex:1;min-width:0}.plMh .g b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plMh small{display:block;color:var(--mut);font-size:12px;font-weight:400}
@@ -1662,10 +1662,30 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const sg = (v, u) => (v > 0 ? '+' : '') + R1(v) + u;
     pvAsk = { i, txt: `Finora sei a ${sg(D.kcal, ' kcal')} · ${sg(D.p, ' P')} · ${sg(D.c, ' C')} · ${sg(D.f, ' F')} rispetto al piano. Vuoi che ricalcoli le quantità dei pasti successivi per mantenere kcal e macro della giornata?` };
   }
-  function pvRecalc(i) {
+  /* #11 (Mirko; Davide 24/12: «approvo»): finestrella «In quale pasto?». Il cliente sceglie il singolo pasto dove recuperare (o alleggerire),
+     tutti quelli dopo, oppure nessuno. Si apre quando il pasto è segnato come fatto (non a ogni alimento corretto), una volta per pasto; la stessa scelta resta sempre sotto il pasto. I pasti già segnati non si toccano. */
+  const pvSeen = new Set();
+  const pvEaten = (m, j) => { try { return !!(window.MEALTRACK && MEALTRACK.done(m, j)); } catch (e) { return false; } };
+  const pvAfter = i => ((window.NUTRI && NUTRI.meals && NUTRI.meals()) || []).map((m, j) => ({ m, j })).filter(x => x.j > i && !pvEaten(x.m, x.j) && foodsOf(x.m).some(y => hasVal(y) && !isU(y)));
+  function pvWhere(i, big) { // pulsanti: un pasto, tutti, nessuno
+    const L = pvAfter(i), D = pvDelta(i); if (!L.length) return '';
+    return (L.length > 1 || big ? L.map(({ m, j }) => `<button type="button" data-pvrc="${i}" data-pvrj="${j}">${esc(m.n || 'Pasto ' + (j + 1))}${big ? `<small>da ${R(cliTot(m, j).kcal)} a circa ${Math.max(0, R((+m.kcal || 0) - D.kcal))} kcal</small>` : ''}</button>`).join('') : '');
+  }
+  function pvPop(i) {
+    const k = today() + ':' + i, L = pvAfter(i); if (!pvAsk || pvAsk.i !== i || pvSeen.has(k) || !L.length) return; pvSeen.add(k);
+    const D = pvDelta(i), less = D.kcal < 0, n = Math.abs(R(D.kcal)), w = document.createElement('div'); w.className = 'pvW'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'In quale pasto?');
+    w.innerHTML = `<div class="bx"><h3>${less ? 'In quale pasto li vuoi recuperare?' : 'In quale pasto vuoi alleggerire?'}</h3><p>${n >= 30 ? `Finora hai mangiato circa ${n} kcal ${less ? 'in meno' : 'in più'} rispetto al piano.` : 'Proteine, carboidrati o grassi di oggi sono diversi dal piano.'} Cambiano solo le quantità di oggi, il piano del coach resta uguale.</p>
+      <div class="pvWl">${pvWhere(i, true)}${L.length > 1 ? `<button type="button" data-pvrc="${i}">Un po' in tutti i pasti dopo</button>` : ''}<button type="button" class="no" data-pvrcx="${i}">Lascia così</button></div></div>`;
+    w.addEventListener('click', e => { if (e.target === w) w.remove(); }); document.body.appendChild(w); // toccando fuori si decide dopo: la scelta resta sotto il pasto
+  }
+  function pvRecalc(i, only) {
     const ms = (window.NUTRI && NUTRI.meals && NUTRI.meals()) || [], v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
     if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} }; v.g.k = v.g.k || {}; v.g.u = v.g.u || {};
-    const D = pvDelta(i), sub = ms.map((m, j) => j).filter(j => j > i);
+    const D = pvDelta(i), later = ms.map((m, j) => j).filter(j => j > i && !pvEaten(ms[j], j)), sub = only != null ? later.filter(j => j === only) : later;
+    // si riparte dal piano: le quantità messe da un ricalcolo precedente si tolgono, quelle scritte a mano dal cliente restano
+    v.g.auto = v.g.auto || {}; const back = new Set();
+    Object.keys(v.g.auto).forEach(key => { const j = +key.split(':')[1]; if (j > i && !pvEaten(ms[j], j)) { delete v.g.k[key]; delete v.g.u[key]; delete v.g.auto[key]; back.add(j); } });
+    putSel(v);
     const subK = sub.reduce((a, j) => a + (+ms[j].kcal || 0), 0);
     let changed = 0;
     sub.forEach(j => {
@@ -1688,17 +1708,20 @@ ${setPos === 'bottom' ? setHtml() : ''}
       if (window.MEALMACRO && MEALMACRO.adapt) { const a = MEALMACRO.adapt(foods, t2); if (a && a.ok) qtys = a.qtys; }
       if (!qtys) { const cur = foods.reduce((a, y) => a + fVal(y).kcal, 0), k = cur > 0 ? Math.max(0, tgt.kcal - unit.kcal) / cur : 1;
         qtys = foods.map(y => Math.max(0, Math.round((+y.g || 0) * k))); }
+      // inseguendo un macro che quegli alimenti quasi non hanno (es. grassi con riso e pollo) si finiva con il doppio delle kcal da recuperare: le kcal comandano
+      const got = foods.reduce((a, y, q) => a + fVal(Object.assign({}, y, { g: qtys[q] })).kcal, 0), want = Math.max(0, tgt.kcal - unit.kcal);
+      if (got > 0 && Math.abs(got - want) > 10) qtys = qtys.map(n => n * want / got);
       gram.forEach((z, q) => { const n = Math.round(qtys[q]), planG = Math.round((+z.y.g || 0) * r);
         if (Math.abs(n - planG) <= 2) { delete v.g.k[z.key]; delete v.g.u[z.key]; }
-        else { v.g.k[z.key] = n; delete v.g.u[z.key]; changed++; } });
+        else { v.g.k[z.key] = n; delete v.g.u[z.key]; v.g.auto[z.key] = 1; changed++; } });
     });
     putSel(v); pvAsk = null;
     const D2 = pvDelta(ms.length - 1);
-    pvDone = { i, txt: changed ? `Pasti successivi ricalcolati per oggi (${changed} quantità cambiate, le vedi nei pasti sotto). Giornata ora: ${D2.kcal > 0 ? '+' : ''}${R(D2.kcal)} kcal · ${D2.p > 0 ? '+' : ''}${R1(D2.p)} P · ${D2.c > 0 ? '+' : ''}${R1(D2.c)} C · ${D2.f > 0 ? '+' : ''}${R1(D2.f)} F rispetto al piano. Il piano del coach non è cambiato.`
+    pvDone = { i, txt: changed ? `${only != null ? esc(ms[only].n || 'Pasto') + ' ricalcolato' : 'Pasti successivi ricalcolati'} per oggi (${changed} quantità cambiate, le vedi ${only != null ? 'in quel pasto' : 'nei pasti sotto'}). Giornata ora: ${D2.kcal > 0 ? '+' : ''}${R(D2.kcal)} kcal · ${D2.p > 0 ? '+' : ''}${R1(D2.p)} P · ${D2.c > 0 ? '+' : ''}${R1(D2.c)} C · ${D2.f > 0 ? '+' : ''}${R1(D2.f)} F rispetto al piano. Il piano del coach non è cambiato.`
       : 'Nessuna quantità da cambiare nei pasti successivi: restano come da piano.' };
     if (window.__planView) window.__planView();
-    sub.forEach(j => dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: (P._day > 0 ? P._day : 0) + ':' + j + ':0:0' } })));
-    toast('Pasti successivi ricalcolati per mantenere la giornata');
+    [...new Set([...sub, ...back])].forEach(j => dispatchEvent(new CustomEvent('dc-plsel', { detail: { key: (P._day > 0 ? P._day : 0) + ':' + j + ':0:0' } })));
+    toast(only != null ? `${ms[only].n || 'Pasto'}: quantità di oggi aggiornate` : 'Pasti successivi ricalcolati per mantenere la giornata');
   }
   function cliMeal(m, i) {
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
@@ -1709,7 +1732,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const rows = F.map((x, j) => { const key = dk + ':' + oi + ':' + j, ai = x.alts && x.alts.length ? ((v.a || {})[key] || 0) : 0, y = ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
       const ico = z => z.img ? `<img src="${esc(z.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ic">${foodIco(z)}</span>`;
       return `<div>${ico(y)}<span><b>${esc(y.name || y.n)}</b>${y.brand ? ' · ' + esc(y.brand) : ''} ${gq(y, r, key)}${(x.alts || []).length ? `<button type="button" class="pvA" data-pva="${key}">⇄ ${x.alts.length + 1} scelte</button>` : ''}</span></div>${gEd(y, r, key)}${pvOpen.has(key) ? `<div class="pvL">${[x, ...x.alts].map((z, k) => `<button type="button" data-pvc="${key}:${k}" class="${k === ai ? 'on' : ''}">${ico(z)}<span><b>${esc(z.name || z.n)}</b>${z.brand ? ' · ' + esc(z.brand) : ''} · ${qty(z, r)}</span></button>`).join('')}<button type="button" class="pvX" data-pvx="${key}" aria-label="Chiudi le scelte">× Chiudi</button></div>` : ''}`; }).join('');
-    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${pvAsk && pvAsk.i === i ? `<span class="pvAsk"><b>Ricalcolo i pasti successivi?</b>${esc(pvAsk.txt)}<br><button type="button" class="ok" data-pvrc="${i}">Sì, ricalcola</button><button type="button" data-pvrcx="${i}">No, lascia così</button></span>` : ''}${pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : ''}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
+    return tabs + `<div class="mfL">${rows}${r !== 1 ? '<small>Quantità adattate alla settimana in corso</small>' : ''}${gHint(F, v, dk, oi, r)}${pvAsk && pvAsk.i === i ? `<span class="pvAsk"><b>Ricalcolo i pasti successivi?</b>${esc(pvAsk.txt)}<br><button type="button" class="ok" data-pvrc="${i}">Sì, ricalcola</button>${pvWhere(i)}<button type="button" data-pvrcx="${i}">No, lascia così</button></span>` : ''}${pvDone && pvDone.i === i ? `<small class="pvDone">${esc(pvDone.txt)}</small>` : ''}</div>` + (oi && base.note ? `<div>${esc(base.note)}</div>` : '') + track(m, i);
   }
   // scelta registrabile (mealtrack.js): spunta, storico delle scelte, "ho mangiato altro"
   const track = (m, i) => { try { return window.MEALTRACK ? MEALTRACK.html(m, i) : ''; } catch (e) { return ''; } };
@@ -1749,9 +1772,9 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const b = e.target.closest('[data-pvd],[data-pvo],[data-pva],[data-pvc],[data-pvx]');
     // lista delle scelte aperta: si chiude con «× Chiudi» o toccando fuori dalla lista
     const rc = e.target.closest('[data-pvrc],[data-pvrcx]');
-    if (rc) { if (rc.dataset.pvrc != null) pvRecalc(+rc.dataset.pvrc); else { pvAsk = null; if (window.__planView) window.__planView(); } return; }
+    if (rc) { const w = rc.closest('.pvW'); if (w) w.remove(); if (rc.dataset.pvrc != null) pvRecalc(+rc.dataset.pvrc, rc.dataset.pvrj != null ? +rc.dataset.pvrj : null); else { pvAsk = null; if (window.__planView) window.__planView(); } return; }
     const g = e.target.closest('[data-pvg],[data-pvgs],[data-pvgr],[data-pvgx],[data-pvg0]');
-    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx || ds.pvg0, v = getSel(), done = () => { putSel(v); pvMaybeAsk(key); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); };
+    if (g) { const ds = g.dataset, key = ds.pvg || ds.pvgs || ds.pvgr || ds.pvgx || ds.pvg0, v = getSel(), done = () => { if (v.g && v.g.auto) delete v.g.auto[key]; putSel(v); pvMaybeAsk(key); pvGOpen.delete(key); if (window.__planView) window.__planView(); dispatchEvent(new CustomEvent('dc-plsel', { detail: { key } })); const mi = +String(key).split(':')[1], mm = (NUTRI.meals() || [])[mi]; if (mm && pvEaten(mm, mi)) pvPop(mi); };
       if (ds.pvg != null) { pvGOpen.has(key) ? pvGOpen.delete(key) : pvGOpen.add(key); if (window.__planView) window.__planView(); setTimeout(() => { const x = document.querySelector(`[data-pvgi="${key}"]`); if (x) { pvPaint(x); x.focus(); x.select(); } }, 30); return; }
       if (ds.pvgx != null) { pvGOpen.delete(key); if (window.__planView) window.__planView(); return; }
       if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} };
@@ -1776,7 +1799,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { askWhere: pvPop, mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);

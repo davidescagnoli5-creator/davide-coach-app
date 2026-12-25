@@ -72,6 +72,7 @@
     const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
     const k = H.indexOf(tmp); if (r.error) { if (k >= 0) H.splice(k, 1); rerun(); return toast('Scelta non salvata: ' + r.error.message); }
     if (k >= 0) H[k] = r.data; rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (window.PLANS && PLANS.askWhere) PLANS.askWhere(i); // #11: quantità diverse dal piano, in quale pasto recuperare?
   }
   async function unmark(i) {
     if (roBlock()) return;

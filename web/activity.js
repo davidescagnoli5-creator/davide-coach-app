@@ -294,7 +294,7 @@
   function trBanner() {
     const v = $('v-allenamento'); if (!v) return; let b = $('atvTrIn');
     const { me } = dc(); if (!me || isPro()) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('div'); b.id = 'atvTrIn'; b.className = 'atvTrIn'; v.prepend(b); }
+    if (!b) { b = document.createElement('div'); b.id = 'atvTrIn'; b.className = 'atvTrIn'; b.setAttribute('data-pt-keep', ''); v.prepend(b); }
     const s = stats(L || [], 7);
     b.innerHTML = `<span><b>Altre attività</b> (corsa, bici, nuoto, sport…): ${s.n ? s.n + ' negli ultimi 7 giorni, ' + dur(s.min) : 'nessuna negli ultimi 7 giorni'}.</span><button type="button" class="btn" data-atv-new="">Registra</button><a class="btn ghost" href="#attivita">Vedi tutte</a>`;
   }
