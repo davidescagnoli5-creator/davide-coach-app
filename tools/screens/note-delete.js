@@ -58,9 +58,9 @@ assert.ok(nw.includes("return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({s
 assert.ok(nw.includes("const h=x.sec&&x.sec!==lastSec?"), 'intestazione solo quando sec presente (mai cliente)');
 assert.ok(nw.includes("{a:'pro',t:'Note esercizio: ogni tuo commento") && nw.includes("{a:'client',t:'Note esercizio: ogni tuo commento"), 'punti pro e client separati');
 for (const [f, v] of [['train', '20261225r320es'], ['assist', '20261224r304nd']]) assert.ok(ix.includes(`/${f}.js?v=${v}`), `cache ${f}.js ${v}`);
-assert.ok(ix.includes('/news.js?v=20261225r321vc'), 'cache news.js r321vc');
-assert.ok(sw.includes("const BUILD = '20261225r321vc';"), 'sw BUILD r321vc');
-assert.ok(ver.includes('"web": "20261225r321vc"'), 'app-version web r321vc');
+assert.ok(ix.includes('/news.js?v=20261225r322vz'), 'cache news.js r322vz');
+assert.ok(sw.includes("const BUILD = '20261225r322vz';"), 'sw BUILD r322vz');
+assert.ok(ver.includes('"web": "20261225r322vz"'), 'app-version web r322vz');
 assert.ok(gt.split('\n').includes('note-delete'), 'guard note-delete in guard-tests.txt');
 
 // policy RLS esistente (repo completo): delete solo sender=auth.uid(), da preservare

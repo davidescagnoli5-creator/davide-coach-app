@@ -5,7 +5,7 @@
    VIDUP.add(files, ctx) / list(key, k) / retry(id) / drop(id) coda, un file alla volta; ctx = { key, k, cId, proId, done(path, file, job) }
    Evento «dc-vidup» a ogni cambio di stato. */
 (() => {
-const MB = 1024 * 1024, LIMIT = 50 * MB, VBR = 2200000; // oltre 50 MB si riduce a circa 17 MB al minuto
+const MB = 1024 * 1024, LIMIT = 50 * MB;
 const EXT = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', '3gp': 'video/3gpp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', gif: 'image/gif', pdf: 'application/pdf', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav' };
 const typeOf = f => { const t = String(f.type || '').split(';')[0]; if (t && t !== 'application/octet-stream') return t; return EXT[String(f.name || '').split('.').pop().toLowerCase()] || t || 'application/octet-stream'; };
 const safe = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
@@ -69,15 +69,22 @@ async function send(cId, proId, file, onState, ctl, bucket) { // cartella/sottoc
     set('q'); let type = typeOf(file);
     try { await file.slice(0, 1024).arrayBuffer(); } catch (e) { throw final('il telefono non lascia leggere questo file. Se è solo su Google Foto o iCloud, scaricalo prima sul telefono'); }
     if (!file.size) throw final('il file è vuoto');
-    if (file.size > LIMIT) {
-      if (!/^video\//.test(type) || !window.VIDSHRINK) throw final('il file supera 50 MB');
-      set('shrink', 0); file = await VIDSHRINK.fit(file, { vbr: VBR, onProgress: pc => set('shrink', pc), cancelled: () => ctl.off }); type = typeOf(file);
-    }
+    if (/^video\//.test(type) && window.VIDSHRINK) { file = await VIDSHRINK.smart(file, { onProgress: pc => set('shrink', pc), cancelled: () => ctl.off }); type = typeOf(file); } // sempre, non solo oltre 50 MB
+    if (file.size > LIMIT) throw final('il file supera 50 MB');
     if (ctl.off) throw final('annullato');
     const path = `${cId}/${proId}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safe(file.name)}`;
     await put(path, file, type, set, ctl, bucket || 'files');
     return { path, file, name: file.name, type };
   } finally { active.delete(id); if (!active.size && lock) { lock.release().catch(() => {}); lock = null; } paintPill(); }
+}
+
+// compressione per i caricamenti che non passano da send(): stesso avviso in basso, stesso schermo acceso
+let turn = Promise.resolve(); // un video alla volta: due insieme bloccano i telefoni meno potenti
+function shrink(file) {
+  const job = async () => { const id = ++seq, s = { st: 'shrink', pc: 0 }; active.set(id, s); wake(); paintPill();
+    try { return await VIDSHRINK.smart(file, { onProgress: pc => { s.pc = pc; } }); }
+    finally { active.delete(id); if (!active.size && lock) { lock.release().catch(() => {}); lock = null; } paintPill(); } };
+  const r = turn.then(job); turn = r.catch(() => {}); return r;
 }
 
 /* ---- coda, un file alla volta. I nomi restano in localStorage: se l'app viene chiusa a metà, al ritorno si vede cosa manca ---- */
@@ -107,5 +114,5 @@ const drop = id => { const j = jobs.find(x => x.id === id); gone.add(id); if (j)
 const retry = id => { const j = jobs.find(x => x.id === id); if (!j || j.st !== 'err') return false; j.st = 'q'; j.err = ''; fire(j); run(); return true; };
 const pending = key => jobs.filter(j => j.key === key && j.st !== 'err').length;
 const rekey = (a, b) => { const L = readLost(); jobs.forEach(j => { if (j.key === a) j.key = b; }); L.forEach(x => { if (x.key === a) x.key = b; }); try { if (L.length) localStorage.setItem(LS, JSON.stringify(L)); } catch (e) {} };
-window.VIDUP = { send, add, rekey, list, drop, retry, pending, label, typeOf, get busy() { return active.size; } };
+window.VIDUP = { send, shrink, add, rekey, list, drop, retry, pending, label, typeOf, get busy() { return active.size; } };
 })();

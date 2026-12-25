@@ -78,7 +78,8 @@ async function big(b, origin) { // video vero oltre 50 MB: si riduce, si vede la
   const f = path.join(os.tmpdir(), 'vn-grosso.webm');
   if (!fs.existsSync(f)) { try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=6', '-f', 'lavfi', '-i', 'sine=d=6', '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '1M', '-c:a', 'libopus', f]); fs.appendFileSync(f, Buffer.from('ec4fffff', 'hex')); const pad = Buffer.alloc(1048576); for (let i = 0; i < 52; i++) fs.appendFileSync(f, pad); } catch (e) { console.log('--  ffmpeg assente: salto la prova del video oltre 50 MB'); return; } }
   const [p, S] = await open(b, origin, 390); await enter(p); S.delay = 50;
-  await p.setInputFiles('#tr [data-upf="0"]', f); await p.waitForTimeout(3000); const t = await p.locator('#tr [data-med="0"]').innerText(); ok(/Riduco il video \d+%/.test(t), 'oltre 50 MB: «Riduco il video» con la percentuale', t);
+  await p.evaluate(() => { window.__rid = []; setInterval(() => { const e = document.querySelector('#tr [data-med="0"]'); if (e && /Riduco/.test(e.innerText)) __rid.push(e.innerText); }, 20); }); // la riduzione ora dura meno di 3 s: si guarda mentre lavora, non dopo
+  await p.setInputFiles('#tr [data-upf="0"]', f); await p.waitForTimeout(3000); const t = (await p.evaluate(() => __rid)).join('\n'); ok(/Riduco il video \d+%/.test(t), 'oltre 50 MB: «Riduco il video» con la percentuale', t);
   await p.waitForFunction(() => document.querySelector('#tr [data-med="0"] video'), null, { timeout: 60000 }).catch(() => {});
   ok(S.up.length === 1 && /ridotto/.test(S.up[0].u) && S.notes.length === 1, 'oltre 50 MB: ridotto e caricato', [S.up, await p.locator('#tr [data-med="0"]').innerText()]);
   await p.context().close();

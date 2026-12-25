@@ -143,7 +143,7 @@
   const safeName = n => String(n || 'file').normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
   async function uploadMedia(file, isVideo) {
     const d = dc(); if (!d.me || !d.sb) throw new Error('Entra con il tuo account per caricare foto e video.');
-    if (file.size > 50 * 1024 * 1024) throw new Error('File oltre 50 MB: riducilo e riprova.');
+    if (file.size > 50 * 1024 * 1024 && !(window.VIDSHRINK && VIDSHRINK.isVideo(file))) throw new Error('File oltre 50 MB: riducilo e riprova.');
     const p = `${d.me.id}/recipes/${Date.now()}-${safeName(file.name)}`;
     const up = await d.sb.storage.from('media').upload(p, file, { contentType: file.type || (isVideo ? 'video/mp4' : 'image/jpeg') });
     if (up.error) throw up.error;
