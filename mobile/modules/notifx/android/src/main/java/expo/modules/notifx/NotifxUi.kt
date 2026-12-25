@@ -58,14 +58,14 @@ object NotifxUi {
     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     canale(c)
     val icona = c.resources.getIdentifier("notification_icon", "drawable", c.packageName).takeIf { it != 0 } ?: c.applicationInfo.icon
-    val foto = foto(c, n)
+    val foto = if (n.attivita) null else foto(c, n)
     val b = NotificationCompat.Builder(c, "default").setSmallIcon(icona).setColor(BLU).setContentTitle(n["title"]).setContentText(n["message"])
       .setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(apri(c, n))
       .setNumber(n["badge"].toIntOrNull() ?: 0)
     if (stato.isEmpty()) b.setDefaults(NotificationCompat.DEFAULT_ALL) else b.setOnlyAlertOnce(true).setSilent(true)
     b.setSubText(when (stato) { "invio" -> "Invio…"; "ok" -> "Inviato ✓"; "ko" -> "Non inviato"; else -> null })
 
-    if (n.attivita) grande(c, n, b, foto, stato) else chat(n, b, foto, stato)
+    if (n.attivita) grande(c, n, b, stato) else chat(n, b, foto, stato)
 
     when (stato) {
       "" -> {
@@ -88,16 +88,15 @@ object NotifxUi {
     try { val a = JSONArray(n["msgs"]); for (i in 0 until a.length()) { val o = a.getJSONObject(i); st.addMessage(o.getString("t"), quando(o.optString("at"), ora), lui); messi++ } } catch (e: Exception) { /* sotto c'è il testo intero */ }
     if (messi == 0) st.addMessage(n["message"], ora, lui)
     if (n["mio"].isNotEmpty()) st.addMessage(n["mio"], ora + 1, null as Person?)
-    if (stato == "ko" && n["err"].isNotEmpty()) st.addMessage(n["err"], ora + 2, lui.toBuilder().setName("Meridian").setIcon(null).build())
+    if (stato == "ko") st.addMessage("Non inviato. " + n["err"], ora + 2, Person.Builder().setName("Meridian").setKey("meridian").build())
     b.setStyle(st).setCategory(NotificationCompat.CATEGORY_MESSAGE)
     foto?.let { b.setLargeIcon(it) }
   }
 
-  private fun grande(c: Context, n: Nota, b: NotificationCompat.Builder, foto: Bitmap?, stato: String) {
+  private fun grande(c: Context, n: Nota, b: NotificationCompat.Builder, stato: String) {
     val sotto = if (stato == "ko" && n["err"].isNotEmpty()) "\n" + n["err"] else ""
     val testo = if (n["mio"].isEmpty()) n["message"] else "Tu: " + n["mio"] + sotto
-    b.setContentText(testo).setCategory(NotificationCompat.CATEGORY_SOCIAL)
-    foto?.let { b.setLargeIcon(it) }
+    b.setContentText(testo).setCategory(NotificationCompat.CATEGORY_SOCIAL) // niente foto grande: toglierebbe un terzo della larghezza a emoji e frasi
     if (stato.isNotEmpty()) { b.setStyle(NotificationCompat.BigTextStyle().bigText(testo)); return }
     fun vista(l: Int, frasi: Boolean) = RemoteViews(c.packageName, l).also { v ->
       v.setTextViewText(R.id.nx_title, n["title"]); v.setTextViewText(R.id.nx_text, n["message"])
@@ -114,9 +113,9 @@ object NotifxUi {
 
   private fun rispondi(c: Context, n: Nota): NotificationCompat.Action {
     val scelte = (n.lista("fra") + n.lista("emo")).distinct().toTypedArray<CharSequence>()
-    val campo = RemoteInput.Builder(RISPOSTA).setLabel(if (n["kind"] == "com") "Commenta" else "Scrivi a " + n.who.substringBefore(' ')).setChoices(scelte).build()
+    val campo = RemoteInput.Builder(RISPOSTA).setLabel(if (n["kind"] == "com") "Commenta" else "Scrivi a " + n.who.substringBefore(' ')).setChoices(scelte.takeIf { !n.attivita }).build() // per le attività le frasi sono già tasti: Android le ripeterebbe spingendo fuori «Rispondi»
     return NotificationCompat.Action.Builder(0, if (n["kind"] == "com") "Commenta" else "Rispondi", ricevi(c, n, RISPONDI, "")).addRemoteInput(campo)
-      .setAllowGeneratedReplies(true).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build()
+      .setAllowGeneratedReplies(!n.attivita).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build()
   }
 
   private fun pronta(c: Context, n: Nota, t: String) = NotificationCompat.Action.Builder(0, t, ricevi(c, n, PRONTA, t)).setShowsUserInterface(false).build()

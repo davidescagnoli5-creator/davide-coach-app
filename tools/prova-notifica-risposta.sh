@@ -16,15 +16,15 @@ davanti() { adb shell dumpsys activity activities | grep -E "topResumedActivity|
 manda() { adb shell "am broadcast -n $P/com.google.firebase.iid.FirebaseInstanceIdReceiver -a com.google.android.c2dm.intent.RECEIVE --es from 1 --es google.message_id 'm$RANDOM' --es mq 1 --es kind $1 --es tag $2 --es tok $3 --es title '$4' --es message '$5' --es who 'Mario Prova' --es badge 1 --es channelId default --es url '/#messaggi' --es body '{\"url\":\"/#messaggi\"}' --es emo '[\"👍\",\"💪\",\"🔥\",\"👏\",\"❤️\"]' --es fra '[\"41,2 km: grande Mario!\",\"Bella tosta: oggi bevi di più e cena completa\",\"Come erano le gambe?\"]' --es msgs '${6:-[]}'" >/dev/null; }
 T=00000000-0000-4000-8000-00000000000
 adb shell input keyevent HOME; chiusa; ok '! adb shell pidof $P >/dev/null' "app chiusa"
-manda msg c1 ${T}1 'Mario Prova · 2 nuovi messaggi' 'Posso spostare la seduta?' '[{\"t\":\"Ciao!\",\"at\":\"2026-12-25T10:00:00+00:00\"},{\"t\":\"Posso spostare la seduta?\",\"at\":\"2026-12-25T10:01:00+00:00\"}]'
-sleep 8; foto r0-finestrella; apri; foto r1-messaggio; ui > prova/r1.txt
+manda msg c1 ${T}1 'Mario Prova · 2 nuovi messaggi' 'Posso spostare la seduta?' '[{"t":"Ciao!","at":"2026-12-25T10:00:00+00:00"},{"t":"Posso spostare la seduta?","at":"2026-12-25T10:01:00+00:00"}]'
+sleep 3; foto r0-finestrella; sleep 5; apri; foto r1-messaggio; ui > prova/r1.txt
 ok 'grep -q "Posso spostare la seduta?" prova/r1.txt && grep -q "Ciao!" prova/r1.txt' "messaggi: nella notifica si leggono entrambi"
 ok 'grep -qi "text=\"Rispondi\"" prova/r1.txt && grep -q "text=\"👍\"" prova/r1.txt && grep -qi "text=\"Segna letto\"" prova/r1.txt' "messaggi: Rispondi, 👍 e Segna letto"
 tocca Rispondi; sleep 3; foto r2-scrivo; ui > prova/r2.txt; ok 'grep -q "grande Mario" prova/r2.txt' "mentre scrivi ci sono le frasi pronte"
 adb shell input text "Domani%salle%s18"; sleep 1; adb shell input keyevent 66; sleep 2; foto r3-inviato; sleep 3
 ok 'grep -q "Domani alle 18" $L && grep -q "${T}1" $L' "risposta scritta nella notifica: arriva al server"; ok '! davanti' "e l'app non si apre"
 sleep 6; ok '! adb shell dumpsys notification --noredact | grep -q "NotificationRecord.*$P.*tag=c1 "' "dopo l'invio la notifica se ne va"
-pulisci; chiusa; manda att a1 ${T}2 'Mario Prova · Mountain bike: Giro del lago' '2 h 58 min · 900 kcal · 41,2 km · 13,9 km/h'; sleep 6; foto a0-finestrella; apri; foto a1-attivita; ui > prova/a1.txt
+pulisci; chiusa; manda att a1 ${T}2 'Mario Prova · Mountain bike: Giro del lago' '2 h 58 min · 900 kcal · 41,2 km · 13,9 km/h'; sleep 3; foto a0-finestrella; sleep 4; apri; foto a1-attivita; ui > prova/a1.txt
 ok 'grep -q "text=\"🔥\"" prova/a1.txt && grep -q "text=\"💪\"" prova/a1.txt && grep -q "grande Mario" prova/a1.txt && grep -q "gambe" prova/a1.txt && grep -qi "text=\"Rispondi\"" prova/a1.txt' "attività: emoji, tre frasi e Rispondi"
 tocca "🔥"; sleep 5; ok 'grep "${T}2" $L | grep -q "🔥"' "tocco su 🔥: arriva al server"; ok '! davanti' "e l'app non si apre"
 pulisci; manda att a2 ${T}3 'Mario Prova · Corsa' '10 km'; sleep 5; apri; tocca "41,2 km: grande Mario!"; sleep 5; ok 'grep "${T}3" $L | grep -q "grande Mario"' "frase pronta: arriva al server"
