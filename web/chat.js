@@ -227,6 +227,7 @@ async function init() {
     if (window.VIEWAS.expired) { root.innerHTML = '<div class="c"><h2>Vista scaduta</h2><p>Chiudi questa vista e riaprila dalla scheda del cliente.</p></div>'; return; }
     try { await sb.auth.setSession({ access_token: window.VIEWAS.at, refresh_token: window.VIEWAS.rt }); } catch (e) {}
   }
+  if (window.VIDSHRINK && VIDSHRINK.wrap) VIDSHRINK.wrap(sb); // ogni video si comprime prima di partire, da qualunque sezione (vidshrink.js)
   if (window.SIGCACHE) window.SIGCACHE(sb); // indirizzi firmati delle foto riusati finché valgono (swr.js)
   sb.auth.onAuthStateChange((ev, s) => { const u = s && s.user; if ((u && u.id) !== (me && me.id)) { me = u || null; boot(); } });
   /* r201: su alcuni telefoni (app Android, WebView) getSession può restare appeso per sempre (blocco di sessione mai

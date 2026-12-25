@@ -116,3 +116,4 @@ video-chat
 libreria-lenta
 link-allenamenti
 trainstats
+video-compress
