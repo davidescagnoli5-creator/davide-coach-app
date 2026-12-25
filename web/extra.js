@@ -812,7 +812,7 @@
         const b = $('bGo'); b.disabled = true; b.textContent = 'Pubblico…'; const { sb, me } = dc();
         try {
           const up = [];
-          for (const f of files) { if (f.size > 50 * 1024 * 1024) throw new Error(f.name + ' supera 50 MB'); const p = `${me.id}/bacheca/${Date.now()}-${safe(f.name)}`; const r = await sb.storage.from('media').upload(p, f, { contentType: f.type || 'application/octet-stream' }); if (r.error) throw r.error; up.push({ path: p, name: f.name, type: f.type }); }
+          for (const f of files) { if (f.size > 50 * 1024 * 1024 && !(window.VIDSHRINK && VIDSHRINK.isVideo(f))) throw new Error(f.name + ' supera 50 MB'); const p = `${me.id}/bacheca/${Date.now()}-${safe(f.name)}`; const r = await sb.storage.from('media').upload(p, f, { contentType: f.type || 'application/octet-stream' }); if (r.error) throw r.error; up.push({ path: p, name: f.name, type: f.type }); }
           const groups = [...$('bG').querySelectorAll('[data-bg].on')].map(x => +x.dataset.bg);
           await q(sb.from('posts').insert({ pro_id: me.id, title, body, files: up, groups: groups.length ? groups : null, pinned: $('bP').checked }));
           await loadB(); drawB(); toast('Pubblicato in bacheca');

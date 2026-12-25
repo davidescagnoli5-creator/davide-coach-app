@@ -2,7 +2,7 @@
    Pagina e script arrivano dalla RETE (network-first, timeout breve con fallback alla cache):
    una versione nuova pubblicata raggiunge subito chi riapre l'app, la cache serve solo offline.
    Immagini, icone e font restano cache-first. Dati (Supabase) e funzioni /api non passano dalla cache. */
-const BUILD = '20261224r317fb';
+const BUILD = '20261225r332fb';
 const CACHE = 'dc-files-' + BUILD;
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const SKIP = /^\/(api\/|cb\/|v\/|mcp(\/|$)|\.well-known\/|app-(version|build)\.json)/;
@@ -104,11 +104,34 @@ self.addEventListener('install', e => { // copia subito pagina e script freschi,
   } catch (x) {} })());
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+  for (const k of await caches.keys()) if (k !== CACHE && k !== 'dc-quick') await caches.delete(k);
   await self.clients.claim();
   // nuova versione attiva: le pagine aperte si ricaricano una volta (swr.js decide il momento)
   (await self.clients.matchAll({ type: 'window' })).forEach(c => c.postMessage({ t: 'sw-updated', build: BUILD }));
 })()));
+/* Risposta dalla notifica (Davide 25/12): «Rispondi» con il testo scritto nella finestrella e una reazione con un tocco, dove il browser
+   mostra i tasti (Chrome ed Edge, massimo due). Il codice q.tok vale solo per quella notifica (funzione push_reply, step 75). iPhone e
+   browser senza tasti: il tocco apre l'elemento e web/quickreply.js mostra la barra per rispondere. */
+const RPC = 'https://cprxonxsgbtfdvszyais.supabase.co/rest/v1/rpc/push_reply', PUB = 'sb_publishable_0pdp00xo26apVJZH92b2pQ_-T1AlWdQ';
+const maxAct = () => { try { return Number(self.Notification && Notification.maxActions) || 0; } catch (x) { return 0; } };
+function actionsFor(q) {
+  if (!q || !q.tok || !maxAct()) return [];
+  const e = (q.emo || [])[0], L = [{ action: 'r', type: 'text', title: 'Rispondi', placeholder: 'Scrivi qui e invia' }];
+  if (e) L.push({ action: 'e', title: 'Manda ' + e });
+  return L.slice(0, maxAct());
+}
+async function notify(title, o) { // dove il tipo «testo» non è ammesso la notifica parte lo stesso, col tasto semplice
+  try { await self.registration.showNotification(title, o); }
+  catch (x) { await self.registration.showNotification(title, { ...o, actions: (o.actions || []).map(a => ({ action: a.action, title: a.title })) }); }
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function sendReply(q, text, key) {
+  for (let i = 0; i < 3; i++) { // stessa chiave a ogni tentativo: il server non salva due volte
+    if (i) await wait(i * 1500);
+    try { const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json', apikey: PUB }, body: JSON.stringify({ p_tok: q.tok, p_text: text, p_key: key }) }); if (r.ok) return await r.json(); if (r.status < 500) return { ok: false, err: 'errore' }; } catch (x) {}
+  }
+  return { ok: false, err: 'rete' };
+}
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Meridian', body: e.data ? e.data.text() : '' }; }
   const n = Number(d.badge) || 0;
@@ -116,18 +139,36 @@ self.addEventListener('push', e => {
     try { if (n && self.navigator.setAppBadge) await self.navigator.setAppBadge(n); } catch (x) {}
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     open.forEach(c => c.postMessage({ t: 'push', d }));
-    await self.registration.showNotification(d.title || 'Meridian', {
+    const actions = actionsFor(d.q), o = {
       body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon: '/icon-192.png', badge: '/badge-96.png',
-      data: { url: d.url || '/' }, timestamp: Date.now()
-    });
+      data: { url: d.url || '/', q: d.q || null, title: d.title || '', body: d.body || '', tag: d.tag || '' }, timestamp: Date.now()
+    };
+    if (actions.length) o.actions = actions;
+    await notify(d.title || 'Meridian', o);
   })());
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
+  const D = e.notification.data || {}, q = D.q, text = e.action === 'e' ? (q && (q.emo || [])[0]) || '' : e.action === 'r' ? String(e.reply || '').trim() : e.action === 'again' ? D.text : '';
+  if (q && q.tok && text) { // risposta scritta o reazione: parte senza aprire l'app
+    const key = (e.action === 'again' && D.key) || self.crypto.randomUUID();
+    e.waitUntil((async () => {
+      const r = await sendReply(q, text, key), tag = D.tag || 'risposta';
+      if (r && r.ok) {
+        await notify('Inviato', { body: text, tag, silent: true, icon: '/icon-192.png', badge: '/badge-96.png', data: { url: D.url } });
+        (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ t: 'push', d: { tag: 'risposta' } }));
+        await wait(3500); (await self.registration.getNotifications({ tag })).forEach(x => { if (x.title === 'Inviato') x.close(); });
+      } else { // il testo non si perde: resta nella notifica, con «Riprova»
+        const net = r && r.err === 'rete';
+        await notify(net ? 'Non inviato: manca la connessione' : 'Non inviato: apri l\'app per rispondere', { body: text, tag, icon: '/icon-192.png', badge: '/badge-96.png', data: { ...D, text, key }, ...(net && maxAct() ? { actions: [{ action: 'again', title: 'Riprova' }] } : {}) });
+      }
+    })()); return;
+  }
+  const url = new URL(D.url || '/', self.location.origin).href;
   e.waitUntil((async () => {
+    if (q && q.tok) try { await (await caches.open('dc-quick')).put('/dc-quick', new Response(JSON.stringify({ q, title: D.title, body: D.text || D.body, url: D.url, at: Date.now() }))); } catch (x) {}
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of cs) { if (new URL(c.url).origin === self.location.origin) { await c.focus(); if (c.navigate) { try { await c.navigate(url); return; } catch (x) {} } c.postMessage({ t: 'go', url }); return; } }
+    for (const c of cs) { if (new URL(c.url).origin === self.location.origin) { await c.focus(); if (c.navigate) { try { await c.navigate(url); c.postMessage({ t: 'quick' }); return; } catch (x) {} } c.postMessage({ t: 'go', url }); c.postMessage({ t: 'quick' }); return; } }
     await self.clients.openWindow(url);
   })());
 });

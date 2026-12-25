@@ -9,7 +9,8 @@
      fb-ID   idea o segnalazione → quella segnalazione
      nc-ID, fd-CLIENTE-GIORNO, pe-CLIENTE, act-ID → scheda del cliente (Riepilogo, Diario, Progressi)
      map-ID  nota sulla mappa → la mappa di quel cliente
-     wk-ID   nuova scheda (cliente) → quella scheda
+     wk-ID   nuova scheda (cliente) → quella scheda; per il coach → il programma che la contiene, anche in bozza
+     cl-CLIENTE → gli allenamenti di quel cliente (coach)
    Tutto il resto resta sulla sezione giusta (agenda, community, bacheca, abbonamento…). */
 (function () {
   const KEY = 'nlGo';
@@ -42,7 +43,7 @@
     }
     if (k === 'chat' || k === 'msg') {
       let id = v; if (k === 'msg') { const r = await one('messages', 'id,client_id,sender', +v); id = r ? (pro ? r.client_id : r.sender) : ''; }
-      if (pro && id && window.chatOpen) { await window.chatOpen(id); return true; } go('messaggi'); return true;
+      if (id && window.chatOpen && (pro || id === D.prof.pro_id)) { await window.chatOpen(id); return true; } /* r325: anche il cliente entra nella chat col coach */ go('messaggi'); return true;
     }
     if (k === 'formdone' || k === 'form') { /* r209 apre già con xfOpen: qui solo se nessuno l'ha aperto */
       try { if (!sessionStorage.getItem('xfOpen')) sessionStorage.setItem('xfOpen', v); } catch (e) {}
@@ -53,15 +54,22 @@
     if (k === 'fb') { if (window.FEEDBACK && FEEDBACK.focus) FEEDBACK.focus(v); else { try { sessionStorage.setItem('fbFocus', v); } catch (e) {} go('idee'); } return true; }
     if (pro && (k === 'nc' || k === 'fd' || k === 'pe' || k === 'act')) {
       let cid = v, tab = k === 'fd' ? 'dia' : k === 'pe' ? 'prog' : 'sum';
-      if (k === 'pe' && !/^[0-9a-f-]{36}/i.test(v)) { const e = await one('progress_entries', 'id,client_id', +String(v).split(':')[0]); cid = e && e.client_id; }
-      if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) cid = v.slice(0, 36); else { const d = await one('food_diary', 'id,client_id', +v); cid = d && d.client_id; } }
+      if (k === 'pe' && !o.n) { const e = await one('progress_entries', 'id,client_id', String(v).split(':')[0]); cid = e && e.client_id; } /* dal ref vecchio pe:RIGA; nel tag c'è già il cliente */
+      let day = ''; if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) { cid = v.slice(0, 36); day = v.slice(37); } else { const d = await one('food_diary', 'id,client_id,day', +v); cid = d && d.client_id; day = d && d.day; } }
       if (k === 'act') { const a = await one('activities', 'id,client_id', +v); cid = a && a.client_id; }
       if (k === 'act' && cid) tab = 'atv'; /* l'attività si vede nella scheda Attività, non nel Riepilogo */
-      if (cid && window.COACHAPP && COACHAPP.open) { COACHAPP.open(cid, tab);
+      if (cid && window.COACHAPP && COACHAPP.open) { if (day && window.DIARY && DIARY.setDay) DIARY.setDay(day); /* r329: il giorno del pasto, non sempre oggi */ COACHAPP.open(cid, tab);
         if (k === 'act') { const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 1500); if (f) await f(+v, cid); }
         return true; } go('clienti'); return true;
     }
+    if (!pro && k === 'act') { go('attivita'); const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 4000); if (f) await f(+v); return true; } /* dal messaggio del coach su un'attività, lato cliente */
+    if (!pro && (k === 'fd' || k === 'pe')) { go(k === 'fd' ? 'nutrizione' : 'progressi'); return true; }
     if (k === 'map') { const r = await one('map_notes', 'id,client_id', +v); if (pro && r && window.mapOpen) { window.mapOpen(r.client_id); return true; } go('mappa'); return true; }
+    if (pro && k === 'cl') { const f = await fnReady(() => window.trainOpen); if (f) await f(v); return true; } /* r320: link diretto agli allenamenti di un cliente, bozze comprese: #allenamento?n=cl-CLIENTE */
+    if (pro && k === 'wk') { /* r320: apre l'intero programma che contiene quella scheda: #allenamento?n=wk-ID */
+      const w = await one('workouts', 'id,client_id,start_date,cycle', +String(v).split(':')[0]); if (!w) { go('allenamento'); return true; }
+      const pr = w.cycle && w.cycle.prog; let ids = [w.id]; try { const r = await D.sb.from('workouts').select('id,start_date,cycle').eq('client_id', w.client_id).eq('start_date', w.start_date); if (pr) ids = (r.data || []).filter(x => x.cycle && x.cycle.prog === pr).map(x => x.id); } catch (e) {}
+      if (!ids.length) ids = [w.id]; const f = await fnReady(() => window.progOpen); if (f) await f(w.client_id, ids); return true; }
     if (k === 'wk' && !pro) { if (window.trainOpenClient) await window.trainOpenClient(+String(v).split(':')[0]); return true; }
     if (k === 'ph') { const legacyClient = /^[0-9a-f-]{36}$/i.test(v) ? v : ''; const p = legacyClient ? null : await one('progress_photos', 'id,client_id', +v); const f = await fnReady(() => window.FOTOPROG && FOTOPROG.focus); if (f) await f(p ? p.client_id : legacyClient, p ? p.id : null); else go('foto'); return true; }
     if (k === 'com' || k === 'comc') { let pid = +v; if (k === 'comc') { const c = await one('com_comments', 'id,post_id', +v); pid = c && c.post_id; } go('community'); if (pid) await hi(`[data-p="${escId(pid)}"]`); return true; }
@@ -79,12 +87,14 @@
     if (k === 'test') { go('oggi'); return true; }
     return false;
   }
-  let busy = false;
+  let busy = false, last = null;
+  /* r323: subito dopo una pubblicazione l'app si ricarica da sola in apertura (swr.js) e il link appena toccato andava perso: si rimette in attesa */
+  const keep = () => { if (last && Date.now() - last.at < 15000) try { sessionStorage.setItem(KEY, JSON.stringify({ sec: last.sec, n: last.n, ref: last.ref, t: Date.now() })); } catch (e) {} };
   async function check() {
     if (busy) return; let o = null;
     try { o = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (!o) return; if (Date.now() - (o.t || 0) > 120000) { try { sessionStorage.removeItem(KEY); } catch (e) {} return; }
-    busy = true; try { sessionStorage.removeItem(KEY); } catch (e) {}
+    busy = true; last = Object.assign({}, o, { at: Date.now() }); try { sessionStorage.removeItem(KEY); } catch (e) {}
     try { await run(o); } catch (e) {} finally { busy = false; }
   }
   addEventListener('dc-nlink', check);
@@ -97,5 +107,5 @@
     if (ref && fromRef(ref)) { try { sessionStorage.setItem(KEY, JSON.stringify({ sec: h, n: '', ref, t: Date.now() })); } catch (e) {} if (h) go(h); setTimeout(check, 0); return; }
     if (h) go(h);
   }
-  window.NLINK = { open, run, fromRef, check };
+  window.NLINK = { open, run, fromRef, check, keep };
 })();

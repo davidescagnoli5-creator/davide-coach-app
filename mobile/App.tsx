@@ -25,7 +25,7 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 20;
+const NATIVE_BUILD = 21;
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.

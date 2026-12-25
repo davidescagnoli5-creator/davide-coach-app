@@ -18,6 +18,7 @@ jobs:
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null
           npx playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg >/dev/null # video veri per video-compress e video-note
       - name: Controllo funzioni protette
         env:
           NODE_PATH: /tmp/pw/node_modules

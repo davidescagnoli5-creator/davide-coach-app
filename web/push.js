@@ -52,6 +52,7 @@
 .pshO .pshM{color:var(--ink);background:var(--ice);border-radius:10px;padding:8px 10px}
 .pshSw{display:flex;gap:10px;align-items:center;font-weight:600;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
 .pshFb{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}.pshFb summary{font-weight:600;cursor:pointer}.pshUp{text-align:center;display:block}
+#pshQk>:not(summary){margin:10px 0 0}#pshQk>small{display:block}.pshQl{display:grid;gap:5px;font-weight:600;font-size:14px}.pshQl input,.pshQl textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-weight:400;font-size:16px;padding:9px 11px;resize:vertical}.pshFb small{color:var(--mut)}
 .pshSw input{width:22px;height:22px;accent-color:var(--blu)}
 .pshT{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--blk);color:var(--tx-onacc,#fff);padding:10px 14px;border-radius:12px;z-index:70;font-size:14px;max-width:90vw}
 .pshAsk{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--bg);border:1.5px solid var(--line);box-shadow:0 8px 30px rgba(11,13,18,.18);border-radius:14px;padding:10px 12px;z-index:55;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:94vw;font-size:14px}
@@ -103,6 +104,25 @@
     const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
     prof.prefs = prefs; return true;
   }
+
+  /* risposte rapide nella notifica (step 75): emoji e frasi della persona, prima di quelle proposte. prefs.quick {emo, msg, att, off} */
+  const quick = () => ((dc().prof || {}).prefs || {}).quick || {};
+  async function setQuick(v) {
+    const { sb, me, prof } = dc(); if (!sb || !me) return false;
+    const prefs = Object.assign({}, prof.prefs || {}, { quick: Object.assign({}, quick(), v) });
+    const r = await sb.from('profiles').update({ prefs }).eq('id', me.id); if (r.error) { toast('Non salvato: ' + r.error.message); return false; }
+    prof.prefs = prefs; return true;
+  }
+  const emoOf = s => { let L; try { L = [...new Intl.Segmenter('it', { granularity: 'grapheme' }).segment(s)].map(x => x.segment); } catch (e) { L = [...s]; } return [...new Set(L.filter(x => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(x)))].slice(0, 6); };
+  const quickHtml = () => { const c = quick(), ta = (k, l, ph) => `<label class="pshQl">${l}<textarea data-pq="${k}" rows="3" placeholder="${esc(ph)}">${esc((c[k] || []).join('\n'))}</textarea></label>`;
+    return `<details class="pshFb" id="pshQk"><summary>Risposte rapide dalla notifica</summary>
+      <p>Rispondi senza aprire l'app: emoji, frasi pronte o testo scritto. Sull'app Android e su Chrome o Edge dalla finestrella, su iPhone con un tocco dalla barra che si apre. Parte solo quello che tocchi.</p>
+      <label class="pshSw"><input type="checkbox" id="pshQon" ${c.off ? '' : 'checked'}><span>Mostra le risposte rapide</span></label>
+      <label class="pshQl">Le tue emoji, fino a 6<input data-pq="emo" value="${esc((c.emo || []).join(' '))}" placeholder="👍 💪 🔥 👏 ❤️"></label>
+      ${isPro() ? ta('att', 'Le tue frasi per allenamenti e attività, una per riga', 'Grande {nome}, continua così') : ''}
+      ${ta('msg', 'Le tue frasi per i messaggi, una per riga', 'Ti rispondo tra poco')}
+      <small>Fino a 6 frasi di 90 caratteri. Scrivi {nome} dove vuoi il nome di chi legge. Le tue compaiono per prime, poi quelle proposte sui dati dell'attività.</small>
+      <button type="button" class="btn" id="pshQs">Salva</button></details>`; };
 
   async function setBadgeSecs(secs, v) {
     const { sb, me, prof } = dc(); if (!sb || !me || !secs.length) return false;
@@ -285,6 +305,7 @@
           <label class="pshSw"><input type="checkbox" id="pshOn" ${st.on ? 'checked' : ''}><span>${st.on ? 'Attive su questo dispositivo' : 'Disattivate'}</span></label>
           ${isPro() && nativePush() ? `<label class="pshSw"><input type="checkbox" id="pshKeep" ${keepOn() ? 'checked' : ''}><span>Ricevi sempre su questo telefono gli avvisi del profilo professionista, anche se esci o entri con un altro account</span></label>` : ''}
           <label class="pshSw"><input type="checkbox" id="pshDetail" ${((dc().prof || {}).prefs || {}).pushDetail !== false ? 'checked' : ''}><span>Mostra il contenuto nella notifica: testo dei messaggi, durata, distanza e calorie delle attività, serie degli allenamenti</span></label>
+          ${quickHtml()}
           <button type="button" class="btn ghost" id="pshTest">Manda una notifica di prova</button>
           <p><b>Cosa vuoi ricevere</b><br><small>Per ogni tipo di avviso scegli la notifica push e il numero rosso sul menu. Di base è tutto attivo.</small></p>
           <div class="pshCats">${CATS.filter(([, , , , role]) => role === 'both' || (role === 'pro') === isPro()).map(([k, lbl, dsc, secs]) => `<div class="pshCat"><span class="pshCatT"><b>${lbl}</b><small>${dsc}</small></span><label class="pshTgl"><input type="checkbox" data-cat="${k}" ${catOn(k) ? 'checked' : ''}> Push</label>${secs.length ? `<label class="pshTgl"><input type="checkbox" data-bcat="${k}" ${badgeOn(secs) ? 'checked' : ''}> Numero</label>` : ''}</div>`).join('')}</div>`
@@ -299,6 +320,9 @@
       };
       const dt = o.querySelector('#pshDetail');
       if (dt) dt.onchange = async () => { dt.disabled = true; await setDetail(dt.checked); dt.disabled = false; };
+      const qo = o.querySelector('#pshQon'), qs = o.querySelector('#pshQs');
+      if (qo) qo.onchange = async () => { qo.disabled = true; if (!await setQuick({ off: !qo.checked })) qo.checked = !qo.checked; qo.disabled = false; };
+      if (qs) qs.onclick = async () => { const v = {}; o.querySelectorAll('[data-pq]').forEach(x => { const k = x.dataset.pq; v[k] = k === 'emo' ? emoOf(x.value) : x.value.split('\n').map(s => s.trim().slice(0, 90)).filter(Boolean).slice(0, 6); }); qs.disabled = true; const okk = await setQuick(v); qs.disabled = false; if (okk) { qs.textContent = 'Salvato ✓'; setTimeout(() => { qs.textContent = 'Salva'; }, 2000); } };
       const kp = o.querySelector('#pshKeep');
       if (kp) kp.onchange = async () => { kp.disabled = true; await setKeep(kp.checked); await paint(kp.checked ? 'Questo telefono riceve sempre gli avvisi del profilo professionista.' : 'Fatto: dopo l\'uscita dal profilo professionista questo telefono non riceve più i suoi avvisi.'); };
       o.querySelectorAll('[data-cat]').forEach(cb => cb.onchange = async () => { cb.disabled = true; await setCat(cb.dataset.cat, cb.checked); cb.disabled = false; });
@@ -356,7 +380,7 @@
     }
     if (sb && !rtChan) {
       rtChan = sb.channel('push-notif-' + me.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, () => { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, m => { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); if (m && m.eventType === 'INSERT') dispatchEvent(new Event('dc-notif')); })
         .subscribe();
     }
     if (!document.hidden) clearBadge();

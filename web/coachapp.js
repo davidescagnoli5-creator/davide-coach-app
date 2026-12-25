@@ -44,7 +44,7 @@
 .caF{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}.caF label{font-size:13px;color:var(--mut);display:grid;gap:4px}
 .caF textarea{grid-column:1/-1}
 .caBack{border:0;background:none;color:var(--blu);font-weight:600;cursor:pointer;padding:0;margin-bottom:8px}
-.caSrch{max-width:320px;margin:6px 0 10px}
+.caSrch{display:block;width:100%;max-width:420px;box-sizing:border-box;margin:8px 0 10px}@media(max-width:700px){.caSrch{max-width:none}}
 .acc{flex-wrap:wrap}.acc .t{flex:1 1 120px}
 .side{overflow-y:auto;overscroll-behavior:contain}.side .acc{position:sticky;bottom:-22px;background:var(--blk);margin-bottom:-22px;padding-bottom:22px;z-index:2}
 .caIn{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--blk);color:var(--tx-onacc,#fff);border-radius:14px;padding:12px 14px;margin-bottom:14px}.caIn span{flex:1 1 220px}.caIn a{background:var(--blu);color:var(--tx-onacc,#fff);border-radius:10px;padding:8px 14px;font-weight:700;text-decoration:none}
@@ -388,7 +388,7 @@
   const asgBtn = (k, id) => ` <button type="button" class="btn ghost caAsg" data-a="asg:${id}:${k}">${{ wk: 'Assegna nuovo programma', meal: 'Assegna nuovo piano', supp: 'Assegna nuova integrazione' }[k]}</button>`; // plans.js assignTo
   async function clientSection(tab, c, i, b) {
     const { sb } = dc();
-    if (tab === 'wk') { b.innerHTML = `<div class="c">${tabBtn('wk', c.id)}<h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><p class="note" data-wkdr hidden></p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button>${asgBtn('wk', c.id)}</div>`;
+    if (tab === 'wk') { b.innerHTML = `<div class="c">${tabBtn('wk', c.id)}<h3>Allenamento</h3>${i.wk.length ? `<p>${wkNamesHtml(i.wk)}</p>` : '<p class="note">Nessuna scheda.</p>'}<p class="note">${i.logs.length ? 'Ultimo: ' + esc(i.logs[0].name || 'allenamento') + ', ' + ago(i.logs[0].done_at) : 'Nessun allenamento completato.'}</p><p class="note" data-wkdr hidden></p><button class="btn" data-a="wk:${c.id}">Apri schede allenamento</button> <button type="button" class="btn ghost" data-t="tst">📈 Andamento nel tempo</button>${asgBtn('wk', c.id)}</div>`;
       // programmi in bozza: senza questa riga «Nessuna scheda» fa credere che non ci sia nulla di pronto
       if (window.PLANS && PLANS.wkDrafts) PLANS.wkDrafts(c.id).then(D0 => { const x = b.querySelector('[data-wkdr]'); if (!x || !D0.length) return; x.hidden = false; x.innerHTML = `${D0.length === 1 ? '1 programma in bozza' : D0.length + ' programmi in bozza'}, il cliente non ${D0.length === 1 ? 'lo' : 'li'} vede. <button type="button" class="chip" data-a="asg:${c.id}:wk-draft">Vedi le bozze</button>`; }).catch(() => {});
       return; }
@@ -478,8 +478,13 @@
       const mt = id => CP ? CP.meta(id) : { ctype: '', active: true };
       const types = CP ? CP.types() : [];
       const CX = window.CLX;
-      const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
-      const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+      /* r320: la ricerca aggiorna SOLO l'elenco, mai l'intera pagina: l'input non viene
+         distrutto a ogni tasto, focus e cursore restano dove sono e si scrive la parola intera. */
+      const renderList = () => {
+        const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
+        const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+        return CX ? CX.body(C, listHtml) : listHtml;
+      };
       if (archView) {
         const arch = (D.archived || []).slice().sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
         box.innerHTML = `<button type="button" class="caBack" data-a="archback">‹ Tutti i clienti</button><h1>Archivio utenti eliminati</h1><p class="sub">Gli utenti eliminati restano qui per 30 giorni: puoi ripristinarli con tutti i loro dati. Dopo 30 giorni l'eliminazione diventa definitiva e l'email torna libera per una nuova registrazione.</p>
@@ -487,10 +492,11 @@
         return;
       }
       box.innerHTML = `<h1>Clienti</h1><div class="ptLine"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente</button><button type="button" class="btn ghost" data-a="archive">Archivio${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button>
-        ${invite()}${D.cl.length > 6 ? `<input class="caSrch" id="caQ" placeholder="Cerca un cliente" value="${esc(srch)}">` : ''}
+        ${invite()}
         ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}</div>
-        ${CX ? CX.body(C, listHtml) : listHtml}`;
-      const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const p = qn.selectionStart; drawClients().then(() => { const z = $('caQ'); if (z) { z.focus(); z.setSelectionRange(p, p); } }); };
+        ${D.cl.length > 6 ? `<div data-pt-keep><input class="caSrch" id="caQ" type="search" autocomplete="off" placeholder="Cerca un cliente" aria-label="Cerca un cliente" value="${esc(srch)}"></div>` : ''}
+        <div id="caClBody">${renderList()}</div>`;
+      const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const b = $('caClBody'); if (b) b.innerHTML = renderList(); clearTimeout(qn._srchT); qn._srchT = setTimeout(saveRoute, 250); };
       restoreListY(); // ritorno dalla scheda: stessa posizione nella lista, anche se il ridisegno è arrivato dopo i dati
       return;
     }
@@ -500,7 +506,7 @@
       <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
       <button type="button" class="btn caViewAs" data-a="viewas:${c.id}" title="Vedi esattamente le sue schermate, i suoi piani e i suoi dati, in sola lettura">👁 Vedi come cliente</button></div>
       <div class="caDevStrip" id="caDevStrip" style="margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)"><small>Dispositivo collegato: carico…</small></div>
-      <div class="caClientTabs" role="tablist" aria-label="Sezioni scheda cliente">${[['sum', 'Riepilogo'], ['wk', 'Allenamento'], ['meal', 'Alimentazione'], ['supp', 'Integrazione'], ['dia', 'Diario'], ['dev', 'Dispositivi'], ['forms', 'Questionari'], ['prog', 'Progressi'], ['st', 'Statistiche'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
+      <div class="caClientTabs" role="tablist" aria-label="Sezioni scheda cliente">${[['sum', 'Riepilogo'], ['wk', 'Allenamento'], ['meal', 'Alimentazione'], ['supp', 'Integrazione'], ['dia', 'Diario'], ['dev', 'Dispositivi'], ['forms', 'Questionari'], ['prog', 'Progressi'], ['st', 'Statistiche'], ['tst', 'Andamento allenamento'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
       <div class="caA caClientActions"><button class="btn" data-a="chat:${c.id}">Chat${i.unread ? ' (' + i.unread + ')' : ''}</button><button class="btn ghost" data-a="map:${c.id}">Mappa</button><button class="btn ghost" data-a="csub:${c.id}">Abbonamento</button><button class="btn ghost" data-a="asclient:${c.id}">📋 Riepilogo come lo vede</button>${window.CLX ? `<button class="btn ghost" data-clx="grp-for:${c.id}">Gruppi</button><button class="btn ghost" data-clx="task-for:${c.id}">Nuovo task</button>` : ''}<button class="btn ghost" data-a="deluser:${c.id}" style="color:#c62828;border-color:#c62828">Elimina utente</button></div>
       <div id="caCB"></div>`;
     const b = $('caCB'); devStrip(c);
@@ -517,7 +523,8 @@
       </div>`;
       if (window.COMPITI) window.COMPITI.mountClient($('caCmp'), c.id); // compiti assegnati: da fare / completati con date (web/compiti.js)
     } else if (cTab === 'dia') { borrow('nDia', b); dispatchEvent(new CustomEvent('dc-diawho', { detail: c.id })); }
-    else if (cTab === 'st') { borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
+    else if (cTab === 'tst') { b.innerHTML = '<div class="c"><h2 style="margin:0 0 10px;font-size:19px">Andamento allenamento</h2><div data-tst data-pt-keep></div></div>'; if (window.TSTAT) TSTAT.mount(b.querySelector('[data-tst]'), { cid: c.id, name: c.name || '' }); }
+    else if (cTab === 'st') { b.innerHTML = '<p style="margin:0 0 10px"><button type="button" class="btn ghost" data-t="tst">📈 Andamento allenamento: volume, intensità e densità per muscolo</button></p>'; borrow('stBox', b); dispatchEvent(new CustomEvent('dc-stats', { detail: { who: c.id } })); }
     else if (window.COACHPRO) { b.innerHTML = '<p class="note">Carico…</p>'; window.COACHPRO.clientTab(cTab, c.id, b); }
   }
 

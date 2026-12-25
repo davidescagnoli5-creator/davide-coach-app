@@ -40,10 +40,13 @@
   }
 
   /* ripetizioni per serie da testi come "8-10", "12-10-8", "5", "istintiva RPE 8; 5-5-5; istintiva RPE 9", "30''", "AMRAP" */
+  const RESTIN = /(?:\bcon\s+)?\b(?:rest(?:[\s-]?pause)?|recupero|pausa)\s*(?:di\s*)?\d+\s*(?:''+|"|″|s\b|sec\w*)|(?:\bcon\s+)?\d+\s*(?:''+|"|″|s\b|sec\w*)\s*(?:di\s+)?(?:rest(?:[\s-]?pause)?|recupero|pausa)\b/gi;
   function repsOf(txt, sets) {
     let s = String(txt ?? '').trim(); const out = { list: [], iso: 0, est: false, rpe: null, min: 0 };
     const rp = [...s.matchAll(/rpe\s*(\d+(?:[.,]\d)?)/gi)].map(m => num(m[1])); if (rp.length) out.rpe = Math.max(...rp);
     s = s.replace(/rpe\s*\d+(?:[.,]\d)?/gi, ' ').replace(/rir\s*\d+/gi, ' ').replace(/@\s*\d+(?:[.,]\d+)?\s*(kg|%)?/gi, ' ').replace(/\d+(?:[.,]\d+)?\s*%/g, ' ');
+    /* «6+6+6 con 30'' di rest»: i secondi sono la pausa dentro la serie, le ripetizioni della serie sono la somma */
+    const noRest = s.replace(RESTIN, ' '); if (noRest !== s) { s = noRest; const n = /serie/i.test(s) ? null : s.match(/\d+/g); out.est = !n; out.list = Array(Math.max(1, sets)).fill(n ? n.reduce((a, b) => a + +b, 0) : 8); return out; }
     const sec = s.match(/(\d+)\s*(?:''|"|″|s\b|sec|secondi)/i); if (sec) { out.iso = +sec[1]; out.list = Array(Math.max(1, sets)).fill(1); return out; }
     const mn = s.match(/(\d+(?:[.,]\d+)?)\s*(?:'|′|min)/i); if (mn) { out.min = num(mn[1]); out.list = Array(Math.max(1, sets)).fill(0); return out; }
     const segs = s.split(/[;,/]+/).map(x => x.trim()).filter(Boolean); let L = [];
@@ -180,6 +183,7 @@
   function chips(W, k, exById, mode) {
     const g = { W: [W], weeks: Math.max(1, +W.weeks || 1), start: W.start_date }; const R = rowsOf([g], exById).filter(r => r.k === (k || 0));
     const s = calc(R, 'sets', mode || 'pct'); if (!s.list.length) return '';
+    css(); // lo stile serve anche qui, prima arrivava solo aprendo la finestra Volume
     return `<div class="volChips" title="Serie per gruppo muscolare in questa seduta (percentuali di coinvolgimento)">${s.list.filter(x => x.v >= 0.05).map(x => `<span>${esc(x.m)} <b>${fmt(x.v, 'sets')}</b></span>`).join('')}</div>`;
   }
   function line(W, k, exById) {
@@ -197,6 +201,7 @@
 .volH{position:sticky;top:0;z-index:4;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px 8px;display:flex;flex-direction:column;gap:8px}
 .volT{display:flex;align-items:center;gap:8px}.volT h2{margin:0;font-size:18px;flex:1;min-width:0;line-height:1.25}
 .volT button,.volBk button,.volCtl button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;min-height:38px;min-width:38px;padding:4px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.volTb{display:flex;gap:6px}.volTb button{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:99px;min-height:38px;padding:4px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.volTb button.on{background:var(--blu);color:var(--tx-onacc,#fff);border-color:var(--blu)}
 .volCtl{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .volCtl label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:var(--mut,#666);flex:1 1 180px;min-width:0}
 .volCtl select{min-height:42px;border:1.5px solid var(--line);border-radius:10px;padding:4px 8px;font:inherit;font-size:14px;background:var(--bg);color:var(--tx,inherit);max-width:100%}
@@ -249,7 +254,14 @@
     const curKey = () => { const L = B(); if (bk && L.some(b => b.key === bk)) return bk; if (per === 'range') return 'range'; const c = opts.cur || { gi: 0, k: 0 }; let key = per === 'micro' ? c.gi + ':' + c.k : per === 'meso' ? 'g' + c.gi : per === 'month' ? (groups[c.gi] && groups[c.gi].start ? addD(groups[c.gi].start, c.k * 7).slice(0, 7) : (L[0] || {}).key) : 'all'; if (!L.some(b => b.key === key)) key = (L.find(b => per === 'month' ? b.key === today().slice(0, 7) : false) || L[0] || {}).key; return key; };
     const inBp = (rows, key, p) => rows.filter(r => bucketKey(r, p, groups) === key);
     const inB = (rows, key) => per === 'range' ? rows.filter(r => { const i = MI[r.gi + ':' + r.k]; return i != null && i >= rf && i <= rtv(); }) : inBp(rows, key, per);
+    /* «Nel tempo»: evoluzione di volume, intensità e densità sul programma o su tutto lo storico (trainstats.js) */
+    let tab = 'per';
+    const tabs = () => window.TSTAT ? `<div class="volTb" role="group" aria-label="Vista"><button type="button" data-vtab="per" class="${tab === 'per' ? 'on' : ''}">Per periodo</button><button type="button" data-vtab="time" class="${tab === 'time' ? 'on' : ''}">📈 Nel tempo</button></div>` : '';
+    const drawTime = () => { const g = groups[(opts.cur || {}).gi || 0] || groups[0], w = g && (g.W || [])[0];
+      bx.innerHTML = `<div class="volH"><div class="volT"><h2>📊 Volume e lavoro · ${esc(opts.title || 'Programma')}</h2><button type="button" data-vx aria-label="Chiudi">✕</button></div>${tabs()}</div><div class="volW"><div data-vtime></div></div>`;
+      TSTAT.mount(bx.querySelector('[data-vtime]'), { cid: opts.clientId || null, groups, exById, wid: w && w.id, name: opts.clientId ? opts.name || '' : '' }); };
     const draw = () => {
+      if (tab === 'time') return; // gli allenamenti svolti possono arrivare dopo: la vista nel tempo legge i suoi
       const L = B(), key = curKey(); bk = key; const bi = L.findIndex(b => b.key === key);
       const PP = exF ? P.filter(r => r.ex === +exF) : P, DD = D ? (exF ? D.filter(r => r.ex === +exF) : D) : null;
       const rowsP = inB(PP, key), rowsD = DD ? inB(DD, key) : [];
@@ -277,7 +289,7 @@
       const exAgg = {}; src.forEach(r => { if (r.mob || !!r.cardio !== !!C.M.cardio) return; const a = exAgg[r.ex] || (exAgg[r.ex] = { n: r.exName, rows: [], mus: r.mus }); a.rows.push(r); });
       const exHtml = Object.values(exAgg).map(a => ({ a, c: calc(a.rows, metric, mode) })).sort((x, y) => y.c.tot - x.c.tot).map(({ a, c }) => `<tr><td><b>${esc(a.n)}</b><br><small>${a.mus.cardio ? 'cardio' : a.mus.list.map(x => esc(x.m) + ' ' + Math.round(x.p * 100) + '%').join(' · ')}${a.mus.est && !a.mus.cardio ? ' (gruppo principale, percentuali da inserire)' : ''}</small></td><td class="n">${c.est ? '≈ ' : ''}${fmt(c.tot, metric)}</td></tr>`).join('');
       const tg = tgOpen ? `<div class="volSec"><h3>Obiettivi di serie a settimana per muscolo</h3><p class="note">Di base 10-20 serie a settimana per gruppo muscolare (Schoenfeld, Ogborn e Krieger 2017: almeno 10; Baz-Valle e coll. 2022: 12-20). Valgono per tutti i tuoi clienti e li puoi cambiare.</p><div class="volTg"><b>Muscolo</b><b>Min</b><b>Max</b>${LIST().map(m => { const t = tOf(m); return `<span>${esc(m)}</span><input data-tgm="${esc(m)}" data-i="0" value="${t[0]}" inputmode="numeric" aria-label="${esc(m)} minimo"><input data-tgm="${esc(m)}" data-i="1" value="${t[1]}" inputmode="numeric" aria-label="${esc(m)} massimo">`; }).join('')}</div><div class="volCtl" style="margin-top:10px"><button type="button" data-vtg-save class="on">Salva obiettivi</button><button type="button" data-vtg-x>Chiudi</button></div></div>` : '';
-      bx.innerHTML = `<div class="volH"><div class="volT"><h2>📊 Volume e lavoro · ${esc(opts.title || 'Programma')}</h2><button type="button" data-vx aria-label="Chiudi">✕</button></div>
+      bx.innerHTML = `<div class="volH"><div class="volT"><h2>📊 Volume e lavoro · ${esc(opts.title || 'Programma')}</h2><button type="button" data-vx aria-label="Chiudi">✕</button></div>${tabs()}
         <div class="volCtl"><label>Misura<select id="volMet">${METRICS.filter(m => !m.cardio || hasCardio).map(m => `<option value="${m.id}" ${m.id === metric ? 'selected' : ''}>${esc(m.l)}</option>`).join('')}</select></label><label>Periodo<select id="volPer">${[['micro', 'Microciclo (settimana)'], ['month', 'Mese'], ['meso', 'Mesociclo'], ['range', 'Intervallo di microcicli'], ['all', 'Tutto il programma']].map(([v, l]) => `<option value="${v}" ${v === per ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Serie per muscolo<select id="volMode">${Object.entries(MODES).map(([v, l]) => `<option value="${v}" ${v === mode ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${per === 'range' ? `<label>Dal microciclo<select id="volRf">${ML.map((b, j) => `<option value="${j}" ${j === rf ? 'selected' : ''}>${esc(b.l + (b.sub ? ' · ' + b.sub : ''))}</option>`).join('')}</select></label><label>Al microciclo<select id="volRt">${ML.map((b, j) => `<option value="${j}" ${j === rtv() ? 'selected' : ''}>${esc(b.l + (b.sub ? ' · ' + b.sub : ''))}</option>`).join('')}</select></label>` : ''}<label>Esercizio<select id="volEx"><option value="">Tutti gli esercizi</option>${[...new Map(P.filter(r => !r.mob).map(r => [r.ex, r.exName])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'it')).map(([id, n]) => `<option value="${id}" ${String(id) === String(exF) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>${D ? `<label>Mostra<select id="volShow">${[['plan', 'Pianificato'], ['done', 'Svolto dal cliente'], ['both', 'Pianificato e svolto']].map(([v, l]) => `<option value="${v}" ${v === show ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}</div>
         ${L.length > 1 ? `<div class="volBk">${L.map(b => `<button type="button" data-vbk="${esc(b.key)}" class="${b.key === key ? 'on' : ''}${b.de ? ' de' : ''}">${esc(b.l)}${b.de ? ' ↓' : ''}${b.sub ? `<small>${esc(b.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}</div>
         <div class="volW">
@@ -291,6 +303,7 @@
     };
     bx.addEventListener('click', async e => { const t = e.target;
       if (t.closest('[data-vx]')) return close();
+      const tb = t.closest('[data-vtab]'); if (tb) { if (tab === tb.dataset.vtab) return; tab = tb.dataset.vtab; bx.scrollTop = 0; return tab === 'time' ? drawTime() : draw(); }
       const m = t.closest('[data-vm]'); if (m) { metric = m.dataset.vm; save(); return draw(); }
       const b = t.closest('[data-vbk]'); if (b) { bk = b.dataset.vbk; return draw(); }
       const u = t.closest('[data-vmu]'); if (u) { e.preventDefault(); mus = mus === u.dataset.vmu ? '' : u.dataset.vmu; return draw(); }
@@ -310,5 +323,5 @@
     return o;
   }
 
-  window.VOL = { open, line, chips, calc, rowsOf, doneRows, parse, repsOf, musOf, typeOf, METRICS, MODES, buckets, targets: () => targets() };
+  window.VOL = { open, line, chips, calc, rowsOf, doneRows, parse, repsOf, musOf, typeOf, share, METRICS, MODES, buckets, targets: () => targets() };
 })();

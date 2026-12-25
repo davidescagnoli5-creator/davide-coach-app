@@ -9,7 +9,8 @@ tocca() { local b; b=$(ui | grep -i "text=\"$1\"" | grep -o 'bounds="[^"]*"' | t
 manda() { adb shell "am broadcast -n $P/com.google.firebase.iid.FirebaseInstanceIdReceiver -a com.google.android.c2dm.intent.RECEIVE --es from 1 --es google.message_id '$1' --es title 'E ora di bere' --es message 'Quanto hai bevuto?' --es categoryId $2 --es channelId default --es tag $1 --es url '/#oggi' --es body '{\"url\":\"/#oggi\",\"tok\":\"00000000-0000-4000-8000-000000000000\"}'"; }
 adb root; sleep 5; adb wait-for-device; adb install -r "$1"; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -c; adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 45
-ok 'adb shell pidof $P >/dev/null' "l'app si avvia"; adb exec-out screencap -p > prova/1-app.png
+ok 'adb shell pidof $P >/dev/null' "l'app si avvia"; adb shell pidof $P >/dev/null || { echo "   perché è uscita:"; adb shell dumpsys activity exit-info $P | grep -E "timestamp|reason|description|importance" | head -12; adb logcat -d -b all | grep -E "$P" | grep -iE "am_kill|am_proc_died|am_crash|Killing|has died|Fatal signal|force stop|WebView" | tail -15 | cut -c1-240; }
+adb exec-out screencap -p > prova/1-app.png
 adb shell input keyevent HOME; sleep 5; adb shell am kill $P; sleep 3; ok '! adb shell pidof $P >/dev/null' "app chiusa prima della notifica"
 manda t1 acqua; sleep 12; adb shell cmd statusbar expand-notifications; sleep 3; adb exec-out screencap -p > prova/2-notifica.png; ui > prova/2.txt
 ok 'grep -q "250 ml" prova/2.txt && grep -q "500 ml" prova/2.txt && grep -qi "Altro" prova/2.txt' "la notifica ha 250 ml, 500 ml e Altro"
