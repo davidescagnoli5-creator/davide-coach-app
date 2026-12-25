@@ -12,6 +12,9 @@ const extra = () => ({ plan_schedules: [], exercises: [{ id: 901, name: 'Squat a
     ok(await p.locator('#trC').inputValue() === C(3), t + ': a freddo apre gli allenamenti del cliente giusto', await p.locator('#trC').inputValue());
     const tx = await p.locator('#trBody').textContent(); ok(/Programma numero 3/.test(tx) && /Programma numero 4/.test(tx) && !/Programma numero 8/.test(tx), t + ': ci sono tutti i suoi programmi futuri, e solo i suoi');
     await p.screenshot({ path: __dirname + `/out/link-${t}.png` });
+    // r323: la ricarica automatica dopo una pubblicazione (swr.js apply) non perde il link appena aperto
+    ok(/NLINK\.keep\(\)/.test(require('fs').readFileSync(__dirname + '/../../web/swr.js', 'utf8')), t + ': la ricarica automatica conserva il link'); await p.goto(origin + '/?b=1#allenamento?n=cl-' + C(3)); await p.waitForTimeout(3000); await p.evaluate(() => { NLINK.keep(); location.reload(); }); await p.waitForTimeout(4500);
+    ok(await p.locator('#trC').count() && await p.locator('#trC').inputValue() === C(3), t + ': dopo la ricarica automatica resta sul cliente del link');
     await p.goto(origin + '/?a=1#allenamento?n=wk-700'); await p.locator('.pgvOv').waitFor({ timeout: 12000 }).catch(() => {}); await p.waitForTimeout(800);
     const n = await p.locator('.pgvCol .nm').allTextContents(); ok(n.length === 2 && n.every(x => x === '1. Squat al box'), t + ': il link al programma apre le sue due sedute con i nomi', n);
     const vc = p.locator('.pgvCol .volChips').first(); if (await vc.count()) ok(await vc.evaluate(e => getComputedStyle(e).display) === 'flex', t + ': gruppi muscolari separati e leggibili');

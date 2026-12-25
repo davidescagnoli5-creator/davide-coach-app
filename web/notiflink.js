@@ -85,12 +85,14 @@
     if (k === 'test') { go('oggi'); return true; }
     return false;
   }
-  let busy = false;
+  let busy = false, last = null;
+  /* r323: subito dopo una pubblicazione l'app si ricarica da sola in apertura (swr.js) e il link appena toccato andava perso: si rimette in attesa */
+  const keep = () => { if (last && Date.now() - last.at < 15000) try { sessionStorage.setItem(KEY, JSON.stringify({ sec: last.sec, n: last.n, ref: last.ref, t: Date.now() })); } catch (e) {} };
   async function check() {
     if (busy) return; let o = null;
     try { o = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (!o) return; if (Date.now() - (o.t || 0) > 120000) { try { sessionStorage.removeItem(KEY); } catch (e) {} return; }
-    busy = true; try { sessionStorage.removeItem(KEY); } catch (e) {}
+    busy = true; last = Object.assign({}, o, { at: Date.now() }); try { sessionStorage.removeItem(KEY); } catch (e) {}
     try { await run(o); } catch (e) {} finally { busy = false; }
   }
   addEventListener('dc-nlink', check);
@@ -103,5 +105,5 @@
     if (ref && fromRef(ref)) { try { sessionStorage.setItem(KEY, JSON.stringify({ sec: h, n: '', ref, t: Date.now() })); } catch (e) {} if (h) go(h); setTimeout(check, 0); return; }
     if (h) go(h);
   }
-  window.NLINK = { open, run, fromRef, check };
+  window.NLINK = { open, run, fromRef, check, keep };
 })();
