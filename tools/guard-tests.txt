@@ -115,3 +115,4 @@ togli-bozza
 video-chat
 libreria-lenta
 link-allenamenti
+trainstats
