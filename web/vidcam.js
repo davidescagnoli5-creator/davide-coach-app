@@ -47,7 +47,7 @@ const st = document.createElement('style'); st.textContent = `
 .vcQ>div{background:#1a1e27;color:#fff;border-radius:16px;padding:18px;max-width:340px;display:flex;flex-direction:column;gap:10px}
 .vcP{position:relative;display:block;width:fit-content;max-width:100%}
 .vcP video{display:block;max-width:100%;border-radius:10px}
-.vcP .vcT{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.68);color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
+.vcP .vcT{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.68);color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
 .vcE{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:13px;white-space:normal}
 .vcE button{border:1px solid currentColor;background:transparent;color:inherit;border-radius:99px;min-height:34px;padding:4px 12px;font:inherit;font-weight:700;cursor:pointer}
 .ch-m video.ch-fimg{margin-left:0;margin-right:0;width:auto;max-width:min(260px,100%);max-height:340px;background:#000;cursor:default}
