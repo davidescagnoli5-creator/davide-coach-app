@@ -423,14 +423,15 @@
     document.body.appendChild(pk);
     const inp = pk.querySelector('input'), box = pk.querySelector('.l');
     let sel = 0, cur = L;
-    const paint = () => { const q = inp.value.trim().toLowerCase(); cur = L.filter(c => !q || String(c.name).toLowerCase().includes(q)).slice(0, 80); sel = Math.min(sel, Math.max(0, cur.length - 1)); box.innerHTML = cur.length ? cur.map((c, i) => `<button type="button" data-c="${esc(c.id)}" class="${i === sel ? 'on' : ''}"><span class="fcAv">${esc(ini(c.name))}</span>${esc(c.name)}${win(c.id) ? ' <small style="opacity:.6">· aperta</small>' : ''}</button>`).join('') : '<div class="fcE">Nessun cliente trovato</div>'; };
+    L.forEach(c => { if (!c._low) c._low = String(c.name).toLowerCase(); }); // r305cs: nomi normalizzati una volta
+    const paint = () => { const q = inp.value.trim().toLowerCase(); cur = L.filter(c => !q || c._low.includes(q)).slice(0, 40); sel = Math.min(sel, Math.max(0, cur.length - 1)); box.innerHTML = cur.length ? cur.map((c, i) => `<button type="button" data-c="${esc(c.id)}" class="${i === sel ? 'on' : ''}"><span class="fcAv">${esc(ini(c.name))}</span>${esc(c.name)}${win(c.id) ? ' <small style="opacity:.6">· aperta</small>' : ''}</button>`).join('') : '<div class="fcE">Nessun cliente trovato</div>'; };
     paint();
     const r = anchor ? anchor.getBoundingClientRect() : { left: vw() / 2 - 150, top: vh() / 3, bottom: vh() / 3 };
     const pr = pk.getBoundingClientRect();
     pk.style.left = Math.max(8, Math.min(r.left + 46 - pr.width, vw() - pr.width - 8)) + 'px';
     pk.style.top = (r.top - pr.height - 8 > 8 ? r.top - pr.height - 8 : Math.min(r.bottom + 8, vh() - pr.height - 8)) + 'px';
-    inp.addEventListener('input', () => { sel = 0; paint(); });
-    inp.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, cur.length - 1); paint(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); } else if (e.key === 'Enter' && cur[sel]) { const c = cur[sel]; closePk(); open(c.id, c.name); } else if (e.key === 'Escape') closePk(); });
+    let pkT = 0, pkR = 0; inp.addEventListener('input', e => { sel = 0; if (e.isComposing) return; clearTimeout(pkT); cancelAnimationFrame(pkR); pkT = setTimeout(() => { pkR = requestAnimationFrame(paint); }, 90); }); // r305cs: debounce+frame, digitazione fluida
+    inp.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, cur.length - 1); paint(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); } else if (e.key === 'Enter') { paint(); if (cur[sel]) { const c = cur[sel]; closePk(); open(c.id, c.name); } } else if (e.key === 'Escape') closePk(); });
     box.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = cur.find(x => x.id === b.dataset.c); closePk(); if (c) open(c.id, c.name); });
     if (matchMedia('(pointer:fine)').matches) inp.focus();
   }
