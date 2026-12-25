@@ -168,7 +168,7 @@ function show(){const d=dc();if(!d.prof||!d.me||document.getElementById('dcNews'
  document.body.appendChild(o);
  const close=()=>{if(!o.isConnected)return;doneFor=uid;o.remove();seen(n,role).catch(()=>{});dispatchEvent(new Event('dc-news-closed'))};
  o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
- const det=o.querySelector('.dcNewsOld');if(det)det.addEventListener('toggle',()=>{const b=det.querySelector('[data-old]');if(det.open&&!b.innerHTML)b.innerHTML=old.map(x=>pointsHtml(x,role,owner)).join('')});
+ const det=o.querySelector('.dcNewsOld');if(det)det.querySelector('summary').addEventListener('click',()=>{const b=det.querySelector('[data-old]');if(!b.innerHTML)b.innerHTML=old.map(x=>pointsHtml(x,role,owner)).join('')});/* al tocco, prima che si apra: 'toggle' arriva dopo e la mostrava vuota per un attimo */
  o.addEventListener('click',e=>{const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});}
 addEventListener('dc-auth',()=>setTimeout(show,400));
 if(dc().prof)setTimeout(show,400);
