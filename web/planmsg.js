@@ -180,7 +180,7 @@
     const o = document.createElement('div'); o.className = 'pmC'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
     o.innerHTML = `<div class="pmCard"><div class="pmH">${av ? `<img src="${esc(av)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : `<span class="pmA">${esc(nm.trim()[0] || 'C')}</span>`}<span><b>${esc(nm.split(' ')[0])} ti ha inviato ${esc(what(L))}</b><small>${esc(when)}</small></span></div>
       <div class="pmTx">${fmt(m.body)}</div>
-      <div class="pmBt">${order(L).map(k => `<button type="button" class="btn" data-go="${k}">${K(k).ic} ${NM[k] ? 'Apri «' + esc(NM[k]) + '»' : K(k).open}</button>`).join('')}<button type="button" class="chip" data-go="">${opts && opts.again ? 'Chiudi' : 'Ho letto, chiudi'}</button></div></div>`;
+      <div class="pmBt">${order(L).map(k => `<button type="button" class="btn" data-go="${k}">${K(k).ic} ${NM[k] ? 'Apri «' + esc(NM[k]) + '»' : K(k).open}</button>`).join('')}<button type="button" class="chip" data-go="" data-close>${opts && opts.again ? 'Chiudi' : 'Ho letto, chiudi'}</button></div></div>`;
     document.body.appendChild(o); showing = true; let fin; const closed = new Promise(r => { fin = r; });
     o.addEventListener('click', e => {
       const b = e.target.closest('[data-go]'); if (!b) return;
@@ -197,13 +197,15 @@
   }
   async function unseen() {
     const { sb, me } = dc(); const s0 = seenId();
-    const r = await sb.from('messages').select('id,body,created_at,file_type,file_name,read_at').eq('client_id', me.id).like('file_type', 'plan/%').gt('id', s0).order('id', { ascending: false }).limit(5);
+    const r = await sb.from('messages').select('id,body,created_at,file_type,file_name,read_at').eq('client_id', me.id).like('file_type', 'plan/%').gt('id', s0).gt('id', -1).order('id', { ascending: false }).limit(5);
     const L = r.data || []; if (!L.length) return L; const t0 = new Date(L[0].created_at).getTime() - 30 * 60000; // solo quelli dello stesso invio (30 minuti), non lo storico
     return L.filter(m => new Date(m.created_at).getTime() >= t0).reverse();
   }
   async function check() {
     const { sb, me, prof } = dc(); if (!sb || !me || !prof || prof.role !== 'client' || !prof.pro_id || showing || checking) return;
     if (document.querySelector('.pmC')) return; checking = true;
+    /* r325 (Davide 25/12): prima il pop-up degli aggiornamenti, appena chiuso il messaggio del coach */
+    try { while (window.DCNEWS ? DCNEWS.busy() : document.readyState === 'loading') await new Promise(r => setTimeout(r, 200)); } catch (e) {}
     /* più messaggi non ancora visti (Davide 16/12: Dave invia un messaggio per il programma e uno per il piano): uno dopo l'altro,
        dal più vecchio, così il cliente li legge tutti; il seguente compare quando chiude o apre il piano del precedente */
     try { const L = (await unseen()).filter(m => m.id > seenId()); for (const m of L) { if (showing || document.querySelector('.pmC')) break; await show(m); await new Promise(r => setTimeout(r, 350)); } }
@@ -225,7 +227,7 @@
     if (r.error) throw new Error(r.error.message);
     return r.data;
   }
-  window.PLANMSG = { fmt, plain, archivePrev, compose, check, show, again, kindsOf, what, KINDS, names, namesOf, sendUpdate, markSeen };
+  window.PLANMSG = { fmt, plain, archivePrev, compose, check, show, again, kindsOf, what, KINDS, names, namesOf, sendUpdate, markSeen, busy: () => showing || checking };
   addEventListener('dc-auth', () => setTimeout(check, 300));
   addEventListener('hashchange', () => { if (/^#(allenamento|nutrizione|integrazione|mappa|oggi|messaggi)?$/.test(location.hash)) check(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
