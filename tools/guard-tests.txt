@@ -112,3 +112,5 @@ segnato
 oura-rilevate
 ricerca-fluida
 togli-bozza
+libreria-lenta
+link-allenamenti
