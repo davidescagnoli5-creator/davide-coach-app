@@ -10,8 +10,9 @@ const I='/img/novita/';
    Le voci nuove hanno sempre proBoth:1: il professionista vede il lato professionista e il lato cliente, il cliente solo il suo.
    Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
-{id:'r326pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+{id:'r327pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',h:'I tuoi messaggi arrivano in primo piano',t:'Quello che scrivi a un cliente gli compare subito in un pop-up, quando apre l\'app o mentre la sta usando. Lo tocca ed entra nella chat con te. Se lo chiude resta «da leggere», così le spunte dicono il vero. I messaggi automatici del Coach AI non aprono il pop-up.',img:I+'r325-coach.jpg',alt:'La chat del professionista con il messaggio appena inviato'},
+ {a:'pro',h:'L\'andamento dell\'allenamento nel tempo',t:'Nella scheda di ogni cliente la linguetta «Andamento allenamento» mostra settimana per settimana serie, carichi e altri parametri per gruppo muscolare. Scegli tutto lo storico o un solo programma. La trovi anche in Allenamento, dentro «Volume», con «Nel tempo».',img:I+'andamento.jpg',alt:'Il grafico delle serie allenanti per gruppo muscolare, settimana per settimana'},
  {a:'client',h:'Il messaggio del coach ti compare subito',t:'Quando il tuo coach ti scrive, trovi il suo messaggio davanti appena entri nell\'app, e anche mentre la usi. Toccalo e sei già nella chat per rispondere.',img:I+'r325-popup.jpg',alt:'Il pop-up con il messaggio del coach e il tasto Apri la chat e rispondi'},
  {a:'both',h:'Le novità con le schermate',t:'Ogni novità ha la schermata che mostra cosa è cambiato. In fondo a questa finestra «Novità precedenti» apre quelle che hai perso.',img:I+'r325-novita.jpg',alt:'Una novità con spiegazione e schermata'}]},
 {id:'r325fx',t:'Novità in Meridian',audience:'both',proBoth:1,b:[

@@ -32,8 +32,8 @@ assert.ok(fc.includes('c._low') && fc.includes('requestAnimationFrame(paint)') &
 // popup ruoli + build
 assert.ok(nw.includes("id:'r319cs'") && nw.includes('proBoth:1'), 'news r319cs proBoth');
 assert.ok(nw.includes("{a:'pro',t:'Ricerca clienti fluida") && nw.includes("{a:'client',t:'Ricerca più fluida"), 'news: punti pro/client separati');
-assert.ok(sw.includes('20261225r326pm') && ver.includes('20261225r326pm'), 'build r326pm sw+app-version');
-['findall.js?v=20261225r325fx', 'navsearch.js?v=20261224r319cs', 'fchat.js?v=20261225r321vc', 'news.js?v=20261225r326pm'].forEach(s => assert.ok(ix.includes(s), 'index cache ' + s));
+assert.ok(sw.includes('20261225r327pm') && ver.includes('20261225r327pm'), 'build r327pm sw+app-version');
+['findall.js?v=20261225r325fx', 'navsearch.js?v=20261224r319cs', 'fchat.js?v=20261225r321vc', 'news.js?v=20261225r327pm'].forEach(s => assert.ok(ix.includes(s), 'index cache ' + s));
 assert.ok(gt.split(/\s+/).includes('ricerca-fluida'), 'guard registrato');
 assert.ok(pm.includes("k: 'roadmap'") && pm.includes("url: '#mappa'") && pm.includes('Apri la Roadmap (Percorso 3D)'), 'planmsg: tipo roadmap link #mappa 3D');
 assert.ok(pm.includes('async function sendUpdate(cid, kinds, body)') && pm.includes("file_type: 'plan/' + L.join(',')"), 'planmsg: sendUpdate messaggio Davide');
@@ -42,7 +42,7 @@ assert.ok(pm.indexOf("update({ read_at:") < pm.indexOf('planMsgSeen: m.id'), 'pl
 assert.ok(pm.includes('NB.msgSync()') && pm.includes('dc-msg-read'), 'planmsg: badge sincronizzato');
 // r325: ordine invertito su richiesta esplicita di Davide del 25/12 (prima l'aggiornamento, appena chiuso il messaggio del coach); prova vera in pop-messaggi.js
 assert.ok(nw.includes("document.querySelector('.pmC,.mpuO')") && pm.includes('DCNEWS.busy()'), 'news: prima l\'aggiornamento, poi il messaggio');
-assert.ok(ix.includes('planmsg.js?v=20261225r326pm'), 'index cache planmsg');
+assert.ok(ix.includes('planmsg.js?v=20261225r327pm'), 'index cache planmsg');
 assert.ok(nw.includes('dcNewsBx') && nw.includes('overflow-y:auto') && nw.includes('dcNewsX'), 'news: popup scorrevole, chiusura sempre visibile');
 assert.ok(nw.includes('safeImg') && nw.includes('safeHref') && nw.includes('data-news-link'), 'news: immagini e link sezione supportati e sicuri');
 assert.ok(nw.includes('@media(min-width:700px)'), 'news: desktop centrato, telefono foglio basso');

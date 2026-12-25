@@ -47,7 +47,7 @@ const inChat = p => p.evaluate(() => location.hash === '#messaggi' && !!document
       await p.screenshot({ path: `${OUT}/pop-messaggio-${w}.png` });
       await p.locator('.mpuM').first().click(); await p.waitForTimeout(1200); ok(await inChat(p), T + 'toccando il messaggio si entra nella chat col coach'); ok(/Come va il ginocchio/.test(await p.locator('#chMs').innerText()), T + 'la conversazione è lì');
       ok(S.M.every(m => m.read_at), T + 'aperta la chat risultano letti', S.M.map(m => !!m.read_at)); const pr = S.W.filter(x => x.t === 'profiles' && x.d && x.d.prefs).pop();
-      ok(pr && pr.d.prefs.msgPopSeen === 4 && pr.d.prefs.planMsgSeen === 5 && (pr.d.prefs.newsSeen || []).includes('r326pm:client'), T + 'visti ricordati sull\'account, tutti e tre', pr && pr.d.prefs);
+      ok(pr && pr.d.prefs.msgPopSeen === 4 && pr.d.prefs.planMsgSeen === 5 && (pr.d.prefs.newsSeen || []).includes('r327pm:client'), T + 'visti ricordati sull\'account, tutti e tre', pr && pr.d.prefs);
       await p.screenshot({ path: `${OUT}/pop-chat-${w}.png` });
       S.push(msg(6, 'Ti rispondo qui')); await p.waitForTimeout(1800); ok(!await p.locator('.mpuO').count() && /Ti rispondo qui/.test(await p.locator('#chMs').innerText()), T + 'dentro la chat nessun pop-up, il messaggio entra in conversazione');
       // ad app aperta, in un'altra sezione
