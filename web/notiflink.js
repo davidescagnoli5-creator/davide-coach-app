@@ -9,7 +9,8 @@
      fb-ID   idea o segnalazione → quella segnalazione
      nc-ID, fd-CLIENTE-GIORNO, pe-CLIENTE, act-ID → scheda del cliente (Riepilogo, Diario, Progressi)
      map-ID  nota sulla mappa → la mappa di quel cliente
-     wk-ID   nuova scheda (cliente) → quella scheda
+     wk-ID   nuova scheda (cliente) → quella scheda; per il coach → il programma che la contiene, anche in bozza
+     cl-CLIENTE → gli allenamenti di quel cliente (coach)
    Tutto il resto resta sulla sezione giusta (agenda, community, bacheca, abbonamento…). */
 (function () {
   const KEY = 'nlGo';
@@ -62,6 +63,11 @@
         return true; } go('clienti'); return true;
     }
     if (k === 'map') { const r = await one('map_notes', 'id,client_id', +v); if (pro && r && window.mapOpen) { window.mapOpen(r.client_id); return true; } go('mappa'); return true; }
+    if (pro && k === 'cl') { const f = await fnReady(() => window.trainOpen); if (f) await f(v); return true; } /* r320: link diretto agli allenamenti di un cliente, bozze comprese: #allenamento?n=cl-CLIENTE */
+    if (pro && k === 'wk') { /* r320: apre l'intero programma che contiene quella scheda: #allenamento?n=wk-ID */
+      const w = await one('workouts', 'id,client_id,start_date,cycle', +String(v).split(':')[0]); if (!w) { go('allenamento'); return true; }
+      const pr = w.cycle && w.cycle.prog; let ids = [w.id]; try { const r = await D.sb.from('workouts').select('id,start_date,cycle').eq('client_id', w.client_id).eq('start_date', w.start_date); if (pr) ids = (r.data || []).filter(x => x.cycle && x.cycle.prog === pr).map(x => x.id); } catch (e) {}
+      if (!ids.length) ids = [w.id]; const f = await fnReady(() => window.progOpen); if (f) await f(w.client_id, ids); return true; }
     if (k === 'wk' && !pro) { if (window.trainOpenClient) await window.trainOpenClient(+String(v).split(':')[0]); return true; }
     if (k === 'ph') { const legacyClient = /^[0-9a-f-]{36}$/i.test(v) ? v : ''; const p = legacyClient ? null : await one('progress_photos', 'id,client_id', +v); const f = await fnReady(() => window.FOTOPROG && FOTOPROG.focus); if (f) await f(p ? p.client_id : legacyClient, p ? p.id : null); else go('foto'); return true; }
     if (k === 'com' || k === 'comc') { let pid = +v; if (k === 'comc') { const c = await one('com_comments', 'id,post_id', +v); pid = c && c.post_id; } go('community'); if (pid) await hi(`[data-p="${escId(pid)}"]`); return true; }
