@@ -714,7 +714,7 @@
   const pickToday = async (meal, tab, meta) => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, tab || 'cerca', null, meta); };
   // r253 (Mirko 21/12): dal Piano si apre il Diario sul giorno precedente da modificare
   const openDay = async dateISO => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateISO || ''))) return; day = dateISO; if (window.NUTRI && window.NUTRI.show) window.NUTRI.show('dia'); await refresh(); };
-  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, refresh: () => { dirty = true; return refresh(); } };
+  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, setDay: d => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) { day = d; dirty = true; } }, refresh: () => { dirty = true; return refresh(); } };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });
