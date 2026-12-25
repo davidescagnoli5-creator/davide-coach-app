@@ -368,10 +368,16 @@
     const R = RUNS.filter(r => r.flow_id === ed.f.id); const o = document.createElement('div'); o.className = 'pshO'; o.style.zIndex = 80;
     const st = { running: 'in corso', done: 'completato', stopped: 'fermato', failed: 'errore' };
     o.innerHTML = `<div class="bx" role="dialog" aria-label="Clienti nel flusso" style="max-height:80vh;overflow:auto"><b>Clienti nel flusso</b><div class="flRuns">${R.map(r => `<div class="r"><b>${esc(nm(r.client_id))}</b> · ${st[r.status] || r.status}${r.status === 'running' ? ` · prossimo passo ${new Date(r.wake_at) > new Date() ? fmtDT(r.wake_at) : 'a breve'}` : ''}
-      <small>${r.status === 'running' ? 'Ora: ' + esc(stepLabel(ed.f.steps, r.pos)) : ''}</small><small>${(r.log || []).slice(-4).map(l => fmtDT(l.at) + ' ' + esc(l.r)).join('<br>')}</small>${r.status === 'running' ? `<button class="chip" data-stop="${r.id}" style="margin-top:4px">Ferma per questo cliente</button>` : ''}</div>`).join('') || '<p>Ancora nessun cliente è entrato in questo flusso.</p>'}</div>
+      <small>${r.status === 'running' ? 'Ora: ' + esc(stepLabel(ed.f.steps, r.pos)) : ''}</small><small>${(r.log || []).slice(-4).map(l => fmtDT(l.at) + ' ' + esc(l.r)).join('<br>')}</small>${r.status === 'running' ? `<button class="chip" data-now="${r.id}" style="margin-top:4px">Fai partire ora</button> <button class="chip" data-stop="${r.id}" style="margin-top:4px">Ferma per questo cliente</button>` : ''}</div>`).join('') || '<p>Ancora nessun cliente è entrato in questo flusso.</p>'}</div>
       <button class="btn ghost" data-x="no">Chiudi</button></div>`;
     document.body.appendChild(o);
-    o.onclick = async e => { if (e.target === o || e.target.dataset.x === 'no') return o.remove(); const s = e.target.dataset.stop; if (s) { const { sb } = dc(); const r = await q(sb.from('flow_runs').update({ status: 'stopped', updated_at: new Date().toISOString() }).eq('id', +s).select()); if (r) { const x = RUNS.find(y => y.id === +s); if (x) x.status = 'stopped'; o.remove(); showRuns(); paint(); } else toast('Non riuscito'); } };
+    o.onclick = async e => { if (e.target === o || e.target.dataset.x === 'no') return o.remove();
+      const nw = e.target.dataset.now; if (nw) { const { sb } = dc(); e.target.disabled = true;
+        const r = await q(sb.from('flow_runs').update({ wake_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', +nw).eq('status', 'running').select());
+        if (!r) { e.target.disabled = false; return toast('Non riuscito'); }
+        try { await sb.functions.invoke('flows', { body: { action: 'run' } }); } catch (x) {}
+        toast('Passo fatto partire ora'); await draw(box); o.remove(); showRuns(); paint(); return; }
+      const s = e.target.dataset.stop; if (s) { const { sb } = dc(); const r = await q(sb.from('flow_runs').update({ status: 'stopped', updated_at: new Date().toISOString() }).eq('id', +s).select()); if (r) { const x = RUNS.find(y => y.id === +s); if (x) x.status = 'stopped'; o.remove(); showRuns(); paint(); } else toast('Non riuscito'); } };
   }
 
   document.addEventListener('change', e => {

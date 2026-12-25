@@ -6,6 +6,10 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r321fx',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Ricerca clienti: ora scrivi il nome tutto di seguito, il campo resta dentro lo schermo anche sul telefono e i risultati si restringono mentre scrivi.'},
+ {a:'pro',t:'Invii programmati: in Piani ogni invio in arrivo ha «Invia ora» oltre a modifica e annulla; nelle Automazioni, in «Clienti nel flusso», «Fai partire ora» fa partire subito il prossimo passo.'},
+ {a:'client',t:'Note esercizio: il segnale tecnico di correzione archiviata non compare più tra i messaggi.'}]},
 {id:'r319cs',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Ogni modifica per un cliente (piani, roadmap, altro) genera un messaggio tuo con link diretto alla sezione: alla prossima apertura il cliente lo vede per primo in popup e chiudendolo lo segna letto, badge incluso.'},
  {a:'pro',t:'Ricerca clienti fluida: scrivi il nome tutto di seguito, senza microblocchi dopo la prima lettera. I risultati si aggiornano mentre scrivi, su computer e telefono.'},
