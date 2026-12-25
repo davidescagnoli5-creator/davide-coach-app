@@ -244,7 +244,7 @@
    già lo esclude) ma non compare nel thread note esercizio. */
 (function(){
   const hide=()=>{document.querySelectorAll('#trTh .tr-msg').forEach(m=>{
-    if(/^\[correzione archiviata\]/i.test((m.textContent||'').trim())) m.style.display='none';});};
+    if(m.style.display!=='none'&&/^\[correzione archiviata\]/i.test((m.textContent||'').trim())) m.style.display='none';});};
   let t=0; new MutationObserver(()=>{clearTimeout(t);t=setTimeout(hide,30);})
     .observe(document.documentElement,{childList:true,subtree:true});
   hide();
