@@ -6,6 +6,10 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r325fx',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Ricerca clienti: ora scrivi il nome tutto di seguito, il campo resta dentro lo schermo anche sul telefono e i risultati si restringono mentre scrivi.'},
+ {a:'pro',t:'Invii programmati: in Piani ogni invio in arrivo ha «Invia ora» oltre a modifica e annulla; nelle Automazioni, in «Clienti nel flusso», «Fai partire ora» fa partire subito il prossimo passo.'},
+ {a:'client',t:'Note esercizio: il segnale tecnico di correzione archiviata non compare più tra i messaggi.'}]},
 {id:'r324vz',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Ogni video caricato, da te o dai clienti, si alleggerisce da solo prima di partire: circa 7 MB al minuto, con la tecnica che resta leggibile. Vale in chat, gruppi, Community, allenamenti, libreria esercizi, bacheca e questionari. I video già presenti restano com\'erano.'},
  {a:'client',t:'I video partono più in fretta e consumano meno dati: l\'app li alleggerisce da sola prima di caricarli. Puoi scegliere anche video pesanti dalla galleria.'}]},
