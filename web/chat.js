@@ -527,6 +527,7 @@ function subscribe() {
     if (prof.role === 'pro' && !peers.find(p => p.id === other)) await loadPeers();
     const pe = peers.find(p => p.id === other);
     if (pe) { pe.last = m; if (m.sender !== me.id && !(other === cur && visible() && !keepU.has(other))) pe.unread = (pe.unread || 0) + 1; }
+    if (m.sender !== me.id) try { dispatchEvent(new CustomEvent('dc-msg-in', { detail: { id: m.id } })); } catch (e) {} // pop-up del cliente (coachpop.js)
     if (m.sender !== me.id && !m.delivered_at) { m.delivered_at = new Date().toISOString(); markDelivered([m.id]); }
     const tmp = m.sender === me.id && msgs.find(x => x.pending && x.body === m.body && !x.kind);
     if (tmp) msgs[msgs.indexOf(tmp)] = m; // il mio messaggio appena inviato: sostituisce quello provvisorio
@@ -1025,7 +1026,9 @@ function plSplit(P) { // macro dei pasti in proporzione alle kcal del pasto sul 
 }
 window.mealEditor = (id, name) => planEditor(id, name);
 // apre la conversazione con un cliente da altre sezioni del coach
-window.chatOpen = async id => { if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
+window.chatIsOpen = () => visible() && !!cur;
+/* r325: anche il cliente entra direttamente nella conversazione col suo coach (pop-up del messaggio, notifica), non nella lista */
+window.chatOpen = async id => { if (prof && prof.role === 'client' && id && id === prof.pro_id) { if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } seedClientPeer(); cur = id; gCur = null; gMsgs = []; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); return; } if (location.hash !== '#messaggi') { keepCur = true; location.hash = '#messaggi'; } if (!prof || prof.role !== 'pro' || !id) return; if (!peers.find(p => p.id === id)) await loadPeers(); cur = id; keepU.delete(id); mobileList = false; msgs = []; render(); await loadMsgs(); render(); };
 async function planEditor(cid, cname) {
   cid = cid || cur; const peer = peers.find(p => p.id === cid) || (cid && { id: cid, name: cname }); if (!peer) return;
   if (window.PLANS && PLANS.mealEditor) return PLANS.mealEditor(cid, peer.name || cname); // editor unico dei piani (plans.js)

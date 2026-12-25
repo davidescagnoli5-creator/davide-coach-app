@@ -5,38 +5,46 @@
    punto può avere a:'pro'|'client'. Chiusura salvata per utente+ruolo in
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
+const I='/img/novita/';
+/* r325 (Davide 25/12): ogni punto nuovo ha h (titolo), t (cosa cambia e dove si trova), img (schermata vera dell'app) e alt.
+   Le voci nuove hanno sempre proBoth:1: il professionista vede il lato professionista e il lato cliente, il cliente solo il suo.
+   Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
+{id:'r325pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',h:'I tuoi messaggi arrivano in primo piano',t:'Quello che scrivi a un cliente gli compare subito in un pop-up, quando apre l\'app o mentre la sta usando. Lo tocca ed entra nella chat con te. Se lo chiude resta «da leggere», così le spunte dicono il vero. I messaggi automatici del Coach AI non aprono il pop-up.',img:I+'r325-coach.jpg',alt:'La chat del professionista con il messaggio appena inviato'},
+ {a:'client',h:'Il messaggio del coach ti compare subito',t:'Quando il tuo coach ti scrive, trovi il suo messaggio davanti appena entri nell\'app, e anche mentre la usi. Toccalo e sei già nella chat per rispondere.',img:I+'r325-popup.jpg',alt:'Il pop-up con il messaggio del coach e il tasto Apri la chat e rispondi'},
+ {a:'both',h:'Le novità con le schermate',t:'Ogni novità ha la schermata che mostra cosa è cambiato. In fondo a questa finestra «Novità precedenti» apre quelle che hai perso.',img:I+'r325-novita.jpg',alt:'Una novità con spiegazione e schermata'}]},
 {id:'r324vz',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'pro',t:'Ogni video caricato, da te o dai clienti, si alleggerisce da solo prima di partire: circa 7 MB al minuto, con la tecnica che resta leggibile. Vale in chat, gruppi, Community, allenamenti, libreria esercizi, bacheca e questionari. I video già presenti restano com\'erano.'},
- {a:'client',t:'I video partono più in fretta e consumano meno dati: l\'app li alleggerisce da sola prima di caricarli. Puoi scegliere anche video pesanti dalla galleria.'}]},
+ {a:'pro',h:'Video più leggeri',img:I+'video-invio.jpg',alt:'La bolla del video in chat con la percentuale di caricamento',t:'Ogni video caricato, da te o dai clienti, si alleggerisce da solo prima di partire: circa 7 MB al minuto, con la tecnica che resta leggibile. Vale in chat, gruppi, Community, allenamenti, libreria esercizi, bacheca e questionari. I video già presenti restano com\'erano.'},
+ {a:'client',h:'I video partono più in fretta',img:I+'video-invio.jpg',alt:'La bolla del video in chat con la percentuale di caricamento',t:'I video partono più in fretta e consumano meno dati: l\'app li alleggerisce da sola prima di caricarli. Puoi scegliere anche video pesanti dalla galleria.'}]},
 {id:'r321vc',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'pro',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale nelle chat con i clienti, nelle chat flottanti, nei gruppi e in Community.'},
- {a:'client',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale con il tuo coach, nei gruppi e in Community.'}]},
+ {a:'pro',h:'Registra un video dalla chat',img:I+'video-camera.jpg',alt:'La videocamera accanto al microfono nella riga di scrittura',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale nelle chat con i clienti, nelle chat flottanti, nei gruppi e in Community.'},
+ {a:'client',h:'Registra un video dalla chat',img:I+'video-camera.jpg',alt:'La videocamera accanto al microfono nella riga di scrittura',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale con il tuo coach, nei gruppi e in Community.'}]},
 {id:'r319cs',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Ogni modifica per un cliente (piani, roadmap, altro) genera un messaggio tuo con link diretto alla sezione: alla prossima apertura il cliente lo vede per primo in popup e chiudendolo lo segna letto, badge incluso.'},
  {a:'pro',t:'Ricerca clienti fluida: scrivi il nome tutto di seguito, senza microblocchi dopo la prima lettera. I risultati si aggiornano mentre scrivi, su computer e telefono.'},
  {a:'client',t:'Ricerca più fluida: scrivi senza interruzioni, i risultati si aggiornano mentre scrivi.'}]},
 {id:'r315pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'client',t:'Pasti: ora puoi mettere fino a 6 foto e 5 vocali nello stesso pasto. L\'AI li legge tutti insieme prima di fare la stima.'},
- {a:'client',t:'Se dici «carbonara» o «lasagne» vedi gli ingredienti uno per uno (pasta, guanciale, tuorlo, pecorino) con i grammi ipotizzati. Se li sai meglio li correggi e il totale si aggiorna.'},
+ {a:'client',h:'Più foto e vocali per pasto',img:I+'pasto-foto.jpg',alt:'La finestra del pasto con foto e vocale',t:'Pasti: ora puoi mettere fino a 6 foto e 5 vocali nello stesso pasto. L\'AI li legge tutti insieme prima di fare la stima.'},
+ {a:'client',h:'Gli ingredienti uno per uno',img:I+'pasto-stima.jpg',alt:'La stima con alimenti, grammi e calorie da correggere',t:'Se dici «carbonara» o «lasagne» vedi gli ingredienti uno per uno (pasta, guanciale, tuorlo, pecorino) con i grammi ipotizzati. Se li sai meglio li correggi e il totale si aggiorna.'},
  {a:'client',t:'I vocali mostrano quanto durano e a che punto sei. Se una parola è stata capita male, l\'AI la confronta con la foto e ti dice come l\'ha intesa.'},
- {a:'pro',t:'Diario dei clienti: nei pasti con foto e vocale trovi tutti i vocali con la loro durata e i piatti composti divisi negli ingredienti, con i grammi.'}]},
+ {a:'pro',h:'Il pasto completo nel Diario del cliente',img:I+'pasto-coach.jpg',alt:'Il Diario del cliente con foto, vocale e alimenti',t:'Diario dei clienti: nei pasti con foto e vocale trovi tutti i vocali con la loro durata e i piatti composti divisi negli ingredienti, con i grammi.'}]},
 {id:'r310sg',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'client',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
- {a:'client',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
+ {a:'client',h:'Conferma a ogni salvataggio',img:I+'segnato-conferma.jpg',alt:'La conferma in alto con quantità, orario e totale',t:'Quello che inserisci ora si vede subito: a ogni salvataggio compare in alto «✓» con cosa hai segnato, l\'orario e il totale di oggi.'},
+ {a:'client',h:'Tutto quello che hai segnato oggi',img:I+'segnato-elenco.jpg',alt:'L\'elenco di Segnato oggi con Modifica e Togli',t:'In Oggi trovi «Segnato oggi»: acqua, attività, pasti, peso e misure, allenamenti e check-in con l\'orario. Da lì puoi modificare o togliere, e rivedere i giorni prima.'},
  {a:'client',t:'Acqua: vedi ogni bevuta con ora e quantità. Se scrivi 2 ti chiede se intendevi 2 litri.'},
- {a:'pro',t:'I clienti ora hanno «Segnato oggi» nella loro pagina Oggi: vedono, correggono e tolgono quello che inseriscono (acqua, attività, pasti, misure).'}]},
+ {a:'pro',h:'Cosa vedono i tuoi clienti',img:I+'segnato-elenco.jpg',alt:'L\'elenco di Segnato oggi con Modifica e Togli',t:'I clienti ora hanno «Segnato oggi» nella loro pagina Oggi: vedono, correggono e tolgono quello che inseriscono (acqua, attività, pasti, misure).'}]},
 {id:'r309st',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'pro',t:'Attività del cliente: arrivano anche gli allenamenti fatti su Zwift, Technogym o Strava che Garmin non passa. Il cliente carica il file e tu vedi potenza, battito, distanza e dislivello.'},
- {a:'client',t:'Attività: con «Carica da Strava o da file» aggiungi un allenamento che sta solo su Strava o Zwift. Se c\'è già dal tuo dispositivo, si completa senza doppioni.'}]},
+ {a:'pro',h:'Allenamenti da Zwift, Technogym e Strava',img:I+'attivita-file.jpg',alt:'L\'attività letta dal file, prima di salvarla',t:'Attività del cliente: arrivano anche gli allenamenti fatti su Zwift, Technogym o Strava che Garmin non passa. Il cliente carica il file e tu vedi potenza, battito, distanza e dislivello.'},
+ {a:'client',h:'Carica un allenamento da file',img:I+'attivita-file.jpg',alt:'L\'attività letta dal file, prima di salvarla',t:'Attività: con «Carica da Strava o da file» aggiungi un allenamento che sta solo su Strava o Zwift. Se c\'è già dal tuo dispositivo, si completa senza doppioni.'}]},
 {id:'r307ga',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
- {a:'pro',t:'Attività del cliente: tocca una singola attività Garmin e si aprono i dati tecnici, con zone cardiache, ritmo o velocità, cadenza, potenza, dislivello, training effect, grafici punto per punto, parziali e giri.'},
- {a:'client',t:'Attività: tocca una singola attività e vedi tutti i dati mandati dal tuo Garmin, con zone cardiache, grafici punto per punto, parziali e giri. Per aggiungere una nota usa «Note e modifica».'}]},
+ {a:'pro',h:'I dati tecnici di ogni attività',img:I+'attivita-dettaglio.jpg',alt:'Il dettaglio di un\'uscita in mountain bike',t:'Attività del cliente: tocca una singola attività Garmin e si aprono i dati tecnici, con zone cardiache, ritmo o velocità, cadenza, potenza, dislivello, training effect, grafici punto per punto, parziali e giri.'},
+ {a:'client',h:'Tutti i dati del tuo Garmin',img:I+'attivita-dettaglio.jpg',alt:'Il dettaglio di un\'uscita in mountain bike',t:'Attività: tocca una singola attività e vedi tutti i dati mandati dal tuo Garmin, con zone cardiache, grafici punto per punto, parziali e giri. Per aggiungere una nota usa «Note e modifica».'}]},
 {id:'r306fv',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Pasti con foto e vocale: i tuoi clienti fotografano il piatto o raccontano cosa hanno mangiato, l\'AI calcola calorie e macro e loro correggono prima di salvare. Nel Diario del cliente vedi foto, vocale, alimenti e grammi.'},
  {a:'client',t:'Mangi fuori o non sai le quantità? In ogni pasto del Piano e nel Diario trovi «📷 Foto» e «🎤 Vocale»: fotografa il piatto, racconta cosa hai mangiato, o tutte e due. L\'AI calcola calorie e macro, tu correggi e salvi. Il coach vede tutto.'}]},
 {id:'r305mi',t:'Novità in Meridian',audience:'pro',b:[
- {a:'pro',t:'Gruppi e Community: sotto ogni tuo messaggio leggi «Letto da 12 di 33». Toccalo per aprire «Info messaggio»: chi l\'ha letto, a chi è arrivato e a chi no, con data e ora.'}]},
+ {a:'pro',h:'Chi ha letto il tuo messaggio',img:I+'info-messaggio.jpg',alt:'La finestra Info messaggio con letti, arrivati e non arrivati',t:'Gruppi e Community: sotto ogni tuo messaggio leggi «Letto da 12 di 33». Toccalo per aprire «Info messaggio»: chi l\'ha letto, a chi è arrivato e a chi no, con data e ora.'}]},
 {id:'r304nd',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Note esercizio: ogni tuo commento ha ora «🗑 Elimina». Toccalo, conferma, e quel singolo commento sparisce anche per il cliente. I commenti del cliente non si possono eliminare.'},
  {a:'pro',t:'Anche Dave può eliminare un tuo singolo commento nelle note esercizio: digli quale (cliente, esercizio, testo) e conferma la carta che ti mostra prima di eliminarlo.'},
@@ -115,8 +123,8 @@ function isOwner(d){return !!(d&&((d.prof&&d.prof.is_owner)||(d.me&&OWNER_EMAILS
    cliente sempre solo punti cliente/both, senza intestazione di sezione */
 function pointsFor(n,role,owner){
  const pts=(n.b||[]).map(x=>typeof x==='string'?{a:n.audience||'both',t:x}:x);
- if(role==='pro'&&n.proBoth)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t,img:x.img,href:x.href,link:x.link}));
- return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t,img:x.img,href:x.href,link:x.link}));
+ if(role==='pro'&&n.proBoth)return pts.map(x=>({sec:x.a==='pro'?'Professionista':x.a==='client'?'Cliente':'Professionista e cliente',t:x.t,h:x.h,img:x.img,alt:x.alt,href:x.href,link:x.link}));
+ return pts.filter(x=>x.a==='both'||x.a===role).map(x=>({sec:null,t:x.t,h:x.h,img:x.img,alt:x.alt,href:x.href,link:x.link}));
 }
 function seenKey(n,role){return n.id+':'+role+(role==='pro'&&n.proBoth?':both':'')}
 function visible(n,role,owner){return pointsFor(n,role,owner).length>0}
@@ -129,27 +137,36 @@ function isSeen(n,role,done){
  if(!(role==='pro'&&n.proBoth)&&(n.audience||'both')===role&&(done.has(n.id)||(()=>{try{return !!localStorage.getItem('newsSeen:'+n.id)}catch(e){return false}})()))return true;
  return false;
 }
-function show(){const d=dc();if(!d.prof||document.getElementById('dcNews'))return;if(document.querySelector('.pmC')){setTimeout(show,1200);return}/* r305cs: prima il messaggio di Davide, poi le novità */try{if(localStorage.getItem('dc-no-popups'))return}catch(e){}
- const role=roleOf(d),owner=isOwner(d);
- const done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);
- const n=NEWS.find(x=>visible(x,role,owner)&&!isSeen(x,role,done));if(!n)return;
- const pts=pointsFor(n,role,owner);
- const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const safeImg=u=>/^(https:\/\/|\/)/.test(String(u||''))?esc(u):'';
- const safeHref=u=>/^(#[a-z]|https:\/\/app-salute-davide\.vercel\.app\/#)/.test(String(u||''))?esc(u):'';
- let lastSec=null;const items=pts.map(x=>{const h=x.sec&&x.sec!==lastSec?`<li style="list-style:none;margin:14px 0 4px -20px;font-weight:800">${esc(x.sec)}</li>`:'';lastSec=x.sec;
-  const img=safeImg(x.img)?`<img src="${safeImg(x.img)}" alt="" loading="lazy" style="display:block;width:100%;max-height:320px;object-fit:contain;border-radius:14px;margin:8px 0;background:var(--ice,#eef3fa)">`:'';
+const esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeImg=u=>/^(https:\/\/|\/)/.test(String(u||''))?esc(u):'';
+const safeHref=u=>/^(#[a-z]|https:\/\/app-salute-davide\.vercel\.app\/#)/.test(String(u||''))?esc(u):'';
+const off=()=>{try{return !!localStorage.getItem('dc-no-popups')}catch(e){return false}};
+const hasImg=(n,role,owner)=>!!n.img||pointsFor(n,role,owner).some(x=>safeImg(x.img));
+let doneFor=null; /* un aggiornamento per apertura: poi tocca ai messaggi del coach (planmsg.js, coachpop.js) */
+function next(d){const role=roleOf(d),owner=isOwner(d),done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);return NEWS.find(x=>visible(x,role,owner)&&hasImg(x,role,owner)&&!isSeen(x,role,done))}
+/* vero finché c'è (o sta per comparire) il pop-up degli aggiornamenti: i messaggi del coach aspettano la sua chiusura */
+function busy(){if(document.getElementById('dcNews'))return true;const d=dc();if(!d.prof||!d.me||off()||doneFor===d.me.id)return false;return !!next(d)}
+function pointsHtml(n,role,owner){
+ let lastSec=null;const used=new Set();
+ const img=x=>safeImg(x.img)&&!used.has(x.img)&&used.add(x.img)?`<img class="dcNewsImg" src="${safeImg(x.img)}" alt="${esc(x.alt||x.h||'')}" loading="lazy" onerror="this.remove()">`:'';
+ return (safeImg(n.img)?`<img class="dcNewsImg" src="${safeImg(n.img)}" alt="${esc(n.alt||'')}" loading="lazy" onerror="this.remove()">`:'')+pointsFor(n,role,owner).map(x=>{const h=x.sec&&x.sec!==lastSec?`<h3 class="dcNewsSec">${esc(x.sec)}</h3>`:'';lastSec=x.sec;
   const href=safeHref(x.href);const link=href?` <a href="${href}" data-news-link style="font-weight:700">${esc(x.link||'Apri la sezione')}</a>`:'';
-  return h+`<li>${esc(x.t)}${link}${img}</li>`}).join('');
- const hero=safeImg(n.img)?`<img src="${safeImg(n.img)}" alt="" loading="lazy" style="display:block;width:100%;max-height:360px;object-fit:contain;border-radius:16px;margin:0 0 12px;background:var(--ice,#eef3fa)">`:'';
- if(!document.getElementById('dcNewsCss')){const st=document.createElement('style');st.id='dcNewsCss';st.textContent='.dcNewsO{align-items:flex-end}.dcNewsBx{border-radius:20px 20px 0 0;max-height:92dvh}@media(min-width:700px){.dcNewsO{align-items:center;padding:20px}.dcNewsBx{border-radius:20px;max-height:88dvh}}';document.head.appendChild(st)}
- const o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:95;display:flex;justify-content:center';
+  return h+`<section class="dcNewsP">${x.h?`<h4>${esc(x.h)}</h4>`:''}<p>${esc(x.t)}${link}</p>${img(x)}</section>`}).join('');
+}
+function css(){if(document.getElementById('dcNewsCss'))return;const st=document.createElement('style');st.id='dcNewsCss';st.textContent='.dcNewsO{align-items:flex-end}.dcNewsBx{border-radius:20px 20px 0 0;max-height:92dvh}.dcNewsSec{margin:18px 0 8px;font-size:13px;font-weight:800;color:var(--blu,#1572e8)}.dcNewsSec:first-child{margin-top:0}.dcNewsP{margin:0 0 20px}.dcNewsP h4{margin:0 0 4px;font-size:17px;line-height:1.3}.dcNewsP p{margin:0;line-height:1.5}.dcNewsImg{display:block;max-width:100%;max-height:min(56dvh,460px);width:auto;height:auto;margin:10px auto 0;border-radius:14px;border:1px solid var(--line,#d6e2f0);background:var(--ice,#eef3fa)}.dcNewsOld{border-top:1px solid var(--line,#e3e9f2);padding-top:10px}.dcNewsOld summary{cursor:pointer;font-weight:700;padding:8px 0}.dcNewsOld ul{padding-left:20px;line-height:1.55;margin:6px 0}@media(min-width:700px){.dcNewsO{align-items:center;padding:20px}.dcNewsBx{border-radius:20px;max-height:88dvh}}';document.head.appendChild(st)}
+function show(){const d=dc();if(!d.prof||!d.me||document.getElementById('dcNews')||off()||doneFor===d.me.id)return;if(document.querySelector('.pmC,.mpuO')){setTimeout(show,1200);return}/* un messaggio già aperto non si copre; di norma viene prima l'aggiornamento (r325, Davide 25/12) */
+ const role=roleOf(d),owner=isOwner(d),n=next(d);if(!n)return;
+ const old=NEWS.slice(NEWS.indexOf(n)+1).filter(x=>visible(x,role,owner)).slice(0,12);
+ css();const uid=d.me.id;
+ const o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:1290;display:flex;justify-content:center';
  /* r305cs: popup scorrevole se lungo (testata e chiusura sempre visibili), immagini esplicative e link sezione supportati */
- o.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${esc(n.t)}" class="dcNewsBx" style="background:var(--bg);color:var(--ink);width:100%;max-width:640px;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:16px 18px 10px;border-bottom:1px solid var(--line,#e3e9f2)"><h2 style="margin:0;flex:1;font-size:20px">📣 ${esc(n.t)}</h2><button type="button" id="dcNewsX" aria-label="Chiudi" style="border:0;background:var(--ice,#eef3fa);color:inherit;width:40px;height:40px;border-radius:50%;font-size:18px;cursor:pointer">✕</button></div><div style="overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 18px">${hero}<ul style="line-height:1.6;padding-left:20px;margin:0">${items}</ul></div><div style="padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#e3e9f2)"><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div></div>`;
+ o.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${esc(n.t)}" class="dcNewsBx" style="background:var(--bg);color:var(--ink);width:100%;max-width:640px;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:16px 18px 10px;border-bottom:1px solid var(--line,#e3e9f2)"><h2 style="margin:0;flex:1;font-size:20px">📣 ${esc(n.t)}</h2><button type="button" id="dcNewsX" aria-label="Chiudi" style="border:0;background:var(--ice,#eef3fa);color:inherit;width:40px;height:40px;border-radius:50%;font-size:18px;cursor:pointer">✕</button></div><div class="dcNewsC" style="overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 18px">${pointsHtml(n,role,owner)}${old.length?`<details class="dcNewsOld"><summary>Novità precedenti</summary><div data-old></div></details>`:''}</div><div style="padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#e3e9f2)"><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div></div>`;
  document.body.appendChild(o);
- const close=async()=>{await seen(n,role);o.remove()};
+ const close=()=>{if(!o.isConnected)return;doneFor=uid;o.remove();seen(n,role).catch(()=>{});dispatchEvent(new Event('dc-news-closed'))};
  o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
- o.querySelectorAll('[data-news-link]').forEach(a=>a.addEventListener('click',async e=>{const href=a.getAttribute('href');e.preventDefault();await close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;}));}
+ const det=o.querySelector('.dcNewsOld');if(det)det.addEventListener('toggle',()=>{const b=det.querySelector('[data-old]');if(det.open&&!b.innerHTML)b.innerHTML=old.map(x=>pointsHtml(x,role,owner)).join('')});
+ o.addEventListener('click',e=>{const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});}
 addEventListener('dc-auth',()=>setTimeout(show,400));
-window.DCNEWS={show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
+if(dc().prof)setTimeout(show,400);
+window.DCNEWS={busy,hasImg,show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
 })();

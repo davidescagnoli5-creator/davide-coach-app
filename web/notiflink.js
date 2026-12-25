@@ -43,7 +43,7 @@
     }
     if (k === 'chat' || k === 'msg') {
       let id = v; if (k === 'msg') { const r = await one('messages', 'id,client_id,sender', +v); id = r ? (pro ? r.client_id : r.sender) : ''; }
-      if (pro && id && window.chatOpen) { await window.chatOpen(id); return true; } go('messaggi'); return true;
+      if (id && window.chatOpen && (pro || id === D.prof.pro_id)) { await window.chatOpen(id); return true; } /* r325: anche il cliente entra nella chat col coach */ go('messaggi'); return true;
     }
     if (k === 'formdone' || k === 'form') { /* r209 apre già con xfOpen: qui solo se nessuno l'ha aperto */
       try { if (!sessionStorage.getItem('xfOpen')) sessionStorage.setItem('xfOpen', v); } catch (e) {}
