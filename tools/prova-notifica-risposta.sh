@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Prova su emulatore (Davide 25/12): rispondere, reagire e segnare letto dalla notifica con l'app chiusa. Va dopo prova-notifica-android.sh,
 # con un'app compilata con NOTIFX_API=http://10.0.2.2:8787 (server finto tools/mock-push-reply.py). Nomi inventati.
+command -v convert >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick >/dev/null; }
 set -u; P=com.davidecoach.app; mkdir -p prova; bad=0; L=prova/mock.log; : > $L
 python3 tools/mock-push-reply.py $L & M=$!; trap 'kill $M' EXIT
-ok() { if eval "$1"; then echo "OK  $2"; else echo "ERR $2"; bad=1; fi; }
-ui() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | sed 's/></>\n</g'; }
+ok() { if eval "$1"; then echo "OK  $2"; else echo "ERR $2"; bad=1; ui | grep -o 'text="[^"]\+"' | sort -u | head -25 | sed "s/^/   /"; fi; }
+ui() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | python3 -c 'import re,sys; print(re.sub(r"&#(\d+);", lambda m: chr(int(m[1])) if int(m[1]) > 127 else m[0], sys.stdin.read()).replace("><", ">\n<"))'; } # le emoji escono come &#128293;
 tocca() { local b; b=$(ui | grep -iF "text=\"$1\"" | grep -o 'bounds="[^"]*"' | tail -1 | grep -o '[0-9]*' | tr '\n' ' '); [ -n "$b" ] || { echo "   non trovo «$1»"; ui | grep -o 'text="[^"]\+"' | sort -u | head -30; return 1; }; set -- $b; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
 foto() { adb exec-out screencap -p > "prova/$1.png"; echo "IMG $1 $(convert "prova/$1.png" -resize 400x -quality 55 jpg:- | base64 -w0)"; }
 apri() { adb shell cmd statusbar expand-notifications; sleep 3; }

@@ -7,14 +7,15 @@
   const dc = () => window.DC || {}, FRESH = 5 * 60000;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
-  const css = `.qrB{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--qrb,84px);z-index:1200;width:min(520px,calc(100vw - 20px));box-sizing:border-box;background:var(--card,#fff);color:var(--ink,#0b0d12);border:1.5px solid var(--line,#dfe6f0);border-radius:18px;box-shadow:0 10px 34px rgba(11,13,18,.24);padding:10px 12px 12px;display:grid;gap:8px}
+  const css = `.qrB{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--qrb,84px);z-index:1250;width:min(520px,calc(100vw - 20px));box-sizing:border-box;background:var(--card,#fff);color:var(--ink,#0b0d12);border:1.5px solid var(--line,#dfe6f0);border-radius:18px;box-shadow:0 10px 34px rgba(11,13,18,.24);padding:10px 12px 12px;display:grid;gap:8px}
 .qrH{display:flex;align-items:flex-start;gap:8px}.qrH span{flex:1;min-width:0;font-size:13px;color:var(--mut,#5b6b82);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.qrH b{display:block;color:var(--ink,#0b0d12);font-size:14.5px}
 .qrH button{border:0;background:var(--ice,#eef4fb);color:inherit;border-radius:999px;width:36px;height:36px;flex:none;font-size:16px;cursor:pointer}
 .qrR{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}.qrR::-webkit-scrollbar{display:none}
 .qrR button{flex:none;min-height:42px;border-radius:999px;border:1.5px solid var(--line,#dfe6f0);background:var(--ice,#eef4fb);color:var(--ink,#0b0d12);font:inherit;font-size:14.5px;font-weight:600;padding:6px 14px;cursor:pointer;white-space:nowrap}
 .qrR.qrE button{font-size:23px;width:48px;padding:0;line-height:1}
 .qrF{display:flex;gap:8px;margin:0}.qrF input{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1.5px solid var(--line,#dfe6f0);background:var(--bg,#fff);color:inherit;font:inherit;font-size:16px;padding:8px 12px;box-sizing:border-box}.qrF .btn{min-height:44px}
-.qrB[data-busy] button,.qrB[data-busy] input{opacity:.55;pointer-events:none}.qrM{margin:0;font-size:14px;font-weight:600}.qrM.bad{color:#b3261e}`;
+.qrB[data-busy] button,.qrB[data-busy] input{opacity:.55;pointer-events:none}.qrM{margin:0;font-size:14px;font-weight:600}.qrM.bad{color:#b3261e}
+body:has(>.qrB) :is(#asFab,#fcBtn,.ghBar){visibility:hidden!important}`;
   let bar = null, key = '', keyT = '';
   const close = () => { if (bar) { bar.remove(); bar = null; } };
   // sopra la riga di scrittura della chat, oppure sopra la barra in basso

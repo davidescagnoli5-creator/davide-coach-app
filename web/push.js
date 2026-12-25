@@ -52,7 +52,7 @@
 .pshO .pshM{color:var(--ink);background:var(--ice);border-radius:10px;padding:8px 10px}
 .pshSw{display:flex;gap:10px;align-items:center;font-weight:600;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
 .pshFb{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}.pshFb summary{font-weight:600;cursor:pointer}.pshUp{text-align:center;display:block}
-.pshQl{display:grid;gap:5px;font-weight:600;font-size:14px}.pshQl input,.pshQl textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-weight:400;font-size:16px;padding:9px 11px;resize:vertical}.pshFb small{color:var(--mut)}
+#pshQk>:not(summary){margin:10px 0 0}#pshQk>small{display:block}.pshQl{display:grid;gap:5px;font-weight:600;font-size:14px}.pshQl input,.pshQl textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-weight:400;font-size:16px;padding:9px 11px;resize:vertical}.pshFb small{color:var(--mut)}
 .pshSw input{width:22px;height:22px;accent-color:var(--blu)}
 .pshT{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--blk);color:var(--tx-onacc,#fff);padding:10px 14px;border-radius:12px;z-index:70;font-size:14px;max-width:90vw}
 .pshAsk{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--bg);border:1.5px solid var(--line);box-shadow:0 8px 30px rgba(11,13,18,.18);border-radius:14px;padding:10px 12px;z-index:55;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:94vw;font-size:14px}
