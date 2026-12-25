@@ -14,7 +14,7 @@ assert.ok(ca.includes("qn.oninput = () => { srch = qn.value; const b = $('caClBo
 assert.ok(!ca.includes('drawClients().then(() => { const z ='), 'niente ridisegno pagina/refocus a ogni tasto');
 assert.ok(ca.includes('qn._srchT = setTimeout(saveRoute, 250)'), 'route salvata in debounce');
 assert.ok(ca.includes('.caSrch{display:block;width:100%') && ca.includes('@media(max-width:700px){.caSrch{max-width:none}}'), 'campo dentro schermo telefono');
-assert.ok(ca.indexOf('id="caQ"') > ca.indexOf('CX.modes()'), 'campo fuori dalla barra scorrevole');
+assert.ok(ca.includes('<div data-pt-keep><input class="caSrch" id="caQ"'), 'campo fuori barra scorrevole, pagetop non lo sposta');
 // marcatore: nascosto nel thread, resta nel database
 assert.ok(fd.includes("querySelectorAll('#trTh .tr-msg')") && fd.includes('correzione archiviata'), 'marcatore non mostrato nel thread');
 assert.ok(tr.includes("body:'[correzione archiviata]'"), 'archiviazione correzione invariata');

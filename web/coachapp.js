@@ -494,7 +494,7 @@
       box.innerHTML = `<h1>Clienti</h1><div class="ptLine"><button type="button" class="btn" data-a="newclient">+ Nuovo cliente</button><button type="button" class="btn ghost" data-a="archive">Archivio${(D.archived || []).length ? ' (' + D.archived.length + ')' : ''}</button>
         ${invite()}
         ${CX ? CX.modes() + CX.bar('cl') : CP && CP.ready() ? `<div class="caSeg" data-cf="1">${[['all', 'Tutti'], ['on', 'Attivi'], ['off', 'Disattivati'], ...types.map(t => [t, t])].map(t => `<button type="button" data-cf="${esc(t[0])}" class="${cF === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>` : ''}</div>
-        ${D.cl.length > 6 ? `<input class="caSrch" id="caQ" type="search" autocomplete="off" placeholder="Cerca un cliente" aria-label="Cerca un cliente" value="${esc(srch)}">` : ''}
+        ${D.cl.length > 6 ? `<div data-pt-keep><input class="caSrch" id="caQ" type="search" autocomplete="off" placeholder="Cerca un cliente" aria-label="Cerca un cliente" value="${esc(srch)}"></div>` : ''}
         <div id="caClBody">${renderList()}</div>`;
       const qn = $('caQ'); if (qn) qn.oninput = () => { srch = qn.value; const b = $('caClBody'); if (b) b.innerHTML = renderList(); clearTimeout(qn._srchT); qn._srchT = setTimeout(saveRoute, 250); };
       restoreListY(); // ritorno dalla scheda: stessa posizione nella lista, anche se il ridisegno è arrivato dopo i dati
