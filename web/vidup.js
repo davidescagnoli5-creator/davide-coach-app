@@ -41,16 +41,16 @@ function xhrUp(url, headers, body, onPc, ctl) {
     x.onerror = () => end(rej)(new Error('rete')); x.onabort = () => end(rej)(x._stall ? new Error('rete') : final('annullato')); x.send(body);
   });
 }
-async function put(path, file, type, set, ctl) {
+async function put(path, file, type, set, ctl, bucket) {
   const sb = sbc(); if (!sb) throw final('sessione non pronta, riapri l\'app');
-  if (window.VIEWAS && window.VIEWAS.frame) { const { error } = await sb.storage.from('files').upload(path, file, { contentType: type }); if (error) throw final(error.message); return; }
+  if (window.VIEWAS && window.VIEWAS.frame) { const { error } = await sb.storage.from(bucket).upload(path, file, { contentType: type }); if (error) throw final(error.message); return; }
   for (let n = 0; ; n++) {
     let r = null;
     try {
       const { data } = await sb.auth.getSession(); const tok = data && data.session && data.session.access_token; if (!tok) throw final('la sessione è scaduta: esci e rientra nell\'app');
       const fd = new FormData(); fd.append('cacheControl', '3600'); fd.append('', new File([file], safe(file.name), { type }));
       set('up', 0);
-      r = await xhrUp(`${String(sb.supabaseUrl).replace(/\/$/, '')}/storage/v1/object/files/${path}`, { authorization: 'Bearer ' + tok, apikey: sb.supabaseKey, 'x-upsert': 'false' }, fd, pc => set('up', pc), ctl);
+      r = await xhrUp(`${String(sb.supabaseUrl).replace(/\/$/, '')}/storage/v1/object/${bucket}/${path}`, { authorization: 'Bearer ' + tok, apikey: sb.supabaseKey, 'x-upsert': 'false' }, fd, pc => set('up', pc), ctl);
     } catch (e) { if (e.final) throw e; }
     if (ctl.off) throw final('annullato');
     if (r && r.ok) return;
@@ -62,7 +62,7 @@ async function put(path, file, type, set, ctl) {
     if (ctl.off) throw final('annullato');
   }
 }
-async function send(cId, proId, file, onState, ctl) {
+async function send(cId, proId, file, onState, ctl, bucket) { // cartella/sottocartella nel bucket «files» (predefinito) o «community»
   ctl = ctl || {}; const id = ++seq, s = { st: 'q', pc: 0 }; active.set(id, s); wake();
   const set = (st, pc) => { s.st = st; s.pc = pc || 0; if (onState) onState(s, label(s)); };
   try {
@@ -75,7 +75,7 @@ async function send(cId, proId, file, onState, ctl) {
     }
     if (ctl.off) throw final('annullato');
     const path = `${cId}/${proId}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safe(file.name)}`;
-    await put(path, file, type, set, ctl);
+    await put(path, file, type, set, ctl, bucket || 'files');
     return { path, file, name: file.name, type };
   } finally { active.delete(id); if (!active.size && lock) { lock.release().catch(() => {}); lock = null; } paintPill(); }
 }

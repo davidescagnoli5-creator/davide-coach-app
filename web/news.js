@@ -6,6 +6,9 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r320vc',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale nelle chat con i clienti, nelle chat flottanti, nei gruppi e in Community.'},
+ {a:'client',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale con il tuo coach, nei gruppi e in Community.'}]},
 {id:'r319cs',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Ogni modifica per un cliente (piani, roadmap, altro) genera un messaggio tuo con link diretto alla sezione: alla prossima apertura il cliente lo vede per primo in popup e chiudendolo lo segna letto, badge incluso.'},
  {a:'pro',t:'Ricerca clienti fluida: scrivi il nome tutto di seguito, senza microblocchi dopo la prima lettera. I risultati si aggiornano mentre scrivi, su computer e telefono.'},

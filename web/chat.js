@@ -62,7 +62,7 @@ st.textContent = `
 .ch-th{display:flex;flex-direction:column;min-width:0;min-height:0}
 .ch-wrap{grid-template-rows:minmax(0,1fr)}.ch-ms{min-height:0}.ch-list{min-height:0}
 .ch-mic#chMic{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#chS.hold textarea,#chS.hold #chClip,#chS.hold #chSend{display:none}#chS:not(.hold) .ch-hold{display:none}
+#chS.hold textarea,#chS.hold #chClip,#chS.hold #chCam,#chS.hold #chSend{display:none}#chS:not(.hold) .ch-hold{display:none}
 .ch-hold{flex:1;display:flex;align-items:center;gap:10px;font-weight:700;font-variant-numeric:tabular-nums;min-height:46px;overflow:hidden}
 .ch-hold i{width:12px;height:12px;border-radius:50%;background:#e53935;animation:chp 1s infinite;flex:none}.ch-hold .hint{font-weight:500;font-size:13px;color:var(--mut);white-space:nowrap}
 #chS.hold #chMic{background:#e53935;border-color:var(--tx-err,#e53935);color:var(--tx-onacc,#fff);transform:scale(1.25)}
@@ -129,7 +129,7 @@ st.textContent = `
 .ch-th>.fdBox{flex:none;margin:0;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--bg)}.ch-th>.fdN{flex:none;margin:0;padding:4px 14px}
 @media(max-width:480px){.ch-hd{gap:8px;padding:10px 10px;flex-wrap:nowrap}.ch-tl{padding:6px 9px}.ch-tools{padding:8px 10px;gap:6px}.ch-tools>button{flex:1 1 calc(50% - 6px);justify-content:center;text-align:center;min-height:38px}
  .ch-tools>button{white-space:nowrap;font-size:13px;padding-left:8px;padding-right:8px}
- .ch-in{gap:6px;padding:8px}.ch-in .ch-mic{width:40px;min-width:40px;height:40px}.ch-in textarea{min-width:0}#chSend{font-size:0!important;gap:0;padding:0 13px;min-width:48px}#chSend svg{width:20px!important;height:20px!important;margin:0!important}.ch-in textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+ .ch-in{gap:6px;padding:8px}.ch-in .ch-mic{width:40px;min-width:40px;height:40px}.ch-in textarea{min-width:0}#chSend,#gSend{font-size:0!important;gap:0;padding:0 13px;min-width:48px}#chSend svg,#gSend svg{width:20px!important;height:20px!important;margin:0!important}.ch-in textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .pl-ov{position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px}
 .pl-bx{background:var(--bg);border-radius:20px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .pl-bx h2{margin:0 0 4px}
@@ -601,8 +601,12 @@ function badge() {
 // grassetto **parole** dei messaggi del coach (planmsg.js): in chat si vede in grassetto, nell'elenco senza asterischi
 const bmd = s => (window.PLANMSG && PLANMSG.fmt) ? PLANMSG.fmt(s) : esc(s);
 const unb = s => (window.PLANMSG && PLANMSG.plain) ? PLANMSG.plain(s) : s;
+const camKey = id => 'm:' + (id || cur);
+// video in viaggio: si vedono subito in fondo alla chat, con la percentuale (vidcam.js)
+const camBub = key => window.VIDCAM ? VIDCAM.bubbles(key, (h, j) => `<div class="ch-m out">${h}<small>${tm(j.at)}</small></div>`) : '';
 function msgsHtml() {
-  if (!msgs.length) { const p=peers.find(x=>x.id===cur); if(cur&&p&&(p.last||p.preview||p.unread)) return '<div class="ch-empty">Carico i messaggi…</div>'; return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`; }
+  const going = camBub(camKey());
+  if (!msgs.length && !going) { const p=peers.find(x=>x.id===cur); if(cur&&p&&(p.last||p.preview||p.unread)) return '<div class="ch-empty">Carico i messaggi…</div>'; return `<div class="ch-empty">${prof.role === 'pro' ? 'Nessun messaggio ancora. Scrivi tu per primo.' : 'Scrivi al tuo coach: domande sul piano, dubbi, come ti senti. Ti risponde qui.'}</div>`; }
   let last = '', h = '', lastK = '';
   msgs.forEach(m => { const d = dy(m.created_at); if (d !== last) { h += `<div class="ch-day">${d}</div>`; last = d; lastK = ''; }
     const out = m.sender === me.id, k = senderKind(m);
@@ -611,19 +615,28 @@ function msgsHtml() {
     const txOpen = OPEN[m.id] != null ? OPEN[m.id] : (m.sender !== m.client_id); // il testo di accompagnamento dei vocali del coach si vede subito
     const au = m.kind === 'audio' ? `<div class="ch-au" data-id="${m.id}"><button type="button" class="ch-pl" data-play="${m.id}" aria-label="Ascolta">${PLAY.id === m.id && PLAY.on ? IC.pause : IC.play}</button><div class="ch-bar" data-seek="${m.id}"><i style="width:${PLAY.id === m.id ? Math.min(100, PLAY.pos / (m.duration || 1) * 100) : 0}%"></i></div><span class="ch-t">${fmt(PLAY.id === m.id ? (m.duration || 0) - PLAY.pos : m.duration)}</span><button type="button" class="ch-stop" data-stop="${m.id}" aria-label="Ferma l'ascolto" title="Ferma" ${PLAY.id === m.id && (PLAY.on || PLAY.pos) ? '' : 'hidden'}>${IC.stop}</button><button type="button" class="ch-sp" data-speed="1">${String(SPEED).replace('.', ',')}x</button></div>${m.transcript ? (txOpen ? `<div class="ch-tx">${esc(m.transcript)}</div><button type="button" class="ch-tb" data-tx="${m.id}">Nascondi testo</button>` : `<button type="button" class="ch-tb" data-tx="${m.id}">Mostra testo</button>`) : `<button type="button" class="ch-tb" data-tx="${m.id}">${TXW[m.id] ? 'Trascrivo…' : 'Trascrivi'}</button>`}` : m.kind === 'file' ? fileHtml(m) : bmd(m.body) + (window.MSGLINK ? MSGLINK.html(m) : ''); // r223: tasto «Apri» su ciò che il messaggio annuncia (msglink.js)
     h += `<div class="ch-m ${out ? 'out' : 'in'}${k === 'ai' ? ' ai' : ''}${m.kind === 'audio' ? ' au' : ''}">${au}<small>${k === 'ai' ? '<span class="ch-tag">Coach AI</span>' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? tickHtml(m) : ''}${out && !m.pending ? `<button type="button" class="ch-del" data-del="${m.id}">elimina</button>` : ''}${!out && !m.pending && m.read_at ? `<button type="button" class="ch-del" data-unr="${m.id}" title="Questo messaggio e i successivi tornano da leggere">non letto da qui</button>` : ''}</small></div>`; });
-  return h;
+  return h + going;
 }
 
-async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCur; // r215: dentro #chat, non al posto della sezione (prima #chat spariva e la lista non tornava più)
+const GU={}; // indirizzi dei media di gruppo già pronti
+async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCur;
+ const ms0=$('gMs'),same=!!ms0&&ms0.dataset.k===g.key; if(same&&window.VIDCAM&&VIDCAM.busy(ms0,()=>renderGroup()))return; // video a schermo intero
+ const vk=same&&window.VIDCAM&&VIDCAM.keep(ms0),top0=same?ms0.scrollTop:0,txt0=same&&$('gT')?$('gT').value:'',foc0=same&&document.activeElement===$('gT'); // testo a metà e video in riproduzione restano al loro posto
+ // r215: dentro #chat, non al posto della sezione (prima #chat spariva e la lista non tornava più)
  box.innerHTML=`<div class="ch-wrap th" id="chW"><div class="ch-list" id="chL">${listHtml()}</div><div class="ch-th"><div class="ch-hd"><button type="button" class="ch-back" id="gBk" aria-label="Indietro">‹</button><span class="ch-av">👥</span><span style="flex:1;min-width:0"><b>${esc(g.name)}</b><small style="display:block">Gruppo · stessa conversazione della Community</small></span><a class="chip" href="#community">Community</a></div>
- <div class="ch-ms" id="gMs">${(()=>{const pins=gMsgs.filter(m=>m.pinned&&(!m.pin_until||new Date(m.pin_until)>new Date()));const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');const show=pins.filter(m=>!seen[m.id]);return show.length?`<div class="c" data-pin-banner style="margin:8px"><b>📌 Messaggi fissati</b>${show.map(m=>`<div>${esc(m.author_name||'')}: ${esc((m.body||'').slice(0,160))} <button type="button" class="chip" data-pin-seen="${m.id}">Visto</button></div>`).join('')}</div>`:'';})()}${gMsgs.map(m=>{const out=m.author===me.id;const med=m.media_path?(/^video\//.test(m.media_type||'')?`<video controls playsinline preload="metadata" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block"></video>`: /^audio\//.test(m.media_type||'')?`<audio controls preload="metadata" data-gm="${esc(m.media_path)}" style="width:230px;display:block"></audio>`:`<img alt="" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block">`):'';
- return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?bmd(m.body):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}</small></div>`;}).join('')||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
- <form class="ch-in" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" aria-label="Invia al gruppo">Invia</button></form></div></div>`;
- const ms=$('gMs'); if(ms)ms.scrollTop=1e9;
+ <div class="ch-ms" id="gMs" data-k="${esc(g.key)}">${(()=>{const pins=gMsgs.filter(m=>m.pinned&&(!m.pin_until||new Date(m.pin_until)>new Date()));const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');const show=pins.filter(m=>!seen[m.id]);return show.length?`<div class="c" data-pin-banner style="margin:8px"><b>📌 Messaggi fissati</b>${show.map(m=>`<div>${esc(m.author_name||'')}: ${esc((m.body||'').slice(0,160))} <button type="button" class="chip" data-pin-seen="${m.id}">Visto</button></div>`).join('')}</div>`:'';})()}${gMsgs.map(m=>{const out=m.author===me.id;const med=m.media_path?(/^video\//.test(m.media_type||'')?`<video controls playsinline preload="metadata" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block"></video>`: /^audio\//.test(m.media_type||'')?`<audio controls preload="metadata" data-gm="${esc(m.media_path)}" style="width:230px;display:block"></audio>`:`<img alt="" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block">`):'';
+ return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?bmd(m.body):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
+ <form class="ch-in" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" id="gSend" aria-label="Invia al gruppo">Invia</button></form></div></div>`;
+ const ms=$('gMs'); if(vk)vk(ms); if(txt0)$('gT').value=txt0; if(foc0)$('gT').focus({preventScroll:true}); if(ms)ms.scrollTop=vk&&vk.playing?top0:1e9;
  if(ms&&window.MSGINFO){MSGINFO.wire(ms,id=>gMsgs.find(m=>m.id===id));MSGINFO.watch([...ms.querySelectorAll('[data-gmsg]')].map(el=>[el,gMsgs.find(m=>m.id===+el.dataset.gmsg)]));MSGINFO.counts();} // info messaggio: chi l'ha letto e quando
- box.querySelectorAll('[data-gm]').forEach(async el=>{try{const r=await sb.storage.from('community').createSignedUrl(el.dataset.gm,3600);if(r.data&&r.data.signedUrl)el.src=r.data.signedUrl;}catch(e){}});
+ box.querySelectorAll('[data-gm]').forEach(async el=>{if(el.getAttribute('src'))return;const p=el.dataset.gm;try{let u=GU[p]&&GU[p].x>Date.now()&&GU[p].u;if(!u){const r=await sb.storage.from('community').createSignedUrl(p,3600);u=r.data&&r.data.signedUrl;if(u)GU[p]={u,x:Date.now()+3e6};}if(u)el.src=el.tagName==='VIDEO'&&window.VIDCAM?VIDCAM.frame(u):u;}catch(e){}});
  $('gBk').onclick=()=>{gCur=null;render();};
- const sendG=async(body,file)=>{let media_path=null,media_type=null;if(file){if(file.size>50*1024*1024)return chToast('File oltre 50 MB');media_path=`${gOwner()}/${me.id}/${Date.now()}-${String(file.name||'file').replace(/[^\w.-]+/g,'_')}`;media_type=file.type||'application/octet-stream';const u=await sb.storage.from('community').upload(media_path,file,{contentType:media_type});if(u.error)return chToast('Non inviato: '+u.error.message);}
+ const sendGV=(file,cap)=>VIDCAM.queue({key:'g:'+g.key,bucket:'community',dir:[gOwner(),me.id],file,caption:cap,insert:async r=>{ GU[r.path]={u:r.url,x:Infinity};
+  const row={pro_id:gOwner(),author:me.id,author_name:prof.name||'',body:cap||'',media_path:r.path,media_type:r.type};if(g.kind==='client')row.group_id=g.id;else row.space_id=g.id;
+  const q=await sb.from('com_posts').insert(row).select('*').single(); if(q.error)return {error:/row-level/.test(q.error.message)?new Error('in questo gruppo non puoi scrivere'):q.error};
+  if(gCur&&gCur.key===g.key&&!gMsgs.find(m=>m.id===q.data.id))gMsgs.push(q.data);const gg=GROUPS.find(x=>x.key===g.key);if(gg)gg.last=q.data;return {};}});
+ if($('gCam'))$('gCam').onclick=()=>window.VIDCAM&&VIDCAM.open({title:'Video per '+g.name,text:$('gT').value.trim(),onSend:(f,cap)=>{if(gCur&&gCur.key===g.key&&$('gT'))$('gT').value='';sendGV(f,cap);}});
+ const sendG=async(body,file)=>{if(file&&window.VIDCAM&&window.VIDUP&&/^video\//.test(VIDUP.typeOf(file)))return sendGV(file,body);let media_path=null,media_type=null;if(file){if(file.size>50*1024*1024)return chToast('File oltre 50 MB');media_path=`${gOwner()}/${me.id}/${Date.now()}-${String(file.name||'file').replace(/[^\w.-]+/g,'_')}`;media_type=file.type||'application/octet-stream';const u=await sb.storage.from('community').upload(media_path,file,{contentType:media_type});if(u.error)return chToast('Non inviato: '+u.error.message);}
   const row={pro_id:gOwner(),author:me.id,author_name:prof.name||'',body:body||'',media_path,media_type};if(g.kind==='client')row.group_id=g.id;else row.space_id=g.id;const r=await sb.from('com_posts').insert(row).select('*').single();
   if(r.error)return chToast('Non inviato: '+(/row-level/.test(r.error.message)?'in questo gruppo non puoi scrivere':r.error.message));
   gMsgs.push(r.data);const gg=GROUPS.find(x=>x.key===g.key);if(gg)gg.last=r.data;renderGroup();};
@@ -653,7 +666,9 @@ function render(soft) {
   if (soft && !$('chMs') && $('chL') && !cur) { refreshList(); return; }
   if (soft && $('chMs') && $('chL')) {
     const ms = $('chMs'), atEnd = ms.scrollHeight - ms.scrollTop - ms.clientHeight < 80;
-    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); ms.scrollTop = atEnd ? 1e9 : keep; hydrateFiles(); resolveAvatars(ms);
+    if (window.VIDCAM && VIDCAM.busy(ms, () => render(true))) return; // video a schermo intero: aspetto che si esca
+    const vk = window.VIDCAM && VIDCAM.keep(ms);
+    const keep = ms.scrollTop; ms.innerHTML = msgsHtml(); if (vk) vk(); ms.scrollTop = atEnd ? 1e9 : keep; hydrateFiles(); resolveAvatars(ms);
     refreshList();
     return;
   }
@@ -669,7 +684,7 @@ function render(soft) {
       <div class="ch-list" id="chL">${listHtml()}</div>
       <div class="ch-th">${peer ? `<div class="ch-hd"><button class="ch-back" id="chBk" aria-label="Indietro">‹</button>${avHtml(peer, false)}<span class="ch-nm">${esc(peer.name || 'Senza nome')}</span>${solo ? '<span class="note" style="margin-left:auto;font-weight:500">il tuo coach</span><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button></div>' : `<button type="button" class="ch-tl${toolsOpen ? ' on' : ''}" id="chTl" aria-expanded="${toolsOpen}" aria-controls="chTools" title="In finestra, Segna non letto, Piano alimentare, Integrazione, Bozza risposta AI, Cerca nei messaggi">${TL_IC}<span>Strumenti</span><i aria-hidden="true">${TL_AR}</i></button></div><div class="ch-tools" id="chTools"${toolsOpen ? '' : ' hidden'}><button type="button" class="chip" id="chFl" title="Apri questa chat in una finestra che resta aperta mentre usi il resto dell'app (piani, scheda cliente…)">⧉ In finestra</button><button type="button" class="chip" id="chUn" title="La notifica torna finché non riapri la chat">Segna non letto</button><button type="button" class="ch-ai" id="chPlan" title="Calorie e macro della giornata e dei pasti di questo cliente">Piano alimentare</button><button type="button" class="chip" id="chSupp" title="Protocollo di integrazione di questo cliente">Integrazione</button><button type="button" class="ch-ai" id="chAi" title="L'AI legge la chat, vocali compresi, e ti propone una risposta">Bozza risposta AI</button><button type="button" class="chip${srchOn ? ' on' : ''}" id="chSr" aria-pressed="${srchOn}" title="Mostra la casella per cercare tra i messaggi di questa chat">Cerca nei messaggi</button></div>`}
         ${solo ? '<div class="ch-legend">I messaggi con l\'etichetta <b>Coach AI</b> sono dell\'assistente automatico del tuo coach; quelli con il suo nome e la sua foto sono scritti personalmente da lui.</div>' : ''}<div class="ch-ms" id="chMs">${msgsHtml()}</div>
-        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div><button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
+        <form class="ch-in" id="chS"><textarea id="chT" rows="1" placeholder="Scrivi un messaggio" aria-label="Messaggio"></textarea><div class="ch-hold" aria-live="polite"><i></i><span id="chHt">0:00</span><span class="hint">‹ scorri per annullare · ⬆ su per bloccare</span></div><button type="button" class="ch-mic" id="chMic" aria-label="Registra un vocale" title="Messaggio vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button><button type="button" class="ch-mic" id="chCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="chClip" aria-label="Allega file" title="Allega foto, video o documento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7"/></svg></button><input type="file" id="chF" hidden><button class="btn" id="chSend" aria-label="Invia">Invia</button></form><div class="ch-lock" aria-hidden="true">🔒<br>⬆</div>
         <div class="ch-in" id="chR" hidden><div class="ch-rec"><i></i><span id="chRt">0:00</span><span class="note" style="font-weight:500" id="chRn">Sto registrando…</span></div><button type="button" class="ch-va" id="chVa"></button><button type="button" class="chip" id="chRx">Annulla</button><button type="button" class="btn" id="chRs">Invia</button></div>`
         : `<div class="ch-empty">${peers.length ? 'Scegli una chat dalla lista.' : solo ? 'Nessun contatto ancora.' : 'Nessun cliente ancora. Manda il tuo link invito: chi si registra da lì finisce qui.'}</div>`}</div></div>`;
   }
@@ -718,6 +733,7 @@ function render(soft) {
     if ($('chMic')) micWire($('chMic'));
     if ($('chVa')) { paintVa(); $('chVa').onclick = () => { setVa(!vnAuto()); paintVa(); }; }
     if (rec) recUI();
+    if ($('chCam')) $('chCam').onclick = () => camOpen();
     $('chClip').onclick = () => $('chF').click();
     $('chF').onchange = () => { const f = $('chF').files[0]; $('chF').value = ''; if (f) sendFile(f); };
     $('chRx').onclick = () => stopRec(false);
@@ -1082,7 +1098,7 @@ async function planEditor(cid, cname) {
 }
 function toastOk(m) { const t = $('toast'); if (t) { t.textContent = m; t.hidden = false; setTimeout(() => t.hidden = true, 2500); } }
 
-const lastTxt = l => l ? (l.kind === 'audio' ? '🎤 Messaggio vocale' + (l.duration ? ' (' + fmt(l.duration) + ')' : '') + (l.transcript ? ': ' + l.transcript : '') : l.kind === 'file' ? '📎 ' + (l.file_name || 'Allegato') + (l.body ? ' · ' + l.body : '') : unb(l.body || '')) : '';
+const lastTxt = l => l ? (l.kind === 'audio' ? '🎤 Messaggio vocale' + (l.duration ? ' (' + fmt(l.duration) + ')' : '') + (l.transcript ? ': ' + l.transcript : '') : l.kind === 'file' ? (/^video\//.test(l.file_type || '') ? '🎬 Video' : '📎 ' + (l.file_name || 'Allegato')) + (l.body ? ' · ' + l.body : '') : unb(l.body || '')) : '';
 const whenTxt = d => { if (!d) return ''; const t = new Date(d), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(t)) / 864e5); if (diff <= 0) return tm(d); if (diff === 1) return 'ieri'; if (diff < 7) return t.toLocaleDateString('it-IT', { weekday: 'long' }); return t.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
 /* filtro della lista: "Tutti" o "Da leggere", ricordato sul dispositivo */
 let FLT = (() => { try { return localStorage.getItem('chFlt') === 'un' ? 'un' : 'all'; } catch (e) { return 'all'; } })();
@@ -1237,10 +1253,34 @@ async function fileUrl(path) {
 function hydrateFiles() {
   root.querySelectorAll('[data-fp]').forEach(async el => {
     if (el.dataset.ok) return; el.dataset.ok = 1;
-    try { const u = await fileUrl(el.dataset.fp); if (el.tagName === 'A') el.href = u; else { el.src = u; if (el.tagName === 'IMG') el.onclick = () => window.open(u, '_blank'); } } catch (e) { el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Allegato non disponibile' })); }
+    try { const u = await fileUrl(el.dataset.fp); if (el.tagName === 'A') el.href = u; else { el.src = el.tagName === 'VIDEO' && window.VIDCAM ? VIDCAM.frame(u) : u; if (el.tagName === 'IMG') el.onclick = () => window.open(u, '_blank'); } } catch (e) { el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Allegato non disponibile' })); }
   });
 }
+/* video (fotocamera o graffetta): la bolla compare subito con l'anteprima e la percentuale, il caricamento va in sottofondo
+   anche cambiando chat, riprova se cade la rete e oltre 50 MB riduce il video da solo (vidup.js, vidcam.js) */
+const takeText = () => { const t = $('chT'); const v = t ? t.value.trim() : ''; if (t) { t.value = ''; t.style.height = 'auto'; } return v; };
+function camOpen() {
+  if (!window.VIDCAM) return; const id = cur, p = peers.find(x => x.id === id), t = $('chT');
+  VIDCAM.open({ title: 'Video per ' + (p && p.name || 'la chat'), text: t ? t.value.trim() : '', onSend: (f, cap) => { if (cur === id) takeText(); sendVideo(f, cap, id); } });
+}
+async function sendVideo(f, cap, id) {
+  const p = prof.role === 'pro' ? { client_id: id, pro_id: me.id } : { client_id: me.id, pro_id: id };
+  if (cap && prof.role === 'pro' && window.MVARS && MVARS.has(cap)) { try { cap = await MVARS.fillFor(cap, p.client_id); } catch (x) {} }
+  VIDCAM.queue({ key: camKey(id), bucket: 'files', dir: [p.client_id, p.pro_id], file: f, caption: cap, insert: async r => {
+    FU[r.path] = r.url;
+    const { data, error } = await insMsg({ ...p, sender: me.id, kind: 'file', file_path: r.path, file_name: r.name, file_type: r.type, body: cap || '' }); if (error) return { error };
+    if (cur === id && !msgs.find(x => x.id === data.id)) msgs.push(data);
+    const pe = peers.find(x => x.id === id); if (pe) pe.last = data; return {};
+  } });
+}
+addEventListener('dc-vidcam', e => {
+  const k = e.detail.key; if (!prof) return;
+  if (gCur) { if (k === 'g:' + gCur.key) renderGroup(); return; }
+  if (cur && k === camKey()) { const ms = $('chMs'), end = !ms || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 160; render(true); if (e.detail.add || end) { const m = $('chMs'); if (m) m.scrollTop = 1e9; } }
+  else if ($('chL')) refreshList();
+});
 async function sendFile(f) {
+  if (window.VIDCAM && window.VIDUP && /^video\//.test(VIDUP.typeOf(f))) return sendVideo(f, takeText(), cur);
   if (f.size > 25 * 1024 * 1024) { alertBox(/^video\//.test(f.type || '') ? 'Video troppo grande: massimo 25 MB. Taglialo o registralo più corto (circa 1 minuto) e riprova.' : 'File troppo grande: massimo 25 MB.'); return; }
   const p = pair(), safe = f.name.replace(/[^\w.\-]+/g, '_').slice(-80);
   const path = `${p.client_id}/${p.pro_id}/${Date.now()}-${safe}`;

@@ -112,3 +112,4 @@ segnato
 oura-rilevate
 ricerca-fluida
 togli-bozza
+video-chat
