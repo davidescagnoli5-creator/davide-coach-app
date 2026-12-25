@@ -339,7 +339,8 @@ async function allRows(mk, ms) { let out = [], k = 0; for (;;) { const d = await
 async function q(p, ms) { const r = await Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), ms || 7000))]); if (r.error) throw r.error; return r.data; }
 const trCacheSave=()=>{try{localStorage.setItem('dc-train:'+me.id,JSON.stringify({t:Date.now(),CL,LOGS:LOGS.slice(0,30),NOTES:NOTES.slice(0,100),EX:EX.slice(0,900)}))}catch(e){}};
 let trCT=0,proDrawn=false;const trCacheSoon=()=>{clearTimeout(trCT);trCT=setTimeout(()=>{if(me)(window.requestIdleCallback||setTimeout)(()=>{if(me)trCacheSave()})},1500)}; // scrittura fuori dai momenti di apertura
-const proSig=()=>[tab,selClient,GR.map(g=>g.id+g.name+(g.parent_id||'')).join(),GM.length,EX.map(e=>e.id+(e.name||'')+(e.video_url||e.video_path||'')).join(),WK.map(w=>w.id+(w.updated_at||'')).join()].join('|');
+let wkBusy='',wkErr=''; // cliente di cui si stanno leggendo le schede / la cui lettura è fallita: mai «Nessuna scheda» quando non si sa ancora
+const proSig=()=>[tab,selClient,wkBusy,wkErr,GR.map(g=>g.id+g.name+(g.parent_id||'')).join(),GM.length,EX.map(e=>e.id+(e.name||'')+(e.video_url||e.video_path||'')).join(),WK.map(w=>w.id+(w.updated_at||'')).join()].join('|');
 const trCacheLoad=()=>{try{const o=JSON.parse(localStorage.getItem('dc-train:'+me.id)||'null');if(!o)return false;CL=o.CL||[];LOGS=o.LOGS||[];NOTES=o.NOTES||[];EX=o.EX||[];return !!(CL.length||LOGS.length)}catch(e){return false}};
 
 /* ===================== PROFESSIONISTA ===================== */
@@ -355,14 +356,15 @@ async function loadPro() {
   if (essential[2].status==='fulfilled') NOTES=essential[2].value;
   if (!CL.length && !LOGS.length && essential.every(x=>x.status==='rejected')) throw essential[0].reason;
   if (!selClient && CL[0]) selClient = CL[0].id;
+  const c0 = selClient, one0 = !!c0 && c0 !== '*' && !c0.startsWith('g:'); if (one0 && !WK.length && !wkBusy) wkBusy = c0;
   trCacheSoon(); proDrawn=false; try{draw();proDrawn=true}catch(e){}
   const sig0=proSig();
   Promise.allSettled([
     Promise.race([exAll(), new Promise(z => setTimeout(z, 7000))]), // oltre i 7 secondi il resto non aspetta: la libreria continua da sola e poi ridisegna
     q(sb.from('client_groups').select('*').eq('pro_id', me.id).order('name')),
     q(sb.from('group_members').select('*')),
-    (selClient && selClient !== '*' && !selClient.startsWith('g:')) ? q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id', selClient).eq('pro_id', me.id).order('pos').order('created_at')) : Promise.resolve([])
-  ]).then(async r=>{ if(!exFull&&exP)exP.then(()=>{if(location.hash==='#allenamento'&&!document.querySelector('.tr-ov'))draw()},()=>toast('Libreria esercizi non caricata: controlla la connessione, riprovo quando riapri il programma')); if(r[1].status==='fulfilled')GR=r[1].value; if(r[2].status==='fulfilled')GM=r[2].value; if(r[3].status==='fulfilled'&&!trOnlyIds)WK=r[3].value;
+    one0 ? q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id', c0).eq('pro_id', me.id).order('pos').order('created_at')) : Promise.resolve([])
+  ]).then(async r=>{ if(!exFull&&exP)exP.then(()=>{if(location.hash==='#allenamento'&&!document.querySelector('.tr-ov'))draw()},()=>toast('Libreria esercizi non caricata: controlla la connessione, riprovo quando riapri il programma')); if(r[1].status==='fulfilled')GR=r[1].value; if(r[2].status==='fulfilled')GM=r[2].value; if(selClient===c0&&!trOnlyIds){if(r[3].status==='fulfilled'){WK=r[3].value;wkErr=''}else if(one0&&!WK.length)wkErr=c0;if(wkBusy===c0)wkBusy=''} /* r321: se intanto si è aperto un altro cliente (link, notifica) le sue schede non si toccano */
     try{await PROG.load(true)}catch(x){} trCacheSoon(); if(location.hash==='#allenamento'&&(proSig()!==sig0||tab==='prog'))draw(); }); /* r297al: si ridisegna solo se è arrivato qualcosa di diverso */
 }
 // apertura dalle altre sezioni del coach: schede di un cliente, o un allenamento completato
@@ -373,7 +375,7 @@ window.trainOpen = async (clientId, logId) => {
   if (prof.role !== 'pro') return;
   if (logId && !LOGS.some(x => x.id === +logId)) { /* r213: allenamento più vecchio degli ultimi 30 → si legge quello preciso */
     try { const r = await sb.from('workout_logs').select('id,client_id,pro_id,name,done_at,seen_at,feeling,note,data').eq('id', +logId).maybeSingle(); if (r.data) { LOGS.push(r.data); LOGS.sort(byDone); if (!clientId) clientId = r.data.client_id; } } catch (e) {} }
-  if (clientId) { selClient = clientId; trOnlyIds = null; /* tutte le schede: il filtro del programma aperto prima svuotava l'elenco */ tab = 'plans'; try { WK = await q(sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, clientId).eq('pro_id', me.id).order('pos').order('created_at')); } catch (e) { WK = []; } }
+  if (clientId) { selClient = clientId; trOnlyIds = null; /* tutte le schede: il filtro del programma aperto prima svuotava l'elenco */ tab = 'plans'; WK = []; wkBusy = clientId; wkErr = ''; if (!logId) draw(); try { await reloadWK(null); } catch (e) { try { await reloadWK(null); } catch (x) { if (selClient === clientId) wkErr = clientId; } } if (wkBusy === clientId) wkBusy = ''; if (selClient !== clientId) return; }
   if (logId) tab = 'done';
   draw(); if (logId) logDetail(+logId);
 };
@@ -795,7 +797,9 @@ const reloadWK = async onlyIds => {
   const ids = onlyIds !== undefined ? onlyIds : trOnlyIds;
   if (!selClient || selClient === '*' || selClient.startsWith('g:')) { WK = []; return; }
   const sel = sb.from('workouts').select('id,client_id,pro_id,name,note,items,weeks,start_date,pos,archived,created_at,updated_at,cycle,src').eq('client_id' /* AS: colonne esplicite */, selClient).eq('pro_id', me.id);
-  WK = await q((ids && ids.length ? sel.in('id', ids) : sel).order('pos').order('created_at'), 20000); exNeed(WK);
+  const c = selClient, rows = await q((ids && ids.length ? sel.in('id', ids) : sel).order('pos').order('created_at'), 20000);
+  if (selClient !== c) return; // risposta arrivata dopo aver cambiato cliente
+  WK = rows; wkErr = ''; if (wkBusy === c) wkBusy = ''; exNeed(WK);
 };
 let trOnlyIds = null; /* r295pf: aprendo un programma da «Tutti i programmi» o Cerca si caricano solo le sue schede, senza bloccare su clienti con 100+ schede */
 const cycDone = async (cid, ids) => {
@@ -884,12 +888,13 @@ function drawPlans() {
   $('trBody').innerHTML = `<div class="tr-top"><select id="trC" style="max-width:320px">${opt}</select><span class="grow"></span><button type="button" class="btn ghost" id="trWM" ${selClient && selClient !== '*' && !selClient.startsWith('g:') ? '' : 'disabled'} title="Struttura completa: mesocicli e microcicli per settimane o mesi">Importa un macrociclo</button><button type="button" class="btn ghost" id="trWA">Assegna un programma</button><button type="button" class="btn" id="trWN" ${selClient && !isAll ? '' : 'disabled'}>+ Nuova scheda</button></div>
   ${!isAll && window.PCAT ? '<div class="pcBar"><input id="trQ" type="search" class="pcQ" placeholder="Cerca un programma tra tutti i clienti: nome, cognome, parola del programma o categoria" autocomplete="off" aria-label="Cerca un programma" value="' + esc(sessionStorage.getItem('trQKeep') || '') + '"></div>' : ''}
   ${isAll ? '<div id="trAll"></div>' : !CL.length ? '<p class="note">Nessun cliente ancora: invia il tuo link invito da Messaggi.</p>' : isG ? '<p class="note">Crea una scheda: verrà copiata a ogni cliente del gruppo e dei suoi sottogruppi, poi puoi personalizzarla cliente per cliente.</p>' :
-  `${trOnlyIds && trOnlyIds.length ? `<div class="c ice" id="trOnlyBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:10px"><span>Stai vedendo solo questo programma (<b>${WK.length}</b> ${WK.length === 1 ? 'scheda' : 'schede'}).</span><button type="button" class="chip" id="trShowAll">Mostra tutti i programmi di ${esc(clName(selClient))}</button></div>` : ''}<div id="trTree">${(window.CYC && CYC.tree(WK, view)) || '<p class="note">Nessuna scheda per questo cliente.</p>'}</div>`}`;
+  `${trOnlyIds && trOnlyIds.length ? `<div class="c ice" id="trOnlyBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:10px"><span>Stai vedendo solo questo programma (<b>${WK.length}</b> ${WK.length === 1 ? 'scheda' : 'schede'}).</span><button type="button" class="chip" id="trShowAll">Mostra tutti i programmi di ${esc(clName(selClient))}</button></div>` : ''}<div id="trTree">${(window.CYC && CYC.tree(WK, view)) || (wkBusy === selClient ? '<p class="note">Carico le schede…</p>' : wkErr === selClient ? '<p class="note">Schede non caricate: controlla la connessione.</p><button type="button" class="btn ghost" id="trRetry">Riprova</button>' : '<p class="note">Nessuna scheda per questo cliente.</p>')}</div>`}`;
   if (window.PLANTAB && $('trTree')) PLANTAB.sw($('trTree'), { kind: 'wk', cid: selClient, name: clName(selClient), ids: trOnlyIds && trOnlyIds.length ? trOnlyIds.map(Number) : null, ver: WK.map(w => w.id + ':' + (w.updated_at || '') + (w.archived ? 'a' : '') + ((w.cycle || {}).st || '')).join() }); // «Elenco | Tabella» (plantab.js)
   if (isAll) { const a = $('trAll'); if (trQ0) a._pcFocus = 1; PCAT.wkList(a, { CL, noClient: true, q: trQ0, open: (cid, ids) => { trQ0 = ''; cycDone(cid, ids); } }); trQ0 = ''; }
+  const rt = $('trRetry'); if (rt) rt.onclick = () => window.trainOpen(selClient);
   const sa = $('trShowAll'); if (sa) sa.onclick = async () => { trOnlyIds = null; try { await reloadWK(null); } catch (x) { toast('Non riuscito: ' + (x.message || x)); } drawPlans(); };
   const tq = $('trQ'); if (tq) tq.oninput = () => { try { sessionStorage.setItem('trQKeep', tq.value); } catch (e) {} if (!tq.value.trim()) return; trOnlyIds = null; trQ0 = tq.value; selClient = '*'; WK = []; drawPlans(); };
-  $('trC').onchange = async e => { trOnlyIds = null; selClient = e.target.value; await reloadWK(null); drawPlans(); };
+  $('trC').onchange = async e => { trOnlyIds = null; const c = selClient = e.target.value; WK = []; try { await reloadWK(null); } catch (x) { if (selClient === c) wkErr = c; } drawPlans(); };
   $('trWN').onclick = () => wEditor(null);
   $('trWA').onclick = () => window.PLANS ? PLANS.assignWk(selClient.startsWith('g:') || selClient === '*' ? '' : selClient, async ids => { if (!selClient.startsWith('g:') && ids.includes(selClient)) { trOnlyIds = null; await reloadWK(null); drawPlans(); } }) : toast('Modelli non disponibili');
   $('trBody').onclick = null;
