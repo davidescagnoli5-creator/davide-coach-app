@@ -6,6 +6,10 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
+{id:'r324fx',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',t:'Ricerca clienti: ora scrivi il nome tutto di seguito, il campo resta dentro lo schermo anche sul telefono e i risultati si restringono mentre scrivi.'},
+ {a:'pro',t:'Invii programmati: in Piani ogni invio in arrivo ha «Invia ora» oltre a modifica e annulla; nelle Automazioni, in «Clienti nel flusso», «Fai partire ora» fa partire subito il prossimo passo.'},
+ {a:'client',t:'Note esercizio: il segnale tecnico di correzione archiviata non compare più tra i messaggi.'}]},
 {id:'r321vc',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale nelle chat con i clienti, nelle chat flottanti, nei gruppi e in Community.'},
  {a:'client',t:'Video in chat come su WhatsApp: tocca la videocamera accanto al microfono, registra, riguarda e invia. Vale con il tuo coach, nei gruppi e in Community.'}]},
