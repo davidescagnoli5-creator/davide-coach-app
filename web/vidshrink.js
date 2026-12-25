@@ -117,6 +117,7 @@ async function codecs(file, opt) {
       const st = await i.a.computePacketStats(150), aac = await M.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: 48000, quality: new M.Quality({ bitrate: ABR }) }).catch(() => false);
       if (aac && (st.averageBitrate > ABR * 1.5 || await i.a.getCodec() !== 'aac')) audio = { codec: 'aac', numberOfChannels: 1, sampleRate: 48000, quality: new M.Quality({ bitrate: ABR }), forceTranscode: true };
     }
+    if (opt.onProgress) opt.onProgress(0); // la percentuale compare subito
     const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
     conv = await M.Conversion.init({ input, output: out, tracks: 'primary', video, audio, tags: {}, showWarnings: false }); // tags vuoti: via anche la posizione GPS
     if (!conv.isValid || !conv.utilizedTracks.includes(i.v) || (i.a && !conv.utilizedTracks.includes(i.a))) throw new Error('traccia non convertibile');

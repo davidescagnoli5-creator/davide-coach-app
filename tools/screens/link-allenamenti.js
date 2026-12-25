@@ -14,7 +14,18 @@ const extra = () => ({ plan_schedules: [], exercises: [{ id: 901, name: 'Squat a
     await p.screenshot({ path: __dirname + `/out/link-${t}.png` });
     await p.goto(origin + '/?a=1#allenamento?n=wk-700'); await p.locator('.pgvOv').waitFor({ timeout: 12000 }).catch(() => {}); await p.waitForTimeout(800);
     const n = await p.locator('.pgvCol .nm').allTextContents(); ok(n.length === 2 && n.every(x => x === '1. Squat al box'), t + ': il link al programma apre le sue due sedute con i nomi', n);
+    const vc = p.locator('.pgvCol .volChips').first(); if (await vc.count()) ok(await vc.evaluate(e => getComputedStyle(e).display) === 'flex', t + ': gruppi muscolari separati e leggibili');
     ok(!(p._errs || []).length, t + ': nessun errore in pagina', p._errs); await p.context().close();
+  }
+  // r321: a freddo l'app legge anche il primo cliente dell'elenco: la sua risposta, più lenta, non deve coprire le schede del cliente aperto dal link
+  for (const caso of ['lento', 'errore']) { let giu = caso === 'errore';
+    const p = await page(b, { role: 'pro', w: 1440, h: 900, extra });
+    await p.route(/\/rest\/v1\/workouts\?/, async r => { const mio = r.request().url().includes(C(3)); if (mio && giu) return r.abort(); if (!mio && caso === 'lento') await new Promise(z => setTimeout(z, 3500)); return r.fallback(); });
+    if (caso === 'lento') { const primo = p.waitForRequest(/\/rest\/v1\/workouts\?.*client_id=eq/, { timeout: 15000 }).catch(() => {}); await p.goto(origin + '/#allenamento'); await primo; await p.evaluate(h => { location.hash = h; }, '#allenamento?n=cl-' + C(3)); await p.waitForTimeout(6000); }
+    else { await p.goto(origin + '/#allenamento?n=cl-' + C(3)); await p.locator('#trRetry').waitFor({ timeout: 45000 }).catch(() => {}); } let tx = await p.locator('#trBody').textContent();
+    if (giu) { ok(/Schede non caricate/.test(tx) && !/Nessuna scheda/.test(tx), 'rete giù: lo dice, non scrive «Nessuna scheda»', tx.slice(-200)); giu = false; await p.locator('#trRetry').click({ timeout: 3000 }).catch(() => {}); await p.waitForTimeout(2500); tx = await p.locator('#trBody').textContent(); }
+    ok(/Programma numero 3/.test(tx) && /Programma numero 4/.test(tx), caso + ': i programmi del cliente restano a schermo', tx.slice(-200));
+    ok(!(p._errs || []).length, caso + ': nessun errore in pagina', p._errs); await p.context().close();
   }
   await b.close(); srv.close(); console.log(bad ? 'ERR ' + bad + ' falliti' : 'Tutto ok'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('ERR', e.message); process.exit(1); });

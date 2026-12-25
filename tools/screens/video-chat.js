@@ -42,7 +42,7 @@ async function solo(b, origin, role, w) {
   ok(await camOff(p), T + 'finita la registrazione la fotocamera si spegne');
   await p.waitForTimeout(500); await p.screenshot({ path: `${OUT}/vc-anteprima-${role}-${w}.png` });
   S.delay = 2500; await p.click(`${O} [data-v="send"]`); await p.waitForTimeout(700);
-  ok(await p.locator(O).count() === 0 && /Carico \d+%/.test(await p.locator('#chMs .vcT').innerText().catch(() => '')), T + 'la bolla compare subito con la percentuale'); await p.screenshot({ path: `${OUT}/vc-carico-${role}-${w}.png` });
+  ok(await p.locator(O).count() === 0 && /(Riduco il video|Carico) \d+%/.test(await p.locator('#chMs .vcT').innerText().catch(() => '')), T + 'la bolla compare subito con la percentuale'); await p.screenshot({ path: `${OUT}/vc-carico-${role}-${w}.png` });
   await p.fill('#chT', 'scrivo intanto'); await p.waitForFunction(() => !document.querySelector('#chMs .vcT') && document.querySelector('#chMs video[data-fp]'));
   ok(await p.inputValue('#chT') === 'scrivo intanto', T + 'mentre carica posso scrivere, il testo resta'); await p.fill('#chT', ''); S.delay = 0;
   const [tb, row] = S.rows.find(x => x[1].kind === 'file') || []; ok(tb === 'messages' && /^video\//.test(row.file_type) && row.body === 'Guarda la mia tecnica' && row.client_id === CL0 && row.file_path.startsWith(CL0 + '/' + PRO + '/'), T + 'messaggio video nella conversazione giusta', row);

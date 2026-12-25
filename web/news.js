@@ -6,7 +6,7 @@
    profiles.prefs.newsSeen (id:ruolo) + locale. */
 (function(){
 const NEWS=[
-{id:'r322vz',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+{id:'r323vz',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',t:'Ogni video caricato, da te o dai clienti, si alleggerisce da solo prima di partire: circa 7 MB al minuto, con la tecnica che resta leggibile. Vale in chat, gruppi, Community, allenamenti, libreria esercizi, bacheca e questionari. I video già presenti restano com\'erano.'},
  {a:'client',t:'I video partono più in fretta e consumano meno dati: l\'app li alleggerisce da sola prima di caricarli. Puoi scegliere anche video pesanti dalla galleria.'}]},
 {id:'r321vc',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
