@@ -184,7 +184,7 @@
           return `<div class="fbPi">${t.startsWith('image/') ? `<img src="${u}" alt="">` : t.startsWith('video/') ? `<video src="${u}" muted playsinline preload="metadata"></video>` : `<audio src="${u}" controls></audio>`}<button type="button" data-rm="${i}" aria-label="Togli">×</button></div>`; }).join('')}</div>` : ''}`;
       host.querySelectorAll('[data-in]').forEach(inp => inp.onchange = () => { [...inp.files].forEach(add); paint(); });
     };
-    const add = f => { if (P.files.length >= MAXN) return toast('Massimo ' + MAXN + ' allegati'); if (f.size > MAXF) return toast(f.name + ' supera 50 MB'); P.files.push(f); };
+    const add = f => { if (P.files.length >= MAXN) return toast('Massimo ' + MAXN + ' allegati'); if (f.size > MAXF && !(window.VIDSHRINK && VIDSHRINK.isVideo(f))) return toast(f.name + ' supera 50 MB'); P.files.push(f); };
     host.addEventListener('click', async e => {
       const rm = e.target.closest('[data-rm]'); if (rm) { P.files.splice(+rm.dataset.rm, 1); return paint(); }
       if (!e.target.closest('[data-rec]')) return;

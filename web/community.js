@@ -101,12 +101,12 @@
   }
   const chips = (list, key) => list.map((f, i) => `<span class="cmA">${icoOf(f.type)} <span>${esc(f._lbl || f.name)}</span><button type="button" data-rmf="${key}:${i}" aria-label="Togli allegato" title="Togli">×</button></span>`).join('');
   function addFiles(list, add) {
-    for (const f of add) { if (list.length >= MAXF) { toast(`Massimo ${MAXF} allegati per volta`); break; } if (f.size > MAXB) { toast(`«${f.name}» supera 50 MB`); continue; } list.push(f); }
+    for (const f of add) { if (list.length >= MAXF) { toast(`Massimo ${MAXF} allegati per volta`); break; } if (f.size > MAXB && !(window.VIDSHRINK && VIDSHRINK.isVideo(f))) { toast(`«${f.name}» supera 50 MB`); continue; } list.push(f); }
     return list;
   }
   async function uploadAll(list, pre) {
     const out = [], sb = dc().sb;
-    for (const f of list) { if (f.size > MAXB) throw new Error(`«${f.name}» supera 50 MB`);
+    for (const f of list) { if (f.size > MAXB && !(window.VIDSHRINK && VIDSHRINK.isVideo(f))) throw new Error(`«${f.name}» supera 50 MB`);
       const path = `${owner()}/${me.id}/${pre}${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safe(f.name)}`, type = f.type || 'application/octet-stream';
       const u = await sb.storage.from('community').upload(path, f, { contentType: type }); if (u.error) throw u.error;
       out.push({ path, type, name: f._lbl || f.name }); }

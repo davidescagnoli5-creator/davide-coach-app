@@ -414,7 +414,7 @@ function editor(el, e, catPre) {
     if (!row.name) return toast('Serve il nome');
     ev.target.disabled = true; ev.target.textContent = vfile ? 'Carico il video…' : 'Salvo…';
     try {
-      if (vfile) { if (vfile.size > 50 * 1024 * 1024) { if (!window.VIDSHRINK) throw new Error('video oltre 50 MB'); const btn = ev.target; vfile = await VIDSHRINK.fit(vfile, { onProgress: pc => { btn.textContent = `Riduco il video… ${pc}%`; } }); btn.textContent = 'Carico il video…'; } const p = `${S.me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await S.sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) S.sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
+      if (vfile) { if (window.VIDSHRINK) { const btn = ev.target; vfile = await VIDSHRINK.smart(vfile, { onProgress: pc => { btn.textContent = `Riduco il video… ${pc}%`; } }); btn.textContent = 'Carico il video…'; } const p = `${S.me.id}/${Date.now()}-${safe(vfile.name)}`; const up = await S.sb.storage.from('media').upload(p, vfile, { contentType: vfile.type || 'video/mp4' }); if (up.error) throw up.error; if (E.video_path) S.sb.storage.from('media').remove([E.video_path]); row.video_path = p; }
       const r = e ? await S.sb.from('exercises').update(row).eq('id', e.id).select().single() : await S.sb.from('exercises').insert(row).select().single();
       if (r.error) throw r.error;
       S.setEX(S.getEX().filter(x => x.id !== r.data.id).concat(r.data).sort((a, b) => a.name.localeCompare(b.name)));

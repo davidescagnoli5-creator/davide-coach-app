@@ -25,6 +25,9 @@ need(W('mobtop.js').includes('data-mt="account"') && W('mobtop.js').includes('mo
 need(/data-a="out"/.test(W('account.js')) && /Esci e cambia account|Esci/.test(W('account.js')), 'Esci: finestra account con «Esci» (account.js)');
 need(/mmOut/.test(W('mobtop.js')), 'Esci: voce «Esci» nel menu ☰ del pro su telefono (mobtop.js)');
 
+// Ogni video compresso prima di partire (Davide 25/12)
+need(/VIDSHRINK\.wrap\(sb\)/.test(W('chat.js')) && /VIDSHRINK\.smart\(/.test(W('vidup.js')) && W('vendor/mediabunny/mediabunny-1.66.8.js').length > 5e5, 'Video: compressione di ogni video prima del caricamento (vidshrink.js smart/wrap)');
+
 // Vedi come cliente (PR 225)
 need(/src="\/viewas\.js/.test(idx), 'Vedi come cliente: viewas.js caricato in index.html');
 need(/data-a="viewas:\$\{c\.id\}"/.test(W('coachapp.js')), 'Vedi come cliente: pulsante nella scheda cliente (coachapp.js)');
