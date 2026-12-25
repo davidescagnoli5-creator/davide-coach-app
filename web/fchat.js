@@ -44,6 +44,8 @@
 .fcF .fcMic{flex:none;width:36px;height:36px;padding:0;border-radius:50%;background:var(--card,#fff);color:var(--blu,#1572e8);border:1px solid rgba(11,79,176,.25);display:grid;place-items:center;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .fcF .fcMic svg{width:19px;height:19px;pointer-events:none}
 .fcF.rec .fcMic{background:#e53935;color:#fff;border-color:#e53935;transform:scale(1.15)}
+.fcF.rec .fcCam{display:none}
+.fcB video{max-width:100%;max-height:280px;border-radius:8px;display:block;background:#000}
 .fcRec{display:none;flex:1;align-items:center;gap:8px;min-height:36px;font-weight:700;font-variant-numeric:tabular-nums;overflow:hidden}
 .fcRec i{width:10px;height:10px;border-radius:50%;background:#e53935;flex:none;animation:fcRp 1s infinite}@keyframes fcRp{50%{opacity:.3}}
 .fcRec .h{font-weight:500;font-size:12px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -134,6 +136,16 @@
     if (i >= 0) { if (data && box.list.find(x => x.id === data.id)) box.list.splice(i, 1); else box.list[i] = data || Object.assign(tmp, { pending: false }); }
     paintMsgs(cid);
   }
+  /* ---------- video dalla fotocamera (vidcam.js): stessa coda e stessa cartella di Messaggi ---------- */
+  async function sendVideo(cid, file, cap) {
+    if (cap && window.MVARS && MVARS.has && MVARS.has(cap)) { try { cap = await MVARS.fillFor(cap, cid); } catch (e) {} }
+    VIDCAM.queue({ key: 'm:' + cid, bucket: 'files', dir: [cid, me.id], file, caption: cap, insert: async r => {
+      FU[r.path] = r.url;
+      const { data, error } = await insMsg({ client_id: cid, pro_id: me.id, sender: me.id, kind: 'file', file_path: r.path, file_name: r.name, file_type: r.type, body: cap || '' }); if (error) return { error };
+      const box = M[cid]; if (box && data && !box.list.find(x => x.id === data.id)) box.list.push(data); return {};
+    } });
+  }
+  addEventListener('dc-vidcam', e => { const k = e.detail.key; if (/^m:/.test(k) && win(k.slice(2))) paintMsgs(k.slice(2), !!e.detail.add); });
   /* ---------- vocali (come nella chat di Messaggi) ----------
      Tieni premuto il microfono e parla: rilasci = invia, scorri a sinistra = annulla.
      Un tocco breve: registra a mani libere, poi «Invia» (o Annulla). Stesso bucket voice e stessa trascrizione di chat.js. */
@@ -224,18 +236,20 @@
     const out = m.sender === me.id, ai = out && (m.sender_type === 'ai' || m.kind === 'welcome');
     let inner;
     if (m.kind === 'audio') inner = `<button type="button" class="fcPl" data-au="${esc(m.id)}">▶ Messaggio vocale${m.duration ? ' · ' + Math.floor(m.duration / 60) + ':' + String(Math.round(m.duration % 60)).padStart(2, '0') : ''}</button>${m.transcript ? `<div class="fcTr">${esc(m.transcript)}</div>` : ''}`;
-    else if (m.kind === 'file' || m.file_path) { const img = /^image\//.test(m.file_type || ''); inner = (img ? `<img data-fp="${esc(m.file_path)}" alt="${esc(m.file_name || 'immagine')}">` : `<a data-fp="${esc(m.file_path)}" target="_blank" rel="noopener">📎 ${esc(m.file_name || 'Allegato')}</a>`) + (m.body ? `<div>${esc(m.body)}</div>` : ''); }
+    else if (m.kind === 'file' || m.file_path) { const img = /^image\//.test(m.file_type || ''), vid = /^video\//.test(m.file_type || ''); inner = (vid ? `<video data-fp="${esc(m.file_path)}" controls playsinline preload="metadata"></video>` : img ? `<img data-fp="${esc(m.file_path)}" alt="${esc(m.file_name || 'immagine')}">` : `<a data-fp="${esc(m.file_path)}" target="_blank" rel="noopener">📎 ${esc(m.file_name || 'Allegato')}</a>`) + (m.body ? `<div>${esc(m.body)}</div>` : ''); }
     else inner = ((window.PLANMSG && PLANMSG.fmt) ? PLANMSG.fmt(m.body || '') : esc(m.body || '')) + (window.MSGLINK ? MSGLINK.html(m) : ''); // grassetto **parole**; r223 tasto «Apri» (msglink.js)
     return `<div class="fcB ${out ? 'out' : 'in'}${ai ? ' ai' : ''}">${inner}<small>${ai ? 'Coach AI · ' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? (window.CHTICK ? window.CHTICK(m, true) : m.read_at ? ' · letto' : '') : ''}</small></div>`;
   }
   function paintMsgs(cid, toEnd) {
     const d = DOM[cid]; if (!d || !d.w) return; const box = M[cid]; const ms = d.w.querySelector('.fcM'); if (!ms) return;
+    if (window.VIDCAM && VIDCAM.busy(ms, () => paintMsgs(cid))) return; // video a schermo intero
+    const going = window.VIDCAM ? VIDCAM.bubbles('m:' + cid, (x, j) => `<div class="fcB out">${x}<small>${tm(j.at)}</small></div>`) : '';
     const atEnd = toEnd || ms.scrollHeight - ms.scrollTop - ms.clientHeight < 60, keep = ms.scrollHeight - ms.scrollTop;
     let h = '';
     if (!box || !box.loaded) h = `<div class="fcE">${box && box.err ? 'Messaggi non caricati: ' + esc(box.err) : 'Carico i messaggi…'}</div>`;
-    else if (!box.list.length) h = '<div class="fcE">Nessun messaggio ancora. Scrivi tu per primo.</div>';
-    else { if (!box.done) h += '<button type="button" class="fcMore" data-more>Messaggi precedenti</button>'; let last = ''; box.list.forEach(m => { const g = dy(m.created_at); if (g !== last) { h += `<div class="fcD">${g}</div>`; last = g; } h += msgHtml(m); }); }
-    if (ms.innerHTML !== h) ms.innerHTML = h; // idempotente
+    else if (!box.list.length && !going) h = '<div class="fcE">Nessun messaggio ancora. Scrivi tu per primo.</div>';
+    else { if (!box.done) h += '<button type="button" class="fcMore" data-more>Messaggi precedenti</button>'; let last = ''; box.list.forEach(m => { const g = dy(m.created_at); if (g !== last) { h += `<div class="fcD">${g}</div>`; last = g; } h += msgHtml(m); }); h += going; }
+    if (ms._h !== h) { const vk = window.VIDCAM && VIDCAM.keep(ms); ms.innerHTML = h; ms._h = h; if (vk) vk(); } // idempotente
     hydrate(ms);
     ms.scrollTop = atEnd ? ms.scrollHeight : ms.scrollHeight - keep;
     paintHead(cid);
@@ -248,7 +262,7 @@
   function hydrate(scope) {
     scope.querySelectorAll('[data-fp]').forEach(async el => {
       if (el.dataset.ok) return; el.dataset.ok = 1; const p = el.dataset.fp;
-      try { let u = FU[p]; if (!u) { const { data, error } = await sb.storage.from('files').createSignedUrl(p, 6 * 3600); if (error) throw error; u = FU[p] = data.signedUrl; } if (el.tagName === 'A') el.href = u; else { el.src = u; el.onclick = () => window.open(u, '_blank'); } } catch (e) { el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Allegato non disponibile' })); }
+      try { let u = FU[p]; if (!u) { const { data, error } = await sb.storage.from('files').createSignedUrl(p, 6 * 3600); if (error) throw error; u = FU[p] = data.signedUrl; } if (el.tagName === 'A') el.href = u; else if (el.tagName === 'VIDEO') el.src = window.VIDCAM ? VIDCAM.frame(u) : u; else { el.src = u; el.onclick = () => window.open(u, '_blank'); } } catch (e) { el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'Allegato non disponibile' })); }
     });
   }
   async function playAudio(cid, id, btn) {
@@ -280,7 +294,7 @@
       const av = avOf(cid);
       w.innerHTML = `<div class="fcH"><span class="fcAv">${av ? `<img src="${esc(av)}" alt="">` : esc(ini(o.name))}</span><span class="fcN"><span class="cnL" data-cnid="${esc(cid)}" role="link" tabindex="0" title="Apri la scheda cliente">${esc(o.name || 'Cliente')}</span></span><button type="button" data-a="find" title="Cerca nei messaggi" aria-label="Cerca nei messaggi" aria-pressed="false">${IC.find}</button><button type="button" data-a="full" title="Apri nella sezione Messaggi (vocali, allegati, AI)" aria-label="Apri in Messaggi">${IC.full}</button><button type="button" data-a="min" title="Riduci" aria-label="Riduci">${IC.min}</button><button type="button" data-a="x" title="Chiudi" aria-label="Chiudi">${IC.x}</button></div>
         <div class="fcM"></div>
-        <form class="fcF"><button type="button" class="fcMic" data-noelcolor data-lp="vocale" aria-label="Messaggio vocale: tieni premuto e parla" title="Vocale: tieni premuto e parla, rilascia per inviare (scorri a sinistra per annullare). Un tocco: registra a mani libere">${IC.mic}</button><div class="fcRec" aria-live="polite"><i></i><span class="t">0:00</span><span class="h">‹ scorri per annullare</span><button type="button" class="fcRx">Annulla</button></div><textarea rows="1" placeholder="Scrivi a ${esc(String(o.name || '').split(' ')[0] || 'cliente')}…" aria-label="Messaggio"></textarea><button type="submit">Invia</button></form>`;
+        <form class="fcF"><button type="button" class="fcMic" data-noelcolor data-lp="vocale" aria-label="Messaggio vocale: tieni premuto e parla" title="Vocale: tieni premuto e parla, rilascia per inviare (scorri a sinistra per annullare). Un tocco: registra a mani libere">${IC.mic}</button><button type="button" class="fcMic fcCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><div class="fcRec" aria-live="polite"><i></i><span class="t">0:00</span><span class="h">‹ scorri per annullare</span><button type="button" class="fcRx">Annulla</button></div><textarea rows="1" placeholder="Scrivi a ${esc(String(o.name || '').split(' ')[0] || 'cliente')}…" aria-label="Messaggio"></textarea><button type="submit">Invia</button></form>`;
       document.body.appendChild(w); d.w = w; wireWin(w, cid);
       if (window.ResizeObserver) { let t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { const o2 = win(cid); if (!o2 || o2.min || mobile() || !w.isConnected) return; const r = w.getBoundingClientRect(); if (r.width && r.height && (Math.abs(r.width - (o2.w || 0)) > 2 || Math.abs(r.height - (o2.h || 0)) > 2)) { o2.w = Math.round(r.width); o2.h = Math.round(r.height); save(); } }, 250); }).observe(w); }
     }
@@ -332,6 +346,7 @@
     t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); f.requestSubmit(); } });
     t.addEventListener('focus', () => markRead(cid));
     wireMic(cid, f);
+    f.querySelector('.fcCam').addEventListener('click', () => { if (!window.VIDCAM || VR) return; VIDCAM.open({ title: 'Video per ' + ((win(cid) || {}).name || 'la chat'), text: t.value.trim(), onSend: (v, cap) => { t.value = ''; t.style.height = 'auto'; sendVideo(cid, v, cap); } }); });
     f.addEventListener('submit', e => { e.preventDefault(); if (VR && VR.cid === cid) { stopVoice(true); return; } const v = t.value.trim(); if (!v) return; t.value = ''; t.style.height = 'auto'; send(cid, v); t.focus(); });
   }
   // dopo un trascinamento iniziato sul nome il clic non deve aprire la scheda (cnlink.js ascolta in cattura su document)
