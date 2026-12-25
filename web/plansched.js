@@ -51,6 +51,10 @@
     if (r.error) throw new Error(r.error.message);
     await list(true); changed(r.data); return r.data;
   }
+  async function sendNow(id) { // anticipa: send_at=ora, il tick server (ogni minuto) invia una volta sola
+    const { sb } = dc(); const r = await sb.from('plan_schedules').update({ send_at: new Date().toISOString(), status: 'scheduled', next_try_at: null, updated_at: new Date().toISOString() }).eq('id', id).in('status', ['scheduled', 'failed']).select().single();
+    if (r.error) throw new Error(r.error.message); await list(true); changed(r.data); return r.data;
+  }
   async function cancel(id) {
     const { sb } = dc(); const r = await sb.from('plan_schedules').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id).select().single();
     if (r.error) throw new Error(r.error.message); await list(true); changed(r.data); return r.data;
@@ -120,12 +124,13 @@
   async function panel(el, nameOf) {
     if (!el) return; addCss(); await list(); if (!el.isConnected) return;
     const A = (L || []).filter(active).sort((a, b) => a.send_at.localeCompare(b.send_at)), S = (L || []).filter(x => x.status === 'sent').sort((a, b) => String(b.sent_at).localeCompare(String(a.sent_at))).slice(0, 10);
-    const row = x => `<div class="schR"><span aria-hidden="true">${KIND[x.kind][0]}</span><span class="g"><b>${esc(x.title || KIND[x.kind][1])}</b><small>${esc(nameOf(x.client_id) || 'Cliente')} · ${KIND[x.kind][1]} · ${x.status === 'sent' ? 'inviato ' + esc(fmt(x.sent_at)) : 'parte ' + esc(fmt(x.send_at))}</small>${x.status === 'failed' ? `<small class="er">Non riuscito: ${esc(x.last_error || '')}</small>` : ''}</span>${active(x) ? `<button type="button" class="chip" data-sched="${esc(x.id)}">Modifica o annulla</button>` : ''}</div>`;
+    const row = x => `<div class="schR"><span aria-hidden="true">${KIND[x.kind][0]}</span><span class="g"><b>${esc(x.title || KIND[x.kind][1])}</b><small>${esc(nameOf(x.client_id) || 'Cliente')} · ${KIND[x.kind][1]} · ${x.status === 'sent' ? 'inviato ' + esc(fmt(x.sent_at)) : 'parte ' + esc(fmt(x.send_at))}</small>${x.status === 'failed' ? `<small class="er">Non riuscito: ${esc(x.last_error || '')}${x.next_try_at ? ' · riprova da solo ' + esc(fmt(x.next_try_at)) : ''}</small>` : active(x) && new Date(x.send_at) <= new Date() ? '<small>In partenza: il server controlla ogni minuto, oppure tocca «Invia ora».</small>' : ''}</span>${active(x) ? `<button type="button" class="chip" data-sched-now="${esc(x.id)}">Invia ora</button><button type="button" class="chip" data-sched="${esc(x.id)}">Modifica o annulla</button>` : ''}</div>`;
     el.innerHTML = `<details class="schP" ${open ? 'open' : ''}><summary>📅 Invii programmati <small>${A.length ? A.length + (A.length === 1 ? ' in arrivo' : ' in arrivo') + ', il primo ' + esc(fmt(A[0].send_at)) : 'nessuno in arrivo'}</small></summary>
       ${ok === false ? '<p class="note">Elenco non raggiungibile, riprova tra poco.</p>' : A.map(row).join('') || '<p class="note">Apri una bozza di allenamento, alimentazione o integrazione e tocca «📅 Programma invio».</p>'}
       ${S.length ? `<p class="note" style="margin:12px 0 0"><b>Ultimi partiti</b></p>${S.map(row).join('')}` : ''}</details>`;
     const d = el.firstElementChild; d.addEventListener('toggle', () => { open = d.open; });
-    d.addEventListener('click', e => { const b = e.target.closest('[data-sched]'); if (!b) return; const x = L.find(y => y.id === b.dataset.sched); if (x) dialog({ schedule: x, cid: x.client_id, cname: nameOf(x.client_id), kind: x.kind, draft_id: x.draft_id, workout_ids: x.workout_ids, title: x.title }); });
+    d.addEventListener('click', async e => { const nb = e.target.closest('[data-sched-now]'); if (nb) { nb.disabled = true; try { await sendNow(nb.dataset.schedNow); toast('Invio anticipato: parte entro un minuto'); panel(el, nameOf); } catch (x) { nb.disabled = false; toast('Non anticipato: ' + (x.message || x)); } return; }
+      const b = e.target.closest('[data-sched]'); if (!b) return; const x = L.find(y => y.id === b.dataset.sched); if (x) dialog({ schedule: x, cid: x.client_id, cname: nameOf(x.client_id), kind: x.kind, draft_id: x.draft_id, workout_ids: x.workout_ids, title: x.title }); });
   }
 
   /* invio a mano di un piano già programmato: la programmazione non serve più (il server farebbe comunque lo stesso controllo) */
@@ -139,5 +144,5 @@
   let who = null; // un altro account: elenco da capo; stesso account (rinnovo sessione): si ridisegna solo se è cambiato qualcosa
   const boot = async () => { const id = (dc().me || {}).id || null; if (id !== who) { who = id; L = null; } if (!id || !isPro()) return; const was = JSON.stringify(L || []); await list(true); if (JSON.stringify(L) !== was) changed(null); };
   addEventListener('dc-auth', () => boot().catch(() => {})); if (dc().me) boot().catch(() => {});
-  window.PLANSCHED = { list, forDraft, forWorkouts, forClient, tag, dialog, cancel, save, sync, panel, fmt };
+  window.PLANSCHED = { list, forDraft, forWorkouts, forClient, tag, dialog, cancel, sendNow, save, sync, panel, fmt };
 })();
