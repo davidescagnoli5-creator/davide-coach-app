@@ -1,0 +1,36 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.davidecoach'
+version = '1.0.0'
+
+// indirizzo a cui parte la risposta: quello vero, tranne nelle prove sull'emulatore (NOTIFX_API = server finto del workflow)
+def api = System.getenv('NOTIFX_API') ?: 'https://cprxonxsgbtfdvszyais.supabase.co'
+
+android {
+  namespace "expo.modules.notifx"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+    buildConfigField 'String', 'API', "\"${api}\""
+  }
+  buildFeatures {
+    buildConfig true
+  }
+}
+
+dependencies {
+  // expo-notifications arriva già compilato dal suo repository locale (stessa versione installata), oppure come progetto
+  def en = findProject(':expo-notifications')
+  if (en != null) {
+    implementation en
+  } else {
+    def pkg = new groovy.json.JsonSlurper().parse(new File(rootProject.projectDir, '../node_modules/expo-notifications/package.json'))
+    implementation "host.exp.exponent:expo.modules.notifications:${pkg.version}"
+  }
+  implementation 'androidx.core:core-ktx:1.17.0'
+  implementation 'androidx.work:work-runtime-ktx:2.10.5'
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}

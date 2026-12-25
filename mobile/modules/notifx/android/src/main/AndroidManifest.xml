@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application>
+    <!-- riceve i messaggi prima di quello di expo-notifications (priorità -1), che resta e gestisce tutto il resto -->
+    <service android:name=".NotifxService" android:exported="false">
+      <intent-filter android:priority="1">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+    <receiver android:name=".NotifxReceiver" android:exported="false" />
+  </application>
+</manifest>

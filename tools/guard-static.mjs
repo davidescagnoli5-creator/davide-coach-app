@@ -33,7 +33,7 @@ need(/src="\/viewas\.js/.test(idx), 'Vedi come cliente: viewas.js caricato in in
 need(/data-a="viewas:\$\{c\.id\}"/.test(W('coachapp.js')), 'Vedi come cliente: pulsante nella scheda cliente (coachapp.js)');
 
 // Moduli che non devono sparire da index.html
-for (const m of ['exlib', 'train', 'pstate', 'microcp', 'exswap', 'planmsg', 'plansched', 'pname', 'holdmic', 'fchat', 'cnlink', 'outclose', 'globalhist', 'elcolor', 'fold', 'copymsg', 'navsearch', 'plancat', 'fotoprog', 'compiti', 'mini', 'gami', 'warmup', 'assist', 'notif', 'nbadge', 'bell'])
+for (const m of ['exlib', 'train', 'pstate', 'microcp', 'exswap', 'planmsg', 'plansched', 'pname', 'holdmic', 'fchat', 'cnlink', 'outclose', 'globalhist', 'elcolor', 'fold', 'copymsg', 'navsearch', 'plancat', 'fotoprog', 'compiti', 'mini', 'gami', 'warmup', 'assist', 'notif', 'nbadge', 'bell', 'quickreply', 'coachpop', 'msglink'])
   if (existsSync(new URL('../web/' + m + '.js', import.meta.url)) || /pstate|microcp|exswap/.test(m)) need(new RegExp('src="/' + m + '\\.js').test(idx), `modulo ${m}.js caricato in index.html`);
 
 console.log(fail ? `\n${fail} funzioni protette mancanti: vedi docs/FUNZIONI-PROTETTE.md` : '\nTutte le funzioni protette ci sono.');
