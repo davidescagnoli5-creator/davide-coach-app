@@ -356,7 +356,7 @@
     }
     if (sb && !rtChan) {
       rtChan = sb.channel('push-notif-' + me.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, () => { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${me.id}` }, m => { refreshUnread(); if (window.NB && NB.notifySync) NB.notifySync(); if (m && m.eventType === 'INSERT') dispatchEvent(new Event('dc-notif')); })
         .subscribe();
     }
     if (!document.hidden) clearBadge();

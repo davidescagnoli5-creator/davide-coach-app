@@ -253,7 +253,7 @@
     if (!m) return null;
     var table = decodeURIComponent(m[1]);
     if (table === 'rpc') return null;
-    if (table === 'messages' && /[?&]id=gt\.-1(&|$)/.test(url)) return null; // r325: pop-up dei messaggi del coach (coachpop.js, planmsg.js): sempre dal server, mai un «non letto» vecchio
+    if ((table === 'messages' || table === 'notifications') && /[?&]id=gt\.-1(&|$)/.test(url)) return null; // r325: pop-up dei messaggi del coach (coachpop.js, planmsg.js): sempre dal server, mai un «non letto» vecchio; r328: anche gli annunci personali (news.js)
     if (table === 'activity_details') return null; // r307ga: dettaglio di una singola attività, arriva dal Garmin anche ore dopo: sempre letto fresco e mai in localStorage
     var auth = hdr(init, input, 'authorization') + '|' + hdr(init, input, 'apikey');
     var range = hdr(init, input, 'range') + '|' + hdr(init, input, 'prefer') + '|' + hdr(init, input, 'accept');

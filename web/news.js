@@ -150,7 +150,7 @@ const hasImg=(n,role,owner)=>!!n.img||pointsFor(n,role,owner).some(x=>safeImg(x.
 let doneFor=null; /* un aggiornamento per apertura: poi tocca ai messaggi del coach (planmsg.js, coachpop.js) */
 function next(d){const role=roleOf(d),owner=isOwner(d),done=new Set([...(((d.prof.prefs||{}).newsSeen)||[])]);return NEWS.find(x=>visible(x,role,owner)&&hasImg(x,role,owner)&&!isSeen(x,role,done))}
 /* vero finché c'è (o sta per comparire) il pop-up degli aggiornamenti: i messaggi del coach aspettano la sua chiusura */
-function busy(){if(document.getElementById('dcNews'))return true;const d=dc();if(!d.prof||!d.me||off()||doneFor===d.me.id)return false;return !!next(d)}
+function busy(){if(document.getElementById('dcNews'))return true;const d=dc();if(!d.prof||!d.me||off())return false;if(annWait())return true;if(doneFor===d.me.id)return false;return !!next(d)}
 function pointsHtml(n,role,owner){
  let lastSec=null;const used=new Set();
  const img=x=>safeImg(x.img)&&!used.has(x.img)&&used.add(x.img)?`<img class="dcNewsImg" src="${safeImg(x.img)}" alt="${esc(x.alt||x.h||'')}" loading="lazy" onerror="this.remove()">`:'';
@@ -158,20 +158,70 @@ function pointsHtml(n,role,owner){
   const href=safeHref(x.href);const link=href?` <a href="${href}" data-news-link style="font-weight:700">${esc(x.link||'Apri la sezione')}</a>`:'';
   return h+`<section class="dcNewsP">${x.h?`<h4>${esc(x.h)}</h4>`:''}<p>${esc(x.t)}${link}</p>${img(x)}</section>`}).join('');
 }
-function css(){if(document.getElementById('dcNewsCss'))return;const st=document.createElement('style');st.id='dcNewsCss';st.textContent='.dcNewsO{align-items:flex-end}.dcNewsBx{border-radius:20px 20px 0 0;max-height:92dvh}.dcNewsSec{margin:18px 0 8px;font-size:13px;font-weight:800;color:var(--blu,#1572e8)}.dcNewsSec:first-child{margin-top:0}.dcNewsP{margin:0 0 20px}.dcNewsP h4{margin:0 0 4px;font-size:17px;line-height:1.3}.dcNewsP p{margin:0;line-height:1.5}.dcNewsImg{display:block;max-width:100%;max-height:min(56dvh,460px);width:auto;height:auto;margin:10px auto 0;border-radius:14px;border:1px solid var(--line,#d6e2f0);background:var(--ice,#eef3fa)}.dcNewsOld{border-top:1px solid var(--line,#e3e9f2);padding-top:10px}.dcNewsOld summary{cursor:pointer;font-weight:700;padding:8px 0}.dcNewsOld ul{padding-left:20px;line-height:1.55;margin:6px 0}@media(min-width:700px){.dcNewsO{align-items:center;padding:20px}.dcNewsBx{border-radius:20px;max-height:88dvh}}';document.head.appendChild(st)}
+function css(){if(document.getElementById('dcNewsCss'))return;const st=document.createElement('style');st.id='dcNewsCss';st.textContent='.dcNewsO{align-items:flex-end}.dcNewsBx{border-radius:20px 20px 0 0;max-height:92dvh}.dcNewsSec{margin:18px 0 8px;font-size:13px;font-weight:800;color:var(--blu,#1572e8)}.dcNewsSec:first-child{margin-top:0}.dcNewsP{margin:0 0 20px}.dcNewsP h4{margin:0 0 4px;font-size:17px;line-height:1.3}.dcNewsP p{margin:0;line-height:1.5}.dcNewsImg{display:block;max-width:100%;max-height:min(56dvh,460px);width:auto;height:auto;margin:10px auto 0;border-radius:14px;border:1px solid var(--line,#d6e2f0);background:var(--ice,#eef3fa)}.dcAnnP{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1.5px solid var(--line,#d6e2f0);border-radius:14px;padding:12px 14px;margin:0 0 8px;font-size:14px;line-height:1.4}.dcAnnP[hidden]{display:none}.dcAnnP span{flex:1 1 200px}.dcAnnP button{min-height:44px}.dcNewsOld{border-top:1px solid var(--line,#e3e9f2);padding-top:10px}.dcNewsOld summary{cursor:pointer;font-weight:700;padding:8px 0}.dcNewsOld ul{padding-left:20px;line-height:1.55;margin:6px 0}@media(min-width:700px){.dcNewsO{align-items:center;padding:20px}.dcNewsBx{border-radius:20px;max-height:88dvh}}';document.head.appendChild(st)}
+/* cornice comune a novità e annunci: testata e tasti sempre visibili, contenuto che scorre */
+const frame=(ico,t,body,foot)=>`<div role="dialog" aria-modal="true" aria-label="${esc(t)}" class="dcNewsBx" style="background:var(--bg);color:var(--ink);width:100%;max-width:640px;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:16px 18px 10px;border-bottom:1px solid var(--line,#e3e9f2)"><h2 style="margin:0;flex:1;font-size:20px">${ico} ${esc(t)}</h2><button type="button" id="dcNewsX" aria-label="Chiudi" style="border:0;background:var(--ice,#eef3fa);color:inherit;width:40px;height:40px;border-radius:50%;font-size:18px;cursor:pointer">✕</button></div><div class="dcNewsC" style="overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 18px">${body}</div><div style="padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#e3e9f2)">${foot}</div></div>`;
+/* ---------- Annunci personali (Davide 25/12: «mappa strategica e timeline pronte») ----------
+   Stesso pop-up delle novità, ma solo per chi ha ricevuto la notifica corrispondente (tabella notifications, ref = chiave
+   dell'annuncio): così l'annuncio e la push partono insieme e lo vede solo il cliente che ha davvero la mappa.
+   Compare all'apertura, o appena arriva se l'app è già aperta. Visto = prefs.newsSeen «ref:client».
+   Testi senza calorie, sedute o dosi: il cliente vede il futuro solo a grandi linee. {coach} = nome del coach. */
+const ANNUNCI={
+ 'mappa-pronta':{t:'La tua mappa è pronta',ico:'🗺️',go:'Apri la mia mappa 3D',b:[
+  {h:'Il tuo percorso, dall\'inizio all\'obiettivo',t:'{coach} ha completato la tua mappa strategica e la timeline del percorso. Si apre in 3D: scorri e cammini dentro le fasi, fino al tuo obiettivo.',img:I+'mappa-3d.jpg',alt:'La mappa del percorso in 3D, con le fasi lungo la strada'},
+  {h:'Cosa trovi in ogni fase',t:'Dall\'alto vedi tutta la timeline. Tocca una fase per leggere il periodo, l\'obiettivo e le caratteristiche generali di alimentazione, integrazione e allenamento.',img:I+'mappa-fasi.jpg',alt:'La timeline vista dall\'alto, con le fasi, il punto in cui sei e l\'obiettivo'},
+  {h:'I piani specifici partono al momento giusto',t:'Il programma, i pasti e gli integratori di una fase futura ti arrivano quando quella fase sta per iniziare, con una notifica. Fino ad allora segui i piani che hai già.'},
+  {h:'La mappa si muove con te',t:'Viene rimodulata di continuo in base ai tuoi check-in, ai risultati e ai tuoi impegni. Date e fasi possono cambiare: nella sezione Mappa trovi sempre la versione aggiornata.'}]}};
+let annFor=null,ann=null,annBusy=false,annLast=0;
+const annClient=()=>{const d=dc();return !!(d.sb&&d.me&&d.prof&&roleOf(d)==='client'&&!off()&&!(window.VIEWAS&&VIEWAS.frame))};
+const annWait=()=>annClient()&&(annFor!==dc().me.id||!!ann);
+async function annLoad(){
+ const d=dc(),uid=d.me.id;while(annBusy)await new Promise(r=>setTimeout(r,100));annBusy=true;annLast=Date.now();
+ try{const done=new Set(((d.prof.prefs||{}).newsSeen)||[]);
+  /* id > -1: segnale per perf.js, sempre dal server. Senza risposta entro 5 s i messaggi del coach non restano fermi */
+  const r=await Promise.race([d.sb.from('notifications').select('id,ref').eq('user_id',uid).in('ref',Object.keys(ANNUNCI)).gt('id',-1).limit(5),new Promise(x=>setTimeout(()=>x({data:null}),5000))]);
+  const x=(r.data||[]).find(x=>ANNUNCI[x.ref]&&!isSeen({id:x.ref,audience:'client'},'client',done));let c='';
+  if(x)try{const q=await d.sb.from('profiles').select('id,name').eq('id',d.prof.pro_id).maybeSingle();c=String((q.data||{}).name||'').trim().split(' ')[0]}catch(e){}
+  if((dc().me||{}).id===uid)ann=x?Object.assign({nid:x.id,id:x.ref,coach:c||'Il tuo coach'},ANNUNCI[x.ref]):null;
+ }catch(e){}finally{annBusy=false;annFor=uid}
+}
+/* una riga per attivare le notifiche su questo dispositivo: il permesso lo può dare solo la persona, con un tocco */
+async function annPush(o){
+ const P=window.DCPUSH,b=o.querySelector('[data-ann-push]');if(!P||!b)return;let st=null;try{st=await P.status()}catch(e){}
+ if(!st||st.on||!b.isConnected)return;
+ if(st.can){b.innerHTML='<span>Su questo dispositivo le notifiche sono spente: attivale e ti avviso quando parte una nuova fase.</span><button type="button" class="chip">Attiva le notifiche</button>';b.hidden=false;
+  const k=b.querySelector('button');k.onclick=async()=>{k.disabled=true;let ok=true;try{await P.enable()}catch(e){ok=false}b.innerHTML=`<span>${ok?'✓ Notifiche attive su questo dispositivo.':'Non attivate. Riprova da Notifiche, nel menu del tuo account.'}</span>`}}
+ else if(st.why==='ios'||st.why==='denied'){b.innerHTML=`<span>${st.why==='ios'?'Per ricevere le notifiche su iPhone: in Safari tocca Condividi, poi «Aggiungi alla schermata Home», e apri l\'app da lì.':'Le notifiche sono bloccate su questo dispositivo: consentile dalle impostazioni del browser o del telefono.'}</span>`;b.hidden=false}
+}
+function showAnn(){const d=dc(),n=ann;if(!n||!annClient())return;
+ if(document.getElementById('dcNews')||document.querySelector('.pmC,.mpuO,.pvO[aria-label="Privacy e consensi"]')||document.hidden){setTimeout(showAnn,1000);return}
+ css();const uid=d.me.id,o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.dataset.ann=n.id;o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:1290;display:flex;justify-content:center';
+ const v={b:n.b.map(x=>Object.assign({},x,{a:'client',t:x.t.replace('{coach}',n.coach)}))};
+ o.innerHTML=frame(n.ico,n.t,pointsHtml(v,'client',false)+'<div class="dcAnnP" data-ann-push hidden></div>',`<button type="button" class="btn" id="dcAnnGo" style="width:100%">${esc(n.go)}</button><button type="button" class="chip" id="dcNewsOk" style="width:100%;justify-content:center;margin-top:8px;min-height:44px">Più tardi</button>`);
+ document.body.appendChild(o);annPush(o);
+ const close=()=>{if(!o.isConnected)return;doneFor=uid;ann=null;o.remove();seen({id:n.id},'client').catch(()=>{});if(window.NB&&NB.markRead)NB.markRead([n.nid]).catch(()=>{});dispatchEvent(new Event('dc-news-closed'))};
+ o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
+ o.querySelector('#dcAnnGo').onclick=()=>{close();location.hash='#mappa';const b=document.querySelector('.mvSw [data-v="3d"]');if(b)b.click()};/* sempre la vista 3D, anche se l'ultima scelta era un'altra */
+}
+/* ad app già aperta: mai sopra a chi sta scrivendo o ha una finestra aperta */
+const annOcc=()=>{const a=document.activeElement;return !!(a&&(a.isContentEditable||/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)))||!!document.querySelector('.vcO,.tr-ov,.plO,.pl-ov,.xo,.dyO,.accS,.pmC,.mpuO,[data-bn-overlay]')};
+async function annLive(){if(!annClient()||annFor!==dc().me.id||ann||document.getElementById('dcNews'))return;await annLoad();if(!ann)return;while(annOcc()&&ann&&annClient())await new Promise(r=>setTimeout(r,500));showAnn()}
+addEventListener('dc-notif',annLive);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-annLast>2e4)annLive()});
+async function start(){const d=dc();if(!d.prof||!d.me)return;if(annClient()&&annFor!==d.me.id)await annLoad();if(ann&&annClient())showAnn();else show()}
 function show(){const d=dc();if(!d.prof||!d.me||document.getElementById('dcNews')||off()||doneFor===d.me.id)return;if(document.querySelector('.pmC,.mpuO')){setTimeout(show,1200);return}/* un messaggio già aperto non si copre; di norma viene prima l'aggiornamento (r325, Davide 25/12) */
  const role=roleOf(d),owner=isOwner(d),n=next(d);if(!n)return;
  const old=NEWS.slice(NEWS.indexOf(n)+1).filter(x=>visible(x,role,owner)).slice(0,12);
  css();const uid=d.me.id;
  const o=document.createElement('div');o.id='dcNews';o.className='dyO dcNewsO';o.style.cssText='position:fixed;inset:0;background:rgba(11,13,18,.55);z-index:1290;display:flex;justify-content:center';
  /* r305cs: popup scorrevole se lungo (testata e chiusura sempre visibili), immagini esplicative e link sezione supportati */
- o.innerHTML=`<div role="dialog" aria-modal="true" aria-label="${esc(n.t)}" class="dcNewsBx" style="background:var(--bg);color:var(--ink);width:100%;max-width:640px;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:16px 18px 10px;border-bottom:1px solid var(--line,#e3e9f2)"><h2 style="margin:0;flex:1;font-size:20px">📣 ${esc(n.t)}</h2><button type="button" id="dcNewsX" aria-label="Chiudi" style="border:0;background:var(--ice,#eef3fa);color:inherit;width:40px;height:40px;border-radius:50%;font-size:18px;cursor:pointer">✕</button></div><div class="dcNewsC" style="overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 18px">${pointsHtml(n,role,owner)}${old.length?`<details class="dcNewsOld"><summary>Novità precedenti</summary><div data-old></div></details>`:''}</div><div style="padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#e3e9f2)"><button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button></div></div>`;
+ o.innerHTML=frame('📣',n.t,`${pointsHtml(n,role,owner)}${old.length?`<details class="dcNewsOld"><summary>Novità precedenti</summary><div data-old></div></details>`:''}`,`<button type="button" class="btn" id="dcNewsOk" style="width:100%">Ho capito</button>`);
  document.body.appendChild(o);
  const close=()=>{if(!o.isConnected)return;doneFor=uid;o.remove();seen(n,role).catch(()=>{});dispatchEvent(new Event('dc-news-closed'))};
  o.querySelector('#dcNewsOk').onclick=close;o.querySelector('#dcNewsX').onclick=close;
  const det=o.querySelector('.dcNewsOld');if(det)det.querySelector('summary').addEventListener('click',()=>{const b=det.querySelector('[data-old]');if(!b.innerHTML)b.innerHTML=old.map(x=>pointsHtml(x,role,owner)).join('')});/* al tocco, prima che si apra: 'toggle' arriva dopo e la mostrava vuota per un attimo */
  o.addEventListener('click',e=>{const a=e.target.closest('[data-news-link]');if(!a)return;const href=a.getAttribute('href');e.preventDefault();close();if(href)location.hash=href.includes('#')?href.slice(href.indexOf('#')):href;});}
-addEventListener('dc-auth',()=>setTimeout(show,400));
-if(dc().prof)setTimeout(show,400);
-window.DCNEWS={busy,hasImg,show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
+addEventListener('dc-auth',()=>setTimeout(start,400));
+if(dc().prof)setTimeout(start,400);
+window.DCNEWS={ANNUNCI,busy,hasImg,show,NEWS,pointsFor,visible,roleOf,isOwner,seenKey};
 })();
