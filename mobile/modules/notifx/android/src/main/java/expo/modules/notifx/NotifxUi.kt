@@ -70,8 +70,9 @@ object NotifxUi {
     when (stato) {
       "" -> {
         b.addAction(rispondi(c, n))
-        if (!n.attivita) n.lista("emo").firstOrNull()?.let { b.addAction(pronta(c, n, it)) }
-        b.addAction(NotificationCompat.Action.Builder(0, "Segna letto", ricevi(c, n, LETTO, "")).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
+        n.lista("emo").take(if (n.attivita) 2 else 1).forEach { b.addAction(pronta(c, n, it)) }
+        // tre tasti al massimo: nelle attività, dove una reazione le segna già viste, il terzo è un'altra emoji
+        if (!n.attivita) b.addAction(NotificationCompat.Action.Builder(0, "Segna letto", ricevi(c, n, LETTO, "")).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
       }
       "ko" -> { b.addAction(NotificationCompat.Action.Builder(0, "Riprova", ricevi(c, n, PRONTA, n["mio"])).setShowsUserInterface(false).build()); b.addAction(rispondi(c, n)) }
       "ok" -> b.setTimeoutAfter(5000) // l'esito si legge un attimo, poi la notifica se ne va da sola come su WhatsApp
@@ -100,9 +101,10 @@ object NotifxUi {
     if (stato.isNotEmpty()) { b.setStyle(NotificationCompat.BigTextStyle().bigText(testo)); return }
     fun vista(l: Int, frasi: Boolean) = RemoteViews(c.packageName, l).also { v ->
       v.setTextViewText(R.id.nx_title, n["title"]); v.setTextViewText(R.id.nx_text, n["message"])
+      if (!frasi) return@also // finestrella che scende: alta solo per titolo e dati, le emoji sono nei tasti sotto
       val e = n.lista("emo"); if (e.isEmpty()) v.setViewVisibility(R.id.nx_emo, View.GONE)
       EMO.forEachIndexed { i, id -> e.getOrNull(i)?.let { tasto(c, n, v, id, it, "Reagisci con $it") } }
-      if (frasi) { val f = n.lista("fra"); FRA.forEachIndexed { i, id -> f.getOrNull(i)?.let { tasto(c, n, v, id, it, "Invia: $it") } } }
+      val f = n.lista("fra"); FRA.forEachIndexed { i, id -> f.getOrNull(i)?.let { tasto(c, n, v, id, it, "Invia: $it") } }
     }
     b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(vista(R.layout.notifx_grande, true)).setCustomHeadsUpContentView(vista(R.layout.notifx_avviso, false))
   }
