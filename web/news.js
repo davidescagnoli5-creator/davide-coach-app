@@ -10,10 +10,14 @@ const I='/img/novita/';
    Le voci nuove hanno sempre proBoth:1: il professionista vede il lato professionista e il lato cliente, il cliente solo il suo.
    Una voce senza immagini non compare più come pop-up: resta in «Novità precedenti». Controllo: tools/screens/pop-messaggi.js */
 const NEWS=[
-{id:'r325pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+{id:'r326pm',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',h:'I tuoi messaggi arrivano in primo piano',t:'Quello che scrivi a un cliente gli compare subito in un pop-up, quando apre l\'app o mentre la sta usando. Lo tocca ed entra nella chat con te. Se lo chiude resta «da leggere», così le spunte dicono il vero. I messaggi automatici del Coach AI non aprono il pop-up.',img:I+'r325-coach.jpg',alt:'La chat del professionista con il messaggio appena inviato'},
  {a:'client',h:'Il messaggio del coach ti compare subito',t:'Quando il tuo coach ti scrive, trovi il suo messaggio davanti appena entri nell\'app, e anche mentre la usi. Toccalo e sei già nella chat per rispondere.',img:I+'r325-popup.jpg',alt:'Il pop-up con il messaggio del coach e il tasto Apri la chat e rispondi'},
  {a:'both',h:'Le novità con le schermate',t:'Ogni novità ha la schermata che mostra cosa è cambiato. In fondo a questa finestra «Novità precedenti» apre quelle che hai perso.',img:I+'r325-novita.jpg',alt:'Una novità con spiegazione e schermata'}]},
+{id:'r325fx',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
+ {a:'pro',h:'Cerca un cliente senza interruzioni',img:I+'cerca-clienti.jpg',alt:'La ricerca in Clienti con i risultati che si restringono mentre scrivi',t:'Ricerca clienti: ora scrivi il nome tutto di seguito, il campo resta dentro lo schermo anche sul telefono e i risultati si restringono mentre scrivi.'},
+ {a:'pro',h:'«Invia ora» sugli invii programmati',img:I+'invia-ora.jpg',alt:'Il riquadro Invii programmati con il tasto Invia ora',t:'Invii programmati: in Piani ogni invio in arrivo ha «Invia ora» oltre a modifica e annulla; nelle Automazioni, in «Clienti nel flusso», «Fai partire ora» fa partire subito il prossimo passo.'},
+ {a:'client',h:'Note esercizio più pulite',img:I+'note-esercizio.jpg',alt:'Le note di un esercizio con i soli messaggi tuoi e del coach',t:'Note esercizio: il segnale tecnico di correzione archiviata non compare più tra i messaggi.'}]},
 {id:'r324vz',t:'Novità in Meridian',audience:'both',proBoth:1,b:[
  {a:'pro',h:'Video più leggeri',img:I+'video-invio.jpg',alt:'La bolla del video in chat con la percentuale di caricamento',t:'Ogni video caricato, da te o dai clienti, si alleggerisce da solo prima di partire: circa 7 MB al minuto, con la tecnica che resta leggibile. Vale in chat, gruppi, Community, allenamenti, libreria esercizi, bacheca e questionari. I video già presenti restano com\'erano.'},
  {a:'client',h:'I video partono più in fretta',img:I+'video-invio.jpg',alt:'La bolla del video in chat con la percentuale di caricamento',t:'I video partono più in fretta e consumano meno dati: l\'app li alleggerisce da sola prima di caricarli. Puoi scegliere anche video pesanti dalla galleria.'}]},
