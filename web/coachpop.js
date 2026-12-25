@@ -23,6 +23,7 @@
   const txt = m => {
     if (m.kind === 'audio') { const s = Math.round(m.duration || 0); return '🎤 Messaggio vocale' + (s ? ` (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')})` : '') + (m.transcript ? '\n' + esc(m.transcript) : ''); }
     if (m.kind === 'file') { const f = m.file_type || ''; return (/^video\//.test(f) ? '🎬 Ti ha mandato un video' : /^image\//.test(f) ? '📷 Ti ha mandato una foto' : '📎 ' + esc(m.file_name || 'Ti ha mandato un file')) + (m.body ? '\n' + fmt(m.body) : ''); }
+    if (/^re\//.test(m.file_type || '') && m.file_name) return `<small style="margin:0 0 4px">${esc(m.file_name)}</small>` + fmt(m.body); // reazione a un'attività
     return fmt(m.body);
   };
   const seenId = () => { let l = 0; try { l = +localStorage.getItem('cpSeen:' + dc().me.id) || 0; } catch (e) {} return Math.max(l, +((dc().prof.prefs || {}).msgPopSeen) || 0); };

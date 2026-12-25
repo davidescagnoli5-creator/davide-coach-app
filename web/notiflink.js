@@ -62,6 +62,8 @@
         if (k === 'act') { const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 1500); if (f) await f(+v, cid); }
         return true; } go('clienti'); return true;
     }
+    if (!pro && k === 'act') { go('attivita'); const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 4000); if (f) await f(+v); return true; } /* dal messaggio del coach su un'attività, lato cliente */
+    if (!pro && (k === 'fd' || k === 'pe')) { go(k === 'fd' ? 'nutrizione' : 'progressi'); return true; }
     if (k === 'map') { const r = await one('map_notes', 'id,client_id', +v); if (pro && r && window.mapOpen) { window.mapOpen(r.client_id); return true; } go('mappa'); return true; }
     if (pro && k === 'cl') { const f = await fnReady(() => window.trainOpen); if (f) await f(v); return true; } /* r320: link diretto agli allenamenti di un cliente, bozze comprese: #allenamento?n=cl-CLIENTE */
     if (pro && k === 'wk') { /* r320: apre l'intero programma che contiene quella scheda: #allenamento?n=wk-ID */

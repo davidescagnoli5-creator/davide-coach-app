@@ -237,7 +237,7 @@
     let inner;
     if (m.kind === 'audio') inner = `<button type="button" class="fcPl" data-au="${esc(m.id)}">▶ Messaggio vocale${m.duration ? ' · ' + Math.floor(m.duration / 60) + ':' + String(Math.round(m.duration % 60)).padStart(2, '0') : ''}</button>${m.transcript ? `<div class="fcTr">${esc(m.transcript)}</div>` : ''}`;
     else if (m.kind === 'file' || m.file_path) { const img = /^image\//.test(m.file_type || ''), vid = /^video\//.test(m.file_type || ''); inner = (vid ? `<video data-fp="${esc(m.file_path)}" controls playsinline preload="metadata"></video>` : img ? `<img data-fp="${esc(m.file_path)}" alt="${esc(m.file_name || 'immagine')}">` : `<a data-fp="${esc(m.file_path)}" target="_blank" rel="noopener">📎 ${esc(m.file_name || 'Allegato')}</a>`) + (m.body ? `<div>${esc(m.body)}</div>` : ''); }
-    else inner = ((window.PLANMSG && PLANMSG.fmt) ? PLANMSG.fmt(m.body || '') : esc(m.body || '')) + (window.MSGLINK ? MSGLINK.html(m) : ''); // grassetto **parole**; r223 tasto «Apri» (msglink.js)
+    else inner = (window.MSGLINK && MSGLINK.quote ? MSGLINK.quote(m) : '') + ((window.PLANMSG && PLANMSG.fmt) ? PLANMSG.fmt(m.body || '') : esc(m.body || '')) + (window.MSGLINK ? MSGLINK.html(m) : ''); // grassetto **parole**; r223 tasto «Apri» (msglink.js)
     return `<div class="fcB ${out ? 'out' : 'in'}${ai ? ' ai' : ''}">${inner}<small>${ai ? 'Coach AI · ' : ''}${tm(m.created_at)}${m.pending ? ' · invio…' : out ? (window.CHTICK ? window.CHTICK(m, true) : m.read_at ? ' · letto' : '') : ''}</small></div>`;
   }
   function paintMsgs(cid, toEnd) {
