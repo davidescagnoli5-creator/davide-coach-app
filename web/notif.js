@@ -134,6 +134,10 @@
   const fmtDT = d => d ? new Date(d).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
   const shortWk = n => { let t = String(n || 'Allenamento').split(' | ')[0].trim(); const parts = t.split(/\s+·\s+/); if (parts.length > 1) t = parts[parts.length - 1].trim(); return t.length > 52 ? t.slice(0, 51) + '…' : t; };
+  // nome del tipo, per l'etichetta e il filtro
+  const NT = { diary: 'Pasto nel diario', progress: 'Peso e misure', photos: 'Foto progressi', com_post: 'Community', com_comment: 'Community', space_request: 'Community', gami: 'Community', board: 'Bacheca', feedback: 'Idea e segnalazione', feedback_msg: 'Risposta a una segnalazione',
+    payment: 'Abbonamento', wearable: 'Dispositivi', ai_done: 'Automazione', map_note: 'Nota sulla mappa', exercise_note: 'Video e note esercizi', plan_schedule_reminder: 'Invio programmato', plan_schedule_sent: 'Invio programmato', day_report: 'Report del giorno', appt_request: 'Richiesta appuntamento',
+    new_client: 'Nuovo cliente', workout_done: 'Allenamento completato', pain_signal: 'Segnalazione di disagio', form_done: 'Questionario completato', form_new: 'Questionario', test: 'Prova' };
   function entries() {
     const d = D() || {}, out = [];
     const nm = id => ((d.cl || []).find(c => c.id === id) || {}).name || 'Cliente';
@@ -156,14 +160,30 @@
     if (inB('clienti')) (d.cl || []).filter(c => c.created_at && Date.now() - new Date(c.created_at) < 30 * 864e5).forEach(c => out.push({ k: 'clienti', id: 'cl:' + c.id, unread: !(window.NB && NB.seen('cl:' + c.id)), type: 'Nuovo cliente', name: c.name || 'Nuovo cliente', at: c.created_at, text: `${c.name || 'Un nuovo cliente'} · 1 nuovo cliente collegato`, from: 'Clienti · scheda di ' + (c.name || 'nuovo cliente'), act: 'clienti:' + c.id, seeKey: 'cl:' + c.id, seeScope: 'clienti' }));
     if (inB('segnali') && CP().sigBadge && window.SIGNALS) CP().sigBadge().slice(0, 40).forEach(sg => out.push({ k: 'segnali', id: 'sg:' + CP().sigKey(sg), unread: !(window.NB && NB.seen(CP().sigKey(sg))), type: 'Segnale', name: sg.c.name, at: sg.since || null, text: `${sg.c.name} · 1 segnale: ${(SIGNALS.KINDS[sg.k] || {}).label || sg.k}`, from: 'Segnali · ' + sg.c.name, act: 'segnali:' + sg.k, seeKey: CP().sigKey(sg), seeScope: 'segnali' }));
     // attività dei clienti, a mano o dai dispositivi (stesse righe delle push)
-    if (inB('attivita') && window.NB) (NB.acts || []).forEach(n => { const t = String(n.title || ''), sp = t.includes(' · ') ? ' · ' : ': '; /* le prime erano «nome: attività» */ const [w, ...rest] = t.split(sp); const what = rest.join(sp).replace(/^1 attività: /, '') || 'attività';
+    if (window.NB) (NB.acts || []).forEach(n => { const t = String(n.title || ''), sp = t.includes(' · ') ? ' · ' : ': '; /* le prime erano «nome: attività» */ const [w, ...rest] = t.split(sp); const what = rest.join(sp).replace(/^1 attività: /, '') || 'attività';
       out.push({ k: 'attivita', id: 'act:' + n.id, unread: !n.read_at, type: 'Attività', name: w || 'Cliente', at: n.created_at, text: `${w} · ${what}${n.body ? ' · ' + n.body : ''}`, from: 'Attività · ' + w, act: 'act:' + String(n.ref).split(':')[1], nid: n.id }); });
+    // video, foto e note che i clienti lasciano su un esercizio: una voce per cliente, esercizio e giorno
+    if (window.NB) { const by = {}; (NB.exNotes || []).forEach(n => { const k = n.client_id + '|' + n.exercise_id + '|' + new Date(n.created_at).toDateString(); (by[k] = by[k] || []).push(n); });
+      Object.values(by).forEach(L => { const c = f => L.filter(f).length, v = c(n => /^video/.test(n.file_type || '')), f = c(n => /^image/.test(n.file_type || '')), a = c(n => /^audio/.test(n.file_type || '')), t = L.find(n => String(n.body || '').trim());
+        const what = [v && v + ' video', f && f + ' foto', a && (a === 1 ? '1 vocale' : a + ' vocali')].filter(Boolean).join(', ') || (L.length === 1 ? '1 nota' : L.length + ' note');
+        out.push({ k: 'esercizi', id: 'en:' + L[0].id, unread: L.some(n => !n.read_at), type: 'Video e note esercizi', name: nm(L[0].client_id), at: L[0].created_at, text: `${nm(L[0].client_id)} · ${what} su un esercizio${t ? ': ' + String(t.body).slice(0, 160) : ''}`, from: 'Allenamenti · ' + nm(L[0].client_id), act: 'en:' + L[0].id }); }); }
+    /* r329: ogni push ha la sua riga. Tutto quello che è nel centro notifiche e non ha già una voce qui sopra (pasti, misure, foto,
+       community, risposte alle segnalazioni, invii programmati, report…). Compare sempre: il segnalino decide solo cosa contare. */
+    const has = {}; out.forEach(e => { has[e.id] = e; });
+    if (window.NB && NB.centerGroups) NB.centerGroups().forEach(({ n, ids, times, unread }) => {
+      const [, p, id] = /^([a-z-]+):([^:]+)/.exec(n.ref || '') || [];
+      if (p === 'act' || (p === 'en' && (NB.exNotes || []).some(x => String(x.id) === id))) return;
+      const twin = has[({ wl: 'log:', formdone: 'fd:', ap: 'ag:', nc: 'cl:', fb: 'fb:' })[p] + id];
+      if (twin) { if (n.type === 'pain_signal') { twin.type = NT.pain_signal; } return; }
+      const t = String(n.title || 'Notifica'), who = t.includes(' · ') ? t.split(' · ')[0] : t, ty = NT[n.type] || 'Avviso';
+      out.push({ k: 'centro', id: 'nt:' + n.id, unread, type: ty, name: who, at: n.created_at, text: `${t}${n.body ? ' · ' + (n.body.length > 260 ? n.body.slice(0, 259) + '…' : n.body) : ''}${times > 1 ? ` · aggiornato ${times} volte` : ''}`, from: ty + (who !== t ? ' · ' + who : ''), act: 'nt:' + n.id, nids: ids, nurl: n.url, nref: n.ref });
+    });
     // sezioni che contano nel segnalino ma senza voci singole disponibili: una riga con derivazione sezione
     Object.keys(SEC).forEach(k => {
       if (!inB(k) || out.some(e => e.k === k) || ['messaggi','allenamento','esecuzioni','anamnesi','agenda','idee','clienti','segnali'].includes(k)) return;
       const n = cnt(k); if (n) out.push({ k, id: 'sec:' + k, unread: true, n, type: SEC[k][0], name: SEC[k][0], at: null, text: `${n} ${n === 1 ? 'novità' : 'novità'} in ${SEC[k][0]}: ${SEC[k][1]}`, from: SEC[k][0], act: 'hash:' + k });
     });
-    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 120);
+    return out.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).slice(0, 250);
   }
   function drawVedere(box) {
     const tot = window.NB && NB.pair ? NB.pair('notifiche').big : 0; // grande badge = principali da vedere
@@ -202,6 +222,7 @@
       <div class="ntBell"><button type="button" class="chip ${isMain ? 'on' : ''}" data-nact="bell-main">Solo le principali</button><button type="button" class="chip ${isAll ? 'on' : ''}" data-nact="bell-all">Tutto (come prima)</button>${!isMain && !isAll ? '<span class="chip on">Su misura</span>' : ''}</div>
       ${G.map(([lab, ks]) => ks.filter(k => SEC[k]).map(k => `<label class="ntChk"><input type="checkbox" data-bl="${k}" ${x[k] === false ? '' : 'checked'}><span><b>${esc(SEC[k][0])}</b> <small>${esc(lab)} · ${esc(SEC[k][1])}</small></span></label>`).join('')).join('')}
       <label class="ntChk"><input type="checkbox" data-bl="attivita" ${x.attivita === false ? '' : 'checked'}><span><b>Attività dei clienti</b> <small>Corsa, bici, nuoto e altre attività, segnate a mano o arrivate da Garmin, telefono e altri dispositivi</small></span></label>
+      <label class="ntChk"><input type="checkbox" data-bl="diario" ${x.diario === false ? '' : 'checked'}><span><b>Pasti, misure e foto dei clienti</b> <small>Diario alimentare, peso e misure, foto dei progressi. In elenco compaiono sempre, qui scegli se contano nel numero</small></span></label>
       <label class="ntChk"><input type="checkbox" data-bl="mini" ${x.mini === false ? '' : 'checked'}><span><b>Mini notifiche</b> <small>Contano solo i gruppi con «Numero rosso» acceso nella scheda Mini notifiche</small></span></label>
       <div class="cpRow"><button class="btn" data-nact="bell-save">Salva il segnalino</button></div>
       <h3 style="margin-top:16px">Segnalino dei tuoi clienti</h3><p class="note" style="margin:0 0 6px">Cosa conta nel numero sulla campanella e sull'icona dell'app dei tuoi clienti. Le sezioni tolte mostrano il numero solo sulla loro voce. Di base conta tutto.</p>
@@ -347,6 +368,8 @@
       if (e2.k === 'anamnesi' && e2.fid) { const d0 = D(); const f0 = d0 && (d0.fdone || []).find(x => x.id === e2.fid); if (f0 && !f0.seen_at) { f0.seen_at = new Date().toISOString(); const sb0 = dc().sb; if (sb0) sb0.from('form_assign').update({ seen_at: f0.seen_at }).eq('id', f0.id).then(() => {}, () => {}); } }
       if (e2.k === 'anamnesi' && e2.fid) { try { sessionStorage.setItem('xfOpen', String(e2.fid)); } catch (err) {} if (CP().nbCoach) CP().nbCoach(); if (window.NB) NB.resync(); if (location.hash === '#anamnesi' && window.XFORMS && XFORMS.open) { try { sessionStorage.removeItem('xfOpen'); } catch (err) {} return XFORMS.open(e2.fid); } return location.hash = '#anamnesi'; } // r209: apre il questionario di quella persona
       const [kind, a1, a2] = e2.act.split(':');
+      if (kind === 'nt') { if (window.NB) NB.markRead(e2.nids); return window.NLINK ? NLINK.open(e2.nurl, e2.nref) : (location.hash = String(e2.nurl || '').split('#')[1] || 'notifiche'); }
+      if (kind === 'en') return window.NLINK ? NLINK.run({ n: 'en-' + a1 }) : (location.hash = '#allenamento');
       if (kind === 'act') { if (window.NB) NB.markRead([e2.nid]); return window.NLINK ? NLINK.run({ n: 'act-' + a1 }) : (location.hash = '#clienti'); }
       if (kind === 'log') {
         const d = D(); const l = d && (d.logs || []).find(x => x.id === +a2);

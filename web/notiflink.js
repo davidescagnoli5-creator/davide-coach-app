@@ -54,11 +54,11 @@
     if (k === 'fb') { if (window.FEEDBACK && FEEDBACK.focus) FEEDBACK.focus(v); else { try { sessionStorage.setItem('fbFocus', v); } catch (e) {} go('idee'); } return true; }
     if (pro && (k === 'nc' || k === 'fd' || k === 'pe' || k === 'act')) {
       let cid = v, tab = k === 'fd' ? 'dia' : k === 'pe' ? 'prog' : 'sum';
-      if (k === 'pe' && !/^[0-9a-f-]{36}/i.test(v)) { const e = await one('progress_entries', 'id,client_id', +String(v).split(':')[0]); cid = e && e.client_id; }
-      if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) cid = v.slice(0, 36); else { const d = await one('food_diary', 'id,client_id', +v); cid = d && d.client_id; } }
+      if (k === 'pe' && !o.n) { const e = await one('progress_entries', 'id,client_id', String(v).split(':')[0]); cid = e && e.client_id; } /* dal ref vecchio pe:RIGA; nel tag c'è già il cliente */
+      let day = ''; if (k === 'fd') { if (/^[0-9a-f-]{36}/i.test(v)) { cid = v.slice(0, 36); day = v.slice(37); } else { const d = await one('food_diary', 'id,client_id,day', +v); cid = d && d.client_id; day = d && d.day; } }
       if (k === 'act') { const a = await one('activities', 'id,client_id', +v); cid = a && a.client_id; }
       if (k === 'act' && cid) tab = 'atv'; /* l'attività si vede nella scheda Attività, non nel Riepilogo */
-      if (cid && window.COACHAPP && COACHAPP.open) { COACHAPP.open(cid, tab);
+      if (cid && window.COACHAPP && COACHAPP.open) { if (day && window.DIARY && DIARY.setDay) DIARY.setDay(day); /* r329: il giorno del pasto, non sempre oggi */ COACHAPP.open(cid, tab);
         if (k === 'act') { const f = await fnReady(() => window.ATTIVITA && ATTIVITA.openDetail, 1500); if (f) await f(+v, cid); }
         return true; } go('clienti'); return true;
     }

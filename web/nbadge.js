@@ -88,6 +88,8 @@
   const cliNew = () => { const from = Date.parse(bellSeen.ts || '') || bellSeen.at || 0; return cliRows.filter(n => Date.parse(n.created_at) > from).length; };
   const miniNow = () => { try { return NB.miniCount ? (+NB.miniCount() || 0) : NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) { return 0; } };
   const extraNow = () => { try { return NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) { return 0; } };
+  // soglia salvata prima di r329: non comprendeva pasti, misure, foto e report. Quelli già arrivati allora non devono risultare nuovi
+  const legacy = () => bellSeen && !bellSeen.cen && bellSeen.at ? NB.centerUnread(bellSeen.at) : 0;
   const lastSet = {}; // ultimo numero impostato per sezione: se la barra si ridisegna e perde i badge, il conteggio resta
   const NB = window.NB = {
     seen: k => { if (!uid) loadS(); return !!S[k]; },
@@ -161,6 +163,7 @@
       const side = document.getElementById('side'); if (!side) return 0; const seen = new Set();
       let x = 0; try { x = NB.extra && NB.inBell('mini') ? (+NB.extra() || 0) : 0; } catch (e) {}
       if (NB.inBell('attivita')) x += NB.actUnread(); // attività dei clienti: contano qui, non hanno una voce di menu propria
+      x += NB.centerUnread(); // pasti, misure, foto e altri avvisi senza un numero proprio nel menu
       return x + [...side.querySelectorAll('a[data-k]')].reduce((s, a) => { const k = a.dataset.k; if (seen.has(k) || k === 'notifiche') return s; seen.add(k); return NB.inBell(k) ? s + NB.count(k) : s; }, 0);
     },
     rawBig() {
@@ -170,6 +173,7 @@
       return tot ? Math.max(0, tot - miniBell) : (NB.ready ? 0 : (NB.cachedBig || 0));
     },
     effBig(raw) {
+      raw = Math.max(0, raw - legacy());
       /* r222 cliente (Davide 19/12): aprire la campanella azzera il numero (soglia bellSeen.base come il pro);
          le righe restano «Da vedere» nella lista. «Segna come non lette» / «Non letta» rimettono il numero reale (clientUnread: base 0). */
       if (!bellSeen) return raw;
@@ -185,7 +189,7 @@
       const raw = NB.rawBig(), eff = NB.effBig(raw);
       const mini = miniNow(), extra = extraNow();
       if (!eff && bellSeen && !bellSeen.restored && mini <= (bellSeen.mini || 0) && extra <= (bellSeen.extra || 0)) return; // già azzerato: snapshot resta per «Segna come non lette»
-      bellSeen = { at: Date.now(), base: raw, snap: eff || (bellSeen && !bellSeen.restored && bellSeen.snap) || 0, restored: false, mini, extra };
+      bellSeen = { at: Date.now(), base: raw, snap: eff || (bellSeen && !bellSeen.restored && bellSeen.snap) || 0, restored: false, mini, extra, cen: 1 };
       if (cliRows && cliRows.length) bellSeen.ts = cliRows[0].created_at; // orario del server: non dipende dall'orologio del telefono
       saveBell(); NB.resync();
       dispatchEvent(new CustomEvent('dc-nb-open'));
@@ -204,13 +208,28 @@
     },
     // attività dei clienti (a mano o da Garmin, telefono e altri dispositivi): righe del centro notifiche, con lo stato letta/non letta vero
     acts: [], actUnread: () => ((dc().prof || {}).role) === 'pro' ? NB.acts.filter(n => !n.read_at).length : 0,
+    /* r329 (Davide 25/12: push del pranzo di un cliente arrivata, ma niente in Notifiche): tutte le righe del centro notifiche degli
+       ultimi 30 giorni, di ogni tipo. notif.js mostra quelle che non hanno già una voce propria; un pasto scritto in più volte è una voce sola. */
+    center: [], exNotes: [],
+    centerGroups() {
+      const by = new Map();
+      NB.center.forEach(n => { const k = n.type === 'diary' ? 'd|' + n.url + '|' + n.title : 'n|' + n.id; const g = by.get(k); if (g) { g.ids.push(n.id); g.times++; if (!n.read_at) g.unread = true; } else by.set(k, { n, ids: [n.id], times: 1, unread: !n.read_at }); });
+      return [...by.values()];
+    },
+    // chiave del segnalino per gli avvisi che non hanno già un numero nella barra laterale ('' = già contati altrove)
+    centerKey(n) {
+      if (['diary', 'progress', 'photos'].includes(n.type)) return 'diario';
+      const h = String(n.url || '').split('#')[1] || '', k = h.split(/[?&]/)[0];
+      return k === 'dave-report' || (h !== k && ['nutrizione', 'integrazione', 'progressi', 'abbonamento', 'dispositivi', 'automazioni'].includes(k)) ? k : '';
+    },
+    centerUnread(until) { return ((dc().prof || {}).role) !== 'pro' ? 0 : NB.centerGroups().filter(g => { const k = g.unread && NB.centerKey(g.n); return k && NB.inBell(k) && (!until || Date.parse(g.n.created_at) <= until); }).length; },
     /* segna lette: ids = elenco, null = tutte. Restituisce true se riuscito */
     async markRead(ids) {
       const { sb, me } = dc(); if (!sb || !me || (ids && !ids.length)) return false;
       const at = new Date().toISOString();
       let q = sb.from('notifications').update({ read_at: at }).eq('user_id', me.id).is('read_at', null); if (ids) q = q.in('id', ids);
       const r = await q.then(x => x, e => ({ error: e })); if (r && r.error) { console.warn('notifiche non segnate lette', r.error.message || r.error); return false; }
-      NB.acts.forEach(n => { if (!n.read_at && (!ids || ids.includes(n.id))) n.read_at = at; });
+      new Set([...NB.acts, ...NB.center]).forEach(n => { if (!n.read_at && (!ids || ids.includes(n.id))) n.read_at = at; });
       NB.notifySync(); return true;
     },
     // notifica aperta da push, icona o campanella: tag come nell'indirizzo (n=act-12), ref come nella riga (act:12)
@@ -241,8 +260,15 @@
     const { data, error } = await sb.from('notifications').select('url,created_at').eq('user_id', me.id).is('read_at', null).order('created_at', { ascending: false }).limit(500);
     if (error) { setTimeout(() => NB.notifySync(), 3000); return; }
     if (((dc().prof || {}).role) === 'pro') {
-      const a = await sb.from('notifications').select('id,title,body,url,ref,read_at,created_at').eq('user_id', me.id).eq('type', 'activity').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(60);
-      if (!a.error) { const s0 = JSON.stringify(NB.acts); NB.acts = (a.data || []).filter(n => /^act:/.test(n.ref || '')); if (JSON.stringify(NB.acts) !== s0) lastSig = ''; }
+      const from = new Date(Date.now() - 30 * 864e5).toISOString();
+      // i messaggi restano fuori: hanno la loro voce per conversazione
+      const [a, e] = await Promise.all([sb.from('notifications').select('id,type,title,body,url,ref,read_at,created_at').eq('user_id', me.id).neq('type', 'message').gte('created_at', from).order('created_at', { ascending: false }).limit(400),
+        sb.from('exercise_notes').select('id,client_id,exercise_id,sender,body,file_type,created_at,read_at').eq('pro_id', me.id).neq('sender', me.id).gte('created_at', from).order('created_at', { ascending: false }).limit(200)]);
+      if (!dc().me || dc().me.id !== me.id) return;
+      const s0 = JSON.stringify([NB.center, NB.exNotes]);
+      if (!a.error) { NB.center = (a.data || []).filter(n => n.type !== 'message'); NB.acts = NB.center.filter(n => /^act:/.test(n.ref || '')).slice(0, 60); }
+      if (!e.error) NB.exNotes = (e.data || []).filter(n => n.sender !== me.id);
+      if (JSON.stringify([NB.center, NB.exNotes]) !== s0) lastSig = '';
     } else cliRows = data || [];
     if (!dc().me || dc().me.id !== me.id) return;
     NB.ready = true; NB.clientNotif = (data || []).length; // r213 notifiche cliente = solo righe indirizzate a lui: da qui il badge segue solo i numeri reali
@@ -256,8 +282,10 @@
   NB.readSection = async (k, force) => {
     const { sb, me } = dc(); if (!sb || !me || !k || k === 'oggi') return;
     if (LIVE.has(k) && !force) return;
-    const { data } = await sb.from('notifications').select('id').eq('user_id', me.id).is('read_at', null).like('url', '/#' + k + '%').limit(500);
-    const ids = (data || []).map(x => x.id); if (!ids.length) return;
+    const { data } = await sb.from('notifications').select('id,url').eq('user_id', me.id).is('read_at', null).like('url', '/#' + k + '%').limit(500);
+    // r329: passare dall'elenco Clienti non vuol dire aver visto il pasto o le misure di un cliente: quelle restano da vedere finché non si aprono
+    const one = ((dc().prof || {}).role) === 'pro' && k === 'clienti' ? x => !/[?&]n=/.test(x.url || '') : () => true;
+    const ids = (data || []).filter(one).map(x => x.id); if (!ids.length) return;
     await NB.markRead(ids);
   };
   let rtNb = null;
@@ -294,7 +322,7 @@
   // r162: ultimi conteggi noti dipinti subito all'apertura, poi aggiornati dal DB
   let badgeUid = null;
   const loadBadgeCache = () => { const me = dc().me; const id = me ? me.id : null; if (id === badgeUid) return; badgeUid = id;
-    NB.msgPair = null; NB.cachedBig = null; NB.clientNotif = 0; NB.ready = false; cliRows = null; NB.acts = []; pendingOpen = false; Object.keys(lastSet).forEach(k => delete lastSet[k]);
+    NB.msgPair = null; NB.cachedBig = null; NB.clientNotif = 0; NB.ready = false; cliRows = null; NB.acts = []; NB.center = []; NB.exNotes = []; pendingOpen = false; Object.keys(lastSet).forEach(k => delete lastSet[k]);
     document.querySelectorAll('.ch-badge,.nbSm').forEach(b => b.remove()); // r213 numeri dell'altro account mai ereditati
     if (!id) return;
     try { const c = JSON.parse(localStorage.getItem('dc-badge-cache:' + id) || 'null'); if (c && c.msg) NB.msgPair = c.msg; if (c && c.pr != null) NB.cachedBig = c.pr; } catch (e) {} };
@@ -356,7 +384,7 @@
   function bellFollow() {
     if (bellSeen && NB.ready && ((bellSeen.mini || 0) > miniNow() || (bellSeen.extra || 0) > extraNow())) bellSeen = Object.assign({}, bellSeen, { mini: Math.min(bellSeen.mini || 0, miniNow()), extra: Math.min(bellSeen.extra || 0, extraNow()) }); // mini viste o giorno nuovo: la soglia scende
     if (!bellSeen || !NB.dataReady()) { lowRaw = null; return; }
-    const raw = NB.rawBig();
+    const raw = Math.max(0, NB.rawBig() - legacy());
     if (raw >= (bellSeen.base || 0)) { lowRaw = null; return; }
     if (lowRaw !== raw) { lowRaw = raw; setTimeout(tick, 1500); return; } // conferma alla lettura successiva
     bellSeen = Object.assign({}, bellSeen, { base: raw }); lowRaw = null; saveBell();
