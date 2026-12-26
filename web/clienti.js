@@ -74,7 +74,9 @@
 
   /* ---------------- dati ---------------- */
   let X = null, loading = null, ver = 0;
-  const st = { fCl: LS.get('fCl', 'all'), fDash: LS.get('fDash', 'all'), tf: 'open', ta: 'all', tc: '' };
+  // Clienti si apre sempre sugli attivi (Davide 26/12): «Tutti» e «Terminati» valgono finché resti nella sezione; gruppi e tipologie restano ricordati
+  const base0 = k => k === 'all' || k === 'end' ? 'on' : k;
+  const st = { fCl: base0(LS.get('fCl', 'on')), fDash: LS.get('fDash', 'all'), tf: 'open', ta: 'all', tc: '' };
   async function q(p) { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } }
   async function load(force) {
     if (X && !force) return X; if (loading) return loading;
@@ -217,7 +219,7 @@
 
   /* ---------------- filtri: stato, tipologie, gruppi e sottogruppi ---------------- */
   function match(c, where) {
-    const f = where === 'dash' ? st.fDash : st.fCl; if (!X || f === 'all') return true; const m = cMeta(c.id);
+    const f = where === 'dash' ? st.fDash : st.fCl; const past = () => !!(window.COACHAPP && COACHAPP.past && COACHAPP.past(c.id)); if (f === 'all') return true; if (f === 'end') return past(); if (f === 'on' && past()) return false; if (!X) return true; const m = cMeta(c.id);
     if (f === 'on') return m.active !== false; if (f === 'off') return m.active === false;
     if (f.startsWith('t:')) return m.ctype === f.slice(2);
     if (f.startsWith('g:')) { const ids = subtree(+f.slice(2)); return X.members.some(x => x.client_id === c.id && ids.includes(x.group_id)); }
@@ -230,7 +232,7 @@
     const f = where === 'dash' ? st.fDash : st.fCl; const sel = f.startsWith('g:') ? X && X.groups.find(g => g.id === +f.slice(2)) : null;
     const top = X ? X.groups.filter(g => !g.parent_id) : []; const openP = sel ? (sel.parent_id || sel.id) : null;
     const B = (k, l, cls = '') => `<button type="button" data-clxf="${where}|${esc(k)}" class="${f === k ? 'on' : ''} ${cls}">${esc(l)}</button>`;
-    return `<div class="clxBar" data-nochat>${B('all', 'Tutti')}${B('on', 'Attivi')}${B('off', 'Disattivati')}${X && X.tasks.some(t => !t.done_at) ? B('task', 'Con task aperti') : ''}
+    return `<div class="clxBar" data-nochat>${B('all', 'Tutti')}${B('on', 'Attivi')}${B('end', 'Terminati')}${B('off', 'Disattivati')}${X && X.tasks.some(t => !t.done_at) ? B('task', 'Con task aperti') : ''}
       ${types().filter(t => !top.some(g => norm(g.name) === norm(t))).map(t => B('t:' + t, t)).join('')}${top.length ? '<span class="clxSep"></span>' : ''}${top.map(g => B('g:' + g.id, g.name)).join('')}
       ${openP ? kids(openP).map(k => B('g:' + k.id, '↳ ' + k.name, 'sub')).join('') : ''}${top.length ? B('nog', 'Senza gruppo') : ''}
       <span class="clxSep"></span><button type="button" class="tool" data-clx="groups">Gruppi…</button>${where === 'dash' ? '<button type="button" class="tool" data-clx="cols">Colonne…</button>' : ''}</div>`;
@@ -349,7 +351,7 @@
         const g = X.groups.find(x => x.id === +t.closest('[data-gd]').dataset.gd); if (!confirm(`Eliminare il gruppo «${g.name}»${kids(g.id).length ? ' e i suoi sottogruppi' : ''}? I clienti restano.`)) return;
         const r = await sb.from('client_groups').delete().eq('id', g.id); if (r.error) return toast('Non eliminato: ' + r.error.message);
         const gone = subtree(g.id); X.groups = X.groups.filter(x => !gone.includes(x.id)); X.members = X.members.filter(m => !gone.includes(m.group_id)); ver++;
-        if (gone.includes(+String(st.fCl).slice(2))) st.fCl = 'all'; if (gone.includes(+String(st.fDash).slice(2))) st.fDash = 'all';
+        if (gone.includes(+String(st.fCl).slice(2))) st.fCl = 'on'; if (gone.includes(+String(st.fDash).slice(2))) st.fDash = 'all';
       } else if (t.closest('[data-gv]')) {
         const g = X.groups.find(x => x.id === +t.closest('[data-gv]').dataset.gv); const v = !g.visible;
         if (v && !confirm(`Rendere «${g.name}» visibile ai clienti? I suoi membri vedranno di farne parte.`)) return;
@@ -449,6 +451,7 @@
 
   addEventListener('dc-plan-schedule', () => refresh());
   if (window.PLANSCHED) PLANSCHED.list().then(() => refresh()).catch(() => {});
+  addEventListener('hashchange', () => { if (!/^#clienti/.test(location.hash)) st.fCl = base0(st.fCl); });
   function refresh() { if (/^#(clienti|dashboard)$/.test(location.hash)) redraw(); const tb = $('clxTasks'); if (tb) tb.innerHTML = tasksHtml(); setTimeout(() => decorate(document), 30); }
 
   /* ---------------- clic ---------------- */
@@ -458,7 +461,7 @@
     const sf = t.closest('[data-selfav]'); if (sf) { e.preventDefault(); e.stopPropagation(); return setSelfAv(sf.dataset.selfav); }
     if (!isPro()) return;
     const hav = t.closest('#caCl .caH .av'); if (hav && X) { e.stopPropagation(); const cid = hav.dataset.cid || findCid(hav, nameMap()); if (cid) avDialog(cid); return; }
-    const f = t.closest('[data-clxf]'); if (f) { e.stopPropagation(); const [w, k] = f.dataset.clxf.split('|'); if (w === 'dash') st.fDash = k; else st.fCl = k; LS.set(w === 'dash' ? 'fDash' : 'fCl', k); return redraw(); }
+    const f = t.closest('[data-clxf]'); if (f) { e.stopPropagation(); const [w, k] = f.dataset.clxf.split('|'); if (w === 'dash') st.fDash = k; else st.fCl = k; LS.set(w === 'dash' ? 'fDash' : 'fCl', w === 'dash' ? k : base0(k)); return redraw(); }
     const md = t.closest('[data-clxm]'); if (md) { e.stopPropagation(); LS.set('mode', md.dataset.clxm); if (md.dataset.clxm === 'task') await load(); return redraw(); }
     const tf = t.closest('[data-clxt]'); if (tf) { e.stopPropagation(); const [k, v] = tf.dataset.clxt.split('|'); st[k] = v; const tb = $('clxTasks'); if (tb) { tb.innerHTML = tasksHtml(); decorate(tb); } return; }
     const cell = t.closest('[data-clxc]'); if (cell) {
@@ -502,7 +505,7 @@
   if (window.DC && dc().me && isPro()) load(true).then(() => { redraw(); decorate(document); });
 
   window.CLX = {
-    on: () => !!X && isPro(), ready: () => !!X, load, bar, match, table, grid, body, modes, tasksHtml, chatBtn, avSpan, decorate,
+    filter: () => st.fCl, on: () => !!X && isPro(), ready: () => !!X, load, bar, match, table, grid, body, modes, tasksHtml, chatBtn, avSpan, decorate,
     groupsOf: id => X ? groupsOf(id) : [], openTasks: id => X ? X.tasks.filter(t => t.client_id === id && !t.done_at).length : 0,
     avatar: cid => X && avOf(cid), presets: PRESETS, team: () => X ? X.team : []
   };

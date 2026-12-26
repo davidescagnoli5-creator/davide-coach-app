@@ -10,6 +10,7 @@
   const esc = s => String(s ?? '').replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]));
   const dc = () => window.DC || {};
   const AC = () => window.ACCORE || {};
+  let nevIds = new Set();
   let rows = null, tokens = {}, busy = false, failed = false, msg = '', amOff = false;
   const st = document.createElement('style');
   st.textContent = `#ciBox{border:1.5px solid var(--blu,#1a73e8);border-radius:14px;padding:14px;margin:8px 0 14px;background:var(--bg,#fff)}
@@ -40,7 +41,9 @@
     if (!v || v.u !== myId()) return;
     (rows || []).forEach(r => { const k = (v.o || {})[r.client_id]; if (k && !tokens[r.client_id] && !r.used_at && Date.parse(r.expires_at) === k.x && k.x > Date.now()) { tokens[r.client_id] = k.t; sent[r.client_id] = k.s; } }); }
   const tel = p => { const d = String(p || '').replace(/^00/, '+'); return /^\s*\+/.test(d) ? d.replace(/\D/g, '') : ''; }; // solo numeri col prefisso
-  const never = () => (rows || []).filter(r => r.client_id && r.signed_in === false);
+  // da far entrare: clienti attivi mai entrati o fermi da più di 7 giorni; chi ha l'abbonamento terminato no (Davide 26/12)
+  const STALE = 7 * 864e5;
+  const never = () => (rows || []).filter(r => r.client_id && !r.ended && (r.signed_in === false || (r.last_seen && Date.now() - Date.parse(r.last_seen) > STALE)));
   const live = r => r.link_at && !r.used_at && Date.parse(r.expires_at) > Date.now();
   // prepara il link a chi non è mai entrato; chi ne ha già uno valido non si tocca, altrimenti quello mandato smetterebbe di funzionare
   async function prepAll() {
@@ -140,11 +143,11 @@
     } else {
       btns = `<button type="button" class="chip" data-ci="personal:${r.client_id}">Link personale</button>`;
     }
-    return `<div class="ciR"><span>${esc(r.name || r.email)}<small>${esc(r.email || 'email da inserire dal cliente')}${sent[key] ? ' · mandato il ' + new Date(sent[key]).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : ''}</small></span><span class="ciTag">${esc(state)}</span><span class="ciB">${btns}</span></div>`;
+    return `<div class="ciR"><span>${esc(r.name || r.email)}<small>${esc(r.email || 'email da inserire dal cliente')}${r.signed_in && r.last_seen && nevIds.has(r.client_id) ? ' · ultimo accesso il ' + new Date(r.last_seen).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : ''}${r.ended ? ' · abbonamento terminato' : ''}${sent[key] ? ' · mandato il ' + new Date(sent[key]).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' }) : ''}</small></span><span class="ciTag">${esc(state)}</span><span class="ciB">${btns}</span></div>`;
   }
   function draw() {
     const box = document.getElementById('ciBox'); if (!box || rows === null) return;
-    const nev = never(), todo = nev.filter(r => !tokens[r.client_id] && !live(r)), others = rows.filter(r => !nev.includes(r));
+    const nev = never(); nevIds = new Set(nev.map(r => r.client_id)); const todo = nev.filter(r => !tokens[r.client_id] && !live(r)), others = rows.filter(r => !nev.includes(r));
     const pend = rows.filter(r => !r.used_at && !r.activated);
     const html = `<h2>Nuovo cliente / Invita cliente</h2>
       <p class="note" style="margin:0">Tre modi, tutti senza passaggi manuali dopo: <b>1)</b> crea il cliente qui sotto (l'email è facoltativa) e mandagli il <b>link personale</b>: imposta la password ed entra collegato a te; <b>2)</b> per i clienti già creati usa il loro <b>Link personale</b> nell'elenco (la prima volta si entra solo da lì), mentre il <b>link universale</b> serve ai clienti nuovi; <b>3)</b> mandagli il link con codice per registrarsi da soli.</p>
@@ -152,7 +155,7 @@
       <label>Email del cliente (facoltativa)<input id="ciEmail" type="email" autocomplete="off" placeholder="es. mario@email.it — puoi lasciarla vuota"></label>
       <span class="ciB"><button type="button" class="btn" data-ci="create" ${busy ? 'disabled' : ''}>${busy ? 'Creo…' : 'Crea cliente e link personale'}</button></span></div>
       ${msg ? `<p class="ciMsg">${esc(msg)}</p>` : ''}
-      ${nev.length && !amOff ? `<div class="ciGen" id="ciNever"><b>${nev.length === 1 ? 'Un cliente non è mai entrato' : nev.length + ' clienti non sono mai entrati'}</b><p class="note" style="margin:4px 0">Ognuno entra la prima volta dal suo link personale, che vale 60 giorni e una volta sola. Chi lo inoltra cede l'accesso finché non lo usa. ${todo.length ? 'Preparare i link non manda nulla: li mandi tu, uno per uno.' : ''}</p>${todo.length ? `<span class="ciB"><button type="button" class="btn" data-ci="prepall" ${busy ? 'disabled' : ''}>${todo.length === 1 ? 'Prepara il link' : 'Prepara i ' + todo.length + ' link'}</button></span>` : ''}<div class="ciL">${nev.map(rowHtml).join('')}</div></div>` : ''}
+      ${nev.length && !amOff ? `<div class="ciGen" id="ciNever"><b>${nev.length === 1 ? 'Un cliente attivo da far entrare' : nev.length + ' clienti attivi da far entrare'}</b><p class="note" style="margin:4px 0">Non sono mai entrati o mancano da più di 7 giorni. Ognuno entra dal suo link personale, che vale 60 giorni e una volta sola. Chi lo inoltra cede l'accesso finché non lo usa. ${todo.length ? 'Preparare i link non manda nulla: li mandi tu, uno per uno.' : ''}</p>${todo.length ? `<span class="ciB"><button type="button" class="btn" data-ci="prepall" ${busy ? 'disabled' : ''}>${todo.length === 1 ? 'Prepara il link' : 'Prepara i ' + todo.length + ' link'}</button></span>` : ''}<div class="ciL">${nev.map(rowHtml).join('')}</div></div>` : ''}
       ${amOff ? '<p class="ciMsg">Link per clienti già creati e link generico: funzione in attivazione.</p>' : (code() ? `<div class="ciGen"><b>Link universale per tutti i clienti</b><p class="note" style="margin:4px 0">Un unico link: il cliente scrive nome e cognome, email e password. Chi è nuovo viene creato e collegato a te, chi è già entrato una volta ritrova il suo profilo. Chi hai iscritto tu e non è mai entrato ha bisogno del suo link personale: se prova da qui ti arriva un avviso.</p><code>${esc(genLink())}</code><span class="ciB" style="margin-top:8px"><button type="button" class="chip" data-ci="copygen">Copia link universale</button><a class="chip" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(genMsg())}">WhatsApp</a><a class="chip" href="mailto:?subject=${encodeURIComponent('Il tuo accesso alla app del percorso')}&body=${encodeURIComponent(genMsg())}">Email</a></span></div>` : '')}
       ${rows.length ? `<div class="ciL">${(amOff ? rows : others).map(rowHtml).join('')}</div>
       <p class="note" style="margin:8px 0 0">${pend.length ? pend.length + ' in attesa di primo accesso. ' : ''}I link personali valgono 60 giorni e una sola volta: rigenerandone uno, il precedente smette di funzionare. Con il link personale il cliente imposta o rigenera la password senza dover ricordare la vecchia.</p>` : ''}`;
