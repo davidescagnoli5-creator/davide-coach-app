@@ -46,7 +46,7 @@ const ACT: Record<string, any[]> = {
   corsa: ['Corsa', 9.8, 'km'], trail: ['Trail running', 9, 'km'], camminata: ['Camminata', 3.5, 'km'], camminata_veloce: ['Camminata veloce', 5, 'km'], nordic: ['Nordic walking', 4.8, 'km'],
   escursione: ['Escursione / trekking', 6, 'km'], bici: ['Bici da strada', 7.5, 'kmh'], mtb: ['Mountain bike', 8.5, 'kmh'], ebike: ['Bici elettrica', 4, 'kmh'],
   bici_citta: ['Bici in città', 5.5, 'kmh'], pattinaggio: ['Pattini in linea', 7, 'kmh'], monopattino: ['Monopattino', 3, 'kmh'], tapis: ['Tapis roulant', 8, 'km'],
-  cyclette: ['Cyclette', 7, 'kmh'], spinning: ['Spinning', 8.5], ellittica: ['Ellittica', 5], vogatore: ['Vogatore', 7], scale: ['Scale / stepper', 9], corda: ['Salto della corda', 11],
+  cyclette: ['Cyclette', 7, 'kmh'], rulli: ['Bici sui rulli', 7.5, 'kmh'], spinning: ['Spinning', 8.5], ellittica: ['Ellittica', 5], vogatore: ['Vogatore', 7], scale: ['Scale / stepper', 9], corda: ['Salto della corda', 11],
   forza: ['Pesi / forza', 5], funzionale: ['Funzionale / CrossFit', 8], hiit: ['HIIT / Tabata', 8], circuito: ['Circuito', 8], calisthenics: ['Calisthenics / corpo libero', 6],
   corso: ['Corso fitness di gruppo', 6.5], ballo: ['Ballo / danza', 5], zumba: ['Zumba', 6.5], nuoto: ['Nuoto in piscina', 7, '100m'], nuoto_libero: ['Nuoto in acque libere', 8, '100m'],
   acquagym: ['Acquagym', 5], kayak: ['Canoa / kayak', 5, 'kmh'], sup: ['SUP', 6, 'kmh'], surf: ['Surf', 3], vela: ['Vela', 3], sub: ['Immersione', 7], calcio: ['Calcio', 7],

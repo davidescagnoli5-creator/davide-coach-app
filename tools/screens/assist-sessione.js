@@ -27,17 +27,17 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if 
   mode = 'gen'; await p.evaluate(() => { __alive = true; window.__mk = []; COACHGEN.make = async (k, cid, req, o) => { __mk.push(!!(o && o.send)); return 'ok'; }; });
   await p.unroute(/\/api\/coach/); await p.route(/\/api\/coach/, r => r.fulfill({ json: { reply: 'Rifaccio il programma', actions: [{ t: 'generate', client: 'c1', kind: 'workout', request: 'x', send: true }], more: false } }));
   const k1 = await p.evaluate(() => Object.keys(ASSIST._tasks()[0] || {}).length);
-  await run('ottimizza il piano di Alessandra Pilloni in bozza');
+  await run('ottimizza il piano di Alessandra Pallini in bozza');
   ok((await p.evaluate(() => __mk)).join() === 'false', '4 send messo dal modello ignorato senza richiesta (' + (await p.evaluate(() => __mk)).join() + ')');
-  await run('rifai il piano di Alessandra Pilloni e invialo ad Alessandra');
+  await run('rifai il piano di Alessandra Pallini e invialo ad Alessandra');
   ok((await p.evaluate(() => __mk)).slice(-1)[0] === true, '4 con "invialo" il piano va al cliente');
   // 5) "inviaglielo" detto prima vale per quel cliente al messaggio dopo ("fai tutto"), non per un altro cliente
   await p.evaluate(() => ASSIST.open(null)); // nuova chat pulita
   await p.evaluate(() => { const t = ASSIST._tasks()[0]; if (t) t.msgs.length = 0; });
-  await run('crea tutto per Alessandra Pilloni e inviaglielo'); await run('fai tutto');
+  await run('crea tutto per Alessandra Pallini e inviaglielo'); await run('fai tutto');
   ok((await p.evaluate(() => __mk)).slice(-1)[0] === true, '5 "inviaglielo" del messaggio prima vale con "fai tutto"');
   await p.unroute(/\/api\/coach/); await p.route(/\/api\/coach/, r => r.fulfill({ json: { reply: 'Rifaccio', actions: [{ t: 'generate', client: 'c2', kind: 'workout', request: 'x', send: true }], more: false } }));
-  await run('ottimizza il piano di Alessandro Tavella');
+  await run('ottimizza il piano di Alessandro Torelli');
   ok((await p.evaluate(() => __mk)).slice(-1)[0] === false, '5 un altro cliente nominato dopo non riceve niente');
   await p.evaluate(() => { try { Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true }); } catch (e) {} DC.sb.auth.signOut(); return 1; }); await p.waitForTimeout(4000);
   ok(logout.length > 0 && logout.every(u => /scope=local/.test(u)), '3 Esci con scope local (' + (logout.join(' ') || 'nessuna chiamata globale') + ')');

@@ -457,7 +457,7 @@
     try {
       const [r1, r2] = await Promise.all([
         sb.from('wearable_connections').select('provider,status,last_sync,last_sync_at,last_error').eq('user_id', c.id),
-        sb.from('wearable_daily').select('provider,day,updated_at').eq('user_id', c.id).order('updated_at', { ascending: false }).limit(20).then(x => x, () => ({ data: [] }))]);
+        sb.from('wearable_daily').select('provider,day,updated_at').eq('patient_id', c.id).order('updated_at', { ascending: false }).limit(20).then(x => x, () => ({ data: [] }))]);
       if (!el.isConnected) return;
       const rows = (r1 && !r1.error && r1.data) || [];
       const on = rows.filter(x => !/disconn|revok|scolleg/i.test(x.status || ''));

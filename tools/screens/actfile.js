@@ -1,5 +1,5 @@
 // Attività da file (.fit di Zwift/Strava, .tcx, .gpx): lettura, salvataggio, niente doppioni con Garmin e con quelle scritte a mano, vista del coach.
-// Chiesto da Davide il 24/12/2026 (consulenza con Tiziano Belli: rulli Zwift e Technogym solo su Strava). node tools/screens/actfile.js [cartella]
+// Chiesto da Davide il 24/12/2026 (consulenza con Tiziano Bellini: rulli Zwift e Technogym solo su Strava). node tools/screens/actfile.js [cartella]
 const { serve, page } = require('./mock'); const { chromium } = require('playwright'); const zlib = require('zlib');
 const OUT = process.argv[2] || 'tools/screens/out'; require('fs').mkdirSync(OUT, { recursive: true });
 const CL0 = '00000000-0000-4000-8000-000000000100';
@@ -75,7 +75,7 @@ const seed = () => [
     const E = (p._errs || []).filter(m => !/realtime:(tr-c|tr-p|msg)-/.test(m)); chk(`${w}: nessun errore`, !E.length, E); await p.close();
   }
   { const p = await page(b, { role: 'pro', w: 1440, h: 900 }); await withDb(p, shared); await p.goto(`http://localhost:${port}/#clienti`); await p.waitForTimeout(1500);
-    const n = await p.locator('text=Scheda ›').count(); for (let i = 0; i < n; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pilloni/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); }
+    const n = await p.locator('text=Scheda ›').count(); for (let i = 0; i < n; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pallini/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); }
     await p.click('button[data-t="atv"]'); await p.waitForSelector('.atvSum'); await p.waitForTimeout(400); const t = await p.evaluate(() => [...document.querySelectorAll('.cpBox .atvI')].map(x => x.innerText.replace(/\s+/g, ' ')));
     chk('coach: vede i rulli dal file con i watt', t.some(x => /Cyclette.*File.*15,6 km.*134 W medi/.test(x)), t); await p.evaluate(() => document.querySelector('.cpBox .atvFl').scrollIntoView()); await p.screenshot({ path: `${OUT}/actfile-coach.png` }); await p.close(); }
   await b.close(); srv.close(); console.log(bad ? bad + ' controlli falliti' : 'tutto ok'); process.exit(bad ? 1 : 0); })();

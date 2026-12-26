@@ -1,4 +1,4 @@
-/* «Segnato oggi» (Davide 24/12, consulenza con Tiziano Belli: «inserendo alcune cose non riesce a notare se sono state segnate»).
+/* «Segnato oggi» (Davide 24/12, consulenza con Tiziano: «inserendo alcune cose non riesce a notare se sono state segnate»).
    Per ogni cliente, tutto quello che inserisce si vede subito:
    - una conferma in alto a ogni salvataggio riuscito («✓ Segnato alle 12:32 · Acqua +250 ml · oggi 1,25 l di 2 l») con Annulla/Vedi;
    - in Oggi il riquadro «Segnato oggi»: totali della giornata ed elenco con l'orario, con Modifica e Togli, e i 13 giorni prima;
