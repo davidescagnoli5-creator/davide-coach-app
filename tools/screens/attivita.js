@@ -71,7 +71,7 @@ const seed = () => [
   for (const [w, h, mob] of [[1440, 900, false], [390, 844, true]]) {
     const p = await page(b, { role: 'pro', w, h, mobile: mob }); await withDb(p);
     await p.goto(`http://localhost:${port}/#clienti`); await p.waitForTimeout(1500);
-    const nS = await p.locator('text=Scheda ›').count(); for (let i = 0; i < nS; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pilloni/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); } await p.waitForSelector('button[data-t="atv"]', { timeout: 15000 }).catch(() => {});
+    const nS = await p.locator('text=Scheda ›').count(); for (let i = 0; i < nS; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pallini/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); } await p.waitForSelector('button[data-t="atv"]', { timeout: 15000 }).catch(() => {});
     const has = await p.locator('button[data-t="atv"]').count(); chk(`coach ${w}: tab Attività nella scheda`, has > 0);
     if (has) { await p.click('button[data-t="atv"]'); await p.waitForSelector('.atvSum', { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(400);
       const s = await p.evaluate(() => ({ n: [...document.querySelectorAll('.cpBox .atvI')].map(x => x.innerText.replace(/\s+/g, ' ')), by: document.querySelector('.cpBox p.note b')?.parentElement.innerText }));

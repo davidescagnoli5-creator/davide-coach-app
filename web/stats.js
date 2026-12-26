@@ -59,7 +59,7 @@
          WEARDAYS.mergeHealthRows normalizza e unisce le tre sorgenti come fa la home cliente. */
       jobs.push((async () => {
         const q = col => d.sb.from('wearable_daily').select('*').eq(col, uid).gte('day', from).order('day', { ascending: true }).limit(500).then(r => r.error ? [] : (r.data || []), () => []);
-        dailyRows = await q('patient_id'); if (!dailyRows.length) dailyRows = await q('user_id'); if (!dailyRows.length) dailyRows = await q('client_id');
+        dailyRows = await q('patient_id'); // unica colonna del proprietario in produzione
       })());
       jobs.push(d.sb.from('wearable_metrics').select('provider,metric,value,day,ts,raw').eq('user_id', uid).gte('day', from).order('day', { ascending: true }).limit(5000).then(r => { metRows = r.error ? [] : (r.data || []); }, () => {}));
       jobs.push(d.sb.from('food_diary').select('day,kcal,p,c,f,data').eq('client_id', uid).gte('day', from).limit(20000).then(r => { if (r.error) { out.fErr = r.error.message; return; } (r.data || []).forEach(x => putF(out.F, x)); }));

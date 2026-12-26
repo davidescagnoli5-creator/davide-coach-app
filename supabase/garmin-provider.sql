@@ -1,6 +1,6 @@
 -- Garmin: il vincolo provider di wearable_connections non includeva 'garmin',
 -- quindi il salvataggio del collegamento veniva rifiutato dal database
--- (Tiziano Belli e Andrea Bianchini arrivavano in fondo e non succedeva niente).
+-- (Tiziano e Andrea arrivavano in fondo e non succedeva niente).
 -- Backup prima, nessuna cancellazione di dati. Idempotente.
 create table if not exists public._bak_wearable_connections_20261217 as
   select * from public.wearable_connections;

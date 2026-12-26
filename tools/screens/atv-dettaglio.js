@@ -1,4 +1,4 @@
-// Dettaglio di ogni attività (Davide 24/12, consulenza Tiziano Belli): toccando un'attività Garmin si aprono tutti i dati tecnici,
+// Dettaglio di ogni attività (Davide 24/12, consulenza Tiziano Bellini): toccando un'attività Garmin si aprono tutti i dati tecnici,
 // per il coach (scheda cliente → Attività) e per il cliente (#attivita). node tools/screens/atv-dettaglio.js [cartella]
 const { serve, page } = require('./mock'); const { chromium } = require('playwright'); const FX = require('./fixtures-attivita-dettaglio.json');
 const OUT = process.argv[2] || 'tools/screens/out'; require('fs').mkdirSync(OUT, { recursive: true });
@@ -20,7 +20,7 @@ const DET = { 25491879084: FX.mtb, 33: FX.forza };
     await p.route(/rest\/v1\/activity_details/, r => { if (fail) return r.fulfill({ status: 500, json: { message: 'giù' } }); const q = new URL(r.request().url()).searchParams; seen.push(q.toString()); const g = (q.get('act_id') || '').replace('eq.', ''); const x = g ? DET[g] : q.get('start_at') === 'eq.2026-12-24T07:45:10Z' ? FX.run : null; r.fulfill({ json: x && q.get('client_id') === 'eq.' + CL0 ? [{ client_id: CL0, source: 'garmin', ...x }] : [] }); });
     await p.route(/rest\/v1\/wearable_metrics/, r => r.fulfill({ json: /vo2max/.test(r.request().url()) ? [{ value: 47.2, day }] : [] }));
     if (role === 'client') await p.goto(`http://localhost:${port}/#attivita`);
-    else { await p.goto(`http://localhost:${port}/#clienti`); await p.waitForTimeout(1500); const n = await p.locator('text=Scheda ›').count(); for (let i = 0; i < n; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pilloni/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); } await p.click('button[data-t="atv"]'); }
+    else { await p.goto(`http://localhost:${port}/#clienti`); await p.waitForTimeout(1500); const n = await p.locator('text=Scheda ›').count(); for (let i = 0; i < n; i++) { await p.locator('text=Scheda ›').nth(i).click(); await p.waitForTimeout(500); if (/Alessandra Pallini/.test(await p.evaluate(() => document.querySelector('.caH h1')?.textContent || ''))) break; await p.click('.caBack'); await p.waitForTimeout(400); } await p.click('button[data-t="atv"]'); }
     await p.waitForSelector('.atvI:has-text("Mountain bike")', { timeout: 15000 }); await p.addStyleTag({ content: '.upd,.pmC{display:none!important}' }); await p.waitForTimeout(1500);
     const O = p.locator('[data-ad-o]'), txt = async () => (await O.innerText()).replace(/\s+/g, ' '), tap = async t => { await p.locator(`.atvI:has-text("${t}")`).first().click(); await O.waitFor(); await p.waitForTimeout(500); };
     chk(T + 'elenco: provenienza Garmin', await p.locator('.atvBd:has-text("Garmin")').count() === 4);

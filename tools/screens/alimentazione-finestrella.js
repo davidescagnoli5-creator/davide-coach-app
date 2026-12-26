@@ -7,7 +7,7 @@ const iso = d => new Date(Date.now() - d * 864e5).toISOString(), ymd = d => iso(
 const it = d => new Date(ymd(d) + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 const meals = (a, g) => [{ n: 'Colazione', kcal: 400, p: 30, c: 50, f: 9, foods: [{ n: 'Yogurt greco 0% bianco', g: 150 }] }, { n: 'Pranzo', kcal: 600, p: 40, c: 80, f: 12, foods: [{ n: a, g }] }];
 const plan = (name, o, food = 'Farro', g = 80, dn = ['Giornata di Allenamento', 'Giornata di Riposo']) => Object.assign({ name, kcal: 1905, p: 131, c: 217, f: 57, days: dn.map(n => ({ n, kcal: 1905, p: 131, c: 217, f: 57, meals: meals(food, g) })), meals: meals(food, g) }, o);
-const N = 'Alessandra Pilloni', OLD = N + ' - Piano Vegetariano - Novembre', CUR = N + ' - Ricomposizione Corporea - FASE 2: Piano Vegetariano';
+const N = 'Alessandra Pallini', OLD = N + ' - Piano Vegetariano - Novembre', CUR = N + ' - Ricomposizione Corporea - FASE 2: Piano Vegetariano';
 const cur = plan(CUR, { start: ymd(3), nweeks: 4 }, 'Quinoa', 110, ['Giornata di Allenamento', 'Giornata di Riposo', 'Giornata Libera']);
 const extra = (role, { PRO, CL }) => { const h = (id, d, p) => ({ id, client_id: CL(0), pro_id: PRO, kind: 'meal', name: p.name, plan: p, created_at: iso(d) });
   return { supp_plans: [], /* quello del mock non ha plan: rompe Piani e storico */ meal_plans: [{ id: 1, client_id: CL(0), pro_id: PRO, plan: cur, updated_at: iso(2) }, { id: 2, client_id: CL(1), pro_id: PRO, plan: { kcal: 1800, p: 120, c: 180, f: 60, meals: meals('Riso', 70) }, updated_at: iso(2) }],

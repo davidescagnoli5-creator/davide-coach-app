@@ -86,7 +86,7 @@ const touch = (p, sel, ms) => p.evaluate(([sel, ms]) => new Promise(res => { con
   // ---------- cliente: spunte del coach visibili o nascoste ----------
   for (const rr of [true, false]) {
     const cm = [{ id: 1, client_id: CL(0), pro_id: PRO, sender: CL(0), body: 'Ciao coach, fatto!', created_at: ago(10), read_at: ago(5), delivered_at: ago(9) }, { id: 2, client_id: CL(0), pro_id: PRO, sender: PRO, body: 'Bravo', created_at: ago(3), read_at: null }];
-    p = await page(b, { role: 'client', w: 390, h: 844, mobile: true, extra: (role, { PRO }) => ({ messages: cm, profiles: [{ id: CL(0), role: 'client', name: 'Alessandra Pilloni', pro_id: PRO, created_at: ago(9999) }, { id: PRO, role: 'pro', name: 'Davide Scagnoli', created_at: ago(99999), read_receipts: rr }] }) });
+    p = await page(b, { role: 'client', w: 390, h: 844, mobile: true, extra: (role, { PRO }) => ({ messages: cm, profiles: [{ id: CL(0), role: 'client', name: 'Alessandra Pallini', pro_id: PRO, created_at: ago(9999) }, { id: PRO, role: 'pro', name: 'Davide Scagnoli', created_at: ago(99999), read_receipts: rr }] }) });
     await p.goto(`${origin}/#messaggi`); await p.waitForTimeout(3500);
     const lt = await p.evaluate(() => (document.querySelector('#chLi .lm .ch-tk') || {}).className || '');
     await p.locator('#chLi [data-p]').first().click(); await p.waitForTimeout(800);

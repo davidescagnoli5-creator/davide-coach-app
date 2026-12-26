@@ -226,16 +226,20 @@
     const r = await dc().sb.from('points').upsert(rows, { onConflict: 'user_id,kind,ref', ignoreDuplicates: true });
     if (!r.error) { const P = await loadPts(me.id); if (P) { const before = lvOf(stats(pts).total).l; pts = P; const after = lvOf(stats(pts).total).l; if (after > before && !window.GAMI) notify('Livello ' + after + ' raggiunto', LVN[after - 1]); paintBar(); } } // con gami.js i livelli (1-50) li annuncia il server
   }
+  /* r332: la lettura chiedeva una colonna che non esiste (created_at) e i punti di allenamenti e serie non arrivavano mai.
+     Ripartono da questa data: lo storico (anche quello importato) non si trasforma in migliaia di punti tutti insieme. */
+  const PTS_FROM = '2026-12-26';
   async function autoAward() {
     if (!me || isPro() || !prof.pro_id) return;
     const sb = dc().sb, L = [];
     const M = API().get();
     if (M && M.start) { const wk = Math.floor((Date.now() - new Date(M.start + 'T12:00')) / (7 * 864e5)); for (let w = 0; w < Math.min(wk, M.weeks); w++) L.push({ kind: 'map_week', ref: 'w' + w + ':' + M.start, pts: 10 }); }
-    const [wl, fa] = await Promise.all([sb.from('workout_logs').select('id,created_at').eq('client_id', me.id).limit(2000), sb.from('form_assign').select('id,status').eq('client_id', me.id).eq('status', 'done')]);
-    const logs = wl.data || []; logs.forEach(l => L.push({ kind: 'workout', ref: String(l.id), pts: 20 }));
+    const [wl, fa] = await Promise.all([sb.from('workout_logs').select('id,done_at').eq('client_id', me.id).order('done_at', { ascending: false }).limit(2000), sb.from('form_assign').select('id,status').eq('client_id', me.id).eq('status', 'done')]);
+    const logs = wl.data || []; logs.filter(l => l.done_at >= PTS_FROM).forEach(l => L.push({ kind: 'workout', ref: String(l.id), pts: 20 }));
     (fa.data || []).forEach(a => L.push({ kind: 'checkin', ref: String(a.id), pts: 15 }));
-    const wkOf = d => Math.floor((new Date(d) - new Date('2024-01-01')) / (7 * 864e5)); const S = new Set(logs.map(l => wkOf(l.created_at)));
-    [...S].forEach(w => { if ([1, 2, 3].every(k => S.has(w - k)) && (w % 4 === 0 || !S.has(w + 1))) L.push({ kind: 'streak', ref: 'k' + w, pts: 30 }); });
+    const wkOf = d => Math.floor((new Date(d) - new Date('2024-01-01')) / (7 * 864e5)); const W = [...new Set(logs.map(l => wkOf(l.done_at)))].sort((a, b) => a - b);
+    // serie: 30 punti ogni 4 settimane di fila con almeno un allenamento (la 4ª, l'8ª…), non a ogni settimana in più
+    let run = 0; W.forEach((w, i) => { run = i && W[i - 1] === w - 1 ? run + 1 : 1; if (run % 4 === 0 && w >= wkOf(PTS_FROM)) L.push({ kind: 'streak', ref: 'k' + w, pts: 30 }); });
     // traguardi della mappa per la gamification (step 55): fase completata e metà percorso
     const c0 = stats(pts); if (c0.phase1) L.push({ kind: 'badge', ref: 'phase1', pts: 0 }); if (c0.half) L.push({ kind: 'badge', ref: 'half', pts: 0 });
     if (L.length) await award(L);

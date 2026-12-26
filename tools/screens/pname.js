@@ -34,7 +34,7 @@ const extra = prog => () => ({ exercises: [{ id: 1, name: 'Panca piana con bilan
     // rinomina dall'albero
     await p.locator('[data-gren]').first().click(); await p.waitForSelector('#pnI');
     ok(await p.inputValue('#pnI') === 'Forza Base', tag + ' finestra nome: valore attuale');
-    await p.fill('#pnI', 'Programma di Alessio Magnante'); await p.waitForTimeout(500);
+    await p.fill('#pnI', 'Programma di Alessio Marnetti'); await p.waitForTimeout(500);
     ok(await p.locator('#pnW').isVisible(), tag + ' avviso: nome con un altro cliente');
     await p.screenshot({ path: `${OUT}/pn-${tag}-rinomina-avviso.png` });
     await p.fill('#pnI', 'Ipertrofia · Blocco 1'); await p.waitForTimeout(400);
@@ -63,7 +63,7 @@ const extra = prog => () => ({ exercises: [{ id: 1, name: 'Panca piana con bilan
     ok(/Ipertrofia · Blocco 2/.test(pv) && await p.locator('[data-pv=ren]').count() === 1, tag + ' vista completa: titolo col nome e matita', pv);
     await p.evaluate(() => document.querySelectorAll('.tr-ov').forEach(o => o.remove()));
     // piano alimentare: nome in alto e visibile
-    await p.evaluate(c => PLANS.mealEditor(c, 'Alessandra Pilloni'), CL0); await p.waitForSelector('.plNmL input', { timeout: 10000 });
+    await p.evaluate(c => PLANS.mealEditor(c, 'Alessandra Pallini'), CL0); await p.waitForSelector('.plNmL input', { timeout: 10000 });
     const mi = p.locator('.plNmL input[data-k="name"]');
     ok(await mi.isVisible() && await mi.inputValue() === 'Fase 1 · Ricomposizione', tag + ' piano alimentare: nome visibile in alto');
     ok(/titolo che vede il cliente/.test(await p.locator('.plNmL').first().textContent()), tag + ' etichetta spiega che lo vede il cliente');
@@ -78,7 +78,7 @@ const extra = prog => () => ({ exercises: [{ id: 1, name: 'Panca piana con bilan
     ok(msg && nm.meal === 'Fase 1 · Ricomposizione' && nm.wk === 'Forza Base', tag + ' messaggio con i nomi dei piani', msg && msg.body.file_name);
     ok(nm.supp === 'Protocollo Sonno e Recupero', tag + ' nome integrazione nel messaggio', msg && msg.body.file_name);
     // integrazione: nome in alto
-    await p.evaluate(c => PLANS.suppEditor(c, 'Alessandra Pilloni'), CL0); await p.waitForSelector('#spNm', { timeout: 10000 });
+    await p.evaluate(c => PLANS.suppEditor(c, 'Alessandra Pallini'), CL0); await p.waitForSelector('#spNm', { timeout: 10000 });
     ok(await p.locator('#spNm').isVisible() && await p.inputValue('#spNm') === 'Protocollo Sonno e Recupero', tag + ' integrazione: nome visibile');
     await p.screenshot({ path: `${OUT}/pn-${tag}-editor-integrazione.png` });
     ok(!(p._errs || []).filter(e => !/postgres_changes|realtime/i.test(e)).length, tag + ' coach senza errori JS', (p._errs || []).join(' | '));

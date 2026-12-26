@@ -4,25 +4,25 @@ const OUT = process.argv[2] || 'tools/screens/out'; require('fs').mkdirSync(OUT,
 const PRO = '00000000-0000-4000-8000-000000000001', CL = n => '00000000-0000-4000-8000-0000000001' + String(n).padStart(2, '0');
 const ago = h => new Date(Date.now() - h * 36e5).toISOString();
 const board = [
-  { user_id: CL(2), name: 'Alessio Magnante', avatar: '', lvl: 24, start_lvl: 13, xp: 11112, week_xp: 46, badges: 14, visible: true, me: false },
-  { user_id: CL(0), name: 'Alessandra Pilloni', avatar: '', lvl: 20, start_lvl: 16, xp: 7341, week_xp: 10, badges: 9, visible: true, me: true },
-  { user_id: CL(1), name: 'Alessandro Tavella', avatar: '', lvl: 22, start_lvl: 14, xp: 8919, week_xp: 640, badges: 11, visible: true, me: false },
-  { user_id: CL(3), name: 'Alhena Albertini', avatar: '', lvl: 7, start_lvl: 6, xp: 858, week_xp: 0, badges: 3, visible: false, me: false }];
+  { user_id: CL(2), name: 'Alessio Marnetti', avatar: '', lvl: 24, start_lvl: 13, xp: 11112, week_xp: 46, badges: 14, visible: true, me: false },
+  { user_id: CL(0), name: 'Alessandra Pallini', avatar: '', lvl: 20, start_lvl: 16, xp: 7341, week_xp: 10, badges: 9, visible: true, me: true },
+  { user_id: CL(1), name: 'Alessandro Torelli', avatar: '', lvl: 22, start_lvl: 14, xp: 8919, week_xp: 640, badges: 11, visible: true, me: false },
+  { user_id: CL(3), name: 'Alhena Alberici', avatar: '', lvl: 7, start_lvl: 6, xp: 858, week_xp: 0, badges: 3, visible: false, me: false }];
 // chi ha scelto di nascondere livello e punteggio: agli altri clienti arrivano vuoti, al coach completi
 const hidRow = full => ({ user_id: CL(4), name: 'Bianca Rossi', avatar: '', lvl: full ? 12 : null, start_lvl: full ? 9 : null, xp: full ? 2500 : null, week_xp: full ? 30 : null, badges: 4, visible: true, me: false });
 const feed = [
-  { id: 11, user_id: CL(1), name: 'Alessandro Tavella', avatar: '', kind: 'level', code: 'l22', title: 'Livello 22 · Costanza (+8 dalla partenza)', emoji: '⭐', lvl: 22, start_lvl: 14, quiet: false, created_at: ago(1) },
-  { id: 10, user_id: CL(2), name: 'Alessio Magnante', avatar: '', kind: 'badge', code: 'st12', title: '12 settimane di fila', emoji: '🌋', lvl: 24, start_lvl: 13, quiet: false, created_at: ago(5) },
-  { id: 9, user_id: CL(0), name: 'Alessandra Pilloni', avatar: '', kind: 'tier', code: 't2', title: 'Nuova categoria: Ritmo', emoji: '🏅', lvl: 20, start_lvl: 16, quiet: false, created_at: ago(30) }];
+  { id: 11, user_id: CL(1), name: 'Alessandro Torelli', avatar: '', kind: 'level', code: 'l22', title: 'Livello 22 · Costanza (+8 dalla partenza)', emoji: '⭐', lvl: 22, start_lvl: 14, quiet: false, created_at: ago(1) },
+  { id: 10, user_id: CL(2), name: 'Alessio Marnetti', avatar: '', kind: 'badge', code: 'st12', title: '12 settimane di fila', emoji: '🌋', lvl: 24, start_lvl: 13, quiet: false, created_at: ago(5) },
+  { id: 9, user_id: CL(0), name: 'Alessandra Pallini', avatar: '', kind: 'tier', code: 't2', title: 'Nuova categoria: Ritmo', emoji: '🏅', lvl: 20, start_lvl: 16, quiet: false, created_at: ago(30) }];
 const score = { user_id: CL(0), pro_id: PRO, start_date: '2026-07-27', start_auto: 16, start_override: null, start_lvl: 16, lvl: 20, xp: 7341, path_xp: 2841, week_xp: 10,
   f_start: { perf: 94, org: 62, cons: 100 }, f_now: { perf: 75, org: 90, cons: 100 }, parts: { workout: 1740, check: 340, weeks: 330, streak: 120, load: 600, improve: 336, health: 6, photo: 20, app: 10, health_consent: false } };
-const cheers = [{ event_id: 11, user_id: CL(2), emoji: '🔥', name: 'Alessio Magnante' }, { event_id: 9, user_id: CL(1), emoji: '👏', name: 'Alessandro Tavella' }];
-const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Magnante', body: 'Brava, si vede la costanza!', created_at: ago(20) }];
+const cheers = [{ event_id: 11, user_id: CL(2), emoji: '🔥', name: 'Alessio Marnetti' }, { event_id: 9, user_id: CL(1), emoji: '👏', name: 'Alessandro Torelli' }];
+const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Marnetti', body: 'Brava, si vede la costanza!', created_at: ago(20) }];
 
 (async () => { const srv = await serve(8700 + Math.floor(Math.random() * 200)); const port = srv.address().port; const b = await chromium.launch(); let bad = 0;
   const chk = (n, c, x) => { console.log((c ? 'ok  ' : 'NO  ') + n + (x ? ' ' + x : '')); if (!c) bad++; };
   for (const [role, w, h, mob, pub] of [['client', 390, 844, true, false], ['client', 1440, 900, false, true], ['pro', 1440, 900, false, true], ['pro', 390, 844, true, true]]) {
-    const extra = (r) => r === 'client' ? { profiles: [{ id: CL(0), role: 'client', name: 'Alessandra Pilloni', pro_id: PRO, prefs: { community: true, gami: pub } }, { id: PRO, role: 'pro', name: 'Davide Scagnoli' }] } : {};
+    const extra = (r) => r === 'client' ? { profiles: [{ id: CL(0), role: 'client', name: 'Alessandra Pallini', pro_id: PRO, prefs: { community: true, gami: pub } }, { id: PRO, role: 'pro', name: 'Davide Scagnoli' }] } : {};
     const p = await page(b, { role, w, h, mobile: mob, extra });
     const posts = [];
     await p.route(/rest\/v1\/(rpc\/gami_|gami_|profiles\?)/, async route => { const u = new URL(route.request().url()), m = route.request().method(), t = u.pathname.split('/').pop();
@@ -66,10 +66,10 @@ const coms = [{ id: 1, event_id: 9, user_id: CL(2), name: 'Alessio Magnante', bo
     chk(tag + (role === 'pro' ? ': il coach vede il livello anche di chi lo nasconde' : ': livello nascosto mostrato come nascosto, in fondo'), role === 'pro' ? rows.some(r => /Bianca/.test(r) && /Liv\. 12/.test(r)) : /Bianca/.test(rows[rows.length - 1]) && /Livello nascosto/.test(rows[rows.length - 1]), rows[rows.length - 1]);
     chk(tag + (role === 'pro' ? ': il coach vede anche chi non si mostra' : ': chi non si mostra non compare'), role === 'pro' ? rows.some(r => /non visibile in community/.test(r)) : !rows.some(r => /Alhena/.test(r)));
     await p.click('#gmPanel [data-gm="sort:grow"]'); rows = await p.$$eval('#gmPanel .gmL .r', x => x.map(e => e.innerText.replace(/\s+/g, ' ')));
-    chk(tag + ': classifica per crescita', /Alessio/.test(rows[0]) && /Tavella/.test(rows[1]), rows.slice(0, 2).join(' / '));
+    chk(tag + ': classifica per crescita', /Alessio/.test(rows[0]) && /Torelli/.test(rows[1]), rows.slice(0, 2).join(' / '));
     await p.screenshot({ path: `${OUT}/gami-classifica-${tag}.png` });
     await p.click('#gmPanel [data-gm="sort:week"]'); rows = await p.$$eval('#gmPanel .gmL .r', x => x.map(e => e.innerText.replace(/\s+/g, ' ')));
-    chk(tag + ': classifica della settimana', /Tavella/.test(rows[0]), rows[0]);
+    chk(tag + ': classifica della settimana', /Torelli/.test(rows[0]), rows[0]);
     if (role === 'client') chk(tag + ': punti nascosti', rows.some(r => /Bianca/.test(r) && /punti nascosti/.test(r)));
     if (role === 'client') {
       await p.click('#gmPanel [data-gm="tab:me"]'); await p.waitForSelector('#gmPanel .gmF');

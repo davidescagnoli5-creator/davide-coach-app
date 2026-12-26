@@ -10,7 +10,7 @@ const UA = {
   const srv = await serve(8900 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
   const open = async (o, { ua, prefs, hash = '#oggi' } = {}) => {
     const patches = [];
-    const p = await page(b, Object.assign(o, { inst: true }, prefs ? { extra: (role, { CL, PRO }) => ({ profiles: [{ id: CL(0), role: 'client', name: 'Alessandra Pilloni', pro_id: PRO, created_at: '2026-11-01T00:00:00Z', prefs }, { id: PRO, role: 'pro', name: 'Davide Scagnoli', coach_code: 'E189C1' }] }) } : {}));
+    const p = await page(b, Object.assign(o, { inst: true }, prefs ? { extra: (role, { CL, PRO }) => ({ profiles: [{ id: CL(0), role: 'client', name: 'Alessandra Pallini', pro_id: PRO, created_at: '2026-11-01T00:00:00Z', prefs }, { id: PRO, role: 'pro', name: 'Davide Scagnoli', coach_code: 'E189C1' }] }) } : {}));
     if (ua) await p.addInitScript(u => Object.defineProperty(navigator, 'userAgent', { get: () => u }), ua);
     await p.route(/rest\/v1\/profiles/, async r => {
       if (r.request().method() === 'PATCH') { patches.push(r.request().postDataJSON()); return r.fulfill({ status: 204, body: '' }); }

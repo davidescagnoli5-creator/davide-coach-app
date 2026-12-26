@@ -80,7 +80,7 @@ async function gruppo(b, origin, role, w) {
   const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs); await p.context().close();
 }
 async function altre(b, origin) {
-  for (const w of [1440, 390]) { const T = `chat flottante ${w}: `, [p, S] = await open(b, origin, 'pro', w, 'dashboard'); await p.evaluate(c => FCHAT.open(c, 'Alessandra Pilloni'), CL0); await p.waitForSelector('.fcCam'); await p.waitForTimeout(500); await p.click('.fcCam'); await shoot(p, 1800); await p.click(`${O} [data-v="send"]`);
+  for (const w of [1440, 390]) { const T = `chat flottante ${w}: `, [p, S] = await open(b, origin, 'pro', w, 'dashboard'); await p.evaluate(c => FCHAT.open(c, 'Alessandra Pallini'), CL0); await p.waitForSelector('.fcCam'); await p.waitForTimeout(500); await p.click('.fcCam'); await shoot(p, 1800); await p.click(`${O} [data-v="send"]`);
     await p.waitForFunction(() => document.querySelector('.fcW video[data-fp]')); const row = S.rows[S.rows.length - 1][1]; ok(row.kind === 'file' && row.client_id === CL0 && /^video\//.test(row.file_type), T + 'video inviato', row); const r = await plays(p, '.fcW video[data-fp]'); ok(r.t > .3 && r.w > 0 && r.right <= w, T + 'si riproduce', r); await p.screenshot({ path: `${OUT}/vc-flottante-${w}.png` });
     const errs = (p._errs || []).filter(e => !/realtime|postgres_changes/.test(e)); ok(!errs.length, T + 'nessun errore JS', errs); await p.context().close(); }
   const [p, S] = await open(b, origin, 'client', 390, 'community'); if (!await p.locator('#cmCam').isVisible().catch(() => false)) { await p.locator('[data-sp="1"]').first().click(); await p.waitForTimeout(600); }

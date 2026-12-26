@@ -17,7 +17,7 @@ const txt = p => p.evaluate(() => (document.querySelectorAll('.pmC').forEach(x =
 (async () => { const srv = await serve(9010 + Math.floor(Math.random() * 9)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
   for (const photo of [true, false]) {
     const extra = (role, { CL, PRO }) => ({ notifications: notifs(CL), profiles: [
-      Object.assign({ id: CL(0), role: 'client', name: 'Alessandra Pilloni', pro_id: PRO, created_at: day(40), info: {}, active: true }, photo ? { avatar_path: CL(0) + '/' + PRO + '/profilo.jpg', avatar_url: CL(0) + '/' + PRO + '/profilo.jpg' } : {}),
+      Object.assign({ id: CL(0), role: 'client', name: 'Alessandra Pallini', pro_id: PRO, created_at: day(40), info: {}, active: true }, photo ? { avatar_path: CL(0) + '/' + PRO + '/profilo.jpg', avatar_url: CL(0) + '/' + PRO + '/profilo.jpg' } : {}),
       { id: PRO, role: 'pro', name: 'Davide Scagnoli', created_at: day(300), coach_code: 'E189C1' }] });
     const p = await page(b, { role: 'client', w: 390, h: 844, mobile: true, extra });
     await p.route(/\/storage\/v1\//, route => { const u = route.request().url();

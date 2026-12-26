@@ -145,5 +145,21 @@
       settimana: W.out.map(i => i.title + ': ' + i.text) };
   }
 
+  // r241: dal piano del giorno agli impegni da mettere nel calendario (solo quelli con un orario preciso)
+  // → [{ k, title, a, b, note }] in minuti dalla mezzanotte; "existing" = impegni già in calendario quel giorno (niente doppioni)
+  function proposals(p, existing) {
+    const out = [], have = (existing || []).map(e => String(e.t || e.title || '').toLowerCase());
+    const push = (k, title, a, b, note) => { if (a == null || !(b > a)) return; a = Math.max(0, Math.round(a)); b = Math.min(1439, Math.round(b)); if (b <= a) return;
+      if (have.some(h => h && h === title.toLowerCase())) return; if (out.some(o => o.title === title)) return; out.push({ k, title, a, b, note: note || '' }); };
+    (p.items || []).forEach(i => {
+      if (i.k === 'train' && i.a != null && i.b != null && !/già in calendario/i.test(i.title)) push('train', /breve/i.test(i.title) ? 'Allenamento (versione breve)' : 'Allenamento', i.a, i.b, i.text);
+      else if (i.k === 'meal' && i.to != null) push('meal', `${i.meal} (spostato dalle ${fmt(i.from)})`, i.to, i.to + 30, i.text);
+      else if (i.k === 'meal' && i.carry) push('meal', `${i.meal}: da portare con te`, i.a, i.a + 15, i.text);
+      else if (i.k === 'supp' && i.a != null) push('supp', i.title.replace(/: \d\d:\d\d → /, ' alle ').replace(/^(.*?) alle (\d\d:\d\d)$/, '$1'), i.a, i.a + 10, i.text);
+      else if (i.k === 'shop' && i.a != null) push('shop', 'Spesa', i.a, i.a + 60, i.text);
+    });
+    return out.sort((x, y) => x.a - y.a);
+  }
+
 
 export { plan, week, aiView, blocks, gaps, toMin, fmt };

@@ -21,7 +21,7 @@ async function spy(p, extraMsgs) { // registra le scritture e risponde ai messag
     await p.goto(`http://localhost:${port}/#piani`); await p.waitForFunction(() => window.DC && window.DC.me && window.PLANS && window.PLANMSG, null, { timeout: 15000 });
     await p.addStyleTag({ content: '.upd{display:none!important}' });
     // 1) editor alimentazione → Invia con messaggio, aggiungo anche l'allenamento (piano unico)
-    await p.evaluate(c => PLANS.mealEditor(c, 'Alessandra Pilloni'), CL(0)); await p.waitForSelector('[data-a="send"]', { timeout: 10000 });
+    await p.evaluate(c => PLANS.mealEditor(c, 'Alessandra Pallini'), CL(0)); await p.waitForSelector('[data-a="send"]', { timeout: 10000 });
     chk(w + ' editor alimentare: pulsante Invia con messaggio', await p.locator('[data-a="send"]').isVisible());
     await p.click('[data-a="send"]'); await p.waitForSelector('.pmOv #pmT'); await p.waitForTimeout(400);
     const k = await p.evaluate(() => [...document.querySelectorAll('.pmOv [data-pk]')].map(x => x.dataset.pk + ':' + (x.checked ? 1 : 0) + (x.disabled ? 'd' : '')).join(' '));
@@ -37,7 +37,7 @@ async function spy(p, extraMsgs) { // registra le scritture e risponde ai messag
     chk(w + ' niente avviso automatico doppio', W.filter(x => x.t === 'messages').length === 1);
     chk(w + ' editor chiuso dopo l\'invio', !(await p.locator('[data-a="send"]').count()));
     // 2) editor integrazione
-    W.length = 0; await p.evaluate(c => PLANS.suppEditor(c, 'Alessandra Pilloni'), CL(0)); await p.waitForSelector('[data-a="send"]', { timeout: 10000 });
+    W.length = 0; await p.evaluate(c => PLANS.suppEditor(c, 'Alessandra Pallini'), CL(0)); await p.waitForSelector('[data-a="send"]', { timeout: 10000 });
     await p.click('[data-a="send"]'); await p.waitForSelector('.pmOv #pmT'); await p.waitForTimeout(300);
     chk(w + ' integrazione: Riusa l\'ultimo messaggio', await p.locator('#pmL').count() === 1);
     await p.click('#pmL'); await p.click('#pmS'); await p.waitForTimeout(800);
