@@ -277,7 +277,7 @@ function authView() {
   const cc = coachCode();
   root.innerHTML = `<div class="c ch-auth">
     <div class="ch-seg"><button type="button" data-m="in" class="${mode === 'in' ? 'on' : ''}">Ho già la password</button><button type="button" data-m="generic" class="${mode === 'generic' ? 'on' : ''}">Prima volta qui</button>${mode === 'first' ? '<button type="button" data-m="first" class="on">Link personale</button>' : `<button type="button" data-m="up" class="${mode === 'up' ? 'on' : ''}">Nuovo account</button>`}</div>
-    ${mode === 'generic' ? `<h2 style="margin:0 0 4px">Prima volta nell'app</h2><p class="note" style="margin:0 0 8px">${genCoach ? 'Il tuo coach è <b>' + esc(genCoach) + '</b>. ' : ''}Scrivi nome e cognome e l'email che hai dato al tuo coach, poi <b>scegli tu una password</b> (almeno 8 caratteri): da ora in poi entrerai con quella. Se sei già suo cliente ritrovi il tuo profilo, altrimenti viene creato adesso.</p>` : ''}
+    ${mode === 'generic' ? `<h2 style="margin:0 0 4px">Prima volta nell'app</h2><p class="note" style="margin:0 0 8px">${genCoach ? 'Il tuo coach è <b>' + esc(genCoach) + '</b>. ' : ''}Scrivi nome e cognome e l'email che hai dato al tuo coach, poi <b>scegli tu una password</b> (almeno 8 caratteri): da ora in poi entrerai con quella. Se il coach ti ha già iscritto, la prima volta si entra dal <b>link personale</b> che ti manda lui.</p>` : ''}
     ${mode === 'in' ? '<p class="note" style="margin:0 0 8px">Non hai ancora scelto una password? Tocca <b>Prima volta qui</b>.</p>' : ''}
     ${mode === 'first' ? (persInfo && persInfo.ok ? `<h2 style="margin:0 0 4px">Ciao ${esc(persInfo.name || '')}</h2><p class="note" style="margin:0 0 8px">${persInfo.mode === 'rigenera' ? 'Imposta una nuova password per entrare nel tuo profilo: non serve ricordare la vecchia.' : 'Il tuo coach ' + esc(persInfo.coach_name || '') + ' ti ha già iscritto: imposta la tua password ed entri subito nel tuo profilo.'}</p>` : firstTok && firstEmail ? '<p class="note" style="margin:8px 0 0">Il tuo coach ti ha già iscritto. Scegli la password che userai da ora in poi.</p>' : firstTok && firstEmail === '' ? '<p class="note" style="margin:8px 0 0">Questo link non è più valido: forse la password è già stata scelta (usa Accedi) oppure il coach ha creato un link nuovo. Se non riesci a entrare scrivi al tuo coach.</p>' : '<p class="note" style="margin:8px 0 0">Primo accesso con link personale: se il tuo coach ti ha già iscritto lui, apri il link personale che ti ha mandato e lì scegli la password. Senza quel link il primo accesso non si può fare, per proteggere il tuo account. Se invece nessuno ti ha iscritto, usa «Registrati con il codice del tuo coach».</p>') : ''}
     ${mode === 'first' && !(firstTok && (firstEmail || (persInfo && persInfo.ok))) ? '' : `<form class="ch-f" id="chF" autocomplete="on">
@@ -325,6 +325,13 @@ function authView() {
         const r = await sb.rpc('ac_generic_claim', { p_coach_code: genCode, p_name: name, p_email: email, p_password: password });
         if (r.error) throw r.error;
         const d = r.data || {};
+        if (d.error) throw new Error(d.error);
+        if (d.mode === 'personal') { // già iscritto dal coach e mai entrato: la password si sceglie solo dal link personale
+          const s = await sb.auth.signInWithPassword({ email, password });
+          if (!s.error) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} return; }
+          const cn = d.coach_name || 'il tuo coach';
+          throw new Error(`Il tuo profilo è già pronto. Per proteggerlo, la prima volta si entra dal link personale: chiedilo a ${cn}, aprilo e scegli lì la password. Se nome ed email sono quelli registrati, ${cn} riceve adesso un avviso per mandartelo.`);
+        }
         if (!d.mode) throw new Error('Dati non riconosciuti: controlla nome, email e coach.');
         try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
         const { error } = await sb.auth.signInWithPassword({ email: d.email || email, password });
