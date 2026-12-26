@@ -351,7 +351,7 @@
   }
   function invite() {
     const { prof } = dc(); if (!prof || !prof.code) return '';
-    return `<details class="ptInv"><summary class="chip">🔗 Invito</summary><div class="ptInvBody">Link universale per i tuoi clienti (chi c'è già entra, chi è nuovo viene creato e collegato a te): <code>${esc(location.origin + '/?coach=' + prof.code + '&accesso=1')}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button></div></details>`;
+    return `<details class="ptInv"><summary class="chip">🔗 Invito</summary><div class="ptInvBody">Link universale per i clienti nuovi (il profilo si crea e si collega a te; chi hai già iscritto entra la prima volta dal suo link personale, in Nuovo cliente): <code>${esc(location.origin + '/?coach=' + prof.code + '&accesso=1')}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button></div></details>`;
   }
 
   /* ---------------- Clienti ---------------- */
