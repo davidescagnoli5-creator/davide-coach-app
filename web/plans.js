@@ -1562,7 +1562,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   const selK = () => 'plSel:' + ((dc().me || {}).id || '');
   const getSel = () => { try { return JSON.parse(localStorage.getItem(selK())) || {}; } catch (e) { return {}; } };
   const putSel = v => { try { localStorage.setItem(selK(), JSON.stringify(v)); } catch (e) {} };
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => { const z = new Date(); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); }; // giorno del telefono, come nel Diario (prima UTC: tra mezzanotte e l'una valevano i grammi di ieri)
   function dayIdx(P) {
     const D = P && P.days; if (!Array.isArray(D) || D.length < 2) return -1; const v = getSel();
     if (v.dDate === today() && D[v.d]) return v.d;
@@ -1719,6 +1719,36 @@ ${setPos === 'bottom' ? setHtml() : ''}
     const base = oi && m.opts && m.opts[oi - 1] ? m.opts[oi - 1] : m, x = foodsOf(base)[j]; if (!x) return null;
     const ai = x.alts && x.alts.length ? ((getSel().a || {})[key] || 0) : 0; return ai && x.alts[ai - 1] ? x.alts[ai - 1] : x;
   }
+  /* r334 (Mirko 26/12, app e Chrome sullo stesso telefono): opzione, varianti e grammi di un pasto già segnato oggi si riprendono dal Diario,
+     così si vedono su ogni dispositivo e cambiarne uno altrove non riscrive il pasto con le scelte del piano.
+     Una riga si riprende una volta per ogni sua versione (v.rs); touched = chiavi toccate qui e non ancora salvate: vince la scelta appena fatta. */
+  const selSig = x => { const d = x.data || {}; return JSON.stringify([d.di || 0, d.mi, d.opt || 0, (d.foods || []).map(f => [f.name, f.eaten || ''])]); };
+  function selSeen(x) { const v = getSel(); (v.rs = v.rs || {})[x.id] = selSig(x); putSel(v); }
+  function selRestore(rows, touched) {
+    const P = window.NUTRI && NUTRI.plan && NUTRI.plan(); if (!P || P._ro || !rows.length) return false;
+    const v = getSel(), old = v.rs || {}, rs = {}, T = touched || new Set(); let ch = false;
+    rows.forEach(x => {
+      const d = x.data || {}, sig = selSig(x); rs[x.id] = sig; if (old[x.id] === sig || !Array.isArray(d.foods) || d.mi == null) return;
+      const di = d.di || 0, dk = di + ':' + d.mi, m = ((P.days && P.days[di] ? P.days[di].meals : P.meals) || [])[d.mi];
+      if (!m || (m.n || '') !== (x.meal || '') || [...T].some(k => k.startsWith(dk + ':') && k.split(':').length === 3)) return;
+      const oi = d.opt || 0, base = oi ? (m.opts || [])[oi - 1] : m, F = base ? foodsOf(base) : [], alts = d.alts || {};
+      const pick = (f, j) => alts[j] ? (f.alts || [])[alts[j] - 1] : f;
+      if (!F.length || F.length !== d.foods.length || !F.every((f, j) => { const y = pick(f, j); return y && String(y.name || y.n || '') === d.foods[j].name; })) return; // il coach ha cambiato il piano: non si indovina
+      if ((m.opts || []).length) (v.o = v.o || {})[dk] = oi;
+      if (!v.g || v.g.d !== today()) v.g = { d: today(), k: {} }; v.g.k = v.g.k || {}; v.g.u = v.g.u || {}; v.a = v.a || {};
+      F.forEach((f, j) => {
+        const key = dk + ':' + oi + ':' + j; if (T.has(key)) return; const e = d.foods[j].eaten;
+        if (alts[j]) v.a[key] = alts[j]; else delete v.a[key];
+        delete v.g.k[key]; delete v.g.u[key]; if (!e) return;
+        if (d.foods[j].skip) { v.g.k[key] = 0; return; }
+        const g = /(\d+) (?:g|ml)\)?$/.exec(e), u = /^(\d+(?:[.,]\d+)?) .*\(/.exec(e); if (g) { v.g.k[key] = +g[1]; if (u) v.g.u[key] = parseFloat(u[1].replace(',', '.')); }
+      });
+      if (P.days && P.days[di] && v.dDate !== today()) { v.d = di; v.dDate = today(); }
+      ch = true;
+    });
+    if (ch || JSON.stringify(old) !== JSON.stringify(rs)) { v.rs = rs; putSel(v); }
+    return ch;
+  }
   // cosa ha scelto il cliente per il pasto i: opzione e alimenti (con le varianti al posto degli originali)
   function cliChoice(m, i) {
     const v = getSel(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {}, dk = (P._day > 0 ? P._day : 0) + ':' + i;
@@ -1776,7 +1806,7 @@ ${setPos === 'bottom' ? setHtml() : ''}
   /* ---------- collegamenti con il resto dell'app ---------- */
   window.mealEditor = (id, name, draft, tpl, po) => mealEditor(id, name, draft, tpl, po);
   window.suppEditor = (id, name, draft, tpl, po) => suppEditor(id, name, draft, tpl, po);
-  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
+  window.PLANS = { mealCard, mealWindow, assignTo, wkDrafts, askTpl, recPick, panel, mealEditor, suppEditor, newPlan, tplList, assignFrom, assignWk, pickTpl, dayOf, dayAt, dayBar, cliMeal, cliChoice, cliTot, selRestore, selSeen, qty, isU, suppPick, mealHtml, suppHtml, wkHtml, exThumb, foodsOf };
   // scheda cliente: tab "Piani e storico" (prima tra quelle aggiunte da coachpro)
   const hook = () => {
     const CP = window.COACHPRO; if (!CP || CP._plHook) return !!(CP && CP._plHook);

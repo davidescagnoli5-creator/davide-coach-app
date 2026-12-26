@@ -18,7 +18,7 @@
   const R = n => Math.round((+n || 0) * 10) / 10;
 
   const st = document.createElement('style');
-  st.textContent = `.mtk{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:13px}
+  st.textContent = `.lkTile small.mtkTag,.lkC small.mtkTag{color:var(--blu);font-weight:700;overflow-wrap:anywhere}.mtk{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:13px}
 .mtk .mtkH{color:var(--mut);line-height:1.45}.mtk .mtkH b{color:inherit;font-weight:700}
 .mtk .mtkA{margin:0 0 6px;padding:6px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}.mtk .mtkA div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.mtk .mtkA small{color:var(--mut)}.mtk .mtkA i{font-style:normal;font-size:11px;color:var(--blu);font-weight:700}
 .mtk .mtkB{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mtk .mtkPair{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:6px}.mtk .mtkPair button{width:100%;min-height:44px;font-weight:700}
@@ -43,10 +43,17 @@
     if (H && !force && uidH === uid) return Promise.resolve(H); if (loading) return loading;
     loading = dc().sb.from('food_diary').select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').eq('client_id', uid).gte('day', iso(Date.now() - 20 * 864e5))
       .order('day', { ascending: false }).order('created_at', { ascending: false }).limit(400)
-      .then(r => { loading = null; H = withLoc(r.error ? (uidH === uid && H || []) : (r.data || [])); uidH = uid; return H; }, () => { loading = null; return H = withLoc(uidH === uid && H || []); });
+      .then(r => { loading = null; H = withLoc(r.error ? (uidH === uid && H || []) : (r.data || [])); uidH = uid; restore(); return H; }, () => { loading = null; return H = withLoc(uidH === uid && H || []); });
     return loading;
   }
   const mine = (m, x) => (x.meal || '') === (m.n || '');
+  // r334: scelte dei pasti già segnati oggi riprese dal Diario (plans.js selRestore), anche se fatte su un altro dispositivo
+  const touched = new Set();
+  function restore() {
+    if (!H || !on() || !window.PLANS || !PLANS.selRestore) return false;
+    return PLANS.selRestore(H.filter(x => x.day === today() && x.kind === 'plan' && x.data && x.data.src === 'pv' && !/^(tmp|l)/.test(String(x.id))).reverse(), touched);
+  }
+  const saved = x => { const p = (x.data.di || 0) + ':' + x.data.mi + ':'; [...touched].forEach(k => k.startsWith(p) && touched.delete(k)); if (window.PLANS && PLANS.selSeen) PLANS.selSeen(x); };
   const pvToday = m => (H || []).filter(x => x.day === today() && mine(m, x) && x.data && x.data.src === 'pv' && !x.data.off);
   const planToday = m => (H || []).filter(x => x.day === today() && mine(m, x) && (x.kind === 'plan' || x.kind === 'partial'));
   const weekRo = () => { const P = window.NUTRI && NUTRI.plan && NUTRI.plan(); return !!(P && P._ro); };
@@ -74,7 +81,7 @@
     const tmp = Object.assign({ id: 'tmp' + Date.now(), created_at: new Date().toISOString() }, row); H = [tmp, ...(H || [])]; rerun();
     const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
     const k = H.indexOf(tmp); if (r.error) { if (k >= 0) H.splice(k, 1); rerun(); return toast('Scelta non salvata: ' + r.error.message); }
-    if (k >= 0) H[k] = r.data; rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (k >= 0) H[k] = r.data; saved(r.data); rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function unmark(i) {
     if (roBlock()) return;
@@ -89,7 +96,7 @@
     const m = meals()[i]; if (!m || !on()) return; await load(); const L = pvToday(m).filter(x => !/^tmp/.test(String(x.id))); if (!L.length) return;
     const nw = rowFor(m, i), x = L[0], up = { name: nw.name, note: nw.note, data: nw.data, kcal: nw.kcal, p: nw.p, c: nw.c, f: nw.f }; Object.assign(x, up); rerun();
     const r = await dc().sb.from('food_diary').update(up).eq('id', x.id).eq('client_id', dc().me.id);
-    if (r.error) return toast('Scelta non aggiornata: ' + r.error.message);
+    if (r.error) return toast('Scelta non aggiornata: ' + r.error.message); saved(x);
     if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function other(i, txt, vals) {
@@ -139,7 +146,7 @@
     if (!b) { b = document.createElement('div'); b.id = 'mtkDay'; } if (b.nextElementSibling !== meals) meals.before(b);
     if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
   }
-  let pdq = 0; const paintSoon = () => { cancelAnimationFrame(pdq); pdq = requestAnimationFrame(() => { if (!H && on() && document.getElementById('meals')) { if (!asked) { asked = true; load().then(() => { rerun(); paintDay(); }); } return; } paintDay(); }); };
+  let pdq = 0; const paintSoon = () => { cancelAnimationFrame(pdq); pdq = requestAnimationFrame(() => { if (!H && on() && document.getElementById('meals')) { if (!asked) { asked = true; load().then(() => { rerun(); paintDay(); }); } return; } if (restore()) rerun(); paintDay(); }); };
   // il Piano ridisegna #meals spesso (e i pasti chiusi non chiamano html()): il riquadro si rimette al suo posto da solo
   new MutationObserver(() => { const d = document.getElementById('mtkDay'), m = document.getElementById('meals'); if (m && (!d || d.nextElementSibling !== m)) paintSoon(); }).observe(document.body, { childList: true, subtree: true });
   addEventListener('dc-auth', () => setTimeout(paintSoon, 800));
@@ -173,6 +180,13 @@
         : `${weekRo() ? '<div class="mtkH">Settimana in sola lettura: Cerca alimento, Scansiona, Foto, Vocale e Ho mangiato altro sono attivi nella settimana in corso.</div>' : ''}<div class="mtkPair"><button type="button" data-mtkd="${i}">Cerca alimento</button><button type="button" data-mtkscan="${i}">Scansiona</button></div>${window.MEALAI ? MEALAI.btns('data-mtkai') : ''}<div class="mtkB"><button type="button" data-mtko="${i}">✎ Ho mangiato altro (scrivilo)</button>${offs.map(x => `<button type="button" data-mtke="${i}" data-id="${esc(String(x.id))}" title="Modifica il testo">✎ ${esc(dLbl(x.day))}: ${esc(String(x.name).slice(0, 40))}</button>`).join('')}</div>`}</div>`;
   }
 
+  /* r334 (Mirko 26/12): nella finestrella chiusa del pasto si leggono gli alimenti aggiunti e quelli cambiati, senza doverla aprire */
+  function tag(m) {
+    if (!H || !on() || weekRo()) return ''; const A = H.filter(x => x.day === today() && mine(m, x) && x.kind === 'food'), pv = pvToday(m)[0];
+    const n = pv ? (pv.data.foods || []).filter(f => f.of || f.eaten).length : 0, k = A.reduce((a, x) => a + (+x.kcal || 0), 0);
+    return (A.length ? `<small class="mtkTag">+ ${esc(A.map(x => x.name).join(', '))}${k ? ' · ' + Math.round(k) + ' kcal' : ''}</small>` : '') + (n ? `<small class="mtkTag">${n === 1 ? '1 alimento cambiato' : n + ' alimenti cambiati'} da te</small>` : '');
+  }
+
   // la spunta del pasto (app.js la gestisce in #meals): leggiamo lo stato prima che cambi
   document.addEventListener('click', e => {
     const b = e.target.closest('#meals [data-m]'); if (!b || !on()) return;
@@ -200,8 +214,8 @@
   document.addEventListener('click', e => { const b = e.target.closest('[data-mtkprev]'); if (!b) return; if (window.DIARY && DIARY.openDay) DIARY.openDay(iso(Date.now() + (+b.dataset.mtkprev || -1) * 864e5)); });
   document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.mtkpick && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && window.DIARY && DIARY.openDay) DIARY.openDay(e.target.value); });
   // cambio di opzione o variante dopo la spunta: aggiorna la riga di oggi
-  addEventListener('dc-plsel', e => { const k = String((e.detail || {}).key || '').split(':'); const i = +k[1]; if (isFinite(i)) update(i); });
+  addEventListener('dc-plsel', e => { const k = String((e.detail || {}).key || '').split(':'); touched.add(k.slice(0, 4).join(':')); const i = +k[1]; if (isFinite(i)) update(i); });
   addEventListener('dc-diary', () => load(true).then(() => { rerun(); paintSoon(); dispatchEvent(new Event('dc-mtk')); }));
-  addEventListener('dc-auth', () => { H = null; asked = false; });
-  window.MEALTRACK = { html, load, mark, unmark, del, rows: () => H || [], today, delAsk: () => delAsk, done: (m, i) => on() && H ? planToday(m).length > 0 : null };
+  addEventListener('dc-auth', () => { H = null; asked = false; touched.clear(); });
+  window.MEALTRACK = { html, tag, load, mark, unmark, del, rows: () => H || [], today, delAsk: () => delAsk, done: (m, i) => on() && H ? planToday(m).length > 0 : null };
 })();
