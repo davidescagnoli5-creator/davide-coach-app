@@ -26,6 +26,6 @@ assert.ok(fl.includes('data-now=') && fl.includes('Fai partire ora') && fl.inclu
 // build/news/cache
 assert.ok(nw.includes("id:'r325fx'") && nw.includes('proBoth:1'), 'news r320fx proBoth');
 assert.ok(sw.includes(BUILD) && ver.includes(BUILD), 'build');
-[['coachapp', '20261226r332an'], ['plansched', B], ['findall', B], ['flows', B], ['news', '20261225r330rn']].forEach(([f, v]) => assert.ok(ix.includes(`/${f}.js?v=${v}`), 'cache ' + f));
+[['coachapp', '20261226r333lp'], ['plansched', B], ['findall', B], ['flows', B], ['news', '20261225r330rn']].forEach(([f, v]) => assert.ok(ix.includes(`/${f}.js?v=${v}`), 'cache ' + f));
 assert.ok(gt.split(/\s+/).includes('r320-fix'), 'guard registrato');
 console.log('r320-fix: ok');

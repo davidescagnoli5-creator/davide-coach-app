@@ -137,7 +137,7 @@
   // nome del tipo, per l'etichetta e il filtro
   const NT = { diary: 'Pasto nel diario', progress: 'Peso e misure', photos: 'Foto progressi', com_post: 'Community', com_comment: 'Community', space_request: 'Community', gami: 'Community', board: 'Bacheca', feedback: 'Idea e segnalazione', feedback_msg: 'Risposta a una segnalazione',
     payment: 'Abbonamento', wearable: 'Dispositivi', ai_done: 'Automazione', map_note: 'Nota sulla mappa', exercise_note: 'Video e note esercizi', plan_schedule_reminder: 'Invio programmato', plan_schedule_sent: 'Invio programmato', day_report: 'Report del giorno', appt_request: 'Richiesta appuntamento',
-    new_client: 'Nuovo cliente', workout_done: 'Allenamento completato', pain_signal: 'Segnalazione di disagio', form_done: 'Questionario completato', form_new: 'Questionario', test: 'Prova' };
+    new_client: 'Nuovo cliente', link_request: 'Richiesta di accesso', workout_done: 'Allenamento completato', pain_signal: 'Segnalazione di disagio', form_done: 'Questionario completato', form_new: 'Questionario', test: 'Prova' };
   function entries() {
     const d = D() || {}, out = [];
     const nm = id => ((d.cl || []).find(c => c.id === id) || {}).name || 'Cliente';
