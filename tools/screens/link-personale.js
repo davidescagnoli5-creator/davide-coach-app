@@ -8,7 +8,7 @@ const D = n => new Date(Date.now() + n * 864e5).toISOString();
 (async () => {
   const srv = await serve(9500 + Math.floor(Math.random() * 300)), O = `http://localhost:${srv.address().port}`, b = await chromium.launch();
   const row = (n, name, o = {}) => ({ client_id: id(n), placeholder_id: null, name, email: `c${n}@example.com`, kind: 'esistente', link_at: null, expires_at: null, used_at: null, activated: true, signed_in: false, phone: null, ...o });
-  const DB = [row(1, 'Mario Rossi', { phone: '+39 333 000 0001' }), row(2, 'Anna Bianchi', { phone: '333 0000002' }), row(3, 'Luca Neri', { link_at: D(-1), expires_at: D(59) }), row(4, 'Sofia Verdi', { signed_in: true })];
+  const DB = [row(1, 'Mario Rossi', { phone: '+39 333 000 0001' }), row(2, 'Anna Bianchi', { phone: '333 0000002' }), row(3, 'Luca Neri', { link_at: D(-1), expires_at: D(59) }), row(4, 'Sofia Verdi', { signed_in: true, last_seen: D(-1) }), row(5, 'Carla Gialli', { ended: true }), row(6, 'Piero Blu', { signed_in: true, last_seen: D(-9), link_at: D(-1), expires_at: D(59) })];
   const calls = []; let n = 0;
   const c = await page(b, { role: 'pro', w: 390, h: 844, mobile: true });
   await c.context().route(/\/rest\/v1\/rpc\/pro_client_(links|personal_link)/, async r => {
@@ -18,7 +18,8 @@ const D = n => new Date(Date.now() + n * 864e5).toISOString();
   const open = async () => { await c.goto(O + '/#clienti'); await c.waitForSelector('#ciBox', { state: 'attached', timeout: 20000 }); await c.waitForTimeout(1500); await c.evaluate(() => { document.querySelectorAll('.pmC,.upd,.instO').forEach(e => e.remove()); const x = document.getElementById('ciBox'); x.dataset.ptOpen = '1'; x.classList.remove('ptHide'); x.scrollIntoView(); }); };
   const txt = () => c.locator('#ciNever').innerText();
   await open();
-  chk('conta chi non è mai entrato', /3 clienti non sono mai entrati/.test(await txt()), await txt());
+  chk('conta gli attivi mai entrati o fermi da più di 7 giorni', /4 clienti attivi da far entrare/.test(await txt()) && /Piero Blu/.test(await txt()) && /ultimo accesso il/.test(await txt()), await txt());
+  chk('chi ha l\'abbonamento terminato non è da invitare', !/Carla/.test(await txt()) && /abbonamento terminato/.test(await c.locator('#ciBox').innerText()));
   chk('chi è già entrato non è nel riquadro ma resta in elenco', !/Sofia/.test(await txt()) && /Sofia Verdi/.test(await c.locator('#ciBox').innerText()));
   chk('nessun link creato senza toccare il pulsante', calls.length === 0);
   await c.click('#ciNever [data-ci="prepall"]'); await c.waitForFunction(() => /2 link pronti/.test(document.getElementById('ciBox').innerText), null, { timeout: 8000 });
