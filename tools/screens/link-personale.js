@@ -25,6 +25,9 @@ const D = n => new Date(Date.now() + n * 864e5).toISOString();
   await c.click('#ciNever [data-ci="prepall"]'); await c.waitForFunction(() => /2 link pronti/.test(document.getElementById('ciBox').innerText), null, { timeout: 8000 });
   chk('prepara solo chi non ha già un link valido', calls.join() === [id(1), id(2)].join(), calls);
   const wa = await c.locator('#ciNever a[href^="https://wa.me/"]').evaluateAll(L => L.map(a => a.getAttribute('href')));
+  chk('messaggio: nome, cosa è Meridian e link', wa.every(h => /^Ciao (Mario|Anna|Luca|Piero)[,!].*Meridian, la mia app.*link personale.*\?primo=/.test(decodeURIComponent(h.split('text=')[1]))), wa.map(h => decodeURIComponent(h.split('text=')[1])));
+  { const src = require('fs').readFileSync(require('path').join(__dirname, '../../web/clientinvite.js'), 'utf8'), wish = eval(src.match(/const wish = (.*);\n/)[1]);
+    chk('auguri del giorno giusto, nessuno a febbraio', wish(new Date(2026, 11, 26)) === ', buon Santo Stefano' && wish(new Date(2026, 11, 27)) === ', buone feste' && wish(new Date(2027, 0, 1)) === ', buon anno' && wish(new Date(2027, 1, 3)) === ''); }
   chk('WhatsApp si apre sul numero del cliente, col suo link', wa.length === 2 && /^https:\/\/wa\.me\/393330000001\?/.test(wa[0]) && /primo%3Dac1\.tok1/.test(wa[0]) && /primo%3Dac1\.tok2/.test(wa[1]), wa);
   chk('numero senza prefisso: WhatsApp chiede a chi mandarlo', /^https:\/\/wa\.me\/\?/.test(wa[1] || ''), wa[1]);
   await c.evaluate(() => { const a = document.querySelector('#ciNever a[href^="https://wa.me/"]'); a.addEventListener('click', e => e.preventDefault()); a.click(); }); await c.waitForTimeout(900);

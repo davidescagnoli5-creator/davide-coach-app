@@ -28,7 +28,9 @@
   const code = () => { const p = dc().prof || {}; return p.code || ''; };
   const genLink = () => (AC().genericLink ? AC().genericLink(location.origin, code()) : location.origin + '/?coach=' + encodeURIComponent(code()) + '&accesso=1');
   const waMsg = (n, t) => `Ciao ${n ? n.split(' ')[0] : ''}, ti ho iscritto alla mia app per seguire il percorso. Apri questo link personale e scegli la password per entrare (non condividerlo): ${link(t)}`;
-  const waPersonal = (n, t) => `Ciao ${n ? n.split(' ')[0] : ''}, ecco il tuo link personale per entrare nella mia app: aprilo, imposta la tua password ed entri subito nel tuo profilo (non condividerlo): ${link(t)}`;
+  // auguri del giorno (Davide 26/12): Natale, Santo Stefano, Capodanno, altrimenti «buone feste» fino all'Epifania; negli altri giorni niente
+  const wish = (d = new Date()) => { const k = (d.getMonth() + 1) * 100 + d.getDate(); return k === 1225 ? ', buon Natale' : k === 1226 ? ', buon Santo Stefano' : k === 101 ? ', buon anno' : k >= 1220 || k <= 106 ? ', buone feste' : ''; };
+  const waPersonal = (n, t) => { const w = wish(); return `Ciao ${n ? n.split(' ')[0] : ''}${w ? w + '!' : ','} ${w ? 'Ti' : 'ti'} scrivo per Meridian, la mia app per seguire il tuo percorso: qui sotto c'è il tuo link personale. Aprilo, scegli una password ed entri direttamente nel tuo profilo, con i tuoi piani. È solo tuo, non condividerlo: ${link(t)}`; };
   const genMsg = () => `Ciao, ecco il link della mia app: aprilo e scrivi nome e cognome, email e una password. Il profilo si crea da solo e la password che scrivi diventa la tua. Se ti ho già iscritto io, usa invece il link personale che ti mando. Dal telefono puoi poi aggiungerla alla schermata Home. ${genLink()}`;
 
   /* Link preparati: restano su questo dispositivo (localStorage) perché passando a WhatsApp e tornando l'app può ricaricarsi.
