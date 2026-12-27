@@ -85,7 +85,7 @@ const D0 = () => [
     ok(WR.some(x => x.t === 'plan_drafts' && x.m === 'PATCH' && x.q.id === '1') && !WR.some(x => x.t === 'meal_plans'), tag + ' Salva bozza: scrive la bozza, piano del cliente intatto', JSON.stringify(WR.map(x => x.t + x.m)));
     WR.length = 0; await p.click('[data-a="dapp"]'); await p.waitForTimeout(800);
     ok(WR.some(x => x.t === 'plan_drafts' && x.body.status === 'ok') && !WR.some(x => x.t === 'meal_plans'), tag + ' Approva: stato ok, piano del cliente intatto');
-    WR.length = 0; await p.click('[data-a="dsend"]'); await p.waitForSelector('.pmOv #pmT'); await p.fill('#pmT', 'Nuovo piano pronto.'); await p.click('#pmS'); await p.waitForTimeout(1500);
+    WR.length = 0; await p.click('[data-a="dsend"]'); await p.waitForSelector('.pmOv #pmT'); await p.fill('#pmT', 'Nuovo piano pronto.'); await p.click('#pmS'); for (let i = 0; i < 80 && !(WR.some(x => x.t === 'meal_plans') && WR.some(x => x.t === 'plan_drafts' && x.body.sent_at)); i++) await p.waitForTimeout(100); /* aspetta l'invio vero, non un tempo fisso */ await p.waitForTimeout(700);
     const mp = WR.find(x => x.t === 'meal_plans'), sd = WR.find(x => x.t === 'plan_drafts' && x.body.sent_at);
     ok(mp && mp.body.plan && mp.body.plan.name === 'Bozza AI · 2200 kcal' && sd && sd.body.status === 'ok', tag + ' Invia: diventa il piano del cliente e resta tra gli Approvati', JSON.stringify(WR.map(x => x.t + x.m)));
     // Salva come bozza dal piano normale
