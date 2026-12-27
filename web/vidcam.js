@@ -140,6 +140,7 @@ function open(opt) {
   // chiudere con un video già girato lo butterebbe via: prima lo chiedo
   function leave() {
     if (!file && !(rec && rec.state === 'recording')) return close();
+    if (document.querySelector('.vcQ')) return; // domanda già aperta: mai due, una sopra l'altra
     if (rec) stop();
     const q = document.createElement('div'); q.className = 'vcQ'; q.dataset.noelcolor = ''; q.innerHTML = '<div role="alertdialog" aria-label="Eliminare il video?"><b>Eliminare il video?</b><span>Non è ancora stato inviato.</span><button type="button" class="vcB go" data-q="stay">Tienilo</button><button type="button" class="vcB" data-q="drop">Elimina</button></div>';
     document.body.appendChild(q); q.onclick = e => { const b = e.target.closest('[data-q]'); if (!b && e.target !== q) return; q.remove(); if (b && b.dataset.q === 'drop') close(); };
