@@ -153,9 +153,11 @@
   }
 
   /* ---- settimana corrente ---- */
-  function weekIdx(start, W) {
+  // giorni di calendario (Math.round: col cambio dell'ora il lunedì a mezzanotte resta lunedì); at = altro momento, altrimenti adesso
+  function weekIdx(start, W, at) {
     if (!start) return 0;
-    const d = Math.floor((Date.now() - new Date(start + 'T00:00:00').getTime()) / 86400000);
+    const t = new Date(at || Date.now()); t.setHours(0, 0, 0, 0);
+    const d = Math.round((t - new Date(start + 'T00:00:00')) / 86400000);
     return Math.max(0, Math.min(Math.max(1, W | 0) - 1, Math.floor(d / 7)));
   }
   /* ---- settimana scelta da chi guarda (frecce o swipe), altrimenti quella in corso ---- */
@@ -421,5 +423,5 @@
     });
   }
 
-  window.PROG = { selWk: (key, k) => { SEL[key] = k; }, KINDS, PRESETS, pick, groupOf, grouped, dedup, importList, cleanDupes, isMine, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
+  window.PROG = { selWk: (key, k) => { SEL[key] = k; }, selOf: key => SEL[key] != null, KINDS, PRESETS, pick, groupOf, grouped, dedup, importList, cleanDupes, isMine, applyEx, applyMeal, mealsForWeek, applySupp, weekIdx, wkSel, wkBar, planInfo, mealPhase, exPhase, suppPhase, today, nextMonday, describe, load, byId, save, del, list: () => LIB || [], kc, editor, esc };
 })();
