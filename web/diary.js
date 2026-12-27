@@ -248,6 +248,15 @@
     if (window.DCPOINTS && useDb) window.DCPOINTS.award('diary', day, 10); dirty = true;
     draw(); return true;
   }
+  /* scritture dal Piano (mealtrack.js, addmeal.js): la riga è nel telefono prima di partire; se la rete manca resta «da inviare» e parte da sola */
+  async function put(row) {
+    if (!cliDb()) return { error: { message: 'accesso non riuscito' } };
+    const tmp = { ...row, id: 'l' + Date.now() + Math.random(), created_at: new Date().toISOString(), _pending: 1 }, L = lsRead(row.day); L.push(tmp); busy.add(tmp.id); lsWrite(row.day, L);
+    let r; try { r = await dc().sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single(); } catch (x) { r = { error: x }; }
+    busy.delete(tmp.id); if (!r.error) { lsDrop(row.day, tmp.id); return { data: r.data }; }
+    if (r.error.code && !/^(PGRST30|5)/.test(r.error.code)) { lsDrop(row.day, tmp.id); return r; } // rifiutata dal server: ritentare non serve, lo dice il Piano
+    return { data: tmp, local: 1 };
+  }
   /* ---------- righe rimaste nel telefono (id l…): si vedono nel Piano e partono da sole, di qualunque giorno ---------- */
   const busy = new Set(); let syncing = null;
   const cliDb = () => { const d = dc(); return !!(d.sb && d.me && d.prof && d.prof.role === 'client' && !(window.VIEWAS && VIEWAS.frame)); };
@@ -741,7 +750,7 @@
   const pickToday = async (meal, tab, meta) => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, tab || 'cerca', null, meta); };
   // r253 (Mirko 21/12): dal Piano si apre il Diario sul giorno precedente da modificare
   const openDay = async dateISO => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateISO || ''))) return; day = dateISO; if (window.NUTRI && window.NUTRI.show) window.NUTRI.show('dia'); await refresh(); };
-  window.DIARY = { pending: () => localRows().filter(x => (x.kind || 'food') === 'food'), delLocal: (d, id) => { lsDrop(d, id); rows = rows.filter(x => String(x.id) !== String(id)); }, day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, setDay: d => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) { day = d; dirty = true; } }, refresh: () => { dirty = true; return refresh(); } };
+  window.DIARY = { put, pendingPv: () => localRows().filter(x => (x.kind || 'food') === 'plan' && x.data && x.data.src === 'pv'), pending: () => localRows().filter(x => (x.kind || 'food') === 'food'), delLocal: (d, id) => { lsDrop(d, id); rows = rows.filter(x => String(x.id) !== String(id)); }, day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, setDay: d => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) { day = d; dirty = true; } }, refresh: () => { dirty = true; return refresh(); } };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });

@@ -37,7 +37,7 @@
   let H = null, loading = null, uidH = null;
   // r331: anche gli alimenti ancora solo nel telefono (diary.js li invia appena può) si vedono e contano nel pasto
   const isLoc = x => /^l/.test(String(x.id));
-  const withLoc = L => { const B = L.filter(x => !isLoc(x)), from = iso(Date.now() - 20 * 864e5); return (window.DIARY && DIARY.pending ? DIARY.pending().filter(x => x.day >= from) : []).concat(B); };
+  const withLoc = L => { const B = L.filter(x => !isLoc(x)), from = iso(Date.now() - 20 * 864e5); return (window.DIARY && DIARY.pending ? DIARY.pending().concat(DIARY.pendingPv ? DIARY.pendingPv() : []).filter(x => x.day >= from && !(x.kind === 'plan' && B.some(y => y.day === x.day && y.kind === 'plan' && (y.meal || '') === (x.meal || '')))) : []).concat(B); };
   function load(force) {
     if (!on()) return Promise.resolve([]); const uid = dc().me.id;
     if (H && !force && uidH === uid) return Promise.resolve(H); if (loading) return loading;
@@ -79,22 +79,24 @@
     if (pvToday(m).length) return update(i); if (planToday(m).length) { rerun(); return toast('Pasto già segnato nel Diario: non lo conto due volte.'); }
     const d = dc(), row = Object.assign(rowFor(m, i), { client_id: d.me.id, pro_id: d.prof.pro_id || null });
     const tmp = Object.assign({ id: 'tmp' + Date.now(), created_at: new Date().toISOString() }, row); H = [tmp, ...(H || [])]; rerun();
-    const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
+    const r = await DIARY.put(row);
     const k = H.indexOf(tmp); if (r.error) { if (k >= 0) H.splice(k, 1); rerun(); return toast('Scelta non salvata: ' + r.error.message); }
-    if (k >= 0) H[k] = r.data; saved(r.data); rerun(); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (k >= 0) H[k] = r.data; saved(r.data); rerun(); if (r.local) toast('Segnato nel telefono: arriva al coach appena torna la connessione'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function unmark(i) {
     if (roBlock()) return;
     const m = meals()[i]; if (!m || !on()) return; await load();
     const L = pvToday(m).filter(x => !/^tmp/.test(String(x.id))); if (!L.length) return;
     const before = H; H = H.filter(x => !L.includes(x)); rerun();
-    const r = await dc().sb.from('food_diary').delete().in('id', L.map(x => x.id)).eq('client_id', dc().me.id);
+    L.filter(isLoc).forEach(x => DIARY.delLocal(x.day, x.id)); const S = L.filter(x => !isLoc(x)); if (!S.length) return;
+    const r = await dc().sb.from('food_diary').delete().in('id', S.map(x => x.id)).eq('client_id', dc().me.id);
     if (r.error) { H = before; rerun(); return toast('Non tolto: ' + r.error.message); }
     if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
   async function update(i) {
     const m = meals()[i]; if (!m || !on()) return; await load(); const L = pvToday(m).filter(x => !/^tmp/.test(String(x.id))); if (!L.length) return;
     const nw = rowFor(m, i), x = L[0], up = { name: nw.name, note: nw.note, data: nw.data, kcal: nw.kcal, p: nw.p, c: nw.c, f: nw.f }; Object.assign(x, up); rerun();
+    if (isLoc(x)) { DIARY.delLocal(x.day, x.id); H = H.filter(z => z !== x); return mark(i); } // non ancora partita: si riscrive con la scelta nuova
     const r = await dc().sb.from('food_diary').update(up).eq('id', x.id).eq('client_id', dc().me.id);
     if (r.error) return toast('Scelta non aggiornata: ' + r.error.message); saved(x);
     if (window.DIARY && DIARY.refresh) DIARY.refresh();
@@ -111,9 +113,9 @@
     const d = dc(), P = (window.NUTRI && NUTRI.plan && NUTRI.plan()) || {};
     const row = { day: today(), meal: String(m.n || 'Pasto').slice(0, 200), kind: 'food', name: txt.slice(0, 300), note: 'Fuori piano', kcal: R(vals && vals.kcal), p: R(vals && vals.p), c: R(vals && vals.c), f: R(vals && vals.f),
       data: { src: 'pv', off: 1, mi: i, di: P._day > 0 ? P._day : 0 }, client_id: d.me.id, pro_id: d.prof.pro_id || null };
-    const r = await d.sb.from('food_diary').insert(row).select('id,day,meal,kind,name,note,data,created_at,grams,kcal,p,c,f').single();
+    const r = await DIARY.put(row);
     if (r.error) return toast('Non salvato: ' + r.error.message);
-    H = [r.data, ...(H || [])]; formOpen.delete(i); rerun(); toast('Salvato nel diario: il coach lo vede'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
+    if (window.SAVE) SAVE.formDone('mtk:' + i); H = [r.data, ...(H || []).filter(x => x.id !== r.data.id)]; formOpen.delete(i); rerun(); toast(r.local ? 'Salvato nel telefono: arriva al coach appena torna la connessione' : 'Salvato nel diario: il coach lo vede'); if (window.DIARY && DIARY.refresh) DIARY.refresh();
   }
 
   /* ---------- togliere un'aggiunta (r149, Mirko): solo righe 'food' di oggi del cliente, mai quelle del piano ---------- */
