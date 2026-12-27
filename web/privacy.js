@@ -163,7 +163,7 @@
     try { await record([[kind, true]], 'richiesta_funzione'); return true; } catch (e) { toast('Consenso non salvato: ' + (e.message || e)); return false; }
   }
   // dati sanitari lasciati nel browser (wearable, diario offline, bozze): via all'uscita e alla cancellazione
-  const LOCAL = /^(appsalute|diary:|myFoods|myPlan|trDraft:|trOld:|shop|coachCode|glbPath|avNorm:|mapOwn|dyWho|hdSent|live:|liveT:|waterQ:)/;
+  const LOCAL = /^(appsalute|diary:|myFoods|myPlan|trDraft:|trOld:|shop|coachCode|glbPath|avNorm:|mapOwn|dyWho|hdSent|live:|liveT:|waterQ:|vg:)/;
   // keep = bozze che il server non ha ancora (uscita senza rete): restano legate a quell'account e partono al prossimo accesso. Alla cancellazione dell'account va via tutto
   async function clearLocal(keep) {
     keep = Array.isArray(keep) ? keep : [];

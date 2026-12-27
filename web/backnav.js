@@ -11,7 +11,7 @@
    l'overlay superiore (con la sua eventuale conferma «modifiche non salvate») invece di
    uscire dall'app. La freccia «‹ Indietro» in alto a sinistra mostra dove si torna. */
 (() => {
-  const NAMES = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappa strategica', messaggi: 'Messaggi', bacheca: 'Bacheca', community: 'Community', anamnesi: 'Questionari', questionari: 'Questionari', progressi: 'Progressi', coach: 'Assistente del coach', checkin: 'Check-in', dispositivi: 'Dispositivi', profilo: 'Profilo', abbonamento: 'Abbonamento', idee: 'Idee e segnalazioni', agenda: 'Calendario', automazioni: 'Automazioni' };
+  const NAMES = { oggi: 'Oggi', dashboard: 'Dashboard', clienti: 'Clienti', piani: 'Piani', allenamento: 'Allenamento', nutrizione: 'Nutrizione', integrazione: 'Integrazione', mappa: 'Mappa strategica', messaggi: 'Messaggi', bacheca: 'Bacheca', community: 'Community', anamnesi: 'Questionari', questionari: 'Questionari', progressi: 'Progressi', coach: 'Assistente del coach', checkin: 'Check-in', dispositivi: 'Dispositivi', profilo: 'Profilo', abbonamento: 'Abbonamento', idee: 'Idee e segnalazioni', agenda: 'Calendario', viaggi: 'Viaggi', automazioni: 'Automazioni' };
   const ALIAS = { questionari: 'anamnesi', questionario: 'anamnesi', calendario: 'agenda' };
   const ROOTS = { dashboard: 1, oggi: 1 }; // livelli radice: la pillola indietro non compare mai
   const routeOf = () => { const h = location.hash.slice(1).split(/[?&]/)[0] || 'oggi'; return ALIAS[h] || h; };

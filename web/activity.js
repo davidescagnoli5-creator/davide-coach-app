@@ -287,7 +287,7 @@
   }
   // attività iniziata e non salvata: si vede e si riprende da qui
   const draftHtml = () => { const x = window.SAVE && !isPro() && dc().me ? SAVE.find('act:new:').sort((p, q) => (q.v.at || 0) - (p.v.at || 0)) : []; return x.map(({ n, v }) => { const c = v.c || {}, t = T[c.type] || T.altro; return `<div class="atvOg atvDr"><span><b>${t.e} ${esc(c.type === 'altro' ? (c.name || t.n) : t.n)}: iniziata e non salvata</b><br><small>${esc([fmtDay(c.day), c.min ? dur(c.min) : '', c.km ? nf(c.km, 1) + ' km' : ''].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn" data-atv-new="${esc(c.type || '')}">Continua</button></div>`; }).join(''); };
-  function draftBar() { ['atvDrA', 'atvDrT'].forEach((id, i) => { const p = i ? $('atvTrIn') : document.querySelector('#atvBox .atvTop'); let b = $(id); const h = p ? draftHtml() : ''; if (!h) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = id; } if (b.previousElementSibling !== p) p.after(b); if (b.innerHTML !== h) b.innerHTML = h; }); }
+  function draftBar() { ['atvDrA', 'atvDrT'].forEach((id, i) => { const p = i ? $('atvTrIn') : document.querySelector('#atvBox .atvTop'); let b = $(id); const h = p ? draftHtml() : ''; if (!h) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = id; b.dataset.ptKeep = ''; } /* mai nella riga compatta in cima (pagetop.js): lì il dettaglio sparirebbe */ if (b.previousElementSibling !== p) p.after(b); if (b.innerHTML !== h) b.innerHTML = h; }); }
   addEventListener('dc-live', e => { if (e.detail.keys.some(k => /^live:[^:]*:act:/.test(k))) draftBar(); });
   // quante attività risultano segnate oggi, subito sotto il pulsante (24/12)
   function oggiHtml(A) {

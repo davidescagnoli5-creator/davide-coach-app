@@ -135,4 +135,5 @@ concluso-fatto
 settimana-registrata
 salva-tutto
 vocali-chat
+viaggi
 promemoria-datati
