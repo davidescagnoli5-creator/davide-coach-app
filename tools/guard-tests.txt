@@ -131,3 +131,4 @@ link-chat
 spunte-vecchie
 storico-note
 notifica-chat
+settimana-registrata
