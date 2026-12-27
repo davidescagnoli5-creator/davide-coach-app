@@ -1349,6 +1349,53 @@ async function loadClient() {
 }
 const foldGet = () => { try { return JSON.parse(localStorage.getItem('trFold') || '[]'); } catch (e) { return []; } };
 const draftKey = id => { const w = WK.find(x => x.id === id); return 'trDraft:' + me.id + ':' + id + (w && w.weeks > 1 ? ':w' + wkOf(w) : ''); };
+/* Allenamenti lasciati aperti (Mirko 27/12): serie spuntate e mai chiuse con «Termina» restavano nella bozza e la volta dopo
+   la scheda si apriva già tutta spuntata. Una bozza con serie fatte e ferma da più di 12 ore si mette da parte (trOld:), mai cancellata:
+   la scheda riparte pulita e il cliente può registrarla nel suo giorno, riprenderla o nasconderla. */
+const DR_STALE = 12 * 36e5, oldPre = () => 'trOld:' + me.id + ':';
+const drAt = S => S.t || S.lastResumedAt || S.startedAt || S.firstStartedAt || 0; // 0 = bozza di prima di r338, giorno sconosciuto
+const drDone = S => (S && Array.isArray(S.items) ? S.items : []).reduce((a, x) => a + ((x && x.sets) || []).filter(y => y.done).length, 0);
+const drStale = S => drDone(S) > 0 && Date.now() - drAt(S) > DR_STALE;
+window.trDraftStale = drStale;
+const lsJ = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const moveUps = (a, b) => { FLY.forEach(o => { if (o.key === a) o.key = b; }); if (window.VIDUP) VIDUP.rekey(a, b); }; // i video ancora in viaggio seguono la bozza
+function drAside(key) {
+  const S = lsJ(key), m = key.match(/:(\d+)(?::w(\d+))?$/); if (!S || !m) return false;
+  S.at = drAt(S); S.wid = +m[1]; S.wk = m[2] == null ? null : +m[2];
+  let n = Date.now(); while (localStorage.getItem(oldPre() + n)) n++;
+  try { localStorage.setItem(oldPre() + n, JSON.stringify(S)); } catch (e) { return false; } // memoria piena: la bozza resta dov'è
+  localStorage.removeItem(key); moveUps(key, oldPre() + n); return true;
+}
+const drSweep = () => { const pre = 'trDraft:' + me.id + ':'; Object.keys(localStorage).filter(k => k.startsWith(pre)).forEach(k => { const S = lsJ(k); if (S && drStale(S)) drAside(k); }); };
+const oldList = wid => Object.keys(localStorage).filter(k => k.startsWith(oldPre())).map(k => ({ k, S: lsJ(k) })).filter(x => x.S && !x.S.hide && (wid == null || x.S.wid === wid) && WK.concat(ARCH || []).some(w => w.id === x.S.wid)).sort((a, b) => a.S.at - b.S.at || a.S.wid - b.S.wid);
+const ymdL = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function oldHtml(wid) {
+  const L = oldList(wid); if (!L.length) return '';
+  return `<div class="trOldL" data-pt-keep>${L.map(({ k, S }) => { const w = WK.concat(ARCH || []).find(x => x.id === S.wid), tot = S.items.reduce((a, x) => a + ((x && x.sets) || []).length, 0);
+    return `<div class="trDoneB" data-old="${esc(k)}"><span class="grow"><b>${esc(window.PNAME ? PNAME.sess(w, PNAME.group(WK, w)) : w.name)}${S.wk != null ? ' · settimana ' + (S.wk + 1) : ''}: fatto ma non registrato</b><br>${drDone(S)} serie spuntate su ${tot}${S.at ? ', ' + fmtD(new Date(S.at).toISOString()) : ''}. Mancava «Invia report e termina», quindi il coach non lo vede ancora. Le serie sono conservate qui e la scheda riparte vuota.</span>
+      ${S.at ? '' : `<label style="flex:1 1 100%">In che giorno l'hai fatto? <input type="date" data-oldd max="${ymdL(new Date())}" style="max-width:200px"></label>`}<button type="button" class="btn" data-oldreg>Registralo</button><button type="button" class="chip" data-oldres>Riprendi da lì</button><button type="button" class="chip" data-oldhide>Nascondi</button></div>`; }).join('')}</div>`;
+}
+const logData = S => S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
+async function oldAct(t) {
+  const card = t.closest('[data-old]'), k = card.dataset.old, S = lsJ(k), w = S && WK.concat(ARCH || []).find(x => x.id === S.wid); if (!w) return;
+  const redraw = () => openW ? drawSession() : drawClient();
+  if (t.dataset.oldhide != null) { S.hide = 1; localStorage.setItem(k, JSON.stringify(S)); return redraw(); }
+  if (t.dataset.oldres != null) { // torna nella scheda; se lì c'è già qualcosa di segnato, quello si mette da parte
+    if (S.wk != null) PROG.selWk('ex' + w.id, S.wk); openW = w; exK = null; const key = draftKey(w.id), cur = lsJ(key);
+    if (drDone(cur) && !drAside(key)) return toast('Memoria del telefono piena: non ripreso');
+    const { at, wid, wk, ...R } = S; R.t = Date.now(); if (R.startedAt && !R.pausedAt) { R.elapsedBase = R.elapsedBase || 0; R.pausedAt = R.t; } // il cronometro non conta i giorni in mezzo
+    localStorage.setItem(key, JSON.stringify(R)); localStorage.removeItem(k); moveUps(k, key);
+    sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); return scrollTo(0, 0);
+  }
+  let at = S.at; if (!at) { const v = card.querySelector('[data-oldd]').value; if (!v) return toast('Scegli prima il giorno in cui l\'hai fatto'); if (v > ymdL(new Date())) return toast('Il giorno scelto è nel futuro'); at = Math.min(Date.now(), new Date(v + 'T12:00:00').getTime()); }
+  t.disabled = true;
+  try {
+    const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 && S.wk != null ? `${w.name} · sett. ${S.wk + 1}` : w.name, data: logData(S), feeling: S.feeling || null, note: ['Registrato il ' + fmtD(new Date().toISOString()), feelList(S).length ? 'Faccine: ' + feelList(S).join(' ') : '', S.note].filter(Boolean).join(' · '), done_at: new Date(at).toISOString() };
+    const d = await q(sb.from('workout_logs').insert(row).select().single(), 15000);
+    FLY.filter(o => o.key === k).forEach(o => { o.log = d; }); if (window.VIDUP) VIDUP.rekey(k, 'log:' + d.id);
+    localStorage.removeItem(k); LOGS.unshift(d); LOGS.sort(byDone); toast('✓ Registrato: il coach lo vede adesso'); redraw();
+  } catch (x) { t.disabled = false; toast('Non registrato (' + (x.message || x) + '): le serie restano conservate qui, riprova'); }
+}
 const PM = [
   { k: 'load', l: 'Carico (kg)', im: 'decimal', t: v => v + ' kg' },
   { k: 'pct', l: '% 1RM', im: 'decimal', t: v => v + '% 1RM' },
@@ -1475,7 +1522,7 @@ function drawClient() {
       const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
     return;
   }
-  trBadge();
+  trBadge(); drSweep();
   const RN = {}; NOTES.filter(x => x.sender && x.sender !== me.id && !x.read_at).forEach(x => { (RN[x.exercise_id] = RN[x.exercise_id] || []).push(x); });
   const wInfo = w => PROG.planInfo(w.start_date, w.weeks || 1);
   // aperto dal messaggio del coach (planmsg.js): apro e porto in vista il programma appena inviato
@@ -1485,16 +1532,18 @@ function drawClient() {
   const SPL = window.CYC && CYC.nowSplit ? CYC.nowSplit(WK) : null, ARCH2 = SPL ? SPL.past.concat(ARCH) : ARCH; // allenamento da svolgere in vista, il resto in archivio
   box.innerHTML = `<h1>I tuoi allenamenti</h1><p class="sub trIntro">Qui c'è l'allenamento da svolgere: toccalo per vedere gli esercizi e registrare serie e carichi, il coach lo vede appena chiudi. I programmi già fatti sono nell'archivio, chiuso qui sotto.</p>
   ${Object.keys(RN).length ? `<h2 style="font-size:18px">Risposte del coach da leggere</h2><div class="tr-list" style="margin-bottom:18px">${Object.entries(RN).map(([ex, L]) => `<button type="button" class="tr-it tr-new" data-thc="${ex}"><span class="tr-ic">💬</span><span class="grow"><b>${esc((exById(ex) || {}).name || 'Esercizio')}</b><small>${esc(String(noteBody(L[0]) || '📎 Allegato').slice(0, 90))}</small></span><span class="tr-b">${L.length}</span></button>`).join('')}</div>` : ''}
-  <div id="trTree">${(window.CYC && trNowHtml(SPL)) || `<p class="note">${ARCH2.length ? 'Nessun programma attivo in questo momento: i precedenti sono nell\'archivio qui sotto.' : 'Il tuo coach non ti ha ancora assegnato schede.'}</p>`}</div>
+  ${oldHtml()}<div id="trTree">${(window.CYC && trNowHtml(SPL)) || `<p class="note">${ARCH2.length ? 'Nessun programma attivo in questo momento: i precedenti sono nell\'archivio qui sotto.' : 'Il tuo coach non ti ha ancora assegnato schede.'}</p>`}</div>
   ${ARCH2.length && window.CYC ? `<details class="trArch" style="margin-top:22px"><summary style="cursor:pointer;font-weight:700;font-size:18px">📦 Archivio <small style="font-weight:400;font-size:13px;color:var(--mut,#666)">· ${(n => n === 1 ? '1 programma precedente' : n + ' programmi precedenti')(archiveClusters(ARCH2).length)}</small></summary><p class="note" style="margin:6px 0 10px">I programmi che hai già fatto, per il tuo storico. Quello da seguire adesso è sopra.</p><div id="trArchT">${archiveHtml(ARCH2)}</div></details>` : ''}
   ${LOGS.length ? `<h2 style="font-size:18px;margin-top:24px">Storico allenamenti</h2><div class="tr-list">${LOGS.slice(0, 60).map(l => `<div class="tr-it" data-s="${esc(logSess(l) + ' ' + logProg(l) + ' ' + (l.name || ''))}" data-logrow="${l.id}" style="flex-wrap:wrap"><span class="tr-ic">✓</span><span class="grow" style="flex:1 1 200px"><b>${esc(logSess(l))}</b><small>${logProg(l) ? esc(logProg(l)) + ' · ' : ''}${fmtD(l.done_at)} · ${(l.data || []).reduce((a, x) => a + (x.sets || []).filter(s => s.done).length, 0)} serie${l.seen_at ? ' · visto dal coach' : ''}${logEdited(l) ? ' · modificato' : ''}</small></span>${logBtn(l)}${(l.data || []).length ? `<button type="button" class="chip" data-late="${l.id}">📹 Video</button>` : ''}${window.SHARE ? `<button type="button" class="chip" data-share="${l.id}" aria-label="Condividi">Condividi</button>` : ''}</div>`).join('')}</div>` : ''}`;
   if (window.PLANTAB) PLANTAB.sw($('trTree'), { kind: 'wk', cid: me.id, ver: WK.concat(ARCH).map(w => w.id + ':' + (w.updated_at || '')).join() }); // «Elenco | Tabella» (plantab.js)
   const tr = $('trTree'); if (tr && window.CYC) CYC.bindTree(tr, () => WK, { pro: false, view: trCliView(), rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   const ta = $('trArchT'); if (ta && window.CYC) CYC.bindTree(ta, () => ARCH2, { pro: false, rerender: () => drawClient(), open: (w, k) => { PROG.selWk('ex' + w.id, k); openW = w; exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: w.id, y: 0 })); drawSession(); scrollTo(0, 0); } });
   if (fk) setTimeout(() => { const el = [...document.querySelectorAll('#trTree details.cyM')].find(d => d.dataset.st === fk); if (el) { for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.classList.add('psFlash'); setTimeout(() => el.classList.remove('psFlash'), 1600); } }, 60);
-  box.onclick = e => { const lo = logHit(e); if (lo) return openLogId(lo); const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const lt = e.target.closest('[data-late]'); if (lt) { const l = LOGS.find(x => x.id === +lt.dataset.late); if (l) lateMedia(l); return; } const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
+  box.onclick = e => { const od = e.target.closest('[data-old] button'); if (od) return oldAct(od); const lo = logHit(e); if (lo) return openLogId(lo); const tc = e.target.closest('[data-thc]'); if (tc) return thread(me.id, +tc.dataset.thc); const lt = e.target.closest('[data-late]'); if (lt) { const l = LOGS.find(x => x.id === +lt.dataset.late); if (l) lateMedia(l); return; } const sh = e.target.closest('[data-share]'); if (sh) { const l = LOGS.find(x => x.id === +sh.dataset.share); if (l && window.SHARE) window.SHARE.open(l, LOGS); return; } const b = e.target.closest('[data-w]'); if (b) { openW = WK.find(w => w.id === +b.dataset.w); exK = null; sessionStorage.setItem('trOpen', JSON.stringify({ w: openW.id, y: 0 })); drawSession(); scrollTo(0, 0); } };
 }
 const wkOf = w => PROG.wkSel('ex' + w.id, w.start_date, w.weeks || 1);
+// allenamento cominciato: uno scorrimento laterale non cambia più settimana (Mirko 27/12, sedute finite in «sett. 6»); restano frecce e barra
+window.TRHOLD = () => !!(openW && curS && (exK != null || curS.S.startedAt || drDone(curS.S)));
 addEventListener('dc-week', e => { if (openW && e.detail.key === 'ex' + openW.id && !box.hidden) drawSession(); });
 box.setAttribute('data-wkarea', '');
 function effW(w) { // la scheda con i valori della settimana in corso
@@ -1556,12 +1605,12 @@ function specHtml(it,ex){const seen=new Set(),labels=new Set(),out=[];const add=
  return `<div class="tr-specs" aria-label="Modalità esecutiva prevista">${out.join('')}</div>`}
 function drawSession() {
   if (openW && trEndW === openW.id && box.querySelector('#trReport')) return;
-  const w = effW(openW);
+  const w = effW(openW); drSweep();
   let S; try { S = JSON.parse(localStorage.getItem(draftKey(w.id)) || 'null'); } catch (e) { S = null; }
   if (S) S.items.forEach(i => { if (i && i.files) i.files = i.files.filter(f => f.path); });
   if (!S) S = { items: w.items.map(i => { const sg = suggest(w, i); return { ex: i.ex, swapped: false, note: '', sets: Array.from({ length: i.sets }, () => ({ load: sg.load ?? '', reps: '', done: false })) }; }), feeling: 0, feelings: [], note: '' };
   S.startedAt=S.startedAt||null;S.elapsedBase=S.elapsedBase||0;S.pausedAt=S.pausedAt||null;S.guided=!!S.guided;S.firstStartedAt=S.firstStartedAt||S.startedAt||null;S.lastResumedAt=S.lastResumedAt||null;S.pauseLog=Array.isArray(S.pauseLog)?S.pauseLog:[];feelList(S);
-  const saveS = () => localStorage.setItem(draftKey(w.id), JSON.stringify(S));
+  const saveS = () => { S.t = Date.now(); localStorage.setItem(draftKey(w.id), JSON.stringify(S)); };
   const video = e => window.EXLIB ? EXLIB.media(e) : '';
   if (exK != null && !(exK >= 0 && exK < w.items.length)) exK = null;
   const N = w.items.length, det = exK != null;
@@ -1570,7 +1619,7 @@ function drawSession() {
   const nav = det ? `<div class="tr-nav"><button type="button" class="chip" data-go="${exK - 1}" ${exK ? '' : 'disabled'} aria-label="Esercizio precedente">‹</button><span class="grow">Esercizio ${exK + 1} di ${N}</span><button type="button" class="chip" data-go="${exK + 1}" ${exK < N - 1 ? '' : 'disabled'} aria-label="Esercizio successivo">›</button></div>` : '';
   const wInf = PROG.planInfo(w.start_date, w.weeks || 1), wPh = PROG.exPhase(openW, Math.max(wInf.wk, 0));
   const wBan = wInf.state === 'future' ? `<p class="sub">📅 Scheda programmata: parte il ${wInf.startLbl} (${wInf.inDays === 1 ? 'domani' : 'tra ' + wInf.inDays + ' giorni'}), ${wInf.n} settimane. Questa è l'anteprima della settimana ${(w._wk || 0) + 1}${PROG.exPhase(openW, w._wk || 0) ? ' (fase: ' + esc(PROG.exPhase(openW, w._wk || 0)) + ')' : ''}: puoi già guardare esercizi e video.</p>` : wInf.state === 'done' ? `<p class="sub">Programma concluso il ${wInf.endLbl}. Puoi comunque aprire la scheda e registrarla.</p>` : wPh ? `<p class="sub">Settimana ${wInf.wk + 1} di ${wInf.n} · Fase: ${esc(wPh)}</p>` : '';
-  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button>${window.PNAME ? (G => `<p class="note" style="margin:12px 0 0;font-weight:700;letter-spacing:.01em">${esc(PNAME.wk(G))}</p><h1 style="margin-top:2px">${esc(PNAME.sess(w, G))}</h1>`)(PNAME.group(WK, openW)) : `<h1 style="margin-top:12px">${esc(w.name)}</h1>`}${wBan}${det ? '' : doneBan(w)}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${guidedBar(S,w)}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
+  box.innerHTML = `${det ? '<button type="button" class="chip" data-back id="trAll">‹ Tutti gli esercizi</button>' : ''}<button type="button" class="chip" id="trBack"${det ? ' hidden' : ''}>‹ Le tue schede</button>${window.PNAME ? (G => `<p class="note" style="margin:12px 0 0;font-weight:700;letter-spacing:.01em">${esc(PNAME.wk(G))}</p><h1 style="margin-top:2px">${esc(PNAME.sess(w, G))}</h1>`)(PNAME.group(WK, openW)) : `<h1 style="margin-top:12px">${esc(w.name)}</h1>`}${wBan}${det ? '' : doneBan(w) + oldHtml(w.id)}${w.weeks > 1 ? PROG.wkBar('ex' + w.id, w.start_date, w.weeks) : ""}${guidedBar(S,w)}${det ? nav : (w.note ? `<p class="sub">${esc(w.note)}</p>` : '<p class="sub">Tocca un esercizio per vedere video, tecnica e serie.</p>') + (window.WARM ? WARM.clientHtml(openW, w._wk || 0, exById) : '') + tiles()}
   ${w.items.map((it, k) => { const s = S.items[k] || (S.items[k] = { ex: it.ex, sets: [] }); const ex = exById(s.ex) || { name: 'Esercizio' }, orig = exById(it.ex) || {}; const sg = suggest(w, it); const alts = (orig.alts || []).map(exById).filter(Boolean); const nN = noteCount(s.ex,me.id);
     return `<div class="tr-ex" data-k="${k}"${k === exK ? '' : ' hidden'}><h3>${k + 1}. ${esc(ex.name)}${s.swapped ? ' <span class="tag">alternativa</span>' : ''}</h3>
       ${specHtml(it,ex)}
@@ -1590,6 +1639,7 @@ function drawSession() {
   box.onclick = async e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.logopen) return openLogId(t.dataset.logopen);
+    if (t.closest('[data-old]')) return oldAct(t);
     if (t.dataset.sessFold!=null) { try{localStorage.setItem('trGuidedFold',t.dataset.sessFold)}catch(e){} return drawSession(); }
     if (t.dataset.sessStart!=null||t.id==='trStart') { if(!S.startedAt){S.startedAt=Date.now();S.firstStartedAt=S.firstStartedAt||S.startedAt;S.guided=true;saveS()} const nx=nextGuided(S,w); exK=nx?nx.k:0; sessionStorage.setItem('trOpen',JSON.stringify({w:w.id,y:0,k:exK})); drawSession(); return toEx(exK); }
     if (t.dataset.sessPause!=null) { if(S.pausedAt){const now=Date.now();S.pauseLog.push({pausedAt:S.pausedAt,resumedAt:now});S.lastResumedAt=now;S.startedAt=now;S.pausedAt=null}else{S.elapsedBase=sessElapsed(S);S.pausedAt=Date.now()} saveS(); return drawSession(); }
@@ -1619,7 +1669,7 @@ function drawSession() {
       const rep=$('trReport'); if(rep)rep.innerHTML=`<div class="tr-report"><b>Report sessione</b><br>Tempo effettivo ${fmtDur(dur)} · totale ${fmtDur(wall)}${paused>59?' · pausa '+fmtDur(paused):''} · Esercizi completati ${exDone}/${S.items.length} · Serie ${done} · Volume ${vol} kg${feelList(S).length?'<br>Faccine: '+esc(feelList(S).join(' ')):''}${notes.length?'<br>Note: '+esc(notes.join(' · ')):''}${S.note?'<br>'+esc(S.note):''}<br><span data-reg-state>Invio al coach…</span></div>`;
       t.disabled = true; trEndW = w.id;
       try {
-        const data = S.items.map(x => ({ ex: x.ex, name: (exById(x.ex) || {}).name || '', swapped: x.swapped, note: x.note, files: (x.files || []).filter(f => f.path).map(f => ({ path: f.path, name: f.name, type: f.type })), sets: x.sets.map(s => ({ load: s.load === '' ? '' : +String(s.load).replace(',', '.'), reps: s.reps === '' ? '' : +s.reps, done: !!s.done })) }));
+        const data = logData(S);
         const note=[dur?'Durata effettiva '+fmtDur(dur):'',wall>dur+59?'totale '+fmtDur(wall)+' (pausa '+fmtDur(paused)+')':'',S.firstStartedAt?'iniziato '+fmtWhen(S.firstStartedAt):'',S.lastResumedAt?'ripreso '+fmtWhen(S.lastResumedAt):'',vol?'Volume '+vol+' kg':'',feelList(S).length?'Faccine: '+feelList(S).join(' '):'',S.note].filter(Boolean).join(' · ');
         const row = { workout_id: w.id, client_id: me.id, pro_id: prof.pro_id || me.id, name: w.weeks > 1 ? `${w.name} · sett. ${w._wk + 1}` : w.name, data, feeling: S.feeling || null, note };
         const d=await q(sb.from('workout_logs').insert(row).select().single(),15000);
