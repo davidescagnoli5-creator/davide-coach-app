@@ -130,6 +130,7 @@ clienti-attivi
 link-chat
 spunte-vecchie
 storico-note
+notifica-chat
 concluso-fatto
 settimana-registrata
 salva-tutto

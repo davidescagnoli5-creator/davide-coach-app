@@ -1,5 +1,5 @@
 // App per telefono di Meridian: mostra l'app web e le passa i dati salute del telefono.
-import { useRef, useCallback, useEffect } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, Linking, AppState, View, BackHandler } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
@@ -25,7 +25,9 @@ const WV: any = WebView;
 const APP_URL = 'https://app-salute-davide.vercel.app';
 const HOSTS = ['app-salute-davide.vercel.app'];
 // Aumentare di 1 a ogni modifica della parte nativa: la pagina web confronta questo numero con /app-version.json e propone l'aggiornamento.
-const NATIVE_BUILD = 21;
+const NATIVE_BUILD = 22;
+const hashOf = (url?: string) => (url && url.includes('#') ? url.slice(url.indexOf('#')) : '');
+const idOf = (r: any) => String(r?.notification?.request?.identifier || '') + '|' + String(r?.notification?.date || '');
 
 // La pagina sta tra la barra di stato e la barra di sistema in basso (indietro, home, recenti o barra dei gesti):
 // con lo schermo edge-to-edge di Android la WebView finiva sotto la barra in basso e i pulsanti lì non si cliccavano.
@@ -116,19 +118,28 @@ function App() {
       pushMsg({ error: 'progetto EAS non configurato: manca extra.eas.projectId' });
     } catch (e: any) { pushMsg({ error: String(e?.message || e) }); }
   }, [pushMsg]);
+  // Tocco su una notifica (Davide 27/12: niente attese). Ad app chiusa la pagina parte già sull'indirizzo della notifica;
+  // se il tocco arriva mentre la pagina si sta caricando, l'indirizzo aspetta la fine del caricamento invece di perdersi.
+  const [first] = useState(() => { try { const r = Notifications.getLastNotificationResponse(); return r && !isAction(r) ? r : null; } catch { return null; } });
+  const [startUrl] = useState(() => { const h = hashOf(first ? dataOf(first).url : ''); return h ? APP_URL + '/' + h : APP_URL; });
+  useEffect(() => { if (startUrl !== APP_URL) console.log('[notifica] avvio su ' + startUrl.split('#')[1].split('?')[0]); }, [startUrl]); // letto dalla prova su emulatore: solo il nome della sezione
+  const loaded = useRef(false), waiting = useRef('');
   const goUrl = useCallback((url?: string) => {
-    if (!url) return; const h = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+    const h = hashOf(url);
+    if (h && !loaded.current) { waiting.current = h; return; }
     if (h) web.current?.injectJavaScript(`location.hash=${JSON.stringify(h)};true;`);
   }, []);
   useEffect(() => {
     // i tasti dentro la notifica non aprono sezioni: con l'app davanti si salva da qui, altrimenti ci pensa notifazioni.ts in background
     const sub = Notifications.addNotificationResponseReceivedListener(r => {
-      if (!isAction(r)) { goUrl(dataOf(r).url); return; }
+      if (!isAction(r)) { if (!loaded.current && first && idOf(r) === idOf(first)) return; goUrl(dataOf(r).url); return; }
       if (AppState.currentState === 'active') answer(r).then(() => web.current?.injectJavaScript('window.REMIND&&window.REMIND.draw(true);true;'));
     });
-    Notifications.getLastNotificationResponseAsync().then(r => { if (r && !isAction(r)) setTimeout(() => goUrl(dataOf(r).url), 2500); }).catch(() => {});
+    Notifications.getLastNotificationResponseAsync().then(r => { if (r && !isAction(r) && !(first && idOf(r) === idOf(first))) goUrl(dataOf(r).url); }).catch(() => {});
+    try { Notifications.clearLastNotificationResponse(); } catch {} // già aperta: riaprendo l'app dall'icona non deve tornare lì
     return () => sub.remove();
-  }, [goUrl]);
+  }, [goUrl, first]);
+  const onLoadEnd = useCallback(() => { loaded.current = true; const h = waiting.current; waiting.current = ''; if (h) goUrl(h); }, [goUrl]);
 
   // Ponte generico: risposta alla pagina con l'id della richiesta.
   const reply = useCallback((id: any, res: object) => {
@@ -201,7 +212,8 @@ function App() {
       <StatusBar style="light" />
       <WV
         ref={web}
-        source={{ uri: APP_URL }}
+        source={{ uri: startUrl }}
+        onLoadEnd={onLoadEnd}
         onMessage={onMessage}
         injectedJavaScriptBeforeContentLoaded={`window.__NATIVE_APP=${JSON.stringify({ os: Platform.OS, source, build: NATIVE_BUILD, safe: true, stt: true, push: true, pushExpo: !!PROJECT_ID, share: true, cal: true, calEdit: true, calColor: true, calSync: true, voice: !!Voicex, scale: !!Sharex, hcbg: Platform.OS === 'android', hcbat: Platform.OS === 'android' })};true;`}
         sharedCookiesEnabled

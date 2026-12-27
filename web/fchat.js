@@ -108,10 +108,11 @@
   async function fetchMsgs(cid, older) {
     const box = M[cid] || (M[cid] = { list: [], done: false });
     let q = sb.from('messages').select('*').eq('client_id', cid).eq('pro_id', me.id).order('created_at', { ascending: false }).limit(60);
+    if (!older) { q = q.gt('id', -1); /* r341: sempre dal server, mai la copia salvata da perf.js */ if (!box.loaded && window.chatCached && !box.list.length) { box.list = window.chatCached(cid); if (box.list.length) { box.loaded = true; paintMsgs(cid, true); } } }
     const first = older && box.list.find(m => !m.pending); if (older && first) q = q.lt('created_at', first.created_at);
     const { data, error } = await q; if (error) { box.err = error.message; return; }
     const L = (data || []).reverse(); if (L.length < 60) box.done = true;
-    if (older) box.list = L.concat(box.list); else { const keep = box.list.filter(m => m.pending); box.list = L.concat(keep); }
+    if (older) box.list = L.concat(box.list); else { const ids = new Set(L.map(m => m.id)), over = L.length >= 60 && box.list.some(m => ids.has(m.id)), keep = box.list.filter(m => m.pending), old = over ? box.list.filter(m => !m.pending && !ids.has(m.id) && m.created_at < L[0].created_at) : []; box.list = old.concat(L, keep); }
     box.loaded = true; box.err = null;
   }
   const unread = cid => ((M[cid] && M[cid].list) || []).filter(m => m.sender !== me.id && !m.read_at && !m.pending).length;
@@ -477,7 +478,7 @@
   if (isPro()) setTimeout(init, 400);
   addEventListener('resize', () => { if (ready) relayout(); });
   MOB.addEventListener && MOB.addEventListener('change', () => { if (ready) relayout(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) S.wins.forEach(o => markRead(o.cid)); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) S.wins.forEach(o => { markRead(o.cid); if (expanded(o.cid)) fetchMsgs(o.cid).then(() => { paintMsgs(o.cid); markRead(o.cid); }); }); }); // tornando nell'app: i messaggi arrivati nel frattempo
 
   window.FCHAT = { open, close, min: toggleMin, picker: () => picker(btn), list: () => S.wins.map(w => ({ ...w })) };
 })();
