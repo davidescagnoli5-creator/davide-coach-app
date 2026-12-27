@@ -135,7 +135,7 @@
   const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
   const shortWk = n => { let t = String(n || 'Allenamento').split(' | ')[0].trim(); const parts = t.split(/\s+·\s+/); if (parts.length > 1) t = parts[parts.length - 1].trim(); return t.length > 52 ? t.slice(0, 51) + '…' : t; };
   // nome del tipo, per l'etichetta e il filtro
-  const NT = { diary: 'Pasto nel diario', progress: 'Peso e misure', photos: 'Foto progressi', com_post: 'Community', com_comment: 'Community', space_request: 'Community', gami: 'Community', board: 'Bacheca', feedback: 'Idea e segnalazione', feedback_msg: 'Risposta a una segnalazione',
+  const NT = { diary: 'Pasto nel diario', progress: 'Peso e misure', photos: 'Foto progressi', com_post: 'Community', com_comment: 'Community', com_mention: 'Menzione', space_request: 'Community', gami: 'Community', board: 'Bacheca', feedback: 'Idea e segnalazione', feedback_msg: 'Risposta a una segnalazione',
     payment: 'Abbonamento', wearable: 'Dispositivi', ai_done: 'Automazione', map_note: 'Nota sulla mappa', exercise_note: 'Video e note esercizi', plan_schedule_reminder: 'Invio programmato', plan_schedule_sent: 'Invio programmato', day_report: 'Report del giorno', appt_request: 'Richiesta appuntamento',
     new_client: 'Nuovo cliente', link_request: 'Richiesta di accesso', workout_done: 'Allenamento completato', pain_signal: 'Segnalazione di disagio', form_done: 'Questionario completato', form_new: 'Questionario', test: 'Prova' };
   function entries() {

@@ -134,3 +134,5 @@ notifica-chat
 concluso-fatto
 settimana-registrata
 viaggi
+vocali-gruppo
+menzioni

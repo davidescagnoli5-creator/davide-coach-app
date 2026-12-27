@@ -116,6 +116,7 @@ st.textContent = `
 .ch-tb{border:0;background:transparent;color:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:4px 0 0;opacity:.8}
 .ch-del{border:0;background:transparent;color:inherit;opacity:.55;cursor:pointer;font-size:11px;padding:0 0 0 6px;text-decoration:underline}
 .ch-del:hover{opacity:1}
+.ch-del.g{opacity:.85;font-size:12px;padding:8px 4px 8px 10px;margin:-8px 0}
 .ch-ai{border:1.5px solid var(--blu);color:var(--blu);background:var(--bg);border-radius:99px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-left:auto}
 .ch-hd{flex-wrap:wrap}
 .ch-hd .ch-nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -612,6 +613,7 @@ function subscribe() {
     let lc = false; peers.forEach(p => { if (p.last && String(p.last.id) === String(m.id)) { lc = lc || p.last.read_at !== m.read_at || p.last.delivered_at !== m.delivered_at || p.last.transcript !== m.transcript; Object.assign(p.last, m); } });
     const x = msgById(m.id); if (!x) { if (lc && $('chLi')) refreshList(); return; }
     const changed = lc || x.transcript !== m.transcript || x.read_at !== m.read_at || x.delivered_at !== m.delivered_at; Object.assign(x, m); if (changed) render(true);
+  }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'com_posts' }, ({ old: o }) => { if (o && o.id) gDrop(o.id); // eliminato da un altro: sparisce anche qui
   }).on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, ({ old: o }) => {
     if (o && o.id && msgById(o.id)) dropMsg(o.id);
   }).subscribe(st => { if (st !== 'SUBSCRIBED') return; if (subOnce === me.id) { wokeAt = 0; wake(); } subOnce = me.id; }); // tempo reale ricollegato: recupero quello che è arrivato nel mezzo
@@ -697,6 +699,8 @@ function msgsHtml() {
   return h + going + note;
 }
 
+const gCtx=g=>g.kind==='client'?{group:g.id}:{space:g.id};
+const gIns=(row,g)=>window.MENTION?MENTION.insert(sb,'com_posts',row,gCtx(g)):sb.from('com_posts').insert(row).select('*').single();
 const GU={}; // indirizzi dei media di gruppo già pronti
 async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCur;
  const ms0=$('gMs'),same=!!ms0&&ms0.dataset.k===g.key; if(same&&window.VIDCAM&&VIDCAM.busy(ms0,()=>renderGroup()))return; // video a schermo intero
@@ -704,7 +708,7 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  // r215: dentro #chat, non al posto della sezione (prima #chat spariva e la lista non tornava più)
  box.innerHTML=`<div class="ch-wrap th" id="chW"><div class="ch-list" id="chL">${listHtml()}</div><div class="ch-th"><div class="ch-hd"><button type="button" class="ch-back" id="gBk" aria-label="Indietro">‹</button><span class="ch-av">👥</span><span style="flex:1;min-width:0"><b>${esc(g.name)}</b><small style="display:block">Gruppo · stessa conversazione della Community</small></span><a class="chip" href="#community">Community</a></div>
  <div class="ch-ms" id="gMs" data-k="${esc(g.key)}">${(()=>{const pins=gMsgs.filter(m=>m.pinned&&(!m.pin_until||new Date(m.pin_until)>new Date()));const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');const show=pins.filter(m=>!seen[m.id]);return show.length?`<div class="c" data-pin-banner style="margin:8px"><b>📌 Messaggi fissati</b>${show.map(m=>`<div>${esc(m.author_name||'')}: ${esc((m.body||'').slice(0,160))} <button type="button" class="chip" data-pin-seen="${m.id}">Visto</button></div>`).join('')}</div>`:'';})()}${gMsgs.map(m=>{const out=m.author===me.id;const med=m.media_path?(/^video\//.test(m.media_type||'')?`<video controls playsinline preload="metadata" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block"></video>`: /^audio\//.test(m.media_type||'')?`<audio controls preload="metadata" data-gm="${esc(m.media_path)}" style="width:230px;display:block"></audio>`:`<img alt="" data-gm="${esc(m.media_path)}" style="max-width:240px;border-radius:10px;display:block">`):'';
- return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?bmd(m.body):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
+ return `<div class="ch-m ${out?'out':'in'}" data-gmsg="${m.id}">${out?'':`<b style="display:block;font-size:12.5px">${esc(m.author_name||'')}</b>`}${m.pinned?'📌 ':''}${med}${m.body?(window.MENTION?MENTION.html(bmd(m.body),m.mentions):bmd(m.body)):''}<div>${['❤️','👍','😂','👏','🔥'].map(e=>{const n=gReacts.filter(r=>r.post_id===m.id&&r.emoji===e).length,mine=gReacts.some(r=>r.post_id===m.id&&r.emoji===e&&r.user_id===me.id);return `<button type="button" data-greact="${m.id}|${e}" aria-pressed="${mine}" style="border:0;background:${mine?'rgba(0,120,255,.18)':'transparent'};border-radius:99px;cursor:pointer;padding:2px 6px">${e}${n?' '+n:''}</button>`;}).join('')}${prof.role==='pro'?`<button type="button" data-gpin="${m.id}" title="${m.pinned?'Togli fissaggio':'Fissa messaggio'}" style="border:0;background:transparent;cursor:pointer">📌</button>`:''}</div>${window.MSGINFO?MSGINFO.btn(m):''}<small>${whenTxt(m.created_at)} ${tm(m.created_at)}${gCanDel(m)?`<button type="button" class="ch-del g" data-gdel="${m.id}" aria-label="Elimina il vocale${m.author===me.id?'':' di '+esc(m.author_name||'un membro')}">elimina</button>`:''}</small></div>`;}).join('')+camBub('g:'+g.key)||'<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'}</div>
  <form class="ch-in" id="gS"><textarea id="gT" rows="1" placeholder="Scrivi al gruppo" aria-label="Messaggio al gruppo"></textarea><button type="button" class="ch-mic" id="gMic" aria-label="Registra un vocale">🎤</button><button type="button" class="ch-mic" id="gCam" data-noelcolor aria-label="Registra un video" title="Registra un video con la fotocamera e invialo">${window.VIDCAM ? VIDCAM.ICON : '🎥'}</button><button type="button" class="ch-mic" id="gClip" aria-label="Allega foto, video o audio">📎</button><input type="file" id="gF" accept="image/*,video/*,audio/*" hidden><button class="btn" id="gSend" aria-label="Invia al gruppo">Invia</button></form></div></div>`;
  const ms=$('gMs'); if(vk)vk(ms); if(txt0)$('gT').value=txt0; if(foc0)$('gT').focus({preventScroll:true}); if(ms)ms.scrollTop=vk&&vk.playing?top0:1e9;
  if(ms&&window.MSGINFO){MSGINFO.wire(ms,id=>gMsgs.find(m=>m.id===id));MSGINFO.watch([...ms.querySelectorAll('[data-gmsg]')].map(el=>[el,gMsgs.find(m=>m.id===+el.dataset.gmsg)]));MSGINFO.counts();} // info messaggio: chi l'ha letto e quando
@@ -712,20 +716,22 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
  $('gBk').onclick=()=>{gCur=null;render();};
  const sendGV=(file,cap)=>VIDCAM.queue({key:'g:'+g.key,bucket:'community',dir:[gOwner(),me.id],file,caption:cap,insert:async r=>{ GU[r.path]={u:r.url,x:Infinity};
   const row={pro_id:gOwner(),author:me.id,author_name:prof.name||'',body:cap||'',media_path:r.path,media_type:r.type};if(g.kind==='client')row.group_id=g.id;else row.space_id=g.id;
-  const q=await sb.from('com_posts').insert(row).select('*').single(); if(q.error)return {error:/row-level/.test(q.error.message)?new Error('in questo gruppo non puoi scrivere'):q.error};
+  const q=await gIns(row,g); if(q.error)return {error:/row-level/.test(q.error.message)?new Error('in questo gruppo non puoi scrivere'):q.error};
   if(gCur&&gCur.key===g.key&&!gMsgs.find(m=>m.id===q.data.id))gMsgs.push(q.data);const gg=GROUPS.find(x=>x.key===g.key);if(gg)gg.last=q.data;return {};}});
  if($('gCam'))$('gCam').onclick=()=>window.VIDCAM&&VIDCAM.open({title:'Video per '+g.name,text:$('gT').value.trim(),onSend:(f,cap)=>{if(gCur&&gCur.key===g.key&&$('gT'))$('gT').value='';sendGV(f,cap);}});
  const sendG=async(body,file)=>{if(file&&window.VIDCAM&&window.VIDUP&&/^video\//.test(VIDUP.typeOf(file)))return sendGV(file,body);let media_path=null,media_type=null;if(file){if(file.size>50*1024*1024)return chToast('File oltre 50 MB');media_path=`${gOwner()}/${me.id}/${Date.now()}-${String(file.name||'file').replace(/[^\w.-]+/g,'_')}`;media_type=file.type||'application/octet-stream';const u=await sb.storage.from('community').upload(media_path,file,{contentType:media_type});if(u.error)return chToast('Non inviato: '+u.error.message);}
-  const row={pro_id:gOwner(),author:me.id,author_name:prof.name||'',body:body||'',media_path,media_type};if(g.kind==='client')row.group_id=g.id;else row.space_id=g.id;const r=await sb.from('com_posts').insert(row).select('*').single();
+  const row={pro_id:gOwner(),author:me.id,author_name:prof.name||'',body:body||'',media_path,media_type};if(g.kind==='client')row.group_id=g.id;else row.space_id=g.id;const r=await gIns(row,g);
   if(r.error)return chToast('Non inviato: '+(/row-level/.test(r.error.message)?'in questo gruppo non puoi scrivere':r.error.message));
   gMsgs.push(r.data);const gg=GROUPS.find(x=>x.key===g.key);if(gg)gg.last=r.data;renderGroup();};
  $('gS').onsubmit=e=>{e.preventDefault();const t=$('gT'),v=t.value.trim();if(!v)return;t.value='';sendG(v,null);};
+ if(window.MENTION)MENTION.wire($('gT'),()=>gCtx(g)); // @ per taggare
  $('gClip').onclick=()=>$('gF').click(); $('gF').onchange=()=>{const f=$('gF').files[0];$('gF').value='';if(f)sendG('',f);};
  $('gMic').onclick=async e=>{const b=e.currentTarget;if(b._mr){b._mr.stop();return;}try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const mr=new MediaRecorder(st),ch=[];b._mr=mr;b.textContent='⏹';mr.ondataavailable=x=>ch.push(x.data);mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());b._mr=null;b.textContent='🎤';const mime=(mr.mimeType||'audio/webm').split(';')[0],ext=/mp4|aac/.test(mime)?'m4a':/ogg/.test(mime)?'ogg':'webm';sendG('',new File(ch,`vocale-${Date.now()}.${ext}`,{type:mime}));};mr.start();}catch(x){chToast('Microfono non disponibile');}};
  box.querySelectorAll('[data-pin-seen]').forEach(b=>b.onclick=()=>{const seen=JSON.parse(localStorage.getItem('dcPinSeen:'+me.id)||'{}');seen[b.dataset.pinSeen]=Date.now();localStorage.setItem('dcPinSeen:'+me.id,JSON.stringify(seen));renderGroup();});
  box.querySelectorAll('[data-greact]').forEach(b=>b.onclick=async()=>{const [pid,e]=b.dataset.greact.split('|');const had=gReacts.some(r=>r.post_id===+pid&&r.emoji===e&&r.user_id===me.id);
   const r=had?await sb.from('com_reactions').delete().eq('post_id',+pid).eq('user_id',me.id).eq('emoji',e):await sb.from('com_reactions').insert({post_id:+pid,user_id:me.id,emoji:e});
   if(r.error)return chToast(r.error.message); gReacts=had?gReacts.filter(r=>!(r.post_id===+pid&&r.emoji===e&&r.user_id===me.id)):gReacts.concat({post_id:+pid,user_id:me.id,emoji:e});renderGroup();});
+ box.querySelectorAll('[data-gdel]').forEach(b=>b.onclick=()=>gDel(b.dataset.gdel));
  box.querySelectorAll('[data-gpin]').forEach(b=>b.onclick=async()=>{const m=gMsgs.find(x=>x.id===+b.dataset.gpin);if(!m)return;
   if(m.pinned){const r=await sb.from('com_posts').update({pinned:false}).eq('id',m.id);if(r.error)return chToast(r.error.message);m.pinned=false;renderGroup();return;}
   const dur=prompt('Fissa per quante ore? 24 = 1 giorno, 72 = 3 giorni, 168 = 1 settimana, 0 = sempre','72');if(dur===null)return;
@@ -735,6 +741,27 @@ async function renderGroup(){ const box=root; if(!box||!gCur)return; const g=gCu
   if(r.error){r=await sb.from('com_posts').update({pinned:true}).eq('id',m.id);if(!r.error)chToast('Fissato. Durata/cadenza attive dopo SQL com_pin.');}
   if(r.error)return chToast(r.error.message);m.pinned=true;m.pin_until=pin_until;m.pin_notify_hours=+cad||0;renderGroup();chToast('Messaggio fissato e membri avvisati in gruppo');});
  wireListClicks();
+}
+/* Elimina un vocale del gruppo: chi l'ha mandato, o il coach del gruppo (stessi permessi del database su com_posts) */
+const gCanDel=m=>/^audio\//.test(m.media_type||'')&&(m.author===me.id||m.pro_id===me.id);
+async function gDel(id){
+  const m=gMsgs.find(x=>x.id===+id); if(!m||!gCanDel(m))return;
+  const more=(Array.isArray(m.media)&&m.media.length>1)||/[\p{L}\p{N}]/u.test(m.body||'');
+  if(!await chConfirm((m.author===me.id?'Eliminare questo vocale per tutti?':`Eliminare per tutti il vocale di ${m.author_name||'questo membro'}?`)+(more?' Si eliminano anche il testo e gli altri allegati dello stesso messaggio.':'')+' Sparisce anche dalla Community, con reazioni e commenti.'))return;
+  const r=await sb.from('com_posts').delete().eq('id',m.id).select('id');
+  if(r.error||!(r.data||[]).length)return chToast('Vocale non eliminato: '+(r.error?r.error.message:'non hai il permesso, oppure è già stato tolto.'));
+  gDrop(m.id); chToast('Vocale eliminato');
+  // i file si tolgono solo se li ha caricati chi elimina e nessun altro messaggio li usa
+  const own=[...new Set([m.media_path,...(Array.isArray(m.media)?m.media.map(x=>x&&x.path):[])])].filter(p=>p&&String(p).split('/')[1]===me.id);
+  for(const p of own){ try{ const u=await sb.from('com_posts').select('id').eq('media_path',p).limit(1); if(!u.error&&!(u.data||[]).length)await sb.storage.from('community').remove([p]); }catch(e){} }
+}
+function gDrop(id){ // toglie solo quella bolla: testo a metà, registrazione in corso e posizione restano
+  const had=gMsgs.some(x=>x.id===+id); gMsgs=gMsgs.filter(x=>x.id!==+id); gReacts=gReacts.filter(x=>x.post_id!==+id);
+  if(had&&gCur&&$('gMs')){ const el=$('gMs').querySelector(`[data-gmsg="${+id}"]`),a=el&&el.querySelector('audio,video'); if(a)a.pause(); if(el)el.remove();
+    const pin=$('gMs').querySelector(`[data-pin-seen="${+id}"]`); if(pin){ const bn=pin.closest('[data-pin-banner]'); pin.parentElement.remove(); if(bn&&!bn.querySelector('[data-pin-seen]'))bn.remove(); }
+    if(!gMsgs.length&&!$('gMs').children.length)$('gMs').innerHTML='<div class="ch-empty">Nessun messaggio nel gruppo ancora.</div>'; }
+  const g=GROUPS.find(x=>x.last&&x.last.id===+id); if(!g)return; // l'anteprima in elenco torna al messaggio prima
+  if(gCur&&gCur.key===g.key){ g.last=gMsgs[gMsgs.length-1]||null; if($('chL'))refreshList(); } else loadGroups();
 }
 function wireListClicks(box){ const L=$('chL'); if(!L||L._gw)return; L._gw=1; L.addEventListener('click',async e=>{const gb=e.target.closest('[data-gp]');if(gb){gCur=GROUPS.find(x=>x.key===gb.dataset.gp)||null;gMarkSeen(gCur);cur=null;gMsgs=[];render();await loadGroupMsgs();render();return;}
  const b=e.target.closest('[data-p]');if(b){gCur=null;}}); }
