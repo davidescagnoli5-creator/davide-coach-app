@@ -40,13 +40,13 @@ const extra = () => ({
     const p = await page(b, { role: 'pro', w, h, mobile: mob, extra });
     await p.goto(`http://localhost:${port}/#dashboard`); await p.waitForSelector('#caCmpAll table', { timeout: 15000 }).catch(() => {});
     await p.addStyleTag({ content: '.upd{display:none!important}' }); await p.waitForTimeout(600);
-    const rows = await p.evaluate(() => ['Alessandra Pilloni', 'Alessandro Tavella'].map(n => ([...document.querySelectorAll('#caCmpAll tr[data-c]')].find(r => r.innerText.startsWith(n)) || {}).innerText || '').map(x => x.replace(/\s+/g, ' ')));
+    const rows = await p.evaluate(() => ['Alessandra Pallini', 'Alessandro Torelli'].map(n => ([...document.querySelectorAll('#caCmpAll tr[data-c]')].find(r => r.innerText.startsWith(n)) || {}).innerText || '').map(x => x.replace(/\s+/g, ' ')));
     console.log(w, JSON.stringify(rows));
     chk('coach ' + w + ': tabella compiti', rows.length >= 2 && /1 \/ 3/.test(rows[0]) && /Da compilare/.test(rows[0]) && /1 da fare/.test(rows[1]) && /Compilato/.test(rows[1]));
     await p.evaluate(() => document.getElementById('caCmpAll').scrollIntoView()); await p.screenshot({ path: `${OUT}/compiti-coach-dash-${w}.png` });
     await p.click('[data-cmfl="todo"]'); await p.waitForTimeout(200);
     const n = await p.locator('#caCmpAll tr[data-c]').count(); chk('coach ' + w + ': filtro con cose da fare', n === 2, n);
-    await p.click('#caCmpAll tr[data-c]:has-text("Alessandra Pilloni")'); await p.waitForSelector('#caCmp .cm-sum', { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(500);
+    await p.click('#caCmpAll tr[data-c]:has-text("Alessandra Pallini")'); await p.waitForSelector('#caCmp .cm-sum', { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(500);
     const s = await p.evaluate(() => document.querySelector('#caCmp')?.textContent.replace(/\s+/g, ' ').slice(0, 400));
     console.log(w, s);
     chk('coach ' + w + ': scheda cliente con compiti', /Da fare e completati/.test(s || '') && /da leggere/i.test(s || ''));

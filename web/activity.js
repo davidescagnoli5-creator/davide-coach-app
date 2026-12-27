@@ -25,7 +25,7 @@
     ['camminata_veloce', 'Camminata veloce', 0, '🚶', 5, 'd e p:km s'], ['nordic', 'Nordic walking', 0, '🥢', 4.8, 'd e p:km s'], ['escursione', 'Escursione / trekking', 0, '🥾', 6, 'd e p:km s'],
     ['bici', 'Bici da strada', 0, '🚴', 7.5, 'd e p:kmh'], ['mtb', 'Mountain bike', 0, '🚵', 8.5, 'd e p:kmh'], ['ebike', 'Bici elettrica', 0, '🚲', 4, 'd e p:kmh'],
     ['bici_citta', 'Bici in città', 0, '🚲', 5.5, 'd p:kmh'], ['pattinaggio', 'Pattini in linea', 0, '🛼', 7, 'd p:kmh'], ['monopattino', 'Monopattino', 0, '🛴', 3, 'd p:kmh'],
-    ['tapis', 'Tapis roulant', 1, '🏃', 8, 'd e p:km s'], ['cyclette', 'Cyclette', 1, '🚴', 7, 'd p:kmh'], ['spinning', 'Spinning', 1, '🚴', 8.5, 'd'],
+    ['tapis', 'Tapis roulant', 1, '🏃', 8, 'd e p:km s'], ['cyclette', 'Cyclette', 1, '🚴', 7, 'd p:kmh'], ['rulli', 'Bici sui rulli', 1, '🚴', 7.5, 'd e p:kmh'], ['spinning', 'Spinning', 1, '🚴', 8.5, 'd'],
     ['ellittica', 'Ellittica', 1, '〰️', 5, 'd'], ['vogatore', 'Vogatore', 1, '🚣', 7, 'd'], ['scale', 'Scale / stepper', 1, '🪜', 9, 'q:piani e'],
     ['corda', 'Salto della corda', 1, '🪢', 11, 'q:salti'], ['forza', 'Pesi / forza', 1, '🏋️', 5, 'q:serie'], ['funzionale', 'Funzionale / CrossFit', 1, '🤸', 8, 'q:round'],
     ['hiit', 'HIIT / Tabata', 1, '⚡', 8, 'q:round'], ['circuito', 'Circuito', 1, '🔁', 8, 'q:giri'], ['calisthenics', 'Calisthenics / corpo libero', 1, '🤸', 6, 'q:serie'],
@@ -139,7 +139,7 @@
   function guess(n) {
     const s = String(n || '').toLowerCase();
     const R = [[/tapis|treadmill/, 'tapis'], [/trail/, 'trail'], [/corsa|run|jog/, 'corsa'], [/escurs|hik|trek/, 'escursione'], [/nordic/, 'nordic'], [/cammin|walk/, 'camminata'],
-      [/cyclette|spin|indoor/, 'cyclette'], [/mountain|mtb/, 'mtb'], [/bici|bik|cycl/, 'bici'], [/acque libere|open/, 'nuoto_libero'], [/nuot|swim|piscina/, 'nuoto'], [/corda|rope/, 'corda'],
+      [/rulli|roller|smart ?trainer|zwift|virtual ?ride/, 'rulli'], [/cyclette|spin|indoor/, 'cyclette'], [/mountain|mtb/, 'mtb'], [/bici|bik|cycl/, 'bici'], [/acque libere|open/, 'nuoto_libero'], [/nuot|swim|piscina/, 'nuoto'], [/corda|rope/, 'corda'],
       [/hiit|tabata|interval/, 'hiit'], [/bootcamp|funzional|crossfit/, 'funzionale'], [/calisten|calisthen/, 'calisthenics'], [/forza|pesi|strength|weight/, 'forza'], [/ellitt|ellipt/, 'ellittica'],
       [/vogat|canott|row/, 'vogatore'], [/scale|stepper|stair/, 'scale'], [/yoga/, 'yoga'], [/pilates/, 'pilates'], [/stretch|mobil/, 'stretching'], [/padel/, 'padel'], [/ping pong/, 'ping_pong'],
       [/tennis/, 'tennis'], [/calcio|soccer|football/, 'calcio'], [/basket/, 'basket'], [/pallavolo|volley/, 'pallavolo'], [/snowboard/, 'snowboard'], [/sci|ski/, 'sci'], [/ballo|danc|danza/, 'ballo'],

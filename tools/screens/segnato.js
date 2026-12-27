@@ -1,4 +1,4 @@
-// Il cliente vede subito quello che inserisce (Davide 24/12, consulenza con Tiziano Belli): conferma, «Segnato oggi», acqua con orari,
+// Il cliente vede subito quello che inserisce (Davide 24/12, consulenza con Tiziano Bellini): conferma, «Segnato oggi», acqua con orari,
 // attività, misure, diario; rete lenta, errore, doppio tocco, «2» = litri, modifica e togli. Supabase finto che ricorda le scritture.
 // node tools/screens/segnato.js [cartella]
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright');

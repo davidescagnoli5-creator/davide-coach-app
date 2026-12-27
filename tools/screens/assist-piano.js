@@ -39,7 +39,7 @@ const ASK = 'Crea un programma di allenamento da otto settimane anzi no un progr
   const srv = await serve(8900 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
   const p = await page(b, { role: 'pro', w: 1440, h: 900, extra: (role, { PRO, CL }) => ({ profiles: [
     { id: PRO, role: 'pro', name: 'Davide Scagnoli' },
-    ...['Alessandra Pilloni', 'Paolo Perugini'].map((n, i) => ({ id: CL(i), role: 'client', name: n, pro_id: PRO, info: {} })),
+    ...['Alessandra Pallini', 'Paolo Perotti'].map((n, i) => ({ id: CL(i), role: 'client', name: n, pro_id: PRO, info: {} })),
     { id: ACC, role: 'client', name: 'Davide Scagnoli', pro_id: PRO, info: {} }] }) });
   let bodies = [], reply = null; const rows = [], msgs = [], gens = [], drafts = [];
   await p.route(/\/api\/coach/, r => { const j = JSON.parse(r.request().postData() || '{}'); bodies.push(j); const k = (j.data.clienti.find(c => /account cliente/.test(c.nome)) || {}).key; r.fulfill({ json: reply ? reply(k, j) : { reply: 'ok', actions: [] } }); });
@@ -76,7 +76,7 @@ const ASK = 'Crea un programma di allenamento da otto settimane anzi no un progr
   // "avvisami" non è un invio: il piano resta in bozza anche se il modello mette send:true
   await p.evaluate(() => { document.getElementById('fintoEx').remove(); const t = ASSIST._tasks(); t.length = 0; }); bodies = []; msgs.length = 0; drafts.length = 0; gens.length = 0;
   reply = () => ({ reply: 'Creo il piano', actions: [{ t: 'generate', client: 'c1', kind: 'meal', request: 'piano 2500 kcal', send: true }], more: false });
-  await p.evaluate(() => ASSIST.ask('prepara un piano alimentare da 2500 kcal per Alessandra Pilloni e avvisami quando è pronto')); await p.waitForTimeout(4000);
+  await p.evaluate(() => ASSIST.ask('prepara un piano alimentare da 2500 kcal per Alessandra Pallini e avvisami quando è pronto')); await p.waitForTimeout(4000);
   ok(gens.length === 1 && !msgs.length, '"avvisami": nessun messaggio al cliente (' + msgs.length + ')');
   ok(drafts.length === 1, '"avvisami": il piano va in Bozze (' + drafts.length + ')');
   ok(!(p._errs || []).length, 'nessun errore JS ' + (p._errs || []).join(' | ').slice(0, 200));

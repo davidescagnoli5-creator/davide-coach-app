@@ -48,7 +48,7 @@
   const at = l => { const m = /^man:(\d+)/.exec(l.slot || ''), d = new Date(m ? +m[1] : l.at || Date.now()); return isNaN(d) ? '' : hhmm(d); };
   let Ld = ''; // giorno a cui si riferisce Lg: dopo mezzanotte si riparte da zero
 
-  /* 24/12 (Tiziano Belli: «non riesco a notare se è stato segnato»): ogni bevuta di oggi con orario e ml, anche quelle segnate dalla notifica; toccandola si cambia o si toglie */
+  /* 24/12 (Tiziano: «non riesco a notare se è stato segnato»): ogni bevuta di oggi con orario e ml, anche quelle segnate dalla notifica; toccandola si cambia o si toglie */
   function drinks() {
     const L = Lg.filter(l => l.status === 'done' && l.amount_ml).sort((a, b) => at(a).localeCompare(at(b)));
     return L.length ? `<div class="rmDr" aria-label="Acqua segnata oggi">${L.map(l => l._p ? `<span class="p">${l.amount_ml} ml · salvo…</span>` : `<button type="button" data-rmed="${l.id}" aria-label="${at(l)}, ${l.amount_ml} ml: cambia o togli">✓ ${at(l)} · ${l.amount_ml} ml</button>`).join('')}</div>` : '<p class="note" style="margin:0 0 8px">Oggi non hai ancora segnato acqua.</p>';

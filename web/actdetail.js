@@ -1,4 +1,4 @@
-/* Dettaglio di una singola attività (Davide 24/12, consulenza con Tiziano Belli): toccando un'attività in Attività (cliente) o nella
+/* Dettaglio di una singola attività (Davide 24/12, consulenza con Tiziano): toccando un'attività in Attività (cliente) o nella
    scheda del cliente (coach) si apre tutto quello che il dispositivo ha registrato: riepilogo, frequenza cardiaca e zone, ritmo o velocità,
    potenza, cadenza e tecnica, dislivello, effetto dell'allenamento, grafici nel tempo o sulla distanza, parziali, giri, serie, forma del percorso.
    Dati: riga di activities + tabella activity_details (step 73, scritta dalla funzione wearables: summary, detail, fit).

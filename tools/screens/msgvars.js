@@ -63,7 +63,7 @@ const AI = 'https://cprxonxsgbtfdvszyais.supabase.co/storage/v1/object/public/sh
     await p.context().close();
   }
   // 4. Lato cliente: chi scrive
-  const extra = (role, { PRO, CL }) => ({ profiles: [Object.assign({ id: CL(0), role: 'client', name: 'Alessandra Pilloni', pro_id: PRO, created_at: new Date().toISOString(), info: {} }), { id: PRO, role: 'pro', name: 'Davide Scagnoli', avatar_url: AV, avatar_ai_url: AI, ai: { nome: 'Dave' }, prefs: {} }],
+  const extra = (role, { PRO, CL }) => ({ profiles: [Object.assign({ id: CL(0), role: 'client', name: 'Alessandra Pallini', pro_id: PRO, created_at: new Date().toISOString(), info: {} }), { id: PRO, role: 'pro', name: 'Davide Scagnoli', avatar_url: AV, avatar_ai_url: AI, ai: { nome: 'Dave' }, prefs: {} }],
     messages: [{ id: 1, client_id: CL(0), pro_id: PRO, sender: PRO, sender_type: 'ai', kind: 'welcome', body: 'Ciao Alessandra, benvenuta!', created_at: new Date(Date.now() - 7200e3).toISOString() },
       { id: 2, client_id: CL(0), pro_id: PRO, sender: CL(0), body: 'Grazie!', created_at: new Date(Date.now() - 3600e3).toISOString() },
       { id: 3, client_id: CL(0), pro_id: PRO, sender: PRO, sender_type: 'coach', body: 'Ti preparo il piano entro domani.', created_at: new Date().toISOString() }] });

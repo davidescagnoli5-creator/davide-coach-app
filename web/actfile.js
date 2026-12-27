@@ -53,7 +53,7 @@
   function points(P, type, decl) {
     P.sort((a, b) => a.t - b.t); let j = 0; const has = P.some(p => p.spd != null);
     if (!has) for (let i = 1; i < P.length; i++) { while (j < i - 1 && P[i].t - P[j].t > 5) j++; const w = P[i].t - P[j].t; if (w > 0 && P[i].dist != null && P[j].dist != null) P[i].spd = Math.max(0, (P[i].dist - P[j].dist) / w); }
-    const g = FITREAD.digest(P, [], /nuoto/.test(type) ? 'SWIM' : /bici|mtb|ebike|cyclette|spinning/.test(type) ? 'BIKING' : ''), al = P.map(p => p.alt).filter(x => x != null);
+    const g = FITREAD.digest(P, [], /nuoto/.test(type) ? 'SWIM' : /bici|mtb|ebike|cyclette|spinning|rulli/.test(type) ? 'BIKING' : ''), al = P.map(p => p.alt).filter(x => x != null);
     if (al.length) { let ref = al[0], up = 0; al.forEach(a => { if (a - ref >= 3) { up += a - ref; ref = a; } else if (a < ref) ref = a; }); g.up = Math.round(up); }
     const vm = maxOf(P.map(p => p.spd).filter(x => x != null)); if (vm) g.spdMax = rd(vm, 3);
     return Object.assign(g, decl);

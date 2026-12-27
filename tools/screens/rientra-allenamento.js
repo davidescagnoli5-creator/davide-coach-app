@@ -1,4 +1,4 @@
-// Rientrare in un allenamento già svolto (Davide 23/12, Nicolò Tadiello: «cliccando sull'allenamento eseguito mi dà solo il condividi»):
+// Rientrare in un allenamento già svolto (Davide 23/12, Nicolò Tedeschi: «cliccando sull'allenamento eseguito mi dà solo il condividi»):
 // video dopo le note, serie mancanti, correzioni. Le versioni precedenti non si perdono mai. Supabase finto.
 // node tools/screens/rientra-allenamento.js
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const fs = require('fs');

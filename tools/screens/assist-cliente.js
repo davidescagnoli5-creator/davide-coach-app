@@ -7,16 +7,16 @@ const ACC = '00000000-0000-4000-8000-000000000201', DSM = '00000000-0000-4000-80
 (async () => { const srv = await serve(8900 + Math.floor(Math.random() * 90)); const origin = `http://localhost:${srv.address().port}`; const b = await chromium.launch();
   const p = await page(b, { role: 'pro', w: 1440, h: 900, extra: (role, { PRO, CL }) => ({ profiles: [
     { id: PRO, role: 'pro', name: 'Davide Scagnoli' },
-    ...['Alessandra Pilloni', 'Alessandro Tavella', 'Paolo Perugini', 'Prova Link Due'].map((n, i) => ({ id: CL(i), role: 'client', name: n, pro_id: PRO, info: {} })),
+    ...['Alessandra Pallini', 'Alessandro Torelli', 'Paolo Perotti', 'Prova Link Due'].map((n, i) => ({ id: CL(i), role: 'client', name: n, pro_id: PRO, info: {} })),
     { id: ACC, role: 'client', name: 'Davide Scagnoli', pro_id: PRO, info: { peso: 82, altezza: 180, sesso: 'M' } },
     { id: DSM, role: 'client', name: 'DS Multiverse', pro_id: PRO, info: {} }] }) });
   let bodies = [], script = [];
   await p.route(/\/api\/coach/, r => { bodies.push(JSON.parse(r.request().postData() || '{}')); r.fulfill({ json: script.shift() || { reply: 'fine', actions: [] } }); });
   const gens = []; await p.route(/\/api\/generate/, r => { const j = JSON.parse(r.request().postData()); gens.push(j); r.fulfill({ json: j.kind === 'meal' ? { type: 'meal', meal: { kcal: 4000, p: 180, c: 520, f: 120, nweeks: 8, meals: [] }, summary: 'ok' } : j.kind === 'supp' ? { type: 'supp', supp: { items: [{ name: 'Creatina', dose: '5 g' }] }, summary: 'ok' } : { type: 'workout', workouts: [{ name: 'A', weeks: 8, items: [] }], summary: 'ok' } }); });
   await p.goto(`${origin}/#dashboard`); await p.waitForTimeout(3000);
-  // chat legata ad Alessandra Pilloni (come "Chat su Alessand…")
+  // chat legata ad Alessandra Pallini (come "Chat su Alessand…")
   await p.evaluate(() => { ASSIST.open(null); const t = ASSIST._tasks(); t.length = 0; });
-  await p.evaluate(id => ASSIST.openClient(id, 'Alessandra Pilloni'), '00000000-0000-4000-8000-000000000100'); await p.waitForTimeout(300);
+  await p.evaluate(id => ASSIST.openClient(id, 'Alessandra Pallini'), '00000000-0000-4000-8000-000000000100'); await p.waitForTimeout(300);
   const ask = async (txt, ms = 2500) => { await p.evaluate(t => ASSIST.ask(t), txt); await p.waitForTimeout(ms); };
   const key = d => (d.clienti.find(c => /^Davide Scagnoli$/.test(c.nome) || /account cliente/.test(c.nome)) || {}).key;
   script = [{ reply: 'Creo tutto e lo invio', actions: [{ t: 'generate', client: 'cX', kind: 'meal', request: '4000→3500 kcal 8 settimane, 180 g proteine', send: true }], more: false }];
@@ -50,6 +50,6 @@ const ACC = '00000000-0000-4000-8000-000000000201', DSM = '00000000-0000-4000-80
   // 6) solo il nome proprio, con la maiuscola
   await p.evaluate(() => { const t = ASSIST._tasks(); t.length = 0; }); bodies = [];
   await ask('Prepara il piano ad Alessandra', 1500);
-  ok(/Alessandra Pilloni/.test((bodies[0] && bodies[0].data.cliente_della_richiesta) || ''), '6 "Alessandra" = Alessandra Pilloni (non Alessandro Tavella)');
+  ok(/Alessandra Pallini/.test((bodies[0] && bodies[0].data.cliente_della_richiesta) || ''), '6 "Alessandra" = Alessandra Pallini (non Alessandro Torelli)');
   await b.close(); srv.close(); console.log(fail ? `${fail} ERRORI` : 'TUTTO OK'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -26,7 +26,7 @@ const wk = (id, st) => ({ id, client_id: CID, pro_id: PRO, name: 'Seduta ' + id,
     await p.addStyleTag({ content: '.upd,#toast{display:none!important}' }); await p.waitForSelector('#caSched .schP');
     chk(w + ' elenco invii vuoto in Piani', /nessuno in arrivo/.test(await p.textContent('#caSched')));
     // alimentazione
-    await p.evaluate(([c, d]) => PLANS.mealEditor(c, 'Alessandra Pilloni', d.plan, null, { draft: d }), [CID, DR[0]]); await p.click('[data-a="dsched"]'); await p.waitForSelector('.schO #psWhen');
+    await p.evaluate(([c, d]) => PLANS.mealEditor(c, 'Alessandra Pallini', d.plan, null, { draft: d }), [CID, DR[0]]); await p.click('[data-a="dsched"]'); await p.waitForSelector('.schO #psWhen');
     const def = await p.inputValue('#psWhen'), want = new Date(meal.start + 'T12:00'); want.setDate(want.getDate() - 1);
     chk(w + ' data proposta: giorno prima dell\'inizio alle 18', def.endsWith('T18:00') && +def.slice(8, 10) === want.getDate(), def);
     const box = await p.locator('.schB').boundingBox(); chk(w + ' finestra dentro lo schermo', box.x >= 0 && box.x + box.width <= w + 1 && box.height <= h, box);
@@ -44,11 +44,11 @@ const wk = (id, st) => ({ id, client_id: CID, pro_id: PRO, name: 'Seduta ' + id,
     chk(w + ' annullato', S[0].status === 'cancelled'); chk(w + ' dopo l\'annullo torna Programma invio', /Programma invio/.test(await p.textContent('[data-a="dsched"]')));
     await p.evaluate(() => document.querySelectorAll('.plO,.tr-ov,.dyO').forEach(x => x.remove()));
     // integrazione
-    await p.evaluate(([c, d]) => PLANS.suppEditor(c, 'Alessandra Pilloni', d.plan, null, { draft: d }), [CID, DR[1]]); await p.click('[data-a="dsched"]'); await p.waitForSelector('#psSave'); await p.click('#psSave'); await p.waitForSelector('.schO', { state: 'detached' });
+    await p.evaluate(([c, d]) => PLANS.suppEditor(c, 'Alessandra Pallini', d.plan, null, { draft: d }), [CID, DR[1]]); await p.click('[data-a="dsched"]'); await p.waitForSelector('#psSave'); await p.click('#psSave'); await p.waitForSelector('.schO', { state: 'detached' });
     chk(w + ' integrazione programmata', S.length === 2 && S[1].kind === 'supp' && S[1].draft_id === 2, S);
     await p.evaluate(() => document.querySelectorAll('.plO,.tr-ov,.dyO').forEach(x => x.remove()));
     await p.waitForFunction(() => /1 in arrivo/.test((document.querySelector('#caSched') || {}).textContent || '')); await p.click('#caSched summary'); await p.waitForTimeout(200);
-    chk(w + ' elenco in Piani con cliente e data', /Integrazione F8[\s\S]*Alessandra Pilloni[\s\S]*parte/.test(await p.textContent('#caSched')) && await p.locator('#caSched [data-sched]').isVisible());
+    chk(w + ' elenco in Piani con cliente e data', /Integrazione F8[\s\S]*Alessandra Pallini[\s\S]*parte/.test(await p.textContent('#caSched')) && await p.locator('#caSched [data-sched]').isVisible());
     await p.screenshot({ path: `${OUT}/plansched-elenco-${w}.png` });
     // invio a mano: la programmazione si chiude
     await p.evaluate(() => PSTATE.markDraft(2, { status: 'ok', sent_at: new Date().toISOString() })); chk(w + ' invio a mano chiude la programmazione', S[1].status === 'cancelled');

@@ -76,7 +76,7 @@
     const { sb, me } = DC;
     let L = [];
     try { const r = await sb.from('profiles').select('id,name,deleted_at').eq('pro_id', me.id); L = (r.data || []).filter(x => !x.deleted_at); if (r.error) { const r2 = await sb.from('profiles').select('id,name').eq('pro_id', me.id); L = r2.data || []; } } catch (e) {}
-    try { const k = await sb.from('coach_clients').select('client_id,name').eq('pro_id', me.id); (k.data || []).forEach(x => { if (x.client_id && x.name && !L.find(y => y.id === x.client_id)) L.push({ id: x.client_id, name: x.name }); }); } catch (e) {}
+    // i nomi stanno solo in profiles: coach_clients non ha la colonna name (la lettura dava un errore a ogni giro)
     L = L.filter(x => x.id !== me.id); // mai il professionista stesso
     if (!on) { on = true; mo.observe(document.body, { childList: true, subtree: true, characterData: true }); }
     setClients(L);

@@ -2,7 +2,7 @@
 const { serve, page } = require('./mock'); const { chromium } = require('playwright'); const sq = require('./squash'), ovx = require('./ovx');
 const OUT = process.argv[2] || `${__dirname}/out`; require('fs').mkdirSync(OUT, { recursive: true });
 const CL = n => '00000000-0000-4000-8000-0000000001' + String(n).padStart(2, '0');
-const N = ['Cristina Rombolotti Fabbri', 'Simone Cavalleri', 'Alessandra Pilloni', 'Maria Vittoria Castellanos De La Fuente'];
+const N = ['Cristina Rombolotti Fabbri', 'Simone Cavalleri', 'Alessandra Pallini', 'Maria Vittoria Castellanos De La Fuente'];
 const board = N.map((n, i) => ({ user_id: CL(i), name: n, avatar: '', lvl: 29 - i * 4, start_lvl: 20 - i * 2, xp: 20000 - i * 4000, week_xp: 300 - i * 50, badges: 12 - i * 2, visible: i % 2 === 0, me: false }));
 (async () => { const srv = await serve(8900 + Math.floor(Math.random() * 90)); const port = srv.address().port; const b = await chromium.launch(); let bad = 0;
   const chk = (n, c, x) => { console.log((c ? 'ok  ' : 'NO  ') + n + (x ? ' ' + x : '')); if (!c) bad++; };

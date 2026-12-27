@@ -42,11 +42,11 @@ const logOpen = p => p.evaluate(() => { const o = [...document.querySelectorAll(
       await p.evaluate(() => document.querySelectorAll('.tr-ov').forEach(o => o.remove()));
       await p.evaluate(() => { location.hash = '#messaggi?n=chat-00000000-0000-4000-8000-000000000103'; }); await p.waitForTimeout(4000);
       const c = await p.evaluate(() => (document.querySelector('#v-messaggi') || document.body).innerText);
-      ok(/Alhena Albertini/.test(c) && /#messaggi$/.test(p.url()), tag + ' n=chat-ID apre la chat di quel cliente', c.slice(0, 120));
+      ok(/Alhena Alberici/.test(c) && /#messaggi$/.test(p.url()), tag + ' n=chat-ID apre la chat di quel cliente', c.slice(0, 120));
       // 7. nuovo cliente → scheda del cliente
       await p.evaluate(() => { location.hash = '#clienti?n=nc-00000000-0000-4000-8000-000000000104'; }); await p.waitForTimeout(3500);
       const s = await p.evaluate(() => (document.querySelector('.caClientHead') || {}).innerText || '');
-      ok(/Andrea Bianchini/.test(s), tag + ' n=nc-ID apre la scheda del cliente', s.slice(0, 80));
+      ok(/Andrea Bianconi/.test(s), tag + ' n=nc-ID apre la scheda del cliente', s.slice(0, 80));
       await p.context().close(); }
     // 8. Notifiche (in app): riga «Allenamento completato» apre quell'allenamento
     { const p = await mk(); await p.goto(origin + '/#notifiche'); await p.waitForTimeout(5000);

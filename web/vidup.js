@@ -1,5 +1,5 @@
 /* Caricamento di foto e video nel bucket «files» (note esercizio, allenamento, allenamento già chiuso).
-   Nicolò Tadiello 22/12: sceglieva i video e non vedeva nulla, e nessun file arrivava al server. Qui ogni caricamento ha
+   Nicolò 22/12: sceglieva i video e non vedeva nulla, e nessun file arrivava al server. Qui ogni caricamento ha
    percentuale, nuovi tentativi se cade la rete, motivo dell'errore e «Riprova», e non dipende dalla schermata aperta.
    VIDUP.send(cId, proId, file, onState) -> { path, file }     caricamento singolo
    VIDUP.add(files, ctx) / list(key, k) / retry(id) / drop(id) coda, un file alla volta; ctx = { key, k, cId, proId, done(path, file, job) }

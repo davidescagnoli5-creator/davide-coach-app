@@ -10,6 +10,7 @@
   const fd = d => d ? new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
   const eur = v => v == null || v === '' ? '—' : Number(v).toLocaleString('it-IT', { maximumFractionDigits: 0 }) + ' €';
   const ST = { attivo: ['On track', '#1b8a4b'], attenzione: ['Attenzione', '#c98a00'], rischio: ['Rischio drop', '#c62828'], ex: ['Ex cliente', '#6b7280'] };
+  const stOf = r => r._end ? ['Terminato', '#6b7280'] : ST[r.status] || ST.attivo;
   let R = null, err = '', F = 'attivi', Q = '', S = 'fine', openId = null, tab = 'pan';
 
   document.head.insertAdjacentHTML('beforeend', `<style>
@@ -49,16 +50,29 @@
   async function load() {
     const { sb, me } = dc(); const r = await sb.from('client_records').select('*').eq('pro_id', me.id).order('name').limit(2000);
     err = r.error ? r.error.message : ''; R = r.data || [];
+    // clienti con l'abbonamento su «Terminato» (Davide 26/12): stanno tra gli ex anche se la loro scheda d'archivio dice altro o non esiste. Nessun dato viene cambiato
+    try {
+      const [s, p] = await Promise.all([sb.from('client_subs').select('client_id,status').eq('pro_id', me.id), sb.from('profiles').select('id,name').eq('pro_id', me.id)]);
+      const by = {}; (s.data || []).forEach(x => (by[x.client_id] = by[x.client_id] || []).push(x.status));
+      const nn = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      Object.keys(by).filter(id => by[id].every(x => x === 'ended')).forEach(id => {
+        const c = (p.data || []).find(x => x.id === id); if (!c) return;
+        const same = R.filter(x => !x.client_id && nn(x.name) === nn(c.name)), rec = R.find(x => x.client_id === id) || (same.length === 1 ? same[0] : null);
+        if (rec) { rec._end = true; rec._cid = id; } else R.push({ id: 'c:' + id, name: c.name || 'Senza nome', status: 'ex', client_id: id, dossier: {}, links: {}, _end: true, _only: true });
+      });
+      R.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    } catch (e) {}
   }
   const dEnd = r => r.end_date ? Math.round((new Date(r.end_date) - today()) / DAY) : null;
+  const isEx = r => r._end || r.status === 'ex';
   const FIL = {
-    attivi: ['Attivi', r => r.status !== 'ex'],
-    rischio: ['Rischio drop', r => r.status === 'rischio'],
-    attenzione: ['Attenzione', r => r.status === 'attenzione'],
-    scadenza: ['Fine entro 60 gg', r => r.status !== 'ex' && dEnd(r) != null && dEnd(r) <= 60],
-    call: ['Call nei prossimi 7 gg', r => r.next_call && new Date(r.next_call) - today() >= 0 && new Date(r.next_call) - today() < 8 * DAY],
-    rinnovo: ['Rinnovo probabile', r => r.status !== 'ex' && /alta/i.test(r.renew_prob || '')],
-    ex: ['Ex clienti', r => r.status === 'ex'],
+    attivi: ['Attivi', r => !isEx(r)],
+    rischio: ['Rischio drop', r => !r._end && r.status === 'rischio'],
+    attenzione: ['Attenzione', r => !r._end && r.status === 'attenzione'],
+    scadenza: ['Fine entro 60 gg', r => !isEx(r) && dEnd(r) != null && dEnd(r) <= 60],
+    call: ['Call nei prossimi 7 gg', r => !r._end && r.next_call && new Date(r.next_call) - today() >= 0 && new Date(r.next_call) - today() < 8 * DAY],
+    rinnovo: ['Rinnovo probabile', r => !isEx(r) && /alta/i.test(r.renew_prob || '')],
+    ex: ['Ex clienti', isEx],
     tutti: ['Tutti', () => true]
   };
   const SORT = { fine: ['Fine percorso', (a, b) => (a.end_date || '9999').localeCompare(b.end_date || '9999')], nome: ['Nome', (a, b) => a.name.localeCompare(b.name)], ltv: ['Valore (LTV)', (a, b) => (+b.ltv || 0) - (+a.ltv || 0)], call: ['Prossima call', (a, b) => (a.next_call || '9999').localeCompare(b.next_call || '9999')] };
@@ -79,11 +93,11 @@
         <select id="arF">${Object.entries(FIL).map(([k, v]) => `<option value="${k}" ${F === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
         <select id="arS">${Object.entries(SORT).map(([k, v]) => `<option value="${k}" ${S === k ? 'selected' : ''}>Ordina: ${v[0]}</option>`).join('')}</select>
         <button class="btn" id="arNew">+ Aggiungi</button><button class="chip" id="arLtv">Classifica valore</button></div>
-      <div class="arL">${L.map(r => { const st = ST[r.status] || ST.attivo, de = dEnd(r); return `<button type="button" class="arI" data-r="${r.id}"><span class="arD" style="background:${st[1]}"></span><span class="g"><b>${esc(r.name)}</b><small>${esc([r.percorso, r.durata, r.status === 'ex' ? (r.end_date ? 'concluso ' + fd(r.end_date) : '') : de != null ? (de < 0 ? 'scaduto da ' + -de + ' gg' : 'fine tra ' + de + ' gg') : '', r.next_call ? 'call ' + fd(r.next_call) : ''].filter(Boolean).join(' · '))}</small><small>${esc(r.sintesi || '')}</small></span><span class="arT" style="background:${st[1]}">${st[0]}</span></button>`; }).join('') || '<p class="note">Nessun cliente in questo elenco.</p>'}</div>`;
+      <div class="arL">${L.map(r => { const st = stOf(r), de = dEnd(r); return `<button type="button" class="arI" data-r="${r.id}"><span class="arD" style="background:${st[1]}"></span><span class="g"><b>${esc(r.name)}</b><small>${esc([r.percorso, r.durata, isEx(r) ? (r._end ? 'abbonamento terminato' : r.end_date ? 'concluso ' + fd(r.end_date) : '') : de != null ? (de < 0 ? 'scaduto da ' + -de + ' gg' : 'fine tra ' + de + ' gg') : '', r.next_call ? 'call ' + fd(r.next_call) : ''].filter(Boolean).join(' · '))}</small><small>${esc(r.sintesi || '')}</small></span><span class="arT" style="background:${st[1]}">${st[0]}</span></button>`; }).join('') || '<p class="note">Nessun cliente in questo elenco.</p>'}</div>`;
     const q = $('arQ'); let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { Q = q.value; draw().then(() => { const n = $('arQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
     $('arF').onchange = e => { F = e.target.value; draw(); }; $('arS').onchange = e => { S = e.target.value; draw(); };
     $('arNew').onclick = () => edit(null); $('arLtv').onclick = ltv;
-    box.onclick = e => { const f = e.target.closest('[data-f]'); if (f) { F = f.dataset.f; return draw(); } const r = e.target.closest('[data-r]'); if (r) { openId = +r.dataset.r; tab = 'pan'; card(); } };
+    box.onclick = e => { const f = e.target.closest('[data-f]'); if (f) { F = f.dataset.f; return draw(); } const r = e.target.closest('[data-r]'); if (r) { if (r.dataset.r.startsWith('c:')) { const id = r.dataset.r.slice(2); if (window.COACHAPP && COACHAPP.open) COACHAPP.open(id); return; } openId = +r.dataset.r; tab = 'pan'; card(); } };
   }
 
   const li = a => (a || []).length ? `<ul>${a.map(x => `<li>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</li>`).join('')}</ul>` : '<p class="note">Niente da segnalare.</p>';
@@ -91,7 +105,7 @@
   function body(r) {
     const d = r.dossier || {};
     if (tab === 'app') return r.client_id ? '<div id="arPl"><p class="note">Carico…</p></div>' : '<p class="note">Non ha un account nell\'app: lo storico importato è nelle schede Allenamento e Alimentazione.</p>';
-    if (tab === 'pan') return `<div class="arKv">${[['Stato', (ST[r.status] || ST.attivo)[0] + (r.semaforo ? ' · ' + r.semaforo : '')], ['Percorso', [r.percorso, r.durata].filter(Boolean).join(' · ')], ['Inizio', fd(r.start_date)], ['Fine', fd(r.end_date)], ['Ultimo check', fd(r.last_check)], ['Prossima call', r.next_call ? new Date(r.next_call).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : '—'], ['Email', r.email || '—'], ['Telefono', r.phone || '—'], ['Fonte', r.fonte || '—'], ['Valore (LTV)', d.ltv || eur(r.ltv)], ['Età', d.eta || '—'], ['Tipologia', (d.categoria || []).join(', ') || '—']].map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>
+    if (tab === 'pan') return `<div class="arKv">${[['Stato', stOf(r)[0] + (r.semaforo ? ' · ' + r.semaforo : '')], ['Percorso', [r.percorso, r.durata].filter(Boolean).join(' · ')], ['Inizio', fd(r.start_date)], ['Fine', fd(r.end_date)], ['Ultimo check', fd(r.last_check)], ['Prossima call', r.next_call ? new Date(r.next_call).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : '—'], ['Email', r.email || '—'], ['Telefono', r.phone || '—'], ['Fonte', r.fonte || '—'], ['Valore (LTV)', d.ltv || eur(r.ltv)], ['Età', d.eta || '—'], ['Tipologia', (d.categoria || []).join(', ') || '—']].map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>
       ${r.sintesi ? `<h3>Sintesi</h3><p>${esc(r.sintesi)}</p>` : ''}${(d.punti || []).length ? `<h3>Punti chiave</h3>${li(d.punti)}` : ''}${(d.rischi || []).length ? `<h3>Rischi</h3>${li(d.rischi)}` : ''}
       <h3>Collegamenti</h3><p>${r.client_id ? `<button class="btn" data-x="app">Apri nella scheda cliente</button> ` : '<span class="note">Non ha un account nell\'app. </span>'}${Object.entries(r.links || {}).filter(([, v]) => v).map(([k, v]) => `<a class="chip" href="${esc(v)}" target="_blank" rel="noopener">${esc({ notion: 'Notion', coachplus: 'Coach Plus', squadd: 'Squad' }[k] || k)}</a>`).join(' ')}</p>`;
     if (tab === 'all') { const a = d.allen || {}; return (a.attuale ? `<h3>Programma attuale</h3><p><b>${esc(a.attuale.nome)}</b><br>${fd(a.attuale.dal)} → ${fd(a.attuale.al)} · ${esc(a.attuale.fatti)}/${esc(a.attuale.tot)} sedute · ${esc(a.attuale.stato || '')}</p>` : '') + ((a.storico || []).length ? `<h3>Storico</h3><table><tr><th>Programma</th><th>Periodo</th><th>Sedute</th></tr>${a.storico.map(s => `<tr><td>${esc(s.nome)}</td><td>${fd(s.dal)} → ${fd(s.al)}</td><td>${esc(s.fatti)}/${esc(s.tot)}</td></tr>`).join('')}</table>` : '') + (d.allineamento ? `<p class="note">Allineamento: ${esc(d.allineamento)}</p>` : '') || '<p class="note">Nessun dato di allenamento nel dossier.</p>'; }
@@ -105,7 +119,7 @@
   }
   function card() {
     const r = R.find(x => x.id === openId); if (!r) return; document.querySelectorAll('.arO').forEach(x => x.remove());
-    const st = ST[r.status] || ST.attivo; const o = document.createElement('div'); o.className = 'arO';
+    const st = stOf(r); const o = document.createElement('div'); o.className = 'arO';
     o.innerHTML = `<div class="bx" role="dialog" aria-label="${esc(r.name)}"><div style="display:flex;gap:10px;align-items:center"><span class="arD" style="width:14px;height:14px;border-radius:50%;background:${st[1]}"></span><h2 style="margin:0;flex:1">${esc(r.name)}</h2><button class="chip" data-x="edit">Modifica</button><button class="chip" data-x="close">Chiudi</button></div>
       <div class="arTb">${Object.entries(r.client_id && window.PLANS ? Object.assign({ app: 'Piani e storico' }, TABS) : TABS).map(([k, v]) => `<button type="button" data-t="${k}" class="${tab === k ? 'on' : ''}">${v}</button>`).join('')}</div><div>${body(r)}</div></div>`;
     document.body.appendChild(o);
@@ -151,6 +165,7 @@
     document.body.appendChild(o); o.onclick = e => { if (e.target === o || e.target.dataset.x === 'c') o.remove(); };
   }
 
+  addEventListener('dc-csub', () => { R = null; if (location.hash === '#archivio') draw(); });
   mount(); addEventListener('hashchange', route); addEventListener('dc-auth', () => { R = null; mount(); route(); }); route();
   window.ARCHIVIO = { reload: () => { R = null; draw(); } };
 })();

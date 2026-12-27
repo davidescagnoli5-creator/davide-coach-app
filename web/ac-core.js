@@ -58,6 +58,8 @@
   /* Stato link personale mostrato al professionista (AM) */
   function personalState(r, now) {
     if (!r) return 'nessun link';
+    if (r.signed_in === true) return 'entrato';
+    if (r.signed_in === false && !r.link_at) return 'mai entrato';
     if (r.kind === 'generico' && !r.activated) return 'da attivare';
     if (r.activated && r.kind === 'generico') return 'attivato';
     if (r.used_at) return 'Usato';
@@ -68,7 +70,7 @@
   }
 
   /* Decisione di riconoscimento generico (specchia ac_generic_claim in SQL).
-     input: {coachOk, tries, auth:{role,ownerOk,name,pendingInvite}|null, placeholders:int}
+     input: {coachOk, tries, auth:{role,ownerOk,name,pendingInvite,signedIn}|null, placeholders:int}
      ownerOk: true se profilo di questo coach o autonomo; name: nome profilo. */
   function genericDecision({ coachOk, tries, name, auth, placeholders }) {
     if (tries >= 5) return { error: 'Troppi tentativi: riprova tra qualche minuto oppure usa il link personale del tuo coach.' };
@@ -82,6 +84,7 @@
         return { mode: 'signin' };
       }
       if (!auth.ownerOk) return { error: 'Dati non riconosciuti: controlla nome, email e coach.' };
+      if (auth.signedIn === false) return { mode: 'personal' }; // mai entrato: password solo dal link personale
       if (normName(auth.name) !== norm) return { error: 'Dati non riconosciuti: controlla nome, email e coach.' };
       return { mode: auth.pendingInvite ? 'created' : 'signin' };
     }

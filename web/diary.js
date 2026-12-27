@@ -220,7 +220,8 @@
     if (r.error) { err = r.error.message; useDb = isPro() ? true : false; rows = isPro() ? [] : JSON.parse(localStorage.getItem(lsKey(day)) || '[]'); return; }
     rows = r.data || [];
     // righe salvate solo sul telefono (fallback quando l'inserimento nel database è fallito): restano visibili
-    try { const loc = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => /^l/.test(String(x.id)) && !rows.some(y => y.data && x.data && y.data.rcId && y.data.rcId === x.data.rcId && (y.meal || '') === (x.meal || ''))); if (loc.length) rows = rows.concat(loc); syncPending().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); } catch (e) {}
+    try { const loc = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => /^l/.test(String(x.id)) && mineLoc(x) && !rows.some(y => y.data && x.data && y.data.rcId && y.data.rcId === x.data.rcId && (y.meal || '') === (x.meal || ''))); if (loc.length) rows = rows.concat(loc).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))); } catch (e) {}
+    syncLocal();
   }
   async function add(e) {
     if (window.VIEWAS && VIEWAS.frame) { toast('Vista sola lettura: il salvataggio è bloccato.'); return false; }
@@ -228,41 +229,66 @@
     const row = Object.assign({ day, kind: 'food', grams: null, kcal: 0, p: 0, c: 0, f: 0, note: '', data: {} }, e);
     ['kcal', 'p', 'c', 'f'].forEach(k => row[k] = R1(row[k]));
     if (!row.meal) { toast('Scegli prima il pasto'); return false; }
-    const d = dc();
-    const localSave = r => { try { const L = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => String(x.id) !== String(r.id)); L.push(r); localStorage.setItem(lsKey(day), JSON.stringify(L)); } catch (x) {} };
-    if (useDb && !isPro() && d.me && d.sb) {
+    const d = dc(), D0 = row.day; row.name = String(row.name || '').slice(0, 300);
+    const localSave = r => { const L = lsRead(D0).filter(x => String(x.id) !== String(r.id)); L.push(r); lsWrite(D0, L); };
+    // r331 (Mirko 25/12, tomino e hummus): si decide dall'account, non da useDb, che dopo la riapertura dell'app resta falso
+    // finché il Diario non viene letto: dal Piano la riga finiva solo nel telefono e l'app diceva «Aggiunto».
+    if (cliDb()) {
       row.client_id = d.me.id; row.pro_id = (d.prof && d.prof.pro_id) || null;
-      // r177 (Mirko 18/12, prodotto Prozis sparito): prima insert in sottofondo, overlay chiuso
-      // con «Aggiunto», e se insert falliva la riga spariva in silenzio. Ora: riga locale
-      // persistente subito (id l…), insert atteso, a errore resta visibile «da sincronizzare»
-      // e viene ritentata al prossimo caricamento (syncPending in load).
+      // riga locale subito (id l…, _pending), insert atteso: se fallisce resta visibile «da inviare» e syncLocal la ritenta
       const tmp = { ...row, id: 'l' + Date.now() + Math.random(), created_at: new Date().toISOString(), _pending: 1 };
-      rows.push(tmp); localSave(tmp); dirty = true; draw();
-      try {
-        const r = await d.sb.from('food_diary').insert(row).select('*').single();
-        const i = rows.findIndex(x => x.id === tmp.id);
-        if (r.error) { toast('«' + (row.name || 'Alimento') + '» è in ' + row.meal + ' sul telefono: sincronizzo appena la connessione torna.'); return true; }
-        if (i >= 0) rows[i] = r.data;
-        try { localStorage.setItem(lsKey(day), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => String(x.id) !== String(tmp.id)))); } catch (x) {}
-        dispatchEvent(new Event('dc-diary')); draw(); return true;
-      } catch (x) { toast('«' + (row.name || 'Alimento') + '» è in ' + row.meal + ' sul telefono: sincronizzo appena la connessione torna.'); return true; }
+      busy.add(tmp.id); if (day === D0) rows.push(tmp); localSave(tmp); dirty = true; draw();
+      let r; try { r = await d.sb.from('food_diary').insert(row).select('*').single(); } catch (x) { r = { error: x }; }
+      if (!r.error) { const i = rows.findIndex(x => x.id === tmp.id); if (i >= 0) rows[i] = r.data; lsDrop(D0, tmp.id); }
+      busy.delete(tmp.id);
+      if (r.error) toast('«' + (row.name || 'Alimento') + '» è in ' + row.meal + ', ma non è ancora arrivato al coach: lo invio appena torna la connessione.');
+      dispatchEvent(new Event('dc-diary')); draw(); return r.error ? 'local' : true;
     }
     row.id = 'l' + Date.now() + Math.random(); row.created_at = new Date().toISOString(); rows.push(row); localSave(row);
     if (window.DCPOINTS && useDb) window.DCPOINTS.award('diary', day, 10); dirty = true;
     draw(); return true;
   }
-  // ritenta le righe locali in attesa (insert fallito) senza duplicare: a successo la locale sparisce
-  async function syncPending() {
-    const d = dc(); if (isPro() || !d.me || !d.sb || !d.prof || d.prof.role !== 'client') return;
-    let L = []; try { L = JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => x._pending); } catch (e) {}
-    for (const x of L) {
-      const row = { client_id: d.me.id, pro_id: d.prof.pro_id || null, day: x.day || day, meal: x.meal, kind: x.kind || 'food', name: x.name, grams: x.grams ?? null, kcal: x.kcal || 0, p: x.p || 0, c: x.c || 0, f: x.f || 0, barcode: x.barcode || null, note: x.note || '', data: x.data || {} };
-      try { const r = await d.sb.from('food_diary').insert(row).select('*').single(); if (!r.error) {
-        try { localStorage.setItem(lsKey(day), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(y => String(y.id) !== String(x.id)))); } catch (e) {}
-        const i = rows.findIndex(y => String(y.id) === String(x.id)); if (i >= 0) rows[i] = r.data; dispatchEvent(new Event('dc-diary'));
-      } } catch (e) {}
-    }
+  /* ---------- righe rimaste nel telefono (id l…): si vedono nel Piano e partono da sole, di qualunque giorno ---------- */
+  const busy = new Set(); let syncing = null;
+  const cliDb = () => { const d = dc(); return !!(d.sb && d.me && d.prof && d.prof.role === 'client' && !(window.VIEWAS && VIEWAS.frame)); };
+  const lsRead = d => { try { const L = JSON.parse(localStorage.getItem(lsKey(d)) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } };
+  const lsWrite = (d, L) => { try { localStorage.setItem(lsKey(d), JSON.stringify(L)); } catch (e) {} };
+  const lsDrop = (d, id) => lsWrite(d, lsRead(d).filter(x => String(x.id) !== String(id)));
+  // le righe vecchie non hanno il proprietario: mai su un telefono usato anche dal coach (dyWho), mai se più vecchie dell'account
+  const mineLoc = x => { const d = dc(), c = (d.prof || {}).created_at; if (!d.me) return true; if (x.client_id) return x.client_id === d.me.id;
+    return !localStorage.getItem('dyWho') && !(c && x.created_at && new Date(x.created_at) < new Date(c)); };
+  function localRows() {
+    if (!cliDb()) return []; const out = [];
+    for (let i = 0; i < localStorage.length; i++) { const m = /^diary:(\d{4}-\d{2}-\d{2})$/.exec(localStorage.key(i) || ''); if (m) lsRead(m[1]).forEach(x => { if (x && /^l/.test(String(x.id)) && x.meal && ['plan', 'partial', 'food'].includes(x.kind || 'food') && mineLoc(x)) out.push(Object.assign({}, x, { day: m[1] })); }); }
+    return out;
   }
+  function syncLocal() { if (!syncing) syncing = syncRun().catch(() => {}).then(() => { syncing = null; }); return syncing; }
+  async function syncRun() {
+    const d = dc(), L = localRows().filter(x => !busy.has(x.id)); if (!L.length) return;
+    const ms = x => new Date(x.created_at || 0).getTime(), same = (a, b) => (a.meal || '') === (b.meal || '') && (a.name || '') === (b.name || ''), isPl = x => x.kind === 'plan' || x.kind === 'partial';
+    let sent = 0; const rec = [];
+    for (const D of [...new Set(L.map(x => x.day))]) {
+      const q = await d.sb.from('food_diary').select('id,day,meal,kind,name,grams,data,created_at').eq('client_id', d.me.id).eq('day', D); if (q.error) return; const have = q.data || [];
+      const T = L.filter(x => x.day === D).sort((a, b) => ms(a) - ms(b));
+      for (const x of T) {
+        if (dc().me !== d.me && (dc().me || {}).id !== d.me.id) return;
+        // già nel database? _pending: stessa riga arrivata ma risposta persa. Riga vecchia (invisibile a chi l'ha scritta): riscritta dopo, a mano o qui
+        const dup = have.some(y => x.data && x.data.rcId ? y.data && y.data.rcId === x.data.rcId && (y.meal || '') === x.meal : isPl(x) ? isPl(y) && (y.meal || '') === x.meal
+          : same(x, y) && (x._pending ? Math.abs(ms(y) - ms(x)) < 6e4 && +(y.grams || 0) === +(x.grams || 0) : ms(y) >= ms(x) - 6e4))
+          || (!x._pending && T.some(y => y !== x && !y._pending && same(x, y) && ms(y) > ms(x)));
+        if (dup) { try { const K = JSON.parse(localStorage.getItem('diary:doppi') || '[]'); K.push(x); localStorage.setItem('diary:doppi', JSON.stringify(K.slice(-200))); } catch (e) {} lsDrop(D, x.id); sent++; continue; }
+        const row = { client_id: d.me.id, pro_id: d.prof.pro_id || null, day: D, meal: x.meal, kind: x.kind || 'food', name: String(x.name || '').slice(0, 300), grams: x.grams ?? null, kcal: x.kcal || 0, p: x.p || 0, c: x.c || 0, f: x.f || 0, barcode: x.barcode || null, note: x.note || '', data: Object.assign({}, x.data || {}, x._pending ? {} : { rec: 1 }) };
+        if (x.created_at) row.created_at = x.created_at;
+        if (!lsRead(D).some(y => y.id === x.id)) continue; // tolta nel frattempo
+        const r = await d.sb.from('food_diary').insert(row).select('*').single(); if (r.error) continue;
+        have.push(r.data); lsDrop(D, x.id); sent++; if (!x._pending) rec.push(row.name);
+      }
+    }
+    if (sent) dispatchEvent(new Event('dc-diary'));
+    if (rec.length) setTimeout(() => toast((rec.length === 1 ? 'Recuperato' : 'Recuperati') + ' dal telefono: ' + rec.slice(0, 3).join(', ') + (rec.length > 3 ? ' e altri ' + (rec.length - 3) : '') + '. Ora li vede anche il coach.'), 1200);
+  }
+  addEventListener('online', () => syncLocal());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncLocal(); });
   async function del(id) {
     const before = rows; dirty = true; rows = rows.filter(x => String(x.id) !== String(id)); if (!useDb) localStorage.setItem(lsKey(day), JSON.stringify(rows)); draw();
     if (/^l/.test(String(id))) { try { localStorage.setItem(lsKey(day), JSON.stringify(JSON.parse(localStorage.getItem(lsKey(day)) || '[]').filter(x => String(x.id) !== String(id)))); } catch (e) {} }
@@ -403,7 +429,7 @@
       : pDone ? `<p class="note">Questo piano si è concluso il ${new Date(new Date(pStart + 'T12:00').getTime() + pN * 7 * 864e5 - 864e5).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}: i target mostrati sono quelli dell'ultima settimana.</p>` : '';
     const mealRows = n => rows.filter(r => (r.meal || '') === n);
     const extra = rows.filter(r => !M.some(m => m.n === r.meal));
-    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}${r._pending ? ' · da sincronizzare' : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 12).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 12 ? '…' : ''}</small>` : ''}${window.MEALAI ? MEALAI.media(r) : ''}</div>${ro ? '' : `${window.MEALAI && r.data && (r.data.ai || (r.data.media || []).length) && !/^(l|tmp)/.test(String(r.id)) ? `<button type="button" data-pfed="${r.id}" aria-label="Rivedi foto, vocale e stima" title="Rivedi foto, vocale e stima">✎</button>` : ''}${r.kind === 'food' && +r.grams > 0 ? `<button type="button" data-grams="${r.id}" aria-label="Cambia grammi" title="Cambia grammi">✎</button>` : ''}<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
+    const entry = r => `<div class="dyE"><div class="g"><b>${esc(r.name || (r.kind === 'plan' ? 'Come da piano' : 'Alimento'))}</b>${r.grams ? ` · ${R(r.grams)} g` : ''}<small>${r.kind === 'plan' ? 'Come da piano' : r.kind === 'partial' ? 'In parte' : (r.data && r.data.rcId ? 'Ricetta' : 'Alimento')}${showK(P) ? ' · ' + R(r.kcal) + ' kcal' : ''}${showM(P) ? ` · ${R(r.p)} P · ${R(r.c)} C · ${R(r.f)} F` : ''}${r.note ? ' · ' + esc(r.note) : ''}${r._pending ? ' · da inviare' : ''}</small>${r.data && r.data.ingredients && r.data.ingredients.length ? `<small>Ingredienti: ${r.data.ingredients.slice(0, 12).map(i => esc(i.name) + ' ' + R(i.g) + ' g').join(', ')}${r.data.ingredients.length > 12 ? '…' : ''}</small>` : ''}${window.MEALAI ? MEALAI.media(r) : ''}</div>${ro ? '' : `${window.MEALAI && r.data && (r.data.ai || (r.data.media || []).length) && !/^(l|tmp)/.test(String(r.id)) ? `<button type="button" data-pfed="${r.id}" aria-label="Rivedi foto, vocale e stima" title="Rivedi foto, vocale e stima">✎</button>` : ''}${r.kind === 'food' && +r.grams > 0 ? `<button type="button" data-grams="${r.id}" aria-label="Cambia grammi" title="Cambia grammi">✎</button>` : ''}<button type="button" data-del="${r.id}" aria-label="Elimina">×</button>`}</div>`;
     host.innerHTML = `${ro ? `<div class="dyH"><select id="dyWho" style="width:auto;min-width:220px"><option value="">Scegli un cliente</option>${clients.map(c => `<option value="${c.id}" ${c.id === who ? 'selected' : ''}>Diario di ${esc(c.name || 'cliente')}</option>`).join('')}</select></div>` : ''}
       <div class="dyH"><button type="button" data-dd="-1" aria-label="Giorno prima">‹</button><b>${esc(lab)}</b><button type="button" data-dd="1" aria-label="Giorno dopo" ${day >= iso(Date.now() + 7 * 864e5) ? 'disabled' : ''}>›</button>${day !== today ? '<button type="button" data-dd="0">Oggi</button>' : ''}<label class="dyPick">Scegli giorno<input type="date" data-dypick="1" value="${day}" max="${iso(Date.now() + 7 * 864e5)}" aria-label="Scegli il giorno da modificare"></label><button type="button" data-fm="1" style="margin-left:auto">Alimenti e ricette</button></div>${day < today ? '<p class="note">Stai modificando un giorno precedente: puoi segnare, aggiungere, cambiare ed eliminare i pasti di questo giorno.</p>' : ''}
       ${err && !ro ? '<p class="note">Il diario si salva per ora solo su questo telefono: manca l\'aggiornamento del database (supabase-step9.sql).</p>' : ''}
@@ -514,9 +540,9 @@
         frame(`<label>Nome</label><input id="dyMn" placeholder="Es. piadina del bar"><div class="row2"><div><label>Grammi (facoltativo)</label><input id="dyMg" type="number" inputmode="decimal"></div><div><label>Kcal</label><input id="dyMk" type="number" inputmode="decimal"></div></div>
           <div class="row2"><div><label>Proteine g</label><input id="dyMp" type="number" inputmode="decimal"></div><div><label>Carboidrati g</label><input id="dyMc" type="number" inputmode="decimal"></div></div><label>Grassi g</label><input id="dyMf" type="number" inputmode="decimal">
           <p class="note">Valori del totale mangiato. Se non li sai, basta il nome: il coach vede comunque cosa hai mangiato.</p><button type="button" class="btn" id="dyMs" style="margin-top:6px">Aggiungi</button>`);
-        o.querySelector('#dyMs').onclick = async () => { const v = id => +(o.querySelector(id).value || 0), n = o.querySelector('#dyMn').value.trim(); if (!n) return o.querySelector('#dyMn').focus();
+        o.querySelector('#dyMs').onclick = async () => { const v = id => +(o.querySelector(id).value || 0), n = o.querySelector('#dyMn').value.trim(); if (!n) return o.querySelector('#dyMn').focus(); const b0 = o.querySelector('#dyMs'); if (b0.disabled) return;
           if (PICK) { const g = v('#dyMg') || 100, k = 100 / g; PICK({ name: n, g, kcal: v('#dyMk') * k, p: v('#dyMp') * k, c: v('#dyMc') * k, f: v('#dyMf') * k, manual: 1 }); close(); return; }
-          if (await add({ meal, kind: 'food', name: n, grams: v('#dyMg') || null, kcal: v('#dyMk'), p: v('#dyMp'), c: v('#dyMc'), f: v('#dyMf') })) { close(); toast('Aggiunto'); } };
+          b0.disabled = true; if (await add({ meal, kind: 'food', name: n, grams: v('#dyMg') || null, kcal: v('#dyMk'), p: v('#dyMp'), c: v('#dyMc'), f: v('#dyMf') }).then(r => { if (r === true) toast('Aggiunto'); return r; })) close(); else b0.disabled = false; };
       }
     };
     show();
@@ -537,7 +563,8 @@
     o.querySelector('#dyOk').onclick = async () => { const g = +gi.value; if (!(g > 0)) return gi.focus(); const mealSel = meal || (o.querySelector('#dyMeal') || {}).value; if (!mealSel) return toast('Scegli il pasto');
       if (PICK) { PICK(Object.assign({}, x, { g, code: x.barcode || x.code || null })); o.remove(); return; }
       const data = Object.assign({}, PICKMETA || {}, { per100: { kcal: x.kcal, p: x.p, c: x.c, f: x.f } }); if (x.micro && Object.keys(x.micro).length) data.micro = scaleM(x.micro, g / 100); if (x.id && x.kind) data.cf = x.id;
-      if (await add(Object.assign({ meal: mealSel, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data }, calc()))) { o.remove(); toast('Aggiunto a ' + mealSel + ' · ' + R(calc().kcal) + ' kcal'); } };
+      const b0 = o.querySelector('#dyOk'); if (b0.disabled) return; b0.disabled = true; // doppio tocco: una riga sola
+      const res = await add(Object.assign({ meal: mealSel, kind: 'food', name: x.name + (x.brand ? ' · ' + x.brand : ''), grams: g, barcode: x.barcode || x.code || null, data }, calc())); b0.disabled = false; if (res) { o.remove(); if (res === true) toast('Aggiunto a ' + mealSel + ' · ' + R(calc().kcal) + ' kcal'); } };
   }
 
   /* ---------- crea alimento o ricetta ---------- */
@@ -705,7 +732,7 @@
   const onAuth = async () => {
     const d = dc(); if (!d.me) { cur = null; return; } if (cur === d.me.id) return; cur = d.me.id;
     if (isPro()) { const c = await d.sb.from('profiles').select('id,name').eq('pro_id', d.me.id).order('name'); clients = c.data || []; const w = localStorage.getItem('dyWho'); who = clients.some(c => c.id === w) ? w : null; await loadProPlan(); }
-    if (!host.hidden) refresh();
+    if (!host.hidden) refresh(); else syncLocal();
   };
   addEventListener('dc-auth', onAuth); if (window.DC) onAuth();
   addEventListener('dc-diary', refresh);
@@ -714,7 +741,7 @@
   const pickToday = async (meal, tab, meta) => { const t = iso(new Date()); if (day !== t) { day = t; await load(); } picker(meal, tab || 'cerca', null, meta); };
   // r253 (Mirko 21/12): dal Piano si apre il Diario sul giorno precedente da modificare
   const openDay = async dateISO => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateISO || ''))) return; day = dateISO; if (window.NUTRI && window.NUTRI.show) window.NUTRI.show('dia'); await refresh(); };
-  window.DIARY = { day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, setDay: d => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) { day = d; dirty = true; } }, refresh: () => { dirty = true; return refresh(); } };
+  window.DIARY = { pending: () => localRows().filter(x => (x.kind || 'food') === 'food'), delLocal: (d, id) => { lsDrop(d, id); rows = rows.filter(x => String(x.id) !== String(id)); }, day: () => day, rows: () => rows, who: () => who, rcDateFor, rcMealFor, pick: pickToday, openDay, setDay: d => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) { day = d; dirty = true; } }, refresh: () => { dirty = true; return refresh(); } };
   window.FOODS = { open: () => picker(null, 'my'), list: f => loadCF(f), MICRO, BASE, search: q => searchAll(q), pic, player: x => rPlayer(x), live: s => rLive(s), hasMedia,
     pick: (title, cb, tab) => picker(title || 'Alimento', tab || 'cerca', cb) }; // il coach sceglie un alimento per il piano: cb({ name, brand, img, g, kcal, p, c, f per 100 g })
   addEventListener('dc-auth', () => { CF = null; });

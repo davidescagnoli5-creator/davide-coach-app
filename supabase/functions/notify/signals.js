@@ -50,6 +50,22 @@
   const PAIN = /dolor|male |fastidi|infiamm|tendin|contrattur|strapp/i;
   const planEnd = p => { if (!p) return null; const s = p.start, w = num(p.nweeks) || num(p.weeks); if (!s || !w) return null; const t = new Date(s + 'T00:00:00').getTime(); return isFinite(t) ? t + w * 7 * DAY : null; };
 
+  const progKey = w => (w.start_date || '') + '|' + (w.weeks || '');
+  const remainColor = r => r > 15 ? 'verde' : r >= 10 ? 'giallo' : r >= 5 ? 'arancio' : 'rosso';
+  function progProgress(wk, logs, clientId, upto) {
+    const W = (wk || []).filter(w => w.client_id === clientId && !w.archived && w.weeks > 0);
+    const groups = new Map(); W.forEach(w => { const k = progKey(w); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(w); });
+    return [...groups.values()].map(G => {
+      const start = G[0].start_date ? new Date(G[0].start_date + 'T00:00:00').getTime() : null;
+      const weeks = Math.max(...G.map(w => +w.weeks || 0));
+      const end = start ? start + weeks * 7 * DAY : null;
+      const total = G.reduce((a, w) => a + (+w.weeks || 0), 0);
+      const ids = new Set(G.map(w => w.id));
+      const done = (logs || []).filter(l => l.client_id === clientId && ids.has(l.workout_id) && (!start || new Date(l.done_at) >= start) && (!upto || new Date(l.done_at) <= upto)).length;
+      const doneC = Math.min(done, total), remain = Math.max(0, total - doneC);
+      return { list: G, start, end, weeks, total, done: doneC, remain, color: remainColor(remain), names: progNames(G.map(w => w.name)) };
+    }).sort((a, b) => (a.end || Infinity) - (b.end || Infinity));
+  }
   function cfgOf(prefs) { const c = (prefs && prefs.sigCfg) || {}; return { off: c.off || {}, sev: c.sev || {}, days: c.days || {}, scope: c.scope || 'all', groups: c.groups || [], clients: c.clients || [], excl: c.excl || [] }; }
   const dOf = (cfg, k) => { const v = num(cfg.days[k]); return v != null && v >= 0 ? v : K[k].days; };
 
@@ -75,7 +91,7 @@
       const dd = (D.diary || []).filter(d => d.client_id === c.id).map(d => d.day).sort(); const di = dd[dd.length - 1];
       const mine = M.filter(m => m.sender === c.id)[0];
       const last = Math.max(L[0] ? +new Date(L[0].done_at) : 0, di ? +new Date(di) : 0, mine ? +new Date(mine.created_at) : 0);
-      const add = (k, sev, txt, since, items) => { if (cfg.off[k]) return; out.push({ c, k, cat: K[k].cat, sev: cfg.sev[k] || sev, txt, since: since || 0, items: items || [] }); };
+      const add = (k, sev, txt, since, items, meta) => { if (cfg.off[k]) return; out.push(Object.assign({ c, k, cat: K[k].cat, sev: cfg.sev[k] || sev, txt, since: since || 0, items: items || [] }, meta || {})); };
       const age = (now - new Date(c.created_at)) / DAY;
       if (!last) { if (age > dOf(cfg, 'mai')) add('mai', 3, `Iscritto ${ago(c.created_at, now)}: nessun allenamento, diario o messaggio`); }
       else { const d = (now - last) / DAY, t = dOf(cfg, 'sparito'); if (d >= t) add('sparito', d >= t * 2 ? 3 : 2, `Nessuna attività da ${Math.floor(d)} giorni`, last); }
@@ -90,15 +106,14 @@
       const fd = dOf(cfg, 'fatica'), tired = L.filter(l => now - new Date(l.done_at) < fd * DAY && l.feeling != null && l.feeling <= 2 && !pain.includes(l));
       if (tired.length >= 2) add('fatica', 2, `${tired.length} allenamenti con sensazioni negative, l'ultimo ${ago(tired[0].done_at, now)}`, +new Date(tired[0].done_at));
       // programmi: una riga sola anche se il programma è diviso in più schede (sedute o settimane)
-      const pt = dOf(cfg, 'programma'), P = [];
-      W.filter(x => x.start_date && x.weeks > 0).forEach(x => { const end = new Date(x.start_date).getTime() + x.weeks * 7 * DAY, d = (end - now) / DAY; if (d <= pt && d >= -7) P.push({ name: x.name, end, d }); });
-      if (P.length) {
-        const live = W.some(x => x.start_date && x.weeks > 0 && new Date(x.start_date).getTime() + x.weeks * 7 * DAY - now > pt * DAY);
-        if (!live) {
-          const ends = P.map(p => p.end).sort((a, b) => a - b), endMax = ends[ends.length - 1], past = endMax < now;
-          const names = progNames(P.map(p => p.name));
-          add('programma', past ? 3 : 2, `${names.title ? '«' + names.title + '» ' : ''}${past ? 'finito ' + ago(endMax, now) : 'finisce il ' + fmtD(endMax)}${P.length > 1 ? ` · ${P.length} schede` : ''}`, endMax, names.parts);
-        }
+      const pt = dOf(cfg, 'programma');
+      const PG = progProgress(W, L, c.id).filter(g => g.end);
+      const cur = PG.filter(g => g.start <= now).pop() || PG[0];
+      if (cur) {
+        const d = (cur.end - now) / DAY, past = cur.end < now;
+        if (d <= pt && d >= -7) add('programma', past || cur.remain < 5 ? 3 : cur.remain <= 10 ? 2 : 1,
+          `Scadenza ${fmtD(cur.end)} · svolti ${cur.done}/${cur.total} · mancano ${cur.remain}${cur.list.length > 1 ? ` · ${cur.list.length} schede` : ''}`,
+          cur.end, cur.names.parts, { prog: cur });
       }
       // piano alimentare e integrazione
       const lastPlan = (rows, k, label) => {
@@ -164,7 +179,7 @@
   // chiave stabile di un segnale: cambia solo se il segnale si ripresenta per un fatto nuovo
   const key = s => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `sig:${s.c.id}:${s.k}:${s.since || iso(d)}`; };
 
-  const api = { CATS, KINDS: K, ORDER: KINDS.map(x => x[0]), SEVL, compute, cfgOf, key, progNames, planEnd };
+  const api = { CATS, KINDS: K, ORDER: KINDS.map(x => x[0]), SEVL, compute, cfgOf, key, progNames, planEnd, progProgress, remainColor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SIGNALS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

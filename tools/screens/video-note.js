@@ -1,4 +1,4 @@
-// Video nelle note esercizio e nell'allenamento (Nicolò Tadiello 22/12: «una volta che li carico non vedo nulla»).
+// Video nelle note esercizio e nell'allenamento (Nicolò Tedeschi 22/12: «una volta che li carico non vedo nulla»).
 // Il server di prova è lento e a volte rifiuta: si deve sempre vedere cosa succede e il video deve arrivare. Supabase finto.
 // node tools/screens/video-note.js
 const { serve, page, PRO } = require('./mock'); const { chromium } = require('playwright'); const fs = require('fs'), os = require('os'), path = require('path');

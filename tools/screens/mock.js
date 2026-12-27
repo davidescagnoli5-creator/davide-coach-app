@@ -4,7 +4,7 @@ const path = require('path'), fs = require('fs'), http = require('http');
 const ROOT = require('path').join(__dirname, '../../web');
 const PRO = '00000000-0000-4000-8000-000000000001';
 const CL = n => '00000000-0000-4000-8000-0000000001' + String(n).padStart(2, '0');
-const names = ['Alessandra Pilloni','Alessandro Tavella','Alessio Magnante','Alhena Albertini','Andrea Bianchini','Maria Vittoria Castellanos De La Fuente','Luca Rossi','Giulia Verdi'];
+const names = ['Alessandra Pallini','Alessandro Torelli','Alessio Marnetti','Alhena Alberici','Andrea Bianconi','Maria Vittoria Castellanos De La Fuente','Luca Rossi','Giulia Verdi'];
 const now = new Date().toISOString(), day = d => new Date(Date.now() - d * 864e5).toISOString();
 function fx(role) {
   const me = role === 'pro' ? PRO : CL(0);

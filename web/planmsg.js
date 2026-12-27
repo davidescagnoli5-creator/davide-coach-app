@@ -10,7 +10,10 @@
   const dc = () => window.DC || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // grassetto: **parole** (pulsante B o dettatura «scrivi in grassetto … fine grassetto») → <b>parole</b> per il cliente
-  const fmt = s => esc(s).replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<b>$1</b>');
+  // indirizzi https cliccabili (r337lk, 27/12: il link per prenotare la call era solo testo). Quelli di Meridian si aprono qui, gli altri in una scheda nuova
+  const link = h => h.replace(/https?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s<*])+/g, u => { const end = (/[.,;:!?)\]»”]+$/.exec(u) || [''])[0], a = end ? u.slice(0, -end.length) : u;
+    return `<a href="${a}" style="color:inherit;text-decoration:underline;overflow-wrap:anywhere"${a.startsWith(location.origin + '/') ? '' : ' target="_blank" rel="noopener noreferrer"'}>${a}</a>${end}`; });
+  const fmt = s => link(esc(s)).replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<b>$1</b>');
   const plain = s => String(s ?? '').replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '$1');
   const toast = m => (window.toast ? window.toast(m) : alert(m));
   const KINDS = [

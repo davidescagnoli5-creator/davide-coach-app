@@ -29,7 +29,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
       const body = JSON.parse(rq.postData() || '{}');
       if (body.action === 'end') { LOG.ends++; return route.fulfill({ json: { ok: true } }); }
       if (mode === 'noacc') return route.fulfill({ status: 404, json: { error: 'Questo cliente non ha ancora un account: entrerà nell\'app al primo accesso.', code: 'noaccount' } });
-      return route.fulfill({ json: { access_token: CTOK, refresh_token: 'rt-cliente', expires_at: Math.floor(Date.now() / 1000) + 3600, session_id: '11111111-2222-4333-8444-555555555555', safe: ['consent_state', 'my_spaces', 'my_spaces2', 'my_plan', 'ai_plan_ok', 'gami_board', 'gami_feed', 'my_groups'], name: 'Alessandra Pilloni', client_id: CL0 } });
+      return route.fulfill({ json: { access_token: CTOK, refresh_token: 'rt-cliente', expires_at: Math.floor(Date.now() / 1000) + 3600, session_id: '11111111-2222-4333-8444-555555555555', safe: ['consent_state', 'my_spaces', 'my_spaces2', 'my_plan', 'ai_plan_ok', 'gami_board', 'gami_feed', 'my_groups'], name: 'Alessandra Pallini', client_id: CL0 } });
     }
     if (!auth.includes(CTOK)) return route.fallback();
     if (pth.startsWith('/auth/v1/logout')) { LOG.logout++; return route.fulfill({ status: 204, body: '' }); }
@@ -74,7 +74,7 @@ async function run(b, origin, [w, h, mob, tag], mode) {
   ok(look.n >= 8, tag + ' tutte le sezioni del cliente nella barra', look.n);
   const outer = await p.evaluate(() => ({ me: window.DC && DC.me && DC.me.id, tok: localStorage.getItem('sb-cprxonxsgbtfdvszyais-auth-token') }));
   ok(outer.me === PRO && outer.tok === coachTok0, tag + ' la sessione del coach resta la sua');
-  ok(await p.locator('#vaO .vaBar').isVisible() && /Alessandra Pilloni/.test(await p.locator('#vaO .vaBar').textContent()), tag + ' barra «Stai vedendo l\'app come …» visibile');
+  ok(await p.locator('#vaO .vaBar').isVisible() && /Alessandra Pallini/.test(await p.locator('#vaO .vaBar').textContent()), tag + ' barra «Stai vedendo l\'app come …» visibile');
   if (w >= 900) ok(await p.locator('#vaO [data-vam]').count() === 2, tag + ' scelta Telefono / Schermo intero'); else ok(!(await p.locator('#vaO .vaSeg').isVisible()), tag + ' su telefono niente scelta dimensione');
   await p.screenshot({ path: `${OUT}/va-${tag}-oggi.png` });
   // allenamento: la bozza resta nascosta come per il cliente

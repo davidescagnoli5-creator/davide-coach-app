@@ -122,5 +122,12 @@ pop-messaggi
 mappa-pronta
 push-in-elenco
 push-rispondi
+pasti-persi
+analisi-2612
+link-personale
+pasti-due
+clienti-attivi
+link-chat
 idee-2412
 recupera-pasto
+avvio-moduli

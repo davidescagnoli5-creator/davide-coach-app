@@ -5,7 +5,7 @@ const { serve, page, PRO } = require('./mock'); const { chromium } = require('pl
 let fail = 0; const ok = (c, m) => { console.log((c ? 'OK  ' : 'ERR ') + m); if (!c) fail++; };
 const C1 = '00000000-0000-4000-8000-000000000101', C6 = '00000000-0000-4000-8000-000000000106';
 const RPC = q => /panca/i.test(q) ? [
-  { kind: 'workout', id: '11', client_id: C1, client_name: 'Alessandro Tavella', title: 'Upper 1 · Petto', snip: 'Panca piana con bilanciere 4x8 RIR 2', ts: new Date().toISOString() },
+  { kind: 'workout', id: '11', client_id: C1, client_name: 'Alessandro Torelli', title: 'Upper 1 · Petto', snip: 'Panca piana con bilanciere 4x8 RIR 2', ts: new Date().toISOString() },
   { kind: 'exercise', id: '1', client_id: null, client_name: null, title: 'Panca piana con bilanciere', snip: 'Petto', ts: null }]
   : /luca/i.test(q) ? [{ kind: 'client', id: C6, client_id: C6, client_name: 'Luca Rossi', title: 'Luca Rossi', snip: 'client', ts: null }]
   : /generale/i.test(q) ? [{ kind: 'space', id: '1', client_id: null, client_name: null, title: 'Generale', snip: '', ts: null }] : [];
@@ -43,7 +43,7 @@ async function setup(b, w, h, mobile) {
   await p.locator('.nsO input').fill('panca'); await p.waitForTimeout(1200);
   const txt = await p.locator('.nsO .ls').innerText();
   ok(/Schede di allenamento/i.test(txt) && /Upper 1 · Petto/.test(txt), 'telefono: «panca» trova la scheda che contiene l\'esercizio');
-  ok(/Alessandro Tavella/.test(txt) && /Panca piana con bilanciere 4x8/.test(txt), 'telefono: il risultato mostra cliente e frase trovata');
+  ok(/Alessandro Torelli/.test(txt) && /Panca piana con bilanciere 4x8/.test(txt), 'telefono: il risultato mostra cliente e frase trovata');
   ok(/Esercizi/i.test(txt), 'telefono: «panca» trova anche l\'esercizio in libreria');
   ok(p._q.includes('panca'), 'telefono: la ricerca interroga il database (universal_search)');
   await p.locator('.nsO input').fill('luca'); await p.waitForTimeout(1200);

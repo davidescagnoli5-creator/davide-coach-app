@@ -30,25 +30,25 @@ const MAP = { start: '2026-01-19', end: '2027-01-19', weeks: 52, goal: 'dimagrim
   // 2) mappa in DATI anche senza aprire Mappe
   replies = [{ reply: 'Ok', actions: [], more: false }];
   const run = async (txt, ms = 4500) => { await p.evaluate(t => { ASSIST.open(null); ASSIST.ask(t); return 1; }, txt); await p.waitForTimeout(ms); };
-  await run('aggiorna la mappa strategica che prosegue fino al 15 gennaio 2028 per Alessandro Tavella');
+  await run('aggiorna la mappa strategica che prosegue fino al 15 gennaio 2028 per Alessandro Torelli');
   const d0 = (bodies[0] || {}).data || {}; ok(d0.mappa && /^map:c\d+$/.test(d0.mappa.key) && d0.mappa.riassunto && d0.mappa.riassunto.fasi.length === 8, '2 DATI.mappa presente con key ' + (d0.mappa && d0.mappa.key) + ' e riassunto delle fasi');
   // 3) l'errore del 19/12: patch con la key del cliente e path senza /data
   const ck = (d0.cliente_della_richiesta || d0.cliente_in_vista || 'c1').split(' ')[0];
   replies = [{ reply: 'Allungo la mappa', actions: [{ t: 'patch', key: ck, ops: [{ op: 'add', path: '/phases/-', value: ph('Accumulo 2027', 52, 60, 'acc') }, { op: 'replace', path: '/weeks', value: 60 }], label: 'mappa' }], more: false }];
-  patches.length = 0; calls = 0; await run('aggiorna la mappa di Alessandro Tavella fino a marzo 2027');
+  patches.length = 0; calls = 0; await run('aggiorna la mappa di Alessandro Torelli fino a marzo 2027');
   const pt = patches.slice(-1)[0]; ok(pt && pt.data && pt.data.phases.length === 9 && pt.data.weeks === 60, '3 patch con key «' + ck + '» recuperata e salvata sulla mappa (' + (pt ? pt.data.phases.length + ' fasi' : 'nessun salvataggio') + ')');
   const lastMsg = () => p.evaluate(() => ASSIST._tasks().flatMap(t => t.msgs).filter(m => m.x).map(m => m.x).slice(-1)[0] || '');
   ok(!/Fermato/.test(await lastMsg()), '3 nessun "Fermato": ' + (await lastMsg()).slice(0, 80));
   // 4) azione impossibile → Dave riceve l'errore e riprova con map_extend
   replies = [{ reply: 'Ci penso', actions: [{ t: 'patch', key: 'xyz', ops: [{ op: 'replace', path: '/a', value: 1 }] }], more: false }, { reply: 'Allungo la mappa', actions: [{ t: 'map_extend', client: ck, until: '2028-01-15' }], more: false }];
-  patches.length = 0; versions.length = 0; calls = 0; bodies.length = 0; await run('aggiorna la mappa strategica che prosegue fino al 15 gennaio 2028 per Alessandro Tavella', 6500);
+  patches.length = 0; versions.length = 0; calls = 0; bodies.length = 0; await run('aggiorna la mappa strategica che prosegue fino al 15 gennaio 2028 per Alessandro Torelli', 6500);
   ok(calls === 2 && /ERRORE/.test(bodies[1] && bodies[1].done || ''), '4 secondo giro con il motivo dell\'errore (' + calls + ' chiamate)');
   const p4 = patches.slice(-1)[0]; ok(p4 && p4.data && p4.data.end >= '2028-01-08' && p4.data.phases.length > 8, '4 map_extend ha salvato la mappa fino al ' + (p4 && p4.data && p4.data.end));
   ok(versions.length === 2, '4 versione prima e dopo nello storico (' + versions.length + ')');
   ok(/allungata/.test(await lastMsg()), '4 messaggio finale: ' + (await lastMsg()).slice(0, 120));
   // 5) se anche il secondo giro fallisce: messaggio d'errore, nessun giro infinito
   replies = [{ reply: 'a', actions: [{ t: 'patch', key: 'xyz', ops: [] }], more: false }, { reply: 'b', actions: [{ t: 'patch', key: 'xyz', ops: [] }], more: false }];
-  calls = 0; await run('aggiorna la mappa di Alessandro Tavella', 6500);
+  calls = 0; await run('aggiorna la mappa di Alessandro Torelli', 6500);
   ok(calls === 2 && /Fermato/.test(await lastMsg()), '5 dopo un secondo errore si ferma e lo dice (' + calls + ' chiamate)');
   ok(!(p._errs || []).length, 'nessun errore JS ' + (p._errs || []).join(' | ').slice(0, 200));
   await b.close(); srv.close(); console.log(fail ? fail + ' ERRORI' : 'tutto OK'); process.exit(fail ? 1 : 0);

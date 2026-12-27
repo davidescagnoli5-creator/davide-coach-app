@@ -277,6 +277,8 @@
         <div class="c"><h3>⭐ Abbonamento</h3>${i.sub ? `<p>${esc(i.sub.name || 'Pacchetto attivo')} · stato: ${esc(i.sub.status || '')}${i.sub.current_end ? ' · fino al ' + fmtD(i.sub.current_end) : ''}</p>` : '<p class="note">Nessun pacchetto attivo: il cliente vede l\u2019invito ad attivare un percorso.</p>'}<p class="note">Modalità: ${c.mode === 'solo' ? 'autonomo (senza coach)' : 'con il tuo coach'}.</p></div>
       </div>`;
   }
+  // abbonamento messo su «Terminato» e nessun altro aperto: cliente passato (Davide 26/12). Chi non ha abbonamenti segnati resta tra gli attivi
+  const pastSub = id => { const L = ((D && D.csubs) || []).filter(s => s.client_id === id); return L.length > 0 && L.every(s => s.status === 'ended'); };
   function info(c) {
     const me = dc().me; const M = by(D.msg)[c.id] || [];
     return {
@@ -351,7 +353,7 @@
   }
   function invite() {
     const { prof } = dc(); if (!prof || !prof.code) return '';
-    return `<details class="ptInv"><summary class="chip">🔗 Invito</summary><div class="ptInvBody">Link universale per i tuoi clienti (chi c'è già entra, chi è nuovo viene creato e collegato a te): <code>${esc(location.origin + '/?coach=' + prof.code + '&accesso=1')}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button></div></details>`;
+    return `<details class="ptInv"><summary class="chip">🔗 Invito</summary><div class="ptInvBody">Link universale per i clienti nuovi (il profilo si crea e si collega a te; chi hai già iscritto entra la prima volta dal suo link personale, in Nuovo cliente): <code>${esc(location.origin + '/?coach=' + prof.code + '&accesso=1')}</code> <button type="button" class="chip" data-a="copy">Copia link</button> <button type="button" class="chip" data-a="regen">Rigenera codice</button></div></details>`;
   }
 
   /* ---------------- Clienti ---------------- */
@@ -457,7 +459,7 @@
     try {
       const [r1, r2] = await Promise.all([
         sb.from('wearable_connections').select('provider,status,last_sync,last_sync_at,last_error').eq('user_id', c.id),
-        sb.from('wearable_daily').select('provider,day,updated_at').eq('user_id', c.id).order('updated_at', { ascending: false }).limit(20).then(x => x, () => ({ data: [] }))]);
+        sb.from('wearable_daily').select('provider,day,updated_at').eq('patient_id', c.id).order('updated_at', { ascending: false }).limit(20).then(x => x, () => ({ data: [] }))]);
       if (!el.isConnected) return;
       const rows = (r1 && !r1.error && r1.data) || [];
       const on = rows.filter(x => !/disconn|revok|scolleg/i.test(x.status || ''));
@@ -482,8 +484,11 @@
          distrutto a ogni tasto, focus e cursore restano dove sono e si scrive la parola intera. */
       const renderList = () => {
         const C = (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => { if (CX) return CX.match(c, 'cl'); const m = mt(c.id); return cF === 'all' ? true : cF === 'on' ? m.active !== false : cF === 'off' ? m.active === false : m.ctype === cF; }).map(c => ({ c, i: info(c) }));
-        const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
-        return CX ? CX.body(C, listHtml) : listHtml;
+        const listHtml = `<div class="caL">${C.map(({ c, i }) => item(c.name, (c.name || 'Senza nome') + (mt(c.id).ctype ? ' · ' + mt(c.id).ctype : '') + (mt(c.id).active === false ? ' (disattivato)' : '') + (pastSub(c.id) ? ' · terminato' : ''), [CX && CX.groupsOf(c.id).length ? CX.groupsOf(c.id).map(g => g.name).join(', ') : null, (CX ? CX.openTasks(c.id) : CP && CP.openTasks(c.id)) ? (CX ? CX.openTasks(c.id) : CP.openTasks(c.id)) + ' task da fare' : null, i.unread ? i.unread + ' messaggi da leggere' : null, 'ultimo allenamento ' + ago(i.logs[0] && i.logs[0].done_at), i.meal || !D.mealsOk ? null : 'senza piano', i.wk.length ? null : 'senza scheda'].filter(Boolean).join(' · '), 'cl:' + c.id, 'Scheda')).join('')}</div>`;
+        // chi non si vede col filtro «Attivi»: lo si dice, con un tocco per vederli
+        const inC = new Set(C.map(x => x.c.id)), out = CX && CX.filter && CX.filter() === 'on' ? (srch ? SMART.filter(D.cl, srch, c => (c.name || '') + ' ' + (c.email || ''), c => c.name) : D.cl).filter(c => !inC.has(c.id)) : [];
+        const foot = out.length ? `<p class="note" id="caPast" style="margin-top:12px">${srch ? (out.length === 1 ? 'Un altro risultato' : out.length + ' altri risultati') + ' tra i clienti passati o disattivati.' : (out.length === 1 ? 'Un cliente passato o disattivato non è in elenco.' : out.length + ' clienti passati o disattivati non sono in elenco.')} <button type="button" class="chip" data-clxf="cl|all">Vedi tutti</button> <a class="chip" href="#archivio">Archivio clienti</a></p>` : '';
+        return (CX ? CX.body(C, listHtml) : listHtml) + foot;
       };
       if (archView) {
         const arch = (D.archived || []).slice().sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
@@ -503,7 +508,7 @@
     const c = D.cl.find(x => x.id === selC), i = info(c), P = i.meal && i.meal.plan;
     giveBack(); // diario/statistiche tornano a casa prima del re-render, così non vengono distrutti
     box.innerHTML = `<div class="caClientHead"><button type="button" class="caBack" data-a="back">‹ Clienti</button>
-      <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
+      <div class="caH"><span class="av" data-cid="${c.id}" title="Cambia avatar" style="cursor:pointer">${esc(ini(c.name))}</span><div><h1>${esc(c.name || 'Senza nome')}</h1><p class="note" style="margin:0">Cliente dal ${fmtD(c.created_at)}${i.sub && i.sub.status === 'active' ? ' · ' + esc(i.sub.name || 'abbonamento attivo') : pastSub(c.id) ? ' · abbonamento terminato' : ''}${window.CLX && window.CLX.groupsOf(c.id).length ? ' · ' + window.CLX.groupsOf(c.id).map(g => esc(g.name)).join(', ') : ''}</p></div></div>
       <button type="button" class="btn caViewAs" data-a="viewas:${c.id}" title="Vedi esattamente le sue schermate, i suoi piani e i suoi dati, in sola lettura">👁 Vedi come cliente</button></div>
       <div class="caDevStrip" id="caDevStrip" style="margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)"><small>Dispositivo collegato: carico…</small></div>
       <div class="caClientTabs" role="tablist" aria-label="Sezioni scheda cliente">${[['sum', 'Riepilogo'], ['wk', 'Allenamento'], ['meal', 'Alimentazione'], ['supp', 'Integrazione'], ['dia', 'Diario'], ['dev', 'Dispositivi'], ['forms', 'Questionari'], ['prog', 'Progressi'], ['st', 'Statistiche'], ['tst', 'Andamento allenamento'], ...((window.COACHPRO && window.COACHPRO.tabs) || [])].map(t => `<button type="button" role="tab" data-t="${t[0]}" class="${cTab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>
@@ -682,7 +687,7 @@
       if (pr !== '' && !isFinite(row.price)) { o.querySelector('#caSE').textContent = 'Prezzo non valido'; return; }
       const r = s.id ? await sb.from('client_subs').update(row).eq('id', s.id) : await sb.from('client_subs').insert(row);
       if (r.error) { o.querySelector('#caSE').textContent = 'Non salvato: ' + r.error.message; return; }
-      o.remove(); toast('Abbonamento salvato'); show(true);
+      o.remove(); toast(row.status === 'ended' ? 'Abbonamento terminato: lo trovi in Archivio clienti' : 'Abbonamento salvato'); await load(true).catch(() => {}); dispatchEvent(new Event('dc-csub')); show();
     };
   }
 
@@ -778,5 +783,5 @@
   addEventListener('dc-auth', () => { const uid = dc().me && dc().me.id; if (uid !== lastUid) { D = null; loading = null; lastUid = uid; } /* r210 refresh auth stesso utente: elenco resta, niente Carico/banner soli */
     if(location.hash.startsWith('#clienti')) routeState(); else selC = null; giveBack(); paintNav(); show(); });
   paintNav(); if (window.DC) show();
-  window.COACHAPP = { reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; saveRoute(); /* r215: dentro una scheda l'hash è #clienti?c=…: prima si riapriva il cliente di prima */ location.hash.startsWith('#clienti') ? show() : (location.hash = '#clienti'); } };
+  window.COACHAPP = { past: pastSub, reload: () => show(true), soft: () => { (loading ? loading.catch(() => {}).then(() => load(true)) : load(true)).then(() => { noBg = true; Promise.resolve(show()).catch(() => {}).finally(() => { noBg = false; }); }); }, paint: () => paintNav(), redraw: () => show(), csub: id => csubForm(id), open: (id, tab) => { if (location.hash === '#clienti' && !selC) saveListY(); selC = id; cTab = tab || 'sum'; saveRoute(); /* r215: dentro una scheda l'hash è #clienti?c=…: prima si riapriva il cliente di prima */ location.hash.startsWith('#clienti') ? show() : (location.hash = '#clienti'); } };
 })();

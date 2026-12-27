@@ -24,7 +24,7 @@
   }
   function listH() {
     const L = extras(); if (!L.length) return ''; const ask = window.MEALTRACK && MEALTRACK.delAsk ? MEALTRACK.delAsk() : null;
-    return `<div class="amL"><small>Extra di oggi</small>${L.map(x => `<div><span><b>${esc(x.meal)}</b> · ${esc(x.name)}${+x.kcal ? ` <small>${Math.round(+x.kcal)} kcal</small>` : ' <small>senza valori</small>'}${window.MEALAI ? MEALAI.media(x) : ''}</span>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="amX${ask === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}">${ask === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}</div>`;
+    return `<div class="amL"><small>Extra di oggi</small>${L.map(x => `<div><span><b>${esc(x.meal)}</b> · ${esc(x.name)}${+x.kcal ? ` <small>${Math.round(+x.kcal)} kcal</small>` : ' <small>senza valori</small>'}${/^l/.test(String(x.id)) ? ' <small>· da inviare</small>' : ''}${window.MEALAI ? MEALAI.media(x) : ''}</span>${/^tmp/.test(String(x.id)) ? '' : `<button type="button" class="amX${ask === String(x.id) ? ' ask' : ''}" data-mtkdel="${esc(String(x.id))}">${ask === String(x.id) ? 'Tocca ancora per togliere' : '✕ Togli'}</button>`}</div>`).join('')}</div>`;
   }
   function html() {
     if (!open) return listH() + '<button type="button" class="amO" data-am="open">+ Aggiungi un pasto o uno spuntino</button>';
