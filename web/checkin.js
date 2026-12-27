@@ -451,7 +451,7 @@
     if (!$('ckHost')) return;
     render();
     window.addEventListener('hashchange', () => { if (location.hash === '#checkin') render(); });
-    document.addEventListener('dc-auth', () => { if (location.hash === '#checkin') render(); });
+    window.addEventListener('dc-auth', () => { if (location.hash === '#checkin') render(); });
   }
   if (typeof window !== 'undefined') window.CHECKIN = { periodOf, currentState, resolveConfig, periodLabel, periodRange, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES, render };
   if (typeof module !== 'undefined' && module.exports) module.exports = { periodOf, currentState, resolveConfig, periodLabel, periodRange, questionCounts, countsLabel, upgrade, DEFAULT_QUESTIONS, CADENCES };

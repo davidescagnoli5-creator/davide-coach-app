@@ -6,14 +6,9 @@ let bad = 0; const ok = (c, n, x) => { console.log((c ? 'OK  ' : 'ERR ') + n + (
   const srv = await serve(9000 + Math.floor(Math.random() * 300)), O = `http://localhost:${srv.address().port}`, b = await chromium.launch();
   for (const [role, h] of [['client', 'oggi'], ['pro', 'dashboard']]) {
     const p = await page(b, { role, w: 392, h: 850, mobile: true }), cd = await p.context().newCDPSession(p);
-    await p.addInitScript(() => { // conta quante volte ogni modulo viene chiamato
-      const L = window.__L = [], add = EventTarget.prototype.addEventListener;
-      EventTarget.prototype.addEventListener = function (t, f, o) {
-        const m = t === 'dc-auth' && this === window && ((document.currentScript || {}).src || '').match(/([\w-]+)\.js/);
-        if (m) { const r = { m: m[1], n: 0 }, g = f; L.push(r); f = function () { r.n++; return g.apply(this, arguments); }; }
-        return add.call(this, t, f, o);
-      };
-    });
+    // dopo ogni file dell'app una sonda si mette in ascolto come farebbe quel modulo, e conta gli avvisi ricevuti
+    await p.route(u => u.pathname === '/', async r => { const a = await r.fetch(), t = await a.text();
+      await r.fulfill({ response: a, body: t.replace(/<script src="\/([\w-]+)\.js[^>]*><\/script>/g, (x, m) => `${x}<script>(window.__L=window.__L||[]).push({m:'${m}',n:0});(r=>addEventListener('dc-auth',()=>{if(window.DC&&DC.me)r.n++}))(__L[__L.length-1])</script>`) }); });
     const pronto = () => p.waitForFunction(() => window.DC && DC.me && document.readyState === 'complete', null, { timeout: 60000 }).then(() => p.waitForTimeout(2000));
     await p.goto(O + '/#' + h); await pronto();
     for (const rate of [1, 4]) { await cd.send('Emulation.setCPUThrottlingRate', { rate });

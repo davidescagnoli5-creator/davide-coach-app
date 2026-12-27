@@ -240,6 +240,21 @@ async function init() {
   boot();
 }
 
+// r338 (Fabiana 24/12): riaprendo l'app il profilo salvato arriva mentre i file dopo questo si stanno ancora caricando, e chi si mette in ascolto
+// di dc-auth da lì in poi non lo riceveva mai (Altre attività, consensi, promemoria…). L'avviso parte subito come prima; i ritardatari lo hanno a pagina caricata.
+let tardi = null;
+function annuncia() {
+  dispatchEvent(new Event('dc-auth'));
+  if (document.readyState !== 'loading') return;
+  if (tardi) { tardi.length = 0; return; } // chi si è registrato finora l'ha appena ricevuto
+  tardi = []; const add = window.addEventListener;
+  window.addEventListener = function (t, f) { if (t === 'dc-auth') tardi.push(f); return add.apply(window, arguments); };
+  document.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener = add; const L = tardi; tardi = null; if (!me || !window.DC || !window.DC.me) return;
+    const ev = new Event('dc-auth'); L.forEach(f => { try { typeof f === 'function' ? f.call(window, ev) : f.handleEvent(ev); } catch (e) { setTimeout(() => { throw e; }); } });
+  }, { once: true });
+}
+
 async function boot() {
   if (chan) { sb.removeChannel(chan); chan = null; }
   prof = null; peers = []; cur = null; msgs = [];
@@ -252,10 +267,7 @@ async function boot() {
   let p = null; const who = me.id;
   // profilo dell'ultima visita: l'app parte subito con quello, il profilo aggiornato arriva in sottofondo
   const cached = window.SWR ? await window.SWR.get('prof:' + who) : null;
-  // r338 (Fabiana 24/12): riaprendo l'app il profilo salvato arrivava mentre i file dopo questo si stavano ancora caricando, e chi ascolta
-  // dc-auth da lì in poi non lo riceveva mai (Altre attività, consensi, promemoria…). L'annuncio parte quando tutti i moduli sono pronti.
-  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
-  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); landDash(); }
+  if (cached && me && me.id === who) { prof = cached; window.DC = { sb, me, prof }; annuncia(); landDash(); }
   for (let i = 0; i < 4 && !p; i++) { const r = await sb.from('profiles').select('*').eq('id', who).maybeSingle(); p = r.data; if (!p && i === 1) { try { await sb.rpc('ensure_my_profile'); } catch (e) {} } if (!p) await new Promise(r => setTimeout(r, 600)); }
   if (!me || me.id !== who) return; // nel frattempo è cambiato utente: ci pensa l'altro boot
   if (!p) { if (cached) return; root.innerHTML = '<div class="c"><p>Profilo non trovato.</p><button class="btn" id="chOut">Esci</button></div>'; $('chOut').onclick = () => sb.auth.signOut(); return; }
@@ -266,7 +278,7 @@ async function boot() {
   }
   if (window.SWR) window.SWR.set('prof:' + who, p);
   if (cached && cached.role === p.role && cached.pro_id === p.pro_id) { prof = Object.assign(window.DC.prof, p); for (const k in prof) if (!(k in p)) delete prof[k]; dispatchEvent(new Event('dc-prof')); }
-  else { prof = p; window.DC = { sb, me, prof }; dispatchEvent(new Event('dc-auth')); }
+  else { prof = p; window.DC = { sb, me, prof }; annuncia(); }
   landDash(); // login appena completato dal form in Messaggi (o link di accesso): Dashboard, mai restare su Messaggi
   // r175 istantaneo: ultimo elenco chat subito da cache per utente, aggiornamento in sottofondo senza svuotare
   restorePeers();
