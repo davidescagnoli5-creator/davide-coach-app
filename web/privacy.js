@@ -163,17 +163,20 @@
     try { await record([[kind, true]], 'richiesta_funzione'); return true; } catch (e) { toast('Consenso non salvato: ' + (e.message || e)); return false; }
   }
   // dati sanitari lasciati nel browser (wearable, diario offline, bozze): via all'uscita e alla cancellazione
-  const LOCAL = /^(appsalute|diary:|myFoods|myPlan|trDraft:|trOld:|shop|coachCode|glbPath|avNorm:|mapOwn|dyWho|hdSent)/;
-  async function clearLocal() {
+  const LOCAL = /^(appsalute|diary:|myFoods|myPlan|trDraft:|trOld:|shop|coachCode|glbPath|avNorm:|mapOwn|dyWho|hdSent|live:|liveT:|waterQ:)/;
+  // keep = bozze che il server non ha ancora (uscita senza rete): restano legate a quell'account e partono al prossimo accesso. Alla cancellazione dell'account va via tutto
+  async function clearLocal(keep) {
+    keep = Array.isArray(keep) ? keep : [];
     // le pagine tengono copie in memoria e le risalvano: da qui al ricaricamento quelle chiavi non si riscrivono
     try { if (!Storage.prototype.__pvSet) { const set = Storage.prototype.setItem; Storage.prototype.__pvSet = set; Storage.prototype.setItem = function (k, v) { if (window.__pvWipe && this === window.localStorage && LOCAL.test(k)) return; return set.call(this, k, v); }; } window.__pvWipe = true; } catch (e) {}
-    try { Object.keys(localStorage).forEach(k => { if (LOCAL.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    try { Object.keys(localStorage).forEach(k => { if (LOCAL.test(k) && !keep.includes(k)) localStorage.removeItem(k); }); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
     try { if (indexedDB.databases) { (await indexedDB.databases()).forEach(d => { if (d.name && /^(appsalute|avatar|glb)/i.test(d.name)) indexedDB.deleteDatabase(d.name); }); } else indexedDB.deleteDatabase('appsalute'); } catch (e) {}
   }
   async function signOut() {
+    let keep = []; try { if (window.SAVE) { await SAVE.flush(); keep = Object.keys(localStorage).filter(k => SAVE.unsynced(k)); } } catch (e) {}
     try { await dc().sb.auth.signOut(); } catch (e) {}
-    await clearLocal(); location.hash = '#messaggi'; location.reload();
+    await clearLocal(keep); location.hash = '#messaggi'; location.reload();
   }
 
   // ---------- scarica i miei dati ----------

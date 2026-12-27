@@ -28,6 +28,9 @@ need(/mmOut/.test(W('mobtop.js')), 'Esci: voce «Esci» nel menu ☰ del pro su 
 // Ogni video compresso prima di partire (Davide 25/12)
 need(/VIDSHRINK\.wrap\(sb\)/.test(W('chat.js')) && /VIDSHRINK\.smart\(/.test(W('vidup.js')) && W('vendor/mediabunny/mediabunny-1.66.8.js').length > 5e5, 'Video: compressione di ogni video prima del caricamento (vidshrink.js smart/wrap)');
 
+// Tutto ciò che il cliente segna resta (Davide 27/12)
+need(/src="\/savelive\.js/.test(idx) && idx.indexOf('/savelive.js') < idx.indexOf('/train.js') && /pagehide/.test(W('savelive.js')), 'Salvataggio automatico: savelive.js caricato prima di train.js');
+
 // Vedi come cliente (PR 225)
 need(/src="\/viewas\.js/.test(idx), 'Vedi come cliente: viewas.js caricato in index.html');
 need(/data-a="viewas:\$\{c\.id\}"/.test(W('coachapp.js')), 'Vedi come cliente: pulsante nella scheda cliente (coachapp.js)');

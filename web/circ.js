@@ -349,8 +349,8 @@
   }
 
   /* ======================= QUESTIONARIO, CHECK, DIARIO ======================= */
-  function modal(html, onOk) {
-    const ov = document.createElement('div'); ov.className = 'crQ crx'; ov.dataset.nosearch = '1'; ov.innerHTML = `<div>${html}<div class="ft"><button type="button" class="chip" data-q="x">Annulla</button><button type="button" class="btn" data-q="ok">Salva</button></div></div>`;
+  function modal(html, onOk, live) { // live = nome della bozza: le risposte a metà si ritrovano riaprendo
+    const ov = document.createElement('div'); ov.className = 'crQ crx'; if (live) { ov.dataset.live = 'circ:' + live; ov.dataset.livet = 'circ_entries'; ov.dataset.liveany = '1'; } ov.dataset.nosearch = '1'; ov.innerHTML = `<div>${html}<div class="ft"><button type="button" class="chip" data-q="x">Annulla</button><button type="button" class="btn" data-q="ok">Salva</button></div></div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', async e => { const q = e.target.closest('[data-q]'); if (e.target === ov || (q && q.dataset.q === 'x')) return ov.remove(); if (!q) return; q.disabled = true; try { const ok = await onOk(ov); if (ok !== false) ov.remove(); } catch (err) { toast('Non salvato: ' + (err.message || err)); } q.disabled = false; });
     return ov;
@@ -382,7 +382,7 @@
         if (R.some(x => d[x.k] == null)) { toast('Rispondi a tutte le domande da 6 a 10'); return false; }
         if (!K().mctqCalc(d.sw, d.ww, d.sf, d.wf, d.wd)) { toast('Controlla gli orari: il sonno deve durare tra 2 e 16 ore'); return false; }
         await saveEntry(cid, 'quest', iso(Date.now()), d, byPro); toast('Questionario salvato'); if (done) done();
-      });
+      }, byPro ? '' : 'quest');
   }
   function checkForm(cid, done) {
     modal(`<h3>Check veloce del ritmo</h3><p class="note">3 domande sulle ultime 2 settimane.</p>
@@ -393,7 +393,7 @@
         const d = { peak: picked(ov, 'peak'), ease: +picked(ov, 'ease') || null, fw: ov.querySelector('[data-t="fw"]').value, fwAlarm: ov.querySelector('[data-t="fwa"]').checked };
         if (!d.peak) { toast('Scegli il momento di massima energia'); return false; }
         await saveEntry(cid, 'check', iso(Date.now()), d, false); toast('Check salvato'); if (done) done();
-      });
+      }, 'check');
   }
   function nightForm(cid, byPro, done) {
     const y = iso(Date.now());
@@ -404,7 +404,7 @@
         const t = k => ov.querySelector(`[data-t="${k}"]`).value; const d = { s: t('s'), e: t('e'), alarm: picked(ov, 'al') === 'si' };
         if (!K().night(d.s, d.e)) { toast('Controlla gli orari'); return false; }
         await saveEntry(cid, 'sleep', t('day') || y, d, byPro); toast('Notte salvata'); if (done) done();
-      });
+      }, byPro ? '' : 'notte');
   }
 
   /* ======================= CLIENTE ======================= */

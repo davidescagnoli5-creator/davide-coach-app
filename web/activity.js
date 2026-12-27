@@ -283,8 +283,12 @@
     const A = L || [];
     box.innerHTML = `<h1>Attività</h1><p class="sub">Tutto il movimento oltre alla tua scheda: corsa, camminata, bici, nuoto, salto della corda, sport e qualsiasi altra attività. Quelle registrate da Garmin, Oura, Whoop, Withings o dal telefono (Health Connect / Salute) arrivano da sole: toccane una per vedere tutti i dettagli. Il tuo coach le vede.</p>
       <div class="atvTop"><button type="button" class="btn" data-atv-new="">Registra attività</button><button type="button" class="btn ghost" data-atv-file>Carica da Strava o da file</button><span class="grow"></span><a class="btn ghost" href="#dispositivi">Collega un wearable</a></div>
-      ${oggiHtml(A)}${quick(A)}${sumHtml(A)}${filtersHtml(A)}<div data-atv-list>${listHtml(filtered(A))}</div>`;
+      ${oggiHtml(A)}${quick(A)}${sumHtml(A)}${filtersHtml(A)}<div data-atv-list>${listHtml(filtered(A))}</div>`; draftBar();
   }
+  // attività iniziata e non salvata: si vede e si riprende da qui
+  const draftHtml = () => { const x = window.SAVE && !isPro() && dc().me ? SAVE.find('act:new:').sort((p, q) => (q.v.at || 0) - (p.v.at || 0)) : []; return x.map(({ n, v }) => { const c = v.c || {}, t = T[c.type] || T.altro; return `<div class="atvOg atvDr"><span><b>${t.e} ${esc(c.type === 'altro' ? (c.name || t.n) : t.n)}: iniziata e non salvata</b><br><small>${esc([fmtDay(c.day), c.min ? dur(c.min) : '', c.km ? nf(c.km, 1) + ' km' : ''].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn" data-atv-new="${esc(c.type || '')}">Continua</button></div>`; }).join(''); };
+  function draftBar() { ['atvDrA', 'atvDrT'].forEach((id, i) => { const p = i ? $('atvTrIn') : document.querySelector('#atvBox .atvTop'); let b = $(id); const h = p ? draftHtml() : ''; if (!h) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = id; } if (b.previousElementSibling !== p) p.after(b); if (b.innerHTML !== h) b.innerHTML = h; }); }
+  addEventListener('dc-live', e => { if (e.detail.keys.some(k => /^live:[^:]*:act:/.test(k))) draftBar(); });
   // quante attività risultano segnate oggi, subito sotto il pulsante (24/12)
   function oggiHtml(A) {
     const X = clean(A).filter(a => a.day === today()), m = X.reduce((s, a) => s + (+a.min || 0), 0);
@@ -296,17 +300,23 @@
     const { me } = dc(); if (!me || isPro()) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('div'); b.id = 'atvTrIn'; b.className = 'atvTrIn'; v.prepend(b); }
     const s = stats(L || [], 7);
-    b.innerHTML = `<span><b>Altre attività</b> (corsa, bici, nuoto, sport…): ${s.n ? s.n + ' negli ultimi 7 giorni, ' + dur(s.min) : 'nessuna negli ultimi 7 giorni'}.</span><button type="button" class="btn" data-atv-new="">Registra</button><a class="btn ghost" href="#attivita">Vedi tutte</a>`;
+    b.innerHTML = `<span><b>Altre attività</b> (corsa, bici, nuoto, sport…): ${s.n ? s.n + ' negli ultimi 7 giorni, ' + dur(s.min) : 'nessuna negli ultimi 7 giorni'}.</span><button type="button" class="btn" data-atv-new="">Registra</button><a class="btn ghost" href="#attivita">Vedi tutte</a>`; draftBar();
   }
 
   /* ---------------- modulo di inserimento / modifica ---------------- */
+  // bozza a metà: resta nel telefono e sul server finché non si salva o si svuota (Davide 27/12)
+  const lvK = c => c.id ? 'act:' + c.id : 'act:new:' + (c.type || 'corsa');
+  const lvFind = a => { if (!window.SAVE) return null; if (a.id) { const v = SAVE.get(lvK(a)); return v ? { n: lvK(a), v } : null; } return SAVE.find(a.type ? 'act:new:' + a.type : 'act:new:').filter(x => !a.type || x.n === 'act:new:' + a.type).sort((x, y) => (y.v.at || 0) - (x.v.at || 0))[0] || null; };
   function form(a) {
     const isNew = !a.id; let cur = Object.assign({ day: today(), type: a.type || 'corsa' }, a);
     if (isNew && !a.start_at) { const d = new Date(); cur._t = pad(d.getHours()) + ':' + pad(d.getMinutes()); } else cur._t = a.start_at ? hm(a.start_at) : '';
     let showList = isNew && !a.type;
+    const lv = lvFind(a); let lvN = lv ? lv.n : ''; if (lv) { cur = Object.assign(cur, lv.v.c); showList = false; }
+    const lvPut = () => { if (!window.SAVE) return; const n = lvK(cur); if (lvN && lvN !== n) SAVE.drop(lvN); lvN = n; const c = Object.assign({}, cur); delete c.id; delete c.extra; SAVE.put(n, { at: Date.now(), c }); };
+    const lvEnd = () => { if (window.SAVE && lvN) SAVE.drop(lvN); lvN = ''; };
     const o = document.createElement('div'); o.className = 'atvO'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', isNew ? 'Registra attività' : 'Modifica attività'); o.dataset.keepOpen = '1';
     document.body.appendChild(o); let dirty = false;
-    const close = force => { if (dirty && !force && !confirm('Chiudere senza salvare?')) return; o.remove(); removeEventListener('keydown', esck); };
+    const close = force => { if (dirty && !force) { if (window.SAVE && window.DC && DC.prof && DC.prof.role === 'client') { read(); lvPut(); toast('Non ancora salvata: la ritrovi così come l\'hai lasciata'); draftBar(); } else if (!confirm('Chiudere senza salvare?')) return; } o.remove(); removeEventListener('keydown', esck); };
     const esck = e => { if (e.key === 'Escape') close(); }; addEventListener('keydown', esck);
     const listHtml2 = q => { q = String(q || '').toLowerCase().trim();
       return CATS.map(c => { const it = RAW.map(r => T[r[0]]).filter(t => t.cat === c && (!q || t.n.toLowerCase().includes(q) || t.k.includes(q)));
@@ -315,7 +325,7 @@
       const t = T[cur.type] || T.altro, F = t.F, ro = cur.source && cur.source !== 'manual';
       const distV = cur.km != null && cur.km !== '' ? (F.m ? Math.round(cur.km * 1000) : cur.km) : '';
       const est = kcalEst(cur);
-      o.innerHTML = `<form class="atvF" novalidate><h2>${isNew ? 'Registra attività' : 'Modifica attività'}</h2>
+      o.innerHTML = `<form class="atvF" novalidate><h2>${isNew ? 'Registra attività' : 'Modifica attività'}</h2>${lv && lvN ? `<div class="svN"><span>Ripreso da dove eri rimasto (${esc(SAVE.note(lv.v.at || Date.now()))})</span><button type="button" data-atv-lv>Svuota</button></div>` : ''}
         ${ro ? `<p class="hint" style="margin:0 0 10px">Arrivata da ${esc(SRC[cur.source] || cur.source)}${cur.name ? ' (' + esc(cur.name) + ')' : ''}. Puoi correggere il tipo e aggiungere intensità, sensazione e note: restano anche quando il dispositivo si sincronizza di nuovo.</p>` : ''}
         <button type="button" class="atvCur" data-atv-pick><span class="e">${t.e}</span><b>${esc(cur.type === 'altro' ? (cur.name || t.n) : t.n)}</b><small>${showList ? 'Chiudi elenco' : 'Cambia'}</small></button>
         ${showList ? `<label>Cerca tra ${RAW.length} attività<input data-atv-q placeholder="es. corsa, nuoto, padel, corda…" autocomplete="off"></label><div class="atvTl" data-atv-tl>${listHtml2('')}</div>` : ''}
@@ -344,21 +354,23 @@
       ['kcal', 'steps', 'avg_hr', 'max_hr'].forEach(k => { const x = num(k); if (x !== undefined) cur[k] = x; });
       cur.feel = v('feel') ? +v('feel') : null; cur.note = (v('note') || '').trim(); };
     paintF();
-    o.addEventListener('input', e => { dirty = true;
+    o.addEventListener('input', e => {
+      if (!e.target.matches('[data-atv-q]')) { dirty = true; if (e.target.name === 'intensity') e.target.removeAttribute('data-unset'); read(); lvPut(); }
       if (e.target.matches('[data-atv-q]')) { o.querySelector('[data-atv-tl]').innerHTML = listHtml2(e.target.value); return; }
       if (e.target.name === 'intensity') { e.target.removeAttribute('data-unset'); const n = +e.target.value; o.querySelector('[data-atv-il]').textContent = n + '/10 · ' + INT[n]; }
       if (['h', 'mm', 'dist', 'intensity'].includes(e.target.name)) { read(); const p = o.querySelector('input[disabled]'); if (p) p.value = pace(cur) || 'si calcola da solo'; const k = o.querySelector('input[name=kcal]'); const es = kcalEst(cur); if (k) k.placeholder = es ? 'stima ' + es : ''; }
     });
     o.addEventListener('click', async e => {
+      if (e.target.closest('[data-atv-lv]')) { lvEnd(); dirty = false; close(true); draftBar(); return form(a); }
       if (e.target === o || e.target.closest('[data-atv-x]')) return close();
       if (e.target.closest('[data-atv-pick]')) { read(); showList = !showList; paintF(); return; }
-      const ty = e.target.closest('[data-atv-ty]'); if (ty) { read(); dirty = true; cur.type = ty.dataset.atvTy; if (ty.dataset.nm) cur.name = ty.dataset.nm; showList = false; paintF(); return; }
-      if (e.target.closest('[data-atv-del]')) { await del(cur); close(true); }
+      const ty = e.target.closest('[data-atv-ty]'); if (ty) { read(); dirty = true; cur.type = ty.dataset.atvTy; if (ty.dataset.nm) cur.name = ty.dataset.nm; showList = false; paintF(); lvPut(); return; }
+      if (e.target.closest('[data-atv-del]')) { await del(cur); lvEnd(); close(true); }
     });
     let sending = false; // rete lenta: il tasto dice «Salvo…» e un secondo tocco non crea un doppione
     o.addEventListener('submit', async e => { e.preventDefault(); if (sending) return; read(); sending = true;
       const b = o.querySelector('[type=submit]'), t = b && b.textContent; if (b) { b.disabled = true; b.textContent = 'Salvo…'; }
-      let ok = false; try { ok = await save(cur); } catch (x) { toast('Non salvata: ' + (x.message || x)); } sending = false; if (ok) return close(true); if (b) { b.disabled = false; b.textContent = t; } });
+      let ok = false; try { ok = await save(cur); } catch (x) { toast('Non salvata: ' + (x.message || x)); } sending = false; if (ok) { lvEnd(); draftBar(); return close(true); } if (b) { b.disabled = false; b.textContent = t; } });
   }
   async function save(a) {
     const { sb, me } = dc(); if (!sb || !me) return false;

@@ -40,8 +40,19 @@
       sb.from('client_reminders').select('*').eq('user_id', me.id).order('id'),
       sb.from('client_reminder_log').select('*').eq('user_id', me.id).eq('day', today())]);
     if (a.error) { if (/client_reminders|42P01|PGRST205|schema cache/i.test(a.error.message + (a.error.code || ''))) missing = true; return false; }
-    const wait = Lg.filter(l => l._p); R = a.data || []; Lg = (b.data || []).concat(wait.filter(p => !(b.data || []).some(x => x.slot === p.slot))); Ld = today(); return true;
+    const wait = Lg.filter(l => l._p), qd = qGet().filter(x => x.day === today() && !wait.some(l => l.slot === x.slot)).map(x => Object.assign({ id: 'p' + x.slot, _p: 1 }, x)); wait.push(...qd); if (qGet().length) setTimeout(qFlush, 300); R = a.data || []; Lg = (b.data || []).concat(wait.filter(p => !(b.data || []).some(x => x.slot === p.slot))); Ld = today(); return true;
   }
+  /* bevute non ancora arrivate al server: restano nel telefono e ripartono da sole (rete assente, app chiusa subito) */
+  const qK = () => 'waterQ:' + dc().me.id, qGet = () => { try { const L = JSON.parse(localStorage.getItem(qK()) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } };
+  const qSet = L => { try { if (L.length) localStorage.setItem(qK(), JSON.stringify(L)); else if (localStorage.getItem(qK())) { if (window.SAVE) SAVE.done(qK()); localStorage.removeItem(qK()); } } catch (e) {} };
+  const qPut = r => qSet(qGet().filter(x => !(x.slot === r.slot && x.day === r.day)).concat(r)), qDel = r => qSet(qGet().filter(x => !(x.slot === r.slot && x.day === r.day)));
+  let qBusy = false; const flying = new Set();
+  async function qFlush() {
+    if (qBusy || !on() || !R || (window.VIEWAS && VIEWAS.frame)) return; const L = qGet().filter(x => !flying.has(x.slot)); if (!L.length) return; qBusy = true; let n = 0;
+    try { for (const x of L) { const id = x.reminder_id || (water() || {}).id; if (!id) { await addWater(x.amount_ml, x.slot, null, x); continue; } const row = Object.assign({}, x, { reminder_id: id }), r = await dc().sb.from('client_reminder_log').upsert(row, { onConflict: 'reminder_id,day,slot' }).select().single(); if (r.error) { if (r.error.code) qDel(x); continue; } qDel(x); n++; Lg = Lg.filter(l => !(l._p && l.slot === x.slot)); if (x.day === today()) Lg = Lg.filter(l => l.id !== r.data.id).concat(r.data); } } catch (e) {} finally { qBusy = false; }
+    if (n) draw();
+  }
+  addEventListener('online', () => qFlush()); addEventListener('dc-live', e => { if (e.detail.keys.some(k => /^waterQ:/.test(k))) load().then(() => draw()); });
   const water = () => R && R.find(r => r.kind === 'water');
   const drunk = () => Lg.reduce((s, l) => s + (l.status === 'done' && +l.amount_ml || 0), 0);
   const goal = () => { const w = water(); return (w && w.goal_ml) || 2000; };
@@ -110,24 +121,24 @@
 
   let wOther = false;
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-rmwi]')) { e.preventDefault(); const b = document.querySelector('[data-rmw="ok"]'); if (b) b.click(); } });
-  async function addWater(ml, slot, rid) {
+  async function addWater(ml, slot, rid, was) {
     const { sb, me } = dc(); const w = water(); ml = Math.round(+ml);
     if (!isFinite(ml) || ml <= 0 || ml > 3000) return toast('Scrivi i ml (da 1 a 3000)');
-    while (Lg.some(l => l.slot === slot) && /^man:/.test(slot || '') || !slot) slot = 'man:' + Math.max(Date.now(), ++lastMan);
-    const row = { reminder_id: rid || (w ? w.id : null), user_id: me.id, day: today(), slot, status: 'done', amount_ml: ml, at: new Date().toISOString() };
+    while (!was && (Lg.some(l => l.slot === slot) && /^man:/.test(slot || '') || !slot)) slot = 'man:' + Math.max(Date.now(), ++lastMan);
+    const row = { reminder_id: rid || (w ? w.id : null), user_id: me.id, day: today(), slot, status: 'done', amount_ml: ml, at: new Date().toISOString() }; if (was) Object.assign(row, { day: was.day, at: was.at }); qPut(row); flying.add(row.slot);
     /* 24/12: si vede subito, prima della risposta del server (con la rete lenta passavano secondi senza alcun segno e si toccava più volte) */
     const tmp = Object.assign({ id: 'p' + slot, _p: 1 }, row), old = Lg.filter(l => l.slot === slot && l.reminder_id === row.reminder_id);
     Lg = Lg.filter(l => !old.includes(l)).concat(tmp); draw();
-    const fail = m => { Lg = Lg.filter(l => l !== tmp).concat(old); draw(); toast(`Acqua non segnata (${ml} ml): ${m}. Riprova.`); return false; };
+    const fail = (m, no) => { flying.delete(row.slot); if (!no) { if (!was) toast(`+${ml} ml segnati nel telefono: arrivano al coach appena torna la connessione`); return true; } qDel(row); Lg = Lg.filter(l => l !== tmp).concat(old); draw(); toast(`Acqua non segnata (${ml} ml): ${m}. Riprova.`); return false; };
     try {
       if (!row.reminder_id) { // nessun promemoria acqua ancora: lo creo in pausa per agganciare il registro (uno solo anche con tocchi ravvicinati)
         if (!mkW) mkW = Promise.resolve(sb.from('client_reminders').insert(Object.assign({ user_id: me.id, kind: 'water', active: false, days: [1, 2, 3, 4, 5, 6, 7] }, DEF.water)).select().single()).then(c => { if (c.error) throw c.error; if (!R.some(x => x.id === c.data.id)) R.push(c.data); return c.data; }).finally(() => { mkW = null; });
         tmp.reminder_id = row.reminder_id = (await mkW).id;
       }
       const r = await sb.from('client_reminder_log').upsert(row, { onConflict: 'reminder_id,day,slot' }).select().single();
-      if (r.error) return fail(r.error.message);
-      Lg = Lg.filter(l => l !== tmp && l.id !== r.data.id).concat(r.data); draw(); if (!window.SEGNATO) toast(`+${ml} ml segnati`); return true;
-    } catch (e) { return fail(e.message || 'rete assente'); }
+      if (r.error) return fail(r.error.message, !!r.error.code);
+      flying.delete(row.slot); qDel(row); Lg = Lg.filter(l => l !== tmp && l.id !== r.data.id).concat(r.data); draw(); if (!window.SEGNATO) toast(`+${ml} ml segnati`); return true;
+    } catch (e) { return fail(e.message || 'rete assente', !!e.code); }
   }
   let mkW = null, lastMan = 0;
   /* «2» nella casella dei ml di solito vuol dire 2 litri: lo chiedo invece di segnare 2 ml */

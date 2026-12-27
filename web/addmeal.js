@@ -47,8 +47,9 @@
     if (!txt) return toast('Scrivi cosa hai mangiato');
     const row = { day: iso(new Date()), meal: name.slice(0, 200), kind: 'food', name: txt.slice(0, 300), note: 'Fuori piano', kcal: 0, p: 0, c: 0, f: 0,
       data: { src: 'pv', off: 1, extra: 1 }, client_id: d.me.id, pro_id: d.prof.pro_id || null };
-    const r = await d.sb.from('food_diary').insert(row);
+    const r = window.DIARY && DIARY.put ? await DIARY.put(row) : await d.sb.from('food_diary').insert(row);
     if (r.error) return toast('Non salvato: ' + r.error.message);
+    if (window.SAVE) SAVE.formDone('am'); if (r.local) { open = false; draw(); toast('Salvato nel telefono: arriva al coach appena torna la connessione'); return dispatchEvent(new Event('dc-diary')); }
     open = false; draw(); toast('Salvato nel diario: il coach lo vede. Per contare le calorie usa «Cerca alimento con i valori»'); dispatchEvent(new Event('dc-diary'));
   }
   document.addEventListener('click', e => {

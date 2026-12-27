@@ -312,6 +312,7 @@
     $('pgCn').value = c ? c.n : ''; $('pgCv').value = c ? String(c.v).replace('.', ',') : ''; $('pgCu').value = c ? c.u : '';
     $('pgSave').textContent = 'Salva modifiche'; $('pgCancel').hidden = false;
     document.querySelectorAll('#pgForm details').forEach(d => { d.open = true; });
+    if (window.SAVE) SAVE.restore($('pgForm')); // correzioni lasciate a metà
   }
   function resetForm() {
     PG.editing = null;
@@ -321,6 +322,7 @@
     const last = PG.entries[0];
     if (last) { const w = document.querySelector('[data-pg="weight"]'), fa = document.querySelector('[data-pg="fat"]'); if (w) w.placeholder = last.metrics.weight != null ? 'ultimo: ' + fmtV(last.metrics.weight, 1) : '—'; if (fa) fa.placeholder = last.metrics.fat != null ? 'ultimo: ' + fmtV(last.metrics.fat, 1) : '—'; }
     $('pgSave').textContent = 'Salva progresso'; $('pgCancel').hidden = true; $('pgMsg').innerHTML = '';
+    if (window.SAVE) SAVE.restore(f); // misure scritte e non ancora salvate
   }
 
   /* ---------- persistenza ---------- */
@@ -461,6 +463,7 @@
       await mirrorDay(merged.day);
       await uploadPhoto(merged);
       toast(editing ? 'Progresso aggiornato' : 'Progresso salvato');
+      if (window.SAVE) SAVE.formDone('pg' + (editing ? ':' + editing : ''));
       try { resetForm(); renderAll();
         const okB = $('pgMsg'); if (okB) { const lab = [...BODY, ...LAB, ...ACT].filter(d => entry.metrics[d[0]] != null).map(d => `${d[1]} ${fmtV(entry.metrics[d[0]], d[6])}${d[2] ? ' ' + d[2] : ''}`), nc = Object.keys(entry.metrics.circ || {}).length; if (nc) lab.push(`${nc} ${nc === 1 ? 'circonferenza' : 'circonferenze'}`);
           okB.innerHTML = `<div class="pgOk">✓ <b>Salvato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</b> per il ${esc(fmtD(merged.day))}${lab.length ? ': ' + esc(lab.join(', ')) : ''}. Lo ritrovi nello storico qui sotto, dove puoi modificarlo o eliminarlo.</div>`; } /* 24/12: resta scritto cosa è stato salvato */ if (window.CP && CP.clientProgress) CP.clientProgress(); } catch (x) { console.warn('[progressi] dopo il salvataggio', x); }
@@ -624,7 +627,7 @@
   addEventListener('dc-auth', () => { PG.loaded = false; mount(); });
   if (document.readyState !== 'loading') mount(); else addEventListener('DOMContentLoaded', mount);
 
-  window.PROGRESSI = { mount, openNew, saveForm, loadEntries, readReport, readShared, entries: () => PG.entries, core: api };
+  window.PROGRESSI = { mount, openNew, saveForm, loadEntries, readReport, readShared, entries: () => PG.entries, editing: () => PG.editing, core: api };
   // app Android (build 16+): immagini condivise verso Meridian da Starfit o da un'altra app; la pagina le chiede
   // all'avvio, quando l'app torna in primo piano e quando il telefono avvisa di una nuova condivisione
   let taking = false;
